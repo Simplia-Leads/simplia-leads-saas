@@ -1,7 +1,7 @@
 import { supabase } from "@/lib/supabase";
-import { config } from "@/config";
-import { 
-    ExistingImportRow, 
+import { getChatwootAccountId } from "@/lib/chatwootRuntimeConfig";
+import {
+    ExistingImportRow,
     LeadImportCommitPlan, 
     LeadImportMapping, 
     LeadImportPreview, 
@@ -107,7 +107,7 @@ const buildConversationRows = (
     return {
         chatwoot_conversation_id: row.conversationId,
         chatwoot_contact_id: row.contactId,
-        chatwoot_account_id: Number(config.chatwoot.accountId) || null,
+        chatwoot_account_id: getChatwootAccountId(),
         status: "open",
         labels: row.labels,
         business_stage_current: row.stage || null,

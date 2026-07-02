@@ -33,10 +33,11 @@ lerna-debug.log*
 # OS
 Thumbs.db
 
-# Python (scripts/)
-scripts/__pycache__/
-scripts/**/__pycache__/
+# Python
+__pycache__/
+**/__pycache__/
 *.pyc
+.pytest_cache/
 
 # Bun
 bun.lockb
@@ -48,3 +49,9 @@ bun.lockb
 # Carpetas locales que no se subirán al repo
 archive/
 docs/
+
+# Claude Code local settings (puede contener historial de comandos con secretos)
+.claude/
+
+# Supabase CLI local link/session state (se regenera con `supabase link`)
+supabase/.temp/

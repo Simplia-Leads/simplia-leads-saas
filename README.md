@@ -320,12 +320,17 @@ The application will be available at `http://localhost:5173`.
 Copy `.env.example` to `.env` and fill in the following values:
 
 ```env
-# Supabase
+# Supabase — fijas para el proyecto de producción: no cambian por negocio/cliente
+# ni se rotan por entorno (prod/stage). Se configuran una sola vez.
 VITE_SUPABASE_URL=https://XXXX.supabase.co
 VITE_SUPABASE_ANON_KEY=eyJhbGciOiJIUzI1NiIs...
 
 # Chatwoot
+# VITE_CHATWOOT_BASE_URL es la misma para TODOS los negocios/clientes y para
+# siempre; no depende del entorno (prod/stage/etc.).
 VITE_CHATWOOT_BASE_URL=https://app.chatwoot.com
+# VITE_CHATWOOT_API_KEY y VITE_CHATWOOT_ACCOUNT_ID SÍ cambian por cada
+# negocio/cliente: deben configurarse de nuevo al dar de alta uno nuevo.
 VITE_CHATWOOT_API_KEY=your_api_key
 VITE_CHATWOOT_ACCOUNT_ID=1
 

@@ -2,6 +2,7 @@ import { config } from "@/config";
 import type { ConversationMessage, Inbox, LeadLike } from "@/domain/lead";
 import { asRecord } from "@/domain/common/types";
 import { resolveLeadAttributes } from "@/domain/lead";
+import { getChatwootAccountId as getCurrentOrgChatwootAccountId } from "@/lib/chatwootRuntimeConfig";
 
 type LeadDisplayInput = Partial<LeadLike> & {
     account_id?: unknown;
@@ -242,16 +243,16 @@ export const getChatwootUrl = (input: ChatwootUrlInput) => {
     if (!Number.isFinite(numericId) || numericId <= 0) return "";
 
     if (typeof input === "object" && input !== null) {
-        const configuredAccountId = Number(config.chatwoot.accountId);
+        const configuredAccountId = getCurrentOrgChatwootAccountId();
         const rowAccountId = getChatwootAccountId(input);
         if (rowAccountId !== null) {
-            if (!Number.isFinite(configuredAccountId) || rowAccountId !== configuredAccountId) return "";
+            if (configuredAccountId === null || rowAccountId !== configuredAccountId) return "";
         } else if (input.source !== "api") {
             return "";
         }
     }
 
-    return `${config.chatwoot.publicUrl}/app/accounts/${config.chatwoot.accountId}/conversations/${conversationId}`;
+    return `${config.chatwoot.publicUrl}/app/accounts/${getCurrentOrgChatwootAccountId()}/conversations/${conversationId}`;
 };
 
 export const getInitials = (name: string) =>

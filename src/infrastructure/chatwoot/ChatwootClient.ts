@@ -1,16 +1,39 @@
-import axios from "axios";
-import { config } from "../../config";
 import type { ChatwootConversation } from "../../domain/conversation";
 import type { UnknownRecord } from "../../domain/common/types";
 import { asRecord } from "../../domain/common/types";
 import type { ConversationMessage, Inbox } from "../../domain/lead";
-
-const CHATWOOT_API_URL = config.chatwoot.baseUrl;
-const API_TOKEN = config.chatwoot.apiToken;
+import { invokeAuthenticatedFunction } from "@/infrastructure/supabase/EdgeFunctionClient";
 
 export interface ChatwootRequestOptions {
     signal?: AbortSignal;
 }
+
+type ChatwootHttpMethod = "GET" | "POST" | "PUT" | "DELETE";
+
+interface ChatwootProxyResponse {
+    data: unknown;
+    error?: string;
+}
+
+// The Chatwoot API token for this organization lives only in Supabase
+// Vault; the browser never sees it. Every call goes through the
+// chatwoot-proxy Edge Function, which resolves the caller's organization
+// from their Supabase JWT and makes the real Chatwoot call server-side.
+// Wrapping the response as { data } keeps every axios.get(...).data access
+// below working unchanged.
+const chatwootRequest = async (
+    method: ChatwootHttpMethod,
+    path: string,
+    options: { params?: UnknownRecord; data?: UnknownRecord } = {},
+): Promise<{ data: unknown }> => {
+    const result = await invokeAuthenticatedFunction<ChatwootProxyResponse>("chatwoot-proxy", {
+        method,
+        path,
+        params: options.params,
+        data: options.data,
+    });
+    return { data: result.data };
+};
 
 export interface ChatwootConversationFilters extends ChatwootRequestOptions {
     page?: number;
@@ -39,8 +62,6 @@ export interface ChatwootAccountReportFilters extends ChatwootRequestOptions {
     since: string;
     until: string;
 }
-
-const authHeaders = () => ({ api_access_token: API_TOKEN });
 
 const unwrapBody = (body: unknown) => {
     const record = asRecord(body);
@@ -93,11 +114,7 @@ export const chatwootClient = {
     async getConversations(params: ChatwootConversationFilters = {}): Promise<ChatwootListResponse<ChatwootConversation>> {
         try {
             if (params.q) {
-                const contactsResponse = await axios.get<unknown>(`${CHATWOOT_API_URL}/contacts/search`, {
-                    headers: authHeaders(),
-                    params: { q: params.q },
-                    signal: params.signal,
-                });
+                const contactsResponse = await chatwootRequest("GET", "/contacts/search", { params: { q: params.q } });
                 const contacts = readPayloadArray(contactsResponse.data);
 
                 if (contacts.length === 0) {
@@ -106,10 +123,7 @@ export const chatwootClient = {
 
                 const conversationResults = await Promise.all(contacts.map(async (contact) => {
                     try {
-                        const response = await axios.get<unknown>(`${CHATWOOT_API_URL}/contacts/${contact.id}/conversations`, {
-                            headers: authHeaders(),
-                            signal: params.signal,
-                        });
+                        const response = await chatwootRequest("GET", `/contacts/${contact.id}/conversations`);
                         return readPayloadArray(response.data);
                     } catch (error) {
                         console.error(`Error fetching conversations for contact ${String(contact.id)}`, error);
@@ -134,8 +148,7 @@ export const chatwootClient = {
                 };
             }
 
-            const response = await axios.get<unknown>(`${CHATWOOT_API_URL}/conversations`, {
-                headers: authHeaders(),
+            const response = await chatwootRequest("GET", "/conversations", {
                 params: {
                     page: params.page || 1,
                     status: params.status || "all",
@@ -146,7 +159,6 @@ export const chatwootClient = {
                     labels: params.labels ? params.labels.join(",") : undefined,
                     inbox_id: params.inbox_id,
                 },
-                signal: params.signal,
             });
 
             const conversations = readPayloadArray(response.data);
@@ -160,12 +172,9 @@ export const chatwootClient = {
         }
     },
 
-    async getLabels(params?: ChatwootRequestOptions): Promise<string[]> {
+    async getLabels(_params?: ChatwootRequestOptions): Promise<string[]> {
         try {
-            const response = await axios.get<unknown>(`${CHATWOOT_API_URL}/labels`, {
-                headers: authHeaders(),
-                signal: params?.signal,
-            });
+            const response = await chatwootRequest("GET", "/labels");
             return readPayloadArray(response.data)
                 .map((label) => String(label.title || "").trim())
                 .filter(Boolean);
@@ -175,12 +184,9 @@ export const chatwootClient = {
         }
     },
 
-    async getInboxes(params?: ChatwootRequestOptions): Promise<Inbox[]> {
+    async getInboxes(_params?: ChatwootRequestOptions): Promise<Inbox[]> {
         try {
-            const response = await axios.get<unknown>(`${CHATWOOT_API_URL}/inboxes`, {
-                headers: authHeaders(),
-                signal: params?.signal,
-            });
+            const response = await chatwootRequest("GET", "/inboxes");
             return toInboxArray(readPayloadArray(response.data));
         } catch (error) {
             console.error("Error fetching Chatwoot inboxes:", error);
@@ -188,13 +194,9 @@ export const chatwootClient = {
         }
     },
 
-    async getContacts(params: { page?: number; signal?: AbortSignal } = {}): Promise<UnknownRecord[]> {
+    async getContacts(params: { page?: number } = {}): Promise<UnknownRecord[]> {
         try {
-            const response = await axios.get<unknown>(`${CHATWOOT_API_URL}/contacts`, {
-                headers: authHeaders(),
-                params: { page: params.page || 1 },
-                signal: params.signal,
-            });
+            const response = await chatwootRequest("GET", "/contacts", { params: { page: params.page || 1 } });
             return readPayloadArray(response.data);
         } catch (error) {
             console.error("Error fetching Chatwoot contacts:", error);
@@ -202,12 +204,9 @@ export const chatwootClient = {
         }
     },
 
-    async getMessages(conversationId: number, params?: ChatwootRequestOptions): Promise<ConversationMessage[]> {
+    async getMessages(conversationId: number, _params?: ChatwootRequestOptions): Promise<ConversationMessage[]> {
         try {
-            const response = await axios.get<unknown>(`${CHATWOOT_API_URL}/conversations/${conversationId}/messages`, {
-                headers: authHeaders(),
-                signal: params?.signal,
-            });
+            const response = await chatwootRequest("GET", `/conversations/${conversationId}/messages`);
             return toMessageArray(readPayloadArray(response.data));
         } catch (error) {
             console.error(`Error fetching messages for conversation ${conversationId}:`, error);
@@ -215,12 +214,9 @@ export const chatwootClient = {
         }
     },
 
-    async getConversationDetails(conversationId: number, params?: ChatwootRequestOptions): Promise<unknown | null> {
+    async getConversationDetails(conversationId: number, _params?: ChatwootRequestOptions): Promise<unknown | null> {
         try {
-            const response = await axios.get<unknown>(`${CHATWOOT_API_URL}/conversations/${conversationId}`, {
-                headers: authHeaders(),
-                signal: params?.signal,
-            });
+            const response = await chatwootRequest("GET", `/conversations/${conversationId}`);
             return readPayloadOrBody(response.data);
         } catch (error) {
             console.error(`Error fetching conversation details for ${conversationId}:`, error);
@@ -228,7 +224,7 @@ export const chatwootClient = {
         }
     },
 
-    async getAttributeDefinitions(params?: ChatwootRequestOptions): Promise<UnknownRecord[]> {
+    async getAttributeDefinitions(_params?: ChatwootRequestOptions): Promise<UnknownRecord[]> {
         const requestVariants: Array<UnknownRecord | undefined> = [
             undefined,
             { attribute_model: 1 },
@@ -240,11 +236,7 @@ export const chatwootClient = {
         try {
             const results = await Promise.allSettled(
                 requestVariants.map((requestParams) =>
-                    axios.get<unknown>(`${CHATWOOT_API_URL}/custom_attribute_definitions`, {
-                        headers: authHeaders(),
-                        params: requestParams,
-                        signal: params?.signal,
-                    }),
+                    chatwootRequest("GET", "/custom_attribute_definitions", { params: requestParams }),
                 ),
             );
 
@@ -271,14 +263,12 @@ export const chatwootClient = {
 
     async getReportingEvents(params: ChatwootReportingEventFilters): Promise<UnknownRecord[]> {
         try {
-            const response = await axios.get<unknown>(`${CHATWOOT_API_URL}/reporting_events`, {
-                headers: authHeaders(),
+            const response = await chatwootRequest("GET", "/reporting_events", {
                 params: {
                     since: params.since,
                     until: params.until,
                     page: params.page || 1,
                 },
-                signal: params.signal,
             });
             return readPayloadArray(response.data);
         } catch (error) {
@@ -289,13 +279,11 @@ export const chatwootClient = {
 
     async getAccountReports(params: ChatwootAccountReportFilters): Promise<unknown | null> {
         try {
-            const response = await axios.get<unknown>(`${CHATWOOT_API_URL}/reports/summary`, {
-                headers: authHeaders(),
+            const response = await chatwootRequest("GET", "/reports/summary", {
                 params: {
                     since: params.since,
                     until: params.until,
                 },
-                signal: params.signal,
             });
             return readPayloadOrBody(response.data);
         } catch (error) {
@@ -306,10 +294,8 @@ export const chatwootClient = {
 
     async updateConversationLabels(conversationId: number, labels: string[]): Promise<unknown> {
         try {
-            const response = await axios.post<unknown>(`${CHATWOOT_API_URL}/conversations/${conversationId}/labels`, {
-                labels,
-            }, {
-                headers: authHeaders(),
+            const response = await chatwootRequest("POST", `/conversations/${conversationId}/labels`, {
+                data: { labels },
             });
             return response.data;
         } catch (error) {
@@ -323,10 +309,8 @@ export const chatwootClient = {
         customAttributes: UnknownRecord,
     ): Promise<unknown> {
         try {
-            const response = await axios.post<unknown>(`${CHATWOOT_API_URL}/conversations/${conversationId}/custom_attributes`, {
-                custom_attributes: customAttributes,
-            }, {
-                headers: authHeaders(),
+            const response = await chatwootRequest("POST", `/conversations/${conversationId}/custom_attributes`, {
+                data: { custom_attributes: customAttributes },
             });
             return response.data;
         } catch (error) {
@@ -337,9 +321,7 @@ export const chatwootClient = {
 
     async updateContact(contactId: number, data: UnknownRecord): Promise<unknown> {
         try {
-            const response = await axios.put<unknown>(`${CHATWOOT_API_URL}/contacts/${contactId}`, data, {
-                headers: authHeaders(),
-            });
+            const response = await chatwootRequest("PUT", `/contacts/${contactId}`, { data });
             return response.data;
         } catch (error) {
             console.error(`Error updating contact ${contactId}:`, error);

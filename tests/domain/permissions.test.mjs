@@ -29,7 +29,9 @@ const test = (name, fn) => {
 
 test("company and platform admins can configure report context", () => {
     assert.equal(isAdmin("platform_admin"), true);
-    assert.equal(isAdmin("company_admin"), false);
+    assert.equal(isAdmin("company_admin"), true);
+    assert.equal(isAdmin("company_owner"), true);
+    assert.equal(isAdmin("operator"), false);
     assert.equal(canConfigureReportContext("platform_admin"), true);
     assert.equal(canConfigureReportContext("company_admin"), true);
     assert.equal(canConfigureReportContext("operator"), false);

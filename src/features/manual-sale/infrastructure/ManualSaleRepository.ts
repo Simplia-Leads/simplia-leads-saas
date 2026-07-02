@@ -1,5 +1,5 @@
 import { supabase } from "@/lib/supabase";
-import { config } from "@/config";
+import { getChatwootAccountId } from "@/lib/chatwootRuntimeConfig";
 import { deterministicNegativeId } from "@/features/import/model/importRowBuilders";
 import type { ManualSaleSavePayload, ManualSaleSaveResult } from "../domain/manualSaleTypes";
 
@@ -85,7 +85,7 @@ export const manualSaleRepository = {
         const conversationRow = {
             chatwoot_conversation_id: conversationId,
             chatwoot_contact_id: contactId,
-            chatwoot_account_id: Number(config.chatwoot?.accountId) || null,
+            chatwoot_account_id: getChatwootAccountId(),
             status: "open",
             labels: [payload.target_label],
             business_stage_current: payload.target_label,

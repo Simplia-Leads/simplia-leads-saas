@@ -17,6 +17,7 @@ export function getVisibleTabs(role: UserRole | null): TabId[] {
   if (!role) return [];
   if (role === 'operator') return OPERATOR_TABS;
   if (role === 'marketing') return MARKETING_TABS;
+  if (role === 'viewer') return ['overview', 'funnel', 'operational', 'performance', 'trends'];
   return ALL_TABS;
 }
 
@@ -29,26 +30,26 @@ export function getDefaultTab(role: UserRole | null): TabId {
 
 /** Whether the role can access admin-level features (tag config, etc.) */
 export function isAdmin(role: string | null): boolean {
-  return role === 'platform_admin';
+  return role === 'platform_admin' || role === 'company_owner' || role === 'company_admin';
 }
 
 export function canConfigureReportContext(role: string | null): boolean {
-  return role === 'platform_admin' || role === 'company_admin';
+  return role === 'platform_admin' || role === 'company_owner' || role === 'company_admin';
 }
 
 export function canConfigureMetaAds(role: string | null): boolean {
-  return role === 'platform_admin' || role === 'company_admin';
+  return role === 'platform_admin' || role === 'company_owner' || role === 'company_admin';
 }
 
 export function canConfigureMetaCapi(role: string | null): boolean {
-  return role === 'platform_admin';
+  return role === 'platform_admin' || role === 'company_owner';
 }
 
 export function canAccessCriticalReportProfile(
   role: string | null,
   profileKey: string,
 ): boolean {
-  if (role === 'platform_admin' || role === 'company_admin') return true;
+  if (role === 'platform_admin' || role === 'company_owner' || role === 'company_admin') return true;
   if (role === 'marketing') {
     return profileKey === 'daily_operations' || profileKey === 'marketing_quality';
   }
@@ -57,7 +58,9 @@ export function canAccessCriticalReportProfile(
 
 export function canScheduleReports(role: string | null): boolean {
   return role === 'platform_admin'
+    || role === 'company_owner'
     || role === 'company_admin'
+    || role === 'project_admin'
     || role === 'marketing'
     || role === 'operator';
 }

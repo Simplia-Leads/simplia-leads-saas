@@ -7,7 +7,7 @@ interface ProtectedRouteProps {
 }
 
 const ProtectedRoute = ({ children }: ProtectedRouteProps) => {
-    const { user, loading } = useAuth();
+    const { user, loading, onboardingCompleted } = useAuth();
     const location = useLocation();
 
     if (loading) {
@@ -20,6 +20,16 @@ const ProtectedRoute = ({ children }: ProtectedRouteProps) => {
 
     if (!user) {
         return <Navigate to="/login" state={{ from: location }} replace />;
+    }
+
+    const isOnboardingRoute = location.pathname.startsWith('/onboarding-bre');
+
+    if (!onboardingCompleted && !isOnboardingRoute) {
+        return <Navigate to="/onboarding-bre" replace />;
+    }
+
+    if (onboardingCompleted && isOnboardingRoute) {
+        return <Navigate to="/" replace />;
     }
 
     return <>{children}</>;

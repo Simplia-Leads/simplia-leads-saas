@@ -1,9 +1,9 @@
 import { SyncService } from './SyncService';
-import { config } from '../config';
+import { getChatwootAccountId } from '../lib/chatwootRuntimeConfig';
 
 async function run() {
     console.log("--- MANUAL BOOTSTRAP START ---");
-    console.log("Using Chatwoot Account ID:", config.chatwoot?.accountId);
+    console.log("Using Chatwoot Account ID:", getChatwootAccountId());
     try {
         await SyncService.bootstrap();
         console.log("--- MANUAL BOOTSTRAP SUCCESS ---");
