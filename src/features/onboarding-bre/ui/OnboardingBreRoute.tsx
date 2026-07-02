@@ -1033,7 +1033,7 @@ const InfoSeal = ({ info }: { info: InfoSealV1 }) => (
 );
 
 const AppShell = ({ children, projectName }: { children: React.ReactNode; projectName?: string }) => {
-    const { signOut } = useAuth();
+    const { signOut, role } = useAuth();
     const navigate = useNavigate();
     return (
         <div className="min-h-screen bg-slate-50">
@@ -1047,7 +1047,9 @@ const AppShell = ({ children, projectName }: { children: React.ReactNode; projec
                         </div>
                     </div>
                     <div className="flex items-center gap-2">
-                        <Button variant="outline" size="sm" asChild><Link to="/onboarding-bre">Proyectos</Link></Button>
+                        {role === "platform_admin" && (
+                            <Button variant="outline" size="sm" asChild><Link to="/onboarding-bre">Proyectos</Link></Button>
+                        )}
                         <Button variant="ghost" size="icon" onClick={() => signOut().then(() => navigate("/login"))} aria-label="Cerrar sesión">
                             <LogOut className="h-4 w-4" />
                         </Button>
@@ -2647,6 +2649,58 @@ const ProjectWizard = ({ projectId }: { projectId: string }) => {
     );
 };
 
+// Un negocio = un proyecto de onboarding, por ahora: la base de datos ya
+// soporta varios proyectos por organización (bre.projects.organization_id),
+// pero esa gestión multi-proyecto solo se expone hoy a platform_admin
+// (Simplia gestionando varios negocios). Para el resto de roles, login entra
+// directo al onboarding del negocio, sin lista ni formulario de creación.
+const SingleProjectRedirect = () => {
+    const navigate = useNavigate();
+    const [createError, setCreateError] = useState("");
+    const projectsQuery = useQuery({
+        queryKey: ["onboarding-bre", "projects"],
+        queryFn: () => onboardingBreApiClient.listProjects(),
+    });
+    const createMutation = useMutation({
+        mutationFn: () => onboardingBreApiClient.createProject({ name: "", assignedUserIds: [] }),
+        onSuccess: ({ projectId }) => navigate(`/onboarding-bre/${projectId}`, { replace: true }),
+        onError: (error) => setCreateError(toSpanishError(error.message)),
+    });
+
+    useEffect(() => {
+        if (!projectsQuery.data) return;
+        const [firstProject] = projectsQuery.data.projects;
+        if (firstProject) {
+            navigate(`/onboarding-bre/${firstProject.id}`, { replace: true });
+        } else if (!createMutation.isPending && !createMutation.isSuccess && !createError) {
+            createMutation.mutate();
+        }
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [projectsQuery.data]);
+
+    if (createError || projectsQuery.error) {
+        return (
+            <AppShell>
+                <div className="mx-auto max-w-xl py-16">
+                    <Alert variant="destructive">
+                        <AlertCircle className="h-4 w-4" />
+                        <AlertTitle>No se pudo iniciar el onboarding</AlertTitle>
+                        <AlertDescription>{createError || toSpanishError(projectsQuery.error?.message || "")}</AlertDescription>
+                    </Alert>
+                </div>
+            </AppShell>
+        );
+    }
+
+    return (
+        <AppShell>
+            <div className="flex items-center justify-center gap-2 py-24 text-muted-foreground">
+                <Loader2 className="h-5 w-5 animate-spin" /> Preparando tu onboarding...
+            </div>
+        </AppShell>
+    );
+};
+
 export const OnboardingBreRoute = () => {
     const { projectId } = useParams();
     const { role } = useAuth();
@@ -2655,5 +2709,6 @@ export const OnboardingBreRoute = () => {
             <div className="mx-auto max-w-xl py-16"><Alert variant="destructive"><ShieldCheck className="h-4 w-4" /><AlertTitle>Acceso restringido</AlertTitle><AlertDescription>Este rol no puede acceder al onboarding BRE.</AlertDescription></Alert></div>
         </AppShell>
     );
-    return projectId ? <ProjectWizard projectId={projectId} /> : <ProjectList />;
+    if (projectId) return <ProjectWizard projectId={projectId} />;
+    return role === "platform_admin" ? <ProjectList /> : <SingleProjectRedirect />;
 };

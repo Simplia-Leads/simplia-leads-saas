@@ -237,9 +237,21 @@ def process_job(api: BreApi, queue_job: dict) -> None:
     )
 
 
-def main() -> int:
-    config = WorkerConfig.from_env()
-    api = BreApi(config)
+def _fail_job(api: BreApi, job: dict, exc: Exception) -> None:
+    message = job.get("message") or {}
+    api.call(
+        "fail_worker_job",
+        messageId=job.get("msg_id"),
+        projectId=message.get("projectId"),
+        runId=message.get("runId"),
+        errorCode="worker_failed",
+        errorMessage=str(exc)[:2000],
+    )
+
+
+def run_loop(api: BreApi, config: WorkerConfig) -> int:
+    """Poll forever and process jobs as they arrive. Used for local/on-premise
+    runs (docker run, no orchestrator) where nothing else wakes the worker up."""
     while True:
         try:
             job = api.call("claim_worker_job", visibilityTimeout=1800).get("job")
@@ -249,20 +261,46 @@ def main() -> int:
             try:
                 process_job(api, job)
             except Exception as exc:
-                message = job.get("message") or {}
-                api.call(
-                    "fail_worker_job",
-                    messageId=job.get("msg_id"),
-                    projectId=message.get("projectId"),
-                    runId=message.get("runId"),
-                    errorCode="worker_failed",
-                    errorMessage=str(exc)[:2000],
-                )
+                _fail_job(api, job, exc)
         except KeyboardInterrupt:
             return 0
         except Exception as exc:
             print(f"Worker loop error: {exc}", file=sys.stderr, flush=True)
             time.sleep(max(config.poll_seconds, 5))
+
+
+def run_once(api: BreApi, config: WorkerConfig) -> int:
+    """Claim and process a single job, then exit. Used by Cloud Run Jobs:
+    onboarding-bre-api triggers one execution per enqueued scrape, so each
+    container only needs to grab whatever is next in the queue and stop —
+    no polling loop, no idle billing between onboardings."""
+    deadline = time.monotonic() + max(config.poll_seconds * 6, 30)
+    job = None
+    while time.monotonic() < deadline:
+        job = api.call("claim_worker_job", visibilityTimeout=1800).get("job")
+        if job:
+            break
+        time.sleep(config.poll_seconds)
+
+    if not job:
+        print("No job available to claim; exiting.", file=sys.stderr, flush=True)
+        return 0
+
+    try:
+        process_job(api, job)
+    except Exception as exc:
+        _fail_job(api, job, exc)
+        return 1
+    return 0
+
+
+def main() -> int:
+    config = WorkerConfig.from_env()
+    api = BreApi(config)
+    run_mode = os.getenv("BRE_RUN_MODE", "loop").strip().lower()
+    if run_mode == "once":
+        return run_once(api, config)
+    return run_loop(api, config)
 
 
 if __name__ == "__main__":

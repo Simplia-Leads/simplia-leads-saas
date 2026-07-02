@@ -1,6 +1,10 @@
-# SimpliaLeads Dashboard
+# SimpliaLeads — SaaS Dashboard Multi-Tenant
 
-Operational commercial dashboard for **SimpliaLeads** — a system for lead control, conversion funnel, manual follow-up, scoring, and automatic reporting on top of the Chatwoot + Supabase platform.
+Sistema de control comercial operativo sobre **Chatwoot** (CRM conversacional) y **Supabase** (backend). Cualquier negocio se registra, pasa por un onboarding con IA que analiza su presencia pública, conecta su propia cuenta de Chatwoot, y obtiene su dashboard aislado del resto de negocios en la plataforma.
+
+> **Para el detalle completo de arquitectura, esquema de base de datos, qué se hizo en la migración a multi-tenant y qué queda fuera de alcance a propósito, ver [PROJECT_STATUS.md](PROJECT_STATUS.md).** Este README cubre lo operativo: cómo levantar el proyecto y trabajar en él.
+>
+> Documentación relacionada: [ARCHITECTURE.md](ARCHITECTURE.md) (reglas de capas FSD) y **[DEVELOPMENT_GUIDE.md](DEVELOPMENT_GUIDE.md) — de lectura obligatoria antes de tocar código: el ciclo de vida completo para agregar features, mantener la calidad y no romper nada, para desarrolladores humanos y para IA por igual.**
 
 ---
 
@@ -9,9 +13,7 @@ Operational commercial dashboard for **SimpliaLeads** — a system for lead cont
 - [Overview](#overview)
 - [Technology Stack](#technology-stack)
 - [Project Architecture (FSD)](#project-architecture-fsd)
-  - [Layers and Responsibilities](#layers-and-responsibilities)
-  - [Layer Diagram](#layer-diagram)
-  - [Dependency Rules](#dependency-rules)
+- [Multi-tenancy en una línea](#multi-tenancy-en-una-línea)
 - [Role-Based Access Control (RBAC)](#role-based-access-control-rbac)
 - [Directory Structure](#directory-structure)
 - [Product Features / Modules](#product-features--modules)
@@ -20,390 +22,306 @@ Operational commercial dashboard for **SimpliaLeads** — a system for lead cont
 - [Available Scripts](#available-scripts)
 - [Environment Variables](#environment-variables)
 - [Database (Supabase)](#database-supabase)
+- [Edge Functions](#edge-functions)
+- [Onboarding BRE Worker](#onboarding-bre-worker)
 - [Tests](#tests)
 - [Code Conventions](#code-conventions)
+- [Deployment](#deployment)
 
 ---
 
 ## Overview
 
-SimpliaLeads Dashboard is a SPA (Single Page Application) that acts as a **commercial control system** over Chatwoot data. Its purpose is not to be a static BI tool, but an actionable tool for sales and operations teams:
-
-| Layer | Purpose |
+| Capa / módulo | Propósito |
 |---|---|
-| Executive Overview | Immediate executive reading of the system's status |
-| Funnel / Conversion | Detect where opportunities are lost in the pipeline |
-| Operational Efficiency | Measure speed, SLA, backlog, and operational discipline |
-| Lead Action Queue | Show which leads require human action today |
-| Source / Campaign / Owner | Compare performance by channel, campaign, and owner |
-| Trend Layer | Analyze temporal evolution of the system |
-| Reporting / Exports | Download, share, and automate periodic reports |
+| Auth (Login/Registro/Equipo) | Registro de negocio, verificación de correo, invitación de usuarios con rol |
+| Onboarding BRE | Scraping público con IA (sitio + redes) → contexto de negocio → bot generado |
+| Executive Overview | Lectura ejecutiva inmediata del estado del sistema |
+| Funnel / Conversion | Detectar dónde se pierden oportunidades en el pipeline |
+| Operational Efficiency | Velocidad, SLA, backlog, disciplina operativa |
+| Lead Action Queue | Qué leads necesitan acción humana hoy |
+| Source / Campaign / Owner | Comparación de desempeño por canal, campaña y responsable |
+| Trend Layer | Evolución temporal del sistema |
+| Reporting / Exports | Descargar, compartir y automatizar reportes periódicos |
 
 ---
 
 ## Technology Stack
 
 ### Frontend
-| Technology | Version | Role |
-|---|---|---|
-| **React** | 18.3 | UI Framework |
-| **TypeScript** | 5.8 | Static Typing |
-| **Vite** + SWC | 5.4 | Build tool and ultra-fast dev server |
-| **React Router DOM** | 6.30 | SPA Routing |
-| **TanStack Query** | 5.83 | Server-state, cache, and synchronization |
-| **Recharts** | 2.15 | Visualizations and charts |
-| **shadcn/ui** | latest | Component system (Radix UI + Tailwind) |
-| **Radix UI** | latest | Accessible unstyled primitives |
-| **Tailwind CSS** | 3.4 | Utility-first CSS |
-| **date-fns** | 3.6 | Date manipulation |
-| **xlsx** | 0.18 | Export to Excel |
-| **Zod** | 3.25 | Schema validation |
-| **React Hook Form** | 7.61 | Form handling |
-| **Lucide React** | 0.462 | Iconography |
-
-### Backend / Infrastructure
-| Technology | Role |
+| Tecnología | Rol |
 |---|---|
-| **Supabase** | BaaS: authentication, PostgreSQL database, storage, Edge Functions |
-| **Chatwoot** | Conversational CRM (main source of lead data) |
-| **Axios** | HTTP client for the Chatwoot API |
-| **IndexedDB** | Local cache for conversation snapshots |
+| **React 18** + **TypeScript** | UI y tipado estático |
+| **Vite** + SWC | Build tool y dev server (puerto **8080**, no 5173) |
+| **React Router DOM** | Ruteo SPA |
+| **TanStack Query** | Server-state, cache, sincronización |
+| **shadcn/ui** + **Radix UI** + **Tailwind CSS** | Sistema de componentes |
+| **Recharts** | Visualizaciones |
+| **xlsx** | Exportación a Excel |
+| **Zod** + **React Hook Form** | Validación y formularios |
 
-### Development Tools
-| Tool | Role |
+### Backend / Infraestructura
+| Tecnología | Rol |
 |---|---|
-| **ESLint** + TypeScript ESLint | Linting and code quality |
-| **Vitest / Node test runner** | Unit tests per layer |
-| **Vercel** | SPA Deployment |
+| **Supabase** | Auth, Postgres (multi-schema: `public`/`cw`/`bre`), Vault, Edge Functions (Deno) |
+| **Chatwoot** | CRM conversacional — fuente principal de datos de leads, por-negocio |
+| **Resend** | Envío de correos (reportes + Auth de Supabase con plantillas de marca) |
+| **Python (Playwright + Scrapy)** | Worker de onboarding BRE (`workers/onboarding-bre/`) |
+| **Google Cloud Run Jobs** | Despliegue on-demand del worker (código listo, ver PROJECT_STATUS.md) |
+| **IndexedDB** | Cache local de snapshots de conversaciones |
 
 ---
 
 ## Project Architecture (FSD)
 
-The project follows a **Feature-Sliced Design (FSD)** architecture adapted to the principles of **Clean Architecture / Ports & Adapters**. The goal is to protect the commercial business domain from UI and infrastructure details, keeping each layer cohesive, testable, and with clear responsibilities.
-
-### Layers and Responsibilities
+Feature-Sliced Design adaptado a principios de Clean Architecture / Ports & Adapters.
 
 ```
 src/
-├── app/            → Global composition: providers, router, error boundaries
-├── features/       → Product slices: dashboard, followup, scoring, reporting...
-├── domain/         → Pure types and business rules (no React, no Supabase)
-├── application/    → Use case contracts and ports (interfaces)
-├── infrastructure/ → Adapters: Chatwoot API, Supabase, IndexedDB, mappers
-├── shared/         → Cross-cutting utilities and components without business logic
-├── components/     → Layout and application shell components
-├── context/        → React contexts and their global state values
-├── hooks/          → Reusable custom hooks
-├── lib/            → Integration helpers and legacy utilities in migration
-├── pages/          → Route-level page components
-└── services/       → Data access services (StorageService, ChatwootService...)
+├── app/            → Composición global: providers, router (AppRouter.tsx)
+├── features/       → Slices de producto: dashboard, followup, scoring, reporting,
+│                     conversations, import, meta-ads, manual-sale, onboarding-bre
+├── domain/         → Tipos y reglas de negocio puras (sin React, sin Supabase)
+├── application/    → Contratos de casos de uso (puertos)
+├── infrastructure/ → Adaptadores: Chatwoot, Supabase, IndexedDB, mappers
+├── shared/         → UI presentacional pura, sin lógica de negocio
+├── components/     → Shell de la app (DashboardLayout, ProtectedRoute)
+├── context/        → AuthContext, DashboardDataContext
+├── pages/          → Login, Register, ForgotPassword, ResetPassword, Team, NotFound
+└── services/       → StorageService (IndexedDB), ChatwootService
 ```
 
-### Layer Diagram
+> **Regla de oro**: las dependencias solo fluyen hacia abajo. `features` puede usar `domain`, `application`, `infrastructure` y `shared`, pero nunca al revés. `supabase.from(...)` nunca aparece directo en un componente de UI.
 
-```
-┌─────────────────────────────────────────────────────┐
-│                      pages / app                     │  ← Composition and routing
-├─────────────────────────────────────────────────────┤
-│                      features/                       │  ← Product logic by slice
-│  dashboard │ followup │ scoring │ reporting │ ...   │
-├──────────────────────┬──────────────────────────────┤
-│     application/     │         shared/              │  ← Use cases and generic UI
-├──────────────────────┼──────────────────────────────┤
-│      domain/         │      infrastructure/         │  ← Pure domain and adapters
-│  lead │ conversation │  chatwoot │ supabase │ idb   │
-│  dashboard │ report  │  mappers  │ export           │
-└─────────────────────────────────────────────────────┘
-```
-
-> **Golden Rule**: dependencies only flow downwards. `features` can use `domain`, `application`, and `shared`, but **never the other way around**.
-
-### Dependency Rules
-
-| Layer | Can import from | Cannot import from |
+| Layer | Puede importar de | No puede importar de |
 |---|---|---|
-| `domain/` | nothing external (only TS types) | features, app, infrastructure, React |
+| `domain/` | nada externo (solo tipos TS) | features, app, infrastructure, React |
 | `application/` | `domain/` | features, infrastructure, React |
-| `infrastructure/` | `domain/`, `application/` | features, React components |
-| `features/` | `domain/`, `application/`, `infrastructure/`, `shared/` | other features (except via ports) |
-| `shared/` | no business logic | domain, features |
-| `app/` | everything | — |
+| `infrastructure/` | `domain/`, `application/` | features, componentes React |
+| `features/` | `domain/`, `application/`, `infrastructure/`, `shared/` | otras features (salvo por puertos) |
+| `shared/` | sin lógica de negocio | domain, features |
+| `app/` | todo | — |
+
+---
+
+## Multi-tenancy en una línea
+
+Cada negocio es una `organization` en `public.organizations`. Sus credenciales de Chatwoot/OpenAI viven cifradas en Supabase Vault (nunca en el navegador, nunca en `.env` compartido). El aislamiento de datos operativos (`cw.*`) se hace con RLS resolviendo `chatwoot_account_id → organization_id`. Detalle completo, incluyendo el hallazgo y cierre de una fuga de datos entre negocios, en [PROJECT_STATUS.md](PROJECT_STATUS.md#4-multi-tenancy-cómo-se-aísla-cada-negocio).
 
 ---
 
 ## Role-Based Access Control (RBAC)
 
-The application implements a 3-tier Role-Based Access Control system to ensure data security and feature gating:
+7 roles (`public.app_role`), fuente de verdad en `src/domain/auth/permissions.ts`:
 
-| Role | Access Level | Description |
-|---|---|---|
-| **Platform Admin** (`platform_admin`) | Full Access | Simplia administrators who can manage multiple companies and configure global settings. |
-| **Company Admin** (`company_admin`) | Full Access | Client administrators who have full visibility into their company's dashboard, metrics, and configurations. |
-| **Operator** (`operator`) | Restricted Access | End-users (e.g., sales agents) who are restricted to specific operational tabs (e.g., "Seguimiento" and "Rendimiento Humano"). |
+| Rol | Alcance |
+|---|---|
+| `platform_admin` | Simplia — gestiona múltiples negocios |
+| `company_owner` | Dueño del negocio (quien se registró) |
+| `company_admin` | Administrador del negocio |
+| `project_admin` | Rol invitable de alcance acotado |
+| `marketing` | Funnel, tendencias, calidad, reportes |
+| `operator` | Solo seguimiento y rendimiento humano |
+| `viewer` | Solo lectura |
 
-### Technical Implementation:
-- **Database:** Roles are stored in the `public.user_profiles` table in Supabase, linked to `auth.users`.
-- **Domain:** The source of truth for permissions is located at `src/domain/auth/permissions.ts`. This file defines visibility logic, tab access, and default landing pages.
-- **UI Gating:** The frontend uses the `isAdmin(role)` helper to conditionally render sensitive configuration panels, export features, and executive tabs. Unauthenticated users or those without a profile default to the `operator` role for security.
+`isAdmin(role)` (nunca `role === 'admin'` hardcodeado) determina acceso a paneles de configuración sensibles. Usuarios sin sesión o sin perfil caen en `operator` por seguridad.
 
 ---
 
 ## Directory Structure
 
 ```
-testings-dashboard/
+simplia-leads-project/
 ├── src/
-│   ├── app/                        # Providers, router, lazy boundaries
-│   ├── application/                # Ports and use case interfaces
+│   ├── app/                        # AppRouter, AppProviders
+│   ├── application/                # Puertos y casos de uso
 │   ├── components/
-│   │   └── DashboardLayout.tsx     # Main app shell
-│   ├── context/                    # DashboardDataContext, AuthContext
+│   │   ├── DashboardLayout.tsx     # Shell principal (con botón "Equipo")
+│   │   └── ProtectedRoute.tsx      # Gating de auth + onboarding
+│   ├── context/                    # AuthContext, DashboardDataContext
 │   ├── domain/
-│   │   ├── auth/                   # Authentication types and RBAC permissions
-│   │   ├── common/                 # Cross-cutting types (UnknownRecord, etc.)
-│   │   ├── conversation/           # Conversation/lead rules and types
-│   │   ├── dashboard/              # Metrics, KPIs, and executive view types
-│   │   ├── lead/                   # Lead types, stages, scoring, channels, labels
-│   │   │   ├── leadAttributes.ts   # Safe typed attribute resolution
-│   │   │   ├── types.ts
-│   │   │   ├── stage.ts
-│   │   │   ├── score.ts
-│   │   │   ├── channel.ts
-│   │   │   ├── labels.ts
-│   │   │   └── index.ts
-│   │   └── report/                 # Report types and configuration
+│   │   ├── auth/                   # Tipos y permisos RBAC
+│   │   ├── conversation/, dashboard/, lead/, report/
 │   ├── features/
-│   │   ├── dashboard/              # Executive Overview, Funnel, Efficiency, Trends
-│   │   │   ├── components/         # Dashboard business components
-│   │   │   ├── hooks/              # useDashboardData, reactive metrics
-│   │   │   └── index.ts
-│   │   ├── followup/               # Lead Action Queue, manual follow-up
-│   │   │   ├── components/         # LeadActionQueue, filters, badges
-│   │   │   └── model/              # leadActionQueueModel, leadWorkflowModel
-│   │   ├── scoring/                # Lead Scoring Layer, score KPIs
-│   │   ├── reporting/              # Scheduled reports, CSV/Excel export
-│   │   ├── conversations/          # Chatwoot conversations view
-│   │   └── import/                 # Bulk lead import
-│   ├── infrastructure/             # External adapters
-│   │   ├── chatwoot/               # Chatwoot API client and mappers
-│   │   └── supabase/               # Supabase client, RLS helpers
-│   ├── lib/                        # Transition helpers (conversationState, etc.)
-│   ├── pages/                      # Route pages (DashboardPage, FollowupPage...)
-│   ├── services/                   # StorageService (IndexedDB), ChatwootService
-│   └── shared/
-│       └── ui/
-│           └── dashboard/          # Reusable UI components without business logic
-│               ├── KPICard.tsx
-│               ├── SectionCard.tsx
-│               ├── DateRangePicker.tsx
-│               ├── ChannelSelector.tsx
-│               └── TabExportMenu.tsx
-├── supabase/                       # SQL migrations and Edge Functions
-├── tests/                          # Unit tests by layer (Node test runner)
-├── scripts/                        # Maintenance and sync scripts
-├── public/                         # Static assets
-├── ARCHITECTURE.md                 # Technical architecture guide
-├── CONTRIBUTING.md                 # Developer contribution guidelines
-├── vite.config.ts
-├── tailwind.config.ts
-├── tsconfig.app.json
-└── package.json
+│   │   ├── onboarding-bre/         # Wizard de onboarding con IA
+│   │   ├── dashboard/, followup/, scoring/, reporting/
+│   │   ├── conversations/, import/, meta-ads/, manual-sale/
+│   ├── infrastructure/
+│   │   ├── chatwoot/                    # ChatwootClient (vía chatwoot-proxy)
+│   │   └── supabase/                    # EdgeFunctionClient, TeamClient,
+│   │                                     # OrganizationIntegrationsClient...
+│   ├── lib/                        # chatwootRuntimeConfig, helpers en transición
+│   ├── pages/                      # Login, Register, ForgotPassword, Team...
+│   ├── services/                   # StorageService (IndexedDB)
+│   └── shared/ui/dashboard/        # Componentes presentacionales reutilizables
+├── supabase/
+│   ├── migrations/                 # 31 migraciones SQL (public/cw/bre)
+│   └── functions/                  # 11 Edge Functions (Deno)
+├── workers/onboarding-bre/         # Worker Python (Playwright + Scrapy)
+├── tests/                          # Tests unitarios por capa (Node test runner)
+├── PROJECT_STATUS.md               # Estado completo, arquitectura, roadmap
+└── CLAUDE.md                       # Guía para agentes de IA sobre este repo
 ```
 
 ---
 
 ## Product Features / Modules
 
-### `features/dashboard`
-Main executive analysis module. Includes:
-- **ExecutiveOverview**: High-level KPIs (incoming leads, contact rate, interest rate, scheduling, SLA).
-- **FunnelLayer**: Drop-off visualization by commercial pipeline stage.
-- **OperationalEfficiency**: Speed metrics (time to first contact, % within SLA, pipeline aging).
-- **TrendLayer / HistoricalTrendLayer**: Temporal evolution of key metrics.
-- **PerformanceLayer**: Comparison by channel, campaign, and owner.
-
-### `features/followup`
-**Lead Action Queue**: Actionable work queue prioritizing leads requiring immediate human contact. Filters by priority, status, channel, and owner. Urgency and expired SLA badges.
-
-### `features/scoring`
-Lead scoring engine with visualization of KPIs by score, score distribution, and risk profiles.
-
-### `features/reporting`
-Manual export module (CSV/Excel) and configuration of scheduled reports with email delivery. Sending history and automation management.
-
-### `features/conversations`
-View of synchronized conversations from Chatwoot with filtering capabilities and history tracking.
-
-### `features/import`
-Bulk lead import from Excel files with column validation and attribute mapping.
+Ver tabla completa en [PROJECT_STATUS.md](PROJECT_STATUS.md#31-frontend--feature-sliced-design--clean-architecture).
 
 ---
 
 ## Applied Design Patterns
 
-### 1. Feature-Sliced Design (FSD)
-Code organization by product slices with clear layer separation (ui → model → lib → api). Each feature is autonomous and cohesive.
-
-### 2. Ports & Adapters (Hexagonal Architecture)
-- **Ports** (`application/`): TypeScript interfaces that define the domain's input/output contracts.
-- **Adapters** (`infrastructure/`): Concrete implementations of Chatwoot, Supabase, and IndexedDB that translate external responses to domain types.
-
-### 3. Tactical Domain-Driven Design (DDD)
-- **Value Objects**: Types like `LeadStage`, `LeadScore`, `ChannelType` are discriminated types without identity.
-- **Domain Logic**: Business rules (lead prioritization, attribute resolution, SLA calculation) live in pure `domain/`, with no external dependencies.
-- **Ubiquitous Language**: Names of types and functions reflect business vocabulary (`resolveLeadStage`, `normalizeLabels`, `AttributeRecord`).
-
-### 4. React Query as a Synchronization Layer
-TanStack Query handles server-state (Supabase, Chatwoot API), caching, revalidation, and loading/error states. Components receive `data`, `isLoading`, `error` without manually managing fetches.
-
-### 5. Context + Hooks as UI Application Layer
-`DashboardDataContext` acts as an orchestrator: it aggregates data from multiple sources (IndexedDB snapshot + Supabase) and exposes them to features via hooks (`useDashboardData`).
-
-### 6. Snapshot Pattern with IndexedDB
-Chatwoot conversations are synchronized and stored locally in IndexedDB via `StorageService`. Dashboards read from the local snapshot for performance, with periodic background synchronization.
-
-### 7. Type-Safe Attribute Resolution
-Chatwoot contact and conversation attributes (which arrive as `unknown`) are safely resolved in `domain/lead/leadAttributes.ts` using `UnknownRecord` (not `any`), with pure and deterministic functions.
+1. **Feature-Sliced Design (FSD)** — organización por slices de producto, cada feature autónoma.
+2. **Ports & Adapters (Hexagonal)** — `application/` define contratos, `infrastructure/` los implementa (Chatwoot, Supabase, IndexedDB).
+3. **Tactical DDD** — value objects (`LeadStage`, `LeadScore`), lógica de negocio pura en `domain/`, vocabulario de negocio en nombres (`resolveLeadStage`).
+4. **TanStack Query como capa de sincronización** — cache, revalidación, loading/error sin fetch manual.
+5. **Context + Hooks** — `AuthContext`/`DashboardDataContext` orquestan estado global expuesto vía hooks.
+6. **Snapshot pattern** — conversaciones de Chatwoot cacheadas en IndexedDB, sync periódico en background.
+7. **Resolución tipada de atributos** — atributos de Chatwoot (`unknown`) resueltos con `UnknownRecord`, nunca `any`.
+8. **Vault + Ports server-side** — secretos por-negocio nunca cruzan al cliente; se resuelven en Edge Functions vía funciones `security definer` restringidas a `service_role`.
 
 ---
 
 ## Setup and Startup
 
-### Prerequisites
+### Prerrequisitos
 - Node.js `>= 18`
-- npm or bun
+- Cuenta de Supabase con acceso al proyecto `imfgvtcqisknzuyzhsur`
+- (Opcional, para el onboarding BRE local) Docker, para correr `workers/onboarding-bre`
 
-### Steps
+### Pasos
 
 ```sh
-# 1. Clone the repository
+# 1. Clonar el repositorio
 git clone <REPOSITORY_URL>
-cd testings-dashboard
+cd simplia-leads-project
 
-# 2. Install dependencies
+# 2. Instalar dependencias
 npm install
 
-# 3. Configure environment variables
+# 3. Configurar variables de entorno
 cp .env.example .env
+# Editar .env: VITE_SUPABASE_URL, VITE_SUPABASE_ANON_KEY (proyecto imfgvtcqisknzuyzhsur),
+# VITE_CHATWOOT_BASE_URL=https://app.chatwoot.com (fija, no cambia por negocio)
 
-# 4. Edit .env with your credentials (see environment variables section)
-
-# 5. Start the development server
+# 4. Levantar el servidor de desarrollo
 npm run dev
 ```
 
-The application will be available at `http://localhost:5173`.
+La app queda en `http://localhost:8080`.
+
+Para probar el flujo completo: `/register` → confirmar correo → `/login` → entra directo al onboarding BRE (un negocio = un proyecto) → wizard completo → paso de conexión de Chatwoot → dashboard → botón "Equipo" (solo el dueño del negocio) para invitar usuarios.
 
 ---
 
 ## Available Scripts
 
-| Script | Description |
+| Script | Descripción |
 |---|---|
-| `npm run dev` | Development server with hot reload |
-| `npm run build` | Production build in `/dist` |
-| `npm run preview` | Preview the production build |
-| `npm run typecheck` | TypeScript type checking without emitting |
-| `npm run lint` | Linting with ESLint |
-| `npm run test:domain` | Domain rules tests |
-| `npm run test:application` | Application view models tests |
-| `npm run test:infrastructure` | Infrastructure mappers tests |
-| `npm run test:features` | Features models tests |
-| `npm run test:unit` | All unit tests in sequence |
-| `npm run check` | Complete pipeline: typecheck → tests → build |
+| `npm run dev` | Servidor de desarrollo (puerto 8080) |
+| `npm run build` | Build de producción en `/dist` |
+| `npm run preview` | Preview del build de producción |
+| `npm run typecheck` | `tsc --noEmit` |
+| `npm run lint` | ESLint |
+| `npm run test:domain` / `test:application` / `test:infrastructure` / `test:features` | Tests por capa |
+| `npm run test:unit` | Todos los tests unitarios |
+| `npm run check` | Pipeline completo: typecheck → tests → build (correr antes de dar por terminado cualquier cambio) |
 
 ---
 
 ## Environment Variables
 
-Copy `.env.example` to `.env` and fill in the following values:
-
 ```env
-# Supabase — fijas para el proyecto de producción: no cambian por negocio/cliente
-# ni se rotan por entorno (prod/stage). Se configuran una sola vez.
-VITE_SUPABASE_URL=https://XXXX.supabase.co
-VITE_SUPABASE_ANON_KEY=eyJhbGciOiJIUzI1NiIs...
+# Supabase — fijo para el proyecto de producción, no cambia por negocio/cliente
+VITE_SUPABASE_URL=https://imfgvtcqisknzuyzhsur.supabase.co
+VITE_SUPABASE_ANON_KEY=eyJhbGciOi...
 
-# Chatwoot
-# VITE_CHATWOOT_BASE_URL es la misma para TODOS los negocios/clientes y para
-# siempre; no depende del entorno (prod/stage/etc.).
+# Chatwoot — la URL base es la misma para TODOS los negocios y para siempre.
+# El token y el account ID de cada negocio NUNCA van aquí: viven cifrados en
+# Supabase Vault y se resuelven server-side. Cada negocio los ingresa una
+# sola vez en el paso final del onboarding.
 VITE_CHATWOOT_BASE_URL=https://app.chatwoot.com
-# VITE_CHATWOOT_API_KEY y VITE_CHATWOOT_ACCOUNT_ID SÍ cambian por cada
-# negocio/cliente: deben configurarse de nuevo al dar de alta uno nuevo.
-VITE_CHATWOOT_API_KEY=your_api_key
-VITE_CHATWOOT_ACCOUNT_ID=1
-
-# App configuration
-VITE_APP_ENV=development
 ```
 
-> ⚠️ **Never** commit the `.env` file with real credentials. It is included in `.gitignore`.
+Secretos de Edge Functions (globales de Simplia vs. por-negocio en el vault) documentados con el comando exacto `supabase secrets set` en [`.env.example`](.env.example) y en detalle en [PROJECT_STATUS.md, sección 8](PROJECT_STATUS.md#8-secretos-qué-es-global-simplia-vs-por-negocio-vault).
+
+> ⚠️ **Nunca** commitear `.env` con credenciales reales. Está en `.gitignore`.
 
 ---
 
 ## Database (Supabase)
 
-The project uses Supabase as the backend:
-- **Authentication**: Users and sessions managed by Supabase Auth with RLS (Row Level Security).
-- **PostgreSQL**: Storage for scheduled reports, user configurations, user profiles, and execution logs.
-- **Edge Functions**: Email report sending logic executed on the server.
-- **Migrations**: Located in the `/supabase/` folder, applied using the Supabase CLI.
+Tres schemas: `public` (identidad, tenancy, vault), `cw` (estado operativo de Chatwoot, RLS multi-tenant), `bre` (onboarding BRE, solo `service_role`). Detalle completo de tablas y RLS en [PROJECT_STATUS.md, sección 3.2](PROJECT_STATUS.md#32-backend--supabase-multi-schema).
 
 ```sh
-# Apply migrations (requires Supabase CLI)
-supabase db push
+# Aplicar migraciones (requiere Supabase CLI vinculado al proyecto)
+npx supabase db push
+```
+
+---
+
+## Edge Functions
+
+11 funciones en `supabase/functions/` (Deno). Listado completo con responsabilidades en [PROJECT_STATUS.md, sección 3.3](PROJECT_STATUS.md#33-edge-functions-deno-supabasefunctions).
+
+```sh
+# Desplegar una función
+npx supabase functions deploy <nombre> --project-ref imfgvtcqisknzuyzhsur
+```
+
+---
+
+## Onboarding BRE Worker
+
+`workers/onboarding-bre/`: worker Python (Playwright + Scrapy) que scrapea la presencia pública de un negocio. No puede ser Edge Function (Deno no soporta navegador headless, timeout insuficiente) — ver justificación técnica en [PROJECT_STATUS.md, sección 6](PROJECT_STATUS.md#6-onboarding-bre--worker-python).
+
+```sh
+cd workers/onboarding-bre
+docker build -t simplia/onboarding-bre-worker .
+docker run --rm --env-file .env simplia/onboarding-bre-worker
 ```
 
 ---
 
 ## Tests
 
-The project has unit tests by layer, executable without a browser environment (Native Node.js):
-
 ```
 tests/
-├── domain/
-│   ├── leadRules.test.mjs          # Prioritization logic, score, and stages
-│   └── conversationRules.test.mjs  # Labels and states rules
-├── application/
-│   └── dashboardViewModel.test.mjs # Metric view models construction
-├── infrastructure/
-│   └── conversationMapper.test.mjs # Mapping Chatwoot responses → domain
-└── features/
-    ├── followupModel.test.mjs      # Lead Action Queue prioritization
-    ├── scoringModel.test.mjs       # Score calculations
-    └── reportExportModel.test.mjs  # Export datasets construction
+├── domain/             # leadRules, conversationRules, permissions
+├── application/         # dashboardViewModel
+├── infrastructure/      # conversationMapper
+└── features/             # followup, scoring, reportExport, reportCatalog,
+                           # aiReportPrompt, metaAdsInsights, onboardingBreModel
 ```
 
-Run all tests:
 ```sh
 npm run test:unit
 ```
+
+El worker Python tiene su propia suite: `cd workers/onboarding-bre && pytest`.
 
 ---
 
 ## Code Conventions
 
-- **Code Language**: English (identifiers, technical comments, function and type names).
-- **Product Language**: Spanish (user-visible copy, KPI names, UI labels).
-- **Imports**: Use the `@/` alias for absolute paths from `src/` (configured in `tsconfig.app.json` and `vite.config.ts`).
-- **Types**: Prefer explicit types over `any`. Use `UnknownRecord` for payloads from external sources.
-- **Components**: Components in `shared/ui/` are purely presentational and should not contain business logic.
-- **Hooks**: State logic and effects live in feature hooks, not in components.
-- **Linting**: Existing `any` errors are warnings (migration gate). New code in `domain/` and `infrastructure/` must be fully typed.
+- **Idioma del código**: inglés (identificadores, comentarios técnicos, nombres).
+- **Idioma de producto**: español (copy visible al usuario, nombres de KPIs, labels de UI).
+- **Imports**: alias `@/` para rutas absolutas desde `src/`.
+- **Tipos**: sin `any` en código nuevo — usar `unknown`/`UnknownRecord` y validar explícitamente.
+- **Componentes en `shared/ui/`**: puramente presentacionales, sin lógica de negocio.
+- **Secretos**: nunca en el navegador; decidir explícitamente si son globales o por-negocio (vault) antes de escribir código.
+- **Multi-tenancy por diseño**: cualquier tabla/función nueva que toque datos operativos debe considerar `organization_id` desde el diseño, no como parche después.
+
+Ver la lista completa de principios de desarrollo a mantener en [PROJECT_STATUS.md, sección 10](PROJECT_STATUS.md#10-principios-de-desarrollo-que-se-deben-mantener-siempre).
 
 ---
 
 ## Deployment
 
-The project is configured for deployment on **Vercel**. The configuration is in `vercel.json`.
+Frontend configurado para **Vercel** (`vercel.json`, detecta Vite automáticamente). Backend en Supabase (Edge Functions + Postgres). Worker de onboarding BRE: hoy local/Docker, con Google Cloud Run Jobs listo para activar (ver [PROJECT_STATUS.md, sección 9.1](PROJECT_STATUS.md#91-despliegue-en-google-cloud-run-jobs)).
 
 ```sh
-# Production build
-npm run build
-
-# The output directory is /dist
+npm run build   # salida en /dist
 ```
-
-Vercel automatically detects the project as Vite and applies the corresponding configuration.

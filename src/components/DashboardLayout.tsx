@@ -1,4 +1,5 @@
 import { lazy, Suspense, useEffect, useState, type ReactNode } from 'react';
+import { Link } from 'react-router-dom';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Button } from '@/components/ui/button';
 import {
@@ -14,7 +15,8 @@ import {
     Database,
     Activity,
     RefreshCw,
-    Gauge
+    Gauge,
+    Users
 } from 'lucide-react';
 import { useDashboardContext } from '@/context/useDashboardContext';
 import { DateRangePicker } from '@/shared/ui/dashboard/DateRangePicker';
@@ -152,6 +154,14 @@ const DashboardLayout = () => {
                             <div className="hidden lg:flex items-center bg-amber-500/10 text-amber-700 px-3 py-1 rounded-full text-xs font-semibold border border-amber-200">
                                 Datos en vivo no disponibles
                             </div>
+                        )}
+                        {isAdmin(role) && (
+                            <Button variant="ghost" size="sm" asChild className="gap-2">
+                                <Link to="/team">
+                                    <Users className="h-4 w-4" />
+                                    <span className="hidden sm:inline">Equipo</span>
+                                </Link>
+                            </Button>
                         )}
                         <Button
                             variant="ghost"

@@ -68,6 +68,89 @@ const assertDb = (result: { error?: unknown }) => {
     return result;
 };
 
+// --- Cloud Run Jobs trigger -------------------------------------------------
+// Best-effort: when GCP isn't configured (local dev, where
+// workers/onboarding-bre polls the queue itself), triggerCloudRunWorker()
+// is a silent no-op and start_scrape/retry_source behave exactly as before.
+// Once GCP_SERVICE_ACCOUNT_KEY_JSON / GCP_CLOUD_RUN_REGION /
+// GCP_CLOUD_RUN_JOB_NAME are set as secrets, every enqueued scrape fires one
+// Cloud Run Job execution that claims and processes exactly that job, then
+// exits — no server left running (and billed) between onboardings.
+
+const base64UrlEncode = (input: string | Uint8Array) => {
+    const raw = typeof input === "string" ? input : String.fromCharCode(...input);
+    return btoa(raw).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+};
+
+const pemPrivateKeyToDer = (pem: string) => {
+    const base64 = pem
+        .replace(/-----BEGIN PRIVATE KEY-----/, "")
+        .replace(/-----END PRIVATE KEY-----/, "")
+        .replace(/\s+/g, "");
+    const binary = atob(base64);
+    const bytes = new Uint8Array(binary.length);
+    for (let i = 0; i < binary.length; i += 1) bytes[i] = binary.charCodeAt(i);
+    return bytes.buffer;
+};
+
+const getGcpAccessToken = async (clientEmail: string, privateKeyPem: string): Promise<string> => {
+    const nowSeconds = Math.floor(Date.now() / 1000);
+    const header = base64UrlEncode(JSON.stringify({ alg: "RS256", typ: "JWT" }));
+    const claims = base64UrlEncode(JSON.stringify({
+        iss: clientEmail,
+        scope: "https://www.googleapis.com/auth/cloud-platform",
+        aud: "https://oauth2.googleapis.com/token",
+        exp: nowSeconds + 3600,
+        iat: nowSeconds,
+    }));
+    const unsignedToken = `${header}.${claims}`;
+
+    const key = await crypto.subtle.importKey(
+        "pkcs8",
+        pemPrivateKeyToDer(privateKeyPem),
+        { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" },
+        false,
+        ["sign"],
+    );
+    const signature = await crypto.subtle.sign("RSASSA-PKCS1-v1_5", key, new TextEncoder().encode(unsignedToken));
+    const jwt = `${unsignedToken}.${base64UrlEncode(new Uint8Array(signature))}`;
+
+    const response = await fetch("https://oauth2.googleapis.com/token", {
+        method: "POST",
+        headers: { "Content-Type": "application/x-www-form-urlencoded" },
+        body: new URLSearchParams({
+            grant_type: "urn:ietf:params:oauth:grant-type:jwt-bearer",
+            assertion: jwt,
+        }),
+    });
+    if (!response.ok) throw new Error(`No se pudo obtener el token de GCP (HTTP ${response.status}): ${(await response.text()).slice(0, 500)}`);
+    const tokenData = await response.json();
+    return tokenData.access_token as string;
+};
+
+const triggerCloudRunWorker = async (): Promise<void> => {
+    const keyJson = Deno.env.get("GCP_SERVICE_ACCOUNT_KEY_JSON");
+    const region = Deno.env.get("GCP_CLOUD_RUN_REGION");
+    const jobName = Deno.env.get("GCP_CLOUD_RUN_JOB_NAME");
+    if (!keyJson || !region || !jobName) return;
+
+    try {
+        const serviceAccount = JSON.parse(keyJson);
+        const accessToken = await getGcpAccessToken(serviceAccount.client_email, serviceAccount.private_key);
+        const runUrl = `https://run.googleapis.com/v2/projects/${serviceAccount.project_id}/locations/${region}/jobs/${jobName}:run`;
+        const response = await fetch(runUrl, {
+            method: "POST",
+            headers: { Authorization: `Bearer ${accessToken}`, "Content-Type": "application/json" },
+            body: JSON.stringify({}),
+        });
+        if (!response.ok) {
+            console.error(`Cloud Run Job trigger failed (HTTP ${response.status}): ${(await response.text()).slice(0, 500)}`);
+        }
+    } catch (error) {
+        console.error("Cloud Run Job trigger error:", errorMessage(error));
+    }
+};
+
 const isPrivateIpv4 = (host: string) => {
     const parts = host.split(".").map(Number);
     if (parts.length !== 4 || parts.some((part) => !Number.isInteger(part) || part < 0 || part > 255)) return false;
@@ -4100,7 +4183,7 @@ const buildOperationalAssets = (params: {
                 : "No se reconocio una normativa automatica para el pais del negocio; queda pendiente texto legal manual antes de publicar.",
         templateDecision: "Las plantillas se separaron entre universales y especificas por objetivo, sin publicar en n8n.",
         matcherDecision: "El matcher sera deterministico y solo emitira labels permitidos.",
-        compilerProfile: isAppointments ? "Perfil de citas agendadas inspirado en la estructura Monte Midas." : "Perfil de reuniones agendadas inspirado en la estructura Simplia Leads.",
+        compilerProfile: isAppointments ? "Perfil de citas agendadas inspirado en la estructura Simplia Leads." : "Perfil de reuniones agendadas inspirado en la estructura Simplia Leads.",
         aiBrainContract: "El AI Brain decide filtros, gates, LOPDP y recomendaciones auditables; el Prompt Compiler escribe el prompt final con estructura fija.",
     };
     const promptTemplateEntries = [...universalTemplateEntries, ...objectiveTemplateEntries, ...faqTemplateEntries];
@@ -5547,15 +5630,11 @@ serve(async (req) => {
         };
 
         if (action === "list_projects") {
-            let projectIds: string[] | null = null;
-            if (role === "company_admin") {
-                const { data, error } = await bre.from("project_members").select("project_id").eq("user_id", user.id);
-                if (error) throw error;
-                projectIds = (data || []).map((row: any) => row.project_id);
-                if (!projectIds.length) return json({ projects: [] });
-            }
             let query = bre.from("projects").select("*, project_members(user_id)").order("updated_at", { ascending: false });
-            if (projectIds) query = query.in("id", projectIds);
+            if (role !== "platform_admin") {
+                assert(activeOrganizationId, "No existe una organización activa.", 403);
+                query = query.eq("organization_id", activeOrganizationId);
+            }
             const { data, error } = await query;
             if (error) throw error;
             return json({ projects: (data || []).map((project: any) => ({
@@ -5588,7 +5667,11 @@ serve(async (req) => {
         if (action === "create_project") {
             assert(activeOrganizationId, "No existe una organización activa para crear proyectos.", 403);
             assert(role === "platform_admin" || role === "company_admin" || role === "company_owner", "Solo administradores del negocio pueden crear proyectos.", 403);
-            const name = String(body.name || "").trim();
+            let name = String(body.name || "").trim();
+            if (!name) {
+                const { data: org } = await admin.from("organizations").select("name").eq("id", activeOrganizationId).maybeSingle();
+                name = String(org?.name || "Onboarding").trim() || "Onboarding";
+            }
             const assignedUserIds = Array.from(new Set([
                 user.id,
                 ...(Array.isArray(body.assignedUserIds) ? body.assignedUserIds.map(String) : []),
@@ -5709,6 +5792,7 @@ serve(async (req) => {
                 limits: { maxPages: 50, maxDepth: 3 },
             } });
             if (queueError) throw queueError;
+            await triggerCloudRunWorker();
             return json({ runId: run.id }, 202);
         }
 
