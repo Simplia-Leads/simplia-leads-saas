@@ -1,16 +1,19 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { ensureChatwootWebhook } from "../_shared/chatwoot-webhooks.ts";
+import { getResendEnv, renderSimpliaEmail, sendResendEmail } from "../_shared/resend.ts";
 
 const corsHeaders = {
     "Access-Control-Allow-Origin": "*",
-    "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+    "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type, x-admin-view-account, x-admin-view-organization",
 };
 
 type SupabaseClient = ReturnType<typeof createClient>;
 type UnknownRecord = Record<string, any>;
 
 const ADMIN_ROLES = ["company_owner", "company_admin"];
+const SUBSCRIPTION_STATUSES = ["active", "past_due", "suspended", "canceled"];
 
 const cleanText = (value: unknown) => String(value ?? "").trim();
 
@@ -37,7 +40,17 @@ interface AuthProfile {
     isPlatformAdmin: boolean;
 }
 
-const getAuthProfile = async (supabase: SupabaseClient, authHeader: string | null): Promise<AuthProfile | null> => {
+// "Ver dashboard" (/admin → Suscripciones): platform_admin no tiene
+// organización propia, así que cuando manda x-admin-view-organization (solo
+// esa vista lo hace) se le resuelve la organización objetivo para las
+// acciones normales (get_status, save_reports_openai_key, etc.). Las
+// acciones admin_* siguen tomando targetOrganizationId del body — no leen
+// esto en absoluto, así que quedan sin cambios.
+const getAuthProfile = async (
+    supabase: SupabaseClient,
+    authHeader: string | null,
+    adminViewOrganizationId: string | null,
+): Promise<AuthProfile | null> => {
     const jwt = cleanText(authHeader).replace(/^Bearer\s+/i, "");
     if (!jwt) return null;
 
@@ -51,11 +64,14 @@ const getAuthProfile = async (supabase: SupabaseClient, authHeader: string | nul
         .maybeSingle();
     if (profileError) return null;
 
-    const organizationId = cleanText((profile as UnknownRecord | null)?.current_organization_id) || null;
     const profileRole = cleanText((profile as UnknownRecord | null)?.role) || null;
+    const isPlatformAdmin = profileRole === "platform_admin";
+    const organizationId = (isPlatformAdmin && adminViewOrganizationId)
+        ? adminViewOrganizationId
+        : cleanText((profile as UnknownRecord | null)?.current_organization_id) || null;
 
     let membershipRole: string | null = null;
-    if (organizationId) {
+    if (organizationId && !(isPlatformAdmin && adminViewOrganizationId)) {
         const { data: membership } = await supabase
             .from("organization_members")
             .select("role")
@@ -69,7 +85,7 @@ const getAuthProfile = async (supabase: SupabaseClient, authHeader: string | nul
         userId: userData.user.id,
         organizationId,
         role: membershipRole || profileRole,
-        isPlatformAdmin: profileRole === "platform_admin",
+        isPlatformAdmin,
     };
 };
 
@@ -111,42 +127,144 @@ const WEBHOOK_SUBSCRIPTIONS = [
     "contact_updated",
 ];
 
-// Creates (or reuses) a Chatwoot webhook pointed at our function and returns
-// the signing secret Chatwoot generates for it — that's what
-// chatwoot-label-webhook verifies via the x-chatwoot-signature HMAC header.
-// Requires the token to belong to an account administrator; Chatwoot has no
-// per-business webhook config beyond token + account id, so this needs no
-// extra input from the business owner.
-const ensureChatwootWebhook = async (baseUrl: string, accountId: number, apiToken: string, targetUrl: string) => {
-    const listResponse = await fetch(`${baseUrl}/api/v1/accounts/${accountId}/webhooks`, {
-        headers: { api_access_token: apiToken },
-    });
-    if (!listResponse.ok) {
-        throw new Error(`No se pudo leer los webhooks de Chatwoot (HTTP ${listResponse.status}). ¿El token tiene rol de administrador?`);
+const getPendingMetaConfig = async (supabase: SupabaseClient, organizationId: string) => {
+    const { data } = await supabase
+        .from("organization_pending_meta_configs")
+        .select("ad_account_id, access_token, dataset_id, event_source_url, system_name")
+        .eq("organization_id", organizationId)
+        .maybeSingle();
+    return (data as UnknownRecord | null) ?? null;
+};
+
+const getStatusForOrg = async (supabase: SupabaseClient, supabaseUrl: string, organizationId: string) => {
+    const [chatwootTokenSet, webhookSecretSet, openaiKeySet, pendingMeta] = await Promise.all([
+        supabase.rpc("has_organization_secret", { p_organization_id: organizationId, p_secret_key: "chatwoot_api_token" }),
+        supabase.rpc("has_organization_secret", { p_organization_id: organizationId, p_secret_key: "chatwoot_webhook_secret" }),
+        supabase.rpc("has_organization_secret", { p_organization_id: organizationId, p_secret_key: "openai_api_key" }),
+        getPendingMetaConfig(supabase, organizationId),
+    ]);
+
+    const { data: mapping } = await supabase
+        .from("organization_chatwoot_accounts")
+        .select("chatwoot_account_id")
+        .eq("organization_id", organizationId)
+        .maybeSingle();
+
+    return {
+        chatwootConfigured: Boolean(chatwootTokenSet.data),
+        chatwootAccountId: (mapping as UnknownRecord | null)?.chatwoot_account_id ?? null,
+        webhookConfigured: Boolean(webhookSecretSet.data),
+        webhookUrl: webhookSecretSet.data ? buildWebhookUrl(supabaseUrl) : null,
+        openaiConfigured: Boolean(openaiKeySet.data),
+        // Meta del cliente: se guarda en staging por organización y se copia a
+        // cw.* cuando Simplia activa la cuenta de Chatwoot.
+        metaAdsConfigured: Boolean(pendingMeta?.ad_account_id && pendingMeta?.access_token),
+        metaCapiConfigured: Boolean(pendingMeta?.dataset_id && pendingMeta?.access_token),
+    };
+};
+
+// Opción B: cada cliente conecta y paga su propia cuenta de OpenAI.
+const saveOpenAiKeyForOrg = async (supabase: SupabaseClient, organizationId: string, apiKey: string) => {
+    if (!apiKey.startsWith("sk-")) {
+        throw new Error("La API key de OpenAI no tiene un formato válido.");
     }
-    const listPayload = await listResponse.json().catch(() => ({} as UnknownRecord));
-    const existing = (listPayload?.payload?.webhooks as UnknownRecord[] | undefined)?.find((w) => w.url === targetUrl);
-    if (existing?.secret) {
-        return { secret: cleanText(existing.secret), created: false };
+    const { error } = await supabase.rpc("set_organization_secret", {
+        p_organization_id: organizationId,
+        p_secret_key: "openai_api_key",
+        p_secret_value: apiKey,
+    });
+    if (error) throw new Error(error.message);
+};
+
+// chatwoot-label-webhook verifies the "SimpliaLeads Sync" webhook Chatwoot
+// signs via the x-chatwoot-signature HMAC header, using the secret captured
+// below. Requires the token to belong to an account administrator; Chatwoot
+// has no per-business webhook config beyond token + account id, so this
+// needs no extra input from whoever configures it.
+const saveChatwootCredentialsForOrg = async (
+    supabase: SupabaseClient,
+    supabaseUrl: string,
+    organizationId: string,
+    chatwootBaseUrl: string,
+    apiToken: string,
+    accountId: number,
+) => {
+    await validateChatwootCredentials(chatwootBaseUrl, accountId, apiToken);
+
+    const { error: mappingError } = await supabase
+        .from("organization_chatwoot_accounts")
+        .upsert({ organization_id: organizationId, chatwoot_account_id: accountId }, { onConflict: "organization_id" });
+    if (mappingError) throw new Error(mappingError.message);
+
+    const { error: tokenError } = await supabase.rpc("set_organization_secret", {
+        p_organization_id: organizationId,
+        p_secret_key: "chatwoot_api_token",
+        p_secret_value: apiToken,
+    });
+    if (tokenError) throw new Error(tokenError.message);
+
+    // Auto-create the webhook in the business's Chatwoot account (or reuse
+    // it if it already exists) and capture Chatwoot's own signing secret —
+    // no manual copy/paste into Chatwoot required.
+    const webhookUrl = buildWebhookUrl(supabaseUrl);
+    let webhookConfigured = false;
+    const warnings: string[] = [];
+    try {
+        const { secret } = await ensureChatwootWebhook(chatwootBaseUrl, accountId, apiToken, webhookUrl, "SimpliaLeads Sync", WEBHOOK_SUBSCRIPTIONS);
+        const { error: webhookSecretError } = await supabase.rpc("set_organization_secret", {
+            p_organization_id: organizationId,
+            p_secret_key: "chatwoot_webhook_secret",
+            p_secret_value: secret,
+        });
+        if (webhookSecretError) throw new Error(webhookSecretError.message);
+        webhookConfigured = true;
+    } catch (webhookError) {
+        // Credentials themselves are valid and saved; the webhook is what
+        // feeds leads in automatically, so surface this as a warning rather
+        // than failing the whole save.
+        warnings.push(`Webhook de sincronización: ${errorMessage(webhookError)}`);
     }
 
-    const createResponse = await fetch(`${baseUrl}/api/v1/accounts/${accountId}/webhooks`, {
-        method: "POST",
-        headers: { api_access_token: apiToken, "Content-Type": "application/json" },
-        // Chatwoot's webhook_create_update_payload schema is flat: { url, name, subscriptions } —
-        // not nested under a "webhook" key.
-        body: JSON.stringify({ url: targetUrl, name: "SimpliaLeads Sync", subscriptions: WEBHOOK_SUBSCRIPTIONS }),
-    });
-    if (!createResponse.ok) {
-        throw new Error(`No se pudo crear el webhook en Chatwoot (HTTP ${createResponse.status}). El token necesita rol de administrador en la cuenta.`);
+    // onboarding-bre-api's save_operational_objective already picked the
+    // right fixed n8n webhook URL (citas vs reuniones) for this org and
+    // recorded it in integration_project_ids. Create that second webhook now
+    // that we finally have valid Chatwoot credentials. Idempotent —
+    // ensureChatwootWebhook reuses an existing webhook by URL.
+    const { data: n8nMapping } = await supabase
+        .from("integration_project_ids")
+        .select("metadata")
+        .eq("organization_id", organizationId)
+        .eq("integration", "n8n")
+        .order("updated_at", { ascending: false })
+        .limit(1)
+        .maybeSingle();
+    const n8nWebhookUrl = cleanText((n8nMapping as UnknownRecord | null)?.metadata && (n8nMapping as UnknownRecord).metadata.webhookUrl);
+    if (n8nWebhookUrl) {
+        try {
+            await ensureChatwootWebhook(chatwootBaseUrl, accountId, apiToken, n8nWebhookUrl, "SimpliaLeads Bot", ["message_created"]);
+        } catch (n8nWebhookError) {
+            warnings.push(`Webhook del bot: ${errorMessage(n8nWebhookError)}`);
+        }
     }
-    // Response schema is also flat: { id, url, name, subscriptions, secret, account_id }.
-    const created = await createResponse.json().catch(() => ({} as UnknownRecord));
-    const secret = cleanText(created?.secret);
-    if (!secret) {
-        throw new Error("Chatwoot creó el webhook pero no devolvió un secreto de firma (campo \"secret\" vacío). Intenta de nuevo o revisa la versión de tu cuenta de Chatwoot.");
-    }
-    return { secret, created: true };
+
+    return { webhookUrl, webhookConfigured, warnings };
+};
+
+const getOrganizationOwnerEmail = async (supabase: SupabaseClient, organizationId: string): Promise<string> => {
+    const { data: ownerRow } = await supabase
+        .from("organization_members")
+        .select("user_id")
+        .eq("organization_id", organizationId)
+        .eq("role", "company_owner")
+        .limit(1)
+        .maybeSingle();
+    if (!(ownerRow as UnknownRecord | null)?.user_id) return "";
+    const { data: ownerProfile } = await supabase
+        .from("user_profiles")
+        .select("email")
+        .eq("id", (ownerRow as UnknownRecord).user_id)
+        .maybeSingle();
+    return cleanText((ownerProfile as UnknownRecord | null)?.email);
 };
 
 serve(async (req) => {
@@ -159,37 +277,26 @@ serve(async (req) => {
 
         const supabase = createClient(supabaseUrl, serviceRoleKey, { auth: { persistSession: false } });
         const body = await req.json().catch(() => ({} as UnknownRecord));
-        const profile = await getAuthProfile(supabase, req.headers.get("Authorization"));
-        if (!profile?.organizationId) {
-            return jsonResponse({ ok: false, error: "No autenticado o sin organización activa." }, { status: 401 });
+        const adminViewOrganizationId = cleanText(req.headers.get("x-admin-view-organization")) || null;
+        const profile = await getAuthProfile(supabase, req.headers.get("Authorization"), adminViewOrganizationId);
+        // platform_admin has no organization of its own, so the guard is
+        // profile-level here and org-level per action.
+        if (!profile) {
+            return jsonResponse({ ok: false, error: "No autenticado." }, { status: 401 });
         }
 
         const action = cleanText(body.action || "get_status") || "get_status";
         const chatwootBaseUrl = cleanText(body.chatwootBaseUrl) || Deno.env.get("CHATWOOT_BASE_URL") || "https://app.chatwoot.com";
 
         if (action === "get_status") {
-            const [chatwootTokenSet, webhookSecretSet, openaiKeySet] = await Promise.all([
-                supabase.rpc("has_organization_secret", { p_organization_id: profile.organizationId, p_secret_key: "chatwoot_api_token" }),
-                supabase.rpc("has_organization_secret", { p_organization_id: profile.organizationId, p_secret_key: "chatwoot_webhook_secret" }),
-                supabase.rpc("has_organization_secret", { p_organization_id: profile.organizationId, p_secret_key: "openai_api_key" }),
-            ]);
-
-            const { data: mapping } = await supabase
-                .from("organization_chatwoot_accounts")
-                .select("chatwoot_account_id")
-                .eq("organization_id", profile.organizationId)
-                .maybeSingle();
-
-            return jsonResponse({
-                ok: true,
-                status: {
-                    chatwootConfigured: Boolean(chatwootTokenSet.data),
-                    chatwootAccountId: (mapping as UnknownRecord | null)?.chatwoot_account_id ?? null,
-                    webhookConfigured: Boolean(webhookSecretSet.data),
-                    webhookUrl: webhookSecretSet.data ? buildWebhookUrl(supabaseUrl) : null,
-                    openaiConfigured: Boolean(openaiKeySet.data),
-                },
-            });
+            // 403, NUNCA 401: el cliente frontend (EdgeFunctionClient) hace
+            // signOut automático ante 401 repetidos, y un platform_admin sin
+            // organización propia no debe ser deslogueado por esto.
+            if (!profile.organizationId) {
+                return jsonResponse({ ok: false, error: "Sin organización activa." }, { status: 403 });
+            }
+            const status = await getStatusForOrg(supabase, supabaseUrl, profile.organizationId);
+            return jsonResponse({ ok: true, status });
         }
 
         if (action === "save_chatwoot_credentials") {
@@ -203,40 +310,310 @@ serve(async (req) => {
                 return jsonResponse({ ok: false, error: "apiToken y accountId son obligatorios." }, { status: 400 });
             }
 
-            await validateChatwootCredentials(chatwootBaseUrl, accountId, apiToken);
+            const { webhookUrl, webhookConfigured, warnings } = await saveChatwootCredentialsForOrg(
+                supabase, supabaseUrl, profile.organizationId, chatwootBaseUrl, apiToken, accountId,
+            );
 
-            const { error: mappingError } = await supabase
-                .from("organization_chatwoot_accounts")
-                .upsert({ organization_id: profile.organizationId, chatwoot_account_id: accountId }, { onConflict: "organization_id" });
-            if (mappingError) throw new Error(mappingError.message);
-
-            const { error: tokenError } = await supabase.rpc("set_organization_secret", {
-                p_organization_id: profile.organizationId,
-                p_secret_key: "chatwoot_api_token",
-                p_secret_value: apiToken,
+            return jsonResponse({
+                ok: true,
+                status: {
+                    chatwootConfigured: true,
+                    chatwootAccountId: accountId,
+                    webhookConfigured,
+                    webhookUrl: webhookConfigured ? webhookUrl : null,
+                },
+                warning: warnings.length ? warnings.join(" ") : undefined,
             });
-            if (tokenError) throw new Error(tokenError.message);
+        }
 
-            // Auto-create the webhook in the business's own Chatwoot account
-            // (or reuse it if it already exists) and capture Chatwoot's own
-            // signing secret — no manual copy/paste into Chatwoot required.
-            const webhookUrl = buildWebhookUrl(supabaseUrl);
-            let webhookConfigured = false;
-            let webhookWarning: string | undefined;
+        if (action === "save_reports_openai_key") {
+            if (!requireOrgAdmin(profile)) {
+                return jsonResponse({ ok: false, error: "Solo el administrador del negocio puede configurar esta clave." }, { status: 403 });
+            }
+            await saveOpenAiKeyForOrg(supabase, profile.organizationId, cleanText(body.apiKey));
+            return jsonResponse({ ok: true, status: { openaiConfigured: true } });
+        }
+
+        // Meta del cliente durante el onboarding: la cuenta de Chatwoot aún no
+        // existe, así que se guarda en staging por organización.
+        if (action === "save_pending_meta_ads") {
+            if (!requireOrgAdmin(profile)) {
+                return jsonResponse({ ok: false, error: "Solo el administrador del negocio puede configurar Meta." }, { status: 403 });
+            }
+            const adAccountId = cleanText(body.adAccountId);
+            const token = cleanText(body.token);
+            if (!adAccountId || !token) {
+                return jsonResponse({ ok: false, error: "adAccountId y token son obligatorios." }, { status: 400 });
+            }
+            const { error: upsertError } = await supabase
+                .from("organization_pending_meta_configs")
+                .upsert({ organization_id: profile.organizationId, ad_account_id: adAccountId, access_token: token }, { onConflict: "organization_id" });
+            if (upsertError) throw new Error(upsertError.message);
+            return jsonResponse({ ok: true });
+        }
+
+        if (action === "save_pending_meta_capi") {
+            if (!requireOrgAdmin(profile)) {
+                return jsonResponse({ ok: false, error: "Solo el administrador del negocio puede configurar Meta." }, { status: 403 });
+            }
+            const datasetId = cleanText(body.datasetId);
+            const eventSourceUrl = cleanText(body.eventSourceUrl);
+            const systemName = cleanText(body.systemName);
+            if (!datasetId || !eventSourceUrl) {
+                return jsonResponse({ ok: false, error: "datasetId y eventSourceUrl son obligatorios." }, { status: 400 });
+            }
+            const pending = await getPendingMetaConfig(supabase, profile.organizationId);
+            if (!cleanText(pending?.access_token)) {
+                return jsonResponse({ ok: false, error: "Guarda primero Meta Ads Insights: Meta CAPI usa ese mismo token." }, { status: 400 });
+            }
+            const { error: updateError } = await supabase
+                .from("organization_pending_meta_configs")
+                .update({ dataset_id: datasetId, event_source_url: eventSourceUrl, system_name: systemName || "Simplia Leads" })
+                .eq("organization_id", profile.organizationId);
+            if (updateError) throw new Error(updateError.message);
+            return jsonResponse({ ok: true });
+        }
+
+        // El negocio terminó sus 3 integraciones (OpenAI + Meta Ads + CAPI):
+        // avisar a Simplia que falta solo la configuración manual de Chatwoot.
+        // Idempotente vía organizations.metadata.activation_requested_at.
+        if (action === "request_activation") {
+            if (!requireOrgAdmin(profile)) {
+                return jsonResponse({ ok: false, error: "Solo el administrador del negocio puede solicitar la activación." }, { status: 403 });
+            }
+            const orgStatus = await getStatusForOrg(supabase, supabaseUrl, profile.organizationId);
+            if (!orgStatus.openaiConfigured || !orgStatus.metaAdsConfigured || !orgStatus.metaCapiConfigured) {
+                return jsonResponse({ ok: false, error: "Completa OpenAI, Meta Ads Insights y Meta CAPI antes de solicitar la activación." }, { status: 400 });
+            }
+
+            const { data: org } = await supabase
+                .from("organizations")
+                .select("name, metadata")
+                .eq("id", profile.organizationId)
+                .maybeSingle();
+            const metadata = ((org as UnknownRecord | null)?.metadata ?? {}) as UnknownRecord;
+            if (metadata.activation_requested_at) {
+                return jsonResponse({ ok: true, alreadyRequested: true });
+            }
+
+            const { error: markError } = await supabase
+                .from("organizations")
+                .update({ metadata: { ...metadata, activation_requested_at: new Date().toISOString() } })
+                .eq("id", profile.organizationId);
+            if (markError) throw new Error(markError.message);
+
             try {
-                const { secret } = await ensureChatwootWebhook(chatwootBaseUrl, accountId, apiToken, webhookUrl);
-                const { error: webhookSecretError } = await supabase.rpc("set_organization_secret", {
-                    p_organization_id: profile.organizationId,
-                    p_secret_key: "chatwoot_webhook_secret",
-                    p_secret_value: secret,
+                const resendEnv = getResendEnv();
+                if (resendEnv) {
+                    const { data: notifSetting } = await supabase
+                        .from("billing_settings").select("value").eq("key", "admin_notification_email").maybeSingle();
+                    const notifyEmail = cleanText((notifSetting as UnknownRecord | null)?.value?.email) || "soporte@simpliaconsulting.com";
+                    const ownerEmail = await getOrganizationOwnerEmail(supabase, profile.organizationId);
+                    const orgName = cleanText((org as UnknownRecord | null)?.name) || "Negocio sin nombre";
+                    const appBaseUrl = (Deno.env.get("APP_BASE_URL") ?? "").replace(/\/$/, "");
+                    await sendResendEmail({
+                        apiKey: resendEnv.apiKey,
+                        from: resendEnv.from,
+                        to: [notifyEmail],
+                        subject: `Onboarding finalizado — falta configurar Chatwoot: ${orgName}`,
+                        html: renderSimpliaEmail({
+                            title: "Negocio listo para configuración final",
+                            paragraphsHtml: [
+                                `El negocio <strong>${orgName}</strong> llegó al estado final de su onboarding: completó su API key de OpenAI, Meta Ads Insights y Meta CAPI.`,
+                                `Correo del administrador: <strong>${ownerEmail || "desconocido"}</strong>`,
+                                "Falta el paso manual de Simplia: crear su cuenta de Chatwoot e ingresar el API access token y el account ID en el portal interno. Al guardarlos, su dashboard se habilita y el cliente recibe el correo de activación.",
+                            ],
+                            ...(appBaseUrl ? { cta: { label: "Abrir portal de activaciones", url: `${appBaseUrl}/admin` } } : {}),
+                        }),
+                    });
+                }
+            } catch (emailError) {
+                console.error("No se pudo enviar la notificación de activación pendiente:", emailError);
+            }
+
+            return jsonResponse({ ok: true, alreadyRequested: false });
+        }
+
+        // ------------------------------------------------------------------
+        // Internal portal actions (Simplia staff only)
+        // ------------------------------------------------------------------
+        if (action.startsWith("admin_")) {
+            if (!profile.isPlatformAdmin) {
+                return jsonResponse({ ok: false, error: "Solo el equipo de Simplia puede usar esta acción." }, { status: 403 });
+            }
+        }
+
+        if (action === "admin_list_pending_activations") {
+            const bre = supabase.schema("bre");
+            const { data: projects, error: projectsError } = await bre
+                .from("projects")
+                .select("id, name, organization_id, operational_completed_at")
+                .eq("status", "ready_for_technical_review")
+                .order("operational_completed_at", { ascending: true });
+            if (projectsError) throw new Error(projectsError.message);
+
+            const items: UnknownRecord[] = [];
+            for (const project of (projects ?? []) as UnknownRecord[]) {
+                const organizationId = cleanText(project.organization_id);
+                if (!organizationId) continue;
+
+                const { data: hasToken } = await supabase.rpc("has_organization_secret", {
+                    p_organization_id: organizationId,
+                    p_secret_key: "chatwoot_api_token",
                 });
-                if (webhookSecretError) throw new Error(webhookSecretError.message);
-                webhookConfigured = true;
-            } catch (webhookError) {
-                // Credentials themselves are valid and saved; the webhook is
-                // what feeds leads in automatically, so surface this as a
-                // warning rather than failing the whole save.
-                webhookWarning = errorMessage(webhookError);
+                if (hasToken) continue; // already activated
+
+                const [{ data: org }, ownerEmail, { data: reviewRow }, orgStatus] = await Promise.all([
+                    supabase.from("organizations").select("name").eq("id", organizationId).maybeSingle(),
+                    getOrganizationOwnerEmail(supabase, organizationId),
+                    bre.from("technical_review_queue")
+                        .select("review_status")
+                        .eq("project_id", project.id)
+                        .order("created_at", { ascending: false })
+                        .limit(1)
+                        .maybeSingle(),
+                    getStatusForOrg(supabase, supabaseUrl, organizationId),
+                ]);
+
+                items.push({
+                    organizationId,
+                    organizationName: cleanText((org as UnknownRecord | null)?.name) || "Negocio sin nombre",
+                    projectId: project.id,
+                    projectName: cleanText(project.name),
+                    adminEmail: ownerEmail,
+                    completedAt: project.operational_completed_at ?? null,
+                    reviewStatus: cleanText((reviewRow as UnknownRecord | null)?.review_status) || "pending_review",
+                    // El cliente ya completó sus 3 integraciones (OpenAI + Meta)
+                    clientIntegrationsReady: Boolean(orgStatus.openaiConfigured && orgStatus.metaAdsConfigured && orgStatus.metaCapiConfigured),
+                });
+            }
+
+            return jsonResponse({ ok: true, items });
+        }
+
+        if (action === "admin_get_status") {
+            const targetOrganizationId = cleanText(body.targetOrganizationId);
+            if (!targetOrganizationId) {
+                return jsonResponse({ ok: false, error: "targetOrganizationId es obligatorio." }, { status: 400 });
+            }
+            const status = await getStatusForOrg(supabase, supabaseUrl, targetOrganizationId);
+            return jsonResponse({ ok: true, status });
+        }
+
+        if (action === "admin_save_chatwoot_credentials") {
+            const targetOrganizationId = cleanText(body.targetOrganizationId);
+            const apiToken = cleanText(body.apiToken);
+            const accountId = normalizeAccountId(body.accountId);
+            if (!targetOrganizationId || !apiToken || !accountId) {
+                return jsonResponse({ ok: false, error: "targetOrganizationId, apiToken y accountId son obligatorios." }, { status: 400 });
+            }
+
+            const { data: org, error: orgError } = await supabase
+                .from("organizations")
+                .select("name")
+                .eq("id", targetOrganizationId)
+                .maybeSingle();
+            if (orgError) throw new Error(orgError.message);
+            if (!org) {
+                return jsonResponse({ ok: false, error: "La organización no existe." }, { status: 404 });
+            }
+
+            const { webhookUrl, webhookConfigured, warnings } = await saveChatwootCredentialsForOrg(
+                supabase, supabaseUrl, targetOrganizationId, chatwootBaseUrl, apiToken, accountId,
+            );
+
+            // OpenAI ya la ingresó el propio negocio durante su onboarding
+            // (Opción B: cada cliente conecta y paga su propia cuenta) — no
+            // hay nada que hacer aquí para esa integración.
+
+            // El cliente guardó su Meta durante el onboarding en staging (la
+            // cuenta de Chatwoot no existía). Ahora que existe, copiar a las
+            // tablas reales keyed por account_id.
+            try {
+                const pendingMeta = await getPendingMetaConfig(supabase, targetOrganizationId);
+                const cw = supabase.schema("cw");
+                if (cleanText(pendingMeta?.ad_account_id) && cleanText(pendingMeta?.access_token)) {
+                    const { error: adsError } = await cw.from("meta_ads_configs").upsert({
+                        account_id: accountId,
+                        ad_account_id: cleanText(pendingMeta!.ad_account_id),
+                        access_token: cleanText(pendingMeta!.access_token),
+                        token_last_four: cleanText(pendingMeta!.access_token).slice(-4),
+                        enabled: true,
+                        configured_at: new Date().toISOString(),
+                    }, { onConflict: "account_id" });
+                    if (adsError) throw new Error(`Meta Ads: ${adsError.message}`);
+                }
+                if (cleanText(pendingMeta?.dataset_id) && cleanText(pendingMeta?.access_token)) {
+                    const { error: capiError } = await cw.from("meta_capi_configs").upsert({
+                        account_id: accountId,
+                        dataset_id: cleanText(pendingMeta!.dataset_id),
+                        access_token: cleanText(pendingMeta!.access_token),
+                        token_last_four: cleanText(pendingMeta!.access_token).slice(-4),
+                        event_source_url: cleanText(pendingMeta!.event_source_url),
+                        system_name: cleanText(pendingMeta!.system_name) || "Simplia Leads",
+                        enabled: true,
+                        configured_at: new Date().toISOString(),
+                    }, { onConflict: "account_id" });
+                    if (capiError) throw new Error(`Meta CAPI: ${capiError.message}`);
+                }
+            } catch (metaCopyError) {
+                warnings.push(`Copia de configuración Meta: ${errorMessage(metaCopyError)}`);
+            }
+
+            // Activation implies the technical review is done for this org's
+            // projects still sitting in the queue.
+            const bre = supabase.schema("bre");
+            const { data: orgProjects } = await bre
+                .from("projects")
+                .select("id")
+                .eq("organization_id", targetOrganizationId)
+                .eq("status", "ready_for_technical_review");
+            const projectIds = ((orgProjects ?? []) as UnknownRecord[]).map((row) => row.id).filter(Boolean);
+            if (projectIds.length) {
+                const { error: reviewError } = await bre
+                    .from("technical_review_queue")
+                    .update({ review_status: "approved" })
+                    .in("project_id", projectIds)
+                    .in("review_status", ["pending_review", "in_review"]);
+                if (reviewError) warnings.push(`Revisión técnica: ${reviewError.message}`);
+            }
+
+            // Tell the business their dashboard is live. Never fail the
+            // activation because of the email.
+            try {
+                const resendEnv = getResendEnv();
+                if (resendEnv) {
+                    const ownerEmail = await getOrganizationOwnerEmail(supabase, targetOrganizationId);
+                    const { data: billingProfile } = await supabase
+                        .from("organization_billing_profiles")
+                        .select("billing_email")
+                        .eq("organization_id", targetOrganizationId)
+                        .maybeSingle();
+                    const recipients = Array.from(new Set(
+                        [ownerEmail, cleanText((billingProfile as UnknownRecord | null)?.billing_email)].filter(Boolean),
+                    ));
+                    if (recipients.length) {
+                        const orgName = cleanText((org as UnknownRecord).name) || "tu negocio";
+                        const appBaseUrl = (Deno.env.get("APP_BASE_URL") ?? "").replace(/\/$/, "");
+                        await sendResendEmail({
+                            apiKey: resendEnv.apiKey,
+                            from: resendEnv.from,
+                            to: recipients,
+                            subject: `¡Tu dashboard de SimpliaLeads ya está activo! — ${orgName}`,
+                            html: renderSimpliaEmail({
+                                title: "¡Tu dashboard está activo!",
+                                paragraphsHtml: [
+                                    `¡Buenas noticias! El equipo de Simplia terminó de configurar la plataforma de <strong>${orgName}</strong>.`,
+                                    "Ya puedes entrar con tu correo administrativo y tu contraseña para ver tus leads, tu asistente y tus métricas.",
+                                ],
+                                ...(appBaseUrl ? { cta: { label: "Entrar a mi dashboard", url: `${appBaseUrl}/login` } } : {}),
+                                footnote: "Si algo no se ve como esperabas, respóndenos a este correo y lo revisamos.",
+                            }),
+                        });
+                    }
+                }
+            } catch (emailError) {
+                warnings.push(`Correo de activación: ${errorMessage(emailError)}`);
             }
 
             return jsonResponse({
@@ -247,28 +624,154 @@ serve(async (req) => {
                     webhookConfigured,
                     webhookUrl: webhookConfigured ? webhookUrl : null,
                 },
-                warning: webhookWarning,
+                warning: warnings.length ? warnings.join(" ") : undefined,
             });
         }
 
-        if (action === "save_reports_openai_key") {
-            if (!requireOrgAdmin(profile)) {
-                return jsonResponse({ ok: false, error: "Solo el administrador del negocio puede configurar esta clave." }, { status: 403 });
+        if (action === "admin_list_subscriptions") {
+            const { data: subs, error: subsError } = await supabase
+                .from("organization_subscriptions")
+                .select("id, organization_id, status, subscribed_at, current_period_start, next_renewal_at, organizations(name), subscription_plans(code, name, included_qualified_leads, monthly_price_usd, extra_lead_price_usd, included_whatsapp_messages, extra_whatsapp_message_price_usd)")
+                .order("subscribed_at", { ascending: true });
+            if (subsError) throw new Error(subsError.message);
+
+            const bre = supabase.schema("bre");
+            const items = [];
+            for (const sub of (subs ?? []) as UnknownRecord[]) {
+                const [{ count }, wppResult, openaiKeySet, chatwootTokenSet, { data: latestProject }] = await Promise.all([
+                    supabase
+                        .from("billing_qualified_leads")
+                        .select("id", { count: "exact", head: true })
+                        .eq("organization_id", sub.organization_id)
+                        .gte("first_qualified_at", sub.current_period_start),
+                    supabase.rpc("count_whatsapp_messages", {
+                        p_organization_id: sub.organization_id,
+                        p_from: sub.current_period_start,
+                        p_to: sub.next_renewal_at,
+                    }),
+                    supabase.rpc("has_organization_secret", {
+                        p_organization_id: sub.organization_id,
+                        p_secret_key: "openai_api_key",
+                    }),
+                    supabase.rpc("has_organization_secret", {
+                        p_organization_id: sub.organization_id,
+                        p_secret_key: "chatwoot_api_token",
+                    }),
+                    bre.from("projects")
+                        .select("id")
+                        .eq("organization_id", sub.organization_id)
+                        .order("updated_at", { ascending: false })
+                        .limit(1)
+                        .maybeSingle(),
+                ]);
+                items.push({
+                    organizationId: sub.organization_id,
+                    organizationName: cleanText(sub.organizations?.name) || "Negocio sin nombre",
+                    status: sub.status,
+                    subscribedAt: sub.subscribed_at,
+                    currentPeriodStart: sub.current_period_start,
+                    nextRenewalAt: sub.next_renewal_at,
+                    planCode: cleanText(sub.subscription_plans?.code),
+                    planName: cleanText(sub.subscription_plans?.name),
+                    includedQualifiedLeads: Number(sub.subscription_plans?.included_qualified_leads ?? 0),
+                    monthlyPriceUsd: Number(sub.subscription_plans?.monthly_price_usd ?? 0),
+                    extraLeadPriceUsd: Number(sub.subscription_plans?.extra_lead_price_usd ?? 0),
+                    includedWhatsappMessages: Number(sub.subscription_plans?.included_whatsapp_messages ?? 0),
+                    extraWhatsappMessagePriceUsd: Number(sub.subscription_plans?.extra_whatsapp_message_price_usd ?? 0),
+                    currentPeriodQualifiedLeads: count ?? 0,
+                    currentPeriodWhatsappMessages: Number(wppResult.data ?? 0),
+                    openaiConfigured: Boolean(openaiKeySet.data),
+                    chatwootConfigured: Boolean(chatwootTokenSet.data),
+                    projectId: (latestProject as UnknownRecord | null)?.id ?? null,
+                });
             }
 
-            const apiKey = cleanText(body.apiKey);
-            if (!apiKey.startsWith("sk-")) {
-                return jsonResponse({ ok: false, error: "La API key de OpenAI no tiene un formato válido." }, { status: 400 });
+            return jsonResponse({ ok: true, items });
+        }
+
+        if (action === "admin_delete_organization") {
+            const targetOrganizationId = cleanText(body.targetOrganizationId);
+            const confirmName = cleanText(body.confirmName);
+            if (!targetOrganizationId || !confirmName) {
+                return jsonResponse({ ok: false, error: "targetOrganizationId y confirmName son obligatorios." }, { status: 400 });
             }
 
-            const { error } = await supabase.rpc("set_organization_secret", {
-                p_organization_id: profile.organizationId,
-                p_secret_key: "openai_api_key",
-                p_secret_value: apiKey,
+            const { data: org } = await supabase
+                .from("organizations")
+                .select("name")
+                .eq("id", targetOrganizationId)
+                .maybeSingle();
+            if (!org) {
+                return jsonResponse({ ok: false, error: "La organización no existe." }, { status: 404 });
+            }
+            if (cleanText((org as UnknownRecord).name) !== confirmName) {
+                return jsonResponse({ ok: false, error: "El nombre de confirmación no coincide con el nombre del negocio." }, { status: 400 });
+            }
+
+            // Full DB purge (cw + bre + vault + org-exclusive auth users +
+            // the org row). Returns the bre-raw paths SQL cannot delete.
+            const { data: storagePaths, error: purgeError } = await supabase.rpc("purge_organization_data", {
+                p_organization_id: targetOrganizationId,
             });
-            if (error) throw new Error(error.message);
+            if (purgeError) throw new Error(purgeError.message);
 
-            return jsonResponse({ ok: true, status: { openaiConfigured: true } });
+            const warnings: string[] = [];
+            const paths = (storagePaths as string[] | null ?? []).filter(Boolean);
+            for (let i = 0; i < paths.length; i += 100) {
+                const { error: storageError } = await supabase.storage.from("bre-raw").remove(paths.slice(i, i + 100));
+                if (storageError) {
+                    warnings.push(`Storage: ${storageError.message}`);
+                    break;
+                }
+            }
+
+            return jsonResponse({
+                ok: true,
+                deletedStorageObjects: paths.length,
+                warning: warnings.length ? warnings.join(" ") : undefined,
+            });
+        }
+
+        if (action === "admin_update_subscription") {
+            const targetOrganizationId = cleanText(body.targetOrganizationId);
+            if (!targetOrganizationId) {
+                return jsonResponse({ ok: false, error: "targetOrganizationId es obligatorio." }, { status: 400 });
+            }
+
+            const updates: UnknownRecord = {};
+            const newStatus = cleanText(body.status);
+            if (newStatus) {
+                if (!SUBSCRIPTION_STATUSES.includes(newStatus)) {
+                    return jsonResponse({ ok: false, error: `Estado inválido: ${newStatus}` }, { status: 400 });
+                }
+                updates.status = newStatus;
+            }
+            const planCode = cleanText(body.planCode);
+            if (planCode) {
+                const { data: plan } = await supabase
+                    .from("subscription_plans")
+                    .select("id")
+                    .eq("code", planCode)
+                    .eq("is_active", true)
+                    .maybeSingle();
+                if (!plan) {
+                    return jsonResponse({ ok: false, error: `Plan inválido o inactivo: ${planCode}` }, { status: 400 });
+                }
+                // Mid-period plan changes take effect immediately for access,
+                // but the period is billed with the plan active at close time.
+                updates.plan_id = (plan as UnknownRecord).id;
+            }
+            if (!Object.keys(updates).length) {
+                return jsonResponse({ ok: false, error: "Nada que actualizar: envía status y/o planCode." }, { status: 400 });
+            }
+
+            const { error: updateError } = await supabase
+                .from("organization_subscriptions")
+                .update(updates)
+                .eq("organization_id", targetOrganizationId);
+            if (updateError) throw new Error(updateError.message);
+
+            return jsonResponse({ ok: true });
         }
 
         return jsonResponse({ ok: false, error: `Acción desconocida: ${action}` }, { status: 400 });

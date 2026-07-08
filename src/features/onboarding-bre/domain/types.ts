@@ -326,6 +326,12 @@ export interface OnboardingBreProjectV1 extends OnboardingBreProjectSummaryV1 {
     promptVersion: BrePromptVersionV1 | null;
     matcherVersion: BreMatcherVersionV1 | null;
     operationalCompletionEvent: OperationalOnboardingCompletedV1 | null;
+    n8nBotWebhook: N8nBotWebhookV1 | null;
+}
+
+export interface N8nBotWebhookV1 {
+    externalProjectId: string;
+    webhookUrl: string | null;
 }
 
 export interface BaseBusinessContextCompletedV1 {

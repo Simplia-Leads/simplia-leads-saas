@@ -24,19 +24,20 @@ export interface MetaCapiConfigResponse {
 }
 
 export interface SaveMetaCapiConfigParams {
-    graphVersion: string;
+    graphVersion?: string;
     datasetId: string;
     accessToken?: string;
     eventSourceUrl: string;
-    eventName: string;
-    source: string;
+    eventName?: string;
+    source?: string;
     systemName: string;
-    appointmentStatus: string;
-    actionSource: string;
-    defaultChannel: string;
-    clientUserAgent: string;
+    appointmentStatus?: string;
+    actionSource?: string;
+    defaultChannel?: string;
+    clientUserAgent?: string;
     testEventCode?: string;
-    enabled: boolean;
+    enabled?: boolean;
+    accountId?: number;
 }
 
 export type MetaCapiEventKind = "appointment" | "sale" | "test";

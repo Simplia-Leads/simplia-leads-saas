@@ -1,6 +1,8 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { ensureChatwootWebhook } from "../_shared/chatwoot-webhooks.ts";
+import { isValidIanaTimezone, resolveAppointmentTimezone } from "../_shared/timezone.ts";
 
 const corsHeaders = {
     "Access-Control-Allow-Origin": "*",
@@ -348,59 +350,6 @@ const validateLocationsPayload = (locations: any[]) => {
             status: location?.status === "suggested" ? "suggested" : "confirmed",
         };
     });
-};
-
-const normalizeTimezoneLookupText = (value: unknown) => String(value || "")
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .toLowerCase();
-
-const isValidIanaTimezone = (value: unknown) => {
-    const timezone = String(value || "").trim();
-    if (!timezone) return false;
-    try {
-        Intl.DateTimeFormat("en-US", { timeZone: timezone }).format(new Date());
-        return true;
-    } catch {
-        return false;
-    }
-};
-
-const timezoneHints: Array<{ timezone: string; terms: string[] }> = [
-    { timezone: "America/Guayaquil", terms: ["ecuador", "quito", "guayaquil", "cuenca", "santo domingo", "sangolqui", "tumbaco", "pichincha"] },
-    { timezone: "Europe/Madrid", terms: ["espana", "españa", "madrid", "barcelona", "valencia", "sevilla", "zaragoza"] },
-    { timezone: "Europe/London", terms: ["reino unido", "united kingdom", "london", "londres", "england"] },
-    { timezone: "America/New_York", terms: ["new york", "nueva york", "miami", "florida", "washington", "boston"] },
-    { timezone: "America/Chicago", terms: ["chicago", "texas", "houston", "dallas"] },
-    { timezone: "America/Denver", terms: ["denver", "colorado", "phoenix", "arizona"] },
-    { timezone: "America/Los_Angeles", terms: ["los angeles", "san francisco", "california", "seattle", "las vegas"] },
-    { timezone: "America/Mexico_City", terms: ["mexico", "ciudad de mexico", "cdmx", "guadalajara", "monterrey"] },
-    { timezone: "America/Bogota", terms: ["colombia", "bogota", "medellin", "cali"] },
-    { timezone: "America/Lima", terms: ["peru", "lima", "arequipa"] },
-    { timezone: "America/Santiago", terms: ["chile", "santiago"] },
-    { timezone: "America/Argentina/Buenos_Aires", terms: ["argentina", "buenos aires", "cordoba"] },
-    { timezone: "America/Panama", terms: ["panama"] },
-    { timezone: "America/Costa_Rica", terms: ["costa rica", "san jose"] },
-    { timezone: "America/Santo_Domingo", terms: ["republica dominicana", "santo domingo"] },
-];
-
-const resolveAppointmentTimezone = (location: any, contextFields: any[] = [], fallbackTimezone = "America/Guayaquil") => {
-    const explicit = String(location?.appointment_timezone || location?.appointmentTimezone || "").trim();
-    if (isValidIanaTimezone(explicit)) return explicit;
-    const fallback = isValidIanaTimezone(fallbackTimezone) ? fallbackTimezone : "America/Guayaquil";
-    const contextText = (contextFields || [])
-        .map((field: any) => `${field?.key || ""} ${field?.value || ""}`)
-        .join(" ");
-    const haystack = normalizeTimezoneLookupText([
-        location?.name,
-        location?.address,
-        location?.hours,
-        location?.google_maps_url,
-        location?.googleMapsUrl,
-        contextText,
-    ].filter(Boolean).join(" "));
-    const match = timezoneHints.find((hint) => hint.terms.some((term) => haystack.includes(normalizeTimezoneLookupText(term))));
-    return match?.timezone || fallback;
 };
 
 const weekdayValues = new Set(["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"]);
@@ -2125,8 +2074,8 @@ const emojiForTemplate = (mode: unknown, token: "welcome" | "location" | "calend
         location: "📍",
         calendar: "📅",
         ok: "✅",
-        warning: "⚠️",
-        info: "ℹ️",
+        warning: "⚠\ufe0f",
+        info: "ℹ\ufe0f",
     };
     return icons[token] || "";
 };
@@ -2137,7 +2086,7 @@ const withTemplateEmoji = (mode: unknown, token: "welcome" | "location" | "calen
 };
 
 const templateEmojiPattern = /[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}\u{2139}]/u;
-const templateEmojiStripPattern = /[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}\u{2139}\uFE0F]/gu;
+const templateEmojiStripPattern = /[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}\u{2139}\ufe0f]/gu;
 
 const stripTemplateEmojis = (value: string) => String(value || "")
     .replace(templateEmojiStripPattern, "")
@@ -2151,7 +2100,7 @@ const emojiForTemplateName = (name: string) => {
     if (/CITA|REUNION|FECHA|HORA|AGENDA|HORARIO/.test(normalized)) return "📅";
     if (/UBICACION|CIUDAD|SEDE|REFERENCIA|MAPA|DIRECCION/.test(normalized)) return "📍";
     if (/LOPDP|DATOS|CONSENTIMIENTO|IDENTIFICACION|CORREO|TELEFONO/.test(normalized)) return "🔒";
-    if (/NO_APLICA|DESINTERESADO|NO_INTERES|LENGUAJE|ERROR|INVALIDO|FUERA|PASADA/.test(normalized)) return "⚠️";
+    if (/NO_APLICA|DESINTERESADO|NO_INTERES|LENGUAJE|ERROR|INVALIDO|FUERA|PASADA/.test(normalized)) return "⚠\ufe0f";
     if (/AGRADECIMIENTO|ACEPTADO|CLIENTE_INTERESADO|INTERES/.test(normalized)) return "✅";
     if (/FAQ|DUDA|INFORMACION|PREGUNTA|ASESOR|HUMANO/.test(normalized)) return "💬";
     if (/BIENVENIDA|SALUDO/.test(normalized)) return "👋";
@@ -5436,12 +5385,13 @@ serve(async (req) => {
 
         const getProjectDto = async (projectId: string) => {
             const project = await assertProjectAccess(projectId);
-            const [membersResult, sourcesResult, runsResult, fieldsResult, answersResult] = await Promise.all([
+            const [membersResult, sourcesResult, runsResult, fieldsResult, answersResult, n8nWebhookResult] = await Promise.all([
                 bre.from("project_members").select("user_id").eq("project_id", projectId),
                 bre.from("sources").select("*").eq("project_id", projectId).order("created_at"),
                 bre.from("scrape_runs").select("*").eq("project_id", projectId).order("created_at", { ascending: false }).limit(1),
                 bre.from("context_fields").select("*").eq("project_id", projectId).order("category").order("field_key"),
                 bre.from("section_answers").select("*").eq("project_id", projectId),
+                admin.from("integration_project_ids").select("external_project_id,metadata").eq("bre_project_id", projectId).eq("integration", "n8n").maybeSingle(),
             ]);
             for (const result of [membersResult, sourcesResult, runsResult, fieldsResult, answersResult]) if (result.error) throw result.error;
             const latestRun = runsResult.data?.[0] || null;
@@ -5626,7 +5576,62 @@ serve(async (req) => {
                     createdAt: matcherVersionResult.data.created_at,
                 } : null,
                 operationalCompletionEvent: project.operational_completion_payload || null,
+                n8nBotWebhook: n8nWebhookResult.data ? {
+                    externalProjectId: n8nWebhookResult.data.external_project_id,
+                    webhookUrl: (n8nWebhookResult.data.metadata as any)?.webhookUrl || null,
+                } : null,
             };
+        };
+
+        // Fixed, shared n8n workflows — one for citas, one for reuniones.
+        // No manual input needed; the right one is picked from the
+        // project's operational objective the moment it's saved.
+        const N8N_BOT_WEBHOOK_URLS: Record<string, string> = {
+            appointments: "https://primary-production-f05b.up.railway.app/webhook/a78de2b5-d79a-458d-a7aa-29e6f7ad12be",
+            meetings: "https://primary-production-f05b.up.railway.app/webhook/d0a94982-0199-4cf8-9a10-fc517a470caa",
+        };
+
+        // Best-effort: the business may not have connected Chatwoot yet
+        // (that happens later in the wizard). If credentials already exist,
+        // create the webhook now; otherwise organization-integrations-api
+        // creates it automatically once Chatwoot gets connected (it reads
+        // the same integration_project_ids row this writes).
+        const ensureN8nBotWebhook = async (project: any, objective: string) => {
+            const webhookUrl = N8N_BOT_WEBHOOK_URLS[objective];
+            if (!webhookUrl || !project.organization_id) return;
+
+            const externalProjectId = new URL(webhookUrl).pathname.split("/").filter(Boolean).pop() || webhookUrl;
+            assertDb(await admin.from("integration_project_ids")
+                .delete()
+                .eq("bre_project_id", project.id)
+                .eq("integration", "n8n"));
+            const { error: insertError } = await admin.from("integration_project_ids").insert({
+                organization_id: project.organization_id,
+                bre_project_id: project.id,
+                integration: "n8n",
+                external_project_id: externalProjectId,
+                business_name: project.name,
+                metadata: { webhookUrl, objective },
+            });
+            if (insertError) throw insertError;
+
+            try {
+                const { data: mapping } = await admin.from("organization_chatwoot_accounts")
+                    .select("chatwoot_account_id")
+                    .eq("organization_id", project.organization_id)
+                    .maybeSingle();
+                const chatwootAccountId = Number((mapping as any)?.chatwoot_account_id || 0);
+                const { data: chatwootApiToken } = await admin.rpc("get_organization_secret", {
+                    p_organization_id: project.organization_id,
+                    p_secret_key: "chatwoot_api_token",
+                });
+                if (chatwootAccountId && chatwootApiToken) {
+                    const chatwootBaseUrl = Deno.env.get("CHATWOOT_BASE_URL") || "https://app.chatwoot.com";
+                    await ensureChatwootWebhook(chatwootBaseUrl, chatwootAccountId, String(chatwootApiToken), webhookUrl, "SimpliaLeads Bot", ["message_created"]);
+                }
+            } catch (error) {
+                console.error("ensureN8nBotWebhook: failed to create Chatwoot webhook:", errorMessage(error));
+            }
         };
 
         if (action === "list_projects") {
@@ -5703,6 +5708,11 @@ serve(async (req) => {
                 entity_id: project.id,
                 payload: { assignedUserIds },
             });
+            // Ya no se crea una cuenta interna de soporte por proyecto (login
+            // predecible correo=clave=nombre del negocio): el acceso de
+            // Simplia a cada negocio pasa por /admin → Suscripciones → "Ver
+            // dashboard" (platform_admin real, auditable, sin credenciales
+            // extra que filtrar).
             return json({ projectId: project.id }, 201);
         }
 
@@ -6008,6 +6018,7 @@ serve(async (req) => {
                 entity_id: project.id,
                 payload: { objective },
             }));
+            await ensureN8nBotWebhook(project, objective);
             return json({ project: await getProjectDto(project.id) });
         }
 
@@ -6365,6 +6376,9 @@ serve(async (req) => {
                 entity_id: promptVersion.id,
                 payload: { matcherVersionId: matcherVersion.id, versionNumber },
             }));
+            // El aviso a Simplia ya no sale aquí: se envía cuando el negocio
+            // completa sus 3 integraciones (request_activation en
+            // organization-integrations-api), que es el estado final real.
             return json({ project: await getProjectDto(project.id) });
         }
 

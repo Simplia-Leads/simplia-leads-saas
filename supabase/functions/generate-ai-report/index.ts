@@ -17,7 +17,7 @@ import { canAccessCriticalReportProfile } from "../_shared/report-permissions.ts
 
 const corsHeaders = {
     "Access-Control-Allow-Origin": "*",
-    "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+    "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type, x-admin-view-account, x-admin-view-organization",
 };
 
 type GenerateAiReportPayload = {
@@ -131,24 +131,52 @@ const fetchDashboardSettings = async (supabase: ReturnType<typeof createClient>)
     return asObject((data as { settings?: unknown } | null)?.settings);
 };
 
-const fetchUserRole = async (
+// "Ver dashboard" (/admin → Suscripciones): platform_admin no tiene
+// organización propia, así que cuando manda x-admin-view-organization (solo
+// esa vista lo hace) se le resuelve la organización objetivo en vez de la
+// suya para poder generar/leer reportes de ese negocio.
+const fetchAuthContext = async (
     supabase: ReturnType<typeof createClient>,
     authHeader: string | null,
+    adminViewOrganizationId: string | null,
 ) => {
     const jwt = cleanText(authHeader).replace(/^Bearer\s+/i, "");
-    if (!jwt) return null;
+    if (!jwt) return { role: null, organizationId: null };
 
     const { data: userData, error: userError } = await supabase.auth.getUser(jwt);
-    if (userError || !userData.user) return null;
+    if (userError || !userData.user) return { role: null, organizationId: null };
 
     const { data, error } = await supabase
         .from("user_profiles")
-        .select("role")
+        .select("role,current_organization_id")
         .eq("id", userData.user.id)
         .maybeSingle();
 
-    if (error) return null;
-    return cleanText((data as { role?: unknown } | null)?.role) || null;
+    if (error) return { role: null, organizationId: null };
+    const record = data as { role?: unknown; current_organization_id?: unknown } | null;
+    const role = cleanText(record?.role) || null;
+    return {
+        role,
+        organizationId: (role === "platform_admin" && adminViewOrganizationId)
+            ? adminViewOrganizationId
+            : cleanText(record?.current_organization_id) || null,
+    };
+};
+
+// A business can bill AI reports to its own OpenAI account instead of the
+// platform's; falls back to the global secret when none is configured.
+const resolveOpenAiApiKey = async (
+    supabase: ReturnType<typeof createClient>,
+    organizationId: string | null,
+    globalApiKey: string,
+) => {
+    if (!organizationId) return globalApiKey;
+    const { data, error } = await supabase.rpc("get_organization_secret", {
+        p_organization_id: organizationId,
+        p_secret_key: "openai_api_key",
+    });
+    if (error) return globalApiKey;
+    return cleanText(data) || globalApiKey;
 };
 
 const jsonResponse = (payload: Record<string, unknown>, init?: ResponseInit) =>
@@ -183,10 +211,9 @@ serve(async (req) => {
     try {
         const supabaseUrl = Deno.env.get("SUPABASE_URL");
         const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
-        const openAiApiKey = Deno.env.get("OPENAI_API_KEY") || "";
+        const globalOpenAiApiKey = Deno.env.get("OPENAI_API_KEY") || "";
 
         if (!supabaseUrl || !serviceRoleKey) throw new Error("Missing Supabase service role environment variables.");
-        if (!openAiApiKey) throw new Error("Missing OPENAI_API_KEY.");
 
         const payload = await req.json().catch(() => ({})) as GenerateAiReportPayload;
         const action = payload.action || (payload.responseId ? "download" : "start");
@@ -197,7 +224,10 @@ serve(async (req) => {
         if (!format) throw new Error("Formato de reporte IA inválido.");
 
         const supabase = createClient(supabaseUrl, serviceRoleKey, { auth: { persistSession: false } });
-        const role = await fetchUserRole(supabase, req.headers.get("Authorization"));
+        const adminViewOrganizationId = cleanText(req.headers.get("x-admin-view-organization")) || null;
+        const { role, organizationId } = await fetchAuthContext(supabase, req.headers.get("Authorization"), adminViewOrganizationId);
+        const openAiApiKey = await resolveOpenAiApiKey(supabase, organizationId, globalOpenAiApiKey);
+        if (!openAiApiKey) throw new Error("Missing OPENAI_API_KEY.");
         if (!canAccessCriticalReportProfile(role, profileKey)) {
             return jsonResponse(failedPayload("No tienes acceso a este reporte.", { code: "forbidden" }));
         }

@@ -1,4 +1,5 @@
 import { supabase } from "@/lib/supabase";
+import { getChatwootAccountId } from "@/lib/chatwootRuntimeConfig";
 import type {
     MetaCapiConfigResponse,
     MetaCapiEventResponse,
@@ -40,9 +41,9 @@ const assertEventResponse = (payload: MetaCapiEventResponse & { error?: string }
 };
 
 export const metaCapiClient = {
-    async fetchConfig() {
+    async fetchConfig(accountId?: number) {
         const { data, error } = await supabase.functions.invoke("meta-capi", {
-            body: { action: "get_config" },
+            body: { action: "get_config", accountId: accountId ?? getChatwootAccountId() ?? undefined },
         });
 
         if (error) throw new Error(await parseFunctionError(error));
@@ -59,6 +60,7 @@ export const metaCapiClient = {
         const { data, error } = await supabase.functions.invoke("meta-capi", {
             body: {
                 action: "save_config",
+                accountId: params.accountId ?? getChatwootAccountId() ?? undefined,
                 graphVersion: params.graphVersion,
                 datasetId: params.datasetId,
                 accessToken: params.accessToken,
@@ -89,6 +91,7 @@ export const metaCapiClient = {
         const { data, error } = await supabase.functions.invoke("meta-capi", {
             body: {
                 action: "send_event",
+                accountId: getChatwootAccountId() ?? undefined,
                 eventKind: params.eventKind,
                 lead: params.lead,
                 channel: params.channel,
@@ -105,6 +108,7 @@ export const metaCapiClient = {
         const { data, error } = await supabase.functions.invoke("meta-capi", {
             body: {
                 action: "test_event",
+                accountId: getChatwootAccountId() ?? undefined,
                 lead: params.lead,
                 channel: params.channel,
                 appointmentDate: params.appointmentDate,

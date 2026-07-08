@@ -4,7 +4,7 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 
 const corsHeaders = {
     "Access-Control-Allow-Origin": "*",
-    "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+    "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type, x-admin-view-account, x-admin-view-organization",
 };
 
 type SupabaseClient = ReturnType<typeof createClient>;
@@ -30,7 +30,15 @@ const jsonResponse = (payload: Record<string, unknown>, init?: ResponseInit) =>
         headers: { ...corsHeaders, "Content-Type": "application/json", ...(init?.headers || {}) },
     });
 
-const getAuthOrganizationId = async (supabase: SupabaseClient, authHeader: string | null): Promise<string | null> => {
+// "Ver dashboard" (/admin → Suscripciones): platform_admin no tiene
+// organización propia, así que cuando manda x-admin-view-organization (solo
+// esa vista lo hace) se le resuelve la organización objetivo en vez de la
+// suya. Cualquier otro rol ignora este header por completo.
+const getAuthOrganizationId = async (
+    supabase: SupabaseClient,
+    authHeader: string | null,
+    adminViewOrganizationId: string | null,
+): Promise<string | null> => {
     const jwt = cleanText(authHeader).replace(/^Bearer\s+/i, "");
     if (!jwt) return null;
 
@@ -39,11 +47,16 @@ const getAuthOrganizationId = async (supabase: SupabaseClient, authHeader: strin
 
     const { data: profile } = await supabase
         .from("user_profiles")
-        .select("current_organization_id")
+        .select("current_organization_id, role")
         .eq("id", userData.user.id)
         .maybeSingle();
 
-    return cleanText((profile as UnknownRecord | null)?.current_organization_id) || null;
+    const record = profile as UnknownRecord | null;
+    if (adminViewOrganizationId && cleanText(record?.role) === "platform_admin") {
+        return adminViewOrganizationId;
+    }
+
+    return cleanText(record?.current_organization_id) || null;
 };
 
 const buildQueryString = (params?: UnknownRecord) => {
@@ -76,7 +89,8 @@ serve(async (req) => {
 
         const supabase = createClient(supabaseUrl, serviceRoleKey, { auth: { persistSession: false } });
         const body = await req.json().catch(() => ({} as UnknownRecord));
-        const organizationId = await getAuthOrganizationId(supabase, req.headers.get("Authorization"));
+        const adminViewOrganizationId = cleanText(req.headers.get("x-admin-view-organization")) || null;
+        const organizationId = await getAuthOrganizationId(supabase, req.headers.get("Authorization"), adminViewOrganizationId);
         if (!organizationId) {
             return jsonResponse({ error: "No autenticado o sin organización activa." }, { status: 401 });
         }

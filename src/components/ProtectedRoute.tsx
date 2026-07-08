@@ -1,13 +1,14 @@
 import { Navigate, useLocation } from 'react-router-dom';
 import { useAuth } from '@/context/useAuth';
 import { Loader2 } from 'lucide-react';
+import SubscriptionSuspended from '@/pages/SubscriptionSuspended';
 
 interface ProtectedRouteProps {
     children: React.ReactNode;
 }
 
 const ProtectedRoute = ({ children }: ProtectedRouteProps) => {
-    const { user, loading, onboardingCompleted } = useAuth();
+    const { user, role, loading, onboardingCompleted, subscriptionStatus } = useAuth();
     const location = useLocation();
 
     if (loading) {
@@ -22,13 +23,34 @@ const ProtectedRoute = ({ children }: ProtectedRouteProps) => {
         return <Navigate to="/login" state={{ from: location }} replace />;
     }
 
+    // platform_admin has no organization of its own, so the onboarding and
+    // subscription gates below can never resolve for it — Simplia staff go
+    // straight to the internal portal when landing on the dashboard root.
+    if (role === 'platform_admin') {
+        if (location.pathname === '/') {
+            return <Navigate to="/admin" replace />;
+        }
+        return <>{children}</>;
+    }
+
+    // suspended/canceled subscriptions lose dashboard access entirely;
+    // past_due keeps working (collection is handled manually by Simplia).
+    if (subscriptionStatus === 'suspended' || subscriptionStatus === 'canceled') {
+        return <SubscriptionSuspended status={subscriptionStatus} />;
+    }
+
     const isOnboardingRoute = location.pathname.startsWith('/onboarding-bre');
+    // Only the bare landing page (no projectId) is treated as "entering
+    // onboarding" for already-onboarded users; a direct link to a specific
+    // project (e.g. to reconnect Chatwoot/webhooks after onboarding) must
+    // stay reachable even once onboardingCompleted is true.
+    const isBareOnboardingRoute = location.pathname === '/onboarding-bre';
 
     if (!onboardingCompleted && !isOnboardingRoute) {
         return <Navigate to="/onboarding-bre" replace />;
     }
 
-    if (onboardingCompleted && isOnboardingRoute) {
+    if (onboardingCompleted && isBareOnboardingRoute) {
         return <Navigate to="/" replace />;
     }
 

@@ -1,28 +1,48 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { supabase } from '@/lib/supabase';
 import type { User } from '@supabase/supabase-js';
-import { AuthContext, type UserRole } from './authContextValue';
+import { AuthContext, type SignUpBillingData, type UserRole } from './authContextValue';
 import { setChatwootAccountId } from '@/lib/chatwootRuntimeConfig';
+import { setAdminViewTarget } from '@/lib/adminViewContext';
+import { queryClient } from '@/app/queryClient';
+import type { SubscriptionStatus } from '@/infrastructure/supabase/BillingClient';
 
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
     const [user, setUser] = useState<User | null>(null);
     const [role, setRole] = useState<UserRole | null>(null);
     const [organizationId, setOrganizationId] = useState<string | null>(null);
     const [onboardingCompleted, setOnboardingCompleted] = useState(false);
+    const [subscriptionStatus, setSubscriptionStatus] = useState<SubscriptionStatus | null>(null);
     const [loading, setLoading] = useState(true);
+    const lastUserIdRef = useRef<string | null>(null);
+
+    // La caché de React Query sobrevive al componente: si cambia el usuario
+    // (logout, o login con otra cuenta), los datos del anterior (estado de
+    // integraciones, portal, dashboard) no deben filtrarse a la nueva sesión.
+    const clearCacheOnUserChange = useCallback((nextUserId: string | null) => {
+        if (lastUserIdRef.current !== nextUserId) {
+            if (lastUserIdRef.current !== null) {
+                queryClient.clear();
+                setAdminViewTarget(null);
+            }
+            lastUserIdRef.current = nextUserId;
+        }
+    }, []);
 
     const checkOnboardingStatus = useCallback(async (orgId: string | null) => {
         if (!orgId) {
             setOnboardingCompleted(false);
+            setSubscriptionStatus(null);
             setChatwootAccountId(null);
             return;
         }
-        const [secretResult, mappingResult] = await Promise.all([
+        const [secretResult, mappingResult, subscriptionResult] = await Promise.all([
             supabase.rpc('has_organization_secret', {
                 p_organization_id: orgId,
                 p_secret_key: 'chatwoot_api_token',
             }),
             supabase.from('organization_chatwoot_accounts').select('chatwoot_account_id').eq('organization_id', orgId).maybeSingle(),
+            supabase.from('organization_subscriptions').select('status').eq('organization_id', orgId).maybeSingle(),
         ]);
         if (secretResult.error) {
             console.error('Error checking onboarding status:', secretResult.error);
@@ -31,6 +51,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
             setOnboardingCompleted(Boolean(secretResult.data));
         }
         setChatwootAccountId((mappingResult.data?.chatwoot_account_id as number | undefined) ?? null);
+        setSubscriptionStatus((subscriptionResult.data?.status as SubscriptionStatus | undefined) ?? null);
     }, []);
 
     const refreshOnboardingStatus = useCallback(async () => {
@@ -66,6 +87,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         };
 
         supabase.auth.getSession().then(({ data: { session } }) => {
+            clearCacheOnUserChange(session?.user?.id ?? null);
             setUser(session?.user ?? null);
             if (session?.user) {
                 loadProfile(session.user.id).finally(() => setLoading(false));
@@ -75,6 +97,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         });
 
         const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
+            clearCacheOnUserChange(session?.user?.id ?? null);
             setUser(session?.user ?? null);
             if (session?.user) {
                 loadProfile(session.user.id).finally(() => setLoading(false));
@@ -82,25 +105,37 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
                 setRole(null);
                 setOrganizationId(null);
                 setOnboardingCompleted(false);
+                setSubscriptionStatus(null);
                 setChatwootAccountId(null);
                 setLoading(false);
             }
         });
 
         return () => subscription.unsubscribe();
-    }, [checkOnboardingStatus]);
+    }, [checkOnboardingStatus, clearCacheOnUserChange]);
 
     const signIn = async (email: string, password: string) => {
         const { error } = await supabase.auth.signInWithPassword({ email, password });
         return { error };
     };
 
-    const signUp = async (email: string, password: string, businessName: string) => {
+    const signUp = async (email: string, password: string, businessName: string, billing: SignUpBillingData) => {
+        // handle_new_user (SECURITY DEFINER trigger) reads these metadata keys
+        // to provision organization + subscription + billing profile atomically.
         const { error } = await supabase.auth.signUp({
             email,
             password,
             options: {
-                data: { business_name: businessName },
+                data: {
+                    business_name: businessName,
+                    plan_code: billing.planCode,
+                    onboarding_fee_option: billing.onboardingFeeOption ?? '',
+                    ruc: billing.ruc,
+                    razon_social: billing.razonSocial,
+                    direccion: billing.direccion ?? '',
+                    telefono: billing.telefono ?? '',
+                    billing_email: billing.billingEmail ?? '',
+                },
                 emailRedirectTo: `${window.location.origin}/login`,
             },
         });
@@ -130,6 +165,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
                 role,
                 organizationId,
                 onboardingCompleted,
+                subscriptionStatus,
                 loading,
                 signIn,
                 signUp,

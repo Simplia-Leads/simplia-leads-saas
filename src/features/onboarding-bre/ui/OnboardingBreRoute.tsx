@@ -1,30 +1,50 @@
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import {
     AlertCircle,
     ArrowLeft,
     Bot,
+    Building2,
+    CalendarClock,
     CalendarDays,
     Check,
     CheckCircle2,
     ChevronRight,
     CircleHelp,
     ExternalLink,
+    Facebook,
     FileText,
     Globe2,
+    Instagram,
+    Linkedin,
+    ListChecks,
     Loader2,
     LogOut,
     MapPin,
+    Music2,
     Plus,
+    Receipt,
     RefreshCw,
     Save,
     ShieldCheck,
+    Smile,
     Sparkles,
+    Target,
+    TrendingUp,
+    Youtube,
+    type LucideIcon,
 } from "lucide-react";
 import { toast } from "sonner";
 import { useAuth } from "@/context/useAuth";
-import { saveChatwootCredentials, type OrganizationIntegrationsStatus } from "@/infrastructure/supabase/OrganizationIntegrationsClient";
+import {
+    getIntegrationsStatus,
+    requestActivation,
+    savePendingMetaAds,
+    savePendingMetaCapi,
+    saveReportsOpenAiKey,
+    type OrganizationIntegrationsStatus,
+} from "@/infrastructure/supabase/OrganizationIntegrationsClient";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
 import { Badge } from "@/components/ui/badge";
@@ -34,10 +54,9 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { Progress } from "@/components/ui/progress";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Separator } from "@/components/ui/separator";
 import { Textarea } from "@/components/ui/textarea";
+import { SectionCard } from "@/shared/ui/dashboard/SectionCard";
 import type {
     BreAgendaConfigV1,
     BreLeadCaptureFieldV1,
@@ -45,6 +64,7 @@ import type {
     BreOperationalObjective,
     BreStylePreferenceV1,
     BreSourceType,
+    BreWeeklyHourV1,
     ContextFieldV1,
     InfoSealV1,
     InternalBusinessDataV1,
@@ -81,14 +101,53 @@ import {
 } from "../model/onboardingBreModel";
 
 const projectKey = (projectId: string) => ["onboarding-bre", "project", projectId] as const;
-const SOURCE_FIELDS: Array<{ type: BreSourceType; label: string; placeholder: string; required?: boolean }> = [
+const SOURCE_FIELDS: Array<{ type: BreSourceType; label: string; placeholder: string; required?: boolean; comingSoon?: boolean }> = [
     { type: "website", label: "Sitio web oficial", placeholder: "https://empresa.com", required: true },
     { type: "instagram", label: "Instagram", placeholder: "https://instagram.com/empresa" },
     { type: "facebook", label: "Facebook", placeholder: "https://facebook.com/empresa" },
     { type: "tiktok", label: "TikTok", placeholder: "https://tiktok.com/@empresa" },
-    { type: "linkedin", label: "LinkedIn", placeholder: "https://linkedin.com/company/empresa" },
+    { type: "linkedin", label: "LinkedIn", placeholder: "Próximamente", comingSoon: true },
     { type: "youtube", label: "YouTube", placeholder: "https://youtube.com/@empresa" },
 ];
+
+const POLISHED_CARD_CLASS = "rounded-xl border shadow-card transition-all duration-300 hover:shadow-card-hover animate-fade-in";
+
+type IconBadgeVariant = "default" | "primary" | "accent" | "success" | "warning" | "destructive";
+const ICON_BADGE_VARIANT_CLASS: Record<IconBadgeVariant, string> = {
+    default: "bg-secondary text-primary",
+    primary: "bg-primary/10 text-primary",
+    accent: "bg-accent-foreground/20 text-accent-foreground",
+    success: "bg-success/20 text-success",
+    warning: "bg-warning/20 text-warning",
+    destructive: "bg-destructive/20 text-destructive",
+};
+const IconBadge = ({ icon: Icon, variant = "default", className, iconClassName }: { icon: LucideIcon; variant?: IconBadgeVariant; className?: string; iconClassName?: string }) => (
+    <div className={`flex items-center justify-center rounded-lg p-2.5 ${ICON_BADGE_VARIANT_CLASS[variant]} ${className || ""}`}>
+        <Icon className={iconClassName || "h-5 w-5"} />
+    </div>
+);
+
+const selectableCardClass = (selected: boolean) =>
+    `w-full rounded-xl border p-5 shadow-card transition-all duration-200 ${selected ? "border-primary bg-primary/5 shadow-card-hover scale-[1.02]" : "hover:border-primary/50 hover:shadow-card-hover"}`;
+
+const staggerDelay = (index: number) => ({ animationDelay: `${Math.min(index, 8) * 50}ms` });
+
+const LoadingOverlay = ({ label = "Guardando..." }: { label?: string }) => (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-background/60 backdrop-blur-sm animate-fade-in">
+        <div className="flex flex-col items-center gap-3 rounded-2xl bg-card px-8 py-6 shadow-card-hover">
+            <Loader2 className="h-8 w-8 animate-spin text-primary" />
+            <p className="text-sm font-medium text-muted-foreground">{label}</p>
+        </div>
+    </div>
+);
+
+const SelectableOptionCard = ({ selected, icon, label, description, onClick }: { selected: boolean; icon: LucideIcon; label: string; description: string; onClick: () => void }) => (
+    <button type="button" onClick={onClick} className={`${selectableCardClass(selected)} flex flex-col items-center text-center`}>
+        <IconBadge icon={icon} variant={selected ? "primary" : "default"} className={`mb-4 h-14 w-14 rounded-full ${selected ? "animate-scale-in" : ""}`} iconClassName="h-7 w-7" />
+        <p className="text-base font-semibold">{label}</p>
+        <p className="mt-1.5 text-sm text-muted-foreground">{description}</p>
+    </button>
+);
 
 const CATEGORY_LABELS: Record<string, string> = {
     identity: "Identidad",
@@ -137,29 +196,6 @@ const STATUS_LABELS: Record<string, string> = {
     partial: "Parcial",
     platform_blocked: "Plataforma bloqueada",
     failed: "Fallida",
-};
-
-const OPTIONAL_SOURCE_RETRY_LIMIT = 3;
-
-const ORIGIN_LABELS: Record<string, string> = {
-    extracted: "Fuente pública",
-    inferred: "Inferencia IA",
-    user: "Usuario",
-};
-
-const CONFIDENCE_LABELS: Record<string, string> = {
-    high: "Alta",
-    medium: "Media",
-    low: "Baja",
-};
-
-const FIELD_STATUS_LABELS: Record<string, string> = {
-    extracted: "Detectado",
-    inferred: "Hipótesis",
-    not_found: "No encontrado",
-    pending_validation: "Pendiente de validar",
-    confirmed: "Confirmado",
-    corrected: "Corregido",
 };
 
 const fieldLabel = (key: string) => key
@@ -218,23 +254,6 @@ const toSpanishError = (message?: string | null) => {
         return "No se pudo conectar con el servicio. Revisa la conexión e intenta nuevamente.";
     }
     return value;
-};
-
-const sourceProgressMessage = (source: { status?: string; errorMessage?: string | null; pagesProcessed?: number | null; sourceType?: string; type?: string; retryLimitReached?: boolean }) => {
-    if (source.retryLimitReached) return `Se agotaron los ${OPTIONAL_SOURCE_RETRY_LIMIT} reintentos. Esta fuente complementaria ya no se usará y no bloqueará el avance.`;
-    if (source.errorMessage) return toSpanishError(source.errorMessage);
-    if (source.status === "partial") return `${sourceTypeLabel(source.sourceType || source.type)} existe, pero no expuso más datos públicos útiles. Se acepta como fuente parcial.`;
-    return `${source.pagesProcessed || 0} páginas`;
-};
-
-const sourceStatusLabel = (source: { status?: string; retryLimitReached?: boolean }) =>
-    source.retryLimitReached ? `Omitida tras ${OPTIONAL_SOURCE_RETRY_LIMIT} reintentos` : (STATUS_LABELS[source.status || ""] || source.status || "Pendiente");
-
-const sourceBadgeVariant = (source: { status?: string; retryLimitReached?: boolean }) => {
-    if (source.retryLimitReached) return "secondary" as const;
-    if (["completed"].includes(source.status || "")) return "default" as const;
-    if (["failed", "platform_blocked"].includes(source.status || "")) return "destructive" as const;
-    return "secondary" as const;
 };
 
 const questionInputPlaceholder = (question: DynamicQuestionV1) => {
@@ -1037,12 +1056,12 @@ const AppShell = ({ children, projectName }: { children: React.ReactNode; projec
     const navigate = useNavigate();
     return (
         <div className="min-h-screen bg-slate-50">
-            <header className="border-b bg-white">
-                <div className="mx-auto flex max-w-7xl items-center justify-between gap-4 px-4 py-4 sm:px-6">
+            <header className="border-b bg-white animate-fade-in">
+                <div className="mx-auto flex w-full max-w-[1800px] items-center justify-between gap-4 px-4 py-4 sm:px-6 lg:px-10">
                     <div className="flex min-w-0 items-center gap-3">
-                        <div className="rounded-xl bg-primary/10 p-2 text-primary"><Sparkles className="h-5 w-5" /></div>
+                        <div className="rounded-xl bg-primary/10 p-2 text-primary shadow-card transition-shadow duration-300 hover:shadow-card-hover"><Sparkles className="h-5 w-5" /></div>
                         <div className="min-w-0">
-                            <p className="font-semibold">Onboarding BRE</p>
+                            <p className="font-display font-semibold">Onboarding</p>
                             <p className="truncate text-sm text-muted-foreground">{projectName || "Contexto base del negocio"}</p>
                         </div>
                     </div>
@@ -1056,55 +1075,42 @@ const AppShell = ({ children, projectName }: { children: React.ReactNode; projec
                     </div>
                 </div>
             </header>
-            <main className="mx-auto max-w-7xl px-4 py-8 sm:px-6">{children}</main>
+            <main className="mx-auto w-full max-w-[1800px] px-4 py-8 sm:px-6 lg:px-10">{children}</main>
         </div>
     );
 };
 
+// Solo lectura para platform_admin: los proyectos los crea cada negocio en su
+// primer login (SingleProjectRedirect); la gestión comercial vive en /admin.
 const ProjectList = () => {
-    const { role } = useAuth();
     const navigate = useNavigate();
-    const queryClient = useQueryClient();
-    const [name, setName] = useState("");
-    const [assignedUserIds, setAssignedUserIds] = useState<string[]>([]);
-    const canCreateProject = ["platform_admin", "company_owner", "company_admin"].includes(role || "");
     const projectsQuery = useQuery({
         queryKey: ["onboarding-bre", "projects"],
         queryFn: () => onboardingBreApiClient.listProjects(),
     });
-    const adminsQuery = useQuery({
-        queryKey: ["onboarding-bre", "company-admins"],
-        queryFn: () => onboardingBreApiClient.listCompanyAdmins(),
-        enabled: canCreateProject,
-    });
-    const createMutation = useMutation({
-        mutationFn: () => onboardingBreApiClient.createProject({ name, assignedUserIds }),
-        onSuccess: ({ projectId }) => {
-            queryClient.invalidateQueries({ queryKey: ["onboarding-bre", "projects"] });
-            navigate(`/onboarding-bre/${projectId}`);
-        },
-        onError: (error) => toast.error(toSpanishError(error.message)),
-    });
 
     return (
         <AppShell>
-            <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_360px]">
+            <div>
                 <section>
                     <div className="mb-5">
                         <h1 className="text-2xl font-bold tracking-tight">Proyectos BRE</h1>
-                        <p className="mt-1 text-muted-foreground">Cada proyecto mantiene su extracción pública, evidencias y contexto completamente aislados.</p>
+                        <p className="mt-1 text-muted-foreground">Todos los onboardings de los negocios. La gestión de planes, activaciones y suscripciones está en el <Link to="/admin" className="font-medium text-primary hover:underline">portal interno</Link>.</p>
                     </div>
                     {projectsQuery.isLoading ? (
                         <div className="flex items-center gap-2 text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" /> Cargando proyectos...</div>
                     ) : projectsQuery.error ? (
                         <Alert variant="destructive"><AlertCircle className="h-4 w-4" /><AlertTitle>No se pudieron cargar</AlertTitle><AlertDescription>{toSpanishError(projectsQuery.error.message)}</AlertDescription></Alert>
                     ) : projectsQuery.data?.projects.length ? (
-                        <div className="grid gap-4 md:grid-cols-2">
-                            {projectsQuery.data.projects.map((project) => (
-                                <Card key={project.id} className="cursor-pointer transition-shadow hover:shadow-md" onClick={() => navigate(`/onboarding-bre/${project.id}`)}>
+                        <div className="grid gap-4 md:grid-cols-2 2xl:grid-cols-3">
+                            {projectsQuery.data.projects.map((project, index) => (
+                                <Card key={project.id} className={`cursor-pointer ${POLISHED_CARD_CLASS}`} style={staggerDelay(index)} onClick={() => navigate(`/onboarding-bre/${project.id}`)}>
                                     <CardHeader>
                                         <div className="flex items-start justify-between gap-3">
-                                            <CardTitle className="text-lg">{project.name}</CardTitle>
+                                            <div className="flex min-w-0 items-center gap-3">
+                                                <IconBadge icon={Building2} variant="primary" />
+                                                <CardTitle className="text-lg">{project.name}</CardTitle>
+                                            </div>
                                             <Badge variant={project.status === "base_context_complete" ? "default" : "secondary"}>{STATUS_LABELS[project.status]}</Badge>
                                         </div>
                                         <CardDescription>Actualizado {new Date(project.updatedAt).toLocaleString()}</CardDescription>
@@ -1117,39 +1123,9 @@ const ProjectList = () => {
                             ))}
                         </div>
                     ) : (
-                        <Card><CardContent className="py-10 text-center text-muted-foreground">No hay proyectos asignados todavía.</CardContent></Card>
+                        <Card className="animate-fade-in"><CardContent className="py-10 text-center text-muted-foreground">No hay proyectos todavía: aparecerán aquí cuando los negocios se registren y comiencen su onboarding.</CardContent></Card>
                     )}
                 </section>
-
-                {canCreateProject && (
-                    <Card className="h-fit">
-                        <CardHeader><CardTitle>Nuevo proyecto</CardTitle><CardDescription>Crea el espacio y asígnalo a uno o más administradores de empresa.</CardDescription></CardHeader>
-                        <CardContent className="space-y-5">
-                            <div className="space-y-2">
-                                <Label htmlFor="project-name">Nombre del proyecto</Label>
-                                <Input id="project-name" value={name} onChange={(event) => setName(event.target.value)} placeholder="Ej. Onboarding Empresa ACME" />
-                            </div>
-                            <div className="space-y-3">
-                                <Label>Administradores de empresa</Label>
-                                {adminsQuery.isLoading ? <p className="text-sm text-muted-foreground">Cargando usuarios...</p> : adminsQuery.data?.users.map((admin) => (
-                                    <label key={admin.id} className="flex cursor-pointer items-center gap-3 rounded-lg border p-3 text-sm">
-                                        <Checkbox
-                                            checked={assignedUserIds.includes(admin.id)}
-                                            onCheckedChange={(checked) => setAssignedUserIds((current) => checked
-                                                ? [...current, admin.id]
-                                                : current.filter((id) => id !== admin.id))}
-                                        />
-                                        <span className="truncate">{admin.email || admin.id}</span>
-                                    </label>
-                                ))}
-                            </div>
-                            <Button className="w-full" disabled={createMutation.isPending || name.trim().length < 2 || assignedUserIds.length === 0} onClick={() => createMutation.mutate()}>
-                                {createMutation.isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Plus className="mr-2 h-4 w-4" />}
-                                Crear proyecto
-                            </Button>
-                        </CardContent>
-                    </Card>
-                )}
             </div>
         </AppShell>
     );
@@ -1158,7 +1134,6 @@ const ProjectList = () => {
 type WizardStage =
     | "sources"
     | "processing"
-    | "context"
     | "gaps"
     | "internal"
     | "objective"
@@ -1169,48 +1144,49 @@ type WizardStage =
     | "generate"
     | "review"
     | "connect";
-const STAGES: Array<{ key: WizardStage; label: string; number: number }> = [
-    { key: "sources", label: "Fuentes", number: 1 },
-    { key: "processing", label: "Análisis", number: 2 },
-    { key: "context", label: "Contexto", number: 3 },
-    { key: "gaps", label: "Faltantes", number: 4 },
-    { key: "internal", label: "Datos internos", number: 5 },
-    { key: "objective", label: "Objetivo", number: 7 },
-    { key: "locations", label: "Sedes", number: 8 },
-    { key: "agenda", label: "Agenda", number: 9 },
-    { key: "lead_fields", label: "Datos del lead", number: 10 },
-    { key: "style", label: "Estilo", number: 11 },
-    { key: "generate", label: "Generación", number: 12 },
-    { key: "review", label: "Revisión", number: 13 },
-    { key: "connect", label: "Conexión", number: 14 },
+const STAGES: Array<{ key: WizardStage; label: string }> = [
+    { key: "sources", label: "Fuentes" },
+    { key: "processing", label: "Análisis" },
+    { key: "gaps", label: "Confirmar información" },
+    { key: "internal", label: "Datos internos" },
+    { key: "objective", label: "Objetivo" },
+    { key: "locations", label: "Sedes" },
+    { key: "agenda", label: "Agenda" },
+    { key: "lead_fields", label: "Datos del lead" },
+    { key: "style", label: "Estilo" },
+    { key: "generate", label: "Generar" },
+    { key: "review", label: "Activar asistente" },
+    { key: "connect", label: "Activación" },
 ];
 
 const WizardProgress = ({
     stage,
+    stages = STAGES,
     canVisitStage,
     onSelectStage,
 }: {
     stage: WizardStage;
+    stages?: typeof STAGES;
     canVisitStage?: (stage: WizardStage) => boolean;
     onSelectStage?: (stage: WizardStage) => void;
 }) => {
-    const active = STAGES.findIndex((item) => item.key === stage);
+    const active = stages.findIndex((item) => item.key === stage);
     return (
-        <div className="mb-8 overflow-x-auto pb-2">
-            <div className="flex min-w-[1320px] items-center">
-                {STAGES.map((item, index) => {
+        <div className="mb-8 overflow-x-auto pb-2 custom-scrollbar">
+            <div className="flex items-center">
+                {stages.map((item, index) => {
                     const selectable = Boolean(canVisitStage?.(item.key));
                     const isActive = index === active;
                     const isCompleted = index < active;
                     const circleClass = isActive
-                        ? "bg-primary text-primary-foreground ring-4 ring-primary/15 shadow-sm"
+                        ? "gradient-primary text-primary-foreground ring-4 ring-primary/15 shadow-card-hover animate-pulse-glow"
                         : isCompleted
-                            ? "bg-emerald-600 text-white"
+                            ? "bg-success text-success-foreground shadow-card"
                             : "bg-muted text-muted-foreground";
                     const labelClass = isActive
                         ? "font-semibold text-primary"
                         : isCompleted
-                            ? "font-medium text-emerald-700"
+                            ? "font-medium text-success"
                             : "text-muted-foreground";
                     return (
                         <div key={item.key} className="flex flex-1 items-center last:flex-none">
@@ -1218,21 +1194,31 @@ const WizardProgress = ({
                                 type="button"
                                 disabled={!selectable}
                                 onClick={() => onSelectStage?.(item.key)}
-                                className={`flex items-center gap-2 rounded-full text-left transition ${selectable ? "cursor-pointer hover:text-primary" : "cursor-default"}`}
+                                className={`flex items-center gap-2 rounded-full text-left transition-colors duration-300 ${selectable ? "cursor-pointer hover:text-primary" : "cursor-default"}`}
                                 title={selectable ? `Ir a ${item.label}` : undefined}
                             >
-                                <div className={`flex h-8 w-8 items-center justify-center rounded-full text-sm font-semibold transition ${circleClass}`}>
-                                    {isCompleted ? <Check className="h-4 w-4" /> : item.number}
+                                <div className={`flex h-8 w-8 items-center justify-center rounded-full text-sm font-semibold transition-all duration-300 ${circleClass}`}>
+                                    {isCompleted ? <Check key="check" className="h-4 w-4 animate-scale-in" /> : <span key="number">{index + 1}</span>}
                                 </div>
-                                <span className={`whitespace-nowrap text-sm transition ${labelClass}`}>{item.label}</span>
+                                <span className={`whitespace-nowrap text-sm transition-colors duration-300 ${labelClass}`}>{item.label}</span>
                             </button>
-                            {index < STAGES.length - 1 && <div className={`mx-3 h-px flex-1 ${index < active ? "bg-emerald-500" : "bg-border"}`} />}
+                            {index < stages.length - 1 && <div className={`mx-3 h-px flex-1 transition-colors duration-500 ${index < active ? "bg-success" : "bg-border"}`} />}
                         </div>
                     );
                 })}
             </div>
         </div>
     );
+};
+
+const SOURCE_TYPE_ICONS: Record<string, LucideIcon> = {
+    website: Globe2,
+    instagram: Instagram,
+    facebook: Facebook,
+    tiktok: Music2,
+    linkedin: Linkedin,
+    youtube: Youtube,
+    other: Globe2,
 };
 
 const SourcesStep = ({ project, onStarted }: { project: OnboardingBreProjectV1; onStarted: () => void }) => {
@@ -1243,7 +1229,8 @@ const SourcesStep = ({ project, onStarted }: { project: OnboardingBreProjectV1; 
     const processMutation = useMutation({
         mutationFn: async () => {
             const sources = [
-                ...SOURCE_FIELDS.map((item) => ({ type: item.type, url: urls[item.type]?.trim() })).filter((item) => item.url),
+                ...SOURCE_FIELDS.filter((item) => !item.comingSoon)
+                    .map((item) => ({ type: item.type, url: urls[item.type]?.trim() })).filter((item) => item.url),
                 ...otherUrls.map((url) => ({ type: "other" as const, url: url.trim() })).filter((item) => item.url),
             ];
             const saved = await onboardingBreApiClient.saveSources({ projectId: project.id, sources });
@@ -1260,22 +1247,38 @@ const SourcesStep = ({ project, onStarted }: { project: OnboardingBreProjectV1; 
     const discovered = project.sources.filter((source) => source.origin === "discovered");
     return (
         <div className="space-y-6">
+            {processMutation.isPending && <LoadingOverlay label="Guardando fuentes e iniciando análisis..." />}
             <div>
                 <h2 className="text-2xl font-bold">Fuentes públicas</h2>
                 <p className="mt-1 text-muted-foreground">El sitio web es obligatorio. Las redes pueden omitirse; si registras una, debe producir evidencia pública útil o retirarse antes de continuar.</p>
             </div>
             <Alert><ShieldCheck className="h-4 w-4" /><AlertTitle>Procesamiento público y seguro</AlertTitle><AlertDescription>No se usarán cuentas personales, proxies pagados, evasión de CAPTCHA ni contenido privado.</AlertDescription></Alert>
-            <Card>
-                <CardContent className="grid gap-5 pt-6 md:grid-cols-2">
-                    {SOURCE_FIELDS.map((item) => (
-                        <div key={item.type} className="space-y-2">
-                            <Label htmlFor={`source-${item.type}`}>{item.label}{item.required && <span className="ml-1 text-destructive">*</span>}</Label>
-                            <Input id={`source-${item.type}`} type="url" value={urls[item.type] || ""} onChange={(event) => setUrls((current) => ({ ...current, [item.type]: event.target.value }))} placeholder={item.placeholder} />
-                        </div>
-                    ))}
+            <Card className="shadow-card animate-fade-in">
+                <CardContent className="grid gap-5 pt-6 md:grid-cols-2 xl:grid-cols-3">
+                    {SOURCE_FIELDS.map((item) => {
+                        const SourceIcon = SOURCE_TYPE_ICONS[item.type] || Globe2;
+                        return (
+                            <div key={item.type} className="space-y-2">
+                                <Label htmlFor={`source-${item.type}`} className="flex items-center gap-1.5">
+                                    <SourceIcon className="h-3.5 w-3.5 text-muted-foreground" />
+                                    {item.label}
+                                    {item.required && <span className="ml-1 text-destructive">*</span>}
+                                    {item.comingSoon && <Badge variant="secondary" className="ml-1">Próximamente</Badge>}
+                                </Label>
+                                <Input
+                                    id={`source-${item.type}`}
+                                    type="url"
+                                    value={item.comingSoon ? "" : urls[item.type] || ""}
+                                    onChange={(event) => setUrls((current) => ({ ...current, [item.type]: event.target.value }))}
+                                    placeholder={item.placeholder}
+                                    disabled={item.comingSoon}
+                                />
+                            </div>
+                        );
+                    })}
                 </CardContent>
             </Card>
-            <Card>
+            <Card className="shadow-card animate-fade-in">
                 <CardHeader><CardTitle className="text-lg">Otras fuentes públicas</CardTitle><CardDescription>Puedes agregar páginas o redes adicionales; se procesarán con el adaptador web genérico.</CardDescription></CardHeader>
                 <CardContent className="space-y-3">
                     {otherUrls.map((url, index) => (
@@ -1288,7 +1291,7 @@ const SourcesStep = ({ project, onStarted }: { project: OnboardingBreProjectV1; 
                 </CardContent>
             </Card>
             {discovered.length > 0 && (
-                <Card><CardHeader><CardTitle className="text-lg">Fuentes descubiertas</CardTitle></CardHeader><CardContent className="space-y-2">{discovered.map((source) => <div key={source.id} className="flex items-center justify-between rounded-lg border p-3 text-sm"><span className="truncate">{source.url}</span><Badge variant="secondary">{sourceTypeLabel(source.type)}</Badge></div>)}</CardContent></Card>
+                <Card className="shadow-card animate-fade-in"><CardHeader><CardTitle className="text-lg">Fuentes descubiertas</CardTitle></CardHeader><CardContent className="space-y-2">{discovered.map((source, index) => <div key={source.id} className="flex animate-fade-in items-center justify-between rounded-lg border p-3 text-sm transition-colors duration-200 hover:bg-muted/40" style={staggerDelay(index)}><span className="truncate">{source.url}</span><Badge variant="secondary">{sourceTypeLabel(source.type)}</Badge></div>)}</CardContent></Card>
             )}
             <div className="flex justify-end">
                 <Button size="lg" disabled={processMutation.isPending || !urls.website?.trim()} onClick={() => processMutation.mutate()}>
@@ -1297,6 +1300,34 @@ const SourcesStep = ({ project, onStarted }: { project: OnboardingBreProjectV1; 
                 </Button>
             </div>
         </div>
+    );
+};
+
+const FriendlyProgressCard = ({
+    state,
+    title,
+    description,
+    action,
+}: {
+    state: "working" | "attention" | "done";
+    title: string;
+    description: string;
+    action?: ReactNode;
+}) => {
+    const Icon = state === "working" ? Loader2 : state === "attention" ? AlertCircle : CheckCircle2;
+    const iconClass = state === "working" ? "animate-spin" : "";
+    const badgeVariant: IconBadgeVariant = state === "working" ? "primary" : state === "attention" ? "destructive" : "success";
+    return (
+        <Card className={`shadow-card animate-fade-in ${state === "working" ? "animate-pulse-glow" : ""}`}>
+            <CardContent className="flex flex-col items-center gap-3 py-8 text-center">
+                <IconBadge key={state} icon={Icon} variant={badgeVariant} className="h-16 w-16 animate-scale-in rounded-full" iconClassName={`h-8 w-8 ${iconClass}`} />
+                <div>
+                    <p className="text-lg font-semibold">{title}</p>
+                    <p className="mt-1 text-muted-foreground">{description}</p>
+                </div>
+                {action}
+            </CardContent>
+        </Card>
     );
 };
 
@@ -1316,7 +1347,6 @@ const ProcessingStep = ({
         onError: (error) => toast.error(toSpanishError(error.message)),
     });
     const run = project.latestRun;
-    const progress = run?.sourcesTotal ? Math.round((run.sourcesCompleted / run.sourcesTotal) * 100) : 5;
     const website = project.sources.find((source) => source.type === "website");
     const websiteComplete = website?.status === "completed";
     const processing = project.status === "scraping";
@@ -1336,48 +1366,47 @@ const ProcessingStep = ({
         && websiteComplete
         && unresolvedProvidedSources.length === 0
         && project.contextFields.length > 0;
+    const isPreparing = processing || (websiteComplete && project.contextFields.length === 0);
+    const needsAttention = !isPreparing && (!websiteComplete || unresolvedProvidedSources.length > 0);
+    const friendlyState: "working" | "attention" | "done" = isPreparing ? "working" : needsAttention ? "attention" : "done";
+    const friendlyTitle = isPreparing ? "Estamos preparando tu negocio" : needsAttention ? "Necesitamos tu ayuda con una fuente" : "Todo listo para continuar";
+    const friendlyDescription = isPreparing
+        ? "Estamos leyendo tu sitio web y tus redes para preparar tu asistente. Esto puede tardar unos minutos."
+        : needsAttention
+            ? "Revisa las fuentes marcadas abajo e inténtalo de nuevo."
+            : "Ya revisamos tu información pública. Continúa para revisar los datos de tu negocio.";
     return (
         <div className="mx-auto max-w-4xl space-y-6">
-            <div className="text-center">
-                {processing ? <Loader2 className="mx-auto mb-4 h-10 w-10 animate-spin text-primary" /> : websiteComplete ? <CheckCircle2 className="mx-auto mb-4 h-10 w-10 text-emerald-600" /> : <AlertCircle className="mx-auto mb-4 h-10 w-10 text-destructive" />}
-                <h2 className="text-2xl font-bold">{processing ? "Construyendo el contexto del negocio" : websiteComplete ? "Fuentes públicas procesadas" : "El sitio web necesita atención"}</h2>
-                <p className="mt-2 text-muted-foreground">Rastreo, extracción, deduplicación, evidencias y normalización con IA se ejecutan fuera del navegador.</p>
-            </div>
-            <Card><CardContent className="space-y-3 pt-6"><div className="flex justify-between text-sm"><span>{run?.pagesProcessed || 0} páginas procesadas</span><span>{progress}%</span></div><Progress value={progress} /></CardContent></Card>
-            {!processing && project.contextFields.length > 0 && (
-                <Alert><CircleHelp className="h-4 w-4" /><AlertTitle>Este paso muestra el análisis realizado</AlertTitle><AlertDescription>Las fuentes ya fueron procesadas y el contexto fue construido. Si quieres volver a analizar, regresa a Fuentes, ajusta los enlaces y ejecuta nuevamente el análisis.</AlertDescription></Alert>
-            )}
+            <FriendlyProgressCard state={friendlyState} title={friendlyTitle} description={friendlyDescription} />
             <div className="space-y-3">
-                {displaySources.map((source: any) => (
-                    <Card key={source.sourceId || source.id}>
-                        <CardContent className="flex flex-col gap-3 py-4 sm:flex-row sm:items-center sm:justify-between">
-                            <div className="min-w-0">
-                                <div className="flex items-center gap-2"><p className="font-medium">{sourceTypeLabel(source.sourceType || source.type)}</p><Badge variant={sourceBadgeVariant(source)}>{sourceStatusLabel(source)}</Badge></div>
-                                <p className="mt-1 truncate text-sm text-muted-foreground">{sourceProgressMessage(source)}</p>
-                            </div>
-                            {["failed", "platform_blocked", "partial"].includes(source.status) && source.sourceId && !source.retryLimitReached && (
-                                <Button variant="outline" size="sm" disabled={retryMutation.isPending || project.status === "scraping"} onClick={() => retryMutation.mutate(source.sourceId)}><RefreshCw className="mr-2 h-4 w-4" />Reintentar</Button>
-                            )}
-                        </CardContent>
-                    </Card>
-                ))}
+                {displaySources.map((source: any, index: number) => {
+                    const sourceDone = source.status === "completed" || source.status === "partial" || source.retryLimitReached;
+                    const sourceNeedsAttention = ["failed", "platform_blocked"].includes(source.status) && !source.retryLimitReached;
+                    return (
+                        <Card key={source.sourceId || source.id} className={`${POLISHED_CARD_CLASS}`} style={staggerDelay(index)}>
+                            <CardContent className="flex flex-col gap-3 py-4 sm:flex-row sm:items-center sm:justify-between">
+                                <div className="flex min-w-0 items-center gap-2">
+                                    {sourceNeedsAttention ? <AlertCircle className="h-4 w-4 flex-shrink-0 text-destructive" /> : sourceDone ? <CheckCircle2 className="h-4 w-4 flex-shrink-0 text-success" /> : <Loader2 className="h-4 w-4 flex-shrink-0 animate-spin text-muted-foreground" />}
+                                    <p className="truncate font-medium">{sourceTypeLabel(source.sourceType || source.type)}</p>
+                                </div>
+                                {["failed", "platform_blocked", "partial"].includes(source.status) && source.sourceId && !source.retryLimitReached && (
+                                    <Button variant="outline" size="sm" disabled={retryMutation.isPending || project.status === "scraping"} onClick={() => retryMutation.mutate(source.sourceId)}><RefreshCw className="mr-2 h-4 w-4" />Reintentar</Button>
+                                )}
+                            </CardContent>
+                        </Card>
+                    );
+                })}
             </div>
             {website && ["failed", "platform_blocked", "partial"].includes(website.status) && (
                 <Alert variant="destructive"><AlertCircle className="h-4 w-4" /><AlertTitle>El sitio web es obligatorio</AlertTitle><AlertDescription>Corrige la fuente o reintenta. El sitio oficial debe producir contenido público utilizable.</AlertDescription></Alert>
             )}
             {websiteComplete && unresolvedProvidedSources.length > 0 && (
-                <Alert variant="destructive"><AlertCircle className="h-4 w-4" /><AlertTitle>Hay fuentes proporcionadas sin evidencia</AlertTitle><AlertDescription>Reintenta estas fuentes o vuelve a Fuentes para retirarlas. El sistema no las marcará como procesadas ni avanzará inventando información.</AlertDescription></Alert>
-            )}
-            {websiteComplete && !processing && project.contextFields.length === 0 && (
-                <Alert><Loader2 className="h-4 w-4 animate-spin" /><AlertTitle>Normalizando contexto</AlertTitle><AlertDescription>Las fuentes ya terminaron. Estamos generando el contexto estructurado; en unos segundos podrás revisar el paso 3.</AlertDescription></Alert>
-            )}
-            {canContinueToContext && (
-                <Alert><CheckCircle2 className="h-4 w-4" /><AlertTitle>Contexto listo para revisar</AlertTitle><AlertDescription>Las fuentes ya fueron procesadas. Continúa al resumen editable de identidad, oferta, ICP, comunicación, FAQs, contactos y evidencias.</AlertDescription></Alert>
+                <Alert variant="destructive"><AlertCircle className="h-4 w-4" /><AlertTitle>Hay fuentes proporcionadas sin evidencia</AlertTitle><AlertDescription>Reintenta estas fuentes o vuelve a Fuentes para retirarlas.</AlertDescription></Alert>
             )}
             {project.status !== "scraping" && (
                 <div className="flex flex-col gap-3 sm:flex-row sm:justify-between">
                     <Button variant="outline" onClick={onBack}><ArrowLeft className="mr-2 h-4 w-4" />Revisar fuentes</Button>
-                    {canContinueToContext && <Button onClick={onContinue}>Continuar a contexto <ChevronRight className="ml-2 h-4 w-4" /></Button>}
+                    {canContinueToContext && <Button onClick={onContinue}>Continuar <ChevronRight className="ml-2 h-4 w-4" /></Button>}
                 </div>
             )}
         </div>
@@ -1400,66 +1429,35 @@ const ContextFieldCard = ({ projectId, field }: { projectId: string; field: Cont
         },
         onError: (error) => toast.error(toSpanishError(error.message)),
     });
-    const originLabel = ORIGIN_LABELS[field.origin] || field.origin || "No definido";
-    const confidenceLabel = field.confidence ? CONFIDENCE_LABELS[field.confidence] || field.confidence : null;
-    const statusLabel = FIELD_STATUS_LABELS[field.status] || field.status || "Pendiente";
-    const statusVariant = field.status === "confirmed" || field.status === "corrected" ? "default" : "outline";
     return (
-        <div className="rounded-xl border bg-white p-4">
+        <div className={`${POLISHED_CARD_CLASS} bg-card p-4`}>
             <div className="flex flex-wrap items-start justify-between gap-2">
-                <div>
-                    <p className="font-medium">{fieldLabel(field.key)}</p>
-                    <div className="mt-2 flex flex-wrap gap-1.5">
-                        <Badge variant="outline" className="gap-1"><span className="text-muted-foreground">Origen:</span> {originLabel}</Badge>
-                        {confidenceLabel && <Badge variant="secondary" className="gap-1"><span className="text-muted-foreground">Confianza:</span> {confidenceLabel}</Badge>}
-                        <Badge variant={statusVariant} className="gap-1"><span className={statusVariant === "default" ? "text-primary-foreground/80" : "text-muted-foreground"}>Estado:</span> {statusLabel}</Badge>
-                    </div>
-                </div>
+                <p className="font-medium">{fieldLabel(field.key)}</p>
                 <Button variant="ghost" size="sm" onClick={() => setEditing((current) => !current)}>{editing ? "Cancelar" : "Editar"}</Button>
             </div>
             {editing ? (
                 <div className="mt-3 space-y-3"><Textarea rows={Math.min(10, Math.max(3, text.split("\n").length + 1))} value={text} onChange={(event) => setText(event.target.value)} /><Button size="sm" disabled={mutation.isPending || !text.trim()} onClick={() => mutation.mutate()}>{mutation.isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Save className="mr-2 h-4 w-4" />}Guardar corrección</Button></div>
             ) : <div className="mt-3 whitespace-pre-wrap text-sm text-slate-700">{valueToText(field.value) || <span className="italic text-muted-foreground">No encontrado</span>}</div>}
-            {field.evidence.length > 0 && (
-                <details className="mt-3 text-sm"><summary className="cursor-pointer text-primary">Ver {field.evidence.length} evidencia(s)</summary><div className="mt-2 space-y-2">{field.evidence.map((item, index) => <div key={item.id || `${item.url}-${index}`} className="rounded-lg bg-muted/50 p-3"><a href={item.url} target="_blank" rel="noreferrer" className="flex items-center gap-1 font-medium text-primary">Abrir fuente <ExternalLink className="h-3 w-3" /></a><p className="mt-1 text-muted-foreground">{item.originalText}</p></div>)}</div></details>
-            )}
-        </div>
-    );
-};
-
-const ContextStep = ({ project, onContinue }: { project: OnboardingBreProjectV1; onContinue: () => void }) => {
-    const optionalNotFound = project.contextFields.filter((field) => field.status === "not_found" && !field.requiredForBase).length;
-    const grouped = useMemo(() => project.contextFields
-        .filter((field) => field.status !== "not_found" || field.requiredForBase)
-        .reduce<Record<string, ContextFieldV1[]>>((result, field) => {
-        result[field.category] = [...(result[field.category] || []), field];
-        return result;
-    }, {}), [project.contextFields]);
-    return (
-        <div className="space-y-6">
-            <div><h2 className="text-2xl font-bold">Contexto detectado</h2><p className="mt-1 text-muted-foreground">Revisa datos, inferencias y evidencias. Las ubicaciones y horarios son contexto, no configuración final.</p></div>
-            <Alert>
-                <Sparkles className="h-4 w-4" />
-                <AlertTitle>Cómo leer el contexto detectado</AlertTitle>
-                <AlertDescription>
-                    <span className="font-medium">Origen</span> indica de dónde salió el dato: fuente pública, inferencia de IA o corrección del usuario.{" "}
-                    <span className="font-medium">Confianza</span> muestra qué tan sólido parece.{" "}
-                    <span className="font-medium">Estado</span> indica si quedó confirmado, corregido, pendiente de validar o solo como hipótesis. Las inferencias nunca se confirman solas.
-                </AlertDescription>
-            </Alert>
-            {optionalNotFound > 0 && <p className="text-sm text-muted-foreground">También se conservaron {optionalNotFound} campos opcionales como no encontrados; no se preguntarán solo por estar ausentes.</p>}
-            {Object.entries(grouped).map(([category, fields]) => (
-                <section key={category} className="space-y-3"><h3 className="text-lg font-semibold">{CATEGORY_LABELS[category] || category}</h3><div className="grid gap-3 lg:grid-cols-2">{fields.map((field) => <ContextFieldCard key={field.key} projectId={project.id} field={field} />)}</div></section>
-            ))}
-            <div className="flex justify-end"><Button size="lg" onClick={onContinue}>Continuar a validación <ChevronRight className="ml-2 h-4 w-4" /></Button></div>
         </div>
     );
 };
 
 const GapsStep = ({ project, onContinue }: { project: OnboardingBreProjectV1; onContinue: () => void }) => {
     const queryClient = useQueryClient();
-    const [answers, setAnswers] = useState<Record<string, string>>(() => Object.fromEntries(project.dynamicQuestions.map((question) => [question.fieldKey, valueToText(question.suggestedValue)])));
+    const [totalQuestions] = useState(() => project.dynamicQuestions.length);
+    const currentQuestion = project.dynamicQuestions[0];
+    const [answers, setAnswers] = useState<Record<string, string>>({});
+    useEffect(() => {
+        if (!currentQuestion) return;
+        setAnswers((current) => current[currentQuestion.fieldKey] !== undefined ? current : { ...current, [currentQuestion.fieldKey]: valueToText(currentQuestion.suggestedValue) });
+    }, [currentQuestion?.fieldKey]);
     const reviewedFields = project.contextFields.filter((field) => (DYNAMIC_CONTEXT_FIELD_KEYS as readonly string[]).includes(field.key));
+    const grouped = useMemo(() => project.contextFields
+        .filter((field) => field.status !== "not_found" || field.requiredForBase)
+        .reduce<Record<string, ContextFieldV1[]>>((result, field) => {
+        result[field.category] = [...(result[field.category] || []), field];
+        return result;
+    }, {}), [project.contextFields]);
     const mutation = useMutation({
         mutationFn: ({ fieldKey, value, action }: { fieldKey: any; value: unknown; action: "confirm" | "correct" }) => onboardingBreApiClient.saveContextAnswer({ projectId: project.id, fieldKey, value, action }),
         onSuccess: (updated) => {
@@ -1469,56 +1467,58 @@ const GapsStep = ({ project, onContinue }: { project: OnboardingBreProjectV1; on
         },
         onError: (error) => toast.error(toSpanishError(error.message)),
     });
-    if (project.dynamicQuestions.length === 0) return (
+    if (!currentQuestion) return (
         <div className="space-y-6">
-            <div>
-                <div className="mb-3 flex items-center gap-3">
-                    <CheckCircle2 className="h-8 w-8 text-emerald-600" />
-                    <div>
-                        <h2 className="text-2xl font-bold">Contexto público validado</h2>
-                        <p className="mt-1 text-muted-foreground">No quedan campos faltantes, dudosos o contradictorios. Igual puedes revisar y corregir lo que ya se guardó.</p>
-                    </div>
+            <div className="flex items-center gap-3">
+                <IconBadge key="done" icon={CheckCircle2} variant="success" className="h-12 w-12 animate-scale-in rounded-full" iconClassName="h-6 w-6" />
+                <div>
+                    <h2 className="text-2xl font-bold">Ya tienes todo lo necesario</h2>
+                    <p className="mt-1 text-muted-foreground">Puedes continuar, o si quieres, revisar y corregir la información que encontramos de tu negocio.</p>
                 </div>
-                <Alert><CircleHelp className="h-4 w-4" /><AlertTitle>Modo revisión del paso 4</AlertTitle><AlertDescription>Estos campos ya fueron confirmados o corregidos. Si editas uno, quedará guardado como corrección del usuario y se mantendrá la trazabilidad.</AlertDescription></Alert>
             </div>
-            <div className="grid gap-3 lg:grid-cols-2">
-                {reviewedFields.map((field) => <ContextFieldCard key={field.key} projectId={project.id} field={field} />)}
-            </div>
+            {reviewedFields.length > 0 && (
+                <Accordion type="single" collapsible className="animate-fade-in">
+                    <AccordionItem value="review-all">
+                        <AccordionTrigger>Revisar toda mi información</AccordionTrigger>
+                        <AccordionContent>
+                            <div className="space-y-6 pt-2">
+                                {Object.entries(grouped).map(([category, fields]) => (
+                                    <section key={category} className="space-y-3"><h3 className="text-lg font-semibold">{CATEGORY_LABELS[category] || category}</h3><div className="grid gap-3 lg:grid-cols-2">{fields.map((field) => <ContextFieldCard key={field.key} projectId={project.id} field={field} />)}</div></section>
+                                ))}
+                            </div>
+                        </AccordionContent>
+                    </AccordionItem>
+                </Accordion>
+            )}
             <div className="flex justify-end"><Button size="lg" onClick={onContinue}>Continuar a datos internos <ChevronRight className="ml-2 h-4 w-4" /></Button></div>
         </div>
     );
+    const answeredCount = totalQuestions - project.dynamicQuestions.length;
     return (
-        <div className="space-y-6">
-            <div><h2 className="text-2xl font-bold">Completar y validar</h2><p className="mt-1 text-muted-foreground">Solo se muestran campos previstos que la extracción pública no pudo resolver de forma confiable.</p></div>
-            <Alert><CircleHelp className="h-4 w-4" /><AlertTitle>Completa estos {project.dynamicQuestions.length} campo(s) para pasar a Datos internos</AlertTitle><AlertDescription>Escribe una respuesta real en cada campo pendiente y presiona Guardar respuesta. Los ejemplos aparecen debajo como guía, pero no se guardan automáticamente.</AlertDescription></Alert>
-            {project.dynamicQuestions.map((question) => (
-                <Card key={question.fieldKey}>
-                    <CardHeader><div className="flex items-start justify-between gap-3"><div><div className="flex flex-wrap items-center gap-2"><CardTitle className="text-lg">{question.label}</CardTitle><Badge variant="secondary">Pendiente</Badge></div><CardDescription className="mt-1">{question.prompt}</CardDescription></div><InfoSeal info={question.infoSeal} /></div></CardHeader>
-                    <CardContent className="space-y-4">
-                        {question.alternatives && question.alternatives.length > 0 && <div className="flex flex-wrap gap-2">{question.alternatives.map((alternative, index) => <Button key={index} type="button" variant="outline" size="sm" onClick={() => setAnswers((current) => ({ ...current, [question.fieldKey]: valueToText(alternative.value) }))}>{valueToText(alternative.value)}</Button>)}</div>}
-                        <div className="space-y-2">
-                            <Label htmlFor={`gap-${question.fieldKey}`}>Tu respuesta</Label>
-                            <Textarea id={`gap-${question.fieldKey}`} rows={question.fieldKey === "faqs" ? 6 : 3} value={answers[question.fieldKey] || ""} onChange={(event) => setAnswers((current) => ({ ...current, [question.fieldKey]: event.target.value }))} placeholder={questionInputPlaceholder(question)} />
-                            <div className="rounded-lg border bg-muted/40 p-3 text-sm text-muted-foreground">
-                                <p className="font-medium text-foreground">Formato sugerido</p>
-                                <p className="mt-1">{question.infoSeal.expectedFormat}</p>
-                                {questionFormatHelp(question) && <p className="mt-2 whitespace-pre-wrap">{questionFormatHelp(question)}</p>}
-                            </div>
+        <div className="mx-auto max-w-2xl space-y-6 animate-fade-in">
+            {mutation.isPending && <LoadingOverlay label="Guardando respuesta..." />}
+            <div>
+                <h2 className="text-2xl font-bold">Confirma tu información</h2>
+                <p className="mt-1 text-muted-foreground">Pregunta {answeredCount + 1} de {totalQuestions}</p>
+                <div className="mt-3 h-2 w-full overflow-hidden rounded-full bg-muted"><div className="h-full rounded-full gradient-primary transition-all duration-500" style={{ width: `${(answeredCount / totalQuestions) * 100}%` }} /></div>
+            </div>
+            <Card key={currentQuestion.fieldKey} className="shadow-card animate-fade-in">
+                <CardHeader><div className="flex items-start justify-between gap-3"><div><CardTitle className="text-lg">{currentQuestion.label}</CardTitle><CardDescription className="mt-1">{currentQuestion.prompt}</CardDescription></div><InfoSeal info={currentQuestion.infoSeal} /></div></CardHeader>
+                <CardContent className="space-y-4">
+                    {currentQuestion.alternatives && currentQuestion.alternatives.length > 0 && <div className="flex flex-wrap gap-2">{currentQuestion.alternatives.map((alternative, index) => <Button key={index} type="button" variant="outline" size="sm" onClick={() => setAnswers((current) => ({ ...current, [currentQuestion.fieldKey]: valueToText(alternative.value) }))}>{valueToText(alternative.value)}</Button>)}</div>}
+                    <div className="space-y-2">
+                        <Label htmlFor={`gap-${currentQuestion.fieldKey}`}>Tu respuesta</Label>
+                        <Textarea id={`gap-${currentQuestion.fieldKey}`} rows={currentQuestion.fieldKey === "faqs" ? 6 : 3} value={answers[currentQuestion.fieldKey] || ""} onChange={(event) => setAnswers((current) => ({ ...current, [currentQuestion.fieldKey]: event.target.value }))} placeholder={questionInputPlaceholder(currentQuestion)} />
+                        <div className="rounded-lg border bg-muted/40 p-3 text-sm text-muted-foreground">
+                            <p className="font-medium text-foreground">Formato sugerido</p>
+                            <p className="mt-1">{currentQuestion.infoSeal.expectedFormat}</p>
+                            {questionFormatHelp(currentQuestion) && <p className="mt-2 whitespace-pre-wrap">{questionFormatHelp(currentQuestion)}</p>}
                         </div>
-                        <div className="flex flex-wrap gap-2">
-                            {question.suggestedValue !== null && question.suggestedValue !== undefined && question.reason !== "not_found" && <Button variant="outline" disabled={mutation.isPending} onClick={() => mutation.mutate({ fieldKey: question.fieldKey, value: question.suggestedValue, action: "confirm" })}><Check className="mr-2 h-4 w-4" />Confirmar sugerencia</Button>}
-                            <Button disabled={mutation.isPending || !answers[question.fieldKey]?.trim()} onClick={() => mutation.mutate({ fieldKey: question.fieldKey, value: editorValue(question.suggestedValue, answers[question.fieldKey]), action: "correct" })}>{mutation.isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Save className="mr-2 h-4 w-4" />}Guardar respuesta</Button>
-                        </div>
-                    </CardContent>
-                </Card>
-            ))}
-            <Card>
-                <CardContent className="flex flex-col gap-3 py-4 sm:flex-row sm:items-center sm:justify-between">
-                    <div>
-                        <p className="font-medium">Avance del paso 4</p>
-                        <p className="text-sm text-muted-foreground">Quedan {project.dynamicQuestions.length} campo(s) por guardar antes de pedir los datos internos obligatorios.</p>
                     </div>
-                    <Button disabled><ChevronRight className="mr-2 h-4 w-4" />Continuar a datos internos</Button>
+                    <div className="flex flex-wrap gap-2">
+                        {currentQuestion.suggestedValue !== null && currentQuestion.suggestedValue !== undefined && currentQuestion.reason !== "not_found" && <Button variant="outline" disabled={mutation.isPending} onClick={() => mutation.mutate({ fieldKey: currentQuestion.fieldKey, value: currentQuestion.suggestedValue, action: "confirm" })}><Check className="mr-2 h-4 w-4" />Confirmar sugerencia</Button>}
+                        <Button disabled={mutation.isPending || !answers[currentQuestion.fieldKey]?.trim()} onClick={() => mutation.mutate({ fieldKey: currentQuestion.fieldKey, value: editorValue(currentQuestion.suggestedValue, answers[currentQuestion.fieldKey]), action: "correct" })}>{mutation.isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Save className="mr-2 h-4 w-4" />}Guardar y continuar</Button>
+                    </div>
                 </CardContent>
             </Card>
         </div>
@@ -1528,9 +1528,9 @@ const GapsStep = ({ project, onContinue }: { project: OnboardingBreProjectV1; on
 const emptyMetric = (): MoneyMetricV1 => ({ currency: "USD", mode: "single", value: null, min: null, max: null });
 const emptyInternal = (): InternalBusinessDataV1 => ({ averageTicket: emptyMetric(), ltv: emptyMetric(), cac: emptyMetric(), businessModels: [], otherBusinessModel: "" });
 
-const MoneyCard = ({ label, info, value, error, onChange }: { label: string; info: InfoSealV1; value: MoneyMetricV1; error?: string; onChange: (value: MoneyMetricV1) => void }) => (
-    <Card>
-        <CardHeader><div className="flex items-start justify-between"><div><CardTitle className="text-lg">{label}</CardTitle><CardDescription>Obligatorio</CardDescription></div><InfoSeal info={info} /></div></CardHeader>
+const MoneyCard = ({ label, info, value, error, onChange, icon, style }: { label: string; info: InfoSealV1; value: MoneyMetricV1; error?: string; onChange: (value: MoneyMetricV1) => void; icon?: LucideIcon; style?: React.CSSProperties }) => (
+    <Card className="shadow-card animate-fade-in" style={style}>
+        <CardHeader><div className="flex items-start justify-between"><div className="flex items-center gap-3">{icon && <IconBadge icon={icon} variant="primary" />}<div><CardTitle className="text-lg">{label}</CardTitle><CardDescription>Obligatorio</CardDescription></div></div><InfoSeal info={info} /></div></CardHeader>
         <CardContent className="space-y-4">
             <div className="grid grid-cols-[120px_1fr] gap-3">
                 <Select value={value.currency} onValueChange={(currency) => onChange({ ...value, currency })}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent>{["USD", "EUR", "COP", "MXN", "PEN", "CLP", "ARS", "BRL"].map((currency) => <SelectItem key={currency} value={currency}>{currency}</SelectItem>)}</SelectContent></Select>
@@ -1568,12 +1568,13 @@ const InternalStep = ({ project, onSaved }: { project: OnboardingBreProjectV1; o
     };
     return (
         <div className="space-y-6">
-            <div><h2 className="text-2xl font-bold">Datos internos obligatorios</h2><p className="mt-1 text-muted-foreground">Estos datos no se consideran confiables por extracción pública y deben ser ingresados por el negocio.</p></div>
-            <div className="grid gap-4 lg:grid-cols-2">
-                <MoneyCard label="Ticket promedio" info={INTERNAL_INFO_SEALS.averageTicket} value={data.averageTicket} error={errors.averageTicket} onChange={(averageTicket) => setData((current) => ({ ...current, averageTicket }))} />
-                <MoneyCard label="LTV del cliente" info={INTERNAL_INFO_SEALS.ltv} value={data.ltv} error={errors.ltv} onChange={(ltv) => setData((current) => ({ ...current, ltv }))} />
-                <MoneyCard label="CAC del negocio" info={INTERNAL_INFO_SEALS.cac} value={data.cac} error={errors.cac} onChange={(cac) => setData((current) => ({ ...current, cac }))} />
-                <Card><CardHeader><div className="flex items-start justify-between"><div><CardTitle className="text-lg">Modelo de negocio</CardTitle><CardDescription>Obligatorio, selección múltiple</CardDescription></div><InfoSeal info={INTERNAL_INFO_SEALS.businessModels} /></div></CardHeader><CardContent className="space-y-3"><div className="grid grid-cols-2 gap-2">{BUSINESS_MODEL_OPTIONS.map((model) => <label key={model} className="flex cursor-pointer items-center gap-2 rounded-lg border p-2 text-sm"><Checkbox checked={data.businessModels.includes(model)} onCheckedChange={(checked) => setData((current) => ({ ...current, businessModels: checked ? [...current.businessModels, model] : current.businessModels.filter((item) => item !== model) }))} /><span>{model}</span></label>)}</div>{data.businessModels.includes("Otro") && <Input placeholder="Describe el otro modelo" value={data.otherBusinessModel || ""} onChange={(event) => setData((current) => ({ ...current, otherBusinessModel: event.target.value }))} />}{(errors.businessModels || errors.otherBusinessModel) && <p className="text-sm text-destructive">{errors.businessModels || errors.otherBusinessModel}</p>}</CardContent></Card>
+            {mutation.isPending && <LoadingOverlay />}
+            <div><h2 className="text-2xl font-bold">Datos internos obligatorios</h2><p className="mt-1 text-muted-foreground">No podemos obtener estos datos automáticamente de tu sitio web o redes; necesitamos que los ingreses tú.</p></div>
+            <div className="grid gap-4 lg:grid-cols-2 2xl:grid-cols-4">
+                <MoneyCard label="Ticket promedio" info={INTERNAL_INFO_SEALS.averageTicket} value={data.averageTicket} error={errors.averageTicket} onChange={(averageTicket) => setData((current) => ({ ...current, averageTicket }))} icon={Receipt} style={staggerDelay(0)} />
+                <MoneyCard label="LTV del cliente" info={INTERNAL_INFO_SEALS.ltv} value={data.ltv} error={errors.ltv} onChange={(ltv) => setData((current) => ({ ...current, ltv }))} icon={TrendingUp} style={staggerDelay(1)} />
+                <MoneyCard label="CAC del negocio" info={INTERNAL_INFO_SEALS.cac} value={data.cac} error={errors.cac} onChange={(cac) => setData((current) => ({ ...current, cac }))} icon={Target} style={staggerDelay(2)} />
+                <Card className="shadow-card animate-fade-in" style={staggerDelay(3)}><CardHeader><div className="flex items-start justify-between"><div><CardTitle className="text-lg">Modelo de negocio</CardTitle><CardDescription>Obligatorio, selección múltiple</CardDescription></div><InfoSeal info={INTERNAL_INFO_SEALS.businessModels} /></div></CardHeader><CardContent className="space-y-3"><div className="grid grid-cols-2 gap-2">{BUSINESS_MODEL_OPTIONS.map((model) => <label key={model} className="flex cursor-pointer items-center gap-2 rounded-lg border p-2 text-sm transition-colors duration-200 hover:bg-muted/40"><Checkbox checked={data.businessModels.includes(model)} onCheckedChange={(checked) => setData((current) => ({ ...current, businessModels: checked ? [...current.businessModels, model] : current.businessModels.filter((item) => item !== model) }))} /><span>{model}</span></label>)}</div>{data.businessModels.includes("Otro") && <Input placeholder="Describe el otro modelo" value={data.otherBusinessModel || ""} onChange={(event) => setData((current) => ({ ...current, otherBusinessModel: event.target.value }))} />}{(errors.businessModels || errors.otherBusinessModel) && <p className="text-sm text-destructive">{errors.businessModels || errors.otherBusinessModel}</p>}</CardContent></Card>
             </div>
             <div className="flex justify-end"><Button size="lg" disabled={mutation.isPending} onClick={submit}>{mutation.isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Save className="mr-2 h-4 w-4" />}Guardar y continuar a objetivo</Button></div>
         </div>
@@ -1601,14 +1602,23 @@ const ObjectiveStep = ({ project, onSaved }: { project: OnboardingBreProjectV1; 
     const canSave = objective === "appointments" || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(calendarEmail.trim());
     return (
         <div className="space-y-6">
+            {mutation.isPending && <LoadingOverlay />}
             <div><h2 className="text-2xl font-bold">Objetivo operativo</h2><p className="mt-1 text-muted-foreground">Selecciona si el bot debe agendar citas presenciales o reuniones comerciales.</p></div>
-            <Card><CardHeader><div className="flex items-start justify-between"><div><CardTitle>Tipo de agendamiento</CardTitle><CardDescription>Esta decisión bifurca el resto del onboarding.</CardDescription></div><InfoSeal info={OPERATIONAL_INFO_SEALS.objective} /></div></CardHeader><CardContent className="grid gap-3 md:grid-cols-2">{OBJECTIVE_OPTIONS.map((option) => <button key={option.value} type="button" onClick={() => setObjective(option.value)} className={`rounded-xl border p-4 text-left transition ${objective === option.value ? "border-primary bg-primary/5" : "hover:border-primary/50"}`}><p className="font-semibold">{option.label}</p><p className="mt-1 text-sm text-muted-foreground">{option.description}</p></button>)}</CardContent></Card>
+            <Card className="shadow-card animate-fade-in"><CardHeader><div className="flex items-start justify-between"><div><CardTitle>Tipo de agendamiento</CardTitle><CardDescription>Esta elección determina las siguientes preguntas del onboarding: agenda, sedes y datos que pedirá el bot.</CardDescription></div><InfoSeal info={OPERATIONAL_INFO_SEALS.objective} /></div></CardHeader><CardContent className="grid gap-3 md:grid-cols-2">{OBJECTIVE_OPTIONS.map((option) => <SelectableOptionCard key={option.value} selected={objective === option.value} icon={option.value === "meetings" ? CalendarDays : MapPin} label={option.label} description={option.description} onClick={() => setObjective(option.value)} />)}</CardContent></Card>
             {objective === "meetings" && (
-                <Card><CardHeader><div className="flex items-start justify-between"><div><CardTitle className="text-lg">Reuniones con Google Meet</CardTitle><CardDescription>Esta rama tiene un costo único adicional de USD 300.</CardDescription></div><InfoSeal info={OPERATIONAL_INFO_SEALS.calendarEmail} /></div></CardHeader><CardContent className="space-y-3"><Alert><CalendarDays className="h-4 w-4" /><AlertTitle>Configuración técnica pendiente</AlertTitle><AlertDescription>Guardaremos el correo y el equipo técnico se contactará para habilitar permisos de calendario y Google Meet.</AlertDescription></Alert><Input type="email" value={calendarEmail} onChange={(event) => setCalendarEmail(event.target.value)} placeholder="agenda@empresa.com" /></CardContent></Card>
+                <Card className="shadow-card animate-fade-in"><CardHeader><div className="flex items-start justify-between"><div><CardTitle className="text-lg">Reuniones con Google Meet</CardTitle><CardDescription>Esta rama tiene un costo único adicional de USD 300.</CardDescription></div><InfoSeal info={OPERATIONAL_INFO_SEALS.calendarEmail} /></div></CardHeader><CardContent className="space-y-3"><Alert><CalendarDays className="h-4 w-4" /><AlertTitle>Configuración técnica pendiente</AlertTitle><AlertDescription>Guardaremos el correo y el equipo técnico se contactará para habilitar permisos de calendario y Google Meet.</AlertDescription></Alert><Input type="email" value={calendarEmail} onChange={(event) => setCalendarEmail(event.target.value)} placeholder="agenda@empresa.com" /></CardContent></Card>
             )}
             <div className="flex justify-end"><Button size="lg" disabled={!canSave || mutation.isPending} onClick={() => mutation.mutate()}>{mutation.isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Save className="mr-2 h-4 w-4" />}Guardar objetivo</Button></div>
         </div>
     );
+};
+
+const summarizeSchedule = (weeklyHours?: BreWeeklyHourV1[] | null) => {
+    const enabled = (weeklyHours || []).filter((item) => item.enabled);
+    if (!enabled.length) return "Sin horario configurado";
+    const [first, ...rest] = enabled;
+    const firstLabel = `${WEEKDAY_LABELS[first.day]} ${first.startTime}-${first.endTime}`;
+    return rest.length ? `${firstLabel} y ${rest.length} día(s) más` : firstLabel;
 };
 
 const LocationsStep = ({ project, onSaved }: { project: OnboardingBreProjectV1; onSaved: () => void }) => {
@@ -1619,6 +1629,7 @@ const LocationsStep = ({ project, onSaved }: { project: OnboardingBreProjectV1; 
         ? project.locations.map(hydrateLocationForEditor)
         : buildSuggestedLocationsFromContext(project.contextFields).map(hydrateLocationForEditor);
     const [locations, setLocations] = useState<BreLocationV1[]>(suggestedLocations.length ? suggestedLocations : [emptyLocation()]);
+    const [openLocation, setOpenLocation] = useState<string>("0");
     const [errors, setErrors] = useState<string[]>([]);
     const mutation = useMutation({
         mutationFn: () => onboardingBreApiClient.saveLocations({
@@ -1653,44 +1664,72 @@ const LocationsStep = ({ project, onSaved }: { project: OnboardingBreProjectV1; 
     }));
     return (
         <div className="space-y-6">
-            <div><h2 className="text-2xl font-bold">Sedes para citas</h2><p className="mt-1 text-muted-foreground">Confirma todas las ubicaciones reales. Las detectadas por scraping solo son referencia; aquí se define la operación final.</p></div>
-            <Alert><MapPin className="h-4 w-4" /><AlertTitle>AI Geo Enricher</AlertTitle><AlertDescription>Después de guardar, el sistema genera referencias, alias y frases de match para cada sede confirmada.</AlertDescription></Alert>
+            {mutation.isPending && <LoadingOverlay label="Guardando sedes..." />}
+            <div><h2 className="text-2xl font-bold">Sedes para citas</h2><p className="mt-1 text-muted-foreground">Confirma todas tus ubicaciones reales. Las que sugerimos abajo son solo una referencia inicial; aquí defines la información final.</p></div>
+            <Alert><MapPin className="h-4 w-4" /><AlertTitle>Preparamos cada sede automáticamente</AlertTitle><AlertDescription>Después de guardar, tu asistente aprende a reconocer cada sede por nombre, ciudad y frases comunes que usan tus clientes.</AlertDescription></Alert>
             {!project.locations.length && suggestedLocations.length > 0 && (
                 <Alert>
                     <CheckCircle2 className="h-4 w-4" />
                     <AlertTitle>Ubicaciones precargadas desde contexto y Google Maps</AlertTitle>
-                    <AlertDescription>Ya te dejamos {suggestedLocations.length} {suggestedLocations.length === 1 ? "ubicación sugerida" : "ubicaciones sugeridas"}. Primero usamos lo detectado por scraping y contexto; si faltaba nombre, dirección, horario o link, completamos con Google Maps cuando había evidencia disponible. Puedes editar, quitar o agregar antes de guardar.</AlertDescription>
+                    <AlertDescription>Ya te dejamos {suggestedLocations.length} {suggestedLocations.length === 1 ? "ubicación sugerida" : "ubicaciones sugeridas"}. Primero usamos lo que encontramos en tu sitio web y redes; si faltaba nombre, dirección, horario o link, lo completamos con Google Maps cuando había información disponible. Puedes editar, quitar o agregar antes de guardar.</AlertDescription>
                 </Alert>
             )}
-            {locations.map((location, index) => (
-                <Card key={index}>
-                    <CardHeader><div className="flex items-center justify-between gap-3"><CardTitle className="text-lg">{locationCardLabel} {index + 1}</CardTitle><Button variant="outline" size="sm" disabled={locations.length === 1} onClick={() => setLocations((current) => current.filter((_, itemIndex) => itemIndex !== index))}>Quitar</Button></div></CardHeader>
-                    <CardContent className="grid gap-3 md:grid-cols-2">
-                        <div className="space-y-2"><Label>Nombre</Label><Input value={location.name} onChange={(event) => updateLocation(index, { name: event.target.value })} placeholder="Ej. Sede Norte" /></div>
-                        <div className="space-y-2"><Label>Google Maps opcional</Label><Input value={location.googleMapsUrl || ""} onChange={(event) => updateLocation(index, { googleMapsUrl: event.target.value })} placeholder="https://maps.app.goo.gl/..." /></div>
-                        <div className="space-y-2 md:col-span-2"><Label>Ubicación</Label><Textarea value={location.address} onChange={(event) => updateLocation(index, { address: event.target.value })} placeholder="Dirección completa, ciudad y referencia" /></div>
-                        <div className="space-y-3 md:col-span-2">
-                            <div>
-                                <Label>Horario de esta sede</Label>
-                                <p className="mt-1 text-xs text-muted-foreground">Activa los días que atiende esta sede y define su hora de inicio y fin.</p>
-                            </div>
-                            {(location.weeklyHours || []).map((item, hourIndex) => (
-                                <div key={item.day} className="grid items-center gap-3 rounded-lg border p-3 md:grid-cols-[150px_1fr_1fr]">
-                                    <label className="flex items-center gap-2 text-sm font-medium">
-                                        <Checkbox checked={item.enabled} onCheckedChange={(checked) => updateLocationHour(index, hourIndex, { enabled: Boolean(checked) })} />
-                                        {WEEKDAY_LABELS[item.day]}
-                                    </label>
-                                    <Input type="time" disabled={!item.enabled} value={item.startTime} onChange={(event) => updateLocationHour(index, hourIndex, { startTime: event.target.value })} />
-                                    <Input type="time" disabled={!item.enabled} value={item.endTime} onChange={(event) => updateLocationHour(index, hourIndex, { endTime: event.target.value })} />
+            <Accordion type="single" collapsible value={openLocation} onValueChange={setOpenLocation} className="space-y-3">
+                {locations.map((location, index) => (
+                    <AccordionItem key={index} value={String(index)} className={`${POLISHED_CARD_CLASS} overflow-hidden`} style={staggerDelay(index)}>
+                        <div className="flex items-center gap-2 pl-4 pr-4">
+                            <AccordionTrigger className="flex-1 gap-3 py-4 text-left hover:no-underline">
+                                <div className="flex min-w-0 items-center gap-3">
+                                    <IconBadge icon={MapPin} variant="primary" />
+                                    <div className="min-w-0">
+                                        <p className="font-semibold">{location.name || `${locationCardLabel} ${index + 1}`}</p>
+                                        <p className="mt-0.5 truncate text-xs text-muted-foreground">{location.address || "Sin dirección todavía"} · {summarizeSchedule(location.weeklyHours)}</p>
+                                    </div>
                                 </div>
-                            ))}
-                            <Textarea value={location.scheduleNotes || ""} onChange={(event) => updateLocation(index, { scheduleNotes: event.target.value })} placeholder="Notas opcionales por sede: feriados, almuerzo, atención solo con cita previa, etc." />
+                            </AccordionTrigger>
+                            <Button
+                                variant="outline"
+                                size="sm"
+                                disabled={locations.length === 1}
+                                onClick={(event) => {
+                                    event.stopPropagation();
+                                    setLocations((current) => current.filter((_, itemIndex) => itemIndex !== index));
+                                }}
+                            >
+                                Quitar
+                            </Button>
                         </div>
-                    </CardContent>
-                </Card>
-            ))}
+                        <AccordionContent className="px-4">
+                            <div className="grid gap-3 md:grid-cols-2">
+                                <div className="space-y-2"><Label>Nombre</Label><Input value={location.name} onChange={(event) => updateLocation(index, { name: event.target.value })} placeholder="Ej. Sede Norte" /></div>
+                                <div className="space-y-2"><Label>Google Maps opcional</Label><Input value={location.googleMapsUrl || ""} onChange={(event) => updateLocation(index, { googleMapsUrl: event.target.value })} placeholder="https://maps.app.goo.gl/..." /></div>
+                                <div className="space-y-2 md:col-span-2"><Label>Ubicación</Label><Textarea value={location.address} onChange={(event) => updateLocation(index, { address: event.target.value })} placeholder="Dirección completa, ciudad y referencia" /></div>
+                                <div className="space-y-3 md:col-span-2">
+                                    <div>
+                                        <Label>Horario de esta sede</Label>
+                                        <p className="mt-1 text-xs text-muted-foreground">Activa los días que atiende esta sede y define su hora de inicio y fin.</p>
+                                    </div>
+                                    <div className="grid gap-3 sm:grid-cols-2">
+                                        {(location.weeklyHours || []).map((item, hourIndex) => (
+                                            <div key={item.day} className={`grid items-center gap-2 rounded-lg border p-3 transition-colors duration-200 grid-cols-[110px_1fr_1fr] ${item.enabled ? "border-primary/20 bg-primary/5" : ""}`}>
+                                                <label className="flex items-center gap-2 text-sm font-medium">
+                                                    <Checkbox checked={item.enabled} onCheckedChange={(checked) => updateLocationHour(index, hourIndex, { enabled: Boolean(checked) })} />
+                                                    {WEEKDAY_LABELS[item.day]}
+                                                </label>
+                                                <Input type="time" disabled={!item.enabled} value={item.startTime} onChange={(event) => updateLocationHour(index, hourIndex, { startTime: event.target.value })} />
+                                                <Input type="time" disabled={!item.enabled} value={item.endTime} onChange={(event) => updateLocationHour(index, hourIndex, { endTime: event.target.value })} />
+                                            </div>
+                                        ))}
+                                    </div>
+                                    <Textarea value={location.scheduleNotes || ""} onChange={(event) => updateLocation(index, { scheduleNotes: event.target.value })} placeholder="Notas opcionales por sede: feriados, almuerzo, atención solo con cita previa, etc." />
+                                </div>
+                            </div>
+                        </AccordionContent>
+                    </AccordionItem>
+                ))}
+            </Accordion>
             {errors.length > 0 && <Alert variant="destructive"><AlertCircle className="h-4 w-4" /><AlertTitle>Revisa las sedes</AlertTitle><AlertDescription>{errors.join(" ")}</AlertDescription></Alert>}
-            <div className="flex flex-col gap-3 sm:flex-row sm:justify-between"><Button variant="outline" onClick={() => setLocations((current) => [...current, emptyLocation()])}><Plus className="mr-2 h-4 w-4" />Agregar sede</Button><Button size="lg" disabled={mutation.isPending} onClick={submit}>{mutation.isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Save className="mr-2 h-4 w-4" />}Guardar sedes</Button></div>
+            <div className="flex flex-col gap-3 sm:flex-row sm:justify-between"><Button variant="outline" onClick={() => setLocations((current) => { setOpenLocation(String(current.length)); return [...current, emptyLocation()]; })}><Plus className="mr-2 h-4 w-4" />Agregar sede</Button><Button size="lg" disabled={mutation.isPending} onClick={submit}>{mutation.isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Save className="mr-2 h-4 w-4" />}Guardar sedes</Button></div>
         </div>
     );
 };
@@ -1746,13 +1785,14 @@ const AgendaStep = ({ project, onSaved }: { project: OnboardingBreProjectV1; onS
     };
     return (
         <div className="space-y-6">
+            {mutation.isPending && <LoadingOverlay />}
             <div><h2 className="text-2xl font-bold">Agenda común</h2><p className="mt-1 text-muted-foreground">{isAppointments ? "Define reglas comunes de agendamiento. Los horarios de atención ya se configuran por sede." : "Define horarios, intervalos, duración, cupos y disponibilidad para reuniones."}</p></div>
-            <Card>
+            <Card className="shadow-card animate-fade-in">
                 <CardHeader>
                     <div className="flex items-start justify-between">
                         <div>
                             <CardTitle>Reglas generales</CardTitle>
-                            <CardDescription>Estos valores alimentan las plantillas de disponibilidad y conflicto.</CardDescription>
+                            <CardDescription>Estos valores determinan cómo se calcula la disponibilidad y se evitan los conflictos de horario.</CardDescription>
                         </div>
                         <InfoSeal info={OPERATIONAL_INFO_SEALS.agenda} />
                     </div>
@@ -1816,7 +1856,7 @@ const AgendaStep = ({ project, onSaved }: { project: OnboardingBreProjectV1; onS
             {isAppointments ? (
                 <Alert><MapPin className="h-4 w-4" /><AlertTitle>Horarios configurados por sede</AlertTitle><AlertDescription>Como elegiste citas, cada sede tiene su propio horario y zona horaria. Aquí solo se configuran intervalo, cupos y notas comunes.</AlertDescription></Alert>
             ) : (
-                <Card><CardHeader><CardTitle>Horarios semanales para reuniones</CardTitle><CardDescription>Estos horarios aplican a la disponibilidad del calendario de reuniones.</CardDescription></CardHeader><CardContent className="space-y-3">{agenda.weeklyHours.map((item, index) => <div key={item.day} className="grid items-center gap-3 rounded-lg border p-3 md:grid-cols-[150px_1fr_1fr]"><label className="flex items-center gap-2 text-sm font-medium"><Checkbox checked={item.enabled} onCheckedChange={(checked) => updateHour(index, { enabled: Boolean(checked) })} />{WEEKDAY_LABELS[item.day]}</label><Input type="time" disabled={!item.enabled} value={item.startTime} onChange={(event) => updateHour(index, { startTime: event.target.value })} /><Input type="time" disabled={!item.enabled} value={item.endTime} onChange={(event) => updateHour(index, { endTime: event.target.value })} /></div>)}</CardContent></Card>
+                <Card className="shadow-card animate-fade-in"><CardHeader><CardTitle>Horarios semanales para reuniones</CardTitle><CardDescription>Estos horarios aplican a la disponibilidad del calendario de reuniones.</CardDescription></CardHeader><CardContent className="grid gap-3 sm:grid-cols-2">{agenda.weeklyHours.map((item, index) => <div key={item.day} className={`grid items-center gap-2 rounded-lg border p-3 transition-colors duration-200 grid-cols-[110px_1fr_1fr] ${item.enabled ? "border-primary/20 bg-primary/5" : ""}`}><label className="flex items-center gap-2 text-sm font-medium"><Checkbox checked={item.enabled} onCheckedChange={(checked) => updateHour(index, { enabled: Boolean(checked) })} />{WEEKDAY_LABELS[item.day]}</label><Input type="time" disabled={!item.enabled} value={item.startTime} onChange={(event) => updateHour(index, { startTime: event.target.value })} /><Input type="time" disabled={!item.enabled} value={item.endTime} onChange={(event) => updateHour(index, { endTime: event.target.value })} /></div>)}</CardContent></Card>
             )}
             <Textarea value={agenda.notes || ""} onChange={(event) => setAgenda((current) => ({ ...current, notes: event.target.value }))} placeholder="Notas opcionales: días especiales, restricciones comerciales o reglas internas." />
             {errors.length > 0 && <Alert variant="destructive"><AlertCircle className="h-4 w-4" /><AlertTitle>Revisa la agenda</AlertTitle><AlertDescription>{errors.join(" ")}</AlertDescription></Alert>}
@@ -1878,15 +1918,16 @@ const LeadFieldsStep = ({ project, onSaved }: { project: OnboardingBreProjectV1;
     };
     return (
         <div className="space-y-6">
+            {mutation.isPending && <LoadingOverlay />}
             <div><h2 className="text-2xl font-bold">Datos que pedirá el bot al lead</h2><p className="mt-1 text-muted-foreground">Fecha y hora son variables operativas de agenda; aquí se definen datos personales o comerciales del lead.</p></div>
             <Alert><FileText className="h-4 w-4" /><AlertTitle>Regla por canal</AlertTitle><AlertDescription>Si el lead viene de WhatsApp, el bot no pedirá teléfono salvo que lo marques estrictamente obligatorio.</AlertDescription></Alert>
-            <Card><CardHeader><div className="flex items-start justify-between"><div><CardTitle>Campos de captura</CardTitle><CardDescription>Activa campos, define si son obligatorios y cuándo deben bloquear el flujo.</CardDescription></div><InfoSeal info={OPERATIONAL_INFO_SEALS.leadFields} /></div></CardHeader><CardContent className="space-y-3">{fields.map((field, index) => {
+            <Card className="shadow-card animate-fade-in"><CardHeader><div className="flex items-start justify-between"><div><CardTitle>Campos de captura</CardTitle><CardDescription>Activa campos, define si son obligatorios y cuándo deben bloquear el flujo.</CardDescription></div><InfoSeal info={OPERATIONAL_INFO_SEALS.leadFields} /></div></CardHeader><CardContent className="space-y-3">{fields.map((field, index) => {
                 const isCustom = field.fieldKey === "custom";
                 const isForcedMeetingField = isMeetings && field.fieldKey !== "custom";
                 const showTiming = field.enabled;
                 const asksAtStart = field.captureTiming === "conversation_start";
                 return (
-                    <div key={`${field.fieldKey}-${index}`} className="grid gap-3 rounded-lg border p-3 md:grid-cols-[1fr_120px_140px]">
+                    <div key={`${field.fieldKey}-${index}`} className="grid animate-fade-in gap-3 rounded-lg border p-3 shadow-card transition-all duration-300 hover:shadow-card-hover md:grid-cols-[1fr_120px_140px]" style={staggerDelay(index)}>
                         <Input
                             value={field.label}
                             readOnly={!isCustom}
@@ -1897,7 +1938,7 @@ const LeadFieldsStep = ({ project, onSaved }: { project: OnboardingBreProjectV1;
                         <label className="flex items-center gap-2 text-sm"><Checkbox checked={field.required} disabled={!field.enabled} onCheckedChange={(checked) => updateField(index, { required: Boolean(checked) })} />Obligatorio</label>
                         <p className="md:col-span-3 text-xs text-muted-foreground">{field.reason}</p>
                         {showTiming && (
-                            <div className="md:col-span-3 grid gap-3 rounded-lg bg-muted/35 p-3 md:grid-cols-[minmax(240px,360px)_1fr]">
+                            <div className="md:col-span-3 grid animate-fade-in gap-3 rounded-lg bg-muted/35 p-3 md:grid-cols-[minmax(240px,360px)_1fr]">
                                 <div className="space-y-1">
                                     <Label>Cuándo pedir este dato</Label>
                                     <Select value={field.captureTiming || "when_scheduling"} onValueChange={(value) => updateField(index, { captureTiming: value as BreLeadCaptureFieldV1["captureTiming"] })}>
@@ -1959,8 +2000,9 @@ const StyleStep = ({ project, onSaved }: { project: OnboardingBreProjectV1; onSa
     };
     return (
         <div className="space-y-6">
+            {mutation.isPending && <LoadingOverlay />}
             <div><h2 className="text-2xl font-bold">Preferencia de emojis</h2><p className="mt-1 text-muted-foreground">Esta decisión afecta la redacción de plantillas, no la estructura de datos.</p></div>
-            <Card><CardHeader><div className="flex items-start justify-between"><div><CardTitle>Estilo final</CardTitle><CardDescription>El AI Brain respetará esta preferencia al generar el bot.</CardDescription></div><InfoSeal info={OPERATIONAL_INFO_SEALS.stylePreference} /></div></CardHeader><CardContent className="grid gap-3 md:grid-cols-3">{EMOJI_MODE_OPTIONS.map((option) => <button key={option.value} type="button" onClick={() => setStylePreference({ emojiMode: option.value })} className={`rounded-xl border p-4 text-left transition ${stylePreference.emojiMode === option.value ? "border-primary bg-primary/5" : "hover:border-primary/50"}`}><p className="font-semibold">{option.label}</p><p className="mt-1 text-sm text-muted-foreground">{option.description}</p></button>)}</CardContent></Card>
+            <Card className="shadow-card animate-fade-in"><CardHeader><div className="flex items-start justify-between"><div><CardTitle>Estilo final</CardTitle><CardDescription>Tu asistente usará esta preferencia en todos sus mensajes.</CardDescription></div><InfoSeal info={OPERATIONAL_INFO_SEALS.stylePreference} /></div></CardHeader><CardContent className="grid gap-3 md:grid-cols-3">{EMOJI_MODE_OPTIONS.map((option) => <SelectableOptionCard key={option.value} selected={stylePreference.emojiMode === option.value} icon={option.value === "moderate" ? Smile : option.value === "none" ? FileText : Sparkles} label={option.label} description={option.description} onClick={() => setStylePreference({ emojiMode: option.value })} />)}</CardContent></Card>
             {errors.length > 0 && <Alert variant="destructive"><AlertCircle className="h-4 w-4" /><AlertTitle>Revisa el estilo</AlertTitle><AlertDescription>{errors.join(" ")}</AlertDescription></Alert>}
             <div className="flex justify-end"><Button size="lg" disabled={mutation.isPending} onClick={submit}>{mutation.isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Save className="mr-2 h-4 w-4" />}Guardar estilo</Button></div>
         </div>
@@ -1977,10 +2019,10 @@ const ReviewPillList = ({ items }: { items: string[] }) => (
     </div>
 );
 
-const ReviewMetricCard = ({ title, value, helper }: { title: string; value: string; helper: string }) => (
-    <div className="rounded-2xl border bg-background p-4 shadow-sm">
+const ReviewMetricCard = ({ title, value, helper, style }: { title: string; value: string; helper: string; style?: React.CSSProperties }) => (
+    <div className="animate-fade-in rounded-2xl border bg-background p-4 shadow-card transition-shadow duration-300 hover:shadow-card-hover" style={style}>
         <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">{title}</p>
-        <p className="mt-2 text-xl font-bold text-foreground">{value}</p>
+        <p className="mt-2 font-display text-xl font-bold tracking-tight text-foreground animate-number-count">{value}</p>
         <p className="mt-1 text-xs leading-relaxed text-muted-foreground">{helper}</p>
     </div>
 );
@@ -1993,7 +2035,7 @@ const ReviewInfoBox = ({ title, children }: { title: string; children: ReactNode
 );
 
 const ReviewAccordionItem = ({ value, title, description, children }: { value: string; title: string; description: string; children: ReactNode }) => (
-    <AccordionItem value={value} className="rounded-2xl border bg-background px-4 shadow-sm">
+    <AccordionItem value={value} className="rounded-2xl border bg-background px-4 shadow-card">
         <AccordionTrigger className="gap-4 py-4 text-left hover:no-underline">
             <div>
                 <p className="text-base font-semibold text-foreground">{title}</p>
@@ -2021,10 +2063,10 @@ const AiBrainDecisionPanel = ({ project }: { project: OnboardingBreProjectV1 }) 
             </CardHeader>
             <CardContent className="space-y-5 p-5 text-sm">
                 <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
-                    <ReviewMetricCard title="Prompt candidato" value={`${review.promptTemplateCount} plantillas`} helper="Se tienen estas plantillas de respuesta reales insertadas en el documento final." />
-                    <ReviewMetricCard title="Matcher" value={`${review.matcherTemplateCount} plantillas`} helper="Se tienen estas plantillas de respuesta mapeadas desde el prompt para clasificar el pipeline." />
-                    <ReviewMetricCard title="Modelo AI Brain" value={review.aiBrainModel} helper={review.aiBrainFallback ? "Fallback determinístico activo." : `Modo ${review.aiBrainMode}.`} />
-                    <ReviewMetricCard title="Datos operativos" value={`${review.variables.length} marcadores`} helper="Usados dentro de memoria, agenda y condiciones." />
+                    <ReviewMetricCard title="Prompt candidato" value={`${review.promptTemplateCount} plantillas`} helper="Se tienen estas plantillas de respuesta reales insertadas en el documento final." style={staggerDelay(0)} />
+                    <ReviewMetricCard title="Matcher" value={`${review.matcherTemplateCount} plantillas`} helper="Se tienen estas plantillas de respuesta mapeadas desde el prompt para clasificar el pipeline." style={staggerDelay(1)} />
+                    <ReviewMetricCard title="Modelo AI Brain" value={review.aiBrainModel} helper={review.aiBrainFallback ? "Fallback determinístico activo." : `Modo ${review.aiBrainMode}.`} style={staggerDelay(2)} />
+                    <ReviewMetricCard title="Datos operativos" value={`${review.variables.length} marcadores`} helper="Usados dentro de memoria, agenda y condiciones." style={staggerDelay(3)} />
                 </div>
 
                 <Accordion type="multiple" defaultValue={["decisions", "templates"]} className="space-y-3">
@@ -2164,6 +2206,8 @@ const AiBrainDecisionPanel = ({ project }: { project: OnboardingBreProjectV1 }) 
 };
 
 const GenerateStep = ({ project, onReady }: { project: OnboardingBreProjectV1; onReady: () => void }) => {
+    const { role } = useAuth();
+    const isTechnicalReviewer = role === "platform_admin";
     const queryClient = useQueryClient();
     const legalRecommendation = useMemo(() => dataProtectionRecommendationForProject(project), [project]);
     const showLegalTextCard = !isEcuadorProject(project);
@@ -2189,15 +2233,16 @@ const GenerateStep = ({ project, onReady }: { project: OnboardingBreProjectV1; o
     const alreadyReady = project.status === "ready_for_technical_review";
     return (
         <div className="space-y-6">
-            <div><h2 className="text-2xl font-bold">Generar bot con AI Brain</h2><p className="mt-1 text-muted-foreground">Se crearán filtros, gates, LOPDP, plantillas, prompt blocks, prompt compilado y matcher determinístico.</p></div>
+            {mutation.isPending && <LoadingOverlay label="Generando tu asistente..." />}
+            <div><h2 className="text-2xl font-bold">Generar tu asistente</h2><p className="mt-1 text-muted-foreground">Vamos a preparar tu asistente virtual con toda la información que configuraste.</p></div>
             <div className="grid gap-4 md:grid-cols-3">
-                <Card><CardHeader><CardTitle className="text-lg">Objetivo</CardTitle></CardHeader><CardContent>{project.operationalObjective?.objective === "meetings" ? "Reuniones" : "Citas"}</CardContent></Card>
-                <Card><CardHeader><CardTitle className="text-lg">Agenda</CardTitle></CardHeader><CardContent>{project.agendaConfig ? `${project.agendaConfig.startIntervalMinutes} min · ${project.agendaConfig.capacityPerSlot === 0 ? "cupos ilimitados" : `${project.agendaConfig.capacityPerSlot} cupo(s)`}${project.operationalObjective?.objective === "meetings" ? ` · ${project.agendaConfig.durationMinutes} min` : ""}` : "Pendiente"}</CardContent></Card>
-                <Card><CardHeader><CardTitle className="text-lg">Campos</CardTitle></CardHeader><CardContent>{project.leadCaptureFields.filter((field) => field.enabled).length} activos</CardContent></Card>
+                <Card className={`${POLISHED_CARD_CLASS}`} style={staggerDelay(0)}><CardHeader><div className="flex items-center gap-3"><IconBadge icon={Target} variant="primary" /><CardTitle className="text-lg">Objetivo</CardTitle></div></CardHeader><CardContent><p className="font-display text-lg font-bold">{project.operationalObjective?.objective === "meetings" ? "Reuniones" : "Citas"}</p></CardContent></Card>
+                <Card className={`${POLISHED_CARD_CLASS}`} style={staggerDelay(1)}><CardHeader><div className="flex items-center gap-3"><IconBadge icon={CalendarClock} variant="primary" /><CardTitle className="text-lg">Agenda</CardTitle></div></CardHeader><CardContent><p className="font-display text-lg font-bold">{project.agendaConfig ? `${project.agendaConfig.startIntervalMinutes} min · ${project.agendaConfig.capacityPerSlot === 0 ? "cupos ilimitados" : `${project.agendaConfig.capacityPerSlot} cupo(s)`}${project.operationalObjective?.objective === "meetings" ? ` · ${project.agendaConfig.durationMinutes} min` : ""}` : "Pendiente"}</p></CardContent></Card>
+                <Card className={`${POLISHED_CARD_CLASS}`} style={staggerDelay(2)}><CardHeader><div className="flex items-center gap-3"><IconBadge icon={ListChecks} variant="primary" /><CardTitle className="text-lg">Campos</CardTitle></div></CardHeader><CardContent><p className="font-display text-lg font-bold">{project.leadCaptureFields.filter((field) => field.enabled).length} activos</p></CardContent></Card>
             </div>
-            <AiBrainDecisionPanel project={project} />
+            {isTechnicalReviewer && <AiBrainDecisionPanel project={project} />}
             {showLegalTextCard && (
-                <Card>
+                <Card className="shadow-card animate-fade-in">
                     <CardHeader>
                         <div className="flex items-start justify-between gap-3">
                             <div>
@@ -2227,13 +2272,41 @@ const GenerateStep = ({ project, onReady }: { project: OnboardingBreProjectV1; o
                     </CardContent>
                 </Card>
             )}
-            <Alert><Bot className="h-4 w-4" /><AlertTitle>Autoaprobación controlada</AlertTitle><AlertDescription>El AI Brain autoaprueba su salida, pero todo queda auditado y la publicación queda pendiente de revisión técnica. No se toca n8n automáticamente.</AlertDescription></Alert>
-            <div className="flex justify-end">{alreadyReady ? <Button size="lg" onClick={onReady}>Ver revisión técnica</Button> : <Button size="lg" disabled={mutation.isPending || (requiresManualLegalText && legalTextOverride.trim().length < 20)} onClick={() => mutation.mutate()}>{mutation.isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Bot className="mr-2 h-4 w-4" />}Generar versión candidata</Button>}</div>
+            <Alert><Bot className="h-4 w-4" /><AlertTitle>Revisamos todo antes de activarlo</AlertTitle><AlertDescription>Tu asistente se prepara automáticamente. Nuestro equipo hace una última verificación técnica antes de activarlo con tus clientes.</AlertDescription></Alert>
+            <div className="flex justify-end">{alreadyReady ? <Button size="lg" onClick={onReady}>{isTechnicalReviewer ? "Ver revisión técnica" : "Continuar"}</Button> : <Button size="lg" disabled={mutation.isPending || (requiresManualLegalText && legalTextOverride.trim().length < 20)} onClick={() => mutation.mutate()}>{mutation.isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Bot className="mr-2 h-4 w-4" />}Generar mi asistente</Button>}</div>
         </div>
     );
 };
 
+const N8nBotWebhookCard = ({ project }: { project: OnboardingBreProjectV1 }) => {
+    const objectiveLabel = project.operationalObjective?.objective === "meetings" ? "reuniones" : "citas";
+    return (
+        <Card className="shadow-card animate-fade-in">
+            <CardHeader>
+                <CardTitle className="text-lg">Webhook del bot (n8n)</CardTitle>
+                <CardDescription>
+                    Se crea automáticamente en la cuenta de Chatwoot del negocio, según el objetivo elegido ({objectiveLabel}) — no requiere ningún dato manual.
+                    Si Chatwoot aún no está conectado, se crea en cuanto se conecte.
+                </CardDescription>
+            </CardHeader>
+            <CardContent>
+                {project.n8nBotWebhook?.webhookUrl ? (
+                    <Alert>
+                        <CheckCircle2 className="h-4 w-4" />
+                        <AlertTitle>Webhook asignado</AlertTitle>
+                        <AlertDescription className="break-all">{project.n8nBotWebhook.webhookUrl}</AlertDescription>
+                    </Alert>
+                ) : (
+                    <p className="text-sm text-muted-foreground">Se asignará automáticamente en cuanto se seleccione el objetivo operativo del proyecto.</p>
+                )}
+            </CardContent>
+        </Card>
+    );
+};
+
 const ReviewStep = ({ project, onContinue }: { project: OnboardingBreProjectV1; onContinue: () => void }) => {
+    const { role } = useAuth();
+    const isTechnicalReviewer = role === "platform_admin";
     const queryClient = useQueryClient();
     const canRegenerate = Boolean(isEcuadorProject(project) || dataProtectionRecommendationForProject(project));
     const review = buildAiBrainReview(project);
@@ -2290,12 +2363,24 @@ const ReviewStep = ({ project, onContinue }: { project: OnboardingBreProjectV1; 
     const matcherHasChanges = matcherDraft !== currentMatcher;
     return (
         <div className="space-y-6">
+            {(mutation.isPending || savePromptMutation.isPending || saveMatcherMutation.isPending) && <LoadingOverlay />}
             <div className="flex flex-wrap items-start justify-between gap-3">
-                <div><h2 className="text-2xl font-bold">Listo para revisión técnica</h2><p className="mt-1 text-muted-foreground">El onboarding operativo quedó completo. Prompt y matcher están versionados como candidatos; n8n no se publica automáticamente.</p></div>
-                <Button variant="outline" disabled={mutation.isPending || !canRegenerate} onClick={() => mutation.mutate()} title={canRegenerate ? "Crear una nueva versión candidata con el compilador actual" : "Regresa al paso Generación para ingresar el texto legal manual antes de regenerar."}>{mutation.isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Bot className="mr-2 h-4 w-4" />}Regenerar candidato</Button>
+                {isTechnicalReviewer ? (
+                    <div><h2 className="text-2xl font-bold">Listo para revisión técnica</h2><p className="mt-1 text-muted-foreground">El onboarding operativo quedó completo. Prompt y matcher están versionados como candidatos; n8n no se publica automáticamente.</p></div>
+                ) : (
+                    <div><h2 className="text-2xl font-bold">Tu asistente está casi listo</h2><p className="mt-1 text-muted-foreground">Ya configuraste todo lo necesario. Conecta las últimas integraciones y podrás verlo en acción.</p></div>
+                )}
+                {isTechnicalReviewer && (
+                    <Button variant="outline" disabled={mutation.isPending || !canRegenerate} onClick={() => mutation.mutate()} title={canRegenerate ? "Crear una nueva versión candidata con el compilador actual" : "Regresa al paso Generación para ingresar el texto legal manual antes de regenerar."}>{mutation.isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Bot className="mr-2 h-4 w-4" />}Regenerar candidato</Button>
+                )}
             </div>
-            <AiBrainDecisionPanel project={project} />
-            <div className="grid gap-4 lg:grid-cols-2">
+            {!isTechnicalReviewer && (
+                <SectionCard title="Tu asistente está listo" subtitle="Nuestro equipo revisa los últimos detalles técnicos antes de activarlo. Te avisaremos en cuanto esté disponible." icon={CheckCircle2}>
+                    <p className="text-sm text-muted-foreground">No necesitas hacer nada más en este paso. Continúa para conectar las últimas integraciones de tu negocio.</p>
+                </SectionCard>
+            )}
+            {isTechnicalReviewer && <AiBrainDecisionPanel project={project} />}
+            {isTechnicalReviewer && <div className="grid gap-4 lg:grid-cols-2">
                 <Card>
                     <CardHeader>
                         <div className="flex flex-wrap items-start justify-between gap-3">
@@ -2413,7 +2498,7 @@ const ReviewStep = ({ project, onContinue }: { project: OnboardingBreProjectV1; 
                         )}
                     </CardContent>
                 </Card>
-            </div>
+            </div>}
             <div className="flex justify-end">
                 <Button onClick={onContinue}>
                     Continuar a conexión del dashboard
@@ -2424,154 +2509,363 @@ const ReviewStep = ({ project, onContinue }: { project: OnboardingBreProjectV1; 
     );
 };
 
-const ConnectStep = () => {
-    const navigate = useNavigate();
-    const { refreshOnboardingStatus } = useAuth();
-    const [apiToken, setApiToken] = useState("");
-    const [apiTokenConfirm, setApiTokenConfirm] = useState("");
-    const [accountId, setAccountId] = useState("");
-    const [accountIdConfirm, setAccountIdConfirm] = useState("");
-    const [submitting, setSubmitting] = useState(false);
+// Opción B: cada negocio conecta su propia cuenta de OpenAI (el consumo de
+// IA se factura a su cuenta). Obligatoria para activar el dashboard.
+const OpenAiKeyCard = ({ configured, onSaved }: { configured: boolean; onSaved: () => void }) => {
+    const [apiKey, setApiKey] = useState("");
+    const [saving, setSaving] = useState(false);
     const [error, setError] = useState("");
-    const [result, setResult] = useState<OrganizationIntegrationsStatus | null>(null);
-    const [warning, setWarning] = useState("");
 
-    const tokenMismatch = apiTokenConfirm.length > 0 && apiToken !== apiTokenConfirm;
-    const accountIdMismatch = accountIdConfirm.length > 0 && accountId !== accountIdConfirm;
-    const canSubmit = apiToken.trim().length > 0
-        && accountId.trim().length > 0
-        && apiToken === apiTokenConfirm
-        && accountId === accountIdConfirm
-        && !submitting;
-
-    const handleSubmit = async (event: React.FormEvent) => {
-        event.preventDefault();
+    const handleSave = async () => {
         setError("");
-        setWarning("");
-        setSubmitting(true);
+        setSaving(true);
         try {
-            const numericAccountId = Number(accountId.trim());
-            if (!Number.isFinite(numericAccountId) || numericAccountId <= 0) {
-                throw new Error("El account ID debe ser un número válido.");
-            }
-            const { status, warning: saveWarning } = await saveChatwootCredentials(apiToken.trim(), numericAccountId);
-            setResult(status);
-            if (saveWarning) setWarning(saveWarning);
-            await refreshOnboardingStatus();
+            await saveReportsOpenAiKey(apiKey.trim());
+            setApiKey("");
+            onSaved();
+            toast.success("API key de OpenAI guardada");
         } catch (err) {
-            setError(err instanceof Error ? err.message : "No se pudieron guardar las credenciales de Chatwoot.");
+            setError(err instanceof Error ? err.message : "No se pudo guardar la API key de OpenAI.");
         } finally {
-            setSubmitting(false);
+            setSaving(false);
         }
     };
 
-    if (result?.chatwootConfigured) {
-        return (
-            <div className="mx-auto max-w-xl space-y-6">
-                <Alert>
-                    <CheckCircle2 className="h-4 w-4" />
-                    <AlertTitle>Chatwoot conectado</AlertTitle>
-                    <AlertDescription>
-                        Tu negocio quedó conectado con la cuenta de Chatwoot {result.chatwootAccountId}.
-                        {result.webhookConfigured
-                            ? " El webhook para recibir leads automáticamente ya quedó configurado en tu cuenta de Chatwoot."
-                            : " El token quedó guardado, pero no se pudo crear el webhook automáticamente (revisa el aviso abajo) — los leads no llegarán al dashboard hasta resolverlo."}
-                    </AlertDescription>
-                </Alert>
-                {warning && (
-                    <Alert variant="destructive">
-                        <AlertCircle className="h-4 w-4" />
-                        <AlertTitle>Aviso sobre el webhook</AlertTitle>
-                        <AlertDescription>{warning}</AlertDescription>
+    return (
+        <Card className="shadow-card animate-fade-in">
+            <CardHeader>
+                <CardTitle className="text-lg">API key de OpenAI</CardTitle>
+                <CardDescription>
+                    Tu plan incluye la IA conectada a TU propia cuenta de OpenAI: el consumo se factura directo a tu cuenta.
+                    Se guarda cifrada y nunca se muestra completa de nuevo.
+                </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-3">
+                {configured && (
+                    <Alert>
+                        <CheckCircle2 className="h-4 w-4" />
+                        <AlertTitle>API key configurada</AlertTitle>
                     </Alert>
                 )}
-                <Button className="w-full" onClick={() => navigate("/")}>
-                    Ir al dashboard
-                    <ChevronRight className="ml-2 h-4 w-4" />
+                {error && (
+                    <Alert variant="destructive">
+                        <AlertCircle className="h-4 w-4" />
+                        <AlertDescription>{error}</AlertDescription>
+                    </Alert>
+                )}
+                <Input
+                    type="password"
+                    autoComplete="off"
+                    value={apiKey}
+                    onChange={(event) => setApiKey(event.target.value)}
+                    placeholder={configured ? "Reemplazar API key (sk-...)" : "sk-..."}
+                    disabled={saving}
+                />
+                <Button size="sm" disabled={saving || !apiKey.trim().startsWith("sk-")} onClick={handleSave}>
+                    {saving ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Save className="mr-2 h-4 w-4" />}
+                    Guardar API key
                 </Button>
+            </CardContent>
+        </Card>
+    );
+};
+
+const MetaIntegrationsSection = ({
+    project,
+    adsConfigured,
+    capiConfigured,
+    onSaved,
+}: {
+    project: OnboardingBreProjectV1;
+    adsConfigured: boolean;
+    capiConfigured: boolean;
+    onSaved: () => void;
+}) => {
+    const [adAccountId, setAdAccountId] = useState("");
+    const [datasetId, setDatasetId] = useState("");
+    const [longLivedToken, setLongLivedToken] = useState("");
+    const [savingAds, setSavingAds] = useState(false);
+    const [savingCapi, setSavingCapi] = useState(false);
+    const websiteUrl = project.sources.find((source) => source.type === "website")?.url || "";
+
+    const handleSaveAds = async () => {
+        setSavingAds(true);
+        try {
+            await savePendingMetaAds(adAccountId.trim(), longLivedToken.trim());
+            toast.success("Meta Ads Insights guardado");
+            onSaved();
+        } catch (err) {
+            toast.error(err instanceof Error ? err.message : "No se pudo guardar Meta Ads Insights.");
+        } finally {
+            setSavingAds(false);
+        }
+    };
+
+    const handleSaveCapi = async () => {
+        if (!websiteUrl) return;
+        setSavingCapi(true);
+        try {
+            await savePendingMetaCapi(datasetId.trim(), websiteUrl, project.name);
+            toast.success("Meta CAPI guardado");
+            onSaved();
+        } catch (err) {
+            toast.error(err instanceof Error ? err.message : "No se pudo guardar Meta CAPI.");
+        } finally {
+            setSavingCapi(false);
+        }
+    };
+
+    return (
+        <>
+            {(savingAds || savingCapi) && <LoadingOverlay label={savingAds ? "Guardando Meta Ads Insights..." : "Guardando Meta CAPI..."} />}
+            <Card className="shadow-card animate-fade-in">
+                <CardHeader>
+                    <CardTitle className="text-lg">Meta Ads Insights</CardTitle>
+                    <CardDescription>
+                        ID de cuenta publicitaria y token de larga duración de Meta.{" "}
+                        <a href="https://www.loom.com/share/6f4e3e48acad444b86f8cb24f644701b" target="_blank" rel="noreferrer" className="underline">Ver video guía</a>
+                    </CardDescription>
+                </CardHeader>
+                <CardContent className="space-y-3">
+                    {adsConfigured && (
+                        <Alert>
+                            <CheckCircle2 className="h-4 w-4" />
+                            <AlertTitle>Meta Ads Insights configurado</AlertTitle>
+                        </Alert>
+                    )}
+                    <div className="space-y-2">
+                        <Label htmlFor="meta-ad-account">ID de cuenta publicitaria</Label>
+                        <Input id="meta-ad-account" value={adAccountId} onChange={(event) => setAdAccountId(event.target.value)} placeholder="act_1234567890" disabled={savingAds} />
+                    </div>
+                    <div className="space-y-2">
+                        <Label htmlFor="meta-token">Token de larga duración</Label>
+                        <Input id="meta-token" type="password" autoComplete="off" value={longLivedToken} onChange={(event) => setLongLivedToken(event.target.value)} disabled={savingAds} />
+                        <p className="text-xs text-muted-foreground">Se usa tanto para Meta Ads Insights como para Meta CAPI abajo.</p>
+                    </div>
+                    <Button size="sm" variant="outline" disabled={savingAds || !adAccountId.trim() || !longLivedToken.trim()} onClick={handleSaveAds}>
+                        {savingAds ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Save className="mr-2 h-4 w-4" />}
+                        Guardar Meta Ads Insights
+                    </Button>
+                </CardContent>
+            </Card>
+            <Card className="shadow-card animate-fade-in">
+                <CardHeader>
+                    <CardTitle className="text-lg">Meta CAPI</CardTitle>
+                    <CardDescription>
+                        Dataset ID de Meta Conversions API — usa el mismo token de arriba.{" "}
+                        <a href="https://www.loom.com/share/84096970899c429e84343a47f8c67c7a" target="_blank" rel="noreferrer" className="underline">Ver video guía</a>
+                        {!adsConfigured && " · Guarda primero Meta Ads Insights (el token)."}
+                        {!websiteUrl && " · Este proyecto no tiene sitio web registrado en Fuentes."}
+                    </CardDescription>
+                </CardHeader>
+                <CardContent className="space-y-3">
+                    {capiConfigured && (
+                        <Alert>
+                            <CheckCircle2 className="h-4 w-4" />
+                            <AlertTitle>Meta CAPI configurado</AlertTitle>
+                        </Alert>
+                    )}
+                    <div className="space-y-2">
+                        <Label htmlFor="meta-dataset-id">Dataset ID</Label>
+                        <Input id="meta-dataset-id" value={datasetId} onChange={(event) => setDatasetId(event.target.value)} disabled={!websiteUrl || savingCapi} />
+                    </div>
+                    <p className="text-xs text-muted-foreground">
+                        event_source_url y system_name se completan automáticamente: {websiteUrl || "sin sitio web"} / {project.name}.
+                    </p>
+                    <Button size="sm" variant="outline" disabled={!websiteUrl || savingCapi || !datasetId.trim() || !adsConfigured} onClick={handleSaveCapi}>
+                        {savingCapi ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Save className="mr-2 h-4 w-4" />}
+                        Guardar Meta CAPI
+                    </Button>
+                </CardContent>
+            </Card>
+        </>
+    );
+};
+
+const ConnectStep = ({ project }: { project: OnboardingBreProjectV1 }) => {
+    const navigate = useNavigate();
+    const { refreshOnboardingStatus, role } = useAuth();
+    const queryClient = useQueryClient();
+    const isPlatformAdmin = role === "platform_admin";
+    const statusQueryKey = ["onboarding-bre", "integrations-status"];
+    const statusQuery = useQuery<OrganizationIntegrationsStatus>({
+        queryKey: statusQueryKey,
+        queryFn: getIntegrationsStatus,
+        // platform_admin no tiene organización propia: su estado no existe y
+        // consultarlo solo genera 403 — todo lo suyo se gestiona en /admin.
+        enabled: !isPlatformAdmin,
+        // Chatwoot lo activa Simplia desde /admin — sondear hasta que exista.
+        refetchInterval: (query) => (query.state.data?.chatwootConfigured ? false : 30000),
+    });
+    const status = statusQuery.data || null;
+    const invalidateStatus = () => queryClient.invalidateQueries({ queryKey: statusQueryKey });
+
+    const chatwootConfigured = Boolean(status?.chatwootConfigured);
+    const openaiConfigured = Boolean(status?.openaiConfigured);
+    const metaAdsConfigured = Boolean(status?.metaAdsConfigured);
+    const metaCapiConfigured = Boolean(status?.metaCapiConfigured);
+    const clientIntegrationsDone = openaiConfigured && metaAdsConfigured && metaCapiConfigured;
+
+    // En cuanto Simplia escribe el secret de Chatwoot, el gate del dashboard
+    // (AuthContext) debe refrescarse sin pedir re-login.
+    useEffect(() => {
+        if (chatwootConfigured) void refreshOnboardingStatus();
+    }, [chatwootConfigured, refreshOnboardingStatus]);
+
+    // Estado final: el negocio completó sus 3 integraciones → avisar a
+    // Simplia (idempotente en el servidor) para la configuración manual.
+    const activationRequested = useRef(false);
+    useEffect(() => {
+        if (isPlatformAdmin) return;
+        if (clientIntegrationsDone && !chatwootConfigured && !activationRequested.current) {
+            activationRequested.current = true;
+            requestActivation().catch((err) => {
+                activationRequested.current = false;
+                console.error("No se pudo solicitar la activación:", err);
+            });
+        }
+    }, [clientIntegrationsDone, chatwootConfigured, isPlatformAdmin]);
+
+    if (isPlatformAdmin) {
+        // Vista para Simplia: aquí no hay nada que llenar — las credenciales
+        // del negocio se gestionan desde el portal interno.
+        return (
+            <div className="mx-auto max-w-2xl space-y-6 animate-fade-in">
+                <Alert>
+                    <AlertCircle className="h-4 w-4" />
+                    <AlertTitle>Se gestiona desde el portal interno</AlertTitle>
+                    <AlertDescription>
+                        La conexión de Chatwoot y las integraciones de este negocio se activan desde el portal interno de Simplia.
+                    </AlertDescription>
+                </Alert>
+                <Button asChild>
+                    <Link to="/admin">Abrir portal interno</Link>
+                </Button>
+                <N8nBotWebhookCard project={project} />
             </div>
         );
     }
 
-    return (
-        <div className="mx-auto max-w-xl space-y-6">
-            <div>
-                <h2 className="text-2xl font-bold">Conecta tu dashboard</h2>
-                <p className="mt-1 text-muted-foreground">
-                    Último paso: ingresa el API access token y el account ID de tu cuenta de Chatwoot.
-                    Nunca los pedimos por otro medio — se guardan cifrados y solo se usan desde el servidor.
-                </p>
-            </div>
-            {error && (
+    if (statusQuery.isLoading) {
+        return <div className="flex items-center justify-center gap-2 py-24 text-muted-foreground"><Loader2 className="h-5 w-5 animate-spin" /> Cargando integraciones...</div>;
+    }
+
+    if (statusQuery.error) {
+        return (
+            <div className="mx-auto max-w-2xl space-y-6 animate-fade-in">
                 <Alert variant="destructive">
                     <AlertCircle className="h-4 w-4" />
-                    <AlertTitle>No se pudo conectar</AlertTitle>
-                    <AlertDescription>{error}</AlertDescription>
+                    <AlertTitle>No se pudo cargar el estado</AlertTitle>
+                    <AlertDescription>{toSpanishError(statusQuery.error.message)}</AlertDescription>
                 </Alert>
-            )}
-            <form onSubmit={handleSubmit} className="space-y-4">
-                <Card>
-                    <CardContent className="space-y-4 pt-6">
-                        <div className="space-y-2">
-                            <Label htmlFor="apiToken">API access token de Chatwoot</Label>
-                            <Input
-                                id="apiToken"
-                                type="password"
-                                autoComplete="off"
-                                value={apiToken}
-                                onChange={(event) => setApiToken(event.target.value)}
-                                disabled={submitting}
-                                required
-                            />
+            </div>
+        );
+    }
+
+    // Estado final alcanzado: todo lo del cliente está listo. Simplia
+    // termina la configuración (Chatwoot) y el dashboard se habilita solo.
+    if (clientIntegrationsDone) {
+        return (
+            <div className="mx-auto max-w-2xl space-y-6 animate-fade-in">
+                <Card className="shadow-card">
+                    <CardHeader>
+                        <div className="flex items-center gap-3">
+                            <div className="rounded-full bg-primary/10 p-3">
+                                {chatwootConfigured
+                                    ? <CheckCircle2 className="h-6 w-6 text-primary" />
+                                    : <Sparkles className="h-6 w-6 text-primary" />}
+                            </div>
+                            <div>
+                                <CardTitle className="text-xl">
+                                    {chatwootConfigured ? "¡Tu dashboard está activo!" : "¡Todo listo de tu parte!"}
+                                </CardTitle>
+                                <CardDescription>
+                                    {chatwootConfigured
+                                        ? "El equipo de Simplia terminó de configurar tu plataforma."
+                                        : "Nuestros técnicos están configurando tu dashboard."}
+                                </CardDescription>
+                            </div>
                         </div>
-                        <div className="space-y-2">
-                            <Label htmlFor="apiTokenConfirm">Confirmar API access token</Label>
-                            <Input
-                                id="apiTokenConfirm"
-                                type="password"
-                                autoComplete="off"
-                                value={apiTokenConfirm}
-                                onChange={(event) => setApiTokenConfirm(event.target.value)}
-                                disabled={submitting}
-                                required
-                            />
-                            {tokenMismatch && <p className="text-sm text-destructive">Los tokens no coinciden.</p>}
-                        </div>
-                        <div className="space-y-2">
-                            <Label htmlFor="accountId">Account ID de Chatwoot</Label>
-                            <Input
-                                id="accountId"
-                                inputMode="numeric"
-                                value={accountId}
-                                onChange={(event) => setAccountId(event.target.value)}
-                                disabled={submitting}
-                                required
-                            />
-                        </div>
-                        <div className="space-y-2">
-                            <Label htmlFor="accountIdConfirm">Confirmar account ID</Label>
-                            <Input
-                                id="accountIdConfirm"
-                                inputMode="numeric"
-                                value={accountIdConfirm}
-                                onChange={(event) => setAccountIdConfirm(event.target.value)}
-                                disabled={submitting}
-                                required
-                            />
-                            {accountIdMismatch && <p className="text-sm text-destructive">Los account ID no coinciden.</p>}
-                        </div>
+                    </CardHeader>
+                    <CardContent className="space-y-4">
+                        {chatwootConfigured ? (
+                            <div className="flex justify-end">
+                                <Button onClick={() => navigate("/")}>
+                                    Ir al dashboard
+                                    <ChevronRight className="ml-2 h-4 w-4" />
+                                </Button>
+                            </div>
+                        ) : (
+                            <>
+                                <p className="text-sm text-muted-foreground">
+                                    Completaste tus 3 integraciones (OpenAI, Meta Ads Insights y Meta CAPI) y ya avisamos a nuestro equipo.
+                                    Estamos creando la cuenta de mensajería de tu negocio y conectándola con tu asistente —
+                                    te avisaremos por correo cuando tu dashboard esté activo (normalmente en unas horas).
+                                </p>
+                                <div className="flex flex-wrap items-center justify-between gap-3">
+                                    <span className="flex items-center gap-2 text-sm text-muted-foreground">
+                                        <Loader2 className="h-4 w-4 animate-spin" />
+                                        En configuración por el equipo de Simplia
+                                    </span>
+                                    <Button type="button" variant="outline" size="sm" disabled={statusQuery.isFetching} onClick={() => void statusQuery.refetch()}>
+                                        <RefreshCw className="mr-2 h-4 w-4" />
+                                        Actualizar estado
+                                    </Button>
+                                </div>
+                            </>
+                        )}
                     </CardContent>
                 </Card>
-                <Button type="submit" className="w-full" disabled={!canSubmit}>
-                    {submitting ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
-                    Conectar Chatwoot
-                </Button>
-            </form>
+                {isPlatformAdmin && <N8nBotWebhookCard project={project} />}
+            </div>
+        );
+    }
+
+    const requirements = [
+        { label: "API key de OpenAI", done: openaiConfigured },
+        { label: "Meta Ads Insights", done: metaAdsConfigured },
+        { label: "Meta CAPI", done: metaCapiConfigured },
+    ];
+    const missingItems = requirements.filter((item) => !item.done).map((item) => item.label);
+    const missingLabel = missingItems.length ? `Falta completar: ${missingItems.join(", ")}.` : "";
+    const connectedCount = requirements.length - missingItems.length;
+
+    return (
+        <div className="mx-auto max-w-2xl space-y-6 animate-fade-in">
+            <div>
+                <h2 className="text-2xl font-bold">Activa tu dashboard</h2>
+                <p className="mt-1 text-muted-foreground">
+                    Completa tus tres integraciones obligatorias. Al terminar, nuestro equipo hace la configuración
+                    final de tu plataforma y te avisamos por correo cuando el dashboard esté activo.
+                </p>
+                <div className="mt-3 flex items-center gap-3">
+                    <div className="h-2 flex-1 overflow-hidden rounded-full bg-muted"><div className="h-full rounded-full gradient-primary transition-all duration-500" style={{ width: `${(connectedCount / requirements.length) * 100}%` }} /></div>
+                    <span className="whitespace-nowrap text-sm font-medium text-muted-foreground">{connectedCount}/{requirements.length}</span>
+                </div>
+            </div>
+
+            {isPlatformAdmin && <N8nBotWebhookCard project={project} />}
+
+            <OpenAiKeyCard configured={openaiConfigured} onSaved={invalidateStatus} />
+
+            <MetaIntegrationsSection
+                project={project}
+                adsConfigured={metaAdsConfigured}
+                capiConfigured={metaCapiConfigured}
+                onSaved={invalidateStatus}
+            />
+
+            <div className="flex justify-end">
+                <p className="text-sm text-muted-foreground">{missingLabel}</p>
+            </div>
         </div>
     );
 };
 
 const ProjectWizard = ({ projectId }: { projectId: string }) => {
+    const { role } = useAuth();
+    const isPlatformAdmin = role === "platform_admin";
+    const visibleStages = useMemo(() => isPlatformAdmin ? STAGES : STAGES.filter((item) => item.key !== "review"), [isPlatformAdmin]);
     const [stage, setStage] = useState<WizardStage>("sources");
     const [stageHydrated, setStageHydrated] = useState(false);
     const projectQuery = useQuery({
@@ -2587,7 +2881,7 @@ const ProjectWizard = ({ projectId }: { projectId: string }) => {
     useEffect(() => {
         if (!project) return;
         if (!stageHydrated) {
-            if (project.status === "ready_for_technical_review") setStage("review");
+            if (project.status === "ready_for_technical_review") setStage(isPlatformAdmin ? "review" : "connect");
             else if (project.status === "generating_bot" || project.currentStep === "generate") setStage("generate");
             else if (project.currentStep === "style") setStage("style");
             else if (project.currentStep === "lead_fields") setStage("lead_fields");
@@ -2598,12 +2892,12 @@ const ProjectWizard = ({ projectId }: { projectId: string }) => {
             else if (project.status === "scraping") setStage("processing");
             else if (project.currentStep === "internal") setStage("internal");
             else if (project.currentStep === "gaps") setStage("gaps");
-            else if (["review_context", "collecting_answers"].includes(project.status) && project.contextFields.length > 0) setStage("context");
+            else if (["review_context", "collecting_answers"].includes(project.status) && project.contextFields.length > 0) setStage("gaps");
             setStageHydrated(true);
             return;
         }
         if (project.status === "scraping") setStage("processing");
-        else if (stage === "processing" && sourcesReady && project.contextFields.length > 0) setStage("context");
+        else if (stage === "processing" && sourcesReady && project.contextFields.length > 0) setStage("gaps");
         else if (stage === "gaps" && project.currentStep === "internal" && project.dynamicQuestions.length === 0) setStage("internal");
     }, [project?.id, project?.status, project?.currentStep, project?.contextFields.length, project?.dynamicQuestions.length, sourcesReady, stage, stageHydrated]);
 
@@ -2614,7 +2908,6 @@ const ProjectWizard = ({ projectId }: { projectId: string }) => {
         const baseDone = Boolean(project.completionEvent);
         if (target === "sources") return true;
         if (target === "processing") return project.sources.length > 0;
-        if (target === "context") return project.contextFields.length > 0;
         if (target === "gaps") return project.contextFields.length > 0 && project.status !== "scraping";
         if (target === "internal") return project.dynamicQuestions.length === 0 || project.currentStep === "internal" || Boolean(project.internalData) || baseDone;
         if (target === "objective") return baseDone;
@@ -2631,10 +2924,9 @@ const ProjectWizard = ({ projectId }: { projectId: string }) => {
     return (
         <AppShell projectName={project.name}>
             <div className="mb-5 flex items-center justify-between gap-3"><Button variant="ghost" asChild><Link to="/onboarding-bre"><ArrowLeft className="mr-2 h-4 w-4" />Volver</Link></Button><Badge variant={["base_context_complete", "ready_for_technical_review"].includes(project.status) ? "default" : "secondary"}>{STATUS_LABELS[project.status]}</Badge></div>
-            <WizardProgress stage={stage} canVisitStage={canVisitStage} onSelectStage={setStage} />
+            <WizardProgress stage={stage} stages={visibleStages} canVisitStage={canVisitStage} onSelectStage={setStage} />
             {stage === "sources" && <SourcesStep project={project} onStarted={() => setStage("processing")} />}
-            {stage === "processing" && <ProcessingStep project={project} onBack={() => setStage("sources")} onContinue={() => setStage("context")} />}
-            {stage === "context" && <ContextStep project={project} onContinue={() => setStage(project.dynamicQuestions.length ? "gaps" : "internal")} />}
+            {stage === "processing" && <ProcessingStep project={project} onBack={() => setStage("sources")} onContinue={() => setStage("gaps")} />}
             {stage === "gaps" && <GapsStep project={project} onContinue={() => setStage("internal")} />}
             {stage === "internal" && <InternalStep project={project} onSaved={() => setStage("objective")} />}
             {stage === "objective" && <ObjectiveStep project={project} onSaved={(savedObjective) => setStage(savedObjective === "meetings" ? "agenda" : "locations")} />}
@@ -2642,9 +2934,9 @@ const ProjectWizard = ({ projectId }: { projectId: string }) => {
             {stage === "agenda" && <AgendaStep project={project} onSaved={() => setStage("lead_fields")} />}
             {stage === "lead_fields" && <LeadFieldsStep project={project} onSaved={() => setStage("style")} />}
             {stage === "style" && <StyleStep project={project} onSaved={() => setStage("generate")} />}
-            {stage === "generate" && <GenerateStep project={project} onReady={() => setStage("review")} />}
+            {stage === "generate" && <GenerateStep project={project} onReady={() => setStage(isPlatformAdmin ? "review" : "connect")} />}
             {stage === "review" && <ReviewStep project={project} onContinue={() => setStage("connect")} />}
-            {stage === "connect" && <ConnectStep />}
+            {stage === "connect" && <ConnectStep project={project} />}
         </AppShell>
     );
 };
@@ -2656,13 +2948,14 @@ const ProjectWizard = ({ projectId }: { projectId: string }) => {
 // directo al onboarding del negocio, sin lista ni formulario de creación.
 const SingleProjectRedirect = () => {
     const navigate = useNavigate();
+    const [projectName, setProjectName] = useState("");
     const [createError, setCreateError] = useState("");
     const projectsQuery = useQuery({
         queryKey: ["onboarding-bre", "projects"],
         queryFn: () => onboardingBreApiClient.listProjects(),
     });
     const createMutation = useMutation({
-        mutationFn: () => onboardingBreApiClient.createProject({ name: "", assignedUserIds: [] }),
+        mutationFn: (name: string) => onboardingBreApiClient.createProject({ name, assignedUserIds: [] }),
         onSuccess: ({ projectId }) => navigate(`/onboarding-bre/${projectId}`, { replace: true }),
         onError: (error) => setCreateError(toSpanishError(error.message)),
     });
@@ -2670,23 +2963,61 @@ const SingleProjectRedirect = () => {
     useEffect(() => {
         if (!projectsQuery.data) return;
         const [firstProject] = projectsQuery.data.projects;
-        if (firstProject) {
-            navigate(`/onboarding-bre/${firstProject.id}`, { replace: true });
-        } else if (!createMutation.isPending && !createMutation.isSuccess && !createError) {
-            createMutation.mutate();
-        }
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [projectsQuery.data]);
+        if (firstProject) navigate(`/onboarding-bre/${firstProject.id}`, { replace: true });
+    }, [projectsQuery.data, navigate]);
 
-    if (createError || projectsQuery.error) {
+    if (projectsQuery.error) {
         return (
             <AppShell>
                 <div className="mx-auto max-w-xl py-16">
                     <Alert variant="destructive">
                         <AlertCircle className="h-4 w-4" />
                         <AlertTitle>No se pudo iniciar el onboarding</AlertTitle>
-                        <AlertDescription>{createError || toSpanishError(projectsQuery.error?.message || "")}</AlertDescription>
+                        <AlertDescription>{toSpanishError(projectsQuery.error?.message || "")}</AlertDescription>
                     </Alert>
+                </div>
+            </AppShell>
+        );
+    }
+
+    if (projectsQuery.data && projectsQuery.data.projects.length === 0) {
+        return (
+            <AppShell>
+                <div className="mx-auto max-w-md space-y-6 py-24">
+                    <div>
+                        <h2 className="text-2xl font-bold">Nombra tu proyecto</h2>
+                        <p className="mt-1 text-muted-foreground">Este nombre identifica tu negocio dentro de la plataforma — por ejemplo, el nombre de tu empresa.</p>
+                    </div>
+                    {createError && (
+                        <Alert variant="destructive">
+                            <AlertCircle className="h-4 w-4" />
+                            <AlertTitle>No se pudo crear el proyecto</AlertTitle>
+                            <AlertDescription>{createError}</AlertDescription>
+                        </Alert>
+                    )}
+                    <form
+                        onSubmit={(event) => {
+                            event.preventDefault();
+                            if (projectName.trim()) createMutation.mutate(projectName.trim());
+                        }}
+                        className="space-y-4"
+                    >
+                        <div className="space-y-2">
+                            <Label htmlFor="projectName">Nombre del proyecto o Dashboard</Label>
+                            <Input
+                                id="projectName"
+                                value={projectName}
+                                onChange={(event) => setProjectName(event.target.value)}
+                                placeholder="Ej. Simplia"
+                                disabled={createMutation.isPending}
+                                required
+                            />
+                        </div>
+                        <Button type="submit" disabled={!projectName.trim() || createMutation.isPending}>
+                            {createMutation.isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
+                            Continuar
+                        </Button>
+                    </form>
                 </div>
             </AppShell>
         );

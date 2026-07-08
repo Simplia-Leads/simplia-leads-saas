@@ -111,7 +111,7 @@ const getAuthProfile = async (supabase: SupabaseClient, authHeader: string | nul
     return { userId: userData.user.id, role };
 };
 
-const canConfigureMetaCapi = (role: string | null) => role === "platform_admin";
+const canConfigureMetaCapi = (role: string | null) => role === "platform_admin" || role === "company_admin";
 
 const canSendMetaCapi = (role: string | null) =>
     role === "platform_admin" || role === "company_admin" || role === "operator";

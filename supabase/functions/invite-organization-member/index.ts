@@ -5,7 +5,7 @@ const serve = Deno.serve;
 
 const corsHeaders = {
     "Access-Control-Allow-Origin": "*",
-    "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+    "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type, x-admin-view-account, x-admin-view-organization",
 };
 
 type SupabaseClient = ReturnType<typeof createClient>;
@@ -39,7 +39,15 @@ interface AuthProfile {
     isPlatformAdmin: boolean;
 }
 
-const getAuthProfile = async (supabase: SupabaseClient, authHeader: string | null): Promise<AuthProfile | null> => {
+// "Ver dashboard" (/admin → Suscripciones): platform_admin no tiene
+// organización propia, así que cuando manda x-admin-view-organization (solo
+// esa vista lo hace) se le resuelve la organización objetivo para poder
+// listar/invitar equipo de ese negocio.
+const getAuthProfile = async (
+    supabase: SupabaseClient,
+    authHeader: string | null,
+    adminViewOrganizationId: string | null,
+): Promise<AuthProfile | null> => {
     const jwt = cleanText(authHeader).replace(/^Bearer\s+/i, "");
     if (!jwt) return null;
 
@@ -53,11 +61,14 @@ const getAuthProfile = async (supabase: SupabaseClient, authHeader: string | nul
         .maybeSingle();
     if (profileError) return null;
 
-    const organizationId = cleanText((profile as UnknownRecord | null)?.current_organization_id) || null;
     const profileRole = cleanText((profile as UnknownRecord | null)?.role) || null;
+    const isPlatformAdmin = profileRole === "platform_admin";
+    const organizationId = (isPlatformAdmin && adminViewOrganizationId)
+        ? adminViewOrganizationId
+        : cleanText((profile as UnknownRecord | null)?.current_organization_id) || null;
 
     let membershipRole: string | null = null;
-    if (organizationId) {
+    if (organizationId && !(isPlatformAdmin && adminViewOrganizationId)) {
         const { data: membership } = await supabase
             .from("organization_members")
             .select("role")
@@ -71,7 +82,7 @@ const getAuthProfile = async (supabase: SupabaseClient, authHeader: string | nul
         userId: userData.user.id,
         organizationId,
         role: membershipRole || profileRole,
-        isPlatformAdmin: profileRole === "platform_admin",
+        isPlatformAdmin,
     };
 };
 
@@ -91,7 +102,8 @@ serve(async (req) => {
 
         const supabase = createClient(supabaseUrl, serviceRoleKey, { auth: { persistSession: false } });
         const body = await req.json().catch(() => ({} as UnknownRecord));
-        const profile = await getAuthProfile(supabase, req.headers.get("Authorization"));
+        const adminViewOrganizationId = cleanText(req.headers.get("x-admin-view-organization")) || null;
+        const profile = await getAuthProfile(supabase, req.headers.get("Authorization"), adminViewOrganizationId);
         if (!requireOrgAdmin(profile)) {
             return jsonResponse({ ok: false, error: "Solo el administrador del negocio puede invitar usuarios." }, { status: 403 });
         }

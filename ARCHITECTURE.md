@@ -8,7 +8,7 @@ The app now moves toward a feature-sliced clean architecture with ports and adap
 
 - `src/app`: app providers, router, route-level loading boundaries, and global composition.
 - `src/features`: business-facing slices such as dashboard, follow-up, scoring, reporting, and conversations.
-- `src/domain`: pure types and business rules for leads, stages, scoring, channels, reports, and dashboard metrics.
+- `src/domain`: pure types and business rules for leads, stages, scoring, channels, reports, dashboard metrics, and billing (`src/domain/billing/ruc.ts` — Ecuadorian RUC checksum validation, `src/domain/billing/pricing.ts` — period-charge calculation; both are mirrored in Postgres and kept in sync, see PROJECT_STATUS.md section 13).
 - `src/application`: use-case contracts and ports consumed by the app layer.
 - `src/infrastructure`: adapters for Chatwoot, Supabase, IndexedDB, mapping, and export mechanisms.
 - `src/shared`: cross-cutting helpers with no business ownership.

@@ -18,7 +18,7 @@ Está en transición activa de **single-tenant** (un solo negocio, credenciales 
 
 - **Producción**: `imfgvtcqisknzuyzhsur` ("Simplia Leads SaaS Production") — `https://imfgvtcqisknzuyzhsur.supabase.co`. Este es el único proyecto que se usa; el repo está vinculado a él (`supabase/.temp/project-ref`).
 - Hubo dos proyectos anteriores (`hnvnkzbybdsgjfgugfce` "Simplia Leads Project" y `knsmqbkdsfhttizaepzv` "Simplia Leads") de una migración previa — están descartados, no se usan ni se referencian en código.
-- El esquema completo (31 migraciones a la fecha) se reprodujo desde cero en el proyecto nuevo vía `supabase db push` — no hubo datos reales que migrar (el proyecto anterior tenía 0 usuarios reales).
+- El esquema completo (44 migraciones a la fecha) se reprodujo desde cero en el proyecto nuevo vía `supabase db push` — no hubo datos reales que migrar (el proyecto anterior tenía 0 usuarios reales).
 
 ---
 
@@ -53,13 +53,14 @@ Regla de oro: las dependencias solo fluyen hacia abajo (`features` puede usar `d
 | `meta-ads` | Insights de campañas de Meta Ads, configuración de CAPI |
 | `manual-sale` | Registro manual de prospectos/ventas |
 | `onboarding-bre` | Onboarding con IA: scraping público + generación de bot (ver sección 6) |
+| `admin` | Portal interno de Simplia (`/admin`, solo `platform_admin`): activaciones pendientes, suscripciones/facturación, "Ver dashboard" de cualquier negocio (ver secciones 13–14) |
 
 ### 3.2 Backend — Supabase multi-schema
 
 | Schema | Tablas | Propósito | Acceso |
 |---|---|---|---|
 | `public` | 11 | Identidad, tenancy (`organizations`, `organization_members`, `organization_invitations`), vault de secretos por-negocio, integraciones n8n | RLS por organización para `authenticated`; `service_role` sin restricción |
-| `cw` | 37 | Estado operativo de Chatwoot: conversaciones, contactos, mensajes, reportes, métricas, config de Meta Ads/CAPI | RLS por Chatwoot account → organización (Fase 2, ver sección 7) |
+| `cw` | 42 | Estado operativo de Chatwoot: conversaciones, contactos, mensajes, reportes, métricas, config de Meta Ads/CAPI, + 5 tablas de archivo histórico del bot de n8n (`n8n_*`, `scheduled_appointments`, `archive_watermarks` — ver sección 11) | RLS por Chatwoot account → organización (Fase 2, ver sección 7) |
 | `bre` | 24 | Onboarding BRE: AI Brain, scraping, prompts candidatos, matcher determinístico, revisión técnica | Sin acceso directo a `authenticated`/`anon` — **solo** vía `onboarding-bre-api` con `service_role` |
 
 Las 3 quedan expuestas en PostgREST (`db_schema`), pero solo `public` y `cw` tienen políticas RLS que le dan algo a `authenticated`; `bre` depende 100% de que el Edge Function use `service_role`.
@@ -68,16 +69,23 @@ Las 3 quedan expuestas en PostgREST (`db_schema`), pero solo `public` y `cw` tie
 
 | Función | Qué hace | Quién la llama |
 |---|---|---|
-| `chatwoot-sync` | Sincronización periódica de conversaciones/contactos desde Chatwoot hacia `cw.*` | cron / script |
-| `chatwoot-repair-conversations` | Reparación de datos de conversaciones desincronizadas | manual / cron |
+| `chatwoot-sync` | Sincronización periódica de conversaciones/contactos desde Chatwoot hacia `cw.*` | `pg_cron` job `sync-chatwoot-diario`, `1 5 * * *` (diario, 05:01 UTC) |
+| `chatwoot-repair-conversations` | Reparación de datos de conversaciones desincronizadas | manual |
 | `chatwoot-label-webhook` | Recibe webhooks de Chatwoot (labels, mensajes, conversaciones) y actualiza `cw.*` en tiempo real. Verifica firma HMAC **por organización** (no un secreto global) | Chatwoot (público, sin JWT) |
 | `chatwoot-proxy` | Proxy autenticado: el frontend nunca llama a Chatwoot directamente. Resuelve el token de Chatwoot del vault según la organización del usuario y hace la llamada server-side | Frontend (`ChatwootClient.ts`) |
 | `generate-ai-report` | Genera un reporte con IA (PDF/Excel) bajo demanda | Frontend |
-| `send-scheduled-reports` | Envía los reportes programados por correo (Resend) | cron |
+| `send-scheduled-reports` | Revisa qué reportes programados están vencidos y los envía por correo (Resend) | `pg_cron` job `send-scheduled-reports`, `*/5 * * * *` (cada 5 min) |
 | `meta-capi` / `meta-campaign-insights` | Integración con Meta Ads (Conversions API, insights de campañas) | Frontend |
 | `onboarding-bre-api` | Toda la lógica del onboarding BRE: gestión de proyecto, fuentes, scraping (coordinación con el worker Python), contexto, generación de bot | Frontend + worker Python (`x-bre-worker-secret`) |
-| `organization-integrations-api` | Guarda/valida credenciales de Chatwoot y OpenAI por organización en el vault; crea el webhook de Chatwoot automáticamente vía su API | Frontend (paso final del onboarding, página Team) |
-| `invite-organization-member` | Invita usuarios al equipo de una organización (`supabase.auth.admin.inviteUserByEmail`), lista miembros/invitaciones pendientes | Frontend (`/team`) |
+| `organization-integrations-api` | Guarda/valida credenciales de Chatwoot (solo `admin_*`, ver sección 13.3) y OpenAI/Meta por organización; al guardar Chatwoot crea automáticamente **dos** webhooks vía su API: el de sincronización ("SimpliaLeads Sync", hacia `chatwoot-label-webhook`) y, si ya hay un objetivo operativo guardado, el del bot de n8n (ver sección 6.1). Honra `x-admin-view-organization` (ver sección 14) para que `/admin` → "Ver dashboard" opere sobre el negocio correcto | Frontend (`ConnectStep`, `/admin`, panel de reportes) |
+| `invite-organization-member` | Invita usuarios al equipo de una organización (`supabase.auth.admin.inviteUserByEmail`), lista miembros/invitaciones pendientes. Honra `x-admin-view-organization` | Frontend (`/team`) |
+| `archive-onboarding-live-data` | Copia lo nuevo de `public.n8n_*`/`scheduled_appointments` (la data "en vivo" que usa el bot de n8n) hacia `cw.*` (archivo histórico), por negocio, en su propio fin de día local | `pg_cron`, cada hora en el minuto 59 (ver sección 11) |
+
+> Van 12 Edge Functions en total (más `_shared/`, que no es una función desplegable). `chatwoot-proxy` y `generate-ai-report` también honran `x-admin-view-organization` — ver sección 14.
+
+### 3.4 Identidad de marca (auth + correo transaccional)
+
+`Login`/`Register`/`ForgotPassword`/`ResetPassword` (rediseñados julio 2026) comparten un lenguaje visual único: header/panel navy `#152252` con el wordmark "Simplia**Leads**" (el "Leads" en ámbar `hsl(45,93%,58%)`), área de contenido blanca, `font-display` (DM Sans) en títulos. Las cards de plan en `Register` muestran `included_qualified_leads`/`included_whatsapp_messages` como diferenciador principal, no solo el precio. Los correos de Resend comparten plantilla HTML (`renderSimpliaEmail`, `supabase/functions/_shared/resend.ts`); los propios correos de Supabase Auth (confirmación, recuperación, invitación, magic link, cambio de correo) tienen el mismo look — se configuraron una sola vez vía la Management API (`PATCH /v1/projects/{ref}/config/auth`, campos `mailer_templates_*_content`), **no existe registro en una migración SQL**; para cambiarlos hay que volver a llamar esa API.
 
 ---
 
@@ -92,7 +100,7 @@ Las 3 quedan expuestas en PostgREST (`db_schema`), pero solo `public` y `cw` tie
 - `public.set_organization_secret(org_id, key, value)`
 - `public.get_organization_secret(org_id, key)`
 
-Claves usadas hoy: `chatwoot_api_token`, `chatwoot_webhook_secret` (generado automáticamente por Chatwoot al crear el webhook, no lo inventa el sistema), `openai_api_key` (por-negocio, solo para reportes — la del onboarding BRE es global, ver sección 8).
+Claves usadas hoy: `chatwoot_api_token`, `chatwoot_webhook_secret` (generado automáticamente por Chatwoot al crear el webhook, no lo inventa el sistema), `openai_api_key` (por-negocio, obligatoria desde el onboarding — sección 6.4 — para reportes y para el bot de n8n; la del onboarding BRE/AI Brain es global, ver sección 8).
 
 `public.has_organization_secret(org_id, key)` es la única función expuesta a `authenticated` (para que el frontend sepa "¿ya está configurado?" sin poder leer el valor).
 
@@ -109,18 +117,42 @@ Antes, `VITE_CHATWOOT_API_TOKEN` estaba horneado en el build (inviable en un Saa
 ## 5. Flujo de usuario completo
 
 ```
-/register  →  correo de verificación (Resend, plantilla de marca)  →  /login
+/register  →  elige plan (Starter/Growth/Scale, sección 13), datos del
+   negocio (RUC validado client+server), correo administrativo, contraseña
+   →  correo de verificación (Resend, plantilla de marca)  →  /login
    ↓
-ProtectedRoute: ¿onboardingCompleted? (= ¿tiene chatwoot_api_token guardado?)
+handle_new_user (trigger) crea, en una sola transacción: organization,
+user_profile (company_admin), organization_members, organization_subscriptions
+(plan elegido, renovación a 1 mes) y organization_billing_profiles (RUC) —
+si el RUC no valida server-side, el signup entero se revierte (sin cuentas
+a medias)
+   ↓
+ProtectedRoute: ¿suscripción suspendida/cancelada? → pantalla de bloqueo.
+¿onboardingCompleted? (= ¿tiene chatwoot_api_token guardado?)
    ↓ no
-/onboarding-bre  →  resuelve/crea automáticamente el único proyecto del negocio
-   (sin lista ni formulario de creación — ver sección 9, "Fuera de alcance")
+/onboarding-bre  →  si el negocio no tiene ningún proyecto BRE todavía,
+   "Nombra tu proyecto" (un solo campo) crea el primero — ya no se
+   autocrea en silencio ni genera ninguna cuenta extra (ver sección 13.4,
+   "cuenta de soporte" fue removida). Si ya existe un proyecto, se resuelve
+   directo (sigue sin lista ni permitir crear otro para roles que no sean
+   platform_admin — ver sección 9.2)
    ↓
-Wizard BRE: Fuentes → Análisis → Contexto → Faltantes → Datos internos →
-Objetivo → Sedes/Agenda → Datos del lead → Estilo → Generación → Revisión →
-Conexión (Chatwoot con doble confirmación)
+Wizard BRE: Fuentes (LinkedIn deshabilitado, "Próximamente") → Análisis →
+Contexto → Faltantes → Datos internos → Objetivo (dispara la creación
+automática del webhook del bot de n8n, ver sección 6.3) → Sedes/Agenda →
+Datos del lead → Estilo → Generación → Revisión (platform_admin) →
+"Activa tu dashboard" — el negocio configura sus 3 integraciones
+obligatorias (API key de OpenAI propia, Meta Ads Insights, Meta CAPI —
+Meta se guarda en staging porque Chatwoot aún no existe, ver sección 13.4);
+NUNCA ve Chatwoot. Al completar las 3: se avisa a Simplia por correo
+(idempotente) y la pantalla queda en espera
    ↓
-onboardingCompleted = true  →  ProtectedRoute deja pasar a "/"
+Simplia crea la cuenta de Chatwoot y la conecta desde /admin (sección 13.5)
+→ el staging de Meta se copia a las tablas reales → correo de activación
+al negocio → onboardingCompleted = true, sin necesidad de volver a iniciar
+sesión
+   ↓
+ProtectedRoute deja pasar a "/"
    ↓
 Dashboard  →  botón "Equipo" (solo company_owner/company_admin/platform_admin)
    →  /team: invitar usuarios (correo + rol), correo de verificación, cambio
@@ -141,7 +173,44 @@ Dashboard  →  botón "Equipo" (solo company_owner/company_admin/platform_admin
 
 ---
 
-## 6. Onboarding BRE — worker Python
+## 6. Onboarding BRE — proyecto, webhooks automáticos, conexión obligatoria y worker Python
+
+### 6.1 Un proyecto por negocio, nombrado por el usuario
+
+`SingleProjectRedirect` (`src/features/onboarding-bre/ui/OnboardingBreRoute.tsx`) ya no autocrea un proyecto en silencio la primera vez que alguien entra a `/onboarding-bre`. Si la organización todavía no tiene ningún proyecto BRE, se muestra un formulario mínimo ("Nombra tu proyecto") y el proyecto se crea recién cuando el usuario confirma un nombre — `onboardingBreApiClient.createProject({ name, assignedUserIds: [] })` → acción `create_project` de `onboarding-bre-api`. Si ya existe un proyecto, se resuelve y se entra directo (sigue sin lista ni opción de crear otro para roles que no sean `platform_admin`, ver sección 9.2).
+
+### 6.2 (Removida) Cuenta de soporte interna por proyecto
+
+Hasta julio 2026, `create_project` generaba automáticamente una cuenta `company_admin` sintética por proyecto (`email = password = slug(nombre del negocio)@accounts.simpliaconsulting.com`) para que soporte de Simplia pudiera "entrar como" ese negocio. Se **eliminó por completo** (código y llamada) por ser un riesgo de seguridad real: credenciales predecibles derivables del nombre público del negocio. Se verificó en la base de datos productiva que no existía ninguna cuenta de este patrón antes de borrar el código (nada que limpiar). Reemplazo: el portal `/admin` → "Ver dashboard" (sección 13.5/14) — acceso real, auditable, sin credenciales adicionales que filtrar.
+
+### 6.3 Webhooks automáticos hacia Chatwoot (sincronización y bot de n8n)
+
+Dos webhooks se crean solos, sin que nadie los pegue a mano en Chatwoot:
+
+1. **"SimpliaLeads Sync"** — hacia `chatwoot-label-webhook` (mantiene `cw.*` al día en tiempo real). Se crea en `organization-integrations-api`, acción `save_chatwoot_credentials`, justo cuando el negocio guarda su API token + account ID de Chatwoot.
+2. **"SimpliaLeads Bot"** — hacia el workflow de n8n (ver [N8N_WORKFLOW.md](N8N_WORKFLOW.md)). La URL es una de **dos fijas y compartidas** (`N8N_BOT_WEBHOOK_URLS` en `onboarding-bre-api/index.ts`), elegida automáticamente según el objetivo operativo que el negocio ya haya elegido en el wizard (`appointments` → citas, `meetings` → reuniones) — nunca se pide ni se pega a mano. `ensureN8nBotWebhook(project, objective)` se dispara en dos momentos posibles, lo que ocurra primero:
+   - Al guardar el objetivo operativo en el wizard (acción `save_operational_objective`), si Chatwoot ya estaba conectado.
+   - Al conectar Chatwoot en `organization-integrations-api`, si el objetivo ya se había guardado antes (lee la fila pendiente que `ensureN8nBotWebhook` dejó en `public.integration_project_ids`).
+
+Ambos creadores usan el mismo helper compartido `supabase/functions/_shared/chatwoot-webhooks.ts` (`ensureChatwootWebhook`), que es idempotente por URL (no duplica el webhook si ya existe) y, si la respuesta de creación de Chatwoot no trae `secret` (le pasa a veces), reintenta obteniéndolo vía `GET /webhooks` antes de darse por vencido — evita el falso aviso "Chatwoot creó el webhook pero no devolvió un secreto de firma" que salía incluso con datos correctos.
+
+### 6.4 Paso final "Activa tu dashboard": 3 integraciones del negocio, Chatwoot es de Simplia
+
+Rehecho por completo en julio 2026 (Opción B): el negocio ya **no ve Chatwoot en absoluto**. `ConnectStep` (`src/features/onboarding-bre/ui/OnboardingBreRoute.tsx`) muestra al negocio 3 integraciones obligatorias — el botón "Ir al dashboard" no existe para él hasta que Simplia active Chatwoot; en su lugar, al completar las 3 ve un estado de espera:
+
+| Integración | Qué pide | Dónde se guarda |
+|---|---|---|
+| API key de OpenAI (propia) | Una key por negocio — Opción B: cada cliente paga su propio consumo de IA | Vault (`openai_api_key`), vía `organization-integrations-api` (acción `save_reports_openai_key`) |
+| Meta Ads Insights | Account ID + token de larga duración | **Staging**: `public.organization_pending_meta_configs` (la cuenta de Chatwoot no existe todavía, así que no hay `account_id` real donde guardarlo) |
+| Meta CAPI | Mismo token + dataset ID | Mismo staging; `event_source_url`/`system_name` se derivan solos del proyecto |
+
+Al completar las 3, el frontend llama a `request_activation` (acción de `organization-integrations-api`, idempotente vía `organizations.metadata.activation_requested_at`) que envía un correo a Simplia (`billing_settings.admin_notification_email`, hoy `simplia.social@gmail.com`) avisando que el negocio está listo para el paso manual. La pantalla queda mostrando "Todo listo de tu parte, nuestros técnicos están configurando tu dashboard" con polling cada 30s.
+
+**Chatwoot lo conecta Simplia desde `/admin`** (sección 13.5): al guardar token + account ID ahí, `admin_save_chatwoot_credentials` (a) valida y guarda el secreto + crea los 2 webhooks (igual que antes, sección 6.3), (b) **copia el staging de Meta a las tablas reales** `cw.meta_ads_configs`/`cw.meta_capi_configs` usando el `account_id` que recién se acaba de fijar, (c) marca `bre.technical_review_queue` como `approved`, y (d) envía el correo de activación al negocio. El gate del dashboard (`onboardingCompleted` = existe el secret `chatwoot_api_token`) se resuelve solo, sin re-login (`refreshOnboardingStatus` en un `useEffect` que observa `chatwootConfigured`).
+
+`platform_admin` ve una variante distinta de este mismo paso: en vez del formulario de 3 integraciones, un aviso "Se gestiona desde el portal interno" con enlace a `/admin`, más su tarjeta técnica de webhook del bot de n8n (siempre visible para su rol, sección 6.3).
+
+### 6.5 Worker Python (scraping)
 
 `workers/onboarding-bre/`: worker independiente (Playwright + Scrapy + Chromium headless) que scrapea la presencia pública de un negocio (sitio + redes) y devuelve documentos/evidencia/contexto normalizado por IA a `onboarding-bre-api`.
 
@@ -167,6 +236,17 @@ Cada fase se probó de punta a punta con datos sintéticos/desechables (usuarios
 | 5 | Modo `once` del worker + disparador Cloud Run Jobs en `onboarding-bre-api` (código listo, no-op hasta configurar GCP) | ✅ código, ⏳ despliegue |
 | — | Correos de Supabase Auth con marca (Resend, plantillas propias) | ✅ |
 | — | Login directo al onboarding (un negocio = un proyecto en la UI), fuga de `list_projects` entre organizaciones cerrada, botón "Equipo" visible en el dashboard | ✅ |
+| 6 | Auditoría multi-tenant del bot conversacional de n8n (detección automática de negocio, Redis sin colisión de `conversation_id`, columnas de esquema corregidas) — ver [N8N_WORKFLOW.md](N8N_WORKFLOW.md) | ✅ mayoría, ⏳ pendientes en la sección 6 de ese documento |
+| 6 | Bug real encontrado y corregido: `MetaCapiClient`/`MetaAdsInsightsClient` (frontend) nunca enviaban `accountId` al invocar `meta-capi`/`meta-campaign-insights` — las funciones siempre resolvían una cuenta vacía y reportaban "no configurado" aunque el negocio sí tuviera Meta CAPI/Ads guardado. Corregido resolviendo `accountId` desde `getChatwootAccountId()` (`chatwootRuntimeConfig`) como fallback en `fetchConfig`/`saveConfig`/`sendEvent`/`testEvent` y en `fetchCampaignInsights`/`fetchCampaignConfig`/`saveCampaignConfig` | ✅ |
+| 7 | Paso "Conecta tu dashboard" rehecho: Chatwoot single-entry + confirmación (sección 6.4), webhook del bot de n8n 100% automático por objetivo operativo (sección 6.3), OpenAI/Meta Ads/Meta CAPI pasan de opcionales a obligatorios antes de entrar al dashboard | ✅ |
+| 7 | Flujo "nombra tu proyecto" antes de crear (sección 6.1) + cuenta de soporte interna de Simplia auto-creada por proyecto (sección 6.2) | ✅ |
+| 7 | Cron `archive-onboarding-live-data`: archivo diario, por negocio, en su hora local, de `public.n8n_*`/`scheduled_appointments` hacia `cw.*` (sección 11) | ✅ |
+| 8 | Auditoría de seguridad del advisor de Supabase: vista `cw.commercial_audit_events` era `SECURITY DEFINER` y filtraba datos entre negocios (corregida a `security_invoker` + RLS en sus tablas base); `cw.sync_health` restringida a `service_role`; `search_path` fijado en 5 funciones; `EXECUTE` de `PUBLIC`/`anon` revocado en funciones `SECURITY DEFINER` sensibles (migración `20260706120000`) | ✅ |
+| 8 | Wipe de datos de prueba de producción + bootstrap del primer `platform_admin` real (`admin@simpliaconsulting.com`) — verificado con conteos en 0 antes de continuar (sección 13.6) | ✅ |
+| 9 | Modelo de suscripciones/facturación completo, precios "Opción B" (Starter/Growth/Scale), validación de RUC ecuatoriano, metering de SQLs y WhatsApp, portal `/admin` con dos pestañas — ver sección 13 completa | ✅ |
+| 9 | Rediseño de `/login`, `/register` (planes + RUC), `/forgot-password`, `/reset-password` con la identidad de marca; plantillas de correo de Resend y de Supabase Auth con el mismo look (sección 3.4) | ✅ |
+| 10 | `/admin` → "Ver dashboard": acceso real (no resumen) al dashboard de cualquier negocio para `platform_admin`, con aislamiento verificado a nivel de RLS — ver sección 14, incluyendo un bug crítico real encontrado y corregido en el propio proceso | ✅ |
+| 10 | Removida la cuenta de soporte sintética por proyecto (sección 6.2) — reemplazada por "Ver dashboard" | ✅ |
 
 ---
 
@@ -180,7 +260,7 @@ Cada fase se probó de punta a punta con datos sintéticos/desechables (usuarios
 | `BRE_WORKER_SECRET`, `BRE_NORMALIZATION_MODEL`, `BRE_VALIDATION_MODEL` | Global | Supabase secrets |
 | `CHATWOOT_BASE_URL` / `VITE_CHATWOOT_BASE_URL` | Global (siempre `https://app.chatwoot.com`) | Supabase secrets + build del frontend |
 | `chatwoot_api_token`, `chatwoot_webhook_secret` | **Por negocio** | Vault (`organization_integration_secrets`) |
-| `openai_api_key` (reportes) | **Por negocio** | Vault — el negocio paga sus propios reportes |
+| `openai_api_key` (reportes + bot de n8n) | **Por negocio**, obligatorio desde el onboarding (sección 6.4) — Opción B: el negocio conecta y paga su propia cuenta de OpenAI | Vault — `generate-ai-report`/el bot usan esta si existe, y solo caen al `OPENAI_API_KEY` global (Simplia) como fallback mientras un negocio no la haya configurado todavía |
 
 ---
 
@@ -193,7 +273,7 @@ El código está listo y desplegado (worker en modo `once`, disparador en `onboa
 
 ### 9.2 Un negocio, un solo proyecto BRE (por ahora)
 La base de datos **sí soporta** que una organización tenga varios proyectos BRE (`bre.projects.organization_id`, sin restricción de cardinalidad) — eso se dejó preparado a propósito. Pero la UI hoy fuerza "un negocio = un proyecto":
-- Al entrar a `/onboarding-bre`, cualquier rol que no sea `platform_admin` resuelve automáticamente el único proyecto de su organización (o lo crea si es la primera vez) — nunca ve una lista ni un formulario de creación.
+- Al entrar a `/onboarding-bre`, cualquier rol que no sea `platform_admin` resuelve automáticamente el único proyecto de su organización si ya existe; si no existe ninguno todavía, ve el formulario de un solo campo "Nombra tu proyecto" (sección 6.1) y ese es el único que tendrá — nunca ve una lista ni la opción de crear un segundo proyecto.
 - `platform_admin` sí ve la lista completa (`ProjectList`) y puede crear proyectos manualmente, porque gestiona varios negocios.
 - Cuando se implemente "un negocio con varios proyectos" en el futuro, el cambio es solo de UI (mostrar `ProjectList` también a `company_owner`/`company_admin`) — el backend (`list_projects`, `create_project`, RLS) ya está escrito para soportarlo sin cambios.
 
@@ -215,3 +295,133 @@ Estas reglas ya están en `CLAUDE.md` y se siguieron durante toda esta migració
 7. **Tipos explícitos, no `any`**: usar `unknown`/`UnknownRecord` y validar. Código nuevo en `domain/` e `infrastructure/` debe estar completamente tipado.
 8. **Idioma**: identificadores y comentarios técnicos en inglés; texto visible al usuario (UI, copy de producto) en español.
 9. **`npm run check` (typecheck → tests → build) antes de considerar cualquier cambio de frontend terminado.** Para el worker Python, su suite de `pytest` propia.
+
+---
+
+## 11. Jobs periódicos (cron) y cómo se mantiene viva la data
+
+Todo corre como `pg_cron` (extensión de Postgres dentro del propio proyecto Supabase — no hay un servidor de cron externo) llamando a un Edge Function vía `net.http_post`, autenticado con secretos genéricos ya guardados en el vault del proyecto (`chatwoot_sync_project_url` / `chatwoot_sync_jwt` — el nombre viene del primer job que los usó, pero no son específicos de Chatwoot; cualquier cron nuevo los reutiliza).
+
+| Job (`cron.job.jobname`) | Frecuencia | Edge Function | Qué hace |
+|---|---|---|---|
+| `sync-chatwoot-diario` | `1 5 * * *` (diario, 05:01 UTC) | `chatwoot-sync` | Trae conversaciones/contactos/mensajes desde la API de Chatwoot hacia `cw.*` |
+| `send-scheduled-reports` | `*/5 * * * *` (cada 5 min) | `send-scheduled-reports` | Revisa qué reportes programados (`cw` schema) están vencidos y los envía por correo |
+| `archive-onboarding-live-data` | `59 * * * *` (cada hora, minuto 59) | `archive-onboarding-live-data` | Ver detalle abajo |
+| `billing-qualified-leads-metering` | `*/15 * * * *` (cada 15 min) | — (función SQL directa, `public.run_qualified_leads_metering()`) | Registra en `public.billing_qualified_leads` la primera vez que cada conversación gana un sqlTag de su organización (contador monotónico — ver sección 13.2) |
+| `billing-close-due-periods` | `10 5 * * *` (diario, 05:10 UTC, después del sync) | — (función SQL directa, `public.close_due_billing_periods()`) | Cierra los períodos de facturación vencidos: snapshot en `public.organization_billing_periods`, avanza la fecha de renovación (sección 13.2) |
+
+Definidos en `supabase/migrations/20260426190000_harden_chatwoot_snapshots_and_sync.sql`, `20260427165000_reporting_exports_and_scheduled_runs.sql`, `20260704120100_archive_onboarding_live_data_cron.sql` y `20260706124000_billing_metering_and_renewal_cron.sql` respectivamente. Cada migración primero des-programa el job por nombre (`cron.unschedule`) y lo vuelve a crear — así se puede re-aplicar sin duplicar jobs. Los dos jobs de facturación no llaman a un Edge Function vía `net.http_post` como los demás — ejecutan una función de Postgres directamente, porque toda su lógica es SQL puro.
+
+### "En vivo" (`public.*`) vs. "archivo histórico" (`cw.*`)
+
+Hay **dos copias** de los datos que genera el bot de n8n (conversaciones de chat, citas agendadas, follow-ups, errores — ver [N8N_WORKFLOW.md](N8N_WORKFLOW.md)), a propósito:
+
+- **`public.n8n_chat_histories` / `public.scheduled_appointments` / `public.n8n_followups_sent` / `public.n8n_error_logs`**: la copia **caliente**. El workflow de n8n lee y escribe exclusivamente aquí, en tiempo real, para todos los negocios a la vez (sin filtrar por fecha, sin borrar nada). Es lo que hace que el bot "sepa" el estado actual de una conversación.
+- **`cw.n8n_error_logs` / `cw.n8n_chat_histories` / `cw.n8n_followups_sent` / `cw.scheduled_appointments`**: el archivo **histórico y durable**, uno por negocio. `archive-onboarding-live-data` corre cada hora, pero por cada negocio solo copia datos cuando **para ese negocio específico** son verdaderamente cerca de las 23:xx en **su propia zona horaria** (resuelta desde `bre.agenda_configs.timezone` de su proyecto) — o si ya pasaron más de 26h desde el último archivo exitoso (red de seguridad si se saltó una ventana). Cada negocio se archiva en su propio huso horario, no todos a la vez en un horario fijo de servidor.
+- `public.*` **nunca se modifica ni se purga** por este proceso — sigue siendo la fuente que n8n necesita ver siempre completa. `cw.*` es lo que sobrevive si algo le pasa a `public.*` o a Chatwoot: en el peor caso se pierde el día en curso de un solo negocio, no el historial completo.
+- El copiado es incremental e idempotente: `cw.archive_watermarks` (`organization_id`, `source_table`) guarda hasta qué `created_at` ya se copió cada negocio/tabla, y el `id` (mismo `uuid` que la fila original) hace que un `on conflict (id) do nothing` evite duplicados aunque una fila se intente copiar dos veces.
+
+### Cómo se mantiene "vivo" el dashboard (resumen operativo)
+
+1. **Chatwoot es la fuente de verdad de conversaciones/contactos.** `chatwoot-label-webhook` actualiza `cw.*` en tiempo real ante cada evento (mensaje nuevo, label agregada/quitada, conversación resuelta). `chatwoot-sync` corre una vez al día como reconciliación completa (atrapa lo que un webhook pueda haber perdido).
+2. **El bot de n8n es la fuente de verdad de citas/chat-memory/leads capturados en conversación**, y escribe directo a `public.*` (sección anterior) — no pasa por Chatwoot ni por ningún Edge Function del dashboard.
+3. **El frontend nunca lee `public.n8n_*` en vivo** para el dashboard operativo: lee `cw.*` (Chatwoot sincronizado + el archivo histórico de n8n) a través de los hooks de `application/` → adaptadores de `infrastructure/`.
+4. **Snapshot local (IndexedDB)**: el navegador cachea conversaciones en IndexedDB vía `StorageService`; el dashboard lee ese snapshot para performance, con sincronización periódica en segundo plano contra Supabase — así la UI no depende de una consulta pesada en cada render.
+5. Meta Ads Insights / Meta CAPI **no** pasan por n8n para el dashboard: el frontend llama a `meta-campaign-insights`/`meta-capi` directamente, que resuelven `accountId` en el body de la petición (ver bugfix de la Fase 6 en la sección 7) — no hay ningún cron involucrado en esa ruta, es siempre bajo demanda.
+
+---
+
+## 12. Integración con el bot de n8n (resumen — detalle completo en documento dedicado)
+
+El chatbot conversacional que atiende cada negocio en su cuenta de Chatwoot corre en una instancia de **n8n externa**, no en este repo. No hay un archivo fuente que versionar — el registro completo de su lógica, el patrón de detección automática de negocio ("Resolve Business" → nodo "Variables"), el uso de Redis con keys `project_id::conversation_id`, las tablas de `public.*` que toca, y la lista de pendientes conocidos vive en **[N8N_WORKFLOW.md](N8N_WORKFLOW.md)**.
+
+Punto crítico a tener presente: **el bot de n8n y el dashboard de React comparten el mismo Postgres, pero son dos sistemas separados que nunca se llaman entre sí directamente** — se comunican solo a través de las tablas (`public.*` para el bot, `cw.*` para el dashboard, puenteadas por el cron de archivo de la sección 11).
+
+---
+
+## 13. Suscripciones y facturación ("Opción B")
+
+Implementado julio 2026 sobre el esquema base de la sección 4. Todo parametrizable vía datos en BD (no hay precios ni cuotas hardcodeados en el código) — cambiar un plan o una regla de cobro es un `UPDATE`, no un deploy.
+
+### 13.1 Planes y decisión de facturación por organización
+
+Fuente: `Nuevo_Esquema_Pricing_SimpliaLeads_Opcion_B` (workbook + `.md` del equipo). Precios con IVA (15%) incluido; IA/OpenAI la asume cada cliente (sección 8).
+
+| Plan | Precio/mes | SQLs incluidos | SQL extra | WhatsApp incluido | Msg extra |
+|---|---|---|---|---|---|
+| Starter | $149 | 30 | $4.50 | 200 | $0.05 |
+| Growth ⭐ | $549 | 150 | $4.00 | 1,200 | $0.04 |
+| Scale | $1,099 | 350 | $3.50 | 3,000 | $0.035 |
+
+Onboarding fee (pago único, aparte): 1 pago de $800+IVA / 2 pagos de $450+IVA / 12 cuotas de $70+IVA. Sembrado en `public.subscription_plans`/`public.billing_settings` (migraciones `20260706122000`, `20260707120000`).
+
+**Decisión explícita**: la facturación es **por organización (negocio), nunca por proyecto BRE**. Una organización = una cuenta de Chatwoot, un dashboard, una suscripción. Un negocio que quiera un segundo bot/dashboard facturado aparte simplemente registra otra organización — no se cobra "por proyecto" porque todos los proyectos de una organización comparten el mismo contador de uso.
+
+### 13.2 Cómo se mide el uso (y por qué es distinto del KPI del dashboard)
+
+- **SQLs calificados**: `public.billing_qualified_leads` — una fila por conversación, la **primera vez** que gana cualquiera de los sqlTags de su organización (`public.run_qualified_leads_metering()`, cron cada 15 min). Es **monotónico a propósito**: si ese lead luego agenda cita o compra, sigue contando como facturable — deliberadamente distinto del KPI "Leads calificados" del dashboard ejecutivo, que muestra el estado **actual** (un lead que avanzó a cita ya no cuenta ahí). Facturar por estado actual penalizaría a los negocios cuyos mejores leads convierten más rápido.
+- **WhatsApp**: `public.count_whatsapp_messages(organization_id, from, to)` — mensajes salientes no privados en conversaciones de canal WhatsApp, contados en vivo desde `cw.messages` (no hay tabla de staging, se recalcula on-demand).
+- **Cierre de período**: `public.close_due_billing_periods()` (cron diario 05:10 UTC) — para cada suscripción con `next_renewal_at` vencido: cuenta SQLs+WhatsApp del período, calcula excedentes, escribe un snapshot inmutable en `public.organization_billing_periods` (incluye una copia congelada del plan — `plan_snapshot` — así un cambio de precio futuro no reescribe la historia), y avanza la fecha de renovación +1 mes. Espejo exacto de `src/domain/billing/pricing.ts::computePeriodCharges` (mismo cálculo en TS, testeado, y en SQL).
+- **Período de facturación**: aniversario de suscripción (parametrizable vía `billing_settings.billing_period`, hoy solo implementado el modo `subscription_anniversary`).
+
+### 13.3 RUC ecuatoriano
+
+Validación completa (natural/pública/jurídica, mod10/mod11, dígito verificador, sufijos de establecimiento) implementada **dos veces intencionalmente** y mantenidas en sync:
+- `src/domain/billing/ruc.ts` (TypeScript, valida en el formulario de `/register` antes de enviar).
+- `public.is_valid_ec_ruc(text)` (plpgsql, `CHECK` constraint en `organization_billing_profiles.ruc` y re-validado dentro de `handle_new_user` — un RUC manipulado revierte el signup completo, no deja cuentas a medias).
+
+Verificado con 20 fixtures (generados con los propios coeficientes de verificación) contra ambas implementaciones: 100% de coincidencia.
+
+### 13.4 Registro y flujo de datos: dónde vive cada cosa
+
+`handle_new_user()` (trigger, redefinido varias veces en esta migración — última versión en `20260706123000_handle_new_user_billing_provisioning.sql`) hace, en una sola transacción atómica:
+1. Rama `platform_admin` (solo alcanzable vía Admin API con `app_metadata.platform_admin=true`, nunca desde `signUp` del cliente): crea solo el `user_profile`, sin organización.
+2. Rama invitado (`invited_organization_id` en metadata): se une a una organización existente.
+3. Rama de auto-registro (el caso normal): crea `organizations` + `user_profiles` (`company_admin`) + `organization_members` (`company_owner`) + `organization_subscriptions` (plan elegido o `starter` de fallback, renovación a 1 mes) + `organization_billing_profiles` (RUC validado).
+
+Meta Ads/CAPI del negocio se guardan primero en `public.organization_pending_meta_configs` (staging por organización, sin acceso `anon`/`authenticated`) durante el onboarding — porque en ese momento la cuenta de Chatwoot todavía no existe y las tablas reales (`cw.meta_ads_configs`/`cw.meta_capi_configs`) están indexadas por `chatwoot_account_id`. Se copian a las tablas reales recién cuando Simplia activa Chatwoot desde `/admin` (sección 13.5).
+
+### 13.5 Portal `/admin` (platform_admin-only)
+
+Dos pestañas, ambas listando **todos** los negocios (no solo pendientes):
+
+- **"Activaciones pendientes"** — negocios cuyo proyecto BRE está `ready_for_technical_review`. Columna "Integraciones del cliente" (Completas/Pendientes) muestra si ya hizo su parte. Formulario de activación: solo pide **API access token + Account ID de Chatwoot** (el campo de OpenAI que existía ahí se quitó — es redundante, el negocio ya la ingresó él mismo). Al guardar: valida contra la API de Chatwoot, crea los 2 webhooks, copia el staging de Meta a las tablas reales, marca la cola de revisión técnica como `approved`, envía el correo de activación.
+- **"Suscripciones"** — plan (editable), estado (activa/pago pendiente/suspendida/cancelada, editable — suspender bloquea el dashboard vía `ProtectedRoute`), uso del período (SQLs y WhatsApp, con el excedente en dólares ya calculado), badge de si tiene su propia key de OpenAI. Botones por fila: **"Ver dashboard"** (sección 14), **"Ver onboarding"** (abre el wizard de ese proyecto), **"Eliminar"**.
+
+`admin_delete_organization` (acción de `organization-integrations-api`) llama a `public.purge_organization_data(organization_id)`: borra `cw.*` por cuenta de Chatwoot, `bre.*` por organización (cascada desde `bre.projects`), secretos del vault, usuarios de `auth.users` exclusivos de esa organización (nunca borra `platform_admin` ni usuarios con membresía en otra organización), y la fila de `organizations` — exige escribir el nombre exacto del negocio como confirmación en el modal. Los objetos de storage (`bre-raw`) se borran aparte vía la Storage API (SQL no puede borrar `storage.objects` directamente — hay un trigger `storage.protect_delete`).
+
+### 13.6 Wipe y bootstrap del primer platform_admin
+
+Antes de habilitar cobros reales se limpiaron los 2 negocios de prueba (`Prueba`, `Testing`) y sus usuarios, y se creó `soporte@simpliaconsulting.com` → luego renombrado a `admin@simpliaconsulting.com` como el primer `platform_admin` real, vía `scripts/bootstrap-platform-admin.mjs` (usa la Admin API con `app_metadata.platform_admin=true`, la única forma de alcanzar esa rama de `handle_new_user` — no es posible desde `signUp` del cliente). Verificado con conteos en 0 antes y después de cada paso.
+
+---
+
+## 14. `/admin` → "Ver dashboard": acceso real de platform_admin a cualquier negocio
+
+Antes de esto, `platform_admin` no tenía forma de ver el dashboard operativo de un negocio (sin organización propia, `ProtectedRoute` lo redirige de `/` a `/admin`). Reemplaza por completo a la cuenta de soporte sintética por proyecto (sección 6.2).
+
+### 14.1 El problema de fondo
+
+Casi ninguna consulta del dashboard (`SupabaseDashboardReadClient`, `DashboardDataContext`, `HistoricalTrendLayer`, etc.) filtra por `chatwoot_account_id` explícitamente en el código — todas dependen 100% de RLS para restringirse "al negocio del usuario actual". Para `platform_admin`, el helper `public.is_member_of_chatwoot_account()` siempre devolvía `true` (bypass total) — si el frontend simplemente montara esas pantallas, se verían **todos los negocios mezclados**, no uno solo.
+
+### 14.2 La solución: un único punto de control, verificado en producción
+
+En vez de tocar cada archivo de consulta (decenas), se modificó **una sola función**: `public.is_member_of_chatwoot_account()` — el helper que ya usan **todas** las políticas RLS de `cw.*` (migración `20260707150000_admin_view_as_scoping.sql`). Cuando el frontend manda el header `x-admin-view-account` (solo lo hace la vista "Ver dashboard"), la función restringe a `platform_admin` a exactamente ese `account_id` — igual que si fuera un miembro real de ese negocio. Sin el header, el comportamiento no cambia (compatibilidad total con el estado anterior).
+
+**Verificado antes de dar por cerrado** (no solo revisando el SQL): se inyectaron 2 conversaciones falsas en la cuenta de un negocio real y 1 en una cuenta distinta, y se confirmó vía 3 llamadas HTTP reales que: sin header se ven las 3 (comportamiento sin cambios), con el header del negocio A se ven solo esas 2, con el header del negocio B se ve solo esa 1. Datos de prueba borrados después.
+
+### 14.3 Piezas del lado del frontend
+
+- `src/lib/adminViewContext.ts` — estado en memoria (`{ organizationId, chatwootAccountId }`, nunca persistido; se limpia solo al recargar la pestaña, y explícitamente al salir de la vista o cambiar de usuario en `AuthContext`).
+- `src/lib/supabase.ts` — el cliente Supabase singleton usa un `fetch` personalizado que agrega los headers `x-admin-view-account`/`x-admin-view-organization` **solo** a `/rest/v1/*` y a las 4 Edge Functions parcheadas para leerlos (`chatwoot-proxy`, `organization-integrations-api`, `generate-ai-report`, `invite-organization-member`) — el resto de funciones no reciben el header y siguen exactamente igual que antes.
+- `src/features/admin/ui/AdminOrgDashboardView.tsx` — ruta `/admin/organizations/:organizationId/dashboard`: resuelve el `chatwoot_account_id` del negocio, activa el contexto, monta `DashboardDataProvider` + `DashboardLayout` reales (no una vista resumida) bajo una banda "Viendo el dashboard de X como administrador" con botón "Volver al portal".
+
+### 14.4 Edge Functions que también necesitaron el ajuste
+
+`chatwoot-proxy` (conversaciones "en vivo" de Chatwoot), `organization-integrations-api` (estado de integraciones, guardar la key de OpenAI del negocio viendo), `generate-ai-report` (reportes IA), `invite-organization-member` (pestaña Equipo) resuelven normalmente "la organización del propio perfil del usuario" — para `platform_admin` eso es `null`. Las 4 se parchearon para: si el rol es `platform_admin` y llega `x-admin-view-organization`, usar esa organización en vez de la propia (nula). `meta-campaign-insights`/`meta-capi` no necesitaron cambios — ya confiaban en el `accountId` que manda el cliente, sin resolver organización propia.
+
+### 14.5 Bug crítico real encontrado durante la implementación (post-mortem)
+
+La primera versión de `fetchWithAdminViewHeaders` combinaba headers con `{ ...init.headers, 'x-admin-view-account': ... }`. `postgrest-js` pasa `init.headers` como una instancia real de `Headers`, no un objeto plano — y hacer *spread* de un `Headers` con `{...}` lo **vacía por completo** (no expone sus entradas como propiedades enumerables propias). Resultado: en cuanto se activaba "Ver dashboard", **cada** petición perdía silenciosamente `Authorization` y `apikey`. Esto rompía simultáneamente: Meta Ads Insights ("Failed to send a request to the Edge Function"), las conversaciones en vivo/históricas ("No se pudo cargar ni Chatwoot live ni Supabase histórico"), y — el síntoma más confuso — la propia sesión del admin: al fallar silenciosamente su consulta de perfil, `AuthContext` caía al rol seguro por defecto (`operator`), mostrando "Acceso restringido" en `/onboarding-bre` hasta recargar la página.
+
+**Fix**: siempre combinar headers vía `new Headers(init?.headers)` + `.set(...)`, nunca `{...headers}`. Verificado con una reproducción directa en Node comparando ambos métodos antes de dar el fix por bueno. **Lección para código futuro**: cualquier wrapper de `fetch` que reciba `init.headers` debe asumir que puede ser una instancia de `Headers`, no un objeto plano.

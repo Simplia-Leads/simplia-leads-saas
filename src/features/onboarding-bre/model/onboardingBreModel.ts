@@ -91,8 +91,8 @@ export const DEFAULT_LEAD_FIELDS: BreLeadCaptureFieldV1[] = [
 ];
 
 export const EMOJI_MODE_OPTIONS = [
-    { value: "moderate", label: "Usar emojis de forma moderada", description: "Cada plantilla tendrá al menos 1 emoji; el AI Brain decide si agrega más sin saturar." },
-    { value: "none", label: "No usar emojis", description: "Todas las plantillas se generan con tono textual limpio y profesional." },
+    { value: "moderate", label: "Usar emojis de forma moderada", description: "Cada mensaje tendrá al menos 1 emoji; tu asistente decide si agrega más sin saturar." },
+    { value: "none", label: "No usar emojis", description: "Todos los mensajes se generan con un tono limpio y profesional, sin emojis." },
     { value: "commercial_only", label: "Solo en bienvenida o mensajes comerciales", description: "Se limita el uso de emojis a puntos de alto impacto." },
 ] as const;
 
@@ -257,7 +257,7 @@ const FIELD_INFO: Record<DynamicContextFieldKey, InfoSealV1> = {
     business_description: {
         definition: "Un resumen breve de qué hace el negocio y qué ofrece.",
         examples: ["Asesoramos a pymes en gestión financiera y tributaria."],
-        reason: "Da al AI Brain el contexto mínimo para responder con precisión.",
+        reason: "Le da a tu asistente el contexto mínimo para responder con precisión.",
         expectedFormat: "Uno o dos párrafos claros.",
     },
     industry: {
@@ -293,7 +293,7 @@ const FIELD_INFO: Record<DynamicContextFieldKey, InfoSealV1> = {
     general_restrictions: {
         definition: "Condiciones comerciales generales que cambian quién puede avanzar.",
         examples: ["Solo empresas", "Cobertura únicamente en Quito"],
-        reason: "Evita promesas incorrectas; no reemplaza gates posteriores.",
+        reason: "Evita promesas incorrectas antes de agendar.",
         expectedFormat: "Lista breve. Escribe 'Ninguna' cuando corresponda.",
     },
     ideal_customer_profile: {
@@ -312,7 +312,7 @@ const FIELD_INFO: Record<DynamicContextFieldKey, InfoSealV1> = {
         definition: "Dudas comunes que aparecen antes de comprar, consultar o agendar.",
         examples: ["¿Cuánto cuesta?", "¿Qué requisitos necesito?"],
         reason: "Da una primera base de respuestas sin reemplazar la gestión futura de FAQs.",
-        expectedFormat: "Entre 3 y 20 preguntas con su respuesta. El sistema debe intentar extraer tantas como sean útiles desde el contexto público.",
+        expectedFormat: "Entre 3 y 20 preguntas con su respuesta. Si no las completas, intentaremos detectarlas automáticamente desde tu sitio web y redes.",
     },
 };
 
@@ -347,7 +347,7 @@ export const OPERATIONAL_INFO_SEALS = {
     objective: {
         definition: "Define si el bot debe llevar al lead a una cita presencial o a una reunión comercial.",
         examples: ["Citas para visitar una sede", "Reuniones para una demo virtual"],
-        reason: "Esta decisión bifurca el wizard y evita pedir información irrelevante.",
+        reason: "Esta elección cambia las preguntas que verás en los siguientes pasos.",
         expectedFormat: "Selecciona una sola opción.",
     },
     locations: {
@@ -365,17 +365,17 @@ export const OPERATIONAL_INFO_SEALS = {
     agenda: {
         definition: "Reglas operativas de agendamiento: intervalo de inicio, cupos y notas comunes. En reuniones también define la zona horaria del negocio.",
         examples: ["Intervalos de 30 minutos, duración 60 minutos, 2 cupos por bloque"],
-        reason: "Evita sobreagendar y permite construir plantillas de disponibilidad sin duplicar horarios por sede.",
+        reason: "Evita sobreagendar y que se dupliquen horarios entre sedes.",
         expectedFormat: "Intervalo 15/30/60 y cupos válidos. En reuniones, zona horaria IANA; en citas, horario y zona horaria se definen por sede.",
     },
     leadFields: {
         definition: "Datos que el bot debe pedir al lead antes de agendar.",
         examples: ["Nombre obligatorio", "Correo obligatorio", "Teléfono obligatorio solo si aplica"],
-        reason: "La plantilla de confirmación debe incluir todas las variables capturadas.",
+        reason: "El mensaje de confirmación incluirá todos los datos que actives aquí.",
         expectedFormat: "Activa cada campo y marca si es obligatorio u opcional.",
     },
     stylePreference: {
-        definition: "Preferencia de uso de emojis en las plantillas generadas.",
+        definition: "Preferencia de uso de emojis en los mensajes de tu asistente.",
         examples: ["Sin emojis", "Moderado", "Solo en bienvenida"],
         reason: "Afecta la redacción, no la estructura del negocio.",
         expectedFormat: "Selecciona una sola preferencia.",

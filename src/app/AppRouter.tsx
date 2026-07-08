@@ -12,6 +12,8 @@ const DashboardLayout = lazy(() => import("@/components/DashboardLayout"));
 const NotFound = lazy(() => import("@/pages/NotFound"));
 const OnboardingBreRoute = lazy(() => import("@/features/onboarding-bre/ui/OnboardingBreRoute")
     .then((module) => ({ default: module.OnboardingBreRoute })));
+const AdminPortalPage = lazy(() => import("@/features/admin/ui/AdminPortalPage"));
+const AdminOrgDashboardView = lazy(() => import("@/features/admin/ui/AdminOrgDashboardView"));
 
 const RouteFallback = () => (
     <div className="flex min-h-screen items-center justify-center text-sm text-muted-foreground">
@@ -32,6 +34,22 @@ export const AppRouter = () => (
                     element={
                         <ProtectedRoute>
                             <Team />
+                        </ProtectedRoute>
+                    }
+                />
+                <Route
+                    path="/admin"
+                    element={
+                        <ProtectedRoute>
+                            <AdminPortalPage />
+                        </ProtectedRoute>
+                    }
+                />
+                <Route
+                    path="/admin/organizations/:organizationId/dashboard"
+                    element={
+                        <ProtectedRoute>
+                            <AdminOrgDashboardView />
                         </ProtectedRoute>
                     }
                 />

@@ -11,6 +11,7 @@ import {
     renderAiReportFileFromOpenAiResponse,
     retrieveOpenAiReportResponse,
 } from "../_shared/ai-reporting.ts";
+import { renderSimpliaEmail, sendResendEmail } from "../_shared/resend.ts";
 
 const corsHeaders = {
     "Access-Control-Allow-Origin": "*",
@@ -18,7 +19,6 @@ const corsHeaders = {
 };
 
 const TIMEZONE = "America/Guayaquil";
-const RESEND_API_URL = "https://api.resend.com/emails";
 
 type ReportFormat = "excel" | "pdf" | "csv";
 type ReportScope = "tab" | "critical_profile";
@@ -1431,22 +1431,7 @@ const sendEmail = async (params: {
     subject: string;
     html: string;
     attachments: Array<{ filename: string; content: string }>;
-}) => {
-    const response = await fetch(RESEND_API_URL, {
-        method: "POST",
-        headers: {
-            Authorization: `Bearer ${params.apiKey}`,
-            "Content-Type": "application/json",
-        },
-        body: JSON.stringify(params),
-    });
-
-    const body = await response.json().catch(() => ({}));
-    if (!response.ok) {
-        throw new Error(`Resend ${response.status}: ${JSON.stringify(body)}`);
-    }
-    return body;
-};
+}) => sendResendEmail(params);
 
 const parseRecipients = (value: unknown) => cleanText(value)
     .split(/[;,\n]/)
@@ -1548,7 +1533,14 @@ const finalizeAiScheduledRun = async (
         from: env.fromEmail,
         to: recipients,
         subject: `${reportName} - ${rangeLabel}`,
-        html: `<p>Adjuntamos el reporte IA <strong>${reportName}</strong> para el periodo <strong>${rangeLabel}</strong>.</p><p>El análisis fue generado con el contexto empresarial configurado y la plantilla del perfil.</p>`,
+        html: renderSimpliaEmail({
+            title: reportName,
+            paragraphsHtml: [
+                `Adjuntamos tu reporte IA <strong>${reportName}</strong> del período <strong>${rangeLabel}</strong>.`,
+                "El análisis se generó con el contexto empresarial configurado para tu negocio.",
+            ],
+            footnote: "El archivo va adjunto a este correo. Puedes ajustar los reportes programados desde tu dashboard, en la pestaña Reportería.",
+        }),
         attachments,
     });
 
@@ -1738,7 +1730,14 @@ const processReport = async (supabase: any, report: any, env: { resendKey: strin
             from: env.fromEmail,
             to: recipients,
             subject,
-            html: `<p>Adjuntamos el reporte <strong>${report.name}</strong> para el periodo <strong>${range.label}</strong>.</p><p>Conversaciones incluidas: ${rows.length}.</p>`,
+            html: renderSimpliaEmail({
+                title: report.name,
+                paragraphsHtml: [
+                    `Adjuntamos tu reporte <strong>${report.name}</strong> del período <strong>${range.label}</strong>.`,
+                    `Incluye <strong>${rows.length}</strong> conversaciones de tu negocio.`,
+                ],
+                footnote: "El archivo va adjunto a este correo. Puedes ajustar los reportes programados desde tu dashboard, en la pestaña Reportería.",
+            }),
             attachments,
         });
 

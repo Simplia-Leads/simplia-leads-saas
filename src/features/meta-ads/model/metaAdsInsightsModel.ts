@@ -128,6 +128,7 @@ export interface SaveMetaAdsCampaignConfigParams {
     adAccountId: string;
     accessToken?: string;
     graphApiVersion?: string;
+    accountId?: number;
 }
 
 const cleanText = (value: unknown) => String(value ?? "").trim();

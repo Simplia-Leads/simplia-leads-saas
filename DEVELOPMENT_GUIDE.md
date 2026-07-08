@@ -11,7 +11,7 @@ Whether you are a human developer or an AI Assistant, **you must strictly adhere
 Whenever you are tasked with adding a new feature, you must go through this exact lifecycle to ensure nothing breaks:
 
 ### 1. 🔍 Context & Research Phase
-- **Read the Docs:** Always review the `README.md` and this guide.
+- **Read the Docs:** Always review the `README.md` and this guide. If the task touches multi-tenancy, cron jobs, or how data stays live, also read `PROJECT_STATUS.md` (sections 4 and 11). If it touches billing/subscriptions/plans or the `/admin` portal (including the "Ver dashboard" admin view-as feature and its RLS header mechanism), read `PROJECT_STATUS.md` sections 13–14 first — there's a documented critical bug post-mortem there (`Headers` object spread silently dropping `Authorization`) worth knowing before touching `src/lib/supabase.ts`'s custom `fetch`. If it touches the conversational bot, read `N8N_WORKFLOW.md` first — that workflow lives outside this repo and that file is its only written record.
 - **Check the Database:** If you are an AI, use the **Supabase MCP** (`list_tables`, `get_schema`, etc.) to inspect the actual database structure (e.g., `user_profiles`, `auth.users`) before making assumptions about data.
 - **Impact Analysis:** Use global search (e.g., `grep_search`) to find where existing functions or components are used before modifying them. **Do not break existing implementations.**
 

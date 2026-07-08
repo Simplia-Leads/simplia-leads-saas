@@ -5,7 +5,6 @@ import { supabase } from '@/lib/supabase';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Lock } from 'lucide-react';
 
 const ResetPassword = () => {
@@ -56,25 +55,33 @@ const ResetPassword = () => {
     };
 
     return (
-        <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-slate-900 to-slate-800 p-4">
-            <Card className="w-full max-w-md border-slate-700 bg-slate-900/50 backdrop-blur-xl text-slate-100 shadow-2xl">
-                <CardHeader className="space-y-1 text-center">
-                    <CardTitle className="text-2xl font-bold text-primary">Nueva contraseña</CardTitle>
-                    <CardDescription className="text-slate-400">
-                        Elige una nueva contraseña para tu cuenta
-                    </CardDescription>
-                </CardHeader>
-                <CardContent>
+        <div className="min-h-screen bg-background">
+            <header className="bg-[#152252]">
+                <div className="mx-auto flex max-w-6xl items-center px-5 py-4">
+                    <p className="font-display text-lg font-bold text-white">
+                        Simplia<span className="text-[hsl(45,93%,58%)]">Leads</span>
+                    </p>
+                </div>
+            </header>
+
+            <div className="flex items-center justify-center px-5 py-20">
+                <div className="w-full max-w-md rounded-2xl border border-border bg-white p-8 shadow-sm sm:p-10">
+                    <h1 className="font-display text-2xl font-bold text-slate-900">Nueva contraseña</h1>
+                    <p className="mt-2 text-sm text-slate-600">
+                        Elige una nueva contraseña para tu cuenta.
+                    </p>
+
                     {error && (
-                        <div className="mb-4 p-3 rounded-md bg-red-500/10 border border-red-500/50 text-red-500 text-sm font-medium text-center">
+                        <div className="mt-5 rounded-lg border border-red-200 bg-red-50 p-3 text-sm font-medium text-red-700" role="alert">
                             {error}
                         </div>
                     )}
-                    <form onSubmit={handleSubmit} className="space-y-4">
+
+                    <form onSubmit={handleSubmit} className="mt-6 space-y-5">
                         <div className="space-y-2">
-                            <Label htmlFor="password">Nueva contraseña</Label>
+                            <Label htmlFor="password" className="text-slate-700">Nueva contraseña</Label>
                             <div className="relative">
-                                <Lock className="absolute left-3 top-3 h-4 w-4 text-slate-500" />
+                                <Lock className="absolute left-3 top-3 h-4 w-4 text-slate-400" />
                                 <Input
                                     id="password"
                                     type="password"
@@ -82,16 +89,16 @@ const ResetPassword = () => {
                                     disabled={loading || !sessionReady}
                                     value={password}
                                     onChange={(e) => setPassword(e.target.value)}
-                                    className="pl-10 bg-slate-800/50 border-slate-700 focus:border-primary"
+                                    className="h-11 pl-10"
                                     required
                                     minLength={8}
                                 />
                             </div>
                         </div>
                         <div className="space-y-2">
-                            <Label htmlFor="confirmPassword">Confirmar contraseña</Label>
+                            <Label htmlFor="confirmPassword" className="text-slate-700">Confirmar contraseña</Label>
                             <div className="relative">
-                                <Lock className="absolute left-3 top-3 h-4 w-4 text-slate-500" />
+                                <Lock className="absolute left-3 top-3 h-4 w-4 text-slate-400" />
                                 <Input
                                     id="confirmPassword"
                                     type="password"
@@ -99,18 +106,18 @@ const ResetPassword = () => {
                                     disabled={loading || !sessionReady}
                                     value={confirmPassword}
                                     onChange={(e) => setConfirmPassword(e.target.value)}
-                                    className="pl-10 bg-slate-800/50 border-slate-700 focus:border-primary"
+                                    className="h-11 pl-10"
                                     required
                                     minLength={8}
                                 />
                             </div>
                         </div>
-                        <Button className="w-full mt-6" type="submit" disabled={loading || !sessionReady}>
+                        <Button className="h-11 w-full text-base" type="submit" disabled={loading || !sessionReady}>
                             {!sessionReady ? 'Validando enlace...' : loading ? 'Guardando...' : 'Guardar nueva contraseña'}
                         </Button>
                     </form>
-                </CardContent>
-            </Card>
+                </div>
+            </div>
         </div>
     );
 };

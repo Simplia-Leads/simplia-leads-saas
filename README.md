@@ -2,9 +2,9 @@
 
 Sistema de control comercial operativo sobre **Chatwoot** (CRM conversacional) y **Supabase** (backend). Cualquier negocio se registra, pasa por un onboarding con IA que analiza su presencia pública, conecta su propia cuenta de Chatwoot, y obtiene su dashboard aislado del resto de negocios en la plataforma.
 
-> **Para el detalle completo de arquitectura, esquema de base de datos, qué se hizo en la migración a multi-tenant y qué queda fuera de alcance a propósito, ver [PROJECT_STATUS.md](PROJECT_STATUS.md).** Este README cubre lo operativo: cómo levantar el proyecto y trabajar en él.
+> **Para el detalle completo de arquitectura, esquema de base de datos, qué se hizo en la migración a multi-tenant, suscripciones/facturación, el portal `/admin`, los cron jobs y cómo se mantiene viva la data, y qué queda fuera de alcance a propósito, ver [PROJECT_STATUS.md](PROJECT_STATUS.md).** Este README cubre lo operativo: cómo levantar el proyecto y trabajar en él.
 >
-> Documentación relacionada: [ARCHITECTURE.md](ARCHITECTURE.md) (reglas de capas FSD) y **[DEVELOPMENT_GUIDE.md](DEVELOPMENT_GUIDE.md) — de lectura obligatoria antes de tocar código: el ciclo de vida completo para agregar features, mantener la calidad y no romper nada, para desarrolladores humanos y para IA por igual.**
+> Documentación relacionada: [ARCHITECTURE.md](ARCHITECTURE.md) (reglas de capas FSD), **[DEVELOPMENT_GUIDE.md](DEVELOPMENT_GUIDE.md) — de lectura obligatoria antes de tocar código: el ciclo de vida completo para agregar features, mantener la calidad y no romper nada, para desarrolladores humanos y para IA por igual**, y **[N8N_WORKFLOW.md](N8N_WORKFLOW.md) — el bot conversacional (fuera de este repo) que agenda citas y guarda chat-memory por negocio.**
 
 ---
 
@@ -24,6 +24,7 @@ Sistema de control comercial operativo sobre **Chatwoot** (CRM conversacional) y
 - [Database (Supabase)](#database-supabase)
 - [Edge Functions](#edge-functions)
 - [Onboarding BRE Worker](#onboarding-bre-worker)
+- [Bot conversacional (n8n)](#bot-conversacional-n8n)
 - [Tests](#tests)
 - [Code Conventions](#code-conventions)
 - [Deployment](#deployment)
@@ -34,8 +35,10 @@ Sistema de control comercial operativo sobre **Chatwoot** (CRM conversacional) y
 
 | Capa / módulo | Propósito |
 |---|---|
-| Auth (Login/Registro/Equipo) | Registro de negocio, verificación de correo, invitación de usuarios con rol |
-| Onboarding BRE | Scraping público con IA (sitio + redes) → contexto de negocio → bot generado |
+| Auth (Login/Registro/Equipo) | Registro de negocio con plan + RUC, verificación de correo, invitación de usuarios con rol |
+| Suscripciones y facturación | Planes parametrizables (Starter/Growth/Scale, "Opción B"), metering de SQLs/WhatsApp, cierre de período — ver PROJECT_STATUS.md sección 13 |
+| Onboarding BRE | Scraping público con IA (sitio + redes) → contexto de negocio → bot generado; el negocio configura su propia key de OpenAI + Meta Ads/CAPI, nunca Chatwoot |
+| Portal `/admin` | Panel interno de Simplia: activa Chatwoot por negocio, gestiona suscripciones, "Ver dashboard" real de cualquier negocio — ver PROJECT_STATUS.md sección 14 |
 | Executive Overview | Lectura ejecutiva inmediata del estado del sistema |
 | Funnel / Conversion | Detectar dónde se pierden oportunidades en el pipeline |
 | Operational Efficiency | Velocidad, SLA, backlog, disciplina operativa |
@@ -141,22 +144,25 @@ simplia-leads-project/
 │   ├── context/                    # AuthContext, DashboardDataContext
 │   ├── domain/
 │   │   ├── auth/                   # Tipos y permisos RBAC
+│   │   ├── billing/                # RUC ecuatoriano, cálculo de cargos por período
 │   │   ├── conversation/, dashboard/, lead/, report/
 │   ├── features/
 │   │   ├── onboarding-bre/         # Wizard de onboarding con IA
+│   │   ├── admin/                  # Portal interno /admin (platform_admin)
 │   │   ├── dashboard/, followup/, scoring/, reporting/
 │   │   ├── conversations/, import/, meta-ads/, manual-sale/
 │   ├── infrastructure/
 │   │   ├── chatwoot/                    # ChatwootClient (vía chatwoot-proxy)
 │   │   └── supabase/                    # EdgeFunctionClient, TeamClient,
-│   │                                     # OrganizationIntegrationsClient...
-│   ├── lib/                        # chatwootRuntimeConfig, helpers en transición
+│   │                                     # OrganizationIntegrationsClient,
+│   │                                     # AdminPortalClient, BillingClient...
+│   ├── lib/                        # chatwootRuntimeConfig, adminViewContext, helpers
 │   ├── pages/                      # Login, Register, ForgotPassword, Team...
 │   ├── services/                   # StorageService (IndexedDB)
 │   └── shared/ui/dashboard/        # Componentes presentacionales reutilizables
 ├── supabase/
-│   ├── migrations/                 # 31 migraciones SQL (public/cw/bre)
-│   └── functions/                  # 11 Edge Functions (Deno)
+│   ├── migrations/                 # 44 migraciones SQL (public/cw/bre)
+│   └── functions/                  # 12 Edge Functions (Deno)
 ├── workers/onboarding-bre/         # Worker Python (Playwright + Scrapy)
 ├── tests/                          # Tests unitarios por capa (Node test runner)
 ├── PROJECT_STATUS.md               # Estado completo, arquitectura, roadmap
@@ -212,7 +218,9 @@ npm run dev
 
 La app queda en `http://localhost:8080`.
 
-Para probar el flujo completo: `/register` → confirmar correo → `/login` → entra directo al onboarding BRE (un negocio = un proyecto) → wizard completo → paso de conexión de Chatwoot → dashboard → botón "Equipo" (solo el dueño del negocio) para invitar usuarios.
+Para probar el flujo completo: `/register` → elegir plan (Starter/Growth/Scale), ingresar RUC (validado en el momento) y datos del negocio → confirmar correo → `/login` → entra directo al onboarding BRE (un negocio = un proyecto) → wizard completo → paso "Activa tu dashboard" (el negocio configura su propia key de OpenAI + Meta Ads/CAPI; **nunca** ve Chatwoot) → pantalla de espera hasta que Simplia active Chatwoot desde `/admin` → dashboard → botón "Equipo" (solo el dueño del negocio) para invitar usuarios.
+
+Para probar el lado de Simplia: entra con un usuario `platform_admin` a `/admin` → pestaña "Activaciones pendientes" (conecta Chatwoot del negocio recién onboardeado) → pestaña "Suscripciones" (plan/estado/uso, botón "Ver dashboard" para entrar al dashboard real de cualquier negocio).
 
 ---
 
@@ -264,7 +272,7 @@ npx supabase db push
 
 ## Edge Functions
 
-11 funciones en `supabase/functions/` (Deno). Listado completo con responsabilidades en [PROJECT_STATUS.md, sección 3.3](PROJECT_STATUS.md#33-edge-functions-deno-supabasefunctions).
+12 funciones en `supabase/functions/` (Deno), 3 de ellas disparadas por `pg_cron` en vez de por el frontend (sincronización diaria de Chatwoot, envío de reportes programados, archivo histórico horario) — más 2 `pg_cron` jobs de facturación que ejecutan funciones SQL directamente, sin pasar por una Edge Function (metering de SQLs/WhatsApp, cierre de período). Listado completo con responsabilidades y frecuencias en [PROJECT_STATUS.md, sección 3.3](PROJECT_STATUS.md#33-edge-functions-deno-supabasefunctions) y [sección 11](PROJECT_STATUS.md#11-jobs-periódicos-cron-y-cómo-se-mantiene-viva-la-data).
 
 ```sh
 # Desplegar una función
@@ -273,9 +281,15 @@ npx supabase functions deploy <nombre> --project-ref imfgvtcqisknzuyzhsur
 
 ---
 
+## Bot conversacional (n8n)
+
+Cada negocio tiene una conversación de Chatwoot (ej. WhatsApp) atendida por un bot que corre en una instancia de **n8n externa** — no está en este repo, no tiene archivo fuente versionado. Agenda citas, guarda memoria de la conversación con IA, y envía eventos de conversión a Meta CAPI. Se documenta en detalle en [N8N_WORKFLOW.md](N8N_WORKFLOW.md), incluyendo cómo detecta automáticamente de qué negocio es cada conversación entrante y la lista de pendientes conocidos.
+
+---
+
 ## Onboarding BRE Worker
 
-`workers/onboarding-bre/`: worker Python (Playwright + Scrapy) que scrapea la presencia pública de un negocio. No puede ser Edge Function (Deno no soporta navegador headless, timeout insuficiente) — ver justificación técnica en [PROJECT_STATUS.md, sección 6](PROJECT_STATUS.md#6-onboarding-bre--worker-python).
+`workers/onboarding-bre/`: worker Python (Playwright + Scrapy) que scrapea la presencia pública de un negocio. No puede ser Edge Function (Deno no soporta navegador headless, timeout insuficiente) — ver justificación técnica en [PROJECT_STATUS.md, sección 6.5](PROJECT_STATUS.md#65-worker-python-scraping). El resto del flujo de onboarding (nombrar el proyecto, webhooks automáticos, las 3 integraciones que configura el propio negocio y la activación manual de Chatwoot por parte de Simplia) está en [sección 6.1–6.4](PROJECT_STATUS.md#6-onboarding-bre--proyecto-webhooks-automáticos-conexión-obligatoria-y-worker-python).
 
 ```sh
 cd workers/onboarding-bre
@@ -289,11 +303,13 @@ docker run --rm --env-file .env simplia/onboarding-bre-worker
 
 ```
 tests/
-├── domain/             # leadRules, conversationRules, permissions
+├── domain/             # leadRules, conversationRules, permissions,
+│                       # rucValidation, billingRules
 ├── application/         # dashboardViewModel
 ├── infrastructure/      # conversationMapper
 └── features/             # followup, scoring, reportExport, reportCatalog,
-                           # aiReportPrompt, metaAdsInsights, onboardingBreModel
+                           # aiReportPrompt, metaAdsInsights, onboardingBreModel,
+                           # adminPortalModel
 ```
 
 ```sh

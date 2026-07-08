@@ -69,7 +69,7 @@ Configura el token de acceso en la terminal, sin escribirlo en archivos:
 
 ```powershell
 $env:SUPABASE_ACCESS_TOKEN = "<supabase-access-token>"
-npx supabase link --project-ref hnvnkzbybdsgjfgugfce
+npx supabase link --project-ref imfgvtcqisknzuyzhsur
 ```
 
 Para aplicar migraciones remotas:
@@ -81,16 +81,16 @@ npx supabase db push --linked --yes
 Despliega la Edge Function BRE:
 
 ```powershell
-npx supabase functions deploy onboarding-bre-api --no-verify-jwt --project-ref hnvnkzbybdsgjfgugfce --use-api
+npx supabase functions deploy onboarding-bre-api --no-verify-jwt --project-ref imfgvtcqisknzuyzhsur --use-api
 ```
 
 Configura secrets globales del SaaS:
 
 ```powershell
-npx supabase secrets set BRE_WORKER_SECRET="<secret>" --project-ref hnvnkzbybdsgjfgugfce
-npx supabase secrets set OPENAI_API_KEY="<openai-api-key>" --project-ref hnvnkzbybdsgjfgugfce
-npx supabase secrets set BRE_NORMALIZATION_MODEL="gpt-5.4" --project-ref hnvnkzbybdsgjfgugfce
-npx supabase secrets set BRE_VALIDATION_MODEL="gpt-5.4-mini" --project-ref hnvnkzbybdsgjfgugfce
+npx supabase secrets set BRE_WORKER_SECRET="<secret>" --project-ref imfgvtcqisknzuyzhsur
+npx supabase secrets set OPENAI_API_KEY="<openai-api-key>" --project-ref imfgvtcqisknzuyzhsur
+npx supabase secrets set BRE_NORMALIZATION_MODEL="gpt-5.4" --project-ref imfgvtcqisknzuyzhsur
+npx supabase secrets set BRE_VALIDATION_MODEL="gpt-5.4-mini" --project-ref imfgvtcqisknzuyzhsur
 ```
 
 Las API keys por negocio no deben vivir como secrets globales si cambian por cliente. Deben guardarse desde onboarding o configuración del negocio, ligadas a `organization_id` y, si aplica, a `bre_project_id`.
@@ -104,3 +104,13 @@ En proyectos Supabase nuevos, las tablas nuevas en `public` ya no se exponen aut
 - `bre`
 
 `bre` no concede acceso directo a `anon` ni a `authenticated`; la operación pasa por `onboarding-bre-api` con `service_role`.
+
+## Actualización 2026-07: archivo histórico del bot de n8n
+
+Las tablas "vivas" que usa el bot conversacional de n8n (`public.n8n_error_logs`, `public.n8n_chat_histories`, `public.n8n_followups_sent`, `public.scheduled_appointments`, descritas en este documento como reemplazo de las viejas tablas `_test`) ahora tienen una copia histórica en `cw.*` con el mismo nombre, poblada una vez al día por negocio por el Edge Function `archive-onboarding-live-data` (cron `pg_cron`, cada hora en el minuto :59 — ver `supabase/migrations/20260704120000_cw_n8n_live_data_archive.sql` y `20260704120100_archive_onboarding_live_data_cron.sql`). Detalle completo del por qué y cómo en [PROJECT_STATUS.md, sección 11](PROJECT_STATUS.md#11-jobs-periódicos-cron-y-cómo-se-mantiene-viva-la-data). Para la lógica del propio workflow de n8n (no versionado en este repo), ver [N8N_WORKFLOW.md](N8N_WORKFLOW.md).
+
+## Actualización 2026-07 (segunda tanda): suscripciones, `/admin` y remoción de la cuenta de soporte
+
+- `bre.projects.organization_id` ahora también determina la suscripción/plan del negocio (`public.organization_subscriptions`, `public.subscription_plans` en el schema `public`, no en `bre`) — ver [PROJECT_STATUS.md, sección 13](PROJECT_STATUS.md#13-suscripciones-y-facturación-opción-b).
+- El paso final del wizard (`ConnectStep`) dejó de pedir credenciales de Chatwoot al negocio: solo pide su propia key de OpenAI + Meta Ads/CAPI (guardados en staging, `public.organization_pending_meta_configs`, porque la cuenta de Chatwoot todavía no existe en ese momento). Chatwoot lo conecta Simplia desde el portal `/admin` — ver [PROJECT_STATUS.md, sección 6.4](PROJECT_STATUS.md#64-paso-final-activa-tu-dashboard-3-integraciones-del-negocio-chatwoot-es-de-simplia).
+- Se **eliminó** el mecanismo que auto-creaba una cuenta `company_admin` sintética por proyecto (`email = password = slug(nombre del negocio)@accounts.simpliaconsulting.com`, en `ensureSupportAccount` dentro de `onboarding-bre-api`) — era un riesgo de seguridad real (credenciales predecibles). El acceso de soporte de Simplia a un negocio ahora es exclusivamente vía `/admin` → "Ver dashboard" (platform_admin real, auditable) — ver [PROJECT_STATUS.md, sección 14](PROJECT_STATUS.md#14-admin--ver-dashboard-acceso-real-de-platform_admin-a-cualquier-negocio).
