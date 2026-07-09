@@ -1,5 +1,5 @@
 import { supabase } from "@/lib/supabase";
-import { getChatwootAccountId } from "@/lib/chatwootRuntimeConfig";
+import { requireChatwootAccountId } from "@/lib/chatwootRuntimeConfig";
 import type {
     MetaAdsCampaignConfigResponse,
     MetaCampaignInsightsResponse,
@@ -40,7 +40,7 @@ export const metaAdsInsightsClient = {
     async fetchCampaignInsights(params: FetchMetaCampaignInsightsParams): Promise<MetaCampaignInsightsResponse> {
         const { data, error } = await supabase.functions.invoke("meta-campaign-insights", {
             body: {
-                accountId: getChatwootAccountId() ?? undefined,
+                accountId: requireChatwootAccountId(),
                 since: params.since,
                 until: params.until,
                 forceRefresh: params.forceRefresh === true,
@@ -59,7 +59,7 @@ export const metaAdsInsightsClient = {
 
     async fetchCampaignConfig(accountId?: number) {
         const { data, error } = await supabase.functions.invoke("meta-campaign-insights", {
-            body: { action: "get_config", accountId: accountId ?? getChatwootAccountId() ?? undefined },
+            body: { action: "get_config", accountId: accountId ?? requireChatwootAccountId() },
         });
 
         if (error) throw new Error(await parseFunctionError(error));
@@ -76,7 +76,7 @@ export const metaAdsInsightsClient = {
         const { data, error } = await supabase.functions.invoke("meta-campaign-insights", {
             body: {
                 action: "save_config",
-                accountId: params.accountId ?? getChatwootAccountId() ?? undefined,
+                accountId: params.accountId ?? requireChatwootAccountId(),
                 adAccountId: params.adAccountId,
                 accessToken: params.accessToken,
                 graphApiVersion: params.graphApiVersion,

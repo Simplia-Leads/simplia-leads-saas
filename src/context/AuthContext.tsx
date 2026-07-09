@@ -3,7 +3,7 @@ import { supabase } from '@/lib/supabase';
 import type { User } from '@supabase/supabase-js';
 import { AuthContext, type SignUpBillingData, type UserRole } from './authContextValue';
 import { setChatwootAccountId } from '@/lib/chatwootRuntimeConfig';
-import { setAdminViewTarget } from '@/lib/adminViewContext';
+import { getAdminViewTarget, setAdminViewTarget } from '@/lib/adminViewContext';
 import { queryClient } from '@/app/queryClient';
 import type { SubscriptionStatus } from '@/infrastructure/supabase/BillingClient';
 
@@ -33,7 +33,15 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         if (!orgId) {
             setOnboardingCompleted(false);
             setSubscriptionStatus(null);
-            setChatwootAccountId(null);
+            // Un platform_admin no tiene organización propia, así que esto se
+            // ejecuta con orgId=null cada vez que su perfil se re-resuelve —
+            // incluido cada refresh automático del access token de Supabase.
+            // Si en ese momento está en "Ver dashboard" (view-as) de un
+            // negocio, no hay que pisar el chatwootAccountId de esa vista: ya
+            // no es el suyo, es el del negocio que está viendo.
+            if (!getAdminViewTarget()) {
+                setChatwootAccountId(null);
+            }
             return;
         }
         const [secretResult, mappingResult, subscriptionResult] = await Promise.all([

@@ -92,6 +92,30 @@ Todas en el schema **`public`** (nunca `cw` — ver la distinción con el archiv
 
 ---
 
+## 4.1. Bug crítico corregido en 2026-07-08: `bre_project_id`/`organization_id` nunca se poblaban en `n8n_chat_histories`
+
+**Síntoma reportado**: el nodo `Get Chat History1` (y `Get Chat History3`, `Get Chat History`) devolvía "No output data returned" pese a que `Postgres Chat Memory1` sí estaba guardando los mensajes correctamente.
+
+**Causa raíz** (confirmada contra la base de producción, `imfgvtcqisknzuyzhsur`, no es una suposición): `Postgres Chat Memory1` es el nodo nativo de LangChain para memoria de conversación — solo sabe escribir `session_id` y `message`. Las columnas `bre_project_id`, `organization_id` y `conversation_id` de `public.n8n_chat_histories` existen en la tabla (se agregaron para poder filtrar por negocio) pero **no había ningún trigger que las rellenara**, así que quedaban `NULL` en cada fila nueva para siempre.
+
+Todas las queries de este workflow que filtran `n8n_chat_histories` por `bre_project_id` (`Get Chat History1/3`, `Get Chat History`, `update data n8n_Chat_histories`, `appointment scheduled`, `appointment scheduled1`) devolvían 0 filas — y como n8n detiene una rama cuando un nodo Postgres no devuelve filas, esto dejaba **muertas** las ramas completas de: clasificación de `pipeline_stage`/etiquetas de Chatwoot (`PIPELINE_STAGE_MATCHER` → `label lead`), guardado de datos del lead (`update data n8n_Chat_histories`), aviso de "tiene dudas" por Gmail, y toda la confirmación de citas desde el chat (`Does it have >=3 'human' conversations?` en adelante, hasta `create new appointment`/`payload Meta CAPI`/`CAPI meta`).
+
+Efecto colateral (no reportado, encontrado al validar): el cron horario `archive-onboarding-live-data` (`supabase/functions/archive-onboarding-live-data/index.ts`) también filtra `n8n_chat_histories` por `organization_id`, así que el archivado histórico de esta tabla hacia `cw.n8n_chat_histories` llevaba 0 filas copiadas siempre, para todos los negocios.
+
+**Fix aplicado** (migración `n8n_chat_histories_tenant_backfill`, 2026-07-08): función + trigger `before insert` en `public.n8n_chat_histories` que desempaqueta `session_id` (formato `bre_project_id::conversation_id`) para poblar `bre_project_id`/`conversation_id`, y resuelve `organization_id` vía `bre.projects`. Mismo patrón que `bre.set_project_organization_id()` (`supabase/migrations/20260630120000_saas_tenancy_runtime.sql`). Se incluyó backfill de las filas ya existentes. No requirió ningún cambio en el canvas de n8n — `Postgres Chat Memory1` sigue igual, Postgres rellena el resto solo. Verificado con un insert de prueba (rollback) tras aplicar la migración.
+
+---
+
+## 4.2. Gotcha permanente: `RENDER_PROMPT_FROM_DB` — `$json` dentro de un `{{ }}` del `compiled_prompt` NUNCA es el lead
+
+El nodo `RENDER_PROMPT_FROM_DB` evalúa las expresiones `{{ ... }}` que vienen embebidas en `compiled_prompt` (generado por `onboarding-bre-api`, ver `ONBOARDING_BRE_MIGRATION.md`) **antes** de que el texto llegue al `AI Agent Conversational` como `systemMessage` — su salida `.compiled_prompt` ya es el resultado evaluado, no el original (ver `compiled_prompt_original` para eso). Dentro de esa evaluación, `$json` está atado al **input del propio nodo** — es decir, la fila que devuelve "Bring BRE bot version" (metadata de `bre.prompt_versions`/`bre.matcher_versions`/`bre.projects`). **`$json` nunca contiene datos del lead** (nombre, celular, fecha, hora, correo, etc.) — esos viven en `body.sender.custom_attributes` del nodo `Webhook`, no en el item que fluye hacia este nodo.
+
+Bug real que esto causó (encontrado 2026-07-09, ver `ONBOARDING_BRE_MIGRATION.md`): plantillas generadas con condicionales tipo `{{ !$json.hora ? '• La hora...' : '' }}` se evaluaban **siempre** como "falta" (porque `$json.hora` es `undefined` ahí, sin importar lo que el cliente ya haya dicho en la conversación), así que el bot repetía preguntas ya respondidas indefinidamente. Los únicos `{{ }}` que sí resuelven correctamente son los que leen `$('Webhook').first().json...` (por ejemplo el condicional de canal para pedir celular) — esos apuntan a un nodo real con los datos del webhook actual, no al item de paso de `RENDER_PROMPT_FROM_DB`.
+
+**Regla para cualquier plantilla nueva que se agregue a `onboarding-bre-api`**: nunca generar un `{{ }}` que dependa de `$json.<campo-del-lead>` para decidir qué mostrar. Si la decisión depende de datos ya conversados por el lead, esa lógica debe ser una instrucción en lenguaje natural que el modelo interprete con su propia memoria de la conversación (ver bloque "MEMORIA Y CONTEXTO" en `onboarding-bre-api/index.ts`), no una expresión que n8n evalúe de antemano.
+
+---
+
 ## 5. Meta CAPI: flujo de eventos de conversión
 
 - `payload Meta CAPI` (nodo Code): construye el body del evento para la Conversions API.
@@ -101,15 +125,15 @@ Todas en el schema **`public`** (nunca `cw` — ver la distinción con el archiv
 
 ---
 
-## 6. Pendientes conocidos (última auditoría: 2026-07-03)
+## 6. Pendientes conocidos (última auditoría: 2026-07-08)
 
-1. **`Postgres Chat Memory1`** — el parámetro `Table Name` sigue en `n8n_chat_histories_test`; debe ser `n8n_chat_histories`.
-2. **`payload Meta CAPI`** y **`CAPI meta`** — no leen de `Variables` todavía (sección 5). Sin esto, el trabajo de "Resolve Business"/"Variables" para Meta CAPI no tiene efecto real.
-3. **`Variables`** — le faltan `meta_ads_account_id`/`meta_ads_access_token` (sección 2), inconsecuente hoy pero inconsistente con el patrón.
-4. **Confirmar** si las dos credenciales de Postgres (sección 4) apuntan al mismo proyecto Supabase.
+1. ~~`Postgres Chat Memory1` con `Table Name` = `n8n_chat_histories_test`~~ — **Resuelto** (verificado 2026-07-08): el campo ya dice `n8n_chat_histories`.
+2. ~~`payload Meta CAPI`/`CAPI meta` no leían de `Variables`~~ — **Resuelto** (verificado 2026-07-08): ambos ya leen `meta_capi_dataset_id`/`meta_capi_access_token`/`meta_event_source_url`/`meta_system_name` desde `Variables`.
+3. ~~`Variables` sin `meta_ads_account_id`/`meta_ads_access_token`~~ — **Resuelto** (verificado 2026-07-08): ya están presentes.
+4. ~~Confirmar si las dos credenciales de Postgres apuntan al mismo proyecto Supabase~~ — **Resuelto** (verificado 2026-07-08): todos los nodos Postgres del workflow usan ya una sola credencial (`USjqlUaoL4zXCXFl`), confirmada contra `imfgvtcqisknzuyzhsur` vía MCP.
 5. **Sticky Notes 11/36/37** — describen el flujo manual viejo ("cambiar url_chatwoot/project_id a mano") o dicen que Meta CAPI está "fuera de alcance", ya no es cierto — limpieza cosmética, no bloqueante.
-6. **Contenido hardcodeado por negocio** en nodos de Gmail ("Send a message" / "Send a message2"): asunto y HTML con "Justin Clinic" / "Monte Midas" — nunca se generalizó a `{{ $('Variables').first().json.* }}`.
-7. **Nodo deshabilitado `ai last messagges equals to second-to-last?1`** — tiene una query sin scope por negocio y una tercera credencial Postgres distinta. Como está `disabled` no urge, pero es una trampa si alguien lo reactiva sin corregirlo primero.
+6. ~~Contenido hardcodeado por negocio en Gmail ("Send a message"/"Send a message2": "Justin Clinic"/"Monte Midas")~~ — **Resuelto** (2026-07-08): `Resolve Business` ahora hace join con `public.organizations` y trae `organization_name`; `Variables` lo copia; ambos nodos Gmail (asunto y, en `Send a message2`, también la firma del HTML) usan `{{ $('Variables').first().json.organization_name }}`.
+7. **Nodo deshabilitado `ai last messagges equals to second-to-last?1`** — tiene una query sin scope por negocio (`session_id` sin el prefijo `project_id::`). Como está `disabled` no urge, pero es una trampa si alguien lo reactiva sin corregirlo primero.
 8. **OpenAI key del razonamiento del bot** (`OpenAI2`/`OpenAI Chat Model`, credencial "Testings") — sigue siendo global (paga Simplia para todos los negocios). Hacerla por-negocio requeriría reemplazar los nodos nativos de LangChain por nodos HTTP Request crudos (reescritura mayor) — decisión de producto pendiente, no técnica.
 
 ---

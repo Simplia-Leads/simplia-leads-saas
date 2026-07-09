@@ -1,5 +1,6 @@
 import { FormEvent, useEffect, useMemo, useState } from "react";
 import { Database, KeyRound, Save, Send, ShieldCheck, TestTube2 } from "lucide-react";
+import { toast } from "sonner";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -8,6 +9,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Separator } from "@/components/ui/separator";
 import { getGuayaquilDateString } from "@/lib/guayaquilTime";
+import { useChatwootAccountId } from "@/hooks/useChatwootAccountId";
 import { useMetaCapiConfig } from "../hooks/useMetaCapiConfig";
 import {
     META_CAPI_DEFAULT_CONFIG,
@@ -29,9 +31,15 @@ type MetaCapiFormState = SaveMetaCapiConfigParams & {
 const fieldClassName = "grid gap-2";
 
 export const MetaCapiConfigSection = () => {
+    // El account id se resuelve async tras el login (o al entrar a "Ver
+    // dashboard" como platform_admin) — sin este gate, la query dispara con
+    // accountId=0 en ese instante inicial y devuelve "no configurado" aunque
+    // sí haya una configuración guardada para el negocio.
+    const chatwootAccountId = useChatwootAccountId();
+    const hasChatwootAccountId = chatwootAccountId !== null;
     const {
         config,
-        configLoading,
+        configLoading: configLoadingFromQuery,
         configError,
         saveConfig,
         saveConfigError,
@@ -41,7 +49,11 @@ export const MetaCapiConfigSection = () => {
         testEventError,
         resetTestEvent,
         testingEvent,
-    } = useMetaCapiConfig(true);
+    } = useMetaCapiConfig(hasChatwootAccountId);
+    // Solo bloquea los campos mientras no hay config todavía. Si ya cargó
+    // una vez y el account id queda momentáneamente null de nuevo (p.ej. por
+    // un refresco de sesión), no debe volver a deshabilitar el formulario.
+    const configLoading = configLoadingFromQuery || (!hasChatwootAccountId && !config);
 
     const effectiveConfig = useMemo(() => ({
         ...META_CAPI_DEFAULT_CONFIG,
@@ -115,21 +127,26 @@ export const MetaCapiConfigSection = () => {
         event.preventDefault();
         if (!canSave || savingConfig) return;
 
-        await saveConfig({
-            graphVersion: form.graphVersion.trim() || "v20.0",
-            datasetId: form.datasetId.trim(),
-            accessToken: form.accessToken.trim() || undefined,
-            eventSourceUrl: form.eventSourceUrl.trim(),
-            eventName: form.eventName.trim() || "Schedule",
-            source: form.source.trim() || "chatwoot",
-            systemName: form.systemName.trim(),
-            appointmentStatus: form.appointmentStatus.trim() || "scheduled",
-            actionSource: form.actionSource.trim() || "website",
-            defaultChannel: form.defaultChannel.trim() || "whatsapp",
-            clientUserAgent: form.clientUserAgent.trim() || "Mozilla/5.0",
-            testEventCode: form.testEventCode?.trim(),
-            enabled: form.enabled,
-        });
+        try {
+            await saveConfig({
+                graphVersion: form.graphVersion.trim() || "v20.0",
+                datasetId: form.datasetId.trim(),
+                accessToken: form.accessToken.trim() || undefined,
+                eventSourceUrl: form.eventSourceUrl.trim(),
+                eventName: form.eventName.trim() || "Schedule",
+                source: form.source.trim() || "chatwoot",
+                systemName: form.systemName.trim(),
+                appointmentStatus: form.appointmentStatus.trim() || "scheduled",
+                actionSource: form.actionSource.trim() || "website",
+                defaultChannel: form.defaultChannel.trim() || "whatsapp",
+                clientUserAgent: form.clientUserAgent.trim() || "Mozilla/5.0",
+                testEventCode: form.testEventCode?.trim(),
+                enabled: form.enabled,
+            });
+            toast.success("Configuración de Meta CAPI guardada");
+        } catch {
+            // El error ya se muestra vía saveConfigError/errorMessage debajo del form.
+        }
     };
 
     const handleTest = async () => {

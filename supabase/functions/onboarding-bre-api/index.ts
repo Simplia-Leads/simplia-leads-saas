@@ -1834,8 +1834,10 @@ const buildMemoryAndStyleBlock = (params: { tone: string; emojiRule: string; isA
     "* Si el usuario corrige un dato, usa siempre el dato más reciente.",
     "* Si el usuario responde con un número, interpreta ese número según la última lista de opciones enviada.",
     "* Guarda internamente la última plantilla enviada para resolver agradecimientos, dudas, cancelaciones o continuidad del flujo.",
-    "* Solo personaliza con [nombre] cuando el usuario haya escrito explícitamente su nombre durante la conversación.",
+    "* Las listas de datos en las plantillas de bienvenida y de 'aún necesito'/'datos incompletos' son un catálogo de referencia, no una lista fija para copiar tal cual. Antes de usarlas, revisa todo el historial de la conversación (no solo el último mensaje) y quita de la lista cualquier dato que el usuario ya haya dado, aunque lo haya dado de forma indirecta junto con otra información (por ejemplo, 'el martes a las 10' ya cubre fecha y hora). Si ya tienes todos los datos de la lista, no envíes la plantilla de datos incompletos: continúa con el siguiente paso del flujo.",
+    "* Solo personaliza con [nombre] cuando el usuario haya escrito explícitamente su nombre durante la conversación. Si todavía no lo sabes, omite por completo el placeholder [nombre] y el espacio o coma que lo acompaña — nunca escribas la palabra '[nombre]' de forma literal en tu respuesta.",
     "* No repitas el nombre más de una vez por mensaje.",
+    "* En PLANTILLA_CONFIRMACION y PLANTILLA_CONFIRMACION_REUNION, cada línea con formato '• Campo: [valor]' es opcional y depende de si el cliente realmente entregó ese dato. Antes de incluir una de esas líneas, confirma que tienes un valor real para ese campo en la conversación. Si un campo es opcional (activo pero no obligatorio) y el cliente nunca lo entregó, omite esa línea por completo — nunca escribas '• Campo:' seguido de nada, de un espacio vacío o de un placeholder sin resolver.",
     "",
     "ESTILO DE COMUNICACIÓN",
     "",
@@ -2012,31 +2014,23 @@ const buildPriorityRuleBlock = (isAppointments: boolean) => [
     "Si existe conflicto entre reglas, siempre prevalece la regla con número menor.",
 ].join("\n");
 
+// $json aquí nunca contiene los datos del lead (nombre, celular, fecha, hora...):
+// en el paso de n8n que renderiza este prompt (RENDER_PROMPT_FROM_DB), $json está
+// atado a la fila de "Bring BRE bot version" (metadata de prompt/matcher), no a los
+// custom_attributes del contacto de Chatwoot. Cualquier chequeo tipo `!$json.hora`
+// se evalúa siempre como "falta" sin importar lo que el cliente ya haya dicho, lo
+// que hacía que el bot repitiera preguntas ya respondidas. Por eso estos snippets
+// solo condicionan por canal (vía $('Webhook'), que sí resuelve correctamente) y
+// dejan que el modelo decida qué falta realmente, usando la regla de "datos ya
+// compartidos" en MEMORIA Y CONTEXTO.
 const buildChannelConditionSnippet = () => [
     "{{",
     "  (function () {",
     "    const raw = $('Webhook').first().json.body?.conversation?.channel ?? '';",
     "    const channel = raw.replace('Channel::', '').toLowerCase();",
     "    const shouldAskPhone = ['facebookpage', 'instagram', 'webwidget', 'tiktok'].includes(channel);",
-    "    return (!$json.celular && !$json.telefono && shouldAskPhone) ? '• Número celular\\n' : '';",
+    "    return shouldAskPhone ? '• Número celular\\n' : '';",
     "  })()",
-    "}}",
-].join("\n");
-
-const buildChannelPhoneMissingSnippet = () => [
-    "{{",
-    "  (function () {",
-    "    const raw = $('Webhook').first().json.body?.conversation?.channel ?? '';",
-    "    const channel = raw.replace('Channel::', '').toLowerCase();",
-    "    const shouldAskPhone = ['facebookpage', 'instagram', 'webwidget', 'tiktok'].includes(channel);",
-    "    return (!$json.celular && !$json.telefono && shouldAskPhone) ? '• Su número celular\\n' : '';",
-    "  })()",
-    "}}",
-].join("\n");
-
-const buildRequiredPhoneMissingSnippet = () => [
-    "{{",
-    "  (!$json.celular && !$json.telefono) ? '• Su número celular\\n' : ''",
     "}}",
 ].join("\n");
 
@@ -2047,22 +2041,9 @@ const buildLeadFieldRequestLine = (field: any) =>
 
 const buildLeadFieldMissingLine = (field: any) => {
     if (field?.fieldKey === "phone") {
-        return field?.required ? buildRequiredPhoneMissingSnippet() : "";
+        return field?.required ? "• Su número celular\\n" : "";
     }
-    return `{{ !$json.${leadFieldJsonKey(field)} ? '• ${leadFieldMissingLabel(field)}\\n' : '' }}`;
-};
-
-const buildLeadFieldPendingRequestLine = (field: any) => {
-    if (field?.fieldKey === "phone") {
-        return field?.required
-            ? [
-                "{{",
-                "  (!$json.celular && !$json.telefono) ? '• Número celular\\n' : ''",
-                "}}",
-            ].join("\n")
-            : buildChannelConditionSnippet();
-    }
-    return `{{ !$json.${leadFieldJsonKey(field)} ? '• ${leadFieldRequestLabel(field)}\\n' : '' }}`;
+    return `• ${leadFieldMissingLabel(field)}\\n`;
 };
 
 const emojiForTemplate = (mode: unknown, token: "welcome" | "location" | "calendar" | "ok" | "warning" | "info") => {
@@ -2876,7 +2857,7 @@ const buildAppointmentTemplates = (
         "    const raw = $('Webhook').first().json.body?.conversation?.channel ?? '';",
         "    const channel = raw.replace('Channel::', '').toLowerCase();",
         "    const shouldAskPhone = ['facebookpage', 'instagram', 'webwidget', 'tiktok'].includes(channel);",
-        "    return ($json.celular && shouldAskPhone) ? '• Número celular: [celular] \\\\n' : '';",
+        "    return shouldAskPhone ? '• Número celular: [celular] \\\\n' : '';",
         "  })()",
         "}}",
     ].join("\n")) : "";
@@ -2894,7 +2875,7 @@ const buildAppointmentTemplates = (
         ? `Con mucho gusto [nombre]. Contamos con varias ${locationTerm}.\\n\nPara ayudarle mejor, ¿desde qué ciudad, sector o referencia nos escribe?\\n`
         : `Con mucho gusto [nombre]. Estas son nuestras ${locationTerm} disponibles:\\n\n${locationListing}\\n\n${locationQuestion}\\n`;
     const appointmentDataLines = `${appointmentDataFieldLines}• Fecha de Visita\\n• Hora de Visita\\n`;
-    const incompleteDataLines = `${requiredMissingLines}{{ !$json.fecha_cita && !$json.fecha ? '• La fecha en que desea visitarnos\\n' : '' }}{{ !$json.hora_cita && !$json.hora ? '• La hora en que desea visitarnos\\n' : '' }}`;
+    const incompleteDataLines = `${requiredMissingLines}• La fecha en que desea visitarnos\\n• La hora en que desea visitarnos\\n`;
     const welcomeContent = welcomeFields.length
         ? `${withTemplateEmoji(options?.emojiMode, "welcome", `Bienvenido a ${businessName}.`)}\\n\nPara brindarle información detallada y una atención personalizada, necesitamos los siguientes datos:\\n\n${welcomeFieldLines}`
         : `${withTemplateEmoji(options?.emojiMode, "welcome", `Bienvenido a ${businessName}.`)}\\n\nPuedo ayudarle a elegir la ${locationTerm} más conveniente y dejar encaminada su cita de forma rápida y ordenada.\\n\n${locationQuestion}\\n`;
@@ -2962,14 +2943,17 @@ const buildMeetingTemplates = (
     const dataLines = `${meetingDataFieldLines}• Fecha de Reunión\\n• Hora de Reunión\\n`;
     const requiredMissingWithOperationalLines = [
         requiredMissingLines,
-        "{{ !$json.requester_timezone ? '• La ciudad, estado/provincia si aplica y país desde donde se conectará\\n' : '' }}",
-        "{{ !$json.fecha_reunion ? '• La fecha en que desea agendar su reunión\\n' : '' }}",
-        "{{ !$json.hora_reunion ? '• La hora en que desea agendar su reunión\\n' : '' }}",
+        "• La ciudad, estado/provincia si aplica y país desde donde se conectará\\n",
+        "• La fecha en que desea agendar su reunión\\n",
+        "• La hora en que desea agendar su reunión\\n",
     ].filter(Boolean).join("\n");
     const phoneConfirmationLine = phoneField ? (phoneField.required ? "• Número celular: [celular]\\n" : [
         "{{",
         "  (function () {",
-        "    return ($json.celular || $json.telefono) ? '• Número celular: [celular]\\\\n' : '';",
+        "    const raw = $('Webhook').first().json.body?.conversation?.channel ?? '';",
+        "    const channel = raw.replace('Channel::', '').toLowerCase();",
+        "    const isWhatsapp = channel.includes('whatsapp');",
+        "    return !isWhatsapp ? '• Número celular: [celular]\\\\n' : '';",
         "  })()",
         "}}",
     ].join("\n")) : "";

@@ -1960,7 +1960,7 @@ const LeadFieldsStep = ({ project, onSaved }: { project: OnboardingBreProjectV1;
                                             </span>
                                         </label>
                                     </div>
-                                ) : asksAtStart ? (
+                                ) : !field.required ? (
                                     <div className="rounded-lg border bg-background p-3 text-sm text-muted-foreground">
                                         Este dato se pedirá al inicio como dato opcional. Si el usuario no lo entrega, el bot continuará el flujo y no lo usará como bloqueo.
                                     </div>

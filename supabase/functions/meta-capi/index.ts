@@ -486,6 +486,13 @@ serve(async (req) => {
 
         const action = cleanText(body.action || "send_event") || "send_event";
         const accountId = normalizeAccountId(body.accountId ?? body.account_id);
+        if (accountId <= 0) {
+            // account_id 0 is not a real Chatwoot account — it's what a
+            // frontend caller gets if it reads its account id before the
+            // async login resolution finishes. Silently operating on it
+            // previously wrote/read a garbage row instead of failing loudly.
+            return jsonResponse({ ok: false, error: "No se pudo resolver la cuenta de Chatwoot." }, { status: 400 });
+        }
 
         if (action === "get_config") {
             if (!canConfigureMetaCapi(authProfile.role)) {

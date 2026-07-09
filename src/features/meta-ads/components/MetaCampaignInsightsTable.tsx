@@ -28,6 +28,7 @@ import {
 import type { DashboardFilters } from "@/domain/dashboard";
 import { canConfigureMetaAds } from "@/domain/auth/permissions";
 import { useAuth } from "@/context/useAuth";
+import { useChatwootAccountId } from "@/hooks/useChatwootAccountId";
 import { formatBusinessLabel } from "@/lib/displayCopy";
 import { useMetaAdsCampaignConfig } from "../hooks/useMetaAdsCampaignConfig";
 import { useMetaCampaignInsights } from "../hooks/useMetaCampaignInsights";
@@ -141,7 +142,15 @@ const DetailRow = ({ row }: { row: MetaCampaignInsightRow }) => (
 export const MetaCampaignInsightsTable = ({ filters }: { filters: DashboardFilters }) => {
     const { role } = useAuth();
     const canConfigureCampaigns = canConfigureMetaAds(role);
-    const { data, isLoading, isFetching, error, refetch } = useMetaCampaignInsights(filters);
+    // El account id se resuelve async tras el login (o al entrar a "Ver
+    // dashboard" como platform_admin) — sin este gate, la query dispara con
+    // accountId=0 en ese instante inicial y Meta Ads responde "no configurado"
+    // aunque sí haya una configuración guardada para el negocio.
+    const chatwootAccountId = useChatwootAccountId();
+    const hasChatwootAccountId = chatwootAccountId !== null;
+    const { data, isLoading, isFetching, error, refetch } = useMetaCampaignInsights(filters, {
+        enabled: hasChatwootAccountId,
+    });
     const {
         config,
         configLoading,
@@ -151,7 +160,7 @@ export const MetaCampaignInsightsTable = ({ filters }: { filters: DashboardFilte
         saveConfigError,
         resetSaveConfig,
         savingConfig,
-    } = useMetaAdsCampaignConfig(canConfigureCampaigns);
+    } = useMetaAdsCampaignConfig(canConfigureCampaigns && hasChatwootAccountId);
     const [search, setSearch] = useState("");
     const [page, setPage] = useState(1);
     const [expandedKey, setExpandedKey] = useState<string | null>(null);
@@ -171,7 +180,12 @@ export const MetaCampaignInsightsTable = ({ filters }: { filters: DashboardFilte
     }, [search, data?.range.since, data?.range.until]);
 
     const summary = data?.summary;
-    const showEmpty = !isLoading && rows.length === 0 && !error;
+    // Solo bloquea la UI con el spinner mientras no hay datos todavía. Si el
+    // account id se resuelve, llega un fetch exitoso, y luego (p.ej. por un
+    // refresco de sesión) queda momentáneamente null de nuevo, no debe
+    // esconder datos que ya se cargaron correctamente.
+    const isWaitingForAccountId = !hasChatwootAccountId && !data;
+    const showEmpty = !isLoading && !isWaitingForAccountId && rows.length === 0 && !error;
 
     const handleConfigOpenChange = (open: boolean) => {
         if (open) resetSaveConfig();
@@ -210,10 +224,10 @@ export const MetaCampaignInsightsTable = ({ filters }: { filters: DashboardFilte
                                 variant="outline"
                                 size="sm"
                                 onClick={() => handleConfigOpenChange(true)}
-                                disabled={configLoading}
+                                disabled={configLoading || isWaitingForAccountId}
                                 className="gap-2"
                             >
-                                {configLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Settings2 className="h-4 w-4" />}
+                                {configLoading || isWaitingForAccountId ? <Loader2 className="h-4 w-4 animate-spin" /> : <Settings2 className="h-4 w-4" />}
                                 Configurar campañas
                             </Button>
                         )}
@@ -266,7 +280,7 @@ export const MetaCampaignInsightsTable = ({ filters }: { filters: DashboardFilte
                     </p>
                 </div>
 
-                {isLoading ? (
+                {isLoading || isWaitingForAccountId ? (
                     <div className="flex min-h-[260px] items-center justify-center rounded-lg border border-dashed text-sm text-muted-foreground">
                         <Loader2 className="mr-2 h-5 w-5 animate-spin" />
                         Cargando campañas de Meta...
