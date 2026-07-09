@@ -168,12 +168,6 @@ const emptyToNull = (value: unknown) =>
 
 const stableJson = (value: unknown) => JSON.stringify(value ?? null);
 
-const parseDashboardAccountId = (body: Record<string, any>) => {
-    const configured = body.dashboard_account_id ?? Deno.env.get("DASHBOARD_ACCOUNT_ID") ?? 0;
-    const parsed = Number(configured);
-    return Number.isFinite(parsed) ? parsed : 0;
-};
-
 const optionalNumber = (value: unknown) => {
     const parsed = Number(value);
     return Number.isFinite(parsed) ? parsed : null;
@@ -296,6 +290,35 @@ const toIsoOrNow = (value: unknown) => toIso(value) || new Date().toISOString();
 
 const firstArray = (...values: unknown[]) =>
     values.find((value) => Array.isArray(value)) as unknown[] | undefined;
+
+// conversations_current.chatwoot_contact_id has a foreign key into
+// contacts_current -- a conversation upsert for a contact chatwoot-sync
+// hasn't seen yet (brand new lead, real-time webhook fires before the next
+// daily sync) would otherwise fail that constraint. Upsert the contact first,
+// same shape chatwoot-sync already writes.
+const buildContactUpsertRow = (sender: Record<string, any>) => {
+    if (!sender?.id) return null;
+
+    const identityKey = sender.phone_number || sender.email || sender.identifier || `cw_${sender.id}`;
+
+    return {
+        chatwoot_contact_id: sender.id,
+        lead_identity_key: identityKey,
+        identifier: sender.identifier || null,
+        name: sender.name || null,
+        phone_number: sender.phone_number || null,
+        email: sender.email || null,
+        blocked: sender.blocked ?? null,
+        thumbnail: sender.thumbnail || null,
+        availability_status: sender.availability_status || null,
+        additional_attributes: sender.additional_attributes || {},
+        custom_attributes: sender.custom_attributes || {},
+        created_at_chatwoot: toIso(sender.created_at),
+        last_activity_at_chatwoot: toIso(sender.last_activity_at),
+        raw_payload: sender,
+        updated_at: new Date().toISOString(),
+    };
+};
 
 const buildConversationUpsertRow = (conversation: Record<string, any>, inbox?: Record<string, any> | null) => {
     if (!conversation?.id) return null;
@@ -424,7 +447,11 @@ serve(async (req) => {
             });
         }
 
-        const dashboardAccountId = parseDashboardAccountId(body);
+        // dashboard_tag_settings/label_catalog/attribute_key_catalog are keyed
+        // by this same chatwoot_account_id (see cw.refresh_dashboard_discovery) --
+        // never fall back to a global env var/body default of 0, or every
+        // business's labels collapse into one shared account_id=0 row.
+        const dashboardAccountId = chatwootAccountId;
         const eventName = body.event || body.name || body.event_name || "conversation_label_change";
 
         let conversation =
@@ -562,6 +589,16 @@ serve(async (req) => {
         const conversationUpsertRow = buildConversationUpsertRow(conversation, inboxForConversation);
 
         if (conversationUpsertRow) {
+            const contactUpsertRow = buildContactUpsertRow(conversation.meta?.sender || conversation.contact || {});
+            if (contactUpsertRow) {
+                const { error: contactError } = await supabase
+                    .schema("cw")
+                    .from("contacts_current")
+                    .upsert(contactUpsertRow, { onConflict: "chatwoot_contact_id" });
+
+                if (contactError) throw contactError;
+            }
+
             if (existingRow) {
                 const occurredAt = toIsoOrNow(body.event_created_at || body.created_at || body.updated_at || conversation?.updated_at || conversation?.timestamp);
                 const previousAttrs = {

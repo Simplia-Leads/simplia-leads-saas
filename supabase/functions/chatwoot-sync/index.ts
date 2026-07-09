@@ -207,12 +207,6 @@ const emptyToNull = (value: unknown) =>
 
 const stableJson = (value: unknown) => JSON.stringify(value ?? null);
 
-const parseDashboardAccountId = (body: Record<string, any>) => {
-    const configured = body.dashboard_account_id ?? Deno.env.get("DASHBOARD_ACCOUNT_ID") ?? 0;
-    const parsed = Number(configured);
-    return Number.isFinite(parsed) ? parsed : 0;
-};
-
 const labelTitle = (label: unknown) => {
     if (typeof label === "string") return label.trim();
     const record = asObject(label);
@@ -357,10 +351,14 @@ const upsertAttributeDefinitions = async (
 
     if (rows.length === 0) return 0;
 
+    // Live cw.attribute_definitions only has a unique constraint on
+    // chatwoot_attribute_id (attribute_scope,attribute_key is not unique
+    // there), confirmed against pg_constraint -- not (attribute_scope,
+    // attribute_key) as an older reference schema doc suggested.
     const { error } = await supabase
         .schema("cw")
         .from("attribute_definitions")
-        .upsert(rows, { onConflict: "attribute_scope,attribute_key" });
+        .upsert(rows, { onConflict: "chatwoot_attribute_id" });
 
     if (error) throw error;
     return rows.length;
@@ -433,84 +431,157 @@ const buildAttributeHistoryRows = (
     })
     .filter(Boolean);
 
-serve(async (req) => {
-    if (req.method === "OPTIONS") {
-        return new Response("ok", { headers: corsHeaders });
+type AccountTarget = {
+    organizationId: string;
+    chatwootAccountId: number;
+    apiToken: string;
+};
+
+type SkippedAccount = {
+    organization_id: string;
+    reason: string;
+};
+
+// Chatwoot credentials are per-organization (multi-tenant), never global:
+// the account id lives in public.organization_chatwoot_accounts and the API
+// token is a per-org secret resolved via get_organization_secret(), exactly
+// like chatwoot-label-webhook already resolves chatwoot_webhook_secret.
+// This function used to read a single VITE_CHATWOOT_ACCOUNT_ID/VITE_CHATWOOT_API_TOKEN
+// pair from Edge Function env vars, which only ever covered one business and
+// silently no-oped (missing env vars -> thrown error before any row was
+// written) for everyone once the project went multi-tenant.
+const resolveAccountTargets = async (
+    supabase: ReturnType<typeof createClient>,
+    organizationIdFilter?: string,
+): Promise<{ targets: AccountTarget[]; skipped: SkippedAccount[] }> => {
+    let query = supabase
+        .from("organization_chatwoot_accounts")
+        .select("organization_id, chatwoot_account_id");
+
+    if (organizationIdFilter) {
+        query = query.eq("organization_id", organizationIdFilter);
     }
 
-    try {
-        const supabaseUrl = Deno.env.get("SUPABASE_URL") ?? "";
-        const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
-        const chatwootBase = Deno.env.get("VITE_CHATWOOT_BASE_URL");
-        const accountId = Deno.env.get("VITE_CHATWOOT_ACCOUNT_ID");
-        const apiToken = Deno.env.get("VITE_CHATWOOT_API_TOKEN");
+    const { data: accounts, error } = await query;
+    if (error) throw error;
 
-        if (!supabaseUrl || !serviceRoleKey || !chatwootBase || !accountId || !apiToken) {
-            throw new Error("Missing required Supabase or Chatwoot environment variables.");
+    const targets: AccountTarget[] = [];
+    const skipped: SkippedAccount[] = [];
+
+    for (const account of (accounts || []) as Array<Record<string, any>>) {
+        const organizationId = String(account.organization_id);
+        const chatwootAccountId = Number(account.chatwoot_account_id);
+        if (!Number.isFinite(chatwootAccountId) || chatwootAccountId <= 0) {
+            skipped.push({ organization_id: organizationId, reason: "invalid_chatwoot_account_id" });
+            continue;
         }
 
-        const supabase = createClient(supabaseUrl, serviceRoleKey);
-        const chatwootUrl = `${chatwootBase}/api/v1/accounts/${accountId}`;
-        const body = await req.json().catch(() => ({}));
-        const dashboardAccountId = parseDashboardAccountId(body);
-        const windowHours = Number(body.window_hours || 48);
-        const mode = body.mode === "full" ? "full" : "delta";
-        const syncMessages = ["none", "recent", "all"].includes(body.sync_messages)
-            ? body.sync_messages
-            : "recent";
-        const maxPages = Math.max(1, Math.min(Number(body.max_pages || MAX_CHATWOOT_PAGES), MAX_CHATWOOT_PAGES));
-        const untilUnix = Math.floor(Date.now() / 1000);
-        const sinceUnix = untilUnix - windowHours * 60 * 60;
+        const { data: apiToken, error: secretError } = await supabase.rpc("get_organization_secret", {
+            p_organization_id: organizationId,
+            p_secret_key: "chatwoot_api_token",
+        });
 
-        const apiGet = async (endpoint: string, params: Record<string, string | number> = {}) => {
-            const url = new URL(`${chatwootUrl}${endpoint}`);
-            Object.entries(params).forEach(([key, value]) => url.searchParams.set(key, String(value)));
+        if (secretError || !apiToken) {
+            skipped.push({ organization_id: organizationId, reason: "missing_chatwoot_api_token" });
+            continue;
+        }
 
-            const response = await fetch(url.toString(), {
-                headers: { api_access_token: apiToken },
-            });
+        targets.push({ organizationId, chatwootAccountId, apiToken: apiToken as string });
+    }
 
-            if (!response.ok) {
-                throw new Error(`Chatwoot ${endpoint} failed: ${response.status} ${await response.text()}`);
-            }
+    return { targets, skipped };
+};
 
-            const json = await response.json();
-            const rawBody = json.data || json;
-            return Array.isArray(rawBody) ? rawBody : (rawBody.payload || rawBody);
-        };
+const syncAccount = async (params: {
+    supabase: ReturnType<typeof createClient>;
+    chatwootBase: string;
+    organizationId: string;
+    chatwootAccountId: number;
+    apiToken: string;
+    mode: "full" | "delta";
+    windowHours: number;
+    syncMessages: "none" | "recent" | "all";
+    maxPages: number;
+}) => {
+    const {
+        supabase,
+        chatwootBase,
+        organizationId,
+        chatwootAccountId,
+        apiToken,
+        mode,
+        windowHours,
+        syncMessages,
+        maxPages,
+    } = params;
 
-        const { data: run, error: runError } = await supabase
-            .schema("cw")
-            .from("sync_runs")
-            .insert({
-                sync_type: mode === "full" ? "daily_full" : "daily_delta",
-                status: "running",
-                stats: { mode, window_hours: windowHours, sync_messages: syncMessages, max_pages: maxPages },
-            })
-            .select("id")
-            .single();
+    // The dashboard keys label_catalog/dashboard_tag_settings/attribute_key_catalog
+    // by this account id (see cw.refresh_dashboard_discovery) -- it must be the
+    // real Chatwoot account id, never a request body default of 0, or those
+    // tables silently collect a corrupt account_id=0 row shared by every business.
+    const dashboardAccountId = chatwootAccountId;
+    const chatwootUrl = `${chatwootBase}/api/v1/accounts/${chatwootAccountId}`;
+    const untilUnix = Math.floor(Date.now() / 1000);
+    const sinceUnix = untilUnix - windowHours * 60 * 60;
 
-        if (runError) throw runError;
+    const apiGet = async (endpoint: string, params: Record<string, string | number> = {}) => {
+        const url = new URL(`${chatwootUrl}${endpoint}`);
+        Object.entries(params).forEach(([key, value]) => url.searchParams.set(key, String(value)));
 
-        const runId = run.id;
-        const stats = {
-            window_hours: windowHours,
-            mode,
-            sync_messages: syncMessages,
-            max_pages: maxPages,
-            inboxes: 0,
-            labels: 0,
-            attribute_definitions: 0,
-            contacts: 0,
-            conversations: 0,
-            label_events: 0,
-            attribute_events: 0,
-            messages: 0,
-            pages: 0,
-            dashboard_discovery: null as unknown,
-            dashboard_settings_prune: null as unknown,
-            deleted_label_references_prune: null as unknown,
-        };
+        const response = await fetch(url.toString(), {
+            headers: { api_access_token: apiToken },
+        });
+
+        if (!response.ok) {
+            throw new Error(`Chatwoot ${endpoint} failed: ${response.status} ${await response.text()}`);
+        }
+
+        const json = await response.json();
+        const rawBody = json.data || json;
+        return Array.isArray(rawBody) ? rawBody : (rawBody.payload || rawBody);
+    };
+
+    const { data: run, error: runError } = await supabase
+        .schema("cw")
+        .from("sync_runs")
+        .insert({
+            sync_type: mode === "full" ? "daily_full" : "daily_delta",
+            status: "running",
+            stats: {
+                mode,
+                window_hours: windowHours,
+                sync_messages: syncMessages,
+                max_pages: maxPages,
+                organization_id: organizationId,
+                chatwoot_account_id: chatwootAccountId,
+            },
+        })
+        .select("id")
+        .single();
+
+    if (runError) throw runError;
+
+    const runId = run.id;
+    const stats = {
+        organization_id: organizationId,
+        chatwoot_account_id: chatwootAccountId,
+        window_hours: windowHours,
+        mode,
+        sync_messages: syncMessages,
+        max_pages: maxPages,
+        inboxes: 0,
+        labels: 0,
+        attribute_definitions: 0,
+        contacts: 0,
+        conversations: 0,
+        label_events: 0,
+        attribute_events: 0,
+        messages: 0,
+        pages: 0,
+        dashboard_discovery: null as unknown,
+        dashboard_settings_prune: null as unknown,
+        deleted_label_references_prune: null as unknown,
+    };
 
         try {
             const inboxById = new Map<number, Record<string, any>>();
@@ -548,7 +619,7 @@ serve(async (req) => {
 
             const labels = await apiGet("/labels");
             if (Array.isArray(labels)) {
-                stats.labels = await upsertLabelCatalog(supabase, labels, dashboardAccountId, accountId);
+                stats.labels = await upsertLabelCatalog(supabase, labels, dashboardAccountId, String(chatwootAccountId));
             }
 
             const attributeDefinitions = await fetchAttributeDefinitions(apiGet);
@@ -782,7 +853,7 @@ serve(async (req) => {
                             chatwoot_message_id: msg.id,
                             chatwoot_conversation_id: msg.conversation_id ?? conv.id,
                             chatwoot_contact_id: msg.sender?.id,
-                            chatwoot_account_id: msg.account_id ?? conv.account_id ?? optionalNumber(accountId),
+                            chatwoot_account_id: msg.account_id ?? conv.account_id ?? chatwootAccountId,
                             chatwoot_inbox_id: msg.inbox_id ?? conv.inbox_id,
                             sender_id: msg.sender?.id,
                             sender_type: msg.sender_type,
@@ -823,11 +894,13 @@ serve(async (req) => {
                 page += 1;
             }
 
+            // cursor_name carries the chatwoot_account_id so concurrent/looped
+            // syncs for different businesses don't overwrite each other's cursor.
             await supabase
                 .schema("cw")
                 .from("sync_cursor")
                 .upsert({
-                    cursor_name: mode === "full" ? "daily_full" : "daily_delta",
+                    cursor_name: `${mode === "full" ? "daily_full" : "daily_delta"}:${chatwootAccountId}`,
                     last_since_ts: toIso(sinceUnix),
                     last_until_ts: toIso(untilUnix),
                     cursor_payload: { mode, window_hours: windowHours, sync_messages: syncMessages, max_pages: maxPages },
@@ -848,15 +921,14 @@ serve(async (req) => {
                 })
                 .eq("id", runId);
 
-            return new Response(JSON.stringify({
+            return {
                 success: true,
+                organizationId,
+                chatwootAccountId,
                 since: toIso(sinceUnix),
                 until: toIso(untilUnix),
                 stats,
-            }), {
-                headers: { ...corsHeaders, "Content-Type": "application/json" },
-                status: 200,
-            });
+            };
         } catch (syncError) {
             await supabase
                 .schema("cw")
@@ -871,6 +943,68 @@ serve(async (req) => {
 
             throw syncError;
         }
+};
+
+serve(async (req) => {
+    if (req.method === "OPTIONS") {
+        return new Response("ok", { headers: corsHeaders });
+    }
+
+    try {
+        const supabaseUrl = Deno.env.get("SUPABASE_URL") ?? "";
+        const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
+        const chatwootBase = Deno.env.get("VITE_CHATWOOT_BASE_URL") ?? Deno.env.get("CHATWOOT_BASE_URL") ?? "";
+
+        if (!supabaseUrl || !serviceRoleKey || !chatwootBase) {
+            throw new Error("Missing required Supabase or Chatwoot environment variables.");
+        }
+
+        const supabase = createClient(supabaseUrl, serviceRoleKey);
+        const body = await req.json().catch(() => ({}));
+        const mode = body.mode === "full" ? "full" : "delta";
+        const windowHours = Number(body.window_hours || 48);
+        const syncMessages = ["none", "recent", "all"].includes(body.sync_messages)
+            ? body.sync_messages
+            : "recent";
+        const maxPages = Math.max(1, Math.min(Number(body.max_pages || MAX_CHATWOOT_PAGES), MAX_CHATWOOT_PAGES));
+        const organizationIdFilter = typeof body.organization_id === "string" ? body.organization_id : undefined;
+
+        const { targets, skipped } = await resolveAccountTargets(supabase, organizationIdFilter);
+
+        const results = [];
+        for (const target of targets) {
+            try {
+                const result = await syncAccount({
+                    supabase,
+                    chatwootBase,
+                    organizationId: target.organizationId,
+                    chatwootAccountId: target.chatwootAccountId,
+                    apiToken: target.apiToken,
+                    mode,
+                    windowHours,
+                    syncMessages,
+                    maxPages,
+                });
+                results.push(result);
+            } catch (accountError) {
+                results.push({
+                    success: false,
+                    organizationId: target.organizationId,
+                    chatwootAccountId: target.chatwootAccountId,
+                    error: errorMessage(accountError),
+                });
+            }
+        }
+
+        return new Response(JSON.stringify({
+            success: results.every((result) => result.success !== false),
+            synced_accounts: results.length,
+            skipped_accounts: skipped,
+            results,
+        }), {
+            headers: { ...corsHeaders, "Content-Type": "application/json" },
+            status: 200,
+        });
     } catch (error) {
         return new Response(JSON.stringify({
             success: false,

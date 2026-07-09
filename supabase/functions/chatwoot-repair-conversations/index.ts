@@ -157,10 +157,16 @@ const labelDelta = (previousLabels: unknown, nextLabels: unknown) => {
     };
 };
 
-const parseDashboardAccountId = (body: Record<string, any>) => {
-    const configured = body.dashboard_account_id ?? Deno.env.get("DASHBOARD_ACCOUNT_ID") ?? 0;
-    const parsed = Number(configured);
-    return Number.isFinite(parsed) ? parsed : 0;
+const decodeJwtPayload = (token: string): Record<string, any> | null => {
+    try {
+        const payload = token.split(".")[1];
+        if (!payload) return null;
+        const normalized = payload.replace(/-/g, "+").replace(/_/g, "/");
+        const padded = normalized + "=".repeat((4 - (normalized.length % 4)) % 4);
+        return JSON.parse(atob(padded));
+    } catch {
+        return null;
+    }
 };
 
 const optionalNumber = (value: unknown) => {
@@ -212,6 +218,33 @@ const uniqueIds = (values: unknown[]) =>
             .map((value) => Number(value))
             .filter((value) => Number.isFinite(value) && value > 0),
     ));
+
+// conversations_current.chatwoot_contact_id has a foreign key into
+// contacts_current -- upsert the contact first so a conversation whose
+// contact was never synced (edge case for this repair path) doesn't fail.
+const buildContactUpsertRow = (sender: Record<string, any>) => {
+    if (!sender?.id) return null;
+
+    const identityKey = sender.phone_number || sender.email || sender.identifier || `cw_${sender.id}`;
+
+    return {
+        chatwoot_contact_id: sender.id,
+        lead_identity_key: identityKey,
+        identifier: sender.identifier || null,
+        name: sender.name || null,
+        phone_number: sender.phone_number || null,
+        email: sender.email || null,
+        blocked: sender.blocked ?? null,
+        thumbnail: sender.thumbnail || null,
+        availability_status: sender.availability_status || null,
+        additional_attributes: sender.additional_attributes || {},
+        custom_attributes: sender.custom_attributes || {},
+        created_at_chatwoot: toIso(sender.created_at),
+        last_activity_at_chatwoot: toIso(sender.last_activity_at),
+        raw_payload: sender,
+        updated_at: new Date().toISOString(),
+    };
+};
 
 const buildConversationUpsertRow = (conversation: Record<string, any>, inbox?: Record<string, any> | null) => {
     if (!conversation?.id) return null;
@@ -294,20 +327,91 @@ serve(async (req) => {
     try {
         const supabaseUrl = Deno.env.get("SUPABASE_URL") ?? "";
         const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
+        // Only the Chatwoot base URL is global (shared across every business,
+        // see CLAUDE.md). Account id and API token are per-organization and
+        // resolved below -- this function used to read them from a single
+        // business's env vars, which silently broke reconciliation for
+        // everyone once the project went multi-tenant.
         const chatwootBaseUrl = Deno.env.get("CHATWOOT_BASE_URL") ?? Deno.env.get("VITE_CHATWOOT_BASE_URL") ?? "";
-        const chatwootAccountId = Deno.env.get("CHATWOOT_ACCOUNT_ID") ?? Deno.env.get("VITE_CHATWOOT_ACCOUNT_ID") ?? "";
-        const chatwootApiToken = Deno.env.get("CHATWOOT_API_TOKEN") ?? Deno.env.get("VITE_CHATWOOT_API_TOKEN") ?? "";
 
-        if (!supabaseUrl || !serviceRoleKey || !chatwootBaseUrl || !chatwootAccountId || !chatwootApiToken) {
+        if (!supabaseUrl || !serviceRoleKey || !chatwootBaseUrl) {
             throw new Error("Missing Supabase or Chatwoot environment variables.");
         }
 
         const supabase = createClient(supabaseUrl, serviceRoleKey);
         const body = await req.json().catch(() => ({}));
-        const dashboardAccountId = parseDashboardAccountId(body);
         const requestedIds = uniqueIds(Array.isArray(body.ids) ? body.ids : []);
         const limit = Math.max(1, Number(body.limit) || DEFAULT_LIMIT);
         const batchSize = Math.max(1, Number(body.batch_size) || DEFAULT_BATCH_SIZE);
+
+        // Resolve the organization for this reconciliation: first from the
+        // calling user's own profile (the normal case -- a dashboard user
+        // fixing a lead they were just looking at), falling back to whatever
+        // organization already owns the requested conversation ids in our
+        // snapshot (covers platform_admin / accounts with no bound org).
+        const authHeader = req.headers.get("Authorization") || "";
+        const callerJwt = authHeader.replace(/^Bearer\s+/i, "");
+        const callerClaims = callerJwt ? decodeJwtPayload(callerJwt) : null;
+        const callerUserId = callerClaims?.sub as string | undefined;
+
+        let organizationId: string | null = null;
+
+        if (callerUserId) {
+            const { data: profile } = await supabase
+                .from("user_profiles")
+                .select("current_organization_id")
+                .eq("id", callerUserId)
+                .maybeSingle();
+            organizationId = profile?.current_organization_id ?? null;
+        }
+
+        if (!organizationId && requestedIds.length > 0) {
+            const { data: knownRow } = await supabase
+                .schema("cw")
+                .from("conversations_current")
+                .select("chatwoot_account_id")
+                .in("chatwoot_conversation_id", requestedIds)
+                .not("chatwoot_account_id", "is", null)
+                .limit(1)
+                .maybeSingle();
+
+            if (knownRow?.chatwoot_account_id) {
+                const { data: orgId } = await supabase.rpc("organization_id_for_chatwoot_account", {
+                    p_chatwoot_account_id: knownRow.chatwoot_account_id,
+                });
+                organizationId = orgId ?? null;
+            }
+        }
+
+        if (!organizationId) {
+            throw new Error("No se pudo determinar la organizacion para esta reconciliacion.");
+        }
+
+        const { data: accountRow } = await supabase
+            .from("organization_chatwoot_accounts")
+            .select("chatwoot_account_id")
+            .eq("organization_id", organizationId)
+            .maybeSingle();
+
+        if (!accountRow?.chatwoot_account_id) {
+            throw new Error("La organizacion no tiene una cuenta de Chatwoot registrada.");
+        }
+
+        const chatwootAccountId = Number(accountRow.chatwoot_account_id);
+
+        const { data: resolvedApiToken, error: secretError } = await supabase.rpc("get_organization_secret", {
+            p_organization_id: organizationId,
+            p_secret_key: "chatwoot_api_token",
+        });
+
+        if (secretError || !resolvedApiToken) {
+            throw new Error("La organizacion no tiene un token de API de Chatwoot configurado.");
+        }
+
+        const chatwootApiToken = resolvedApiToken as string;
+        // dashboard_tag_settings/label_catalog/attribute_key_catalog are keyed
+        // by this same chatwoot_account_id (see cw.refresh_dashboard_discovery).
+        const dashboardAccountId = chatwootAccountId;
 
         const idsToRepair = requestedIds.length > 0
             ? requestedIds.slice(0, limit)
@@ -362,6 +466,7 @@ serve(async (req) => {
         };
 
         const conversationRows: Record<string, any>[] = [];
+        const contactRows: Record<string, any>[] = [];
         const labelEventRows: Record<string, any>[] = [];
 
         for (const idBatch of chunk(idsToRepair, batchSize)) {
@@ -401,6 +506,11 @@ serve(async (req) => {
                 );
                 if (conversationRow) {
                     conversationRows.push(conversationRow);
+
+                    const contactRow = buildContactUpsertRow(conversation.meta?.sender || conversation.contact || {});
+                    if (contactRow) {
+                        contactRows.push(contactRow);
+                    }
                 }
 
                 const delta = labelDelta(existingLabelsById.get(conversationId) || [], conversation.labels || []);
@@ -423,6 +533,18 @@ serve(async (req) => {
                     event_key: ["repair", conversationId, occurredAt, delta.previous.join("|"), delta.next.join("|")].join(":"),
                 });
             });
+        }
+
+        if (contactRows.length > 0) {
+            const uniqueContacts = Array.from(
+                new Map(contactRows.map((row) => [row.chatwoot_contact_id, row])).values(),
+            );
+            const { error } = await supabase
+                .schema("cw")
+                .from("contacts_current")
+                .upsert(uniqueContacts, { onConflict: "chatwoot_contact_id" });
+
+            if (error) throw error;
         }
 
         if (conversationRows.length > 0) {
