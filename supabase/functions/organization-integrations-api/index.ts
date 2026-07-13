@@ -991,6 +991,158 @@ serve(async (req) => {
             return jsonResponse({ ok: true });
         }
 
+        // Descuentos tab (/admin, dentro de Planes): full billing_discounts
+        // catalog. This table is already read (read-only) by
+        // payments-onboarding-api's createCheckoutIntent — these 3 actions
+        // add the missing admin CRUD surface. They never touch
+        // redeemed_count: that's incremented via the
+        // increment_discount_redemption RPC from the checkout flow itself
+        // (Task 5, a different file), not from here.
+        if (action === "admin_list_discounts") {
+            const { data, error } = await supabase
+                .from("billing_discounts")
+                .select("*")
+                .order("created_at", { ascending: false });
+            if (error) throw new Error(error.message);
+            return jsonResponse({ ok: true, items: data ?? [] });
+        }
+
+        // Creates a new discount code. code/label/discount_type/value are
+        // NOT NULL on billing_discounts
+        // (20260710120000_payments_onboarding_gate.sql:159-175); code itself
+        // is nullable+unique at the DB level, but every discount managed
+        // from this admin surface is meant to be a redeemable code, so it's
+        // required here as a server-side business rule. discount_type's
+        // CHECK is ('percent', 'fixed_amount') (line 163) and applies_to's
+        // CHECK is ('onboarding', 'subscription', 'annual', 'initial_total')
+        // (lines 165-166) — mirrored exactly below. value >= 0 is the real
+        // CHECK (line 164); the extra <=100 cap for percent discounts is a
+        // business rule the DB doesn't enforce. max_redemptions is nullable
+        // with CHECK (is null or > 0) (line 169).
+        if (action === "admin_create_discount") {
+            const code = cleanText(body.code).toUpperCase();
+            const label = cleanText(body.label);
+            const discountType = cleanText(body.discount_type);
+            const value = Number(body.value);
+            const appliesTo = cleanText(body.applies_to) || "initial_total";
+            if (!code || !label) return jsonResponse({ ok: false, error: "code y label son obligatorios." }, { status: 400 });
+            if (!["percent", "fixed_amount"].includes(discountType)) {
+                return jsonResponse({ ok: false, error: "discount_type debe ser percent o fixed_amount." }, { status: 400 });
+            }
+            if (!["onboarding", "subscription", "annual", "initial_total"].includes(appliesTo)) {
+                return jsonResponse({ ok: false, error: "applies_to inválido." }, { status: 400 });
+            }
+            if (!Number.isFinite(value) || value < 0 || (discountType === "percent" && value > 100)) {
+                return jsonResponse({ ok: false, error: "value inválido para el tipo de descuento seleccionado." }, { status: 400 });
+            }
+            const maxRedemptions = body.max_redemptions !== undefined && body.max_redemptions !== null
+                ? Number(body.max_redemptions) : null;
+            if (maxRedemptions !== null && (!Number.isInteger(maxRedemptions) || maxRedemptions <= 0)) {
+                return jsonResponse({ ok: false, error: "max_redemptions debe ser un entero positivo." }, { status: 400 });
+            }
+
+            const { error } = await supabase.from("billing_discounts").insert({
+                code, label, discount_type: discountType, value, applies_to: appliesTo,
+                starts_at: body.starts_at ? new Date(String(body.starts_at)).toISOString() : null,
+                ends_at: body.ends_at ? new Date(String(body.ends_at)).toISOString() : null,
+                max_redemptions: maxRedemptions,
+                is_active: true,
+            });
+            if (error) {
+                if (String(error.message).toLowerCase().includes("duplicate")) {
+                    return jsonResponse({ ok: false, error: `Ya existe un código de descuento "${code}".` }, { status: 400 });
+                }
+                throw new Error(error.message);
+            }
+            return jsonResponse({ ok: true });
+        }
+
+        // Partial patch of an existing discount by discountId. Same
+        // validation as admin_create_discount, applied only to the fields
+        // present in the body — same conditional pattern as
+        // admin_update_plan above. Never touches redeemed_count.
+        if (action === "admin_update_discount") {
+            const discountId = cleanText(body.discountId);
+            if (!discountId) return jsonResponse({ ok: false, error: "discountId es obligatorio." }, { status: 400 });
+
+            const updates: UnknownRecord = {};
+
+            if (body.code !== undefined) {
+                const code = cleanText(body.code).toUpperCase();
+                if (!code) return jsonResponse({ ok: false, error: "code no puede estar vacío." }, { status: 400 });
+                updates.code = code;
+            }
+            if (body.label !== undefined) {
+                const label = cleanText(body.label);
+                if (!label) return jsonResponse({ ok: false, error: "label no puede estar vacío." }, { status: 400 });
+                updates.label = label;
+            }
+            if (body.discount_type !== undefined) {
+                const discountType = cleanText(body.discount_type);
+                if (!["percent", "fixed_amount"].includes(discountType)) {
+                    return jsonResponse({ ok: false, error: "discount_type debe ser percent o fixed_amount." }, { status: 400 });
+                }
+                updates.discount_type = discountType;
+            }
+            if (body.applies_to !== undefined) {
+                const appliesTo = cleanText(body.applies_to);
+                if (!["onboarding", "subscription", "annual", "initial_total"].includes(appliesTo)) {
+                    return jsonResponse({ ok: false, error: "applies_to inválido." }, { status: 400 });
+                }
+                updates.applies_to = appliesTo;
+            }
+            if (body.value !== undefined) {
+                const value = Number(body.value);
+                if (!Number.isFinite(value) || value < 0) {
+                    return jsonResponse({ ok: false, error: "value debe ser un número mayor o igual a 0." }, { status: 400 });
+                }
+                // Percent discounts can't exceed 100% — a business rule, not
+                // a DB CHECK. If discount_type isn't part of this same
+                // patch, fetch the row's current type so the cap still
+                // applies against the value actually being persisted.
+                let effectiveType = cleanText(updates.discount_type);
+                if (!effectiveType) {
+                    const { data: currentRow } = await supabase
+                        .from("billing_discounts")
+                        .select("discount_type")
+                        .eq("id", discountId)
+                        .maybeSingle();
+                    effectiveType = cleanText((currentRow as UnknownRecord | null)?.discount_type);
+                }
+                if (effectiveType === "percent" && value > 100) {
+                    return jsonResponse({ ok: false, error: "value inválido para el tipo de descuento seleccionado." }, { status: 400 });
+                }
+                updates.value = value;
+            }
+            if (body.starts_at !== undefined) {
+                updates.starts_at = body.starts_at ? new Date(String(body.starts_at)).toISOString() : null;
+            }
+            if (body.ends_at !== undefined) {
+                updates.ends_at = body.ends_at ? new Date(String(body.ends_at)).toISOString() : null;
+            }
+            if (body.max_redemptions !== undefined) {
+                const maxRedemptions = body.max_redemptions === null ? null : Number(body.max_redemptions);
+                if (maxRedemptions !== null && (!Number.isInteger(maxRedemptions) || maxRedemptions <= 0)) {
+                    return jsonResponse({ ok: false, error: "max_redemptions debe ser un entero positivo." }, { status: 400 });
+                }
+                updates.max_redemptions = maxRedemptions;
+            }
+            if (body.is_active !== undefined) updates.is_active = Boolean(body.is_active);
+
+            if (!Object.keys(updates).length) {
+                return jsonResponse({ ok: false, error: "Nada que actualizar." }, { status: 400 });
+            }
+
+            const { error } = await supabase.from("billing_discounts").update(updates).eq("id", discountId);
+            if (error) {
+                if (String(error.message).toLowerCase().includes("duplicate")) {
+                    return jsonResponse({ ok: false, error: `Ya existe un código de descuento "${cleanText(updates.code)}".` }, { status: 400 });
+                }
+                throw new Error(error.message);
+            }
+            return jsonResponse({ ok: true });
+        }
+
         return jsonResponse({ ok: false, error: `Acción desconocida: ${action}` }, { status: 400 });
     } catch (error) {
         return jsonResponse({ ok: false, error: errorMessage(error) }, { status: 500 });
