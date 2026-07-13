@@ -26,7 +26,7 @@ const PUBLIC_ACTIONS = new Set([
 ]);
 
 const ADMIN_ACTIONS = new Set([
-    "admin_list_pending_payments",
+    "admin_list_payments",
     "admin_get_payment_detail",
     "admin_approve_payment",
     "admin_reject_payment",
@@ -453,6 +453,11 @@ const createCheckoutIntent = async (supabase: SupabaseClient, body: UnknownRecor
             : money(Math.min(base, asNumber(discount.value)));
     }
 
+    if (discount) {
+        const { error: redemptionError } = await supabase.rpc("increment_discount_redemption", { p_discount_id: discount.id });
+        if (redemptionError) console.error("No se pudo incrementar redeemed_count:", redemptionError.message);
+    }
+
     const total = money(Math.max(0, subscriptionAmount + onboardingAmount + onboardingTax - discountAmount));
     const subtotal = money(Math.max(0, subscriptionAmount + onboardingAmount - discountAmount));
     const token = randomToken();
@@ -717,12 +722,16 @@ const getCheckoutStatus = async (supabase: SupabaseClient, body: UnknownRecord) 
     return { ok: true, checkout: await buildCheckoutDto(supabase, checkout, token) };
 };
 
-const listPendingPayments = async (supabase: SupabaseClient) => {
-    const { data, error } = await supabase
+const listPayments = async (supabase: SupabaseClient, body: UnknownRecord) => {
+    const statusFilter = Array.isArray(body.statusFilter)
+        ? (body.statusFilter as unknown[]).map((value) => cleanText(value)).filter(Boolean)
+        : [];
+    let query = supabase
         .from("payment_intents")
         .select("id, checkout_intent_id, provider, status, provider_reference, total_amount_usd, created_at, updated_at, checkout_intents(id, status, business_name, razon_social, ruc, admin_email, billing_email, plan_code_snapshot, plan_name_snapshot, billing_cycle, total_amount_usd, created_at)")
-        .in("status", ["pending_review", "proof_uploaded", "requires_information", "rejected"])
         .order("updated_at", { ascending: false });
+    if (statusFilter.length) query = query.in("status", statusFilter);
+    const { data, error } = await query;
     if (error) throw new Error(error.message);
     return { ok: true, items: data ?? [] };
 };
@@ -919,7 +928,7 @@ serve(async (req) => {
 
         if (ADMIN_ACTIONS.has(action)) {
             const profile = await requirePlatformAdmin(supabase, req);
-            if (action === "admin_list_pending_payments") return jsonResponse(await listPendingPayments(supabase));
+            if (action === "admin_list_payments") return jsonResponse(await listPayments(supabase, body));
             if (action === "admin_get_payment_detail") return jsonResponse(await getAdminPaymentDetail(supabase, body));
             if (action === "admin_approve_payment") return jsonResponse(await reviewPayment(supabase, profile.userId, req, body, "approved"));
             if (action === "admin_reject_payment") return jsonResponse(await reviewPayment(supabase, profile.userId, req, body, "rejected"));
