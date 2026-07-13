@@ -1032,7 +1032,10 @@ serve(async (req) => {
             if (!["onboarding", "subscription", "annual", "initial_total"].includes(appliesTo)) {
                 return jsonResponse({ ok: false, error: "applies_to inválido." }, { status: 400 });
             }
-            if (!Number.isFinite(value) || value < 0 || (discountType === "percent" && value > 100)) {
+            if (!Number.isFinite(value) || value < 0) {
+                return jsonResponse({ ok: false, error: "value debe ser un número mayor o igual a 0." }, { status: 400 });
+            }
+            if (discountType === "percent" && value > 100) {
                 return jsonResponse({ ok: false, error: "value inválido para el tipo de descuento seleccionado." }, { status: 400 });
             }
             const maxRedemptions = body.max_redemptions !== undefined && body.max_redemptions !== null
@@ -1083,6 +1086,24 @@ serve(async (req) => {
                     return jsonResponse({ ok: false, error: "discount_type debe ser percent o fixed_amount." }, { status: 400 });
                 }
                 updates.discount_type = discountType;
+                // Symmetric case to the value-block lookup below: discount_type
+                // is being patched to "percent" but value isn't part of this
+                // same patch. Fetch the row's current value so the <=100 cap
+                // still applies against the value that will actually end up
+                // persisted (otherwise a fixed_amount discount with value=500
+                // could be flipped to percent with no rejection).
+                if (discountType === "percent" && body.value === undefined) {
+                    const { data: currentRow, error: currentRowError } = await supabase
+                        .from("billing_discounts")
+                        .select("value")
+                        .eq("id", discountId)
+                        .maybeSingle();
+                    if (currentRowError) throw new Error(currentRowError.message);
+                    const currentValue = Number((currentRow as UnknownRecord | null)?.value);
+                    if (Number.isFinite(currentValue) && currentValue > 100) {
+                        return jsonResponse({ ok: false, error: "value inválido para el tipo de descuento seleccionado." }, { status: 400 });
+                    }
+                }
             }
             if (body.applies_to !== undefined) {
                 const appliesTo = cleanText(body.applies_to);
@@ -1102,11 +1123,12 @@ serve(async (req) => {
                 // applies against the value actually being persisted.
                 let effectiveType = cleanText(updates.discount_type);
                 if (!effectiveType) {
-                    const { data: currentRow } = await supabase
+                    const { data: currentRow, error: currentRowError } = await supabase
                         .from("billing_discounts")
                         .select("discount_type")
                         .eq("id", discountId)
                         .maybeSingle();
+                    if (currentRowError) throw new Error(currentRowError.message);
                     effectiveType = cleanText((currentRow as UnknownRecord | null)?.discount_type);
                 }
                 if (effectiveType === "percent" && value > 100) {
