@@ -55,3 +55,6 @@ docs/
 
 # Supabase CLI local link/session state (se regenera con `supabase link`)
 supabase/.temp/
+
+# Estado de trabajo del skill subagent-driven-development (scratch, no versionar)
+.superpowers/
