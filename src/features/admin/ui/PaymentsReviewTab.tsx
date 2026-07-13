@@ -210,7 +210,7 @@ export const PaymentsReviewTab = () => {
     const [selected, setSelected] = useState<AdminPaymentListItem | null>(null);
     const query = useQuery({
         queryKey: ["admin", "payments-review"],
-        queryFn: paymentsOnboardingClient.adminListPendingPayments,
+        queryFn: () => paymentsOnboardingClient.adminListPayments(),
     });
     const detailQuery = useQuery({
         queryKey: ["admin", "payments-review-detail", selected?.id],

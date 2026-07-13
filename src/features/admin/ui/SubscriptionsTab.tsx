@@ -30,10 +30,10 @@ import {
     computeExtraWhatsappMessages,
     formatUsageLabel,
     formatWhatsappUsageLabel,
-    SUBSCRIPTION_STATUS_LABELS,
     type AdminSubscriptionRow,
     type AdminSubscriptionStatus,
 } from "@/features/admin/model/types";
+import { SUBSCRIPTION_STATUS_LABELS } from "@/features/admin/model/statusLabels";
 
 const formatDate = (value: string) =>
     new Date(value).toLocaleDateString("es-EC", { dateStyle: "medium" });

@@ -22,7 +22,8 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { listPendingActivations, adminSaveChatwootCredentials } from "@/infrastructure/supabase/AdminPortalClient";
-import { REVIEW_STATUS_LABELS, type PendingActivationRow } from "@/features/admin/model/types";
+import type { PendingActivationRow } from "@/features/admin/model/types";
+import { REVIEW_STATUS_LABELS } from "@/features/admin/model/statusLabels";
 
 const formatDate = (value: string | null) =>
     value ? new Date(value).toLocaleString("es-EC", { dateStyle: "medium", timeStyle: "short" }) : "—";

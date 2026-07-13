@@ -1,0 +1,67 @@
+import type { PaymentIntentStatus } from "@/features/payments-onboarding/model/types";
+import type { AdminSubscriptionStatus, BillingPeriodPaymentStatus } from "@/features/admin/model/types";
+
+/**
+ * Status/label vocabulary used ONLY by the admin portal (`/admin`). Centralized here
+ * so tabs don't duplicate inline dictionaries. `src/pages/CheckoutStatusPage.tsx`'s
+ * `STATUS_COPY` is a separate, customer-facing vocabulary with its own tone — do not
+ * merge it into this file.
+ */
+
+export const SUBSCRIPTION_STATUS_LABELS: Record<AdminSubscriptionStatus, string> = {
+    active: "Activa",
+    past_due: "Pago pendiente",
+    suspended: "Suspendida",
+    canceled: "Cancelada",
+};
+
+export const subscriptionStatusVariant = (status: AdminSubscriptionStatus): "default" | "secondary" | "destructive" => {
+    if (status === "active") return "default";
+    if (status === "past_due") return "secondary";
+    return "destructive";
+};
+
+export const REVIEW_STATUS_LABELS: Record<string, string> = {
+    pending_review: "Pendiente de revisión",
+    in_review: "En revisión",
+    approved: "Aprobada",
+    rejected: "Rechazada",
+};
+
+export const reviewStatusBadgeClassName = (status: string): string => {
+    if (status === "approved") return "bg-green-100 text-green-800 hover:bg-green-100";
+    if (status === "rejected") return "bg-red-100 text-red-800 hover:bg-red-100";
+    return "";
+};
+
+export const PAYMENT_INTENT_STATUS_LABELS: Record<PaymentIntentStatus, string> = {
+    created: "Creado",
+    awaiting_payment: "Esperando pago",
+    proof_uploaded: "Comprobante cargado",
+    pending_review: "Pendiente revisión",
+    requires_information: "Falta info",
+    rejected: "Rechazado",
+    approved: "Aprobado",
+    canceled: "Cancelado",
+    expired: "Expirado",
+};
+
+export const paymentIntentStatusVariant = (status: PaymentIntentStatus): "default" | "secondary" | "destructive" => {
+    if (status === "pending_review" || status === "proof_uploaded" || status === "created" || status === "awaiting_payment") return "secondary";
+    if (status === "approved") return "default";
+    return "destructive";
+};
+
+export const BILLING_PERIOD_PAYMENT_STATUS_LABELS: Record<BillingPeriodPaymentStatus, string> = {
+    pending: "No pagado",
+    paid: "Pagado",
+    waived: "Exonerado",
+};
+
+export const PAYMENT_PROVIDER_LABELS: Record<string, string> = {
+    manual_bank: "Transferencia bancaria",
+    payphone: "PayPhone",
+    kushki: "Kushki",
+    stripe: "Stripe",
+    ppm: "PPM",
+};

@@ -8,6 +8,7 @@ import type {
     CheckoutState,
     CreateCheckoutInput,
     OnboardingFeeOption,
+    PaymentIntentStatus,
     TermsDocument,
     UploadPaymentProofInput,
 } from "../model/types";
@@ -187,9 +188,10 @@ export const paymentsOnboardingClient = {
         return { message: response.message };
     },
 
-    async adminListPendingPayments(): Promise<AdminPaymentListItem[]> {
+    async adminListPayments(statusFilter?: PaymentIntentStatus[]): Promise<AdminPaymentListItem[]> {
         const response = await invokeAuthenticatedFunction<ApiBaseResponse & { items: AdminPaymentListItem[] }>(FUNCTION_NAME, {
-            action: "admin_list_pending_payments",
+            action: "admin_list_payments",
+            statusFilter: statusFilter ?? [],
         });
         return ensureOk(response).items ?? [];
     },

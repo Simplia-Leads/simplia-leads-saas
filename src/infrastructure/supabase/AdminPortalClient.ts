@@ -1,7 +1,11 @@
 import { invokeAuthenticatedFunction } from "@/infrastructure/supabase/EdgeFunctionClient";
 import type { OrganizationIntegrationsStatus } from "@/infrastructure/supabase/OrganizationIntegrationsClient";
 import type {
+    AdminBillingPeriodRow,
+    AdminDiscountRow,
+    AdminPlanRow,
     AdminSubscriptionRow,
+    BillingPeriodPaymentStatus,
     PendingActivationRow,
 } from "@/features/admin/model/types";
 
@@ -12,6 +16,111 @@ interface BaseResponse {
     error?: string;
     warning?: string;
 }
+
+interface RawBillingPeriod {
+    id: string;
+    organization_id: string;
+    organizations?: { name?: string };
+    period_start: string;
+    period_end: string;
+    plan_code: string;
+    qualified_leads_count: number | string;
+    extra_leads: number | string;
+    base_price_usd: number | string;
+    extras_amount_usd: number | string;
+    whatsapp_messages_count: number | string;
+    extra_whatsapp_messages: number | string;
+    whatsapp_extras_amount_usd: number | string;
+    total_amount_usd: number | string;
+    payment_status: BillingPeriodPaymentStatus;
+    paid_at: string | null;
+    payment_note: string | null;
+}
+
+interface RawPlanRow {
+    id: string;
+    code: string;
+    name: string;
+    monthly_price_usd: number | string;
+    included_qualified_leads: number | string;
+    extra_lead_price_usd: number | string;
+    included_whatsapp_messages: number | string;
+    extra_whatsapp_message_price_usd: number | string;
+    annual_discount_percent: number | string;
+    annual_price_usd: number | string | null;
+    is_popular: boolean;
+    is_active: boolean;
+    display_order: number | string;
+    features: unknown;
+}
+
+interface RawDiscountRow {
+    id: string;
+    code: string | null;
+    label: string;
+    discount_type: string;
+    value: number | string;
+    applies_to: string;
+    starts_at: string | null;
+    ends_at: string | null;
+    max_redemptions: number | string | null;
+    redeemed_count: number | string;
+    is_active: boolean;
+}
+
+const toStringArray = (value: unknown): string[] =>
+    Array.isArray(value) ? value.filter((item): item is string => typeof item === "string") : [];
+
+const mapBillingPeriod = (row: RawBillingPeriod): AdminBillingPeriodRow => ({
+    id: row.id,
+    organizationId: row.organization_id,
+    organizationName: row.organizations?.name || "Negocio sin nombre",
+    periodStart: row.period_start,
+    periodEnd: row.period_end,
+    planCode: row.plan_code,
+    qualifiedLeadsCount: Number(row.qualified_leads_count),
+    extraLeads: Number(row.extra_leads),
+    basePriceUsd: Number(row.base_price_usd),
+    extrasAmountUsd: Number(row.extras_amount_usd),
+    whatsappMessagesCount: Number(row.whatsapp_messages_count),
+    extraWhatsappMessages: Number(row.extra_whatsapp_messages),
+    whatsappExtrasAmountUsd: Number(row.whatsapp_extras_amount_usd),
+    totalAmountUsd: Number(row.total_amount_usd),
+    paymentStatus: row.payment_status,
+    paidAt: row.paid_at,
+    paymentNote: row.payment_note,
+});
+
+const mapPlanRow = (row: RawPlanRow): AdminPlanRow => ({
+    id: row.id,
+    code: row.code,
+    name: row.name,
+    monthlyPriceUsd: Number(row.monthly_price_usd),
+    includedQualifiedLeads: Number(row.included_qualified_leads),
+    extraLeadPriceUsd: Number(row.extra_lead_price_usd),
+    includedWhatsappMessages: Number(row.included_whatsapp_messages),
+    extraWhatsappMessagePriceUsd: Number(row.extra_whatsapp_message_price_usd),
+    annualDiscountPercent: Number(row.annual_discount_percent ?? 0),
+    annualPriceUsd: row.annual_price_usd === null ? null : Number(row.annual_price_usd),
+    isPopular: row.is_popular,
+    isActive: row.is_active,
+    displayOrder: Number(row.display_order),
+    features: toStringArray(row.features),
+});
+
+const mapDiscountRow = (row: RawDiscountRow): AdminDiscountRow => ({
+    id: row.id,
+    code: row.code ?? "",
+    label: row.label,
+    discountType: row.discount_type as AdminDiscountRow["discountType"],
+    value: Number(row.value),
+    appliesTo: row.applies_to as AdminDiscountRow["appliesTo"],
+    startsAt: row.starts_at,
+    endsAt: row.ends_at,
+    maxRedemptions: row.max_redemptions === null || row.max_redemptions === undefined ? null : Number(row.max_redemptions),
+    redeemedCount: Number(row.redeemed_count),
+    isActive: row.is_active,
+});
 
 export const listPendingActivations = async (): Promise<PendingActivationRow[]> => {
     const result = await invokeAuthenticatedFunction<BaseResponse & { items: PendingActivationRow[] }>(FUNCTION_NAME, {
@@ -76,4 +185,75 @@ export const adminUpdateSubscription = async (
         ...updates,
     });
     if (!result.ok) throw new Error(result.error || "No se pudo actualizar la suscripción.");
+};
+
+export const listBillingPeriods = async (): Promise<AdminBillingPeriodRow[]> => {
+    const result = await invokeAuthenticatedFunction<BaseResponse & { items: RawBillingPeriod[] }>(FUNCTION_NAME, {
+        action: "admin_list_billing_periods",
+    });
+    if (!result.ok) throw new Error(result.error || "No se pudieron cargar los períodos de facturación.");
+    return (result.items ?? []).map(mapBillingPeriod);
+};
+
+export const adminUpdateBillingPeriodPayment = async (
+    billingPeriodId: string,
+    updates: { paymentStatus: BillingPeriodPaymentStatus; paymentNote?: string },
+): Promise<void> => {
+    const result = await invokeAuthenticatedFunction<BaseResponse>(FUNCTION_NAME, {
+        action: "admin_update_billing_period_payment",
+        billingPeriodId,
+        paymentStatus: updates.paymentStatus,
+        paymentNote: updates.paymentNote,
+    });
+    if (!result.ok) throw new Error(result.error || "No se pudo actualizar el estado de pago del período.");
+};
+
+export const listAllPlans = async (): Promise<AdminPlanRow[]> => {
+    const result = await invokeAuthenticatedFunction<BaseResponse & { items: RawPlanRow[] }>(FUNCTION_NAME, {
+        action: "admin_list_plans",
+    });
+    if (!result.ok) throw new Error(result.error || "No se pudieron cargar los planes.");
+    return (result.items ?? []).map(mapPlanRow);
+};
+
+export const adminUpdatePlan = async (planId: string, updates: Partial<Record<string, unknown>>): Promise<void> => {
+    const result = await invokeAuthenticatedFunction<BaseResponse>(FUNCTION_NAME, {
+        action: "admin_update_plan",
+        planId,
+        ...updates,
+    });
+    if (!result.ok) throw new Error(result.error || "No se pudo actualizar el plan.");
+};
+
+export const adminCreatePlan = async (input: Record<string, unknown>): Promise<void> => {
+    const result = await invokeAuthenticatedFunction<BaseResponse>(FUNCTION_NAME, {
+        action: "admin_create_plan",
+        ...input,
+    });
+    if (!result.ok) throw new Error(result.error || "No se pudo crear el plan.");
+};
+
+export const listDiscounts = async (): Promise<AdminDiscountRow[]> => {
+    const result = await invokeAuthenticatedFunction<BaseResponse & { items: RawDiscountRow[] }>(FUNCTION_NAME, {
+        action: "admin_list_discounts",
+    });
+    if (!result.ok) throw new Error(result.error || "No se pudieron cargar los descuentos.");
+    return (result.items ?? []).map(mapDiscountRow);
+};
+
+export const adminCreateDiscount = async (input: Record<string, unknown>): Promise<void> => {
+    const result = await invokeAuthenticatedFunction<BaseResponse>(FUNCTION_NAME, {
+        action: "admin_create_discount",
+        ...input,
+    });
+    if (!result.ok) throw new Error(result.error || "No se pudo crear el descuento.");
+};
+
+export const adminUpdateDiscount = async (discountId: string, updates: Record<string, unknown>): Promise<void> => {
+    const result = await invokeAuthenticatedFunction<BaseResponse>(FUNCTION_NAME, {
+        action: "admin_update_discount",
+        discountId,
+        ...updates,
+    });
+    if (!result.ok) throw new Error(result.error || "No se pudo actualizar el descuento.");
 };
