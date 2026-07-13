@@ -635,37 +635,89 @@ serve(async (req) => {
                 .order("subscribed_at", { ascending: true });
             if (subsError) throw new Error(subsError.message);
 
-            const bre = supabase.schema("bre");
-            const items = [];
-            for (const sub of (subs ?? []) as UnknownRecord[]) {
-                const [{ count }, wppResult, openaiKeySet, chatwootTokenSet, { data: latestProject }] = await Promise.all([
-                    supabase
-                        .from("billing_qualified_leads")
-                        .select("id", { count: "exact", head: true })
-                        .eq("organization_id", sub.organization_id)
-                        .gte("first_qualified_at", sub.current_period_start),
-                    supabase.rpc("count_whatsapp_messages", {
-                        p_organization_id: sub.organization_id,
-                        p_from: sub.current_period_start,
-                        p_to: sub.next_renewal_at,
-                    }),
-                    supabase.rpc("has_organization_secret", {
-                        p_organization_id: sub.organization_id,
-                        p_secret_key: "openai_api_key",
-                    }),
-                    supabase.rpc("has_organization_secret", {
-                        p_organization_id: sub.organization_id,
-                        p_secret_key: "chatwoot_api_token",
-                    }),
-                    bre.from("projects")
-                        .select("id")
-                        .eq("organization_id", sub.organization_id)
-                        .order("updated_at", { ascending: false })
-                        .limit(1)
-                        .maybeSingle(),
-                ]);
-                items.push({
-                    organizationId: sub.organization_id,
+            // N+1 fix: previously this looped over every subscription doing 5
+            // sequential per-row queries (qualified-leads count, WhatsApp RPC,
+            // 2x has_organization_secret RPC, bre.projects lookup). Replaced
+            // with a fixed number of batched queries (Promise.all below, plus
+            // one follow-up owner-email lookup), independent of subscription
+            // count.
+            const orgIds = ((subs ?? []) as UnknownRecord[]).map((sub) => cleanText(sub.organization_id)).filter(Boolean);
+
+            const [
+                { data: billingProfiles },
+                { data: owners },
+                { data: qualifiedLeadRows },
+                { data: whatsappRows },
+                { data: secretRows },
+                { data: latestProjects },
+            ] = await Promise.all([
+                supabase.from("organization_billing_profiles").select("organization_id, ruc").in("organization_id", orgIds),
+                supabase.from("organization_members").select("organization_id, user_id").in("organization_id", orgIds).eq("role", "company_owner"),
+                supabase.from("billing_qualified_leads").select("organization_id, first_qualified_at").in("organization_id", orgIds),
+                supabase.rpc("count_whatsapp_messages_for_subscriptions"),
+                supabase.from("organization_integration_secrets").select("organization_id, secret_key").in("organization_id", orgIds).in("secret_key", ["chatwoot_api_token", "openai_api_key"]),
+                supabase.schema("bre").from("projects").select("id, organization_id").in("organization_id", orgIds).order("updated_at", { ascending: false }),
+            ]);
+
+            // Resolver el correo real del owner (mismo dato que hoy calcula
+            // getOrganizationOwnerEmail por-organización, aquí batcheado en 2
+            // consultas fijas): organization_id -> user_id -> email.
+            const ownerUserIds = ((owners ?? []) as UnknownRecord[]).map((row) => cleanText(row.user_id)).filter(Boolean);
+            const { data: ownerProfiles } = ownerUserIds.length
+                ? await supabase.from("user_profiles").select("id, email").in("id", ownerUserIds)
+                : { data: [] as UnknownRecord[] };
+            const emailByUserId = new Map(((ownerProfiles ?? []) as UnknownRecord[]).map((row) => [cleanText(row.id), cleanText(row.email)]));
+            const adminEmailByOrg = new Map(
+                ((owners ?? []) as UnknownRecord[]).map((row) => [cleanText(row.organization_id), emailByUserId.get(cleanText(row.user_id)) ?? ""]),
+            );
+
+            const rucByOrg = new Map(
+                ((billingProfiles ?? []) as UnknownRecord[]).map((row) => [cleanText(row.organization_id), cleanText(row.ruc)]),
+            );
+
+            // Same semantics as the old per-row `.gte("first_qualified_at",
+            // sub.current_period_start)` count: group all rows by org, then
+            // filter/count client-side against each sub's own period start.
+            const qualifiedLeadDatesByOrg = new Map<string, string[]>();
+            for (const row of (qualifiedLeadRows ?? []) as UnknownRecord[]) {
+                const orgId = cleanText(row.organization_id);
+                if (!orgId) continue;
+                const dates = qualifiedLeadDatesByOrg.get(orgId) ?? [];
+                dates.push(cleanText(row.first_qualified_at));
+                qualifiedLeadDatesByOrg.set(orgId, dates);
+            }
+
+            const whatsappByOrg = new Map(
+                ((whatsappRows ?? []) as UnknownRecord[]).map((row) => [cleanText(row.organization_id), Number(row.whatsapp_messages_count ?? 0)]),
+            );
+
+            const secretKeysByOrg = new Map<string, Set<string>>();
+            for (const row of (secretRows ?? []) as UnknownRecord[]) {
+                const orgId = cleanText(row.organization_id);
+                if (!orgId) continue;
+                const keys = secretKeysByOrg.get(orgId) ?? new Set<string>();
+                keys.add(cleanText(row.secret_key));
+                secretKeysByOrg.set(orgId, keys);
+            }
+
+            // latestProjects arrives ordered by updated_at desc, so the first
+            // row seen per org is the latest one.
+            const projectIdByOrg = new Map<string, string>();
+            for (const row of (latestProjects ?? []) as UnknownRecord[]) {
+                const orgId = cleanText(row.organization_id);
+                if (!orgId || projectIdByOrg.has(orgId)) continue;
+                projectIdByOrg.set(orgId, cleanText(row.id));
+            }
+
+            const items = ((subs ?? []) as UnknownRecord[]).map((sub) => {
+                const organizationId = cleanText(sub.organization_id);
+                const periodStartMs = new Date(cleanText(sub.current_period_start)).getTime();
+                const currentPeriodQualifiedLeads = (qualifiedLeadDatesByOrg.get(organizationId) ?? [])
+                    .filter((date) => new Date(date).getTime() >= periodStartMs).length;
+                const secretKeys = secretKeysByOrg.get(organizationId);
+
+                return {
+                    organizationId,
                     organizationName: cleanText(sub.organizations?.name) || "Negocio sin nombre",
                     status: sub.status,
                     subscribedAt: sub.subscribed_at,
@@ -678,13 +730,15 @@ serve(async (req) => {
                     extraLeadPriceUsd: Number(sub.subscription_plans?.extra_lead_price_usd ?? 0),
                     includedWhatsappMessages: Number(sub.subscription_plans?.included_whatsapp_messages ?? 0),
                     extraWhatsappMessagePriceUsd: Number(sub.subscription_plans?.extra_whatsapp_message_price_usd ?? 0),
-                    currentPeriodQualifiedLeads: count ?? 0,
-                    currentPeriodWhatsappMessages: Number(wppResult.data ?? 0),
-                    openaiConfigured: Boolean(openaiKeySet.data),
-                    chatwootConfigured: Boolean(chatwootTokenSet.data),
-                    projectId: (latestProject as UnknownRecord | null)?.id ?? null,
-                });
-            }
+                    currentPeriodQualifiedLeads,
+                    currentPeriodWhatsappMessages: whatsappByOrg.get(organizationId) ?? 0,
+                    openaiConfigured: Boolean(secretKeys?.has("openai_api_key")),
+                    chatwootConfigured: Boolean(secretKeys?.has("chatwoot_api_token")),
+                    projectId: projectIdByOrg.get(organizationId) ?? null,
+                    adminEmail: adminEmailByOrg.get(organizationId) ?? "",
+                    ruc: rucByOrg.get(organizationId) ?? "",
+                };
+            });
 
             return jsonResponse({ ok: true, items });
         }
@@ -771,6 +825,35 @@ serve(async (req) => {
                 .eq("organization_id", targetOrganizationId);
             if (updateError) throw new Error(updateError.message);
 
+            return jsonResponse({ ok: true });
+        }
+
+        // Facturas tab (/admin): read-only list of closed billing period
+        // snapshots across all organizations, newest first.
+        if (action === "admin_list_billing_periods") {
+            const { data, error } = await supabase
+                .from("organization_billing_periods")
+                .select("id, organization_id, period_start, period_end, plan_code, qualified_leads_count, extra_leads, base_price_usd, extras_amount_usd, whatsapp_messages_count, extra_whatsapp_messages, whatsapp_extras_amount_usd, total_amount_usd, payment_status, paid_at, paid_by, payment_note, created_at, organizations(name)")
+                .order("period_start", { ascending: false });
+            if (error) throw new Error(error.message);
+            return jsonResponse({ ok: true, items: data ?? [] });
+        }
+
+        // Facturas tab (/admin): manual payment marker, since there is no
+        // automated charge for recurring billing periods yet.
+        if (action === "admin_update_billing_period_payment") {
+            const billingPeriodId = cleanText(body.billingPeriodId);
+            const paymentStatus = cleanText(body.paymentStatus);
+            if (!billingPeriodId || !["pending", "paid", "waived"].includes(paymentStatus)) {
+                return jsonResponse({ ok: false, error: "billingPeriodId y paymentStatus (pending|paid|waived) son obligatorios." }, { status: 400 });
+            }
+            const { error } = await supabase.from("organization_billing_periods").update({
+                payment_status: paymentStatus,
+                payment_note: cleanText(body.paymentNote) || null,
+                paid_at: paymentStatus === "pending" ? null : new Date().toISOString(),
+                paid_by: paymentStatus === "pending" ? null : profile.userId,
+            }).eq("id", billingPeriodId);
+            if (error) throw new Error(error.message);
             return jsonResponse({ ok: true });
         }
 
