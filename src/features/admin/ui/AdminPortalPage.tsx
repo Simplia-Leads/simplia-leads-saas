@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useAuth } from "@/context/useAuth";
 import { PendingActivationsTab } from "./PendingActivationsTab";
+import { PaymentsReviewTab } from "./PaymentsReviewTab";
 import { SubscriptionsTab } from "./SubscriptionsTab";
 
 export const AdminPortalPage = () => {
@@ -43,11 +44,15 @@ export const AdminPortalPage = () => {
             </header>
 
             <main className="mx-auto max-w-6xl px-6 py-8">
-                <Tabs defaultValue="activations">
+                <Tabs defaultValue="payments">
                     <TabsList className="mb-6">
+                        <TabsTrigger value="payments">Pagos</TabsTrigger>
                         <TabsTrigger value="activations">Activaciones pendientes</TabsTrigger>
                         <TabsTrigger value="subscriptions">Suscripciones</TabsTrigger>
                     </TabsList>
+                    <TabsContent value="payments">
+                        <PaymentsReviewTab />
+                    </TabsContent>
                     <TabsContent value="activations">
                         <PendingActivationsTab />
                     </TabsContent>

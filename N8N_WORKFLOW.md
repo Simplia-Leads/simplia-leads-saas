@@ -18,7 +18,7 @@ Workflow de n8n (nombre de referencia: **"TESTS Onboarding Appointment schedulin
 6. Notifica por Gmail cuando se agenda una cita.
 7. Registra errores (`n8n_error_logs`) y follow-ups enviados (`n8n_followups_sent`).
 
-Se dispara por **webhook entrante de Chatwoot** — el payload trae `body.account.id`, el identificador de cuenta de Chatwoot de ese negocio específico. Esa suscripción de webhook (evento `message_created`, apuntando a una de las dos URLs fijas de este workflow según objetivo operativo — citas o reuniones) ya no se configura a mano en Chatwoot: el dashboard la crea sola durante el onboarding del negocio (ver [PROJECT_STATUS.md, sección 6.3](PROJECT_STATUS.md#63-webhooks-automáticos-hacia-chatwoot-sincronización-y-bot-de-n8n)).
+Se dispara por **webhook entrante de Chatwoot** — el payload trae `body.account.id`, el identificador de cuenta de Chatwoot de ese negocio específico. Esa suscripción de webhook (evento `message_created`, apuntando a una de las dos URLs fijas según objetivo operativo — **citas** presenciales, este workflow, o **reuniones** virtuales, el workflow hermano de la sección 8) ya no se configura a mano en Chatwoot: el dashboard la crea sola durante el onboarding del negocio (ver [PROJECT_STATUS.md, sección 6.3](PROJECT_STATUS.md#63-webhooks-automáticos-hacia-chatwoot-sincronización-y-bot-de-n8n)).
 
 ---
 
@@ -132,7 +132,7 @@ Bug real que esto causó (encontrado 2026-07-09, ver `ONBOARDING_BRE_MIGRATION.m
 3. ~~`Variables` sin `meta_ads_account_id`/`meta_ads_access_token`~~ — **Resuelto** (verificado 2026-07-08): ya están presentes.
 4. ~~Confirmar si las dos credenciales de Postgres apuntan al mismo proyecto Supabase~~ — **Resuelto** (verificado 2026-07-08): todos los nodos Postgres del workflow usan ya una sola credencial (`USjqlUaoL4zXCXFl`), confirmada contra `imfgvtcqisknzuyzhsur` vía MCP.
 5. **Sticky Notes 11/36/37** — describen el flujo manual viejo ("cambiar url_chatwoot/project_id a mano") o dicen que Meta CAPI está "fuera de alcance", ya no es cierto — limpieza cosmética, no bloqueante.
-6. ~~Contenido hardcodeado por negocio en Gmail ("Send a message"/"Send a message2": "Justin Clinic"/"Monte Midas")~~ — **Resuelto** (2026-07-08): `Resolve Business` ahora hace join con `public.organizations` y trae `organization_name`; `Variables` lo copia; ambos nodos Gmail (asunto y, en `Send a message2`, también la firma del HTML) usan `{{ $('Variables').first().json.organization_name }}`.
+6. ~~Contenido hardcodeado por negocio en Gmail ("Send a message"/"Send a message2": "Justin Clinic"/"Monte Midas")~~ — **Resuelto** (2026-07-08): `Resolve Business` ahora hace join con `public.organizations` y trae `organization_name`; `Variables` lo copia; ambos nodos Gmail (asunto y, en `Send a message2`, también la firma del HTML) usan `{{ $('Variables').first().json.organization_name }}`. **Nota 2026-07-10**: quedaban 2 "Monte Midas" residuales dentro del HTML de `Send a message2` (el `<title>` y la firma) que la corrección de 2026-07-08 no cubrió; se limpiaron manualmente y se verificó contra el workflow vivo — hoy el cuerpo usa `organization_name` en ambos puntos.
 7. **Nodo deshabilitado `ai last messagges equals to second-to-last?1`** — tiene una query sin scope por negocio (`session_id` sin el prefijo `project_id::`). Como está `disabled` no urge, pero es una trampa si alguien lo reactiva sin corregirlo primero.
 8. **OpenAI key del razonamiento del bot** (`OpenAI2`/`OpenAI Chat Model`, credencial "Testings") — sigue siendo global (paga Simplia para todos los negocios). Hacerla por-negocio requeriría reemplazar los nodos nativos de LangChain por nodos HTTP Request crudos (reescritura mayor) — decisión de producto pendiente, no técnica.
 
@@ -144,3 +144,44 @@ Bug real que esto causó (encontrado 2026-07-09, ver `ONBOARDING_BRE_MIGRATION.m
 - Cualquier valor que cambie por negocio se resuelve vía `Resolve Business` → `Variables`; nunca se hardcodea en un nodo downstream, ni siquiera "temporalmente para probar".
 - Al pedir una auditoría de una nueva versión del JSON, comparar explícitamente contra la sección 6 (pendientes) de este documento — la mayoría de las rondas de revisión son sobre si esos ítems ya se cerraron o no.
 - Si se resuelve alguno de los pendientes de la sección 6, actualizar este archivo en el mismo cambio (no dejarlo desincronizado).
+- Estas reglas aplican por igual a la variante de reuniones (sección 8) — es el mismo patrón multitenant con otro objetivo operativo.
+
+---
+
+## 8. Variante de reuniones: "Onborading Meeting scheduling"
+
+Workflow hermano en la misma instancia de n8n (id `1ESJSXCcefmPz3Ez`), la segunda de las "dos URLs fijas" de la sección 1. Mismo esqueleto que el de citas, pero en vez de agendar citas presenciales por sede (`agency`), agenda **reuniones virtuales con Google Meet**. El 2026-07-10 se alineó por completo al patrón multitenant del workflow de citas (vía n8n MCP, verificado nodo a nodo contra el workflow de citas vivo); antes de esa fecha arrastraba el patrón manual viejo entero.
+
+### Qué comparte con el de citas (tras el alignment de 2026-07-10)
+
+- `Resolve Business` → `Variables` idénticos (byte a byte).
+- Una sola credencial Postgres en TODOS los nodos: `USjqlUaoL4zXCXFl` (producción SaaS, proyecto `imfgvtcqisknzuyzhsur`).
+- Todos los llamados a Chatwoot con header `api_access_token = {{ $('Variables').first().json.chatwoot_api_token }}` — sin credenciales `httpHeaderAuth` fijas.
+- Queries sobre `public.n8n_chat_histories` / `public.scheduled_appointments` reales, filtradas por `bre_project_id` + `status = 'scheduled'`, con la misma normalización de timezone (`appointment_timezone` → `business_timezone` → `America/Guayaquil`).
+- Cancelación por soft-cancel (`status = 'cancelled'`), nunca DELETE físico.
+- `RENDER_PROMPT_FROM_DB` con el mismo código auditado (2026-07-09) del workflow de citas.
+- Gmail unificado en `simplia.social@gmail.com` con `organization_name` dinámico.
+
+### Qué es propio de reuniones
+
+- **Google Calendar**: `Create an event` crea el evento con Google Meet; `create new appointment` guarda `meeting_link` (desde `hangoutLink`/`htmlLink`) y `meeting_id` (el `id` del evento) en `scheduled_appointments`. La cancelación (`delete quote`) devuelve `meeting_id` en el RETURNING para que `Delete an event` elimine el Meet del calendario.
+- **Envío del link**: `Send meeting link` (Gmail al cliente) + `send link meeting id` (mensaje en la conversación de Chatwoot).
+- **Timezones**: guarda `business_timezone` y `requester_timezone` (no `appointment_timezone` ni `agency` — no hay sede física). La normalización de las queries cae entonces en `business_timezone`.
+- `EXTRACT_CONFIRMATION_TEMPLATE` emite su resultado bajo `.json.output.*` (anidado), a diferencia del de citas que emite plano — respetar esa forma al tocar expresiones downstream.
+
+### Bugs encontrados y corregidos en el alignment (2026-07-10)
+
+1. Todas las queries apuntaban a `n8n_chat_histories_test` / `scheduled_appointments_test` con columna `project_id` — **tablas que no existen en producción**: el flujo habría fallado el 100% de las ejecuciones contra la base correcta.
+2. `Send meeting link` referenciaba un nodo inexistente (`EXTRACT_AND_VALIDATE_APPOINTMENT_DATA`, ×3) — rompía toda confirmación de reunión.
+3. `meeting_link`/`meeting_id` se insertaban **vacíos**, así que `Delete an event` nunca habría podido borrar el Meet al cancelar.
+4. `RENDER_PROMPT_FROM_DB` estaba deshabilitado (el prompt llegaba al agente sin evaluar) y con una versión vieja del código.
+5. ~15 nodos Postgres con la credencial legacy `NTgYp5yuXRg5wAuG` y ~23 nodos Chatwoot con credenciales `httpHeaderAuth` fijas de negocios de prueba.
+
+### Pendientes propios de esta variante
+
+1. **Google Calendar es global de Simplia** (`simplia.social@gmail.com`) para todos los negocios — misma clase de decisión de producto pendiente que la OpenAI key del ítem 8 de la sección 6. Hacerlo por-negocio requeriría OAuth de Calendar por organización, que hoy no existe.
+2. **El workflow está inactivo**: falta la prueba end-to-end real (webhook de Chatwoot → agendar → cancelar una reunión de prueba) antes de activarlo en producción.
+
+### Gotcha del validador de n8n-mcp (aplica a ambos workflows)
+
+`n8n_validate_workflow` reporta como "error" que las queries Postgres con `{{ }}` no llevan el prefijo `=` ("Mixed literal text and expression requires = prefix"). Es un **falso positivo**: el workflow de citas activo en producción arroja exactamente los mismos 10 "errores" y funciona — el nodo Postgres evalúa `{{ }}` en el campo query sin ese prefijo. No "corregirlo": mantener las queries igual que el workflow de citas probado.

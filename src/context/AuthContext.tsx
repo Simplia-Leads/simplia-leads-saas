@@ -13,6 +13,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const [organizationId, setOrganizationId] = useState<string | null>(null);
     const [onboardingCompleted, setOnboardingCompleted] = useState(false);
     const [subscriptionStatus, setSubscriptionStatus] = useState<SubscriptionStatus | null>(null);
+    const [paymentGateSatisfied, setPaymentGateSatisfied] = useState(false);
     const [loading, setLoading] = useState(true);
     const lastUserIdRef = useRef<string | null>(null);
 
@@ -33,6 +34,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         if (!orgId) {
             setOnboardingCompleted(false);
             setSubscriptionStatus(null);
+            setPaymentGateSatisfied(false);
             // Un platform_admin no tiene organización propia, así que esto se
             // ejecuta con orgId=null cada vez que su perfil se re-resuelve —
             // incluido cada refresh automático del access token de Supabase.
@@ -44,13 +46,14 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
             }
             return;
         }
-        const [secretResult, mappingResult, subscriptionResult] = await Promise.all([
+        const [secretResult, mappingResult, subscriptionResult, paymentGateResult] = await Promise.all([
             supabase.rpc('has_organization_secret', {
                 p_organization_id: orgId,
                 p_secret_key: 'chatwoot_api_token',
             }),
             supabase.from('organization_chatwoot_accounts').select('chatwoot_account_id').eq('organization_id', orgId).maybeSingle(),
             supabase.from('organization_subscriptions').select('status').eq('organization_id', orgId).maybeSingle(),
+            supabase.rpc('has_approved_initial_payment', { target_organization_id: orgId }),
         ]);
         if (secretResult.error) {
             console.error('Error checking onboarding status:', secretResult.error);
@@ -60,6 +63,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         }
         setChatwootAccountId((mappingResult.data?.chatwoot_account_id as number | undefined) ?? null);
         setSubscriptionStatus((subscriptionResult.data?.status as SubscriptionStatus | undefined) ?? null);
+        if (paymentGateResult.error) {
+            console.error('Error checking payment gate:', paymentGateResult.error);
+            setPaymentGateSatisfied(false);
+        } else {
+            setPaymentGateSatisfied(Boolean(paymentGateResult.data));
+        }
     }, []);
 
     const refreshOnboardingStatus = useCallback(async () => {
@@ -114,6 +123,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
                 setOrganizationId(null);
                 setOnboardingCompleted(false);
                 setSubscriptionStatus(null);
+                setPaymentGateSatisfied(false);
                 setChatwootAccountId(null);
                 setLoading(false);
             }
@@ -138,6 +148,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
                     business_name: businessName,
                     plan_code: billing.planCode,
                     onboarding_fee_option: billing.onboardingFeeOption ?? '',
+                    checkout_token: billing.checkoutToken ?? '',
                     ruc: billing.ruc,
                     razon_social: billing.razonSocial,
                     direccion: billing.direccion ?? '',
@@ -174,6 +185,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
                 organizationId,
                 onboardingCompleted,
                 subscriptionStatus,
+                paymentGateSatisfied,
                 loading,
                 signIn,
                 signUp,

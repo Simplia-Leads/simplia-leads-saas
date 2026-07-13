@@ -1,0 +1,955 @@
+import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { getResendEnv, renderSimpliaEmail, sendResendEmail } from "../_shared/resend.ts";
+
+const corsHeaders = {
+    "Access-Control-Allow-Origin": "*",
+    "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+    "Access-Control-Allow-Methods": "POST, OPTIONS",
+};
+
+type SupabaseClient = ReturnType<typeof createClient>;
+type UnknownRecord = Record<string, unknown>;
+
+const PUBLIC_ACTIONS = new Set([
+    "get_checkout_catalog",
+    "create_checkout_intent",
+    "request_checkout_status_link",
+    "accept_terms",
+    "create_manual_bank_payment",
+    "upload_payment_proof",
+    "submit_payment_for_review",
+    "get_checkout_status",
+    "create_payphone_link",
+    "receive_payphone_webhook",
+    "NotificacionPago",
+]);
+
+const ADMIN_ACTIONS = new Set([
+    "admin_list_pending_payments",
+    "admin_get_payment_detail",
+    "admin_approve_payment",
+    "admin_reject_payment",
+    "admin_request_information",
+    "admin_convert_checkout_to_registration",
+    "reconcile_payphone_payment",
+]);
+
+const ALLOWED_PROOF_TYPES = new Set(["image/png", "image/jpeg", "application/pdf"]);
+const MAX_PROOF_BYTES = 5 * 1024 * 1024;
+const CHECKOUT_ACCESS_TOKEN_TTL_DAYS = 14;
+
+const jsonResponse = (payload: UnknownRecord, init?: ResponseInit) =>
+    new Response(JSON.stringify(payload), {
+        ...init,
+        headers: { ...corsHeaders, "Content-Type": "application/json", ...(init?.headers || {}) },
+    });
+
+const payphoneResponse = (payload: UnknownRecord, init?: ResponseInit) =>
+    new Response(JSON.stringify(payload), {
+        ...init,
+        headers: { ...corsHeaders, "Content-Type": "application/json", ...(init?.headers || {}) },
+    });
+
+const errorMessage = (error: unknown) => {
+    if (error instanceof Error) return error.message;
+    if (typeof error === "string") return error;
+    try {
+        return JSON.stringify(error);
+    } catch {
+        return String(error);
+    }
+};
+
+const cleanText = (value: unknown) => String(value ?? "").trim();
+const lowerText = (value: unknown) => cleanText(value).toLowerCase();
+const asNumber = (value: unknown, fallback = 0) => {
+    const numeric = Number(value);
+    return Number.isFinite(numeric) ? numeric : fallback;
+};
+const money = (value: number) => Math.round(value * 100) / 100;
+const publicOrigin = (req?: Request) => (Deno.env.get("APP_BASE_URL") || req?.headers.get("origin") || "").replace(/\/$/, "");
+
+const serviceClient = (): SupabaseClient => {
+    const url = Deno.env.get("SUPABASE_URL");
+    const key = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+    if (!url || !key) throw new Error("SUPABASE_URL y SUPABASE_SERVICE_ROLE_KEY son obligatorios.");
+    return createClient(url, key, { auth: { persistSession: false } });
+};
+
+const sha256Hex = async (value: string) => {
+    const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value));
+    return Array.from(new Uint8Array(digest)).map((byte) => byte.toString(16).padStart(2, "0")).join("");
+};
+
+const randomToken = () => {
+    const bytes = new Uint8Array(32);
+    crypto.getRandomValues(bytes);
+    return Array.from(bytes).map((byte) => byte.toString(16).padStart(2, "0")).join("");
+};
+
+const paymentReference = () => {
+    const bytes = new Uint8Array(6);
+    crypto.getRandomValues(bytes);
+    return `SL${Array.from(bytes).map((byte) => byte.toString(16).padStart(2, "0")).join("").toUpperCase()}`;
+};
+
+const decodeBase64 = (value: string) => {
+    const clean = value.includes(",") ? value.split(",").pop() || "" : value;
+    const binary = atob(clean);
+    const bytes = new Uint8Array(binary.length);
+    for (let index = 0; index < binary.length; index += 1) bytes[index] = binary.charCodeAt(index);
+    return bytes;
+};
+
+const getSettings = async (supabase: SupabaseClient, keys: string[]) => {
+    const { data, error } = await supabase.from("billing_settings").select("key,value").in("key", keys);
+    if (error) throw new Error(error.message);
+    return new Map((data ?? []).map((row: UnknownRecord) => [cleanText(row.key), row.value]));
+};
+
+const mapBankAccount = (row: UnknownRecord) => ({
+    id: cleanText(row.id),
+    country_code: cleanText(row.country_code),
+    region_code: cleanText(row.region_code),
+    region: cleanText(row.region_label),
+    bank: cleanText(row.bank_name),
+    account_type: cleanText(row.account_type),
+    account_number: cleanText(row.account_number),
+    holder: cleanText(row.holder_name),
+    holder_id: cleanText(row.holder_tax_id),
+    currency: cleanText(row.currency) || "USD",
+    email: cleanText(row.email),
+    instructions: cleanText(row.instructions),
+});
+
+const getActiveBankAccounts = async (supabase: SupabaseClient) => {
+    const { data, error } = await supabase
+        .from("payment_bank_accounts")
+        .select("id, country_code, region_code, region_label, bank_name, account_type, account_number, holder_name, holder_tax_id, currency, email, instructions, sort_order")
+        .eq("is_active", true)
+        .order("country_code", { ascending: true })
+        .order("sort_order", { ascending: true })
+        .order("bank_name", { ascending: true });
+    if (error) throw new Error(error.message);
+    return ((data ?? []) as UnknownRecord[]).map(mapBankAccount);
+};
+
+const getActiveTerms = async (supabase: SupabaseClient) => {
+    const { data, error } = await supabase
+        .from("terms_documents")
+        .select("id, code, version, title, content_md, effective_at")
+        .eq("status", "active")
+        .order("effective_at", { ascending: false })
+        .limit(1)
+        .maybeSingle();
+    if (error) throw new Error(error.message);
+    if (!data) throw new Error("No existe un documento activo de Términos y Condiciones.");
+    return data as UnknownRecord;
+};
+
+const checkoutAccessExpiresAt = () => new Date(Date.now() + CHECKOUT_ACCESS_TOKEN_TTL_DAYS * 24 * 60 * 60 * 1000).toISOString();
+
+const createCheckoutAccessToken = async (
+    supabase: SupabaseClient,
+    checkoutId: string,
+    purpose: "status" | "registration",
+    metadata: UnknownRecord = {},
+) => {
+    const token = randomToken();
+    const tokenHash = await sha256Hex(token);
+    const { error } = await supabase.from("checkout_access_tokens").insert({
+        checkout_intent_id: checkoutId,
+        token_hash: tokenHash,
+        purpose,
+        expires_at: checkoutAccessExpiresAt(),
+        metadata,
+    });
+    if (error) throw new Error(error.message);
+    return token;
+};
+
+const findCheckoutByToken = async (supabase: SupabaseClient, token: string) => {
+    const tokenHash = await sha256Hex(token);
+    const { data, error } = await supabase
+        .from("checkout_intents")
+        .select("*")
+        .eq("public_token_hash", tokenHash)
+        .maybeSingle();
+    if (error) throw new Error(error.message);
+    if (data) return data as UnknownRecord;
+
+    const { data: accessToken, error: accessError } = await supabase
+        .from("checkout_access_tokens")
+        .select("id, used_at, checkout_intents(*)")
+        .eq("token_hash", tokenHash)
+        .gt("expires_at", new Date().toISOString())
+        .maybeSingle();
+    if (accessError) throw new Error(accessError.message);
+    const checkout = (accessToken as UnknownRecord | null)?.checkout_intents as UnknownRecord | undefined;
+    if (!accessToken || !checkout) throw new Error("El checkout no existe o el enlace no es válido.");
+    if (!(accessToken as UnknownRecord).used_at) {
+        await supabase.from("checkout_access_tokens").update({ used_at: new Date().toISOString() }).eq("id", (accessToken as UnknownRecord).id);
+    }
+    return checkout;
+};
+
+const latestPaymentForCheckout = async (supabase: SupabaseClient, checkoutId: string) => {
+    const { data, error } = await supabase
+        .from("payment_intents")
+        .select("*")
+        .eq("checkout_intent_id", checkoutId)
+        .order("created_at", { ascending: false })
+        .limit(1)
+        .maybeSingle();
+    if (error) throw new Error(error.message);
+    return data as UnknownRecord | null;
+};
+
+const getAuthProfile = async (supabase: SupabaseClient, authHeader: string | null) => {
+    const jwt = cleanText(authHeader).replace(/^Bearer\s+/i, "");
+    if (!jwt) return null;
+    const { data: userData, error: userError } = await supabase.auth.getUser(jwt);
+    if (userError || !userData.user) return null;
+
+    const { data: profile, error: profileError } = await supabase
+        .from("user_profiles")
+        .select("role,current_organization_id")
+        .eq("id", userData.user.id)
+        .maybeSingle();
+    if (profileError) return null;
+
+    return {
+        userId: userData.user.id,
+        email: userData.user.email ?? "",
+        role: cleanText((profile as UnknownRecord | null)?.role),
+    };
+};
+
+const requirePlatformAdmin = async (supabase: SupabaseClient, req: Request) => {
+    const profile = await getAuthProfile(supabase, req.headers.get("authorization"));
+    if (!profile || profile.role !== "platform_admin") {
+        throw Object.assign(new Error("Solo platform_admin puede ejecutar esta acción."), { status: 403 });
+    }
+    return profile;
+};
+
+const sendBestEffortEmail = async (params: { to: string[]; subject: string; title: string; paragraphsHtml: string[]; cta?: { label: string; url: string } }) => {
+    try {
+        const resendEnv = getResendEnv();
+        if (!resendEnv || !params.to.length) return;
+        await sendResendEmail({
+            apiKey: resendEnv.apiKey,
+            from: resendEnv.from,
+            to: Array.from(new Set(params.to.filter(Boolean))),
+            subject: params.subject,
+            html: renderSimpliaEmail({
+                title: params.title,
+                paragraphsHtml: params.paragraphsHtml,
+                cta: params.cta,
+                footnote: "Si tienes dudas, responde a este correo o contacta a tu asesor de Simplia.",
+            }),
+        });
+    } catch (error) {
+        console.error("payments-onboarding-api email warning:", errorMessage(error));
+    }
+};
+
+const checkoutEmailRecipients = (checkout: UnknownRecord) =>
+    [cleanText(checkout.admin_email), cleanText(checkout.billing_email)].filter(Boolean);
+
+const sendCheckoutAccessEmail = async (params: {
+    supabase: SupabaseClient;
+    req: Request;
+    checkout: UnknownRecord;
+    purpose: "status" | "registration";
+    subject: string;
+    title: string;
+    paragraphsHtml: string[];
+    ctaLabel: string;
+    source: string;
+}) => {
+    const appBaseUrl = publicOrigin(params.req);
+    const checkoutId = cleanText(params.checkout.id);
+    const token = await createCheckoutAccessToken(params.supabase, checkoutId, params.purpose, { source: params.source });
+    const path = params.purpose === "registration" ? `/register/${token}` : `/checkout/status/${token}`;
+    const url = appBaseUrl ? `${appBaseUrl}${path}` : "";
+    await sendBestEffortEmail({
+        to: checkoutEmailRecipients(params.checkout),
+        subject: params.subject,
+        title: params.title,
+        paragraphsHtml: params.paragraphsHtml,
+        ...(url ? { cta: { label: params.ctaLabel, url } } : {}),
+    });
+    return { token, url };
+};
+
+const buildCheckoutDto = async (supabase: SupabaseClient, checkout: UnknownRecord, token?: string) => {
+    const checkoutId = cleanText(checkout.id);
+    const payment = await latestPaymentForCheckout(supabase, checkoutId);
+    const paymentId = cleanText(payment?.id);
+
+    let proofs: UnknownRecord[] = [];
+    let latestReview: UnknownRecord | null = null;
+    if (paymentId) {
+        const [{ data: proofRows, error: proofError }, { data: reviewRows, error: reviewError }] = await Promise.all([
+            supabase.from("payment_proofs")
+                .select("id, original_file_name, content_type, file_size_bytes, amount_declared_usd, transfer_date, source_bank, transfer_reference, comment, status, uploaded_at")
+                .eq("payment_intent_id", paymentId)
+                .order("uploaded_at", { ascending: false }),
+            supabase.from("payment_reviews")
+                .select("review_status, visible_comment, reviewed_at")
+                .eq("payment_intent_id", paymentId)
+                .order("reviewed_at", { ascending: false })
+                .limit(1),
+        ]);
+        if (proofError) throw new Error(proofError.message);
+        if (reviewError) throw new Error(reviewError.message);
+        proofs = (proofRows ?? []) as UnknownRecord[];
+        latestReview = ((reviewRows ?? []) as UnknownRecord[])[0] ?? null;
+    }
+
+    const [settings, bankAccounts] = await Promise.all([
+        getSettings(supabase, ["payment_bank_account_public", "active_payment_provider"]),
+        getActiveBankAccounts(supabase),
+    ]);
+    const fallbackBankAccount = settings.get("payment_bank_account_public") ?? null;
+    return {
+        token,
+        id: checkout.id,
+        status: checkout.status,
+        businessName: checkout.business_name,
+        ruc: checkout.ruc,
+        razonSocial: checkout.razon_social,
+        direccion: checkout.direccion,
+        telefono: checkout.telefono,
+        adminEmail: checkout.admin_email,
+        billingEmail: checkout.billing_email,
+        planCode: checkout.plan_code_snapshot,
+        planName: checkout.plan_name_snapshot,
+        billingCycle: checkout.billing_cycle,
+        onboardingFeeOptionCode: checkout.onboarding_fee_option_code,
+        onboardingFeeSnapshot: checkout.onboarding_fee_snapshot,
+        discountSnapshot: checkout.discount_snapshot,
+        annualDiscountPercent: checkout.annual_discount_percent,
+        currency: checkout.currency,
+        amountSubtotalUsd: checkout.amount_subtotal_usd,
+        taxUsd: checkout.tax_usd,
+        totalAmountUsd: checkout.total_amount_usd,
+        convertedAt: checkout.converted_at,
+        payment: payment ? {
+            id: payment.id,
+            provider: payment.provider,
+            status: payment.status,
+            providerReference: payment.provider_reference,
+            amountSubtotalUsd: payment.amount_subtotal_usd,
+            taxUsd: payment.tax_usd,
+            totalAmountUsd: payment.total_amount_usd,
+            approvedAt: payment.approved_at,
+            rejectedAt: payment.rejected_at,
+        } : null,
+        proofs,
+        latestReview,
+        bankAccount: bankAccounts[0] ?? fallbackBankAccount,
+        bankAccounts,
+        paymentProvider: settings.get("active_payment_provider") ?? null,
+    };
+};
+
+const getCheckoutCatalog = async (supabase: SupabaseClient) => {
+    const [{ data: plans, error: plansError }, terms, settings, bankAccounts] = await Promise.all([
+        supabase.from("subscription_plans")
+            .select("id, code, name, monthly_price_usd, iva_included, included_qualified_leads, extra_lead_price_usd, included_whatsapp_messages, extra_whatsapp_message_price_usd, support_level, features, is_popular, display_order, annual_discount_percent, annual_price_usd")
+            .eq("is_active", true)
+            .order("display_order", { ascending: true }),
+        getActiveTerms(supabase),
+        getSettings(supabase, ["onboarding_fee_options", "iva_rate", "annual_plan_settings", "active_payment_provider", "payment_bank_account_public"]),
+        getActiveBankAccounts(supabase),
+    ]);
+    if (plansError) throw new Error(plansError.message);
+    const fallbackBankAccount = settings.get("payment_bank_account_public") ?? null;
+    return {
+        ok: true,
+        plans: plans ?? [],
+        onboardingFeeOptions: settings.get("onboarding_fee_options") ?? [],
+        ivaRate: asNumber((settings.get("iva_rate") as UnknownRecord | undefined)?.rate, 0.15),
+        annualPlanSettings: settings.get("annual_plan_settings") ?? { enabled: false, default_discount_percent: 0 },
+        paymentProvider: settings.get("active_payment_provider") ?? { active: "manual_bank", prepared: ["payphone"] },
+        bankAccount: bankAccounts[0] ?? fallbackBankAccount,
+        bankAccounts,
+        terms,
+    };
+};
+
+const createCheckoutIntent = async (supabase: SupabaseClient, body: UnknownRecord) => {
+    const businessName = cleanText(body.businessName);
+    const ruc = cleanText(body.ruc).replace(/\D/g, "");
+    const razonSocial = cleanText(body.razonSocial) || businessName;
+    const direccion = cleanText(body.direccion);
+    const telefono = cleanText(body.telefono);
+    const adminEmail = lowerText(body.adminEmail);
+    const billingEmail = lowerText(body.billingEmail) || adminEmail;
+    const planCode = cleanText(body.planCode) || "starter";
+    const billingCycle = cleanText(body.billingCycle) === "annual" ? "annual" : "monthly";
+    const onboardingFeeOptionCode = cleanText(body.onboardingFeeOptionCode);
+    const discountCode = cleanText(body.discountCode);
+
+    if (businessName.length < 2) throw new Error("Nombre del negocio obligatorio.");
+    if (!adminEmail.includes("@")) throw new Error("Correo administrativo inválido.");
+
+    const { data: rucValid, error: rucError } = await supabase.rpc("is_valid_ec_ruc", { p_ruc: ruc });
+    if (rucError) throw new Error(rucError.message);
+    if (!rucValid) throw new Error("El RUC ingresado no es válido.");
+
+    const { data: plan, error: planError } = await supabase
+        .from("subscription_plans")
+        .select("*")
+        .eq("code", planCode)
+        .eq("is_active", true)
+        .maybeSingle();
+    if (planError) throw new Error(planError.message);
+    if (!plan) throw new Error("El plan seleccionado no existe o está inactivo.");
+
+    const settings = await getSettings(supabase, ["onboarding_fee_options", "iva_rate", "annual_plan_settings"]);
+    const feeOptions = Array.isArray(settings.get("onboarding_fee_options")) ? settings.get("onboarding_fee_options") as UnknownRecord[] : [];
+    const fee = feeOptions.find((option) => cleanText(option.code) === onboardingFeeOptionCode) ?? feeOptions[0];
+    if (!fee) throw new Error("No hay opciones de onboarding configuradas.");
+
+    const annualSettings = (settings.get("annual_plan_settings") ?? {}) as UnknownRecord;
+    const annualEnabled = Boolean(annualSettings.enabled);
+    if (billingCycle === "annual" && !annualEnabled) throw new Error("El plan anual no está habilitado.");
+
+    const ivaRate = asNumber((settings.get("iva_rate") as UnknownRecord | undefined)?.rate, 0.15);
+    const monthlyPrice = asNumber((plan as UnknownRecord).monthly_price_usd);
+    const planAnnualDiscount = asNumber((plan as UnknownRecord).annual_discount_percent, asNumber(annualSettings.default_discount_percent));
+    const annualDiscountPercent = billingCycle === "annual" ? planAnnualDiscount : 0;
+    const annualPrice = asNumber((plan as UnknownRecord).annual_price_usd) || money(monthlyPrice * 12 * (1 - annualDiscountPercent / 100));
+    const subscriptionAmount = billingCycle === "annual" ? annualPrice : monthlyPrice;
+    const onboardingAmount = asNumber(fee.amount_usd);
+    const onboardingTax = Boolean(fee.plus_iva) ? money(onboardingAmount * ivaRate) : 0;
+
+    let discount: UnknownRecord | null = null;
+    let discountAmount = 0;
+    if (discountCode) {
+        const nowIso = new Date().toISOString();
+        const { data: discountRow, error: discountError } = await supabase
+            .from("billing_discounts")
+            .select("*")
+            .eq("code", discountCode)
+            .eq("is_active", true)
+            .or(`starts_at.is.null,starts_at.lte.${nowIso}`)
+            .or(`ends_at.is.null,ends_at.gte.${nowIso}`)
+            .maybeSingle();
+        if (discountError) throw new Error(discountError.message);
+        if (!discountRow) throw new Error("El descuento no existe o no está activo.");
+        discount = discountRow as UnknownRecord;
+        const base = cleanText(discount.applies_to) === "onboarding"
+            ? onboardingAmount
+            : cleanText(discount.applies_to) === "subscription" || cleanText(discount.applies_to) === "annual"
+                ? subscriptionAmount
+                : subscriptionAmount + onboardingAmount + onboardingTax;
+        discountAmount = cleanText(discount.discount_type) === "percent"
+            ? money(base * asNumber(discount.value) / 100)
+            : money(Math.min(base, asNumber(discount.value)));
+    }
+
+    const total = money(Math.max(0, subscriptionAmount + onboardingAmount + onboardingTax - discountAmount));
+    const subtotal = money(Math.max(0, subscriptionAmount + onboardingAmount - discountAmount));
+    const token = randomToken();
+    const tokenHash = await sha256Hex(token);
+
+    const { data: checkout, error: insertError } = await supabase
+        .from("checkout_intents")
+        .insert({
+            public_token_hash: tokenHash,
+            plan_id: (plan as UnknownRecord).id,
+            plan_code_snapshot: cleanText((plan as UnknownRecord).code),
+            plan_name_snapshot: cleanText((plan as UnknownRecord).name),
+            billing_cycle: billingCycle,
+            onboarding_fee_option_code: cleanText(fee.code),
+            onboarding_fee_snapshot: fee,
+            discount_id: discount?.id ?? null,
+            discount_snapshot: discount ? { code: discount.code, label: discount.label, amount_usd: discountAmount, type: discount.discount_type, value: discount.value } : {},
+            annual_discount_percent: annualDiscountPercent,
+            business_name: businessName,
+            ruc,
+            razon_social: razonSocial,
+            direccion: direccion || null,
+            telefono: telefono || null,
+            admin_email: adminEmail,
+            billing_email: billingEmail || null,
+            amount_subtotal_usd: subtotal,
+            tax_usd: onboardingTax,
+            total_amount_usd: total,
+            metadata: {
+                subscription_amount_usd: subscriptionAmount,
+                onboarding_amount_usd: onboardingAmount,
+                discount_amount_usd: discountAmount,
+            },
+        })
+        .select("*")
+        .single();
+    if (insertError) throw new Error(insertError.message);
+
+    return { ok: true, checkout: await buildCheckoutDto(supabase, checkout as UnknownRecord, token) };
+};
+
+const requestCheckoutStatusLink = async (supabase: SupabaseClient, req: Request, body: UnknownRecord) => {
+    const adminEmail = lowerText(body.adminEmail);
+    const ruc = cleanText(body.ruc).replace(/\D/g, "");
+    const generic = {
+        ok: true,
+        message: "Si encontramos una solicitud vigente con esos datos, enviaremos el enlace al correo administrativo.",
+    };
+    if (!adminEmail.includes("@") || !/^\d{13}$/.test(ruc)) return generic;
+
+    const { data: checkout, error } = await supabase
+        .from("checkout_intents")
+        .select("*")
+        .eq("admin_email", adminEmail)
+        .eq("ruc", ruc)
+        .gt("expires_at", new Date().toISOString())
+        .in("status", ["checkout_created", "terms_accepted", "awaiting_payment", "proof_uploaded", "pending_review", "approved", "rejected", "requires_information", "expired"])
+        .order("created_at", { ascending: false })
+        .limit(1)
+        .maybeSingle();
+    if (error) throw new Error(error.message);
+    if (!checkout) return generic;
+
+    await sendCheckoutAccessEmail({
+        supabase,
+        req,
+        checkout: checkout as UnknownRecord,
+        purpose: "status",
+        subject: "Enlace de seguimiento de tu pago SimpliaLeads",
+        title: "Consulta el estado de tu pago",
+        paragraphsHtml: [
+            `Encontramos una solicitud de contratación para <strong>${cleanText((checkout as UnknownRecord).business_name)}</strong>.`,
+            "Usa el enlace seguro para consultar el estado, reenviar comprobantes si hace falta o crear tu cuenta cuando el pago sea aprobado.",
+        ],
+        ctaLabel: "Ver estado del pago",
+        source: "status_link_request",
+    });
+
+    return generic;
+};
+
+const acceptTerms = async (supabase: SupabaseClient, req: Request, body: UnknownRecord) => {
+    const token = cleanText(body.token);
+    const termsDocumentId = cleanText(body.termsDocumentId);
+    if (!token || !termsDocumentId) throw new Error("token y termsDocumentId son obligatorios.");
+    const checkout = await findCheckoutByToken(supabase, token);
+    if (!["checkout_created", "terms_accepted", "awaiting_payment", "proof_uploaded", "rejected", "requires_information"].includes(cleanText(checkout.status))) {
+        throw new Error("Este checkout ya no permite aceptar T&C.");
+    }
+
+    const { error: upsertError } = await supabase.from("terms_acceptances").upsert({
+        checkout_intent_id: checkout.id,
+        terms_document_id: termsDocumentId,
+        ip_address: req.headers.get("x-forwarded-for") || req.headers.get("cf-connecting-ip") || null,
+        user_agent: req.headers.get("user-agent") || null,
+        metadata: { source: "public_checkout" },
+    }, { onConflict: "checkout_intent_id,terms_document_id" });
+    if (upsertError) throw new Error(upsertError.message);
+
+    const { data: updated, error: updateError } = await supabase
+        .from("checkout_intents")
+        .update({ status: "terms_accepted" })
+        .eq("id", checkout.id)
+        .in("status", ["checkout_created"])
+        .select("*")
+        .maybeSingle();
+    if (updateError) throw new Error(updateError.message);
+    return { ok: true, checkout: await buildCheckoutDto(supabase, (updated || checkout) as UnknownRecord, token) };
+};
+
+const createManualBankPayment = async (supabase: SupabaseClient, body: UnknownRecord) => {
+    const token = cleanText(body.token);
+    if (!token) throw new Error("token es obligatorio.");
+    const checkout = await findCheckoutByToken(supabase, token);
+    const status = cleanText(checkout.status);
+    if (status === "checkout_created") throw new Error("Debes aceptar los Términos y Condiciones antes de generar el pago.");
+    if (["approved", "converted", "canceled", "expired"].includes(status)) throw new Error("Este checkout ya no permite generar nuevos pagos.");
+
+    const current = await latestPaymentForCheckout(supabase, cleanText(checkout.id));
+    if (current && !["rejected", "requires_information", "canceled", "expired"].includes(cleanText(current.status))) {
+        return { ok: true, checkout: await buildCheckoutDto(supabase, checkout, token) };
+    }
+
+    const reference = paymentReference();
+    const { error: insertError } = await supabase.from("payment_intents").insert({
+        checkout_intent_id: checkout.id,
+        provider: "manual_bank",
+        status: "awaiting_payment",
+        provider_reference: reference,
+        currency: checkout.currency,
+        amount_subtotal_usd: checkout.amount_subtotal_usd,
+        tax_usd: checkout.tax_usd,
+        total_amount_usd: checkout.total_amount_usd,
+        due_at: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString(),
+        metadata: { source: "manual_bank_checkout" },
+    });
+    if (insertError) throw new Error(insertError.message);
+
+    const { data: updated, error: updateError } = await supabase
+        .from("checkout_intents")
+        .update({ status: "awaiting_payment" })
+        .eq("id", checkout.id)
+        .select("*")
+        .single();
+    if (updateError) throw new Error(updateError.message);
+    return { ok: true, checkout: await buildCheckoutDto(supabase, updated as UnknownRecord, token) };
+};
+
+const uploadPaymentProof = async (supabase: SupabaseClient, body: UnknownRecord) => {
+    const token = cleanText(body.token);
+    if (!token) throw new Error("token es obligatorio.");
+    const checkout = await findCheckoutByToken(supabase, token);
+    if (["approved", "converted", "canceled", "expired"].includes(cleanText(checkout.status))) {
+        throw new Error("Este checkout ya no permite subir comprobantes.");
+    }
+    const payment = await latestPaymentForCheckout(supabase, cleanText(checkout.id));
+    if (!payment || cleanText(payment.status) !== "awaiting_payment") {
+        throw new Error("Primero genera o reinicia el pago por transferencia.");
+    }
+
+    const { count, error: countError } = await supabase
+        .from("payment_proofs")
+        .select("id", { count: "exact", head: true })
+        .eq("payment_intent_id", payment.id);
+    if (countError) throw new Error(countError.message);
+    if ((count ?? 0) >= 3) throw new Error("Solo puedes subir hasta 3 comprobantes por intento de pago.");
+
+    const fileName = cleanText(body.fileName) || "comprobante";
+    const contentType = cleanText(body.contentType);
+    const fileBase64 = cleanText(body.fileBase64);
+    if (!ALLOWED_PROOF_TYPES.has(contentType)) throw new Error("Formato no permitido. Usa PNG, JPG/JPEG o PDF.");
+    if (!fileBase64) throw new Error("Archivo requerido.");
+    const bytes = decodeBase64(fileBase64);
+    if (!bytes.byteLength || bytes.byteLength > MAX_PROOF_BYTES) throw new Error("El archivo debe pesar máximo 5 MB.");
+
+    const safeName = fileName.replace(/[^\w.\-]+/g, "_").slice(0, 120) || "comprobante";
+    const storagePath = `${checkout.id}/${payment.id}/${crypto.randomUUID()}-${safeName}`;
+    const { error: storageError } = await supabase.storage.from("payment-proofs").upload(storagePath, bytes, {
+        contentType,
+        upsert: false,
+    });
+    if (storageError) throw new Error(storageError.message);
+
+    const { error: proofError } = await supabase.from("payment_proofs").insert({
+        payment_intent_id: payment.id,
+        checkout_intent_id: checkout.id,
+        storage_path: storagePath,
+        original_file_name: fileName,
+        content_type: contentType,
+        file_size_bytes: bytes.byteLength,
+        amount_declared_usd: body.amountDeclaredUsd === undefined ? null : asNumber(body.amountDeclaredUsd),
+        transfer_date: cleanText(body.transferDate) || null,
+        source_bank: cleanText(body.sourceBank) || null,
+        transfer_reference: cleanText(body.transferReference) || null,
+        comment: cleanText(body.comment) || null,
+    });
+    if (proofError) throw new Error(proofError.message);
+
+    const [{ error: paymentError }, { data: updated, error: checkoutError }] = await Promise.all([
+        supabase.from("payment_intents").update({ status: "proof_uploaded" }).eq("id", payment.id),
+        supabase.from("checkout_intents").update({ status: "proof_uploaded" }).eq("id", checkout.id).select("*").single(),
+    ]);
+    if (paymentError) throw new Error(paymentError.message);
+    if (checkoutError) throw new Error(checkoutError.message);
+    return { ok: true, checkout: await buildCheckoutDto(supabase, updated as UnknownRecord, token) };
+};
+
+const submitPaymentForReview = async (supabase: SupabaseClient, req: Request, body: UnknownRecord) => {
+    const token = cleanText(body.token);
+    const checkout = await findCheckoutByToken(supabase, token);
+    const payment = await latestPaymentForCheckout(supabase, cleanText(checkout.id));
+    if (!payment || cleanText(payment.status) !== "proof_uploaded") {
+        throw new Error("Sube al menos un comprobante antes de enviar a revisión.");
+    }
+    const [{ error: proofError }, { error: paymentError }, { data: updated, error: checkoutError }] = await Promise.all([
+        supabase.from("payment_proofs").update({ status: "under_review" }).eq("payment_intent_id", payment.id).eq("status", "uploaded"),
+        supabase.from("payment_intents").update({ status: "pending_review" }).eq("id", payment.id),
+        supabase.from("checkout_intents").update({ status: "pending_review" }).eq("id", checkout.id).select("*").single(),
+    ]);
+    if (proofError) throw new Error(proofError.message);
+    if (paymentError) throw new Error(paymentError.message);
+    if (checkoutError) throw new Error(checkoutError.message);
+
+    const appBaseUrl = publicOrigin(req);
+    const settings = await getSettings(supabase, ["admin_notification_email"]);
+    const adminEmail = cleanText((settings.get("admin_notification_email") as UnknownRecord | undefined)?.email);
+    if (adminEmail) {
+        await sendBestEffortEmail({
+            to: [adminEmail],
+            subject: `Nuevo pago pendiente — ${cleanText(checkout.business_name)}`,
+            title: "Nuevo comprobante por revisar",
+            paragraphsHtml: [
+                `<strong>${cleanText(checkout.business_name)}</strong> envió un comprobante para el pago inicial de SimpliaLeads.`,
+                `Referencia interna: <strong>${cleanText(payment.provider_reference)}</strong>. Monto esperado: <strong>$${asNumber(payment.total_amount_usd).toFixed(2)}</strong>.`,
+            ],
+            ...(appBaseUrl ? { cta: { label: "Revisar en /admin", url: `${appBaseUrl}/admin` } } : {}),
+        });
+    }
+
+    await sendCheckoutAccessEmail({
+        supabase,
+        req,
+        checkout,
+        purpose: "status",
+        subject: "Recibimos tu comprobante de SimpliaLeads",
+        title: "Comprobante recibido",
+        paragraphsHtml: [
+            `Recibimos el comprobante de <strong>${cleanText(checkout.business_name)}</strong> y quedó pendiente de revisión por el equipo de Simplia.`,
+            "Todavía no necesitas usuario ni contraseña. Puedes consultar el estado con el enlace seguro de este correo.",
+        ],
+        ctaLabel: "Ver estado del pago",
+        source: "proof_submitted",
+    });
+
+    return { ok: true, checkout: await buildCheckoutDto(supabase, updated as UnknownRecord, token) };
+};
+
+const getCheckoutStatus = async (supabase: SupabaseClient, body: UnknownRecord) => {
+    const token = cleanText(body.token);
+    if (!token) throw new Error("token es obligatorio.");
+    const checkout = await findCheckoutByToken(supabase, token);
+    return { ok: true, checkout: await buildCheckoutDto(supabase, checkout, token) };
+};
+
+const listPendingPayments = async (supabase: SupabaseClient) => {
+    const { data, error } = await supabase
+        .from("payment_intents")
+        .select("id, checkout_intent_id, provider, status, provider_reference, total_amount_usd, created_at, updated_at, checkout_intents(id, status, business_name, razon_social, ruc, admin_email, billing_email, plan_code_snapshot, plan_name_snapshot, billing_cycle, total_amount_usd, created_at)")
+        .in("status", ["pending_review", "proof_uploaded", "requires_information", "rejected"])
+        .order("updated_at", { ascending: false });
+    if (error) throw new Error(error.message);
+    return { ok: true, items: data ?? [] };
+};
+
+const getAdminPaymentDetail = async (supabase: SupabaseClient, body: UnknownRecord) => {
+    const paymentIntentId = cleanText(body.paymentIntentId);
+    if (!paymentIntentId) throw new Error("paymentIntentId es obligatorio.");
+    const { data: payment, error: paymentError } = await supabase
+        .from("payment_intents")
+        .select("*, checkout_intents(*)")
+        .eq("id", paymentIntentId)
+        .maybeSingle();
+    if (paymentError) throw new Error(paymentError.message);
+    if (!payment) throw new Error("El pago no existe.");
+
+    const [{ data: proofs, error: proofsError }, { data: reviews, error: reviewsError }, { data: terms, error: termsError }, { data: taxDocs, error: taxError }] = await Promise.all([
+        supabase.from("payment_proofs").select("*").eq("payment_intent_id", paymentIntentId).order("uploaded_at", { ascending: false }),
+        supabase.from("payment_reviews").select("*").eq("payment_intent_id", paymentIntentId).order("reviewed_at", { ascending: false }),
+        supabase.from("terms_acceptances").select("*, terms_documents(code, version, title)").eq("checkout_intent_id", cleanText((payment as UnknownRecord).checkout_intent_id)),
+        supabase.from("tax_documents").select("*").eq("payment_intent_id", paymentIntentId).order("created_at", { ascending: false }),
+    ]);
+    if (proofsError) throw new Error(proofsError.message);
+    if (reviewsError) throw new Error(reviewsError.message);
+    if (termsError) throw new Error(termsError.message);
+    if (taxError) throw new Error(taxError.message);
+
+    const proofsWithUrls = [];
+    for (const proof of (proofs ?? []) as UnknownRecord[]) {
+        const path = cleanText(proof.storage_path);
+        const { data: signed } = await supabase.storage.from(cleanText(proof.storage_bucket) || "payment-proofs").createSignedUrl(path, 60 * 10);
+        proofsWithUrls.push({ ...proof, signedUrl: signed?.signedUrl ?? null });
+    }
+
+    return { ok: true, payment, proofs: proofsWithUrls, reviews: reviews ?? [], terms: terms ?? [], taxDocuments: taxDocs ?? [] };
+};
+
+const reviewPayment = async (
+    supabase: SupabaseClient,
+    reviewerUserId: string,
+    req: Request,
+    body: UnknownRecord,
+    status: "approved" | "rejected" | "requires_information",
+) => {
+    const paymentIntentId = cleanText(body.paymentIntentId);
+    const visibleComment = cleanText(body.visibleComment);
+    const internalComment = cleanText(body.internalComment);
+    if (!paymentIntentId) throw new Error("paymentIntentId es obligatorio.");
+    if (status !== "approved" && !visibleComment) throw new Error("El comentario visible es obligatorio al rechazar o solicitar información.");
+
+    const { data: payment, error: paymentError } = await supabase
+        .from("payment_intents")
+        .select("*, checkout_intents(*)")
+        .eq("id", paymentIntentId)
+        .maybeSingle();
+    if (paymentError) throw new Error(paymentError.message);
+    if (!payment) throw new Error("El pago no existe.");
+    const typedPayment = payment as UnknownRecord;
+    const checkout = typedPayment.checkout_intents as UnknownRecord | undefined;
+    if (!checkout) throw new Error("El pago no tiene checkout asociado.");
+
+    const paymentPatch: UnknownRecord = { status };
+    if (status === "approved") paymentPatch.approved_at = new Date().toISOString();
+    if (status === "rejected" || status === "requires_information") paymentPatch.rejected_at = new Date().toISOString();
+
+    const checkoutStatus = status === "approved" ? "approved" : status;
+
+    const [{ error: paymentUpdateError }, { error: checkoutUpdateError }, { error: reviewError }] = await Promise.all([
+        supabase.from("payment_intents").update(paymentPatch).eq("id", paymentIntentId),
+        supabase.from("checkout_intents").update({ status: checkoutStatus }).eq("id", typedPayment.checkout_intent_id),
+        supabase.from("payment_reviews").insert({
+            payment_intent_id: paymentIntentId,
+            checkout_intent_id: typedPayment.checkout_intent_id,
+            reviewed_by: reviewerUserId,
+            review_status: status,
+            internal_comment: internalComment || null,
+            visible_comment: visibleComment || null,
+        }),
+    ]);
+    if (paymentUpdateError) throw new Error(paymentUpdateError.message);
+    if (checkoutUpdateError) throw new Error(checkoutUpdateError.message);
+    if (reviewError) throw new Error(reviewError.message);
+
+    if (status === "approved") {
+        await supabase.from("payment_proofs").update({ status: "approved" }).eq("payment_intent_id", paymentIntentId);
+        await supabase.from("tax_documents").insert({
+            checkout_intent_id: typedPayment.checkout_intent_id,
+            payment_intent_id: paymentIntentId,
+            status: "pending_issue",
+            customer_ruc: checkout.ruc,
+            customer_name: checkout.razon_social,
+            customer_email: checkout.billing_email || checkout.admin_email,
+            customer_address: checkout.direccion,
+            concept: `Pago inicial SimpliaLeads - Plan ${cleanText(checkout.plan_name_snapshot)}`,
+            subtotal_usd: typedPayment.amount_subtotal_usd,
+            tax_usd: typedPayment.tax_usd,
+            total_usd: typedPayment.total_amount_usd,
+            metadata: { source: "payment_approval" },
+        });
+    } else {
+        await supabase.from("payment_proofs").update({ status: "rejected" }).eq("payment_intent_id", paymentIntentId);
+    }
+
+    const link = await sendCheckoutAccessEmail({
+        supabase,
+        req,
+        checkout,
+        purpose: status === "approved" ? "registration" : "status",
+        subject: status === "approved" ? "Tu pago de SimpliaLeads fue aprobado" : "Actualización sobre tu pago de SimpliaLeads",
+        title: status === "approved" ? "Pago aprobado" : status === "rejected" ? "No pudimos validar tu comprobante" : "Necesitamos información adicional",
+        paragraphsHtml: status === "approved"
+            ? [
+                `Validamos el pago inicial de <strong>${cleanText(checkout.business_name)}</strong>.`,
+                "Ya puedes crear tu cuenta administrativa y continuar con el onboarding.",
+            ]
+            : [
+                `Revisamos el comprobante de <strong>${cleanText(checkout.business_name)}</strong>.`,
+                visibleComment || "Por favor revisa la observación y vuelve a subir la información solicitada.",
+            ],
+        ctaLabel: status === "approved" ? "Crear cuenta" : "Ver estado del pago",
+        source: `admin_${status}`,
+    });
+
+    return {
+        ok: true,
+        registrationUrl: status === "approved" ? link.url : "",
+        statusUrl: status === "approved" ? "" : link.url,
+        paymentIntentId,
+        status,
+    };
+};
+
+const convertCheckoutToRegistration = async (supabase: SupabaseClient, body: UnknownRecord) => {
+    const paymentIntentId = cleanText(body.paymentIntentId);
+    if (!paymentIntentId) throw new Error("paymentIntentId es obligatorio.");
+    const { data: payment, error } = await supabase
+        .from("payment_intents")
+        .select("id, status, checkout_intents(status)")
+        .eq("id", paymentIntentId)
+        .maybeSingle();
+    if (error) throw new Error(error.message);
+    if (!payment) throw new Error("El pago no existe.");
+    if (cleanText((payment as UnknownRecord).status) !== "approved") throw new Error("Solo pagos aprobados pueden continuar a registro.");
+    return { ok: true };
+};
+
+const receivePayphoneWebhook = async (supabase: SupabaseClient, req: Request, body: UnknownRecord) => {
+    const providerReference = cleanText(
+        body.ClientTransactionId ||
+        body.clientTransactionId ||
+        body.Reference ||
+        body.reference,
+    );
+    const transactionId = cleanText(body.TransactionId || body.transactionId || body.id);
+    const eventId = transactionId || `${providerReference || "payphone"}-${Date.now()}`;
+    const { error } = await supabase.from("provider_webhook_events").insert({
+        provider: "payphone",
+        event_id: eventId,
+        provider_reference: providerReference || null,
+        event_type: cleanText(
+            body.TransactionStatus ||
+            body.transactionStatus ||
+            body.StatusCode ||
+            body.status ||
+            "NotificacionPago",
+        ),
+        payload: body,
+        headers: Object.fromEntries(req.headers.entries()),
+        status: "received",
+        error_message: null,
+    });
+    if (error && !error.message.includes("duplicate")) throw new Error(error.message);
+    return { ok: true, status: "received" };
+};
+
+serve(async (req) => {
+    if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
+    if (req.method !== "POST") return jsonResponse({ ok: false, error: "Método no permitido." }, { status: 405 });
+
+    try {
+        const url = new URL(req.url);
+        const body = await req.json().catch(() => ({})) as UnknownRecord;
+        const queryAction = cleanText(url.searchParams.get("action"));
+        const queryProvider = cleanText(url.searchParams.get("provider"));
+        const inferredPayphoneWebhook = queryProvider === "payphone" || Boolean(
+            cleanText(body.clientTransactionId || body.ClientTransactionId || body.transactionId || body.TransactionId),
+        );
+        const action = cleanText(body.action) || queryAction || (inferredPayphoneWebhook ? "NotificacionPago" : "");
+        if (!action) return jsonResponse({ ok: false, error: "action es obligatorio." }, { status: 400 });
+        if (!PUBLIC_ACTIONS.has(action) && !ADMIN_ACTIONS.has(action)) {
+            return jsonResponse({ ok: false, error: `Acción desconocida: ${action}` }, { status: 400 });
+        }
+
+        const supabase = serviceClient();
+
+        if (ADMIN_ACTIONS.has(action)) {
+            const profile = await requirePlatformAdmin(supabase, req);
+            if (action === "admin_list_pending_payments") return jsonResponse(await listPendingPayments(supabase));
+            if (action === "admin_get_payment_detail") return jsonResponse(await getAdminPaymentDetail(supabase, body));
+            if (action === "admin_approve_payment") return jsonResponse(await reviewPayment(supabase, profile.userId, req, body, "approved"));
+            if (action === "admin_reject_payment") return jsonResponse(await reviewPayment(supabase, profile.userId, req, body, "rejected"));
+            if (action === "admin_request_information") return jsonResponse(await reviewPayment(supabase, profile.userId, req, body, "requires_information"));
+            if (action === "admin_convert_checkout_to_registration") return jsonResponse(await convertCheckoutToRegistration(supabase, body));
+            if (action === "reconcile_payphone_payment") {
+                return jsonResponse({ ok: false, error: "PayPhone queda preparado, pero la conciliación automática requiere cuenta, Token, StoreID y webhook autorizado." }, { status: 501 });
+            }
+        }
+
+        if (action === "get_checkout_catalog") return jsonResponse(await getCheckoutCatalog(supabase));
+        if (action === "create_checkout_intent") return jsonResponse(await createCheckoutIntent(supabase, body));
+        if (action === "request_checkout_status_link") return jsonResponse(await requestCheckoutStatusLink(supabase, req, body));
+        if (action === "accept_terms") return jsonResponse(await acceptTerms(supabase, req, body));
+        if (action === "create_manual_bank_payment") return jsonResponse(await createManualBankPayment(supabase, body));
+        if (action === "upload_payment_proof") return jsonResponse(await uploadPaymentProof(supabase, body));
+        if (action === "submit_payment_for_review") return jsonResponse(await submitPaymentForReview(supabase, req, body));
+        if (action === "get_checkout_status") return jsonResponse(await getCheckoutStatus(supabase, body));
+        if (action === "receive_payphone_webhook") return jsonResponse(await receivePayphoneWebhook(supabase, req, body));
+        if (action === "NotificacionPago") {
+            await receivePayphoneWebhook(supabase, req, body);
+            return payphoneResponse({ Response: true, ErrorCode: "000" });
+        }
+        if (action === "create_payphone_link") {
+            return jsonResponse({ ok: false, error: "PayPhone está preparado como proveedor futuro, pero aún faltan Token, StoreID y autorización de webhook." }, { status: 501 });
+        }
+
+        return jsonResponse({ ok: false, error: `Acción no manejada: ${action}` }, { status: 400 });
+    } catch (error) {
+        const status = Number((error as { status?: number })?.status || 500);
+        return jsonResponse({ ok: false, error: errorMessage(error) }, { status });
+    }
+});

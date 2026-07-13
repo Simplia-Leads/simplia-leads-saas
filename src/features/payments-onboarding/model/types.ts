@@ -1,0 +1,212 @@
+export type CheckoutStatus =
+    | "checkout_created"
+    | "terms_accepted"
+    | "awaiting_payment"
+    | "proof_uploaded"
+    | "pending_review"
+    | "approved"
+    | "rejected"
+    | "requires_information"
+    | "converted"
+    | "canceled"
+    | "expired";
+
+export type PaymentIntentStatus =
+    | "created"
+    | "awaiting_payment"
+    | "proof_uploaded"
+    | "pending_review"
+    | "approved"
+    | "rejected"
+    | "requires_information"
+    | "canceled"
+    | "expired";
+
+export type BillingCycle = "monthly" | "annual";
+
+export interface CheckoutPlan {
+    id: string;
+    code: string;
+    name: string;
+    monthlyPriceUsd: number;
+    ivaIncluded: boolean;
+    includedQualifiedLeads: number;
+    extraLeadPriceUsd: number;
+    includedWhatsappMessages: number;
+    extraWhatsappMessagePriceUsd: number;
+    supportLevel: string;
+    features: string[];
+    isPopular: boolean;
+    displayOrder: number;
+    annualDiscountPercent: number;
+    annualPriceUsd: number | null;
+}
+
+export interface OnboardingFeeOption {
+    code: string;
+    payments: number;
+    amountUsd: number;
+    plusIva: boolean;
+    label: string;
+}
+
+export interface TermsDocument {
+    id: string;
+    code: string;
+    version: string;
+    title: string;
+    contentMd: string;
+    effectiveAt: string;
+}
+
+export interface BankAccountPublic {
+    id?: string;
+    country_code?: string;
+    region_code?: string;
+    region?: string;
+    bank?: string;
+    account_type?: string;
+    account_number?: string;
+    holder?: string;
+    holder_id?: string;
+    currency?: string;
+    email?: string;
+    instructions?: string;
+}
+
+export interface CheckoutCatalog {
+    plans: CheckoutPlan[];
+    onboardingFeeOptions: OnboardingFeeOption[];
+    ivaRate: number;
+    annualPlanSettings: {
+        enabled?: boolean;
+        default_discount_percent?: number;
+        label?: string;
+    };
+    paymentProvider: {
+        active?: string;
+        prepared?: string[];
+        stripe?: string;
+    };
+    bankAccount: BankAccountPublic | null;
+    bankAccounts: BankAccountPublic[];
+    terms: TermsDocument;
+}
+
+export interface PaymentProofSummary {
+    id: string;
+    original_file_name: string;
+    content_type: string;
+    file_size_bytes: number;
+    amount_declared_usd: number | null;
+    transfer_date: string | null;
+    source_bank: string | null;
+    transfer_reference: string | null;
+    comment: string | null;
+    status: string;
+    uploaded_at: string;
+}
+
+export interface CheckoutPaymentSummary {
+    id: string;
+    provider: string;
+    status: PaymentIntentStatus;
+    providerReference: string;
+    amountSubtotalUsd: number;
+    taxUsd: number;
+    totalAmountUsd: number;
+    approvedAt: string | null;
+    rejectedAt: string | null;
+}
+
+export interface CheckoutState {
+    token?: string;
+    id: string;
+    status: CheckoutStatus;
+    businessName: string;
+    ruc: string;
+    razonSocial: string;
+    direccion: string | null;
+    telefono: string | null;
+    adminEmail: string;
+    billingEmail: string | null;
+    planCode: string;
+    planName: string;
+    billingCycle: BillingCycle;
+    onboardingFeeOptionCode: string;
+    onboardingFeeSnapshot: Record<string, unknown>;
+    discountSnapshot: Record<string, unknown>;
+    annualDiscountPercent: number;
+    currency: string;
+    amountSubtotalUsd: number;
+    taxUsd: number;
+    totalAmountUsd: number;
+    convertedAt: string | null;
+    payment: CheckoutPaymentSummary | null;
+    proofs: PaymentProofSummary[];
+    latestReview: {
+        review_status?: string;
+        visible_comment?: string | null;
+        reviewed_at?: string;
+    } | null;
+    bankAccount: BankAccountPublic | null;
+    bankAccounts: BankAccountPublic[];
+    paymentProvider: Record<string, unknown> | null;
+}
+
+export interface CreateCheckoutInput {
+    businessName: string;
+    ruc: string;
+    razonSocial: string;
+    direccion?: string;
+    telefono?: string;
+    adminEmail: string;
+    billingEmail?: string;
+    planCode: string;
+    billingCycle: BillingCycle;
+    onboardingFeeOptionCode: string;
+    discountCode?: string;
+}
+
+export interface UploadPaymentProofInput {
+    token: string;
+    fileName: string;
+    contentType: string;
+    fileBase64: string;
+    amountDeclaredUsd?: number;
+    transferDate?: string;
+    sourceBank?: string;
+    transferReference?: string;
+    comment?: string;
+}
+
+export interface AdminPaymentListItem {
+    id: string;
+    checkout_intent_id: string;
+    provider: string;
+    status: PaymentIntentStatus;
+    provider_reference: string;
+    total_amount_usd: number;
+    created_at: string;
+    updated_at: string;
+    checkout_intents?: {
+        business_name?: string;
+        razon_social?: string;
+        ruc?: string;
+        admin_email?: string;
+        billing_email?: string;
+        plan_name_snapshot?: string;
+        billing_cycle?: BillingCycle;
+        total_amount_usd?: number;
+        status?: CheckoutStatus;
+        created_at?: string;
+    };
+}
+
+export interface AdminPaymentDetail {
+    payment: Record<string, unknown>;
+    proofs: Array<Record<string, unknown> & { signedUrl?: string | null }>;
+    reviews: Record<string, unknown>[];
+    terms: Record<string, unknown>[];
+    taxDocuments: Record<string, unknown>[];
+}

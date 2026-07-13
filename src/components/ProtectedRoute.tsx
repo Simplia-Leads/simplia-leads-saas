@@ -2,13 +2,14 @@ import { Navigate, useLocation } from 'react-router-dom';
 import { useAuth } from '@/context/useAuth';
 import { Loader2 } from 'lucide-react';
 import SubscriptionSuspended from '@/pages/SubscriptionSuspended';
+import PaymentRequired from '@/pages/PaymentRequired';
 
 interface ProtectedRouteProps {
     children: React.ReactNode;
 }
 
 const ProtectedRoute = ({ children }: ProtectedRouteProps) => {
-    const { user, role, loading, onboardingCompleted, subscriptionStatus } = useAuth();
+    const { user, role, loading, onboardingCompleted, subscriptionStatus, paymentGateSatisfied } = useAuth();
     const location = useLocation();
 
     if (loading) {
@@ -37,6 +38,10 @@ const ProtectedRoute = ({ children }: ProtectedRouteProps) => {
     // past_due keeps working (collection is handled manually by Simplia).
     if (subscriptionStatus === 'suspended' || subscriptionStatus === 'canceled') {
         return <SubscriptionSuspended status={subscriptionStatus} />;
+    }
+
+    if (!paymentGateSatisfied) {
+        return <PaymentRequired />;
     }
 
     const isOnboardingRoute = location.pathname.startsWith('/onboarding-bre');

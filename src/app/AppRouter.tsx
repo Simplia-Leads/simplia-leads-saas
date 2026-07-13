@@ -5,6 +5,9 @@ import { DashboardDataProvider } from "@/context/DashboardDataContext";
 
 const Login = lazy(() => import("@/pages/Login"));
 const Register = lazy(() => import("@/pages/Register"));
+const CheckoutPage = lazy(() => import("@/pages/CheckoutPage"));
+const CheckoutLookupPage = lazy(() => import("@/pages/CheckoutLookupPage"));
+const CheckoutStatusPage = lazy(() => import("@/pages/CheckoutStatusPage"));
 const ForgotPassword = lazy(() => import("@/pages/ForgotPassword"));
 const ResetPassword = lazy(() => import("@/pages/ResetPassword"));
 const Team = lazy(() => import("@/pages/Team"));
@@ -26,7 +29,11 @@ export const AppRouter = () => (
         <Suspense fallback={<RouteFallback />}>
             <Routes>
                 <Route path="/login" element={<Login />} />
+                <Route path="/checkout" element={<CheckoutPage />} />
+                <Route path="/checkout/status" element={<CheckoutLookupPage />} />
+                <Route path="/checkout/status/:token" element={<CheckoutStatusPage />} />
                 <Route path="/register" element={<Register />} />
+                <Route path="/register/:token" element={<Register />} />
                 <Route path="/forgot-password" element={<ForgotPassword />} />
                 <Route path="/reset-password" element={<ResetPassword />} />
                 <Route

@@ -5656,6 +5656,11 @@ serve(async (req) => {
         if (action === "create_project") {
             assert(activeOrganizationId, "No existe una organización activa para crear proyectos.", 403);
             assert(role === "platform_admin" || role === "company_admin" || role === "company_owner", "Solo administradores del negocio pueden crear proyectos.", 403);
+            const { data: paymentApproved, error: paymentGateError } = await admin.rpc("has_approved_initial_payment", {
+                target_organization_id: activeOrganizationId,
+            });
+            if (paymentGateError) throw paymentGateError;
+            assert(Boolean(paymentApproved), "Tu pago inicial todavía no está aprobado. No puedes crear proyectos de onboarding BRE.", 403);
             let name = String(body.name || "").trim();
             if (!name) {
                 const { data: org } = await admin.from("organizations").select("name").eq("id", activeOrganizationId).maybeSingle();

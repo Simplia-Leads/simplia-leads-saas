@@ -105,9 +105,14 @@ const Login = () => {
                     <p className="font-display text-lg font-bold text-white">
                         Simplia<span className="text-[hsl(45,93%,58%)]">Leads</span>
                     </p>
-                    <Link to="/register" className="text-sm font-medium text-slate-300 hover:text-white">
-                        Registrar negocio
-                    </Link>
+                    <div className="flex items-center gap-3 text-sm">
+                        <Link to="/checkout/status" className="font-medium text-slate-300 hover:text-white">
+                            Ver pago
+                        </Link>
+                        <Link to="/checkout" className="font-medium text-slate-300 hover:text-white">
+                            Empezar
+                        </Link>
+                    </div>
                 </div>
 
                 <div className="flex flex-1 items-center justify-center px-5 py-12 sm:px-8">
@@ -185,8 +190,14 @@ const Login = () => {
 
                         <p className="mt-8 text-center text-sm text-slate-600">
                             ¿Tu negocio no tiene cuenta?{' '}
-                            <Link to="/register" className="font-semibold text-primary hover:underline">
-                                Regístralo aquí
+                            <Link to="/checkout" className="font-semibold text-primary hover:underline">
+                                Empieza con el pago inicial
+                            </Link>
+                        </p>
+                        <p className="mt-3 text-center text-sm text-slate-600">
+                            ¿Ya enviaste comprobante?{' '}
+                            <Link to="/checkout/status" className="font-semibold text-primary hover:underline">
+                                Consultar estado de pago
                             </Link>
                         </p>
                     </div>

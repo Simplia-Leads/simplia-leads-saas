@@ -8,6 +8,7 @@ export type UserRole = 'platform_admin' | 'company_owner' | 'company_admin' | 'p
 export interface SignUpBillingData {
     planCode: string;
     onboardingFeeOption?: string;
+    checkoutToken?: string;
     ruc: string;
     razonSocial: string;
     direccion?: string;
@@ -21,6 +22,7 @@ export interface AuthContextType {
     organizationId: string | null;
     onboardingCompleted: boolean;
     subscriptionStatus: SubscriptionStatus | null;
+    paymentGateSatisfied: boolean;
     loading: boolean;
     signIn: (email: string, pass: string) => Promise<{ error: AuthError | null }>;
     signUp: (email: string, pass: string, businessName: string, billing: SignUpBillingData) => Promise<{ error: AuthError | null }>;

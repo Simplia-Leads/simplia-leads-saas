@@ -1,0 +1,422 @@
+import { useEffect, useMemo, useState } from "react";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
+import { useMutation, useQuery } from "@tanstack/react-query";
+import { ArrowRight, Building2, Check, CreditCard, FileText, Loader2, Mail, MapPin, MessageCircle, Phone, Receipt, ShieldCheck, Target, Upload } from "lucide-react";
+import { toast } from "sonner";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { validateEcuadorianRuc } from "@/domain/billing/ruc";
+import { fileToBase64, paymentsOnboardingClient } from "@/features/payments-onboarding/infrastructure/PaymentsOnboardingClient";
+import type { BillingCycle, CheckoutPlan, OnboardingFeeOption } from "@/features/payments-onboarding/model/types";
+import { TermsDocumentDialog } from "@/features/payments-onboarding/ui/TermsDocumentDialog";
+
+const money = new Intl.NumberFormat("es-EC", { style: "currency", currency: "USD", minimumFractionDigits: 2 });
+const numberFormatter = new Intl.NumberFormat("es-EC");
+
+const TopBar = () => (
+    <header className="bg-[#152252]">
+        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-5 py-4">
+            <p className="font-display text-lg font-bold text-white">
+                Simplia<span className="text-[hsl(45,93%,58%)]">Leads</span>
+            </p>
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm text-slate-300">
+                <Link to="/checkout/status" className="font-semibold text-white underline-offset-4 hover:underline">
+                    Consultar estado de pago
+                </Link>
+                <span>
+                    ¿Ya tienes cuenta?{" "}
+                    <Link to="/login" className="font-semibold text-white underline-offset-4 hover:underline">
+                        Iniciar sesión
+                    </Link>
+                </span>
+            </div>
+        </div>
+    </header>
+);
+
+const annualPrice = (plan: CheckoutPlan) =>
+    plan.annualPriceUsd ?? Math.round(plan.monthlyPriceUsd * 12 * (1 - plan.annualDiscountPercent / 100) * 100) / 100;
+
+const estimateTotal = (plan: CheckoutPlan | null, fee: OnboardingFeeOption | null, cycle: BillingCycle, ivaRate: number) => {
+    if (!plan || !fee) return 0;
+    const subscription = cycle === "annual" ? annualPrice(plan) : plan.monthlyPriceUsd;
+    const onboardingTax = fee.plusIva ? fee.amountUsd * ivaRate : 0;
+    return Math.round((subscription + fee.amountUsd + onboardingTax) * 100) / 100;
+};
+
+const fileList = (files: FileList | null) => Array.from(files ?? []).slice(0, 3);
+
+const RequiredMark = () => <span className="ml-0.5 text-red-600" aria-hidden="true">*</span>;
+
+const CheckoutPage = () => {
+    const navigate = useNavigate();
+    const [searchParams] = useSearchParams();
+    const discountCode = searchParams.get("discount")?.trim() || "";
+    const catalogQuery = useQuery({
+        queryKey: ["payments-onboarding", "catalog"],
+        queryFn: paymentsOnboardingClient.getCheckoutCatalog,
+    });
+
+    const catalog = catalogQuery.data;
+    const [selectedPlanCode, setSelectedPlanCode] = useState("");
+    const [selectedFeeCode, setSelectedFeeCode] = useState("");
+    const [billingCycle, setBillingCycle] = useState<BillingCycle>("monthly");
+    const [businessName, setBusinessName] = useState("");
+    const [ruc, setRuc] = useState("");
+    const [razonSocial, setRazonSocial] = useState("");
+    const [direccion, setDireccion] = useState("");
+    const [telefono, setTelefono] = useState("");
+    const [adminEmail, setAdminEmail] = useState("");
+    const [billingEmail, setBillingEmail] = useState("");
+    const [acceptedTerms, setAcceptedTerms] = useState(false);
+    const [termsRead, setTermsRead] = useState(false);
+    const [termsDialogOpen, setTermsDialogOpen] = useState(false);
+    const [proofFiles, setProofFiles] = useState<File[]>([]);
+    const [comment, setComment] = useState("");
+
+    useEffect(() => {
+        if (!catalog) return;
+        const popular = catalog.plans.find((plan) => plan.isPopular) ?? catalog.plans[0];
+        if (popular) setSelectedPlanCode((current) => current || popular.code);
+        if (catalog.onboardingFeeOptions[0]) setSelectedFeeCode((current) => current || catalog.onboardingFeeOptions[0].code);
+    }, [catalog]);
+
+    const currentPlan = catalog?.plans.find((plan) => plan.code === selectedPlanCode) ?? null;
+    const currentFee = catalog?.onboardingFeeOptions.find((fee) => fee.code === selectedFeeCode) ?? null;
+    const totalEstimate = useMemo(
+        () => estimateTotal(currentPlan, currentFee, billingCycle, catalog?.ivaRate ?? 0.15),
+        [catalog?.ivaRate, billingCycle, currentFee, currentPlan],
+    );
+
+    const submitMutation = useMutation({
+        mutationFn: async () => {
+            if (!catalog || !currentPlan || !currentFee) throw new Error("Selecciona plan y onboarding.");
+            const rucValidation = validateEcuadorianRuc(ruc);
+            if (!rucValidation.valid) throw new Error(rucValidation.error ?? "RUC inválido.");
+            if (!telefono.trim()) throw new Error("Ingresa un teléfono de contacto.");
+            if (!direccion.trim()) throw new Error("Ingresa la dirección fiscal.");
+            if (!acceptedTerms) throw new Error("Debes aceptar los Términos y Condiciones.");
+            if (!proofFiles.length) throw new Error("Sube al menos un comprobante.");
+            if (proofFiles.length > 3) throw new Error("Solo puedes subir hasta 3 comprobantes.");
+
+            let checkout = await paymentsOnboardingClient.createCheckoutIntent({
+                businessName: businessName.trim(),
+                ruc: ruc.trim(),
+                razonSocial: razonSocial.trim(),
+                direccion: direccion.trim(),
+                telefono: telefono.trim(),
+                adminEmail: adminEmail.trim(),
+                billingEmail: billingEmail.trim(),
+                planCode: selectedPlanCode,
+                billingCycle,
+                onboardingFeeOptionCode: selectedFeeCode,
+                discountCode: discountCode || undefined,
+            });
+            if (!checkout.token) throw new Error("No se recibió token de checkout.");
+            const token = checkout.token;
+            checkout = await paymentsOnboardingClient.acceptTerms(token, catalog.terms.id);
+            checkout = await paymentsOnboardingClient.createManualBankPayment(token);
+            for (const file of proofFiles) {
+                const fileBase64 = await fileToBase64(file);
+                checkout = await paymentsOnboardingClient.uploadPaymentProof({
+                    token,
+                    fileName: file.name,
+                    contentType: file.type,
+                    fileBase64,
+                    comment: comment.trim() || undefined,
+                });
+            }
+            checkout = await paymentsOnboardingClient.submitPaymentForReview(token);
+            return { token, checkout };
+        },
+        onSuccess: ({ token }) => {
+            toast.success("Comprobante enviado. También enviamos un enlace de seguimiento a tu correo.");
+            navigate(`/checkout/status/${token}`, { replace: true });
+        },
+        onError: (error) => toast.error(error instanceof Error ? error.message : "No se pudo enviar el pago."),
+    });
+
+    if (catalogQuery.isLoading) {
+        return (
+            <div className="flex min-h-screen items-center justify-center bg-slate-50">
+                <Loader2 className="h-8 w-8 animate-spin text-primary" />
+            </div>
+        );
+    }
+
+    if (catalogQuery.error || !catalog) {
+        return (
+            <div className="min-h-screen bg-slate-50">
+                <TopBar />
+                <div className="mx-auto max-w-2xl px-5 py-16">
+                    <Alert variant="destructive">
+                        <AlertTitle>No se pudo cargar el checkout</AlertTitle>
+                        <AlertDescription>{catalogQuery.error instanceof Error ? catalogQuery.error.message : "Intenta nuevamente."}</AlertDescription>
+                    </Alert>
+                </div>
+            </div>
+        );
+    }
+
+    const annualEnabled = Boolean(catalog.annualPlanSettings.enabled);
+    const bankAccounts = catalog.bankAccounts.length > 0
+        ? catalog.bankAccounts
+        : catalog.bankAccount
+            ? [catalog.bankAccount]
+            : [];
+
+    return (
+        <div className="min-h-screen bg-slate-50">
+            <TopBar />
+            <main className="mx-auto max-w-6xl px-5 py-10">
+                <div className="mb-8 text-center">
+                    <p className="text-xs font-semibold uppercase tracking-[0.22em] text-primary">Pago inicial</p>
+                    <h1 className="mt-2 font-display text-4xl font-bold tracking-tight text-slate-950">Empieza con SimpliaLeads</h1>
+                    <p className="mx-auto mt-3 max-w-2xl text-slate-600">
+                        Primero registramos tu pago y T&C. Cuando Simplia apruebe el comprobante podrás crear tu cuenta y continuar al onboarding BRE.
+                    </p>
+                </div>
+
+                <form
+                    className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_360px]"
+                    onSubmit={(event) => {
+                        event.preventDefault();
+                        submitMutation.mutate();
+                    }}
+                >
+                    <div className="space-y-6">
+                        <Card>
+                            <CardHeader>
+                                <CardTitle className="flex items-center gap-2"><Target className="h-5 w-5 text-primary" /> 1. Plan <RequiredMark /></CardTitle>
+                            </CardHeader>
+                            <CardContent className="space-y-5">
+                                <div className="grid gap-4 md:grid-cols-3">
+                                    {catalog.plans.map((plan) => {
+                                        const selected = plan.code === selectedPlanCode;
+                                        return (
+                                            <button
+                                                key={plan.code}
+                                                type="button"
+                                                onClick={() => setSelectedPlanCode(plan.code)}
+                                                className={`rounded-2xl border-2 bg-white p-5 text-left transition ${selected ? "border-primary shadow-lg shadow-primary/10" : "border-border hover:border-slate-300"}`}
+                                            >
+                                                <div className="flex items-center justify-between">
+                                                    <span className="font-display text-lg font-bold">{plan.name}</span>
+                                                    {selected && <Check className="h-5 w-5 text-primary" />}
+                                                </div>
+                                                <p className="mt-2 font-display text-3xl font-extrabold">{money.format(plan.monthlyPriceUsd)}</p>
+                                                <p className="text-xs text-slate-500">mensual · IVA incluido</p>
+                                                <div className="mt-4 grid grid-cols-2 gap-2 text-xs text-slate-600">
+                                                    <span>{numberFormatter.format(plan.includedQualifiedLeads)} SQLs</span>
+                                                    <span>{numberFormatter.format(plan.includedWhatsappMessages)} WhatsApp</span>
+                                                </div>
+                                                {plan.annualDiscountPercent > 0 && (
+                                                    <p className="mt-3 rounded-full bg-emerald-50 px-3 py-1 text-xs font-semibold text-emerald-700">
+                                                        Anual -{plan.annualDiscountPercent}%
+                                                    </p>
+                                                )}
+                                            </button>
+                                        );
+                                    })}
+                                </div>
+                                {annualEnabled && (
+                                    <div className="grid gap-3 sm:grid-cols-2">
+                                        <button type="button" onClick={() => setBillingCycle("monthly")} className={`rounded-xl border p-4 text-left ${billingCycle === "monthly" ? "border-primary bg-primary/5" : "border-border bg-white"}`}>
+                                            <p className="font-semibold">Mensual</p>
+                                            <p className="text-sm text-slate-500">Primer mes + onboarding inicial.</p>
+                                        </button>
+                                        <button type="button" onClick={() => setBillingCycle("annual")} className={`rounded-xl border p-4 text-left ${billingCycle === "annual" ? "border-primary bg-primary/5" : "border-border bg-white"}`}>
+                                            <p className="font-semibold">Anual</p>
+                                            <p className="text-sm text-slate-500">12 meses con descuento parametrizable.</p>
+                                        </button>
+                                    </div>
+                                )}
+                                <div className="space-y-2">
+                                    <Label htmlFor="onboardingFee">Onboarding inicial <RequiredMark /></Label>
+                                    <select
+                                        id="onboardingFee"
+                                        value={selectedFeeCode}
+                                        onChange={(event) => setSelectedFeeCode(event.target.value)}
+                                        className="h-11 w-full rounded-md border border-input bg-white px-3 text-sm"
+                                        required
+                                    >
+                                        {catalog.onboardingFeeOptions.map((fee) => (
+                                            <option key={fee.code} value={fee.code}>{fee.label}</option>
+                                        ))}
+                                    </select>
+                                </div>
+                            </CardContent>
+                        </Card>
+
+                        <Card>
+                            <CardHeader>
+                                <CardTitle className="flex items-center gap-2"><Building2 className="h-5 w-5 text-primary" /> 2. Datos de facturación</CardTitle>
+                                <p className="text-xs text-slate-500">Los campos marcados con <RequiredMark /> son obligatorios para validar pago y factura.</p>
+                            </CardHeader>
+                            <CardContent className="grid gap-4 sm:grid-cols-2">
+                                <div className="space-y-2">
+                                    <Label htmlFor="businessName">Nombre comercial <RequiredMark /></Label>
+                                    <Input id="businessName" value={businessName} onChange={(event) => setBusinessName(event.target.value)} required />
+                                </div>
+                                <div className="space-y-2">
+                                    <Label htmlFor="ruc">RUC <RequiredMark /></Label>
+                                    <Input id="ruc" inputMode="numeric" maxLength={13} value={ruc} onChange={(event) => setRuc(event.target.value.replace(/\D/g, ""))} required />
+                                </div>
+                                <div className="space-y-2">
+                                    <Label htmlFor="razonSocial">Razón social <RequiredMark /></Label>
+                                    <Input id="razonSocial" value={razonSocial} onChange={(event) => setRazonSocial(event.target.value)} required />
+                                </div>
+                                <div className="space-y-2">
+                                    <Label htmlFor="telefono">Teléfono <RequiredMark /></Label>
+                                    <Input id="telefono" type="tel" value={telefono} onChange={(event) => setTelefono(event.target.value)} required />
+                                </div>
+                                <div className="space-y-2 sm:col-span-2">
+                                    <Label htmlFor="direccion">Dirección fiscal <RequiredMark /></Label>
+                                    <Input id="direccion" value={direccion} onChange={(event) => setDireccion(event.target.value)} required />
+                                </div>
+                                <div className="space-y-2">
+                                    <Label htmlFor="adminEmail">Correo administrativo <RequiredMark /></Label>
+                                    <Input id="adminEmail" type="email" value={adminEmail} onChange={(event) => setAdminEmail(event.target.value)} required />
+                                </div>
+                                <div className="space-y-2">
+                                    <Label htmlFor="billingEmail">Correo de facturación</Label>
+                                    <Input id="billingEmail" type="email" value={billingEmail} onChange={(event) => setBillingEmail(event.target.value)} placeholder="Opcional" />
+                                </div>
+                            </CardContent>
+                        </Card>
+
+                        <Card>
+                            <CardHeader>
+                                <CardTitle className="flex items-center gap-2"><ShieldCheck className="h-5 w-5 text-primary" /> 3. Términos y pago</CardTitle>
+                            </CardHeader>
+                            <CardContent className="space-y-5">
+                                <div className="rounded-xl border bg-slate-50 p-4">
+                                    <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+                                        <div>
+                                            <p className="font-semibold">{catalog.terms.title}</p>
+                                            <p className="mt-1 text-xs text-slate-500">Versión {catalog.terms.version} · Documento controlado SL-LEGAL-001</p>
+                                            <p className="mt-2 max-w-2xl text-sm leading-6 text-slate-600">
+                                                Revisa el documento completo antes de aceptar. La aceptación queda registrada con versión, fecha y evidencia del checkout.
+                                            </p>
+                                        </div>
+                                        <Button type="button" variant="outline" className="shrink-0" onClick={() => setTermsDialogOpen(true)}>
+                                            <FileText className="mr-2 h-4 w-4" />
+                                            Leer términos
+                                        </Button>
+                                    </div>
+                                    <label className="mt-4 flex items-start gap-2 rounded-lg border bg-white p-3 text-sm">
+                                        <input
+                                            type="checkbox"
+                                            className="mt-1"
+                                            checked={acceptedTerms}
+                                            onChange={(event) => setAcceptedTerms(event.target.checked)}
+                                            required
+                                        />
+                                        <span className="text-slate-700">
+                                            Acepto los Términos y Condiciones versionados para iniciar el proceso de pago. <RequiredMark />
+                                            {termsRead && <span className="block text-xs text-emerald-700">Documento revisado en esta sesión.</span>}
+                                        </span>
+                                    </label>
+                                    <TermsDocumentDialog
+                                        open={termsDialogOpen}
+                                        terms={catalog.terms}
+                                        onOpenChange={setTermsDialogOpen}
+                                        onRead={() => setTermsRead(true)}
+                                    />
+                                </div>
+
+                                <div className="grid gap-4 sm:grid-cols-2">
+                                    <div className="rounded-xl border-2 border-primary bg-primary/5 p-4">
+                                        <div className="flex items-center gap-2 font-semibold"><Receipt className="h-4 w-4" /> Transferencia bancaria</div>
+                                        <p className="mt-1 text-sm text-slate-600">Método activo para MVP con revisión manual.</p>
+                                    </div>
+                                    <div className="rounded-xl border border-dashed border-slate-300 bg-white p-4 opacity-70">
+                                        <div className="flex items-center gap-2 font-semibold"><CreditCard className="h-4 w-4" /> PayPhone</div>
+                                        <p className="mt-1 text-sm text-slate-600">Próximamente, al tener Token, StoreID y webhook autorizado.</p>
+                                    </div>
+                                </div>
+
+                                <div className="rounded-xl border bg-white p-4 text-sm">
+                                    <p className="font-semibold">Datos para transferencia</p>
+                                    {bankAccounts.length === 0 ? (
+                                        <p className="mt-3 text-slate-600">La cuenta bancaria será confirmada por Simplia antes de recibir pagos.</p>
+                                    ) : (
+                                        <div className="mt-3 grid gap-3">
+                                            {bankAccounts.map((bank, index) => (
+                                                <div key={bank.id ?? `${bank.bank}-${bank.account_number}-${index}`} className="rounded-lg border border-slate-200 bg-slate-50 p-3">
+                                                    <dl className="grid gap-2 sm:grid-cols-2">
+                                                        <div><dt className="text-slate-500">Banco</dt><dd className="font-medium">{bank.bank ?? "Por confirmar"}</dd></div>
+                                                        <div><dt className="text-slate-500">Tipo</dt><dd>{bank.account_type ?? "Por confirmar"}</dd></div>
+                                                        <div><dt className="text-slate-500">Cuenta</dt><dd className="font-semibold">{bank.account_number ?? "Por confirmar"}</dd></div>
+                                                        <div><dt className="text-slate-500">Titular</dt><dd>{bank.holder ?? "Simplia"}</dd></div>
+                                                        {bank.holder_id && <div><dt className="text-slate-500">RUC / ID</dt><dd>{bank.holder_id}</dd></div>}
+                                                        {bank.region && <div><dt className="text-slate-500">Región</dt><dd>{bank.region}</dd></div>}
+                                                    </dl>
+                                                    {bank.instructions && <p className="mt-3 text-slate-600">{bank.instructions}</p>}
+                                                </div>
+                                            ))}
+                                        </div>
+                                    )}
+                                </div>
+
+                                <div className="grid gap-4 sm:grid-cols-2">
+                                    <div className="space-y-2 sm:col-span-2">
+                                        <Label htmlFor="proofFiles">Comprobantes (1 a 3) <RequiredMark /></Label>
+                                        <Input id="proofFiles" type="file" multiple accept="image/png,image/jpeg,application/pdf" onChange={(event) => setProofFiles(fileList(event.target.files))} required />
+                                    </div>
+                                    <div className="space-y-2 sm:col-span-2">
+                                        <Label htmlFor="comment">Nota opcional</Label>
+                                        <Input id="comment" value={comment} onChange={(event) => setComment(event.target.value)} />
+                                    </div>
+                                </div>
+                            </CardContent>
+                        </Card>
+                    </div>
+
+                    <aside className="space-y-4 lg:sticky lg:top-6 lg:self-start">
+                        <Card className="border-[#152252]">
+                            <CardHeader className="bg-[#152252] text-white">
+                                <CardTitle>Resumen</CardTitle>
+                            </CardHeader>
+                            <CardContent className="space-y-4 pt-6">
+                                <div className="space-y-2 text-sm">
+                                    <div className="flex items-center justify-between"><span>Plan</span><strong>{currentPlan?.name ?? "—"}</strong></div>
+                                    <div className="flex items-center justify-between"><span>Ciclo</span><strong>{billingCycle === "annual" ? "Anual" : "Mensual"}</strong></div>
+                                    <div className="flex items-center justify-between"><span>Onboarding</span><strong>{currentFee?.label ?? "—"}</strong></div>
+                                    {discountCode && (
+                                        <div className="flex items-center justify-between text-emerald-700">
+                                            <span>Descuento interno</span><strong>{discountCode}</strong>
+                                        </div>
+                                    )}
+                                    <div className="border-t pt-3">
+                                        <p className="text-xs uppercase tracking-wide text-slate-500">Total inicial estimado</p>
+                                        <p className="font-display text-3xl font-extrabold text-[#152252]">{money.format(totalEstimate)}</p>
+                                    </div>
+                                </div>
+                                <Button className="h-12 w-full bg-[hsl(45,93%,58%)] font-display font-bold text-[#152252] hover:bg-[hsl(45,93%,52%)]" disabled={submitMutation.isPending}>
+                                    {submitMutation.isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Upload className="mr-2 h-4 w-4" />}
+                                    Enviar pago a revisión
+                                </Button>
+                                <p className="text-xs leading-relaxed text-slate-500">
+                                    Crear este checkout no crea una cuenta operativa. El registro queda disponible solo cuando Simplia apruebe el pago.
+                                </p>
+                            </CardContent>
+                        </Card>
+                        <div className="grid gap-2 text-xs text-slate-500">
+                            <p className="flex items-center gap-2"><Mail className="h-3.5 w-3.5" /> Recibirás notificaciones en el correo administrativo.</p>
+                            <p className="flex items-center gap-2"><FileText className="h-3.5 w-3.5" /> La factura se registra para emisión electrónica SRI.</p>
+                            <p className="flex items-center gap-2"><MapPin className="h-3.5 w-3.5" /> Se usan los datos fiscales declarados.</p>
+                            <p className="flex items-center gap-2"><Phone className="h-3.5 w-3.5" /> Simplia puede contactarte si falta información.</p>
+                            <p className="flex items-center gap-2"><MessageCircle className="h-3.5 w-3.5" /> El onboarding BRE se habilita después del pago aprobado.</p>
+                        </div>
+                    </aside>
+                </form>
+            </main>
+        </div>
+    );
+};
+
+export default CheckoutPage;

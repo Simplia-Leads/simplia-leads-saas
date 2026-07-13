@@ -1,0 +1,238 @@
+import { supabase } from "@/lib/supabase";
+import { invokeAuthenticatedFunction } from "@/infrastructure/supabase/EdgeFunctionClient";
+import type {
+    AdminPaymentDetail,
+    AdminPaymentListItem,
+    CheckoutCatalog,
+    CheckoutPlan,
+    CheckoutState,
+    CreateCheckoutInput,
+    OnboardingFeeOption,
+    TermsDocument,
+    UploadPaymentProofInput,
+} from "../model/types";
+
+const FUNCTION_NAME = "payments-onboarding-api";
+
+interface ApiBaseResponse {
+    ok: boolean;
+    error?: string;
+}
+
+interface RawPlan {
+    id: string;
+    code: string;
+    name: string;
+    monthly_price_usd: number | string;
+    iva_included: boolean;
+    included_qualified_leads: number;
+    extra_lead_price_usd: number | string;
+    included_whatsapp_messages: number;
+    extra_whatsapp_message_price_usd: number | string;
+    support_level: string | null;
+    features: unknown;
+    is_popular: boolean;
+    display_order: number;
+    annual_discount_percent: number | string;
+    annual_price_usd: number | string | null;
+}
+
+interface RawTerms {
+    id: string;
+    code: string;
+    version: string;
+    title: string;
+    content_md: string;
+    effective_at: string;
+}
+
+interface RawOnboardingFeeOption {
+    code: string;
+    payments: number;
+    amount_usd?: number | string;
+    amountUsd?: number | string;
+    plus_iva?: boolean;
+    plusIva?: boolean;
+    label: string;
+}
+
+const toStringArray = (value: unknown): string[] =>
+    Array.isArray(value) ? value.filter((item): item is string => typeof item === "string") : [];
+
+const mapPlan = (row: RawPlan): CheckoutPlan => ({
+    id: row.id,
+    code: row.code,
+    name: row.name,
+    monthlyPriceUsd: Number(row.monthly_price_usd),
+    ivaIncluded: row.iva_included,
+    includedQualifiedLeads: row.included_qualified_leads,
+    extraLeadPriceUsd: Number(row.extra_lead_price_usd),
+    includedWhatsappMessages: row.included_whatsapp_messages,
+    extraWhatsappMessagePriceUsd: Number(row.extra_whatsapp_message_price_usd),
+    supportLevel: row.support_level ?? "",
+    features: toStringArray(row.features),
+    isPopular: row.is_popular,
+    displayOrder: row.display_order,
+    annualDiscountPercent: Number(row.annual_discount_percent ?? 0),
+    annualPriceUsd: row.annual_price_usd === null ? null : Number(row.annual_price_usd),
+});
+
+const mapTerms = (row: RawTerms): TermsDocument => ({
+    id: row.id,
+    code: row.code,
+    version: row.version,
+    title: row.title,
+    contentMd: row.content_md,
+    effectiveAt: row.effective_at,
+});
+
+const mapFeeOption = (row: RawOnboardingFeeOption): OnboardingFeeOption => ({
+    code: row.code,
+    payments: Number(row.payments ?? 1),
+    amountUsd: Number(row.amountUsd ?? row.amount_usd ?? 0),
+    plusIva: Boolean(row.plusIva ?? row.plus_iva),
+    label: row.label,
+});
+
+const ensureOk = <T extends ApiBaseResponse>(response: T): T => {
+    if (!response.ok) throw new Error(response.error || "No se pudo ejecutar la acción solicitada.");
+    return response;
+};
+
+const invokePublic = async <T extends ApiBaseResponse>(body: Record<string, unknown>): Promise<T> => {
+    const { data, error } = await supabase.functions.invoke<T>(FUNCTION_NAME, { body });
+    if (error) throw new Error(error.message || "No se pudo contactar el servicio de pagos.");
+    return ensureOk(data as T);
+};
+
+export const paymentsOnboardingClient = {
+    async getCheckoutCatalog(): Promise<CheckoutCatalog> {
+        const response = await invokePublic<ApiBaseResponse & {
+            plans: RawPlan[];
+            onboardingFeeOptions: RawOnboardingFeeOption[];
+            ivaRate: number;
+            annualPlanSettings: CheckoutCatalog["annualPlanSettings"];
+            paymentProvider: CheckoutCatalog["paymentProvider"];
+            bankAccount: CheckoutCatalog["bankAccount"];
+            bankAccounts?: CheckoutCatalog["bankAccounts"];
+            terms: RawTerms;
+        }>({ action: "get_checkout_catalog" });
+        return {
+            plans: response.plans.map(mapPlan),
+            onboardingFeeOptions: response.onboardingFeeOptions.map(mapFeeOption),
+            ivaRate: response.ivaRate,
+            annualPlanSettings: response.annualPlanSettings,
+            paymentProvider: response.paymentProvider,
+            bankAccount: response.bankAccount,
+            bankAccounts: response.bankAccounts ?? (response.bankAccount ? [response.bankAccount] : []),
+            terms: mapTerms(response.terms),
+        };
+    },
+
+    async createCheckoutIntent(input: CreateCheckoutInput): Promise<CheckoutState> {
+        const response = await invokePublic<ApiBaseResponse & { checkout: CheckoutState }>({
+            action: "create_checkout_intent",
+            ...input,
+        });
+        return response.checkout;
+    },
+
+    async acceptTerms(token: string, termsDocumentId: string): Promise<CheckoutState> {
+        const response = await invokePublic<ApiBaseResponse & { checkout: CheckoutState }>({
+            action: "accept_terms",
+            token,
+            termsDocumentId,
+        });
+        return response.checkout;
+    },
+
+    async createManualBankPayment(token: string): Promise<CheckoutState> {
+        const response = await invokePublic<ApiBaseResponse & { checkout: CheckoutState }>({
+            action: "create_manual_bank_payment",
+            token,
+        });
+        return response.checkout;
+    },
+
+    async uploadPaymentProof(input: UploadPaymentProofInput): Promise<CheckoutState> {
+        const response = await invokePublic<ApiBaseResponse & { checkout: CheckoutState }>({
+            action: "upload_payment_proof",
+            ...input,
+        });
+        return response.checkout;
+    },
+
+    async submitPaymentForReview(token: string): Promise<CheckoutState> {
+        const response = await invokePublic<ApiBaseResponse & { checkout: CheckoutState }>({
+            action: "submit_payment_for_review",
+            token,
+        });
+        return response.checkout;
+    },
+
+    async getCheckoutStatus(token: string): Promise<CheckoutState> {
+        const response = await invokePublic<ApiBaseResponse & { checkout: CheckoutState }>({
+            action: "get_checkout_status",
+            token,
+        });
+        return response.checkout;
+    },
+
+    async requestCheckoutStatusLink(input: { adminEmail: string; ruc: string }): Promise<{ message: string }> {
+        const response = await invokePublic<ApiBaseResponse & { message: string }>({
+            action: "request_checkout_status_link",
+            adminEmail: input.adminEmail,
+            ruc: input.ruc,
+        });
+        return { message: response.message };
+    },
+
+    async adminListPendingPayments(): Promise<AdminPaymentListItem[]> {
+        const response = await invokeAuthenticatedFunction<ApiBaseResponse & { items: AdminPaymentListItem[] }>(FUNCTION_NAME, {
+            action: "admin_list_pending_payments",
+        });
+        return ensureOk(response).items ?? [];
+    },
+
+    async adminGetPaymentDetail(paymentIntentId: string): Promise<AdminPaymentDetail> {
+        const response = await invokeAuthenticatedFunction<ApiBaseResponse & AdminPaymentDetail>(FUNCTION_NAME, {
+            action: "admin_get_payment_detail",
+            paymentIntentId,
+        });
+        return ensureOk(response);
+    },
+
+    async adminApprovePayment(paymentIntentId: string, internalComment?: string): Promise<void> {
+        await invokeAuthenticatedFunction<ApiBaseResponse>(FUNCTION_NAME, {
+            action: "admin_approve_payment",
+            paymentIntentId,
+            internalComment: internalComment ?? "",
+        }).then(ensureOk);
+    },
+
+    async adminRejectPayment(paymentIntentId: string, visibleComment: string, internalComment?: string): Promise<void> {
+        await invokeAuthenticatedFunction<ApiBaseResponse>(FUNCTION_NAME, {
+            action: "admin_reject_payment",
+            paymentIntentId,
+            visibleComment,
+            internalComment: internalComment ?? "",
+        }).then(ensureOk);
+    },
+
+    async adminRequestInformation(paymentIntentId: string, visibleComment: string, internalComment?: string): Promise<void> {
+        await invokeAuthenticatedFunction<ApiBaseResponse>(FUNCTION_NAME, {
+            action: "admin_request_information",
+            paymentIntentId,
+            visibleComment,
+            internalComment: internalComment ?? "",
+        }).then(ensureOk);
+    },
+};
+
+export const fileToBase64 = (file: File): Promise<string> =>
+    new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(String(reader.result ?? ""));
+        reader.onerror = () => reject(reader.error ?? new Error("No se pudo leer el archivo."));
+        reader.readAsDataURL(file);
+    });
