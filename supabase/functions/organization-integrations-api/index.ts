@@ -857,6 +857,140 @@ serve(async (req) => {
             return jsonResponse({ ok: true });
         }
 
+        // Planes tab (/admin): full subscription_plans catalog including
+        // inactive ones — unlike the public frontend's fetchActivePlans(),
+        // which filters is_active.
+        if (action === "admin_list_plans") {
+            const { data, error } = await supabase
+                .from("subscription_plans")
+                .select("*")
+                .order("display_order", { ascending: true });
+            if (error) throw new Error(error.message);
+            return jsonResponse({ ok: true, items: data ?? [] });
+        }
+
+        // Partial patch of an existing plan. The numeric ranges validated
+        // here mirror the real CHECK constraints on subscription_plans
+        // (20260706122000_subscription_billing_model.sql:107-110 for the
+        // >= 0 checks, 20260710120000_payments_onboarding_gate.sql:12-16 for
+        // annual_discount_percent [0,100] and annual_price_usd >= 0 or null)
+        // so callers get a readable Spanish error before Postgres would
+        // reject the raw CHECK violation.
+        if (action === "admin_update_plan") {
+            const planId = cleanText(body.planId);
+            if (!planId) return jsonResponse({ ok: false, error: "planId es obligatorio." }, { status: 400 });
+
+            const updates: UnknownRecord = {};
+            const numericFields = [
+                "monthly_price_usd",
+                "included_qualified_leads",
+                "extra_lead_price_usd",
+                "included_whatsapp_messages",
+                "extra_whatsapp_message_price_usd",
+                "display_order",
+            ];
+            for (const field of numericFields) {
+                if (body[field] !== undefined) {
+                    const value = Number(body[field]);
+                    if (!Number.isFinite(value) || value < 0) {
+                        return jsonResponse({ ok: false, error: `${field} debe ser un número mayor o igual a 0.` }, { status: 400 });
+                    }
+                    updates[field] = value;
+                }
+            }
+            if (body.annual_discount_percent !== undefined) {
+                const value = Number(body.annual_discount_percent);
+                if (!Number.isFinite(value) || value < 0 || value > 100) {
+                    return jsonResponse({ ok: false, error: "annual_discount_percent debe estar entre 0 y 100." }, { status: 400 });
+                }
+                updates.annual_discount_percent = value;
+            }
+            if (body.annual_price_usd !== undefined) {
+                if (body.annual_price_usd === null) {
+                    updates.annual_price_usd = null;
+                } else {
+                    const value = Number(body.annual_price_usd);
+                    if (!Number.isFinite(value) || value < 0) {
+                        return jsonResponse({ ok: false, error: "annual_price_usd debe ser un número mayor o igual a 0 (o null)." }, { status: 400 });
+                    }
+                    updates.annual_price_usd = value;
+                }
+            }
+            if (body.name !== undefined) {
+                const name = cleanText(body.name);
+                if (!name) return jsonResponse({ ok: false, error: "name no puede estar vacío." }, { status: 400 });
+                updates.name = name;
+            }
+            if (body.is_popular !== undefined) updates.is_popular = Boolean(body.is_popular);
+            if (body.is_active !== undefined) updates.is_active = Boolean(body.is_active);
+            if (Array.isArray(body.features)) {
+                updates.features = body.features.map((item: unknown) => cleanText(item)).filter(Boolean);
+            }
+
+            if (!Object.keys(updates).length) {
+                return jsonResponse({ ok: false, error: "Nada que actualizar." }, { status: 400 });
+            }
+            const { error } = await supabase.from("subscription_plans").update(updates).eq("id", planId);
+            if (error) throw new Error(error.message);
+            return jsonResponse({ ok: true });
+        }
+
+        // Creates a new plan. code/name/monthly_price_usd/
+        // included_qualified_leads/extra_lead_price_usd are NOT NULL with no
+        // default on subscription_plans (20260706122000_subscription_billing_model.sql:103-119)
+        // — same for included_whatsapp_messages/extra_whatsapp_message_price_usd,
+        // which are NOT NULL DEFAULT 0 since 20260707120000_pricing_option_b.sql:23-25
+        // but are still required here since they're core to the Opción B
+        // pricing model, not an incidental knob. Every other NOT NULL column
+        // (iva_included, support_level, features, is_popular, display_order,
+        // is_active, metadata, annual_discount_percent, created_at,
+        // updated_at) has a DB default and is either left out or set
+        // explicitly below to match the seeded rows' shape.
+        if (action === "admin_create_plan") {
+            const code = cleanText(body.code).toLowerCase().replace(/[^a-z0-9_-]/g, "");
+            const name = cleanText(body.name);
+            if (!code || !name) return jsonResponse({ ok: false, error: "code y name son obligatorios." }, { status: 400 });
+
+            const requiredNumeric: Record<string, number> = {
+                monthly_price_usd: Number(body.monthly_price_usd),
+                included_qualified_leads: Number(body.included_qualified_leads),
+                extra_lead_price_usd: Number(body.extra_lead_price_usd),
+                included_whatsapp_messages: Number(body.included_whatsapp_messages),
+                extra_whatsapp_message_price_usd: Number(body.extra_whatsapp_message_price_usd),
+            };
+            for (const [field, value] of Object.entries(requiredNumeric)) {
+                if (!Number.isFinite(value) || value < 0) {
+                    return jsonResponse({ ok: false, error: `${field} debe ser un número mayor o igual a 0.` }, { status: 400 });
+                }
+            }
+
+            const { data: maxOrderRow } = await supabase
+                .from("subscription_plans")
+                .select("display_order")
+                .order("display_order", { ascending: false })
+                .limit(1)
+                .maybeSingle();
+            const nextDisplayOrder = Number((maxOrderRow as UnknownRecord | null)?.display_order ?? 0) + 1;
+
+            const { error } = await supabase.from("subscription_plans").insert({
+                code,
+                name,
+                ...requiredNumeric,
+                is_active: true,
+                is_popular: false,
+                display_order: nextDisplayOrder,
+                iva_included: true,
+                features: [],
+            });
+            if (error) {
+                if (String(error.message).toLowerCase().includes("duplicate")) {
+                    return jsonResponse({ ok: false, error: `Ya existe un plan con code "${code}".` }, { status: 400 });
+                }
+                throw new Error(error.message);
+            }
+            return jsonResponse({ ok: true });
+        }
+
         return jsonResponse({ ok: false, error: `Acción desconocida: ${action}` }, { status: 400 });
     } catch (error) {
         return jsonResponse({ ok: false, error: errorMessage(error) }, { status: 500 });
