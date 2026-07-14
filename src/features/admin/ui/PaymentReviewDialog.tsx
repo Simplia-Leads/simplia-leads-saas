@@ -46,6 +46,13 @@ export const PaymentReviewDialog = ({ payment, detail, open, onOpenChange, onSav
     const [visibleComment, setVisibleComment] = useState("");
     const [internalComment, setInternalComment] = useState("");
     const checkout = detail?.payment.checkout_intents as Record<string, unknown> | undefined;
+    // Un pago ya aprobado es un estado terminal: reaprobarlo duplicaría el documento SRI y
+    // reenviaría el correo de acceso con un nuevo enlace de registro a un cliente que ya se
+    // registró. "rejected"/"requires_information" NO son terminales: el cliente puede volver a
+    // subir comprobante y ese reintento crea un payment_intent nuevo (ver
+    // createManualBankPayment en payments-onboarding-api), así que ese flujo de re-revisión
+    // legítimo nunca reutiliza un intent ya aprobado.
+    const isTerminal = detail ? valueText(detail.payment, "status") === "approved" : false;
 
     const mutation = useMutation({
         mutationFn: async (action: "approve" | "reject" | "info") => {
@@ -177,20 +184,27 @@ export const PaymentReviewDialog = ({ payment, detail, open, onOpenChange, onSav
                     </div>
                 )}
 
-                <DialogFooter className="gap-2 sm:justify-between">
-                    <Button variant="outline" disabled={mutation.isPending} onClick={() => onOpenChange(false)}>
-                        Cerrar
-                    </Button>
-                    <div className="flex flex-wrap justify-end gap-2">
-                        <Button variant="outline" disabled={!detail || mutation.isPending} onClick={() => mutation.mutate("info")}>
-                            <AlertCircle className="mr-2 h-4 w-4" /> Pedir info
+                <DialogFooter className="gap-2 sm:flex-col sm:items-end">
+                    {isTerminal && (
+                        <p className="text-sm text-muted-foreground">
+                            Este pago ya fue aprobado. No se puede volver a revisar.
+                        </p>
+                    )}
+                    <div className="flex w-full flex-wrap items-center justify-between gap-2">
+                        <Button variant="outline" disabled={mutation.isPending} onClick={() => onOpenChange(false)}>
+                            Cerrar
                         </Button>
-                        <Button variant="destructive" disabled={!detail || mutation.isPending} onClick={() => mutation.mutate("reject")}>
-                            <XCircle className="mr-2 h-4 w-4" /> Rechazar
-                        </Button>
-                        <Button disabled={!detail || mutation.isPending} onClick={() => mutation.mutate("approve")}>
-                            <CheckCircle2 className="mr-2 h-4 w-4" /> Aprobar
-                        </Button>
+                        <div className="flex flex-wrap justify-end gap-2">
+                            <Button variant="outline" disabled={!detail || isTerminal || mutation.isPending} onClick={() => mutation.mutate("info")}>
+                                <AlertCircle className="mr-2 h-4 w-4" /> Pedir info
+                            </Button>
+                            <Button variant="destructive" disabled={!detail || isTerminal || mutation.isPending} onClick={() => mutation.mutate("reject")}>
+                                <XCircle className="mr-2 h-4 w-4" /> Rechazar
+                            </Button>
+                            <Button disabled={!detail || isTerminal || mutation.isPending} onClick={() => mutation.mutate("approve")}>
+                                <CheckCircle2 className="mr-2 h-4 w-4" /> Aprobar
+                            </Button>
+                        </div>
                     </div>
                 </DialogFooter>
             </DialogContent>

@@ -791,6 +791,14 @@ const reviewPayment = async (
     const typedPayment = payment as UnknownRecord;
     const checkout = typedPayment.checkout_intents as UnknownRecord | undefined;
     if (!checkout) throw new Error("El pago no tiene checkout asociado.");
+    // Estado terminal: un pago ya aprobado no puede volver a revisarse (evita duplicar el
+    // tax_document SRI y reenviar el correo de acceso/registro). "rejected"/"requires_information"
+    // NO son terminales aquí: ver createManualBankPayment, que abre un payment_intent nuevo para
+    // el reintento del cliente, así que ese flujo legítimo de re-revisión nunca llega a este
+    // guard con un intent que ya pasó por "approved".
+    if (cleanText(typedPayment.status) === "approved") {
+        throw new Error("Este pago ya fue aprobado y no se puede volver a revisar.");
+    }
 
     const paymentPatch: UnknownRecord = { status };
     if (status === "approved") paymentPatch.approved_at = new Date().toISOString();
