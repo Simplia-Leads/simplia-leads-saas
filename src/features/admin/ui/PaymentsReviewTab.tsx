@@ -1,6 +1,6 @@
-import { useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { AlertCircle, CheckCircle2, Eye, FileText, Loader2, RefreshCw, XCircle } from "lucide-react";
+import { AlertCircle, CheckCircle2, Eye, FileText, Loader2, RefreshCw, Search, X, XCircle } from "lucide-react";
 import { toast } from "sonner";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
@@ -14,27 +14,19 @@ import {
     DialogHeader,
     DialogTitle,
 } from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Textarea } from "@/components/ui/textarea";
 import { paymentsOnboardingClient } from "@/features/payments-onboarding/infrastructure/PaymentsOnboardingClient";
-import type { AdminPaymentDetail, AdminPaymentListItem } from "@/features/payments-onboarding/model/types";
+import type { AdminPaymentDetail, AdminPaymentListItem, PaymentIntentStatus } from "@/features/payments-onboarding/model/types";
+import type { OrgFilter } from "@/features/admin/model/types";
+import { PAYMENT_INTENT_STATUS_LABELS, PAYMENT_PROVIDER_LABELS, paymentIntentStatusVariant } from "@/features/admin/model/statusLabels";
 
 const money = new Intl.NumberFormat("es-EC", { style: "currency", currency: "USD", minimumFractionDigits: 2 });
 
-const statusLabel: Record<string, string> = {
-    proof_uploaded: "Comprobante cargado",
-    pending_review: "Pendiente revisión",
-    requires_information: "Falta info",
-    rejected: "Rechazado",
-    approved: "Aprobado",
-};
-
-const statusVariant = (status: string) => {
-    if (status === "pending_review" || status === "proof_uploaded") return "secondary" as const;
-    if (status === "approved") return "default" as const;
-    return "destructive" as const;
-};
+const ALL_STATUSES = "all";
 
 const valueText = (row: Record<string, unknown> | undefined, key: string) => String(row?.[key] ?? "");
 const valueNumber = (row: Record<string, unknown> | undefined, key: string) => Number(row?.[key] ?? 0);
@@ -95,7 +87,7 @@ const PaymentReviewDialog = ({
                             <div><span className="text-muted-foreground">Plan</span><p className="font-semibold">{valueText(checkout, "plan_name_snapshot")} · {valueText(checkout, "billing_cycle")}</p></div>
                             <div><span className="text-muted-foreground">Total</span><p className="font-semibold">{money.format(valueNumber(detail.payment, "total_amount_usd"))}</p></div>
                             <div><span className="text-muted-foreground">Referencia</span><p className="font-semibold">{valueText(detail.payment, "provider_reference")}</p></div>
-                            <div><span className="text-muted-foreground">Estado</span><p><Badge variant={statusVariant(valueText(detail.payment, "status"))}>{statusLabel[valueText(detail.payment, "status")] ?? valueText(detail.payment, "status")}</Badge></p></div>
+                            <div><span className="text-muted-foreground">Estado</span><p><Badge variant={paymentIntentStatusVariant(valueText(detail.payment, "status") as PaymentIntentStatus)}>{PAYMENT_INTENT_STATUS_LABELS[valueText(detail.payment, "status") as PaymentIntentStatus] ?? valueText(detail.payment, "status")}</Badge></p></div>
                         </div>
 
                         <div>
@@ -206,17 +198,40 @@ const PaymentReviewDialog = ({
     );
 };
 
-export const PaymentsReviewTab = () => {
+interface PaymentsReviewTabProps {
+    orgFilter: OrgFilter | null;
+    onClearOrgFilter: () => void;
+}
+
+export const PaymentsReviewTab = ({ orgFilter, onClearOrgFilter }: PaymentsReviewTabProps) => {
     const [selected, setSelected] = useState<AdminPaymentListItem | null>(null);
+    const [searchText, setSearchText] = useState("");
+    const [statusFilter, setStatusFilter] = useState<string[]>([]);
+
+    useEffect(() => {
+        if (orgFilter) {
+            setSearchText(orgFilter.organizationName);
+        }
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [orgFilter?.organizationId]);
+
     const query = useQuery({
-        queryKey: ["admin", "payments-review"],
-        queryFn: () => paymentsOnboardingClient.adminListPayments(),
+        queryKey: ["admin", "payments-review", statusFilter],
+        queryFn: () => paymentsOnboardingClient.adminListPayments(statusFilter.length ? statusFilter as PaymentIntentStatus[] : undefined),
     });
     const detailQuery = useQuery({
         queryKey: ["admin", "payments-review-detail", selected?.id],
         queryFn: () => paymentsOnboardingClient.adminGetPaymentDetail(selected?.id ?? ""),
         enabled: Boolean(selected?.id),
     });
+
+    const rows = useMemo(() => query.data ?? [], [query.data]);
+
+    const filteredRows = useMemo(() => {
+        const needle = searchText.trim().toLowerCase();
+        if (!needle) return rows;
+        return rows.filter((row) => (row.checkout_intents?.business_name ?? "").toLowerCase().includes(needle));
+    }, [rows, searchText]);
 
     if (query.isLoading) {
         return (
@@ -236,8 +251,6 @@ export const PaymentsReviewTab = () => {
         );
     }
 
-    const rows = query.data ?? [];
-
     return (
         <div className="space-y-4">
             <div className="flex items-center justify-between">
@@ -250,20 +263,63 @@ export const PaymentsReviewTab = () => {
                 </Button>
             </div>
 
-            {rows.length === 0 ? (
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+                <div className="relative w-full sm:w-72">
+                    <Search className="absolute left-3 top-2.5 h-4 w-4 text-muted-foreground" />
+                    <Input
+                        className="h-10 pl-9"
+                        placeholder="Buscar por negocio..."
+                        value={searchText}
+                        onChange={(event) => setSearchText(event.target.value)}
+                    />
+                </div>
+                <Select
+                    value={statusFilter[0] ?? ALL_STATUSES}
+                    onValueChange={(value) => setStatusFilter(value === ALL_STATUSES ? [] : [value])}
+                >
+                    <SelectTrigger className="w-full sm:w-[200px]">
+                        <SelectValue placeholder="Estado" />
+                    </SelectTrigger>
+                    <SelectContent>
+                        <SelectItem value={ALL_STATUSES}>Todos los estados</SelectItem>
+                        {(Object.keys(PAYMENT_INTENT_STATUS_LABELS) as PaymentIntentStatus[]).map((status) => (
+                            <SelectItem key={status} value={status}>
+                                {PAYMENT_INTENT_STATUS_LABELS[status]}
+                            </SelectItem>
+                        ))}
+                    </SelectContent>
+                </Select>
+            </div>
+
+            {orgFilter && (
+                <Badge variant="secondary" className="gap-1 pr-1">
+                    Filtrado por: {orgFilter.organizationName}
+                    <button
+                        type="button"
+                        onClick={onClearOrgFilter}
+                        className="ml-1 rounded-sm p-0.5 hover:bg-muted-foreground/20"
+                        aria-label="Quitar filtro"
+                    >
+                        <X className="h-3 w-3" />
+                    </button>
+                </Badge>
+            )}
+
+            {filteredRows.length === 0 ? (
                 <Card>
                     <CardContent className="py-10 text-center text-muted-foreground">
-                        No hay pagos pendientes de revisión.
+                        {rows.length === 0 ? "No hay pagos pendientes de revisión." : "Ningún pago coincide con la búsqueda o los filtros."}
                     </CardContent>
                 </Card>
             ) : (
                 <Card>
-                    <CardContent className="pt-6">
+                    <CardContent className="pt-6 overflow-x-auto">
                         <Table>
                             <TableHeader>
                                 <TableRow>
                                     <TableHead>Negocio</TableHead>
                                     <TableHead>Plan</TableHead>
+                                    <TableHead>Método de pago</TableHead>
                                     <TableHead>Referencia</TableHead>
                                     <TableHead>Total</TableHead>
                                     <TableHead>Estado</TableHead>
@@ -271,17 +327,18 @@ export const PaymentsReviewTab = () => {
                                 </TableRow>
                             </TableHeader>
                             <TableBody>
-                                {rows.map((row) => (
+                                {filteredRows.map((row) => (
                                     <TableRow key={row.id}>
                                         <TableCell>
                                             <p className="font-medium">{row.checkout_intents?.business_name ?? "Sin nombre"}</p>
                                             <p className="text-xs text-muted-foreground">{row.checkout_intents?.admin_email}</p>
                                         </TableCell>
                                         <TableCell>{row.checkout_intents?.plan_name_snapshot ?? "—"} · {row.checkout_intents?.billing_cycle ?? "monthly"}</TableCell>
+                                        <TableCell>{PAYMENT_PROVIDER_LABELS[row.provider] ?? row.provider}</TableCell>
                                         <TableCell className="font-mono text-xs">{row.provider_reference}</TableCell>
                                         <TableCell>{money.format(Number(row.total_amount_usd ?? 0))}</TableCell>
                                         <TableCell>
-                                            <Badge variant={statusVariant(row.status)}>{statusLabel[row.status] ?? row.status}</Badge>
+                                            <Badge variant={paymentIntentStatusVariant(row.status)}>{PAYMENT_INTENT_STATUS_LABELS[row.status] ?? row.status}</Badge>
                                         </TableCell>
                                         <TableCell className="text-right">
                                             <Button size="sm" variant="outline" onClick={() => setSelected(row)}>

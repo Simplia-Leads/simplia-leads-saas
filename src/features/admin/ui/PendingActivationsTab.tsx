@@ -1,7 +1,7 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { AlertCircle, CheckCircle2, Eye, EyeOff, ExternalLink, Loader2, RefreshCw } from "lucide-react";
+import { AlertCircle, CheckCircle2, Eye, EyeOff, ExternalLink, Loader2, RefreshCw, Search, X } from "lucide-react";
 import { toast } from "sonner";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import {
@@ -22,8 +22,8 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { listPendingActivations, adminSaveChatwootCredentials } from "@/infrastructure/supabase/AdminPortalClient";
-import type { PendingActivationRow } from "@/features/admin/model/types";
-import { REVIEW_STATUS_LABELS } from "@/features/admin/model/statusLabels";
+import type { OrgFilter, PendingActivationRow } from "@/features/admin/model/types";
+import { REVIEW_STATUS_LABELS, reviewStatusBadgeClassName } from "@/features/admin/model/statusLabels";
 
 const formatDate = (value: string | null) =>
     value ? new Date(value).toLocaleString("es-EC", { dateStyle: "medium", timeStyle: "short" }) : "—";
@@ -130,11 +130,24 @@ const ActivationForm = ({ row, onActivated }: { row: PendingActivationRow; onAct
     );
 };
 
-export const PendingActivationsTab = () => {
+interface PendingActivationsTabProps {
+    orgFilter: OrgFilter | null;
+    onClearOrgFilter: () => void;
+}
+
+export const PendingActivationsTab = ({ orgFilter, onClearOrgFilter }: PendingActivationsTabProps) => {
     const queryClient = useQueryClient();
     const queryKey = ["admin", "pending-activations"];
     const query = useQuery({ queryKey, queryFn: listPendingActivations });
     const [openOrganizationId, setOpenOrganizationId] = useState<string | null>(null);
+    const [searchText, setSearchText] = useState("");
+
+    useEffect(() => {
+        if (orgFilter) {
+            setSearchText(orgFilter.organizationName);
+        }
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [orgFilter?.organizationId]);
 
     if (query.isLoading) {
         return (
@@ -156,6 +169,12 @@ export const PendingActivationsTab = () => {
 
     const rows = query.data ?? [];
 
+    const filteredRows = rows.filter((row) => {
+        const needle = searchText.trim().toLowerCase();
+        if (!needle) return true;
+        return row.organizationName.toLowerCase().includes(needle);
+    });
+
     return (
         <div className="space-y-4">
             <div className="flex items-center justify-between">
@@ -168,16 +187,40 @@ export const PendingActivationsTab = () => {
                 </Button>
             </div>
 
-            {rows.length === 0 ? (
+            <div className="relative w-full sm:w-72">
+                <Search className="absolute left-3 top-2.5 h-4 w-4 text-muted-foreground" />
+                <Input
+                    className="h-10 pl-9"
+                    placeholder="Buscar por negocio..."
+                    value={searchText}
+                    onChange={(event) => setSearchText(event.target.value)}
+                />
+            </div>
+
+            {orgFilter && (
+                <Badge variant="secondary" className="gap-1 pr-1">
+                    Filtrado por: {orgFilter.organizationName}
+                    <button
+                        type="button"
+                        onClick={onClearOrgFilter}
+                        className="ml-1 rounded-sm p-0.5 hover:bg-muted-foreground/20"
+                        aria-label="Quitar filtro"
+                    >
+                        <X className="h-3 w-3" />
+                    </button>
+                </Badge>
+            )}
+
+            {filteredRows.length === 0 ? (
                 <Card>
                     <CardContent className="flex items-center gap-3 py-10 text-muted-foreground">
                         <CheckCircle2 className="h-5 w-5 text-primary" />
-                        No hay activaciones pendientes.
+                        {rows.length === 0 ? "No hay activaciones pendientes." : "Ningún negocio coincide con la búsqueda."}
                     </CardContent>
                 </Card>
             ) : (
                 <Card>
-                    <CardContent className="pt-6">
+                    <CardContent className="pt-6 overflow-x-auto">
                         <Table>
                             <TableHeader>
                                 <TableRow>
@@ -190,7 +233,7 @@ export const PendingActivationsTab = () => {
                                 </TableRow>
                             </TableHeader>
                             <TableBody>
-                                {rows.map((row) => (
+                                {filteredRows.map((row) => (
                                     <TableRow key={row.organizationId}>
                                         <TableCell className="font-medium">{row.organizationName}</TableCell>
                                         <TableCell>{row.adminEmail || "—"}</TableCell>
@@ -201,7 +244,9 @@ export const PendingActivationsTab = () => {
                                             </Badge>
                                         </TableCell>
                                         <TableCell>
-                                            <Badge variant="secondary">{REVIEW_STATUS_LABELS[row.reviewStatus] ?? row.reviewStatus}</Badge>
+                                            <Badge variant="outline" className={reviewStatusBadgeClassName(row.reviewStatus)}>
+                                                {REVIEW_STATUS_LABELS[row.reviewStatus] ?? row.reviewStatus}
+                                            </Badge>
                                         </TableCell>
                                         <TableCell className="text-right">
                                             <div className="flex items-center justify-end gap-2">
