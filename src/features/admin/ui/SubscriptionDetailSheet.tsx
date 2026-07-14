@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { useMutation } from "@tanstack/react-query";
-import { ExternalLink, LayoutDashboard, Loader2, ReceiptText, ShieldAlert, Trash2, Wallet } from "lucide-react";
+import { ExternalLink, KeyRound, LayoutDashboard, Loader2, ReceiptText, ShieldAlert, Trash2, Wallet } from "lucide-react";
 import { toast } from "sonner";
 import {
     AlertDialog,
@@ -280,6 +280,13 @@ export const SubscriptionDetailSheet = ({
                                             </span>
                                         )}
                                     </p>
+                                </div>
+                                <div>
+                                    <p className="text-muted-foreground">OpenAI</p>
+                                    <Badge variant={row.openaiConfigured ? "default" : "destructive"} className="gap-1">
+                                        <KeyRound className="h-3 w-3" />
+                                        {row.openaiConfigured ? "Propia" : "Sin key"}
+                                    </Badge>
                                 </div>
                             </div>
                         </section>
