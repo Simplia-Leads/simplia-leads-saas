@@ -30,8 +30,11 @@ import {
     computeExtraWhatsappMessages,
     formatUsageLabel,
     formatWhatsappUsageLabel,
+    type ActivationsSubTab,
+    type AdminPortalTab,
     type AdminSubscriptionRow,
     type AdminSubscriptionStatus,
+    type OrgFilter,
 } from "@/features/admin/model/types";
 import { SUBSCRIPTION_STATUS_LABELS } from "@/features/admin/model/statusLabels";
 
@@ -108,7 +111,19 @@ const DeleteOrganizationDialog = ({
     );
 };
 
-export const SubscriptionsTab = () => {
+interface SubscriptionsTabProps {
+    orgFilter?: OrgFilter | null;
+    onClearOrgFilter?: () => void;
+    onNavigateToOrg?: (tab: AdminPortalTab, org: OrgFilter, subTab?: ActivationsSubTab) => void;
+}
+
+// orgFilter/onClearOrgFilter/onNavigateToOrg are wired up for real in Task 8; this shim only
+// accepts (and currently ignores) them so AdminPortalPage.tsx (Task 7) compiles.
+export const SubscriptionsTab = ({
+    orgFilter = null,
+    onClearOrgFilter = () => {},
+    onNavigateToOrg = () => {},
+}: SubscriptionsTabProps = {}) => {
     const queryClient = useQueryClient();
     const queryKey = ["admin", "subscriptions"];
     const query = useQuery({ queryKey, queryFn: listSubscriptions });

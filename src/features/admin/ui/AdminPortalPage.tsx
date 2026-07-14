@@ -1,14 +1,26 @@
+import { useState } from "react";
 import { Link, Navigate } from "react-router-dom";
 import { FolderOpen, LogOut, ShieldCheck } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useAuth } from "@/context/useAuth";
-import { PendingActivationsTab } from "./PendingActivationsTab";
-import { PaymentsReviewTab } from "./PaymentsReviewTab";
+import type { ActivationsSubTab, AdminPortalTab, OrgFilter } from "@/features/admin/model/types";
+import { ActivationsTab } from "./ActivationsTab";
+import { InvoicesTab } from "./InvoicesTab";
+import { PlansTab } from "./PlansTab";
 import { SubscriptionsTab } from "./SubscriptionsTab";
 
 export const AdminPortalPage = () => {
     const { role, user, signOut } = useAuth();
+    const [activeTab, setActiveTab] = useState<AdminPortalTab>("subscriptions");
+    const [activationsSubTab, setActivationsSubTab] = useState<ActivationsSubTab>("payments");
+    const [orgFilter, setOrgFilter] = useState<OrgFilter | null>(null);
+
+    const navigateToOrg = (tab: AdminPortalTab, org: OrgFilter, subTab?: ActivationsSubTab) => {
+        setOrgFilter(org);
+        setActiveTab(tab);
+        if (subTab) setActivationsSubTab(subTab);
+    };
 
     if (role !== "platform_admin") {
         return <Navigate to="/" replace />;
@@ -24,7 +36,7 @@ export const AdminPortalPage = () => {
                         </div>
                         <div>
                             <h1 className="text-lg font-bold">Portal interno de Simplia</h1>
-                            <p className="text-sm text-muted-foreground">Activaciones y suscripciones de todos los negocios</p>
+                            <p className="text-sm text-muted-foreground">Suscripciones, activaciones, facturación y planes de todos los negocios</p>
                         </div>
                     </div>
                     <div className="flex items-center gap-3">
@@ -44,20 +56,33 @@ export const AdminPortalPage = () => {
             </header>
 
             <main className="mx-auto max-w-6xl px-6 py-8">
-                <Tabs defaultValue="payments">
+                <Tabs value={activeTab} onValueChange={(value) => setActiveTab(value as AdminPortalTab)}>
                     <TabsList className="mb-6">
-                        <TabsTrigger value="payments">Pagos</TabsTrigger>
-                        <TabsTrigger value="activations">Activaciones pendientes</TabsTrigger>
                         <TabsTrigger value="subscriptions">Suscripciones</TabsTrigger>
+                        <TabsTrigger value="activations">Activaciones</TabsTrigger>
+                        <TabsTrigger value="invoices">Facturas</TabsTrigger>
+                        <TabsTrigger value="plans">Planes</TabsTrigger>
                     </TabsList>
-                    <TabsContent value="payments">
-                        <PaymentsReviewTab />
+                    <TabsContent value="subscriptions">
+                        <SubscriptionsTab
+                            orgFilter={orgFilter}
+                            onClearOrgFilter={() => setOrgFilter(null)}
+                            onNavigateToOrg={navigateToOrg}
+                        />
                     </TabsContent>
                     <TabsContent value="activations">
-                        <PendingActivationsTab />
+                        <ActivationsTab
+                            orgFilter={orgFilter}
+                            onClearOrgFilter={() => setOrgFilter(null)}
+                            subTab={activationsSubTab}
+                            onSubTabChange={setActivationsSubTab}
+                        />
                     </TabsContent>
-                    <TabsContent value="subscriptions">
-                        <SubscriptionsTab />
+                    <TabsContent value="invoices">
+                        <InvoicesTab orgFilter={orgFilter} onClearOrgFilter={() => setOrgFilter(null)} />
+                    </TabsContent>
+                    <TabsContent value="plans">
+                        <PlansTab />
                     </TabsContent>
                 </Tabs>
             </main>
