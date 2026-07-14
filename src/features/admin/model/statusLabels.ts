@@ -1,5 +1,5 @@
 import type { PaymentIntentStatus } from "@/features/payments-onboarding/model/types";
-import type { AdminSubscriptionStatus, BillingPeriodPaymentStatus } from "@/features/admin/model/types";
+import type { AdminSubscriptionStatus, BillingPeriodPaymentStatus, DiscountAppliesTo, DiscountType } from "@/features/admin/model/types";
 
 /**
  * Status/label vocabulary used ONLY by the admin portal (`/admin`). Centralized here
@@ -56,6 +56,18 @@ export const BILLING_PERIOD_PAYMENT_STATUS_LABELS: Record<BillingPeriodPaymentSt
     pending: "No pagado",
     paid: "Pagado",
     waived: "Exonerado",
+};
+
+export const DISCOUNT_TYPE_LABELS: Record<DiscountType, string> = {
+    percent: "Porcentaje",
+    fixed_amount: "Monto fijo",
+};
+
+export const DISCOUNT_APPLIES_TO_LABELS: Record<DiscountAppliesTo, string> = {
+    onboarding: "Fee de onboarding",
+    subscription: "Suscripción mensual",
+    annual: "Plan anual",
+    initial_total: "Total del pago inicial",
 };
 
 export const PAYMENT_PROVIDER_LABELS: Record<string, string> = {
