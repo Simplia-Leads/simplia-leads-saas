@@ -2,7 +2,12 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { ensureChatwootWebhook } from "../_shared/chatwoot-webhooks.ts";
+import { createOrUpdateN8nGoogleCalendarCredential } from "../_shared/n8n.ts";
 import { getResendEnv, renderSimpliaEmail, sendResendEmail } from "../_shared/resend.ts";
+
+// Same n8n instance as onboarding-bre-api's N8N_BOT_WEBHOOK_URLS — keep both
+// in sync if the n8n instance ever moves.
+const N8N_BASE_URL = "https://primary-production-407f7.up.railway.app";
 
 const corsHeaders = {
     "Access-Control-Allow-Origin": "*",
@@ -136,12 +141,43 @@ const getPendingMetaConfig = async (supabase: SupabaseClient, organizationId: st
     return (data as UnknownRecord | null) ?? null;
 };
 
+// Resuelve el proyecto bre más reciente del negocio y su objetivo operativo
+// (appointments|meetings) — solo "meetings" requiere Google Calendar.
+const getLatestBreProjectAndObjective = async (supabase: SupabaseClient, organizationId: string) => {
+    const bre = supabase.schema("bre");
+    const { data: project } = await bre
+        .from("projects")
+        .select("id, name")
+        .eq("organization_id", organizationId)
+        .order("updated_at", { ascending: false })
+        .limit(1)
+        .maybeSingle();
+    const projectId = cleanText((project as UnknownRecord | null)?.id);
+    if (!projectId) return null;
+
+    const { data: objectiveRow } = await bre
+        .from("operational_objectives")
+        .select("objective, calendar_email")
+        .eq("project_id", projectId)
+        .maybeSingle();
+
+    return {
+        projectId,
+        projectName: cleanText((project as UnknownRecord).name),
+        objective: cleanText((objectiveRow as UnknownRecord | null)?.objective) || null,
+        calendarEmail: cleanText((objectiveRow as UnknownRecord | null)?.calendar_email) || null,
+    };
+};
+
 const getStatusForOrg = async (supabase: SupabaseClient, supabaseUrl: string, organizationId: string) => {
-    const [chatwootTokenSet, webhookSecretSet, openaiKeySet, pendingMeta] = await Promise.all([
+    const [chatwootTokenSet, webhookSecretSet, openaiKeySet, gcalClientIdSet, gcalClientSecretSet, pendingMeta, breInfo] = await Promise.all([
         supabase.rpc("has_organization_secret", { p_organization_id: organizationId, p_secret_key: "chatwoot_api_token" }),
         supabase.rpc("has_organization_secret", { p_organization_id: organizationId, p_secret_key: "chatwoot_webhook_secret" }),
         supabase.rpc("has_organization_secret", { p_organization_id: organizationId, p_secret_key: "openai_api_key" }),
+        supabase.rpc("has_organization_secret", { p_organization_id: organizationId, p_secret_key: "google_calendar_client_id" }),
+        supabase.rpc("has_organization_secret", { p_organization_id: organizationId, p_secret_key: "google_calendar_client_secret" }),
         getPendingMetaConfig(supabase, organizationId),
+        getLatestBreProjectAndObjective(supabase, organizationId),
     ]);
 
     const { data: mapping } = await supabase
@@ -160,6 +196,10 @@ const getStatusForOrg = async (supabase: SupabaseClient, supabaseUrl: string, or
         // cw.* cuando Simplia activa la cuenta de Chatwoot.
         metaAdsConfigured: Boolean(pendingMeta?.ad_account_id && pendingMeta?.access_token),
         metaCapiConfigured: Boolean(pendingMeta?.dataset_id && pendingMeta?.access_token),
+        // Solo aplica (y solo se exige) cuando el objetivo operativo es
+        // "meetings" — ver ObjectiveStep/ConnectStep en el frontend.
+        operationalObjective: breInfo?.objective ?? null,
+        googleCalendarConfigured: Boolean(gcalClientIdSet.data && gcalClientSecretSet.data),
     };
 };
 
@@ -174,6 +214,71 @@ const saveOpenAiKeyForOrg = async (supabase: SupabaseClient, organizationId: str
         p_secret_value: apiKey,
     });
     if (error) throw new Error(error.message);
+};
+
+// Opción B también para reuniones: el negocio trae su propio cliente OAuth2
+// de Google Cloud. Auto-provisiona (crea o actualiza) la credencial en n8n
+// vía su API pública y guarda clientId/clientSecret en el vault — n8n nunca
+// devuelve esos valores en texto plano una vez guardados, así que esta es la
+// única copia recuperable si hay que volver a hacer PATCH más adelante.
+const saveGoogleCalendarCredentialForOrg = async (
+    supabase: SupabaseClient,
+    organizationId: string,
+    breInfo: { projectId: string; projectName: string; calendarEmail: string | null },
+    clientId: string,
+    clientSecret: string,
+) => {
+    const n8nApiKey = Deno.env.get("N8N_API_KEY") ?? "";
+    if (!n8nApiKey) throw new Error("Falta configurar N8N_API_KEY en el backend.");
+
+    const { data: existingRow } = await supabase
+        .from("integration_project_ids")
+        .select("id, external_project_id")
+        .eq("organization_id", organizationId)
+        .eq("integration", "google_calendar_oauth")
+        .order("updated_at", { ascending: false })
+        .limit(1)
+        .maybeSingle();
+    const existingCredentialId = cleanText((existingRow as UnknownRecord | null)?.external_project_id) || null;
+
+    const credentialName = `${breInfo.calendarEmail || "sin-correo"} - ${breInfo.projectName}`;
+    const { credentialId } = await createOrUpdateN8nGoogleCalendarCredential(
+        N8N_BASE_URL, n8nApiKey, credentialName, clientId, clientSecret, existingCredentialId,
+    );
+
+    const metadata = { status: "credential_created_pending_consent", credentialName };
+    if ((existingRow as UnknownRecord | null)?.id) {
+        const { error: updateError } = await supabase
+            .from("integration_project_ids")
+            .update({ external_project_id: credentialId, bre_project_id: breInfo.projectId, metadata })
+            .eq("id", (existingRow as UnknownRecord).id);
+        if (updateError) throw new Error(updateError.message);
+    } else {
+        const { error: insertError } = await supabase
+            .from("integration_project_ids")
+            .insert({
+                organization_id: organizationId,
+                bre_project_id: breInfo.projectId,
+                integration: "google_calendar_oauth",
+                external_project_id: credentialId,
+                metadata,
+            });
+        if (insertError) throw new Error(insertError.message);
+    }
+
+    const { error: clientIdError } = await supabase.rpc("set_organization_secret", {
+        p_organization_id: organizationId,
+        p_secret_key: "google_calendar_client_id",
+        p_secret_value: clientId,
+    });
+    if (clientIdError) throw new Error(clientIdError.message);
+
+    const { error: clientSecretError } = await supabase.rpc("set_organization_secret", {
+        p_organization_id: organizationId,
+        p_secret_key: "google_calendar_client_secret",
+        p_secret_value: clientSecret,
+    });
+    if (clientSecretError) throw new Error(clientSecretError.message);
 };
 
 // chatwoot-label-webhook verifies the "SimpliaLeads Sync" webhook Chatwoot
@@ -374,6 +479,26 @@ serve(async (req) => {
             return jsonResponse({ ok: true });
         }
 
+        // Solo aplica a negocios con objetivo "meetings" (Google Meet). El
+        // negocio trae su propio cliente OAuth2 de Google Cloud; nosotros
+        // auto-provisionamos la credencial en n8n vía su API pública.
+        if (action === "save_google_calendar_credential") {
+            if (!requireOrgAdmin(profile)) {
+                return jsonResponse({ ok: false, error: "Solo el administrador del negocio puede configurar Google Calendar." }, { status: 403 });
+            }
+            const clientId = cleanText(body.clientId);
+            const clientSecret = cleanText(body.clientSecret);
+            if (!clientId || !clientSecret) {
+                return jsonResponse({ ok: false, error: "clientId y clientSecret son obligatorios." }, { status: 400 });
+            }
+            const breInfo = await getLatestBreProjectAndObjective(supabase, profile.organizationId);
+            if (breInfo?.objective !== "meetings") {
+                return jsonResponse({ ok: false, error: "Esta integración solo aplica a negocios con objetivo de reuniones." }, { status: 400 });
+            }
+            await saveGoogleCalendarCredentialForOrg(supabase, profile.organizationId, breInfo, clientId, clientSecret);
+            return jsonResponse({ ok: true, status: { googleCalendarConfigured: true } });
+        }
+
         // El negocio terminó sus 3 integraciones (OpenAI + Meta Ads + CAPI):
         // avisar a Simplia que falta solo la configuración manual de Chatwoot.
         // Idempotente vía organizations.metadata.activation_requested_at.
@@ -382,8 +507,13 @@ serve(async (req) => {
                 return jsonResponse({ ok: false, error: "Solo el administrador del negocio puede solicitar la activación." }, { status: 403 });
             }
             const orgStatus = await getStatusForOrg(supabase, supabaseUrl, profile.organizationId);
-            if (!orgStatus.openaiConfigured || !orgStatus.metaAdsConfigured || !orgStatus.metaCapiConfigured) {
-                return jsonResponse({ ok: false, error: "Completa OpenAI, Meta Ads Insights y Meta CAPI antes de solicitar la activación." }, { status: 400 });
+            const requiresGoogleCalendar = orgStatus.operationalObjective === "meetings";
+            if (
+                !orgStatus.openaiConfigured || !orgStatus.metaAdsConfigured || !orgStatus.metaCapiConfigured
+                || (requiresGoogleCalendar && !orgStatus.googleCalendarConfigured)
+            ) {
+                const missingGoogleCalendar = requiresGoogleCalendar ? " y Google Calendar" : "";
+                return jsonResponse({ ok: false, error: `Completa OpenAI, Meta Ads Insights y Meta CAPI${missingGoogleCalendar} antes de solicitar la activación.` }, { status: 400 });
             }
 
             const { data: org } = await supabase
@@ -483,8 +613,12 @@ serve(async (req) => {
                     adminEmail: ownerEmail,
                     completedAt: project.operational_completed_at ?? null,
                     reviewStatus: cleanText((reviewRow as UnknownRecord | null)?.review_status) || "pending_review",
-                    // El cliente ya completó sus 3 integraciones (OpenAI + Meta)
-                    clientIntegrationsReady: Boolean(orgStatus.openaiConfigured && orgStatus.metaAdsConfigured && orgStatus.metaCapiConfigured),
+                    // El cliente ya completó sus integraciones obligatorias
+                    // (OpenAI + Meta, más Google Calendar si el objetivo es reuniones)
+                    clientIntegrationsReady: Boolean(
+                        orgStatus.openaiConfigured && orgStatus.metaAdsConfigured && orgStatus.metaCapiConfigured
+                        && (orgStatus.operationalObjective !== "meetings" || orgStatus.googleCalendarConfigured),
+                    ),
                 });
             }
 
