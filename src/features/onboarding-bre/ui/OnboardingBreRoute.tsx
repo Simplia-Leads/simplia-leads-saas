@@ -40,6 +40,7 @@ import { useAuth } from "@/context/useAuth";
 import {
     getIntegrationsStatus,
     requestActivation,
+    saveGoogleCalendarCredential,
     savePendingMetaAds,
     savePendingMetaCapi,
     saveReportsOpenAiKey,
@@ -85,12 +86,15 @@ import {
     OPERATIONAL_INFO_SEALS,
     WEEKDAY_LABELS,
     areProvidedSourcesReady,
+    buildConnectStepRequirements,
     buildSuggestedLocationsFromContext,
     emptyAgendaConfig,
     emptyLocation,
+    enforceMeetingRequiredLeadFields,
     formatWeeklyHours,
     hydrateLocationForEditor,
     inferIanaTimezoneFromContext,
+    isMeetingRequiredLeadField,
     normalizeLeadCaptureFieldLabel,
     normalizeLeadCaptureFieldsForUi,
     validateAgendaConfig,
@@ -1868,12 +1872,12 @@ const AgendaStep = ({ project, onSaved }: { project: OnboardingBreProjectV1; onS
 const LeadFieldsStep = ({ project, onSaved }: { project: OnboardingBreProjectV1; onSaved: () => void }) => {
     const queryClient = useQueryClient();
     const objective = project.operationalObjective?.objective;
-    const isMeetings = objective === "meetings";
-    const forceMeetingStandardFieldsActive = (items: BreLeadCaptureFieldV1[]) =>
-        items.map((field) => (isMeetings && field.fieldKey !== "custom" ? { ...field, enabled: true } : field));
     const initialFields = useMemo(
-        () => normalizeLeadCaptureFieldsForUi(forceMeetingStandardFieldsActive(project.leadCaptureFields.length ? project.leadCaptureFields : DEFAULT_LEAD_FIELDS)),
-        [project.leadCaptureFields, isMeetings],
+        () => normalizeLeadCaptureFieldsForUi(enforceMeetingRequiredLeadFields(
+            project.leadCaptureFields.length ? project.leadCaptureFields : DEFAULT_LEAD_FIELDS,
+            objective,
+        )),
+        [project.leadCaptureFields, objective],
     );
     const [fields, setFields] = useState<BreLeadCaptureFieldV1[]>(initialFields);
     const [errors, setErrors] = useState<string[]>([]);
@@ -1883,7 +1887,7 @@ const LeadFieldsStep = ({ project, onSaved }: { project: OnboardingBreProjectV1;
     const mutation = useMutation({
         mutationFn: () => onboardingBreApiClient.saveLeadCaptureFields({
             projectId: project.id,
-            fields: normalizeLeadCaptureFieldsForUi(forceMeetingStandardFieldsActive(fields)),
+            fields: normalizeLeadCaptureFieldsForUi(enforceMeetingRequiredLeadFields(fields, objective)),
         }),
         onSuccess: (updated) => {
             queryClient.setQueryData(projectKey(project.id), updated);
@@ -1894,19 +1898,18 @@ const LeadFieldsStep = ({ project, onSaved }: { project: OnboardingBreProjectV1;
     });
     const updateField = (index: number, patch: Partial<BreLeadCaptureFieldV1>) => setFields((current) => current.map((field, fieldIndex) => {
         if (fieldIndex !== index) return field;
-        const isForcedMeetingField = isMeetings && field.fieldKey !== "custom";
-        const safePatch = isForcedMeetingField && patch.enabled === false ? { ...patch, enabled: true } : patch;
+        const isLocked = isMeetingRequiredLeadField(field.fieldKey, objective);
+        const safePatch = isLocked ? { ...patch, enabled: true, required: true } : patch;
         const next = { ...field, ...safePatch };
-        if (isForcedMeetingField) next.enabled = true;
         if (safePatch.enabled === false) {
             next.required = false;
             next.captureTiming = "when_scheduling";
             next.blocksEarlyFlow = false;
         }
-        if (patch.required === false) {
+        if (safePatch.required === false) {
             next.blocksEarlyFlow = false;
         }
-        if (patch.captureTiming === "when_scheduling") {
+        if (safePatch.captureTiming === "when_scheduling") {
             next.blocksEarlyFlow = false;
         }
         return normalizeLeadCaptureFieldLabel(next);
@@ -1923,7 +1926,7 @@ const LeadFieldsStep = ({ project, onSaved }: { project: OnboardingBreProjectV1;
             <Alert><FileText className="h-4 w-4" /><AlertTitle>Regla por canal</AlertTitle><AlertDescription>Si el lead viene de WhatsApp, el bot no pedirá teléfono salvo que lo marques estrictamente obligatorio.</AlertDescription></Alert>
             <Card className="shadow-card animate-fade-in"><CardHeader><div className="flex items-start justify-between"><div><CardTitle>Campos de captura</CardTitle><CardDescription>Activa campos, define si son obligatorios y cuándo deben bloquear el flujo.</CardDescription></div><InfoSeal info={OPERATIONAL_INFO_SEALS.leadFields} /></div></CardHeader><CardContent className="space-y-3">{fields.map((field, index) => {
                 const isCustom = field.fieldKey === "custom";
-                const isForcedMeetingField = isMeetings && field.fieldKey !== "custom";
+                const isLocked = isMeetingRequiredLeadField(field.fieldKey, objective);
                 const showTiming = field.enabled;
                 const asksAtStart = field.captureTiming === "conversation_start";
                 return (
@@ -1934,9 +1937,9 @@ const LeadFieldsStep = ({ project, onSaved }: { project: OnboardingBreProjectV1;
                             disabled={!isCustom}
                             onChange={(event) => updateField(index, { label: event.target.value })}
                         />
-                        <label className="flex items-center gap-2 text-sm"><Checkbox checked={field.enabled} disabled={isForcedMeetingField} onCheckedChange={(checked) => updateField(index, { enabled: Boolean(checked), required: Boolean(checked) ? field.required : false })} />Activo</label>
-                        <label className="flex items-center gap-2 text-sm"><Checkbox checked={field.required} disabled={!field.enabled} onCheckedChange={(checked) => updateField(index, { required: Boolean(checked) })} />Obligatorio</label>
-                        <p className="md:col-span-3 text-xs text-muted-foreground">{field.reason}</p>
+                        <label className="flex items-center gap-2 text-sm"><Checkbox checked={field.enabled} disabled={isLocked} onCheckedChange={(checked) => updateField(index, { enabled: Boolean(checked), required: Boolean(checked) ? field.required : false })} />Activo</label>
+                        <label className="flex items-center gap-2 text-sm"><Checkbox checked={field.required} disabled={!field.enabled || isLocked} onCheckedChange={(checked) => updateField(index, { required: Boolean(checked) })} />Obligatorio</label>
+                        <p className="md:col-span-3 text-xs text-muted-foreground">{field.reason}{isLocked && " Obligatorio para reuniones: no se puede desactivar."}</p>
                         {showTiming && (
                             <div className="md:col-span-3 grid animate-fade-in gap-3 rounded-lg bg-muted/35 p-3 md:grid-cols-[minmax(240px,360px)_1fr]">
                                 <div className="space-y-1">
@@ -2570,26 +2573,19 @@ const OpenAiKeyCard = ({ configured, onSaved }: { configured: boolean; onSaved: 
     );
 };
 
-const MetaIntegrationsSection = ({
-    project,
-    adsConfigured,
-    capiConfigured,
+const MetaAdsCard = ({
+    configured,
     onSaved,
 }: {
-    project: OnboardingBreProjectV1;
-    adsConfigured: boolean;
-    capiConfigured: boolean;
+    configured: boolean;
     onSaved: () => void;
 }) => {
     const [adAccountId, setAdAccountId] = useState("");
-    const [datasetId, setDatasetId] = useState("");
     const [longLivedToken, setLongLivedToken] = useState("");
-    const [savingAds, setSavingAds] = useState(false);
-    const [savingCapi, setSavingCapi] = useState(false);
-    const websiteUrl = project.sources.find((source) => source.type === "website")?.url || "";
+    const [saving, setSaving] = useState(false);
 
-    const handleSaveAds = async () => {
-        setSavingAds(true);
+    const handleSave = async () => {
+        setSaving(true);
         try {
             await savePendingMetaAds(adAccountId.trim(), longLivedToken.trim());
             toast.success("Meta Ads Insights guardado");
@@ -2597,27 +2593,13 @@ const MetaIntegrationsSection = ({
         } catch (err) {
             toast.error(err instanceof Error ? err.message : "No se pudo guardar Meta Ads Insights.");
         } finally {
-            setSavingAds(false);
-        }
-    };
-
-    const handleSaveCapi = async () => {
-        if (!websiteUrl) return;
-        setSavingCapi(true);
-        try {
-            await savePendingMetaCapi(datasetId.trim(), websiteUrl, project.name);
-            toast.success("Meta CAPI guardado");
-            onSaved();
-        } catch (err) {
-            toast.error(err instanceof Error ? err.message : "No se pudo guardar Meta CAPI.");
-        } finally {
-            setSavingCapi(false);
+            setSaving(false);
         }
     };
 
     return (
         <>
-            {(savingAds || savingCapi) && <LoadingOverlay label={savingAds ? "Guardando Meta Ads Insights..." : "Guardando Meta CAPI..."} />}
+            {saving && <LoadingOverlay label="Guardando Meta Ads Insights..." />}
             <Card className="shadow-card animate-fade-in">
                 <CardHeader>
                     <CardTitle className="text-lg">Meta Ads Insights</CardTitle>
@@ -2627,7 +2609,7 @@ const MetaIntegrationsSection = ({
                     </CardDescription>
                 </CardHeader>
                 <CardContent className="space-y-3">
-                    {adsConfigured && (
+                    {configured && (
                         <Alert>
                             <CheckCircle2 className="h-4 w-4" />
                             <AlertTitle>Meta Ads Insights configurado</AlertTitle>
@@ -2635,19 +2617,55 @@ const MetaIntegrationsSection = ({
                     )}
                     <div className="space-y-2">
                         <Label htmlFor="meta-ad-account">ID de cuenta publicitaria</Label>
-                        <Input id="meta-ad-account" value={adAccountId} onChange={(event) => setAdAccountId(event.target.value)} placeholder="act_1234567890" disabled={savingAds} />
+                        <Input id="meta-ad-account" value={adAccountId} onChange={(event) => setAdAccountId(event.target.value)} placeholder="act_1234567890" disabled={saving} />
                     </div>
                     <div className="space-y-2">
                         <Label htmlFor="meta-token">Token de larga duración</Label>
-                        <Input id="meta-token" type="password" autoComplete="off" value={longLivedToken} onChange={(event) => setLongLivedToken(event.target.value)} disabled={savingAds} />
+                        <Input id="meta-token" type="password" autoComplete="off" value={longLivedToken} onChange={(event) => setLongLivedToken(event.target.value)} disabled={saving} />
                         <p className="text-xs text-muted-foreground">Se usa tanto para Meta Ads Insights como para Meta CAPI abajo.</p>
                     </div>
-                    <Button size="sm" variant="outline" disabled={savingAds || !adAccountId.trim() || !longLivedToken.trim()} onClick={handleSaveAds}>
-                        {savingAds ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Save className="mr-2 h-4 w-4" />}
+                    <Button size="sm" variant="outline" disabled={saving || !adAccountId.trim() || !longLivedToken.trim()} onClick={handleSave}>
+                        {saving ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Save className="mr-2 h-4 w-4" />}
                         Guardar Meta Ads Insights
                     </Button>
                 </CardContent>
             </Card>
+        </>
+    );
+};
+
+const MetaCapiCard = ({
+    project,
+    adsConfigured,
+    configured,
+    onSaved,
+}: {
+    project: OnboardingBreProjectV1;
+    adsConfigured: boolean;
+    configured: boolean;
+    onSaved: () => void;
+}) => {
+    const [datasetId, setDatasetId] = useState("");
+    const [saving, setSaving] = useState(false);
+    const websiteUrl = project.sources.find((source) => source.type === "website")?.url || "";
+
+    const handleSave = async () => {
+        if (!websiteUrl) return;
+        setSaving(true);
+        try {
+            await savePendingMetaCapi(datasetId.trim(), websiteUrl, project.name);
+            toast.success("Meta CAPI guardado");
+            onSaved();
+        } catch (err) {
+            toast.error(err instanceof Error ? err.message : "No se pudo guardar Meta CAPI.");
+        } finally {
+            setSaving(false);
+        }
+    };
+
+    return (
+        <>
+            {saving && <LoadingOverlay label="Guardando Meta CAPI..." />}
             <Card className="shadow-card animate-fade-in">
                 <CardHeader>
                     <CardTitle className="text-lg">Meta CAPI</CardTitle>
@@ -2659,7 +2677,7 @@ const MetaIntegrationsSection = ({
                     </CardDescription>
                 </CardHeader>
                 <CardContent className="space-y-3">
-                    {capiConfigured && (
+                    {configured && (
                         <Alert>
                             <CheckCircle2 className="h-4 w-4" />
                             <AlertTitle>Meta CAPI configurado</AlertTitle>
@@ -2667,19 +2685,113 @@ const MetaIntegrationsSection = ({
                     )}
                     <div className="space-y-2">
                         <Label htmlFor="meta-dataset-id">Dataset ID</Label>
-                        <Input id="meta-dataset-id" value={datasetId} onChange={(event) => setDatasetId(event.target.value)} disabled={!websiteUrl || savingCapi} />
+                        <Input id="meta-dataset-id" value={datasetId} onChange={(event) => setDatasetId(event.target.value)} disabled={!websiteUrl || saving} />
                     </div>
                     <p className="text-xs text-muted-foreground">
                         event_source_url y system_name se completan automáticamente: {websiteUrl || "sin sitio web"} / {project.name}.
                     </p>
-                    <Button size="sm" variant="outline" disabled={!websiteUrl || savingCapi || !datasetId.trim() || !adsConfigured} onClick={handleSaveCapi}>
-                        {savingCapi ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Save className="mr-2 h-4 w-4" />}
+                    <Button size="sm" variant="outline" disabled={!websiteUrl || saving || !datasetId.trim() || !adsConfigured} onClick={handleSave}>
+                        {saving ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Save className="mr-2 h-4 w-4" />}
                         Guardar Meta CAPI
                     </Button>
                 </CardContent>
             </Card>
         </>
     );
+};
+
+const GOOGLE_CALENDAR_OAUTH_REDIRECT_URL = "https://primary-production-407f7.up.railway.app/rest/oauth2-credential/callback";
+
+const GoogleCalendarIntegrationCard = ({ configured, onSaved }: { configured: boolean; onSaved: () => void }) => {
+    const [clientId, setClientId] = useState("");
+    const [clientSecret, setClientSecret] = useState("");
+    const [saving, setSaving] = useState(false);
+
+    const handleSave = async () => {
+        setSaving(true);
+        try {
+            await saveGoogleCalendarCredential(clientId.trim(), clientSecret.trim());
+            setClientId("");
+            setClientSecret("");
+            onSaved();
+            toast.success("Google Calendar guardado");
+        } catch (err) {
+            toast.error(err instanceof Error ? err.message : "No se pudo guardar la credencial de Google Calendar.");
+        } finally {
+            setSaving(false);
+        }
+    };
+
+    return (
+        <Card className="shadow-card animate-fade-in">
+            <CardHeader>
+                <CardTitle className="text-lg">Google Calendar (Reuniones)</CardTitle>
+                <CardDescription>
+                    Crea tu propio cliente OAuth2 de Google Cloud y comparte su Client ID y Client Secret.{" "}
+                    <a href="https://www.loom.com/share/190e87dcf6584065adc0ff4304976fa1" target="_blank" rel="noreferrer" className="underline">Ver video guía</a>
+                </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-3">
+                {configured ? (
+                    <Alert>
+                        <CheckCircle2 className="h-4 w-4" />
+                        <AlertTitle>Credencial configurada</AlertTitle>
+                        <AlertDescription>Nuestro equipo completará la autorización con Google desde su lado; te avisaremos cuando quede lista.</AlertDescription>
+                    </Alert>
+                ) : (
+                    <div className="space-y-2">
+                        <Label>OAuth Redirect URL</Label>
+                        <Input readOnly value={GOOGLE_CALENDAR_OAUTH_REDIRECT_URL} onFocus={(event) => event.target.select()} />
+                        <p className="text-xs text-muted-foreground">Pega esta URL en Google Cloud Console, en "Authorized redirect URIs" al crear tu cliente OAuth.</p>
+                    </div>
+                )}
+                <div className="space-y-2">
+                    <Label htmlFor="gcal-client-id">Client ID</Label>
+                    <Input id="gcal-client-id" value={clientId} onChange={(event) => setClientId(event.target.value)} disabled={saving} />
+                </div>
+                <div className="space-y-2">
+                    <Label htmlFor="gcal-client-secret">Client Secret</Label>
+                    <Input id="gcal-client-secret" type="password" autoComplete="off" value={clientSecret} onChange={(event) => setClientSecret(event.target.value)} disabled={saving} />
+                </div>
+                <Button size="sm" variant="outline" disabled={saving || !clientId.trim() || !clientSecret.trim()} onClick={handleSave}>
+                    {saving ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Save className="mr-2 h-4 w-4" />}
+                    Guardar Google Calendar
+                </Button>
+            </CardContent>
+        </Card>
+    );
+};
+
+const AccordionStepCard = ({
+    label,
+    isDone,
+    isActive,
+    onReopen,
+    children,
+}: {
+    label: string;
+    isDone: boolean;
+    isActive: boolean;
+    onReopen: () => void;
+    children: ReactNode;
+}) => {
+    if (isDone && !isActive) {
+        return (
+            <button
+                type="button"
+                onClick={onReopen}
+                className="flex w-full items-center justify-between rounded-lg border bg-muted/30 px-4 py-3 text-sm transition-colors hover:bg-muted/50"
+            >
+                <span className="flex items-center gap-2 font-medium">
+                    <CheckCircle2 className="h-4 w-4 text-primary" />
+                    {label}
+                </span>
+                <span className="text-muted-foreground">Configurado</span>
+            </button>
+        );
+    }
+    if (!isDone && !isActive) return null;
+    return <>{children}</>;
 };
 
 const ConnectStep = ({ project }: { project: OnboardingBreProjectV1 }) => {
@@ -2704,7 +2816,19 @@ const ConnectStep = ({ project }: { project: OnboardingBreProjectV1 }) => {
     const openaiConfigured = Boolean(status?.openaiConfigured);
     const metaAdsConfigured = Boolean(status?.metaAdsConfigured);
     const metaCapiConfigured = Boolean(status?.metaCapiConfigured);
-    const clientIntegrationsDone = openaiConfigured && metaAdsConfigured && metaCapiConfigured;
+    const googleCalendarConfigured = Boolean(status?.googleCalendarConfigured);
+    const requiresGoogleCalendar = project.operationalObjective?.objective === "meetings";
+    const requirements = buildConnectStepRequirements(
+        { openaiConfigured, metaAdsConfigured, metaCapiConfigured, googleCalendarConfigured },
+        requiresGoogleCalendar,
+    );
+    const clientIntegrationsDone = requirements.every((item) => item.done);
+    const [manualActiveKey, setManualActiveKey] = useState<string | null>(null);
+    const activeKey = manualActiveKey ?? requirements.find((item) => !item.done)?.key ?? null;
+    const handleStepSaved = () => {
+        invalidateStatus();
+        setManualActiveKey(null);
+    };
 
     // En cuanto Simplia escribe el secret de Chatwoot, el gate del dashboard
     // (AuthContext) debe refrescarse sin pedir re-login.
@@ -2798,7 +2922,7 @@ const ConnectStep = ({ project }: { project: OnboardingBreProjectV1 }) => {
                         ) : (
                             <>
                                 <p className="text-sm text-muted-foreground">
-                                    Completaste tus 3 integraciones (OpenAI, Meta Ads Insights y Meta CAPI) y ya avisamos a nuestro equipo.
+                                    Completaste tus {requirements.length} integraciones ({requirements.map((item) => item.label).join(", ")}) y ya avisamos a nuestro equipo.
                                     Estamos creando la cuenta de mensajería de tu negocio y conectándola con tu asistente —
                                     te avisaremos por correo cuando tu dashboard esté activo (normalmente en unas horas).
                                 </p>
@@ -2821,21 +2945,22 @@ const ConnectStep = ({ project }: { project: OnboardingBreProjectV1 }) => {
         );
     }
 
-    const requirements = [
-        { label: "API key de OpenAI", done: openaiConfigured },
-        { label: "Meta Ads Insights", done: metaAdsConfigured },
-        { label: "Meta CAPI", done: metaCapiConfigured },
-    ];
     const missingItems = requirements.filter((item) => !item.done).map((item) => item.label);
     const missingLabel = missingItems.length ? `Falta completar: ${missingItems.join(", ")}.` : "";
     const connectedCount = requirements.length - missingItems.length;
+    const stepBodies: Record<string, ReactNode> = {
+        openai: <OpenAiKeyCard configured={openaiConfigured} onSaved={handleStepSaved} />,
+        metaAds: <MetaAdsCard configured={metaAdsConfigured} onSaved={handleStepSaved} />,
+        metaCapi: <MetaCapiCard project={project} adsConfigured={metaAdsConfigured} configured={metaCapiConfigured} onSaved={handleStepSaved} />,
+        ...(requiresGoogleCalendar ? { googleCalendar: <GoogleCalendarIntegrationCard configured={googleCalendarConfigured} onSaved={handleStepSaved} /> } : {}),
+    };
 
     return (
         <div className="mx-auto max-w-2xl space-y-6 animate-fade-in">
             <div>
                 <h2 className="text-2xl font-bold">Activa tu dashboard</h2>
                 <p className="mt-1 text-muted-foreground">
-                    Completa tus tres integraciones obligatorias. Al terminar, nuestro equipo hace la configuración
+                    Completa tus {requirements.length} integraciones obligatorias. Al terminar, nuestro equipo hace la configuración
                     final de tu plataforma y te avisamos por correo cuando el dashboard esté activo.
                 </p>
                 <div className="mt-3 flex items-center gap-3">
@@ -2846,14 +2971,17 @@ const ConnectStep = ({ project }: { project: OnboardingBreProjectV1 }) => {
 
             {isPlatformAdmin && <N8nBotWebhookCard project={project} />}
 
-            <OpenAiKeyCard configured={openaiConfigured} onSaved={invalidateStatus} />
-
-            <MetaIntegrationsSection
-                project={project}
-                adsConfigured={metaAdsConfigured}
-                capiConfigured={metaCapiConfigured}
-                onSaved={invalidateStatus}
-            />
+            {requirements.map((item) => (
+                <AccordionStepCard
+                    key={item.key}
+                    label={item.label}
+                    isDone={item.done}
+                    isActive={activeKey === item.key}
+                    onReopen={() => setManualActiveKey(item.key)}
+                >
+                    {stepBodies[item.key]}
+                </AccordionStepCard>
+            ))}
 
             <div className="flex justify-end">
                 <p className="text-sm text-muted-foreground">{missingLabel}</p>

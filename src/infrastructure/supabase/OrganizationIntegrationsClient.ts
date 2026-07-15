@@ -9,6 +9,9 @@ export interface OrganizationIntegrationsStatus {
     /** Meta del cliente en staging por organización (se copia a cw.* al activar Chatwoot). */
     metaAdsConfigured: boolean;
     metaCapiConfigured: boolean;
+    /** Objetivo operativo del proyecto bre más reciente del negocio; Google Calendar solo aplica cuando es "meetings". */
+    operationalObjective: "appointments" | "meetings" | null;
+    googleCalendarConfigured: boolean;
 }
 
 interface StatusResponse {
@@ -71,7 +74,18 @@ export const savePendingMetaCapi = async (datasetId: string, eventSourceUrl: str
     if (!result.ok) throw new Error(result.error || "No se pudo guardar Meta CAPI.");
 };
 
-/** Avisa a Simplia que el negocio completó sus 3 integraciones (idempotente). */
+// Opción B también para reuniones: el negocio trae su propio cliente OAuth2
+// de Google Cloud; la credencial se auto-provisiona en n8n del lado del servidor.
+export const saveGoogleCalendarCredential = async (clientId: string, clientSecret: string): Promise<void> => {
+    const result = await invokeAuthenticatedFunction<StatusResponse>(FUNCTION_NAME, {
+        action: "save_google_calendar_credential",
+        clientId,
+        clientSecret,
+    });
+    if (!result.ok) throw new Error(result.error || "No se pudo guardar la credencial de Google Calendar.");
+};
+
+/** Avisa a Simplia que el negocio completó sus integraciones obligatorias (idempotente). */
 export const requestActivation = async (): Promise<void> => {
     const result = await invokeAuthenticatedFunction<StatusResponse>(FUNCTION_NAME, {
         action: "request_activation",

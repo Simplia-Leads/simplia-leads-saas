@@ -3,6 +3,7 @@ import {
     type ContextFieldV1,
     type BreAgendaConfigV1,
     type BreLeadCaptureFieldV1,
+    type BreLeadFieldKey,
     type BreLocationV1,
     type BreOperationalObjective,
     type BreStylePreferenceV1,
@@ -89,6 +90,26 @@ export const DEFAULT_LEAD_FIELDS: BreLeadCaptureFieldV1[] = [
     { fieldKey: "age", label: "Edad", enabled: false, required: false, captureTiming: "when_scheduling", blocksEarlyFlow: false, reason: "Solo si existe requisito de edad o segmentación." },
     { fieldKey: "city", label: "Ciudad", enabled: true, required: false, captureTiming: "when_scheduling", blocksEarlyFlow: false, reason: "Útil para citas, sedes, cobertura y filtros." },
 ];
+
+// Reuniones (Google Meet) necesita sí o sí correo (para la invitación) y
+// ciudad (para agendar en el huso horario correcto del lead) — a diferencia
+// de citas, donde el resto de campos queda libre de activar/desactivar.
+export const MEETING_REQUIRED_LEAD_FIELD_KEYS: BreLeadFieldKey[] = ["email", "city"];
+
+export const isMeetingRequiredLeadField = (
+    fieldKey: BreLeadFieldKey,
+    objective: BreOperationalObjective | null | undefined,
+) => objective === "meetings" && MEETING_REQUIRED_LEAD_FIELD_KEYS.includes(fieldKey);
+
+export const enforceMeetingRequiredLeadFields = (
+    fields: BreLeadCaptureFieldV1[],
+    objective: BreOperationalObjective | null | undefined,
+): BreLeadCaptureFieldV1[] =>
+    fields.map((field) => (
+        isMeetingRequiredLeadField(field.fieldKey, objective)
+            ? { ...field, enabled: true, required: true }
+            : field
+    ));
 
 export const EMOJI_MODE_OPTIONS = [
     { value: "moderate", label: "Usar emojis de forma moderada", description: "Cada mensaje tendrá al menos 1 emoji; tu asistente decide si agrega más sin saturar." },
@@ -956,3 +977,30 @@ export const validateStylePreference = (style: BreStylePreferenceV1 | null | und
     }
     return [];
 };
+
+export interface ConnectStepRequirement {
+    key: string;
+    label: string;
+    done: boolean;
+}
+
+export interface ConnectStepIntegrationsStatus {
+    openaiConfigured: boolean;
+    metaAdsConfigured: boolean;
+    metaCapiConfigured: boolean;
+    googleCalendarConfigured: boolean;
+}
+
+// Google Calendar solo es obligatorio para negocios con objetivo "meetings"
+// (reuniones/Google Meet) — appointments (citas) se queda en las 3 de siempre.
+export const buildConnectStepRequirements = (
+    status: ConnectStepIntegrationsStatus,
+    requiresGoogleCalendar: boolean,
+): ConnectStepRequirement[] => [
+    { key: "openai", label: "API key de OpenAI", done: status.openaiConfigured },
+    { key: "metaAds", label: "Meta Ads Insights", done: status.metaAdsConfigured },
+    { key: "metaCapi", label: "Meta CAPI", done: status.metaCapiConfigured },
+    ...(requiresGoogleCalendar
+        ? [{ key: "googleCalendar", label: "Google Calendar (Reuniones)", done: status.googleCalendarConfigured }]
+        : []),
+];
