@@ -85,6 +85,7 @@ export interface CheckoutCatalog {
     };
     paymentProvider: {
         active?: string;
+        online?: string[];
         prepared?: string[];
         stripe?: string;
     };

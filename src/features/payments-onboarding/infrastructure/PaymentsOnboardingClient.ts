@@ -179,6 +179,24 @@ export const paymentsOnboardingClient = {
         return response.checkout;
     },
 
+    async preparePayphonePayment(token: string): Promise<{ redirectUrl: string; clientTransactionId: string; checkout: CheckoutState }> {
+        const response = await invokePublic<ApiBaseResponse & { redirectUrl: string; clientTransactionId: string; checkout: CheckoutState }>({
+            action: "prepare_payphone_payment",
+            token,
+        });
+        return { redirectUrl: response.redirectUrl, clientTransactionId: response.clientTransactionId, checkout: response.checkout };
+    },
+
+    async confirmPayphonePayment(input: { token: string; id: string; clientTransactionId: string }): Promise<CheckoutState> {
+        const response = await invokePublic<ApiBaseResponse & { checkout: CheckoutState }>({
+            action: "confirm_payphone_payment",
+            token: input.token,
+            id: input.id,
+            clientTransactionId: input.clientTransactionId,
+        });
+        return response.checkout;
+    },
+
     async requestCheckoutStatusLink(input: { adminEmail: string; ruc: string }): Promise<{ message: string }> {
         const response = await invokePublic<ApiBaseResponse & { message: string }>({
             action: "request_checkout_status_link",

@@ -1,7 +1,7 @@
-import { useState } from "react";
-import { Link, useParams } from "react-router-dom";
+import { useEffect, useRef, useState } from "react";
+import { Link, useParams, useSearchParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { AlertCircle, CheckCircle2, Clock, FileText, Loader2, RefreshCw, Upload, XCircle } from "lucide-react";
+import { AlertCircle, CheckCircle2, Clock, CreditCard, FileText, Loader2, RefreshCw, Upload, XCircle } from "lucide-react";
 import { toast } from "sonner";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
@@ -94,6 +94,7 @@ const fileList = (files: FileList | null) => Array.from(files ?? []).slice(0, 3)
 
 const CheckoutStatusPage = () => {
     const { token = "" } = useParams();
+    const [searchParams, setSearchParams] = useSearchParams();
     const queryClient = useQueryClient();
     const [proofFiles, setProofFiles] = useState<File[]>([]);
     const [comment, setComment] = useState("");
@@ -105,6 +106,35 @@ const CheckoutStatusPage = () => {
         enabled: Boolean(token),
         refetchInterval: (query) => query.state.data?.status === "pending_review" ? 10000 : false,
     });
+
+    // Retorno de PayPhone: llega a /checkout/status/:token?id=..&clientTransactionId=..
+    // Confirmamos server-side (que a su vez Confirma contra PayPhone) y limpiamos la URL.
+    const payphoneId = searchParams.get("id");
+    const payphoneClientTx = searchParams.get("clientTransactionId");
+    const confirmStartedRef = useRef(false);
+    const confirmMutation = useMutation({
+        mutationFn: () => paymentsOnboardingClient.confirmPayphonePayment({
+            token,
+            id: payphoneId ?? "",
+            clientTransactionId: payphoneClientTx ?? "",
+        }),
+        onSuccess: (checkout) => {
+            if (checkout.status === "approved") toast.success("Pago confirmado con PayPhone.");
+            else toast.info("Registramos tu intento de pago con PayPhone.");
+            void queryClient.invalidateQueries({ queryKey });
+        },
+        onError: (error) => toast.error(error instanceof Error ? error.message : "No pudimos confirmar el pago con PayPhone."),
+    });
+
+    useEffect(() => {
+        if (!token || !payphoneId || !payphoneClientTx || confirmStartedRef.current) return;
+        confirmStartedRef.current = true;
+        confirmMutation.mutate();
+        const next = new URLSearchParams(searchParams);
+        next.delete("id");
+        next.delete("clientTransactionId");
+        setSearchParams(next, { replace: true });
+    }, [token, payphoneId, payphoneClientTx, confirmMutation, searchParams, setSearchParams]);
 
     const retryMutation = useMutation({
         mutationFn: async () => {
@@ -197,6 +227,13 @@ const CheckoutStatusPage = () => {
 
             <main className="mx-auto grid max-w-5xl gap-6 px-5 py-10 lg:grid-cols-[minmax(0,1fr)_340px]">
                 <div className="space-y-6">
+                    {confirmMutation.isPending && (
+                        <Alert>
+                            <CreditCard className="h-4 w-4" />
+                            <AlertTitle>Confirmando tu pago con PayPhone…</AlertTitle>
+                            <AlertDescription>Estamos validando la transacción con PayPhone. Esto toma unos segundos.</AlertDescription>
+                        </Alert>
+                    )}
                     <Card>
                         <CardContent className="flex flex-col items-center p-10 text-center">
                             <StatusIcon type={copy.icon} />
