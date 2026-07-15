@@ -53,7 +53,7 @@ Regla de oro: las dependencias solo fluyen hacia abajo (`features` puede usar `d
 | `meta-ads` | Insights de campañas de Meta Ads, configuración de CAPI |
 | `manual-sale` | Registro manual de prospectos/ventas |
 | `onboarding-bre` | Onboarding con IA: scraping público + generación de bot (ver sección 6) |
-| `admin` | Portal interno de Simplia (`/admin`, solo `platform_admin`): activaciones pendientes, suscripciones/facturación, "Ver dashboard" de cualquier negocio (ver secciones 13–14) |
+| `admin` | Portal interno de Simplia (`/admin`, solo `platform_admin`), reorganizado 2026-07-14 en 4 módulos: Suscripciones, Activaciones, Facturas, Planes — más "Ver dashboard" de cualquier negocio (ver secciones 13.5 y 14) |
 
 ### 3.2 Backend — Supabase multi-schema
 
@@ -77,11 +77,12 @@ Las 3 quedan expuestas en PostgREST (`db_schema`), pero solo `public` y `cw` tie
 | `send-scheduled-reports` | Revisa qué reportes programados están vencidos y los envía por correo (Resend) | `pg_cron` job `send-scheduled-reports`, `*/5 * * * *` (cada 5 min) |
 | `meta-capi` / `meta-campaign-insights` | Integración con Meta Ads (Conversions API, insights de campañas) | Frontend |
 | `onboarding-bre-api` | Toda la lógica del onboarding BRE: gestión de proyecto, fuentes, scraping (coordinación con el worker Python), contexto, generación de bot | Frontend + worker Python (`x-bre-worker-secret`) |
-| `organization-integrations-api` | Guarda/valida credenciales de Chatwoot (solo `admin_*`, ver sección 13.3) y OpenAI/Meta por organización; al guardar Chatwoot crea automáticamente **dos** webhooks vía su API: el de sincronización ("SimpliaLeads Sync", hacia `chatwoot-label-webhook`) y, si ya hay un objetivo operativo guardado, el del bot de n8n (ver sección 6.1). Honra `x-admin-view-organization` (ver sección 14) para que `/admin` → "Ver dashboard" opere sobre el negocio correcto | Frontend (`ConnectStep`, `/admin`, panel de reportes) |
+| `organization-integrations-api` | Guarda/valida credenciales de Chatwoot (solo `admin_*`, ver sección 13.3) y OpenAI/Meta por organización; al guardar Chatwoot crea automáticamente **dos** webhooks vía su API: el de sincronización ("SimpliaLeads Sync", hacia `chatwoot-label-webhook`) y, si ya hay un objetivo operativo guardado, el del bot de n8n (ver sección 6.1). También hospeda casi todas las acciones `admin_*` del portal `/admin` — suscripciones, activación de Chatwoot, períodos de facturación, planes, descuentos (ver sección 13.5). Honra `x-admin-view-organization` (ver sección 14) para que `/admin` → "Ver dashboard" opere sobre el negocio correcto | Frontend (`ConnectStep`, `/admin`, panel de reportes) |
+| `payments-onboarding-api` | El "payment gate" previo al registro: checkout público sin login (elegir plan, aceptar T&C, pagar por **transferencia** con comprobante o por **PayPhone** con tarjeta —Botón por redirección + Confirm, webhook `NotificacionPago` aprobado—, consultar estado), más las acciones `admin_*` de revisión de pago (aprobar/rechazar/pedir información) que usa `/admin` → Activaciones/Facturas. Ver sección 13.7 | Frontend público (`/checkout*`, `/register/:token`) + `/admin` |
 | `invite-organization-member` | Invita usuarios al equipo de una organización (`supabase.auth.admin.inviteUserByEmail`), lista miembros/invitaciones pendientes. Honra `x-admin-view-organization` | Frontend (`/team`) |
 | `archive-onboarding-live-data` | Copia lo nuevo de `public.n8n_*`/`scheduled_appointments` (la data "en vivo" que usa el bot de n8n) hacia `cw.*` (archivo histórico), por negocio, en su propio fin de día local | `pg_cron`, cada hora en el minuto 59 (ver sección 11) |
 
-> Van 12 Edge Functions en total (más `_shared/`, que no es una función desplegable). `chatwoot-proxy` y `generate-ai-report` también honran `x-admin-view-organization` — ver sección 14.
+> Van 13 Edge Functions en total (más `_shared/`, que no es una función desplegable). `chatwoot-proxy` y `generate-ai-report` también honran `x-admin-view-organization` — ver sección 14.
 
 ### 3.4 Identidad de marca (auth + correo transaccional)
 
@@ -117,18 +118,40 @@ Antes, `VITE_CHATWOOT_API_TOKEN` estaba horneado en el build (inviable en un Saa
 ## 5. Flujo de usuario completo
 
 ```
-/register  →  elige plan (Starter/Growth/Scale, sección 13), datos del
-   negocio (RUC validado client+server), correo administrativo, contraseña
-   →  correo de verificación (Resend, plantilla de marca)  →  /login
+/checkout (público, sin login)  →  elige plan (Starter/Growth/Scale,
+   mensual o anual, sección 13) y opción de cuota del fee de onboarding →
+   datos del negocio (RUC validado client+server) → acepta T&C (versión
+   vigente, sección 13.7) → genera el pago por transferencia bancaria →
+   sube 1-3 comprobantes → envía a revisión
    ↓
-handle_new_user (trigger) crea, en una sola transacción: organization,
-user_profile (company_admin), organization_members, organization_subscriptions
-(plan elegido, renovación a 1 mes) y organization_billing_profiles (RUC) —
-si el RUC no valida server-side, el signup entero se revierte (sin cuentas
-a medias)
+/checkout/status/:token — sin login, consulta el estado (poll cada 10s
+   mientras está "pendiente de revisión"); si Simplia rechaza o pide más
+   información, puede volver a subir comprobante desde ahí mismo
+   ↓
+Simplia aprueba el pago desde /admin → Activaciones → "Revisión de pago"
+   (sección 13.5/13.7) — esto es lo que antes hacía handle_new_user solo,
+   ahora es un gate previo y manual
+   ↓
+Correo con enlace de registro (magic link de un solo uso, 14 días) →
+/register/:token  →  correo administrativo ya viene fijo desde el checkout
+   aprobado (no editable), solo se define la contraseña  →  correo de
+   verificación (Resend, plantilla de marca)  →  /login
+   ↓
+handle_new_user (trigger) exige un checkout_token en los metadatos del
+   signup resolviendo a un checkout_intents con status='approved' y
+   correo coincidente — si falta o no coincide, el signup entero se
+   revierte (RAISE EXCEPTION, sin cuentas a medias). En una sola
+   transacción crea: organization, user_profile (company_admin),
+   organization_members, organization_subscriptions (plan/ciclo del
+   checkout, initial_payment_approved_at) y organization_billing_profiles
+   (RUC, ya validado en el checkout) — ver sección 13.7 para el detalle
+   completo de esta rama
    ↓
 ProtectedRoute: ¿suscripción suspendida/cancelada? → pantalla de bloqueo.
-¿onboardingCompleted? (= ¿tiene chatwoot_api_token guardado?)
+¿pago inicial aprobado? (`has_approved_initial_payment`, debería ser
+siempre true a esta altura del flujo — la pantalla `PaymentRequired`
+solo se ve en el caso raro de que esto regrese después de crear la
+cuenta). ¿onboardingCompleted? (= ¿tiene chatwoot_api_token guardado?)
    ↓ no
 /onboarding-bre  →  si el negocio no tiene ningún proyecto BRE todavía,
    "Nombra tu proyecto" (un solo campo) crea el primero — ya no se
@@ -247,6 +270,8 @@ Cada fase se probó de punta a punta con datos sintéticos/desechables (usuarios
 | 9 | Rediseño de `/login`, `/register` (planes + RUC), `/forgot-password`, `/reset-password` con la identidad de marca; plantillas de correo de Resend y de Supabase Auth con el mismo look (sección 3.4) | ✅ |
 | 10 | `/admin` → "Ver dashboard": acceso real (no resumen) al dashboard de cualquier negocio para `platform_admin`, con aislamiento verificado a nivel de RLS — ver sección 14, incluyendo un bug crítico real encontrado y corregido en el propio proceso | ✅ |
 | 10 | Removida la cuenta de soporte sintética por proyecto (sección 6.2) — reemplazada por "Ver dashboard" | ✅ |
+| 11 | Payment gate previo al registro: checkout público (`/checkout`), pago inicial por transferencia con comprobante, revisión desde `/admin`, T&C versionados, `/register` pasa de autoservicio libre a requerir un checkout aprobado — ver sección 13.7 completa | ✅ |
+| 12 | Reorganización del portal `/admin` de 2-3 pestañas planas a 4 módulos (Suscripciones/Activaciones/Facturas/Planes), corrección de un N+1 real en `admin_list_subscriptions`, y un bug de re-aprobación de pagos encontrado y corregido en la revisión final del propio trabajo — ver sección 13.5 completa | ✅ |
 
 ---
 
@@ -374,25 +399,51 @@ Verificado con 20 fixtures (generados con los propios coeficientes de verificaci
 
 ### 13.4 Registro y flujo de datos: dónde vive cada cosa
 
-`handle_new_user()` (trigger, redefinido varias veces en esta migración — última versión en `20260706123000_handle_new_user_billing_provisioning.sql`) hace, en una sola transacción atómica:
+`handle_new_user()` (trigger, redefinido varias veces — última versión vigente en `20260713170000_checkout_access_tokens_and_retention.sql`, ver sección 13.7 para el detalle completo del gate de pago) hace, en una sola transacción atómica:
 1. Rama `platform_admin` (solo alcanzable vía Admin API con `app_metadata.platform_admin=true`, nunca desde `signUp` del cliente): crea solo el `user_profile`, sin organización.
-2. Rama invitado (`invited_organization_id` en metadata): se une a una organización existente.
-3. Rama de auto-registro (el caso normal): crea `organizations` + `user_profiles` (`company_admin`) + `organization_members` (`company_owner`) + `organization_subscriptions` (plan elegido o `starter` de fallback, renovación a 1 mes) + `organization_billing_profiles` (RUC validado).
+2. Rama invitado (`invited_organization_id` en metadata): se une a una organización existente. No requiere pago aprobado.
+3. Rama de auto-registro (el caso normal, **desde julio 2026 exige un `checkout_token` de metadatos** que resuelva a un `checkout_intents` con `status='approved'` y correo coincidente — sin eso, `RAISE EXCEPTION` revierte el signup entero): crea `organizations` + `user_profiles` (`company_admin`) + `organization_members` (`company_owner`) + `organization_subscriptions` (plan/ciclo del checkout, `initial_payment_approved_at`, `discount_snapshot`) + `organization_billing_profiles` (RUC, ya validado en el checkout) — y además marca el `checkout_intents` como `converted`, haciendo backfill del `organization_id` recién creado en `payment_intents`/`payment_proofs`/`terms_acceptances`/`tax_documents`.
 
 Meta Ads/CAPI del negocio se guardan primero en `public.organization_pending_meta_configs` (staging por organización, sin acceso `anon`/`authenticated`) durante el onboarding — porque en ese momento la cuenta de Chatwoot todavía no existe y las tablas reales (`cw.meta_ads_configs`/`cw.meta_capi_configs`) están indexadas por `chatwoot_account_id`. Se copian a las tablas reales recién cuando Simplia activa Chatwoot desde `/admin` (sección 13.5).
 
 ### 13.5 Portal `/admin` (platform_admin-only)
 
-Dos pestañas, ambas listando **todos** los negocios (no solo pendientes):
+Reorganizado el 2026-07-14 de un layout plano de 2-3 pestañas a **4 módulos** bajo el `Tabs` de nivel superior de `AdminPortalPage.tsx` (`AdminPortalTab`: `subscriptions | activations | invoices | plans`). Un estado `OrgFilter` en memoria (`{organizationId, organizationName}`) cruza los módulos: los botones "Ver facturas"/"Ver revisión de pago"/"Ver activación Chatwoot" del detalle de un negocio cambian de pestaña/sub-pestaña y precargan el buscador de la pestaña destino con el nombre del negocio (más un badge "Filtrado por: X" descartable) — es un filtro 100% de cliente, no hay parámetro de filtro real en el servidor.
 
-- **"Activaciones pendientes"** — negocios cuyo proyecto BRE está `ready_for_technical_review`. Columna "Integraciones del cliente" (Completas/Pendientes) muestra si ya hizo su parte. Formulario de activación: solo pide **API access token + Account ID de Chatwoot** (el campo de OpenAI que existía ahí se quitó — es redundante, el negocio ya la ingresó él mismo). Al guardar: valida contra la API de Chatwoot, crea los 2 webhooks, copia el staging de Meta a las tablas reales, marca la cola de revisión técnica como `approved`, envía el correo de activación.
-- **"Suscripciones"** — plan (editable), estado (activa/pago pendiente/suspendida/cancelada, editable — suspender bloquea el dashboard vía `ProtectedRoute`), uso del período (SQLs y WhatsApp, con el excedente en dólares ya calculado), badge de si tiene su propia key de OpenAI. Botones por fila: **"Ver dashboard"** (sección 14), **"Ver onboarding"** (abre el wizard de ese proyecto), **"Eliminar"**.
+- **Suscripciones** (`SubscriptionsTab.tsx`) — directorio buscable/filtrable (nombre, correo, RUC, estado, plan) de **todos** los negocios, ya no una tabla plana con selects que mutan al instante. Click en una fila abre `SubscriptionDetailSheet.tsx` (panel lateral, primer uso real del componente `Sheet` en el repo): edición de plan/estado detrás de un diálogo de confirmación explícito (antes mutaba al cambiar el select, sin fricción — se corrigió a propósito), uso del período vigente (SQLs y WhatsApp, con el excedente en dólares ya calculado), badge de si tiene su propia key de OpenAI, los 3 enlaces cruzados de arriba, **"Ver dashboard"** (sección 14), **"Ver onboarding"**, y la eliminación completa del negocio (`admin_delete_organization`, ver abajo).
+- **Activaciones** (`ActivationsTab.tsx`) — 2 sub-pestañas, ambas etapas secuenciales del mismo pipeline de alta de un negocio nuevo:
+    - **"Revisión de pago"** (`PaymentsReviewTab.tsx`, antes la pestaña suelta "Pagos") — cola de comprobantes del **pago inicial** que un negocio sube en el checkout público (`/checkout`, sección 13.7), con filtro de estado (ya no oculta los aprobados, como sí hacía antes) y columna "Método de pago" (hoy siempre transferencia bancaria). Aprobar/rechazar/pedir información vía `PaymentReviewDialog.tsx` (compartido con Facturas, ver abajo) — un pago ya aprobado no se puede volver a aprobar (guard agregado tras un hallazgo de la revisión final de esta reorganización, ver más abajo).
+    - **"Conexión Chatwoot"** (`PendingActivationsTab.tsx`, la vieja "Activaciones pendientes", sin cambios funcionales) — negocios cuyo proyecto BRE está `ready_for_technical_review` y cuyas 3 integraciones propias (OpenAI + Meta Ads + Meta CAPI) ya están completas. Formulario de activación: **API access token + Account ID de Chatwoot**. Al guardar: valida contra la API de Chatwoot, crea los 2 webhooks, copia el staging de Meta a las tablas reales, marca la cola de revisión técnica como `approved`, envía el correo de activación.
+- **Facturas** (`InvoicesTab.tsx`, módulo nuevo) — historial unificado que no existía antes de esta reorganización: une el pago inicial (`payment_intents`, vía `admin_list_payments`) con los snapshots de `organization_billing_periods` (períodos recurrentes cerrados, vía `admin_list_billing_periods`) en una sola tabla filtrable por negocio/tipo/estado/rango de fecha. **No hay cobro automático de períodos recurrentes** — se cierran solos en la fecha de renovación (`close_due_billing_periods()`, sección 13.2) pero nadie le cobra al negocio por ellos; "Marcar pago" solo fija un `payment_status` manual (`pending`/`paid`/`waived`) más una nota vía `admin_update_billing_period_payment` — no existe un flujo de comprobante para períodos recurrentes como sí existe para el pago inicial. Es una limitación de producto conocida y aceptada a propósito (Facturas hoy es un libro contable + marcador manual, no un flujo de cobro), no un olvido.
+- **Planes** (`PlansTab.tsx`, módulo nuevo) — 2 sub-pestañas: "Planes" (CRUD completo de `subscription_plans`, incluyendo planes inactivos que el catálogo público oculta — antes solo se podía reasignar un negocio a un plan ya existente, nunca editar precios/cupos ni crear un plan nuevo desde la UI) y "Descuentos" (CRUD de `billing_discounts` — la tabla existía desde el checkout público, sección 13.7, pero sin ninguna pantalla; los códigos se creaban a mano por SQL).
 
 `admin_delete_organization` (acción de `organization-integrations-api`) llama a `public.purge_organization_data(organization_id)`: borra `cw.*` por cuenta de Chatwoot, `bre.*` por organización (cascada desde `bre.projects`), secretos del vault, usuarios de `auth.users` exclusivos de esa organización (nunca borra `platform_admin` ni usuarios con membresía en otra organización), y la fila de `organizations` — exige escribir el nombre exacto del negocio como confirmación en el modal. Los objetos de storage (`bre-raw`) se borran aparte vía la Storage API (SQL no puede borrar `storage.objects` directamente — hay un trigger `storage.protect_delete`).
+
+**Bug real encontrado en la revisión final de esta reorganización**: los 3 módulos que tocan pagos iniciales (Activaciones → Revisión de pago, y el nuevo Facturas) reutilizan el mismo `PaymentReviewDialog.tsx`, y la acción que antes listaba pagos (`admin_list_pending_payments`) pasó a devolver **todos** los estados por defecto (antes excluía `approved` — por eso un pago ya aprobado nunca aparecía y el problema era invisible). La combinación dejó reaprobar un pago ya `approved` a un clic de distancia en dos pestañas distintas, lo que duplicaba el `tax_documents` (registro SRI) y reenviaba el correo de acceso/registro a un cliente que ya se había registrado. Corregido con un guard doble: `reviewPayment` en `payments-onboarding-api` rechaza server-side cualquier revisión sobre un pago ya `approved`, y `PaymentReviewDialog` deshabilita los 3 botones de acción en ese estado. `rejected`/`requires_information` siguen siendo revisables — el reintento del cliente abre un `payment_intents` nuevo (`createManualBankPayment`), así que nunca reutiliza uno ya aprobado.
 
 ### 13.6 Wipe y bootstrap del primer platform_admin
 
 Antes de habilitar cobros reales se limpiaron los 2 negocios de prueba (`Prueba`, `Testing`) y sus usuarios, y se creó `soporte@simpliaconsulting.com` → luego renombrado a `admin@simpliaconsulting.com` como el primer `platform_admin` real, vía `scripts/bootstrap-platform-admin.mjs` (usa la Admin API con `app_metadata.platform_admin=true`, la única forma de alcanzar esa rama de `handle_new_user` — no es posible desde `signUp` del cliente). Verificado con conteos en 0 antes y después de cada paso.
+
+### 13.7 Payment gate previo al registro (checkout público, `/checkout`)
+
+Implementado julio 2026, sobre `payments-onboarding-api` (Edge Function nueva, sección 3.3). Antes de esto, `/register` era autoservicio libre; ahora **nadie puede crear una cuenta sin que Simplia apruebe primero un pago inicial**, ni siquiera para probar. El flujo completo está en la sección 5; aquí el detalle de dónde vive cada pieza.
+
+**Estados del `checkout_intents`** (una fila por intento de contratación, creada sin login): `checkout_created → terms_accepted → awaiting_payment → proof_uploaded → pending_review → approved | rejected | requires_information → converted | canceled | expired`. Guarda snapshots inmutables del plan/precio/descuento elegidos en el momento del checkout (no se recalculan si el plan cambia después), los datos de facturación del negocio (RUC ya validado), y expira a los 30 días si nadie completa el pago (`expires_at`).
+
+**Tablas nuevas** (migración `20260710120000_payments_onboarding_gate.sql`, más `20260713143000`/`20260713170000` de ajustes):
+- `payment_intents` — un intento de pago por checkout (puede reintentarse); `provider` admite `manual_bank`/`payphone`/`kushki`/`stripe`/`ppm`. **`manual_bank` (transferencia) y `payphone` (tarjeta online) están activos**; Kushki/Stripe/PPM siguen sin integrar. **PayPhone — pago inicial (implementado, jul 2026):** flujo "Botón de Pago por redirección" — `prepare_payphone_payment` llama `POST /api/button/Prepare` con el Token en el backend (nunca en el frontend) y devuelve la URL hospedada; al volver, `confirm_payphone_payment` (retorno del navegador) o el webhook `NotificacionPago` (respaldo, Notificación Externa **aprobada**) hacen `POST /api/button/V2/Confirm` y aprueban **idempotentemente** vía el helper compartido `approveCheckoutPayment` (misma ruta de desbloqueo que la revisión manual: `payment_intent`→`approved` + `tax_document` + correo de registro). `external_transaction_id` guarda el id de transacción PayPhone; `provider_webhook_events` guarda cada notificación cruda. Requiere secretos `PAYPHONE_TOKEN`/`PAYPHONE_STORE_ID` y activar `billing_settings.active_payment_provider.online=["payphone"]`. **PayPhone — cobro recurrente tokenizado: NO construido** (requiere autorización de tokenización de PayPhone, distinta de la Notificación Externa, y el flujo de redirección no devuelve `cardToken`); ver `SL-PMO-002 §30.3`.
+- `payment_proofs` — comprobantes subidos (máx. 3 por intento, máx. 5MB, PNG/JPG/PDF), en el bucket privado `payment-proofs`; el admin los ve vía URLs firmadas de 10 minutos, nunca URLs públicas.
+- `payment_reviews` — auditoría de cada decisión de Simplia (aprobar/rechazar/pedir información), con comentario visible al cliente + comentario interno.
+- `tax_documents` — el embrión de una factura real (campos para número de documento, clave de acceso/autorización SRI, PDF/XML) pero **hoy solo se crea automáticamente una vez, al aprobar el pago inicial**, con esos campos SRI vacíos (`status='pending_issue'`, sin emisión real todavía). No se genera ninguna fila de `tax_documents` cuando cierra un período recurrente (`organization_billing_periods`) — el `billing_period_id` de esta tabla existe mas nunca se usa. Es lo más parecido a una "factura" que ve el admin en el módulo Facturas (sección 13.5) para el pago inicial.
+- `terms_documents`/`terms_acceptances` — T&C versionados (código + versión, contenido en markdown simple) con auditoría de quién aceptó qué versión, IP y user-agent.
+- `checkout_access_tokens` — magic links de un solo uso, con propósito (`status`/`registration`) y vencimiento de 14 días, para que el prospecto recupere su estado o su enlace de registro sin necesitar cuenta.
+- `payment_bank_accounts` — catálogo de cuentas bancarias (multi-país/banco) que se muestran en el checkout para transferir.
+- `billing_discounts` — códigos de descuento (ver sección 13.5, módulo Planes) aplicados en `createCheckoutIntent` vía `?discount=CODIGO` en la URL del checkout; el descuento reduce el total del checkout **una sola vez**, `close_due_billing_periods()` no lo vuelve a aplicar en renovaciones futuras (el `discount_snapshot` de la suscripción queda guardado pero no se lee en el cierre de período — limitación conocida, no un bug).
+
+**`cleanup_stale_checkout_requests()`** (cron diario 06:17 UTC, migración `20260713170000`): expira checkouts vencidos (30 días) y, para los que terminaron en `rejected`/`expired`/`canceled` sin convertirse y llevan más de 90 días sin actividad, borra tokens de acceso, borra los archivos y filas de `payment_proofs`, anonimiza IP/user-agent de `terms_acceptances`, borra comentarios de `payment_reviews`, y anonimiza los datos personales del propio `checkout_intents` (nombre, RUC, dirección, teléfonos, correos) marcando `metadata.pii_anonymized_at` — retención de PII acotada para solicitudes que nunca se convirtieron en cliente real.
+
+**`has_approved_initial_payment(organization_id)`** — función `security definer` (mismo patrón que `has_organization_secret`) que `ProtectedRoute` consulta junto con el resto del estado de la organización; alimenta el gate `paymentGateSatisfied` (sección 5) — en la práctica casi nunca se ve el bloqueo real (`PaymentRequired.tsx`) porque nadie llega a tener cuenta sin pago aprobado, salvo el caso raro de que este estado regrese después de creada la cuenta.
 
 ---
 
