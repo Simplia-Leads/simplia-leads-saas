@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import {
     AlertCircle,
     ArrowLeft,
@@ -87,6 +87,7 @@ import {
     WEEKDAY_LABELS,
     areProvidedSourcesReady,
     buildConnectStepRequirements,
+    buildGoogleCalendarAuthUrl,
     buildSuggestedLocationsFromContext,
     emptyAgendaConfig,
     emptyLocation,
@@ -2700,9 +2701,21 @@ const MetaCapiCard = ({
     );
 };
 
-const GOOGLE_CALENDAR_OAUTH_REDIRECT_URL = "https://primary-production-407f7.up.railway.app/rest/oauth2-credential/callback";
-
-const GoogleCalendarIntegrationCard = ({ configured, onSaved }: { configured: boolean; onSaved: () => void }) => {
+const GoogleCalendarIntegrationCard = ({
+    configured,
+    credentialSaved,
+    savedClientId,
+    oauthStateToken,
+    oauthRedirectUrl,
+    onSaved,
+}: {
+    configured: boolean;
+    credentialSaved: boolean;
+    savedClientId: string | null;
+    oauthStateToken: string | null;
+    oauthRedirectUrl: string;
+    onSaved: () => void;
+}) => {
     const [clientId, setClientId] = useState("");
     const [clientSecret, setClientSecret] = useState("");
     const [saving, setSaving] = useState(false);
@@ -2722,6 +2735,11 @@ const GoogleCalendarIntegrationCard = ({ configured, onSaved }: { configured: bo
         }
     };
 
+    const handleConnect = () => {
+        if (!savedClientId || !oauthStateToken) return;
+        window.location.assign(buildGoogleCalendarAuthUrl(savedClientId, oauthRedirectUrl, oauthStateToken));
+    };
+
     return (
         <Card className="shadow-card animate-fade-in">
             <CardHeader>
@@ -2732,26 +2750,38 @@ const GoogleCalendarIntegrationCard = ({ configured, onSaved }: { configured: bo
                 </CardDescription>
             </CardHeader>
             <CardContent className="space-y-3">
-                {configured ? (
+                {configured && (
                     <Alert>
                         <CheckCircle2 className="h-4 w-4" />
-                        <AlertTitle>Credencial configurada</AlertTitle>
-                        <AlertDescription>Nuestro equipo completará la autorización con Google desde su lado; te avisaremos cuando quede lista.</AlertDescription>
+                        <AlertTitle>Google Calendar conectado</AlertTitle>
                     </Alert>
-                ) : (
+                )}
+                {credentialSaved && !configured && (
+                    <>
+                        <Alert>
+                            <CheckCircle2 className="h-4 w-4" />
+                            <AlertTitle>Credencial guardada</AlertTitle>
+                            <AlertDescription>Falta conectar tu cuenta de Google para terminar.</AlertDescription>
+                        </Alert>
+                        <Button size="sm" disabled={!savedClientId || !oauthStateToken} onClick={handleConnect}>
+                            Conectar con Google
+                        </Button>
+                    </>
+                )}
+                {!credentialSaved && (
                     <div className="space-y-2">
                         <Label>OAuth Redirect URL</Label>
-                        <Input readOnly value={GOOGLE_CALENDAR_OAUTH_REDIRECT_URL} onFocus={(event) => event.target.select()} />
+                        <Input readOnly value={oauthRedirectUrl} onFocus={(event) => event.target.select()} />
                         <p className="text-xs text-muted-foreground">Pega esta URL en Google Cloud Console, en "Authorized redirect URIs" al crear tu cliente OAuth.</p>
                     </div>
                 )}
                 <div className="space-y-2">
                     <Label htmlFor="gcal-client-id">Client ID</Label>
-                    <Input id="gcal-client-id" value={clientId} onChange={(event) => setClientId(event.target.value)} disabled={saving} />
+                    <Input id="gcal-client-id" value={clientId} onChange={(event) => setClientId(event.target.value)} placeholder={savedClientId || undefined} disabled={saving} />
                 </div>
                 <div className="space-y-2">
                     <Label htmlFor="gcal-client-secret">Client Secret</Label>
-                    <Input id="gcal-client-secret" type="password" autoComplete="off" value={clientSecret} onChange={(event) => setClientSecret(event.target.value)} disabled={saving} />
+                    <Input id="gcal-client-secret" type="password" autoComplete="off" value={clientSecret} onChange={(event) => setClientSecret(event.target.value)} placeholder={credentialSaved ? "Reemplazar Client Secret" : undefined} disabled={saving} />
                 </div>
                 <Button size="sm" variant="outline" disabled={saving || !clientId.trim() || !clientSecret.trim()} onClick={handleSave}>
                     {saving ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Save className="mr-2 h-4 w-4" />}
@@ -2811,6 +2841,22 @@ const ConnectStep = ({ project }: { project: OnboardingBreProjectV1 }) => {
     });
     const status = statusQuery.data || null;
     const invalidateStatus = () => queryClient.invalidateQueries({ queryKey: statusQueryKey });
+
+    const [searchParams, setSearchParams] = useSearchParams();
+    useEffect(() => {
+        const gcalResult = searchParams.get("gcal");
+        if (!gcalResult) return;
+        if (gcalResult === "connected") {
+            toast.success("Google Calendar conectado");
+            invalidateStatus();
+        } else if (gcalResult === "error") {
+            toast.error("No se pudo conectar Google Calendar. Intenta de nuevo.");
+        }
+        const next = new URLSearchParams(searchParams);
+        next.delete("gcal");
+        setSearchParams(next, { replace: true });
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, []);
 
     const chatwootConfigured = Boolean(status?.chatwootConfigured);
     const openaiConfigured = Boolean(status?.openaiConfigured);
@@ -2952,7 +2998,18 @@ const ConnectStep = ({ project }: { project: OnboardingBreProjectV1 }) => {
         openai: <OpenAiKeyCard configured={openaiConfigured} onSaved={handleStepSaved} />,
         metaAds: <MetaAdsCard configured={metaAdsConfigured} onSaved={handleStepSaved} />,
         metaCapi: <MetaCapiCard project={project} adsConfigured={metaAdsConfigured} configured={metaCapiConfigured} onSaved={handleStepSaved} />,
-        ...(requiresGoogleCalendar ? { googleCalendar: <GoogleCalendarIntegrationCard configured={googleCalendarConfigured} onSaved={handleStepSaved} /> } : {}),
+        ...(requiresGoogleCalendar ? {
+            googleCalendar: (
+                <GoogleCalendarIntegrationCard
+                    configured={googleCalendarConfigured}
+                    credentialSaved={Boolean(status?.googleCalendarCredentialSaved)}
+                    savedClientId={status?.googleCalendarClientId ?? null}
+                    oauthStateToken={status?.googleCalendarOAuthStateToken ?? null}
+                    oauthRedirectUrl={status?.googleCalendarOAuthRedirectUrl ?? ""}
+                    onSaved={handleStepSaved}
+                />
+            ),
+        } : {}),
     };
 
     return (

@@ -11,7 +11,16 @@ export interface OrganizationIntegrationsStatus {
     metaCapiConfigured: boolean;
     /** Objetivo operativo del proyecto bre más reciente del negocio; Google Calendar solo aplica cuando es "meetings". */
     operationalObjective: "appointments" | "meetings" | null;
+    /** Client ID/Secret guardados en n8n — no implica que ya se completó el consentimiento de Google. */
+    googleCalendarCredentialSaved: boolean;
+    /** Conectado de verdad con Google (gatea el acordeón/request_activation). */
     googleCalendarConfigured: boolean;
+    /** No es secreto — viaja en la URL de autorización de Google de todas formas. Solo presente si credentialSaved && !configured. */
+    googleCalendarClientId: string | null;
+    /** Token de estado firmado, expira en 10 min. Solo presente si credentialSaved && !configured. */
+    googleCalendarOAuthStateToken: string | null;
+    /** URL de callback a mostrar en "Authorized redirect URIs" de Google Cloud Console — calculada por el backend. */
+    googleCalendarOAuthRedirectUrl: string;
 }
 
 interface StatusResponse {
