@@ -34,12 +34,15 @@ En vez de un contenedor siempre encendido, `onboarding-bre-api` dispara una ejec
 ./deploy_cloud_run_job.sh
 ```
 
-Esto construye la imagen (el mismo `Dockerfile` de siempre, sin cambios), la sube a Artifact Registry, y crea/actualiza el Cloud Run Job con `BRE_RUN_MODE=once`.
+Esto construye la imagen (el mismo `Dockerfile` de siempre, sin cambios), la sube a Artifact Registry, y crea/actualiza el Cloud Run Job con `BRE_RUN_MODE=once`. Los 2 secretos sensibles (`OPENAI_API_KEY`, `BRE_WORKER_SECRET`) NO se hornean como env vars en texto plano: el script los siembra en **GCP Secret Manager** y el Job los referencia con `--set-secrets`; solo los valores públicos (`SUPABASE_URL`/`SUPABASE_ANON_KEY`/modelos) van como env vars planas. Requiere la Secret Manager API habilitada y `roles/secretmanager.admin` en la cuenta de despliegue.
 
-3. Como paso final, configura estos 3 secrets en Supabase (el script los imprime al terminar) para activar el disparador en `onboarding-bre-api`:
+3. Como paso final, activa el disparador en `onboarding-bre-api` usando una service account **dedicada de mínimo privilegio** (NO la cuenta con la que desplegaste — si esa clave se filtra, no debería poder hacer más que ejecutar el Job):
+   - Crea una SA nueva (ej. `bre-job-trigger`) sin roles.
+   - Dale **solo** `roles/run.invoker` sobre este Job: `gcloud run jobs add-iam-policy-binding <job-name> --member="serviceAccount:<trigger-sa>" --role="roles/run.invoker" --region=<region>`.
+   - Genera su clave JSON y configura estos 3 secrets en Supabase:
 
 ```bash
-npx supabase secrets set GCP_SERVICE_ACCOUNT_KEY_JSON="$(cat service-account-key.json)" --project-ref <project-ref>
+npx supabase secrets set GCP_SERVICE_ACCOUNT_KEY_JSON="$(cat trigger-sa-key.json)" --project-ref <project-ref>
 npx supabase secrets set GCP_CLOUD_RUN_REGION=<region> --project-ref <project-ref>
 npx supabase secrets set GCP_CLOUD_RUN_JOB_NAME=<job-name> --project-ref <project-ref>
 ```
