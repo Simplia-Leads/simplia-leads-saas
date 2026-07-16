@@ -216,24 +216,24 @@ test("style preference accepts only configured emoji modes", () => {
     assert.ok(validateStylePreference({ emojiMode: "loud" }).length > 0);
 });
 
-test("connect step requirements stay at 3 for appointments regardless of Google Calendar status", () => {
-    const status = { openaiConfigured: true, metaAdsConfigured: true, metaCapiConfigured: true, googleCalendarConfigured: false };
+test("connect step requirements stay at 2 for appointments regardless of Google Calendar status", () => {
+    const status = { metaAdsConfigured: true, metaCapiConfigured: true, googleCalendarConfigured: false };
     const requirements = buildConnectStepRequirements(status, false);
-    assert.equal(requirements.length, 3);
+    assert.equal(requirements.length, 2);
     assert.ok(requirements.every((item) => item.done));
 });
 
-test("connect step requirements add Google Calendar as a 4th item for meetings", () => {
+test("connect step requirements add Google Calendar as a 3rd item for meetings", () => {
     const incomplete = buildConnectStepRequirements(
-        { openaiConfigured: true, metaAdsConfigured: true, metaCapiConfigured: true, googleCalendarConfigured: false },
+        { metaAdsConfigured: true, metaCapiConfigured: true, googleCalendarConfigured: false },
         true,
     );
-    assert.equal(incomplete.length, 4);
+    assert.equal(incomplete.length, 3);
     assert.equal(incomplete.at(-1).key, "googleCalendar");
     assert.equal(incomplete.at(-1).done, false);
 
     const complete = buildConnectStepRequirements(
-        { openaiConfigured: true, metaAdsConfigured: true, metaCapiConfigured: true, googleCalendarConfigured: true },
+        { metaAdsConfigured: true, metaCapiConfigured: true, googleCalendarConfigured: true },
         true,
     );
     assert.ok(complete.every((item) => item.done));

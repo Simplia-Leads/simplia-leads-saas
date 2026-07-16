@@ -225,19 +225,6 @@ const getStatusForOrg = async (supabase: SupabaseClient, supabaseUrl: string, or
     };
 };
 
-// Opción B: cada cliente conecta y paga su propia cuenta de OpenAI.
-const saveOpenAiKeyForOrg = async (supabase: SupabaseClient, organizationId: string, apiKey: string) => {
-    if (!apiKey.startsWith("sk-")) {
-        throw new Error("La API key de OpenAI no tiene un formato válido.");
-    }
-    const { error } = await supabase.rpc("set_organization_secret", {
-        p_organization_id: organizationId,
-        p_secret_key: "openai_api_key",
-        p_secret_value: apiKey,
-    });
-    if (error) throw new Error(error.message);
-};
-
 // Opción B también para reuniones: el negocio trae su propio cliente OAuth2
 // de Google Cloud. Auto-provisiona (crea o actualiza) la credencial en n8n
 // vía su API pública y guarda clientId/clientSecret en el vault — n8n nunca
@@ -453,14 +440,6 @@ serve(async (req) => {
             });
         }
 
-        if (action === "save_reports_openai_key") {
-            if (!requireOrgAdmin(profile)) {
-                return jsonResponse({ ok: false, error: "Solo el administrador del negocio puede configurar esta clave." }, { status: 403 });
-            }
-            await saveOpenAiKeyForOrg(supabase, profile.organizationId, cleanText(body.apiKey));
-            return jsonResponse({ ok: true, status: { openaiConfigured: true } });
-        }
-
         // Meta del cliente durante el onboarding: la cuenta de Chatwoot aún no
         // existe, así que se guarda en staging por organización.
         if (action === "save_pending_meta_ads") {
@@ -521,8 +500,10 @@ serve(async (req) => {
             return jsonResponse({ ok: true, status: { googleCalendarConfigured: true } });
         }
 
-        // El negocio terminó sus 3 integraciones (OpenAI + Meta Ads + CAPI):
-        // avisar a Simplia que falta solo la configuración manual de Chatwoot.
+        // El negocio terminó sus integraciones (Meta Ads Insights + Meta CAPI,
+        // y Google Calendar si el objetivo es reuniones): avisar a Simplia que
+        // falta solo la configuración manual de Chatwoot. La OpenAI key ya no se
+        // pide — la asume la empresa con una key global única.
         // Idempotente vía organizations.metadata.activation_requested_at.
         if (action === "request_activation") {
             if (!requireOrgAdmin(profile)) {
@@ -531,11 +512,11 @@ serve(async (req) => {
             const orgStatus = await getStatusForOrg(supabase, supabaseUrl, profile.organizationId);
             const requiresGoogleCalendar = orgStatus.operationalObjective === "meetings";
             if (
-                !orgStatus.openaiConfigured || !orgStatus.metaAdsConfigured || !orgStatus.metaCapiConfigured
+                !orgStatus.metaAdsConfigured || !orgStatus.metaCapiConfigured
                 || (requiresGoogleCalendar && !orgStatus.googleCalendarConfigured)
             ) {
                 const missingGoogleCalendar = requiresGoogleCalendar ? " y Google Calendar" : "";
-                return jsonResponse({ ok: false, error: `Completa OpenAI, Meta Ads Insights y Meta CAPI${missingGoogleCalendar} antes de solicitar la activación.` }, { status: 400 });
+                return jsonResponse({ ok: false, error: `Completa Meta Ads Insights y Meta CAPI${missingGoogleCalendar} antes de solicitar la activación.` }, { status: 400 });
             }
 
             const { data: org } = await supabase
@@ -636,9 +617,9 @@ serve(async (req) => {
                     completedAt: project.operational_completed_at ?? null,
                     reviewStatus: cleanText((reviewRow as UnknownRecord | null)?.review_status) || "pending_review",
                     // El cliente ya completó sus integraciones obligatorias
-                    // (OpenAI + Meta, más Google Calendar si el objetivo es reuniones)
+                    // (Meta Ads + Meta CAPI, más Google Calendar si el objetivo es reuniones)
                     clientIntegrationsReady: Boolean(
-                        orgStatus.openaiConfigured && orgStatus.metaAdsConfigured && orgStatus.metaCapiConfigured
+                        orgStatus.metaAdsConfigured && orgStatus.metaCapiConfigured
                         && (orgStatus.operationalObjective !== "meetings" || orgStatus.googleCalendarConfigured),
                     ),
                 });
@@ -677,10 +658,6 @@ serve(async (req) => {
             const { webhookUrl, webhookConfigured, warnings } = await saveChatwootCredentialsForOrg(
                 supabase, supabaseUrl, targetOrganizationId, chatwootBaseUrl, apiToken, accountId,
             );
-
-            // OpenAI ya la ingresó el propio negocio durante su onboarding
-            // (Opción B: cada cliente conecta y paga su propia cuenta) — no
-            // hay nada que hacer aquí para esa integración.
 
             // El cliente guardó su Meta durante el onboarding en staging (la
             // cuenta de Chatwoot no existía). Ahora que existe, copiar a las
