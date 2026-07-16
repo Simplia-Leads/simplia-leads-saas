@@ -397,6 +397,12 @@ const validateAgendaPayload = (agenda: any, objective: string) => {
 
 const leadFieldKeys = new Set(["full_name", "phone", "email", "national_id", "age", "city", "custom"]);
 
+// Reuniones (Google Meet) necesita sí o sí correo (invitación) y ciudad
+// (huso horario del lead) — el resto de campos queda libre de activar o
+// desactivar, igual que en citas. Debe coincidir con
+// MEETING_REQUIRED_LEAD_FIELD_KEYS en onboardingBreModel.ts (frontend).
+const MEETING_REQUIRED_LEAD_FIELD_KEYS = new Set(["email", "city"]);
+
 const normalizeLeadFieldLabel = (fieldKey: string, label: unknown) => {
     if (fieldKey === "full_name") return "Nombre completo";
     if (fieldKey === "phone") return "Número Celular";
@@ -419,8 +425,9 @@ const validateLeadFieldsPayload = (fields: any[], objective: string) => {
         const fieldKey = leadFieldKeys.has(field?.fieldKey) ? field.fieldKey : "custom";
         const label = normalizeLeadFieldLabel(fieldKey, field?.label);
         const customKey = String(field?.customKey || "").trim() || null;
-        const enabled = objective === "meetings" && fieldKey !== "custom" ? true : Boolean(field?.enabled);
-        const required = Boolean(enabled && field?.required);
+        const isMeetingRequired = objective === "meetings" && MEETING_REQUIRED_LEAD_FIELD_KEYS.has(fieldKey);
+        const enabled = isMeetingRequired ? true : Boolean(field?.enabled);
+        const required = isMeetingRequired ? true : Boolean(enabled && field?.required);
         const captureTiming = enabled ? normalizeLeadFieldCaptureTiming(field) : "when_scheduling";
         const blocksEarlyFlow = normalizeLeadFieldBlocksEarlyFlow(field, required, captureTiming);
         assert(!enabled || label, `El campo ${index + 1} requiere etiqueta.`);
@@ -5571,8 +5578,8 @@ serve(async (req) => {
         // No manual input needed; the right one is picked from the
         // project's operational objective the moment it's saved.
         const N8N_BOT_WEBHOOK_URLS: Record<string, string> = {
-            appointments: "https://primary-production-f05b.up.railway.app/webhook/a78de2b5-d79a-458d-a7aa-29e6f7ad12be",
-            meetings: "https://primary-production-f05b.up.railway.app/webhook/d0a94982-0199-4cf8-9a10-fc517a470caa",
+            appointments: "https://primary-production-407f7.up.railway.app/webhook/a78de2b5-d79a-458d-a7aa-29e6f7ad12be",
+            meetings: "https://primary-production-407f7.up.railway.app/webhook/d0a94982-0199-4cf8-9a10-fc517a470caa",
         };
 
         // Best-effort: the business may not have connected Chatwoot yet

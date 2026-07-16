@@ -20,6 +20,8 @@ const PUBLIC_ACTIONS = new Set([
     "upload_payment_proof",
     "submit_payment_for_review",
     "get_checkout_status",
+    "prepare_payphone_payment",
+    "confirm_payphone_payment",
     "create_payphone_link",
     "receive_payphone_webhook",
     "NotificacionPago",
@@ -92,6 +94,71 @@ const paymentReference = () => {
     const bytes = new Uint8Array(6);
     crypto.getRandomValues(bytes);
     return `SL${Array.from(bytes).map((byte) => byte.toString(16).padStart(2, "0")).join("").toUpperCase()}`;
+};
+
+// --- PayPhone (Botón de pago por redirección + Confirm) -------------------------------------
+// Se usa el flujo de redirección server-side ("Botón de Pago"), no la Cajita client-side, para
+// que el Token de PayPhone nunca viaje al frontend (principio SL-PMO-002 §10): el backend llama
+// Prepare con el Token en Authorization, PayPhone hospeda el formulario y, al volver, el backend
+// llama Confirm. Ninguna aprobación confía en el payload crudo: siempre se Confirma contra PayPhone.
+const PAYPHONE_PREPARE_URL = "https://pay.payphonetodoesposible.com/api/button/Prepare";
+const PAYPHONE_CONFIRM_URL = "https://pay.payphonetodoesposible.com/api/button/V2/Confirm";
+
+const payphoneEnv = () => {
+    const token = cleanText(Deno.env.get("PAYPHONE_TOKEN"));
+    const storeId = cleanText(Deno.env.get("PAYPHONE_STORE_ID"));
+    if (!token || !storeId) {
+        throw Object.assign(new Error("PayPhone no está configurado (faltan PAYPHONE_TOKEN/PAYPHONE_STORE_ID)."), { status: 503 });
+    }
+    return { token, storeId };
+};
+
+const toCents = (usd: unknown) => Math.round(asNumber(usd) * 100);
+
+// PayPhone exige que amount = amountWithoutTax + amountWithTax + tax + service + tip (en centavos).
+// El checkout guarda subtotal (sin IVA) + tax_usd (IVA del onboarding con plus_iva). Descomponemos
+// la base gravada a partir del IVA y la tasa, y reconciliamos cualquier residuo de redondeo en
+// amountWithoutTax para que la suma cuadre exactamente con el total.
+const payphoneAmounts = (taxUsd: unknown, totalUsd: unknown, ivaRate: number) => {
+    const totalCents = toCents(totalUsd);
+    const taxCents = toCents(taxUsd);
+    if (taxCents <= 0) {
+        return { amount: totalCents, amountWithoutTax: totalCents, amountWithTax: 0, tax: 0 };
+    }
+    const rate = ivaRate > 0 ? ivaRate : 0.15;
+    let amountWithTax = Math.round(taxCents / rate);
+    let amountWithoutTax = totalCents - amountWithTax - taxCents;
+    if (amountWithoutTax < 0) {
+        amountWithoutTax = 0;
+        amountWithTax = Math.max(0, totalCents - taxCents);
+    }
+    const residual = totalCents - (amountWithoutTax + amountWithTax + taxCents);
+    if (residual !== 0) amountWithoutTax = Math.max(0, amountWithoutTax + residual);
+    return { amount: totalCents, amountWithoutTax, amountWithTax, tax: taxCents };
+};
+
+const payphonePrepare = async (payload: UnknownRecord) => {
+    const { token } = payphoneEnv();
+    const res = await fetch(PAYPHONE_PREPARE_URL, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+    });
+    const data = (await res.json().catch(() => ({}))) as UnknownRecord;
+    if (!res.ok) throw new Error(`PayPhone Prepare falló (${res.status}): ${cleanText(data.message) || "sin detalle"}`);
+    return data;
+};
+
+const payphoneConfirm = async (transactionId: string, clientTxId: string) => {
+    const { token } = payphoneEnv();
+    const res = await fetch(PAYPHONE_CONFIRM_URL, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+        body: JSON.stringify({ id: Number(transactionId), clientTxId }),
+    });
+    const data = (await res.json().catch(() => ({}))) as UnknownRecord;
+    if (!res.ok) throw new Error(`PayPhone Confirm falló (${res.status}): ${cleanText(data.message) || "sin detalle"}`);
+    return data;
 };
 
 const decodeBase64 = (value: string) => {
@@ -768,6 +835,80 @@ const getAdminPaymentDetail = async (supabase: SupabaseClient, body: UnknownReco
     return { ok: true, payment, proofs: proofsWithUrls, reviews: reviews ?? [], terms: terms ?? [], taxDocuments: taxDocs ?? [] };
 };
 
+// Efectos secundarios de un pago APROBADO, compartidos por la revisión manual del admin y la
+// confirmación automática de PayPhone. Idempotente en tax_documents: si el intent ya tiene una
+// factura registrada (p. ej. el navegador confirmó y luego llegó el webhook), no se duplica.
+const approveCheckoutPayment = async (
+    supabase: SupabaseClient,
+    req: Request,
+    typedPayment: UnknownRecord,
+    checkout: UnknownRecord,
+    opts: {
+        source: string;
+        reviewerUserId?: string | null;
+        visibleComment?: string;
+        internalComment?: string;
+        providerPatch?: UnknownRecord;
+    },
+) => {
+    const paymentIntentId = cleanText(typedPayment.id);
+    const paymentPatch: UnknownRecord = { status: "approved", approved_at: new Date().toISOString(), ...(opts.providerPatch ?? {}) };
+
+    const [{ error: paymentUpdateError }, { error: checkoutUpdateError }, { error: reviewError }] = await Promise.all([
+        supabase.from("payment_intents").update(paymentPatch).eq("id", paymentIntentId),
+        supabase.from("checkout_intents").update({ status: "approved" }).eq("id", typedPayment.checkout_intent_id),
+        supabase.from("payment_reviews").insert({
+            payment_intent_id: paymentIntentId,
+            checkout_intent_id: typedPayment.checkout_intent_id,
+            reviewed_by: opts.reviewerUserId ?? null,
+            review_status: "approved",
+            internal_comment: opts.internalComment || null,
+            visible_comment: opts.visibleComment || null,
+        }),
+    ]);
+    if (paymentUpdateError) throw new Error(paymentUpdateError.message);
+    if (checkoutUpdateError) throw new Error(checkoutUpdateError.message);
+    if (reviewError) throw new Error(reviewError.message);
+
+    await supabase.from("payment_proofs").update({ status: "approved" }).eq("payment_intent_id", paymentIntentId);
+
+    const { count: taxCount } = await supabase
+        .from("tax_documents")
+        .select("id", { count: "exact", head: true })
+        .eq("payment_intent_id", paymentIntentId);
+    if (!taxCount) {
+        await supabase.from("tax_documents").insert({
+            checkout_intent_id: typedPayment.checkout_intent_id,
+            payment_intent_id: paymentIntentId,
+            status: "pending_issue",
+            customer_ruc: checkout.ruc,
+            customer_name: checkout.razon_social,
+            customer_email: checkout.billing_email || checkout.admin_email,
+            customer_address: checkout.direccion,
+            concept: `Pago inicial SimpliaLeads - Plan ${cleanText(checkout.plan_name_snapshot)}`,
+            subtotal_usd: typedPayment.amount_subtotal_usd,
+            tax_usd: typedPayment.tax_usd,
+            total_usd: typedPayment.total_amount_usd,
+            metadata: { source: opts.source },
+        });
+    }
+
+    return await sendCheckoutAccessEmail({
+        supabase,
+        req,
+        checkout,
+        purpose: "registration",
+        subject: "Tu pago de SimpliaLeads fue aprobado",
+        title: "Pago aprobado",
+        paragraphsHtml: [
+            `Validamos el pago inicial de <strong>${cleanText(checkout.business_name)}</strong>.`,
+            "Ya puedes crear tu cuenta administrativa y continuar con el onboarding.",
+        ],
+        ctaLabel: "Crear cuenta",
+        source: opts.source,
+    });
+};
+
 const reviewPayment = async (
     supabase: SupabaseClient,
     reviewerUserId: string,
@@ -800,15 +941,18 @@ const reviewPayment = async (
         throw new Error("Este pago ya fue aprobado y no se puede volver a revisar.");
     }
 
-    const paymentPatch: UnknownRecord = { status };
-    if (status === "approved") paymentPatch.approved_at = new Date().toISOString();
-    if (status === "rejected" || status === "requires_information") paymentPatch.rejected_at = new Date().toISOString();
-
-    const checkoutStatus = status === "approved" ? "approved" : status;
+    if (status === "approved") {
+        const link = await approveCheckoutPayment(supabase, req, typedPayment, checkout, {
+            source: "admin_approved",
+            reviewerUserId,
+            internalComment,
+        });
+        return { ok: true, registrationUrl: link.url, statusUrl: "", paymentIntentId, status };
+    }
 
     const [{ error: paymentUpdateError }, { error: checkoutUpdateError }, { error: reviewError }] = await Promise.all([
-        supabase.from("payment_intents").update(paymentPatch).eq("id", paymentIntentId),
-        supabase.from("checkout_intents").update({ status: checkoutStatus }).eq("id", typedPayment.checkout_intent_id),
+        supabase.from("payment_intents").update({ status, rejected_at: new Date().toISOString() }).eq("id", paymentIntentId),
+        supabase.from("checkout_intents").update({ status }).eq("id", typedPayment.checkout_intent_id),
         supabase.from("payment_reviews").insert({
             payment_intent_id: paymentIntentId,
             checkout_intent_id: typedPayment.checkout_intent_id,
@@ -822,53 +966,160 @@ const reviewPayment = async (
     if (checkoutUpdateError) throw new Error(checkoutUpdateError.message);
     if (reviewError) throw new Error(reviewError.message);
 
-    if (status === "approved") {
-        await supabase.from("payment_proofs").update({ status: "approved" }).eq("payment_intent_id", paymentIntentId);
-        await supabase.from("tax_documents").insert({
-            checkout_intent_id: typedPayment.checkout_intent_id,
-            payment_intent_id: paymentIntentId,
-            status: "pending_issue",
-            customer_ruc: checkout.ruc,
-            customer_name: checkout.razon_social,
-            customer_email: checkout.billing_email || checkout.admin_email,
-            customer_address: checkout.direccion,
-            concept: `Pago inicial SimpliaLeads - Plan ${cleanText(checkout.plan_name_snapshot)}`,
-            subtotal_usd: typedPayment.amount_subtotal_usd,
-            tax_usd: typedPayment.tax_usd,
-            total_usd: typedPayment.total_amount_usd,
-            metadata: { source: "payment_approval" },
-        });
-    } else {
-        await supabase.from("payment_proofs").update({ status: "rejected" }).eq("payment_intent_id", paymentIntentId);
-    }
+    await supabase.from("payment_proofs").update({ status: "rejected" }).eq("payment_intent_id", paymentIntentId);
 
     const link = await sendCheckoutAccessEmail({
         supabase,
         req,
         checkout,
-        purpose: status === "approved" ? "registration" : "status",
-        subject: status === "approved" ? "Tu pago de SimpliaLeads fue aprobado" : "Actualización sobre tu pago de SimpliaLeads",
-        title: status === "approved" ? "Pago aprobado" : status === "rejected" ? "No pudimos validar tu comprobante" : "Necesitamos información adicional",
-        paragraphsHtml: status === "approved"
-            ? [
-                `Validamos el pago inicial de <strong>${cleanText(checkout.business_name)}</strong>.`,
-                "Ya puedes crear tu cuenta administrativa y continuar con el onboarding.",
-            ]
-            : [
-                `Revisamos el comprobante de <strong>${cleanText(checkout.business_name)}</strong>.`,
-                visibleComment || "Por favor revisa la observación y vuelve a subir la información solicitada.",
-            ],
-        ctaLabel: status === "approved" ? "Crear cuenta" : "Ver estado del pago",
+        purpose: "status",
+        subject: "Actualización sobre tu pago de SimpliaLeads",
+        title: status === "rejected" ? "No pudimos validar tu comprobante" : "Necesitamos información adicional",
+        paragraphsHtml: [
+            `Revisamos el comprobante de <strong>${cleanText(checkout.business_name)}</strong>.`,
+            visibleComment || "Por favor revisa la observación y vuelve a subir la información solicitada.",
+        ],
+        ctaLabel: "Ver estado del pago",
         source: `admin_${status}`,
     });
 
+    return { ok: true, registrationUrl: "", statusUrl: link.url, paymentIntentId, status };
+};
+
+// Reconciliación PayPhone: nunca confía en el payload recibido; SIEMPRE Confirma contra PayPhone
+// antes de aprobar. Idempotente: un intent ya aprobado no se reprocesa (evita doble factura/correo).
+const reconcilePayphoneTransaction = async (
+    supabase: SupabaseClient,
+    req: Request,
+    params: { transactionId: string; clientTxId: string; source: string },
+) => {
+    const { data: payment, error } = await supabase
+        .from("payment_intents")
+        .select("*, checkout_intents(*)")
+        .eq("provider_reference", params.clientTxId)
+        .eq("provider", "payphone")
+        .maybeSingle();
+    if (error) throw new Error(error.message);
+    if (!payment) throw new Error("No existe un pago PayPhone con esa referencia.");
+    const typed = payment as UnknownRecord;
+    const checkout = typed.checkout_intents as UnknownRecord | undefined;
+    if (!checkout) throw new Error("El pago PayPhone no tiene checkout asociado.");
+    if (cleanText(typed.status) === "approved") {
+        return { status: "approved", alreadyProcessed: true, paymentIntentId: cleanText(typed.id) };
+    }
+
+    const confirm = await payphoneConfirm(params.transactionId, params.clientTxId);
+    const approved = asNumber(confirm.statusCode) === 3 || lowerText(confirm.transactionStatus) === "approved";
+    const externalId = cleanText(confirm.transactionId) || params.transactionId;
+    const mergedMetadata = { ...((typed.metadata as UnknownRecord) ?? {}), payphone_confirm: confirm };
+
+    if (!approved) {
+        await supabase
+            .from("payment_intents")
+            .update({ status: "canceled", rejected_at: new Date().toISOString(), external_transaction_id: externalId, metadata: mergedMetadata })
+            .eq("id", typed.id);
+        return { status: "canceled", paymentIntentId: cleanText(typed.id) };
+    }
+
+    await approveCheckoutPayment(supabase, req, typed, checkout, {
+        source: `payphone_${params.source}`,
+        reviewerUserId: null,
+        internalComment: `Aprobado automáticamente vía PayPhone (${params.source}). Auth ${cleanText(confirm.authorizationCode)} · Tx ${externalId}.`,
+        providerPatch: { external_transaction_id: externalId, metadata: mergedMetadata },
+    });
+    return { status: "approved", paymentIntentId: cleanText(typed.id) };
+};
+
+// Público: crea/reutiliza el payment_intent PayPhone del checkout y pide a PayPhone la URL de pago
+// hospedada (Prepare). El frontend redirige el navegador a esa URL. El Token vive solo aquí.
+const preparePayphonePayment = async (supabase: SupabaseClient, req: Request, body: UnknownRecord) => {
+    const token = cleanText(body.token);
+    if (!token) throw new Error("token es obligatorio.");
+    const { storeId } = payphoneEnv();
+    const checkout = await findCheckoutByToken(supabase, token);
+    const status = cleanText(checkout.status);
+    if (status === "checkout_created") throw new Error("Debes aceptar los Términos y Condiciones antes de pagar.");
+    if (["approved", "converted", "canceled", "expired"].includes(status)) throw new Error("Este checkout ya no permite generar nuevos pagos.");
+
+    // Siempre se crea un intent nuevo con clientTransactionId fresco: PayPhone exige que el
+    // clientTransactionId sea único por link, así que reusar uno ya enviado a Prepare fallaría.
+    // Los intents PayPhone previos aún abiertos (awaiting/pending) se cancelan para no dejar
+    // "pagos" huérfanos; un webhook tardío sobre uno de ellos igual reconcilia por su referencia.
+    await supabase
+        .from("payment_intents")
+        .update({ status: "canceled" })
+        .eq("checkout_intent_id", checkout.id)
+        .eq("provider", "payphone")
+        .in("status", ["created", "awaiting_payment", "proof_uploaded"]);
+
+    const reference = paymentReference();
+    const { data: inserted, error: insertError } = await supabase
+        .from("payment_intents")
+        .insert({
+            checkout_intent_id: checkout.id,
+            provider: "payphone",
+            status: "awaiting_payment",
+            provider_reference: reference,
+            currency: checkout.currency,
+            amount_subtotal_usd: checkout.amount_subtotal_usd,
+            tax_usd: checkout.tax_usd,
+            total_amount_usd: checkout.total_amount_usd,
+            due_at: new Date(Date.now() + 60 * 60 * 1000).toISOString(),
+            metadata: { source: "payphone_checkout" },
+        })
+        .select("*")
+        .single();
+    if (insertError) throw new Error(insertError.message);
+    const payment = inserted as UnknownRecord;
+    await supabase.from("checkout_intents").update({ status: "awaiting_payment" }).eq("id", checkout.id).in("status", ["terms_accepted"]);
+
+    const settings = await getSettings(supabase, ["iva_rate"]);
+    const ivaRate = asNumber((settings.get("iva_rate") as UnknownRecord | undefined)?.rate, 0.15);
+    const amounts = payphoneAmounts(checkout.tax_usd, checkout.total_amount_usd, ivaRate);
+
+    const appBaseUrl = publicOrigin(req);
+    if (!appBaseUrl) throw new Error("No se pudo determinar la URL de retorno.");
+    // El token público del checkout resuelve /checkout/status/:token, así que PayPhone puede volver ahí.
+    const responseUrl = `${appBaseUrl}/checkout/status/${token}`;
+    const clientTransactionId = cleanText((payment as UnknownRecord).provider_reference);
+
+    const prepared = await payphonePrepare({
+        ...amounts,
+        clientTransactionId,
+        storeId,
+        currency: cleanText(checkout.currency) || "USD",
+        reference: `SimpliaLeads ${cleanText(checkout.business_name)}`.slice(0, 100),
+        responseUrl,
+        cancellationUrl: responseUrl,
+    });
+    const redirectUrl = cleanText(prepared.payWithCard) || cleanText(prepared.payWithPayPhone);
+    if (!redirectUrl) throw new Error("PayPhone no devolvió una URL de pago.");
+
+    await supabase
+        .from("payment_intents")
+        .update({ metadata: { ...(((payment as UnknownRecord).metadata as UnknownRecord) ?? {}), payphone_payment_id: cleanText(prepared.paymentId) } })
+        .eq("id", (payment as UnknownRecord).id);
+
     return {
         ok: true,
-        registrationUrl: status === "approved" ? link.url : "",
-        statusUrl: status === "approved" ? "" : link.url,
-        paymentIntentId,
-        status,
+        redirectUrl,
+        paymentId: cleanText(prepared.paymentId),
+        clientTransactionId,
+        checkout: await buildCheckoutDto(supabase, checkout, token),
     };
+};
+
+// Público: llamado por la página de estado cuando PayPhone redirige de vuelta con id + clientTransactionId.
+const confirmPayphonePayment = async (supabase: SupabaseClient, req: Request, body: UnknownRecord) => {
+    const token = cleanText(body.token);
+    const transactionId = cleanText(body.id ?? body.transactionId);
+    const clientTxId = cleanText(body.clientTransactionId ?? body.clientTxId);
+    if (!token) throw new Error("token es obligatorio.");
+    if (!transactionId || !clientTxId) throw new Error("Faltan datos de la transacción PayPhone (id/clientTransactionId).");
+    const result = await reconcilePayphoneTransaction(supabase, req, { transactionId, clientTxId, source: "confirm" });
+    const { data: fresh } = await supabase.from("checkout_intents").select("*").eq("public_token_hash", await sha256Hex(token)).maybeSingle();
+    const checkout = (fresh as UnknownRecord | null) ?? await findCheckoutByToken(supabase, token);
+    return { ok: true, paymentStatus: result.status, checkout: await buildCheckoutDto(supabase, checkout, token) };
 };
 
 const convertCheckoutToRegistration = async (supabase: SupabaseClient, body: UnknownRecord) => {
@@ -911,7 +1162,39 @@ const receivePayphoneWebhook = async (supabase: SupabaseClient, req: Request, bo
         error_message: null,
     });
     if (error && !error.message.includes("duplicate")) throw new Error(error.message);
-    return { ok: true, status: "received" };
+    return { ok: true, status: "received", eventId, providerReference, transactionId };
+};
+
+// Registra el evento crudo del webhook y, si trae referencia + id, reconcilia contra PayPhone.
+// La reconciliación es best-effort: si falla, el evento queda con status='error' para reintentar
+// desde /admin (reconcile_payphone_payment); igual respondemos OK para que PayPhone no reintente
+// indefinidamente. La ruta primaria de confirmación es el retorno del navegador (confirm), este
+// webhook es el respaldo por si el cliente cierra la pestaña antes de volver.
+const handlePayphoneNotification = async (supabase: SupabaseClient, req: Request, body: UnknownRecord) => {
+    const logged = await receivePayphoneWebhook(supabase, req, body);
+    if (!logged.providerReference || !logged.transactionId) {
+        return { ok: true, reconciled: "skipped" };
+    }
+    try {
+        const result = await reconcilePayphoneTransaction(supabase, req, {
+            transactionId: logged.transactionId,
+            clientTxId: logged.providerReference,
+            source: "webhook",
+        });
+        await supabase
+            .from("provider_webhook_events")
+            .update({ status: "processed", processed_at: new Date().toISOString() })
+            .eq("provider", "payphone")
+            .eq("event_id", logged.eventId);
+        return { ok: true, reconciled: result.status };
+    } catch (error) {
+        await supabase
+            .from("provider_webhook_events")
+            .update({ status: "error", error_message: errorMessage(error) })
+            .eq("provider", "payphone")
+            .eq("event_id", logged.eventId);
+        return { ok: false, error: errorMessage(error) };
+    }
 };
 
 serve(async (req) => {
@@ -943,7 +1226,10 @@ serve(async (req) => {
             if (action === "admin_request_information") return jsonResponse(await reviewPayment(supabase, profile.userId, req, body, "requires_information"));
             if (action === "admin_convert_checkout_to_registration") return jsonResponse(await convertCheckoutToRegistration(supabase, body));
             if (action === "reconcile_payphone_payment") {
-                return jsonResponse({ ok: false, error: "PayPhone queda preparado, pero la conciliación automática requiere cuenta, Token, StoreID y webhook autorizado." }, { status: 501 });
+                const clientTxId = cleanText(body.clientTransactionId ?? body.clientTxId);
+                const transactionId = cleanText(body.transactionId ?? body.id);
+                if (!clientTxId || !transactionId) throw new Error("clientTransactionId y transactionId son obligatorios.");
+                return jsonResponse({ ok: true, ...(await reconcilePayphoneTransaction(supabase, req, { transactionId, clientTxId, source: "admin" })) });
             }
         }
 
@@ -955,13 +1241,12 @@ serve(async (req) => {
         if (action === "upload_payment_proof") return jsonResponse(await uploadPaymentProof(supabase, body));
         if (action === "submit_payment_for_review") return jsonResponse(await submitPaymentForReview(supabase, req, body));
         if (action === "get_checkout_status") return jsonResponse(await getCheckoutStatus(supabase, body));
-        if (action === "receive_payphone_webhook") return jsonResponse(await receivePayphoneWebhook(supabase, req, body));
+        if (action === "prepare_payphone_payment" || action === "create_payphone_link") return jsonResponse(await preparePayphonePayment(supabase, req, body));
+        if (action === "confirm_payphone_payment") return jsonResponse(await confirmPayphonePayment(supabase, req, body));
+        if (action === "receive_payphone_webhook") return jsonResponse(await handlePayphoneNotification(supabase, req, body));
         if (action === "NotificacionPago") {
-            await receivePayphoneWebhook(supabase, req, body);
+            await handlePayphoneNotification(supabase, req, body);
             return payphoneResponse({ Response: true, ErrorCode: "000" });
-        }
-        if (action === "create_payphone_link") {
-            return jsonResponse({ ok: false, error: "PayPhone está preparado como proveedor futuro, pero aún faltan Token, StoreID y autorización de webhook." }, { status: 501 });
         }
 
         return jsonResponse({ ok: false, error: `Acción no manejada: ${action}` }, { status: 400 });

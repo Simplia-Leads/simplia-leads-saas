@@ -35,10 +35,11 @@ Sistema de control comercial operativo sobre **Chatwoot** (CRM conversacional) y
 
 | Capa / módulo | Propósito |
 |---|---|
-| Auth (Login/Registro/Equipo) | Registro de negocio con plan + RUC, verificación de correo, invitación de usuarios con rol |
+| Checkout público (`/checkout`) | Pago inicial obligatorio ANTES de registrarse: elige plan + RUC, acepta T&C, sube comprobante de transferencia — el registro (`/register/:token`) solo se habilita cuando Simplia aprueba el pago — ver PROJECT_STATUS.md sección 13.7 |
+| Auth (Login/Registro/Equipo) | Registro de negocio (solo con un checkout ya aprobado, ver arriba), verificación de correo, invitación de usuarios con rol |
 | Suscripciones y facturación | Planes parametrizables (Starter/Growth/Scale, "Opción B"), metering de SQLs/WhatsApp, cierre de período — ver PROJECT_STATUS.md sección 13 |
 | Onboarding BRE | Scraping público con IA (sitio + redes) → contexto de negocio → bot generado; el negocio configura su propia key de OpenAI + Meta Ads/CAPI, nunca Chatwoot |
-| Portal `/admin` | Panel interno de Simplia: activa Chatwoot por negocio, gestiona suscripciones, "Ver dashboard" real de cualquier negocio — ver PROJECT_STATUS.md sección 14 |
+| Portal `/admin` | Panel interno de Simplia, 4 módulos: **Suscripciones** (directorio + detalle de cada negocio), **Activaciones** (revisión de pago inicial + conexión de Chatwoot), **Facturas** (historial de pago inicial + períodos recurrentes), **Planes** (precios/cupos + descuentos) — ver PROJECT_STATUS.md sección 13.5 |
 | Executive Overview | Lectura ejecutiva inmediata del estado del sistema |
 | Funnel / Conversion | Detectar dónde se pierden oportunidades en el pipeline |
 | Operational Efficiency | Velocidad, SLA, backlog, disciplina operativa |
@@ -161,8 +162,8 @@ simplia-leads-project/
 │   ├── services/                   # StorageService (IndexedDB)
 │   └── shared/ui/dashboard/        # Componentes presentacionales reutilizables
 ├── supabase/
-│   ├── migrations/                 # 44 migraciones SQL (public/cw/bre)
-│   └── functions/                  # 12 Edge Functions (Deno)
+│   ├── migrations/                 # migraciones SQL (public/cw/bre)
+│   └── functions/                  # 13 Edge Functions (Deno)
 ├── workers/onboarding-bre/         # Worker Python (Playwright + Scrapy)
 ├── tests/                          # Tests unitarios por capa (Node test runner)
 ├── PROJECT_STATUS.md               # Estado completo, arquitectura, roadmap
@@ -218,9 +219,9 @@ npm run dev
 
 La app queda en `http://localhost:8080`.
 
-Para probar el flujo completo: `/register` → elegir plan (Starter/Growth/Scale), ingresar RUC (validado en el momento) y datos del negocio → confirmar correo → `/login` → entra directo al onboarding BRE (un negocio = un proyecto) → wizard completo → paso "Activa tu dashboard" (el negocio configura su propia key de OpenAI + Meta Ads/CAPI; **nunca** ve Chatwoot) → pantalla de espera hasta que Simplia active Chatwoot desde `/admin` → dashboard → botón "Equipo" (solo el dueño del negocio) para invitar usuarios.
+Para probar el flujo completo: `/checkout` → elegir plan (Starter/Growth/Scale) y ciclo mensual/anual, ingresar RUC (validado en el momento) y datos del negocio, aceptar T&C, subir un comprobante de transferencia → queda "pendiente de revisión" (`/checkout/status/:token` para seguir el estado) → Simplia aprueba el pago desde `/admin` → correo con el enlace de registro → `/register/:token` (correo ya viene fijo del checkout, solo se define la contraseña) → confirmar correo → `/login` → entra directo al onboarding BRE (un negocio = un proyecto) → wizard completo → paso "Activa tu dashboard" (el negocio configura su propia key de OpenAI + Meta Ads/CAPI; **nunca** ve Chatwoot) → pantalla de espera hasta que Simplia active Chatwoot desde `/admin` → dashboard → botón "Equipo" (solo el dueño del negocio) para invitar usuarios.
 
-Para probar el lado de Simplia: entra con un usuario `platform_admin` a `/admin` → pestaña "Activaciones pendientes" (conecta Chatwoot del negocio recién onboardeado) → pestaña "Suscripciones" (plan/estado/uso, botón "Ver dashboard" para entrar al dashboard real de cualquier negocio).
+Para probar el lado de Simplia: entra con un usuario `platform_admin` a `/admin` → módulo **Activaciones** → sub-pestaña "Revisión de pago" (aprueba/rechaza el comprobante subido en `/checkout`) → sub-pestaña "Conexión Chatwoot" (conecta Chatwoot del negocio recién onboardeado) → módulo **Suscripciones** (directorio de negocios; abre el detalle de uno para ver/editar plan y estado, y usar "Ver dashboard" para entrar al dashboard real de ese negocio) → módulo **Facturas** (historial de pagos iniciales y períodos recurrentes) → módulo **Planes** (editar precios/cupos, crear códigos de descuento).
 
 ---
 
@@ -272,7 +273,7 @@ npx supabase db push
 
 ## Edge Functions
 
-12 funciones en `supabase/functions/` (Deno), 3 de ellas disparadas por `pg_cron` en vez de por el frontend (sincronización diaria de Chatwoot, envío de reportes programados, archivo histórico horario) — más 2 `pg_cron` jobs de facturación que ejecutan funciones SQL directamente, sin pasar por una Edge Function (metering de SQLs/WhatsApp, cierre de período). Listado completo con responsabilidades y frecuencias en [PROJECT_STATUS.md, sección 3.3](PROJECT_STATUS.md#33-edge-functions-deno-supabasefunctions) y [sección 11](PROJECT_STATUS.md#11-jobs-periódicos-cron-y-cómo-se-mantiene-viva-la-data).
+13 funciones en `supabase/functions/` (Deno) — incluye `payments-onboarding-api`, que atiende tanto el checkout público (`/checkout`) como las acciones de revisión de pago que usa `/admin` → Activaciones — 3 de ellas disparadas por `pg_cron` en vez de por el frontend (sincronización diaria de Chatwoot, envío de reportes programados, archivo histórico horario) — más 2 `pg_cron` jobs de facturación que ejecutan funciones SQL directamente, sin pasar por una Edge Function (metering de SQLs/WhatsApp, cierre de período). Listado completo con responsabilidades y frecuencias en [PROJECT_STATUS.md, sección 3.3](PROJECT_STATUS.md#33-edge-functions-deno-supabasefunctions) y [sección 11](PROJECT_STATUS.md#11-jobs-periódicos-cron-y-cómo-se-mantiene-viva-la-data).
 
 ```sh
 # Desplegar una función

@@ -76,6 +76,7 @@ const CheckoutPage = () => {
     const [termsDialogOpen, setTermsDialogOpen] = useState(false);
     const [proofFiles, setProofFiles] = useState<File[]>([]);
     const [comment, setComment] = useState("");
+    const [paymentMethod, setPaymentMethod] = useState<"manual_bank" | "payphone">("manual_bank");
 
     useEffect(() => {
         if (!catalog) return;
@@ -139,6 +140,42 @@ const CheckoutPage = () => {
         onError: (error) => toast.error(error instanceof Error ? error.message : "No se pudo enviar el pago."),
     });
 
+    const payphoneMutation = useMutation({
+        mutationFn: async () => {
+            if (!catalog || !currentPlan || !currentFee) throw new Error("Selecciona plan y onboarding.");
+            const rucValidation = validateEcuadorianRuc(ruc);
+            if (!rucValidation.valid) throw new Error(rucValidation.error ?? "RUC inválido.");
+            if (!telefono.trim()) throw new Error("Ingresa un teléfono de contacto.");
+            if (!direccion.trim()) throw new Error("Ingresa la dirección fiscal.");
+            if (!acceptedTerms) throw new Error("Debes aceptar los Términos y Condiciones.");
+
+            const checkout = await paymentsOnboardingClient.createCheckoutIntent({
+                businessName: businessName.trim(),
+                ruc: ruc.trim(),
+                razonSocial: razonSocial.trim(),
+                direccion: direccion.trim(),
+                telefono: telefono.trim(),
+                adminEmail: adminEmail.trim(),
+                billingEmail: billingEmail.trim(),
+                planCode: selectedPlanCode,
+                billingCycle,
+                onboardingFeeOptionCode: selectedFeeCode,
+                discountCode: discountCode || undefined,
+            });
+            if (!checkout.token) throw new Error("No se recibió token de checkout.");
+            const token = checkout.token;
+            await paymentsOnboardingClient.acceptTerms(token, catalog.terms.id);
+            const prepared = await paymentsOnboardingClient.preparePayphonePayment(token);
+            if (!prepared.redirectUrl) throw new Error("PayPhone no devolvió una URL de pago.");
+            return prepared.redirectUrl;
+        },
+        onSuccess: (redirectUrl) => {
+            toast.success("Redirigiendo a PayPhone…");
+            window.location.href = redirectUrl;
+        },
+        onError: (error) => toast.error(error instanceof Error ? error.message : "No se pudo iniciar el pago con PayPhone."),
+    });
+
     if (catalogQuery.isLoading) {
         return (
             <div className="flex min-h-screen items-center justify-center bg-slate-50">
@@ -162,6 +199,8 @@ const CheckoutPage = () => {
     }
 
     const annualEnabled = Boolean(catalog.annualPlanSettings.enabled);
+    const payphoneEnabled = (catalog.paymentProvider?.online ?? []).includes("payphone");
+    const isSubmitting = submitMutation.isPending || payphoneMutation.isPending;
     const bankAccounts = catalog.bankAccounts.length > 0
         ? catalog.bankAccounts
         : catalog.bankAccount
@@ -184,7 +223,8 @@ const CheckoutPage = () => {
                     className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_360px]"
                     onSubmit={(event) => {
                         event.preventDefault();
-                        submitMutation.mutate();
+                        if (paymentMethod === "payphone") payphoneMutation.mutate();
+                        else submitMutation.mutate();
                     }}
                 >
                     <div className="space-y-6">
@@ -329,49 +369,78 @@ const CheckoutPage = () => {
                                 </div>
 
                                 <div className="grid gap-4 sm:grid-cols-2">
-                                    <div className="rounded-xl border-2 border-primary bg-primary/5 p-4">
-                                        <div className="flex items-center gap-2 font-semibold"><Receipt className="h-4 w-4" /> Transferencia bancaria</div>
-                                        <p className="mt-1 text-sm text-slate-600">Método activo para MVP con revisión manual.</p>
-                                    </div>
-                                    <div className="rounded-xl border border-dashed border-slate-300 bg-white p-4 opacity-70">
-                                        <div className="flex items-center gap-2 font-semibold"><CreditCard className="h-4 w-4" /> PayPhone</div>
-                                        <p className="mt-1 text-sm text-slate-600">Próximamente, al tener Token, StoreID y webhook autorizado.</p>
-                                    </div>
-                                </div>
-
-                                <div className="rounded-xl border bg-white p-4 text-sm">
-                                    <p className="font-semibold">Datos para transferencia</p>
-                                    {bankAccounts.length === 0 ? (
-                                        <p className="mt-3 text-slate-600">La cuenta bancaria será confirmada por Simplia antes de recibir pagos.</p>
-                                    ) : (
-                                        <div className="mt-3 grid gap-3">
-                                            {bankAccounts.map((bank, index) => (
-                                                <div key={bank.id ?? `${bank.bank}-${bank.account_number}-${index}`} className="rounded-lg border border-slate-200 bg-slate-50 p-3">
-                                                    <dl className="grid gap-2 sm:grid-cols-2">
-                                                        <div><dt className="text-slate-500">Banco</dt><dd className="font-medium">{bank.bank ?? "Por confirmar"}</dd></div>
-                                                        <div><dt className="text-slate-500">Tipo</dt><dd>{bank.account_type ?? "Por confirmar"}</dd></div>
-                                                        <div><dt className="text-slate-500">Cuenta</dt><dd className="font-semibold">{bank.account_number ?? "Por confirmar"}</dd></div>
-                                                        <div><dt className="text-slate-500">Titular</dt><dd>{bank.holder ?? "Simplia"}</dd></div>
-                                                        {bank.holder_id && <div><dt className="text-slate-500">RUC / ID</dt><dd>{bank.holder_id}</dd></div>}
-                                                        {bank.region && <div><dt className="text-slate-500">Región</dt><dd>{bank.region}</dd></div>}
-                                                    </dl>
-                                                    {bank.instructions && <p className="mt-3 text-slate-600">{bank.instructions}</p>}
-                                                </div>
-                                            ))}
+                                    <button
+                                        type="button"
+                                        onClick={() => setPaymentMethod("manual_bank")}
+                                        className={`rounded-xl border-2 p-4 text-left transition ${paymentMethod === "manual_bank" ? "border-primary bg-primary/5" : "border-border bg-white hover:border-slate-300"}`}
+                                    >
+                                        <div className="flex items-center justify-between">
+                                            <div className="flex items-center gap-2 font-semibold"><Receipt className="h-4 w-4" /> Transferencia bancaria</div>
+                                            {paymentMethod === "manual_bank" && <Check className="h-4 w-4 text-primary" />}
                                         </div>
-                                    )}
+                                        <p className="mt-1 text-sm text-slate-600">Sube el comprobante; Simplia lo valida manualmente.</p>
+                                    </button>
+                                    <button
+                                        type="button"
+                                        disabled={!payphoneEnabled}
+                                        onClick={() => payphoneEnabled && setPaymentMethod("payphone")}
+                                        className={`rounded-xl border-2 p-4 text-left transition ${!payphoneEnabled ? "cursor-not-allowed border-dashed border-slate-300 bg-white opacity-70" : paymentMethod === "payphone" ? "border-primary bg-primary/5" : "border-border bg-white hover:border-slate-300"}`}
+                                    >
+                                        <div className="flex items-center justify-between">
+                                            <div className="flex items-center gap-2 font-semibold"><CreditCard className="h-4 w-4" /> PayPhone</div>
+                                            {payphoneEnabled && paymentMethod === "payphone" && <Check className="h-4 w-4 text-primary" />}
+                                        </div>
+                                        <p className="mt-1 text-sm text-slate-600">
+                                            {payphoneEnabled ? "Paga con tarjeta al instante; se aprueba automáticamente." : "Próximamente, al tener Token, StoreID y webhook autorizado."}
+                                        </p>
+                                    </button>
                                 </div>
 
-                                <div className="grid gap-4 sm:grid-cols-2">
-                                    <div className="space-y-2 sm:col-span-2">
-                                        <Label htmlFor="proofFiles">Comprobantes (1 a 3) <RequiredMark /></Label>
-                                        <Input id="proofFiles" type="file" multiple accept="image/png,image/jpeg,application/pdf" onChange={(event) => setProofFiles(fileList(event.target.files))} required />
-                                    </div>
-                                    <div className="space-y-2 sm:col-span-2">
-                                        <Label htmlFor="comment">Nota opcional</Label>
-                                        <Input id="comment" value={comment} onChange={(event) => setComment(event.target.value)} />
-                                    </div>
-                                </div>
+                                {paymentMethod === "manual_bank" ? (
+                                    <>
+                                        <div className="rounded-xl border bg-white p-4 text-sm">
+                                            <p className="font-semibold">Datos para transferencia</p>
+                                            {bankAccounts.length === 0 ? (
+                                                <p className="mt-3 text-slate-600">La cuenta bancaria será confirmada por Simplia antes de recibir pagos.</p>
+                                            ) : (
+                                                <div className="mt-3 grid gap-3">
+                                                    {bankAccounts.map((bank, index) => (
+                                                        <div key={bank.id ?? `${bank.bank}-${bank.account_number}-${index}`} className="rounded-lg border border-slate-200 bg-slate-50 p-3">
+                                                            <dl className="grid gap-2 sm:grid-cols-2">
+                                                                <div><dt className="text-slate-500">Banco</dt><dd className="font-medium">{bank.bank ?? "Por confirmar"}</dd></div>
+                                                                <div><dt className="text-slate-500">Tipo</dt><dd>{bank.account_type ?? "Por confirmar"}</dd></div>
+                                                                <div><dt className="text-slate-500">Cuenta</dt><dd className="font-semibold">{bank.account_number ?? "Por confirmar"}</dd></div>
+                                                                <div><dt className="text-slate-500">Titular</dt><dd>{bank.holder ?? "Simplia"}</dd></div>
+                                                                {bank.holder_id && <div><dt className="text-slate-500">RUC / ID</dt><dd>{bank.holder_id}</dd></div>}
+                                                                {bank.region && <div><dt className="text-slate-500">Región</dt><dd>{bank.region}</dd></div>}
+                                                            </dl>
+                                                            {bank.instructions && <p className="mt-3 text-slate-600">{bank.instructions}</p>}
+                                                        </div>
+                                                    ))}
+                                                </div>
+                                            )}
+                                        </div>
+
+                                        <div className="grid gap-4 sm:grid-cols-2">
+                                            <div className="space-y-2 sm:col-span-2">
+                                                <Label htmlFor="proofFiles">Comprobantes (1 a 3) <RequiredMark /></Label>
+                                                <Input id="proofFiles" type="file" multiple accept="image/png,image/jpeg,application/pdf" onChange={(event) => setProofFiles(fileList(event.target.files))} required />
+                                            </div>
+                                            <div className="space-y-2 sm:col-span-2">
+                                                <Label htmlFor="comment">Nota opcional</Label>
+                                                <Input id="comment" value={comment} onChange={(event) => setComment(event.target.value)} />
+                                            </div>
+                                        </div>
+                                    </>
+                                ) : (
+                                    <Alert>
+                                        <CreditCard className="h-4 w-4" />
+                                        <AlertTitle>Pago con tarjeta vía PayPhone</AlertTitle>
+                                        <AlertDescription>
+                                            Al continuar te llevaremos a la página segura de PayPhone para pagar con tarjeta. Cuando el pago se apruebe, tu cuenta se habilita automáticamente y podrás crear tu cuenta administrativa.
+                                        </AlertDescription>
+                                    </Alert>
+                                )}
                             </CardContent>
                         </Card>
                     </div>
@@ -396,9 +465,13 @@ const CheckoutPage = () => {
                                         <p className="font-display text-3xl font-extrabold text-[#152252]">{money.format(totalEstimate)}</p>
                                     </div>
                                 </div>
-                                <Button className="h-12 w-full bg-[hsl(45,93%,58%)] font-display font-bold text-[#152252] hover:bg-[hsl(45,93%,52%)]" disabled={submitMutation.isPending}>
-                                    {submitMutation.isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Upload className="mr-2 h-4 w-4" />}
-                                    Enviar pago a revisión
+                                <Button className="h-12 w-full bg-[hsl(45,93%,58%)] font-display font-bold text-[#152252] hover:bg-[hsl(45,93%,52%)]" disabled={isSubmitting}>
+                                    {isSubmitting
+                                        ? <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                                        : paymentMethod === "payphone"
+                                            ? <CreditCard className="mr-2 h-4 w-4" />
+                                            : <Upload className="mr-2 h-4 w-4" />}
+                                    {paymentMethod === "payphone" ? "Pagar con PayPhone" : "Enviar pago a revisión"}
                                 </Button>
                                 <p className="text-xs leading-relaxed text-slate-500">
                                     Crear este checkout no crea una cuenta operativa. El registro queda disponible solo cuando Simplia apruebe el pago.

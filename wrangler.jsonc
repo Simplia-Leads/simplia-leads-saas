@@ -1,0 +1,15 @@
+{
+  // Worker de solo-assets estáticos para el SPA (Vite → dist/). Con esta
+  // config explícita, `wrangler deploy` sube los archivos directamente y NO
+  // invoca el plugin de Cloudflare para Vite (que exigiría Vite >= 6.0.0).
+  // El nombre debe coincidir con el Worker ya existente en Cloudflare.
+  "name": "simplia-leads-saas",
+  "compatibility_date": "2026-07-16",
+  "assets": {
+    "directory": "./dist",
+    // Sirve index.html (200) para cualquier ruta que no sea un archivo real,
+    // así React Router maneja los deep-links (ej. /onboarding-bre/:id) en vez
+    // de devolver 404. Los assets con hash se sirven directo por ser archivos.
+    "not_found_handling": "single-page-application"
+  }
+}

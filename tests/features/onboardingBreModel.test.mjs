@@ -7,11 +7,15 @@ const {
     buildSuggestedLocationsFromContext,
     canFinalizeBaseContext,
     areProvidedSourcesReady,
+    buildConnectStepRequirements,
+    buildGoogleCalendarAuthUrl,
     CONTEXT_FIELD_LABELS,
     DEFAULT_LEAD_FIELDS,
     DYNAMIC_FIELD_PLACEHOLDERS,
     emptyAgendaConfig,
     emptyLocation,
+    enforceMeetingRequiredLeadFields,
+    isMeetingRequiredLeadField,
     validateAgendaConfig,
     validateInternalBusinessData,
     validateLeadCaptureFields,
@@ -183,7 +187,67 @@ test("lead fields let the user decide which enabled fields are mandatory", () =>
     assert.deepEqual(validateLeadCaptureFields(configurableFields, "appointments"), []);
 });
 
+test("only email and city are locked required for meetings", () => {
+    assert.equal(isMeetingRequiredLeadField("email", "meetings"), true);
+    assert.equal(isMeetingRequiredLeadField("city", "meetings"), true);
+    assert.equal(isMeetingRequiredLeadField("phone", "meetings"), false);
+    assert.equal(isMeetingRequiredLeadField("full_name", "meetings"), false);
+    assert.equal(isMeetingRequiredLeadField("email", "appointments"), false);
+    assert.equal(isMeetingRequiredLeadField("city", null), false);
+});
+
+test("enforceMeetingRequiredLeadFields forces email and city active+required only for meetings", () => {
+    const disabledFields = DEFAULT_LEAD_FIELDS.map((field) => ({ ...field, enabled: false, required: false }));
+
+    const forMeetings = enforceMeetingRequiredLeadFields(disabledFields, "meetings");
+    const email = forMeetings.find((field) => field.fieldKey === "email");
+    const city = forMeetings.find((field) => field.fieldKey === "city");
+    const phone = forMeetings.find((field) => field.fieldKey === "phone");
+    assert.deepEqual([email.enabled, email.required], [true, true]);
+    assert.deepEqual([city.enabled, city.required], [true, true]);
+    assert.deepEqual([phone.enabled, phone.required], [false, false]);
+
+    const forAppointments = enforceMeetingRequiredLeadFields(disabledFields, "appointments");
+    assert.ok(forAppointments.every((field) => field.enabled === false && field.required === false));
+});
+
 test("style preference accepts only configured emoji modes", () => {
     assert.deepEqual(validateStylePreference({ emojiMode: "moderate" }), []);
     assert.ok(validateStylePreference({ emojiMode: "loud" }).length > 0);
+});
+
+test("connect step requirements stay at 3 for appointments regardless of Google Calendar status", () => {
+    const status = { openaiConfigured: true, metaAdsConfigured: true, metaCapiConfigured: true, googleCalendarConfigured: false };
+    const requirements = buildConnectStepRequirements(status, false);
+    assert.equal(requirements.length, 3);
+    assert.ok(requirements.every((item) => item.done));
+});
+
+test("connect step requirements add Google Calendar as a 4th item for meetings", () => {
+    const incomplete = buildConnectStepRequirements(
+        { openaiConfigured: true, metaAdsConfigured: true, metaCapiConfigured: true, googleCalendarConfigured: false },
+        true,
+    );
+    assert.equal(incomplete.length, 4);
+    assert.equal(incomplete.at(-1).key, "googleCalendar");
+    assert.equal(incomplete.at(-1).done, false);
+
+    const complete = buildConnectStepRequirements(
+        { openaiConfigured: true, metaAdsConfigured: true, metaCapiConfigured: true, googleCalendarConfigured: true },
+        true,
+    );
+    assert.ok(complete.every((item) => item.done));
+});
+
+test("buildGoogleCalendarAuthUrl includes client id, redirect uri, scope and state", () => {
+    const url = buildGoogleCalendarAuthUrl("client-abc", "https://example.com/callback", "state-xyz");
+    const parsed = new URL(url);
+    assert.equal(parsed.origin + parsed.pathname, "https://accounts.google.com/o/oauth2/v2/auth");
+    assert.equal(parsed.searchParams.get("client_id"), "client-abc");
+    assert.equal(parsed.searchParams.get("redirect_uri"), "https://example.com/callback");
+    assert.equal(parsed.searchParams.get("scope"), "https://www.googleapis.com/auth/calendar");
+    assert.equal(parsed.searchParams.get("state"), "state-xyz");
+    assert.equal(parsed.searchParams.get("access_type"), "offline");
+    assert.equal(parsed.searchParams.get("prompt"), "consent");
+    assert.equal(parsed.searchParams.get("response_type"), "code");
 });

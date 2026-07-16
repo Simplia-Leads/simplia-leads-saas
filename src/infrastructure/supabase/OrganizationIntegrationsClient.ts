@@ -9,6 +9,18 @@ export interface OrganizationIntegrationsStatus {
     /** Meta del cliente en staging por organización (se copia a cw.* al activar Chatwoot). */
     metaAdsConfigured: boolean;
     metaCapiConfigured: boolean;
+    /** Objetivo operativo del proyecto bre más reciente del negocio; Google Calendar solo aplica cuando es "meetings". */
+    operationalObjective: "appointments" | "meetings" | null;
+    /** Client ID/Secret guardados en n8n — no implica que ya se completó el consentimiento de Google. */
+    googleCalendarCredentialSaved: boolean;
+    /** Conectado de verdad con Google (gatea el acordeón/request_activation). */
+    googleCalendarConfigured: boolean;
+    /** No es secreto — viaja en la URL de autorización de Google de todas formas. Solo presente si credentialSaved && !configured. */
+    googleCalendarClientId: string | null;
+    /** Token de estado firmado, expira en 10 min. Solo presente si credentialSaved && !configured. */
+    googleCalendarOAuthStateToken: string | null;
+    /** URL de callback a mostrar en "Authorized redirect URIs" de Google Cloud Console — calculada por el backend. */
+    googleCalendarOAuthRedirectUrl: string;
 }
 
 interface StatusResponse {
@@ -26,7 +38,11 @@ export interface SaveChatwootCredentialsResult {
 const FUNCTION_NAME = "organization-integrations-api";
 
 export const getIntegrationsStatus = async (): Promise<OrganizationIntegrationsStatus> => {
-    const result = await invokeAuthenticatedFunction<StatusResponse>(FUNCTION_NAME, { action: "get_status" });
+    // appOrigin se firma en el state de OAuth de Google Calendar para que el
+    // callback devuelva al usuario a ESTE dominio exacto (donde corre el
+    // wizard), sin depender de una URL hardcodeada por entorno.
+    const appOrigin = typeof window !== "undefined" ? window.location.origin : "";
+    const result = await invokeAuthenticatedFunction<StatusResponse>(FUNCTION_NAME, { action: "get_status", appOrigin });
     if (!result.ok) throw new Error(result.error || "No se pudo obtener el estado de las integraciones.");
     return result.status;
 };
@@ -71,7 +87,18 @@ export const savePendingMetaCapi = async (datasetId: string, eventSourceUrl: str
     if (!result.ok) throw new Error(result.error || "No se pudo guardar Meta CAPI.");
 };
 
-/** Avisa a Simplia que el negocio completó sus 3 integraciones (idempotente). */
+// Opción B también para reuniones: el negocio trae su propio cliente OAuth2
+// de Google Cloud; la credencial se auto-provisiona en n8n del lado del servidor.
+export const saveGoogleCalendarCredential = async (clientId: string, clientSecret: string): Promise<void> => {
+    const result = await invokeAuthenticatedFunction<StatusResponse>(FUNCTION_NAME, {
+        action: "save_google_calendar_credential",
+        clientId,
+        clientSecret,
+    });
+    if (!result.ok) throw new Error(result.error || "No se pudo guardar la credencial de Google Calendar.");
+};
+
+/** Avisa a Simplia que el negocio completó sus integraciones obligatorias (idempotente). */
 export const requestActivation = async (): Promise<void> => {
     const result = await invokeAuthenticatedFunction<StatusResponse>(FUNCTION_NAME, {
         action: "request_activation",
