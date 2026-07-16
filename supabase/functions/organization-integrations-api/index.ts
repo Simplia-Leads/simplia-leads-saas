@@ -2,12 +2,9 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { ensureChatwootWebhook } from "../_shared/chatwoot-webhooks.ts";
-import { createOrUpdateN8nGoogleCalendarCredential } from "../_shared/n8n.ts";
+import { N8N_BASE_URL, createOrUpdateN8nGoogleCalendarCredential } from "../_shared/n8n.ts";
+import { buildGoogleCalendarOAuthCallbackUrl, createGoogleOAuthState } from "../_shared/google-oauth-state.ts";
 import { getResendEnv, renderSimpliaEmail, sendResendEmail } from "../_shared/resend.ts";
-
-// Same n8n instance as onboarding-bre-api's N8N_BOT_WEBHOOK_URLS — keep both
-// in sync if the n8n instance ever moves.
-const N8N_BASE_URL = "https://primary-production-407f7.up.railway.app";
 
 const corsHeaders = {
     "Access-Control-Allow-Origin": "*",
@@ -170,7 +167,7 @@ const getLatestBreProjectAndObjective = async (supabase: SupabaseClient, organiz
 };
 
 const getStatusForOrg = async (supabase: SupabaseClient, supabaseUrl: string, organizationId: string) => {
-    const [chatwootTokenSet, webhookSecretSet, openaiKeySet, gcalClientIdSet, gcalClientSecretSet, pendingMeta, breInfo] = await Promise.all([
+    const [chatwootTokenSet, webhookSecretSet, openaiKeySet, gcalClientIdSet, gcalClientSecretSet, pendingMeta, breInfo, gcalIntegrationRow] = await Promise.all([
         supabase.rpc("has_organization_secret", { p_organization_id: organizationId, p_secret_key: "chatwoot_api_token" }),
         supabase.rpc("has_organization_secret", { p_organization_id: organizationId, p_secret_key: "chatwoot_webhook_secret" }),
         supabase.rpc("has_organization_secret", { p_organization_id: organizationId, p_secret_key: "openai_api_key" }),
@@ -178,6 +175,14 @@ const getStatusForOrg = async (supabase: SupabaseClient, supabaseUrl: string, or
         supabase.rpc("has_organization_secret", { p_organization_id: organizationId, p_secret_key: "google_calendar_client_secret" }),
         getPendingMetaConfig(supabase, organizationId),
         getLatestBreProjectAndObjective(supabase, organizationId),
+        supabase
+            .from("integration_project_ids")
+            .select("metadata")
+            .eq("organization_id", organizationId)
+            .eq("integration", "google_calendar_oauth")
+            .order("updated_at", { ascending: false })
+            .limit(1)
+            .maybeSingle(),
     ]);
 
     const { data: mapping } = await supabase
@@ -185,6 +190,16 @@ const getStatusForOrg = async (supabase: SupabaseClient, supabaseUrl: string, or
         .select("chatwoot_account_id")
         .eq("organization_id", organizationId)
         .maybeSingle();
+
+    const googleCalendarCredentialSaved = Boolean(gcalClientIdSet.data && gcalClientSecretSet.data);
+    const googleCalendarConnected = cleanText((gcalIntegrationRow.data as UnknownRecord | null)?.metadata?.status) === "connected";
+    let googleCalendarClientId: string | null = null;
+    let googleCalendarOAuthStateToken: string | null = null;
+    if (googleCalendarCredentialSaved && !googleCalendarConnected) {
+        const { data: clientIdValue } = await supabase.rpc("get_organization_secret", { p_organization_id: organizationId, p_secret_key: "google_calendar_client_id" });
+        googleCalendarClientId = cleanText(clientIdValue) || null;
+        googleCalendarOAuthStateToken = await createGoogleOAuthState(organizationId, Deno.env.get("GOOGLE_OAUTH_STATE_SECRET") ?? "");
+    }
 
     return {
         chatwootConfigured: Boolean(chatwootTokenSet.data),
@@ -199,7 +214,14 @@ const getStatusForOrg = async (supabase: SupabaseClient, supabaseUrl: string, or
         // Solo aplica (y solo se exige) cuando el objetivo operativo es
         // "meetings" — ver ObjectiveStep/ConnectStep en el frontend.
         operationalObjective: breInfo?.objective ?? null,
-        googleCalendarConfigured: Boolean(gcalClientIdSet.data && gcalClientSecretSet.data),
+        // googleCalendarConfigured ahora significa "conectado de verdad con
+        // Google" (ver google-calendar-oauth-callback), no solo "Client
+        // ID/Secret guardados" — eso es googleCalendarCredentialSaved.
+        googleCalendarCredentialSaved,
+        googleCalendarConfigured: googleCalendarConnected,
+        googleCalendarClientId,
+        googleCalendarOAuthStateToken,
+        googleCalendarOAuthRedirectUrl: buildGoogleCalendarOAuthCallbackUrl(supabaseUrl),
     };
 };
 
@@ -246,7 +268,7 @@ const saveGoogleCalendarCredentialForOrg = async (
         N8N_BASE_URL, n8nApiKey, credentialName, clientId, clientSecret, existingCredentialId,
     );
 
-    const metadata = { status: "credential_created_pending_consent", credentialName };
+    const metadata = { status: "credential_saved_pending_connection", credentialName };
     if ((existingRow as UnknownRecord | null)?.id) {
         const { error: updateError } = await supabase
             .from("integration_project_ids")
