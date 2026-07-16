@@ -166,7 +166,7 @@ const getLatestBreProjectAndObjective = async (supabase: SupabaseClient, organiz
     };
 };
 
-const getStatusForOrg = async (supabase: SupabaseClient, supabaseUrl: string, organizationId: string) => {
+const getStatusForOrg = async (supabase: SupabaseClient, supabaseUrl: string, organizationId: string, appOrigin = "") => {
     const [chatwootTokenSet, webhookSecretSet, openaiKeySet, gcalClientIdSet, gcalClientSecretSet, pendingMeta, breInfo, gcalIntegrationRow] = await Promise.all([
         supabase.rpc("has_organization_secret", { p_organization_id: organizationId, p_secret_key: "chatwoot_api_token" }),
         supabase.rpc("has_organization_secret", { p_organization_id: organizationId, p_secret_key: "chatwoot_webhook_secret" }),
@@ -198,7 +198,7 @@ const getStatusForOrg = async (supabase: SupabaseClient, supabaseUrl: string, or
     if (googleCalendarCredentialSaved && !googleCalendarConnected) {
         const { data: clientIdValue } = await supabase.rpc("get_organization_secret", { p_organization_id: organizationId, p_secret_key: "google_calendar_client_id" });
         googleCalendarClientId = cleanText(clientIdValue) || null;
-        googleCalendarOAuthStateToken = await createGoogleOAuthState(organizationId, Deno.env.get("GOOGLE_OAUTH_STATE_SECRET") ?? "");
+        googleCalendarOAuthStateToken = await createGoogleOAuthState(organizationId, appOrigin, Deno.env.get("GOOGLE_OAUTH_STATE_SECRET") ?? "");
     }
 
     return {
@@ -422,7 +422,7 @@ serve(async (req) => {
             if (!profile.organizationId) {
                 return jsonResponse({ ok: false, error: "Sin organización activa." }, { status: 403 });
             }
-            const status = await getStatusForOrg(supabase, supabaseUrl, profile.organizationId);
+            const status = await getStatusForOrg(supabase, supabaseUrl, profile.organizationId, cleanText(body.appOrigin));
             return jsonResponse({ ok: true, status });
         }
 

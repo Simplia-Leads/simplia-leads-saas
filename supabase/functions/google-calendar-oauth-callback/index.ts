@@ -24,16 +24,22 @@ serve(async (req) => {
             return new Response("Missing backend configuration.", { status: 500 });
         }
 
+        // Base de la redirección de regreso: por defecto APP_BASE_URL, pero se
+        // reemplaza por el origen firmado en el state (window.location.origin
+        // del wizard) apenas se verifica — así el usuario vuelve al dominio
+        // exacto donde estaba, sin depender de una URL hardcodeada por entorno.
+        let returnBaseUrl = appBaseUrl;
         const redirectToApp = (breProjectId: string | null, result: "connected" | "error") => {
             const target = breProjectId
-                ? `${appBaseUrl}/onboarding-bre/${breProjectId}?gcal=${result}`
-                : `${appBaseUrl}/onboarding-bre?gcal=${result}`;
+                ? `${returnBaseUrl}/onboarding-bre/${breProjectId}?gcal=${result}`
+                : `${returnBaseUrl}/onboarding-bre?gcal=${result}`;
             return Response.redirect(target, 302);
         };
 
         const stateToken = url.searchParams.get("state") ?? "";
         const verified = await verifyGoogleOAuthState(stateToken, stateSecret);
         if (!verified) return redirectToApp(null, "error");
+        if (verified.appOrigin) returnBaseUrl = verified.appOrigin.replace(/\/$/, "");
 
         const supabase = createClient(supabaseUrl, serviceRoleKey, { auth: { persistSession: false } });
 

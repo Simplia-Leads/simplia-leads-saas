@@ -38,7 +38,11 @@ export interface SaveChatwootCredentialsResult {
 const FUNCTION_NAME = "organization-integrations-api";
 
 export const getIntegrationsStatus = async (): Promise<OrganizationIntegrationsStatus> => {
-    const result = await invokeAuthenticatedFunction<StatusResponse>(FUNCTION_NAME, { action: "get_status" });
+    // appOrigin se firma en el state de OAuth de Google Calendar para que el
+    // callback devuelva al usuario a ESTE dominio exacto (donde corre el
+    // wizard), sin depender de una URL hardcodeada por entorno.
+    const appOrigin = typeof window !== "undefined" ? window.location.origin : "";
+    const result = await invokeAuthenticatedFunction<StatusResponse>(FUNCTION_NAME, { action: "get_status", appOrigin });
     if (!result.ok) throw new Error(result.error || "No se pudo obtener el estado de las integraciones.");
     return result.status;
 };

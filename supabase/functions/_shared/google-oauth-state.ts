@@ -22,15 +22,19 @@ const fromBase64Url = (value: string): Uint8Array => {
 const hmacKey = (secret: string) =>
     crypto.subtle.importKey("raw", new TextEncoder().encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign", "verify"]);
 
-export const createGoogleOAuthState = async (organizationId: string, secret: string): Promise<string> => {
-    const payload = JSON.stringify({ organizationId, exp: Date.now() + 10 * 60 * 1000 });
+// appOrigin es el origen (protocolo+host) donde corre la app que inició el
+// flujo — lo pasa el frontend (window.location.origin) para que el callback
+// pueda devolver al usuario a ESE dominio exacto, sin depender de una URL
+// hardcodeada por entorno. Va firmado, así que no se puede alterar en tránsito.
+export const createGoogleOAuthState = async (organizationId: string, appOrigin: string, secret: string): Promise<string> => {
+    const payload = JSON.stringify({ organizationId, appOrigin, exp: Date.now() + 10 * 60 * 1000 });
     const payloadB64 = toBase64Url(new TextEncoder().encode(payload));
     const key = await hmacKey(secret);
     const signature = await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(payloadB64));
     return `${payloadB64}.${toBase64Url(new Uint8Array(signature))}`;
 };
 
-export const verifyGoogleOAuthState = async (token: string, secret: string): Promise<{ organizationId: string } | null> => {
+export const verifyGoogleOAuthState = async (token: string, secret: string): Promise<{ organizationId: string; appOrigin: string } | null> => {
     const [payloadB64, signatureB64] = String(token || "").split(".");
     if (!payloadB64 || !signatureB64) return null;
     const key = await hmacKey(secret);
@@ -46,7 +50,10 @@ export const verifyGoogleOAuthState = async (token: string, secret: string): Pro
         const payload = JSON.parse(new TextDecoder().decode(fromBase64Url(payloadB64)));
         if (typeof payload.organizationId !== "string" || !payload.organizationId) return null;
         if (typeof payload.exp !== "number" || payload.exp < Date.now()) return null;
-        return { organizationId: payload.organizationId };
+        return {
+            organizationId: payload.organizationId,
+            appOrigin: typeof payload.appOrigin === "string" ? payload.appOrigin : "",
+        };
     } catch {
         return null;
     }

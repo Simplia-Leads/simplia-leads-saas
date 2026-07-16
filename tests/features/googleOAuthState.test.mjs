@@ -16,29 +16,29 @@ const test = (name, fn) => {
     });
 };
 
-test("a valid state token round-trips the organizationId", async () => {
-    const token = await createGoogleOAuthState("org-123", "secret-a");
+test("a valid state token round-trips the organizationId and appOrigin", async () => {
+    const token = await createGoogleOAuthState("org-123", "https://app.example.com", "secret-a");
     const result = await verifyGoogleOAuthState(token, "secret-a");
-    assert.deepEqual(result, { organizationId: "org-123" });
+    assert.deepEqual(result, { organizationId: "org-123", appOrigin: "https://app.example.com" });
 });
 
 test("a token signed with a different secret is rejected", async () => {
-    const token = await createGoogleOAuthState("org-123", "secret-a");
+    const token = await createGoogleOAuthState("org-123", "https://app.example.com", "secret-a");
     const result = await verifyGoogleOAuthState(token, "secret-b");
     assert.equal(result, null);
 });
 
 test("a tampered payload is rejected even if the signature format looks valid", async () => {
-    const token = await createGoogleOAuthState("org-123", "secret-a");
+    const token = await createGoogleOAuthState("org-123", "https://app.example.com", "secret-a");
     const [, signature] = token.split(".");
-    const forgedPayload = Buffer.from(JSON.stringify({ organizationId: "org-999", exp: Date.now() + 60000 })).toString("base64url");
+    const forgedPayload = Buffer.from(JSON.stringify({ organizationId: "org-999", appOrigin: "https://evil.com", exp: Date.now() + 60000 })).toString("base64url");
     const result = await verifyGoogleOAuthState(`${forgedPayload}.${signature}`, "secret-a");
     assert.equal(result, null);
 });
 
 test("an expired token is rejected", async () => {
     const key = await crypto.subtle.importKey("raw", new TextEncoder().encode("secret-a"), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
-    const payload = JSON.stringify({ organizationId: "org-123", exp: Date.now() - 1000 });
+    const payload = JSON.stringify({ organizationId: "org-123", appOrigin: "https://app.example.com", exp: Date.now() - 1000 });
     const payloadB64 = Buffer.from(payload).toString("base64url");
     const signature = await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(payloadB64));
     const signatureB64 = Buffer.from(new Uint8Array(signature)).toString("base64url");
