@@ -57,15 +57,6 @@ export const saveChatwootCredentials = async (apiToken: string, accountId: numbe
     return { status: result.status, warning: result.warning ?? null };
 };
 
-// Opción B: cada cliente conecta y paga su propia cuenta de OpenAI.
-export const saveReportsOpenAiKey = async (apiKey: string): Promise<void> => {
-    const result = await invokeAuthenticatedFunction<StatusResponse>(FUNCTION_NAME, {
-        action: "save_reports_openai_key",
-        apiKey,
-    });
-    if (!result.ok) throw new Error(result.error || "No se pudo guardar la API key de OpenAI.");
-};
-
 // Meta del cliente durante el onboarding (staging por organización — la
 // cuenta de Chatwoot aún no existe; Simplia la crea después desde /admin).
 export const savePendingMetaAds = async (adAccountId: string, token: string): Promise<void> => {

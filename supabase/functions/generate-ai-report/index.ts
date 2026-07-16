@@ -163,22 +163,6 @@ const fetchAuthContext = async (
     };
 };
 
-// A business can bill AI reports to its own OpenAI account instead of the
-// platform's; falls back to the global secret when none is configured.
-const resolveOpenAiApiKey = async (
-    supabase: ReturnType<typeof createClient>,
-    organizationId: string | null,
-    globalApiKey: string,
-) => {
-    if (!organizationId) return globalApiKey;
-    const { data, error } = await supabase.rpc("get_organization_secret", {
-        p_organization_id: organizationId,
-        p_secret_key: "openai_api_key",
-    });
-    if (error) return globalApiKey;
-    return cleanText(data) || globalApiKey;
-};
-
 const jsonResponse = (payload: Record<string, unknown>, init?: ResponseInit) =>
     new Response(JSON.stringify(payload), {
         ...init,
@@ -225,8 +209,9 @@ serve(async (req) => {
 
         const supabase = createClient(supabaseUrl, serviceRoleKey, { auth: { persistSession: false } });
         const adminViewOrganizationId = cleanText(req.headers.get("x-admin-view-organization")) || null;
-        const { role, organizationId } = await fetchAuthContext(supabase, req.headers.get("Authorization"), adminViewOrganizationId);
-        const openAiApiKey = await resolveOpenAiApiKey(supabase, organizationId, globalOpenAiApiKey);
+        const { role } = await fetchAuthContext(supabase, req.headers.get("Authorization"), adminViewOrganizationId);
+        // La empresa asume el costo de IA: los reportes usan siempre la key global.
+        const openAiApiKey = globalOpenAiApiKey;
         if (!openAiApiKey) throw new Error("Missing OPENAI_API_KEY.");
         if (!canAccessCriticalReportProfile(role, profileKey)) {
             return jsonResponse(failedPayload("No tienes acceso a este reporte.", { code: "forbidden" }));

@@ -43,7 +43,6 @@ import {
     saveGoogleCalendarCredential,
     savePendingMetaAds,
     savePendingMetaCapi,
-    saveReportsOpenAiKey,
     type OrganizationIntegrationsStatus,
 } from "@/infrastructure/supabase/OrganizationIntegrationsClient";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -2513,67 +2512,6 @@ const ReviewStep = ({ project, onContinue }: { project: OnboardingBreProjectV1; 
     );
 };
 
-// Opción B: cada negocio conecta su propia cuenta de OpenAI (el consumo de
-// IA se factura a su cuenta). Obligatoria para activar el dashboard.
-const OpenAiKeyCard = ({ configured, onSaved }: { configured: boolean; onSaved: () => void }) => {
-    const [apiKey, setApiKey] = useState("");
-    const [saving, setSaving] = useState(false);
-    const [error, setError] = useState("");
-
-    const handleSave = async () => {
-        setError("");
-        setSaving(true);
-        try {
-            await saveReportsOpenAiKey(apiKey.trim());
-            setApiKey("");
-            onSaved();
-            toast.success("API key de OpenAI guardada");
-        } catch (err) {
-            setError(err instanceof Error ? err.message : "No se pudo guardar la API key de OpenAI.");
-        } finally {
-            setSaving(false);
-        }
-    };
-
-    return (
-        <Card className="shadow-card animate-fade-in">
-            <CardHeader>
-                <CardTitle className="text-lg">API key de OpenAI</CardTitle>
-                <CardDescription>
-                    Tu plan incluye la IA conectada a TU propia cuenta de OpenAI: el consumo se factura directo a tu cuenta.
-                    Se guarda cifrada y nunca se muestra completa de nuevo.
-                </CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-3">
-                {configured && (
-                    <Alert>
-                        <CheckCircle2 className="h-4 w-4" />
-                        <AlertTitle>API key configurada</AlertTitle>
-                    </Alert>
-                )}
-                {error && (
-                    <Alert variant="destructive">
-                        <AlertCircle className="h-4 w-4" />
-                        <AlertDescription>{error}</AlertDescription>
-                    </Alert>
-                )}
-                <Input
-                    type="password"
-                    autoComplete="off"
-                    value={apiKey}
-                    onChange={(event) => setApiKey(event.target.value)}
-                    placeholder={configured ? "Reemplazar API key (sk-...)" : "sk-..."}
-                    disabled={saving}
-                />
-                <Button size="sm" disabled={saving || !apiKey.trim().startsWith("sk-")} onClick={handleSave}>
-                    {saving ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Save className="mr-2 h-4 w-4" />}
-                    Guardar API key
-                </Button>
-            </CardContent>
-        </Card>
-    );
-};
-
 const MetaAdsCard = ({
     configured,
     onSaved,
@@ -2853,13 +2791,12 @@ const ConnectStep = ({ project }: { project: OnboardingBreProjectV1 }) => {
     }, []);
 
     const chatwootConfigured = Boolean(status?.chatwootConfigured);
-    const openaiConfigured = Boolean(status?.openaiConfigured);
     const metaAdsConfigured = Boolean(status?.metaAdsConfigured);
     const metaCapiConfigured = Boolean(status?.metaCapiConfigured);
     const googleCalendarConfigured = Boolean(status?.googleCalendarConfigured);
     const requiresGoogleCalendar = project.operationalObjective?.objective === "meetings";
     const requirements = buildConnectStepRequirements(
-        { openaiConfigured, metaAdsConfigured, metaCapiConfigured, googleCalendarConfigured },
+        { metaAdsConfigured, metaCapiConfigured, googleCalendarConfigured },
         requiresGoogleCalendar,
     );
     const clientIntegrationsDone = requirements.every((item) => item.done);
@@ -2876,7 +2813,7 @@ const ConnectStep = ({ project }: { project: OnboardingBreProjectV1 }) => {
         if (chatwootConfigured) void refreshOnboardingStatus();
     }, [chatwootConfigured, refreshOnboardingStatus]);
 
-    // Estado final: el negocio completó sus 3 integraciones → avisar a
+    // Estado final: el negocio completó sus integraciones → avisar a
     // Simplia (idempotente en el servidor) para la configuración manual.
     const activationRequested = useRef(false);
     useEffect(() => {
@@ -2989,7 +2926,6 @@ const ConnectStep = ({ project }: { project: OnboardingBreProjectV1 }) => {
     const missingLabel = missingItems.length ? `Falta completar: ${missingItems.join(", ")}.` : "";
     const connectedCount = requirements.length - missingItems.length;
     const stepBodies: Record<string, ReactNode> = {
-        openai: <OpenAiKeyCard configured={openaiConfigured} onSaved={handleStepSaved} />,
         metaAds: <MetaAdsCard configured={metaAdsConfigured} onSaved={handleStepSaved} />,
         metaCapi: <MetaCapiCard project={project} adsConfigured={metaAdsConfigured} configured={metaCapiConfigured} onSaved={handleStepSaved} />,
         ...(requiresGoogleCalendar ? {

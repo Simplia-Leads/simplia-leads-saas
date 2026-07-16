@@ -4,13 +4,11 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
-import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { useAuth } from "@/context/useAuth";
 import { useDashboardContext } from "@/context/useDashboardContext";
 import { canConfigureReportContext } from "@/domain/auth/permissions";
-import { getIntegrationsStatus, saveReportsOpenAiKey } from "@/infrastructure/supabase/OrganizationIntegrationsClient";
 
 const COMPANY_CONTEXT_PLACEHOLDER = `Ejemplo:
 Somos Simplia, una empresa de automatización comercial para negocios que reciben leads por WhatsApp, Meta Ads, Google Ads y formularios web.
@@ -25,9 +23,6 @@ export function CompanyContextPanel() {
     const [draft, setDraft] = useState(tagSettings.companyContext || "");
     const [saving, setSaving] = useState(false);
     const [isOpen, setIsOpen] = useState(false);
-    const [openaiKeyDraft, setOpenaiKeyDraft] = useState("");
-    const [openaiConfigured, setOpenaiConfigured] = useState(false);
-    const [savingOpenaiKey, setSavingOpenaiKey] = useState(false);
 
     useEffect(() => {
         setDraft(tagSettings.companyContext || "");
@@ -35,29 +30,7 @@ export function CompanyContextPanel() {
 
     const canConfigure = canConfigureReportContext(role);
 
-    useEffect(() => {
-        if (!canConfigure || !isOpen) return;
-        getIntegrationsStatus()
-            .then((status) => setOpenaiConfigured(status.openaiConfigured))
-            .catch((error) => console.error("Failed to load integrations status:", error));
-    }, [canConfigure, isOpen]);
-
     if (!canConfigure) return null;
-
-    const handleSaveOpenaiKey = async () => {
-        try {
-            setSavingOpenaiKey(true);
-            await saveReportsOpenAiKey(openaiKeyDraft.trim());
-            setOpenaiConfigured(true);
-            setOpenaiKeyDraft("");
-            toast.success("API key de OpenAI guardada");
-        } catch (error) {
-            console.error("OpenAI key save failed:", error);
-            toast.error(error instanceof Error ? error.message : "No se pudo guardar la API key de OpenAI");
-        } finally {
-            setSavingOpenaiKey(false);
-        }
-    };
 
     const handleSave = async () => {
         try {
@@ -120,33 +93,6 @@ export function CompanyContextPanel() {
                                 {saving && <Loader2 className="h-4 w-4 animate-spin" />}
                                 Guardar contexto
                             </Button>
-                        </div>
-                        <div className="space-y-2 border-t pt-4">
-                            <Label htmlFor="reports-openai-key">API key de OpenAI de tu negocio</Label>
-                            <p className="text-xs text-muted-foreground">
-                                {openaiConfigured
-                                    ? "Tu negocio ya tiene su API key configurada; el consumo de IA se factura a tu cuenta de OpenAI."
-                                    : "Tu plan incluye la IA conectada a TU propia cuenta de OpenAI: el consumo se factura directo a tu cuenta. Ingresa aquí tu API key (sk-...)."}
-                            </p>
-                            <div className="flex flex-col gap-2 sm:flex-row">
-                                <Input
-                                    id="reports-openai-key"
-                                    type="password"
-                                    autoComplete="off"
-                                    value={openaiKeyDraft}
-                                    onChange={(event) => setOpenaiKeyDraft(event.target.value)}
-                                    placeholder={openaiConfigured ? "Reemplazar API key (sk-...)" : "sk-..."}
-                                />
-                                <Button
-                                    variant="outline"
-                                    onClick={handleSaveOpenaiKey}
-                                    disabled={savingOpenaiKey || !openaiKeyDraft.trim().startsWith("sk-")}
-                                    className="gap-2 sm:shrink-0"
-                                >
-                                    {savingOpenaiKey && <Loader2 className="h-4 w-4 animate-spin" />}
-                                    Guardar API key
-                                </Button>
-                            </div>
                         </div>
                     </CardContent>
                 </CollapsibleContent>

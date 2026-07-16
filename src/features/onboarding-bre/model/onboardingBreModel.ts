@@ -985,19 +985,19 @@ export interface ConnectStepRequirement {
 }
 
 export interface ConnectStepIntegrationsStatus {
-    openaiConfigured: boolean;
     metaAdsConfigured: boolean;
     metaCapiConfigured: boolean;
     googleCalendarConfigured: boolean;
 }
 
-// Google Calendar solo es obligatorio para negocios con objetivo "meetings"
-// (reuniones/Google Meet) — appointments (citas) se queda en las 3 de siempre.
+// La OpenAI key ya no se pide al negocio: la empresa (Simplia) asume el costo
+// con una key global única. Google Calendar solo es obligatorio para negocios
+// con objetivo "meetings" (reuniones/Google Meet) — appointments (citas) se
+// queda en las 2 de siempre (Meta Ads Insights + Meta CAPI).
 export const buildConnectStepRequirements = (
     status: ConnectStepIntegrationsStatus,
     requiresGoogleCalendar: boolean,
 ): ConnectStepRequirement[] => [
-    { key: "openai", label: "API key de OpenAI", done: status.openaiConfigured },
     { key: "metaAds", label: "Meta Ads Insights", done: status.metaAdsConfigured },
     { key: "metaCapi", label: "Meta CAPI", done: status.metaCapiConfigured },
     ...(requiresGoogleCalendar
