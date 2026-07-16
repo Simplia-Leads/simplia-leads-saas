@@ -2756,18 +2756,6 @@ const GoogleCalendarIntegrationCard = ({
                         <AlertTitle>Google Calendar conectado</AlertTitle>
                     </Alert>
                 )}
-                {credentialSaved && !configured && (
-                    <>
-                        <Alert>
-                            <CheckCircle2 className="h-4 w-4" />
-                            <AlertTitle>Credencial guardada</AlertTitle>
-                            <AlertDescription>Falta conectar tu cuenta de Google para terminar.</AlertDescription>
-                        </Alert>
-                        <Button size="sm" disabled={!savedClientId || !oauthStateToken} onClick={handleConnect}>
-                            Conectar con Google
-                        </Button>
-                    </>
-                )}
                 <div className="space-y-2">
                     <Label>OAuth Redirect URL</Label>
                     <Input readOnly value={oauthRedirectUrl} onFocus={(event) => event.target.select()} />
@@ -2785,6 +2773,14 @@ const GoogleCalendarIntegrationCard = ({
                     {saving ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Save className="mr-2 h-4 w-4" />}
                     Guardar Google Calendar
                 </Button>
+                {credentialSaved && !configured && (
+                    <div className="space-y-2 rounded-lg border bg-muted/30 p-3">
+                        <p className="text-sm font-medium">Credencial guardada — falta conectar tu cuenta de Google para terminar.</p>
+                        <Button size="sm" disabled={!savedClientId || !oauthStateToken} onClick={handleConnect}>
+                            Conectar con Google
+                        </Button>
+                    </div>
+                )}
             </CardContent>
         </Card>
     );
