@@ -1004,3 +1004,22 @@ export const buildConnectStepRequirements = (
         ? [{ key: "googleCalendar", label: "Google Calendar (Reuniones)", done: status.googleCalendarConfigured }]
         : []),
 ];
+
+const GOOGLE_CALENDAR_OAUTH_SCOPE = "https://www.googleapis.com/auth/calendar";
+
+// access_type=offline + prompt=consent garantizan que Google siempre
+// devuelva un refresh_token, incluso si el negocio ya había autorizado esta
+// app antes (sin esto, una segunda autorización puede omitir el
+// refresh_token y dejar la conexión sin forma de renovarse sola).
+export const buildGoogleCalendarAuthUrl = (clientId: string, redirectUri: string, stateToken: string): string => {
+    const params = new URLSearchParams({
+        client_id: clientId,
+        redirect_uri: redirectUri,
+        response_type: "code",
+        scope: GOOGLE_CALENDAR_OAUTH_SCOPE,
+        access_type: "offline",
+        prompt: "consent",
+        state: stateToken,
+    });
+    return `https://accounts.google.com/o/oauth2/v2/auth?${params.toString()}`;
+};

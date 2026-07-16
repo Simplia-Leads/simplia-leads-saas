@@ -8,6 +8,7 @@ const {
     canFinalizeBaseContext,
     areProvidedSourcesReady,
     buildConnectStepRequirements,
+    buildGoogleCalendarAuthUrl,
     CONTEXT_FIELD_LABELS,
     DEFAULT_LEAD_FIELDS,
     DYNAMIC_FIELD_PLACEHOLDERS,
@@ -236,4 +237,17 @@ test("connect step requirements add Google Calendar as a 4th item for meetings",
         true,
     );
     assert.ok(complete.every((item) => item.done));
+});
+
+test("buildGoogleCalendarAuthUrl includes client id, redirect uri, scope and state", () => {
+    const url = buildGoogleCalendarAuthUrl("client-abc", "https://example.com/callback", "state-xyz");
+    const parsed = new URL(url);
+    assert.equal(parsed.origin + parsed.pathname, "https://accounts.google.com/o/oauth2/v2/auth");
+    assert.equal(parsed.searchParams.get("client_id"), "client-abc");
+    assert.equal(parsed.searchParams.get("redirect_uri"), "https://example.com/callback");
+    assert.equal(parsed.searchParams.get("scope"), "https://www.googleapis.com/auth/calendar");
+    assert.equal(parsed.searchParams.get("state"), "state-xyz");
+    assert.equal(parsed.searchParams.get("access_type"), "offline");
+    assert.equal(parsed.searchParams.get("prompt"), "consent");
+    assert.equal(parsed.searchParams.get("response_type"), "code");
 });
