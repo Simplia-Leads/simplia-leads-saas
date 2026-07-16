@@ -55,3 +55,36 @@ export const createOrUpdateN8nGoogleCalendarCredential = async (
     }
     return { credentialId, created: true };
 };
+
+// Misma instancia de n8n que usa organization-integrations-api y
+// onboarding-bre-api (N8N_BOT_WEBHOOK_URLS) — exportada aquí para que ambas
+// (y el callback de OAuth) no tengan que mantener su propia copia sincronizada.
+export const N8N_BASE_URL = "https://primary-production-407f7.up.railway.app";
+
+// Inyecta un token OAuth2 ya obtenido (fuera de n8n, ver
+// google-calendar-oauth-callback) directo en una credencial existente. A
+// diferencia de createOrUpdateN8nGoogleCalendarCredential (que crea o
+// actualiza clientId/clientSecret), esta función asume que la credencial ya
+// existe y solo completa su oauthTokenData — el paso que normalmente
+// requeriría hacer clic en "Sign in with Google" dentro del editor de n8n.
+// Validado empíricamente (2026-07-15): un token inyectado así autentica
+// correctamente contra la API real de Google Calendar, incluyendo el ciclo
+// de refresh automático de n8n tras la expiración de 1 hora del access_token.
+export const attachN8nGoogleCalendarOAuthToken = async (
+    n8nBaseUrl: string,
+    apiKey: string,
+    credentialId: string,
+    name: string,
+    clientId: string,
+    clientSecret: string,
+    oauthTokenData: Record<string, unknown>,
+): Promise<void> => {
+    const response = await fetch(`${n8nBaseUrl}/api/v1/credentials/${credentialId}`, {
+        method: "PATCH",
+        headers: n8nHeaders(apiKey),
+        body: JSON.stringify({ name, data: { clientId, clientSecret, oauthTokenData } }),
+    });
+    if (!response.ok) {
+        throw new Error(`No se pudo conectar la credencial de Google Calendar en n8n (HTTP ${response.status}).`);
+    }
+};
