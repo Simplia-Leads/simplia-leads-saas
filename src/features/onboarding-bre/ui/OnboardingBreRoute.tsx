@@ -2768,13 +2768,11 @@ const GoogleCalendarIntegrationCard = ({
                         </Button>
                     </>
                 )}
-                {!credentialSaved && (
-                    <div className="space-y-2">
-                        <Label>OAuth Redirect URL</Label>
-                        <Input readOnly value={oauthRedirectUrl} onFocus={(event) => event.target.select()} />
-                        <p className="text-xs text-muted-foreground">Pega esta URL en Google Cloud Console, en "Authorized redirect URIs" al crear tu cliente OAuth.</p>
-                    </div>
-                )}
+                <div className="space-y-2">
+                    <Label>OAuth Redirect URL</Label>
+                    <Input readOnly value={oauthRedirectUrl} onFocus={(event) => event.target.select()} />
+                    <p className="text-xs text-muted-foreground">Pega esta URL en Google Cloud Console, en "Authorized redirect URIs" de tu cliente OAuth.</p>
+                </div>
                 <div className="space-y-2">
                     <Label htmlFor="gcal-client-id">Client ID</Label>
                     <Input id="gcal-client-id" value={clientId} onChange={(event) => setClientId(event.target.value)} placeholder={savedClientId || undefined} disabled={saving} />
