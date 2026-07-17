@@ -190,10 +190,14 @@ export const PaymentReviewDialog = ({ payment, detail, open, onOpenChange, onSav
                             <div><span className="text-muted-foreground">Negocio</span><p className="font-semibold">{valueText(checkout, "business_name")}</p></div>
                             <div><span className="text-muted-foreground">RUC</span><p className="font-semibold">{valueText(checkout, "ruc")}</p></div>
                             <div><span className="text-muted-foreground">Razón social</span><p className="font-semibold">{valueText(checkout, "razon_social")}</p></div>
-                            <div><span className="text-muted-foreground">Correo</span><p className="font-semibold">{valueText(checkout, "admin_email")}</p></div>
+                            <div><span className="text-muted-foreground">Dirección fiscal</span><p className="font-semibold">{valueText(checkout, "direccion") || "—"}</p></div>
+                            <div><span className="text-muted-foreground">Correo administrativo</span><p className="font-semibold">{valueText(checkout, "admin_email")}</p></div>
+                            <div><span className="text-muted-foreground">Correo facturación</span><p className="font-semibold">{valueText(checkout, "billing_email") || valueText(checkout, "admin_email")}</p></div>
                             <div><span className="text-muted-foreground">Plan</span><p className="font-semibold">{valueText(checkout, "plan_name_snapshot")} · {valueText(checkout, "billing_cycle")}</p></div>
-                            <div><span className="text-muted-foreground">Total</span><p className="font-semibold">{money.format(valueNumber(detail.payment, "total_amount_usd"))}</p></div>
                             <div><span className="text-muted-foreground">Referencia</span><p className="font-semibold">{valueText(detail.payment, "provider_reference")}</p></div>
+                            <div><span className="text-muted-foreground">Subtotal</span><p className="font-semibold">{money.format(valueNumber(detail.payment, "amount_subtotal_usd"))}</p></div>
+                            <div><span className="text-muted-foreground">IVA</span><p className="font-semibold">{money.format(valueNumber(detail.payment, "tax_usd"))}</p></div>
+                            <div><span className="text-muted-foreground">Total</span><p className="font-semibold">{money.format(valueNumber(detail.payment, "total_amount_usd"))}</p></div>
                             <div><span className="text-muted-foreground">Estado</span><p><Badge variant={paymentIntentStatusVariant(valueText(detail.payment, "status") as PaymentIntentStatus)}>{PAYMENT_INTENT_STATUS_LABELS[valueText(detail.payment, "status") as PaymentIntentStatus] ?? valueText(detail.payment, "status")}</Badge></p></div>
                         </div>
 
