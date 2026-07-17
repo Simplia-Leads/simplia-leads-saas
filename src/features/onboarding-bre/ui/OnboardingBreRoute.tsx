@@ -2684,7 +2684,7 @@ const GoogleCalendarIntegrationCard = ({
                 <CardTitle className="text-lg">Google Calendar (Reuniones)</CardTitle>
                 <CardDescription>
                     Crea tu propio cliente OAuth2 de Google Cloud y comparte su Client ID y Client Secret.{" "}
-                    <a href="https://www.loom.com/share/190e87dcf6584065adc0ff4304976fa1" target="_blank" rel="noreferrer" className="underline">Ver video guía</a>
+                    <a href="https://www.loom.com/share/7e70e01712fb496f8d543783fd2a25d1" target="_blank" rel="noreferrer" className="underline">Ver video guía</a>
                 </CardDescription>
             </CardHeader>
             <CardContent className="space-y-3">
