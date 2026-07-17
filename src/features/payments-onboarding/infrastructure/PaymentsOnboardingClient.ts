@@ -100,9 +100,26 @@ const ensureOk = <T extends ApiBaseResponse>(response: T): T => {
     return response;
 };
 
+// supabase-js entrega un mensaje genérico ("Edge Function returned a non-2xx status code")
+// cuando la función responde 4xx/5xx; el detalle real (p. ej. el motivo exacto que devolvió
+// PayPhone) viaja en el body JSON del Response adjunto en error.context. Lo extraemos para
+// mostrarlo al usuario en vez del mensaje genérico.
+const extractFunctionError = async (error: { message?: string; context?: unknown }): Promise<string> => {
+    const context = error.context;
+    if (context instanceof Response) {
+        try {
+            const parsed = (await context.json()) as { error?: unknown };
+            if (typeof parsed?.error === "string" && parsed.error.trim()) return parsed.error;
+        } catch {
+            // body no-JSON: caemos al mensaje genérico
+        }
+    }
+    return error.message || "No se pudo contactar el servicio de pagos.";
+};
+
 const invokePublic = async <T extends ApiBaseResponse>(body: Record<string, unknown>): Promise<T> => {
     const { data, error } = await supabase.functions.invoke<T>(FUNCTION_NAME, { body });
-    if (error) throw new Error(error.message || "No se pudo contactar el servicio de pagos.");
+    if (error) throw new Error(await extractFunctionError(error));
     return ensureOk(data as T);
 };
 

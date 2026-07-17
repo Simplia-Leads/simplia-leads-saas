@@ -166,14 +166,14 @@ const CheckoutPage = () => {
             const token = checkout.token;
             await paymentsOnboardingClient.acceptTerms(token, catalog.terms.id);
             const prepared = await paymentsOnboardingClient.preparePayphonePayment(token);
-            if (!prepared.redirectUrl) throw new Error("PayPhone no devolvió una URL de pago.");
+            if (!prepared.redirectUrl) throw new Error("El proveedor de pago no devolvió una URL.");
             return prepared.redirectUrl;
         },
         onSuccess: (redirectUrl) => {
-            toast.success("Redirigiendo a PayPhone…");
+            toast.success("Redirigiendo al pago seguro…");
             window.location.href = redirectUrl;
         },
-        onError: (error) => toast.error(error instanceof Error ? error.message : "No se pudo iniciar el pago con PayPhone."),
+        onError: (error) => toast.error(error instanceof Error ? error.message : "No se pudo iniciar el pago con tarjeta."),
     });
 
     if (catalogQuery.isLoading) {
@@ -387,7 +387,7 @@ const CheckoutPage = () => {
                                         className={`rounded-xl border-2 p-4 text-left transition ${!payphoneEnabled ? "cursor-not-allowed border-dashed border-slate-300 bg-white opacity-70" : paymentMethod === "payphone" ? "border-primary bg-primary/5" : "border-border bg-white hover:border-slate-300"}`}
                                     >
                                         <div className="flex items-center justify-between">
-                                            <div className="flex items-center gap-2 font-semibold"><CreditCard className="h-4 w-4" /> PayPhone</div>
+                                            <div className="flex items-center gap-2 font-semibold"><CreditCard className="h-4 w-4" /> Tarjeta de crédito o débito</div>
                                             {payphoneEnabled && paymentMethod === "payphone" && <Check className="h-4 w-4 text-primary" />}
                                         </div>
                                         <p className="mt-1 text-sm text-slate-600">
@@ -435,9 +435,9 @@ const CheckoutPage = () => {
                                 ) : (
                                     <Alert>
                                         <CreditCard className="h-4 w-4" />
-                                        <AlertTitle>Pago con tarjeta vía PayPhone</AlertTitle>
+                                        <AlertTitle>Pago con tarjeta</AlertTitle>
                                         <AlertDescription>
-                                            Al continuar te llevaremos a la página segura de PayPhone para pagar con tarjeta. Cuando el pago se apruebe, tu cuenta se habilita automáticamente y podrás crear tu cuenta administrativa.
+                                            Al continuar te llevaremos a una página segura para pagar con tu tarjeta de crédito o débito. Cuando el pago se apruebe, tu cuenta se habilita automáticamente y podrás crear tu cuenta administrativa.
                                         </AlertDescription>
                                     </Alert>
                                 )}
@@ -471,7 +471,7 @@ const CheckoutPage = () => {
                                         : paymentMethod === "payphone"
                                             ? <CreditCard className="mr-2 h-4 w-4" />
                                             : <Upload className="mr-2 h-4 w-4" />}
-                                    {paymentMethod === "payphone" ? "Pagar con PayPhone" : "Enviar pago a revisión"}
+                                    {paymentMethod === "payphone" ? "Pagar con tarjeta" : "Enviar pago a revisión"}
                                 </Button>
                                 <p className="text-xs leading-relaxed text-slate-500">
                                     Crear este checkout no crea una cuenta operativa. El registro queda disponible solo cuando Simplia apruebe el pago.
