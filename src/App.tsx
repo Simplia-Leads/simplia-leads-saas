@@ -1,10 +1,13 @@
 import { AppProviders } from "@/app/AppProviders";
 import { AppRouter } from "@/app/AppRouter";
+import { RootErrorBoundary } from "@/app/RootErrorBoundary";
 
 const App = () => (
-  <AppProviders>
-    <AppRouter />
-  </AppProviders>
+  <RootErrorBoundary>
+    <AppProviders>
+      <AppRouter />
+    </AppProviders>
+  </RootErrorBoundary>
 );
 
 export default App;
