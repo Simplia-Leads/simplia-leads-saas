@@ -1937,7 +1937,7 @@ const LeadFieldsStep = ({ project, onSaved }: { project: OnboardingBreProjectV1;
                             disabled={!isCustom}
                             onChange={(event) => updateField(index, { label: event.target.value })}
                         />
-                        <label className="flex items-center gap-2 text-sm"><Checkbox checked={field.enabled} disabled={isLocked} onCheckedChange={(checked) => updateField(index, { enabled: Boolean(checked), required: Boolean(checked) ? field.required : false })} />Activo</label>
+                        <label className="flex items-center gap-2 text-sm"><Checkbox checked={field.enabled} disabled={isLocked} onCheckedChange={(checked) => updateField(index, { enabled: Boolean(checked), required: checked ? field.required : false })} />Activo</label>
                         <label className="flex items-center gap-2 text-sm"><Checkbox checked={field.required} disabled={!field.enabled || isLocked} onCheckedChange={(checked) => updateField(index, { required: Boolean(checked) })} />Obligatorio</label>
                         <p className="md:col-span-3 text-xs text-muted-foreground">{field.reason}{isLocked && " Obligatorio para reuniones: no se puede desactivar."}</p>
                         {showTiming && (

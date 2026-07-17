@@ -450,7 +450,7 @@ const validateLeadFieldsPayload = (fields: any[], objective: string) => {
 
 const leadCaptureFieldRowToDto = (field: any) => {
     const required = Boolean(field.required);
-    const captureTiming = Boolean(field.enabled) ? normalizeLeadFieldCaptureTiming(field) : "when_scheduling";
+    const captureTiming = field.enabled ? normalizeLeadFieldCaptureTiming(field) : "when_scheduling";
     return {
         fieldKey: field.field_key,
         label: normalizeLeadFieldLabel(field.field_key, field.label),
@@ -2074,7 +2074,7 @@ const withTemplateEmoji = (mode: unknown, token: "welcome" | "location" | "calen
 };
 
 const templateEmojiPattern = /[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}\u{2139}]/u;
-const templateEmojiStripPattern = /[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}\u{2139}\ufe0f]/gu;
+const templateEmojiStripPattern = /[\ufe0f\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}\u{2139}]/gu;
 
 const stripTemplateEmojis = (value: string) => String(value || "")
     .replace(templateEmojiStripPattern, "")
