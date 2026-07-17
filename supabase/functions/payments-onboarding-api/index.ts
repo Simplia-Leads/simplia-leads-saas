@@ -34,6 +34,7 @@ const ADMIN_ACTIONS = new Set([
     "admin_reject_payment",
     "admin_request_information",
     "admin_convert_checkout_to_registration",
+    "admin_mark_tax_document_issued",
     "reconcile_payphone_payment",
 ]);
 
@@ -847,6 +848,46 @@ const getAdminPaymentDetail = async (supabase: SupabaseClient, body: UnknownReco
     return { ok: true, payment, proofs: proofsWithUrls, reviews: reviews ?? [], terms: terms ?? [], taxDocuments: taxDocs ?? [] };
 };
 
+// Registro manual de la factura electrónica SRI emitida (MVP de facturación, SL-PMO-002 §16): el
+// contador/Simplia emite la factura por su sistema/SRI y aquí se registra su trazabilidad (número,
+// clave de acceso, autorización, fecha), marcando el tax_document como `issued`. La emisión
+// automática contra el SRI vía Dátil/Contífico es fase posterior.
+const markTaxDocumentIssued = async (supabase: SupabaseClient, reviewerUserId: string, body: UnknownRecord) => {
+    const taxDocumentId = cleanText(body.taxDocumentId);
+    if (!taxDocumentId) throw new Error("taxDocumentId es obligatorio.");
+    const documentNumber = cleanText(body.documentNumber);
+    const accessKey = cleanText(body.sriAccessKey).replace(/\s+/g, "");
+    const authorizationNumber = cleanText(body.sriAuthorizationNumber).replace(/\s+/g, "");
+    const issueDate = cleanText(body.issueDate);
+    if (!documentNumber) throw new Error("El número de factura es obligatorio.");
+    if (accessKey && !/^\d{49}$/.test(accessKey)) throw new Error("La clave de acceso del SRI debe tener 49 dígitos numéricos.");
+    if (issueDate && !/^\d{4}-\d{2}-\d{2}$/.test(issueDate)) throw new Error("La fecha de emisión debe tener formato AAAA-MM-DD.");
+
+    const { data: existing, error: fetchError } = await supabase
+        .from("tax_documents")
+        .select("id, status, metadata")
+        .eq("id", taxDocumentId)
+        .maybeSingle();
+    if (fetchError) throw new Error(fetchError.message);
+    if (!existing) throw new Error("El documento tributario no existe.");
+    if (cleanText((existing as UnknownRecord).status) === "voided") throw new Error("Un documento anulado no puede marcarse como emitido.");
+
+    const metadata = { ...(((existing as UnknownRecord).metadata as UnknownRecord) ?? {}), issued_by: reviewerUserId, issued_at: new Date().toISOString() };
+    const { error } = await supabase
+        .from("tax_documents")
+        .update({
+            status: "issued",
+            document_number: documentNumber,
+            sri_access_key: accessKey || null,
+            sri_authorization_number: authorizationNumber || null,
+            issue_date: issueDate || new Date().toISOString().slice(0, 10),
+            metadata,
+        })
+        .eq("id", taxDocumentId);
+    if (error) throw new Error(error.message);
+    return { ok: true };
+};
+
 // Efectos secundarios de un pago APROBADO, compartidos por la revisión manual del admin y la
 // confirmación automática de PayPhone. Idempotente en tax_documents: si el intent ya tiene una
 // factura registrada (p. ej. el navegador confirmó y luego llegó el webhook), no se duplica.
@@ -1228,6 +1269,7 @@ serve(async (req) => {
             if (action === "admin_reject_payment") return jsonResponse(await reviewPayment(supabase, profile.userId, req, body, "rejected"));
             if (action === "admin_request_information") return jsonResponse(await reviewPayment(supabase, profile.userId, req, body, "requires_information"));
             if (action === "admin_convert_checkout_to_registration") return jsonResponse(await convertCheckoutToRegistration(supabase, body));
+            if (action === "admin_mark_tax_document_issued") return jsonResponse(await markTaxDocumentIssued(supabase, profile.userId, body));
             if (action === "reconcile_payphone_payment") {
                 const clientTxId = cleanText(body.clientTransactionId ?? body.clientTxId);
                 const transactionId = cleanText(body.transactionId ?? body.id);

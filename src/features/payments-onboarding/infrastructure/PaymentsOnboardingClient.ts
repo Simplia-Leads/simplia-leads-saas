@@ -264,6 +264,23 @@ export const paymentsOnboardingClient = {
             internalComment: internalComment ?? "",
         }).then(ensureOk);
     },
+
+    async adminMarkTaxDocumentIssued(input: {
+        taxDocumentId: string;
+        documentNumber: string;
+        sriAccessKey?: string;
+        sriAuthorizationNumber?: string;
+        issueDate?: string;
+    }): Promise<void> {
+        await invokeAuthenticatedFunction<ApiBaseResponse>(FUNCTION_NAME, {
+            action: "admin_mark_tax_document_issued",
+            taxDocumentId: input.taxDocumentId,
+            documentNumber: input.documentNumber,
+            sriAccessKey: input.sriAccessKey ?? "",
+            sriAuthorizationNumber: input.sriAuthorizationNumber ?? "",
+            issueDate: input.issueDate ?? "",
+        }).then(ensureOk);
+    },
 };
 
 export const fileToBase64 = (file: File): Promise<string> =>
