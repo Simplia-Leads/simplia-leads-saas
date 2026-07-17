@@ -116,50 +116,51 @@ const payphoneEnv = () => {
 const toCents = (usd: unknown) => Math.round(asNumber(usd) * 100);
 
 // PayPhone exige que amount = amountWithoutTax + amountWithTax + tax + service + tip (en centavos).
-// El checkout guarda subtotal (sin IVA) + tax_usd (IVA del onboarding con plus_iva). Descomponemos
-// la base gravada a partir del IVA y la tasa, y reconciliamos cualquier residuo de redondeo en
-// amountWithoutTax para que la suma cuadre exactamente con el total.
-const payphoneAmounts = (taxUsd: unknown, totalUsd: unknown, ivaRate: number) => {
+// Enviamos el total como monto SIN impuestos: el desglose de IVA fiscal vive en la factura
+// electrónica SRI (tax_documents), no en el voucher de PayPhone. Enviar un desglose mixto
+// (parte gravada + parte no gravada) hacía que el Prepare de PayPhone respondiera 500 (Runtime
+// Error de su servidor). El total cobrado es idéntico.
+const payphoneAmounts = (_taxUsd: unknown, totalUsd: unknown, _ivaRate: number) => {
     const totalCents = toCents(totalUsd);
-    const taxCents = toCents(taxUsd);
-    if (taxCents <= 0) {
-        return { amount: totalCents, amountWithoutTax: totalCents, amountWithTax: 0, tax: 0 };
-    }
-    const rate = ivaRate > 0 ? ivaRate : 0.15;
-    let amountWithTax = Math.round(taxCents / rate);
-    let amountWithoutTax = totalCents - amountWithTax - taxCents;
-    if (amountWithoutTax < 0) {
-        amountWithoutTax = 0;
-        amountWithTax = Math.max(0, totalCents - taxCents);
-    }
-    const residual = totalCents - (amountWithoutTax + amountWithTax + taxCents);
-    if (residual !== 0) amountWithoutTax = Math.max(0, amountWithoutTax + residual);
-    return { amount: totalCents, amountWithoutTax, amountWithTax, tax: taxCents };
+    return { amount: totalCents, amountWithoutTax: totalCents, amountWithTax: 0, tax: 0 };
 };
 
-const payphonePrepare = async (payload: UnknownRecord) => {
+// PayPhone a veces responde errores con cuerpo no-JSON (HTML/texto plano). Leemos el texto crudo
+// para no perder el detalle y poder diagnosticar; si es JSON, extraemos message/Message.
+const payphoneFetch = async (url: string, payload: UnknownRecord, label: string) => {
     const { token } = payphoneEnv();
-    const res = await fetch(PAYPHONE_PREPARE_URL, {
+    // Se agregan Accept/User-Agent/Accept-Charset explícitos: el payload verificado es idéntico
+    // al que sí funciona vía PowerShell/Invoke-WebRequest contra la misma cuenta PayPhone, así
+    // que la diferencia observada (500 solo desde el runtime Deno) apunta a algo en cómo se arma
+    // la petición HTTP, no al contenido.
+    const res = await fetch(url, {
         method: "POST",
-        headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+        headers: {
+            Authorization: `Bearer ${token}`,
+            "Content-Type": "application/json; charset=utf-8",
+            Accept: "application/json",
+            "User-Agent": "SimpliaLeads/1.0",
+        },
         body: JSON.stringify(payload),
     });
-    const data = (await res.json().catch(() => ({}))) as UnknownRecord;
-    if (!res.ok) throw new Error(`PayPhone Prepare falló (${res.status}): ${cleanText(data.message) || "sin detalle"}`);
+    const raw = await res.text();
+    let data: UnknownRecord = {};
+    try {
+        data = raw ? (JSON.parse(raw) as UnknownRecord) : {};
+    } catch {
+        // respuesta no-JSON
+    }
+    if (!res.ok) {
+        const detail = cleanText(data.message) || cleanText(data.Message) || cleanText(raw).slice(0, 200) || "sin detalle";
+        throw new Error(`PayPhone ${label} falló (${res.status}): ${detail}`);
+    }
     return data;
 };
 
-const payphoneConfirm = async (transactionId: string, clientTxId: string) => {
-    const { token } = payphoneEnv();
-    const res = await fetch(PAYPHONE_CONFIRM_URL, {
-        method: "POST",
-        headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
-        body: JSON.stringify({ id: Number(transactionId), clientTxId }),
-    });
-    const data = (await res.json().catch(() => ({}))) as UnknownRecord;
-    if (!res.ok) throw new Error(`PayPhone Confirm falló (${res.status}): ${cleanText(data.message) || "sin detalle"}`);
-    return data;
-};
+const payphonePrepare = async (payload: UnknownRecord) => payphoneFetch(PAYPHONE_PREPARE_URL, payload, "Prepare");
+
+const payphoneConfirm = async (transactionId: string, clientTxId: string) =>
+    payphoneFetch(PAYPHONE_CONFIRM_URL, { id: Number(transactionId), clientTxId }, "Confirm");
 
 const decodeBase64 = (value: string) => {
     const clean = value.includes(",") ? value.split(",").pop() || "" : value;
@@ -789,6 +790,13 @@ const getCheckoutStatus = async (supabase: SupabaseClient, body: UnknownRecord) 
     return { ok: true, checkout: await buildCheckoutDto(supabase, checkout, token) };
 };
 
+// Estados que NO son un pago que el admin deba revisar ni una factura real: intent recién creado,
+// pago generado pero aún no enviado/pagado, o intento cancelado/reemplazado. Se ocultan por
+// defecto (así un cliente que abre el checkout y no paga —o un intento PayPhone abandonado— no
+// ensucia la cola de Revisión de pago ni Facturas). Si el admin filtra explícitamente por uno de
+// estos estados, se respeta el filtro y sí se muestran.
+const NON_ACTIONABLE_PAYMENT_STATUSES = ["created", "awaiting_payment", "canceled"];
+
 const listPayments = async (supabase: SupabaseClient, body: UnknownRecord) => {
     const statusFilter = Array.isArray(body.statusFilter)
         ? (body.statusFilter as unknown[]).map((value) => cleanText(value)).filter(Boolean)
@@ -797,7 +805,11 @@ const listPayments = async (supabase: SupabaseClient, body: UnknownRecord) => {
         .from("payment_intents")
         .select("id, checkout_intent_id, provider, status, provider_reference, total_amount_usd, created_at, updated_at, checkout_intents(id, status, business_name, razon_social, ruc, admin_email, billing_email, plan_code_snapshot, plan_name_snapshot, billing_cycle, total_amount_usd, created_at)")
         .order("updated_at", { ascending: false });
-    if (statusFilter.length) query = query.in("status", statusFilter);
+    if (statusFilter.length) {
+        query = query.in("status", statusFilter);
+    } else {
+        query = query.not("status", "in", `(${NON_ACTIONABLE_PAYMENT_STATUSES.join(",")})`);
+    }
     const { data, error } = await query;
     if (error) throw new Error(error.message);
     return { ok: true, items: data ?? [] };
@@ -1041,10 +1053,32 @@ const preparePayphonePayment = async (supabase: SupabaseClient, req: Request, bo
     if (status === "checkout_created") throw new Error("Debes aceptar los Términos y Condiciones antes de pagar.");
     if (["approved", "converted", "canceled", "expired"].includes(status)) throw new Error("Este checkout ya no permite generar nuevos pagos.");
 
-    // Siempre se crea un intent nuevo con clientTransactionId fresco: PayPhone exige que el
-    // clientTransactionId sea único por link, así que reusar uno ya enviado a Prepare fallaría.
-    // Los intents PayPhone previos aún abiertos (awaiting/pending) se cancelan para no dejar
-    // "pagos" huérfanos; un webhook tardío sobre uno de ellos igual reconcilia por su referencia.
+    // clientTransactionId único por intento (PayPhone lo exige por link). Se llama a Prepare ANTES
+    // de tocar la base: si Prepare falla, NO queda ningún payment_intent "esperando pago" huérfano
+    // en la cola del admin. El intent (y la cancelación de los previos) recién se persiste cuando
+    // PayPhone confirma la URL de pago.
+    const reference = paymentReference();
+    const amounts = payphoneAmounts(checkout.tax_usd, checkout.total_amount_usd, 0.15);
+
+    const appBaseUrl = publicOrigin(req);
+    if (!appBaseUrl) throw new Error("No se pudo determinar la URL de retorno.");
+    // El token público del checkout resuelve /checkout/status/:token, así que PayPhone puede volver ahí.
+    const responseUrl = `${appBaseUrl}/checkout/status/${token}`;
+
+    const prepared = await payphonePrepare({
+        ...amounts,
+        clientTransactionId: reference,
+        storeId,
+        currency: cleanText(checkout.currency) || "USD",
+        reference: `SimpliaLeads ${cleanText(checkout.business_name)}`.slice(0, 100),
+        responseUrl,
+        cancellationUrl: responseUrl,
+    });
+    const redirectUrl = cleanText(prepared.payWithCard) || cleanText(prepared.payWithPayPhone);
+    if (!redirectUrl) throw new Error("PayPhone no devolvió una URL de pago.");
+
+    // Prepare OK → recién ahora cancelamos los intents PayPhone previos aún abiertos y creamos el
+    // nuevo. Un webhook tardío sobre uno cancelado igual reconcilia por su provider_reference.
     await supabase
         .from("payment_intents")
         .update({ status: "canceled" })
@@ -1052,8 +1086,7 @@ const preparePayphonePayment = async (supabase: SupabaseClient, req: Request, bo
         .eq("provider", "payphone")
         .in("status", ["created", "awaiting_payment", "proof_uploaded"]);
 
-    const reference = paymentReference();
-    const { data: inserted, error: insertError } = await supabase
+    const { error: insertError } = await supabase
         .from("payment_intents")
         .insert({
             checkout_intent_id: checkout.id,
@@ -1065,46 +1098,16 @@ const preparePayphonePayment = async (supabase: SupabaseClient, req: Request, bo
             tax_usd: checkout.tax_usd,
             total_amount_usd: checkout.total_amount_usd,
             due_at: new Date(Date.now() + 60 * 60 * 1000).toISOString(),
-            metadata: { source: "payphone_checkout" },
-        })
-        .select("*")
-        .single();
+            metadata: { source: "payphone_checkout", payphone_payment_id: cleanText(prepared.paymentId) },
+        });
     if (insertError) throw new Error(insertError.message);
-    const payment = inserted as UnknownRecord;
     await supabase.from("checkout_intents").update({ status: "awaiting_payment" }).eq("id", checkout.id).in("status", ["terms_accepted"]);
-
-    const settings = await getSettings(supabase, ["iva_rate"]);
-    const ivaRate = asNumber((settings.get("iva_rate") as UnknownRecord | undefined)?.rate, 0.15);
-    const amounts = payphoneAmounts(checkout.tax_usd, checkout.total_amount_usd, ivaRate);
-
-    const appBaseUrl = publicOrigin(req);
-    if (!appBaseUrl) throw new Error("No se pudo determinar la URL de retorno.");
-    // El token público del checkout resuelve /checkout/status/:token, así que PayPhone puede volver ahí.
-    const responseUrl = `${appBaseUrl}/checkout/status/${token}`;
-    const clientTransactionId = cleanText((payment as UnknownRecord).provider_reference);
-
-    const prepared = await payphonePrepare({
-        ...amounts,
-        clientTransactionId,
-        storeId,
-        currency: cleanText(checkout.currency) || "USD",
-        reference: `SimpliaLeads ${cleanText(checkout.business_name)}`.slice(0, 100),
-        responseUrl,
-        cancellationUrl: responseUrl,
-    });
-    const redirectUrl = cleanText(prepared.payWithCard) || cleanText(prepared.payWithPayPhone);
-    if (!redirectUrl) throw new Error("PayPhone no devolvió una URL de pago.");
-
-    await supabase
-        .from("payment_intents")
-        .update({ metadata: { ...(((payment as UnknownRecord).metadata as UnknownRecord) ?? {}), payphone_payment_id: cleanText(prepared.paymentId) } })
-        .eq("id", (payment as UnknownRecord).id);
 
     return {
         ok: true,
         redirectUrl,
         paymentId: cleanText(prepared.paymentId),
-        clientTransactionId,
+        clientTransactionId: reference,
         checkout: await buildCheckoutDto(supabase, checkout, token),
     };
 };
