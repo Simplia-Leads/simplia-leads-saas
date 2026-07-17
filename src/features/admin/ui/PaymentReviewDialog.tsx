@@ -43,17 +43,16 @@ const TaxDocumentRow = ({ document, onSaved }: { document: Record<string, unknow
     const [localStatus, setLocalStatus] = useState(valueText(document, "status"));
     const [editing, setEditing] = useState(false);
     const [documentNumber, setDocumentNumber] = useState(valueText(document, "document_number"));
-    const [accessKey, setAccessKey] = useState(valueText(document, "sri_access_key"));
-    const [authorization, setAuthorization] = useState(valueText(document, "sri_authorization_number"));
     const [issueDate, setIssueDate] = useState(valueText(document, "issue_date") || new Date().toISOString().slice(0, 10));
     const isIssued = localStatus === "issued";
 
+    // Alcance manual actual: sólo se registra número de factura + fecha. La clave de acceso y el
+    // N° de autorización del SRI (campos deshabilitados en el formulario) se llenarán cuando se
+    // integre la emisión electrónica automática (Dátil/Contífico) — ver SL-PMO-002 §16.
     const mutation = useMutation({
         mutationFn: () => paymentsOnboardingClient.adminMarkTaxDocumentIssued({
             taxDocumentId: id,
             documentNumber: documentNumber.trim(),
-            sriAccessKey: accessKey.trim() || undefined,
-            sriAuthorizationNumber: authorization.trim() || undefined,
             issueDate: issueDate || undefined,
         }),
         onSuccess: () => {
@@ -85,8 +84,6 @@ const TaxDocumentRow = ({ document, onSaved }: { document: Record<string, unknow
                 <dl className="mt-3 grid gap-x-4 gap-y-1 sm:grid-cols-2">
                     <div><dt className="text-muted-foreground">N° factura</dt><dd className="font-medium">{documentNumber || "—"}</dd></div>
                     <div><dt className="text-muted-foreground">Fecha</dt><dd>{issueDate || "—"}</dd></div>
-                    <div className="sm:col-span-2"><dt className="text-muted-foreground">Clave de acceso</dt><dd className="break-all font-mono text-xs">{accessKey || "—"}</dd></div>
-                    <div className="sm:col-span-2"><dt className="text-muted-foreground">N° autorización</dt><dd className="break-all font-mono text-xs">{authorization || "—"}</dd></div>
                 </dl>
             )}
 
@@ -102,12 +99,12 @@ const TaxDocumentRow = ({ document, onSaved }: { document: Record<string, unknow
                             <Input id={`date-${id}`} type="date" value={issueDate} onChange={(event) => setIssueDate(event.target.value)} />
                         </div>
                         <div className="space-y-1 sm:col-span-2">
-                            <Label htmlFor={`key-${id}`}>Clave de acceso SRI (49 dígitos)</Label>
-                            <Input id={`key-${id}`} value={accessKey} onChange={(event) => setAccessKey(event.target.value)} placeholder="49 dígitos numéricos" />
+                            <Label htmlFor={`key-${id}`} className="text-muted-foreground">Clave de acceso SRI <span className="font-normal">— disponible al integrar la emisión electrónica</span></Label>
+                            <Input id={`key-${id}`} value="" disabled placeholder="Se llenará automáticamente cuando se integre el SRI" />
                         </div>
                         <div className="space-y-1 sm:col-span-2">
-                            <Label htmlFor={`auth-${id}`}>N° de autorización SRI</Label>
-                            <Input id={`auth-${id}`} value={authorization} onChange={(event) => setAuthorization(event.target.value)} />
+                            <Label htmlFor={`auth-${id}`} className="text-muted-foreground">N° de autorización SRI <span className="font-normal">— disponible al integrar la emisión electrónica</span></Label>
+                            <Input id={`auth-${id}`} value="" disabled placeholder="Se llenará automáticamente cuando se integre el SRI" />
                         </div>
                     </div>
                     <div className="flex justify-end gap-2">
@@ -253,7 +250,7 @@ export const PaymentReviewDialog = ({ payment, detail, open, onOpenChange, onSav
                             <div>
                                 <h3 className="mb-2 font-semibold">Facturación SRI</h3>
                                 <p className="mb-2 text-xs text-muted-foreground">
-                                    Emite la factura en tu sistema/SRI y registra aquí su número, clave de acceso y autorización para dejar la trazabilidad pago ↔ factura.
+                                    Emite la factura en tu sistema/SRI y registra aquí su <strong>número y fecha</strong> para dejar la trazabilidad pago ↔ factura. La clave de acceso y autorización se llenarán automáticamente cuando se integre la emisión electrónica.
                                 </p>
                                 <div className="space-y-2">
                                     {detail.taxDocuments.map((document) => (
