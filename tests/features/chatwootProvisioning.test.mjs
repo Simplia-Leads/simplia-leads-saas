@@ -1,0 +1,168 @@
+import assert from "node:assert/strict";
+import createJiti from "jiti";
+
+const jiti = createJiti(import.meta.url);
+const {
+    SIMPLIA_LABELS,
+    SIMPLIA_CONTACT_ATTRIBUTES,
+    planMissingLabels,
+    planMissingContactAttributes,
+} = jiti("../../supabase/functions/_shared/chatwoot-provisioning.ts");
+
+const test = (name, fn) => {
+    try {
+        fn();
+        console.log(`ok - ${name}`);
+    } catch (error) {
+        console.error(`not ok - ${name}`);
+        console.error(error);
+        process.exitCode = 1;
+    }
+};
+
+const HEX = /^#[0-9A-Fa-f]{6}$/;
+
+const EXPECTED_LABEL_TITLES = [
+    "bienvenida",
+    "solicita_informacion",
+    "interesado",
+    "desinteresado",
+    "cita_agendada",
+    "tiene_dudas",
+    "venta_exitosa",
+    "seguimiento_humano",
+    "cita_agendada_humano",
+    "venta_perdida",
+];
+
+const EXPECTED_ATTRIBUTE_KEYS = [
+    "nombre_completo",
+    "fecha_visita",
+    "hora_visita",
+    "agencia",
+    "celular",
+    "correo",
+    "campana",
+    "ciudad",
+    "edad",
+    "canal",
+    "agente",
+    "score_interes",
+    "monto_operacion",
+    "fecha_monto_operacion",
+    "responsable",
+    "producto",
+    "identificacion",
+    "zona_horaria",
+];
+
+const VALID_TYPES = new Set(["text", "number", "date", "checkbox"]);
+
+// --- Labels catalog ---
+
+test("catalog has exactly 10 labels with the required Simplia titles", () => {
+    assert.equal(SIMPLIA_LABELS.length, 10);
+    assert.deepEqual(
+        SIMPLIA_LABELS.map((l) => l.title),
+        EXPECTED_LABEL_TITLES,
+    );
+});
+
+test("label titles are unique", () => {
+    const titles = SIMPLIA_LABELS.map((l) => l.title);
+    assert.equal(new Set(titles).size, titles.length);
+});
+
+test("every label has a valid 6-digit hex color", () => {
+    for (const label of SIMPLIA_LABELS) {
+        assert.match(label.color, HEX, `bad color for ${label.title}`);
+    }
+});
+
+// --- Contact attributes catalog ---
+
+test("catalog has exactly 18 contact attributes with the required keys", () => {
+    assert.equal(SIMPLIA_CONTACT_ATTRIBUTES.length, 18);
+    assert.deepEqual(
+        SIMPLIA_CONTACT_ATTRIBUTES.map((a) => a.key),
+        EXPECTED_ATTRIBUTE_KEYS,
+    );
+});
+
+test("attribute keys are unique", () => {
+    const keys = SIMPLIA_CONTACT_ATTRIBUTES.map((a) => a.key);
+    assert.equal(new Set(keys).size, keys.length);
+});
+
+test("every attribute has a non-empty description and a valid type", () => {
+    for (const attr of SIMPLIA_CONTACT_ATTRIBUTES) {
+        assert.ok(attr.description && attr.description.trim().length > 0, `empty description for ${attr.key}`);
+        assert.ok(VALID_TYPES.has(attr.type), `invalid type "${attr.type}" for ${attr.key}`);
+    }
+});
+
+test("special attribute types match the spec; everything else is text", () => {
+    const byKey = Object.fromEntries(SIMPLIA_CONTACT_ATTRIBUTES.map((a) => [a.key, a.type]));
+    assert.equal(byKey.agente, "checkbox");
+    assert.equal(byKey.score_interes, "number");
+    assert.equal(byKey.fecha_monto_operacion, "date");
+    const special = new Set(["agente", "score_interes", "fecha_monto_operacion"]);
+    for (const attr of SIMPLIA_CONTACT_ATTRIBUTES) {
+        if (!special.has(attr.key)) {
+            assert.equal(attr.type, "text", `${attr.key} should be text`);
+        }
+    }
+});
+
+test("identificacion uses the corrected spelling (no typo)", () => {
+    const keys = SIMPLIA_CONTACT_ATTRIBUTES.map((a) => a.key);
+    assert.ok(keys.includes("identificacion"));
+    assert.ok(!keys.includes("identificaicon"));
+});
+
+// --- planMissingLabels ---
+
+test("planMissingLabels returns all 10 when the account has none", () => {
+    const missing = planMissingLabels([]);
+    assert.equal(missing.length, 10);
+    assert.deepEqual(missing.map((l) => l.title), EXPECTED_LABEL_TITLES);
+});
+
+test("planMissingLabels returns empty when all already exist", () => {
+    assert.deepEqual(planMissingLabels([...EXPECTED_LABEL_TITLES]), []);
+});
+
+test("planMissingLabels returns only the missing subset", () => {
+    const existing = ["bienvenida", "interesado", "venta_exitosa"];
+    const missing = planMissingLabels(existing).map((l) => l.title);
+    assert.ok(!missing.includes("bienvenida"));
+    assert.ok(!missing.includes("interesado"));
+    assert.ok(!missing.includes("venta_exitosa"));
+    assert.equal(missing.length, 7);
+});
+
+test("planMissingLabels is tolerant of case and surrounding whitespace", () => {
+    const existing = EXPECTED_LABEL_TITLES.map((t) => `  ${t.toUpperCase()}  `);
+    assert.deepEqual(planMissingLabels(existing), []);
+});
+
+// --- planMissingContactAttributes ---
+
+test("planMissingContactAttributes returns all 18 when the account has none", () => {
+    const missing = planMissingContactAttributes([]);
+    assert.equal(missing.length, 18);
+    assert.deepEqual(missing.map((a) => a.key), EXPECTED_ATTRIBUTE_KEYS);
+});
+
+test("planMissingContactAttributes returns empty when all already exist", () => {
+    assert.deepEqual(planMissingContactAttributes([...EXPECTED_ATTRIBUTE_KEYS]), []);
+});
+
+test("planMissingContactAttributes returns only the missing subset", () => {
+    const existing = ["nombre_completo", "celular", "correo"];
+    const missing = planMissingContactAttributes(existing).map((a) => a.key);
+    assert.ok(!missing.includes("nombre_completo"));
+    assert.ok(!missing.includes("celular"));
+    assert.ok(!missing.includes("correo"));
+    assert.equal(missing.length, 15);
+});

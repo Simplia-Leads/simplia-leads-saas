@@ -6,6 +6,33 @@ Este documento existe porque el workflow que describe **no vive en este reposito
 
 ---
 
+## 0. Acceso a la API de n8n (para auditar/editar los workflows sin abrir la UI)
+
+Los workflows viven en una instancia n8n en Railway y se pueden **leer** (y en teoría escribir) por su **REST API pública**. No hay MCP de n8n; se usa `curl` con el token. Verificado 2026-07-17.
+
+- **Host**: `https://primary-production-407f7.up.railway.app`
+- **Base API**: `/api/v1/` — auth por header **`X-N8N-API-KEY: <token>`**.
+- **Token**: es una **n8n API key** propia (distinta del token de Chatwoot y de Supabase). Es secreta — **no** se commitea en este repo. Guárdala en tu entorno local como `N8N_API_TOKEN` (o pídela al dueño de la instancia). La key que se usó en jul-2026 se compartió por chat y **debe rotarse**.
+- **IDs de workflow**: citas = `AxLLw9gXslVlv4Mn`, reuniones = `wPpki2jnvFZNInw3`.
+
+**Leer / auditar (GET) — recomendado, sin riesgo:**
+```sh
+export N8N_HOST="https://primary-production-407f7.up.railway.app"
+export N8N_TOKEN="<n8n api key>"
+# Descarga un workflow completo (nodos, conexiones, settings)
+curl -s -H "X-N8N-API-KEY: $N8N_TOKEN" "$N8N_HOST/api/v1/workflows/AxLLw9gXslVlv4Mn" -o citas.json
+# Extraer un nodo (ej. la query de "Resolve Business")
+node -e 'const w=require("./citas.json");console.log(w.nodes.find(n=>/resolve business/i.test(n.name)).parameters.query)'
+```
+
+**Escribir (PUT `/api/v1/workflows/{id}`) — NO usar para estos workflows.** La API pública:
+1. Solo acepta `{ name, nodes, connections, settings, staticData }` y rechaza cualquier otro campo de nivel superior (`active`, `id`, `tags`, `meta`, `pinData`, …) con HTTP 400.
+2. **Rechaza propiedades extra dentro de `settings`** (`request/body/settings must NOT have additional properties`): estos workflows usan `settings.binaryMode: "separate"` y `availableInMCP`, que **no** están en el schema público. Un PUT que pase solo borraría esos settings, y `binaryMode: "separate"` **es crítico para el manejo de audios/adjuntos** de los bots.
+
+Por eso, **los cambios de estos 2 workflows se hacen a mano en la UI de n8n** (preserva todo y solo toca lo editado). La API queda para **lectura/auditoría**. Además, `reuniones` está `active: true` (en vivo) y `citas` `active: false`.
+
+---
+
 ## 1. Qué es y qué hace
 
 Workflow de n8n (nombre de referencia: **"TESTS Onboarding Appointment scheduling / CITAS MULTITENANT"**) que actúa como el bot de atención conectado a la cuenta de Chatwoot de cada negocio. Por cada conversación entrante:
@@ -39,6 +66,22 @@ organization_chatwoot_accounts (chatwoot_account_id → organization_id)
 ```
 
 Los `LEFT JOIN` son intencionales: un negocio puede no tener Meta Ads/CAPI configurado todavía y el flujo no debe romperse por eso.
+
+### `url_chatwoot` — base URL por negocio (self-hosted), corregido 2026-07-17
+
+**Antes** (bug): la línea que construye `url_chatwoot` tenía la base **hardcodeada** a `app.chatwoot.com`:
+
+```sql
+'https://app.chatwoot.com//api/v1/accounts/' || oca.chatwoot_account_id || '/' as url_chatwoot
+```
+
+Eso solo funciona si TODOS los negocios viven en Chatwoot Cloud. Con Chatwoot **self-hosted** (cada negocio en su propia instancia, ej. Railway), el bot llamaría a `app.chatwoot.com` en vez de la instancia del negocio → no podría responder ni etiquetar. Se agregó la columna `public.organization_chatwoot_accounts.chatwoot_base_url` (migración `20260717170000`, poblada en la activación por `organization-integrations-api`), y la línea ahora la lee con fallback al Cloud:
+
+```sql
+rtrim(coalesce(oca.chatwoot_base_url, 'https://app.chatwoot.com'), '/') || '/api/v1/accounts/' || oca.chatwoot_account_id || '/' as url_chatwoot
+```
+
+`coalesce` mantiene a los negocios Cloud (columna `NULL`) funcionando igual; solo los self-hosted (columna con su URL) apuntan a su instancia. **Este mismo cambio de una línea va en AMBOS workflows** (citas y reuniones) — sus nodos `Resolve Business` son idénticos. Se aplica **a mano en la UI de n8n**, no por la API pública (ver sección "Acceso a la API de n8n": la API pública rechaza preservar `settings.binaryMode`, crítico para audios).
 
 ### Nodo "Variables"
 

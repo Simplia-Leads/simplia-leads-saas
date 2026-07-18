@@ -143,12 +143,17 @@ export const adminSaveChatwootCredentials = async (
     targetOrganizationId: string,
     apiToken: string,
     accountId: number,
+    chatwootBaseUrl?: string | null,
 ): Promise<{ warning: string | null }> => {
     const result = await invokeAuthenticatedFunction<BaseResponse>(FUNCTION_NAME, {
         action: "admin_save_chatwoot_credentials",
         targetOrganizationId,
         apiToken,
         accountId,
+        // Optional: for a self-hosted Chatwoot the backend needs the instance
+        // base URL (parsed from the pasted settings URL); when omitted it falls
+        // back to the shared default.
+        ...(chatwootBaseUrl ? { chatwootBaseUrl } : {}),
     });
     if (!result.ok) throw new Error(result.error || "No se pudieron guardar las credenciales de Chatwoot.");
     return { warning: result.warning ?? null };

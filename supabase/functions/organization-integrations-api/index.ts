@@ -2,6 +2,7 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { ensureChatwootWebhook } from "../_shared/chatwoot-webhooks.ts";
+import { ensureChatwootLabels, ensureChatwootContactAttributes } from "../_shared/chatwoot-provisioning.ts";
 import { N8N_BASE_URL, createOrUpdateN8nGoogleCalendarCredential } from "../_shared/n8n.ts";
 import { buildGoogleCalendarOAuthCallbackUrl, createGoogleOAuthState } from "../_shared/google-oauth-state.ts";
 import { getResendEnv, renderSimpliaEmail, sendResendEmail } from "../_shared/resend.ts";
@@ -105,6 +106,8 @@ const normalizeAccountId = (value: unknown) => {
 const validateChatwootCredentials = async (baseUrl: string, accountId: number, apiToken: string) => {
     const response = await fetch(`${baseUrl}/api/v1/profile`, {
         headers: { api_access_token: apiToken },
+        // Don't let a slow/unreachable instance hang the whole activation.
+        signal: AbortSignal.timeout(15000),
     });
     if (!response.ok) {
         throw new Error(`Chatwoot rechazó el token (HTTP ${response.status}). Verifica el API token.`);
@@ -307,7 +310,13 @@ const saveChatwootCredentialsForOrg = async (
 
     const { error: mappingError } = await supabase
         .from("organization_chatwoot_accounts")
-        .upsert({ organization_id: organizationId, chatwoot_account_id: accountId }, { onConflict: "organization_id" });
+        // Persist the instance base URL so the n8n bot (Resolve Business) and the
+        // edge functions talk to the business's OWN Chatwoot (self-hosted) instead
+        // of the shared default. For Cloud this is just app.chatwoot.com.
+        .upsert(
+            { organization_id: organizationId, chatwoot_account_id: accountId, chatwoot_base_url: chatwootBaseUrl },
+            { onConflict: "organization_id" },
+        );
     if (mappingError) throw new Error(mappingError.message);
 
     const { error: tokenError } = await supabase.rpc("set_organization_secret", {
@@ -359,6 +368,28 @@ const saveChatwootCredentialsForOrg = async (
         } catch (n8nWebhookError) {
             warnings.push(`Webhook del bot: ${errorMessage(n8nWebhookError)}`);
         }
+    }
+
+    // Seed the standard SimpliaLeads labels + contact attributes into the
+    // account (idempotent). Like the webhooks, failures here are surfaced as
+    // warnings — the credentials are already saved and the dashboard can run
+    // without them; missing catalog entries only degrade categorization.
+    try {
+        const labelResult = await ensureChatwootLabels(chatwootBaseUrl, accountId, apiToken);
+        if (labelResult.errors.length) {
+            warnings.push(`Etiquetas: no se pudieron crear ${labelResult.errors.length} (${labelResult.errors.join("; ")}).`);
+        }
+    } catch (labelError) {
+        warnings.push(`Etiquetas: ${errorMessage(labelError)}`);
+    }
+
+    try {
+        const attributeResult = await ensureChatwootContactAttributes(chatwootBaseUrl, accountId, apiToken);
+        if (attributeResult.errors.length) {
+            warnings.push(`Atributos: no se pudieron crear ${attributeResult.errors.length} (${attributeResult.errors.join("; ")}).`);
+        }
+    } catch (attributeError) {
+        warnings.push(`Atributos: ${errorMessage(attributeError)}`);
     }
 
     return { webhookUrl, webhookConfigured, warnings };
