@@ -808,7 +808,22 @@ const getCheckoutStatus = async (supabase: SupabaseClient, body: UnknownRecord) 
 // estos estados, se respeta el filtro y sí se muestran.
 const NON_ACTIONABLE_PAYMENT_STATUSES = ["created", "awaiting_payment", "canceled"];
 
+// Cancela intents PayPhone vencidos (due_at pasado) que quedaron colgados en
+// created/awaiting_payment (pestaña cerrada / prepare abandonado). Espejo del
+// public.expire_stale_payphone_intents() que corre por cron; se llama lazy al
+// listar para que la cola de Revisión de pago siempre refleje la realidad, sin
+// esperar al cron. Cancelar no bloquea una aprobación tardía (reconcilia por ref).
+const expireStalePayphoneIntents = async (supabase: SupabaseClient) => {
+    await supabase
+        .from("payment_intents")
+        .update({ status: "canceled" })
+        .eq("provider", "payphone")
+        .in("status", ["created", "awaiting_payment"])
+        .lt("due_at", new Date().toISOString());
+};
+
 const listPayments = async (supabase: SupabaseClient, body: UnknownRecord) => {
+    await expireStalePayphoneIntents(supabase);
     const statusFilter = Array.isArray(body.statusFilter)
         ? (body.statusFilter as unknown[]).map((value) => cleanText(value)).filter(Boolean)
         : [];
@@ -1071,7 +1086,23 @@ const reconcilePayphoneTransaction = async (
         return { status: "approved", alreadyProcessed: true, paymentIntentId: cleanText(typed.id) };
     }
 
-    const confirm = await payphoneConfirm(params.transactionId, params.clientTxId);
+    // SIEMPRE re-Confirma contra PayPhone antes de aprobar; nunca confía en el payload del webhook.
+    // MOTIVO (evidencia): PayPhone envía la NotificacionPago con StatusCode=3/"Approved" al AUTORIZAR,
+    // incluso cuando la transacción se REVERSA luego por falta de captura (Confirm) — p. ej. la tx
+    // 89253927 llegó "Approved" por webhook pero se reversó por no confirmarse a tiempo. Aprobar en
+    // base al payload crearía cuentas de pagos reversados. Sólo el Confirm server-side distingue
+    // capturado vs reversado, y hoy está GEO-BLOQUEADO desde la nube (SL-PMO-003): por eso el webhook
+    // queda como señal de auditoría no-verificable hasta que exista el proxy. Falla seguro: sin
+    // Confirm, PayPhone reversa a los ~5 min y el intent expira (expire_stale_payphone_intents).
+    let confirm: UnknownRecord;
+    try {
+        confirm = await payphoneConfirm(params.transactionId, params.clientTxId);
+    } catch (confirmError) {
+        throw Object.assign(
+            new Error(`Pago PayPhone no verificable desde la nube (geo-bloqueo del Confirm): ${errorMessage(confirmError)}`),
+            { unverifiable: true },
+        );
+    }
     const approved = asNumber(confirm.statusCode) === 3 || lowerText(confirm.transactionStatus) === "approved";
     const externalId = cleanText(confirm.transactionId) || params.transactionId;
     const mergedMetadata = { ...((typed.metadata as UnknownRecord) ?? {}), payphone_confirm: confirm };
@@ -1364,12 +1395,21 @@ const handlePayphoneNotification = async (supabase: SupabaseClient, req: Request
             .eq("event_id", logged.eventId);
         return { ok: true, reconciled: result.status };
     } catch (error) {
+        // Distinguimos "no verificable por geo-bloqueo" (benigno: el pago se resuelve por el confirm
+        // client-side o queda para reconciliar con el proxy) de un error real (pago inexistente, BD).
+        // Así el webhook de un pago legítimo no aparece como 'error' en la auditoría.
+        const unverifiable = Boolean((error as { unverifiable?: boolean })?.unverifiable);
+        // 'ignored' = recibido pero deliberadamente NO accionado (no verificable por geo-bloqueo);
+        // 'error' se reserva para fallos reales (pago inexistente, BD). Así el webhook de un pago
+        // legítimo no aparece como 'error' en la auditoría.
         await supabase
             .from("provider_webhook_events")
-            .update({ status: "error", error_message: errorMessage(error) })
+            .update({ status: unverifiable ? "ignored" : "error", error_message: errorMessage(error) })
             .eq("provider", "payphone")
             .eq("event_id", logged.eventId);
-        return { ok: false, error: errorMessage(error) };
+        // unverifiable → ok:true para que PayPhone no reintente en vano (el geo-bloqueo persiste);
+        // error real (BD, etc.) → ok:false para permitir el reintento del webhook.
+        return { ok: !unverifiable ? false : true, reconciled: unverifiable ? "ignored" : "error", error: errorMessage(error) };
     }
 };
 
