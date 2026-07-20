@@ -214,6 +214,29 @@ export const paymentsOnboardingClient = {
         return response.checkout;
     },
 
+    // Cajita client-side (puente ante el geo-bloqueo): el backend entrega la config para renderizar
+    // la Cajita en el navegador; el pago y la confirmación ocurren client-side (IP del cliente).
+    async preparePayphoneCajita(token: string): Promise<{ cajita: Record<string, unknown>; checkout: CheckoutState }> {
+        const response = await invokePublic<ApiBaseResponse & { cajita: Record<string, unknown>; checkout: CheckoutState }>({
+            action: "prepare_payphone_cajita",
+            token,
+        });
+        return { cajita: response.cajita, checkout: response.checkout };
+    },
+
+    async confirmPayphoneCajita(input: { token: string; id: string; clientTransactionId: string; statusCode?: number; transactionStatus?: string; authorizationCode?: string }): Promise<{ paymentStatus: string; checkout: CheckoutState }> {
+        const response = await invokePublic<ApiBaseResponse & { paymentStatus: string; checkout: CheckoutState }>({
+            action: "confirm_payphone_cajita",
+            token: input.token,
+            id: input.id,
+            clientTransactionId: input.clientTransactionId,
+            statusCode: input.statusCode ?? 0,
+            transactionStatus: input.transactionStatus ?? "",
+            authorizationCode: input.authorizationCode ?? "",
+        });
+        return { paymentStatus: response.paymentStatus, checkout: response.checkout };
+    },
+
     async requestCheckoutStatusLink(input: { adminEmail: string; ruc: string }): Promise<{ message: string }> {
         const response = await invokePublic<ApiBaseResponse & { message: string }>({
             action: "request_checkout_status_link",

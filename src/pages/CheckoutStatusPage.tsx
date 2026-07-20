@@ -107,23 +107,51 @@ const CheckoutStatusPage = () => {
         refetchInterval: (query) => query.state.data?.status === "pending_review" ? 10000 : false,
     });
 
-    // Retorno de PayPhone: llega a /checkout/status/:token?id=..&clientTransactionId=..
-    // Confirmamos server-side (que a su vez Confirma contra PayPhone) y limpiamos la URL.
+    // Retorno de la Cajita de PayPhone: llega a /checkout/status/:token?id=..&clientTransactionId=..
+    // El Confirm se hace CLIENT-SIDE (con el token guardado en sessionStorage antes del redirect),
+    // así el pago se confirma desde la IP del cliente en Ecuador y esquiva el geo-bloqueo. Luego se
+    // reporta el resultado al backend, que lo registra (y lo re-verifica best-effort). Ver SL-PMO-003.
     const payphoneId = searchParams.get("id");
     const payphoneClientTx = searchParams.get("clientTransactionId");
     const confirmStartedRef = useRef(false);
     const confirmMutation = useMutation({
-        mutationFn: () => paymentsOnboardingClient.confirmPayphonePayment({
-            token,
-            id: payphoneId ?? "",
-            clientTransactionId: payphoneClientTx ?? "",
-        }),
-        onSuccess: (checkout) => {
-            if (checkout.status === "approved") toast.success("Pago confirmado con PayPhone.");
-            else toast.info("Registramos tu intento de pago con PayPhone.");
+        mutationFn: async () => {
+            const id = payphoneId ?? "";
+            const clientTx = payphoneClientTx ?? "";
+            let ppToken = "";
+            try {
+                const raw = sessionStorage.getItem(`pp_cajita_${token}`);
+                if (raw) ppToken = String((JSON.parse(raw) as { token?: string }).token ?? "");
+            } catch { /* sessionStorage no disponible */ }
+
+            let statusCode = 0;
+            let transactionStatus = "";
+            let authorizationCode = "";
+            if (ppToken) {
+                try {
+                    const res = await fetch("https://paymentbox.payphonetodoesposible.com/api/confirm", {
+                        method: "POST",
+                        headers: { Authorization: `Bearer ${ppToken}`, "Content-Type": "application/json" },
+                        body: JSON.stringify({ id: Number(id), clientTxId: clientTx }),
+                    });
+                    const data = (await res.json().catch(() => ({}))) as Record<string, unknown>;
+                    statusCode = Number(data.statusCode ?? 0);
+                    transactionStatus = String(data.transactionStatus ?? "");
+                    authorizationCode = String(data.authorizationCode ?? "");
+                } catch { /* si falla, el backend intentará verificar server-side / por webhook */ }
+            }
+            try { sessionStorage.removeItem(`pp_cajita_${token}`); } catch { /* ignore */ }
+
+            return paymentsOnboardingClient.confirmPayphoneCajita({
+                token, id, clientTransactionId: clientTx, statusCode, transactionStatus, authorizationCode,
+            });
+        },
+        onSuccess: (result) => {
+            if (result.paymentStatus === "approved") toast.success("Pago con tarjeta confirmado.");
+            else toast.info("Registramos tu intento de pago.");
             void queryClient.invalidateQueries({ queryKey });
         },
-        onError: (error) => toast.error(error instanceof Error ? error.message : "No pudimos confirmar el pago con PayPhone."),
+        onError: (error) => toast.error(error instanceof Error ? error.message : "No pudimos confirmar el pago con tarjeta."),
     });
 
     useEffect(() => {
