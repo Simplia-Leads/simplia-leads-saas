@@ -1,5 +1,5 @@
-import { useState } from "react";
-import { Link } from "react-router-dom";
+import { useEffect, useRef, useState } from "react";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { useMutation } from "@tanstack/react-query";
 import { ArrowLeft, CheckCircle2, Loader2, Mail, Search, ShieldCheck } from "lucide-react";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -9,13 +9,45 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { validateEcuadorianRuc } from "@/domain/billing/ruc";
 import { paymentsOnboardingClient } from "@/features/payments-onboarding/infrastructure/PaymentsOnboardingClient";
+import { runPayphoneCajitaConfirm } from "@/features/payments-onboarding/infrastructure/payphoneCajitaReturn";
 
 const GENERIC_SUCCESS_MESSAGE = "Si encontramos una solicitud vigente con esos datos, enviaremos el enlace al correo administrativo.";
 
 const CheckoutLookupPage = () => {
+    const navigate = useNavigate();
+    const [searchParams] = useSearchParams();
     const [adminEmail, setAdminEmail] = useState("");
     const [ruc, setRuc] = useState("");
     const [localError, setLocalError] = useState("");
+
+    // Retorno de la Cajita de PayPhone cuando redirige a la "Url de respuesta" estática del panel
+    // (sin token de checkout en la ruta): ?id=..&clientTransactionId=.. Confirmamos client-side y
+    // navegamos a /checkout/status/:token con el token recuperado de sessionStorage. Ver SL-PMO-003.
+    const payphoneId = searchParams.get("id");
+    const payphoneClientTx = searchParams.get("clientTransactionId");
+    const isPayphoneReturn = Boolean(payphoneId && payphoneClientTx);
+    const returnStartedRef = useRef(false);
+    const [returnError, setReturnError] = useState("");
+
+    useEffect(() => {
+        if (!isPayphoneReturn || returnStartedRef.current) return;
+        returnStartedRef.current = true;
+        void (async () => {
+            try {
+                const { checkoutToken } = await runPayphoneCajitaConfirm({
+                    id: payphoneId ?? "",
+                    clientTransactionId: payphoneClientTx ?? "",
+                });
+                if (checkoutToken) {
+                    navigate(`/checkout/status/${checkoutToken}`, { replace: true });
+                    return;
+                }
+                setReturnError("Registramos tu pago, pero no pudimos abrir tu estado automáticamente. Solicita el enlace por correo abajo.");
+            } catch (error) {
+                setReturnError(error instanceof Error ? error.message : "No pudimos confirmar el pago automáticamente. Solicita el enlace por correo abajo.");
+            }
+        })();
+    }, [isPayphoneReturn, payphoneId, payphoneClientTx, navigate]);
 
     const mutation = useMutation({
         mutationFn: async () => {
@@ -46,6 +78,15 @@ const CheckoutLookupPage = () => {
                 </div>
             </header>
 
+            {isPayphoneReturn && !returnError ? (
+                <main className="mx-auto flex max-w-5xl items-center justify-center px-5 py-24">
+                    <div className="flex flex-col items-center gap-4 text-center">
+                        <Loader2 className="h-10 w-10 animate-spin text-primary" />
+                        <p className="font-display text-xl text-slate-950">Confirmando tu pago con tarjeta…</p>
+                        <p className="text-sm text-slate-600">No cierres esta ventana. En un momento verás tu estado.</p>
+                    </div>
+                </main>
+            ) : (
             <main className="mx-auto flex max-w-5xl items-center justify-center px-5 py-14">
                 <Card className="w-full max-w-xl">
                     <CardHeader className="space-y-3 text-center">
@@ -58,6 +99,12 @@ const CheckoutLookupPage = () => {
                         </p>
                     </CardHeader>
                     <CardContent>
+                        {returnError && (
+                            <Alert variant="destructive" className="mb-5">
+                                <AlertTitle>Sobre tu pago con tarjeta</AlertTitle>
+                                <AlertDescription>{returnError}</AlertDescription>
+                            </Alert>
+                        )}
                         {sent ? (
                             <Alert className="border-emerald-200 bg-emerald-50 text-emerald-900">
                                 <CheckCircle2 className="h-4 w-4" />
@@ -126,6 +173,7 @@ const CheckoutLookupPage = () => {
                     </CardContent>
                 </Card>
             </main>
+            )}
         </div>
     );
 };

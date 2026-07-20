@@ -10,6 +10,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { fileToBase64, paymentsOnboardingClient } from "@/features/payments-onboarding/infrastructure/PaymentsOnboardingClient";
+import { runPayphoneCajitaConfirm } from "@/features/payments-onboarding/infrastructure/payphoneCajitaReturn";
 import type { CheckoutStatus } from "@/features/payments-onboarding/model/types";
 
 const money = new Intl.NumberFormat("es-EC", { style: "currency", currency: "USD", minimumFractionDigits: 2 });
@@ -115,37 +116,11 @@ const CheckoutStatusPage = () => {
     const payphoneClientTx = searchParams.get("clientTransactionId");
     const confirmStartedRef = useRef(false);
     const confirmMutation = useMutation({
-        mutationFn: async () => {
-            const id = payphoneId ?? "";
-            const clientTx = payphoneClientTx ?? "";
-            let ppToken = "";
-            try {
-                const raw = sessionStorage.getItem(`pp_cajita_${token}`);
-                if (raw) ppToken = String((JSON.parse(raw) as { token?: string }).token ?? "");
-            } catch { /* sessionStorage no disponible */ }
-
-            let statusCode = 0;
-            let transactionStatus = "";
-            let authorizationCode = "";
-            if (ppToken) {
-                try {
-                    const res = await fetch("https://paymentbox.payphonetodoesposible.com/api/confirm", {
-                        method: "POST",
-                        headers: { Authorization: `Bearer ${ppToken}`, "Content-Type": "application/json" },
-                        body: JSON.stringify({ id: Number(id), clientTxId: clientTx }),
-                    });
-                    const data = (await res.json().catch(() => ({}))) as Record<string, unknown>;
-                    statusCode = Number(data.statusCode ?? 0);
-                    transactionStatus = String(data.transactionStatus ?? "");
-                    authorizationCode = String(data.authorizationCode ?? "");
-                } catch { /* si falla, el backend intentará verificar server-side / por webhook */ }
-            }
-            try { sessionStorage.removeItem(`pp_cajita_${token}`); } catch { /* ignore */ }
-
-            return paymentsOnboardingClient.confirmPayphoneCajita({
-                token, id, clientTransactionId: clientTx, statusCode, transactionStatus, authorizationCode,
-            });
-        },
+        mutationFn: () => runPayphoneCajitaConfirm({
+            id: payphoneId ?? "",
+            clientTransactionId: payphoneClientTx ?? "",
+            checkoutTokenFromPath: token,
+        }),
         onSuccess: (result) => {
             if (result.paymentStatus === "approved") toast.success("Pago con tarjeta confirmado.");
             else toast.info("Registramos tu intento de pago.");
