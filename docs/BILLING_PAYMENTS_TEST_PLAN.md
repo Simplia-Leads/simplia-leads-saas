@@ -1,0 +1,181 @@
+# Plan de pruebas — Facturación y Pagos (caja negra + caja blanca)
+
+> Alcance: el flujo comercial completo de SimpliaLeads, desde el checkout público hasta la
+> facturación recurrente. Cubre el módulo "Opción B" (planes/suscripciones), el payment-gate
+> (checkout → pago → registro) y la facturación SRI manual (MVP).
+>
+> Estado de la infraestructura de prueba (2026-07-19):
+> - **1 proyecto Supabase** (`imfgvtcqisknzuyzhsur`, producción) — no hay staging aún.
+> - **2 negocios**: `Test` (legacy, ahora **backfilleado** — ver §7) y `Steve` (nativo del flujo moderno).
+> - Tests automatizados de dominio: `tests/domain/checkoutPricing.test.mjs`, `tests/domain/billingRules.test.mjs`, `tests/domain/rucValidation.test.mjs`.
+> - Invariantes SQL read-only: `supabase/scripts/whitebox_billing_invariants.sql`.
+
+---
+
+## 1. Modelo de datos (linaje)
+
+```
+subscription_plans ──┐
+                     ▼
+checkout_intents ──► payment_intents ──► payment_reviews
+   │  (public_token)      │ (provider_reference)
+   │                      ▼
+   │                 tax_documents ◄── (billing_period_id, futuro)
+   │
+   └─(convert @ signup: handle_new_user)─► organizations
+                                             ├─► organization_subscriptions (source_checkout_intent_id)
+                                             ├─► organization_billing_profiles (RUC)
+                                             └─► organization_billing_periods ◄── close_due_billing_periods()
+                                                                                    ▲
+                                        billing_qualified_leads ◄── run_qualified_leads_metering()
+```
+
+- **Checkout/pago** (`payments-onboarding-api`): todo service-role, sin políticas RLS (correctitud depende del Edge Function).
+- **Provisión** al registrarse: `handle_new_user` (`supabase/migrations/20260713170000_*`) crea org + suscripción + billing profile y back-linkea el linaje.
+- **Aprobación**: helper `approveCheckoutPayment` (idempotente) crea el `tax_document` `pending_issue` y manda el email de registro.
+- **Recurrente**: `close_due_billing_periods()` (cron diario 05:10 UTC) cierra periodos en `organization_billing_periods`; `run_qualified_leads_metering()` (cron */15 min) llena `billing_qualified_leads`.
+
+---
+
+## 2. Máquinas de estado (tablas de transición)
+
+### 2.1 `checkout_intents.status`
+| De | A | Disparador |
+|---|---|---|
+| — | `checkout_created` | `create_checkout_intent` |
+| `checkout_created` | `terms_accepted` | `accept_terms` |
+| `terms_accepted` | `awaiting_payment` | `create_manual_bank_payment` / `prepare_payphone_payment` |
+| `awaiting_payment` | `proof_uploaded` | `upload_payment_proof` (manual) |
+| `proof_uploaded` | `pending_review` | `submit_payment_for_review` |
+| `pending_review`/`awaiting_payment` | `approved` | `admin_approve_payment` / PayPhone confirm → `approveCheckoutPayment` |
+| `approved` | `converted` | `handle_new_user` al registrarse |
+| cualquiera | `rejected` | `admin_reject_payment` |
+| cualquiera | `requires_information` | `admin_request_information` |
+| — | `canceled` / `expired` | cancelación / `expires_at` (+30d) |
+
+### 2.2 `payment_intents.status`
+`created → awaiting_payment → proof_uploaded → pending_review → approved` · ramas `rejected`, `requires_information`, `canceled`, `expired`. **`approved` es terminal** (guard anti-doble-aprobación en `reviewPayment`).
+
+### 2.3 `payment_proofs.status`
+`uploaded → under_review → approved | rejected`.
+
+### 2.4 `tax_documents.status`
+`pending_issue → issued` (`sent` / `failed` / `voided` reservados). Hoy sólo `pending_issue → issued` vía `admin_mark_tax_document_issued`.
+
+---
+
+## 3. Caja negra (black-box) — escenarios end-to-end
+
+Formato: **precondición → pasos → resultado esperado** (estados de todas las tablas del linaje). ✅ = cubierto por invariante/test; 🖐 = verificación manual; 🔒 = requiere staging (efectos destructivos).
+
+### 3.1 Checkout público — manual_bank (camino feliz)
+1. `get_checkout_catalog` → planes activos + fee + cuenta bancaria. 🖐
+2. `create_checkout_intent` (RUC válido) → `checkout_intents` `checkout_created`, montos = `computeCheckoutCharges` ✅ (test).
+3. `accept_terms` → `terms_accepted` + fila en `terms_acceptances`. 🖐
+4. `create_manual_bank_payment` → `payment_intents` `awaiting_payment` (provider `manual_bank`, `due_at` +7d), checkout `awaiting_payment`. 🖐
+5. `upload_payment_proof` ×1..3 → `payment_proofs` (máx 3), estados `proof_uploaded`. 🖐
+6. `submit_payment_for_review` → `pending_review`, email a admin + cliente. 🖐
+
+### 3.2 Checkout público — PayPhone (redirect)
+- `prepare_payphone_payment`: cancela intents PayPhone previos abiertos, crea intent `awaiting_payment` (`due_at` +1h), retorna `redirectUrl`. 🖐
+- `confirm_payphone_payment` / `NotificacionPago`: **siempre** re-Confirma contra PayPhone (nunca confía en el payload). 🖐
+  - aprobado (`statusCode=3`) → `approveCheckoutPayment`. 🔒
+  - no aprobado → intent `canceled`. 🔒
+  - webhook duplicado / confirmación tras `approved` → idempotente (no duplica tax_document ni email). ✅ (INV-1) 🔒
+
+### 3.3 Validaciones de entrada (deben rechazar)
+- RUC inválido (`is_valid_ec_ruc` = false). ✅ (test RUC + INV-5/6)
+- `business_name` < 2 o > 160; `razon_social` < 2 o > 200 (CHECK). 🖐
+- > 3 comprobantes. 🖐
+- descuento inexistente/inactivo/fuera de ventana `starts_at`/`ends_at`. 🖐
+- descuento agotado: `redeemed_count` nunca supera `max_redemptions` (CHECK + RPC guard). ✅ (INV-8)
+- checkout expirado (`expires_at`). 🖐
+- `request_checkout_status_link` responde genérico siempre (anti-enumeración). 🖐
+
+### 3.4 Revisión admin (`/admin` → Activaciones → Revisión de pago)
+- **Aprobar** → `approveCheckoutPayment`: `payment_intents` `approved`, checkout `approved`, `payment_reviews` `approved`, `payment_proofs` `approved`, **1** `tax_documents` `pending_issue`, email de registro. Re-aprobar **bloqueado**. ✅ (INV-1) 🖐
+- **Rechazar** → `rejected`; el cliente reintenta creando un **nuevo** `payment_intent`. 🖐
+- **Pedir info** → `requires_information`; reintento. 🖐
+- **Marcar factura emitida** (`admin_mark_tax_document_issued`): sólo `document_number` + `issue_date` (SRI access key/authorization **deshabilitados** en el scope manual); `pending_issue → issued`. 🖐
+- **Gating de rol**: acciones `admin_*` sólo `platform_admin` (403 para operator/company_admin). 🖐
+
+### 3.5 Registro y provisión (`handle_new_user`)
+- Signup con token de checkout **approved** + email == `admin_email` → org + `user_profiles`(company_admin) + `organization_members`(company_owner) + `organization_subscriptions`(active, `source_checkout_intent_id`) + `organization_billing_profiles`; back-link de checkout(`converted`)/payment/tax/terms. ✅ (INV-2) 🔒
+- Signup **sin** token / token no-approved / expirado → **rollback** del signup. 🔒
+- Bootstrap `platform_admin` e invitación → ramas que **no** tocan billing. 🔒
+- ⚠️ `handle_new_user` NO crea `organization_chatwoot_accounts` ni `bre.projects` (se provisionan aparte, en `/admin` y en la app).
+
+### 3.6 Suscripción y facturación recurrente
+- `close_due_billing_periods()`: snapshot en `organization_billing_periods` con `plan_snapshot`, extras de leads, avance de `current_period_start`/`next_renewal_at`. Idempotente por `(organization_id, period_start)`. 🔒
+- Marcar pago recurrente (`admin_update_billing_period_payment`): `pending`/`paid`/`waived` + nota. 🖐
+- Suscripción `suspended`/`canceled` bloquea el dashboard (`ProtectedRoute`). 🖐
+- `admin_delete_organization` (`purge_organization_data`): borra el negocio; multi-org/platform-admin sobreviven. 🔒
+- View-as `/admin` "Ver dashboard": aislamiento por `is_member_of_chatwoot_account()` + headers `x-admin-view-*`. 🖐
+
+### 3.7 Caso legacy (motivo del backfill) — antes/después
+- **Antes**: negocio sin `checkout_intents`/`payment_intents`/`tax_documents` y `source_checkout_intent_id = null` → `/admin` (Facturas, Revisión de pago, detalle) incompleto. (Estado previo de `Test`.)
+- **Después** (backfill `supabase/scripts/legacy_backfill_test_org.sql`): 1/1/1 + back-link → idéntico a un negocio nativo. ✅ (INV-1/2/4) 🖐
+
+---
+
+## 4. Caja blanca (white-box) — lógica interna
+
+### 4.1 Dominio puro (automatizado, `npm run test:domain`)
+| Función | Archivo | Cobertura |
+|---|---|---|
+| `computeCheckoutCharges` | `src/domain/billing/checkoutPricing.ts` | subtotal/IVA/total, ciclo anual, fee c/s IVA, descuentos percent/fixed por `applies_to`, **asimetría de clamp** — `tests/domain/checkoutPricing.test.mjs` (9). |
+| `computePeriodCharges` | `src/domain/billing/pricing.ts` | base + overage leads/WhatsApp, redondeo, clamping — `tests/domain/billingRules.test.mjs` (8). |
+| `validateEcuadorianRuc` | `src/domain/billing/ruc.ts` | natural/jurídico/público, provincia, sufijo, dígito verificador — `tests/domain/rucValidation.test.mjs` (12). |
+
+**Nota de paridad**: `checkoutPricing.ts` es espejo de `createCheckoutIntent`; `pricing.ts` es espejo de `close_due_billing_periods()`; `ruc.ts` es espejo de `is_valid_ec_ruc()`. Si cambia el Edge Function/SQL, actualizar el espejo y su test.
+
+### 4.2 Invariantes SQL read-only (seguros en prod)
+`supabase/scripts/whitebox_billing_invariants.sql` — resultado esperado **0 filas**. Corridos 2026-07-19 → 0 violaciones. Cubre INV-1..INV-8 (tax_document único por pago, back-link suscripción↔checkout, 1 suscripción/org, identidad fiscal, RUC válido, paridad `is_valid_ec_ruc`, consistencia de pagos aprobados, tope de descuentos).
+
+### 4.3 Funciones con efectos (ejecutadas 2026-07-19 con orgs efímeras + purga)
+Probadas directamente contra prod usando 2 organizaciones efímeras (`metadata.ephemeral_test=true`, purgadas al terminar; Test/Steve no vencían, quedaron intactos):
+- `close_due_billing_periods()` — ✅ **mensual** (Starter, 35 SQLs → 5 extra × $4.50 = $22.50, base $149, total $171.50, renovación +1 mes) y **anual** (Growth, cuota 150×12=1800, 1810 SQLs → 10 extra × $4.00 = $40, base = precio anual $5929.20, total $5969.20, renovación +1 año). Snapshot correcto e idempotencia por `(organization_id, period_start)`. Confirma que **no** hay bug de avance anual.
+- `run_qualified_leads_metering()` — ✅ monotónico/idempotente: 2 corridas seguidas insertaron 0 filas nuevas.
+- `count_whatsapp_messages()` — ✅ path service_role devuelve entero ≥ 0. El path cross-tenant "no-miembro → 0" sólo se ejercita desde contexto autenticado no-miembro (nivel app / RLS), no desde service_role; regresión del bug 2026-07-09 documentada, verificación app pendiente.
+- `has_approved_initial_payment()` + gate de `handle_new_user` — 🔒 requieren un signup real de auth; verificar en flujo e2e (INV-2 cubre el resultado).
+
+### 4.4 Constraints nuevas (migración `20260719120000_billing_hardening.sql`)
+- `tax_documents_payment_intent_uidx` / `_billing_period_uidx` — unicidad de comprobante por pago/periodo.
+- `tax_documents_total_identity_check` — `total = subtotal + IVA` (sólo en el doc fiscal; ver §5 asimetría).
+- `organization_billing_periods_nonneg_check` / `_span_check` — no-negatividad + `period_end > period_start`.
+- `billing_discounts_within_cap_check` + RPC `increment_discount_redemption` con guard de tope.
+- `subscription_plans_whatsapp_nonneg_check`.
+
+---
+
+## 5. Límites conocidos aceptados (NO son bugs)
+| Límite | Referencia | Nota |
+|---|---|---|
+| Sin cobranza recurrente automática | PROJECT_STATUS §13.5 | Los periodos se cierran solos pero nadie cobra; "Marcar pago" es marcador manual. |
+| Sin emisión SRI automática | SL-PMO-002 §16 | `tax_documents` es registro manual; no emite XML/clave/autorización. |
+| PayPhone tokenizado recurrente NO construido | SL-PMO-002 §30.3 | El redirect no devuelve `cardToken`. |
+| Descuento se aplica una sola vez | PROJECT_STATUS §13.7 | `discount_snapshot` no se re-aplica en renovaciones. |
+| Sólo modo `subscription_anniversary` | migración billing | Otros modos hacen `raise notice` y saltan. |
+| Asimetría de clamp de descuento | `checkoutPricing.ts` / §4.1 | Un descuento grande puede romper `total = subtotal + tax` en `checkout_intents`/`payment_intents`; por eso el CHECK de identidad vive sólo en `tax_documents`. |
+
+> Nota: se descartó un supuesto bug de "avance `+1 month` en ciclo anual". La función **viva** `close_due_billing_periods()` (definición de la migración `20260710120000`) ya es correcta: usa `interval '1 year'`, cuota `× 12` y `annual_price_usd` como base. El `+1 month` hardcoded existía sólo en la versión original superseded (`20260706124000`). Confirmado por el test §4.3.
+
+---
+
+## 6. Mapa de cobertura
+| Área | Automatizado | Manual | Staging |
+|---|---|---|---|
+| Math checkout/onboarding/descuento | ✅ 9 tests | — | — |
+| Math recurrente (mensual + anual) | ✅ 8 tests + ✅ close() e2e | — | — |
+| RUC | ✅ 12 tests | — | — |
+| Invariantes de linaje (prod) | ✅ 8 INV | — | — |
+| Máquina de estados checkout/pago | — | 🖐 | 🔒 e2e |
+| `handle_new_user` / provisión | ✅ INV-2 (resultado) | — | 🔒 signup real |
+| Funciones cron (metering/close) | ✅ ejecutadas §4.3 | — | — |
+| Gating de rol admin | — | 🖐 | — |
+| Recurrente / SRI / PayPhone recurrente | — | 🖐 | (fuera de alcance MVP) |
+
+---
+
+## 7. Backfill del negocio legacy "Test" (ejecutado 2026-07-19)
+Script idempotente: `supabase/scripts/legacy_backfill_test_org.sql`. Sintetizó `checkout_intents`(converted) + `payment_intents`(approved, manual_bank) + `payment_reviews` + `tax_documents`(pending_issue) + back-link `source_checkout_intent_id`, con la math de Starter (subtotal 949 / IVA 120 / total 1069). Resultado: `Test` == `Steve` (1/1/1). Verificado con INV-1/2/4 (0 violaciones) e idempotencia (guard por `converted_organization_id`).

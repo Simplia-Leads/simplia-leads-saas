@@ -1,0 +1,90 @@
+import assert from "node:assert/strict";
+import createJiti from "jiti";
+
+const jiti = createJiti(import.meta.url);
+const { computeCheckoutCharges } = jiti("../../src/domain/billing/checkoutPricing.ts");
+
+const test = (name, fn) => {
+    try {
+        fn();
+        console.log(`ok - ${name}`);
+    } catch (error) {
+        console.error(`not ok - ${name}`);
+        console.error(error);
+        process.exitCode = 1;
+    }
+};
+
+// "Opción B" fee + IVA (matches public.billing_settings): onboarding "single" = $800 + IVA, iva_rate = 0.15.
+const SINGLE_FEE = { amountUsd: 800, plusIva: true };
+const IVA = 0.15;
+
+test("Starter monthly + single fee, no discount → subtotal 949 / IVA 120 / total 1069 (matches backfilled 'Test')", () => {
+    const c = computeCheckoutCharges({ billingCycle: "monthly", monthlyPriceUsd: 149, onboardingFee: SINGLE_FEE, ivaRate: IVA });
+    assert.equal(c.subscriptionAmountUsd, 149);
+    assert.equal(c.onboardingTaxUsd, 120);
+    assert.equal(c.subtotalUsd, 949);
+    assert.equal(c.taxUsd, 120);
+    assert.equal(c.totalUsd, 1069);
+});
+
+test("Growth monthly + single fee, no discount → subtotal 1349 / total 1469 (matches native 'Steve')", () => {
+    const c = computeCheckoutCharges({ billingCycle: "monthly", monthlyPriceUsd: 549, onboardingFee: SINGLE_FEE, ivaRate: IVA });
+    assert.equal(c.subtotalUsd, 1349);
+    assert.equal(c.taxUsd, 120);
+    assert.equal(c.totalUsd, 1469);
+});
+
+test("onboarding fee without IVA adds no tax", () => {
+    const c = computeCheckoutCharges({ billingCycle: "monthly", monthlyPriceUsd: 149, onboardingFee: { amountUsd: 450, plusIva: false }, ivaRate: IVA });
+    assert.equal(c.onboardingTaxUsd, 0);
+    assert.equal(c.taxUsd, 0);
+    assert.equal(c.subtotalUsd, 599);
+    assert.equal(c.totalUsd, 599);
+});
+
+test("annual cycle derives annual price with the plan discount (Growth 10% → 5929.20 subscription)", () => {
+    // 549 × 12 × 0.90 = 5929.20; + 800 onboarding, + 120 IVA
+    const c = computeCheckoutCharges({ billingCycle: "annual", monthlyPriceUsd: 549, annualDiscountPercent: 10, onboardingFee: SINGLE_FEE, ivaRate: IVA });
+    assert.equal(c.subscriptionAmountUsd, 5929.2);
+    assert.equal(c.subtotalUsd, 6729.2);
+    assert.equal(c.taxUsd, 120);
+    assert.equal(c.totalUsd, 6849.2);
+});
+
+test("explicit annual price on the plan overrides the derived one", () => {
+    const c = computeCheckoutCharges({ billingCycle: "annual", monthlyPriceUsd: 549, annualDiscountPercent: 10, annualPriceUsd: 5000, onboardingFee: SINGLE_FEE, ivaRate: IVA });
+    assert.equal(c.subscriptionAmountUsd, 5000);
+    assert.equal(c.totalUsd, 5920);
+});
+
+test("annualDiscountPercent is ignored on the monthly cycle", () => {
+    const c = computeCheckoutCharges({ billingCycle: "monthly", monthlyPriceUsd: 549, annualDiscountPercent: 10, onboardingFee: SINGLE_FEE, ivaRate: IVA });
+    assert.equal(c.subscriptionAmountUsd, 549);
+});
+
+test("percent discount on subscription reduces subtotal and total by the same amount", () => {
+    // 20% of 549 = 109.80 off
+    const c = computeCheckoutCharges({ billingCycle: "monthly", monthlyPriceUsd: 549, onboardingFee: SINGLE_FEE, ivaRate: IVA, discount: { discountType: "percent", value: 20, appliesTo: "subscription" } });
+    assert.equal(c.discountAmountUsd, 109.8);
+    assert.equal(c.subtotalUsd, 1349 - 109.8);
+    assert.equal(c.totalUsd, 1469 - 109.8);
+});
+
+test("fixed discount on onboarding is capped at the onboarding amount", () => {
+    const c = computeCheckoutCharges({ billingCycle: "monthly", monthlyPriceUsd: 149, onboardingFee: SINGLE_FEE, ivaRate: IVA, discount: { discountType: "fixed_amount", value: 1000, appliesTo: "onboarding" } });
+    assert.equal(c.discountAmountUsd, 800); // min(base=800, value=1000)
+    assert.equal(c.subtotalUsd, 149); // 949 - 800
+});
+
+test("discount clamp can break total = subtotal + tax (why the DB identity check lives only on tax_documents)", () => {
+    // Starter monthly + single fee: subtotal base 949, tax 120, initial_total base 1069.
+    // A fixed discount of 2000 on initial_total clamps to 1069 → total 0, but subtotal clamps to 0
+    // independently while tax stays 120, so total (0) ≠ subtotal + tax (120).
+    const c = computeCheckoutCharges({ billingCycle: "monthly", monthlyPriceUsd: 149, onboardingFee: SINGLE_FEE, ivaRate: IVA, discount: { discountType: "fixed_amount", value: 2000, appliesTo: "initial_total" } });
+    assert.equal(c.discountAmountUsd, 1069);
+    assert.equal(c.totalUsd, 0);
+    assert.equal(c.subtotalUsd, 0);
+    assert.equal(c.taxUsd, 120);
+    assert.notEqual(c.totalUsd, c.subtotalUsd + c.taxUsd);
+});
