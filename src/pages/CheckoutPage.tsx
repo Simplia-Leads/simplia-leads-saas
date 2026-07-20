@@ -51,6 +51,42 @@ const fileList = (files: FileList | null) => Array.from(files ?? []).slice(0, 3)
 
 const RequiredMark = () => <span className="ml-0.5 text-red-600" aria-hidden="true">*</span>;
 
+// --- PayPhone Cajita (pago con tarjeta client-side, puente ante el geo-bloqueo) ---------------
+// La Cajita renderiza el formulario de pago en el navegador del cliente (IP de Ecuador), así el
+// pago y la confirmación no salen de nuestro servidor en la nube (geo-bloqueado). Ver SL-PMO-003.
+declare global {
+    interface Window {
+        PPaymentButtonBox?: new (config: Record<string, unknown>) => { render: (elementId: string) => void };
+    }
+}
+
+const CAJITA_JS = "https://cdn.payphonetodoesposible.com/box/v2.0/payphone-payment-box.js";
+const CAJITA_CSS = "https://cdn.payphonetodoesposible.com/box/v2.0/payphone-payment-box.css";
+
+const loadCajitaSdk = () =>
+    new Promise<void>((resolve, reject) => {
+        if (window.PPaymentButtonBox) return resolve();
+        if (!document.querySelector(`link[href="${CAJITA_CSS}"]`)) {
+            const link = document.createElement("link");
+            link.rel = "stylesheet";
+            link.href = CAJITA_CSS;
+            document.head.appendChild(link);
+        }
+        const existing = document.querySelector<HTMLScriptElement>(`script[src="${CAJITA_JS}"]`);
+        if (existing) {
+            existing.addEventListener("load", () => resolve());
+            existing.addEventListener("error", () => reject(new Error("No se pudo cargar el pago con tarjeta.")));
+            if (window.PPaymentButtonBox) resolve();
+            return;
+        }
+        const script = document.createElement("script");
+        script.src = CAJITA_JS;
+        script.async = true;
+        script.onload = () => resolve();
+        script.onerror = () => reject(new Error("No se pudo cargar el pago con tarjeta."));
+        document.body.appendChild(script);
+    });
+
 const CheckoutPage = () => {
     const navigate = useNavigate();
     const [searchParams] = useSearchParams();
@@ -77,6 +113,26 @@ const CheckoutPage = () => {
     const [proofFiles, setProofFiles] = useState<File[]>([]);
     const [comment, setComment] = useState("");
     const [paymentMethod, setPaymentMethod] = useState<"manual_bank" | "payphone">("manual_bank");
+    const [cajitaConfig, setCajitaConfig] = useState<Record<string, unknown> | null>(null);
+
+    // Cuando ya tenemos la config de la Cajita, cargamos el SDK y renderizamos el widget en #pp-button.
+    useEffect(() => {
+        if (!cajitaConfig) return;
+        let cancelled = false;
+        loadCajitaSdk()
+            .then(() => {
+                if (cancelled || !window.PPaymentButtonBox) return;
+                try {
+                    new window.PPaymentButtonBox(cajitaConfig).render("pp-button");
+                } catch {
+                    toast.error("No se pudo mostrar el formulario de tarjeta. Intenta de nuevo.");
+                }
+            })
+            .catch((error) => toast.error(error instanceof Error ? error.message : "No se pudo cargar el pago con tarjeta."));
+        return () => {
+            cancelled = true;
+        };
+    }, [cajitaConfig]);
 
     useEffect(() => {
         if (!catalog) return;
@@ -165,13 +221,23 @@ const CheckoutPage = () => {
             if (!checkout.token) throw new Error("No se recibió token de checkout.");
             const token = checkout.token;
             await paymentsOnboardingClient.acceptTerms(token, catalog.terms.id);
-            const prepared = await paymentsOnboardingClient.preparePayphonePayment(token);
-            if (!prepared.redirectUrl) throw new Error("El proveedor de pago no devolvió una URL.");
-            return prepared.redirectUrl;
+            const { cajita } = await paymentsOnboardingClient.preparePayphoneCajita(token);
+            if (!cajita?.token || !cajita?.clientTransactionId) throw new Error("No se pudo iniciar el pago con tarjeta.");
+            return { cajita, token };
         },
-        onSuccess: (redirectUrl) => {
-            toast.success("Redirigiendo al pago seguro…");
-            window.location.href = redirectUrl;
+        onSuccess: ({ cajita, token }) => {
+            // El token de PayPhone y la referencia se guardan para el Confirm client-side al volver
+            // a /checkout/status/:token (sobrevive el redirect de la Cajita).
+            try {
+                sessionStorage.setItem(
+                    `pp_cajita_${token}`,
+                    JSON.stringify({ token: cajita.token, clientTransactionId: cajita.clientTransactionId }),
+                );
+            } catch {
+                /* sessionStorage no disponible: el confirm caerá al webhook */
+            }
+            setCajitaConfig(cajita);
+            toast.success("Completa el pago con tu tarjeta en el recuadro seguro.");
         },
         onError: (error) => toast.error(error instanceof Error ? error.message : "No se pudo iniciar el pago con tarjeta."),
     });
@@ -433,13 +499,18 @@ const CheckoutPage = () => {
                                         </div>
                                     </>
                                 ) : (
-                                    <Alert>
-                                        <CreditCard className="h-4 w-4" />
-                                        <AlertTitle>Pago con tarjeta</AlertTitle>
-                                        <AlertDescription>
-                                            Al continuar te llevaremos a una página segura para pagar con tu tarjeta de crédito o débito. Cuando el pago se apruebe, tu cuenta se habilita automáticamente y podrás crear tu cuenta administrativa.
-                                        </AlertDescription>
-                                    </Alert>
+                                    <div className="space-y-3">
+                                        <Alert>
+                                            <CreditCard className="h-4 w-4" />
+                                            <AlertTitle>Pago con tarjeta</AlertTitle>
+                                            <AlertDescription>
+                                                {cajitaConfig
+                                                    ? "Completa el pago con tu tarjeta de crédito o débito en el recuadro seguro de abajo. Cuando el pago se apruebe, tu cuenta se habilita automáticamente."
+                                                    : "Al presionar “Pagar con tarjeta” aparecerá aquí un recuadro seguro para pagar con tu tarjeta de crédito o débito, sin salir de esta página."}
+                                            </AlertDescription>
+                                        </Alert>
+                                        <div id="pp-button" className={cajitaConfig ? "rounded-xl border bg-white p-4" : "hidden"} />
+                                    </div>
                                 )}
                             </CardContent>
                         </Card>
@@ -465,13 +536,15 @@ const CheckoutPage = () => {
                                         <p className="font-display text-3xl font-extrabold text-[#152252]">{money.format(totalEstimate)}</p>
                                     </div>
                                 </div>
-                                <Button className="h-12 w-full bg-[hsl(45,93%,58%)] font-display font-bold text-[#152252] hover:bg-[hsl(45,93%,52%)]" disabled={isSubmitting}>
+                                <Button className="h-12 w-full bg-[hsl(45,93%,58%)] font-display font-bold text-[#152252] hover:bg-[hsl(45,93%,52%)]" disabled={isSubmitting || (paymentMethod === "payphone" && Boolean(cajitaConfig))}>
                                     {isSubmitting
                                         ? <Loader2 className="mr-2 h-4 w-4 animate-spin" />
                                         : paymentMethod === "payphone"
                                             ? <CreditCard className="mr-2 h-4 w-4" />
                                             : <Upload className="mr-2 h-4 w-4" />}
-                                    {paymentMethod === "payphone" ? "Pagar con tarjeta" : "Enviar pago a revisión"}
+                                    {paymentMethod === "payphone"
+                                        ? (cajitaConfig ? "Paga en el recuadro de arriba" : "Pagar con tarjeta")
+                                        : "Enviar pago a revisión"}
                                 </Button>
                                 <p className="text-xs leading-relaxed text-slate-500">
                                     Crear este checkout no crea una cuenta operativa. El registro queda disponible solo cuando Simplia apruebe el pago.

@@ -22,6 +22,8 @@ const PUBLIC_ACTIONS = new Set([
     "get_checkout_status",
     "prepare_payphone_payment",
     "confirm_payphone_payment",
+    "prepare_payphone_cajita",
+    "confirm_payphone_cajita",
     "create_payphone_link",
     "receive_payphone_webhook",
     "NotificacionPago",
@@ -104,6 +106,11 @@ const paymentReference = () => {
 // llama Confirm. Ninguna aprobación confía en el payload crudo: siempre se Confirma contra PayPhone.
 const PAYPHONE_PREPARE_URL = "https://pay.payphonetodoesposible.com/api/button/Prepare";
 const PAYPHONE_CONFIRM_URL = "https://pay.payphonetodoesposible.com/api/button/V2/Confirm";
+// Confirm de la CAJITA (endpoint distinto al del Botón). PayPhone lo expone con CORS abierto para
+// que el navegador pueda confirmar; se usa como puente ante el geo-bloqueo (SL-PMO-003, Opción C):
+// el pago y la confirmación ocurren desde el navegador del cliente (IP de Ecuador). El backend
+// además lo intenta best-effort para verificar del lado servidor (por si no está geo-bloqueado).
+const PAYPHONE_CAJITA_CONFIRM_URL = "https://paymentbox.payphonetodoesposible.com/api/confirm";
 
 const payphoneEnv = () => {
     const token = cleanText(Deno.env.get("PAYPHONE_TOKEN"));
@@ -162,6 +169,9 @@ const payphonePrepare = async (payload: UnknownRecord) => payphoneFetch(PAYPHONE
 
 const payphoneConfirm = async (transactionId: string, clientTxId: string) =>
     payphoneFetch(PAYPHONE_CONFIRM_URL, { id: Number(transactionId), clientTxId }, "Confirm");
+
+const payphoneCajitaConfirm = async (transactionId: string, clientTxId: string) =>
+    payphoneFetch(PAYPHONE_CAJITA_CONFIRM_URL, { id: Number(transactionId), clientTxId }, "Cajita Confirm");
 
 const decodeBase64 = (value: string) => {
     const clean = value.includes(",") ? value.split(",").pop() || "" : value;
@@ -1166,6 +1176,128 @@ const confirmPayphonePayment = async (supabase: SupabaseClient, req: Request, bo
     return { ok: true, paymentStatus: result.status, checkout: await buildCheckoutDto(supabase, checkout, token) };
 };
 
+// --- CAJITA client-side (puente ante el geo-bloqueo, SL-PMO-003 Opción C) ---------------------
+// Público: crea el payment_intent y devuelve la config para renderizar la Cajita en el navegador
+// del cliente. El pago y la confirmación ocurren client-side (IP del cliente en Ecuador), así que
+// esquivan la geo-restricción de PayPhone. El Token se entrega al frontend en esta respuesta
+// (concesión inherente a la Cajita, SL-PMO-003 §5.3); no está hardcodeado en el bundle.
+const preparePayphoneCajita = async (supabase: SupabaseClient, req: Request, body: UnknownRecord) => {
+    const token = cleanText(body.token);
+    if (!token) throw new Error("token es obligatorio.");
+    const { token: payphoneToken, storeId } = payphoneEnv();
+    const checkout = await findCheckoutByToken(supabase, token);
+    const status = cleanText(checkout.status);
+    if (status === "checkout_created") throw new Error("Debes aceptar los Términos y Condiciones antes de pagar.");
+    if (["approved", "converted", "canceled", "expired"].includes(status)) throw new Error("Este checkout ya no permite generar nuevos pagos.");
+
+    const reference = paymentReference();
+    const amounts = payphoneAmounts(checkout.tax_usd, checkout.total_amount_usd, 0.15);
+    const appBaseUrl = publicOrigin(req);
+    const responseUrl = appBaseUrl ? `${appBaseUrl}/checkout/status/${token}` : "";
+
+    await supabase
+        .from("payment_intents")
+        .update({ status: "canceled" })
+        .eq("checkout_intent_id", checkout.id)
+        .eq("provider", "payphone")
+        .in("status", ["created", "awaiting_payment", "proof_uploaded"]);
+    const { error: insertError } = await supabase
+        .from("payment_intents")
+        .insert({
+            checkout_intent_id: checkout.id,
+            provider: "payphone",
+            status: "awaiting_payment",
+            provider_reference: reference,
+            currency: checkout.currency,
+            amount_subtotal_usd: checkout.amount_subtotal_usd,
+            tax_usd: checkout.tax_usd,
+            total_amount_usd: checkout.total_amount_usd,
+            due_at: new Date(Date.now() + 60 * 60 * 1000).toISOString(),
+            metadata: { source: "payphone_cajita" },
+        });
+    if (insertError) throw new Error(insertError.message);
+    await supabase.from("checkout_intents").update({ status: "awaiting_payment" }).eq("id", checkout.id).in("status", ["terms_accepted"]);
+
+    return {
+        ok: true,
+        cajita: {
+            token: payphoneToken,
+            clientTransactionId: reference,
+            ...amounts,
+            storeId,
+            currency: cleanText(checkout.currency) || "USD",
+            reference: `SimpliaLeads ${cleanText(checkout.business_name)}`.slice(0, 100),
+            responseUrl,
+            email: cleanText(checkout.admin_email),
+        },
+        checkout: await buildCheckoutDto(supabase, checkout, token),
+    };
+};
+
+// Público: el navegador reporta el resultado del pago con Cajita (ya confirmado client-side contra
+// PayPhone). Best-effort: se intenta re-confirmar server-side (paymentbox) para verificar; si está
+// geo-bloqueado desde la nube, se cae a confiar en el resultado confirmado por el cliente (concesión
+// temporal documentada, SL-PMO-003 §5.3), dejando marca de auditoría de cómo se verificó.
+const confirmPayphoneCajita = async (supabase: SupabaseClient, req: Request, body: UnknownRecord) => {
+    const token = cleanText(body.token);
+    const transactionId = cleanText(body.id ?? body.transactionId);
+    const clientTxId = cleanText(body.clientTransactionId ?? body.clientTxId);
+    const reportedApproved = asNumber(body.statusCode) === 3 || lowerText(body.transactionStatus) === "approved";
+    if (!token) throw new Error("token es obligatorio.");
+    if (!transactionId || !clientTxId) throw new Error("Faltan datos de la transacción (id/clientTransactionId).");
+
+    const { data: payment, error } = await supabase
+        .from("payment_intents")
+        .select("*, checkout_intents(*)")
+        .eq("provider_reference", clientTxId)
+        .eq("provider", "payphone")
+        .maybeSingle();
+    if (error) throw new Error(error.message);
+    if (!payment) throw new Error("No existe un pago PayPhone con esa referencia.");
+    const typed = payment as UnknownRecord;
+    const checkout = typed.checkout_intents as UnknownRecord | undefined;
+    if (!checkout) throw new Error("El pago PayPhone no tiene checkout asociado.");
+    if (cleanText(typed.status) === "approved") {
+        return { ok: true, paymentStatus: "approved", checkout: await buildCheckoutDto(supabase, checkout, token) };
+    }
+
+    let serverConfirm: UnknownRecord | null = null;
+    let verified = false;
+    try {
+        serverConfirm = await payphoneCajitaConfirm(transactionId, clientTxId);
+        verified = asNumber(serverConfirm.statusCode) === 3 || lowerText(serverConfirm.transactionStatus) === "approved";
+    } catch (verifyError) {
+        serverConfirm = { serverConfirmError: errorMessage(verifyError) };
+    }
+
+    const approved = verified || reportedApproved;
+    const externalId = cleanText(serverConfirm?.transactionId) || transactionId;
+    const mergedMetadata = {
+        ...((typed.metadata as UnknownRecord) ?? {}),
+        payphone_confirm_client: { statusCode: body.statusCode, transactionStatus: body.transactionStatus, authorizationCode: body.authorizationCode },
+        payphone_confirm_server: serverConfirm,
+        verified_by: verified ? "server" : "client",
+    };
+
+    if (!approved) {
+        await supabase
+            .from("payment_intents")
+            .update({ status: "canceled", rejected_at: new Date().toISOString(), external_transaction_id: externalId, metadata: mergedMetadata })
+            .eq("id", typed.id);
+        const freshRejected = await findCheckoutByToken(supabase, token);
+        return { ok: true, paymentStatus: "canceled", checkout: await buildCheckoutDto(supabase, freshRejected, token) };
+    }
+
+    await approveCheckoutPayment(supabase, req, typed, checkout, {
+        source: verified ? "payphone_cajita_verified" : "payphone_cajita_client",
+        reviewerUserId: null,
+        internalComment: `Pago Cajita ${verified ? "verificado server-side" : "confirmado client-side (no re-verificado por geo-bloqueo)"}. Tx ${externalId}.`,
+        providerPatch: { external_transaction_id: externalId, metadata: mergedMetadata },
+    });
+    const fresh = await findCheckoutByToken(supabase, token);
+    return { ok: true, paymentStatus: "approved", verified, checkout: await buildCheckoutDto(supabase, fresh, token) };
+};
+
 const convertCheckoutToRegistration = async (supabase: SupabaseClient, body: UnknownRecord) => {
     const paymentIntentId = cleanText(body.paymentIntentId);
     if (!paymentIntentId) throw new Error("paymentIntentId es obligatorio.");
@@ -1288,6 +1420,8 @@ serve(async (req) => {
         if (action === "get_checkout_status") return jsonResponse(await getCheckoutStatus(supabase, body));
         if (action === "prepare_payphone_payment" || action === "create_payphone_link") return jsonResponse(await preparePayphonePayment(supabase, req, body));
         if (action === "confirm_payphone_payment") return jsonResponse(await confirmPayphonePayment(supabase, req, body));
+        if (action === "prepare_payphone_cajita") return jsonResponse(await preparePayphoneCajita(supabase, req, body));
+        if (action === "confirm_payphone_cajita") return jsonResponse(await confirmPayphoneCajita(supabase, req, body));
         if (action === "receive_payphone_webhook") return jsonResponse(await handlePayphoneNotification(supabase, req, body));
         if (action === "NotificacionPago") {
             await handlePayphoneNotification(supabase, req, body);
