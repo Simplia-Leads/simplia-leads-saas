@@ -1,44 +1,36 @@
 import { paymentsOnboardingClient } from "./PaymentsOnboardingClient";
 import type { CheckoutState } from "../model/types";
+import {
+    cajitaStorageKey,
+    cajitaTxStorageKey,
+    resolveStoredCajita,
+    type StoredCajita,
+} from "../model/payphoneCajitaStorage";
 
 // El Confirm de la Cajita se hace CLIENT-SIDE (IP del cliente en Ecuador) para esquivar el
 // geo-bloqueo del servidor. Ver SL-PMO-003.
 const CAJITA_CONFIRM_URL = "https://paymentbox.payphonetodoesposible.com/api/confirm";
 
-export const cajitaStorageKey = (checkoutToken: string) => `pp_cajita_${checkoutToken}`;
-export const cajitaTxStorageKey = (clientTransactionId: string) => `pp_cajita_tx_${clientTransactionId}`;
+// Re-export para el prepare (CheckoutPage guarda las claves con estos helpers).
+export { cajitaStorageKey, cajitaTxStorageKey };
 
-interface StoredCajita {
-    ppToken: string;
-    checkoutToken: string;
-}
-
-// Recuperamos el token de PayPhone y el token de checkout desde sessionStorage. Preferimos la clave
-// por clientTransactionId porque PayPhone SIEMPRE la devuelve en el retorno, incluso cuando usa la
-// "Url de respuesta" estática de su panel (sin el token de checkout en la ruta).
+// Lee de sessionStorage y delega la decisión en resolveStoredCajita (la parte pura testeada en model/).
 const readStored = (clientTransactionId: string, checkoutTokenFromPath: string): StoredCajita => {
+    let txEntry: { ppToken?: string; checkoutToken?: string } | null = null;
+    let tokenEntry: { token?: string } | null = null;
     try {
         const rawTx = sessionStorage.getItem(cajitaTxStorageKey(clientTransactionId));
-        if (rawTx) {
-            const parsed = JSON.parse(rawTx) as { ppToken?: string; checkoutToken?: string };
-            return {
-                ppToken: String(parsed.ppToken ?? ""),
-                checkoutToken: String(parsed.checkoutToken ?? checkoutTokenFromPath),
-            };
-        }
+        if (rawTx) txEntry = JSON.parse(rawTx) as { ppToken?: string; checkoutToken?: string };
     } catch {
         /* sessionStorage no disponible */
     }
     try {
         const raw = checkoutTokenFromPath ? sessionStorage.getItem(cajitaStorageKey(checkoutTokenFromPath)) : null;
-        if (raw) {
-            const parsed = JSON.parse(raw) as { token?: string };
-            return { ppToken: String(parsed.token ?? ""), checkoutToken: checkoutTokenFromPath };
-        }
+        if (raw) tokenEntry = JSON.parse(raw) as { token?: string };
     } catch {
         /* sessionStorage no disponible */
     }
-    return { ppToken: "", checkoutToken: checkoutTokenFromPath };
+    return resolveStoredCajita(txEntry, tokenEntry, checkoutTokenFromPath);
 };
 
 const clearStored = (clientTransactionId: string, checkoutToken: string) => {

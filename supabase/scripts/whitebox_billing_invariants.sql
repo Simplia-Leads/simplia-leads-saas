@@ -65,4 +65,29 @@ union all
 -- INV-8: descuentos nunca por encima de su tope (garantizado por CHECK nuevo).
 select 'INV-8 discount sobre tope', id::text
 from public.billing_discounts
-where max_redemptions is not null and redeemed_count > max_redemptions;
+where max_redemptions is not null and redeemed_count > max_redemptions
+
+union all
+-- INV-9: todo pago PayPhone aprobado tiene EXACTAMENTE 1 tax_document (approveCheckoutPayment lo
+--        crea al aprobar, aun antes de que el checkout se convierta — más fuerte que INV-1 aquí).
+select 'INV-9 payphone aprobado sin/duplicado tax_document', p.id::text
+from public.payment_intents p
+where p.provider = 'payphone' and p.status = 'approved'
+  and (select count(*) from public.tax_documents t where t.payment_intent_id = p.id) <> 1
+
+union all
+-- INV-10: todo pago PayPhone aprobado deja rastro de CÓMO se verificó (metadata.verified_by:
+--         server / client / webhook_payload). Auditoría de la concesión del puente (SL-PMO-003).
+select 'INV-10 payphone aprobado sin verified_by', p.id::text
+from public.payment_intents p
+where p.provider = 'payphone' and p.status = 'approved'
+  and coalesce(nullif(p.metadata->>'verified_by', ''), '') = ''
+
+union all
+-- INV-11: ningún intent PayPhone huérfano — created/awaiting_payment con due_at vencido. Debe ser 0
+--         gracias a expire_stale_payphone_intents() (cron 15 min + lazy al listar). Ver §13.8.
+select 'INV-11 payphone intent huerfano vencido', p.id::text
+from public.payment_intents p
+where p.provider = 'payphone'
+  and p.status in ('created', 'awaiting_payment')
+  and p.due_at is not null and p.due_at < now();

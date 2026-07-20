@@ -7,8 +7,8 @@
 > Estado de la infraestructura de prueba (2026-07-19):
 > - **1 proyecto Supabase** (`imfgvtcqisknzuyzhsur`, producción) — no hay staging aún.
 > - **2 negocios**: `Test` (legacy, ahora **backfilleado** — ver §7) y `Steve` (nativo del flujo moderno).
-> - Tests automatizados de dominio: `tests/domain/checkoutPricing.test.mjs`, `tests/domain/billingRules.test.mjs`, `tests/domain/rucValidation.test.mjs`.
-> - Invariantes SQL read-only: `supabase/scripts/whitebox_billing_invariants.sql`.
+> - Tests automatizados de dominio: `tests/domain/checkoutPricing.test.mjs`, `tests/domain/billingRules.test.mjs`, `tests/domain/rucValidation.test.mjs`, `tests/domain/payphone.test.mjs` (montos + criterio de aprobación PayPhone), `tests/features/payphoneCajitaReturn.test.mjs` (resolución del retorno de la Cajita).
+> - Invariantes SQL read-only: `supabase/scripts/whitebox_billing_invariants.sql` (INV-1..11, incluye INV-9/10/11 de PayPhone).
 
 ---
 
@@ -76,12 +76,22 @@ Formato: **precondición → pasos → resultado esperado** (estados de todas la
 5. `upload_payment_proof` ×1..3 → `payment_proofs` (máx 3), estados `proof_uploaded`. 🖐
 6. `submit_payment_for_review` → `pending_review`, email a admin + cliente. 🖐
 
-### 3.2 Checkout público — PayPhone (redirect)
-- `prepare_payphone_payment`: cancela intents PayPhone previos abiertos, crea intent `awaiting_payment` (`due_at` +1h), retorna `redirectUrl`. 🖐
-- `confirm_payphone_payment` / `NotificacionPago`: **siempre** re-Confirma contra PayPhone (nunca confía en el payload). 🖐
-  - aprobado (`statusCode=3`) → `approveCheckoutPayment`. 🔒
-  - no aprobado → intent `canceled`. 🔒
-  - webhook duplicado / confirmación tras `approved` → idempotente (no duplica tax_document ni email). ✅ (INV-1) 🔒
+### 3.2 Checkout público — PayPhone (tarjeta, Cajita client-side)
+
+**Hoy el pago con tarjeta funciona por la Cajita client-side** (puente ante el geo-bloqueo del Confirm server-side; el pago se cobra y confirma DESDE EL NAVEGADOR del cliente, IP de Ecuador). Detalle completo del estado, la bandera y el checklist de producción: **PROJECT_STATUS §13.8**.
+
+- `prepare_payphone_cajita`: cancela intents PayPhone abiertos previos, crea intent `awaiting_payment` (`due_at` +1h), devuelve la config de la Cajita (token de PayPhone, `clientTransactionId` = `provider_reference`, montos en centavos, `responseUrl`). Montos ✅ (`payphoneAmounts` — `amount = amountWithoutTax + amountWithTax + tax`). 🖐
+- La Cajita (`PPaymentButtonBox`) renderiza en el navegador; el **Confirm client-side** (`paymentbox.../api/confirm`, CORS abierto) → `confirm_payphone_cajita`:
+  - aprobado (`statusCode=3` o `transactionStatus="approved"`, criterio ✅ `isPayphoneApproved`) → `approveCheckoutPayment` (idempotente) + `metadata.verified_by` (`server` si re-verificó, `client` si geo-bloqueo). ✅ (INV-9/10) 🖐
+  - no aprobado → intent `canceled`. 🖐
+- **Retorno robusto (fix #14):** si PayPhone vuelve a su "Url de respuesta" estática (sin el token de checkout en la ruta → `CheckoutLookupPage`), se recupera el checkout por `clientTransactionId` (sessionStorage `pp_cajita_tx_*`; precedencia de claves ✅ `resolveStoredCajita`) → confirma → navega a `/checkout/status/:token`. 🖐
+- **Webhook `NotificacionPago`** (Notificación Externa, aprobada): se graba en `provider_webhook_events` como **auditoría, NO auto-aprueba**. Evidencia: PayPhone envía "Approved" al AUTORIZAR aunque la tx se reverse (tx `89253927`). `reconcilePayphoneTransaction` **siempre** exige Confirm server-side; si el geo-bloqueo lo impide, marca el evento `ignored` (no `error`). 🖐
+- **Intent huérfano** (pestaña cerrada / prepare abandonado): PayPhone reversa a ~5 min; `expire_stale_payphone_intents()` (cron 15 min + lazy al listar) lo marca `canceled`. **Falla seguro**: sin cobro ni cuenta. ✅ (INV-11) 🖐
+- Idempotencia: webhook duplicado / confirm tras `approved` → no duplica tax_document ni email. ✅ (INV-1/9) 🖐
+
+**Concesión (sólo válida en prueba, no dinero real):** el backend no puede re-verificar (geo-bloqueo) → confía en el resultado confirmado por el cliente, que es *spoofable*. Producción-real requiere proxy + Confirm server-side (SL-PMO-003, decisión de Dirección) — checklist de go-live en PROJECT_STATUS §13.8.
+
+**Fuera de alcance:** redirect "Botón" server-side (`prepare/confirm_payphone_payment`, geo-bloqueado) y cobro recurrente tokenizado (el flujo no devuelve `cardToken` — SL-PMO-002 §30.3).
 
 ### 3.3 Validaciones de entrada (deben rechazar)
 - RUC inválido (`is_valid_ec_ruc` = false). ✅ (test RUC + INV-5/6)
@@ -126,11 +136,14 @@ Formato: **precondición → pasos → resultado esperado** (estados de todas la
 | `computeCheckoutCharges` | `src/domain/billing/checkoutPricing.ts` | subtotal/IVA/total, ciclo anual, fee c/s IVA, descuentos percent/fixed por `applies_to`, **asimetría de clamp** — `tests/domain/checkoutPricing.test.mjs` (9). |
 | `computePeriodCharges` | `src/domain/billing/pricing.ts` | base + overage leads/WhatsApp, redondeo, clamping — `tests/domain/billingRules.test.mjs` (8). |
 | `validateEcuadorianRuc` | `src/domain/billing/ruc.ts` | natural/jurídico/público, provincia, sufijo, dígito verificador — `tests/domain/rucValidation.test.mjs` (12). |
+| `payphoneAmounts` / `toCents` / `amountsAreConsistent` | `src/domain/billing/payphoneAmounts.ts` | USD→centavos, redondeo, entradas inválidas, invariante `amount = withoutTax + withTax + tax` — `tests/domain/payphone.test.mjs`. |
+| `isPayphoneApproved` | `src/domain/billing/payphoneResult.ts` | `StatusCode=3` o `transactionStatus="approved"` (case-insensitive) — `tests/domain/payphone.test.mjs`. |
+| `resolveStoredCajita` | `src/features/payments-onboarding/model/payphoneCajitaStorage.ts` | precedencia clave `pp_cajita_tx_*` sobre `pp_cajita_*` + fallbacks — `tests/features/payphoneCajitaReturn.test.mjs`. |
 
-**Nota de paridad**: `checkoutPricing.ts` es espejo de `createCheckoutIntent`; `pricing.ts` es espejo de `close_due_billing_periods()`; `ruc.ts` es espejo de `is_valid_ec_ruc()`. Si cambia el Edge Function/SQL, actualizar el espejo y su test.
+**Nota de paridad**: `checkoutPricing.ts` es espejo de `createCheckoutIntent`; `pricing.ts` es espejo de `close_due_billing_periods()`; `ruc.ts` es espejo de `is_valid_ec_ruc()`; `payphoneAmounts.ts`/`payphoneResult.ts` son espejo de `payphoneAmounts`/el criterio de aprobación del Edge Function (el backend Deno no puede importarlos — por eso el patrón de espejo). Si cambia el Edge Function/SQL, actualizar el espejo y su test.
 
 ### 4.2 Invariantes SQL read-only (seguros en prod)
-`supabase/scripts/whitebox_billing_invariants.sql` — resultado esperado **0 filas**. Corridos 2026-07-19 → 0 violaciones. Cubre INV-1..INV-8 (tax_document único por pago, back-link suscripción↔checkout, 1 suscripción/org, identidad fiscal, RUC válido, paridad `is_valid_ec_ruc`, consistencia de pagos aprobados, tope de descuentos).
+`supabase/scripts/whitebox_billing_invariants.sql` — resultado esperado **0 filas**. Corridos 2026-07-19 (INV-1..8) y 2026-07-20 (INV-9..11) → 0 violaciones. Cubre INV-1..INV-8 (tax_document único por pago, back-link suscripción↔checkout, 1 suscripción/org, identidad fiscal, RUC válido, paridad `is_valid_ec_ruc`, consistencia de pagos aprobados, tope de descuentos) **+ INV-9/10/11 de PayPhone** (pago PayPhone aprobado con exactamente 1 tax_document; `metadata.verified_by` presente —auditoría de la concesión del puente—; sin intents PayPhone huérfanos vencidos —valida `expire_stale_payphone_intents()`).
 
 ### 4.3 Funciones con efectos (ejecutadas 2026-07-19 con orgs efímeras + purga)
 Probadas directamente contra prod usando 2 organizaciones efímeras (`metadata.ephemeral_test=true`, purgadas al terminar; Test/Steve no vencían, quedaron intactos):
@@ -154,6 +167,7 @@ Probadas directamente contra prod usando 2 organizaciones efímeras (`metadata.e
 | Sin cobranza recurrente automática | PROJECT_STATUS §13.5 | Los periodos se cierran solos pero nadie cobra; "Marcar pago" es marcador manual. |
 | Sin emisión SRI automática | SL-PMO-002 §16 | `tax_documents` es registro manual; no emite XML/clave/autorización. |
 | PayPhone tokenizado recurrente NO construido | SL-PMO-002 §30.3 | El redirect no devuelve `cardToken`. |
+| Confirm PayPhone geo-bloqueado → concesión client-side | SL-PMO-003 / PROJECT_STATUS §13.8 | En prueba el backend confía en el resultado confirmado por el cliente (spoofable); el webhook es auditoría, no aprueba. Producción-real requiere proxy + Confirm server-side. |
 | Descuento se aplica una sola vez | PROJECT_STATUS §13.7 | `discount_snapshot` no se re-aplica en renovaciones. |
 | Sólo modo `subscription_anniversary` | migración billing | Otros modos hacen `raise notice` y saltan. |
 | Asimetría de clamp de descuento | `checkoutPricing.ts` / §4.1 | Un descuento grande puede romper `total = subtotal + tax` en `checkout_intents`/`payment_intents`; por eso el CHECK de identidad vive sólo en `tax_documents`. |
@@ -168,11 +182,12 @@ Probadas directamente contra prod usando 2 organizaciones efímeras (`metadata.e
 | Math checkout/onboarding/descuento | ✅ 9 tests | — | — |
 | Math recurrente (mensual + anual) | ✅ 8 tests + ✅ close() e2e | — | — |
 | RUC | ✅ 12 tests | — | — |
-| Invariantes de linaje (prod) | ✅ 8 INV | — | — |
+| Invariantes de linaje (prod) | ✅ 11 INV | — | — |
 | Máquina de estados checkout/pago | — | 🖐 | 🔒 e2e |
 | `handle_new_user` / provisión | ✅ INV-2 (resultado) | — | 🔒 signup real |
 | Funciones cron (metering/close) | ✅ ejecutadas §4.3 | — | — |
 | Gating de rol admin | — | 🖐 | — |
+| PayPhone Cajita (montos / aprobación / retorno / huérfanos) | ✅ tests + INV-9/10/11 | 🖐 e2e tarjeta prueba | 🔒 credenciales prod + proxy |
 | Recurrente / SRI / PayPhone recurrente | — | 🖐 | (fuera de alcance MVP) |
 
 ---
