@@ -227,12 +227,21 @@ const CheckoutPage = () => {
         },
         onSuccess: ({ cajita, token }) => {
             // El token de PayPhone y la referencia se guardan para el Confirm client-side al volver
-            // a /checkout/status/:token (sobrevive el redirect de la Cajita).
+            // (sobrevive el redirect de la Cajita). Guardamos DOS claves: por token de checkout (cuando
+            // PayPhone respeta nuestro responseUrl con token) y por clientTransactionId (que PayPhone
+            // SIEMPRE devuelve, aunque use la "Url de respuesta" estática de su panel sin el token).
+            const clientTransactionId = String(cajita.clientTransactionId ?? "");
             try {
                 sessionStorage.setItem(
                     `pp_cajita_${token}`,
-                    JSON.stringify({ token: cajita.token, clientTransactionId: cajita.clientTransactionId }),
+                    JSON.stringify({ token: cajita.token, clientTransactionId }),
                 );
+                if (clientTransactionId) {
+                    sessionStorage.setItem(
+                        `pp_cajita_tx_${clientTransactionId}`,
+                        JSON.stringify({ ppToken: cajita.token, checkoutToken: token }),
+                    );
+                }
             } catch {
                 /* sessionStorage no disponible: el confirm caerá al webhook */
             }
