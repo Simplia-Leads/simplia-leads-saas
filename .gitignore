@@ -48,7 +48,8 @@ bun.lockb
 
 # Carpetas locales que no se subirán al repo
 archive/
-docs/
+# docs/ ahora SÍ se versiona (documentación centralizada). Ver docs/README.md.
+docs/superpowers/
 
 # Claude Code local settings (puede contener historial de comandos con secretos)
 .claude/
