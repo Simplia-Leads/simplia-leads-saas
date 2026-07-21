@@ -88,3 +88,41 @@ test("discount clamp can break total = subtotal + tax (why the DB identity check
     assert.equal(c.taxUsd, 120);
     assert.notEqual(c.totalUsd, c.subtotalUsd + c.taxUsd);
 });
+
+test("descuento fixed sobre suscripción mantiene total = subtotal + IVA", () => {
+    const c = computeCheckoutCharges({ billingCycle: "monthly", monthlyPriceUsd: 549, onboardingFee: SINGLE_FEE, ivaRate: IVA, discount: { discountType: "fixed_amount", value: 100, appliesTo: "subscription" } });
+    assert.equal(c.discountAmountUsd, 100);
+    assert.equal(c.subtotalUsd, 1249); // 549 + 800 - 100
+    assert.equal(c.taxUsd, 120);
+    assert.equal(c.totalUsd, 1369); // 1249 + 120
+});
+
+test("descuento percent sobre onboarding", () => {
+    const c = computeCheckoutCharges({ billingCycle: "monthly", monthlyPriceUsd: 149, onboardingFee: SINGLE_FEE, ivaRate: IVA, discount: { discountType: "percent", value: 50, appliesTo: "onboarding" } });
+    assert.equal(c.discountAmountUsd, 400); // 50% de 800
+    assert.equal(c.subtotalUsd, 549); // 149 + 800 - 400
+    assert.equal(c.totalUsd, 669); // 549 + 120
+});
+
+test("descuento percent sobre initial_total (aplica a subtotal + IVA)", () => {
+    const c = computeCheckoutCharges({ billingCycle: "monthly", monthlyPriceUsd: 149, onboardingFee: SINGLE_FEE, ivaRate: IVA, discount: { discountType: "percent", value: 10, appliesTo: "initial_total" } });
+    assert.equal(c.discountAmountUsd, 106.9); // 10% de 1069
+    assert.equal(c.totalUsd, 962.1);
+    assert.equal(c.subtotalUsd, 842.1);
+});
+
+test("solo fee (monthlyPrice 0) sin IVA → total = fee", () => {
+    const c = computeCheckoutCharges({ billingCycle: "monthly", monthlyPriceUsd: 0, onboardingFee: { amountUsd: 450, plusIva: false }, ivaRate: IVA });
+    assert.equal(c.subscriptionAmountUsd, 0);
+    assert.equal(c.taxUsd, 0);
+    assert.equal(c.subtotalUsd, 450);
+    assert.equal(c.totalUsd, 450);
+});
+
+test("anual con descuento del plan derivado + descuento sobre 'annual'", () => {
+    const c = computeCheckoutCharges({ billingCycle: "annual", monthlyPriceUsd: 549, annualDiscountPercent: 10, onboardingFee: SINGLE_FEE, ivaRate: IVA, discount: { discountType: "percent", value: 10, appliesTo: "annual" } });
+    assert.equal(c.subscriptionAmountUsd, 5929.2); // 549 * 12 * 0.9
+    assert.equal(c.discountAmountUsd, 592.92); // 10% de 5929.2
+    assert.equal(c.subtotalUsd, 6136.28); // 5929.2 + 800 - 592.92
+    assert.equal(c.totalUsd, 6256.28); // 6136.28 + 120
+});

@@ -69,3 +69,14 @@ test("isPayphoneApproved: rechaza cancelado / vacío / inválido", () => {
     assert.equal(isPayphoneApproved(undefined, undefined), false);
     assert.equal(isPayphoneApproved("nope", "rejected"), false);
 });
+
+test("payphoneAmounts con montos decimales redondea a centavos y mantiene el invariante", () => {
+    assert.deepEqual(payphoneAmounts(5969.2), { amount: 596920, amountWithoutTax: 596920, amountWithTax: 0, tax: 0 });
+    assert.deepEqual(payphoneAmounts(0.1), { amount: 10, amountWithoutTax: 10, amountWithTax: 0, tax: 0 });
+    assert.ok(amountsAreConsistent(payphoneAmounts(5969.2)));
+});
+
+test("amountsAreConsistent detecta un desglose incoherente (defensa del invariante)", () => {
+    assert.equal(amountsAreConsistent({ amount: 100, amountWithoutTax: 90, amountWithTax: 0, tax: 0 }), false);
+    assert.equal(amountsAreConsistent({ amount: 100, amountWithoutTax: 80, amountWithTax: 15, tax: 5 }), true);
+});

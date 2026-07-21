@@ -100,3 +100,53 @@ test("wrong length and non-digits are rejected with Spanish errors", () => {
 test("whitespace is trimmed before validating", () => {
     assert.equal(validateEcuadorianRuc("  1790010937001  ").valid, true);
 });
+
+// RUCs construidos con los propios helpers de dígito verificador → prueban la
+// consistencia helper↔validador sin hardcodear el dígito.
+test("RUC de institución pública (3er dígito 6) construido con el helper es válido", () => {
+    const first8 = "17600001";
+    const cd = computePublicCheckDigit(first8);
+    assert.notEqual(cd, -1);
+    const ruc = first8 + String(cd) + "0001";
+    const r = validateEcuadorianRuc(ruc);
+    assert.equal(r.valid, true, `esperaba válido: ${ruc}`);
+    assert.equal(r.kind, "public");
+});
+
+test("RUC público con sufijo 0000 es inválido", () => {
+    const first8 = "17600001";
+    const cd = computePublicCheckDigit(first8);
+    assert.equal(validateEcuadorianRuc(first8 + String(cd) + "0000").valid, false);
+});
+
+test("RUC natural de provincia 24 construido con el helper es válido", () => {
+    const first9 = "241234567";
+    const cd = computeNaturalCheckDigit(first9);
+    const ruc = first9 + String(cd) + "001";
+    const r = validateEcuadorianRuc(ruc);
+    assert.equal(r.valid, true, `esperaba válido: ${ruc}`);
+    assert.equal(r.kind, "natural");
+});
+
+test("RUC jurídico (3er dígito 9) construido con el helper es válido", () => {
+    const first9 = "179001093";
+    const cd = computeJuridicalCheckDigit(first9);
+    assert.notEqual(cd, -1);
+    const ruc = first9 + String(cd) + "001";
+    const r = validateEcuadorianRuc(ruc);
+    assert.equal(r.valid, true, `esperaba válido: ${ruc}`);
+    assert.equal(r.kind, "juridical");
+});
+
+test("tercer dígito 7 u 8 es inválido", () => {
+    assert.equal(validateEcuadorianRuc("1770010937001").valid, false);
+    assert.equal(validateEcuadorianRuc("1780010937001").valid, false);
+});
+
+test("provincia inválida (00, 25) rechazada; provincia 30 (exterior) aceptada", () => {
+    assert.equal(validateEcuadorianRuc("0090010937001").valid, false);
+    assert.equal(validateEcuadorianRuc("2590010937001").valid, false);
+    const first9 = "300123456";
+    const cd = computeNaturalCheckDigit(first9);
+    assert.equal(validateEcuadorianRuc(first9 + String(cd) + "001").valid, true);
+});
