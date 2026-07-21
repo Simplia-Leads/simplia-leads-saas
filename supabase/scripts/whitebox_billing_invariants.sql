@@ -90,4 +90,38 @@ select 'INV-11 payphone intent huerfano vencido', p.id::text
 from public.payment_intents p
 where p.provider = 'payphone'
   and p.status in ('created', 'awaiting_payment')
-  and p.due_at is not null and p.due_at < now();
+  and p.due_at is not null and p.due_at < now()
+
+union all
+-- INV-12: todo pago aprobado deja rastro de decisión — al menos 1 payment_review (aplica también a
+--         los auto-aprobados de PayPhone, que crean su review vía approveCheckoutPayment).
+select 'INV-12 pago aprobado sin payment_review', p.id::text
+from public.payment_intents p
+where p.status = 'approved'
+  and not exists (select 1 from public.payment_reviews r where r.payment_intent_id = p.id)
+
+union all
+-- INV-13: todo checkout 'converted' back-linkea a la organización que creó.
+select 'INV-13 checkout converted sin converted_organization_id', c.id::text
+from public.checkout_intents c
+where c.status = 'converted' and c.converted_organization_id is null
+
+union all
+-- INV-14: toda factura 'issued' tiene número de documento y fecha de emisión (registro SRI completo).
+select 'INV-14 tax_document issued sin numero/fecha', t.id::text
+from public.tax_documents t
+where t.status = 'issued'
+  and (coalesce(t.document_number, '') = '' or t.issue_date is null)
+
+union all
+-- INV-15: toda suscripción activa tiene su perfil de facturación (RUC) — provisionado por handle_new_user.
+select 'INV-15 subscription active sin billing_profile', s.organization_id::text
+from public.organization_subscriptions s
+where s.status = 'active'
+  and not exists (select 1 from public.organization_billing_profiles b where b.organization_id = s.organization_id)
+
+union all
+-- INV-16: ningún comprobante huérfano (payment_proof sin su payment_intent).
+select 'INV-16 payment_proof huerfano', pp.id::text
+from public.payment_proofs pp
+where not exists (select 1 from public.payment_intents p where p.id = pp.payment_intent_id);

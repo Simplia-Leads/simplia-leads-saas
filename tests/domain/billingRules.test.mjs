@@ -81,3 +81,34 @@ test("option B breakpoint sanity: Starter crosses Growth base at 119 SQLs (leads
     assert.ok(starterAt118 < 549, `Starter@118 (${starterAt118}) should beat Growth base`);
     assert.ok(starterAt119 >= 549, `Starter@119 (${starterAt119}) should reach Growth base`);
 });
+
+test("uso exactamente en la cuota → 0 excedentes, total = base", () => {
+    const c = computePeriodCharges(STARTER, { qualifiedLeads: 30, whatsappMessages: 200 });
+    assert.equal(c.extraLeads, 0);
+    assert.equal(c.extraWhatsappMessages, 0);
+    assert.equal(c.totalUsd, 149);
+});
+
+test("uso cero → total = base del plan", () => {
+    assert.equal(computePeriodCharges(STARTER, { qualifiedLeads: 0, whatsappMessages: 0 }).totalUsd, 149);
+});
+
+test("excedente grande en leads y whatsapp (Growth)", () => {
+    const GROWTH = { basePriceUsd: 549, includedLeads: 150, extraLeadPriceUsd: 4.0, includedWhatsappMessages: 1200, extraWhatsappMessagePriceUsd: 0.04 };
+    const c = computePeriodCharges(GROWTH, { qualifiedLeads: 350, whatsappMessages: 2000 });
+    assert.equal(c.extraLeads, 200);
+    assert.equal(c.leadExtrasAmountUsd, 800); // 200 * 4.0
+    assert.equal(c.extraWhatsappMessages, 800);
+    assert.equal(c.whatsappExtrasAmountUsd, 32); // 800 * 0.04
+    assert.equal(c.totalUsd, 1381); // 549 + 800 + 32
+});
+
+test("uso negativo/fraccional se clampa (floor + max 0)", () => {
+    const c = computePeriodCharges(STARTER, { qualifiedLeads: -5, whatsappMessages: 250.9 });
+    assert.equal(c.qualifiedLeads, 0);
+    assert.equal(c.whatsappMessages, 250); // floor(250.9)
+    assert.equal(c.extraLeads, 0);
+    assert.equal(c.extraWhatsappMessages, 50); // 250 - 200
+    assert.equal(c.whatsappExtrasAmountUsd, 2.5); // 50 * 0.05
+    assert.equal(c.totalUsd, 151.5); // 149 + 2.5
+});

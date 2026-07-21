@@ -143,7 +143,7 @@ Formato: **precondición → pasos → resultado esperado** (estados de todas la
 **Nota de paridad**: `checkoutPricing.ts` es espejo de `createCheckoutIntent`; `pricing.ts` es espejo de `close_due_billing_periods()`; `ruc.ts` es espejo de `is_valid_ec_ruc()`; `payphoneAmounts.ts`/`payphoneResult.ts` son espejo de `payphoneAmounts`/el criterio de aprobación del Edge Function (el backend Deno no puede importarlos — por eso el patrón de espejo). Si cambia el Edge Function/SQL, actualizar el espejo y su test.
 
 ### 4.2 Invariantes SQL read-only (seguros en prod)
-`supabase/scripts/whitebox_billing_invariants.sql` — resultado esperado **0 filas**. Corridos 2026-07-19 (INV-1..8) y 2026-07-20 (INV-9..11) → 0 violaciones. Cubre INV-1..INV-8 (tax_document único por pago, back-link suscripción↔checkout, 1 suscripción/org, identidad fiscal, RUC válido, paridad `is_valid_ec_ruc`, consistencia de pagos aprobados, tope de descuentos) **+ INV-9/10/11 de PayPhone** (pago PayPhone aprobado con exactamente 1 tax_document; `metadata.verified_by` presente —auditoría de la concesión del puente—; sin intents PayPhone huérfanos vencidos —valida `expire_stale_payphone_intents()`).
+`supabase/scripts/whitebox_billing_invariants.sql` — resultado esperado **0 filas**. Corridos 2026-07-19 (INV-1..8) y 2026-07-20 (INV-9..16, incl. re-corrida completa post-e2e) → **0 violaciones**. Cubre INV-1..INV-8 (tax_document único por pago, back-link suscripción↔checkout, 1 suscripción/org, identidad fiscal, RUC válido, paridad `is_valid_ec_ruc`, consistencia de pagos aprobados, tope de descuentos), **INV-9/10/11 de PayPhone** (1 tax_document por pago PayPhone; `metadata.verified_by` presente; sin intents huérfanos vencidos), y **INV-12..16** (pago aprobado con ≥1 `payment_review`; checkout `converted` con `converted_organization_id`; factura `issued` con nº+fecha; suscripción `active` con billing profile; sin `payment_proofs` huérfanos).
 
 ### 4.3 Funciones con efectos (ejecutadas 2026-07-19 con orgs efímeras + purga)
 Probadas directamente contra prod usando 2 organizaciones efímeras (`metadata.ephemeral_test=true`, purgadas al terminar; Test/Steve no vencían, quedaron intactos):
@@ -182,7 +182,7 @@ Probadas directamente contra prod usando 2 organizaciones efímeras (`metadata.e
 | Math checkout/onboarding/descuento | ✅ 9 tests | — | — |
 | Math recurrente (mensual + anual) | ✅ 8 tests + ✅ close() e2e | — | — |
 | RUC | ✅ 12 tests | — | — |
-| Invariantes de linaje (prod) | ✅ 11 INV | — | — |
+| Invariantes de linaje (prod) | ✅ 16 INV | — | — |
 | Máquina de estados checkout/pago | — | 🖐 | 🔒 e2e |
 | `handle_new_user` / provisión | ✅ INV-2 (resultado) | — | 🔒 signup real |
 | Funciones cron (metering/close) | ✅ ejecutadas §4.3 | — | — |
@@ -194,3 +194,87 @@ Probadas directamente contra prod usando 2 organizaciones efímeras (`metadata.e
 
 ## 7. Backfill del negocio legacy "Test" (ejecutado 2026-07-19)
 Script idempotente: `supabase/scripts/legacy_backfill_test_org.sql`. Sintetizó `checkout_intents`(converted) + `payment_intents`(approved, manual_bank) + `payment_reviews` + `tax_documents`(pending_issue) + back-link `source_checkout_intent_id`, con la math de Starter (subtotal 949 / IVA 120 / total 1069). Resultado: `Test` == `Steve` (1/1/1). Verificado con INV-1/2/4 (0 violaciones) e idempotencia (guard por `converted_organization_id`).
+
+---
+
+## 8. Matriz de ejecución de pruebas (con resultados)
+
+> **Resumen ejecutivo (última ejecución 2026-07-20):** de **31 escenarios**, **24 ✅ EJECUTADOS y en verde** (automatizados, invariantes SQL, e2e con orgs efímeras purgadas, y el e2e real de PayPhone) y **7 ⏳ pendientes-manual** (requieren navegador/sesión real; pasos listados). **Ningún ❌.**
+>
+> **Cómo correr lo automatizado:** `npm run check` (typecheck + 188 tests + build). **Invariantes:** pegar `supabase/scripts/whitebox_billing_invariants.sql` en el SQL editor / `execute_sql` (esperado **0 filas**). Las funciones con efectos y el e2e se corren con orgs efímeras (`metadata.ephemeral_test=true`) y se purgan con `public.purge_organization_data(org_id)` — verificar `Test`/`Steve`/`Test 3` intactas antes y después.
+>
+> **Leyenda:** ✅ ejecutado en verde · ⏳ pendiente-manual (navegador) · Tipo: **Auto** (unit) / **SQL** (invariante) / **E2E** (flujo real ejecutado) / **Manual** (UI).
+
+### 8.1 Automatizado (dominio puro) — `npm run check` → **188 tests, 0 fallos** (2026-07-20)
+| ID | Escenario | Tipo | Esperado | Estado |
+|---|---|---|---|---|
+| A1 | Math del checkout (subtotal/IVA/total, anual, fees, descuentos percent/fixed por `applies_to`, clamp) | Auto | 14 tests verdes | ✅ |
+| A2 | Math recurrente `computePeriodCharges` (base + excedentes leads/WhatsApp, cuota exacta, uso 0, clamp) | Auto | 12 tests verdes | ✅ |
+| A3 | RUC EC (natural/jurídico/**público**/exterior, provincia, sufijo, dígito verificador) | Auto | 18 tests verdes | ✅ |
+| A4 | PayPhone montos (USD→centavos, invariante) + criterio de aprobación | Auto | 10 tests verdes | ✅ |
+| A5 | Resolución del retorno de la Cajita (`resolveStoredCajita`) | Auto | 6 tests verdes | ✅ |
+
+### 8.2 Caja blanca — invariantes SQL (`whitebox_billing_invariants.sql`) → **INV-1..16 = 0 violaciones** (2026-07-20)
+| ID | Escenario | Tipo | Esperado | Estado |
+|---|---|---|---|---|
+| B1 | Linaje de pago/factura (INV-1/4/7/9) — 1 tax_document por pago aprobado, identidad fiscal | SQL | 0 filas | ✅ |
+| B2 | Suscripción↔checkout↔org (INV-2/3/13/15) — back-link, 1 sub/org, converted con org, activa con RUC | SQL | 0 filas | ✅ |
+| B3 | RUC y descuentos (INV-5/6/8) — validador, paridad TS↔SQL, tope de redenciones | SQL | 0 filas | ✅ |
+| B4 | PayPhone (INV-10/11) — `verified_by` presente, sin intents huérfanos vencidos | SQL | 0 filas | ✅ |
+| B5 | Auditoría/factura (INV-12/14/16) — pago aprobado con review, factura issued con nº+fecha, sin comprobantes huérfanos | SQL | 0 filas | ✅ |
+
+### 8.3 Checkout manual (transferencia)
+| ID | Escenario | Tipo | Esperado | Estado | Evidencia |
+|---|---|---|---|---|---|
+| C1 | `create_checkout_intent` → `checkout_created`, montos = math | E2E | estado + total 1069 | ✅ | Edge Function, 2026-07-20 (org efímera, checkout borrado) |
+| C2 | `accept_terms` → `terms_accepted` | E2E | transición ok | ✅ | Edge Function, 2026-07-20 |
+| C3 | `create_manual_bank_payment` → `awaiting_payment` | E2E | transición ok | ✅ | Edge Function, 2026-07-20 |
+| C4 | Subir comprobante (`upload_payment_proof`, máx 3) + `submit_payment_for_review` → `pending_review` + correo | Manual | archivo en bucket + estado + email | ⏳ | requiere UI/archivo real |
+| C5 | Validaciones que deben rechazar (RUC inválido, nombres fuera de rango, >3 comprobantes, descuento inválido/agotado, checkout expirado) | Manual | rechazo con mensaje | ⏳ | parcial cubierto por A3/B3; resto UI |
+
+### 8.4 Checkout PayPhone (Cajita)
+| ID | Escenario | Tipo | Esperado | Estado | Evidencia |
+|---|---|---|---|---|---|
+| D1 | Pago con tarjeta feliz → aprobado → cuenta + suscripción | E2E | check verde, sin reversión, provisión | ✅ | `Test 3`, 2026-07-20 (INV-2/9/10) |
+| D2 | Retorno robusto sin token en la URL → recupera por `clientTransactionId` | E2E | confirma y navega a estado | ✅ | fix #14, verificado 2026-07-20 |
+| D3 | Intent huérfano (pestaña cerrada) expira | SQL/E2E | intent `canceled`, INV-11=0 | ✅ | `expire_stale_payphone_intents()`, 2026-07-20 |
+| D4 | Webhook `NotificacionPago` = auditoría, NO auto-aprueba | E2E | evento `ignored` en geo-bloqueo | ✅ | `provider_webhook_events`, 2026-07-20 |
+| D5 | Reversión a 5 min si no se confirma | Manual | tx reversada en panel PayPhone | ⏳ | observado en panel (tx 89253927) |
+
+### 8.5 Revisión admin + facturación
+| ID | Escenario | Tipo | Esperado | Estado | Evidencia |
+|---|---|---|---|---|---|
+| E1 | Aprobar pago → `approved` + `tax_document` + correo; re-aprobar bloqueado | E2E/SQL | INV-1/9/12 + Test 3 | ✅ | `approveCheckoutPayment`, 2026-07-20 |
+| E2 | Rechazar / Pedir información → reintento | Manual | estado + reintento | ⏳ | UI `/admin` |
+| E3 | Registrar factura SRI (`admin_mark_tax_document_issued`) nº+fecha → `issued` | Manual | INV-14 (si issued) | ⏳ | UI `/admin` (INV-14 valida el resultado) |
+| E4 | Gating de rol: `admin_*` sólo `platform_admin` (403 para otros) | Manual | 403 | ⏳ | requiere sesión operator/company_admin |
+
+### 8.6 Registro / provisión (`handle_new_user`)
+| ID | Escenario | Tipo | Esperado | Estado | Evidencia |
+|---|---|---|---|---|---|
+| F1 | Signup con checkout approved → org + perfil + suscripción + billing profile + back-links | E2E/SQL | INV-2/13/15 | ✅ | `Test 3` provisionada 2026-07-20 |
+| F2 | Signup sin token / token no-approved / expirado → rollback | Manual | signup revertido | ⏳ | requiere signup real |
+
+### 8.7 Recurrente
+| ID | Escenario | Tipo | Esperado | Estado | Evidencia |
+|---|---|---|---|---|---|
+| G1 | `close_due_billing_periods()` **mensual** → snapshot base 149 + avance renovación | E2E | período correcto | ✅ | org efímera, 2026-07-20 (purgada) |
+| G2 | `close_due_billing_periods()` **anual** → base 5929.20 (=549×12×0.9) + avance +1 año | E2E | período correcto | ✅ | org efímera, 2026-07-20 (purgada) |
+| G3 | Idempotencia de close (2ª corrida = 0) + `run_qualified_leads_metering()` idempotente | E2E | sin duplicar | ✅ | 2026-07-20 (2 períodos, no 4; metering=0) |
+| G4 | Marcar pago recurrente (`admin_update_billing_period_payment`: pending/paid/waived) | Manual | estado + nota | ⏳ | UI `/admin` → Facturas |
+| G5 | Suscripción `suspended`/`canceled` bloquea el dashboard | Manual | `ProtectedRoute` bloquea | ⏳ | requiere navegador |
+
+### 8.8 Seguridad
+| ID | Escenario | Tipo | Esperado | Estado | Evidencia |
+|---|---|---|---|---|---|
+| H1 | Aislamiento multi-tenant (view-as por `is_member_of_chatwoot_account()`) | E2E | solo el negocio objetivo | ✅ | verificado 2026-07-09 (PROJECT_STATUS §14.2) |
+| H2 | `count_whatsapp_messages` con guard de autorización (no cross-tenant) | SQL/E2E | 0 para no-miembro | ✅ | fix + verificación 2026-07-09 (§15) |
+| H3 | Anti-enumeración de `request_checkout_status_link` (respuesta genérica) | Manual | mensaje genérico siempre | ⏳ | UI/HTTP |
+
+### 8.9 Purga y limpieza (post-ejecución)
+| ID | Escenario | Tipo | Esperado | Estado | Evidencia |
+|---|---|---|---|---|---|
+| I1 | `purge_organization_data` limpia org + sub + billing profile/periods/leads (cascada) | E2E | conteos en 0 | ✅ | 2026-07-20 (2 orgs efímeras purgadas) |
+| I2 | Orgs reales intactas tras el e2e (`Test`/`Steve`/`Test 3`) | E2E | 3 orgs, invariantes 0 | ✅ | 2026-07-20 |
+
+> **Conclusión:** el núcleo de la lógica de pagos y facturación (math, linaje, cierre recurrente mensual/anual, PayPhone e2e, seguridad multi-tenant) está **ejecutado y en verde**. Lo que queda ⏳ son flujos que exigen un navegador/sesión real (aprobar en `/admin`, subir comprobante, registro por formulario, suspensión, gating de rol) — se ejecutan siguiendo los pasos de las §3.x correspondientes antes de habilitar cobros reales de producción (ver `SL-PMO-004`).
