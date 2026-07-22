@@ -98,7 +98,13 @@ Al aprobarse cualquier pago, queda un `tax_document` en **`pending_issue`** ("fa
 3. Verificado el pago, en `/admin` → Facturas → **"Marcar pago"**: elegir **`paid`** (pagado), **`pending`** (pendiente) o **`waived`** (condonado) y agregar una **nota**.
 4. **Emitir y registrar la factura** de ese período (mismo procedimiento SRI del §5).
 
-> **Limitación conocida y aceptada (no es un error):** el recurrente **no tiene flujo de comprobante** como el pago inicial — "Marcar pago" es solo un **marcador manual**. Facturas funciona como **libro contable + marcador**, no como cobranza automática. Automatizar el cobro recurrente con tarjeta requiere tokenización (fase futura, SL-PMO-002 §30.3).
+> **Actualización 2026-07-21 (cobro recurrente completo):** el recurrente **ya tiene flujo de cobro**, no solo el marcador. Ahora:
+> - **Recordatorios automáticos por correo** al negocio (días 0/3/7/12 desde el cierre) con monto + datos de transferencia (cron `billing-send-reminders`).
+> - El negocio **paga en la app**: `/facturacion` → sube el comprobante de la transferencia → el equipo lo revisa/aprueba en `/admin → Facturas` (igual que el pago inicial) → el período queda `paid` + se crea el `tax_document`.
+> - **Auto-suspensión por impago** (cron `billing-suspend-overdue`): impago ≥ 5 días → `past_due`; ≥ 15 días → `suspended` (dashboard bloqueado). Al marcar/aprobar el pago, la suscripción **se reactiva automáticamente**. Parámetros en `billing_settings.recurring_dunning`.
+> - "Marcar pago" (paid/pending/waived) sigue existiendo como **override manual** del equipo.
+>
+> **Lo único aún manual/pendiente:** el **cobro automático con tarjeta** (tokenización) — bloqueado por habilitación PayPhone + proxy; ver `SL-PMO-006`. Detalle técnico de todo lo anterior en `docs/payments-qa/RECURRING_BILLING_IMPLEMENTACION.md`.
 
 ---
 

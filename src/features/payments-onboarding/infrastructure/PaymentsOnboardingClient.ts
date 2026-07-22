@@ -304,7 +304,59 @@ export const paymentsOnboardingClient = {
             issueDate: input.issueDate ?? "",
         }).then(ensureOk);
     },
+
+    // ===== Cobro recurrente (negocio autenticado) =====
+    async listMyBillingPeriods(): Promise<{ periods: MyBillingPeriod[]; bankAccount: Record<string, unknown> | null }> {
+        const response = await invokeAuthenticatedFunction<ApiBaseResponse & { periods: MyBillingPeriod[]; bankAccount: Record<string, unknown> | null }>(FUNCTION_NAME, {
+            action: "list_my_billing_periods",
+        });
+        const ok = ensureOk(response);
+        return { periods: ok.periods ?? [], bankAccount: ok.bankAccount ?? null };
+    },
+
+    async startRecurringPayment(billingPeriodId: string): Promise<{ paymentIntentId: string; status: string }> {
+        const response = await invokeAuthenticatedFunction<ApiBaseResponse & { paymentIntentId: string; status: string }>(FUNCTION_NAME, {
+            action: "start_recurring_payment",
+            billingPeriodId,
+        });
+        const ok = ensureOk(response);
+        return { paymentIntentId: ok.paymentIntentId, status: ok.status };
+    },
+
+    async uploadRecurringProof(input: {
+        paymentIntentId: string;
+        fileName: string;
+        contentType: string;
+        fileBase64: string;
+        amountDeclaredUsd?: number;
+        transferDate?: string;
+        sourceBank?: string;
+        transferReference?: string;
+        comment?: string;
+    }): Promise<void> {
+        await invokeAuthenticatedFunction<ApiBaseResponse>(FUNCTION_NAME, {
+            action: "upload_recurring_proof",
+            ...input,
+        }).then(ensureOk);
+    },
+
+    async submitRecurringForReview(paymentIntentId: string): Promise<void> {
+        await invokeAuthenticatedFunction<ApiBaseResponse>(FUNCTION_NAME, {
+            action: "submit_recurring_for_review",
+            paymentIntentId,
+        }).then(ensureOk);
+    },
 };
+
+export interface MyBillingPeriod {
+    id: string;
+    period_start: string;
+    period_end: string;
+    plan_code: string;
+    total_amount_usd: number | string;
+    payment_status: "pending" | "paid" | "waived";
+    payment: { id: string; status: string; provider: string } | null;
+}
 
 export const fileToBase64 = (file: File): Promise<string> =>
     new Promise((resolve, reject) => {

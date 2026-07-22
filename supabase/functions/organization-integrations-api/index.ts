@@ -1018,6 +1018,11 @@ serve(async (req) => {
                 paid_by: paymentStatus === "pending" ? null : profile.userId,
             }).eq("id", billingPeriodId);
             if (error) throw new Error(error.message);
+            // Reactivación inmediata: si al marcar pagado/condonado ya no quedan períodos impagos,
+            // el reconciliador reactiva la suscripción suspendida por morosidad (sin esperar al cron).
+            if (paymentStatus !== "pending") {
+                await supabase.rpc("suspend_overdue_subscriptions");
+            }
             return jsonResponse({ ok: true });
         }
 
