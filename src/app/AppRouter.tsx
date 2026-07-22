@@ -11,6 +11,7 @@ const CheckoutStatusPage = lazy(() => import("@/pages/CheckoutStatusPage"));
 const ForgotPassword = lazy(() => import("@/pages/ForgotPassword"));
 const ResetPassword = lazy(() => import("@/pages/ResetPassword"));
 const Team = lazy(() => import("@/pages/Team"));
+const FacturacionPage = lazy(() => import("@/pages/FacturacionPage"));
 const DashboardLayout = lazy(() => import("@/components/DashboardLayout"));
 const NotFound = lazy(() => import("@/pages/NotFound"));
 const OnboardingBreRoute = lazy(() => import("@/features/onboarding-bre/ui/OnboardingBreRoute")
@@ -41,6 +42,14 @@ export const AppRouter = () => (
                     element={
                         <ProtectedRoute>
                             <Team />
+                        </ProtectedRoute>
+                    }
+                />
+                <Route
+                    path="/facturacion"
+                    element={
+                        <ProtectedRoute>
+                            <FacturacionPage />
                         </ProtectedRoute>
                     }
                 />
