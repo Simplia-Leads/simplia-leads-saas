@@ -24,34 +24,32 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { listPendingActivations, adminSaveChatwootCredentials } from "@/infrastructure/supabase/AdminPortalClient";
 import type { OrgFilter, PendingActivationRow } from "@/features/admin/model/types";
 import { REVIEW_STATUS_LABELS, reviewStatusBadgeClassName } from "@/features/admin/model/statusLabels";
-import { parseChatwootConnectionUrl } from "@/features/admin/model/chatwootConnectionInput";
+import { resolveChatwootActivationInput, SELF_HOSTED_URL_EXAMPLE } from "@/features/admin/model/chatwootConnectionInput";
 
 const formatDate = (value: string | null) =>
     value ? new Date(value).toLocaleString("es-EC", { dateStyle: "medium", timeStyle: "short" }) : "—";
 
 const ActivationForm = ({ row, onActivated }: { row: PendingActivationRow; onActivated: () => void }) => {
     const [chatwootUrl, setChatwootUrl] = useState("");
-    const [baseUrl, setBaseUrl] = useState<string | null>(null);
+    const [manualAccountId, setManualAccountId] = useState("");
     const [apiToken, setApiToken] = useState("");
     const [showApiToken, setShowApiToken] = useState(false);
-    const [accountId, setAccountId] = useState("");
     const [error, setError] = useState("");
     const [warning, setWarning] = useState("");
 
-    const handleUrlChange = (value: string) => {
-        setChatwootUrl(value);
-        const parsed = parseChatwootConnectionUrl(value);
-        setBaseUrl(parsed.baseUrl);
-        if (parsed.accountId !== null) setAccountId(String(parsed.accountId));
-    };
+    // Single source of truth for the two accepted shapes (Cloud = número a mano;
+    // self-hosted = URL COMPLETA con /app/accounts/N). No auto-fill del Account ID:
+    // si la URL self-hosted no lo trae, resolution.error bloquea el submit.
+    const resolution = resolveChatwootActivationInput(chatwootUrl, manualAccountId);
+    const isSelfHosted = resolution.mode === "self_hosted";
+    const hasUrlText = chatwootUrl.trim().length > 0;
 
     const mutation = useMutation({
         mutationFn: async () => {
-            const numericAccountId = Number(accountId.trim());
-            if (!Number.isFinite(numericAccountId) || numericAccountId <= 0) {
-                throw new Error("El account ID debe ser un número válido.");
+            if (resolution.error || resolution.accountId === null) {
+                throw new Error(resolution.error ?? "Completa los datos de conexión de Chatwoot.");
             }
-            return adminSaveChatwootCredentials(row.organizationId, apiToken.trim(), numericAccountId, baseUrl);
+            return adminSaveChatwootCredentials(row.organizationId, apiToken.trim(), resolution.accountId, resolution.baseUrl);
         },
         onSuccess: ({ warning: saveWarning }) => {
             setWarning(saveWarning ?? "");
@@ -61,7 +59,17 @@ const ActivationForm = ({ row, onActivated }: { row: PendingActivationRow; onAct
         onError: (err) => setError(err instanceof Error ? err.message : "No se pudo activar el dashboard."),
     });
 
-    const canSubmit = apiToken.trim().length > 0 && accountId.trim().length > 0 && !mutation.isPending;
+    const canSubmit =
+        apiToken.trim().length > 0 &&
+        resolution.accountId !== null &&
+        resolution.error === null &&
+        !mutation.isPending;
+
+    // En self-hosted el Account ID es de solo lectura (viene de la URL); en Cloud
+    // es el número que el admin escribe a mano.
+    const accountIdFieldValue = isSelfHosted
+        ? (resolution.accountId !== null ? String(resolution.accountId) : "")
+        : manualAccountId;
 
     return (
         <div className="space-y-4">
@@ -81,23 +89,30 @@ const ActivationForm = ({ row, onActivated }: { row: PendingActivationRow; onAct
             )}
             <div className="rounded-md border border-muted bg-muted/40 p-3 text-xs text-muted-foreground space-y-1">
                 <p><strong className="text-foreground">¿Cómo lleno esto?</strong></p>
-                <p><strong className="text-foreground">Chatwoot self-hosted</strong> (instancia propia, ej. Railway): pega abajo la <strong>URL completa</strong> de la cuenta, tal cual la ves en tu navegador (ej. <code>https://tu-instancia.up.railway.app/app/accounts/1/...</code>). Detecta la instancia y el Account ID automáticamente.</p>
+                <p><strong className="text-foreground">Chatwoot self-hosted</strong> (instancia propia, ej. Railway): pega abajo la <strong>URL COMPLETA</strong> de la cuenta, tal cual la ves en tu navegador — debe incluir la parte <code>/app/accounts/N</code>. Ejemplo: <code>{SELF_HOSTED_URL_EXAMPLE}</code>. De ahí se detectan la instancia y el Account ID.</p>
                 <p><strong className="text-foreground">Chatwoot Cloud</strong> (app.chatwoot.com): deja la URL vacía y escribe solo el número en Account ID.</p>
             </div>
             <div className="space-y-2">
                 <Label htmlFor={`chatwootUrl-${row.organizationId}`}>URL de la cuenta de Chatwoot <span className="text-muted-foreground font-normal">(solo self-hosted)</span></Label>
                 <Input
                     id={`chatwootUrl-${row.organizationId}`}
-                    placeholder="https://tu-instancia.up.railway.app/app/accounts/1/profile/settings"
+                    placeholder={SELF_HOSTED_URL_EXAMPLE}
                     value={chatwootUrl}
-                    onChange={(event) => handleUrlChange(event.target.value)}
+                    onChange={(event) => setChatwootUrl(event.target.value)}
                     disabled={mutation.isPending}
+                    aria-invalid={Boolean(hasUrlText && resolution.error)}
                 />
-                <p className="text-xs text-muted-foreground">
-                    {baseUrl
-                        ? `✓ Instancia detectada: ${baseUrl}${accountId.trim() ? ` · Account ID ${accountId.trim()}` : " · escribe el Account ID abajo"}`
-                        : "Pega la URL completa (con /accounts/N/…). Déjala vacía si usas Chatwoot Cloud."}
-                </p>
+                {!hasUrlText ? (
+                    <p className="text-xs text-muted-foreground">
+                        Déjala vacía si el negocio usa Chatwoot Cloud (app.chatwoot.com) y escribe solo el Account ID abajo.
+                    </p>
+                ) : resolution.error ? (
+                    <p className="text-xs font-medium text-destructive">⚠ {resolution.error}</p>
+                ) : (
+                    <p className="text-xs text-muted-foreground">
+                        ✓ Instancia detectada: <span className="text-foreground">{resolution.baseUrl}</span> · Account ID <span className="text-foreground">{resolution.accountId}</span>
+                    </p>
+                )}
             </div>
             <div className="space-y-2">
                 <Label htmlFor={`apiToken-${row.organizationId}`}>API access token de Chatwoot</Label>
@@ -128,12 +143,15 @@ const ActivationForm = ({ row, onActivated }: { row: PendingActivationRow; onAct
                     id={`accountId-${row.organizationId}`}
                     inputMode="numeric"
                     placeholder="1"
-                    value={accountId}
-                    onChange={(event) => setAccountId(event.target.value)}
-                    disabled={mutation.isPending}
+                    value={accountIdFieldValue}
+                    onChange={(event) => setManualAccountId(event.target.value)}
+                    disabled={isSelfHosted || mutation.isPending}
+                    readOnly={isSelfHosted}
                 />
                 <p className="text-xs text-muted-foreground">
-                    Se autocompleta al pegar la URL (self-hosted). Para Chatwoot Cloud, escribe solo el número.
+                    {isSelfHosted
+                        ? "Se toma automáticamente de la URL self-hosted. Para cambiarlo, corrige la URL de arriba."
+                        : "Chatwoot Cloud: escribe solo el número de la cuenta (por ejemplo, 1)."}
                 </p>
             </div>
             <AlertDialog>
@@ -147,8 +165,8 @@ const ActivationForm = ({ row, onActivated }: { row: PendingActivationRow; onAct
                     <AlertDialogHeader>
                         <AlertDialogTitle>Confirma la activación</AlertDialogTitle>
                         <AlertDialogDescription>
-                            Vas a conectar la cuenta de Chatwoot <strong>{accountId.trim()}</strong>
-                            {baseUrl ? <> en <strong>{baseUrl}</strong></> : null} con el negocio{" "}
+                            Vas a conectar la cuenta de Chatwoot <strong>{resolution.accountId}</strong>
+                            {resolution.baseUrl ? <> en <strong>{resolution.baseUrl}</strong></> : <> en <strong>Chatwoot Cloud</strong></>} con el negocio{" "}
                             <strong>{row.organizationName}</strong> (token termina en <strong>…{apiToken.trim().slice(-4)}</strong>).
                             Esto crea los webhooks, etiquetas y atributos automáticamente, desbloquea su dashboard y le envía el correo de activación.
                         </AlertDialogDescription>

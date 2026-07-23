@@ -2,7 +2,9 @@ import assert from "node:assert/strict";
 import createJiti from "jiti";
 
 const jiti = createJiti(import.meta.url);
-const { parseChatwootConnectionUrl } = jiti("../../src/features/admin/model/chatwootConnectionInput.ts");
+const { parseChatwootConnectionUrl, resolveChatwootActivationInput, SELF_HOSTED_URL_EXAMPLE } = jiti(
+    "../../src/features/admin/model/chatwootConnectionInput.ts",
+);
 
 const test = (name, fn) => {
     try {
@@ -53,4 +55,65 @@ test("returns nulls for empty or whitespace-only input", () => {
 test("returns nulls for input that is not a hostname (bare number or word)", () => {
     assert.deepEqual(parseChatwootConnectionUrl("5"), { baseUrl: null, accountId: null });
     assert.deepEqual(parseChatwootConnectionUrl("randomword"), { baseUrl: null, accountId: null });
+});
+
+// --- resolveChatwootActivationInput -----------------------------------------
+
+test("Cloud: empty URL + manual account id resolves to cloud mode with a null base url", () => {
+    const result = resolveChatwootActivationInput("", "1");
+    assert.deepEqual(result, { mode: "cloud", baseUrl: null, accountId: 1, error: null });
+});
+
+test("Cloud: empty URL + empty account id is incomplete but not an error yet", () => {
+    const result = resolveChatwootActivationInput("", "");
+    assert.deepEqual(result, { mode: "cloud", baseUrl: null, accountId: null, error: null });
+});
+
+test("Cloud: a non-numeric or non-positive account id is a blocking error", () => {
+    for (const bad of ["abc", "0", "-3", "1.5"]) {
+        const result = resolveChatwootActivationInput("", bad);
+        assert.equal(result.mode, "cloud");
+        assert.equal(result.accountId, null);
+        assert.ok(result.error, `expected an error for account id ${bad}`);
+    }
+});
+
+test("Self-hosted: a COMPLETE account URL resolves base url + account id from the URL", () => {
+    const result = resolveChatwootActivationInput(
+        "https://simplia-leads-saas-testings-production.up.railway.app/app/accounts/1/profile/settings",
+        "",
+    );
+    assert.deepEqual(result, {
+        mode: "self_hosted",
+        baseUrl: "https://simplia-leads-saas-testings-production.up.railway.app",
+        accountId: 1,
+        error: null,
+    });
+});
+
+test("Self-hosted: a bare instance URL (no /accounts/N) is a BLOCKING error with the example", () => {
+    for (const bare of [
+        "simplia-leads-saas-testings-production.up.railway.app",
+        "simpliacollect-production.up.railway.app",
+        "https://chatwoot-production-85da.up.railway.app",
+    ]) {
+        const result = resolveChatwootActivationInput(bare, "");
+        assert.equal(result.mode, "self_hosted");
+        assert.equal(result.accountId, null, `${bare} must not resolve an account id`);
+        assert.ok(result.error, `${bare} must be a blocking error`);
+        assert.ok(result.error.includes(SELF_HOSTED_URL_EXAMPLE), "the error must show the example URL");
+    }
+});
+
+test("Self-hosted: a hand-typed account id CANNOT rescue a bare URL (id only comes from the URL)", () => {
+    const result = resolveChatwootActivationInput("https://chatwoot-production-85da.up.railway.app", "1");
+    assert.equal(result.accountId, null);
+    assert.ok(result.error, "a bare self-hosted URL stays blocked even with a manual account id");
+});
+
+test("Self-hosted: garbage that is not a hostname is an invalid-URL error", () => {
+    const result = resolveChatwootActivationInput("randomword", "");
+    assert.equal(result.mode, "self_hosted");
+    assert.equal(result.baseUrl, null);
+    assert.ok(result.error);
 });
