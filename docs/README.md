@@ -21,9 +21,10 @@ Documentos de dirección/PMO. Códigos **SL-PMO**. Fuente canónica (antes viví
 |---|---|---|---|
 | `Plan_Maestro_Integral_SimpliaLeads_MVP_v1.0.md` / `.docx` | SL-PMO-001 | Plan maestro integral del MVP SaaS | 🟢 |
 | `SL-PMO-002_Estrategia_Pagos_Conciliacion_Facturacion_..._v1.0.md` / `.docx` | SL-PMO-002 | Estrategia de pagos, conciliación y facturación (incl. PayPhone) | 🟢 |
-| `SL-PMO-003_Desbloqueo_PayPhone_GeoRestriccion_v1.0.md` / `.docx` | SL-PMO-003 | Geo-bloqueo de PayPhone: opciones (proxy) y decisión de Dirección | 🟢 |
+| `SL-PMO-003_Desbloqueo_PayPhone_GeoRestriccion_v1.0.md` / `.docx` | SL-PMO-003 | Geo-bloqueo de PayPhone: por qué el servidor puente (VPS Ecuador), cuál, cuánto cuesta, cómo verificarlo, y decisión de Dirección (v1.2) | 🟢 |
 | `SL-PMO-004_Paso_a_Produccion_PayPhone_v1.0.md` / `.docx` | SL-PMO-004 | Runbook para pasar PayPhone de pruebas a producción | 🟢 |
 | `SL-PMO-005_Guia_Operativa_Pagos_Facturacion_v1.0.md` / `.docx` | SL-PMO-005 | Guía operativa del equipo para cada pago y su facturación | 🟢 |
+| `SL-PMO-006_Cobro_Recurrente_Tokenizado_PayPhone_v1.0.md` | SL-PMO-006 | Diseño + runbook del cobro recurrente automático con tarjeta (tokenización PayPhone); dormido hasta habilitación + proxy (SL-PMO-003) | 🟢 |
 
 ## `payments-qa/` — Pruebas de pagos y facturación (🟢 vivos)
 | Documento | Qué es | Estado |
