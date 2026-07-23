@@ -49,4 +49,60 @@ Falta (construir cuando se abran las compuertas):
 Quitar `PAYPHONE_PROXY_URL` (el cobro tokenizado deja de correr; sin proxy es no-op) o apagar el flag `tokenization_enabled`. El recurrente vuelve a manual.
 
 ---
+
+## Anexo A — Solicitud de habilitación de tokenización (lista para enviar)
+
+**✅ ENVIADO 2026-07-22** a `support@help.payphone.app`. Esperando respuesta de PayPhone (plazo estimado 3–5 días hábiles, ver §2). Cuando respondan, registrar aquí la resolución y retomar §4-5 (consentimiento + vault + cron) en paralelo con el VPS.
+
+**Actualizado (2026-07-22) — canales confirmados:**
+1. **Correo de soporte (recomendado para este mensaje)**: `support@help.payphone.app` — respuesta en ~24h, atención lunes a domingo. Pegar el mensaje de abajo tal cual, con el asunto incluido.
+2. **Formulario "Hablar con un asesor"** en `https://payphone.app/soluciones/funcionalidades-especiales` (sección "Tokenización de tarjetas") — es un formulario CRM corto (nombre/negocio/teléfono), no acepta el mensaje largo; útil como canal alterno o para acelerar seguimiento después de enviar el correo.
+3. **Tu ejecutivo de cuenta de PayPhone**, si tienes uno asignado — es la vía más rápida si ya existe.
+
+(`https://payphone.app/contacto` no tiene formulario propio, solo redirige a WhatsApp/redes/el correo de soporte de arriba.)
+
+**Mensaje listo para copiar y pegar** (mismos datos del comercio que ya usamos con PayPhone en SL-PMO-003):
+
+```
+Asunto: Solicitud de habilitación de tokenización (cardToken) — 1793224254001
+
+Estimado equipo de PayPhone:
+
+Solicitamos la habilitación de la funcionalidad de tokenización (cardToken) para
+cobros recurrentes, sobre nuestra integración ya operativa del Botón de Pago /
+Cajita de Pagos.
+
+Datos del comercio:
+- RUC del comercio: 1793224254001
+- Nombre del comercio: Simplia S.A.S.
+- Giro del negocio: Servicios de tecnología, desarrollo de software y soluciones
+  Software as a Service (SaaS).
+- StoreID: fb0c0adb-6472-43c9-afe8-7016e00beaad
+
+Caso de uso:
+- SimpliaLeads es un SaaS por suscripción mensual. Hoy el pago inicial se cobra
+  con el Botón de Pago / Cajita de Pagos (ya en producción). Buscamos habilitar
+  la tokenización para que, con el consentimiento explícito del cliente en el
+  primer pago, podamos generar cobros mensuales recurrentes automáticos sin
+  pedirle nuevamente los datos de su tarjeta.
+- Tarjetas: Visa y Mastercard.
+- Entendemos el requisito de mantener el 10% del saldo tokenizado retenido por
+  6 meses y lo aceptamos como parte del proceso.
+
+Quedamos atentos a los siguientes pasos (formulario formal, documentación
+adicional que requieran, o el enlace de autogestión si existe).
+
+Información de contacto:
+- Nombre: Justin Gomezcoello
+- Teléfono: 0980267544
+- Correo electrónico: justin.gomezcoello@simpliaconsulting.com
+
+Saludos cordiales,
+Justin Gomezcoello
+Simplia S.A.S.
+```
+
+**Al recibir la aprobación:** guardar la confirmación de PayPhone (correo/documento) y avisar para retomar la §4-5 de este documento (construir consentimiento + vault + cron `charge_due_tokenized_periods`) en paralelo con el proxy/VPS.
+
+---
 Confidencial — Uso interno Simplia
