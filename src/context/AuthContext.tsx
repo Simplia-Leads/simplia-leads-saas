@@ -114,9 +114,24 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         });
 
         const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
-            clearCacheOnUserChange(session?.user?.id ?? null);
+            const nextUserId = session?.user?.id ?? null;
+            // Detectar el cambio de usuario ANTES de que clearCacheOnUserChange
+            // actualice la ref interna.
+            const isNewUser = nextUserId !== null && nextUserId !== lastUserIdRef.current;
+            clearCacheOnUserChange(nextUserId);
             setUser(session?.user ?? null);
             if (session?.user) {
+                // Solo re-activar el gate de carga cuando cambia el usuario
+                // autenticado (login / cambio de cuenta). Mientras loadProfile
+                // resuelve rol + paymentGateSatisfied, ProtectedRoute debe ver
+                // loading=true, o renderiza sus pantallas de bloqueo contra el
+                // estado por defecto stale (paymentGateSatisfied=false) y
+                // parpadea "Pago inicial pendiente" antes de redirigir.
+                // Un refresh de token del MISMO usuario NO debe tocar loading:
+                // checkOnboardingStatus conserva el gate ya resuelto y un
+                // spinner de pantalla completa desmontaría el dashboard (p. ej.
+                // en una sesión "Ver dashboard" / view-as de /admin).
+                if (isNewUser) setLoading(true);
                 loadProfile(session.user.id).finally(() => setLoading(false));
             } else {
                 setRole(null);
