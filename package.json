@@ -10,7 +10,7 @@
     "lint": "eslint .",
     "preview": "vite preview",
     "typecheck": "tsc -p tsconfig.app.json --noEmit",
-    "test:domain": "node tests/domain/leadRules.test.mjs && node tests/domain/conversationRules.test.mjs && node tests/domain/permissions.test.mjs && node tests/domain/rucValidation.test.mjs && node tests/domain/billingRules.test.mjs && node tests/domain/checkoutPricing.test.mjs && node tests/domain/payphone.test.mjs && node tests/domain/recurringDunning.test.mjs",
+    "test:domain": "node tests/domain/leadRules.test.mjs && node tests/domain/conversationRules.test.mjs && node tests/domain/permissions.test.mjs && node tests/domain/supportRules.test.mjs && node tests/domain/rucValidation.test.mjs && node tests/domain/billingRules.test.mjs && node tests/domain/checkoutPricing.test.mjs && node tests/domain/payphone.test.mjs && node tests/domain/recurringDunning.test.mjs && node tests/domain/botSettingsRules.test.mjs",
     "test:application": "node tests/application/dashboardViewModel.test.mjs",
     "test:infrastructure": "node tests/infrastructure/conversationMapper.test.mjs",
     "test:features": "node tests/features/followupModel.test.mjs && node tests/features/scoringModel.test.mjs && node tests/features/reportExportModel.test.mjs && node tests/features/reportCatalog.test.mjs && node tests/features/aiReportPrompt.test.mjs && node tests/features/metaAdsInsightsModel.test.mjs && node tests/features/onboardingBreModel.test.mjs && node tests/features/adminPortalModel.test.mjs && node tests/features/googleOAuthState.test.mjs && node tests/features/chatwootProvisioning.test.mjs && node tests/features/chatwootConnectionInput.test.mjs && node tests/features/payphoneCajitaReturn.test.mjs",

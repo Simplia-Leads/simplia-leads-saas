@@ -32,6 +32,42 @@ Documentos de dirección/PMO. Códigos **SL-PMO**. Fuente canónica (antes viví
 | `BILLING_PAYMENTS_TEST_PLAN.md` / `.docx` | Plan de pruebas (caja negra/blanca) + matriz de ejecución §8 con resultados | 🟢 |
 | `QA_CHECKLIST_MANUAL_PAGOS.md` / `.docx` | Checklist manual (navegador) previo a producción | 🟢 |
 
+## `help-center/` — Centro de Ayuda, soporte y videos (🟢 vivos)
+| Documento | Qué es | Estado |
+|---|---|---|
+| `README.md` | Índice canónico, reglas de fuente y resumen del alcance | 🟢 |
+| `Plan_Centro_Ayuda_Soporte_Videos_SimpliaLeads_MVP.md` / `.docx` | Plan formal, catálogo de 20 videos, guiones completos y FAQs candidatas | 🟢, pendiente de aprobación editorial |
+| `IMPLEMENTACION_TECNICA_CENTRO_AYUDA_SOPORTE.md` | Arquitectura implementada, API, datos, seguridad, despliegue y pruebas | 🟢 |
+| `OPERACION_APROBACION_PUBLICACION_CONTENIDO.md` | Flujo de revisión, grabación, Loom, QA, publicación y mantenimiento | 🟢 |
+| `ESTADO_Y_PENDIENTES_CENTRO_AYUDA.md` | Estado real, pendientes, riesgos y siguiente hito | 🟢 |
+
+## `ajustes/` — Módulo Ajustes: settings del negocio y del bot (🟢 vivos)
+Diseño canónico del módulo `/ajustes` (shell Cuenta/Preferencias/Notificaciones/Bot). La sección Bot
+implementa la Fase 5 pendiente de Onboarding Break: settings editables + regeneración controlada +
+versionado/publicación/rollback del prompt.
+
+| Documento | Qué es | Estado |
+|---|---|---|
+| `README.md` | Índice canónico y reglas clave del módulo | 🟢 |
+| `PLAN_MODULO_AJUSTES_SETTINGS_BOT.md` | Diseño completo: secciones, módulos del bot, ciclo de regeneración, modelo de datos, API, integración n8n | 🟢 |
+| `ESTADO_Y_PENDIENTES_AJUSTES.md` | Estado real por fase, checklists y siguiente hito | 🟢 |
+
+## `onboarding-break/` — Docs fuente del módulo Onboarding Break (📄 referencia)
+Especificación y roadmap originales (jun-2026) del onboarding con IA, implementado como la feature
+`onboarding-bre`. El `README.md` de la carpeta trae el mapa doc→realidad (qué se implementó, con qué
+variaciones, y que la Fase 5 "Settings" es el módulo Ajustes). Los `.docx` son el master visual
+(los `.md` convertidos no incluyen imágenes).
+
+| Documento | Qué es | Estado |
+|---|---|---|
+| `Documento_Onboarding_Break_SimpliaLeads.md` / `.docx` | Spec funcional/técnica/operativa v2.0 del módulo | 📄 (implementado con variaciones) |
+| `Roadmap_Onboarding_Break_SimpliaLeads.md` / `.docx` | Roadmap de implementación por días/fases | 📄 (ejecutado con variaciones; Fase 5 → `ajustes/`) |
+
+## `outbound/` — Módulo Outbound / Campañas (🟢 spec viva, módulo futuro)
+| Documento | Qué es | Estado |
+|---|---|---|
+| `Documentacion_Modulo_Outbound_SimpliaLeads_v2.md` / `.docx` | Spec v0.2 auditada: campañas puntuales + campañas activas de seguimiento (Email/WhatsApp), auditoría end-to-end, modelo de datos, roadmap 5 fases | 🟢 (no implementado; hoy solo placeholder «Campañas» en el sidebar) |
+
 ## `architecture/` — Arquitectura y decisiones técnicas
 | Documento | Qué es | Estado |
 |---|---|---|
@@ -61,7 +97,6 @@ Documentos de dirección/PMO. Códigos **SL-PMO**. Fuente canónica (antes viví
 | `Sistema_Flujo_Conversacional_Simplia_Chatbot_ISO10013.docx` / `.pdf` | Sistema de flujo conversacional (inicio a fin) | 📄 |
 | `Plantillas_Uso_Chatbot_ISO10013.docx` | Plantillas de uso del chatbot | 📄 |
 | `Feature Implementación- Registro Manual de Prospectos.docx` | Feature: registro manual de prospectos | 📄 |
-| `Plan_Centro_Ayuda_Soporte_Videos_SimpliaLeads_MVP.docx` | Plan del centro de ayuda / soporte / videos | 📄 |
 
 ## `guides/` — Guías de operación comercial (📄 referencia)
 `Guia_Simplia_Categorizacion_Leads.docx`, `Guia_Simplia_Datos_A_Recoger.docx`,

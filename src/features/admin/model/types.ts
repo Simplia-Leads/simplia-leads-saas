@@ -105,8 +105,8 @@ export interface AdminDiscountRow {
     isActive: boolean;
 }
 
-/** Navegación/filtro compartido entre los 4 módulos del portal admin (Task 7 los consume desde AdminPortalPage.tsx, Task 8/9/10 desde sus tabs). Viven aquí, no en AdminPortalPage.tsx, para que las features no importen tipos desde un componente de página. */
-export type AdminPortalTab = "subscriptions" | "activations" | "invoices" | "plans";
+/** Navegación/filtro compartido entre los módulos del portal admin. */
+export type AdminPortalTab = "subscriptions" | "activations" | "invoices" | "plans" | "support";
 export type ActivationsSubTab = "payments" | "chatwoot";
 
 export interface OrgFilter {

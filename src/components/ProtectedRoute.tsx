@@ -3,12 +3,14 @@ import { useAuth } from '@/context/useAuth';
 import { Loader2 } from 'lucide-react';
 import SubscriptionSuspended from '@/pages/SubscriptionSuspended';
 import PaymentRequired from '@/pages/PaymentRequired';
+import type { UserRole } from '@/context/authContextValue';
 
 interface ProtectedRouteProps {
     children: React.ReactNode;
+    allowedRoles?: UserRole[];
 }
 
-const ProtectedRoute = ({ children }: ProtectedRouteProps) => {
+const ProtectedRoute = ({ children, allowedRoles }: ProtectedRouteProps) => {
     const { user, role, loading, onboardingCompleted, subscriptionStatus, paymentGateSatisfied } = useAuth();
     const location = useLocation();
 
@@ -22,6 +24,10 @@ const ProtectedRoute = ({ children }: ProtectedRouteProps) => {
 
     if (!user) {
         return <Navigate to="/login" state={{ from: location }} replace />;
+    }
+
+    if (allowedRoles && (!role || !allowedRoles.includes(role))) {
+        return <Navigate to={role === 'platform_admin' ? '/admin' : '/'} replace />;
     }
 
     // platform_admin has no organization of its own, so the onboarding and

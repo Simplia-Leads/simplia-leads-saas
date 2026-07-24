@@ -9,7 +9,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Badge } from '@/components/ui/badge';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { ArrowLeft, Loader2, UserPlus } from 'lucide-react';
+import { Loader2, UserPlus } from 'lucide-react';
 import {
     inviteTeamMember,
     listTeam,
@@ -117,13 +117,10 @@ const Team = () => {
     }
 
     return (
-        <div className="min-h-screen bg-slate-50 p-4 md:p-8">
-            <div className="max-w-4xl mx-auto space-y-6">
-                <div className="flex items-center gap-3">
-                    <Link to="/" className="text-muted-foreground hover:text-foreground">
-                        <ArrowLeft className="h-5 w-5" />
-                    </Link>
-                    <h1 className="text-2xl font-bold">Equipo</h1>
+        <div className="mx-auto max-w-4xl space-y-6">
+                <div>
+                    <h2 className="text-2xl font-bold text-[#152252]">Equipo</h2>
+                    <p className="mt-1 text-sm text-muted-foreground">Invita integrantes y asigna el acceso necesario para su trabajo.</p>
                 </div>
 
                 <Card>
@@ -250,7 +247,6 @@ const Team = () => {
                         </CardContent>
                     </Card>
                 )}
-            </div>
         </div>
     );
 };

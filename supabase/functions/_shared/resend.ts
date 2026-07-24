@@ -31,9 +31,11 @@ export interface SimpliaEmailContent {
     cta?: { label: string; url: string };
     /** Small gray line under the body (e.g. "Si no lo pediste, ignora este correo."). */
     footnote?: string;
+    /** Address displayed in the footer. */
+    supportEmail?: string;
 }
 
-export const renderSimpliaEmail = ({ title, paragraphsHtml, cta, footnote }: SimpliaEmailContent): string => {
+export const renderSimpliaEmail = ({ title, paragraphsHtml, cta, footnote, supportEmail = "soporte@simpliaconsulting.com" }: SimpliaEmailContent): string => {
     const paragraphs = paragraphsHtml
         .map((html) => `<p style="margin:0 0 16px;font-size:15px;line-height:1.65;color:#475569;">${html}</p>`)
         .join("");
@@ -63,7 +65,7 @@ export const renderSimpliaEmail = ({ title, paragraphsHtml, cta, footnote }: Sim
         + `</td></tr>`
         + `<tr><td style="padding:20px 32px;background-color:#f8fafc;border-top:1px solid #e2e8f0;">`
         + `<p style="margin:0 0 4px;font-size:12px;color:#94a3b8;">SimpliaLeads · Simplia Consulting</p>`
-        + `<p style="margin:0;font-size:12px;color:#94a3b8;">¿Dudas? Escríbenos a <a href="mailto:soporte@simpliaconsulting.com" style="color:#203885;text-decoration:none;">soporte@simpliaconsulting.com</a></p>`
+        + `<p style="margin:0;font-size:12px;color:#94a3b8;">¿Dudas? Escríbenos a <a href="mailto:${supportEmail}" style="color:#203885;text-decoration:none;">${supportEmail}</a></p>`
         + `</td></tr>`
         + `</table></td></tr></table></body></html>`;
 };

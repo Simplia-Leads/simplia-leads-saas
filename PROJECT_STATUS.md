@@ -546,3 +546,43 @@ La organización de Supabase (`pkjabzmrugvvgfyqpgux`, "Simplia Leads SaaS") est�
 ### Lección para futuras investigaciones
 
 `pg_cron` en estado `succeeded` **no** significa que el job hizo lo que debía — solo que el `net.http_post` se encoló sin error de SQL. Para confirmar que un cron que llama una Edge Function realmente funcionó: (1) revisar que la tabla de log propia de esa función (`cw.sync_runs` para `chatwoot-sync`) tenga filas recientes con `status: 'success'`, no solo que el cron aparezca en `cron.job_run_details`; (2) si hace falta, invocar la función manualmente vía `net.http_post` con las mismas credenciales del vault (`chatwoot_sync_project_url`/`chatwoot_sync_jwt`) y leer la respuesta real en `net._http_response`.
+
+## 16. Sidebar global, Centro de Ayuda y Soporte MVP (2026-07-23)
+
+Estado vigente: **implementado y desplegado; contenido audiovisual pendiente de aprobación**.
+
+- `CustomerAppShell` envuelve Dashboard, Ayuda, Facturación y Equipo con sidebar colapsable en escritorio y drawer móvil. Ajustes se muestra deshabilitado como `Próximamente`; Onboarding no aparece.
+- `/onboarding-bre` continúa siendo el gate automático de negocios incompletos. Solo `company_owner`, `company_admin`, `project_admin` y `platform_admin` pueden abrir sus rutas; roles operativos quedan fuera.
+- `/facturacion` está restringido a propietario/administradores y combina edición de `organization_billing_profiles` con periodos y comprobantes. RUC se valida en frontend y PostgreSQL; cambios de RUC/razón social requieren confirmación y quedan auditados.
+- `/ayuda` muestra tres pestañas cliente: `Videos guía`, `Preguntas FAQ` y `Soporte`. Con el interruptor apagado, Videos y FAQ muestran mockups `Próximamente`; Soporte permanece funcional.
+- El formulario cliente solicita módulo, urgencia y problema. Crea primero un ticket `SUP`, registra actividad y evento saneado, y luego intenta notificar por Resend. La UI solo confirma el código: no muestra correo, responsable, temporalidad del canal, decisiones de MVP ni escalamiento interno.
+- El destino vigente es `justin.gomezcoello@simpliaconsulting.com`, administrable desde datos y visible solo internamente. Los canales WhatsApp están archivados.
+- Migraciones aplicadas: `20260722120000_help_center_support.sql` y `20260723120000_help_center_email_support.sql`.
+- `support-api` versión 2 está activa y responde correctamente a preflight `OPTIONS`, resolviendo el bloqueo CORS observado desde Cloudflare.
+- `support-api` filtra contenido cliente a `published` y `audience_roles`; las acciones `admin_*` exigen `platform_admin`. La activación exige al menos 12 videos publicados con URL válida de Loom y una FAQ publicada.
+- `/admin` incorpora `Soporte`: Resumen, Tickets, Canales y Contenido. Los tickets usan P0-P3, estados canónicos, SLA L-V 09:00-18:00 `America/Guayaquil`, responsables, notas, adjuntos privados y clasificación de aprendizaje.
+- Estado de contenido: 20 videos `draft`, 17 FAQs `draft`, interruptor global apagado. Los guiones técnicos están preparados; falta ajuste comercial, aprobación de jefatura, grabación, Loom y QA.
+- Pendientes de endurecimiento documentados: prueba controlada de correo real; validación server-side de nota obligatoria al cerrar; alerta específica de P0/P1 sin responsable/próximos a vencer; métricas segmentadas por organización, módulo y categoría.
+- Frontend productivo verificado en la versión Cloudflare `699479df-3940-41d3-95b6-e4959090c87b`. `npm run check` aprobó.
+
+Paquete documental canónico:
+
+- `docs/help-center/README.md`
+- `docs/help-center/Plan_Centro_Ayuda_Soporte_Videos_SimpliaLeads_MVP.md`
+- `docs/help-center/Plan_Centro_Ayuda_Soporte_Videos_SimpliaLeads_MVP.docx`
+- `docs/help-center/IMPLEMENTACION_TECNICA_CENTRO_AYUDA_SOPORTE.md`
+- `docs/help-center/OPERACION_APROBACION_PUBLICACION_CONTENIDO.md`
+- `docs/help-center/ESTADO_Y_PENDIENTES_CENTRO_AYUDA.md`
+
+El Word y el Markdown del plan se generan desde `scripts/docs_generation/create_help_center_video_plan_docx.py`. La infraestructura permanece activa mientras el contenido público sigue apagado.
+
+## 17. Módulo Ajustes (settings del negocio y del bot) + placeholders Campañas/Integraciones (2026-07-23)
+
+Estado vigente: **diseño aprobado; implementación por fases en curso**. Diseño canónico y estado real: `docs/ajustes/` (`PLAN_MODULO_AJUSTES_SETTINGS_BOT.md` + `ESTADO_Y_PENDIENTES_AJUSTES.md`).
+
+- **Qué es**: habilita el ítem "Ajustes" del sidebar (deshabilitado como `Próximamente` desde el trabajo del Centro de Ayuda) como página real `/ajustes` con 4 secciones: **Cuenta** (todos los roles), **Preferencias**, **Notificaciones** y **Bot** (solo admins del negocio). La sección Bot implementa la **Fase 5 pendiente de Onboarding Break** ("Settings y regeneración controlada", ver `docs/onboarding-break/`): edición por módulos de todo lo que afecta el prompt (comportamiento, FAQs, plantillas, filtros, datos del lead, ubicaciones/horarios, agenda, restricciones), con regeneración controlada, versión nueva por cambio, publicación por el negocio y rollback, todo auditado en `bre.audit_logs`.
+- **Reglas de producto cerradas**: el objetivo operativo (citas ↔ reuniones) es **inmutable** — se muestra read-only, no existe vía de cambio ni por UI ni por API; la sección Bot solo se habilita **tras la activación de Chatwoot** (antes, el único flujo de edición es el wizard + revisión técnica con `save_prompt_candidate`); el negocio publica sus propios cambios con preview del diff de bloques y rollback en un clic — Simplia no aprueba cambio por cambio.
+- **Base técnica que lo hace viable** (ya existente): el AI Brain devuelve solo decisiones estructuradas y el Prompt Compiler determinístico (`buildOperationalAssets`) arma los bloques — recompilar con los mismos datos estructurados produce bloques byte-idénticos, así que "regenerar solo lo afectado" se cumple recompilando y reutilizando las decisiones IA almacenadas (`filter_rules`, `lopdp_config`).
+- **Gap que cierra**: nada marca jamás `bre.prompt_versions.status = 'published'` — todas las versiones quedan `candidate` y el nodo "Bring BRE bot version" de n8n toma la última por `version_number`. El módulo introduce el ciclo real (`publish`/`rollback` + `published_at/by` + backfill para negocios activados) y el cambio manual de la query de n8n a `status='published'` (ambos workflows, en la UI de n8n — ver `N8N_WORKFLOW.md` §0 por qué no por API).
+- **Sidebar**: se agregan «Campañas» (módulo Outbound futuro — spec en `docs/outbound/`) e «Integraciones» (conexión de canales: WhatsApp, Instagram, TikTok, Facebook, Telegram, página web) como ítems deshabilitados `Próximamente`, visibles solo para admins.
+- **Docs centralizados** (antes en la carpeta externa de PMO): `docs/onboarding-break/` (spec + roadmap originales con mapa doc→realidad), `docs/outbound/` (spec v0.2 auditada), `docs/ajustes/` (diseño canónico). Ver Plan Maestro §3.3 (actualización v1.5, INI-09/INI-10/INI-11).

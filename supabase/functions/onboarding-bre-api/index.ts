@@ -3877,6 +3877,7 @@ const buildOperationalAssets = (params: {
     leadFields: any[];
     style: any;
     legalTextOverride?: string | null;
+    templateOverrides?: Record<string, string> | null;
 }) => {
     const businessName = getContextValue(params.fields, "commercial_name") || params.project.name;
     const country = getContextValue(params.fields, "country");
@@ -4071,13 +4072,19 @@ const buildOperationalAssets = (params: {
         },
     ];
     const locationTerm = isAppointments ? "sedes" : (params.objective.location_term || "sedes");
+    // Settings module "Plantillas": business-edited content wins over the generated template,
+    // applied at construction time so blocks, compiled prompt and matcher all stay consistent.
+    const applyTemplateOverride = (entry: { name: string; content: string }) => {
+        const override = params.templateOverrides?.[entry.name];
+        return typeof override === "string" && override.trim() ? { ...entry, content: override } : entry;
+    };
     const universalTemplateEntries = applyEmojiPolicyToTemplates(buildUniversalTemplates(businessName, valueProposition || services, lopdpText, {
         isAppointments,
         locationTerm,
         emojiMode: params.style.emoji_mode,
         appointmentLocationInstruction: locationStrategy.instruction,
         appointmentLocationQuestion: locationStrategy.promptQuestion,
-    }), params.style.emoji_mode);
+    }), params.style.emoji_mode).map(applyTemplateOverride);
     const objectiveTemplateEntries = applyEmojiPolicyToTemplates(isAppointments
         ? buildAppointmentTemplates(businessName, locationTerm, leadFieldsForObjective, lopdpText, {
             agenda: params.agenda,
@@ -4085,8 +4092,8 @@ const buildOperationalAssets = (params: {
             locationListingLines,
             locationStrategy,
         })
-        : buildMeetingTemplates(businessName, params.agenda, leadFieldsForObjective, lopdpText, { emojiMode: params.style.emoji_mode }), params.style.emoji_mode);
-    const faqTemplateEntries = applyEmojiPolicyToTemplates(normalizeFaqEntries(faqPromptText, businessName), params.style.emoji_mode);
+        : buildMeetingTemplates(businessName, params.agenda, leadFieldsForObjective, lopdpText, { emojiMode: params.style.emoji_mode }), params.style.emoji_mode).map(applyTemplateOverride);
+    const faqTemplateEntries = applyEmojiPolicyToTemplates(normalizeFaqEntries(faqPromptText, businessName), params.style.emoji_mode).map(applyTemplateOverride);
     const universalTemplates = universalTemplateEntries.map((template) => template.name);
     const objectiveTemplates = objectiveTemplateEntries.map((template) => template.name);
     const faqTemplates = faqTemplateEntries.map((template) => template.name);
@@ -6464,6 +6471,703 @@ serve(async (req) => {
             }));
 
             return json({ project: await getProjectDto(project.id) });
+        }
+
+        // ================= Módulo Ajustes → Bot (Fase D) =================
+        // Diseño canónico: docs/ajustes/PLAN_MODULO_AJUSTES_SETTINGS_BOT.md.
+        // Reglas duras: el objetivo es INMUTABLE (ninguna acción lo toca); solo admins del
+        // negocio; solo tras activación de Chatwoot; las ediciones NUNCA invalidan artefactos
+        // (a diferencia del wizard) — crean una nueva versión candidate source='settings'.
+
+        const settingsActions = new Set(["get_bot_settings", "update_bot_settings_module", "publish_prompt_version", "rollback_prompt_version", "toggle_bot_enabled", "update_service_hours"]);
+
+        if (settingsActions.has(action)) {
+            assert(role === "company_owner" || role === "company_admin", "Solo administradores del negocio pueden gestionar los ajustes del bot.", 403);
+            assert(activeOrganizationId, "Tu perfil no tiene una organización activa.", 403);
+            const { data: settingsProject, error: settingsProjectError } = await bre.from("projects")
+                .select("*")
+                .eq("organization_id", activeOrganizationId)
+                .order("created_at", { ascending: false })
+                .limit(1)
+                .maybeSingle();
+            if (settingsProjectError) throw settingsProjectError;
+            assert(settingsProject, "Tu negocio no tiene un proyecto de onboarding.", 404);
+            assert(settingsProject.operational_completed_at, "El bot aún no ha sido generado; completa primero el onboarding.", 409);
+            const { data: activation, error: activationError } = await admin.from("organization_chatwoot_accounts")
+                .select("chatwoot_account_id")
+                .eq("organization_id", activeOrganizationId)
+                .maybeSingle();
+            if (activationError) throw activationError;
+            assert(activation, "Los ajustes del bot se habilitan cuando Simplia activa tu cuenta.", 409);
+            const project = settingsProject;
+
+            const loadBotSettingsData = async () => {
+                const [objectiveResult, locationsResult, agendaResult, leadFieldsResult, styleResult, fieldsResult, answersResult, lopdpResult, filtersResult, overridesResult] = await Promise.all([
+                    bre.from("operational_objectives").select("*").eq("project_id", project.id).single(),
+                    bre.from("locations").select("*").eq("project_id", project.id).order("display_order"),
+                    bre.from("agenda_configs").select("*").eq("project_id", project.id).single(),
+                    bre.from("lead_capture_fields").select("*").eq("project_id", project.id).order("display_order"),
+                    bre.from("style_preferences").select("*").eq("project_id", project.id).single(),
+                    bre.from("context_fields").select("*").eq("project_id", project.id),
+                    bre.from("section_answers").select("*").eq("project_id", project.id).eq("section_key", "internal_data"),
+                    bre.from("lopdp_config").select("*").eq("project_id", project.id).maybeSingle(),
+                    bre.from("filter_rules").select("*").eq("project_id", project.id).order("display_order"),
+                    bre.from("template_overrides").select("*").eq("project_id", project.id),
+                ]);
+                for (const result of [objectiveResult, locationsResult, agendaResult, leadFieldsResult, styleResult, fieldsResult, answersResult, filtersResult, overridesResult]) {
+                    if (result.error) throw result.error;
+                }
+                const internalAnswer = (answersResult.data || []).find((answer: any) => answer.field_key === "payload");
+                const { data: referenceRows, error: referenceError } = await bre.from("location_references").select("*").eq("project_id", project.id);
+                if (referenceError) throw referenceError;
+                return {
+                    objective: objectiveResult.data,
+                    locations: mergeLocationReferencesIntoRows(locationsResult.data || [], referenceRows || []),
+                    agenda: agendaResult.data,
+                    leadFieldRows: leadFieldsResult.data || [],
+                    style: styleResult.data,
+                    fields: fieldsResult.data || [],
+                    internalData: internalAnswer?.value ?? null,
+                    lopdp: lopdpResult.data || null,
+                    filterRows: filtersResult.data || [],
+                    overrideRows: (overridesResult.data || []).filter((row: any) => row.is_active !== false),
+                };
+            };
+
+            const buildSettingsAssets = (data: Awaited<ReturnType<typeof loadBotSettingsData>>, storedFaqRecommendations: any[]) => {
+                const templateOverrides: Record<string, string> = {};
+                for (const row of data.overrideRows) templateOverrides[String(row.template_key)] = String(row.content || "");
+                const leadFields = data.leadFieldRows.map((field: any) => ({
+                    fieldKey: field.field_key,
+                    label: normalizeLeadFieldLabel(field.field_key, field.label),
+                    enabled: field.enabled,
+                    required: field.required,
+                    captureTiming: field.capture_timing,
+                    blocksEarlyFlow: field.blocks_early_flow,
+                    reason: field.reason,
+                    customKey: field.custom_key,
+                }));
+                const baseline = buildOperationalAssets({
+                    project,
+                    fields: data.fields,
+                    internalData: data.internalData,
+                    objective: data.objective,
+                    locations: data.locations,
+                    agenda: data.agenda,
+                    leadFields,
+                    style: data.style,
+                    legalTextOverride: null,
+                    templateOverrides,
+                });
+                // Regeneración controlada: recompilado determinístico + decisiones YA almacenadas
+                // (filter_rules/lopdp_config y las FAQs curadas de la última versión) en lugar de
+                // re-invocar la IA — los bloques de módulos no tocados quedan byte-idénticos.
+                const storedDecisions = {
+                    filters: data.filterRows.map((row: any) => ({
+                        rule_key: row.rule_key,
+                        question: row.question,
+                        gate_type: row.gate_type,
+                        placement: row.placement,
+                        reason: row.reason,
+                    })),
+                    lopdp: data.lopdp?.legal_text
+                        ? {
+                            placementOption: Number(data.lopdp.placement_option || 3),
+                            legalText: String(data.lopdp.legal_text),
+                            status: data.lopdp.status === "pending_legal_review" ? "pending_legal_review" : "generated",
+                        }
+                        : {},
+                    decisionNotes: [],
+                    templateActions: [],
+                    faqRecommendations: storedFaqRecommendations,
+                };
+                return applyAiBrainOverrides(baseline, storedDecisions);
+            };
+
+            const getLatestVersionRow = async () => {
+                const { data, error } = await bre.from("prompt_versions")
+                    .select("*")
+                    .eq("project_id", project.id)
+                    .order("version_number", { ascending: false })
+                    .limit(1)
+                    .maybeSingle();
+                if (error) throw error;
+                return data;
+            };
+
+            const getStoredFaqRecommendations = async () => {
+                const latest = await getLatestVersionRow();
+                if (!latest) return [];
+                const { data, error } = await bre.from("prompt_blocks")
+                    .select("metadata")
+                    .eq("prompt_version_id", latest.id)
+                    .eq("block_key", "faq_products_block")
+                    .maybeSingle();
+                if (error) throw error;
+                const recommendations = (data?.metadata as any)?.aiBrainFaqRecommendations;
+                return Array.isArray(recommendations) ? recommendations : [];
+            };
+
+            const listVersions = async () => {
+                const { data, error } = await bre.from("prompt_versions")
+                    .select("id,version_number,status,source,created_at,published_at")
+                    .eq("project_id", project.id)
+                    .order("version_number", { ascending: false });
+                if (error) throw error;
+                return (data || []).map((row: any) => ({
+                    id: row.id,
+                    versionNumber: row.version_number,
+                    status: row.status,
+                    source: row.source || "onboarding",
+                    createdAt: row.created_at,
+                    publishedAt: row.published_at,
+                }));
+            };
+
+            const computeChangedBlocks = async (newBlocks: Array<{ blockKey: string; content: string }>) => {
+                const { data: publishedVersion } = await bre.from("prompt_versions")
+                    .select("id")
+                    .eq("project_id", project.id)
+                    .eq("status", "published")
+                    .maybeSingle();
+                if (!publishedVersion) return newBlocks.map((block) => block.blockKey);
+                const { data: publishedBlocks, error } = await bre.from("prompt_blocks")
+                    .select("block_key,content")
+                    .eq("prompt_version_id", publishedVersion.id);
+                if (error) throw error;
+                const publishedByKey = new Map((publishedBlocks || []).map((block: any) => [String(block.block_key), String(block.content || "")]));
+                return newBlocks
+                    .filter((block) => publishedByKey.get(block.blockKey) !== block.content)
+                    .map((block) => block.blockKey);
+            };
+
+            const buildSettingsWarnings = (assets: any) => {
+                const warnings: string[] = [];
+                if (assets.lopdp?.status === "pending_legal_review") {
+                    warnings.push("El texto de protección de datos personales sigue pendiente de revisión legal.");
+                }
+                if (!(assets.compilerInput?.faqTemplates || []).length) {
+                    warnings.push("El bot quedará sin preguntas frecuentes configuradas.");
+                }
+                if (!(assets.filters || []).some((filter: any) => filter.gate_type === "blocking")) {
+                    warnings.push("No hay ningún filtro bloqueante antes de confirmar; revisa que el flujo no confirme citas sin validaciones.");
+                }
+                return warnings;
+            };
+
+            const createSettingsCandidate = async (moduleKey: string, moduleSummary: Record<string, unknown>) => {
+                const storedFaqRecommendations = moduleKey === "faqs" ? [] : await getStoredFaqRecommendations();
+                const data = await loadBotSettingsData();
+                const assets = buildSettingsAssets(data, storedFaqRecommendations);
+                // Un solo borrador pendiente: las ediciones sucesivas reemplazan el candidate
+                // de settings anterior (la versión publicada nunca se muta).
+                const { data: previousCandidates, error: previousError } = await bre.from("prompt_versions")
+                    .select("id,version_number")
+                    .eq("project_id", project.id)
+                    .eq("status", "candidate")
+                    .eq("source", "settings");
+                if (previousError) throw previousError;
+                for (const candidate of previousCandidates || []) {
+                    assertDb(await bre.from("prompt_blocks").delete().eq("prompt_version_id", candidate.id));
+                    assertDb(await bre.from("matcher_versions").delete().eq("project_id", project.id).eq("version_number", candidate.version_number).eq("status", "candidate"));
+                    assertDb(await bre.from("prompt_versions").delete().eq("id", candidate.id));
+                }
+                const latest = await getLatestVersionRow();
+                const versionNumber = Number(latest?.version_number || 0) + 1;
+                const { data: promptVersion, error: promptError } = await bre.from("prompt_versions").insert({
+                    project_id: project.id,
+                    version_number: versionNumber,
+                    status: "candidate",
+                    source: "settings",
+                    compiled_prompt: assets.compiledPrompt,
+                    input_snapshot: { settingsModule: moduleKey, ...moduleSummary },
+                    created_by: user.id,
+                }).select("*").single();
+                if (promptError) throw promptError;
+                assertDb(await bre.from("prompt_blocks").insert(assets.blocks.map((block: any) => ({
+                    project_id: project.id,
+                    prompt_version_id: promptVersion.id,
+                    block_key: block.blockKey,
+                    content: block.content,
+                    metadata: block.metadata || {},
+                }))));
+                assertDb(await bre.from("matcher_versions").insert({
+                    project_id: project.id,
+                    version_number: versionNumber,
+                    status: "candidate",
+                    labels: assets.matcherLabels,
+                    matcher_config: assets.matcherConfig,
+                    matcher_code: assets.matcherCode,
+                    created_by: user.id,
+                }));
+                const changedBlocks = await computeChangedBlocks(assets.blocks);
+                assertDb(await bre.from("audit_logs").insert({
+                    project_id: project.id,
+                    actor_id: user.id,
+                    actor_type: "user",
+                    action: "bot_settings_updated",
+                    entity_type: "prompt_version",
+                    entity_id: promptVersion.id,
+                    payload: { module: moduleKey, versionNumber, changedBlocks, ...moduleSummary },
+                }));
+                return { promptVersion, changedBlocks, warnings: buildSettingsWarnings(assets) };
+            };
+
+            const getServiceHoursRow = async () => {
+                const { data, error } = await bre.from("service_hours").select("*").eq("project_id", project.id).maybeSingle();
+                if (error) throw error;
+                return data;
+            };
+
+            const buildBotSettingsPayload = async () => {
+                const data = await loadBotSettingsData();
+                const storedFaqRecommendations = await getStoredFaqRecommendations();
+                const assets = buildSettingsAssets(data, storedFaqRecommendations);
+                const versions = await listVersions();
+                const serviceHours = await getServiceHoursRow();
+                const overridesByKey = new Map(data.overrideRows.map((row: any) => [String(row.template_key), row]));
+                const templates = [
+                    ...(assets.compilerInput?.universalTemplateEntries || []).map((entry: any) => ({ ...entry, group: "universal" })),
+                    ...(assets.compilerInput?.objectiveTemplateEntries || []).map((entry: any) => ({ ...entry, group: "objective" })),
+                    ...(assets.compilerInput?.faqTemplates || []).map((entry: any) => ({ ...entry, group: "faq" })),
+                ].map((entry: any) => ({
+                    name: String(entry.name),
+                    content: String(entry.content || ""),
+                    group: entry.group,
+                    hasOverride: overridesByKey.has(String(entry.name)),
+                }));
+                return {
+                    botEnabled: project.bot_enabled !== false,
+                    serviceHours: {
+                        configured: Boolean(serviceHours),
+                        timezone: serviceHours?.timezone || "America/Guayaquil",
+                        weekday: {
+                            enabled: serviceHours?.weekday_enabled ?? true,
+                            start: serviceHours?.weekday_start?.slice(0, 5) || "09:00",
+                            end: serviceHours?.weekday_end?.slice(0, 5) || "18:00",
+                        },
+                        saturday: {
+                            enabled: serviceHours?.saturday_enabled ?? false,
+                            start: serviceHours?.saturday_start?.slice(0, 5) || "09:00",
+                            end: serviceHours?.saturday_end?.slice(0, 5) || "13:00",
+                        },
+                        sunday: {
+                            enabled: serviceHours?.sunday_enabled ?? false,
+                            start: serviceHours?.sunday_start?.slice(0, 5) || "09:00",
+                            end: serviceHours?.sunday_end?.slice(0, 5) || "13:00",
+                        },
+                    },
+                    objective: {
+                        objective: data.objective.objective,
+                        locationTerm: data.objective.location_term,
+                        calendarEmail: data.objective.calendar_email,
+                    },
+                    behavior: {
+                        tone: getContextValue(data.fields, "communication_tone") || "",
+                        emojiMode: data.style.emoji_mode,
+                    },
+                    faqs: getContextValue(data.fields, "faqs") || "",
+                    restrictions: {
+                        general: getContextValue(data.fields, "general_restrictions") || "",
+                        lopdpText: data.lopdp?.legal_text || "",
+                        lopdpStatus: data.lopdp?.status || "pending_legal_review",
+                    },
+                    filters: data.filterRows.map((row: any) => ({
+                        ruleKey: row.rule_key,
+                        question: row.question,
+                        gateType: row.gate_type,
+                        placement: row.placement,
+                        reason: row.reason,
+                    })),
+                    leadFields: data.leadFieldRows.map((field: any) => ({
+                        fieldKey: field.field_key,
+                        label: normalizeLeadFieldLabel(field.field_key, field.label),
+                        enabled: field.enabled,
+                        required: field.required,
+                        captureTiming: field.capture_timing,
+                        blocksEarlyFlow: field.blocks_early_flow,
+                        reason: field.reason,
+                        customKey: field.custom_key,
+                    })),
+                    locations: (data.locations || []).map((location: any) => ({
+                        id: location.id,
+                        name: location.name,
+                        address: location.address,
+                        hours: location.hours,
+                        googleMapsUrl: location.google_maps_url,
+                        status: location.location_status,
+                    })),
+                    agenda: {
+                        timezone: data.agenda.timezone,
+                        startIntervalMinutes: data.agenda.start_interval_minutes,
+                        durationMinutes: data.agenda.duration_minutes,
+                        capacityPerSlot: data.agenda.capacity_per_slot,
+                        weeklyHours: data.agenda.weekly_hours || [],
+                        notes: data.agenda.notes,
+                    },
+                    templates,
+                    versions,
+                    publishedVersion: versions.find((version: any) => version.status === "published") || null,
+                    pendingCandidate: versions.find((version: any) => version.status === "candidate" && version.source === "settings") || null,
+                };
+            };
+
+            if (action === "get_bot_settings") {
+                return json({ settings: await buildBotSettingsPayload() });
+            }
+
+            if (action === "update_bot_settings_module") {
+                const moduleKey = String(body.module || "");
+                const settingsModules = new Set(["behavior", "faqs", "templates", "filters", "lead_fields", "locations", "agenda", "restrictions"]);
+                assert(settingsModules.has(moduleKey), "Módulo de ajustes no soportado.");
+                const payload = body.payload && typeof body.payload === "object" ? body.payload : {};
+                const summary: Record<string, unknown> = {};
+
+                if (moduleKey === "behavior") {
+                    const tone = String(payload.tone || "").trim();
+                    assert(tone.length >= 3, "Describe el tono de comunicación del bot.");
+                    const emojiMode = normalizeEmojiMode(payload.emojiMode);
+                    const { data: toneField, error: toneError } = await bre.from("context_fields")
+                        .select("id").eq("project_id", project.id).eq("field_key", "communication_tone").single();
+                    if (toneError) throw toneError;
+                    assertDb(await bre.from("context_fields").update({
+                        value: tone,
+                        origin: "user",
+                        confidence: "high",
+                        status: "corrected",
+                        contradiction: false,
+                        updated_by: user.id,
+                    }).eq("id", toneField.id));
+                    assertDb(await bre.from("style_preferences").upsert({
+                        project_id: project.id,
+                        emoji_mode: emojiMode,
+                        updated_by: user.id,
+                    }, { onConflict: "project_id" }));
+                    summary.tone = tone;
+                    summary.emojiMode = emojiMode;
+                }
+
+                if (moduleKey === "faqs") {
+                    const faqs = String(payload.faqs || "").trim();
+                    assert(faqs.length >= 10, "Ingresa al menos una pregunta frecuente con su respuesta.");
+                    const { data: faqField, error: faqError } = await bre.from("context_fields")
+                        .select("id").eq("project_id", project.id).eq("field_key", "faqs").single();
+                    if (faqError) throw faqError;
+                    assertDb(await bre.from("context_fields").update({
+                        value: faqs,
+                        origin: "user",
+                        confidence: "high",
+                        status: "corrected",
+                        contradiction: false,
+                        updated_by: user.id,
+                    }).eq("id", faqField.id));
+                    summary.faqLength = faqs.length;
+                }
+
+                if (moduleKey === "restrictions") {
+                    const restrictions = String(payload.restrictions || "").trim();
+                    assert(restrictions.length >= 3, "Describe las restricciones del bot.");
+                    const { data: restrictionsField, error: restrictionsError } = await bre.from("context_fields")
+                        .select("id").eq("project_id", project.id).eq("field_key", "general_restrictions").single();
+                    if (restrictionsError) throw restrictionsError;
+                    assertDb(await bre.from("context_fields").update({
+                        value: restrictions,
+                        origin: "user",
+                        confidence: "high",
+                        status: "corrected",
+                        contradiction: false,
+                        updated_by: user.id,
+                    }).eq("id", restrictionsField.id));
+                    const legalText = String(payload.lopdpText || "").trim();
+                    if (legalText) {
+                        assert(legalText.length >= 20, "El texto legal de protección de datos es demasiado corto.");
+                        assertDb(await bre.from("lopdp_config").upsert({
+                            project_id: project.id,
+                            legal_text: legalText,
+                            status: "generated",
+                        }, { onConflict: "project_id" }));
+                        summary.lopdpUpdated = true;
+                    }
+                    summary.restrictionsLength = restrictions.length;
+                }
+
+                if (moduleKey === "filters") {
+                    const filters = Array.isArray(payload.filters) ? payload.filters : [];
+                    assert(filters.length > 0, "Configura al menos un filtro.");
+                    const normalizedFilters = filters.map((filter: any, index: number) => {
+                        const ruleKey = String(filter.ruleKey || "").trim().toLowerCase().replace(/[^a-z0-9_]+/g, "_");
+                        const question = String(filter.question || "").trim();
+                        assert(ruleKey, `El filtro ${index + 1} requiere un identificador.`);
+                        assert(question.length >= 5, `El filtro ${index + 1} requiere una instrucción.`);
+                        return {
+                            project_id: project.id,
+                            display_order: index,
+                            rule_key: ruleKey,
+                            question,
+                            gate_type: filter.gateType === "blocking" ? "blocking" : "non_blocking",
+                            placement: ["welcome", "after_welcome", "before_scheduling"].includes(filter.placement) ? filter.placement : "after_welcome",
+                            reason: String(filter.reason || "").trim() || "Configurado desde Ajustes.",
+                            metadata: {},
+                        };
+                    });
+                    assertDb(await bre.from("filter_rules").delete().eq("project_id", project.id));
+                    assertDb(await bre.from("filter_rules").insert(normalizedFilters));
+                    summary.filterCount = normalizedFilters.length;
+                }
+
+                if (moduleKey === "lead_fields") {
+                    const { data: objectiveRow, error: objectiveError } = await bre.from("operational_objectives").select("objective").eq("project_id", project.id).single();
+                    if (objectiveError) throw objectiveError;
+                    const fields = validateLeadFieldsPayload(Array.isArray(payload.fields) ? payload.fields : [], objectiveRow.objective);
+                    assertDb(await bre.from("lead_capture_fields").delete().eq("project_id", project.id));
+                    assertDb(await bre.from("lead_capture_fields").insert(fields.map((field: any, index: number) => ({
+                        project_id: project.id,
+                        display_order: index,
+                        field_key: field.fieldKey,
+                        custom_key: field.customKey,
+                        label: field.label,
+                        enabled: field.enabled,
+                        required: field.required,
+                        capture_timing: field.captureTiming,
+                        blocks_early_flow: field.blocksEarlyFlow,
+                        reason: field.reason,
+                        updated_by: user.id,
+                    }))));
+                    summary.leadFieldCount = fields.length;
+                }
+
+                if (moduleKey === "locations") {
+                    const { data: objectiveRow, error: objectiveError } = await bre.from("operational_objectives").select("objective").eq("project_id", project.id).single();
+                    if (objectiveError) throw objectiveError;
+                    assert(objectiveRow.objective === "appointments", "Las sedes solo aplican para agendamiento de citas.");
+                    const locations = validateLocationsPayload(Array.isArray(payload.locations) ? payload.locations : []);
+                    const { data: contextFields, error: contextFieldsError } = await bre.from("context_fields").select("*").eq("project_id", project.id);
+                    if (contextFieldsError) throw contextFieldsError;
+                    assertDb(await bre.from("location_references").delete().eq("project_id", project.id));
+                    assertDb(await bre.from("locations").delete().eq("project_id", project.id));
+                    const { data: savedLocations, error: locationError } = await bre.from("locations").insert(locations.map((location: any, index: number) => ({
+                        project_id: project.id,
+                        display_order: index,
+                        name: location.name,
+                        address: location.address,
+                        hours: location.hours,
+                        google_maps_url: location.googleMapsUrl,
+                        location_status: location.status,
+                        updated_by: user.id,
+                    }))).select("*");
+                    if (locationError) throw locationError;
+                    const geoEnricherResult = await buildDetailedLocationReferencesWithAi({
+                        projectId: project.id,
+                        projectName: project.name,
+                        objective: objectiveRow.objective,
+                        contextFields: contextFields || [],
+                        locations: savedLocations || [],
+                    });
+                    const referenceRows = geoEnricherResult.rows.map((reference) => ({
+                        project_id: project.id,
+                        location_id: reference.locationId,
+                        reference_type: reference.reference_type,
+                        value: reference.value,
+                        confidence: reference.confidence,
+                    }));
+                    if (referenceRows.length) assertDb(await bre.from("location_references").insert(referenceRows));
+                    assertDb(await bre.from("ai_runs").insert({
+                        project_id: project.id,
+                        purpose: "geo_enricher_settings_update",
+                        model: geoEnricherResult.model,
+                        status: geoEnricherResult.status,
+                        output_payload: geoEnricherResult.outputPayload,
+                        error_message: geoEnricherResult.errorMessage,
+                        completed_at: new Date().toISOString(),
+                    }));
+                    summary.locationCount = locations.length;
+                }
+
+                if (moduleKey === "agenda") {
+                    const { data: objectiveRow, error: objectiveError } = await bre.from("operational_objectives").select("objective").eq("project_id", project.id).single();
+                    if (objectiveError) throw objectiveError;
+                    const agenda = validateAgendaPayload(payload.agenda, objectiveRow.objective);
+                    assertDb(await bre.from("agenda_configs").upsert({
+                        project_id: project.id,
+                        timezone: agenda.timezone,
+                        start_interval_minutes: agenda.startIntervalMinutes,
+                        duration_minutes: agenda.durationMinutes,
+                        capacity_per_slot: agenda.capacityPerSlot,
+                        weekly_hours: agenda.weeklyHours,
+                        notes: agenda.notes,
+                        updated_by: user.id,
+                    }, { onConflict: "project_id" }));
+                    summary.timezone = agenda.timezone;
+                }
+
+                if (moduleKey === "templates") {
+                    const overrides = Array.isArray(payload.overrides) ? payload.overrides : [];
+                    assert(overrides.length > 0, "Envía al menos una plantilla a modificar.");
+                    for (const override of overrides) {
+                        const templateKey = String(override.templateKey || "").trim();
+                        assert(templateKey, "Cada plantilla requiere su identificador.");
+                        const content = String(override.content || "");
+                        const reset = Boolean(override.reset) || !content.trim();
+                        if (reset) {
+                            assertDb(await bre.from("template_overrides").delete().eq("project_id", project.id).eq("template_key", templateKey));
+                            continue;
+                        }
+                        // Regla N8N_WORKFLOW.md §4.2: ninguna plantilla puede depender de
+                        // expresiones {{ }} evaluadas por n8n — los placeholders válidos son [campo].
+                        assert(!content.includes("{{"), `La plantilla ${templateKey} no puede contener expresiones {{ }}.`);
+                        assert(content.trim().length >= 10, `La plantilla ${templateKey} es demasiado corta.`);
+                        assertDb(await bre.from("template_overrides").upsert({
+                            project_id: project.id,
+                            template_key: templateKey,
+                            content,
+                            is_active: true,
+                            updated_by: user.id,
+                        }, { onConflict: "project_id,template_key" }));
+                    }
+                    summary.templateCount = overrides.length;
+                }
+
+                const result = await createSettingsCandidate(moduleKey, summary);
+                return json({
+                    settings: await buildBotSettingsPayload(),
+                    changedBlocks: result.changedBlocks,
+                    warnings: result.warnings,
+                });
+            }
+
+            if (action === "publish_prompt_version") {
+                const promptVersionId = String(body.promptVersionId || "").trim();
+                assert(promptVersionId, "promptVersionId es obligatorio.");
+                const { data: candidate, error: candidateError } = await bre.from("prompt_versions")
+                    .select("*").eq("id", promptVersionId).eq("project_id", project.id).single();
+                if (candidateError) throw candidateError;
+                assert(candidate.status === "candidate", "Solo se puede publicar un borrador pendiente.");
+                assert(String(candidate.compiled_prompt || "").trim().length >= 100, "El borrador no tiene un prompt válido.");
+                const publishedAt = new Date().toISOString();
+                assertDb(await bre.from("prompt_versions")
+                    .update({ status: "archived" })
+                    .eq("project_id", project.id)
+                    .eq("status", "published"));
+                assertDb(await bre.from("matcher_versions")
+                    .update({ status: "archived" })
+                    .eq("project_id", project.id)
+                    .eq("status", "published"));
+                assertDb(await bre.from("prompt_versions")
+                    .update({ status: "published", published_at: publishedAt, published_by: user.id })
+                    .eq("id", candidate.id));
+                assertDb(await bre.from("matcher_versions")
+                    .update({ status: "published", published_at: publishedAt, published_by: user.id })
+                    .eq("project_id", project.id)
+                    .eq("version_number", candidate.version_number)
+                    .eq("status", "candidate"));
+                assertDb(await bre.from("audit_logs").insert({
+                    project_id: project.id,
+                    actor_id: user.id,
+                    actor_type: "user",
+                    action: "prompt_published",
+                    entity_type: "prompt_version",
+                    entity_id: candidate.id,
+                    payload: { versionNumber: candidate.version_number, source: candidate.source || "onboarding" },
+                }));
+                return json({ settings: await buildBotSettingsPayload() });
+            }
+
+            if (action === "rollback_prompt_version") {
+                const promptVersionId = String(body.promptVersionId || "").trim();
+                assert(promptVersionId, "promptVersionId es obligatorio.");
+                const { data: target, error: targetError } = await bre.from("prompt_versions")
+                    .select("*").eq("id", promptVersionId).eq("project_id", project.id).single();
+                if (targetError) throw targetError;
+                assert(target.status === "archived", "Solo se puede restaurar una versión archivada.");
+                const publishedAt = new Date().toISOString();
+                assertDb(await bre.from("prompt_versions")
+                    .update({ status: "archived" })
+                    .eq("project_id", project.id)
+                    .eq("status", "published"));
+                assertDb(await bre.from("matcher_versions")
+                    .update({ status: "archived" })
+                    .eq("project_id", project.id)
+                    .eq("status", "published"));
+                assertDb(await bre.from("prompt_versions")
+                    .update({ status: "published", published_at: publishedAt, published_by: user.id })
+                    .eq("id", target.id));
+                assertDb(await bre.from("matcher_versions")
+                    .update({ status: "published", published_at: publishedAt, published_by: user.id })
+                    .eq("project_id", project.id)
+                    .eq("version_number", target.version_number));
+                assertDb(await bre.from("audit_logs").insert({
+                    project_id: project.id,
+                    actor_id: user.id,
+                    actor_type: "user",
+                    action: "prompt_rolled_back",
+                    entity_type: "prompt_version",
+                    entity_id: target.id,
+                    payload: { versionNumber: target.version_number },
+                }));
+                return json({ settings: await buildBotSettingsPayload() });
+            }
+
+            // Disponibilidad del bot (kill switch + horario de atención): reglas RUNTIME
+            // evaluadas por n8n en cada mensaje (nodo Code "activation schedule"), NUNCA
+            // parte del prompt — por eso no crean prompt_version ni pasan por publish/rollback.
+            if (action === "toggle_bot_enabled") {
+                const enabled = Boolean(body.enabled);
+                assertDb(await bre.from("projects").update({ bot_enabled: enabled }).eq("id", project.id));
+                project.bot_enabled = enabled;
+                assertDb(await bre.from("audit_logs").insert({
+                    project_id: project.id,
+                    actor_id: user.id,
+                    actor_type: "user",
+                    action: "bot_enabled_toggled",
+                    entity_type: "project",
+                    entity_id: project.id,
+                    payload: { enabled },
+                }));
+                return json({ settings: await buildBotSettingsPayload() });
+            }
+
+            if (action === "update_service_hours") {
+                const payload = body.payload && typeof body.payload === "object" ? body.payload : {};
+                const timezone = String(payload.timezone || "").trim();
+                assert(isValidIanaTimezone(timezone), "La zona horaria debe estar en formato IANA, por ejemplo America/Guayaquil.");
+                const normalizeWindow = (window: any, label: string) => {
+                    const enabled = Boolean(window?.enabled);
+                    const start = String(window?.start || "").trim();
+                    const end = String(window?.end || "").trim();
+                    if (enabled) {
+                        assert(timePattern.test(start) && timePattern.test(end), `El horario de ${label} tiene un formato inválido.`);
+                    }
+                    return { enabled, start: start || null, end: end || null };
+                };
+                const weekday = normalizeWindow(payload.weekday, "lunes a viernes");
+                const saturday = normalizeWindow(payload.saturday, "sábado");
+                const sunday = normalizeWindow(payload.sunday, "domingo");
+                assert(weekday.enabled || saturday.enabled || sunday.enabled, "Activa al menos un rango de atención.");
+                assertDb(await bre.from("service_hours").upsert({
+                    project_id: project.id,
+                    timezone,
+                    weekday_enabled: weekday.enabled,
+                    weekday_start: weekday.start,
+                    weekday_end: weekday.end,
+                    saturday_enabled: saturday.enabled,
+                    saturday_start: saturday.start,
+                    saturday_end: saturday.end,
+                    sunday_enabled: sunday.enabled,
+                    sunday_start: sunday.start,
+                    sunday_end: sunday.end,
+                    updated_by: user.id,
+                }, { onConflict: "project_id" }));
+                assertDb(await bre.from("audit_logs").insert({
+                    project_id: project.id,
+                    actor_id: user.id,
+                    actor_type: "user",
+                    action: "service_hours_updated",
+                    entity_type: "project",
+                    entity_id: project.id,
+                    payload: { timezone, weekday, saturday, sunday },
+                }));
+                return json({ settings: await buildBotSettingsPayload() });
+            }
         }
 
         throw Object.assign(new Error("Acción no soportada."), { status: 404 });

@@ -9,6 +9,7 @@ import { ActivationsTab } from "./ActivationsTab";
 import { InvoicesTab } from "./InvoicesTab";
 import { PlansTab } from "./PlansTab";
 import { SubscriptionsTab } from "./SubscriptionsTab";
+import { SupportTab } from "./support/SupportTab";
 
 export const AdminPortalPage = () => {
     const { role, user, signOut } = useAuth();
@@ -36,7 +37,7 @@ export const AdminPortalPage = () => {
                         </div>
                         <div>
                             <h1 className="text-lg font-bold">Portal interno de Simplia</h1>
-                            <p className="text-sm text-muted-foreground">Suscripciones, activaciones, facturación y planes de todos los negocios</p>
+                            <p className="text-sm text-muted-foreground">Operación comercial, facturación y soporte de todos los negocios</p>
                         </div>
                     </div>
                     <div className="flex items-center gap-3">
@@ -57,11 +58,12 @@ export const AdminPortalPage = () => {
 
             <main className="mx-auto max-w-6xl px-6 py-8">
                 <Tabs value={activeTab} onValueChange={(value) => setActiveTab(value as AdminPortalTab)}>
-                    <TabsList className="mb-6">
+                    <TabsList className="mb-6 h-auto flex-wrap justify-start">
                         <TabsTrigger value="subscriptions">Suscripciones</TabsTrigger>
                         <TabsTrigger value="activations">Activaciones</TabsTrigger>
                         <TabsTrigger value="invoices">Facturas</TabsTrigger>
                         <TabsTrigger value="plans">Planes</TabsTrigger>
+                        <TabsTrigger value="support">Soporte</TabsTrigger>
                     </TabsList>
                     <TabsContent value="subscriptions">
                         <SubscriptionsTab
@@ -83,6 +85,9 @@ export const AdminPortalPage = () => {
                     </TabsContent>
                     <TabsContent value="plans">
                         <PlansTab />
+                    </TabsContent>
+                    <TabsContent value="support">
+                        <SupportTab />
                     </TabsContent>
                 </Tabs>
             </main>

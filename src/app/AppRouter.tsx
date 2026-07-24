@@ -12,7 +12,10 @@ const ForgotPassword = lazy(() => import("@/pages/ForgotPassword"));
 const ResetPassword = lazy(() => import("@/pages/ResetPassword"));
 const Team = lazy(() => import("@/pages/Team"));
 const FacturacionPage = lazy(() => import("@/pages/FacturacionPage"));
+const HelpCenterPage = lazy(() => import("@/features/help-center/ui/HelpCenterPage"));
+const SettingsPage = lazy(() => import("@/features/settings/ui/SettingsPage"));
 const DashboardLayout = lazy(() => import("@/components/DashboardLayout"));
+const CustomerAppShell = lazy(() => import("@/components/CustomerAppShell"));
 const NotFound = lazy(() => import("@/pages/NotFound"));
 const OnboardingBreRoute = lazy(() => import("@/features/onboarding-bre/ui/OnboardingBreRoute")
     .then((module) => ({ default: module.OnboardingBreRoute })));
@@ -40,16 +43,32 @@ export const AppRouter = () => (
                 <Route
                     path="/team"
                     element={
-                        <ProtectedRoute>
-                            <Team />
+                        <ProtectedRoute allowedRoles={['company_owner', 'company_admin']}>
+                            <CustomerAppShell><Team /></CustomerAppShell>
                         </ProtectedRoute>
                     }
                 />
                 <Route
                     path="/facturacion"
                     element={
+                        <ProtectedRoute allowedRoles={['company_owner', 'company_admin']}>
+                            <CustomerAppShell><FacturacionPage /></CustomerAppShell>
+                        </ProtectedRoute>
+                    }
+                />
+                <Route
+                    path="/ayuda"
+                    element={
                         <ProtectedRoute>
-                            <FacturacionPage />
+                            <CustomerAppShell><HelpCenterPage /></CustomerAppShell>
+                        </ProtectedRoute>
+                    }
+                />
+                <Route
+                    path="/ajustes"
+                    element={
+                        <ProtectedRoute>
+                            <CustomerAppShell><SettingsPage /></CustomerAppShell>
                         </ProtectedRoute>
                     }
                 />
@@ -72,7 +91,7 @@ export const AppRouter = () => (
                 <Route
                     path="/onboarding-bre"
                     element={
-                        <ProtectedRoute>
+                        <ProtectedRoute allowedRoles={['platform_admin', 'company_owner', 'company_admin', 'project_admin']}>
                             <OnboardingBreRoute />
                         </ProtectedRoute>
                     }
@@ -80,7 +99,7 @@ export const AppRouter = () => (
                 <Route
                     path="/onboarding-bre/:projectId"
                     element={
-                        <ProtectedRoute>
+                        <ProtectedRoute allowedRoles={['platform_admin', 'company_owner', 'company_admin', 'project_admin']}>
                             <OnboardingBreRoute />
                         </ProtectedRoute>
                     }
@@ -89,9 +108,11 @@ export const AppRouter = () => (
                     path="/"
                     element={
                         <ProtectedRoute>
-                            <DashboardDataProvider>
-                                <DashboardLayout />
-                            </DashboardDataProvider>
+                            <CustomerAppShell>
+                                <DashboardDataProvider>
+                                    <DashboardLayout />
+                                </DashboardDataProvider>
+                            </CustomerAppShell>
                         </ProtectedRoute>
                     }
                 />

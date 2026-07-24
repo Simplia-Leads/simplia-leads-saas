@@ -14,7 +14,9 @@ from docx.shared import Inches, Pt, RGBColor
 
 
 ROOT = Path(__file__).resolve().parents[2]
-OUTPUT = ROOT / "docs" / "Plan_Centro_Ayuda_Soporte_Videos_SimpliaLeads_MVP.docx"
+OUTPUT_DIR = ROOT / "docs" / "help-center"
+DOCX_OUTPUT = OUTPUT_DIR / "Plan_Centro_Ayuda_Soporte_Videos_SimpliaLeads_MVP.docx"
+MARKDOWN_OUTPUT = OUTPUT_DIR / "Plan_Centro_Ayuda_Soporte_Videos_SimpliaLeads_MVP.md"
 LOGO = ROOT / "public" / "logo_simplia.png"
 
 NAVY = RGBColor(21, 34, 82)
@@ -25,6 +27,7 @@ MUTED = RGBColor(100, 116, 139)
 LIGHT_BLUE = "EAF0FF"
 LIGHT_GRAY = "F2F4F7"
 PALE_AMBER = "FFF8E8"
+PALE_GREEN = "ECFDF3"
 WHITE = "FFFFFF"
 
 
@@ -54,7 +57,7 @@ def set_cell_margins(cell, top: int = 90, start: int = 120, bottom: int = 90, en
 
 
 def set_table_layout(table, widths: Iterable[float], header_fill: str = LIGHT_GRAY) -> None:
-    table.alignment = WD_TABLE_ALIGNMENT.CENTER
+    table.alignment = WD_TABLE_ALIGNMENT.LEFT
     table.autofit = False
     tbl_pr = table._tbl.tblPr
     layout = tbl_pr.find(qn("w:tblLayout"))
@@ -70,9 +73,34 @@ def set_table_layout(table, widths: Iterable[float], header_fill: str = LIGHT_GR
     tbl_w.set(qn("w:type"), "dxa")
 
     widths = list(widths)
+    tbl_ind = tbl_pr.find(qn("w:tblInd"))
+    if tbl_ind is None:
+        tbl_ind = OxmlElement("w:tblInd")
+        tbl_pr.append(tbl_ind)
+    tbl_ind.set(qn("w:w"), "120")
+    tbl_ind.set(qn("w:type"), "dxa")
+
+    tbl_grid = table._tbl.tblGrid
+    for grid_col in list(tbl_grid):
+        tbl_grid.remove(grid_col)
+    for width in widths:
+        grid_col = OxmlElement("w:gridCol")
+        grid_col.set(qn("w:w"), str(round(width * 1440)))
+        tbl_grid.append(grid_col)
+
     for row_index, row in enumerate(table.rows):
+        tr_pr = row._tr.get_or_add_trPr()
+        cant_split = OxmlElement("w:cantSplit")
+        tr_pr.append(cant_split)
+        if row_index == 0:
+            table_header = OxmlElement("w:tblHeader")
+            table_header.set(qn("w:val"), "true")
+            tr_pr.append(table_header)
         for cell, width in zip(row.cells, widths):
             cell.width = Inches(width)
+            tc_w = cell._tc.get_or_add_tcPr().first_child_found_in("w:tcW")
+            tc_w.set(qn("w:w"), str(round(width * 1440)))
+            tc_w.set(qn("w:type"), "dxa")
             cell.vertical_alignment = WD_CELL_VERTICAL_ALIGNMENT.CENTER
             set_cell_margins(cell)
             if row_index == 0:
@@ -216,13 +244,9 @@ def configure_document(doc: Document) -> None:
 
 HELP_SECTIONS = [
     ["Seccion", "Que contiene", "Objetivo de UX"],
-    ["Empieza aqui", "Ruta recomendada con videos iniciales y pasos del primer uso.", "Que Gerencia sepa por donde empezar sin depender del grupo de soporte."],
-    ["Onboarding", "BRE, fuentes, contexto, objetivo, agenda, campos del lead, estilo y generacion.", "Explicar el alta antes de conectar el dashboard."],
-    ["Integraciones", "Meta Ads Insights, Meta CAPI y Google Calendar cuando aplique.", "Separar lo que el cliente configura de lo que configura Simplia."],
-    ["Dashboard", "Estrategia, Embudo, Operacion, Seguimiento, Conversaciones, Rendimiento, Tendencias, Calidad y Reportes.", "Convertir cada pantalla en una pregunta de negocio facil de responder."],
-    ["Facturacion", "Contenido previsto sobre plan, SQLs, WhatsApp incluido, extras y solicitudes.", "Dejar aprobada la explicacion, aunque la pantalla cliente sea futura."],
-    ["Ajustes", "Equipo, roles, permisos y configuraciones futuras de cuenta.", "Preparar contenido sin prometer funciones que aun no existen."],
-    ["Soporte", "FAQs, reglas de contacto, WhatsApp por empresa, email fallback y escalation.", "Reducir mensajes incompletos como 'no funciona'."],
+    ["Videos guia", "Tutoriales por Empieza aqui, Onboarding, Integraciones, Dashboard, Facturacion, Equipo, Ajustes y Soporte.", "Dar una ruta visual y breve para aprender cada modulo."],
+    ["Preguntas FAQ", "Respuestas por categoria, buscables y enlazables a videos relacionados.", "Resolver dudas comunes sin depender del equipo humano."],
+    ["Soporte", "Formulario con modulo, urgencia y descripcion; confirmacion con codigo de seguimiento.", "Recibir solicitudes completas sin mostrar detalles operativos internos."],
 ]
 
 VIDEO_ROWS = [
@@ -244,8 +268,8 @@ VIDEO_ROWS = [
     ["15", "Como leer Rendimiento Humano", "Dashboard", "Grabable ahora", "4 min"],
     ["16", "Como leer Tendencias y Calidad", "Dashboard", "Grabable ahora", "5 min"],
     ["17", "Como descargar y usar Reportes", "Dashboard", "Grabable ahora", "4-5 min"],
-    ["18", "Facturacion, planes, SQLs y WhatsApp", "Facturacion", "Futuro / pendiente", "4 min"],
-    ["19", "Equipo, permisos y ajustes", "Ajustes", "Parcial / futuro", "4 min"],
+    ["18", "Datos de facturacion, pagos y comprobantes", "Facturacion", "Grabable ahora", "4-5 min"],
+    ["19", "Equipo, permisos y ajustes", "Equipo / Ajustes", "Grabable cuando Ajustes este habilitado", "4 min"],
     ["20", "Soporte y problemas comunes", "Soporte", "Grabable ahora", "4 min"],
 ]
 
@@ -284,7 +308,7 @@ VIDEOS = [
         "commercial_note": "Mantenerlo muy practico: 'asi evitas revisar informacion equivocada'.",
         "script": [
             ("0:00-0:30", "En este video veremos como ingresar, navegar y preparar la vista correcta antes de analizar cualquier numero. Este paso es clave porque la mayoria de dudas iniciales vienen de filtros o fechas mal seleccionadas.", "Mostrar login y entrada al dashboard."),
-            ("0:30-1:10", "Al entrar veras la navegacion principal. Dashboard lleva a los indicadores comerciales; Onboarding permite completar o revisar el alta; Ayuda contiene videos y FAQs; Facturacion y Ajustes quedaran visibles como proximamente mientras se terminan sus pantallas.", "Mostrar sidebar conceptual y estados proximamente."),
+            ("0:30-1:10", "Al entrar veras la navegacion principal. Dashboard lleva a los indicadores comerciales; Ayuda contiene videos, preguntas frecuentes y contacto; Facturacion permite actualizar datos fiscales y revisar pagos; Equipo administra usuarios; y Ajustes concentra la configuracion de cuenta, preferencias, notificaciones y el bot. Campanas e Integraciones aparecen deshabilitados como Proximamente. Onboarding no aparece en este menu: solo se abre automaticamente cuando el negocio debe completarlo.", "Mostrar sidebar real sin item Onboarding; abrir Ajustes brevemente y resaltar Campanas e Integraciones como Proximamente."),
             ("1:10-2:00", "Dentro del dashboard, las tabs organizan las preguntas de negocio: Estrategia para salud general, Embudo para conversiones, Operacion para respuesta, Seguimiento para tareas diarias, Conversaciones para auditoria y Reportes para exportar.", "Recorrer tabs sin abrir demasiado detalle."),
             ("2:00-3:00", "Antes de analizar, revisa dos filtros: canal y periodo. Si eliges Todos los canales, ves una lectura consolidada. Si eliges un canal especifico, los numeros cambian. Lo mismo pasa con el rango de fechas: no es lo mismo mirar esta semana que todo el mes.", "Cambiar canal y fechas mostrando que los KPIs se recalculan."),
             ("3:00-3:45", "El boton Actualizar solicita datos recientes. No cambia la definicion de las metricas, solo vuelve a pedir informacion disponible. Si los datos siguen vacios, revisa fecha, canal, integraciones y si ya existen leads reales.", "Mostrar boton actualizar y badge de datos."),
@@ -611,44 +635,45 @@ VIDEOS = [
     },
     {
         "num": 18,
-        "title": "Facturacion, planes, SQLs y WhatsApp",
+        "title": "Datos de facturacion, pagos y comprobantes",
         "section": "Facturacion",
-        "status": "Futuro / pendiente de pantalla",
-        "duration": "4 min",
-        "audience": "Gerencia y administracion del cliente",
-        "objective": "Dejar aprobada la explicacion de consumo, plan, SQLs, WhatsApp y solicitudes, aunque la vista cliente sea futura.",
-        "description": "Guion preliminar para la futura pantalla cliente de facturacion.",
-        "screen": "Pantalla futura de Facturacion; por ahora, usar mockup o indicar pendiente.",
-        "common": "Confundir estimado con factura final; creer que todo lead es SQL; no entender mensajes WhatsApp incluidos; pedir cambio de plan por chat sin registro.",
-        "commercial_note": "Este video debe grabarse cuando la pantalla final exista; mantener como script de aprobacion.",
+        "status": "Grabable ahora",
+        "duration": "4-5 min",
+        "audience": "Propietarios y administradores del negocio",
+        "objective": "Ensenar a mantener datos fiscales correctos, revisar periodos y enviar comprobantes de transferencia.",
+        "description": "Recorrido completo por la pantalla activa de Facturacion, sin incluir cambios de plan ni cancelacion.",
+        "screen": "Ruta /facturacion: Datos de facturacion, confirmacion de identidad fiscal, datos bancarios, periodos y carga de comprobante.",
+        "common": "Creer que un cambio modifica facturas emitidas; ingresar un RUC invalido; enviar el comprobante en un periodo equivocado; repetir el envio mientras esta en revision.",
+        "commercial_note": "Enfatizar autonomia y tranquilidad administrativa: datos correctos y pagos trazables en un solo lugar.",
         "script": [
-            ("0:00-0:25", "Este video corresponde al modulo futuro de Facturacion. La explicacion queda aprobada desde ahora, pero la grabacion final debe hacerse cuando la pantalla cliente este implementada.", "Mostrar badge Proximamente o mockup."),
-            ("0:25-1:10", "La pantalla debe mostrar el plan actual, ciclo, estado de suscripcion y fecha de proximo corte o cobro estimado. El objetivo es que Gerencia entienda su situacion en menos de treinta segundos.", "Mostrar seccion plan/ciclo."),
-            ("1:10-1:55", "SQLs son leads calificados segun criterios comerciales. No todo lead entrante es SQL. El consumo debe diferenciar incluidos, usados y extras estimados para evitar reclamos.", "Mostrar medidor SQLs."),
-            ("1:55-2:35", "WhatsApp se mide por mensajes salientes no privados dentro del periodo, segun reglas del plan. Igual que SQLs, debe mostrarse incluido, usado y posible extra.", "Mostrar medidor WhatsApp."),
-            ("2:35-3:20", "Los montos del periodo son estimados hasta cierre. La factura o documento final depende del cierre del ciclo y revision administrativa. Por eso el texto debe diferenciar estimado de valor final.", "Mostrar disclaimer."),
-            ("3:20-4:00", "Cambios de plan, cancelacion o reclamos deben quedar registrados como solicitud. En MVP no se prometen cambios informales por WhatsApp sin validacion interna.", "Cerrar con solicitud trazable."),
+            ("0:00-0:25", "En este video veremos como actualizar tus datos de facturacion, revisar periodos y enviar un comprobante de transferencia desde SimpliaLeads.", "Abrir Facturacion desde el sidebar."),
+            ("0:25-1:15", "En Datos de facturacion encuentras RUC, razon social, direccion fiscal, telefono y correo de facturacion. Revisa que correspondan a la entidad que debe recibir los proximos documentos y corrige cualquier dato antes de guardar.", "Recorrer los cinco campos sin mostrar datos reales."),
+            ("1:15-1:55", "El RUC se valida antes de guardar. Si cambias RUC o razon social, la plataforma pide una confirmacion adicional porque estas modificando la identidad fiscal. El cambio queda registrado con usuario, valores anteriores, valores nuevos y fecha.", "Ingresar un ejemplo controlado y mostrar el dialogo de confirmacion."),
+            ("1:55-2:25", "Esta actualizacion aplica unicamente a documentos futuros. No cambia ni reemplaza facturas que Simplia ya haya emitido. Si necesitas revisar un documento anterior, contacta soporte indicando su numero.", "Resaltar el aviso informativo sobre documentos futuros."),
+            ("2:25-3:10", "En Pagos e historial puedes consultar los periodos cerrados, su valor y estado. Cuando un periodo esta pendiente, revisa los datos bancarios y confirma que la transferencia corresponda exactamente a ese periodo.", "Bajar a Pagos e historial y abrir un periodo pendiente."),
+            ("3:10-4:05", "Para enviar el comprobante, selecciona Pagar por transferencia, adjunta una imagen o PDF legible y confirma el envio. Cuando el archivo entra a revision, veras el estado Comprobante en revision y no necesitas volver a cargarlo.", "Seleccionar archivo demo y mostrar el estado de revision sin enviar datos reales."),
+            ("4:05-4:35", "Esta pantalla no incluye cambio de plan, cancelacion ni cambio de metodo de cobro. Para una duda sobre datos fiscales o un comprobante, entra a Ayuda y envia el contexto del periodo junto con una captura.", "Cerrar en Ayuda y soporte."),
         ],
     },
     {
         "num": 19,
         "title": "Equipo, permisos y ajustes",
         "section": "Ajustes",
-        "status": "Parcial / futuro",
+        "status": "Grabable cuando Ajustes este habilitado",
         "duration": "4 min",
         "audience": "Company owner, company admin y gerencia",
-        "objective": "Explicar invitaciones, roles y ajustes futuros de cuenta.",
-        "description": "Guion para modulo de equipo existente y ajustes futuros de la plataforma.",
-        "screen": "Pantalla Equipo actual y futuro modulo Ajustes en sidebar.",
-        "common": "Invitar usuarios con rol incorrecto; dar permisos de admin por comodidad; esperar ajustes no implementados.",
-        "commercial_note": "Enfatizar seguridad y control: cada usuario con el permiso que necesita.",
+        "objective": "Explicar invitaciones, roles y el modulo Ajustes: cuenta, preferencias, notificaciones y configuracion del bot.",
+        "description": "Guion para el modulo de equipo y la pantalla Ajustes del dashboard.",
+        "screen": "Pantalla Equipo actual y pantalla Ajustes con sus secciones.",
+        "common": "Invitar usuarios con rol incorrecto; dar permisos de admin por comodidad; editar el bot sin revisar el cambio antes de publicar.",
+        "commercial_note": "Enfatizar seguridad y control: cada usuario con el permiso que necesita y cada cambio del bot publicado a proposito.",
         "script": [
-            ("0:00-0:25", "Este video cubre Equipo y Ajustes. Equipo ya existe para usuarios con permisos administrativos; Ajustes queda contemplado como modulo futuro.", "Mostrar sidebar Equipo/Ajustes."),
+            ("0:00-0:25", "Este video cubre Equipo y Ajustes. Equipo administra los usuarios del negocio; Ajustes concentra la configuracion de cuenta, preferencias, notificaciones y el comportamiento del bot.", "Mostrar sidebar Equipo/Ajustes."),
             ("0:25-1:10", "Desde Equipo, un administrador puede invitar usuarios por correo y asignar rol. No todos los usuarios necesitan acceso completo; el rol debe corresponder al trabajo real de la persona.", "Mostrar /team."),
-            ("1:10-2:00", "Roles como operator, marketing o viewer limitan que tabs puede ver cada usuario. Esto protege informacion y evita que personas operativas entren a configuraciones que no necesitan.", "Mostrar tabla simple de roles."),
-            ("2:00-2:45", "Company owner y company admin tienen mas visibilidad. Deben usarse para responsables reales, no como rol por defecto. Platform admin corresponde a Simplia, no al cliente.", "Resaltar roles admin."),
-            ("2:45-3:25", "El modulo Ajustes futuro debera concentrar configuraciones de cuenta, preferencias, posiblemente datos de empresa y otras opciones. Hasta que exista, cualquier cambio sensible se solicita a soporte.", "Mostrar badge Proximamente."),
-            ("3:25-4:00", "La regla es simple: invita solo a quien corresponde, asigna el menor permiso suficiente y reporta ajustes pendientes por el canal de soporte con contexto.", "Cerrar con checklist."),
+            ("1:10-1:50", "Roles como operator, marketing o viewer limitan que tabs puede ver cada usuario. Esto protege informacion y evita que personas operativas entren a configuraciones que no necesitan.", "Mostrar tabla simple de roles."),
+            ("1:50-2:25", "Company owner y company admin tienen mas visibilidad. Deben usarse para responsables reales, no como rol por defecto. Platform admin corresponde a Simplia, no al cliente.", "Resaltar roles admin."),
+            ("2:25-3:20", "En Ajustes, la seccion Cuenta permite cambiar el nombre del negocio y la contrasena; Preferencias configura el embudo comercial; Notificaciones define el correo de avisos del bot; y la seccion Bot permite editar preguntas frecuentes, plantillas, tono, sedes, horarios y demas modulos del asistente.", "Recorrer secciones de Ajustes."),
+            ("3:20-4:00", "Cada cambio del bot crea una nueva version que primero se revisa y luego se publica. Si un cambio no funciona como esperabas, puedes volver a la version anterior. El objetivo del bot, citas o reuniones, se definio al crear el proyecto y no se puede cambiar desde aqui.", "Mostrar publicar version y historial."),
         ],
     },
     {
@@ -658,18 +683,18 @@ VIDEOS = [
         "status": "Grabable ahora",
         "duration": "4 min",
         "audience": "Todos los usuarios",
-        "objective": "Explicar como usar Ayuda, FAQs y WhatsApp por empresa antes de escalar.",
-        "description": "Guia para pedir soporte con contexto y entender el flujo MVP.",
-        "screen": "Centro de Ayuda, FAQs, bloque soporte, WhatsApp prellenado y reglas de escalamiento.",
-        "common": "Enviar 'no funciona' sin modulo ni captura; pedir cambios tecnicos por chat sin registro; usar WhatsApp como fuente oficial.",
+        "objective": "Explicar como usar Videos guia, Preguntas FAQ y el formulario de Soporte antes de escalar una duda.",
+        "description": "Guia para encontrar ayuda y enviar una solicitud con la informacion necesaria.",
+        "screen": "Centro de Ayuda con sus tres pestanas, categorias, formulario de soporte y confirmacion con codigo de seguimiento.",
+        "common": "Enviar 'no funciona' sin modulo ni contexto; elegir una urgencia incorrecta; omitir que accion se intentaba realizar.",
         "commercial_note": "Mantener tono cercano: soporte ayuda mejor cuando llega informacion completa.",
         "script": [
             ("0:00-0:25", "En este video veremos como pedir soporte correctamente y como resolver dudas comunes antes de escribir al equipo.", "Mostrar Centro de Ayuda."),
-            ("0:25-1:10", "El primer paso siempre es Ayuda. Busca el video del modulo o revisa FAQs. Muchas dudas de filtros, datos en cero, reportes o conceptos como SQL pueden resolverse en menos de dos minutos.", "Mostrar buscador/FAQs."),
-            ("1:10-1:55", "Si la duda continua, usa Contactar soporte. El mensaje debe incluir empresa, modulo, descripcion breve, captura si aplica y urgencia. Esto evita conversaciones largas para entender el problema.", "Mostrar plantilla WhatsApp."),
-            ("1:55-2:40", "Durante el MVP, los primeros clientes pueden tener un grupo de WhatsApp por empresa. WhatsApp es canal de conversacion, pero no es la fuente oficial de gestion. Los casos relevantes deben registrarse internamente como tickets.", "Mostrar reglas de soporte."),
-            ("2:40-3:20", "Debes pedir soporte si hay error tecnico, datos que no cuadran despues de revisar filtros, problemas de acceso, facturacion, cambio de plan, cancelacion o configuracion. Para una duda simple, primero revisa el tutorial correspondiente.", "Mostrar categorias de casos."),
-            ("3:20-4:00", "La meta es ayudarte mas rapido y mejorar la plataforma. Si una duda se repite, Simplia la convertira en FAQ, video o mejora de producto.", "Cerrar con aprendizaje continuo."),
+            ("0:25-1:05", "El primer paso es revisar Videos guia. Entra a la categoria relacionada con tu duda y busca el tutorial del modulo. Muchas consultas sobre filtros, datos en cero, reportes o conceptos comerciales se resuelven con un recorrido corto.", "Abrir la pestana Videos guia y recorrer categorias."),
+            ("1:05-1:45", "Tambien puedes entrar a Preguntas FAQ para encontrar respuestas directas a dudas frecuentes. Revisa primero la categoria del modulo antes de enviar una solicitud.", "Abrir Preguntas FAQ y mostrar una pregunta."),
+            ("1:45-2:35", "Si todavia necesitas ayuda, abre Soporte. Selecciona el modulo, indica la urgencia y explica que intentabas hacer, que ocurrio y desde cuando. Mientras mas claro sea el contexto, mas facil sera ayudarte.", "Mostrar los campos del formulario sin revelar datos internos."),
+            ("2:35-3:15", "Usa urgencia critica solo cuando el problema impide continuar una operacion importante. Para dudas generales o consultas de uso, selecciona urgencia media o baja.", "Mostrar selector de urgencia."),
+            ("3:15-4:00", "Al enviar, veras una confirmacion con un codigo de seguimiento. Guardalo si necesitas consultar el mismo caso despues. Para una nueva duda de otro modulo, crea una solicitud separada.", "Enviar con datos de demostracion y mostrar la confirmacion."),
         ],
     },
 ]
@@ -700,20 +725,20 @@ FAQS = {
         ("Puedo exportar informacion?", "Si, desde los modulos donde existe exportacion y segun permisos del usuario."),
         ("Que pasa si falta data en un reporte?", "El reporte debe indicar la limitacion; no debe inventar informacion."),
     ],
-    "Facturacion y SQLs": [
-        ("Que significa consumo estimado?", "Es una lectura operativa antes del cierre final del periodo."),
-        ("Que pasa si supero mis SQLs incluidos?", "Se calcula un posible extra segun el plan vigente, sujeto a cierre y revision."),
-        ("Como pido cambio de plan?", "Debe quedar como solicitud trazable; no como promesa informal por chat."),
+    "Facturacion": [
+        ("Donde cambio mis datos fiscales?", "En Facturacion, dentro de Datos de facturacion. Los cambios aplican a documentos futuros."),
+        ("Cambiar mis datos modifica facturas emitidas?", "No. Los documentos ya emitidos conservan los datos con los que fueron generados."),
+        ("Como envio un comprobante?", "Abre el periodo pendiente, selecciona Pagar por transferencia, adjunta una imagen o PDF legible y envialo a revision."),
     ],
     "Equipo y ajustes": [
         ("Quien puede invitar usuarios?", "Company owner, company admin o perfiles administrativos permitidos."),
         ("Que rol debo asignar?", "El menor permiso suficiente: operator para operacion, marketing para analisis de campanas, viewer para lectura."),
-        ("Donde cambio ajustes de cuenta?", "El modulo Ajustes esta contemplado como futuro; por ahora se solicita a soporte."),
+        ("Donde cambio ajustes de cuenta?", "En Ajustes, seccion Cuenta: nombre del negocio y contrasena. Las preferencias del embudo, las notificaciones y la configuracion del bot tambien viven en Ajustes para perfiles administrativos."),
     ],
     "Soporte": [
         ("Cual es el primer paso si tengo una duda?", "Revisar Ayuda: videos, FAQs y seccion del modulo correspondiente."),
         ("Que debo enviar a soporte?", "Empresa, modulo, descripcion, captura si aplica y urgencia."),
-        ("WhatsApp es el sistema oficial de soporte?", "No. WhatsApp es canal de conversacion; los casos relevantes se registran internamente como tickets."),
+        ("Como se que mi solicitud fue enviada?", "La plataforma muestra una confirmacion y un codigo de seguimiento al completar el envio."),
     ],
 }
 
@@ -722,7 +747,9 @@ def add_cover(doc: Document) -> None:
     if LOGO.exists():
         p = doc.add_paragraph()
         p.alignment = WD_ALIGN_PARAGRAPH.CENTER
-        p.add_run().add_picture(str(LOGO), width=Inches(1.25))
+        logo = p.add_run().add_picture(str(LOGO), width=Inches(1.25))
+        logo._inline.docPr.set("descr", "Logo de Simplia")
+        logo._inline.docPr.set("title", "Simplia")
 
     title = doc.add_paragraph()
     title.alignment = WD_ALIGN_PARAGRAPH.CENTER
@@ -734,53 +761,76 @@ def add_cover(doc: Document) -> None:
     subtitle = doc.add_paragraph()
     subtitle.alignment = WD_ALIGN_PARAGRAPH.CENTER
     subtitle.paragraph_format.space_after = Pt(22)
-    run = subtitle.add_run("SimpliaLeads MVP | Documento para aprobacion")
+    run = subtitle.add_run("SimpliaLeads | Documento de aprobacion y estado de implementacion")
     set_run(run, size=14, color=MUTED)
 
     add_label_table(
         doc,
         [
             ("Producto", "SimpliaLeads - Control Comercial"),
-            ("Proposito", "Aprobar navegacion lateral, Centro de Ayuda, catalogo de videos, FAQs y scripts de grabacion."),
-            ("Version", "v1.0"),
-            ("Fecha", date(2026, 7, 17).strftime("%d/%m/%Y")),
-            ("Estado", "Borrador completo para revision de jefatura"),
-            ("Fuente", "Roadmap MVP, documentos DOC-07/DOC-08/DOC-11/DOC-13 y estado real del repositorio."),
+            ("Proposito", "Aprobar el catalogo, FAQs y scripts; documentar la infraestructura y experiencia ya desplegadas."),
+            ("Version", "v2.0"),
+            ("Fecha", date(2026, 7, 23).strftime("%d/%m/%Y")),
+            ("Estado", "Infraestructura desplegada; contenido audiovisual pendiente de aprobacion"),
+            ("Fuente", "Roadmap MVP, repositorio, migraciones y despliegues productivos verificados."),
         ],
     )
 
-    add_para(doc, "Decision solicitada: Aprobar el enfoque de sidebar global, la estructura de Ayuda y el contenido de videos para iniciar produccion sin dejar huecos de alcance.")
+    add_para(doc, "Decision solicitada: Aprobar los 20 guiones, el catalogo de FAQs y el orden de produccion. La navegacion, el Centro de Ayuda, el formulario de soporte y la administracion interna ya estan implementados.")
     doc.add_page_break()
 
 
 def add_intro_sections(doc: Document) -> None:
     add_h1(doc, "1. Resumen ejecutivo")
-    add_para(doc, "Este documento define la propuesta completa para el Centro de Ayuda de SimpliaLeads MVP. No es solamente una lista de videos: especifica donde vive la ayuda dentro del producto, que seccion explica cada parte del flujo, que videos se grabaran ahora, cuales quedan contemplados como futuros y que debe decir cada guion de inicio a fin.")
-    add_para(doc, "La recomendacion es convertir el espacio izquierdo de la app autenticada en una navegacion lateral global. Esa navegacion ordena el producto como SaaS: Dashboard para metricas, Onboarding para alta, Ayuda para capacitacion y soporte, y modulos futuros como Facturacion y Ajustes marcados como Proximamente.")
-    add_para(doc, "El Centro de Ayuda funcionara como primera linea de autoservicio. El usuario debe encontrar videos cortos, FAQs y rutas por modulo antes de escalar al canal humano. Durante el MVP, el soporte humano se mantiene por WhatsApp por empresa, pero los casos relevantes deben registrarse internamente para alimentar FAQs, videos y backlog.")
+    add_para(doc, "Este documento consolida el diseno aprobado hasta la fecha, la implementacion ya desplegada y el trabajo editorial que todavia requiere aprobacion. No es solamente una lista de videos: define donde vive la ayuda, como se presenta al cliente, que contenido se producira y que debe decir cada guion de inicio a fin.")
+    add_para(doc, "La navegacion lateral global ya esta activa: Dashboard, Ayuda, Facturacion, Equipo y Ajustes (en habilitacion: cuenta, preferencias, notificaciones y configuracion del bot; diseno en docs/ajustes). Campanas e Integraciones aparecen deshabilitados como Proximamente para perfiles administrativos. Onboarding no aparece en el sidebar; el sistema dirige automaticamente a ese flujo solo a los negocios que aun deben completarlo.")
+    add_para(doc, "Ayuda ya muestra tres pestanas orientadas al cliente: Videos guia, Preguntas FAQ y Soporte. Mientras el contenido sigue sin aprobarse, Videos y FAQs presentan una vista previa sin exponer decisiones internas. Soporte ya recibe modulo, urgencia y descripcion, crea un codigo SUP y notifica al responsable configurado.")
+    add_para(doc, "Los 20 videos y 17 FAQs iniciales permanecen en draft. El interruptor global continua apagado y solo published puede llegar al cliente. La regla de lanzamiento se mantiene: al menos 12 videos aprobados con URL de Loom y una FAQ publicada.")
+    add_para(doc, "El canal operativo actual es correo. El destinatario interno es justin.gomezcoello@simpliaconsulting.com, guardado en base de datos y no visible en la interfaz. WhatsApp queda archivado y contemplado como opcion futura, sin prometerlo al cliente.")
 
-    add_h1(doc, "2. Mapa de navegacion lateral")
+    add_h1(doc, "2. Estado de implementacion")
+    add_status_table(
+        doc,
+        [
+            ["Componente", "Estado al 23/07/2026", "Observacion"],
+            ["Sidebar global", "Desplegado", "Responsive, colapsable en escritorio y drawer en movil; Onboarding no aparece."],
+            ["Ruta /ayuda", "Desplegada", "Tres pestanas: Videos guia, Preguntas FAQ y Soporte."],
+            ["Mockups de contenido", "Desplegados", "Visibles mientras el contenido aprobado permanece apagado."],
+            ["Formulario de soporte", "Desplegado", "Crea ticket SUP, registra actividad y envia aviso por correo."],
+            ["Administracion /admin", "Desplegada", "Resumen, tickets, canales, videos, FAQs y previsualizacion interna."],
+            ["Datos y seguridad", "Desplegados", "RLS cerrada; operaciones por support-api con service role y control de rol."],
+            ["Videos y FAQs finales", "Pendientes", "Esperan aprobacion, grabacion, URLs de Loom y publicacion."],
+        ],
+        [1.75, 1.45, 3.3],
+    )
+
+    add_h1(doc, "3. Mapa de navegacion lateral")
     add_status_table(
         doc,
         [
             ["Item", "Ruta", "Estado", "Comportamiento"],
             ["Dashboard", "/", "Existente", "Muestra el dashboard actual con tabs internas: Estrategia, Embudo, Operacion, Seguimiento, Rendimiento, Tendencias, Calidad, Conversaciones y Reportes."],
-            ["Onboarding", "/onboarding-bre", "Existente", "Permite completar o revisar el flujo BRE. En clientes activos puede servir como referencia del alta."],
-            ["Ayuda", "/ayuda", "Nuevo", "Abre el Centro de Ayuda con videos, FAQs, integraciones, soporte y guias por modulo."],
-            ["Facturacion", "/facturacion", "Proximamente", "Visible como modulo futuro. El contenido se documenta en Ayuda, pero la pantalla se implementa despues."],
-            ["Ajustes", "/ajustes", "Proximamente", "Visible como modulo futuro. Incluira configuraciones de cuenta, permisos y preferencias cuando existan."],
+            ["Ayuda", "/ayuda", "Desplegado", "Abre Videos guia, Preguntas FAQ y Soporte; el contenido se filtra por rol y estado."],
+            ["Facturacion", "/facturacion", "Activo / admin", "Permite editar datos fiscales y de contacto, revisar periodos y enviar comprobantes. Solo propietario y administradores."],
+            ["Equipo", "/team", "Activo / admin", "Gestiona integrantes y permisos. Solo propietario y administradores."],
+            ["Campanas", "Sin ruta", "Proximamente / admin", "Visible deshabilitado. Modulo Outbound futuro: campanas salientes por Email y WhatsApp (spec en docs/outbound)."],
+            ["Integraciones", "Sin ruta", "Proximamente / admin", "Visible deshabilitado. Conexion futura de canales: WhatsApp, Instagram, TikTok, Facebook, Telegram y pagina web."],
+            ["Ajustes", "/ajustes", "En habilitacion", "Cuenta para todos los roles; Preferencias, Notificaciones y configuracion del Bot para propietario y administradores (diseno en docs/ajustes)."],
         ],
         [1.35, 1.15, 1.15, 2.85],
     )
 
-    add_h1(doc, "3. Estructura de la pagina Ayuda")
+    add_h1(doc, "4. Estructura de la pagina Ayuda")
     add_status_table(doc, HELP_SECTIONS, [1.25, 3.1, 2.15])
+    add_para(doc, "Empieza aqui, Onboarding, Integraciones, Dashboard, Facturacion, Equipo, Ajustes y Soporte son categorias internas de Videos guia y Preguntas FAQ. Onboarding se mantiene como contenido educativo, pero no reaparece como item del sidebar ni redirige a un flujo ya completado.")
+    add_para(doc, "La interfaz cliente no muestra el correo de destino, la estrategia de canal, estados editoriales, cantidades pendientes, decisiones de MVP ni detalles de ticketing. Esos datos se reservan para /admin y esta documentacion interna.")
+    add_para(doc, "Estados administrables: draft para revision interna, published para contenido visible, future para funcionalidades aun no grabables y archived para contenido retirado. El portal /admin incluye previsualizacion interna de todos los estados.")
 
-    add_h1(doc, "4. Catalogo completo de videos")
-    add_para(doc, "El catalogo combina los 12 videos canónicos del roadmap con videos de onboarding, integraciones y modulos futuros contemplados. Los videos futuros tienen script preliminar, pero no deben grabarse con pantalla final hasta que exista la funcionalidad.")
+    add_h1(doc, "5. Catalogo completo de videos")
+    add_para(doc, "El catalogo total contiene 20 videos y conserva 12 como minimo de lanzamiento. Los videos futuros tienen script preliminar, pero no deben grabarse con pantalla final hasta que exista la funcionalidad.")
     add_status_table(doc, VIDEO_ROWS, [0.4, 2.35, 1.45, 1.35, 0.95], LIGHT_BLUE)
 
-    add_h1(doc, "5. Reglas de contenido")
+    add_h1(doc, "6. Reglas de contenido")
     for item in [
         "No presentar TikTok como integracion self-service.",
         "No presentar WhatsApp ni Chatwoot como configuraciones que el cliente hace por su cuenta; Simplia las activa desde el portal interno.",
@@ -788,16 +838,18 @@ def add_intro_sections(doc: Document) -> None:
         "Distinguir claramente entre videos grabables ahora, videos condicionales y videos futuros.",
         "Mantener cada video por debajo de cinco minutos. Si un tema crece, se divide o se recorta.",
         "Los guiones estan escritos con tono tecnico claro para que luego puedan convertirse a tono mas comercial.",
+        "No exponer en la UI cliente correos internos, procesos de aprobacion, decisiones de MVP, estados editoriales ni mecanismos de escalamiento.",
     ]:
         add_bullet(doc, item)
 
 
 def add_video_scripts(doc: Document) -> None:
-    add_h1(doc, "6. Fichas y scripts completos")
+    add_h1(doc, "7. Fichas y scripts completos")
     add_para(doc, "En cada ficha, la columna Voz en off contiene el texto narrado completo. La columna Pantalla / accion indica que debe grabarse o destacarse durante esa parte del video.")
 
-    for video in VIDEOS:
-        doc.add_section(WD_SECTION.NEW_PAGE)
+    for video_index, video in enumerate(VIDEOS):
+        if video_index > 0:
+            doc.add_section(WD_SECTION.NEW_PAGE)
         add_h2(doc, f"Video {video['num']}. {video['title']}")
         add_label_table(
             doc,
@@ -826,49 +878,57 @@ def add_video_scripts(doc: Document) -> None:
 
 def add_faqs_and_acceptance(doc: Document) -> None:
     doc.add_section(WD_SECTION.NEW_PAGE)
-    add_h1(doc, "7. FAQs por categoria")
-    add_para(doc, "Estas FAQs son la base minima del Centro de Ayuda. Cada una debe enlazar al video relacionado cuando el modulo este disponible.")
+    add_h1(doc, "8. FAQs por categoria")
+    add_para(doc, "Estas 24 preguntas son el banco editorial candidato del plan. La base productiva contiene 17 FAQs iniciales en estado draft; antes del lanzamiento se deben aprobar, depurar y publicar solo las respuestas vigentes.")
     for category, questions in FAQS.items():
         add_h2(doc, category)
         rows = [["Pregunta", "Respuesta recomendada"]]
         rows.extend([[q, a] for q, a in questions])
         add_status_table(doc, rows, [2.35, 4.15], LIGHT_GRAY)
 
-    add_h1(doc, "8. Soporte y escalamiento")
-    add_para(doc, "El flujo recomendado es: Ayuda -> video o FAQ -> contacto a soporte si la duda continua. En el MVP, el canal humano principal sera WhatsApp por empresa para los primeros clientes, con email como fallback. WhatsApp es un canal de conversacion, no la fuente oficial de trazabilidad.")
+    add_h1(doc, "9. Soporte y escalamiento")
+    add_para(doc, "El flujo vigente es: Ayuda -> video o FAQ -> formulario de soporte si la duda continua. El usuario selecciona modulo y urgencia, describe lo ocurrido y envia la solicitud. La pantalla confirma el envio con un codigo SUP, sin revelar el correo de destino ni decisiones internas del MVP.")
     add_label_table(
         doc,
         [
-            ("Mensaje prellenado", "Hola, necesito soporte con SimpliaLeads. Empresa: [nombre empresa]. Modulo: [modulo]. Problema: [descripcion]. Urgencia: [baja/media/alta]. Adjunto captura si aplica."),
-            ("Ticket interno", "Todo caso de bug, datos, pago, plan, cancelacion, configuracion o seguimiento debe registrarse internamente."),
+            ("Solicitud cliente", "Modulo, urgencia y descripcion concreta de lo ocurrido. La interfaz valida los campos y no muestra configuracion operativa interna."),
+            ("Ticket interno", "Cada envio crea un ticket con numeracion SUP-000001, prioridad P0-P3, responsable, estado, actividad, notas, resolucion y cierre."),
+            ("Notificacion", "support-api envia por Resend un aviso al destinatario configurado en support_channels. El correo vigente es justin.gomezcoello@simpliaconsulting.com y solo se muestra en /admin y documentacion interna."),
+            ("SLA MVP", "Lunes a viernes de 09:00 a 18:00, zona America/Guayaquil. Las alertas iniciales son visuales dentro de /admin."),
+            ("Privacidad", "Los eventos de autoservicio no guardan la descripcion libre. El texto del problema vive en el ticket protegido; los adjuntos son privados y usan enlaces firmados temporales."),
             ("Regla de mejora", "Si una duda se repite tres veces, debe evaluarse como candidata a FAQ, video o mejora de producto."),
-            ("Email fallback", "soporte@simpliaconsulting.com"),
+            ("Cambio futuro", "El destinatario puede reemplazarse desde la configuracion administrable sin cambiar la pantalla cliente. WhatsApp queda archivado y solo podria reactivarse mediante una decision posterior."),
         ],
     )
 
-    add_h1(doc, "9. Contenido futuro contemplado")
-    add_para(doc, "Facturacion y Ajustes quedan visibles como Proximamente en la navegacion lateral. Sus videos ya tienen guion preliminar para aprobacion, pero la grabacion debe esperar la pantalla final para evitar material obsoleto.")
+    add_h1(doc, "10. Contenido futuro contemplado")
+    add_para(doc, "Facturacion ya es un modulo activo. Ajustes esta en habilitacion (cuenta, preferencias, notificaciones y bot); la parte de Ajustes del video 19 debe grabarse solo cuando la pantalla este habilitada. Campanas e Integraciones son modulos futuros con placeholder Proximamente.")
     for item in [
-        "Facturacion: plan, consumo SQL, consumo WhatsApp, extras, estimado, historial y solicitudes.",
-        "Ajustes: cuenta, permisos, usuarios, preferencias y posibles configuraciones futuras.",
-        "Canal general y chatbot de soporte: diferido hasta que existan base de conocimiento y tickets suficientes.",
+        "Facturacion fuera de alcance actual: cambio de plan, downgrade, cancelacion y cambio de metodo de cobro.",
+        "Ajustes: en habilitacion — cuenta, preferencias, notificaciones y configuracion del bot (diseno en docs/ajustes).",
+        "Campanas (Outbound): campanas salientes por Email y WhatsApp, puntuales y de seguimiento activo (spec en docs/outbound).",
+        "Integraciones: conexion de canales WhatsApp, Instagram, TikTok, Facebook, Telegram y pagina web.",
+        "Canal adicional o chatbot de soporte: diferido hasta que existan base de conocimiento, volumen y reglas operativas suficientes.",
     ]:
         add_bullet(doc, item)
 
-    add_h1(doc, "10. Criterios de aprobacion y produccion")
+    add_h1(doc, "11. Criterios de aprobacion y produccion")
     for item in [
-        "Sidebar aprobado con Dashboard, Onboarding, Ayuda, Facturacion Proximamente y Ajustes Proximamente.",
-        "Centro de Ayuda aprobado con secciones Empieza aqui, Onboarding, Integraciones, Dashboard, Facturacion, Ajustes y Soporte.",
+        "Sidebar aprobado con Dashboard, Ayuda, Facturacion, Equipo y Ajustes; Campanas e Integraciones como Proximamente para admins; sin item Onboarding.",
+        "Centro de Ayuda aprobado con tres pestanas cliente: Videos guia, Preguntas FAQ y Soporte.",
+        "Categorias editoriales aprobadas: Empieza aqui, Onboarding educativo, Integraciones, Dashboard, Facturacion, Equipo, Ajustes y Soporte.",
         "Catalogo de 20 videos aprobado, con estado y dependencia de cada video.",
+        "Activacion publica bloqueada hasta tener al menos 12 videos publicados con Loom y una FAQ publicada.",
         "Scripts revisados por responsable tecnico y convertidos a tono comercial antes de grabar.",
         "Videos grabables ahora producidos en Loom privado y vinculados en Ayuda.",
         "Videos futuros no se graban hasta que exista pantalla final.",
         "FAQs cargadas por categoria y enlazadas al video correspondiente.",
-        "Boton Contactar soporte abre mensaje prellenado con empresa, modulo, problema y urgencia.",
+        "Formulario de soporte validado de inicio a fin: crea ticket, registra actividad, envia correo interno y muestra codigo SUP.",
+        "La UI cliente no revela correos internos, estados editoriales, estrategia de canal, decisiones de MVP ni procesos de escalamiento.",
     ]:
         add_number(doc, item)
 
-    add_h1(doc, "11. Checklist final para grabacion")
+    add_h1(doc, "12. Checklist final para grabacion")
     checklist = [
         ["Item", "Criterio"],
         ["Guion", "Texto aprobado y ajustado a tono comercial."],
@@ -882,6 +942,294 @@ def add_faqs_and_acceptance(doc: Document) -> None:
     ]
     add_status_table(doc, checklist, [1.55, 4.95], LIGHT_BLUE)
 
+    add_h1(doc, "13. Control de cambios y siguiente hito")
+    add_para(doc, "La infraestructura del Centro de Ayuda y soporte ya esta desplegada. El siguiente hito no es desarrollo estructural: es la aprobacion editorial del catalogo, la conversion de los guiones a tono comercial, la grabacion y la carga de URLs de Loom.")
+    add_status_table(
+        doc,
+        [
+            ["Paso", "Responsable principal", "Salida esperada"],
+            ["Revision tecnica", "Producto / Tecnologia", "Exactitud de pantallas, flujos, permisos y limites."],
+            ["Ajuste comercial", "Direccion / Comercial", "Lenguaje claro, orientado a valor y consistente con la marca."],
+            ["Aprobacion final", "Jefatura", "Catalogo, guiones, orden de lanzamiento y FAQs autorizados."],
+            ["Grabacion", "Responsable asignado", "Loom privado, maximo cinco minutos, sin datos sensibles."],
+            ["Carga y QA", "Producto / Tecnologia", "URL, rol, categoria, estado y reproduccion verificados."],
+            ["Publicacion", "Platform admin", "Minimo 12 videos y una FAQ publicados; interruptor global activado."],
+        ],
+        [1.35, 1.65, 3.5],
+        PALE_GREEN,
+    )
+
+
+def markdown_escape(value: object) -> str:
+    return str(value).replace("|", r"\|").replace("\n", "<br>")
+
+
+def markdown_table(rows: list[list[object]]) -> list[str]:
+    if not rows:
+        return []
+    header = rows[0]
+    output = [
+        "| " + " | ".join(markdown_escape(value) for value in header) + " |",
+        "| " + " | ".join("---" for _ in header) + " |",
+    ]
+    output.extend(
+        "| " + " | ".join(markdown_escape(value) for value in row) + " |"
+        for row in rows[1:]
+    )
+    return output
+
+
+def build_markdown() -> None:
+    lines: list[str] = [
+        "# Plan Centro de Ayuda, Soporte y Videos SimpliaLeads MVP",
+        "",
+        "**Version:** 2.0  ",
+        "**Fecha de corte:** 23 de julio de 2026  ",
+        "**Estado:** infraestructura desplegada; contenido audiovisual y FAQs pendientes de aprobacion  ",
+        "**Uso:** documento interno de aprobacion, produccion y publicacion",
+        "",
+        "> Este Markdown y el Word del mismo nombre se generan desde "
+        "`scripts/docs_generation/create_help_center_video_plan_docx.py`. "
+        "Las modificaciones del catalogo y de los guiones deben hacerse en esa fuente para conservar paridad.",
+        "",
+        "## 1. Objetivo y resumen ejecutivo",
+        "",
+        "Definir de inicio a fin la experiencia del Centro de Ayuda de SimpliaLeads, "
+        "el modelo de soporte, el catalogo de 20 videos, los guiones tecnicos completos, "
+        "las FAQs candidatas y los criterios de aprobacion, grabacion y publicacion.",
+        "",
+        "La infraestructura ya esta desplegada: sidebar global, ruta `/ayuda`, tres pestanas "
+        "cliente, formulario de soporte, ticketing, notificacion por correo, administracion "
+        "interna, base de datos, permisos y telemetria. Los 20 videos y 17 FAQs sembradas "
+        "continuan en `draft`; el interruptor global permanece apagado. El lanzamiento "
+        "requiere como minimo 12 videos con URL de Loom y al menos una FAQ publicada.",
+        "",
+        "El canal operativo actual es correo. El destinatario vigente se administra "
+        "internamente y no se muestra al cliente. WhatsApp esta archivado y queda como "
+        "posibilidad futura, no como promesa de la interfaz actual.",
+        "",
+        "## 2. Estado de implementacion",
+        "",
+    ]
+    lines.extend(
+        markdown_table(
+            [
+                ["Componente", "Estado al 23/07/2026", "Observacion"],
+                ["Sidebar global", "Desplegado", "Responsive; Onboarding no aparece."],
+                ["/ayuda", "Desplegada", "Videos guia, Preguntas FAQ y Soporte."],
+                ["Mockups", "Desplegados", "Visibles mientras el contenido aprobado permanece apagado."],
+                ["Formulario de soporte", "Desplegado", "Crea ticket SUP y envia aviso por correo."],
+                ["/admin > Soporte", "Desplegado", "Tickets, canales, contenido y previsualizacion."],
+                ["Datos y seguridad", "Desplegados", "RLS cerrada y operaciones por support-api."],
+                ["Videos y FAQs finales", "Pendientes", "Aprobacion, grabacion, Loom y publicacion."],
+            ]
+        )
+    )
+    lines.extend(
+        [
+            "",
+            "## 3. Mapa de navegacion lateral",
+            "",
+        ]
+    )
+    lines.extend(
+        markdown_table(
+            [
+                ["Item", "Ruta", "Estado", "Comportamiento"],
+                ["Dashboard", "/", "Activo", "Dashboard con sus tabs internas."],
+                ["Ayuda", "/ayuda", "Activo", "Centro de Ayuda filtrado por rol y estado."],
+                ["Facturacion", "/facturacion", "Activo / admin", "Datos fiscales, periodos y comprobantes."],
+                ["Equipo", "/team", "Activo / admin", "Integrantes y permisos."],
+                ["Campanas", "Sin ruta", "Proximamente / admin", "Visible y deshabilitado (modulo Outbound futuro)."],
+                ["Integraciones", "Sin ruta", "Proximamente / admin", "Visible y deshabilitado (conexion de canales futura)."],
+                ["Ajustes", "/ajustes", "En habilitacion", "Cuenta, preferencias, notificaciones y configuracion del bot."],
+            ]
+        )
+    )
+    lines.extend(
+        [
+            "",
+            "`Onboarding` no aparece en el sidebar. `ProtectedRoute` lo abre automaticamente "
+            "solo cuando el negocio todavia debe completarlo. Dentro de Ayuda se conserva "
+            "como categoria educativa.",
+            "",
+            "## 4. Estructura de la pagina Ayuda",
+            "",
+        ]
+    )
+    lines.extend(markdown_table(HELP_SECTIONS))
+    lines.extend(
+        [
+            "",
+            "Categorias internas de Videos guia y Preguntas FAQ: Empieza aqui, Onboarding, "
+            "Integraciones, Dashboard, Facturacion, Equipo, Ajustes y Soporte.",
+            "",
+            "La interfaz cliente no muestra correos internos, estrategia de canal, estados "
+            "editoriales, cantidades pendientes, decisiones de MVP ni detalles del proceso "
+            "de escalamiento. Esa informacion pertenece a `/admin` y a la documentacion interna.",
+            "",
+            "Estados administrables: `draft`, `published`, `future` y `archived`.",
+            "",
+            "## 5. Catalogo completo de videos",
+            "",
+            "Catalogo total: 20 videos. Minimo de lanzamiento: 12. Ningun video puede superar "
+            "cinco minutos; los contenidos futuros no se graban hasta tener pantalla final.",
+            "",
+        ]
+    )
+    lines.extend(markdown_table(VIDEO_ROWS))
+    lines.extend(
+        [
+            "",
+            "## 6. Reglas de contenido",
+            "",
+            "- No presentar TikTok como integracion self-service.",
+            "- No presentar WhatsApp ni Chatwoot como configuraciones que el cliente realiza.",
+            "- No solicitar OpenAI al negocio.",
+            "- Distinguir entre grabable ahora, condicional y futuro.",
+            "- Mantener cada video entre uno y cinco minutos.",
+            "- Partir del tono tecnico claro y convertirlo a tono comercial antes de grabar.",
+            "- No exponer datos o decisiones internas en la UI cliente.",
+            "",
+            "## 7. Fichas y scripts completos",
+            "",
+            "Cada ficha contiene la narracion completa y la accion que debe verse en pantalla.",
+            "",
+        ]
+    )
+    for video in VIDEOS:
+        lines.extend(
+            [
+                f"### Video {video['num']}. {video['title']}",
+                "",
+                f"- **Seccion:** {video['section']}",
+                f"- **Estado:** {video['status']}",
+                f"- **Duracion objetivo:** {video['duration']}",
+                f"- **Audiencia:** {video['audience']}",
+                f"- **Objetivo:** {video['objective']}",
+                f"- **Descripcion:** {video['description']}",
+                f"- **Pantalla o flujo:** {video['screen']}",
+                "",
+                "#### Guion con timestamps",
+                "",
+            ]
+        )
+        script_rows: list[list[object]] = [["Tiempo", "Voz en off", "Pantalla / accion"]]
+        script_rows.extend(
+            [[time, voice, action] for time, voice, action in video["script"]]
+        )
+        lines.extend(markdown_table(script_rows))
+        lines.extend(
+            [
+                "",
+                f"**Dudas que cubre:** {video['common']}",
+                "",
+                f"**Nota para ajuste comercial:** {video['commercial_note']}",
+                "",
+            ]
+        )
+
+    lines.extend(
+        [
+            "## 8. FAQs por categoria",
+            "",
+            "Este banco contiene 24 preguntas candidatas. La base productiva tiene 17 FAQs "
+            "iniciales en `draft`; se deben depurar y aprobar antes de publicar.",
+            "",
+        ]
+    )
+    for category, questions in FAQS.items():
+        lines.extend([f"### {category}", ""])
+        faq_rows: list[list[object]] = [["Pregunta", "Respuesta recomendada"]]
+        faq_rows.extend([[question, answer] for question, answer in questions])
+        lines.extend(markdown_table(faq_rows))
+        lines.append("")
+
+    lines.extend(
+        [
+            "## 9. Soporte y escalamiento",
+            "",
+            "Flujo vigente: Ayuda -> video o FAQ -> formulario de soporte. El usuario indica "
+            "modulo, urgencia y problema; la aplicacion crea un ticket SUP, registra su "
+            "actividad y notifica por correo al destinatario interno configurado. La pantalla "
+            "solo muestra una confirmacion y el codigo del caso.",
+            "",
+        ]
+    )
+    lines.extend(
+        markdown_table(
+            [
+                ["Elemento", "Definicion interna"],
+                ["Ticket", "Numeracion SUP-000001; prioridades P0-P3; estados, responsable, notas y cierre."],
+                ["Correo", "Notificacion por Resend al destino configurado en support_channels."],
+                ["Destino vigente", "justin.gomezcoello@simpliaconsulting.com; nunca visible para el cliente."],
+                ["SLA", "Lunes a viernes, 09:00-18:00, America/Guayaquil."],
+                ["Privacidad", "Los eventos no guardan texto libre; el problema vive en el ticket protegido."],
+                ["Mejora continua", "Tres dudas repetidas convierten el tema en candidato a FAQ, video o mejora."],
+                ["Futuro", "El canal puede cambiar por configuracion sin modificar la pantalla cliente."],
+            ]
+        )
+    )
+    lines.extend(
+        [
+            "",
+            "## 10. Contenido futuro contemplado",
+            "",
+            "- Facturacion fuera del alcance actual: cambio de plan, downgrade, cancelacion y cambio de metodo de cobro.",
+            "- Ajustes: en habilitacion — cuenta, preferencias, notificaciones y configuracion del bot (diseno en `docs/ajustes/`).",
+            "- Campanas (Outbound): campanas salientes por Email y WhatsApp (spec en `docs/outbound/`).",
+            "- Integraciones: conexion de canales WhatsApp, Instagram, TikTok, Facebook, Telegram y pagina web.",
+            "- Canal adicional o chatbot: pendiente de volumen, conocimiento y reglas operativas.",
+            "",
+            "## 11. Criterios de aprobacion y produccion",
+            "",
+            "1. Aprobar el sidebar sin Onboarding.",
+            "2. Aprobar las tres pestanas cliente y las categorias internas.",
+            "3. Aprobar catalogo, dependencias y orden de los 20 videos.",
+            "4. Revisar exactitud tecnica y convertir cada guion a tono comercial.",
+            "5. Grabar en Loom privado, maximo cinco minutos y sin datos sensibles.",
+            "6. Publicar al menos 12 videos y una FAQ antes de activar el interruptor global.",
+            "7. Validar el formulario de soporte de inicio a fin.",
+            "8. Confirmar que la UI cliente no revele informacion interna.",
+            "",
+            "## 12. Checklist final para grabacion",
+            "",
+        ]
+    )
+    lines.extend(
+        markdown_table(
+            [
+                ["Item", "Criterio"],
+                ["Guion", "Aprobado tecnica y comercialmente."],
+                ["Pantalla", "Datos demo o controlados; sin informacion sensible."],
+                ["Duracion", "Entre uno y cinco minutos."],
+                ["Narracion", "Clara, directa y consistente con marca."],
+                ["Cursor", "Lento y centrado en lo explicado."],
+                ["Privacidad", "Ocultar tokens, IDs, correos, telefonos y datos reales."],
+                ["Publicacion", "Loom privado y URL registrada desde /admin."],
+                ["QA", "Audio, imagen, enlace, permisos y responsive verificados."],
+            ]
+        )
+    )
+    lines.extend(
+        [
+            "",
+            "## 13. Control de cambios y siguiente hito",
+            "",
+            "La infraestructura esta terminada y desplegada. El siguiente hito es editorial: "
+            "revision tecnica, ajuste comercial, aprobacion de jefatura, grabacion, carga de "
+            "Loom, QA y publicacion controlada.",
+            "",
+            "La operacion detallada vive en "
+            "[OPERACION_APROBACION_PUBLICACION_CONTENIDO.md](./OPERACION_APROBACION_PUBLICACION_CONTENIDO.md) "
+            "y el avance actualizado en "
+            "[ESTADO_Y_PENDIENTES_CENTRO_AYUDA.md](./ESTADO_Y_PENDIENTES_CENTRO_AYUDA.md).",
+            "",
+        ]
+    )
+    MARKDOWN_OUTPUT.parent.mkdir(parents=True, exist_ok=True)
+    MARKDOWN_OUTPUT.write_text("\n".join(lines), encoding="utf-8")
+
 
 def build() -> None:
     doc = Document()
@@ -890,9 +1238,11 @@ def build() -> None:
     add_intro_sections(doc)
     add_video_scripts(doc)
     add_faqs_and_acceptance(doc)
-    OUTPUT.parent.mkdir(parents=True, exist_ok=True)
-    doc.save(OUTPUT)
-    print(OUTPUT)
+    DOCX_OUTPUT.parent.mkdir(parents=True, exist_ok=True)
+    doc.save(DOCX_OUTPUT)
+    build_markdown()
+    print(DOCX_OUTPUT)
+    print(MARKDOWN_OUTPUT)
 
 
 if __name__ == "__main__":

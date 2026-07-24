@@ -1,0 +1,145 @@
+import type { ReactNode } from 'react';
+import { Link, useLocation } from 'react-router-dom';
+import { CircleHelp, LayoutDashboard, LogOut, Megaphone, Plug, ReceiptText, Settings, Users } from 'lucide-react';
+import { Badge } from '@/components/ui/badge';
+import {
+    Sidebar,
+    SidebarContent,
+    SidebarFooter,
+    SidebarGroup,
+    SidebarGroupContent,
+    SidebarHeader,
+    SidebarInset,
+    SidebarMenu,
+    SidebarMenuButton,
+    SidebarMenuItem,
+    SidebarProvider,
+    SidebarRail,
+    SidebarTrigger,
+} from '@/components/ui/sidebar';
+import { useAuth } from '@/context/useAuth';
+import { canManageOrganization } from '@/domain/auth/permissions';
+
+const PAGE_TITLES: Record<string, string> = {
+    '/': 'Dashboard',
+    '/ayuda': 'Centro de Ayuda',
+    '/facturacion': 'Facturación',
+    '/team': 'Equipo',
+    '/ajustes': 'Ajustes',
+};
+
+export const CustomerAppShell = ({ children }: { children: ReactNode }) => {
+    const { pathname } = useLocation();
+    const { role, user, signOut } = useAuth();
+    const canManage = canManageOrganization(role);
+    const pageTitle = PAGE_TITLES[pathname] ?? 'SimpliaLeads';
+    const navItems = [
+        { href: '/', label: 'Dashboard', icon: LayoutDashboard, visible: true },
+        { href: '/ayuda', label: 'Ayuda', icon: CircleHelp, visible: true },
+        { href: '/facturacion', label: 'Facturación', icon: ReceiptText, visible: canManage },
+        { href: '/team', label: 'Equipo', icon: Users, visible: canManage },
+        { href: '/ajustes', label: 'Ajustes', icon: Settings, visible: true },
+    ].filter((item) => item.visible);
+
+    // Módulos futuros (specs en docs/outbound y docs/ajustes): visibles solo para admins,
+    // deshabilitados hasta que exista su implementación.
+    const comingSoonItems = [
+        {
+            label: 'Campañas',
+            icon: Megaphone,
+            tooltip: 'Campañas salientes por Email y WhatsApp — Próximamente',
+            visible: canManage,
+        },
+        {
+            label: 'Integraciones',
+            icon: Plug,
+            tooltip: 'Conecta WhatsApp, Instagram, TikTok, Facebook, Telegram y tu página web — Próximamente',
+            visible: canManage,
+        },
+    ].filter((item) => item.visible);
+
+    const handleLogout = async () => {
+        await signOut();
+        window.location.href = '/login';
+    };
+
+    return (
+        <SidebarProvider defaultOpen>
+            <Sidebar collapsible="icon" variant="sidebar">
+                <SidebarHeader className="border-b p-3">
+                    <Link to="/" className="flex min-h-12 items-center gap-3 overflow-hidden px-1">
+                        <img src="/logo_simplia.png" alt="Simplia" className="h-8 w-auto shrink-0 object-contain" />
+                        <div className="min-w-0 group-data-[collapsible=icon]:hidden">
+                            <p className="truncate text-sm font-semibold text-[#152252]">SimpliaLeads</p>
+                            <p className="truncate text-[10px] uppercase text-muted-foreground">Control comercial</p>
+                        </div>
+                    </Link>
+                </SidebarHeader>
+
+                <SidebarContent>
+                    <SidebarGroup>
+                        <SidebarGroupContent>
+                            <SidebarMenu>
+                                {navItems.map((item) => (
+                                    <SidebarMenuItem key={item.href}>
+                                        <SidebarMenuButton
+                                            asChild
+                                            isActive={pathname === item.href}
+                                            tooltip={item.label}
+                                            size="lg"
+                                        >
+                                            <Link to={item.href}>
+                                                <item.icon />
+                                                <span>{item.label}</span>
+                                            </Link>
+                                        </SidebarMenuButton>
+                                    </SidebarMenuItem>
+                                ))}
+                                {comingSoonItems.map((item) => (
+                                    <SidebarMenuItem key={item.label}>
+                                        <SidebarMenuButton disabled tooltip={item.tooltip} size="lg">
+                                            <item.icon />
+                                            <span>{item.label}</span>
+                                            <Badge variant="secondary" className="ml-auto text-[10px] group-data-[collapsible=icon]:hidden">
+                                                Próximamente
+                                            </Badge>
+                                        </SidebarMenuButton>
+                                    </SidebarMenuItem>
+                                ))}
+                            </SidebarMenu>
+                        </SidebarGroupContent>
+                    </SidebarGroup>
+                </SidebarContent>
+
+                <SidebarFooter className="border-t p-3">
+                    <div className="mb-2 min-w-0 px-2 group-data-[collapsible=icon]:hidden">
+                        <p className="truncate text-xs font-medium">{user?.email}</p>
+                        <p className="truncate text-[11px] capitalize text-muted-foreground">{role?.replace(/_/g, ' ')}</p>
+                    </div>
+                    <SidebarMenu>
+                        <SidebarMenuItem>
+                            <SidebarMenuButton onClick={() => void handleLogout()} tooltip="Cerrar sesión">
+                                <LogOut />
+                                <span>Salir</span>
+                            </SidebarMenuButton>
+                        </SidebarMenuItem>
+                    </SidebarMenu>
+                </SidebarFooter>
+                <SidebarRail />
+            </Sidebar>
+
+            <SidebarInset className="min-w-0 bg-slate-50/50">
+                <header className="sticky top-0 z-40 flex h-14 items-center gap-3 border-b bg-background/95 px-4 backdrop-blur">
+                    <SidebarTrigger className="shrink-0" />
+                    <div className="h-5 w-px bg-border" />
+                    <h1 className="truncate text-base font-semibold text-[#152252]">{pageTitle}</h1>
+                </header>
+                <main className="min-w-0 flex-1 px-4 py-6 sm:px-6 lg:px-8">
+                    {children}
+                </main>
+            </SidebarInset>
+        </SidebarProvider>
+    );
+};
+
+export default CustomerAppShell;

@@ -33,6 +33,11 @@ export function isAdmin(role: string | null): boolean {
   return role === 'platform_admin' || role === 'company_owner' || role === 'company_admin';
 }
 
+/** Customer-side organization settings, billing and team management. */
+export function canManageOrganization(role: string | null): boolean {
+  return role === 'company_owner' || role === 'company_admin';
+}
+
 export function canConfigureReportContext(role: string | null): boolean {
   return role === 'platform_admin' || role === 'company_owner' || role === 'company_admin';
 }

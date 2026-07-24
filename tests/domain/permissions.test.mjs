@@ -4,6 +4,7 @@ import createJiti from "jiti";
 const jiti = createJiti(import.meta.url);
 const {
     canAccessCriticalReportProfile,
+    canManageOrganization,
     canConfigureMetaCapi,
     canConfigureMetaAds,
     canConfigureReportContext,
@@ -36,6 +37,16 @@ test("company and platform admins can configure report context", () => {
     assert.equal(canConfigureReportContext("company_admin"), true);
     assert.equal(canConfigureReportContext("operator"), false);
     assert.equal(canConfigureReportContext("marketing"), false);
+});
+
+test("only customer owners and company admins manage billing and team", () => {
+    assert.equal(canManageOrganization("company_owner"), true);
+    assert.equal(canManageOrganization("company_admin"), true);
+    assert.equal(canManageOrganization("platform_admin"), false);
+    assert.equal(canManageOrganization("project_admin"), false);
+    assert.equal(canManageOrganization("marketing"), false);
+    assert.equal(canManageOrganization("operator"), false);
+    assert.equal(canManageOrganization("viewer"), false);
 });
 
 test("company and platform admins can configure Meta Ads", () => {

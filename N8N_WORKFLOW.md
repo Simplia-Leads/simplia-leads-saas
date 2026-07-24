@@ -178,6 +178,8 @@ Bug real que esto causó (encontrado 2026-07-09, ver `ONBOARDING_BRE_MIGRATION.m
 6. ~~Contenido hardcodeado por negocio en Gmail ("Send a message"/"Send a message2": "Justin Clinic"/"Monte Midas")~~ — **Resuelto** (2026-07-08): `Resolve Business` ahora hace join con `public.organizations` y trae `organization_name`; `Variables` lo copia; ambos nodos Gmail (asunto y, en `Send a message2`, también la firma del HTML) usan `{{ $('Variables').first().json.organization_name }}`. **Nota 2026-07-10**: quedaban 2 "Monte Midas" residuales dentro del HTML de `Send a message2` (el `<title>` y la firma) que la corrección de 2026-07-08 no cubrió; se limpiaron manualmente y se verificó contra el workflow vivo — hoy el cuerpo usa `organization_name` en ambos puntos.
 7. **Nodo deshabilitado `ai last messagges equals to second-to-last?1`** — tiene una query sin scope por negocio (`session_id` sin el prefijo `project_id::`). Como está `disabled` no urge, pero es una trampa si alguien lo reactiva sin corregirlo primero.
 8. **OpenAI key del razonamiento del bot** (`OpenAI2`/`OpenAI Chat Model`, credencial "Testings") — sigue siendo global (paga Simplia para todos los negocios). Hacerla por-negocio requeriría reemplazar los nodos nativos de LangChain por nodos HTTP Request crudos (reescritura mayor) — decisión de producto pendiente, no técnica.
+9. **"Bring BRE bot version" debe pasar a leer la versión PUBLICADA** (pendiente, bloqueado por el rollout del módulo Ajustes — ver `docs/ajustes/ESTADO_Y_PENDIENTES_AJUSTES.md`). Contexto: hoy la query toma la última `bre.prompt_versions` por `version_number`, sin filtrar `status` — funcionaba porque todas las versiones quedaban `candidate`. El módulo Ajustes introduce el ciclo real `candidate → published → archived` (migración `20260723170000` + acciones `publish_prompt_version`/`rollback_prompt_version` en `onboarding-bre-api`): el negocio edita módulos y crea borradores que **NO** deben llegar al bot hasta que pulse "Publicar". **Cambio requerido en AMBOS workflows (citas y reuniones), a mano en la UI de n8n** (no por API — ver sección 0): la query debe preferir `status = 'published'` y, como fallback transitorio para proyectos sin backfill, caer a la última versión por número. Ejemplo de forma (adaptar a la query real del nodo): `ORDER BY (status = 'published') DESC, version_number DESC LIMIT 1`. **Orden estricto del rollout**: primero la migración `20260723170000` (backfill de `published` para todos los negocios activados) + verificación SQL de que cada proyecto activado tiene exactamente una versión `published`, y solo después este cambio de query. Aplicar el mismo criterio a la lectura del matcher (`bre.matcher_versions`) si la query lo trae. Al hacerlo, actualizar este documento.
+10. **Kill switch + horario de atención configurables (módulo Ajustes) — pendiente de aplicar a mano.** Ver la sección 9 completa más abajo con el SQL, los campos de `Variables` y el reemplazo exacto del nodo `activation schedule` para AMBOS workflows.
 
 ---
 
@@ -228,3 +230,189 @@ Workflow hermano en la misma instancia de n8n (id `1ESJSXCcefmPz3Ez`), la segund
 ### Gotcha del validador de n8n-mcp (aplica a ambos workflows)
 
 `n8n_validate_workflow` reporta como "error" que las queries Postgres con `{{ }}` no llevan el prefijo `=` ("Mixed literal text and expression requires = prefix"). Es un **falso positivo**: el workflow de citas activo en producción arroja exactamente los mismos 10 "errores" y funciona — el nodo Postgres evalúa `{{ }}` en el campo query sin ese prefijo. No "corregirlo": mantener las queries igual que el workflow de citas probado.
+
+---
+
+## 9. Kill switch + horario de atención configurables (módulo Ajustes) — cambio manual pendiente
+
+Verificado por lectura (GET, solo lectura) de ambos workflows vía la API pública el 2026-07-24: **ambos ya tienen el mecanismo de gate que este cambio necesita**, solo estaba hardcodeado. El flujo real (idéntico en citas `AxLLw9gXslVlv4Mn` y reuniones `wPpki2jnvFZNInw3`):
+
+```
+Resolve Business → Variables → Incoming Message? → activation schedule → Does it meet the schedule? → Agent? (continúa) / No Operation, do nothing4 (no hace nada)
+```
+
+`activation schedule` (nodo Code) calcula un booleano `allow`; `Does it meet the schedule?` (nodo IF) lee `{{ $('activation schedule').first().json.allow }}` y decide si el flujo sigue o se detiene ahí — **exactamente el comportamiento que necesita tanto el kill switch como el horario de atención**. No hace falta tocar el nodo IF en absoluto.
+
+Hoy la regla en `activation schedule` está **hardcodeada e invertida respecto a "horario de atención" normal** (sábado y domingo siempre permitido; lunes a viernes solo de 18:00 a 09:00, cruzando medianoche) — no lee nada de la base de datos. Este cambio la reemplaza por una regla **configurable por negocio desde `/ajustes`** (`bre.projects.bot_enabled` + `bre.service_hours`, migración `20260724120000_bot_kill_switch_and_service_hours.sql`), manteniendo el mismo contrato de salida (`allow` + `debug_schedule`) para no tocar el IF.
+
+**Diseño de compatibilidad**: si un negocio nunca configuró horario de atención en Ajustes (`service_hours_configured = false`), **no se aplica ninguna restricción de horario** — solo manda el kill switch. Esto evita silenciar retroactivamente negocios que ya usan el bot (recordar: `reuniones` está `active: true`, en vivo) antes de que alguien toque esta pantalla nueva.
+
+### Paso 1 — Nodo `Resolve Business` (Postgres): reemplazar la query completa
+
+Reemplazar el contenido del campo *Query* por este texto completo (agrega `bot_enabled` + un `LEFT JOIN bre.service_hours`; todo lo demás es idéntico a la query actual):
+
+```sql
+select
+  rtrim(coalesce(oca.chatwoot_base_url, 'https://app.chatwoot.com'), '/') || '/api/v1/accounts/' || oca.chatwoot_account_id || '/' as url_chatwoot,
+  p.id as project_id,
+  public.get_organization_secret(oca.organization_id, 'chatwoot_api_token') as chatwoot_api_token,
+  public.get_organization_secret(oca.organization_id, 'chatwoot_webhook_secret') as chatwoot_webhook_secret,
+  mcc.dataset_id as meta_capi_dataset_id,
+  mcc.access_token as meta_capi_access_token,
+  mcc.event_source_url as meta_event_source_url,
+  mcc.system_name as meta_system_name,
+  mac.ad_account_id as meta_ads_account_id,
+  mac.access_token as meta_ads_access_token,
+  oca.organization_id,
+  o.name as organization_name,
+  p.bot_enabled,
+  (sh.project_id is not null) as service_hours_configured,
+  coalesce(sh.timezone, 'America/Guayaquil') as service_hours_timezone,
+  coalesce(sh.weekday_enabled, false) as service_hours_weekday_enabled,
+  sh.weekday_start as service_hours_weekday_start,
+  sh.weekday_end as service_hours_weekday_end,
+  coalesce(sh.saturday_enabled, false) as service_hours_saturday_enabled,
+  sh.saturday_start as service_hours_saturday_start,
+  sh.saturday_end as service_hours_saturday_end,
+  coalesce(sh.sunday_enabled, false) as service_hours_sunday_enabled,
+  sh.sunday_start as service_hours_sunday_start,
+  sh.sunday_end as service_hours_sunday_end
+from public.organization_chatwoot_accounts oca
+join bre.projects p
+  on p.organization_id = oca.organization_id
+join public.organizations o
+  on o.id = oca.organization_id
+left join cw.meta_capi_configs mcc
+  on mcc.account_id = oca.chatwoot_account_id
+left join cw.meta_ads_configs mac
+  on mac.account_id = oca.chatwoot_account_id
+left join bre.service_hours sh
+  on sh.project_id = p.id
+where oca.chatwoot_account_id = {{ $('Webhook').first().json.body.account.id }}::bigint
+order by p.created_at asc
+limit 1;
+```
+
+### Paso 2 — Nodo `Variables` (Set): agregar 2 campos nuevos
+
+Con "+ Add field", agregar (dejar el resto de campos existentes intactos):
+
+| Name | Type | Value |
+|---|---|---|
+| `bot_enabled` | Boolean | `={{ $('Resolve Business').first().json.bot_enabled }}` |
+| `service_hours` | String | ver expresión completa abajo |
+
+Valor completo del campo `service_hours` (una sola línea, cópiala tal cual — arma un JSON con los 3 rangos para que el Code node lo parsee con una sola variable en vez de 10 campos sueltos):
+
+```
+={{ JSON.stringify({ configured: $('Resolve Business').first().json.service_hours_configured, timezone: $('Resolve Business').first().json.service_hours_timezone, weekday: { enabled: $('Resolve Business').first().json.service_hours_weekday_enabled, start: $('Resolve Business').first().json.service_hours_weekday_start, end: $('Resolve Business').first().json.service_hours_weekday_end }, saturday: { enabled: $('Resolve Business').first().json.service_hours_saturday_enabled, start: $('Resolve Business').first().json.service_hours_saturday_start, end: $('Resolve Business').first().json.service_hours_saturday_end }, sunday: { enabled: $('Resolve Business').first().json.service_hours_sunday_enabled, start: $('Resolve Business').first().json.service_hours_sunday_start, end: $('Resolve Business').first().json.service_hours_sunday_end } }) }}
+```
+
+### Paso 3 — Nodo `activation schedule` (Code): reemplazar todo el código
+
+Borrar el contenido actual del campo *JavaScript Code* y pegar esto completo:
+
+```javascript
+/**
+ * Kill switch + horario de atención configurables por negocio (módulo Ajustes).
+ * - bot_enabled = false -> allow = false siempre ("no entra nada de nada").
+ * - Si el negocio no ha configurado horario de atención (configured = false),
+ *   no se aplica ninguna restricción de horario (solo el kill switch manda),
+ *   para no afectar negocios que todavía no usan esta función.
+ * - Si configured = true, se evalúa el día actual contra weekday/saturday/sunday.
+ */
+
+const TZ_FALLBACK = 'America/Guayaquil';
+
+const botEnabled = $('Variables').first().json.bot_enabled !== false;
+
+let serviceHours;
+try {
+  serviceHours = JSON.parse($('Variables').first().json.service_hours || '{}');
+} catch (e) {
+  serviceHours = {};
+}
+
+if (!botEnabled) {
+  return [{
+    json: {
+      ...$json,
+      allow: false,
+      debug_schedule: { reason: 'bot_disabled' },
+    },
+  }];
+}
+
+if (!serviceHours.configured) {
+  return [{
+    json: {
+      ...$json,
+      allow: true,
+      debug_schedule: { reason: 'no_service_hours_configured' },
+    },
+  }];
+}
+
+const TZ = serviceHours.timezone || TZ_FALLBACK;
+const now = new Date(new Date().toLocaleString('en-US', { timeZone: TZ }));
+const day = now.getDay(); // 0=Sun ... 6=Sat
+const hour = now.getHours();
+const minute = now.getMinutes();
+const minutes = hour * 60 + minute;
+
+const toMinutes = (hhmm) => {
+  if (!hhmm) return null;
+  const [h, m] = String(hhmm).split(':').map(Number);
+  return h * 60 + (m || 0);
+};
+
+const isWithinRange = (startMinutes, endMinutes) => {
+  if (startMinutes === null || endMinutes === null) return false;
+  if (startMinutes <= endMinutes) {
+    return minutes >= startMinutes && minutes < endMinutes;
+  }
+  // Rango que cruza medianoche (ej.: 18:00 -> 09:00).
+  return minutes >= startMinutes || minutes < endMinutes;
+};
+
+let allow = false;
+let windowUsed = null;
+
+if (day === 0 && serviceHours.sunday?.enabled) {
+  windowUsed = 'sunday';
+  allow = isWithinRange(toMinutes(serviceHours.sunday.start), toMinutes(serviceHours.sunday.end));
+} else if (day === 6 && serviceHours.saturday?.enabled) {
+  windowUsed = 'saturday';
+  allow = isWithinRange(toMinutes(serviceHours.saturday.start), toMinutes(serviceHours.saturday.end));
+} else if (day >= 1 && day <= 5 && serviceHours.weekday?.enabled) {
+  windowUsed = 'weekday';
+  allow = isWithinRange(toMinutes(serviceHours.weekday.start), toMinutes(serviceHours.weekday.end));
+}
+
+return [{
+  json: {
+    ...$json,
+    allow,
+    debug_schedule: {
+      tz: TZ,
+      now_local: now.toString(),
+      day, hour, minute, minutes,
+      windowUsed,
+      serviceHours,
+    },
+  },
+}];
+```
+
+### Paso 4 — Nada más que tocar
+
+- `Does it meet the schedule?` (IF): **no se toca**, sigue leyendo `{{ $('activation schedule').first().json.allow}}`.
+- Repetir los 3 pasos en **ambos** workflows (citas y reuniones) — el código de `activation schedule` y la query de `Resolve Business` son byte-a-byte idénticos en los dos, así que el mismo texto sirve para ambos.
+- Guardar cada workflow desde la UI de n8n (no usar la API pública — ver sección 0: rompe `settings.binaryMode`/`availableInMCP`, crítico para audios).
+
+### Verificación después de pegar los cambios
+
+1. Enviar un mensaje de prueba desde un negocio con `bot_enabled = true` y sin fila en `bre.service_hours` (caso por defecto de todos los negocios hoy) → debe responder igual que antes (sin restricción de horario).
+2. Desde `/ajustes` → sección Bot, apagar el bot de un proyecto de prueba → enviar un mensaje → el workflow debe caer en "No Operation, do nothing4" (revisar la ejecución en n8n, no debe llegar a "Agent?").
+3. Configurar un horario de atención acotado (ej. solo 10:00-11:00 de lunes a viernes) y probar un mensaje dentro y fuera de ese rango.
+4. Reactivar el bot y quitar el horario de prueba antes de dejarlo en un negocio real.

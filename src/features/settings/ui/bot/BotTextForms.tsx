@@ -1,0 +1,345 @@
+import { useState } from 'react';
+import { Loader2, Plus, RotateCcw, Trash2 } from 'lucide-react';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { Textarea } from '@/components/ui/textarea';
+import {
+    templateContentIsValid,
+    type BotFilterRule,
+    type BotSettings,
+    type BotSettingsModuleKey,
+    type BotTemplateEntry,
+} from '../../domain/botSettings';
+
+type SaveHandler = (moduleKey: BotSettingsModuleKey, payload: Record<string, unknown>) => Promise<void>;
+
+interface FormShellProps {
+    title: string;
+    description: string;
+    children: React.ReactNode;
+}
+
+const FormShell = ({ title, description, children }: FormShellProps) => (
+    <Card>
+        <CardHeader>
+            <CardTitle className="text-base">{title}</CardTitle>
+            <CardDescription>{description}</CardDescription>
+        </CardHeader>
+        <CardContent>{children}</CardContent>
+    </Card>
+);
+
+const SaveButton = ({ saving, disabled }: { saving: boolean; disabled?: boolean }) => (
+    <Button type="submit" disabled={saving || disabled}>
+        {saving && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+        Guardar como borrador
+    </Button>
+);
+
+export const BehaviorForm = ({
+    behavior,
+    saving,
+    onSave,
+}: { behavior: BotSettings['behavior']; saving: boolean; onSave: SaveHandler }) => {
+    const [tone, setTone] = useState(behavior.tone);
+    const [emojiMode, setEmojiMode] = useState(behavior.emojiMode);
+
+    return (
+        <FormShell
+            title="Comportamiento y tono"
+            description="Cómo se comunica tu asistente con los leads."
+        >
+            <form
+                className="space-y-4"
+                onSubmit={(e) => {
+                    e.preventDefault();
+                    void onSave('behavior', { tone, emojiMode }).catch(() => undefined);
+                }}
+            >
+                <div className="space-y-1">
+                    <Label htmlFor="bot-tone">Tono de comunicación</Label>
+                    <Textarea
+                        id="bot-tone"
+                        value={tone}
+                        onChange={(e) => setTone(e.target.value)}
+                        rows={3}
+                        placeholder="Ej.: profesional, cercano y comercial; trato de usted."
+                    />
+                </div>
+                <div className="space-y-1">
+                    <Label>Uso de emojis</Label>
+                    <Select value={emojiMode} onValueChange={(value) => setEmojiMode(value as BotSettings['behavior']['emojiMode'])}>
+                        <SelectTrigger className="w-full sm:w-72"><SelectValue /></SelectTrigger>
+                        <SelectContent>
+                            <SelectItem value="moderate">Moderado (recomendado)</SelectItem>
+                            <SelectItem value="commercial_only">Solo en mensajes comerciales</SelectItem>
+                            <SelectItem value="none">Sin emojis</SelectItem>
+                        </SelectContent>
+                    </Select>
+                </div>
+                <SaveButton saving={saving} disabled={tone.trim().length < 3} />
+            </form>
+        </FormShell>
+    );
+};
+
+export const FaqsForm = ({
+    faqs,
+    saving,
+    onSave,
+}: { faqs: string; saving: boolean; onSave: SaveHandler }) => {
+    const [value, setValue] = useState(faqs);
+
+    return (
+        <FormShell
+            title="Preguntas frecuentes"
+            description="Preguntas y respuestas aprobadas que tu asistente puede usar. Escribe cada pregunta con su respuesta; tus ediciones reemplazan las FAQs actuales del bot."
+        >
+            <form
+                className="space-y-4"
+                onSubmit={(e) => {
+                    e.preventDefault();
+                    void onSave('faqs', { faqs: value }).catch(() => undefined);
+                }}
+            >
+                <Textarea
+                    value={value}
+                    onChange={(e) => setValue(e.target.value)}
+                    rows={12}
+                    placeholder={'¿Cuánto cuesta la consulta? Respuesta: ...\n¿Atienden fines de semana? Respuesta: ...'}
+                />
+                <SaveButton saving={saving} disabled={value.trim().length < 10} />
+            </form>
+        </FormShell>
+    );
+};
+
+export const RestrictionsForm = ({
+    restrictions,
+    saving,
+    onSave,
+}: { restrictions: BotSettings['restrictions']; saving: boolean; onSave: SaveHandler }) => {
+    const [general, setGeneral] = useState(restrictions.general);
+    const [lopdpText, setLopdpText] = useState(restrictions.lopdpText);
+
+    return (
+        <FormShell
+            title="Restricciones"
+            description="Lo que tu asistente no puede decir ni inventar, y el aviso legal de protección de datos."
+        >
+            <form
+                className="space-y-4"
+                onSubmit={(e) => {
+                    e.preventDefault();
+                    void onSave('restrictions', {
+                        restrictions: general,
+                        lopdpText: lopdpText !== restrictions.lopdpText ? lopdpText : undefined,
+                    }).catch(() => undefined);
+                }}
+            >
+                <div className="space-y-1">
+                    <Label htmlFor="bot-restrictions">Restricciones generales</Label>
+                    <Textarea
+                        id="bot-restrictions"
+                        value={general}
+                        onChange={(e) => setGeneral(e.target.value)}
+                        rows={5}
+                        placeholder="Ej.: no prometer resultados, no dar precios no aprobados, no hablar de la competencia."
+                    />
+                </div>
+                <div className="space-y-1">
+                    <div className="flex items-center gap-2">
+                        <Label htmlFor="bot-lopdp">Aviso de protección de datos</Label>
+                        {restrictions.lopdpStatus === 'pending_legal_review' && (
+                            <Badge variant="outline" className="border-amber-400 text-amber-700">Pendiente de revisión legal</Badge>
+                        )}
+                    </div>
+                    <Textarea
+                        id="bot-lopdp"
+                        value={lopdpText}
+                        onChange={(e) => setLopdpText(e.target.value)}
+                        rows={4}
+                    />
+                </div>
+                <SaveButton saving={saving} disabled={general.trim().length < 3} />
+            </form>
+        </FormShell>
+    );
+};
+
+const PLACEMENT_LABELS: Record<BotFilterRule['placement'], string> = {
+    welcome: 'Bienvenida',
+    after_welcome: 'Después de bienvenida',
+    before_scheduling: 'Antes de agendar',
+};
+
+export const FiltersForm = ({
+    filters,
+    saving,
+    onSave,
+}: { filters: BotFilterRule[]; saving: boolean; onSave: SaveHandler }) => {
+    const [rows, setRows] = useState<BotFilterRule[]>(filters);
+
+    const updateRow = (index: number, patch: Partial<BotFilterRule>) => {
+        setRows((prev) => prev.map((row, i) => (i === index ? { ...row, ...patch } : row)));
+    };
+
+    return (
+        <FormShell
+            title="Filtros y validaciones"
+            description="Preguntas filtro y reglas que deciden cuándo el bot avanza, pide datos o bloquea la confirmación."
+        >
+            <form
+                className="space-y-4"
+                onSubmit={(e) => {
+                    e.preventDefault();
+                    void onSave('filters', { filters: rows }).catch(() => undefined);
+                }}
+            >
+                <div className="space-y-3">
+                    {rows.map((row, index) => (
+                        <div key={`${row.ruleKey}-${index}`} className="space-y-2 rounded-lg border p-3">
+                            <div className="flex flex-wrap items-center gap-2">
+                                <Input
+                                    className="w-56 font-mono text-xs"
+                                    value={row.ruleKey}
+                                    onChange={(e) => updateRow(index, { ruleKey: e.target.value })}
+                                    placeholder="identificador_regla"
+                                />
+                                <Select value={row.gateType} onValueChange={(value) => updateRow(index, { gateType: value as BotFilterRule['gateType'] })}>
+                                    <SelectTrigger className="w-40"><SelectValue /></SelectTrigger>
+                                    <SelectContent>
+                                        <SelectItem value="non_blocking">No bloqueante</SelectItem>
+                                        <SelectItem value="blocking">Bloqueante</SelectItem>
+                                    </SelectContent>
+                                </Select>
+                                <Select value={row.placement} onValueChange={(value) => updateRow(index, { placement: value as BotFilterRule['placement'] })}>
+                                    <SelectTrigger className="w-52"><SelectValue /></SelectTrigger>
+                                    <SelectContent>
+                                        {Object.entries(PLACEMENT_LABELS).map(([value, label]) => (
+                                            <SelectItem key={value} value={value}>{label}</SelectItem>
+                                        ))}
+                                    </SelectContent>
+                                </Select>
+                                <Button
+                                    type="button"
+                                    variant="ghost"
+                                    size="icon"
+                                    className="ml-auto text-destructive"
+                                    onClick={() => setRows((prev) => prev.filter((_, i) => i !== index))}
+                                >
+                                    <Trash2 className="h-4 w-4" />
+                                </Button>
+                            </div>
+                            <Textarea
+                                value={row.question}
+                                onChange={(e) => updateRow(index, { question: e.target.value })}
+                                rows={2}
+                                placeholder="Instrucción o pregunta del filtro"
+                            />
+                        </div>
+                    ))}
+                </div>
+                <div className="flex gap-2">
+                    <Button
+                        type="button"
+                        variant="outline"
+                        onClick={() => setRows((prev) => [...prev, {
+                            ruleKey: `filtro_${prev.length + 1}`,
+                            question: '',
+                            gateType: 'non_blocking',
+                            placement: 'after_welcome',
+                            reason: 'Configurado desde Ajustes.',
+                        }])}
+                    >
+                        <Plus className="mr-1 h-4 w-4" />
+                        Agregar filtro
+                    </Button>
+                    <SaveButton saving={saving} disabled={rows.length === 0} />
+                </div>
+            </form>
+        </FormShell>
+    );
+};
+
+export const TemplatesForm = ({
+    templates,
+    saving,
+    onSave,
+}: { templates: BotTemplateEntry[]; saving: boolean; onSave: SaveHandler }) => {
+    const [selected, setSelected] = useState<string>(templates[0]?.name ?? '');
+    const [drafts, setDrafts] = useState<Record<string, string>>({});
+    const current = templates.find((template) => template.name === selected);
+    const draft = current ? (drafts[current.name] ?? current.content) : '';
+    const isDirty = Boolean(current && draft !== current.content);
+    const isValid = templateContentIsValid(draft);
+
+    return (
+        <FormShell
+            title="Plantillas de mensajes"
+            description="Mensajes literales que el bot usa en cada situación. Edita el contenido manteniendo los marcadores entre corchetes, por ejemplo [nombre]."
+        >
+            <div className="space-y-4">
+                <Select value={selected} onValueChange={setSelected}>
+                    <SelectTrigger className="w-full"><SelectValue placeholder="Elige una plantilla" /></SelectTrigger>
+                    <SelectContent>
+                        {templates.map((template) => (
+                            <SelectItem key={template.name} value={template.name}>
+                                {template.name}{template.hasOverride ? ' · editada' : ''}
+                            </SelectItem>
+                        ))}
+                    </SelectContent>
+                </Select>
+                {current && (
+                    <form
+                        className="space-y-3"
+                        onSubmit={(e) => {
+                            e.preventDefault();
+                            void onSave('templates', {
+                                overrides: [{ templateKey: current.name, content: draft }],
+                            }).then(() => setDrafts((prev) => ({ ...prev, [current.name]: draft }))).catch(() => undefined);
+                        }}
+                    >
+                        <Textarea
+                            value={draft}
+                            onChange={(e) => setDrafts((prev) => ({ ...prev, [current.name]: e.target.value }))}
+                            rows={10}
+                            className="font-mono text-xs"
+                        />
+                        {!isValid && draft.trim().length > 0 && (
+                            <p className="text-sm text-destructive">
+                                La plantilla debe tener al menos 10 caracteres y no puede contener expresiones {'{{ }}'}.
+                            </p>
+                        )}
+                        <div className="flex gap-2">
+                            <SaveButton saving={saving} disabled={!isDirty || !isValid} />
+                            {current.hasOverride && (
+                                <Button
+                                    type="button"
+                                    variant="outline"
+                                    disabled={saving}
+                                    onClick={() => {
+                                        void onSave('templates', {
+                                            overrides: [{ templateKey: current.name, content: '', reset: true }],
+                                        }).then(() => setDrafts((prev) => {
+                                            const next = { ...prev };
+                                            delete next[current.name];
+                                            return next;
+                                        })).catch(() => undefined);
+                                    }}
+                                >
+                                    <RotateCcw className="mr-1 h-4 w-4" />
+                                    Restaurar original
+                                </Button>
+                            )}
+                        </div>
+                    </form>
+                )}
+            </div>
+        </FormShell>
+    );
+};

@@ -1,9 +1,7 @@
 import { lazy, Suspense, useEffect, useState, type ReactNode } from 'react';
-import { Link } from 'react-router-dom';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Button } from '@/components/ui/button';
 import {
-    LogOut,
     LayoutDashboard,
     Filter,
     Zap,
@@ -15,8 +13,7 @@ import {
     Database,
     Activity,
     RefreshCw,
-    Gauge,
-    Users
+    Gauge
 } from 'lucide-react';
 import { useDashboardContext } from '@/context/useDashboardContext';
 import { DateRangePicker } from '@/shared/ui/dashboard/DateRangePicker';
@@ -46,7 +43,7 @@ const TabFallback = () => (
 );
 
 const DashboardLayout = () => {
-    const { role, signOut } = useAuth();
+    const { role } = useAuth();
     const [activeTab, setActiveTab] = useState(() => getDefaultTab(role));
     const {
         dataSource,
@@ -83,11 +80,6 @@ const DashboardLayout = () => {
 
     const handleInboxesChange = (inboxes: number[]) => {
         setGlobalFilters(prev => ({ ...prev, selectedInboxes: inboxes }));
-    };
-
-    const handleLogout = async () => {
-        await signOut();
-        window.location.href = '/login';
     };
 
     const renderTabExport = (tabId: ReportTabId) => (
@@ -133,50 +125,15 @@ const DashboardLayout = () => {
     };
 
     return (
-        <div className="min-h-screen bg-slate-50/50 dark:bg-background">
-            <header className="sticky top-0 z-50 w-full border-b bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60">
-                <div className="max-w-[1600px] mx-auto px-4 sm:px-6 lg:px-8 flex h-16 items-center justify-between">
-                    <div className="flex items-center gap-3">
-                        <div>
-                            <img
-                                src="/logo_simplia.png"
-                                alt="Simplia"
-                                className="h-8 w-auto object-contain"
-                            />
-                            <h1 className="sr-only">Simplia Leads</h1>
-                            <p className="text-[10px] text-muted-foreground uppercase tracking-[0.2em] font-medium mt-1">Control Comercial</p>
-                        </div>
+        <div className="mx-auto max-w-[1600px] space-y-6">
+            <div className="flex min-h-7 flex-wrap items-center justify-end gap-2">
+                {statusBadge()}
+                {liveError && (
+                    <div className="hidden lg:flex items-center rounded-full border border-amber-200 bg-amber-500/10 px-3 py-1 text-xs font-semibold text-amber-700">
+                        Datos en vivo no disponibles
                     </div>
-
-                    <div className="flex items-center gap-4">
-                        {statusBadge()}
-                        {liveError && (
-                            <div className="hidden lg:flex items-center bg-amber-500/10 text-amber-700 px-3 py-1 rounded-full text-xs font-semibold border border-amber-200">
-                                Datos en vivo no disponibles
-                            </div>
-                        )}
-                        {isAdmin(role) && (
-                            <Button variant="ghost" size="sm" asChild className="gap-2">
-                                <Link to="/team">
-                                    <Users className="h-4 w-4" />
-                                    <span className="hidden sm:inline">Equipo</span>
-                                </Link>
-                            </Button>
-                        )}
-                        <Button
-                            variant="ghost"
-                            size="sm"
-                            onClick={handleLogout}
-                            className="text-muted-foreground hover:text-destructive hover:bg-destructive/10 gap-2"
-                        >
-                            <LogOut className="h-4 w-4" />
-                            <span className="hidden sm:inline">Salir</span>
-                        </Button>
-                    </div>
-                </div>
-            </header>
-
-            <main className="max-w-[1600px] mx-auto px-4 sm:px-6 lg:px-8 py-8">
+                )}
+            </div>
                 <Tabs
                     defaultValue="overview"
                     value={activeTab}
@@ -285,7 +242,6 @@ const DashboardLayout = () => {
                         </TabsContent>
                     </div>
                 </Tabs>
-            </main>
         </div>
     );
 };
