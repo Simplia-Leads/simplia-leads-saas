@@ -225,7 +225,7 @@ Workflow hermano en la misma instancia de n8n (id `1ESJSXCcefmPz3Ez`), la segund
 
 ### Pendientes propios de esta variante
 
-1. **Google Calendar/Gmail por negocio** — ver la **sección 10** (nuevo). El OAuth de Google por organización **ya existe** (onboarding + `google-calendar-oauth-callback`, validado 2026-07-15) y desde este cambio también guarda el `refresh_token` en el vault y pide el scope `gmail.send`. Lo que falta es la **reescritura de los nodos nativos Gmail/Calendar a HTTP Request** en ambos workflows (los nodos nativos no permiten elegir credencial por expresión en runtime). Bloqueado hoy por la restricción de `binaryMode` de la API pública (sección 0) → cambio manual en la UI.
+1. **Google Calendar/Gmail por negocio** — ver la **sección 10**. El OAuth de Google por organización **ya existe** (onboarding + `google-calendar-oauth-callback`, validado 2026-07-15) y desde 2026-07-24 también guarda el `refresh_token` en el vault y pide el scope `gmail.send`. **Aplicado 2026-07-24 en `reuniones`**: `Create an event`, `Delete an event` y `Send meeting link` ya son nodos **Code** que resuelven el token OAuth del negocio (`Variables.google_*`) y llaman a las APIs de Google Calendar/Gmail directamente → cada negocio agenda en SU calendario y envía la confirmación desde SU Gmail. Falta la **prueba de ejecución real** (agendar/cancelar una reunión de prueba) y decidir si las notificaciones internas de `citas`/`reuniones` también salen desde el Gmail del negocio (hoy salen desde Simplia, más robusto).
 2. **El workflow está inactivo**: falta la prueba end-to-end real (webhook de Chatwoot → agendar → cancelar una reunión de prueba) antes de activarlo en producción.
 
 ### Gotcha del validador de n8n-mcp (aplica a ambos workflows)
@@ -456,12 +456,28 @@ Corrección 2026-07-24: la API pública **sí** sirve para editar estos workflow
 `binaryMode`/`availableInMCP`/`active` del body del PUT — se preservan solos (ver sección 0). Igual: validar en
 **citas** (`active:false`) antes de **reuniones** (en vivo) y guardar backup del JSON.
 
-**Estado 2026-07-24:** los **Pasos 1, 2 y la parte de `to`** (correo de notificación por negocio) **YA se
-aplicaron por API en AMBOS workflows** — `Resolve Business` trae `google_client_id/secret/refresh_token` +
-`notification_email` + toggles; `Variables` los copia; y `Send a message`/`Send a message1`/`Send a message2`
-envían a `={{ $('Variables').first().json.notification_email || 'soporte@simpliaconsulting.com' }}`. Verificado
-por GET (binaryMode intacto, `reuniones` sigue activo). **Pendiente:** Pasos 3–4 (token exchange + reescritura
-de los nodos Gmail/Calendar a HTTP Request) — requieren prueba de ejecución real, así que van citas-primero.
+**Estado 2026-07-24:**
+
+- **Wave 1 (ambos workflows), aplicada por API:** `Resolve Business` trae `google_client_id/secret/refresh_token`
+  + `notification_email` + toggles; `Variables` los copia; y `Send a message`/`Send a message1`/`Send a message2`
+  envían a `={{ $('Variables').first().json.notification_email || 'soporte@simpliaconsulting.com' }}`.
+- **Wave 2 (solo `reuniones`), aplicada por API:** en vez de nodos HTTP Request separados (Pasos 3–4), se
+  implementó como **3 nodos Code** que hacen token-exchange (`refresh_token`→`access_token`) + la llamada a la
+  API de Google con `this.helpers.httpRequest`, **conservando el nombre de cada nodo** para no tocar
+  connections ni las expresiones downstream (`$('Create an event').first().json.hangoutLink||htmlLink`/`.id`):
+    - `Create an event` (Code): `POST calendar/v3/calendars/primary/events?conferenceDataVersion=1` con
+      `conferenceData.createRequest` (Meet). Agenda en el calendario del negocio.
+    - `Delete an event` (Code): `DELETE .../events/{meeting_id}` (corrige el mismatch de calendarios; no rompe
+      la rama si el evento no existe).
+    - `Send meeting link` (Code): arma el MIME base64url y hace `POST gmail/v1/users/me/messages/send` desde el
+      Gmail del negocio. El `to`/`subject`/`html` los provee un nodo Set nuevo **`Meeting Email`** (preserva el
+      HTML exacto con sus expresiones) insertado `Create an event → Meeting Email → Send meeting link`.
+  Verificado por GET: `binaryMode` intacto, `reuniones` sigue `active:true`, 152 nodos.
+- **Prerrequisito desplegado:** `google-calendar-oauth-callback` v8 (guarda `google_oauth_refresh_token` en el
+  vault). Sin una conexión Google **nueva** (con el scope `gmail.send`), los nodos Code lanzan "Google del
+  negocio no está conectado".
+- **Pendiente:** prueba de ejecución real (agendar/cancelar una reunión) + decidir si las notificaciones
+  internas también salen desde el Gmail del negocio. `citas` sólo tiene Wave 1 (no tiene Calendar ni meeting link).
 
 ### Paso 1 — `Resolve Business` (Postgres, ambos): agregar columnas + join
 
