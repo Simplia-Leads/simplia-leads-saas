@@ -38,7 +38,7 @@ const getAuthOrganizationId = async (
     supabase: SupabaseClient,
     authHeader: string | null,
     adminViewOrganizationId: string | null,
-): Promise<string | null> => {
+): Promise<{ organizationId: string; isPlatformAdmin: boolean } | null> => {
     const jwt = cleanText(authHeader).replace(/^Bearer\s+/i, "");
     if (!jwt) return null;
 
@@ -52,11 +52,13 @@ const getAuthOrganizationId = async (
         .maybeSingle();
 
     const record = profile as UnknownRecord | null;
-    if (adminViewOrganizationId && cleanText(record?.role) === "platform_admin") {
-        return adminViewOrganizationId;
+    const isPlatformAdmin = cleanText(record?.role) === "platform_admin";
+    if (adminViewOrganizationId && isPlatformAdmin) {
+        return { organizationId: adminViewOrganizationId, isPlatformAdmin: true };
     }
 
-    return cleanText(record?.current_organization_id) || null;
+    const organizationId = cleanText(record?.current_organization_id);
+    return organizationId ? { organizationId, isPlatformAdmin } : null;
 };
 
 const buildQueryString = (params?: UnknownRecord) => {
@@ -90,9 +92,20 @@ serve(async (req) => {
         const supabase = createClient(supabaseUrl, serviceRoleKey, { auth: { persistSession: false } });
         const body = await req.json().catch(() => ({} as UnknownRecord));
         const adminViewOrganizationId = cleanText(req.headers.get("x-admin-view-organization")) || null;
-        const organizationId = await getAuthOrganizationId(supabase, req.headers.get("Authorization"), adminViewOrganizationId);
-        if (!organizationId) {
+        const authContext = await getAuthOrganizationId(supabase, req.headers.get("Authorization"), adminViewOrganizationId);
+        if (!authContext) {
             return jsonResponse({ error: "No autenticado o sin organización activa." }, { status: 401 });
+        }
+        const { organizationId } = authContext;
+        if (!authContext.isPlatformAdmin) {
+            const { data: operationalAccess, error: operationalAccessError } = await supabase.rpc(
+                "organization_has_operational_access",
+                { p_organization_id: organizationId },
+            );
+            if (operationalAccessError) throw new Error(operationalAccessError.message);
+            if (!operationalAccess) {
+                return jsonResponse({ error: "El acceso operativo de esta organización está bloqueado." }, { status: 403 });
+            }
         }
 
         const method = cleanText(body.method || "GET").toUpperCase();

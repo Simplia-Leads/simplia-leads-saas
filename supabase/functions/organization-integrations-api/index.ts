@@ -20,6 +20,26 @@ const SUBSCRIPTION_STATUSES = ["active", "past_due", "suspended", "canceled"];
 
 const cleanText = (value: unknown) => String(value ?? "").trim();
 
+const trialIdentityFingerprint = async (kind: "ruc" | "email", value: string) => {
+    const pepper = cleanText(Deno.env.get("TRIAL_IDENTITY_PEPPER"));
+    if (!pepper) throw new Error("TRIAL_IDENTITY_PEPPER no está configurado.");
+    const key = await crypto.subtle.importKey(
+        "raw",
+        new TextEncoder().encode(pepper),
+        { name: "HMAC", hash: "SHA-256" },
+        false,
+        ["sign"],
+    );
+    const signature = await crypto.subtle.sign(
+        "HMAC",
+        key,
+        new TextEncoder().encode(`${kind}:${value}`),
+    );
+    return Array.from(new Uint8Array(signature))
+        .map((byte) => byte.toString(16).padStart(2, "0"))
+        .join("");
+};
+
 const errorMessage = (error: unknown) => {
     if (error instanceof Error) return error.message;
     if (typeof error === "string") return error;
@@ -412,6 +432,91 @@ const getOrganizationOwnerEmail = async (supabase: SupabaseClient, organizationI
     return cleanText((ownerProfile as UnknownRecord | null)?.email);
 };
 
+const syncAndStartTrial = async (
+    supabase: SupabaseClient,
+    supabaseUrl: string,
+    serviceRoleKey: string,
+    organizationId: string,
+) => {
+    const syncResponse = await fetch(`${supabaseUrl}/functions/v1/chatwoot-sync`, {
+        method: "POST",
+        headers: {
+            Authorization: `Bearer ${serviceRoleKey}`,
+            apikey: serviceRoleKey,
+            "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+            organization_id: organizationId,
+            mode: "full",
+            sync_messages: "recent",
+        }),
+    });
+    const syncPayload = await syncResponse.json().catch(() => ({})) as UnknownRecord;
+    if (
+        !syncResponse.ok ||
+        syncPayload.success !== true ||
+        Number(syncPayload.synced_accounts ?? 0) < 1
+    ) {
+        await supabase.from("trial_lifecycle_events").insert({
+            organization_id: organizationId,
+            event_name: "activation_sync_failed",
+            details: { http_status: syncResponse.status, pii_stored: false },
+        });
+        throw new Error(
+            `La sincronización inicial falló y la prueba no comenzó: ${errorMessage(syncPayload.error ?? syncPayload.results ?? syncResponse.status)}`,
+        );
+    }
+
+    const { data, error } = await supabase.rpc("start_organization_trial", {
+        p_organization_id: organizationId,
+    });
+    if (error) throw new Error(error.message);
+    return (data ?? null) as UnknownRecord | null;
+};
+
+const assertTrialActivationReady = async (
+    supabase: SupabaseClient,
+    supabaseUrl: string,
+    organizationId: string,
+) => {
+    const status = await getStatusForOrg(supabase, supabaseUrl, organizationId);
+    const accountId = normalizeAccountId(status.chatwootAccountId);
+    if (
+        !accountId ||
+        !status.chatwootConfigured ||
+        !status.webhookConfigured ||
+        !status.metaAdsConfigured ||
+        !status.metaCapiConfigured ||
+        (status.operationalObjective === "meetings" && !status.googleCalendarConfigured)
+    ) {
+        throw new Error("La activación técnica sigue incompleta; vuelve a guardar las credenciales después de corregir las integraciones.");
+    }
+
+    const cw = supabase.schema("cw");
+    const [{ data: metaAds }, { data: metaCapi }, { data: projects, error: projectsError }] = await Promise.all([
+        cw.from("meta_ads_configs").select("account_id").eq("account_id", accountId).eq("enabled", true).maybeSingle(),
+        cw.from("meta_capi_configs").select("account_id").eq("account_id", accountId).eq("enabled", true).maybeSingle(),
+        supabase.schema("bre").from("projects").select("id").eq("organization_id", organizationId),
+    ]);
+    if (projectsError) throw new Error(projectsError.message);
+    if (!metaAds || !metaCapi) {
+        throw new Error("La configuración Meta todavía no fue copiada a la cuenta de Chatwoot.");
+    }
+
+    const projectIds = ((projects ?? []) as UnknownRecord[]).map((project) => cleanText(project.id)).filter(Boolean);
+    if (!projectIds.length) throw new Error("La organización no tiene un proyecto BRE listo para activar.");
+    const { count: pendingReviews, error: reviewError } = await supabase
+        .schema("bre")
+        .from("technical_review_queue")
+        .select("project_id", { count: "exact", head: true })
+        .in("project_id", projectIds)
+        .in("review_status", ["pending_review", "in_review"]);
+    if (reviewError) throw new Error(reviewError.message);
+    if ((pendingReviews ?? 0) > 0) {
+        throw new Error("La revisión técnica todavía no está cerrada.");
+    }
+};
+
 serve(async (req) => {
     if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
 
@@ -550,6 +655,12 @@ serve(async (req) => {
                 return jsonResponse({ ok: false, error: `Completa Meta Ads Insights y Meta CAPI${missingGoogleCalendar} antes de solicitar la activación.` }, { status: 400 });
             }
 
+            const { data: trialActivation, error: trialActivationError } = await supabase.rpc(
+                "mark_trial_activation_requested",
+                { p_organization_id: profile.organizationId },
+            );
+            if (trialActivationError) throw new Error(trialActivationError.message);
+
             const { data: org } = await supabase
                 .from("organizations")
                 .select("name, metadata")
@@ -557,7 +668,7 @@ serve(async (req) => {
                 .maybeSingle();
             const metadata = ((org as UnknownRecord | null)?.metadata ?? {}) as UnknownRecord;
             if (metadata.activation_requested_at) {
-                return jsonResponse({ ok: true, alreadyRequested: true });
+                return jsonResponse({ ok: true, alreadyRequested: true, trial: trialActivation ?? null });
             }
 
             const { error: markError } = await supabase
@@ -583,7 +694,7 @@ serve(async (req) => {
                         html: renderSimpliaEmail({
                             title: "Negocio listo para configuración final",
                             paragraphsHtml: [
-                                `El negocio <strong>${orgName}</strong> llegó al estado final de su onboarding: completó su API key de OpenAI, Meta Ads Insights y Meta CAPI.`,
+                                `El negocio <strong>${orgName}</strong> llegó al estado final de su onboarding: completó Meta Ads Insights, Meta CAPI y las integraciones requeridas.`,
                                 `Correo del administrador: <strong>${ownerEmail || "desconocido"}</strong>`,
                                 "Falta el paso manual de Simplia: crear su cuenta de Chatwoot e ingresar el API access token y el account ID en el portal interno. Al guardarlos, su dashboard se habilita y el cliente recibe el correo de activación.",
                             ],
@@ -595,7 +706,7 @@ serve(async (req) => {
                 console.error("No se pudo enviar la notificación de activación pendiente:", emailError);
             }
 
-            return jsonResponse({ ok: true, alreadyRequested: false });
+            return jsonResponse({ ok: true, alreadyRequested: false, trial: trialActivation ?? null });
         }
 
         // ------------------------------------------------------------------
@@ -605,6 +716,238 @@ serve(async (req) => {
             if (!profile.isPlatformAdmin) {
                 return jsonResponse({ ok: false, error: "Solo el equipo de Simplia puede usar esta acción." }, { status: 403 });
             }
+        }
+
+        if (action === "admin_list_trials") {
+            const { data: trials, error: trialsError } = await supabase
+                .from("organization_trials")
+                .select("*, organizations(name)")
+                .order("created_at", { ascending: false });
+            if (trialsError) throw new Error(trialsError.message);
+            const trialRows = (trials ?? []) as UnknownRecord[];
+            const organizationIds = trialRows.map((row) => cleanText(row.organization_id)).filter(Boolean);
+            const { data: checkouts } = organizationIds.length
+                ? await supabase
+                    .from("checkout_intents")
+                    .select("organization_id,status,created_at,payment_intents(status)")
+                    .eq("checkout_kind", "trial_conversion")
+                    .in("organization_id", organizationIds)
+                    .order("created_at", { ascending: false })
+                : { data: [] as UnknownRecord[] };
+            const items = await Promise.all(trialRows.map(async (trial) => {
+                const organizationId = cleanText(trial.organization_id);
+                const latestCheckout = ((checkouts ?? []) as UnknownRecord[])
+                    .find((checkout) => cleanText(checkout.organization_id) === organizationId);
+                return {
+                    organizationId,
+                    organizationName: cleanText((trial.organizations as UnknownRecord | null)?.name) || "Negocio sin nombre",
+                    adminEmail: await getOrganizationOwnerEmail(supabase, organizationId),
+                    status: cleanText(trial.status),
+                    onboardingStartedAt: trial.onboarding_started_at ?? null,
+                    onboardingDueAt: trial.onboarding_due_at ?? null,
+                    activationRequestedAt: trial.activation_requested_at ?? null,
+                    trialStartedAt: trial.trial_started_at ?? null,
+                    trialEndsAt: trial.trial_ends_at ?? null,
+                    paymentGraceEndsAt: trial.payment_grace_ends_at ?? null,
+                    convertedAt: trial.converted_at ?? null,
+                    cleanupStartedAt: trial.cleanup_started_at ?? null,
+                    latestCheckout: latestCheckout ?? null,
+                };
+            }));
+            return jsonResponse({ ok: true, items });
+        }
+
+        if (action === "admin_extend_onboarding") {
+            const targetOrganizationId = cleanText(body.targetOrganizationId);
+            const hours = Math.max(1, Math.min(720, Number(body.hours ?? 24)));
+            if (!targetOrganizationId) {
+                return jsonResponse({ ok: false, error: "targetOrganizationId es obligatorio." }, { status: 400 });
+            }
+            const { data: currentTrial, error: currentTrialError } = await supabase
+                .from("organization_trials")
+                .select("onboarding_due_at,trial_started_at,status")
+                .eq("organization_id", targetOrganizationId)
+                .maybeSingle();
+            if (currentTrialError) throw new Error(currentTrialError.message);
+            if (
+                !currentTrial ||
+                (currentTrial as UnknownRecord).trial_started_at ||
+                ["converted", "cleanup_pending"].includes(cleanText((currentTrial as UnknownRecord).status))
+            ) {
+                throw new Error("La prueba no admite extensión de onboarding.");
+            }
+            const currentDue = new Date(cleanText((currentTrial as UnknownRecord).onboarding_due_at) || Date.now()).getTime();
+            const { data, error } = await supabase
+                .from("organization_trials")
+                .update({
+                    status: "onboarding",
+                    onboarding_due_at: new Date(
+                        Math.max(Date.now(), Number.isFinite(currentDue) ? currentDue : Date.now()) +
+                        hours * 60 * 60 * 1000,
+                    ).toISOString(),
+                    extended_at: new Date().toISOString(),
+                    extended_by: profile.userId,
+                })
+                .eq("organization_id", targetOrganizationId)
+                .is("trial_started_at", null)
+                .not("status", "in", "(converted,cleanup_pending)")
+                .select("onboarding_due_at")
+                .maybeSingle();
+            if (error) throw new Error(error.message);
+            if (!data) throw new Error("La prueba no admite extensión de onboarding.");
+            return jsonResponse({ ok: true, onboardingDueAt: data.onboarding_due_at });
+        }
+
+        if (action === "admin_reactivate_trial") {
+            const targetOrganizationId = cleanText(body.targetOrganizationId);
+            const rawRuc = cleanText(body.ruc).replace(/\D/g, "");
+            if (!targetOrganizationId && rawRuc) {
+                const { data: validRuc, error: validRucError } = await supabase.rpc(
+                    "is_valid_ec_ruc",
+                    { p_ruc: rawRuc },
+                );
+                if (validRucError) throw new Error(validRucError.message);
+                if (!validRuc) throw new Error("El RUC no es válido.");
+                const fingerprint = await trialIdentityFingerprint("ruc", rawRuc);
+                const { data: registry, error: registryError } = await supabase
+                    .from("trial_identity_registry")
+                    .select("id,organization_id,metadata")
+                    .eq("ruc_fingerprint", fingerprint)
+                    .maybeSingle();
+                if (registryError) throw new Error(registryError.message);
+                if (!registry) throw new Error("No existe un historial de prueba para este RUC.");
+                if (cleanText((registry as UnknownRecord).organization_id)) {
+                    throw new Error("Este RUC todavía tiene organización; reactívala desde su fila.");
+                }
+                const metadata = ((registry as UnknownRecord).metadata ?? {}) as UnknownRecord;
+                const { error: overrideError } = await supabase
+                    .from("trial_identity_registry")
+                    .update({
+                        state: "admin_reactivated",
+                        admin_override_at: new Date().toISOString(),
+                        admin_override_by: profile.userId,
+                        last_outcome: "new_registration_authorized",
+                        metadata: { ...metadata, allow_next_registration: true, pii_stored: false },
+                    })
+                    .eq("id", cleanText((registry as UnknownRecord).id));
+                if (overrideError) throw new Error(overrideError.message);
+                await supabase.from("trial_lifecycle_events").insert({
+                    identity_fingerprint: fingerprint,
+                    event_name: "admin_registration_override_granted",
+                    details: { pii_stored: false },
+                });
+                return jsonResponse({ ok: true, registrationOverrideGranted: true });
+            }
+            if (!targetOrganizationId) {
+                return jsonResponse({ ok: false, error: "targetOrganizationId o ruc es obligatorio." }, { status: 400 });
+            }
+            const { data: setting } = await supabase
+                .from("billing_settings")
+                .select("value")
+                .eq("key", "free_trial")
+                .maybeSingle();
+            const onboardingHours = Number(
+                ((setting as UnknownRecord | null)?.value as UnknownRecord | undefined)?.onboarding_hours ?? 168,
+            );
+            const startedAt = new Date();
+            const { data: trial, error } = await supabase
+                .from("organization_trials")
+                .update({
+                    status: "onboarding",
+                    onboarding_started_at: startedAt.toISOString(),
+                    onboarding_due_at: new Date(startedAt.getTime() + onboardingHours * 60 * 60 * 1000).toISOString(),
+                    activation_requested_at: null,
+                    cleanup_started_at: null,
+                    extended_at: startedAt.toISOString(),
+                    extended_by: profile.userId,
+                })
+                .eq("organization_id", targetOrganizationId)
+                .is("trial_started_at", null)
+                .not("status", "in", "(converted,cleanup_pending)")
+                .select("ruc_fingerprint,onboarding_due_at")
+                .maybeSingle();
+            if (error) throw new Error(error.message);
+            if (!trial) throw new Error("La prueba no se puede reactivar.");
+            await supabase
+                .from("trial_identity_registry")
+                .update({
+                    state: "admin_reactivated",
+                    admin_override_at: startedAt.toISOString(),
+                    admin_override_by: profile.userId,
+                    last_outcome: "onboarding_reactivated",
+                })
+                .eq("ruc_fingerprint", cleanText((trial as UnknownRecord).ruc_fingerprint));
+            return jsonResponse({ ok: true, onboardingDueAt: (trial as UnknownRecord).onboarding_due_at });
+        }
+
+        if (action === "admin_retry_trial_activation") {
+            const targetOrganizationId = cleanText(body.targetOrganizationId);
+            if (!targetOrganizationId) {
+                return jsonResponse({ ok: false, error: "targetOrganizationId es obligatorio." }, { status: 400 });
+            }
+            await assertTrialActivationReady(supabase, supabaseUrl, targetOrganizationId);
+            const trial = await syncAndStartTrial(supabase, supabaseUrl, serviceRoleKey, targetOrganizationId);
+            try {
+                const resendEnv = getResendEnv();
+                const ownerEmail = await getOrganizationOwnerEmail(supabase, targetOrganizationId);
+                if (resendEnv && ownerEmail && trial?.trialEndsAt) {
+                    const { data: organization } = await supabase
+                        .from("organizations")
+                        .select("name")
+                        .eq("id", targetOrganizationId)
+                        .maybeSingle();
+                    const organizationName = cleanText((organization as UnknownRecord | null)?.name) || "tu negocio";
+                    const appBaseUrl = cleanText(Deno.env.get("APP_BASE_URL")).replace(/\/$/, "");
+                    await sendResendEmail({
+                        apiKey: resendEnv.apiKey,
+                        from: resendEnv.from,
+                        to: [ownerEmail],
+                        subject: `¡Tu prueba de SimpliaLeads ya comenzó! — ${organizationName}`,
+                        html: renderSimpliaEmail({
+                            title: "Tu dashboard está activo",
+                            paragraphsHtml: [
+                                `La sincronización inicial de <strong>${organizationName}</strong> terminó correctamente.`,
+                                `Tu prueba termina exactamente el <strong>${new Date(cleanText(trial.trialEndsAt)).toLocaleString("es-EC", { timeZone: "America/Guayaquil" })}</strong>.`,
+                            ],
+                            ...(appBaseUrl ? { cta: { label: "Entrar a mi dashboard", url: `${appBaseUrl}/login` } } : {}),
+                        }),
+                    });
+                }
+            } catch (emailError) {
+                console.error("No se pudo enviar el correo tras reintentar la activación:", emailError);
+            }
+            return jsonResponse({ ok: true, trial });
+        }
+
+        if (action === "admin_purge_trial") {
+            const targetOrganizationId = cleanText(body.targetOrganizationId);
+            const confirmName = cleanText(body.confirmName);
+            const { data: organization } = await supabase
+                .from("organizations")
+                .select("name")
+                .eq("id", targetOrganizationId)
+                .maybeSingle();
+            if (!organization || cleanText((organization as UnknownRecord).name) !== confirmName) {
+                return jsonResponse({ ok: false, error: "La confirmación no coincide con el nombre del negocio." }, { status: 400 });
+            }
+            const cleanupResponse = await fetch(`${supabaseUrl}/functions/v1/cleanup-expired-trials`, {
+                method: "POST",
+                headers: {
+                    Authorization: `Bearer ${serviceRoleKey}`,
+                    apikey: serviceRoleKey,
+                    "Content-Type": "application/json",
+                },
+                body: JSON.stringify({
+                    organization_id: targetOrganizationId,
+                    force_admin: true,
+                    requested_by: profile.userId,
+                }),
+            });
+            const cleanupPayload = await cleanupResponse.json().catch(() => ({})) as UnknownRecord;
+            if (!cleanupResponse.ok || cleanupPayload.ok !== true) {
+                throw new Error(errorMessage(cleanupPayload.error ?? "No se pudo purgar la prueba."));
+            }
+            return jsonResponse({ ok: true, result: cleanupPayload });
         }
 
         if (action === "admin_list_pending_activations") {
@@ -693,8 +1036,15 @@ serve(async (req) => {
             // El cliente guardó su Meta durante el onboarding en staging (la
             // cuenta de Chatwoot no existía). Ahora que existe, copiar a las
             // tablas reales keyed por account_id.
+            let metaCopySucceeded = true;
+            let pendingMetaComplete = false;
             try {
                 const pendingMeta = await getPendingMetaConfig(supabase, targetOrganizationId);
+                pendingMetaComplete = Boolean(
+                    cleanText(pendingMeta?.ad_account_id)
+                    && cleanText(pendingMeta?.dataset_id)
+                    && cleanText(pendingMeta?.access_token),
+                );
                 const cw = supabase.schema("cw");
                 if (cleanText(pendingMeta?.ad_account_id) && cleanText(pendingMeta?.access_token)) {
                     const { error: adsError } = await cw.from("meta_ads_configs").upsert({
@@ -721,6 +1071,7 @@ serve(async (req) => {
                     if (capiError) throw new Error(`Meta CAPI: ${capiError.message}`);
                 }
             } catch (metaCopyError) {
+                metaCopySucceeded = false;
                 warnings.push(`Copia de configuración Meta: ${errorMessage(metaCopyError)}`);
             }
 
@@ -733,13 +1084,43 @@ serve(async (req) => {
                 .eq("organization_id", targetOrganizationId)
                 .eq("status", "ready_for_technical_review");
             const projectIds = ((orgProjects ?? []) as UnknownRecord[]).map((row) => row.id).filter(Boolean);
+            let technicalReviewSucceeded = true;
             if (projectIds.length) {
                 const { error: reviewError } = await bre
                     .from("technical_review_queue")
                     .update({ review_status: "approved" })
                     .in("project_id", projectIds)
                     .in("review_status", ["pending_review", "in_review"]);
-                if (reviewError) warnings.push(`Revisión técnica: ${reviewError.message}`);
+                if (reviewError) {
+                    technicalReviewSucceeded = false;
+                    warnings.push(`Revisión técnica: ${reviewError.message}`);
+                }
+            }
+
+            // Una prueba solo comienza después de una sincronización inicial
+            // dirigida y exitosa. Guardar las credenciales por sí solo nunca
+            // consume las 120 horas.
+            const { data: trialRow, error: trialRowError } = await supabase
+                .from("organization_trials")
+                .select("organization_id,status,trial_started_at")
+                .eq("organization_id", targetOrganizationId)
+                .maybeSingle();
+            if (trialRowError) throw new Error(trialRowError.message);
+
+            let trialActivation: UnknownRecord | null = null;
+            if (trialRow) {
+                if (!webhookConfigured || !pendingMetaComplete || !metaCopySucceeded || !technicalReviewSucceeded) {
+                    throw new Error(
+                        "Las credenciales se guardaron, pero no se completaron el webhook, la configuración Meta o la revisión técnica. La prueba no comenzó; corrige la advertencia y reintenta.",
+                    );
+                }
+                await assertTrialActivationReady(supabase, supabaseUrl, targetOrganizationId);
+                trialActivation = await syncAndStartTrial(
+                    supabase,
+                    supabaseUrl,
+                    serviceRoleKey,
+                    targetOrganizationId,
+                );
             }
 
             // Tell the business their dashboard is live. Never fail the
@@ -768,7 +1149,9 @@ serve(async (req) => {
                                 title: "¡Tu dashboard está activo!",
                                 paragraphsHtml: [
                                     `¡Buenas noticias! El equipo de Simplia terminó de configurar la plataforma de <strong>${orgName}</strong>.`,
-                                    "Ya puedes entrar con tu correo administrativo y tu contraseña para ver tus leads, tu asistente y tus métricas.",
+                                    trialActivation?.trialEndsAt
+                                        ? `Tu prueba gratuita ya comenzó y termina exactamente el <strong>${new Date(cleanText(trialActivation.trialEndsAt)).toLocaleString("es-EC", { timeZone: "America/Guayaquil" })}</strong>.`
+                                        : "Ya puedes entrar con tu correo administrativo y tu contraseña para ver tus leads, tu asistente y tus métricas.",
                                 ],
                                 ...(appBaseUrl ? { cta: { label: "Entrar a mi dashboard", url: `${appBaseUrl}/login` } } : {}),
                                 footnote: "Si algo no se ve como esperabas, respóndenos a este correo y lo revisamos.",
@@ -787,6 +1170,7 @@ serve(async (req) => {
                     chatwootAccountId: accountId,
                     webhookConfigured,
                     webhookUrl: webhookConfigured ? webhookUrl : null,
+                    trial: trialActivation,
                 },
                 warning: warnings.length ? warnings.join(" ") : undefined,
             });

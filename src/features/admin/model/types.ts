@@ -35,6 +35,22 @@ export interface AdminSubscriptionRow {
     ruc: string;
 }
 
+export interface AdminTrialRow {
+    organizationId: string;
+    organizationName: string;
+    adminEmail: string;
+    status: "onboarding" | "activation_pending" | "trial_active" | "payment_due" | "payment_review" | "converted" | "expired" | "cleanup_pending";
+    onboardingStartedAt: string | null;
+    onboardingDueAt: string | null;
+    activationRequestedAt: string | null;
+    trialStartedAt: string | null;
+    trialEndsAt: string | null;
+    paymentGraceEndsAt: string | null;
+    convertedAt: string | null;
+    cleanupStartedAt: string | null;
+    latestCheckout: Record<string, unknown> | null;
+}
+
 export type BillingPeriodPaymentStatus = "pending" | "paid" | "waived";
 
 export interface AdminBillingPeriodRow {

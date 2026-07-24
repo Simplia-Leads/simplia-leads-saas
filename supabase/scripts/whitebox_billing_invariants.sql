@@ -124,4 +124,125 @@ union all
 -- INV-16: ningún comprobante huérfano (payment_proof sin su payment_intent).
 select 'INV-16 payment_proof huerfano', pp.id::text
 from public.payment_proofs pp
-where not exists (select 1 from public.payment_intents p where p.id = pp.payment_intent_id);
+where not exists (select 1 from public.payment_intents p where p.id = pp.payment_intent_id)
+
+union all
+-- INV-17: una prueba no convertida todavía NO es cliente contable.
+select 'INV-17 trial no convertido con subscription/billing_profile', t.organization_id::text
+from public.organization_trials t
+where t.status <> 'converted'
+  and (
+    exists (select 1 from public.organization_subscriptions s where s.organization_id = t.organization_id)
+    or exists (select 1 from public.organization_billing_profiles b where b.organization_id = t.organization_id)
+  )
+
+union all
+-- INV-18: conversión completa y única: subscription + perfil + pago aprobado + documento tributario.
+select 'INV-18 trial convertido incompleto/duplicado', t.organization_id::text
+from public.organization_trials t
+where t.status = 'converted'
+  and (
+    (select count(*) from public.organization_subscriptions s where s.organization_id = t.organization_id) <> 1
+    or (select count(*) from public.organization_billing_profiles b where b.organization_id = t.organization_id) <> 1
+    or (
+      select count(*)
+      from public.checkout_intents c
+      join public.payment_intents p on p.checkout_intent_id = c.id and p.status = 'approved'
+      where c.organization_id = t.organization_id and c.checkout_kind = 'trial_conversion'
+    ) <> 1
+    or (
+      select count(*)
+      from public.tax_documents d
+      join public.checkout_intents c on c.id = d.checkout_intent_id
+      where c.organization_id = t.organization_id and c.checkout_kind = 'trial_conversion'
+    ) <> 1
+  )
+
+union all
+-- INV-19: un pago protegido jamás aparece entre candidatos de purga.
+select 'INV-19 pago en revision candidato a purga', c.organization_id::text
+from public.list_trial_cleanup_candidates() c
+where exists (
+    select 1
+    from public.checkout_intents ci
+    join public.payment_intents p on p.checkout_intent_id = ci.id
+    where ci.organization_id = c.organization_id
+      and ci.checkout_kind = 'trial_conversion'
+      and p.status in ('approved', 'pending_review')
+)
+
+union all
+-- INV-20: el registro antifraude guarda solo HMAC SHA-256 hex, nunca RUC/correo legible.
+select 'INV-20 fingerprint antifraude invalido/PII', id::text
+from public.trial_identity_registry
+where ruc_fingerprint !~ '^[0-9a-f]{64}$'
+   or email_fingerprint !~ '^[0-9a-f]{64}$'
+   or metadata ?| array['ruc', 'email', 'admin_email', 'billing_email']
+
+union all
+-- INV-21: Produbanco es la única cuenta activa y tiene todos los datos aprobados.
+select 'INV-21 cuenta bancaria activa distinta/incompleta', coalesce(id::text, 'bank-count')
+from public.payment_bank_accounts
+where is_active
+  and (
+    bank_name <> 'Produbanco'
+    or account_type <> 'Cuenta Pro Pyme'
+    or account_number <> '27059090729'
+    or holder_name <> 'SIMPLIA SERVICIOS S.A.S.'
+    or holder_tax_id <> '1793224254001'
+    or email <> 'gerencia@simpliaconsulting.com'
+    or phone <> '0981494424'
+  )
+
+union all
+select 'INV-21 cuenta bancaria activa distinta/incompleta', 'active-count'
+where (select count(*) from public.payment_bank_accounts where is_active) <> 1
+
+union all
+select 'INV-21 fallback bancario distinto/incompleto', key
+from public.billing_settings
+where key = 'payment_bank_account_public'
+  and row(
+    value ->> 'bank',
+    value ->> 'account_type',
+    value ->> 'account_number',
+    value ->> 'account_holder',
+    value ->> 'tax_id',
+    value ->> 'email',
+    value ->> 'phone'
+  ) is distinct from row(
+    'Produbanco',
+    'Cuenta Pro Pyme',
+    '27059090729',
+    'SIMPLIA SERVICIOS S.A.S.',
+    '1793224254001',
+    'gerencia@simpliaconsulting.com',
+    '0981494424'
+  )
+
+union all
+select 'INV-21 fallback bancario distinto/incompleto', 'missing-setting'
+where not exists (
+    select 1 from public.billing_settings where key = 'payment_bank_account_public'
+)
+
+union all
+-- INV-22: no se aceptan nuevos datos live de n8n sin trazabilidad completa.
+select 'INV-22 n8n live sin organization/project', ref
+from (
+    select 'error:' || id::text as ref from public.n8n_error_logs where organization_id is null or bre_project_id is null
+    union all
+    select 'chat:' || id::text from public.n8n_chat_histories where organization_id is null or bre_project_id is null
+    union all
+    select 'followup:' || id::text from public.n8n_followups_sent where organization_id is null or bre_project_id is null
+    union all
+    select 'appointment:' || id::text from public.scheduled_appointments where organization_id is null or bre_project_id is null
+) orphaned_n8n;
+
+-- INV-23: el choke point operativo nunca concede acceso a una prueba vencida.
+select 'INV-23 trial vencido conserva acceso operativo', t.organization_id::text
+from public.organization_trials t
+where t.status <> 'converted'
+  and t.trial_started_at is not null
+  and t.trial_ends_at <= now()
+  and public.organization_has_operational_access(t.organization_id);

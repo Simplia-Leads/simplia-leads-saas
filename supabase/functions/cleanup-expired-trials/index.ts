@@ -1,0 +1,522 @@
+import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { getResendEnv, renderSimpliaEmail, sendResendEmail } from "../_shared/resend.ts";
+
+type UnknownRecord = Record<string, unknown>;
+type SupabaseClient = ReturnType<typeof createClient>;
+
+const corsHeaders = {
+    "Access-Control-Allow-Origin": "*",
+    "Access-Control-Allow-Headers": "authorization, apikey, content-type",
+    "Access-Control-Allow-Methods": "POST, OPTIONS",
+};
+
+const cleanText = (value: unknown) => String(value ?? "").trim();
+const errorMessage = (error: unknown) =>
+    error instanceof Error ? error.message : cleanText(error) || "Error desconocido";
+
+const jsonResponse = (payload: UnknownRecord, status = 200) =>
+    new Response(JSON.stringify(payload), {
+        status,
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+    });
+
+const removeStoragePaths = async (
+    supabase: SupabaseClient,
+    bucket: string,
+    paths: string[],
+) => {
+    const unique = Array.from(new Set(paths.map(cleanText).filter(Boolean)));
+    for (let index = 0; index < unique.length; index += 100) {
+        const { error } = await supabase.storage.from(bucket).remove(unique.slice(index, index + 100));
+        if (error) throw new Error(`No se pudo limpiar storage ${bucket}: ${error.message}`);
+    }
+    return unique.length;
+};
+
+const removeSimpliaChatwootWebhooks = async (params: {
+    baseUrl: string;
+    accountId: number;
+    apiToken: string;
+    targetUrls: string[];
+}) => {
+    const response = await fetch(
+        `${params.baseUrl.replace(/\/$/, "")}/api/v1/accounts/${params.accountId}/webhooks`,
+        {
+            headers: { api_access_token: params.apiToken },
+            signal: AbortSignal.timeout(15_000),
+        },
+    );
+    if (!response.ok) throw new Error(`Chatwoot devolvió HTTP ${response.status} al listar webhooks.`);
+    const payload = await response.json().catch(() => ({})) as UnknownRecord;
+    const webhooks = (
+        ((payload.payload as UnknownRecord | undefined)?.webhooks ?? payload) as unknown
+    );
+    const rows = Array.isArray(webhooks) ? webhooks as UnknownRecord[] : [];
+    const targets = new Set(params.targetUrls.filter(Boolean));
+    let deleted = 0;
+    for (const webhook of rows) {
+        const name = cleanText(webhook.name);
+        const url = cleanText(webhook.url);
+        const id = cleanText(webhook.id);
+        if (!id || (!targets.has(url) && !name.toLowerCase().startsWith("simplialeads"))) continue;
+        const deleteResponse = await fetch(
+            `${params.baseUrl.replace(/\/$/, "")}/api/v1/accounts/${params.accountId}/webhooks/${id}`,
+            {
+                method: "DELETE",
+                headers: { api_access_token: params.apiToken },
+                signal: AbortSignal.timeout(15_000),
+            },
+        );
+        if (!deleteResponse.ok && deleteResponse.status !== 404) {
+            throw new Error(`Chatwoot devolvió HTTP ${deleteResponse.status} al retirar un webhook.`);
+        }
+        deleted += 1;
+    }
+    return deleted;
+};
+
+const sendLifecycleReminders = async (supabase: SupabaseClient) => {
+    const resend = getResendEnv();
+    if (!resend) return 0;
+    const { data: setting } = await supabase
+        .from("billing_settings")
+        .select("value")
+        .eq("key", "free_trial")
+        .maybeSingle();
+    const config = ((setting as UnknownRecord | null)?.value ?? {}) as UnknownRecord;
+    const { data: bankAccount } = await supabase
+        .from("payment_bank_accounts")
+        .select("bank_name,account_type,account_number,holder_name,holder_tax_id,email,phone")
+        .eq("is_active", true)
+        .order("sort_order")
+        .limit(1)
+        .maybeSingle();
+    const rules = [
+        {
+            status: "onboarding",
+            dueField: "onboarding_due_at",
+            sentKey: "onboarding_reminders_sent",
+            thresholds: Array.isArray(config.onboarding_reminder_hours) ? config.onboarding_reminder_hours : [72, 24],
+            subject: "Completa el onboarding de SimpliaLeads",
+            title: "Tu onboarding sigue pendiente",
+            ctaPath: "/onboarding-bre",
+        },
+        {
+            status: "trial_active",
+            dueField: "trial_ends_at",
+            sentKey: "trial_reminders_sent",
+            thresholds: Array.isArray(config.trial_reminder_hours) ? config.trial_reminder_hours : [48, 24],
+            subject: "Tu prueba de SimpliaLeads está por finalizar",
+            title: "Aprovecha el tiempo restante de tu prueba",
+            ctaPath: "/activar-plan",
+        },
+        {
+            status: "payment_due",
+            dueField: "payment_grace_ends_at",
+            sentKey: "grace_reminders_sent",
+            thresholds: Array.isArray(config.grace_reminder_hours) ? config.grace_reminder_hours : [6],
+            subject: "Activa tu plan para conservar tu información",
+            title: "Tu ventana de protección está por finalizar",
+            ctaPath: "/activar-plan",
+        },
+    ] as const;
+    const appBaseUrl = cleanText(Deno.env.get("APP_BASE_URL")).replace(/\/$/, "");
+    let sent = 0;
+    for (const rule of rules) {
+        const { data: rows } = await supabase
+            .from("organization_trials")
+            .select("organization_id,metadata,onboarding_due_at,trial_ends_at,payment_grace_ends_at,organizations(name)")
+            .eq("status", rule.status)
+            .not(rule.dueField, "is", null);
+        for (const rawRow of (rows ?? []) as UnknownRecord[]) {
+            const row = rawRow as UnknownRecord;
+            const dueAt = cleanText(row[rule.dueField]);
+            if (!dueAt) continue;
+            const remainingHours = (new Date(dueAt).getTime() - Date.now()) / 3_600_000;
+            const metadata = (row.metadata ?? {}) as UnknownRecord;
+            const sentThresholds = Array.isArray(metadata[rule.sentKey])
+                ? metadata[rule.sentKey] as unknown[]
+                : [];
+            const threshold = (rule.thresholds as unknown[])
+                .map(Number)
+                .filter((value) => value > 0 && remainingHours > 0 && remainingHours <= value)
+                .sort((a, b) => a - b)
+                .find((value) => !sentThresholds.map(Number).includes(value));
+            if (!threshold) continue;
+
+            const { data: owner } = await supabase
+                .from("organization_members")
+                .select("user_id")
+                .eq("organization_id", cleanText(row.organization_id))
+                .eq("role", "company_owner")
+                .limit(1)
+                .maybeSingle();
+            const ownerUserId = cleanText((owner as UnknownRecord | null)?.user_id);
+            const { data: ownerProfile } = ownerUserId
+                ? await supabase.from("user_profiles").select("email").eq("id", ownerUserId).maybeSingle()
+                : { data: null };
+            const email = cleanText((ownerProfile as UnknownRecord | null)?.email);
+            if (!email) continue;
+            const organizationName = cleanText((row.organizations as UnknownRecord | null)?.name) || "tu negocio";
+            const paragraphsHtml = [
+                `A <strong>${organizationName}</strong> le quedan aproximadamente <strong>${Math.ceil(remainingHours)} horas</strong>.`,
+                `La fecha límite calculada por el servidor es <strong>${new Date(dueAt).toLocaleString("es-EC", { timeZone: "America/Guayaquil" })}</strong>.`,
+            ];
+            if (rule.status === "payment_due" && bankAccount) {
+                const bank = bankAccount as UnknownRecord;
+                paragraphsHtml.push(
+                    `<strong>Transferencia:</strong> ${cleanText(bank.bank_name)} · ${cleanText(bank.account_type)} · cuenta ${cleanText(bank.account_number)} · ${cleanText(bank.holder_name)} · RUC ${cleanText(bank.holder_tax_id)} · ${cleanText(bank.email)} · ${cleanText(bank.phone)}.`,
+                );
+            }
+            await sendResendEmail({
+                apiKey: resend.apiKey,
+                from: resend.from,
+                to: [email],
+                subject: `${rule.subject} — ${organizationName}`,
+                html: renderSimpliaEmail({
+                    title: rule.title,
+                    paragraphsHtml,
+                    ...(appBaseUrl ? { cta: { label: "Continuar en SimpliaLeads", url: `${appBaseUrl}${rule.ctaPath}` } } : {}),
+                }),
+            });
+            await supabase
+                .from("organization_trials")
+                .update({ metadata: { ...metadata, [rule.sentKey]: [...sentThresholds, threshold] } })
+                .eq("organization_id", cleanText(row.organization_id));
+            sent += 1;
+        }
+    }
+    return sent;
+};
+
+serve(async (req) => {
+    if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
+    if (req.method !== "POST") return jsonResponse({ ok: false, error: "Método no permitido." }, 405);
+
+    const supabaseUrl = cleanText(Deno.env.get("SUPABASE_URL"));
+    const serviceRoleKey = cleanText(Deno.env.get("SUPABASE_SERVICE_ROLE_KEY"));
+    const authorization = cleanText(req.headers.get("authorization")).replace(/^Bearer\s+/i, "");
+    if (!supabaseUrl || !serviceRoleKey) {
+        return jsonResponse({ ok: false, error: "Falta configuración de Supabase." }, 500);
+    }
+    if (authorization !== serviceRoleKey) {
+        return jsonResponse({ ok: false, error: "No autorizado." }, 401);
+    }
+
+    const supabase = createClient(supabaseUrl, serviceRoleKey, { auth: { persistSession: false } });
+    const body = await req.json().catch(() => ({})) as UnknownRecord;
+    const forcedOrganizationId = cleanText(body.organization_id);
+    const forceAdmin = body.force_admin === true;
+
+    try {
+        const { data: trialSetting, error: trialSettingError } = await supabase
+            .from("billing_settings")
+            .select("value")
+            .eq("key", "free_trial")
+            .maybeSingle();
+        if (trialSettingError) throw new Error(trialSettingError.message);
+        const trialConfig = ((trialSetting as UnknownRecord | null)?.value ?? {}) as UnknownRecord;
+        const auditOnly = body.audit_only === true
+            || (!forceAdmin && trialConfig.cleanup_audit_only !== false);
+        const remindersSent = await sendLifecycleReminders(supabase);
+
+        // Las solicitudes que nunca llegaron a crear auth/org también pierden
+        // su PII al vencer; el fingerprint reservado permanece bloqueado.
+        const { data: staleRegistrations, error: staleError } = await supabase
+            .from("trial_registration_requests")
+            .select("id,ruc_fingerprint,email_fingerprint")
+            .eq("status", "pending")
+            .lte("expires_at", new Date().toISOString());
+        if (staleError) throw new Error(staleError.message);
+        const staleRows = (staleRegistrations ?? []) as UnknownRecord[];
+        if (auditOnly) {
+            for (const request of staleRows) {
+                await supabase.from("trial_cleanup_events").insert({
+                    organization_id: null,
+                    ruc_fingerprint: cleanText(request.ruc_fingerprint) || "missing",
+                    email_fingerprint: cleanText(request.email_fingerprint) || "missing",
+                    outcome: "registration_audit_candidate",
+                    details: { reason: "registration_unconfirmed", pii_stored: false },
+                });
+            }
+        } else {
+            for (const request of staleRows) {
+                await supabase
+                    .from("trial_identity_registry")
+                    .update({ state: "blocked", last_outcome: "registration_expired_without_account" })
+                    .eq("ruc_fingerprint", cleanText(request.ruc_fingerprint));
+                await supabase.from("trial_lifecycle_events").insert({
+                    identity_fingerprint: cleanText(request.ruc_fingerprint),
+                    event_name: "registration_abandoned",
+                    details: { pii_stored: false },
+                });
+            }
+        }
+        if (staleRows.length && !auditOnly) {
+            const { error } = await supabase
+                .from("trial_registration_requests")
+                .delete()
+                .in("id", staleRows.map((row) => cleanText(row.id)));
+            if (error) throw new Error(error.message);
+        }
+
+        let candidates: UnknownRecord[] = [];
+        if (forcedOrganizationId && forceAdmin) {
+            const { data: trial, error } = await supabase
+                .from("organization_trials")
+                .select("organization_id,ruc_fingerprint,email_fingerprint,status")
+                .eq("organization_id", forcedOrganizationId)
+                .maybeSingle();
+            if (error) throw new Error(error.message);
+            if (!trial) throw new Error("La organización no tiene una prueba.");
+            candidates = [{
+                ...(trial as UnknownRecord),
+                reason: "admin_purge",
+            }];
+        } else {
+            const { data, error } = await supabase.rpc("list_trial_cleanup_candidates");
+            if (error) throw new Error(error.message);
+            candidates = (data ?? []) as UnknownRecord[];
+        }
+
+        const results: UnknownRecord[] = [];
+        for (const candidate of candidates) {
+            const organizationId = cleanText(candidate.organization_id);
+            const reason = cleanText(candidate.reason) || "trial_expired";
+            const rucFingerprint = cleanText(candidate.ruc_fingerprint);
+            const emailFingerprint = cleanText(candidate.email_fingerprint);
+
+            try {
+                if (auditOnly) {
+                    await supabase.from("trial_cleanup_events").insert({
+                        organization_id: organizationId || null,
+                        ruc_fingerprint: rucFingerprint || "missing",
+                        email_fingerprint: emailFingerprint || "missing",
+                        outcome: "audit_candidate",
+                        details: { reason, pii_stored: false },
+                    });
+                    results.push({ organizationId, auditOnly: true, wouldPurge: true, reason });
+                    continue;
+                }
+
+                // Este RPC toma FOR UPDATE y vuelve a verificar que no exista
+                // pago aprobado o comprobante ya enviado a revisión antes del claim.
+                const { data: claimed, error: claimError } = await supabase.rpc(
+                    "mark_trial_cleanup_pending",
+                    { p_organization_id: organizationId, p_reason: reason },
+                );
+                if (claimError) throw new Error(claimError.message);
+                if (!claimed) {
+                    results.push({ organizationId, skipped: true, reason: "protected_by_payment_or_conversion" });
+                    continue;
+                }
+
+                const [
+                    { data: chatwootMapping },
+                    { data: n8nMapping },
+                    { data: googleCredentialMapping },
+                    { data: checkouts },
+                    { data: projectRows },
+                    { data: supportTickets },
+                ] = await Promise.all([
+                    supabase.from("organization_chatwoot_accounts")
+                        .select("chatwoot_account_id,chatwoot_base_url")
+                        .eq("organization_id", organizationId)
+                        .maybeSingle(),
+                    supabase.from("integration_project_ids")
+                        .select("metadata")
+                        .eq("organization_id", organizationId)
+                        .eq("integration", "n8n")
+                        .order("updated_at", { ascending: false })
+                        .limit(1)
+                        .maybeSingle(),
+                    supabase.from("integration_project_ids")
+                        .select("external_project_id")
+                        .eq("organization_id", organizationId)
+                        .eq("integration", "google_calendar_oauth")
+                        .order("updated_at", { ascending: false })
+                        .limit(1)
+                        .maybeSingle(),
+                    supabase.from("checkout_intents")
+                        .select("id")
+                        .eq("organization_id", organizationId)
+                        .eq("checkout_kind", "trial_conversion"),
+                    supabase.schema("bre").from("projects")
+                        .select("id")
+                        .eq("organization_id", organizationId),
+                    supabase.from("support_tickets")
+                        .select("id")
+                        .eq("organization_id", organizationId),
+                ]);
+
+                const checkoutIds = ((checkouts ?? []) as UnknownRecord[]).map((row) => cleanText(row.id));
+                const projectIds = ((projectRows ?? []) as UnknownRecord[]).map((row) => cleanText(row.id));
+                const ticketIds = ((supportTickets ?? []) as UnknownRecord[]).map((row) => cleanText(row.id));
+                const [{ data: proofs }, { data: sourceDocs }, { data: attachments }] = await Promise.all([
+                    checkoutIds.length
+                        ? supabase.from("payment_proofs").select("storage_bucket,storage_path").in("checkout_intent_id", checkoutIds)
+                        : Promise.resolve({ data: [] as UnknownRecord[] }),
+                    projectIds.length
+                        ? supabase.schema("bre").from("source_documents").select("storage_path").in("project_id", projectIds)
+                        : Promise.resolve({ data: [] as UnknownRecord[] }),
+                    ticketIds.length
+                        ? supabase.from("support_ticket_attachments").select("storage_path").in("ticket_id", ticketIds)
+                        : Promise.resolve({ data: [] as UnknownRecord[] }),
+                ]);
+
+                const externalWarnings: string[] = [];
+                const googleCredentialId = cleanText(
+                    (googleCredentialMapping as UnknownRecord | null)?.external_project_id,
+                );
+                const n8nApiKey = cleanText(Deno.env.get("N8N_API_KEY"));
+                if (googleCredentialId && n8nApiKey) {
+                    try {
+                        const deleteCredentialResponse = await fetch(
+                            `${cleanText(Deno.env.get("N8N_BASE_URL")) || "https://primary-production-407f7.up.railway.app"}/api/v1/credentials/${googleCredentialId}`,
+                            {
+                                method: "DELETE",
+                                headers: { "X-N8N-API-KEY": n8nApiKey },
+                                signal: AbortSignal.timeout(15_000),
+                            },
+                        );
+                        if (!deleteCredentialResponse.ok && deleteCredentialResponse.status !== 404) {
+                            externalWarnings.push("n8n_google_credential_deletion_pending");
+                        }
+                    } catch {
+                        externalWarnings.push("n8n_google_credential_deletion_pending");
+                    }
+                }
+                const accountId = Number((chatwootMapping as UnknownRecord | null)?.chatwoot_account_id ?? 0);
+                if (accountId > 0) {
+                    const { data: apiToken } = await supabase.rpc("get_organization_secret", {
+                        p_organization_id: organizationId,
+                        p_secret_key: "chatwoot_api_token",
+                    });
+                    const baseUrl = cleanText((chatwootMapping as UnknownRecord | null)?.chatwoot_base_url)
+                        || cleanText(Deno.env.get("CHATWOOT_BASE_URL"))
+                        || "https://app.chatwoot.com";
+                    const targetUrls = [
+                        `${supabaseUrl}/functions/v1/chatwoot-label-webhook`,
+                        cleanText(((n8nMapping as UnknownRecord | null)?.metadata as UnknownRecord | undefined)?.webhookUrl),
+                    ];
+                    try {
+                        if (cleanText(apiToken)) {
+                            await removeSimpliaChatwootWebhooks({
+                                baseUrl,
+                                accountId,
+                                apiToken: cleanText(apiToken),
+                                targetUrls,
+                            });
+                        }
+                    } catch {
+                        externalWarnings.push("chatwoot_webhook_removal_pending");
+                    }
+                    // Chatwoot no expone aquí una eliminación segura de la
+                    // cuenta completa: queda tarea administrativa auditada.
+                    externalWarnings.push("chatwoot_account_manual_deletion_required");
+                }
+
+                const proofRows = (proofs ?? []) as UnknownRecord[];
+                const proofBuckets = new Map<string, string[]>();
+                for (const proof of proofRows) {
+                    const bucket = cleanText(proof.storage_bucket) || "payment-proofs";
+                    proofBuckets.set(bucket, [...(proofBuckets.get(bucket) ?? []), cleanText(proof.storage_path)]);
+                }
+                let deletedStorageObjects = 0;
+                for (const [bucket, paths] of proofBuckets) {
+                    deletedStorageObjects += await removeStoragePaths(supabase, bucket, paths);
+                }
+                deletedStorageObjects += await removeStoragePaths(
+                    supabase,
+                    "bre-raw",
+                    ((sourceDocs ?? []) as UnknownRecord[]).map((row) => cleanText(row.storage_path)),
+                );
+                deletedStorageObjects += await removeStoragePaths(
+                    supabase,
+                    "support-attachments",
+                    ((attachments ?? []) as UnknownRecord[]).map((row) => cleanText(row.storage_path)),
+                );
+
+                // No hay obligación financiera que conservar: el claim ya
+                // excluyó cualquier pago aprobado o comprobante en revisión.
+                if (checkoutIds.length) {
+                    const { error } = await supabase.from("checkout_intents").delete().in("id", checkoutIds);
+                    if (error) throw new Error(error.message);
+                }
+                const { error: registrationDeleteError } = await supabase
+                    .from("trial_registration_requests")
+                    .delete()
+                    .eq("consumed_organization_id", organizationId);
+                if (registrationDeleteError) throw new Error(registrationDeleteError.message);
+
+                await supabase
+                    .from("trial_identity_registry")
+                    .update({
+                        state: "blocked",
+                        last_outcome: reason,
+                        metadata: { pii_stored: false, cleanup_completed_at: new Date().toISOString() },
+                    })
+                    .eq("ruc_fingerprint", rucFingerprint);
+
+                await supabase.from("trial_lifecycle_events").insert({
+                    organization_id: organizationId,
+                    identity_fingerprint: rucFingerprint,
+                    event_name: "trial_purged",
+                    details: { reason, pii_stored: false },
+                });
+
+                const { data: remainingBrePaths, error: purgeError } = await supabase.rpc(
+                    "purge_organization_data",
+                    { p_organization_id: organizationId },
+                );
+                if (purgeError) throw new Error(purgeError.message);
+                deletedStorageObjects += await removeStoragePaths(
+                    supabase,
+                    "bre-raw",
+                    (remainingBrePaths as string[] | null) ?? [],
+                );
+
+                await supabase.from("trial_cleanup_events").insert({
+                    organization_id: organizationId,
+                    ruc_fingerprint: rucFingerprint,
+                    email_fingerprint: emailFingerprint,
+                    outcome: "purged",
+                    details: {
+                        reason,
+                        deleted_storage_objects: deletedStorageObjects,
+                        external_tasks: externalWarnings,
+                        pii_stored: false,
+                    },
+                });
+                results.push({
+                    organizationId,
+                    purged: true,
+                    deletedStorageObjects,
+                    externalTasks: externalWarnings,
+                });
+            } catch (candidateError) {
+                await supabase.from("trial_cleanup_events").insert({
+                    organization_id: organizationId || null,
+                    ruc_fingerprint: rucFingerprint || "missing",
+                    email_fingerprint: emailFingerprint || "missing",
+                    outcome: "failed",
+                    details: { reason, error_code: "cleanup_failed", pii_stored: false },
+                });
+                results.push({ organizationId, purged: false, error: errorMessage(candidateError) });
+            }
+        }
+
+        return jsonResponse({
+            ok: true,
+            remindersSent,
+            auditOnly,
+            staleRegistrationCandidates: staleRows.length,
+            staleRegistrationsPurged: auditOnly ? 0 : staleRows.length,
+            processed: results.length,
+            results,
+        });
+    } catch (error) {
+        return jsonResponse({ ok: false, error: errorMessage(error) }, 500);
+    }
+});

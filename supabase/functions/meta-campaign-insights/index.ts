@@ -149,6 +149,31 @@ const canReadMetaAds = (role: string | null) =>
 const canConfigureMetaAds = (role: string | null) =>
     role === "platform_admin" || role === "company_admin";
 
+const hasOperationalAccountAccess = async (
+    supabase: SupabaseClient,
+    profile: { userId: string; role: string | null },
+    accountId: number,
+) => {
+    if (profile.role === "platform_admin") return true;
+    const { data: mapping } = await supabase
+        .from("organization_chatwoot_accounts")
+        .select("organization_id")
+        .eq("chatwoot_account_id", accountId)
+        .maybeSingle();
+    const organizationId = cleanText((mapping as UnknownRecord | null)?.organization_id);
+    if (!organizationId) return false;
+    const [{ count: memberships }, { data: operationalAccess }] = await Promise.all([
+        supabase
+            .from("organization_members")
+            .select("organization_id", { count: "exact", head: true })
+            .eq("organization_id", organizationId)
+            .eq("user_id", profile.userId)
+            .eq("status", "active"),
+        supabase.rpc("organization_has_operational_access", { p_organization_id: organizationId }),
+    ]);
+    return (memberships ?? 0) === 1 && operationalAccess === true;
+};
+
 const readMetaAdsConfig = async (supabase: SupabaseClient, accountId: number) => {
     const { data, error } = await supabase
         .schema("cw")
@@ -653,6 +678,9 @@ serve(async (req) => {
             // async login resolution finishes. Silently operating on it
             // previously wrote/read a garbage row instead of failing loudly.
             return jsonResponse({ ok: false, error: "No se pudo resolver la cuenta de Chatwoot." }, { status: 400 });
+        }
+        if (!await hasOperationalAccountAccess(supabase, authProfile, accountId)) {
+            return jsonResponse({ ok: false, error: "El acceso operativo de esta organización está bloqueado." }, { status: 403 });
         }
 
         if (action === "get_config") {

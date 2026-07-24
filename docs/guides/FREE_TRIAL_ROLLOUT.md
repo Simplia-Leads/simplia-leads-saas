@@ -1,0 +1,158 @@
+# Despliegue de la prueba gratuita
+
+Este flujo es aditivo. Los checkouts prepagados existentes conservan
+`checkout_kind = legacy_prepaid_signup`; solamente `/register` crea nuevas
+altas de prueba.
+
+## Protecciones iniciales
+
+La migración deja estas dos protecciones activas:
+
+- `free_trial.enabled = false`: `/register` no acepta nuevas pruebas.
+- `free_trial.cleanup_audit_only = true`: el cron detecta y audita candidatos,
+  pero no reclama ni purga organizaciones.
+
+La oferta pública también exige `legal_version_approved = true`. Por lo tanto,
+habilitar solamente `enabled` no es suficiente para abrir el registro.
+
+## Orden de despliegue
+
+1. Crear un valor aleatorio y estable de al menos 32 bytes para
+   `TRIAL_IDENTITY_PEPPER`. Guardarlo únicamente como Supabase Secret.
+
+   ```sh
+   npx supabase secrets set TRIAL_IDENTITY_PEPPER=<valor-seguro>
+   ```
+
+   No rotarlo sin implementar doble lectura de fingerprints anteriores.
+
+2. Aplicar, en este orden:
+
+   - `20260724160000_free_trial_lifecycle.sql`
+   - `20260724161000_free_trial_cleanup_cron.sql`
+
+3. Desplegar las funciones modificadas/nuevas:
+
+   - `payments-onboarding-api`
+   - `organization-integrations-api`
+   - `cleanup-expired-trials`
+   - `chatwoot-proxy`
+   - `meta-capi`
+   - `meta-campaign-insights`
+   - `generate-ai-report`
+   - `send-billing-reminders`
+
+4. Confirmar que el secreto de Vault `chatwoot_sync_jwt` utilizado por
+   `pg_cron` contiene la credencial `service_role` vigente. La función de
+   limpieza compara el bearer exactamente con
+   `SUPABASE_SERVICE_ROLE_KEY`; una credencial anon será rechazada.
+
+5. Ejecutar `supabase/scripts/whitebox_billing_invariants.sql`. El resultado
+   válido es cero filas. Antes de validar las restricciones `NOT VALID` de
+   n8n, corregir cualquier fila histórica sin `organization_id` o
+   `bre_project_id`.
+
+6. Crear una organización efímera y recorrer:
+
+   - registro y confirmación;
+   - onboarding;
+   - solicitud de activación;
+   - fallo de sincronización (no debe iniciar las 120 horas);
+   - sincronización correcta (debe iniciar una sola vez);
+   - checkout de conversión por transferencia;
+   - revisión, rechazo y nueva gracia;
+   - aprobación y creación única de suscripción, perfil y documento fiscal.
+
+7. Probar limpieza sin borrar:
+
+   ```json
+   {
+     "audit_only": true
+   }
+   ```
+
+   La respuesta debe indicar `auditOnly: true` y `wouldPurge: true` para el
+   candidato sintético. Revisar también `trial_cleanup_events`; sus detalles no
+   deben contener RUC, correo ni otra PII legible.
+
+8. Aprobar jurídicamente el documento `SL-LEGAL-TRIAL` vigente y registrar esa
+   aprobación operativa:
+
+   ```sql
+   update public.billing_settings
+   set value = jsonb_set(value, '{legal_version_approved}', 'true'::jsonb, true),
+       updated_at = now()
+   where key = 'free_trial';
+   ```
+
+9. Desplegar el frontend y habilitar nuevas altas:
+
+   ```sql
+   update public.billing_settings
+   set value = jsonb_set(value, '{enabled}', 'true'::jsonb, true),
+       updated_at = now()
+   where key = 'free_trial';
+   ```
+
+10. Mantener la limpieza en auditoría hasta verificar el primer candidato
+    sintético completo. Después activar el purgado automático:
+
+    ```sql
+    update public.billing_settings
+    set value = jsonb_set(value, '{cleanup_audit_only}', 'false'::jsonb, true),
+        updated_at = now()
+    where key = 'free_trial';
+    ```
+
+## Verificaciones de aceptación
+
+Una prueba no convertida no debe tener filas en
+`organization_subscriptions` ni `organization_billing_profiles`. Una
+conversión debe tener exactamente una de cada una, un pago aprobado y un
+`tax_documents` asociado.
+
+El reloj de onboarding se calcula desde `auth.users.email_confirmed_at`. Una
+cuenta creada que nunca confirma se convierte en candidata a limpieza a las
+24 horas. La espera `activation_pending` no consume onboarding. La prueba
+empieza solamente después de que `admin_save_chatwoot_credentials` obtiene una
+sincronización dirigida exitosa.
+
+Un pago `pending_review` nunca puede ser reclamado por limpieza. Si se envía
+durante las 120 horas, el dashboard sigue operativo hasta el vencimiento. Si
+se rechaza o se solicita información, la nueva gracia termina 25 horas después
+del mayor valor entre el momento de revisión y el fin de la prueba.
+
+PayPhone sigue siendo un primer cobro no tokenizado. La tarjeta solamente se
+muestra cuando `active_payment_provider.online` contiene `payphone`.
+
+## Monitoreo
+
+`trial_lifecycle_events` permite medir:
+
+- `trial_registration_created`
+- `trial_account_created`
+- `onboarding_started`
+- `activation_requested`
+- `activation_sync_failed`
+- `trial_started`
+- `payment_submitted_for_review`
+- `converted_to_paid`
+- `registration_abandoned`
+- `trial_purged`
+
+`trial_cleanup_events` registra candidatos de auditoría, resultados de purga y
+fallos usando únicamente fingerprints y códigos técnicos.
+
+## Pausa segura
+
+Para detener nuevas altas y cualquier eliminación sin revertir migraciones:
+
+```sql
+update public.billing_settings
+set value = jsonb_set(
+        jsonb_set(value, '{enabled}', 'false'::jsonb, true),
+        '{cleanup_audit_only}', 'true'::jsonb, true
+    ),
+    updated_at = now()
+where key = 'free_trial';
+```

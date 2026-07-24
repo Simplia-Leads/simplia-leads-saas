@@ -6,12 +6,16 @@ import type {
     CheckoutCatalog,
     CheckoutPlan,
     CheckoutState,
+    CreateTrialRegistrationInput,
     CreateCheckoutInput,
     OnboardingFeeOption,
     PaymentIntentStatus,
     TermsDocument,
+    TrialOffer,
+    TrialRegistrationResult,
     UploadPaymentProofInput,
 } from "../model/types";
+import type { OrganizationAccessState } from "@/domain/billing/trialLifecycle";
 
 const FUNCTION_NAME = "payments-onboarding-api";
 
@@ -124,6 +128,47 @@ const invokePublic = async <T extends ApiBaseResponse>(body: Record<string, unkn
 };
 
 export const paymentsOnboardingClient = {
+    async getTrialOffer(): Promise<TrialOffer> {
+        const response = await invokePublic<ApiBaseResponse & Omit<TrialOffer, "terms"> & { terms: RawTerms }>({
+            action: "get_trial_offer",
+        });
+        return {
+            enabled: response.enabled,
+            onboardingHours: response.onboardingHours,
+            trialHours: response.trialHours,
+            paymentGraceHours: response.paymentGraceHours,
+            unconfirmedRegistrationHours: response.unconfirmedRegistrationHours,
+            terms: mapTerms(response.terms),
+        };
+    },
+
+    async createTrialRegistration(input: CreateTrialRegistrationInput): Promise<TrialRegistrationResult> {
+        const response = await invokePublic<ApiBaseResponse & TrialRegistrationResult>({
+            action: "create_trial_registration",
+            ...input,
+        });
+        return response;
+    },
+
+    async getMyAccessState(): Promise<OrganizationAccessState> {
+        const response = await invokeAuthenticatedFunction<ApiBaseResponse & {
+            accessState: OrganizationAccessState;
+        }>(FUNCTION_NAME, { action: "get_my_access_state" });
+        return ensureOk(response).accessState;
+    },
+
+    async startTrialConversionCheckout(
+        input: Omit<CreateCheckoutInput, "businessName" | "ruc" | "adminEmail">,
+    ): Promise<CheckoutState> {
+        const response = await invokeAuthenticatedFunction<ApiBaseResponse & {
+            checkout: CheckoutState;
+        }>(FUNCTION_NAME, {
+            action: "start_trial_conversion_checkout",
+            ...input,
+        });
+        return ensureOk(response).checkout;
+    },
+
     async getCheckoutCatalog(): Promise<CheckoutCatalog> {
         const response = await invokePublic<ApiBaseResponse & {
             plans: RawPlan[];

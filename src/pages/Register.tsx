@@ -1,14 +1,16 @@
 import { useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
-import { ArrowLeft, CheckCircle2, Loader2, Lock, Mail, ShieldCheck } from "lucide-react";
+import { ArrowLeft, Building2, CheckCircle2, Loader2, Lock, Mail, ShieldCheck } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Checkbox } from "@/components/ui/checkbox";
 import { useAuth } from "@/context/useAuth";
 import { paymentsOnboardingClient } from "@/features/payments-onboarding/infrastructure/PaymentsOnboardingClient";
+import { validateEcuadorianRuc } from "@/domain/billing/ruc";
 
 const money = new Intl.NumberFormat("es-EC", { style: "currency", currency: "USD", minimumFractionDigits: 2 });
 
@@ -40,18 +42,73 @@ const TopBar = () => (
 const Register = () => {
     const { token = "" } = useParams();
     const navigate = useNavigate();
-    const { signUp } = useAuth();
+    const { signUp, signUpTrial } = useAuth();
+    const [businessName, setBusinessName] = useState("");
+    const [ruc, setRuc] = useState("");
+    const [email, setEmail] = useState("");
+    const [acceptedLegal, setAcceptedLegal] = useState(false);
     const [password, setPassword] = useState("");
     const [confirmPassword, setConfirmPassword] = useState("");
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState("");
     const [submitted, setSubmitted] = useState(false);
+    const emailAlreadyRegistered = /correo.*(cuenta|registrad)|ya existe una cuenta/i.test(error);
 
     const checkoutQuery = useQuery({
         queryKey: ["payments-onboarding", "register-checkout", token],
         queryFn: () => paymentsOnboardingClient.getCheckoutStatus(token),
         enabled: Boolean(token),
     });
+
+    const trialOfferQuery = useQuery({
+        queryKey: ["payments-onboarding", "trial-offer"],
+        queryFn: () => paymentsOnboardingClient.getTrialOffer(),
+        enabled: !token,
+    });
+
+    const handleTrialRegister = async (event: React.FormEvent) => {
+        event.preventDefault();
+        setError("");
+        const offer = trialOfferQuery.data;
+        if (!offer?.enabled) {
+            setError("Las nuevas pruebas gratuitas todavía no están habilitadas.");
+            return;
+        }
+        const rucValidation = validateEcuadorianRuc(ruc);
+        if (!rucValidation.valid) {
+            setError(rucValidation.error ?? "El RUC no es válido.");
+            return;
+        }
+        if (!acceptedLegal) {
+            setError("Debes aceptar los términos y la política de privacidad.");
+            return;
+        }
+        if (password !== confirmPassword) {
+            setError("Las contraseñas no coinciden.");
+            return;
+        }
+        if (password.length < 8) {
+            setError("La contraseña debe tener al menos 8 caracteres.");
+            return;
+        }
+        setLoading(true);
+        try {
+            const { error: signUpError } = await signUpTrial(
+                email.trim().toLowerCase(),
+                password,
+                businessName.trim(),
+                ruc,
+                offer.terms.id,
+            );
+            if (signUpError) throw signUpError;
+            setSubmitted(true);
+        } catch (err) {
+            console.error("Trial register error:", err);
+            setError(errorMessage(err));
+        } finally {
+            setLoading(false);
+        }
+    };
 
     const handleRegister = async (event: React.FormEvent) => {
         event.preventDefault();
@@ -97,21 +154,123 @@ const Register = () => {
     };
 
     if (!token) {
+        if (trialOfferQuery.isLoading) {
+            return (
+                <div className="flex min-h-screen items-center justify-center bg-slate-50">
+                    <Loader2 className="h-8 w-8 animate-spin text-primary" />
+                </div>
+            );
+        }
+        const offer = trialOfferQuery.data;
+        if (submitted) {
+            return (
+                <div className="min-h-screen bg-slate-50">
+                    <TopBar />
+                    <div className="mx-auto flex max-w-md items-center justify-center px-5 py-20">
+                        <Card className="w-full">
+                            <CardContent className="p-10 text-center">
+                                <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-primary/10">
+                                    <Mail className="h-8 w-8 text-primary" />
+                                </div>
+                                <h1 className="mt-6 font-display text-2xl font-bold text-slate-900">Confirma tu correo</h1>
+                                <p className="mt-3 text-sm leading-relaxed text-slate-600">
+                                    Enviamos el enlace a <strong>{email}</strong>. Al confirmarlo comienzan tus 7 días para completar el onboarding; los 5 días de prueba solo empiezan cuando tu dashboard esté activo.
+                                </p>
+                                <Button asChild className="mt-6"><Link to="/login">Ir a iniciar sesión</Link></Button>
+                            </CardContent>
+                        </Card>
+                    </div>
+                </div>
+            );
+        }
         return (
             <div className="min-h-screen bg-slate-50">
                 <TopBar />
-                <div className="mx-auto flex max-w-lg items-center justify-center px-5 py-20">
-                    <Alert>
-                        <ShieldCheck className="h-4 w-4" />
-                        <AlertTitle>Primero completa el pago inicial</AlertTitle>
-                        <AlertDescription>
-                            El registro libre está bloqueado. Para crear una cuenta necesitas un pago aprobado.
-                            <Button asChild className="mt-4 w-full">
-                                <Link to="/checkout">Empezar checkout</Link>
+                <main className="mx-auto grid max-w-5xl gap-10 px-5 py-12 lg:grid-cols-[minmax(0,1fr)_360px]">
+                    <section>
+                        <p className="text-xs font-semibold uppercase tracking-[0.22em] text-primary">Prueba gratuita · sin tarjeta</p>
+                        <h1 className="mt-2 font-display text-4xl font-bold tracking-tight text-slate-950">Crea tu cuenta y prueba SimpliaLeads 5 días</h1>
+                        <p className="mt-3 max-w-2xl text-slate-600">
+                            Registra solo lo esencial. Tendrás 7 días para completar el onboarding; la prueba de 120 horas comienza cuando Simplia termina la activación y tu dashboard queda operativo.
+                        </p>
+
+                        {(error || trialOfferQuery.error || !offer?.enabled) && (
+                            <Alert variant="destructive" className="mt-6">
+                                <AlertTitle>{!offer?.enabled ? "Próxima apertura" : "No se pudo crear la cuenta"}</AlertTitle>
+                                <AlertDescription>
+                                    {error || (trialOfferQuery.error instanceof Error ? trialOfferQuery.error.message : "") || "Las nuevas pruebas aún no están habilitadas. Puedes usar el checkout actual mientras activamos esta modalidad."}
+                                    {emailAlreadyRegistered && (
+                                        <span className="mt-3 flex flex-wrap gap-2">
+                                            <Button asChild size="sm" variant="outline"><Link to="/forgot-password">Recuperar cuenta</Link></Button>
+                                            <Button asChild size="sm" variant="outline"><Link to="/login">Iniciar sesión</Link></Button>
+                                        </span>
+                                    )}
+                                </AlertDescription>
+                            </Alert>
+                        )}
+
+                        <form onSubmit={handleTrialRegister} className="mt-8 space-y-5 rounded-2xl border bg-white p-6 shadow-sm">
+                            <div className="space-y-2">
+                                <Label htmlFor="businessName">Nombre comercial</Label>
+                                <div className="relative">
+                                    <Building2 className="absolute left-3 top-3 h-4 w-4 text-slate-400" />
+                                    <Input id="businessName" value={businessName} onChange={(event) => setBusinessName(event.target.value)} className="h-11 pl-10" required minLength={2} disabled={loading || !offer?.enabled} />
+                                </div>
+                            </div>
+                            <div className="space-y-2">
+                                <Label htmlFor="trialRuc">RUC</Label>
+                                <Input id="trialRuc" inputMode="numeric" value={ruc} onChange={(event) => setRuc(event.target.value.replace(/\D/g, "").slice(0, 13))} required minLength={13} maxLength={13} disabled={loading || !offer?.enabled} />
+                                <p className="text-xs text-slate-500">El RUC reserva una única prueba gratuita.</p>
+                            </div>
+                            <div className="space-y-2">
+                                <Label htmlFor="trialEmail">Correo administrativo</Label>
+                                <Input id="trialEmail" type="email" value={email} onChange={(event) => setEmail(event.target.value)} required disabled={loading || !offer?.enabled} />
+                            </div>
+                            <div className="grid gap-4 sm:grid-cols-2">
+                                <div className="space-y-2">
+                                    <Label htmlFor="trialPassword">Contraseña</Label>
+                                    <Input id="trialPassword" type="password" minLength={8} value={password} onChange={(event) => setPassword(event.target.value)} required disabled={loading || !offer?.enabled} />
+                                </div>
+                                <div className="space-y-2">
+                                    <Label htmlFor="trialPasswordConfirm">Confirmar contraseña</Label>
+                                    <Input id="trialPasswordConfirm" type="password" minLength={8} value={confirmPassword} onChange={(event) => setConfirmPassword(event.target.value)} required disabled={loading || !offer?.enabled} />
+                                </div>
+                            </div>
+                            {offer?.terms && (
+                                <div className="rounded-xl border bg-slate-50 p-4">
+                                    <div className="max-h-32 overflow-y-auto whitespace-pre-wrap text-xs leading-relaxed text-slate-600">{offer.terms.contentMd}</div>
+                                    <div className="mt-4 flex items-start gap-3">
+                                        <Checkbox id="trialLegal" checked={acceptedLegal} onCheckedChange={(checked) => setAcceptedLegal(checked === true)} />
+                                        <Label htmlFor="trialLegal" className="cursor-pointer text-sm font-normal leading-relaxed">
+                                            Acepto {offer.terms.title}, versión {offer.terms.version}, incluida la conservación limitada del fingerprint antifraude.
+                                        </Label>
+                                    </div>
+                                </div>
+                            )}
+                            <Button className="h-11 w-full" disabled={loading || !offer?.enabled}>
+                                {loading ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <ShieldCheck className="mr-2 h-4 w-4" />}
+                                Crear cuenta y probar gratis
                             </Button>
-                        </AlertDescription>
-                    </Alert>
-                </div>
+                        </form>
+                    </section>
+                    <aside className="space-y-4">
+                        <Card><CardContent className="space-y-4 p-6">
+                            <h2 className="font-display text-xl font-bold text-slate-950">Cómo funciona</h2>
+                            {[
+                                ["1", "Confirma tu correo", "Desde ahí tienes 7 días para completar el onboarding."],
+                                ["2", "Simplia activa tu operación", "La espera de configuración no consume tu tiempo."],
+                                ["3", "Usa el dashboard 5 días", "Son 120 horas exactas desde la sincronización inicial."],
+                                ["4", "Elige cómo continuar", "Selecciona plan y paga por transferencia o PayPhone."],
+                            ].map(([step, title, detail]) => (
+                                <div key={step} className="flex gap-3">
+                                    <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[#152252] text-xs font-bold text-white">{step}</span>
+                                    <div><p className="text-sm font-semibold text-slate-900">{title}</p><p className="text-xs leading-relaxed text-slate-500">{detail}</p></div>
+                                </div>
+                            ))}
+                        </CardContent></Card>
+                        <Button asChild variant="outline" className="w-full"><Link to="/checkout">Prefiero contratar y pagar ahora</Link></Button>
+                    </aside>
+                </main>
             </div>
         );
     }

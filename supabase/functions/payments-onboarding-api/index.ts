@@ -12,6 +12,8 @@ type SupabaseClient = ReturnType<typeof createClient>;
 type UnknownRecord = Record<string, unknown>;
 
 const PUBLIC_ACTIONS = new Set([
+    "get_trial_offer",
+    "create_trial_registration",
     "get_checkout_catalog",
     "create_checkout_intent",
     "request_checkout_status_link",
@@ -42,6 +44,8 @@ const ADMIN_ACTIONS = new Set([
 
 // Acciones del NEGOCIO autenticado (cobro recurrente): resueltas por su JWT/organización.
 const MEMBER_ACTIONS = new Set([
+    "get_my_access_state",
+    "start_trial_conversion_checkout",
     "list_my_billing_periods",
     "start_recurring_payment",
     "upload_recurring_proof",
@@ -93,6 +97,27 @@ const serviceClient = (): SupabaseClient => {
 const sha256Hex = async (value: string) => {
     const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value));
     return Array.from(new Uint8Array(digest)).map((byte) => byte.toString(16).padStart(2, "0")).join("");
+};
+
+const hmacSha256Hex = async (value: string) => {
+    const pepper = cleanText(Deno.env.get("TRIAL_IDENTITY_PEPPER"));
+    if (!pepper) {
+        throw Object.assign(
+            new Error("La protección de identidad de pruebas no está configurada."),
+            { status: 503 },
+        );
+    }
+    const key = await crypto.subtle.importKey(
+        "raw",
+        new TextEncoder().encode(pepper),
+        { name: "HMAC", hash: "SHA-256" },
+        false,
+        ["sign"],
+    );
+    const signature = await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(value));
+    return Array.from(new Uint8Array(signature))
+        .map((byte) => byte.toString(16).padStart(2, "0"))
+        .join("");
 };
 
 const randomToken = () => {
@@ -215,16 +240,19 @@ const mapBankAccount = (row: UnknownRecord) => ({
     account_type: cleanText(row.account_type),
     account_number: cleanText(row.account_number),
     holder: cleanText(row.holder_name),
+    account_holder: cleanText(row.holder_name),
     holder_id: cleanText(row.holder_tax_id),
+    tax_id: cleanText(row.holder_tax_id),
     currency: cleanText(row.currency) || "USD",
     email: cleanText(row.email),
+    phone: cleanText(row.phone),
     instructions: cleanText(row.instructions),
 });
 
 const getActiveBankAccounts = async (supabase: SupabaseClient) => {
     const { data, error } = await supabase
         .from("payment_bank_accounts")
-        .select("id, country_code, region_code, region_label, bank_name, account_type, account_number, holder_name, holder_tax_id, currency, email, instructions, sort_order")
+        .select("id, country_code, region_code, region_label, bank_name, account_type, account_number, holder_name, holder_tax_id, currency, email, phone, instructions, sort_order")
         .eq("is_active", true)
         .order("country_code", { ascending: true })
         .order("sort_order", { ascending: true })
@@ -233,11 +261,13 @@ const getActiveBankAccounts = async (supabase: SupabaseClient) => {
     return ((data ?? []) as UnknownRecord[]).map(mapBankAccount);
 };
 
-const getActiveTerms = async (supabase: SupabaseClient) => {
-    const { data, error } = await supabase
+const getActiveTerms = async (supabase: SupabaseClient, code?: string) => {
+    let query = supabase
         .from("terms_documents")
         .select("id, code, version, title, content_md, effective_at")
-        .eq("status", "active")
+        .eq("status", "active");
+    if (code) query = query.eq("code", code);
+    const { data, error } = await query
         .order("effective_at", { ascending: false })
         .limit(1)
         .maybeSingle();
@@ -416,6 +446,8 @@ const buildCheckoutDto = async (supabase: SupabaseClient, checkout: UnknownRecor
         token,
         id: checkout.id,
         status: checkout.status,
+        checkoutKind: checkout.checkout_kind || "legacy_prepaid_signup",
+        organizationId: checkout.organization_id || null,
         businessName: checkout.business_name,
         ruc: checkout.ruc,
         razonSocial: checkout.razon_social,
@@ -454,13 +486,178 @@ const buildCheckoutDto = async (supabase: SupabaseClient, checkout: UnknownRecor
     };
 };
 
+const getTrialOffer = async (supabase: SupabaseClient) => {
+    const [settings, terms] = await Promise.all([
+        getSettings(supabase, ["free_trial"]),
+        getActiveTerms(supabase, "SL-LEGAL-TRIAL"),
+    ]);
+    const freeTrial = (settings.get("free_trial") ?? {}) as UnknownRecord;
+    return {
+        ok: true,
+        enabled: Boolean(freeTrial.enabled) && Boolean(freeTrial.legal_version_approved),
+        legalApprovalPending: !Boolean(freeTrial.legal_version_approved),
+        onboardingHours: asNumber(freeTrial.onboarding_hours, 168),
+        trialHours: asNumber(freeTrial.trial_hours, 120),
+        paymentGraceHours: asNumber(freeTrial.payment_grace_hours, 25),
+        unconfirmedRegistrationHours: asNumber(freeTrial.unconfirmed_registration_hours, 24),
+        terms,
+    };
+};
+
+const createTrialRegistration = async (
+    supabase: SupabaseClient,
+    req: Request,
+    body: UnknownRecord,
+) => {
+    const businessName = cleanText(body.businessName);
+    const ruc = cleanText(body.ruc).replace(/\D/g, "");
+    const adminEmail = lowerText(body.adminEmail);
+    const termsDocumentId = cleanText(body.termsDocumentId);
+    if (businessName.length < 2) throw new Error("Nombre del negocio obligatorio.");
+    if (!adminEmail.includes("@")) throw new Error("Correo administrativo inválido.");
+    if (!termsDocumentId) throw new Error("Debes aceptar los términos y la política de privacidad.");
+
+    const [offer, terms, registeredResult] = await Promise.all([
+        getSettings(supabase, ["free_trial"]),
+        getActiveTerms(supabase, "SL-LEGAL-TRIAL"),
+        supabase.rpc("is_registered_auth_email", { p_email: adminEmail }),
+    ]);
+    const config = (offer.get("free_trial") ?? {}) as UnknownRecord;
+    if (!Boolean(config.enabled) || !Boolean(config.legal_version_approved)) {
+        throw Object.assign(new Error("Las nuevas pruebas gratuitas todavía no están habilitadas."), { status: 503 });
+    }
+    if (cleanText(terms.id) !== termsDocumentId) {
+        throw new Error("La versión legal aceptada ya no está vigente. Recarga la página.");
+    }
+    if (registeredResult.error) throw new Error(registeredResult.error.message);
+    if (registeredResult.data) {
+        throw Object.assign(
+            new Error("Este correo ya tiene una cuenta. Inicia sesión o recupera tu contraseña."),
+            { status: 409, code: "email_exists" },
+        );
+    }
+
+    const { data: rucValid, error: rucError } = await supabase.rpc("is_valid_ec_ruc", { p_ruc: ruc });
+    if (rucError) throw new Error(rucError.message);
+    if (!rucValid) throw new Error("El RUC ingresado no es válido.");
+
+    const [rucFingerprint, emailFingerprint] = await Promise.all([
+        hmacSha256Hex(`ruc:${ruc}`),
+        hmacSha256Hex(`email:${adminEmail}`),
+    ]);
+    const { data: identity, error: identityError } = await supabase
+        .from("trial_identity_registry")
+        .select("id,state,email_fingerprint,organization_id,metadata")
+        .eq("ruc_fingerprint", rucFingerprint)
+        .maybeSingle();
+    if (identityError) throw new Error(identityError.message);
+    const existingIdentity = identity as UnknownRecord | null;
+    const existingMetadata = (existingIdentity?.metadata ?? {}) as UnknownRecord;
+    const adminOverrideAvailable =
+        cleanText(existingIdentity?.state) === "admin_reactivated" &&
+        existingMetadata.allow_next_registration === true &&
+        !cleanText(existingIdentity?.organization_id);
+    if (
+        existingIdentity &&
+        !adminOverrideAvailable &&
+        (
+            cleanText(existingIdentity.organization_id) ||
+            ["consumed", "blocked", "admin_reactivated"].includes(cleanText(existingIdentity.state)) ||
+            cleanText(existingIdentity.email_fingerprint) !== emailFingerprint
+        )
+    ) {
+        throw Object.assign(
+            new Error("Este RUC ya reservó o utilizó una prueba. Contacta a Simplia para reactivarlo."),
+            { status: 409, code: "trial_already_reserved" },
+        );
+    }
+
+    if (!existingIdentity) {
+        const { error: reserveError } = await supabase.from("trial_identity_registry").insert({
+            ruc_fingerprint: rucFingerprint,
+            email_fingerprint: emailFingerprint,
+            state: "reserved",
+            last_outcome: "registration_requested",
+            metadata: { pii_stored: false },
+        });
+        if (reserveError) {
+            if (reserveError.code === "23505") {
+                throw Object.assign(
+                    new Error("Este RUC ya reservó una prueba. Contacta a Simplia si necesitas ayuda."),
+                    { status: 409, code: "trial_already_reserved" },
+                );
+            }
+            throw new Error(reserveError.message);
+        }
+    } else {
+        if (adminOverrideAvailable) {
+            const { error: consumeOverrideError } = await supabase
+                .from("trial_identity_registry")
+                .update({
+                    state: "reserved",
+                    email_fingerprint: emailFingerprint,
+                    organization_id: null,
+                    last_outcome: "admin_override_registration_requested",
+                    metadata: { ...existingMetadata, allow_next_registration: false, pii_stored: false },
+                })
+                .eq("id", cleanText(existingIdentity.id));
+            if (consumeOverrideError) throw new Error(consumeOverrideError.message);
+        }
+        await supabase
+            .from("trial_registration_requests")
+            .update({ status: "revoked" })
+            .eq("ruc_fingerprint", rucFingerprint)
+            .eq("status", "pending");
+    }
+
+    const token = randomToken();
+    const tokenHash = await sha256Hex(token);
+    const hours = Math.max(1, asNumber(config.unconfirmed_registration_hours, 24));
+    const expiresAt = new Date(Date.now() + hours * 60 * 60 * 1000).toISOString();
+    const { data: registration, error: registrationError } = await supabase
+        .from("trial_registration_requests")
+        .insert({
+            token_hash: tokenHash,
+            business_name: businessName,
+            ruc,
+            admin_email: adminEmail,
+            ruc_fingerprint: rucFingerprint,
+            email_fingerprint: emailFingerprint,
+            terms_document_id: termsDocumentId,
+            expires_at: expiresAt,
+            ip_address: req.headers.get("x-forwarded-for") || req.headers.get("cf-connecting-ip") || null,
+            user_agent: req.headers.get("user-agent") || null,
+            metadata: { source: "trial_signup" },
+        })
+        .select("id,expires_at")
+        .single();
+    if (registrationError) throw new Error(registrationError.message);
+
+    const { error: eventError } = await supabase.from("trial_lifecycle_events").insert({
+        identity_fingerprint: rucFingerprint,
+        event_name: "trial_registration_created",
+        details: { expires_at: registration.expires_at, pii_stored: false },
+    });
+    if (eventError) console.error("No se pudo registrar trial_registration_created:", eventError.message);
+
+    return {
+        ok: true,
+        registrationToken: token,
+        registrationRequestId: registration.id,
+        expiresAt: registration.expires_at,
+        businessName,
+        ruc,
+        adminEmail,
+    };
+};
+
 const getCheckoutCatalog = async (supabase: SupabaseClient) => {
     const [{ data: plans, error: plansError }, terms, settings, bankAccounts] = await Promise.all([
         supabase.from("subscription_plans")
             .select("id, code, name, monthly_price_usd, iva_included, included_qualified_leads, extra_lead_price_usd, included_whatsapp_messages, extra_whatsapp_message_price_usd, support_level, features, is_popular, display_order, annual_discount_percent, annual_price_usd")
             .eq("is_active", true)
             .order("display_order", { ascending: true }),
-        getActiveTerms(supabase),
+        getActiveTerms(supabase, "simplialeads-mvp"),
         getSettings(supabase, ["onboarding_fee_options", "iva_rate", "annual_plan_settings", "active_payment_provider", "payment_bank_account_public"]),
         getActiveBankAccounts(supabase),
     ]);
@@ -479,13 +676,25 @@ const getCheckoutCatalog = async (supabase: SupabaseClient) => {
     };
 };
 
-const createCheckoutIntent = async (supabase: SupabaseClient, body: UnknownRecord) => {
-    const businessName = cleanText(body.businessName);
-    const ruc = cleanText(body.ruc).replace(/\D/g, "");
+type CheckoutCreationContext = {
+    checkoutKind?: "legacy_prepaid_signup" | "trial_conversion";
+    organizationId?: string | null;
+    businessName?: string;
+    ruc?: string;
+    adminEmail?: string;
+};
+
+const createCheckoutIntent = async (
+    supabase: SupabaseClient,
+    body: UnknownRecord,
+    context: CheckoutCreationContext = {},
+) => {
+    const businessName = cleanText(context.businessName ?? body.businessName);
+    const ruc = cleanText(context.ruc ?? body.ruc).replace(/\D/g, "");
     const razonSocial = cleanText(body.razonSocial) || businessName;
     const direccion = cleanText(body.direccion);
     const telefono = cleanText(body.telefono);
-    const adminEmail = lowerText(body.adminEmail);
+    const adminEmail = lowerText(context.adminEmail ?? body.adminEmail);
     const billingEmail = lowerText(body.billingEmail) || adminEmail;
     const planCode = cleanText(body.planCode) || "starter";
     const billingCycle = cleanText(body.billingCycle) === "annual" ? "annual" : "monthly";
@@ -565,6 +774,8 @@ const createCheckoutIntent = async (supabase: SupabaseClient, body: UnknownRecor
         .from("checkout_intents")
         .insert({
             public_token_hash: tokenHash,
+            checkout_kind: context.checkoutKind ?? "legacy_prepaid_signup",
+            organization_id: context.organizationId ?? null,
             plan_id: (plan as UnknownRecord).id,
             plan_code_snapshot: cleanText((plan as UnknownRecord).code),
             plan_name_snapshot: cleanText((plan as UnknownRecord).name),
@@ -642,6 +853,10 @@ const acceptTerms = async (supabase: SupabaseClient, req: Request, body: Unknown
     const termsDocumentId = cleanText(body.termsDocumentId);
     if (!token || !termsDocumentId) throw new Error("token y termsDocumentId son obligatorios.");
     const checkout = await findCheckoutByToken(supabase, token);
+    const activeTerms = await getActiveTerms(supabase, "simplialeads-mvp");
+    if (cleanText(activeTerms.id) !== termsDocumentId) {
+        throw new Error("La versión legal aceptada ya no está vigente. Recarga el checkout.");
+    }
     if (!["checkout_created", "terms_accepted", "awaiting_payment", "proof_uploaded", "rejected", "requires_information"].includes(cleanText(checkout.status))) {
         throw new Error("Este checkout ya no permite aceptar T&C.");
     }
@@ -654,6 +869,29 @@ const acceptTerms = async (supabase: SupabaseClient, req: Request, body: Unknown
         metadata: { source: "public_checkout" },
     }, { onConflict: "checkout_intent_id,terms_document_id" });
     if (upsertError) throw new Error(upsertError.message);
+
+    const { count: legalCount, error: legalCountError } = await supabase
+        .from("legal_acceptances")
+        .select("id", { count: "exact", head: true })
+        .eq("source", "checkout")
+        .eq("source_reference", cleanText(checkout.id))
+        .eq("terms_document_id", termsDocumentId);
+    if (legalCountError) throw new Error(legalCountError.message);
+    if (!legalCount) {
+        const { error: legalError } = await supabase.from("legal_acceptances").insert({
+            terms_document_id: termsDocumentId,
+            organization_id: checkout.organization_id || null,
+            source: "checkout",
+            source_reference: cleanText(checkout.id),
+            purpose: cleanText(checkout.checkout_kind) === "trial_conversion"
+                ? "trial_plan_conversion"
+                : "prepaid_signup",
+            ip_address: req.headers.get("x-forwarded-for") || req.headers.get("cf-connecting-ip") || null,
+            user_agent: req.headers.get("user-agent") || null,
+            metadata: { checkout_kind: cleanText(checkout.checkout_kind) || "legacy_prepaid_signup" },
+        });
+        if (legalError) throw new Error(legalError.message);
+    }
 
     const { data: updated, error: updateError } = await supabase
         .from("checkout_intents")
@@ -770,14 +1008,31 @@ const submitPaymentForReview = async (supabase: SupabaseClient, req: Request, bo
     if (!payment || cleanText(payment.status) !== "proof_uploaded") {
         throw new Error("Sube al menos un comprobante antes de enviar a revisión.");
     }
-    const [{ error: proofError }, { error: paymentError }, { data: updated, error: checkoutError }] = await Promise.all([
-        supabase.from("payment_proofs").update({ status: "under_review" }).eq("payment_intent_id", payment.id).eq("status", "uploaded"),
-        supabase.from("payment_intents").update({ status: "pending_review" }).eq("id", payment.id),
-        supabase.from("checkout_intents").update({ status: "pending_review" }).eq("id", checkout.id).select("*").single(),
-    ]);
-    if (proofError) throw new Error(proofError.message);
-    if (paymentError) throw new Error(paymentError.message);
-    if (checkoutError) throw new Error(checkoutError.message);
+    let updated: UnknownRecord;
+    if (cleanText(checkout.checkout_kind) === "trial_conversion") {
+        const { error: submitError } = await supabase.rpc("submit_trial_payment_for_review", {
+            p_checkout_id: cleanText(checkout.id),
+            p_payment_intent_id: cleanText(payment.id),
+        });
+        if (submitError) throw new Error(submitError.message);
+        const { data, error } = await supabase
+            .from("checkout_intents")
+            .select("*")
+            .eq("id", checkout.id)
+            .single();
+        if (error) throw new Error(error.message);
+        updated = data as UnknownRecord;
+    } else {
+        const [{ error: proofError }, { error: paymentError }, { data, error: checkoutError }] = await Promise.all([
+            supabase.from("payment_proofs").update({ status: "under_review" }).eq("payment_intent_id", payment.id).eq("status", "uploaded"),
+            supabase.from("payment_intents").update({ status: "pending_review" }).eq("id", payment.id),
+            supabase.from("checkout_intents").update({ status: "pending_review" }).eq("id", checkout.id).select("*").single(),
+        ]);
+        if (proofError) throw new Error(proofError.message);
+        if (paymentError) throw new Error(paymentError.message);
+        if (checkoutError) throw new Error(checkoutError.message);
+        updated = data as UnknownRecord;
+    }
 
     const appBaseUrl = publicOrigin(req);
     const settings = await getSettings(supabase, ["admin_notification_email"]);
@@ -949,7 +1204,39 @@ const approveCheckoutPayment = async (
     },
 ) => {
     const paymentIntentId = cleanText(typedPayment.id);
-    const paymentPatch: UnknownRecord = { status: "approved", approved_at: new Date().toISOString(), ...(opts.providerPatch ?? {}) };
+    if (cleanText(checkout.checkout_kind) === "trial_conversion") {
+        const { data: conversion, error: conversionError } = await supabase.rpc(
+            "approve_trial_conversion_payment",
+            {
+                p_payment_intent_id: paymentIntentId,
+                p_source: opts.source,
+                p_reviewer_user_id: opts.reviewerUserId ?? null,
+                p_visible_comment: opts.visibleComment || null,
+                p_internal_comment: opts.internalComment || null,
+                p_provider_patch: opts.providerPatch ?? {},
+            },
+        );
+        if (conversionError) throw new Error(conversionError.message);
+        const appBaseUrl = publicOrigin(req);
+        const url = appBaseUrl ? `${appBaseUrl}/` : "";
+        await sendBestEffortEmail({
+            to: checkoutEmailRecipients(checkout),
+            subject: "Tu plan de SimpliaLeads está activo",
+            title: "Pago aprobado y plan activado",
+            paragraphsHtml: [
+                `Aprobamos el primer pago de <strong>${cleanText(checkout.business_name)}</strong>.`,
+                "Tu prueba terminó y el período pagado comenzó desde la fecha de aprobación. Ya puedes continuar usando el dashboard.",
+            ],
+            ...(url ? { cta: { label: "Ir al dashboard", url } } : {}),
+        });
+        return { token: "", url, conversion };
+    }
+
+    const paymentPatch: UnknownRecord = {
+        status: "approved",
+        approved_at: new Date().toISOString(),
+        ...(opts.providerPatch ?? {}),
+    };
 
     const [{ error: paymentUpdateError }, { error: checkoutUpdateError }, { error: reviewError }] = await Promise.all([
         supabase.from("payment_intents").update(paymentPatch).eq("id", paymentIntentId),
@@ -977,6 +1264,7 @@ const approveCheckoutPayment = async (
         await supabase.from("tax_documents").insert({
             checkout_intent_id: typedPayment.checkout_intent_id,
             payment_intent_id: paymentIntentId,
+            organization_id: checkout.organization_id || null,
             status: "pending_issue",
             customer_ruc: checkout.ruc,
             customer_name: checkout.razon_social,
@@ -1089,6 +1377,17 @@ const reviewPayment = async (
     if (reviewError) throw new Error(reviewError.message);
 
     await supabase.from("payment_proofs").update({ status: "rejected" }).eq("payment_intent_id", paymentIntentId);
+
+    if (
+        cleanText(checkout.checkout_kind) === "trial_conversion" &&
+        cleanText(checkout.organization_id)
+    ) {
+        const { error: graceError } = await supabase.rpc("extend_trial_payment_grace", {
+            p_organization_id: cleanText(checkout.organization_id),
+            p_reason: status,
+        });
+        if (graceError) throw new Error(graceError.message);
+    }
 
     const link = await sendCheckoutAccessEmail({
         supabase,
@@ -1493,6 +1792,108 @@ const requireOrganizationMember = async (supabase: SupabaseClient, req: Request)
     return { userId, email: userData.user.email ?? "", organizationId };
 };
 
+const authenticatedClient = (req: Request): SupabaseClient => {
+    const url = cleanText(Deno.env.get("SUPABASE_URL"));
+    const anonKey = cleanText(Deno.env.get("SUPABASE_ANON_KEY"));
+    const authorization = cleanText(req.headers.get("authorization"));
+    if (!url || !anonKey || !authorization) {
+        throw Object.assign(new Error("No se pudo resolver la sesión autenticada."), { status: 401 });
+    }
+    return createClient(url, anonKey, {
+        global: { headers: { Authorization: authorization } },
+        auth: { persistSession: false },
+    });
+};
+
+const getMyAccessState = async (req: Request) => {
+    const { data, error } = await authenticatedClient(req).rpc("get_my_access_state");
+    if (error) throw new Error(error.message);
+    return { ok: true, accessState: data as UnknownRecord };
+};
+
+const startTrialConversionCheckout = async (
+    supabase: SupabaseClient,
+    req: Request,
+    member: { organizationId: string; email: string },
+    body: UnknownRecord,
+) => {
+    const [{ data: trial, error: trialError }, { data: organization, error: organizationError }] = await Promise.all([
+        supabase
+            .from("organization_trials")
+            .select("*")
+            .eq("organization_id", member.organizationId)
+            .maybeSingle(),
+        supabase
+            .from("organizations")
+            .select("id,name")
+            .eq("id", member.organizationId)
+            .maybeSingle(),
+    ]);
+    if (trialError) throw new Error(trialError.message);
+    if (organizationError) throw new Error(organizationError.message);
+    if (!trial || !organization) throw new Error("Esta organización no tiene una prueba gratuita.");
+    const typedTrial = trial as UnknownRecord;
+    if (!cleanText(typedTrial.trial_started_at)) {
+        throw new Error("Podrás elegir un plan cuando el dashboard quede activo.");
+    }
+    if (["converted", "cleanup_pending"].includes(cleanText(typedTrial.status))) {
+        throw new Error("Esta prueba ya no admite una nueva conversión.");
+    }
+
+    const { data: existing, error: existingError } = await supabase
+        .from("checkout_intents")
+        .select("*")
+        .eq("organization_id", member.organizationId)
+        .eq("checkout_kind", "trial_conversion")
+        .in("status", [
+            "checkout_created",
+            "terms_accepted",
+            "awaiting_payment",
+            "proof_uploaded",
+            "pending_review",
+            "rejected",
+            "requires_information",
+        ])
+        .order("created_at", { ascending: false })
+        .limit(1)
+        .maybeSingle();
+    if (existingError) throw new Error(existingError.message);
+    if (existing) {
+        const accessToken = await createCheckoutAccessToken(
+            supabase,
+            cleanText((existing as UnknownRecord).id),
+            "status",
+            { source: "trial_conversion_resume" },
+        );
+        return {
+            ok: true,
+            resumed: true,
+            checkout: await buildCheckoutDto(supabase, existing as UnknownRecord, accessToken),
+        };
+    }
+
+    const razonSocial = cleanText(body.razonSocial);
+    const direccion = cleanText(body.direccion);
+    const telefono = cleanText(body.telefono);
+    const billingEmail = lowerText(body.billingEmail);
+    if (razonSocial.length < 2) throw new Error("Razón social obligatoria.");
+    if (direccion.length < 5) throw new Error("Dirección fiscal obligatoria.");
+    if (telefono.length < 7) throw new Error("Teléfono obligatorio.");
+    if (!billingEmail.includes("@")) throw new Error("Correo de facturación inválido.");
+
+    return await createCheckoutIntent(
+        supabase,
+        { ...body, razonSocial, direccion, telefono, billingEmail },
+        {
+            checkoutKind: "trial_conversion",
+            organizationId: member.organizationId,
+            businessName: cleanText((organization as UnknownRecord).name),
+            ruc: cleanText(typedTrial.ruc),
+            adminEmail: lowerText(member.email),
+        },
+    );
+};
+
 // El intent recurrente "abierto" de un período (o null). Estados terminales no cuentan.
 const openRecurringIntentFor = async (supabase: SupabaseClient, billingPeriodId: string) => {
     const { data } = await supabase
@@ -1514,7 +1915,10 @@ const listMyBillingPeriods = async (supabase: SupabaseClient, member: { organiza
     const { data: payments } = ids.length
         ? await supabase.from("payment_intents").select("id, billing_period_id, status, provider").in("billing_period_id", ids)
         : { data: [] as UnknownRecord[] };
-    const settings = await getSettings(supabase, ["payment_bank_account_public"]);
+    const [settings, bankAccounts] = await Promise.all([
+        getSettings(supabase, ["payment_bank_account_public"]),
+        getActiveBankAccounts(supabase),
+    ]);
     const openStatuses = ["created", "awaiting_payment", "proof_uploaded", "pending_review"];
     return {
         ok: true,
@@ -1524,7 +1928,8 @@ const listMyBillingPeriods = async (supabase: SupabaseClient, member: { organiza
                 (pi) => cleanText(pi.billing_period_id) === cleanText(p.id) && openStatuses.includes(cleanText(pi.status)),
             ) ?? null,
         })),
-        bankAccount: settings.get("payment_bank_account_public") ?? null,
+        bankAccount: bankAccounts[0] ?? settings.get("payment_bank_account_public") ?? null,
+        bankAccounts,
     };
 };
 
@@ -1744,12 +2149,20 @@ serve(async (req) => {
 
         if (MEMBER_ACTIONS.has(action)) {
             const member = await requireOrganizationMember(supabase, req);
+            if (action === "get_my_access_state") return jsonResponse(await getMyAccessState(req));
+            if (action === "start_trial_conversion_checkout") {
+                return jsonResponse(await startTrialConversionCheckout(supabase, req, member, body));
+            }
             if (action === "list_my_billing_periods") return jsonResponse(await listMyBillingPeriods(supabase, member));
             if (action === "start_recurring_payment") return jsonResponse(await startRecurringPayment(supabase, member, body));
             if (action === "upload_recurring_proof") return jsonResponse(await uploadRecurringProof(supabase, member, body));
             if (action === "submit_recurring_for_review") return jsonResponse(await submitRecurringForReview(supabase, req, member, body));
         }
 
+        if (action === "get_trial_offer") return jsonResponse(await getTrialOffer(supabase));
+        if (action === "create_trial_registration") {
+            return jsonResponse(await createTrialRegistration(supabase, req, body));
+        }
         if (action === "get_checkout_catalog") return jsonResponse(await getCheckoutCatalog(supabase));
         if (action === "create_checkout_intent") return jsonResponse(await createCheckoutIntent(supabase, body));
         if (action === "request_checkout_status_link") return jsonResponse(await requestCheckoutStatusLink(supabase, req, body));

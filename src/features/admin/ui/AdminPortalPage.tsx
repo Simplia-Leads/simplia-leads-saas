@@ -9,6 +9,7 @@ import { ActivationsTab } from "./ActivationsTab";
 import { InvoicesTab } from "./InvoicesTab";
 import { PlansTab } from "./PlansTab";
 import { SubscriptionsTab } from "./SubscriptionsTab";
+import { TrialsTab } from "./TrialsTab";
 import { SupportTab } from "./support/SupportTab";
 
 export const AdminPortalPage = () => {
@@ -66,11 +67,20 @@ export const AdminPortalPage = () => {
                         <TabsTrigger value="support">Soporte</TabsTrigger>
                     </TabsList>
                     <TabsContent value="subscriptions">
-                        <SubscriptionsTab
-                            orgFilter={orgFilter}
-                            onClearOrgFilter={() => setOrgFilter(null)}
-                            onNavigateToOrg={navigateToOrg}
-                        />
+                        <Tabs defaultValue="clients">
+                            <TabsList className="mb-5">
+                                <TabsTrigger value="clients">Clientes</TabsTrigger>
+                                <TabsTrigger value="trials">Pruebas</TabsTrigger>
+                            </TabsList>
+                            <TabsContent value="clients">
+                                <SubscriptionsTab
+                                    orgFilter={orgFilter}
+                                    onClearOrgFilter={() => setOrgFilter(null)}
+                                    onNavigateToOrg={navigateToOrg}
+                                />
+                            </TabsContent>
+                            <TabsContent value="trials"><TrialsTab /></TabsContent>
+                        </Tabs>
                     </TabsContent>
                     <TabsContent value="activations">
                         <ActivationsTab

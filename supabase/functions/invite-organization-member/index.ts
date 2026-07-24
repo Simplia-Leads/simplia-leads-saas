@@ -109,6 +109,20 @@ serve(async (req) => {
         }
 
         const action = cleanText(body.action || "invite") || "invite";
+        if (!profile.isPlatformAdmin) {
+            const { data: subscription, error: subscriptionError } = await supabase
+                .from("organization_subscriptions")
+                .select("status")
+                .eq("organization_id", profile.organizationId)
+                .maybeSingle();
+            if (subscriptionError) throw new Error(subscriptionError.message);
+            if (!subscription || !["active", "past_due"].includes(cleanText((subscription as UnknownRecord).status))) {
+                return jsonResponse({
+                    ok: false,
+                    error: "La gestión de Equipo se habilita después de activar un plan pagado.",
+                }, { status: 403 });
+            }
+        }
 
         if (action === "list") {
             const { data: members, error: membersError } = await supabase

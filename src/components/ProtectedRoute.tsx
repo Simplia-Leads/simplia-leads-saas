@@ -3,6 +3,7 @@ import { useAuth } from '@/context/useAuth';
 import { Loader2 } from 'lucide-react';
 import SubscriptionSuspended from '@/pages/SubscriptionSuspended';
 import PaymentRequired from '@/pages/PaymentRequired';
+import TrialPaymentRequired from '@/pages/TrialPaymentRequired';
 import type { UserRole } from '@/context/authContextValue';
 
 interface ProtectedRouteProps {
@@ -11,7 +12,15 @@ interface ProtectedRouteProps {
 }
 
 const ProtectedRoute = ({ children, allowedRoles }: ProtectedRouteProps) => {
-    const { user, role, loading, onboardingCompleted, subscriptionStatus, paymentGateSatisfied } = useAuth();
+    const {
+        user,
+        role,
+        loading,
+        onboardingCompleted,
+        subscriptionStatus,
+        paymentGateSatisfied,
+        accessState,
+    } = useAuth();
     const location = useLocation();
 
     if (loading) {
@@ -40,22 +49,50 @@ const ProtectedRoute = ({ children, allowedRoles }: ProtectedRouteProps) => {
         return <>{children}</>;
     }
 
-    // suspended/canceled subscriptions lose dashboard access entirely;
-    // past_due keeps working (collection is handled manually by Simplia).
+    const isHelpRoute = location.pathname.startsWith('/ayuda');
+    const isBillingRoute = location.pathname.startsWith('/facturacion');
+    const isActivationPlanRoute = location.pathname.startsWith('/activar-plan');
+    const isOnboardingRoute = location.pathname.startsWith('/onboarding-bre');
+    const isBareOnboardingRoute = location.pathname === '/onboarding-bre';
+
+    // Ayuda siempre permanece disponible. Facturación también queda abierta
+    // para clientes suspendidos/cancelados, de modo que puedan regularizarse.
     if (subscriptionStatus === 'suspended' || subscriptionStatus === 'canceled') {
+        if (isHelpRoute || isBillingRoute) return <>{children}</>;
         return <SubscriptionSuspended status={subscriptionStatus} />;
     }
 
-    if (!paymentGateSatisfied) {
+    if (accessState) {
+        if (accessState.status === 'payment_due' || accessState.status === 'payment_review') {
+            if (isHelpRoute || isActivationPlanRoute) return <>{children}</>;
+            return <TrialPaymentRequired accessState={accessState} />;
+        }
+
+        if (accessState.status === 'onboarding' || accessState.status === 'activation_pending') {
+            if (isHelpRoute || isOnboardingRoute) return <>{children}</>;
+            return <Navigate to="/onboarding-bre" replace />;
+        }
+
+        if (accessState.status === 'trial_active') {
+            if (isBillingRoute || location.pathname.startsWith('/team')) {
+                return <Navigate to="/" replace />;
+            }
+            if (onboardingCompleted && isBareOnboardingRoute) {
+                return <Navigate to="/" replace />;
+            }
+            return <>{children}</>;
+        }
+
+        if (
+            (accessState.status === 'active' || accessState.status === 'past_due') &&
+            isActivationPlanRoute
+        ) {
+            return <Navigate to="/" replace />;
+        }
+    } else if (!paymentGateSatisfied) {
+        // Fallback compatible con altas anteriores a la migración.
         return <PaymentRequired />;
     }
-
-    const isOnboardingRoute = location.pathname.startsWith('/onboarding-bre');
-    // Only the bare landing page (no projectId) is treated as "entering
-    // onboarding" for already-onboarded users; a direct link to a specific
-    // project (e.g. to reconnect Chatwoot/webhooks after onboarding) must
-    // stay reachable even once onboardingCompleted is true.
-    const isBareOnboardingRoute = location.pathname === '/onboarding-bre';
 
     if (!onboardingCompleted && !isOnboardingRoute) {
         return <Navigate to="/onboarding-bre" replace />;

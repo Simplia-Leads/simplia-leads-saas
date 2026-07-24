@@ -5,6 +5,7 @@ import type {
     AdminDiscountRow,
     AdminPlanRow,
     AdminSubscriptionRow,
+    AdminTrialRow,
     BillingPeriodPaymentStatus,
     PendingActivationRow,
 } from "@/features/admin/model/types";
@@ -178,6 +179,62 @@ export const listSubscriptions = async (): Promise<AdminSubscriptionRow[]> => {
     });
     if (!result.ok) throw new Error(result.error || "No se pudieron cargar las suscripciones.");
     return result.items ?? [];
+};
+
+export const listTrials = async (): Promise<AdminTrialRow[]> => {
+    const result = await invokeAuthenticatedFunction<BaseResponse & { items: AdminTrialRow[] }>(FUNCTION_NAME, {
+        action: "admin_list_trials",
+    });
+    if (!result.ok) throw new Error(result.error || "No se pudieron cargar las pruebas.");
+    return result.items ?? [];
+};
+
+export const adminExtendOnboarding = async (
+    targetOrganizationId: string,
+    hours = 24,
+): Promise<void> => {
+    const result = await invokeAuthenticatedFunction<BaseResponse>(FUNCTION_NAME, {
+        action: "admin_extend_onboarding",
+        targetOrganizationId,
+        hours,
+    });
+    if (!result.ok) throw new Error(result.error || "No se pudo extender el onboarding.");
+};
+
+export const adminRetryTrialActivation = async (targetOrganizationId: string): Promise<void> => {
+    const result = await invokeAuthenticatedFunction<BaseResponse>(FUNCTION_NAME, {
+        action: "admin_retry_trial_activation",
+        targetOrganizationId,
+    });
+    if (!result.ok) throw new Error(result.error || "No se pudo reintentar la activación.");
+};
+
+export const adminReactivateTrial = async (targetOrganizationId: string): Promise<void> => {
+    const result = await invokeAuthenticatedFunction<BaseResponse>(FUNCTION_NAME, {
+        action: "admin_reactivate_trial",
+        targetOrganizationId,
+    });
+    if (!result.ok) throw new Error(result.error || "No se pudo reactivar la prueba.");
+};
+
+export const adminAuthorizeTrialRegistrationByRuc = async (ruc: string): Promise<void> => {
+    const result = await invokeAuthenticatedFunction<BaseResponse>(FUNCTION_NAME, {
+        action: "admin_reactivate_trial",
+        ruc,
+    });
+    if (!result.ok) throw new Error(result.error || "No se pudo autorizar otra alta para el RUC.");
+};
+
+export const adminPurgeTrial = async (
+    targetOrganizationId: string,
+    confirmName: string,
+): Promise<void> => {
+    const result = await invokeAuthenticatedFunction<BaseResponse>(FUNCTION_NAME, {
+        action: "admin_purge_trial",
+        targetOrganizationId,
+        confirmName,
+    });
+    if (!result.ok) throw new Error(result.error || "No se pudo purgar la prueba.");
 };
 
 export const adminUpdateSubscription = async (

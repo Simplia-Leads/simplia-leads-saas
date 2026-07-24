@@ -12,6 +12,7 @@ import { Label } from "@/components/ui/label";
 import { fileToBase64, paymentsOnboardingClient } from "@/features/payments-onboarding/infrastructure/PaymentsOnboardingClient";
 import { runPayphoneCajitaConfirm } from "@/features/payments-onboarding/infrastructure/payphoneCajitaReturn";
 import type { CheckoutStatus } from "@/features/payments-onboarding/model/types";
+import { useAuth } from "@/context/useAuth";
 
 const money = new Intl.NumberFormat("es-EC", { style: "currency", currency: "USD", minimumFractionDigits: 2 });
 
@@ -95,10 +96,12 @@ const fileList = (files: FileList | null) => Array.from(files ?? []).slice(0, 3)
 
 const CheckoutStatusPage = () => {
     const { token = "" } = useParams();
+    const { user, refreshAccessState } = useAuth();
     const [searchParams, setSearchParams] = useSearchParams();
     const queryClient = useQueryClient();
     const [proofFiles, setProofFiles] = useState<File[]>([]);
     const [comment, setComment] = useState("");
+    const accessRefreshKeyRef = useRef("");
 
     const queryKey = ["payments-onboarding", "checkout-status", token];
     const statusQuery = useQuery({
@@ -107,6 +110,20 @@ const CheckoutStatusPage = () => {
         enabled: Boolean(token),
         refetchInterval: (query) => query.state.data?.status === "pending_review" ? 10000 : false,
     });
+
+    useEffect(() => {
+        const checkout = statusQuery.data;
+        if (
+            user &&
+            checkout?.checkoutKind === "trial_conversion" &&
+            ["pending_review", "rejected", "requires_information", "converted"].includes(checkout.status)
+        ) {
+            const refreshKey = `${user.id}:${checkout.id}:${checkout.status}`;
+            if (accessRefreshKeyRef.current === refreshKey) return;
+            accessRefreshKeyRef.current = refreshKey;
+            void refreshAccessState();
+        }
+    }, [refreshAccessState, statusQuery.data, user]);
 
     // Retorno de la Cajita de PayPhone: llega a /checkout/status/:token?id=..&clientTransactionId=..
     // El Confirm se hace CLIENT-SIDE (con el token guardado en sessionStorage antes del redirect),
@@ -206,7 +223,20 @@ const CheckoutStatusPage = () => {
     }
 
     const checkout = statusQuery.data;
-    const copy = STATUS_COPY[checkout.status];
+    const baseCopy = STATUS_COPY[checkout.status];
+    const copy = checkout.checkoutKind === "trial_conversion" && checkout.status === "pending_review"
+        ? {
+            ...baseCopy,
+            description: "Pago en revisión; tu información está protegida y no será eliminada mientras el equipo de Simplia valida el comprobante.",
+        }
+        : checkout.checkoutKind === "trial_conversion" && checkout.status === "converted"
+            ? {
+                ...baseCopy,
+                label: "Plan activo",
+                title: "Tu plan ya está activo",
+                description: "El período pagado comenzó al aprobarse el pago. Puedes volver al dashboard.",
+            }
+        : baseCopy;
     const canRetry = checkout.status === "rejected" || checkout.status === "requires_information" || checkout.status === "awaiting_payment";
     const bankAccounts = checkout.bankAccounts?.length
         ? checkout.bankAccounts
@@ -262,7 +292,9 @@ const CheckoutStatusPage = () => {
                                 )}
                                 {checkout.status === "converted" && (
                                     <Button asChild>
-                                        <Link to="/login">Iniciar sesión</Link>
+                                        <Link to={checkout.checkoutKind === "trial_conversion" ? "/" : "/login"}>
+                                            {checkout.checkoutKind === "trial_conversion" ? "Volver al dashboard" : "Iniciar sesión"}
+                                        </Link>
                                     </Button>
                                 )}
                             </div>
@@ -325,6 +357,8 @@ const CheckoutStatusPage = () => {
                                     <div><span className="text-slate-500">Cuenta: </span><strong>{bank.account_number ?? "Por confirmar"}</strong></div>
                                     <div><span className="text-slate-500">Titular: </span>{bank.holder ?? "Simplia"}</div>
                                     {bank.holder_id && <div><span className="text-slate-500">RUC / ID: </span>{bank.holder_id}</div>}
+                                    {bank.email && <div><span className="text-slate-500">Correo: </span>{bank.email}</div>}
+                                    {bank.phone && <div><span className="text-slate-500">Celular: </span>{bank.phone}</div>}
                                     {bank.region && <div><span className="text-slate-500">Región: </span>{bank.region}</div>}
                                 </div>
                             ))}

@@ -1056,8 +1056,10 @@ const InfoSeal = ({ info }: { info: InfoSealV1 }) => (
 );
 
 const AppShell = ({ children, projectName }: { children: React.ReactNode; projectName?: string }) => {
-    const { signOut, role } = useAuth();
+    const { signOut, role, accessState } = useAuth();
     const navigate = useNavigate();
+    const onboardingExpired = accessState?.status === "onboarding" && !accessState.accessAllowed;
+    const activationPaused = accessState?.status === "activation_pending";
     return (
         <div className="min-h-screen bg-slate-50">
             <header className="border-b bg-white animate-fade-in">
@@ -1079,7 +1081,37 @@ const AppShell = ({ children, projectName }: { children: React.ReactNode; projec
                     </div>
                 </div>
             </header>
-            <main className="mx-auto w-full max-w-[1800px] px-4 py-8 sm:px-6 lg:px-10">{children}</main>
+            {role !== "platform_admin" && (accessState?.status === "onboarding" || activationPaused) && (
+                <div className={`border-b px-4 py-3 text-sm ${onboardingExpired ? "border-red-200 bg-red-50 text-red-900" : activationPaused ? "border-blue-200 bg-blue-50 text-blue-950" : "border-amber-200 bg-amber-50 text-amber-950"}`}>
+                    <div className="mx-auto flex w-full max-w-[1800px] items-center gap-2 sm:px-2 lg:px-6">
+                        <CalendarClock className="h-4 w-4 shrink-0" />
+                        {activationPaused ? (
+                            <span><strong>Tu parte está completa.</strong> El reloj está pausado mientras Simplia configura Chatwoot y ejecuta la sincronización inicial.</span>
+                        ) : onboardingExpired ? (
+                            <span><strong>El plazo de onboarding venció.</strong> Tu información quedó bloqueada; contacta a Simplia para una reactivación administrativa.</span>
+                        ) : (
+                            <span>
+                                Completa el onboarding antes de <strong>{accessState?.onboardingDueAt ? new Intl.DateTimeFormat("es-EC", { dateStyle: "medium", timeStyle: "short" }).format(new Date(accessState.onboardingDueAt)) : "la fecha indicada"}</strong>.
+                                Te recordaremos cuando resten 72 y 24 horas.
+                            </span>
+                        )}
+                    </div>
+                </div>
+            )}
+            <main className="mx-auto w-full max-w-[1800px] px-4 py-8 sm:px-6 lg:px-10">
+                {onboardingExpired ? (
+                    <div className="mx-auto max-w-xl py-16">
+                        <Alert variant="destructive">
+                            <AlertCircle className="h-4 w-4" />
+                            <AlertTitle>Onboarding bloqueado</AlertTitle>
+                            <AlertDescription>
+                                No se crearán más datos hasta que Simplia reactive esta prueba. Puedes entrar al Centro de Ayuda para solicitar soporte.
+                            </AlertDescription>
+                        </Alert>
+                        <Button asChild className="mt-4 w-full"><Link to="/ayuda">Ir al Centro de Ayuda</Link></Button>
+                    </div>
+                ) : children}
+            </main>
         </div>
     );
 };

@@ -63,8 +63,10 @@ const bankBlockHtml = (bank: UnknownRecord | null) => {
         ["Banco", cleanText(bank.bank)],
         ["Tipo", cleanText(bank.account_type)],
         ["Cuenta", cleanText(bank.account_number)],
-        ["Titular", cleanText(bank.account_holder)],
-        ["RUC / ID", cleanText(bank.tax_id ?? bank.document_id)],
+        ["Titular", cleanText(bank.account_holder ?? bank.holder)],
+        ["RUC / ID", cleanText(bank.tax_id ?? bank.holder_id ?? bank.document_id)],
+        ["Correo", cleanText(bank.email)],
+        ["Celular", cleanText(bank.phone)],
     ].filter(([, v]) => v);
     if (!rows.length) return "";
     return `<table style="margin:8px 0;font-size:14px;color:#334155;">${rows

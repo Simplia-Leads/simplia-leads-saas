@@ -6,6 +6,8 @@ import { DashboardDataProvider } from "@/context/DashboardDataContext";
 const Login = lazy(() => import("@/pages/Login"));
 const Register = lazy(() => import("@/pages/Register"));
 const CheckoutPage = lazy(() => import("@/pages/CheckoutPage"));
+const ActivatePlanPage = lazy(() => import("@/pages/CheckoutPage")
+    .then((module) => ({ default: module.ActivatePlanPage })));
 const CheckoutLookupPage = lazy(() => import("@/pages/CheckoutLookupPage"));
 const CheckoutStatusPage = lazy(() => import("@/pages/CheckoutStatusPage"));
 const ForgotPassword = lazy(() => import("@/pages/ForgotPassword"));
@@ -36,6 +38,14 @@ export const AppRouter = () => (
                 <Route path="/checkout" element={<CheckoutPage />} />
                 <Route path="/checkout/status" element={<CheckoutLookupPage />} />
                 <Route path="/checkout/status/:token" element={<CheckoutStatusPage />} />
+                <Route
+                    path="/activar-plan"
+                    element={
+                        <ProtectedRoute allowedRoles={['company_owner', 'company_admin']}>
+                            <ActivatePlanPage />
+                        </ProtectedRoute>
+                    }
+                />
                 <Route path="/register" element={<Register />} />
                 <Route path="/register/:token" element={<Register />} />
                 <Route path="/forgot-password" element={<ForgotPassword />} />

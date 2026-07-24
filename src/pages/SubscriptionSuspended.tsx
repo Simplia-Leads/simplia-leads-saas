@@ -2,6 +2,7 @@ import { useAuth } from '@/context/useAuth';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { PauseCircle } from 'lucide-react';
+import { Link } from 'react-router-dom';
 
 interface SubscriptionSuspendedProps {
     status: 'suspended' | 'canceled';
@@ -29,6 +30,12 @@ const SubscriptionSuspended = ({ status }: SubscriptionSuspendedProps) => {
                     </CardDescription>
                 </CardHeader>
                 <CardContent className="space-y-3">
+                    <Button asChild className="w-full">
+                        <Link to="/facturacion">Ir a Facturación y pagar</Link>
+                    </Button>
+                    <Button asChild variant="secondary" className="w-full">
+                        <Link to="/ayuda">Abrir Centro de Ayuda</Link>
+                    </Button>
                     <p className="text-sm text-slate-400">
                         Escríbenos a{' '}
                         <a href="mailto:soporte@simpliaconsulting.com" className="text-primary hover:underline">

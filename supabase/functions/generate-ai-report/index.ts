@@ -70,6 +70,7 @@ const fetchConversationRows = async (
     supabase: ReturnType<typeof createClient>,
     payload: GenerateAiReportPayload,
     range: { sinceIso: string; untilIso: string },
+    accountId: number,
 ) => {
     const selectedInboxes = Array.isArray(payload.filters?.selectedInboxes)
         ? payload.filters.selectedInboxes.map(Number).filter((value) => Number.isFinite(value))
@@ -85,6 +86,7 @@ const fetchConversationRows = async (
             .schema("cw")
             .from("conversations_current")
             .select("*")
+            .eq("chatwoot_account_id", accountId)
             .gte("created_at_chatwoot", range.sinceIso)
             .lte("created_at_chatwoot", range.untilIso)
             .order("created_at_chatwoot", { ascending: false })
@@ -105,26 +107,37 @@ const fetchConversationRows = async (
 const fetchCommercialAuditEvents = async (
     supabase: ReturnType<typeof createClient>,
     range: { sinceIso: string; untilIso: string },
+    conversationIds: number[],
 ) => {
-    const { data, error } = await supabase
-        .schema("cw")
-        .from("commercial_audit_events")
-        .select("*")
-        .gte("changed_at", range.sinceIso)
-        .lte("changed_at", range.untilIso)
-        .order("changed_at", { ascending: false })
-        .limit(5000);
-
-    if (error) return [];
-    return (data || []) as Record<string, unknown>[];
+    const uniqueIds = Array.from(new Set(conversationIds.filter(Number.isFinite)));
+    if (!uniqueIds.length) return [];
+    const rows: Record<string, unknown>[] = [];
+    for (let index = 0; index < uniqueIds.length; index += 300) {
+        const { data, error } = await supabase
+            .schema("cw")
+            .from("commercial_audit_events")
+            .select("*")
+            .in("chatwoot_conversation_id", uniqueIds.slice(index, index + 300))
+            .gte("changed_at", range.sinceIso)
+            .lte("changed_at", range.untilIso)
+            .order("changed_at", { ascending: false })
+            .limit(5000);
+        if (!error) rows.push(...((data || []) as Record<string, unknown>[]));
+    }
+    return rows
+        .sort((left, right) => cleanText(right.changed_at).localeCompare(cleanText(left.changed_at)))
+        .slice(0, 5000);
 };
 
-const fetchDashboardSettings = async (supabase: ReturnType<typeof createClient>) => {
+const fetchDashboardSettings = async (
+    supabase: ReturnType<typeof createClient>,
+    accountId: number,
+) => {
     const { data, error } = await supabase
         .schema("cw")
         .from("dashboard_tag_settings")
         .select("settings")
-        .eq("account_id", 0)
+        .eq("account_id", accountId)
         .maybeSingle();
 
     if (error) throw error;
@@ -209,7 +222,33 @@ serve(async (req) => {
 
         const supabase = createClient(supabaseUrl, serviceRoleKey, { auth: { persistSession: false } });
         const adminViewOrganizationId = cleanText(req.headers.get("x-admin-view-organization")) || null;
-        const { role } = await fetchAuthContext(supabase, req.headers.get("Authorization"), adminViewOrganizationId);
+        const { role, organizationId } = await fetchAuthContext(supabase, req.headers.get("Authorization"), adminViewOrganizationId);
+        if (!role || !organizationId) {
+            return jsonResponse(failedPayload("No autenticado o sin organización activa.", { code: "unauthorized" }));
+        }
+        if (role !== "platform_admin") {
+            const { data: operationalAccess, error: operationalAccessError } = await supabase.rpc(
+                "organization_has_operational_access",
+                { p_organization_id: organizationId },
+            );
+            if (operationalAccessError) throw new Error(operationalAccessError.message);
+            if (!operationalAccess) {
+                return jsonResponse(
+                    failedPayload("El acceso operativo de esta organización está bloqueado.", { code: "subscription_blocked" }),
+                    { status: 403 },
+                );
+            }
+        }
+        const { data: accountMapping, error: accountMappingError } = await supabase
+            .from("organization_chatwoot_accounts")
+            .select("chatwoot_account_id")
+            .eq("organization_id", organizationId)
+            .maybeSingle();
+        if (accountMappingError) throw new Error(accountMappingError.message);
+        const accountId = Number((accountMapping as { chatwoot_account_id?: unknown } | null)?.chatwoot_account_id ?? 0);
+        if (!Number.isFinite(accountId) || accountId <= 0) {
+            return jsonResponse(failedPayload("La organización no tiene una cuenta de Chatwoot activa.", { code: "chatwoot_missing" }));
+        }
         // La empresa asume el costo de IA: los reportes usan siempre la key global.
         const openAiApiKey = globalOpenAiApiKey;
         if (!openAiApiKey) throw new Error("Missing OPENAI_API_KEY.");
@@ -241,14 +280,22 @@ serve(async (req) => {
                     pollAfterMs: 0,
                 });
             }
-            const settings = await fetchDashboardSettings(supabase);
+            const rows = await fetchConversationRows(supabase, payload, range, accountId);
+            const [auditEvents, settings] = await Promise.all([
+                fetchCommercialAuditEvents(
+                    supabase,
+                    range,
+                    rows.map((row) => Number(row.chatwoot_conversation_id)).filter(Number.isFinite),
+                ),
+                fetchDashboardSettings(supabase, accountId),
+            ]);
             const file = renderAiReportFileFromOpenAiResponse({
                 responseBody,
                 profileKey,
                 format,
                 rangeLabel: cleanText(payload.rangeLabel) || range.label,
-                rows: await fetchConversationRows(supabase, payload, range),
-                auditEvents: await fetchCommercialAuditEvents(supabase, range),
+                rows,
+                auditEvents,
                 companyContext: cleanText(payload.companyContext) || cleanText(settings.companyContext),
                 filters: payload.filters,
                 tagSettings: settings,
@@ -258,10 +305,14 @@ serve(async (req) => {
 
         if (action !== "start") throw new Error(`Acción de reporte IA no soportada: ${action}.`);
 
-        const [rows, auditEvents, settings] = await Promise.all([
-            fetchConversationRows(supabase, payload, range),
-            fetchCommercialAuditEvents(supabase, range),
-            fetchDashboardSettings(supabase),
+        const rows = await fetchConversationRows(supabase, payload, range, accountId);
+        const [auditEvents, settings] = await Promise.all([
+            fetchCommercialAuditEvents(
+                supabase,
+                range,
+                rows.map((row) => Number(row.chatwoot_conversation_id)).filter(Number.isFinite),
+            ),
+            fetchDashboardSettings(supabase, accountId),
         ]);
 
         const responseBody = await createAiReportOpenAiResponse({

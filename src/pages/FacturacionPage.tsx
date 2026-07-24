@@ -68,7 +68,15 @@ const FacturacionPage = () => {
                     <div className="rounded-lg border bg-slate-50 p-4 text-sm">
                         <p className="font-semibold text-slate-700">Datos para transferencia</p>
                         <div className="mt-2 grid gap-x-6 gap-y-1 sm:grid-cols-2">
-                            {[["Banco", bank.bank], ["Cuenta", bank.account_number], ["Titular", bank.account_holder], ["RUC / ID", bank.tax_id ?? bank.document_id]]
+                            {[
+                                ["Banco", bank.bank],
+                                ["Tipo", bank.account_type],
+                                ["Cuenta", bank.account_number],
+                                ["Titular", bank.account_holder ?? bank.holder],
+                                ["RUC / ID", bank.tax_id ?? bank.holder_id ?? bank.document_id],
+                                ["Correo", bank.email],
+                                ["Celular", bank.phone],
+                            ]
                                 .filter(([, value]) => value)
                                 .map(([key, value]) => <div key={String(key)}><span className="text-slate-500">{String(key)}: </span><span className="font-medium">{String(value)}</span></div>)}
                         </div>

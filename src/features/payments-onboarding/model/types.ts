@@ -68,10 +68,38 @@ export interface BankAccountPublic {
     account_type?: string;
     account_number?: string;
     holder?: string;
+    account_holder?: string;
     holder_id?: string;
+    tax_id?: string;
     currency?: string;
     email?: string;
+    phone?: string;
     instructions?: string;
+}
+
+export interface TrialOffer {
+    enabled: boolean;
+    onboardingHours: number;
+    trialHours: number;
+    paymentGraceHours: number;
+    unconfirmedRegistrationHours: number;
+    terms: TermsDocument;
+}
+
+export interface CreateTrialRegistrationInput {
+    businessName: string;
+    ruc: string;
+    adminEmail: string;
+    termsDocumentId: string;
+}
+
+export interface TrialRegistrationResult {
+    registrationToken: string;
+    registrationRequestId: string;
+    expiresAt: string;
+    businessName: string;
+    ruc: string;
+    adminEmail: string;
 }
 
 export interface CheckoutCatalog {
@@ -124,6 +152,8 @@ export interface CheckoutState {
     token?: string;
     id: string;
     status: CheckoutStatus;
+    checkoutKind?: "legacy_prepaid_signup" | "trial_conversion";
+    organizationId?: string | null;
     businessName: string;
     ruc: string;
     razonSocial: string;

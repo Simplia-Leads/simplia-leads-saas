@@ -12,11 +12,12 @@ import { validateEcuadorianRuc } from "@/domain/billing/ruc";
 import { fileToBase64, paymentsOnboardingClient } from "@/features/payments-onboarding/infrastructure/PaymentsOnboardingClient";
 import type { BillingCycle, CheckoutPlan, OnboardingFeeOption } from "@/features/payments-onboarding/model/types";
 import { TermsDocumentDialog } from "@/features/payments-onboarding/ui/TermsDocumentDialog";
+import { useAuth } from "@/context/useAuth";
 
 const money = new Intl.NumberFormat("es-EC", { style: "currency", currency: "USD", minimumFractionDigits: 2 });
 const numberFormatter = new Intl.NumberFormat("es-EC");
 
-const TopBar = () => (
+const TopBar = ({ trialConversion = false }: { trialConversion?: boolean }) => (
     <header className="bg-[#152252]">
         <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-5 py-4">
             <p className="font-display text-lg font-bold text-white">
@@ -26,12 +27,16 @@ const TopBar = () => (
                 <Link to="/checkout/status" className="font-semibold text-white underline-offset-4 hover:underline">
                     Consultar estado de pago
                 </Link>
-                <span>
-                    ¿Ya tienes cuenta?{" "}
-                    <Link to="/login" className="font-semibold text-white underline-offset-4 hover:underline">
-                        Iniciar sesión
-                    </Link>
-                </span>
+                {trialConversion ? (
+                    <Link to="/" className="font-semibold text-white underline-offset-4 hover:underline">Volver al dashboard</Link>
+                ) : (
+                    <span>
+                        ¿Ya tienes cuenta?{" "}
+                        <Link to="/login" className="font-semibold text-white underline-offset-4 hover:underline">
+                            Iniciar sesión
+                        </Link>
+                    </span>
+                )}
             </div>
         </div>
     </header>
@@ -87,7 +92,9 @@ const loadCajitaSdk = () =>
         document.body.appendChild(script);
     });
 
-const CheckoutPage = () => {
+const CheckoutPage = ({ mode = "legacy" }: { mode?: "legacy" | "trial" }) => {
+    const isTrialConversion = mode === "trial";
+    const { accessState, refreshAccessState } = useAuth();
     const navigate = useNavigate();
     const [searchParams] = useSearchParams();
     const discountCode = searchParams.get("discount")?.trim() || "";
@@ -141,12 +148,42 @@ const CheckoutPage = () => {
         if (catalog.onboardingFeeOptions[0]) setSelectedFeeCode((current) => current || catalog.onboardingFeeOptions[0].code);
     }, [catalog]);
 
+    useEffect(() => {
+        if (!isTrialConversion || !accessState) return;
+        setBusinessName(accessState.businessName ?? "");
+        setRuc(accessState.ruc ?? "");
+        setAdminEmail(accessState.adminEmail ?? "");
+        setBillingEmail((current) => current || accessState.adminEmail || "");
+    }, [accessState, isTrialConversion]);
+
     const currentPlan = catalog?.plans.find((plan) => plan.code === selectedPlanCode) ?? null;
     const currentFee = catalog?.onboardingFeeOptions.find((fee) => fee.code === selectedFeeCode) ?? null;
     const totalEstimate = useMemo(
         () => estimateTotal(currentPlan, currentFee, billingCycle, catalog?.ivaRate ?? 0.15),
         [catalog?.ivaRate, billingCycle, currentFee, currentPlan],
     );
+
+    const createInitialCheckout = async () => {
+        const shared = {
+            razonSocial: razonSocial.trim(),
+            direccion: direccion.trim(),
+            telefono: telefono.trim(),
+            billingEmail: billingEmail.trim(),
+            planCode: selectedPlanCode,
+            billingCycle,
+            onboardingFeeOptionCode: selectedFeeCode,
+            discountCode: discountCode || undefined,
+        };
+        if (isTrialConversion) {
+            return paymentsOnboardingClient.startTrialConversionCheckout(shared);
+        }
+        return paymentsOnboardingClient.createCheckoutIntent({
+            ...shared,
+            businessName: businessName.trim(),
+            ruc: ruc.trim(),
+            adminEmail: adminEmail.trim(),
+        });
+    };
 
     const submitMutation = useMutation({
         mutationFn: async () => {
@@ -159,19 +196,7 @@ const CheckoutPage = () => {
             if (!proofFiles.length) throw new Error("Sube al menos un comprobante.");
             if (proofFiles.length > 3) throw new Error("Solo puedes subir hasta 3 comprobantes.");
 
-            let checkout = await paymentsOnboardingClient.createCheckoutIntent({
-                businessName: businessName.trim(),
-                ruc: ruc.trim(),
-                razonSocial: razonSocial.trim(),
-                direccion: direccion.trim(),
-                telefono: telefono.trim(),
-                adminEmail: adminEmail.trim(),
-                billingEmail: billingEmail.trim(),
-                planCode: selectedPlanCode,
-                billingCycle,
-                onboardingFeeOptionCode: selectedFeeCode,
-                discountCode: discountCode || undefined,
-            });
+            let checkout = await createInitialCheckout();
             if (!checkout.token) throw new Error("No se recibió token de checkout.");
             const token = checkout.token;
             checkout = await paymentsOnboardingClient.acceptTerms(token, catalog.terms.id);
@@ -190,6 +215,7 @@ const CheckoutPage = () => {
             return { token, checkout };
         },
         onSuccess: ({ token }) => {
+            void refreshAccessState();
             toast.success("Comprobante enviado. También enviamos un enlace de seguimiento a tu correo.");
             navigate(`/checkout/status/${token}`, { replace: true });
         },
@@ -205,19 +231,7 @@ const CheckoutPage = () => {
             if (!direccion.trim()) throw new Error("Ingresa la dirección fiscal.");
             if (!acceptedTerms) throw new Error("Debes aceptar los Términos y Condiciones.");
 
-            const checkout = await paymentsOnboardingClient.createCheckoutIntent({
-                businessName: businessName.trim(),
-                ruc: ruc.trim(),
-                razonSocial: razonSocial.trim(),
-                direccion: direccion.trim(),
-                telefono: telefono.trim(),
-                adminEmail: adminEmail.trim(),
-                billingEmail: billingEmail.trim(),
-                planCode: selectedPlanCode,
-                billingCycle,
-                onboardingFeeOptionCode: selectedFeeCode,
-                discountCode: discountCode || undefined,
-            });
+            const checkout = await createInitialCheckout();
             if (!checkout.token) throw new Error("No se recibió token de checkout.");
             const token = checkout.token;
             await paymentsOnboardingClient.acceptTerms(token, catalog.terms.id);
@@ -262,7 +276,7 @@ const CheckoutPage = () => {
     if (catalogQuery.error || !catalog) {
         return (
             <div className="min-h-screen bg-slate-50">
-                <TopBar />
+                <TopBar trialConversion={isTrialConversion} />
                 <div className="mx-auto max-w-2xl px-5 py-16">
                     <Alert variant="destructive">
                         <AlertTitle>No se pudo cargar el checkout</AlertTitle>
@@ -284,13 +298,17 @@ const CheckoutPage = () => {
 
     return (
         <div className="min-h-screen bg-slate-50">
-            <TopBar />
+            <TopBar trialConversion={isTrialConversion} />
             <main className="mx-auto max-w-6xl px-5 py-10">
                 <div className="mb-8 text-center">
-                    <p className="text-xs font-semibold uppercase tracking-[0.22em] text-primary">Pago inicial</p>
-                    <h1 className="mt-2 font-display text-4xl font-bold tracking-tight text-slate-950">Empieza con SimpliaLeads</h1>
+                    <p className="text-xs font-semibold uppercase tracking-[0.22em] text-primary">{isTrialConversion ? "Activación de plan" : "Pago inicial"}</p>
+                    <h1 className="mt-2 font-display text-4xl font-bold tracking-tight text-slate-950">
+                        {isTrialConversion ? "Elige tu plan y conserva tu operación" : "Empieza con SimpliaLeads"}
+                    </h1>
                     <p className="mx-auto mt-3 max-w-2xl text-slate-600">
-                        Primero registramos tu pago y T&C. Cuando Simplia apruebe el comprobante podrás crear tu cuenta y continuar al onboarding BRE.
+                        {isTrialConversion
+                            ? "Tu negocio, RUC y correo ya están verificados. Completa los datos fiscales y elige transferencia o tarjeta para comenzar el período pagado."
+                            : "Primero registramos tu pago y T&C. Cuando Simplia apruebe el comprobante podrás crear tu cuenta y continuar al onboarding BRE."}
                     </p>
                 </div>
 
@@ -374,11 +392,11 @@ const CheckoutPage = () => {
                             <CardContent className="grid gap-4 sm:grid-cols-2">
                                 <div className="space-y-2">
                                     <Label htmlFor="businessName">Nombre comercial <RequiredMark /></Label>
-                                    <Input id="businessName" value={businessName} onChange={(event) => setBusinessName(event.target.value)} required />
+                                    <Input id="businessName" value={businessName} onChange={(event) => setBusinessName(event.target.value)} required disabled={isTrialConversion} />
                                 </div>
                                 <div className="space-y-2">
                                     <Label htmlFor="ruc">RUC <RequiredMark /></Label>
-                                    <Input id="ruc" inputMode="numeric" maxLength={13} value={ruc} onChange={(event) => setRuc(event.target.value.replace(/\D/g, ""))} required />
+                                    <Input id="ruc" inputMode="numeric" maxLength={13} value={ruc} onChange={(event) => setRuc(event.target.value.replace(/\D/g, ""))} required disabled={isTrialConversion} />
                                 </div>
                                 <div className="space-y-2">
                                     <Label htmlFor="razonSocial">Razón social <RequiredMark /></Label>
@@ -394,7 +412,7 @@ const CheckoutPage = () => {
                                 </div>
                                 <div className="space-y-2">
                                     <Label htmlFor="adminEmail">Correo administrativo <RequiredMark /></Label>
-                                    <Input id="adminEmail" type="email" value={adminEmail} onChange={(event) => setAdminEmail(event.target.value)} required />
+                                    <Input id="adminEmail" type="email" value={adminEmail} onChange={(event) => setAdminEmail(event.target.value)} required disabled={isTrialConversion} />
                                 </div>
                                 <div className="space-y-2">
                                     <Label htmlFor="billingEmail">Correo de facturación</Label>
@@ -487,6 +505,8 @@ const CheckoutPage = () => {
                                                                 <div><dt className="text-slate-500">Cuenta</dt><dd className="font-semibold">{bank.account_number ?? "Por confirmar"}</dd></div>
                                                                 <div><dt className="text-slate-500">Titular</dt><dd>{bank.holder ?? "Simplia"}</dd></div>
                                                                 {bank.holder_id && <div><dt className="text-slate-500">RUC / ID</dt><dd>{bank.holder_id}</dd></div>}
+                                                                {bank.email && <div><dt className="text-slate-500">Correo</dt><dd>{bank.email}</dd></div>}
+                                                                {bank.phone && <div><dt className="text-slate-500">Celular</dt><dd>{bank.phone}</dd></div>}
                                                                 {bank.region && <div><dt className="text-slate-500">Región</dt><dd>{bank.region}</dd></div>}
                                                             </dl>
                                                             {bank.instructions && <p className="mt-3 text-slate-600">{bank.instructions}</p>}
@@ -556,7 +576,9 @@ const CheckoutPage = () => {
                                         : "Enviar pago a revisión"}
                                 </Button>
                                 <p className="text-xs leading-relaxed text-slate-500">
-                                    Crear este checkout no crea una cuenta operativa. El registro queda disponible solo cuando Simplia apruebe el pago.
+                                    {isTrialConversion
+                                        ? "Al aprobarse el primer pago termina la prueba y el período contratado comienza de inmediato. El pago con tarjeta no autoriza cobros recurrentes."
+                                        : "Crear este checkout no crea una cuenta operativa. El registro queda disponible solo cuando Simplia apruebe el pago."}
                                 </p>
                             </CardContent>
                         </Card>
@@ -573,5 +595,7 @@ const CheckoutPage = () => {
         </div>
     );
 };
+
+export const ActivatePlanPage = () => <CheckoutPage mode="trial" />;
 
 export default CheckoutPage;
