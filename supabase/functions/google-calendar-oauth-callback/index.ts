@@ -91,6 +91,24 @@ serve(async (req) => {
         const oauthTokenData = await tokenResponse.json().catch(() => null);
         if (!oauthTokenData?.access_token) return redirectToApp(breProjectId, "error");
 
+        // Fuente de verdad para los workflows de n8n: éstos ahora envían los
+        // correos del bot (Gmail) y agendan las reuniones (Calendar) por HTTP
+        // Request con el token del PROPIO negocio, no vía una credencial nativa
+        // de n8n (los nodos nativos no permiten elegir credencial por
+        // expresión en runtime). "Resolve Business" lee este refresh_token con
+        // get_organization_secret y lo intercambia por un access_token en cada
+        // ejecución. Solo llega con access_type=offline + prompt=consent (ver
+        // buildGoogleCalendarAuthUrl).
+        const refreshToken = cleanText(oauthTokenData.refresh_token);
+        if (refreshToken) {
+            const { error: refreshError } = await supabase.rpc("set_organization_secret", {
+                p_organization_id: verified.organizationId,
+                p_secret_key: "google_oauth_refresh_token",
+                p_secret_value: refreshToken,
+            });
+            if (refreshError) return redirectToApp(breProjectId, "error");
+        }
+
         try {
             await attachN8nGoogleCalendarOAuthToken(N8N_BASE_URL, n8nApiKey, credentialId, credentialName, clientId, clientSecret, oauthTokenData);
         } catch {

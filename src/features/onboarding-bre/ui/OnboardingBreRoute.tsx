@@ -2640,6 +2640,7 @@ const MetaCapiCard = ({
 };
 
 const GoogleCalendarIntegrationCard = ({
+    objective,
     configured,
     credentialSaved,
     savedClientId,
@@ -2647,6 +2648,7 @@ const GoogleCalendarIntegrationCard = ({
     oauthRedirectUrl,
     onSaved,
 }: {
+    objective: BreOperationalObjective | null;
     configured: boolean;
     credentialSaved: boolean;
     savedClientId: string | null;
@@ -2654,6 +2656,7 @@ const GoogleCalendarIntegrationCard = ({
     oauthRedirectUrl: string;
     onSaved: () => void;
 }) => {
+    const isMeetings = objective === "meetings";
     const [clientId, setClientId] = useState("");
     const [clientSecret, setClientSecret] = useState("");
     const [saving, setSaving] = useState(false);
@@ -2675,15 +2678,15 @@ const GoogleCalendarIntegrationCard = ({
 
     const handleConnect = () => {
         if (!savedClientId || !oauthStateToken) return;
-        window.location.assign(buildGoogleCalendarAuthUrl(savedClientId, oauthRedirectUrl, oauthStateToken));
+        window.location.assign(buildGoogleCalendarAuthUrl(savedClientId, oauthRedirectUrl, oauthStateToken, objective));
     };
 
     return (
         <Card className="shadow-card animate-fade-in">
             <CardHeader>
-                <CardTitle className="text-lg">Google Calendar (Reuniones)</CardTitle>
+                <CardTitle className="text-lg">{isMeetings ? "Google (Calendario + correos)" : "Google (correos del bot)"}</CardTitle>
                 <CardDescription>
-                    Crea tu propio cliente OAuth2 de Google Cloud y comparte su Client ID y Client Secret.{" "}
+                    Crea tu propio cliente OAuth2 de Google Cloud y comparte su Client ID y Client Secret. En Google Cloud Console habilita {isMeetings ? "Gmail API y Google Calendar API" : "Gmail API"}: así el bot envía los correos desde tu propio Gmail{isMeetings ? " y agenda las reuniones en tu Google Calendar" : ""}.{" "}
                     <a href="https://www.loom.com/share/7e70e01712fb496f8d543783fd2a25d1" target="_blank" rel="noreferrer" className="underline">Ver video guía</a>
                 </CardDescription>
             </CardHeader>
@@ -2691,7 +2694,7 @@ const GoogleCalendarIntegrationCard = ({
                 {configured && (
                     <Alert>
                         <CheckCircle2 className="h-4 w-4" />
-                        <AlertTitle>Google Calendar conectado</AlertTitle>
+                        <AlertTitle>Google conectado</AlertTitle>
                     </Alert>
                 )}
                 <div className="space-y-2">
@@ -2794,10 +2797,10 @@ const ConnectStep = ({ project }: { project: OnboardingBreProjectV1 }) => {
     const metaAdsConfigured = Boolean(status?.metaAdsConfigured);
     const metaCapiConfigured = Boolean(status?.metaCapiConfigured);
     const googleCalendarConfigured = Boolean(status?.googleCalendarConfigured);
-    const requiresGoogleCalendar = project.operationalObjective?.objective === "meetings";
+    const objective = project.operationalObjective?.objective ?? null;
     const requirements = buildConnectStepRequirements(
         { metaAdsConfigured, metaCapiConfigured, googleCalendarConfigured },
-        requiresGoogleCalendar,
+        objective,
     );
     const clientIntegrationsDone = requirements.every((item) => item.done);
     const [manualActiveKey, setManualActiveKey] = useState<string | null>(null);
@@ -2928,18 +2931,17 @@ const ConnectStep = ({ project }: { project: OnboardingBreProjectV1 }) => {
     const stepBodies: Record<string, ReactNode> = {
         metaAds: <MetaAdsCard configured={metaAdsConfigured} onSaved={handleStepSaved} />,
         metaCapi: <MetaCapiCard project={project} adsConfigured={metaAdsConfigured} configured={metaCapiConfigured} onSaved={handleStepSaved} />,
-        ...(requiresGoogleCalendar ? {
-            googleCalendar: (
-                <GoogleCalendarIntegrationCard
-                    configured={googleCalendarConfigured}
-                    credentialSaved={Boolean(status?.googleCalendarCredentialSaved)}
-                    savedClientId={status?.googleCalendarClientId ?? null}
-                    oauthStateToken={status?.googleCalendarOAuthStateToken ?? null}
-                    oauthRedirectUrl={status?.googleCalendarOAuthRedirectUrl ?? ""}
-                    onSaved={handleStepSaved}
-                />
-            ),
-        } : {}),
+        googleCalendar: (
+            <GoogleCalendarIntegrationCard
+                objective={objective}
+                configured={googleCalendarConfigured}
+                credentialSaved={Boolean(status?.googleCalendarCredentialSaved)}
+                savedClientId={status?.googleCalendarClientId ?? null}
+                oauthStateToken={status?.googleCalendarOAuthStateToken ?? null}
+                oauthRedirectUrl={status?.googleCalendarOAuthRedirectUrl ?? ""}
+                onSaved={handleStepSaved}
+            />
+        ),
     };
 
     return (

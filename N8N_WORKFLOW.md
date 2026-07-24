@@ -224,7 +224,7 @@ Workflow hermano en la misma instancia de n8n (id `1ESJSXCcefmPz3Ez`), la segund
 
 ### Pendientes propios de esta variante
 
-1. **Google Calendar es global de Simplia** (`simplia.social@gmail.com`) para todos los negocios — misma clase de decisión de producto pendiente que la OpenAI key del ítem 8 de la sección 6. Hacerlo por-negocio requeriría OAuth de Calendar por organización, que hoy no existe.
+1. **Google Calendar/Gmail por negocio** — ver la **sección 10** (nuevo). El OAuth de Google por organización **ya existe** (onboarding + `google-calendar-oauth-callback`, validado 2026-07-15) y desde este cambio también guarda el `refresh_token` en el vault y pide el scope `gmail.send`. Lo que falta es la **reescritura de los nodos nativos Gmail/Calendar a HTTP Request** en ambos workflows (los nodos nativos no permiten elegir credencial por expresión en runtime). Bloqueado hoy por la restricción de `binaryMode` de la API pública (sección 0) → cambio manual en la UI.
 2. **El workflow está inactivo**: falta la prueba end-to-end real (webhook de Chatwoot → agendar → cancelar una reunión de prueba) antes de activarlo en producción.
 
 ### Gotcha del validador de n8n-mcp (aplica a ambos workflows)
@@ -416,3 +416,109 @@ return [{
 2. Desde `/ajustes` → sección Bot, apagar el bot de un proyecto de prueba → enviar un mensaje → el workflow debe caer en "No Operation, do nothing4" (revisar la ejecución en n8n, no debe llegar a "Agent?").
 3. Configurar un horario de atención acotado (ej. solo 10:00-11:00 de lunes a viernes) y probar un mensaje dentro y fuera de ese rango.
 4. Reactivar el bot y quitar el horario de prueba antes de dejarlo en un negocio real.
+
+---
+
+## 10. Google por negocio (Calendar + Gmail) + correo de notificación por negocio — cambio manual pendiente
+
+**Objetivo:** que cada negocio (a) reciba los avisos internos del bot en SU correo, (b) los correos salgan
+DESDE SU Gmail y (c) las reuniones se agenden en SU Google Calendar — en vez de la única identidad Google de
+Simplia hardcodeada hoy. Estado a 2026-07-24: el lado **repo** (abajo) ya está hecho y desplegado; el lado
+**workflow** (nodos) es el cambio manual descrito aquí.
+
+### Por qué HTTP Request y no la credencial nativa (la pregunta de "que cambie sola la credencial por negocio")
+
+Un nodo **nativo** Gmail / Google Calendar de n8n queda atado a **un `credentialId` fijo**; n8n **no** permite
+elegir la credencial por expresión en runtime. Por eso, en un workflow compartido multitenant, la única forma
+real per-ejecución es **reemplazar esos nodos por nodos HTTP Request** que llaman a las APIs REST de Google con
+un **access token del propio negocio**, derivado en cada ejecución del `refresh_token` guardado de ese negocio
+(mismo tipo de reescritura que anota el ítem 8 de la sección 6 para OpenAI). Existe infra a medio construir que
+crea una credencial nativa de Calendar por negocio vía API e inyecta el token (`_shared/n8n.ts`,
+`google-calendar-oauth-callback`), pero **no se puede cablear al workflow** por ese muro — queda como legacy.
+
+### Prerrequisitos del lado repo (ya hechos)
+
+- `buildGoogleCalendarAuthUrl` pide scope `gmail.send` siempre y `calendar` sólo en `meetings`
+  (`src/features/onboarding-bre/model/onboardingBreModel.ts`).
+- El onboarding muestra la tarjeta "Google" también en **citas** (Gmail) y en **reuniones** (Gmail+Calendar),
+  con la instrucción de habilitar en Google Cloud Console *Gmail API* (citas) o *Gmail API + Google Calendar
+  API* (reuniones).
+- `google-calendar-oauth-callback` guarda el `refresh_token` en el vault del org como
+  `google_oauth_refresh_token` (además del `google_calendar_client_id`/`google_calendar_client_secret` que ya
+  guardaba). Estos tres son la fuente que lee `Resolve Business`.
+- El correo destino ya existe: `public.organization_notification_settings.bot_events_email` (escrito desde
+  `/ajustes` → Notificaciones).
+
+### ⚠️ Cómo aplicar: por la API pública **NO** (todavía)
+
+La API pública **rechaza `settings.binaryMode`/`availableInMCP`** (probado 2026-07-24: `PUT` con `binaryMode` →
+HTTP 400 `settings must NOT have additional properties`; `PUT` sin él → 200 pero **borra** `binaryMode:
+"separate"`, crítico para audios). Y `reuniones` está en vivo. Por eso estos cambios se hacen **a mano en la UI
+de n8n**, primero en **citas** (`active:false`, sólo Gmail) y, tras validar, en **reuniones** (en vivo,
+Gmail+Calendar).
+
+### Paso 1 — `Resolve Business` (Postgres, ambos): agregar columnas + join
+
+Agregar al `SELECT` (todo lo demás igual a la query actual — que ya incluye los cambios de la sección 9):
+
+```sql
+  public.get_organization_secret(oca.organization_id, 'google_calendar_client_id')     as google_client_id,
+  public.get_organization_secret(oca.organization_id, 'google_calendar_client_secret') as google_client_secret,
+  public.get_organization_secret(oca.organization_id, 'google_oauth_refresh_token')    as google_refresh_token,
+  ons.bot_events_email                     as notification_email,
+  coalesce(ons.notify_appointments, true)  as notify_appointments,
+  coalesce(ons.notify_doubts, true)        as notify_doubts
+```
+
+Y el join (antes del `where`):
+
+```sql
+  left join public.organization_notification_settings ons
+    on ons.organization_id = oca.organization_id
+```
+
+### Paso 2 — `Variables` (Set, ambos): agregar campos
+
+| Name | Type | Value |
+|---|---|---|
+| `notification_email` | String | `={{ $('Resolve Business').first().json.notification_email }}` |
+| `google_client_id` | String | `={{ $('Resolve Business').first().json.google_client_id }}` |
+| `google_client_secret` | String | `={{ $('Resolve Business').first().json.google_client_secret }}` |
+| `google_refresh_token` | String | `={{ $('Resolve Business').first().json.google_refresh_token }}` |
+
+### Paso 3 — Nodo nuevo `Get Google Token` (HTTP Request) antes de cada rama que envía/agenda
+
+- **Method** POST · **URL** `https://oauth2.googleapis.com/token`
+- Body **Form-Urlencoded** con: `client_id`=`={{ $('Variables').first().json.google_client_id }}`,
+  `client_secret`=`={{ $('Variables').first().json.google_client_secret }}`,
+  `refresh_token`=`={{ $('Variables').first().json.google_refresh_token }}`, `grant_type`=`refresh_token`.
+- Salida: `.access_token` (dura 1h; alcanza para toda la ejecución). Marcar **Continue On Fail** para que un
+  negocio sin Google conectado no mate la rama (ahí se puede caer al fallback de Simplia si se decide mantenerlo).
+
+### Paso 4 — Reemplazar nodos nativos por HTTP Request (`Authorization: Bearer {{ $('Get Google Token').first().json.access_token }}`)
+
+- **Gmail** (`Send a message`, `Send a message1`, `Send a message2` en ambos; `Send meeting link` sólo
+  reuniones): `POST https://gmail.googleapis.com/gmail/v1/users/me/messages/send`, body JSON
+  `{ "raw": <MIME base64url> }`. El MIME (nodo Code previo) arma un mensaje RFC822 con headers
+  `To`, `Subject`, `Content-Type: text/html; charset=UTF-8`, y el cuerpo = el `message` HTML actual del nodo.
+  Reutilizar el `subject`/`message` que ya tienen los nodos.
+  - `Send a message` / `Send a message1` / `Send a message2`: **`To` = `notification_email`** (aviso interno al
+    negocio; hoy son correos personales hardcodeados). Fallback opcional a un correo de Simplia si viene vacío.
+  - `Send meeting link`: **`To` = correo del CLIENTE** (igual que hoy:
+    `={{ $('EXTRACT_CONFIRMATION_TEMPLATE').first().json.output.email }}`) — NO cambiar el destinatario.
+- **Calendar** (sólo reuniones):
+  - `Create an event` → `POST https://www.googleapis.com/calendar/v3/calendars/primary/events?conferenceDataVersion=1`
+    con `start`/`end`/`summary`/`description` actuales + `conferenceData.createRequest` (para el Meet). Seguir
+    guardando `hangoutLink`/`id` en `create new appointment` igual que hoy.
+  - `Delete an event` → `DELETE https://www.googleapis.com/calendar/v3/calendars/primary/events/{{ $('delete quote').first().json.meeting_id }}`.
+    Usar `calendars/primary` corrige de paso el **mismatch actual** (Create usa `simplia.social@gmail.com`,
+    Delete usa `justin.gomezcoello@simpliaconsulting.com` — dos calendarios distintos).
+
+### Verificación
+1. Onboarding de un negocio de prueba: client_id/secret → "Conectar con Google" (consent Gmail[+Calendar]) →
+   confirmar `google_oauth_refresh_token` en el vault.
+2. Mensaje real de Chatwoot que dispare un aviso interno → llega al `bot_events_email` del negocio, DESDE su
+   Gmail. En reuniones: agendar y cancelar una reunión → evento en el calendario DEL negocio + link de Meet al
+   cliente.
+3. Validar 100% en **citas** antes de tocar **reuniones**. Confirmar por GET que `settings.binaryMode` sigue
+   `"separate"` en ambos. Al terminar, actualizar este documento (marcar resuelto el ítem 1 de la sección 8).
