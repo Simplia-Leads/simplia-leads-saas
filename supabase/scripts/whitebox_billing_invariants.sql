@@ -237,8 +237,9 @@ from (
     select 'followup:' || id::text from public.n8n_followups_sent where organization_id is null or bre_project_id is null
     union all
     select 'appointment:' || id::text from public.scheduled_appointments where organization_id is null or bre_project_id is null
-) orphaned_n8n;
+) orphaned_n8n
 
+union all
 -- INV-23: el choke point operativo nunca concede acceso a una prueba vencida.
 select 'INV-23 trial vencido conserva acceso operativo', t.organization_id::text
 from public.organization_trials t
