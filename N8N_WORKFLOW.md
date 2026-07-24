@@ -25,11 +25,12 @@ curl -s -H "X-N8N-API-KEY: $N8N_TOKEN" "$N8N_HOST/api/v1/workflows/AxLLw9gXslVlv
 node -e 'const w=require("./citas.json");console.log(w.nodes.find(n=>/resolve business/i.test(n.name)).parameters.query)'
 ```
 
-**Escribir (PUT `/api/v1/workflows/{id}`) — NO usar para estos workflows.** La API pública:
+**Escribir (PUT `/api/v1/workflows/{id}`) — SÍ se puede, con reglas estrictas.** La API pública:
 1. Solo acepta `{ name, nodes, connections, settings, staticData }` y rechaza cualquier otro campo de nivel superior (`active`, `id`, `tags`, `meta`, `pinData`, …) con HTTP 400.
-2. **Rechaza propiedades extra dentro de `settings`** (`request/body/settings must NOT have additional properties`): estos workflows usan `settings.binaryMode: "separate"` y `availableInMCP`, que **no** están en el schema público. Un PUT que pase solo borraría esos settings, y `binaryMode: "separate"` **es crítico para el manejo de audios/adjuntos** de los bots.
+2. **Rechaza propiedades extra DENTRO de `settings`** (`request/body/settings must NOT have additional properties`): `binaryMode: "separate"` y `availableInMCP` **no** están en el schema público, así que **NO** se pueden incluir en el body (daría 400).
+3. **Corrección verificada 2026-07-24** (contradice la nota vieja de "borraría esos settings"): sobre un workflow **que ya existe**, un PUT con `settings: { executionOrder: "v1" }` (omitiendo `binaryMode`/`availableInMCP`) **PRESERVA** los `binaryMode: "separate"`/`availableInMCP` existentes **y** el `active` (el PUT hace merge de settings y no toca `active` porque no está en el body). Probado editando AMBOS workflows reales y re-consultando por GET: `binaryMode` siguió `"separate"`, `reuniones` siguió `active: true`, y los 139/151 nodos + connections quedaron byte-idénticos salvo lo editado. El error anterior venía de probar sobre un workflow **recién creado** (que nunca tuvo `binaryMode`), no sobre uno existente.
 
-Por eso, **los cambios de estos 2 workflows se hacen a mano en la UI de n8n** (preserva todo y solo toca lo editado). La API queda para **lectura/auditoría**. Además, `reuniones` está `active: true` (en vivo) y `citas` `active: false`.
+**Regla práctica para editar por API sin romper nada:** GET → modificar sólo los nodos que tocan → PUT con `{ name, nodes, connections, settings: { executionOrder: "v1" } }` (sin `binaryMode`/`availableInMCP`/`active`) → GET para verificar que `binaryMode` sigue y `active` no cambió. Aun así, `reuniones` está **`active: true` (en vivo)**: validar primero en `citas` (`active: false`) y tener un backup del JSON para poder restaurar con otro PUT.
 
 ---
 
@@ -449,13 +450,18 @@ crea una credencial nativa de Calendar por negocio vía API e inyecta el token (
 - El correo destino ya existe: `public.organization_notification_settings.bot_events_email` (escrito desde
   `/ajustes` → Notificaciones).
 
-### ⚠️ Cómo aplicar: por la API pública **NO** (todavía)
+### Cómo aplicar: por API SÍ (con la regla de la sección 0)
 
-La API pública **rechaza `settings.binaryMode`/`availableInMCP`** (probado 2026-07-24: `PUT` con `binaryMode` →
-HTTP 400 `settings must NOT have additional properties`; `PUT` sin él → 200 pero **borra** `binaryMode:
-"separate"`, crítico para audios). Y `reuniones` está en vivo. Por eso estos cambios se hacen **a mano en la UI
-de n8n**, primero en **citas** (`active:false`, sólo Gmail) y, tras validar, en **reuniones** (en vivo,
-Gmail+Calendar).
+Corrección 2026-07-24: la API pública **sí** sirve para editar estos workflows si se omite
+`binaryMode`/`availableInMCP`/`active` del body del PUT — se preservan solos (ver sección 0). Igual: validar en
+**citas** (`active:false`) antes de **reuniones** (en vivo) y guardar backup del JSON.
+
+**Estado 2026-07-24:** los **Pasos 1, 2 y la parte de `to`** (correo de notificación por negocio) **YA se
+aplicaron por API en AMBOS workflows** — `Resolve Business` trae `google_client_id/secret/refresh_token` +
+`notification_email` + toggles; `Variables` los copia; y `Send a message`/`Send a message1`/`Send a message2`
+envían a `={{ $('Variables').first().json.notification_email || 'soporte@simpliaconsulting.com' }}`. Verificado
+por GET (binaryMode intacto, `reuniones` sigue activo). **Pendiente:** Pasos 3–4 (token exchange + reescritura
+de los nodos Gmail/Calendar a HTTP Request) — requieren prueba de ejecución real, así que van citas-primero.
 
 ### Paso 1 — `Resolve Business` (Postgres, ambos): agregar columnas + join
 
