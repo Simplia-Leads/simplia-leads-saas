@@ -12,7 +12,7 @@
 
 El sidebar del cliente muestra "Ajustes" deshabilitado como "Próximamente" desde el trabajo del Centro
 de Ayuda. Este documento define el módulo que lo habilita: una página `/ajustes` con navegación interna
-por secciones — **Cuenta**, **Preferencias**, **Notificaciones** y **Bot** — donde la sección Bot
+por secciones — **Cuenta**, **Notificaciones** y **Bot** — donde la sección Bot
 implementa la **Fase 5 pendiente de Onboarding Break**: settings editables por módulos que afectan el
 prompt maestro del bot, con **regeneración controlada**, **versionado**, **publicación por el negocio**
 y **rollback**, todo auditado.
@@ -25,13 +25,13 @@ los bloques afectados y crea una nueva versión — nunca sobrescribe silenciosa
 
 | # | Decisión | Detalle |
 |---|---|---|
-| D1 | Alcance v1 | Shell completo con las 4 secciones **funcionales** (Cuenta, Preferencias, Notificaciones, Bot) |
+| D1 | Alcance v1 | Shell con 3 secciones **funcionales** (Cuenta, Notificaciones, Bot) — Preferencias/Embudo se descartó, ver §4.2 |
 | D2 | Módulos del bot editables | Todos: comportamiento, filtros, datos del lead, FAQs, plantillas, ubicaciones/horarios, agenda, restricciones |
 | D3 | **Objetivo inmutable** | El objetivo operativo (citas ↔ reuniones) **NUNCA se puede cambiar** — se eligió al crear el proyecto y define el workflow de n8n y las integraciones. Se muestra read-only con la nota "definido al crear el proyecto" |
 | D4 | Publicación | El negocio publica su propio borrador (preview del diff + botón Publicar) y puede hacer rollback a la versión anterior. Simplia NO aprueba cada cambio (escala); todo queda auditado en `bre.audit_logs` |
 | D5 | Gating de la sección Bot | Solo tras la **activación de Chatwoot** (bot operativo). Antes de eso, el camino de edición es el wizard de onboarding + revisión técnica de Simplia (`save_prompt_candidate`) — nunca dos flujos de edición simultáneos |
 | D6 | Sidebar nuevos módulos | «Campañas» (Outbound) e «Integraciones» (canales) entran como ítems "Próximamente", visibles solo para admins del negocio |
-| D7 | Roles | Ítem Ajustes visible para todos los roles; sección **Cuenta** para todos; **Preferencias/Notificaciones/Bot** solo `canManageOrganization` (company_owner/company_admin) |
+| D7 | Roles | Ítem Ajustes visible para todos los roles; sección **Cuenta** para todos; **Notificaciones/Bot** solo `canManageOrganization` (company_owner/company_admin) |
 | D8 | View-as de platform_admin | Fuera de alcance v1 para la sección Bot (`onboarding-bre-api` no honra `x-admin-view-organization`) |
 
 ## 3. Contexto técnico: lo que ya existe
@@ -77,10 +77,11 @@ Navegación interna izquierda (secciones) + área de contenido, dentro del `Cust
 - Cambio de contraseña (`supabase.auth.updateUser`, con re-autenticación previa).
 - Accesos a Facturación y Equipo.
 
-### 4.2 Preferencias (solo admins)
-- **Configuración del embudo** (estados comerciales/tags): la misma configuración que hoy vive en el
-  toolbar del dashboard (`TagConfigDialog`/`tagSettings`), expuesta también aquí reutilizando el mismo
-  componente y estado — una sola fuente, dos puntos de acceso.
+### 4.2 (Retirada) Preferencias / Embudo comercial
+Se evaluó exponer aquí la configuración del embudo (`TagConfigDialog`) como acceso duplicado del
+toolbar del dashboard, pero se **descartó** (2026-07-24): esa configuración no debe vivir en Ajustes.
+Sigue existiendo únicamente en el toolbar del Dashboard, donde ya vivía. Ajustes queda con 3
+secciones: Cuenta, Notificaciones y Bot.
 
 ### 4.3 Notificaciones (solo admins)
 - Nueva tabla `public.organization_notification_settings`:
@@ -175,7 +176,7 @@ activado (Chatwoot conectado). El objetivo NO es editable por ninguna acción.
 
 ## 9. Seguridad y permisos
 
-- Frontend: sección Bot/Preferencias/Notificaciones gated con `canManageOrganization`
+- Frontend: sección Bot/Notificaciones gated con `canManageOrganization`
   (`src/domain/auth/permissions.ts`); Cuenta para todos.
 - Backend: cada acción re-valida membresía + rol admin server-side (nunca confiar en el gating de UI).
 - El schema `bre` sigue sin acceso directo `authenticated` — todo pasa por `onboarding-bre-api` con
@@ -236,7 +237,7 @@ n8n: `N8N_WORKFLOW.md`, sección 9.
 | Fase | Alcance | Entregable |
 |---|---|---|
 | B | Sidebar: «Campañas» + «Integraciones» como "Próximamente" (solo admins) | Placeholders visibles |
-| C | `/ajustes` shell + Cuenta + Preferencias + Notificaciones + habilitar ítem del sidebar | Ajustes funcional sin Bot |
+| C | `/ajustes` shell + Cuenta + Notificaciones + habilitar ítem del sidebar | Ajustes funcional sin Bot |
 | D | Sección Bot completa: settings editables, regeneración controlada, publicación, rollback, backfill y query n8n | Fase 5 de Onboarding Break cerrada |
 
 El estado real por fase se lleva en [ESTADO_Y_PENDIENTES_AJUSTES.md](./ESTADO_Y_PENDIENTES_AJUSTES.md).

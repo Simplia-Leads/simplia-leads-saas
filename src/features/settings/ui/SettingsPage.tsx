@@ -1,13 +1,12 @@
 import { useMemo, useState } from 'react';
-import { Bell, Bot, SlidersHorizontal, UserRound } from 'lucide-react';
+import { Bell, Bot, UserRound } from 'lucide-react';
 import { useAuth } from '@/context/useAuth';
 import { canManageOrganization } from '@/domain/auth/permissions';
 import { AccountSection } from './sections/AccountSection';
-import { PreferencesSection } from './sections/PreferencesSection';
 import { NotificationsSection } from './sections/NotificationsSection';
 import { BotSection } from './sections/BotSection';
 
-type SettingsSectionId = 'cuenta' | 'preferencias' | 'notificaciones' | 'bot';
+type SettingsSectionId = 'cuenta' | 'notificaciones' | 'bot';
 
 interface SectionDefinition {
     id: SettingsSectionId;
@@ -19,7 +18,6 @@ interface SectionDefinition {
 
 const SECTIONS: SectionDefinition[] = [
     { id: 'cuenta', label: 'Cuenta', description: 'Perfil, negocio y contraseña', icon: UserRound, adminOnly: false },
-    { id: 'preferencias', label: 'Preferencias', description: 'Embudo comercial', icon: SlidersHorizontal, adminOnly: true },
     { id: 'notificaciones', label: 'Notificaciones', description: 'Avisos del bot y reportes', icon: Bell, adminOnly: true },
     { id: 'bot', label: 'Bot', description: 'Comportamiento del asistente', icon: Bot, adminOnly: true },
 ];
@@ -38,8 +36,6 @@ const SettingsPage = () => {
 
     const renderSection = () => {
         switch (currentSection) {
-            case 'preferencias':
-                return <PreferencesSection />;
             case 'notificaciones':
                 return <NotificationsSection />;
             case 'bot':

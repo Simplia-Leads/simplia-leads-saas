@@ -1,10 +1,13 @@
 # Módulo Ajustes — Settings del negocio y del bot
 
 Paquete documental canónico del módulo **Ajustes** del dashboard cliente (`/ajustes`): shell de
-configuración con secciones **Cuenta, Preferencias, Notificaciones y Bot**. La sección Bot implementa
+configuración con secciones **Cuenta, Notificaciones y Bot**. La sección Bot implementa
 la **Fase 5 pendiente de Onboarding Break** ("Settings y regeneración controlada"): edición por módulos
 de todo lo que afecta el prompt del bot, con regeneración controlada, versionado, publicación por el
 negocio y rollback.
+
+> La sección "Preferencias" (configuración del embudo comercial) se evaluó y se **descartó**
+> (2026-07-24): esa configuración no vive en Ajustes, sigue existiendo solo en el toolbar del Dashboard.
 
 **Fecha de corte:** 23 de julio de 2026
 **Estado general:** diseño aprobado; implementación por fases (B: placeholders sidebar → C: shell → D: Bot)

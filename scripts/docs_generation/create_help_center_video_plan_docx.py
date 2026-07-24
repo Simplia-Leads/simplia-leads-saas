@@ -672,7 +672,7 @@ VIDEOS = [
             ("0:25-1:10", "Desde Equipo, un administrador puede invitar usuarios por correo y asignar rol. No todos los usuarios necesitan acceso completo; el rol debe corresponder al trabajo real de la persona.", "Mostrar /team."),
             ("1:10-1:50", "Roles como operator, marketing o viewer limitan que tabs puede ver cada usuario. Esto protege informacion y evita que personas operativas entren a configuraciones que no necesitan.", "Mostrar tabla simple de roles."),
             ("1:50-2:25", "Company owner y company admin tienen mas visibilidad. Deben usarse para responsables reales, no como rol por defecto. Platform admin corresponde a Simplia, no al cliente.", "Resaltar roles admin."),
-            ("2:25-3:20", "En Ajustes, la seccion Cuenta permite cambiar el nombre del negocio y la contrasena; Preferencias configura el embudo comercial; Notificaciones define el correo de avisos del bot; y la seccion Bot permite editar preguntas frecuentes, plantillas, tono, sedes, horarios y demas modulos del asistente.", "Recorrer secciones de Ajustes."),
+            ("2:25-3:20", "En Ajustes, la seccion Cuenta permite cambiar el nombre del negocio y la contrasena; Notificaciones define el correo de avisos del bot; y la seccion Bot permite editar preguntas frecuentes, plantillas, tono, sedes, horarios, apagar el asistente por completo y definir su horario de atencion.", "Recorrer secciones de Ajustes."),
             ("3:20-4:00", "Cada cambio del bot crea una nueva version que primero se revisa y luego se publica. Si un cambio no funciona como esperabas, puedes volver a la version anterior. El objetivo del bot, citas o reuniones, se definio al crear el proyecto y no se puede cambiar desde aqui.", "Mostrar publicar version y historial."),
         ],
     },
@@ -815,7 +815,7 @@ def add_intro_sections(doc: Document) -> None:
             ["Equipo", "/team", "Activo / admin", "Gestiona integrantes y permisos. Solo propietario y administradores."],
             ["Campanas", "Sin ruta", "Proximamente / admin", "Visible deshabilitado. Modulo Outbound futuro: campanas salientes por Email y WhatsApp (spec en docs/outbound)."],
             ["Integraciones", "Sin ruta", "Proximamente / admin", "Visible deshabilitado. Conexion futura de canales: WhatsApp, Instagram, TikTok, Facebook, Telegram y pagina web."],
-            ["Ajustes", "/ajustes", "En habilitacion", "Cuenta para todos los roles; Preferencias, Notificaciones y configuracion del Bot para propietario y administradores (diseno en docs/ajustes)."],
+            ["Ajustes", "/ajustes", "En habilitacion", "Cuenta para todos los roles; Notificaciones y configuracion del Bot para propietario y administradores (diseno en docs/ajustes)."],
         ],
         [1.35, 1.15, 1.15, 2.85],
     )

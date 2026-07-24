@@ -9,18 +9,18 @@
 |---|---|---|
 | A — Docs | Docs fuente movidos al repo (`docs/onboarding-break/`, `docs/outbound/`), diseño del módulo creado, índice y help-center actualizados, roadmap actualizado | ✅ Completado (2026-07-23) |
 | B — Sidebar placeholders | «Campañas» + «Integraciones» "Próximamente", solo admins | ✅ Completado (2026-07-23) |
-| C — Shell Ajustes | `/ajustes` + Cuenta + Preferencias + Notificaciones + habilitar ítem del sidebar | ✅ Código completo (2026-07-23) — ⚠️ falta aplicar la migración `20260723150000` en Supabase y QA manual en navegador |
+| C — Shell Ajustes | `/ajustes` + Cuenta + Notificaciones + habilitar ítem del sidebar | ✅ Código completo — migración `20260723150000` aplicada; Preferencias/Embudo retirada 2026-07-24 (ver abajo) |
 | D — Bot settings | 8 módulos editables + regeneración controlada + publicación/rollback + backfill + query n8n | ✅ Código completo (2026-07-23) — ⚠️ falta: aplicar migración `20260723170000`, desplegar `onboarding-bre-api`, cambio manual de query en n8n y QA end-to-end |
 
 ## Checklist Fase C
 
 - [x] Ruta `/ajustes` en `AppRouter.tsx` + `PAGE_TITLES` en `CustomerAppShell`
-- [x] Feature `src/features/settings/` con `SettingsPage` (nav interna por secciones: Cuenta, Preferencias, Notificaciones, Bot)
+- [x] Feature `src/features/settings/` con `SettingsPage` (nav interna por secciones: Cuenta, Notificaciones, Bot)
 - [x] Cuenta: correo/rol read-only, nombre del negocio editable (update directo a `public.organizations` bajo la RLS `organizations_admin_write` existente — no hizo falta acción nueva de Edge Function), cambio de contraseña con re-autenticación, enlaces a Facturación/Equipo
-- [x] Preferencias: configuración del embudo (reuso de `TagConfigDialog` + `dashboardSettingsRepository` — misma fuente que el Dashboard, dos puntos de acceso)
+- [x] ~~Preferencias: configuración del embudo~~ — **retirada 2026-07-24**: se había construido reutilizando `TagConfigDialog`, pero se decidió que esa configuración no debe vivir en Ajustes; se eliminó el componente y la sección. Sigue existiendo solo en el toolbar del Dashboard.
 - [x] Notificaciones: migración `supabase/migrations/20260723150000_organization_notification_settings.sql` + `OrganizationSettingsClient` + UI (correo de avisos del bot + toggles)
 - [x] Sidebar: ítem Ajustes habilitado (link real, visible todos los roles); Campañas/Integraciones "Próximamente" al final (solo admins)
-- [x] Gating por rol: operador solo ve Cuenta (`canManageOrganization` filtra Preferencias/Notificaciones/Bot)
+- [x] Gating por rol: operador solo ve Cuenta (`canManageOrganization` filtra Notificaciones/Bot)
 - [x] `npm run check` (typecheck → tests → build) en verde
 - [x] Actualizar docs de help-center que describen el sidebar (generador del plan de videos regenerado: guiones video 1 y 19, FAQ, tablas de sidebar)
 - [ ] **Aplicar migración `20260723150000_organization_notification_settings.sql`** (⚠️ prod — requiere aprobación explícita)
