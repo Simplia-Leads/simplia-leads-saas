@@ -15,6 +15,19 @@ const cleanText = (value: unknown) => String(value ?? "").trim();
 const errorMessage = (error: unknown) =>
     error instanceof Error ? error.message : cleanText(error) || "Error desconocido";
 
+const readJwtRole = (token: string) => {
+    try {
+        const payload = token.split(".")[1];
+        if (!payload) return "";
+        const normalized = payload.replace(/-/g, "+").replace(/_/g, "/");
+        const padded = normalized.padEnd(Math.ceil(normalized.length / 4) * 4, "=");
+        const claims = JSON.parse(atob(padded)) as UnknownRecord;
+        return cleanText(claims.role);
+    } catch {
+        return "";
+    }
+};
+
 const jsonResponse = (payload: UnknownRecord, status = 200) =>
     new Response(JSON.stringify(payload), {
         status,
@@ -200,7 +213,10 @@ serve(async (req) => {
     if (!supabaseUrl || !serviceRoleKey) {
         return jsonResponse({ ok: false, error: "Falta configuración de Supabase." }, 500);
     }
-    if (authorization !== serviceRoleKey) {
+    // The Edge gateway verifies the JWT signature before invoking this
+    // function. Checking the signed service-role claim keeps pg_cron working
+    // across automatic key rotations while still rejecting user JWTs.
+    if (authorization !== serviceRoleKey && readJwtRole(authorization) !== "service_role") {
         return jsonResponse({ ok: false, error: "No autorizado." }, 401);
     }
 
