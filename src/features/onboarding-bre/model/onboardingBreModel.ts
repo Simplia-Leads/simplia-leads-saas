@@ -988,6 +988,8 @@ export interface ConnectStepIntegrationsStatus {
     metaAdsConfigured: boolean;
     metaCapiConfigured: boolean;
     googleCalendarConfigured: boolean;
+    /** Los 3 correos de aviso del bot (dudas/errores/cancelaciones) están configurados. */
+    notificationsConfigured: boolean;
 }
 
 // La OpenAI key ya no se pide al negocio: la empresa (Simplia) asume el costo
@@ -1007,6 +1009,7 @@ export const buildConnectStepRequirements = (
         label: objective === "meetings" ? "Google (Calendario + correos)" : "Google (correos del bot)",
         done: status.googleCalendarConfigured,
     },
+    { key: "notifications", label: "Correos de notificación", done: status.notificationsConfigured },
 ];
 
 const GOOGLE_GMAIL_SEND_SCOPE = "https://www.googleapis.com/auth/gmail.send";

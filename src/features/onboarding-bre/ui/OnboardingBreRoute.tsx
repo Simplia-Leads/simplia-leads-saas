@@ -37,6 +37,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { useAuth } from "@/context/useAuth";
+import { fetchNotificationSettings, saveNotificationSettings, type OrganizationNotificationSettings } from "@/infrastructure/supabase/OrganizationSettingsClient";
 import {
     getIntegrationsStatus,
     requestActivation,
@@ -2671,6 +2672,78 @@ const MetaCapiCard = ({
     );
 };
 
+const NotificationEmailsCard = ({
+    organizationId,
+    initial,
+    onSaved,
+}: {
+    organizationId: string | null;
+    initial: OrganizationNotificationSettings | null;
+    onSaved: () => void;
+}) => {
+    const [doubts, setDoubts] = useState(initial?.doubtsEmail ?? "");
+    const [errorEmail, setErrorEmail] = useState(initial?.errorEmail ?? "");
+    const [cancellation, setCancellation] = useState(initial?.cancellationEmail ?? "");
+    const [saving, setSaving] = useState(false);
+
+    useEffect(() => {
+        setDoubts(initial?.doubtsEmail ?? "");
+        setErrorEmail(initial?.errorEmail ?? "");
+        setCancellation(initial?.cancellationEmail ?? "");
+    }, [initial]);
+
+    const emailOk = (v: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v.trim());
+    const canSave = emailOk(doubts) && emailOk(errorEmail) && emailOk(cancellation);
+
+    const handleSave = async () => {
+        if (!organizationId) return;
+        setSaving(true);
+        try {
+            await saveNotificationSettings(organizationId, {
+                doubtsEmail: doubts.trim() || null,
+                errorEmail: errorEmail.trim() || null,
+                cancellationEmail: cancellation.trim() || null,
+            });
+            toast.success("Correos de notificación guardados");
+            onSaved();
+        } catch (err) {
+            toast.error(err instanceof Error ? err.message : "No se pudieron guardar los correos.");
+        } finally {
+            setSaving(false);
+        }
+    };
+
+    return (
+        <Card className="shadow-card animate-fade-in">
+            <CardHeader>
+                <CardTitle className="text-lg">Correos de notificación</CardTitle>
+                <CardDescription>
+                    ¿A qué correo del negocio llega cada aviso del asistente? Puedes usar el mismo para los tres.
+                    Los avisos se envían desde el Gmail de tu negocio.
+                </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-3">
+                <div className="space-y-2">
+                    <Label htmlFor="notif-doubts-ob">Leads con dudas / piden asesor</Label>
+                    <Input id="notif-doubts-ob" type="email" placeholder="ventas@tunegocio.com" value={doubts} onChange={(e) => setDoubts(e.target.value)} disabled={saving} />
+                </div>
+                <div className="space-y-2">
+                    <Label htmlFor="notif-error-ob">Errores del asistente</Label>
+                    <Input id="notif-error-ob" type="email" placeholder="soporte@tunegocio.com" value={errorEmail} onChange={(e) => setErrorEmail(e.target.value)} disabled={saving} />
+                </div>
+                <div className="space-y-2">
+                    <Label htmlFor="notif-cancel-ob">Cancelaciones de cita/reunión</Label>
+                    <Input id="notif-cancel-ob" type="email" placeholder="agenda@tunegocio.com" value={cancellation} onChange={(e) => setCancellation(e.target.value)} disabled={saving} />
+                </div>
+                <Button size="sm" disabled={saving || !canSave} onClick={handleSave}>
+                    {saving ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Save className="mr-2 h-4 w-4" />}
+                    Guardar correos
+                </Button>
+            </CardContent>
+        </Card>
+    );
+};
+
 const GoogleCalendarIntegrationCard = ({
     objective,
     configured,
@@ -2718,7 +2791,7 @@ const GoogleCalendarIntegrationCard = ({
             <CardHeader>
                 <CardTitle className="text-lg">{isMeetings ? "Google (Calendario + correos)" : "Google (correos del bot)"}</CardTitle>
                 <CardDescription>
-                    Crea tu propio cliente OAuth2 de Google Cloud y comparte su Client ID y Client Secret. En Google Cloud Console habilita {isMeetings ? "Gmail API y Google Calendar API" : "Gmail API"}: así el bot envía los correos desde tu propio Gmail{isMeetings ? " y agenda las reuniones en tu Google Calendar" : ""}.{" "}
+                    Crea tu propio cliente OAuth2 de Google Cloud y comparte su Client ID y Client Secret. En Google Cloud Console habilita {isMeetings ? "Gmail API y Google Calendar API" : "Gmail API"} <strong>en el mismo proyecto donde creaste tu cliente OAuth</strong>: así el bot envía los correos desde tu propio Gmail{isMeetings ? " y agenda las reuniones en tu Google Calendar" : ""}.{" "}
                     <a href="https://www.loom.com/share/7e70e01712fb496f8d543783fd2a25d1" target="_blank" rel="noreferrer" className="underline">Ver video guía</a>
                 </CardDescription>
             </CardHeader>
@@ -2793,7 +2866,7 @@ const AccordionStepCard = ({
 
 const ConnectStep = ({ project }: { project: OnboardingBreProjectV1 }) => {
     const navigate = useNavigate();
-    const { refreshOnboardingStatus, role } = useAuth();
+    const { refreshOnboardingStatus, role, organizationId } = useAuth();
     const queryClient = useQueryClient();
     const isPlatformAdmin = role === "platform_admin";
     const statusQueryKey = ["onboarding-bre", "integrations-status"];
@@ -2830,8 +2903,17 @@ const ConnectStep = ({ project }: { project: OnboardingBreProjectV1 }) => {
     const metaCapiConfigured = Boolean(status?.metaCapiConfigured);
     const googleCalendarConfigured = Boolean(status?.googleCalendarConfigured);
     const objective = project.operationalObjective?.objective ?? null;
+    const notifQueryKey = ["onboarding-bre", "notification-emails"];
+    const notifQuery = useQuery({
+        queryKey: notifQueryKey,
+        queryFn: () => fetchNotificationSettings(organizationId as string),
+        enabled: !isPlatformAdmin && Boolean(organizationId),
+    });
+    const notificationsConfigured = Boolean(
+        notifQuery.data?.errorEmail && notifQuery.data?.doubtsEmail && notifQuery.data?.cancellationEmail,
+    );
     const requirements = buildConnectStepRequirements(
-        { metaAdsConfigured, metaCapiConfigured, googleCalendarConfigured },
+        { metaAdsConfigured, metaCapiConfigured, googleCalendarConfigured, notificationsConfigured },
         objective,
     );
     const clientIntegrationsDone = requirements.every((item) => item.done);
@@ -2972,6 +3054,16 @@ const ConnectStep = ({ project }: { project: OnboardingBreProjectV1 }) => {
                 oauthStateToken={status?.googleCalendarOAuthStateToken ?? null}
                 oauthRedirectUrl={status?.googleCalendarOAuthRedirectUrl ?? ""}
                 onSaved={handleStepSaved}
+            />
+        ),
+        notifications: (
+            <NotificationEmailsCard
+                organizationId={organizationId ?? null}
+                initial={notifQuery.data ?? null}
+                onSaved={() => {
+                    queryClient.invalidateQueries({ queryKey: notifQueryKey });
+                    handleStepSaved();
+                }}
             />
         ),
     };

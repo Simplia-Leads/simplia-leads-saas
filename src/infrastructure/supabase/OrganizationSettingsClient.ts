@@ -12,18 +12,26 @@ export interface OrganizationProfile {
     name: string;
 }
 
+// Correos a los que llega cada tipo de aviso del bot. Pueden ser el mismo.
+// Los consumen los nodos Code de los workflows de n8n (ver N8N_WORKFLOW.md §10).
 export interface OrganizationNotificationSettings {
-    botEventsEmail: string | null;
-    notifyAppointments: boolean;
-    notifyDoubts: boolean;
+    /** Aviso cuando un lead pide asesor / tiene dudas. */
+    doubtsEmail: string | null;
+    /** Aviso cuando el bot no pudo atender un mensaje (error). */
+    errorEmail: string | null;
+    /** Aviso cuando el cliente cancela una cita/reunión. */
+    cancellationEmail: string | null;
 }
 
 interface NotificationSettingsRow {
     organization_id: string;
-    bot_events_email: string | null;
-    notify_appointments: boolean;
-    notify_doubts: boolean;
+    doubts_email: string | null;
+    error_email: string | null;
+    cancellation_email: string | null;
 }
+
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const cleanEmail = (value: string | null | undefined) => value?.trim() || null;
 
 export async function fetchOrganizationProfile(organizationId: string): Promise<OrganizationProfile> {
     const { data, error } = await supabase
@@ -52,16 +60,16 @@ export async function fetchNotificationSettings(
 ): Promise<OrganizationNotificationSettings | null> {
     const { data, error } = await supabase
         .from('organization_notification_settings')
-        .select('organization_id, bot_events_email, notify_appointments, notify_doubts')
+        .select('organization_id, doubts_email, error_email, cancellation_email')
         .eq('organization_id', organizationId)
         .maybeSingle();
     if (error) throw new Error(error.message);
     if (!data) return null;
     const row = data as NotificationSettingsRow;
     return {
-        botEventsEmail: row.bot_events_email,
-        notifyAppointments: Boolean(row.notify_appointments),
-        notifyDoubts: Boolean(row.notify_doubts),
+        doubtsEmail: row.doubts_email,
+        errorEmail: row.error_email,
+        cancellationEmail: row.cancellation_email,
     };
 }
 
@@ -69,18 +77,24 @@ export async function saveNotificationSettings(
     organizationId: string,
     settings: OrganizationNotificationSettings,
 ): Promise<void> {
-    const email = settings.botEventsEmail?.trim() || null;
-    if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-        throw new Error('Ingresa un correo válido para las notificaciones.');
+    const doubts = cleanEmail(settings.doubtsEmail);
+    const err = cleanEmail(settings.errorEmail);
+    const cancellation = cleanEmail(settings.cancellationEmail);
+    for (const value of [doubts, err, cancellation]) {
+        if (value && !EMAIL_RE.test(value)) {
+            throw new Error('Ingresa un correo válido para las notificaciones.');
+        }
     }
     const { error } = await supabase
         .from('organization_notification_settings')
         .upsert(
             {
                 organization_id: organizationId,
-                bot_events_email: email,
-                notify_appointments: settings.notifyAppointments,
-                notify_doubts: settings.notifyDoubts,
+                doubts_email: doubts,
+                error_email: err,
+                cancellation_email: cancellation,
+                // Fallback legacy para el coalesce de "Resolve Business" en n8n.
+                bot_events_email: err || doubts || cancellation,
             },
             { onConflict: 'organization_id' },
         );

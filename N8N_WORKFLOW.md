@@ -476,8 +476,22 @@ Corrección 2026-07-24: la API pública **sí** sirve para editar estos workflow
 - **Prerrequisito desplegado:** `google-calendar-oauth-callback` v8 (guarda `google_oauth_refresh_token` en el
   vault). Sin una conexión Google **nueva** (con el scope `gmail.send`), los nodos Code lanzan "Google del
   negocio no está conectado".
-- **Pendiente:** prueba de ejecución real (agendar/cancelar una reunión) + decidir si las notificaciones
-  internas también salen desde el Gmail del negocio. `citas` sólo tiene Wave 1 (no tiene Calendar ni meeting link).
+- **Fase 2 (2026-07-25), aplicada por API en AMBOS workflows + probada de punta a punta:** TODOS los nodos de
+  correo son ahora **Code** que envían desde el Gmail del negocio. El `to` de los avisos internos es por tipo,
+  configurable por negocio (`organization_notification_settings`, migración `20260725120000`):
+  `Send a message`→`error_email`, `Send a message2`→`doubts_email`, `Send a message1`→`cancellation_email`
+  (cada uno con `coalesce(... , bot_events_email, 'soporte@simpliaconsulting.com')` en `Resolve Business`).
+  Cada nodo de correo lee `to`/`subject`/`html` de un nodo Set previo (`<nodo> Fields`) y las credenciales
+  OAuth del negocio de `Variables`. Degradación elegante: si el negocio no conectó Google, el correo interno
+  no se envía (no rompe la conversación). `Send meeting link` sigue yendo al cliente. **Probado el 2026-07-25**
+  con credenciales reales (token+Gmail+Calendar+Meet, todo 200) en el workflow de test `uYcRL9QO2sNhiTwT`.
+- **Gotcha del sandbox de n8n Code:** NO existe `URLSearchParams` (usar concatenación con `encodeURIComponent`
+  para el body form-urlencoded del token exchange); `Buffer` SÍ existe (para el base64 del MIME).
+- **Gotcha de onboarding:** el negocio debe habilitar Gmail API + Calendar API **en el mismo proyecto de Google
+  Cloud donde creó su cliente OAuth** (el número del `client_id` es el número del proyecto). Habilitarlas en
+  otro proyecto da 403 "API … disabled in project N".
+- **Repo (onboarding/Ajustes):** el onboarding pide los 3 correos (paso "Correos de notificación", obligatorio)
+  y Ajustes → Notificaciones los edita (sin toggles). `citas` no tiene Calendar ni meeting link.
 
 ### Paso 1 — `Resolve Business` (Postgres, ambos): agregar columnas + join
 

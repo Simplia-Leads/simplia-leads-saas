@@ -218,33 +218,33 @@ test("style preference accepts only configured emoji modes", () => {
 
 test("connect step requirements always include Google (Gmail-only) for appointments", () => {
     const incomplete = buildConnectStepRequirements(
-        { metaAdsConfigured: true, metaCapiConfigured: true, googleCalendarConfigured: false },
+        { metaAdsConfigured: true, metaCapiConfigured: true, googleCalendarConfigured: false, notificationsConfigured: true },
         "appointments",
     );
-    assert.equal(incomplete.length, 3);
-    assert.equal(incomplete.at(-1).key, "googleCalendar");
-    assert.equal(incomplete.at(-1).label, "Google (correos del bot)");
-    assert.equal(incomplete.at(-1).done, false);
+    assert.equal(incomplete.length, 4);
+    const gcal = incomplete.find((i) => i.key === "googleCalendar");
+    assert.equal(gcal.label, "Google (correos del bot)");
+    assert.equal(gcal.done, false);
+    assert.equal(incomplete.at(-1).key, "notifications");
 
     const complete = buildConnectStepRequirements(
-        { metaAdsConfigured: true, metaCapiConfigured: true, googleCalendarConfigured: true },
+        { metaAdsConfigured: true, metaCapiConfigured: true, googleCalendarConfigured: true, notificationsConfigured: true },
         "appointments",
     );
     assert.ok(complete.every((item) => item.done));
 });
 
-test("connect step requirements include Google (Calendar + Gmail) for meetings", () => {
+test("connect step requirements include Google (Calendar + Gmail) for meetings + notifications", () => {
     const incomplete = buildConnectStepRequirements(
-        { metaAdsConfigured: true, metaCapiConfigured: true, googleCalendarConfigured: false },
+        { metaAdsConfigured: true, metaCapiConfigured: true, googleCalendarConfigured: false, notificationsConfigured: false },
         "meetings",
     );
-    assert.equal(incomplete.length, 3);
-    assert.equal(incomplete.at(-1).key, "googleCalendar");
-    assert.equal(incomplete.at(-1).label, "Google (Calendario + correos)");
-    assert.equal(incomplete.at(-1).done, false);
+    assert.equal(incomplete.length, 4);
+    assert.equal(incomplete.find((i) => i.key === "googleCalendar").label, "Google (Calendario + correos)");
+    assert.equal(incomplete.find((i) => i.key === "notifications").done, false);
 
     const complete = buildConnectStepRequirements(
-        { metaAdsConfigured: true, metaCapiConfigured: true, googleCalendarConfigured: true },
+        { metaAdsConfigured: true, metaCapiConfigured: true, googleCalendarConfigured: true, notificationsConfigured: true },
         "meetings",
     );
     assert.ok(complete.every((item) => item.done));

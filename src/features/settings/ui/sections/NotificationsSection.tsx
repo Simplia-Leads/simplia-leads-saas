@@ -5,24 +5,17 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Switch } from '@/components/ui/switch';
 import { useAuth } from '@/context/useAuth';
 import {
     fetchNotificationSettings,
     saveNotificationSettings,
-    type OrganizationNotificationSettings,
 } from '@/infrastructure/supabase/OrganizationSettingsClient';
-
-const DEFAULT_SETTINGS: OrganizationNotificationSettings = {
-    botEventsEmail: null,
-    notifyAppointments: true,
-    notifyDoubts: true,
-};
 
 export const NotificationsSection = () => {
     const { organizationId } = useAuth();
-    const [settings, setSettings] = useState<OrganizationNotificationSettings>(DEFAULT_SETTINGS);
-    const [email, setEmail] = useState('');
+    const [errorEmail, setErrorEmail] = useState('');
+    const [doubtsEmail, setDoubtsEmail] = useState('');
+    const [cancellationEmail, setCancellationEmail] = useState('');
     const [loading, setLoading] = useState(true);
     const [saving, setSaving] = useState(false);
     const [message, setMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
@@ -34,8 +27,9 @@ export const NotificationsSection = () => {
         try {
             const saved = await fetchNotificationSettings(organizationId);
             if (saved) {
-                setSettings(saved);
-                setEmail(saved.botEventsEmail ?? '');
+                setErrorEmail(saved.errorEmail ?? '');
+                setDoubtsEmail(saved.doubtsEmail ?? '');
+                setCancellationEmail(saved.cancellationEmail ?? '');
             }
         } catch (err) {
             setMessage({
@@ -57,12 +51,11 @@ export const NotificationsSection = () => {
         setMessage(null);
         setSaving(true);
         try {
-            const next: OrganizationNotificationSettings = {
-                ...settings,
-                botEventsEmail: email.trim() || null,
-            };
-            await saveNotificationSettings(organizationId, next);
-            setSettings(next);
+            await saveNotificationSettings(organizationId, {
+                errorEmail: errorEmail.trim() || null,
+                doubtsEmail: doubtsEmail.trim() || null,
+                cancellationEmail: cancellationEmail.trim() || null,
+            });
             setMessage({ type: 'success', text: 'Notificaciones guardadas.' });
         } catch (err) {
             setMessage({
@@ -80,8 +73,8 @@ export const NotificationsSection = () => {
                 <CardHeader>
                     <CardTitle>Avisos del bot</CardTitle>
                     <CardDescription>
-                        Correo del negocio al que llegan los avisos generados por el asistente
-                        (cita agendada, lead con dudas).
+                        Define a qué correo del negocio llega cada aviso del asistente. Puedes usar el mismo
+                        correo para los tres. Los avisos se envían desde el Gmail de tu negocio.
                     </CardDescription>
                 </CardHeader>
                 <CardContent>
@@ -93,38 +86,37 @@ export const NotificationsSection = () => {
                     ) : (
                         <form onSubmit={(e) => void handleSave(e)} className="space-y-4">
                             <div className="space-y-1">
-                                <Label htmlFor="bot-events-email">Correo de notificaciones</Label>
+                                <Label htmlFor="notif-doubts">Leads con dudas / piden asesor</Label>
                                 <Input
-                                    id="bot-events-email"
+                                    id="notif-doubts"
                                     type="email"
-                                    placeholder="notificaciones@tunegocio.com"
-                                    value={email}
-                                    onChange={(e) => setEmail(e.target.value)}
+                                    placeholder="ventas@tunegocio.com"
+                                    value={doubtsEmail}
+                                    onChange={(e) => setDoubtsEmail(e.target.value)}
                                 />
+                                <p className="text-xs text-muted-foreground">Cuando un lead necesita atención humana o pide un asesor.</p>
                             </div>
-                            <div className="flex items-center justify-between rounded-lg border p-3">
-                                <div>
-                                    <p className="text-sm font-medium">Citas agendadas</p>
-                                    <p className="text-xs text-muted-foreground">Aviso cuando el bot agenda una cita o reunión.</p>
-                                </div>
-                                <Switch
-                                    checked={settings.notifyAppointments}
-                                    onCheckedChange={(checked) =>
-                                        setSettings((prev) => ({ ...prev, notifyAppointments: checked }))
-                                    }
+                            <div className="space-y-1">
+                                <Label htmlFor="notif-error">Errores del asistente</Label>
+                                <Input
+                                    id="notif-error"
+                                    type="email"
+                                    placeholder="soporte@tunegocio.com"
+                                    value={errorEmail}
+                                    onChange={(e) => setErrorEmail(e.target.value)}
                                 />
+                                <p className="text-xs text-muted-foreground">Cuando el bot no pudo procesar un mensaje entrante.</p>
                             </div>
-                            <div className="flex items-center justify-between rounded-lg border p-3">
-                                <div>
-                                    <p className="text-sm font-medium">Leads con dudas</p>
-                                    <p className="text-xs text-muted-foreground">Aviso cuando un lead necesita atención humana.</p>
-                                </div>
-                                <Switch
-                                    checked={settings.notifyDoubts}
-                                    onCheckedChange={(checked) =>
-                                        setSettings((prev) => ({ ...prev, notifyDoubts: checked }))
-                                    }
+                            <div className="space-y-1">
+                                <Label htmlFor="notif-cancellation">Cancelaciones de cita/reunión</Label>
+                                <Input
+                                    id="notif-cancellation"
+                                    type="email"
+                                    placeholder="agenda@tunegocio.com"
+                                    value={cancellationEmail}
+                                    onChange={(e) => setCancellationEmail(e.target.value)}
                                 />
+                                <p className="text-xs text-muted-foreground">Cuando un cliente cancela una cita o reunión.</p>
                             </div>
                             {message && (
                                 <p className={`text-sm ${message.type === 'success' ? 'text-green-600' : 'text-destructive'}`}>
