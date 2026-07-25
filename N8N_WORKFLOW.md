@@ -460,7 +460,7 @@ Corrección 2026-07-24: la API pública **sí** sirve para editar estos workflow
 
 - **Wave 1 (ambos workflows), aplicada por API:** `Resolve Business` trae `google_client_id/secret/refresh_token`
   + `notification_email` + toggles; `Variables` los copia; y `Send a message`/`Send a message1`/`Send a message2`
-  envían a `={{ $('Variables').first().json.notification_email || 'soporte@simpliaconsulting.com' }}`.
+  envían a `={{ $('Variables').first().json.notification_email || 'justin.gomezcoello@gmail.com' }}`.
 - **Wave 2 (solo `reuniones`), aplicada por API:** en vez de nodos HTTP Request separados (Pasos 3–4), se
   implementó como **3 nodos Code** que hacen token-exchange (`refresh_token`→`access_token`) + la llamada a la
   API de Google con `this.helpers.httpRequest`, **conservando el nombre de cada nodo** para no tocar
@@ -480,7 +480,7 @@ Corrección 2026-07-24: la API pública **sí** sirve para editar estos workflow
   correo son ahora **Code** que envían desde el Gmail del negocio. El `to` de los avisos internos es por tipo,
   configurable por negocio (`organization_notification_settings`, migración `20260725120000`):
   `Send a message`→`error_email`, `Send a message2`→`doubts_email`, `Send a message1`→`cancellation_email`
-  (cada uno con `coalesce(... , bot_events_email, 'soporte@simpliaconsulting.com')` en `Resolve Business`).
+  (cada uno con `coalesce(... , bot_events_email, 'justin.gomezcoello@gmail.com')` en `Resolve Business`).
   Cada nodo de correo lee `to`/`subject`/`html` de un nodo Set previo (`<nodo> Fields`) y las credenciales
   OAuth del negocio de `Variables`. Degradación elegante: si el negocio no conectó Google, el correo interno
   no se envía (no rompe la conversación). `Send meeting link` sigue yendo al cliente. **Probado el 2026-07-25**

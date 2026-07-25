@@ -38,7 +38,7 @@ Sistema de control comercial operativo sobre **Chatwoot** (CRM conversacional) y
 | Checkout público (`/checkout`) | Pago inicial obligatorio ANTES de registrarse: elige plan + RUC, acepta T&C, sube comprobante de transferencia — el registro (`/register/:token`) solo se habilita cuando Simplia aprueba el pago — ver PROJECT_STATUS.md sección 13.7 |
 | Auth (Login/Registro/Equipo) | Registro de negocio (solo con un checkout ya aprobado, ver arriba), verificación de correo, invitación de usuarios con rol |
 | Suscripciones y facturación | Planes parametrizables (Starter/Growth/Scale, "Opción B"), metering de SQLs/WhatsApp, cierre de período — ver PROJECT_STATUS.md sección 13 |
-| Onboarding BRE | Scraping público con IA (sitio + redes) → contexto de negocio → bot generado; el negocio configura su propia key de OpenAI + Meta Ads/CAPI, nunca Chatwoot |
+| Onboarding BRE | Scraping público con IA (sitio + redes) → contexto de negocio → bot generado; el negocio configura Meta Ads/CAPI, su **propio Google OAuth** (Gmail/Calendar) y sus **correos de notificación**, nunca Chatwoot. La IA la asume Simplia con una key global (ya no se pide por negocio) |
 | Portal `/admin` | Panel interno de Simplia, 4 módulos: **Suscripciones** (directorio + detalle de cada negocio), **Activaciones** (revisión de pago inicial + conexión de Chatwoot), **Facturas** (historial de pago inicial + períodos recurrentes), **Planes** (precios/cupos + descuentos) — ver PROJECT_STATUS.md sección 13.5 |
 | Executive Overview | Lectura ejecutiva inmediata del estado del sistema |
 | Funnel / Conversion | Detectar dónde se pierden oportunidades en el pipeline |
