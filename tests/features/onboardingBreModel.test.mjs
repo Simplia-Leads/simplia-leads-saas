@@ -22,6 +22,7 @@ const {
     validateLocations,
     validateStylePreference,
 } = jiti("../../src/features/onboarding-bre/model/onboardingBreModel.ts");
+const { canCreateBreProject } = jiti("../../supabase/functions/_shared/onboarding-access.ts");
 
 const test = (name, fn) => {
     try {
@@ -268,4 +269,41 @@ test("buildGoogleCalendarAuthUrl requests gmail.send + calendar for meetings", (
     const scope = new URL(url).searchParams.get("scope");
     assert.ok(scope.includes("https://www.googleapis.com/auth/gmail.send"));
     assert.ok(scope.includes("https://www.googleapis.com/auth/calendar"));
+});
+
+test("BRE project creation accepts a trial inside its onboarding window", () => {
+    const nowMs = Date.parse("2026-07-27T14:25:00.000Z");
+    assert.equal(canCreateBreProject({
+        paymentApproved: false,
+        nowMs,
+        trial: {
+            status: "onboarding",
+            onboarding_due_at: "2026-08-03T14:24:55.000Z",
+            activation_requested_at: null,
+            trial_started_at: null,
+        },
+    }), true);
+});
+
+test("BRE project creation rejects an expired or already activated trial", () => {
+    const nowMs = Date.parse("2026-08-03T14:24:55.000Z");
+    const trial = {
+        status: "onboarding",
+        onboarding_due_at: "2026-08-03T14:24:55.000Z",
+        activation_requested_at: null,
+        trial_started_at: null,
+    };
+    assert.equal(canCreateBreProject({ paymentApproved: false, trial, nowMs }), false);
+    assert.equal(canCreateBreProject({
+        paymentApproved: false,
+        nowMs: nowMs - 1,
+        trial: { ...trial, activation_requested_at: "2026-08-01T00:00:00.000Z" },
+    }), false);
+});
+
+test("BRE project creation preserves the approved-payment legacy path", () => {
+    assert.equal(canCreateBreProject({
+        paymentApproved: true,
+        trial: null,
+    }), true);
 });

@@ -2,6 +2,7 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { ensureChatwootWebhook } from "../_shared/chatwoot-webhooks.ts";
+import { canCreateBreProject, type BreProjectTrialAccess } from "../_shared/onboarding-access.ts";
 import { isValidIanaTimezone, resolveAppointmentTimezone } from "../_shared/timezone.ts";
 
 const corsHeaders = {
@@ -5674,7 +5675,23 @@ serve(async (req) => {
                 target_organization_id: activeOrganizationId,
             });
             if (paymentGateError) throw paymentGateError;
-            assert(Boolean(paymentApproved), "Tu pago inicial todavía no está aprobado. No puedes crear proyectos de onboarding BRE.", 403);
+            let trial: BreProjectTrialAccess | null = null;
+            if (!paymentApproved) {
+                const { data, error: trialError } = await admin.from("organization_trials")
+                    .select("status,onboarding_due_at,activation_requested_at,trial_started_at")
+                    .eq("organization_id", activeOrganizationId)
+                    .maybeSingle();
+                if (trialError) throw trialError;
+                trial = data;
+            }
+            assert(
+                canCreateBreProject({
+                    paymentApproved: Boolean(paymentApproved),
+                    trial,
+                }),
+                "Tu organización no tiene una ventana vigente para crear el proyecto de onboarding BRE.",
+                403,
+            );
             let name = String(body.name || "").trim();
             if (!name) {
                 const { data: org } = await admin.from("organizations").select("name").eq("id", activeOrganizationId).maybeSingle();
