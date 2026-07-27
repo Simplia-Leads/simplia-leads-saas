@@ -2891,6 +2891,11 @@ const ConnectStep = ({ project }: { project: OnboardingBreProjectV1 }) => {
         } else if (gcalResult === "error") {
             toast.error("No se pudo conectar Google Calendar y Gmail. Intenta de nuevo.");
         }
+        // Si el paso se había reabierto manualmente antes de ir a Google (para
+        // reconectar), soltar el anclaje al volver — si no, el acordeón se
+        // queda mostrando este paso ya completado en vez de avanzar solo al
+        // siguiente pendiente (ver AccordionStepCard/activeKey más abajo).
+        setManualActiveKey(null);
         const next = new URLSearchParams(searchParams);
         next.delete("gcal");
         setSearchParams(next, { replace: true });
