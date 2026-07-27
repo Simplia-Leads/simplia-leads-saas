@@ -190,19 +190,10 @@ const Login = () => {
 
                         <div className="mt-8 rounded-xl border border-primary/20 bg-primary/5 p-4 text-center">
                             <p className="font-semibold text-slate-900">Prueba SimpliaLeads gratis durante 5 días</p>
-                            <p className="mt-1 text-xs leading-relaxed text-slate-600">
-                                Sin tarjeta. Tienes 7 días para completar el onboarding y los 5 días comienzan cuando tu dashboard queda activo. Después eliges plan y forma de pago.
-                            </p>
                             <Button asChild variant="outline" className="mt-4 w-full border-primary text-primary hover:bg-primary hover:text-white">
-                                <Link to="/register">Crear cuenta y probar gratis 5 días</Link>
+                                <Link to="/register">Crear cuenta</Link>
                             </Button>
                         </div>
-                        <p className="mt-3 text-center text-sm text-slate-600">
-                            ¿Ya enviaste comprobante?{' '}
-                            <Link to="/checkout/status" className="font-semibold text-primary hover:underline">
-                                Consultar estado de pago
-                            </Link>
-                        </p>
                     </div>
                 </div>
             </main>
