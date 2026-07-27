@@ -52,12 +52,13 @@ Quitar `PAYPHONE_PROXY_URL` (el cobro tokenizado deja de correr; sin proxy es no
 
 ## Anexo A — Solicitud de habilitación de tokenización (lista para enviar)
 
-**✅ ENVIADO 2026-07-22** a `support@help.payphone.app`. Esperando respuesta de PayPhone (plazo estimado 3–5 días hábiles, ver §2). Cuando respondan, registrar aquí la resolución y retomar §4-5 (consentimiento + vault + cron) en paralelo con el VPS.
+**✅ ENVIADO 2026-07-22** a `support@help.payphone.app` (formato Zendesk automático). **➡️ REENVIADO 2026-07-27** a `requests.docs@payphone.app` — Angie (soporte PayPhone) respondió el 22-jul indicando que ese es el canal correcto para este tipo de solicitud (habilitación de tokenización); el mensaje original se reenvió tal cual, sin editar. Esperando respuesta de PayPhone (plazo estimado 3–5 días hábiles desde el reenvío, ver §2). Cuando respondan, registrar aquí la resolución y retomar §4-5 (consentimiento + vault + cron) en paralelo con el VPS.
 
-**Actualizado (2026-07-22) — canales confirmados:**
-1. **Correo de soporte (recomendado para este mensaje)**: `support@help.payphone.app` — respuesta en ~24h, atención lunes a domingo. Pegar el mensaje de abajo tal cual, con el asunto incluido.
-2. **Formulario "Hablar con un asesor"** en `https://payphone.app/soluciones/funcionalidades-especiales` (sección "Tokenización de tarjetas") — es un formulario CRM corto (nombre/negocio/teléfono), no acepta el mensaje largo; útil como canal alterno o para acelerar seguimiento después de enviar el correo.
-3. **Tu ejecutivo de cuenta de PayPhone**, si tienes uno asignado — es la vía más rápida si ya existe.
+**Canales usados/confirmados:**
+1. **`requests.docs@payphone.app`** (✅ canal correcto, confirmado por soporte PayPhone el 2026-07-22) — usar este para la solicitud formal de habilitación de tokenización.
+2. `support@help.payphone.app` — correo de soporte general (Zendesk, ~24h respuesta); redirige aquí las solicitudes de habilitación, no las resuelve directamente.
+3. **Formulario "Hablar con un asesor"** en `https://payphone.app/soluciones/funcionalidades-especiales` (sección "Tokenización de tarjetas") — formulario CRM corto, útil como canal alterno o para acelerar seguimiento.
+4. **Tu ejecutivo de cuenta de PayPhone**, si tienes uno asignado — es la vía más rápida si ya existe.
 
 (`https://payphone.app/contacto` no tiene formulario propio, solo redirige a WhatsApp/redes/el correo de soporte de arriba.)
 
