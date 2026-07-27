@@ -319,3 +319,20 @@ export const adminUpdateDiscount = async (discountId: string, updates: Record<st
     });
     if (!result.ok) throw new Error(result.error || "No se pudo actualizar el descuento.");
 };
+
+/** Correo(s) internos de Simplia que reciben avisos (ej. "negocio listo para activar"). */
+export const getNotificationEmails = async (): Promise<string[]> => {
+    const result = await invokeAuthenticatedFunction<BaseResponse & { emails: string[] }>(FUNCTION_NAME, {
+        action: "admin_get_notification_emails",
+    });
+    if (!result.ok) throw new Error(result.error || "No se pudieron cargar los correos de notificación.");
+    return result.emails ?? [];
+};
+
+export const adminUpdateNotificationEmails = async (emails: string[]): Promise<void> => {
+    const result = await invokeAuthenticatedFunction<BaseResponse>(FUNCTION_NAME, {
+        action: "admin_update_notification_emails",
+        emails,
+    });
+    if (!result.ok) throw new Error(result.error || "No se pudieron guardar los correos de notificación.");
+};

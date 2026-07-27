@@ -21,6 +21,21 @@ const SUBSCRIPTION_STATUSES = ["active", "past_due", "suspended", "canceled"];
 
 const cleanText = (value: unknown) => String(value ?? "").trim();
 
+// billing_settings.admin_notification_email guarda el/los correo(s) internos
+// de Simplia que reciben avisos (ej. "negocio listo para configuración
+// final"). Forma legacy: { email: string } (única fuente hasta 2026-07-27,
+// editable solo por SQL directo). Forma nueva: { email, emails: string[] } —
+// `email` se mantiene = emails[0] por compatibilidad con los otros 2 lugares
+// que todavía leen el campo singular (payments-onboarding-api, sin tocar).
+const parseNotificationEmails = (value: unknown): string[] => {
+    const record = (value ?? {}) as UnknownRecord;
+    if (Array.isArray(record.emails)) {
+        return (record.emails as unknown[]).map((item) => cleanText(item)).filter(Boolean);
+    }
+    const single = cleanText(record.email);
+    return single ? [single] : [];
+};
+
 const trialIdentityFingerprint = async (kind: "ruc" | "email", value: string) => {
     const pepper = cleanText(Deno.env.get("TRIAL_IDENTITY_PEPPER"));
     if (!pepper) throw new Error("TRIAL_IDENTITY_PEPPER no está configurado.");
@@ -689,14 +704,15 @@ serve(async (req) => {
                 if (resendEnv) {
                     const { data: notifSetting } = await supabase
                         .from("billing_settings").select("value").eq("key", "admin_notification_email").maybeSingle();
-                    const notifyEmail = cleanText((notifSetting as UnknownRecord | null)?.value?.email) || "soporte@simpliaconsulting.com";
+                    const notifyEmails = parseNotificationEmails((notifSetting as UnknownRecord | null)?.value);
+                    const recipients = notifyEmails.length ? notifyEmails : ["soporte@simpliaconsulting.com"];
                     const ownerEmail = await getOrganizationOwnerEmail(supabase, profile.organizationId);
                     const orgName = cleanText((org as UnknownRecord | null)?.name) || "Negocio sin nombre";
                     const appBaseUrl = (Deno.env.get("APP_BASE_URL") ?? "").replace(/\/$/, "");
                     await sendResendEmail({
                         apiKey: resendEnv.apiKey,
                         from: resendEnv.from,
-                        to: [notifyEmail],
+                        to: recipients,
                         subject: `Onboarding finalizado — falta configurar Chatwoot: ${orgName}`,
                         html: renderSimpliaEmail({
                             title: "Negocio listo para configuración final",
@@ -1722,6 +1738,38 @@ serve(async (req) => {
                 }
                 throw new Error(error.message);
             }
+            return jsonResponse({ ok: true });
+        }
+
+        // Portal interno (/admin): correo(s) que reciben los avisos internos de
+        // Simplia (activación pendiente, etc.) — antes solo editable por SQL
+        // directo contra billing_settings.
+        if (action === "admin_get_notification_emails") {
+            const { data, error } = await supabase
+                .from("billing_settings")
+                .select("value")
+                .eq("key", "admin_notification_email")
+                .maybeSingle();
+            if (error) throw new Error(error.message);
+            return jsonResponse({ ok: true, emails: parseNotificationEmails((data as UnknownRecord | null)?.value) });
+        }
+
+        if (action === "admin_update_notification_emails") {
+            const emails = Array.isArray(body.emails)
+                ? (body.emails as unknown[]).map((item) => cleanText(item)).filter(Boolean)
+                : [];
+            if (!emails.length) {
+                return jsonResponse({ ok: false, error: "Agrega al menos un correo." }, { status: 400 });
+            }
+            const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+            const invalidEmail = emails.find((email) => !emailPattern.test(email));
+            if (invalidEmail) {
+                return jsonResponse({ ok: false, error: `Correo inválido: ${invalidEmail}` }, { status: 400 });
+            }
+            const { error } = await supabase
+                .from("billing_settings")
+                .upsert({ key: "admin_notification_email", value: { email: emails[0], emails } }, { onConflict: "key" });
+            if (error) throw new Error(error.message);
             return jsonResponse({ ok: true });
         }
 

@@ -11,6 +11,7 @@ import { listAllPlans } from "@/infrastructure/supabase/AdminPortalClient";
 import type { AdminPlanRow } from "@/features/admin/model/types";
 import { PlanEditDialog } from "./PlanEditDialog";
 import { DiscountsPanel } from "./DiscountsPanel";
+import { NotificationSettingsPanel } from "./NotificationSettingsPanel";
 
 const money = new Intl.NumberFormat("es-EC", { style: "currency", currency: "USD", minimumFractionDigits: 2 });
 
@@ -143,12 +144,16 @@ export const PlansTab = () => (
         <TabsList className="mb-4">
             <TabsTrigger value="plans">Planes</TabsTrigger>
             <TabsTrigger value="discounts">Descuentos</TabsTrigger>
+            <TabsTrigger value="notifications">Notificaciones</TabsTrigger>
         </TabsList>
         <TabsContent value="plans">
             <PlansPanel />
         </TabsContent>
         <TabsContent value="discounts">
             <DiscountsPanel />
+        </TabsContent>
+        <TabsContent value="notifications">
+            <NotificationSettingsPanel />
         </TabsContent>
     </Tabs>
 );
