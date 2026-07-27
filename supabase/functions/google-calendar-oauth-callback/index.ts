@@ -29,7 +29,27 @@ serve(async (req) => {
         // del wizard) apenas se verifica — así el usuario vuelve al dominio
         // exacto donde estaba, sin depender de una URL hardcodeada por entorno.
         let returnBaseUrl = appBaseUrl;
-        const redirectToApp = (breProjectId: string | null, result: "connected" | "error") => {
+        // DIAGNÓSTICO TEMPORAL (2026-07-27): antes de redirigir con error,
+        // dejamos el motivo exacto en integration_project_ids.metadata.last_error
+        // para poder auditar la falla sin depender del navegador del negocio.
+        // Quitar este bloque una vez cerrado el bug de conexión Google.
+        let debugSupabase: SupabaseClient | null = null;
+        let debugOrgId: string | null = null;
+        let debugBaseMetadata: UnknownRecord = {};
+        const writeDebug = async (step: string, detail: unknown) => {
+            if (!debugSupabase || !debugOrgId) return;
+            try {
+                await debugSupabase
+                    .from("integration_project_ids")
+                    .update({ metadata: { ...debugBaseMetadata, last_error: { step, detail, at: new Date().toISOString() } } })
+                    .eq("organization_id", debugOrgId)
+                    .eq("integration", "google_calendar_oauth");
+            } catch {
+                // best-effort, never block the redirect
+            }
+        };
+        const redirectToApp = async (breProjectId: string | null, result: "connected" | "error", step?: string, detail?: unknown) => {
+            if (result === "error" && step) await writeDebug(step, detail);
             const target = breProjectId
                 ? `${returnBaseUrl}/onboarding-bre/${breProjectId}?gcal=${result}`
                 : `${returnBaseUrl}/onboarding-bre?gcal=${result}`;
@@ -38,10 +58,12 @@ serve(async (req) => {
 
         const stateToken = url.searchParams.get("state") ?? "";
         const verified = await verifyGoogleOAuthState(stateToken, stateSecret);
-        if (!verified) return redirectToApp(null, "error");
+        if (!verified) return await redirectToApp(null, "error", "verify_state");
         if (verified.appOrigin) returnBaseUrl = verified.appOrigin.replace(/\/$/, "");
 
         const supabase = createClient(supabaseUrl, serviceRoleKey, { auth: { persistSession: false } });
+        debugSupabase = supabase;
+        debugOrgId = verified.organizationId;
 
         const { data: mapping } = await supabase
             .from("integration_project_ids")
@@ -55,17 +77,18 @@ serve(async (req) => {
         const credentialId = cleanText((mapping as UnknownRecord | null)?.external_project_id) || null;
         const existingMetadata = ((mapping as UnknownRecord | null)?.metadata ?? {}) as UnknownRecord;
         const credentialName = cleanText(existingMetadata.credentialName) || "Google Calendar";
+        debugBaseMetadata = existingMetadata;
 
         // El negocio canceló en la pantalla de consentimiento de Google, o no
         // encontramos la credencial que debería haberse creado en el paso
         // anterior (save_google_calendar_credential) — cualquiera de los dos
         // es un estado de error, no algo que reintentar automáticamente.
         if (url.searchParams.get("error") || !credentialId) {
-            return redirectToApp(breProjectId, "error");
+            return await redirectToApp(breProjectId, "error", "google_denied_or_no_credential", { googleError: url.searchParams.get("error"), credentialId });
         }
 
         const code = url.searchParams.get("code") ?? "";
-        if (!code) return redirectToApp(breProjectId, "error");
+        if (!code) return await redirectToApp(breProjectId, "error", "missing_code");
 
         const [clientIdResult, clientSecretResult] = await Promise.all([
             supabase.rpc("get_organization_secret", { p_organization_id: verified.organizationId, p_secret_key: "google_calendar_client_id" }),
@@ -73,7 +96,7 @@ serve(async (req) => {
         ]);
         const clientId = cleanText(clientIdResult.data);
         const clientSecret = cleanText(clientSecretResult.data);
-        if (!clientId || !clientSecret) return redirectToApp(breProjectId, "error");
+        if (!clientId || !clientSecret) return await redirectToApp(breProjectId, "error", "missing_client_credentials", { hasClientId: Boolean(clientId), hasClientSecret: Boolean(clientSecret) });
 
         const redirectUri = buildGoogleCalendarOAuthCallbackUrl(supabaseUrl);
         const tokenResponse = await fetch("https://oauth2.googleapis.com/token", {
@@ -87,9 +110,12 @@ serve(async (req) => {
                 grant_type: "authorization_code",
             }),
         });
-        if (!tokenResponse.ok) return redirectToApp(breProjectId, "error");
+        if (!tokenResponse.ok) {
+            const errorBody = await tokenResponse.text().catch(() => "");
+            return await redirectToApp(breProjectId, "error", "token_exchange_failed", { status: tokenResponse.status, body: errorBody, redirectUri });
+        }
         const oauthTokenData = await tokenResponse.json().catch(() => null);
-        if (!oauthTokenData?.access_token) return redirectToApp(breProjectId, "error");
+        if (!oauthTokenData?.access_token) return await redirectToApp(breProjectId, "error", "no_access_token", { oauthTokenData });
 
         // Fuente de verdad para los workflows de n8n: éstos ahora envían los
         // correos del bot (Gmail) y agendan las reuniones (Calendar) por HTTP
@@ -106,13 +132,13 @@ serve(async (req) => {
                 p_secret_key: "google_oauth_refresh_token",
                 p_secret_value: refreshToken,
             });
-            if (refreshError) return redirectToApp(breProjectId, "error");
+            if (refreshError) return await redirectToApp(breProjectId, "error", "save_refresh_token_failed", { message: refreshError.message });
         }
 
         try {
             await attachN8nGoogleCalendarOAuthToken(N8N_BASE_URL, n8nApiKey, credentialId, credentialName, clientId, clientSecret, oauthTokenData);
-        } catch {
-            return redirectToApp(breProjectId, "error");
+        } catch (n8nError) {
+            return await redirectToApp(breProjectId, "error", "n8n_attach_failed", { message: n8nError instanceof Error ? n8nError.message : String(n8nError), hadRefreshToken: Boolean(refreshToken) });
         }
 
         const { error: updateError } = await supabase
@@ -120,9 +146,9 @@ serve(async (req) => {
             .update({ metadata: { ...existingMetadata, status: "connected" } })
             .eq("organization_id", verified.organizationId)
             .eq("integration", "google_calendar_oauth");
-        if (updateError) return redirectToApp(breProjectId, "error");
+        if (updateError) return await redirectToApp(breProjectId, "error", "mark_connected_failed", { message: updateError.message });
 
-        return redirectToApp(breProjectId, "connected");
+        return await redirectToApp(breProjectId, "connected");
     } catch {
         return new Response("Unexpected error.", { status: 500 });
     }
