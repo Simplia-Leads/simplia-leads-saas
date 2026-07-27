@@ -37,6 +37,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { useAuth } from "@/context/useAuth";
+import { hasOperationalDashboardAccess } from "@/domain/billing/trialLifecycle";
 import { fetchNotificationSettings, saveNotificationSettings, type OrganizationNotificationSettings } from "@/infrastructure/supabase/OrganizationSettingsClient";
 import {
     getIntegrationsStatus,
@@ -2865,7 +2866,7 @@ const AccordionStepCard = ({
 
 const ConnectStep = ({ project }: { project: OnboardingBreProjectV1 }) => {
     const navigate = useNavigate();
-    const { refreshOnboardingStatus, role, organizationId } = useAuth();
+    const { accessState, refreshOnboardingStatus, role, organizationId } = useAuth();
     const queryClient = useQueryClient();
     const isPlatformAdmin = role === "platform_admin";
     const statusQueryKey = ["onboarding-bre", "integrations-status"];
@@ -2875,8 +2876,9 @@ const ConnectStep = ({ project }: { project: OnboardingBreProjectV1 }) => {
         // platform_admin no tiene organización propia: su estado no existe y
         // consultarlo solo genera 403 — todo lo suyo se gestiona en /admin.
         enabled: !isPlatformAdmin,
-        // Chatwoot lo activa Simplia desde /admin — sondear hasta que exista.
-        refetchInterval: (query) => (query.state.data?.chatwootConfigured ? false : 30000),
+        // Chatwoot lo activa Simplia desde /admin. Un token guardado no basta:
+        // seguir sondeando hasta que la sincronización inicial inicie la prueba.
+        refetchInterval: (query) => (query.state.data?.dashboardActive ? false : 30000),
     });
     const status = statusQuery.data || null;
     const invalidateStatus = () => queryClient.invalidateQueries({ queryKey: statusQueryKey });
@@ -2903,6 +2905,10 @@ const ConnectStep = ({ project }: { project: OnboardingBreProjectV1 }) => {
     }, []);
 
     const chatwootConfigured = Boolean(status?.chatwootConfigured);
+    const dashboardActive = Boolean(
+        status?.dashboardActive
+        || hasOperationalDashboardAccess(accessState),
+    );
     const metaAdsConfigured = Boolean(status?.metaAdsConfigured);
     const metaCapiConfigured = Boolean(status?.metaCapiConfigured);
     const googleCalendarConfigured = Boolean(status?.googleCalendarConfigured);
@@ -2928,25 +2934,25 @@ const ConnectStep = ({ project }: { project: OnboardingBreProjectV1 }) => {
         setManualActiveKey(null);
     };
 
-    // En cuanto Simplia escribe el secret de Chatwoot, el gate del dashboard
-    // (AuthContext) debe refrescarse sin pedir re-login.
+    // El gate central se refresca solo cuando el servidor confirma acceso
+    // operativo. Guardar el token no equivale a iniciar la prueba.
     useEffect(() => {
-        if (chatwootConfigured) void refreshOnboardingStatus();
-    }, [chatwootConfigured, refreshOnboardingStatus]);
+        if (status?.dashboardActive) void refreshOnboardingStatus();
+    }, [status?.dashboardActive, refreshOnboardingStatus]);
 
     // Estado final: el negocio completó sus integraciones → avisar a
     // Simplia (idempotente en el servidor) para la configuración manual.
     const activationRequested = useRef(false);
     useEffect(() => {
         if (isPlatformAdmin) return;
-        if (clientIntegrationsDone && !chatwootConfigured && !activationRequested.current) {
+        if (clientIntegrationsDone && !dashboardActive && !activationRequested.current) {
             activationRequested.current = true;
             requestActivation().catch((err) => {
                 activationRequested.current = false;
                 console.error("No se pudo solicitar la activación:", err);
             });
         }
-    }, [clientIntegrationsDone, chatwootConfigured, isPlatformAdmin]);
+    }, [clientIntegrationsDone, dashboardActive, isPlatformAdmin]);
 
     if (isPlatformAdmin) {
         // Vista para Simplia: aquí no hay nada que llenar — las credenciales
@@ -2993,26 +2999,31 @@ const ConnectStep = ({ project }: { project: OnboardingBreProjectV1 }) => {
                     <CardHeader>
                         <div className="flex items-center gap-3">
                             <div className="rounded-full bg-primary/10 p-3">
-                                {chatwootConfigured
+                                {dashboardActive
                                     ? <CheckCircle2 className="h-6 w-6 text-primary" />
                                     : <Sparkles className="h-6 w-6 text-primary" />}
                             </div>
                             <div>
                                 <CardTitle className="text-xl">
-                                    {chatwootConfigured ? "¡Tu dashboard está activo!" : "¡Todo listo de tu parte!"}
+                                    {dashboardActive ? "¡Tu dashboard está activo!" : "¡Todo listo de tu parte!"}
                                 </CardTitle>
                                 <CardDescription>
-                                    {chatwootConfigured
+                                    {dashboardActive
                                         ? "El equipo de Simplia terminó de configurar tu plataforma."
-                                        : "Nuestros técnicos están configurando tu dashboard."}
+                                        : chatwootConfigured
+                                            ? "Chatwoot ya está conectado; falta completar la sincronización inicial."
+                                            : "Nuestros técnicos están configurando tu dashboard."}
                                 </CardDescription>
                             </div>
                         </div>
                     </CardHeader>
                     <CardContent className="space-y-4">
-                        {chatwootConfigured ? (
+                        {dashboardActive ? (
                             <div className="flex justify-end">
-                                <Button onClick={() => navigate("/")}>
+                                <Button onClick={async () => {
+                                    await refreshOnboardingStatus();
+                                    navigate("/", { replace: true });
+                                }}>
                                     Ir al dashboard
                                     <ChevronRight className="ml-2 h-4 w-4" />
                                 </Button>

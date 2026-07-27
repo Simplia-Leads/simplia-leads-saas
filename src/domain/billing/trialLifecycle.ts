@@ -55,6 +55,14 @@ export interface ResolvedTrialLifecycle {
     cleanupEligible: boolean;
 }
 
+export const hasOperationalDashboardAccess = (
+    state: Pick<OrganizationAccessState, "status" | "accessAllowed"> | null | undefined,
+): boolean =>
+    Boolean(
+        state?.accessAllowed
+        && ["trial_active", "active", "past_due"].includes(state.status),
+    );
+
 const asDate = (value?: Date | string | null) => {
     if (!value) return null;
     const date = value instanceof Date ? value : new Date(value);

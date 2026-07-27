@@ -3,6 +3,7 @@ import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { ensureChatwootWebhook } from "../_shared/chatwoot-webhooks.ts";
 import { ensureChatwootLabels, ensureChatwootContactAttributes } from "../_shared/chatwoot-provisioning.ts";
+import { resolveChatwootProfileAccess, resolveOrganizationChatwootBaseUrl } from "../_shared/chatwoot-instance.ts";
 import { N8N_BASE_URL, createOrUpdateN8nGoogleCalendarCredential } from "../_shared/n8n.ts";
 import { buildGoogleCalendarOAuthCallbackUrl, createGoogleOAuthState } from "../_shared/google-oauth-state.ts";
 import { requiresGoogleIntegration } from "../_shared/google-integration.ts";
@@ -149,8 +150,28 @@ const validateChatwootCredentials = async (baseUrl: string, accountId: number, a
         throw new Error(`Chatwoot rechazó el token (HTTP ${response.status}). Verifica el API token.`);
     }
     const profile = await response.json().catch(() => ({} as UnknownRecord));
-    if (Number(profile?.account_id) !== accountId) {
-        throw new Error(`Este token pertenece a la cuenta de Chatwoot ${profile?.account_id ?? "desconocida"}, no a la cuenta ${accountId}.`);
+    const access = resolveChatwootProfileAccess(profile, accountId);
+    if (!access.belongsToAccount) {
+        throw new Error(
+            `El token no pertenece a la cuenta ${accountId}. Copia el API access token desde Perfil → Access Token del administrador de esa cuenta.`,
+        );
+    }
+    if (!access.isAdministrator) {
+        throw new Error(
+            "El token pertenece a la cuenta, pero no tiene permisos de administrador. Usa el API access token de un administrador de Chatwoot.",
+        );
+    }
+
+    // A valid profile token is not enough: activation needs permission to
+    // list/create account webhooks. Verify that before persisting anything.
+    const webhookAccess = await fetch(`${baseUrl}/api/v1/accounts/${accountId}/webhooks`, {
+        headers: { api_access_token: apiToken },
+        signal: AbortSignal.timeout(15000),
+    });
+    if (!webhookAccess.ok) {
+        throw new Error(
+            `Chatwoot no permitió administrar los webhooks de la cuenta ${accountId} (HTTP ${webhookAccess.status}). Usa el API access token de Perfil → Access Token, no un token de inbox ni de Platform App.`,
+        );
     }
     return profile;
 };
@@ -224,11 +245,16 @@ const getStatusForOrg = async (supabase: SupabaseClient, supabaseUrl: string, or
             .maybeSingle(),
     ]);
 
-    const { data: mapping } = await supabase
-        .from("organization_chatwoot_accounts")
-        .select("chatwoot_account_id")
-        .eq("organization_id", organizationId)
-        .maybeSingle();
+    const [{ data: mapping }, { data: dashboardActive }] = await Promise.all([
+        supabase
+            .from("organization_chatwoot_accounts")
+            .select("chatwoot_account_id, chatwoot_base_url")
+            .eq("organization_id", organizationId)
+            .maybeSingle(),
+        supabase.rpc("organization_has_operational_access", {
+            p_organization_id: organizationId,
+        }),
+    ]);
 
     const googleCalendarCredentialSaved = Boolean(gcalClientIdSet.data && gcalClientSecretSet.data);
     const googleCalendarConnected = cleanText((gcalIntegrationRow.data as UnknownRecord | null)?.metadata?.status) === "connected";
@@ -243,6 +269,8 @@ const getStatusForOrg = async (supabase: SupabaseClient, supabaseUrl: string, or
     return {
         chatwootConfigured: Boolean(chatwootTokenSet.data),
         chatwootAccountId: (mapping as UnknownRecord | null)?.chatwoot_account_id ?? null,
+        chatwootBaseUrl: cleanText((mapping as UnknownRecord | null)?.chatwoot_base_url) || null,
+        dashboardActive: Boolean(dashboardActive),
         webhookConfigured: Boolean(webhookSecretSet.data),
         webhookUrl: webhookSecretSet.data ? buildWebhookUrl(supabaseUrl) : null,
         openaiConfigured: Boolean(openaiKeySet.data),
@@ -472,13 +500,20 @@ const syncAndStartTrial = async (
         syncPayload.success !== true ||
         Number(syncPayload.synced_accounts ?? 0) < 1
     ) {
+        const failureReason = errorMessage(
+            syncPayload.error ?? syncPayload.results ?? syncPayload.skipped_accounts ?? syncResponse.status,
+        ).slice(0, 500);
         await supabase.from("trial_lifecycle_events").insert({
             organization_id: organizationId,
             event_name: "activation_sync_failed",
-            details: { http_status: syncResponse.status, pii_stored: false },
+            details: {
+                http_status: syncResponse.status,
+                reason: failureReason,
+                pii_stored: false,
+            },
         });
         throw new Error(
-            `La sincronización inicial falló y la prueba no comenzó: ${errorMessage(syncPayload.error ?? syncPayload.results ?? syncResponse.status)}`,
+            `La sincronización inicial falló y la prueba no comenzó: ${failureReason}`,
         );
     }
 
@@ -552,7 +587,10 @@ serve(async (req) => {
         }
 
         const action = cleanText(body.action || "get_status") || "get_status";
-        const chatwootBaseUrl = cleanText(body.chatwootBaseUrl) || Deno.env.get("CHATWOOT_BASE_URL") || "https://app.chatwoot.com";
+        const chatwootBaseUrl = resolveOrganizationChatwootBaseUrl(
+            body.chatwootBaseUrl,
+            Deno.env.get("CHATWOOT_BASE_URL"),
+        );
 
         if (action === "get_status") {
             // 403, NUNCA 401: el cliente frontend (EdgeFunctionClient) hace
@@ -987,13 +1025,14 @@ serve(async (req) => {
                 const organizationId = cleanText(project.organization_id);
                 if (!organizationId) continue;
 
-                const { data: hasToken } = await supabase.rpc("has_organization_secret", {
-                    p_organization_id: organizationId,
-                    p_secret_key: "chatwoot_api_token",
-                });
-                if (hasToken) continue; // already activated
-
-                const [{ data: org }, ownerEmail, { data: reviewRow }, orgStatus] = await Promise.all([
+                const [
+                    { data: org },
+                    ownerEmail,
+                    { data: reviewRow },
+                    orgStatus,
+                    { data: trialState },
+                    { data: lastActivationFailure },
+                ] = await Promise.all([
                     supabase.from("organizations").select("name").eq("id", organizationId).maybeSingle(),
                     getOrganizationOwnerEmail(supabase, organizationId),
                     bre.from("technical_review_queue")
@@ -1003,7 +1042,33 @@ serve(async (req) => {
                         .limit(1)
                         .maybeSingle(),
                     getStatusForOrg(supabase, supabaseUrl, organizationId),
+                    supabase
+                        .from("organization_trials")
+                        .select("status,trial_started_at")
+                        .eq("organization_id", organizationId)
+                        .maybeSingle(),
+                    supabase
+                        .from("trial_lifecycle_events")
+                        .select("created_at")
+                        .eq("organization_id", organizationId)
+                        .eq("event_name", "activation_sync_failed")
+                        .order("created_at", { ascending: false })
+                        .limit(1)
+                        .maybeSingle(),
                 ]);
+
+                // A saved token only means that technical work began. Trial
+                // activations stay visible until the initial sync actually
+                // starts the 120-hour trial. Legacy (non-trial) activations
+                // keep their previous token-based completion rule.
+                const typedTrial = (trialState as UnknownRecord | null);
+                if (
+                    (typedTrial?.trial_started_at)
+                    || ["trial_active", "converted"].includes(cleanText(typedTrial?.status))
+                    || (!typedTrial && orgStatus.chatwootConfigured)
+                ) {
+                    continue;
+                }
 
                 items.push({
                     organizationId,
@@ -1019,6 +1084,9 @@ serve(async (req) => {
                         orgStatus.metaAdsConfigured && orgStatus.metaCapiConfigured
                         && (!requiresGoogleIntegration(orgStatus.operationalObjective) || orgStatus.googleCalendarConfigured),
                     ),
+                    chatwootCredentialSaved: orgStatus.chatwootConfigured,
+                    webhookConfigured: orgStatus.webhookConfigured,
+                    lastActivationFailedAt: (lastActivationFailure as UnknownRecord | null)?.created_at ?? null,
                 });
             }
 
@@ -1191,6 +1259,8 @@ serve(async (req) => {
                 status: {
                     chatwootConfigured: true,
                     chatwootAccountId: accountId,
+                    chatwootBaseUrl,
+                    dashboardActive: trialRow ? Boolean(trialActivation?.trialStartedAt) : true,
                     webhookConfigured,
                     webhookUrl: webhookConfigured ? webhookUrl : null,
                     trial: trialActivation,

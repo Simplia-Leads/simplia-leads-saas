@@ -2,6 +2,7 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { ensureChatwootWebhook } from "../_shared/chatwoot-webhooks.ts";
+import { resolveOrganizationChatwootBaseUrl } from "../_shared/chatwoot-instance.ts";
 import { canCreateBreProject, type BreProjectTrialAccess } from "../_shared/onboarding-access.ts";
 import { isValidIanaTimezone, resolveAppointmentTimezone } from "../_shared/timezone.ts";
 
@@ -5616,7 +5617,7 @@ serve(async (req) => {
 
             try {
                 const { data: mapping } = await admin.from("organization_chatwoot_accounts")
-                    .select("chatwoot_account_id")
+                    .select("chatwoot_account_id, chatwoot_base_url")
                     .eq("organization_id", project.organization_id)
                     .maybeSingle();
                 const chatwootAccountId = Number((mapping as any)?.chatwoot_account_id || 0);
@@ -5625,7 +5626,10 @@ serve(async (req) => {
                     p_secret_key: "chatwoot_api_token",
                 });
                 if (chatwootAccountId && chatwootApiToken) {
-                    const chatwootBaseUrl = Deno.env.get("CHATWOOT_BASE_URL") || "https://app.chatwoot.com";
+                    const chatwootBaseUrl = resolveOrganizationChatwootBaseUrl(
+                        (mapping as any)?.chatwoot_base_url,
+                        Deno.env.get("CHATWOOT_BASE_URL"),
+                    );
                     await ensureChatwootWebhook(chatwootBaseUrl, chatwootAccountId, String(chatwootApiToken), webhookUrl, "SimpliaLeads Bot", ["message_created"]);
                 }
             } catch (error) {

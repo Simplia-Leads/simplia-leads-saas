@@ -7,6 +7,7 @@
 // here directly for the platform_admin "Ver dashboard" view-as flow, since a
 // platform_admin owns no organization of its own.
 let currentChatwootAccountId: number | null = null;
+let currentChatwootBaseUrl: string | null = null;
 const listeners = new Set<(accountId: number | null) => void>();
 
 export const setChatwootAccountId = (accountId: number | null) => {
@@ -15,6 +16,12 @@ export const setChatwootAccountId = (accountId: number | null) => {
 };
 
 export const getChatwootAccountId = (): number | null => currentChatwootAccountId;
+
+export const setChatwootBaseUrl = (baseUrl: string | null) => {
+    currentChatwootBaseUrl = baseUrl?.trim().replace(/\/$/, "") || null;
+};
+
+export const getChatwootBaseUrl = (): string | null => currentChatwootBaseUrl;
 
 // React hooks that gate a query on the account id being resolved (e.g. Meta
 // Ads config/insights, which 400 as "not configured" if fired with account 0)

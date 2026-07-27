@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { supabase } from '@/lib/supabase';
 import type { User } from '@supabase/supabase-js';
 import { AuthContext, type SignUpBillingData, type UserRole } from './authContextValue';
-import { setChatwootAccountId } from '@/lib/chatwootRuntimeConfig';
+import { setChatwootAccountId, setChatwootBaseUrl } from '@/lib/chatwootRuntimeConfig';
 import { getAdminViewTarget, setAdminViewTarget } from '@/lib/adminViewContext';
 import { queryClient } from '@/app/queryClient';
 import type { SubscriptionStatus } from '@/infrastructure/supabase/BillingClient';
@@ -47,6 +47,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
             // no es el suyo, es el del negocio que está viendo.
             if (!getAdminViewTarget()) {
                 setChatwootAccountId(null);
+                setChatwootBaseUrl(null);
             }
             return;
         }
@@ -55,7 +56,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
                 p_organization_id: orgId,
                 p_secret_key: 'chatwoot_api_token',
             }),
-            supabase.from('organization_chatwoot_accounts').select('chatwoot_account_id').eq('organization_id', orgId).maybeSingle(),
+            supabase.from('organization_chatwoot_accounts').select('chatwoot_account_id, chatwoot_base_url').eq('organization_id', orgId).maybeSingle(),
             supabase.from('organization_subscriptions').select('status').eq('organization_id', orgId).maybeSingle(),
             supabase.rpc('has_approved_initial_payment', { target_organization_id: orgId }),
             supabase.rpc('get_my_access_state').then(({ data, error }) => {
@@ -73,6 +74,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
             setOnboardingCompleted(Boolean(secretResult.data));
         }
         setChatwootAccountId((mappingResult.data?.chatwoot_account_id as number | undefined) ?? null);
+        setChatwootBaseUrl((mappingResult.data?.chatwoot_base_url as string | undefined) ?? null);
         setSubscriptionStatus((subscriptionResult.data?.status as SubscriptionStatus | undefined) ?? null);
         setAccessState(resolvedAccessState);
         if (paymentGateResult.error) {
@@ -153,6 +155,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
                 setPaymentGateSatisfied(false);
                 setAccessState(null);
                 setChatwootAccountId(null);
+                setChatwootBaseUrl(null);
                 setLoading(false);
             }
         });

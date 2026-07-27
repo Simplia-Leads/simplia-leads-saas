@@ -5,6 +5,9 @@ const jiti = createJiti(import.meta.url);
 const { parseChatwootConnectionUrl, resolveChatwootActivationInput, SELF_HOSTED_URL_EXAMPLE } = jiti(
     "../../src/features/admin/model/chatwootConnectionInput.ts",
 );
+const { resolveChatwootProfileAccess, resolveOrganizationChatwootBaseUrl } = jiti(
+    "../../supabase/functions/_shared/chatwoot-instance.ts",
+);
 
 const test = (name, fn) => {
     try {
@@ -116,4 +119,52 @@ test("Self-hosted: garbage that is not a hostname is an invalid-URL error", () =
     assert.equal(result.mode, "self_hosted");
     assert.equal(result.baseUrl, null);
     assert.ok(result.error);
+});
+
+test("runtime Chatwoot resolution prefers the organization's self-hosted origin", () => {
+    assert.equal(
+        resolveOrganizationChatwootBaseUrl(
+            "https://simplia-leads-saas-testings-production.up.railway.app/app/accounts/2/settings/inboxes/1",
+            "https://app.chatwoot.com",
+        ),
+        "https://simplia-leads-saas-testings-production.up.railway.app",
+    );
+});
+
+test("runtime Chatwoot resolution falls back to the shared instance for legacy rows", () => {
+    assert.equal(
+        resolveOrganizationChatwootBaseUrl(null, "https://legacy-chatwoot.example.com/"),
+        "https://legacy-chatwoot.example.com",
+    );
+});
+
+test("Chatwoot activation accepts an administrator of the requested account", () => {
+    const access = resolveChatwootProfileAccess({
+        account_id: 1,
+        role: "agent",
+        accounts: [
+            { id: 2, permissions: ["administrator"] },
+        ],
+    }, 2);
+    assert.deepEqual(access, { belongsToAccount: true, isAdministrator: true });
+});
+
+test("Chatwoot activation rejects a valid token without administrator permission", () => {
+    const access = resolveChatwootProfileAccess({
+        account_id: 2,
+        role: "agent",
+        accounts: [
+            { id: 2, permissions: ["agent"] },
+        ],
+    }, 2);
+    assert.deepEqual(access, { belongsToAccount: true, isAdministrator: false });
+});
+
+test("Chatwoot activation rejects a token from another account", () => {
+    const access = resolveChatwootProfileAccess({
+        account_id: 1,
+        role: "administrator",
+        accounts: [{ id: 1, permissions: ["administrator"] }],
+    }, 2);
+    assert.deepEqual(access, { belongsToAccount: false, isAdministrator: false });
 });

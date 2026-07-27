@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import createJiti from "jiti";
 
 const jiti = createJiti(import.meta.url);
-const { resolveTrialLifecycle } = jiti("../../src/domain/billing/trialLifecycle.ts");
+const { hasOperationalDashboardAccess, resolveTrialLifecycle } = jiti("../../src/domain/billing/trialLifecycle.ts");
 
 const test = (name, fn) => {
     try {
@@ -43,6 +43,20 @@ test("activation pending pauses onboarding expiry", () => {
     assert.equal(result.status, "activation_pending");
     assert.equal(result.accessAllowed, true);
     assert.equal(result.cleanupEligible, false);
+});
+
+test("activation pending never presents the dashboard as active", () => {
+    assert.equal(hasOperationalDashboardAccess({
+        status: "activation_pending",
+        accessAllowed: true,
+    }), false);
+});
+
+test("only an active trial or paid operational state presents the dashboard as active", () => {
+    assert.equal(hasOperationalDashboardAccess({ status: "trial_active", accessAllowed: true }), true);
+    assert.equal(hasOperationalDashboardAccess({ status: "active", accessAllowed: true }), true);
+    assert.equal(hasOperationalDashboardAccess({ status: "past_due", accessAllowed: true }), true);
+    assert.equal(hasOperationalDashboardAccess({ status: "trial_active", accessAllowed: false }), false);
 });
 
 test("trial remains active before 120 hours", () => {

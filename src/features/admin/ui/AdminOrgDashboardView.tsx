@@ -8,7 +8,7 @@ import { DashboardDataProvider } from "@/context/DashboardDataContext";
 import DashboardLayout from "@/components/DashboardLayout";
 import { getOrganizationStatus } from "@/infrastructure/supabase/AdminPortalClient";
 import { setAdminViewTarget } from "@/lib/adminViewContext";
-import { setChatwootAccountId } from "@/lib/chatwootRuntimeConfig";
+import { setChatwootAccountId, setChatwootBaseUrl } from "@/lib/chatwootRuntimeConfig";
 
 // "Ver dashboard" desde /admin: monta el mismo DashboardDataProvider +
 // DashboardLayout que usa cualquier negocio, pero con el acceso restringido
@@ -36,6 +36,7 @@ export const AdminOrgDashboardView = () => {
                 }
                 setAdminViewTarget({ organizationId, organizationName, chatwootAccountId: orgStatus.chatwootAccountId });
                 setChatwootAccountId(orgStatus.chatwootAccountId);
+                setChatwootBaseUrl(orgStatus.chatwootBaseUrl);
                 setStatus("ready");
             })
             .catch((err) => {
@@ -48,6 +49,7 @@ export const AdminOrgDashboardView = () => {
             active = false;
             setAdminViewTarget(null);
             setChatwootAccountId(null);
+            setChatwootBaseUrl(null);
         };
     }, [organizationId, organizationName, role]);
 

@@ -1,6 +1,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { resolveOrganizationChatwootBaseUrl } from "../_shared/chatwoot-instance.ts";
 
 const corsHeaders = {
     "Access-Control-Allow-Origin": "*",
@@ -119,7 +120,7 @@ serve(async (req) => {
 
         const { data: mapping } = await supabase
             .from("organization_chatwoot_accounts")
-            .select("chatwoot_account_id")
+            .select("chatwoot_account_id, chatwoot_base_url")
             .eq("organization_id", organizationId)
             .maybeSingle();
         const accountId = (mapping as UnknownRecord | null)?.chatwoot_account_id;
@@ -135,7 +136,10 @@ serve(async (req) => {
             return jsonResponse({ error: "No se encontró el token de Chatwoot de esta organización." }, { status: 409 });
         }
 
-        const chatwootBaseUrl = Deno.env.get("CHATWOOT_BASE_URL") || "https://app.chatwoot.com";
+        const chatwootBaseUrl = resolveOrganizationChatwootBaseUrl(
+            (mapping as UnknownRecord | null)?.chatwoot_base_url,
+            Deno.env.get("CHATWOOT_BASE_URL"),
+        );
         const targetUrl = `${chatwootBaseUrl}/api/v1/accounts/${accountId}${path}${buildQueryString(body.params)}`;
 
         const chatwootResponse = await fetch(targetUrl, {

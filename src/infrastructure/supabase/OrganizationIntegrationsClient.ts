@@ -1,8 +1,12 @@
 import { invokeAuthenticatedFunction } from "@/infrastructure/supabase/EdgeFunctionClient";
 
 export interface OrganizationIntegrationsStatus {
+    /** Credencial guardada; no implica que la sincronización inicial haya terminado. */
     chatwootConfigured: boolean;
     chatwootAccountId: number | null;
+    chatwootBaseUrl: string | null;
+    /** Fuente de verdad del servidor: prueba iniciada o suscripción operativa. */
+    dashboardActive: boolean;
     webhookConfigured: boolean;
     webhookUrl: string | null;
     openaiConfigured: boolean;

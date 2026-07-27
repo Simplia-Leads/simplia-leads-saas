@@ -1,6 +1,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { resolveOrganizationChatwootBaseUrl } from "../_shared/chatwoot-instance.ts";
 
 const corsHeaders = {
     "Access-Control-Allow-Origin": "*",
@@ -327,15 +328,12 @@ serve(async (req) => {
     try {
         const supabaseUrl = Deno.env.get("SUPABASE_URL") ?? "";
         const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
-        // Only the Chatwoot base URL is global (shared across every business,
-        // see CLAUDE.md). Account id and API token are per-organization and
-        // resolved below -- this function used to read them from a single
-        // business's env vars, which silently broke reconciliation for
-        // everyone once the project went multi-tenant.
-        const chatwootBaseUrl = Deno.env.get("CHATWOOT_BASE_URL") ?? Deno.env.get("VITE_CHATWOOT_BASE_URL") ?? "";
+        const fallbackChatwootBaseUrl = Deno.env.get("CHATWOOT_BASE_URL")
+            ?? Deno.env.get("VITE_CHATWOOT_BASE_URL")
+            ?? "https://app.chatwoot.com";
 
-        if (!supabaseUrl || !serviceRoleKey || !chatwootBaseUrl) {
-            throw new Error("Missing Supabase or Chatwoot environment variables.");
+        if (!supabaseUrl || !serviceRoleKey) {
+            throw new Error("Missing Supabase environment variables.");
         }
 
         const supabase = createClient(supabaseUrl, serviceRoleKey);
@@ -389,7 +387,7 @@ serve(async (req) => {
 
         const { data: accountRow } = await supabase
             .from("organization_chatwoot_accounts")
-            .select("chatwoot_account_id")
+            .select("chatwoot_account_id, chatwoot_base_url")
             .eq("organization_id", organizationId)
             .maybeSingle();
 
@@ -398,6 +396,10 @@ serve(async (req) => {
         }
 
         const chatwootAccountId = Number(accountRow.chatwoot_account_id);
+        const chatwootBaseUrl = resolveOrganizationChatwootBaseUrl(
+            accountRow.chatwoot_base_url,
+            fallbackChatwootBaseUrl,
+        );
 
         const { data: resolvedApiToken, error: secretError } = await supabase.rpc("get_organization_secret", {
             p_organization_id: organizationId,

@@ -1,6 +1,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { resolveOrganizationChatwootBaseUrl } from "../_shared/chatwoot-instance.ts";
 
 const corsHeaders = {
     "Access-Control-Allow-Origin": "*",
@@ -434,6 +435,7 @@ const buildAttributeHistoryRows = (
 type AccountTarget = {
     organizationId: string;
     chatwootAccountId: number;
+    chatwootBaseUrl: string;
     apiToken: string;
 };
 
@@ -442,21 +444,22 @@ type SkippedAccount = {
     reason: string;
 };
 
-// Chatwoot credentials are per-organization (multi-tenant), never global:
-// the account id lives in public.organization_chatwoot_accounts and the API
-// token is a per-org secret resolved via get_organization_secret(), exactly
-// like chatwoot-label-webhook already resolves chatwoot_webhook_secret.
+// Chatwoot credentials and instance URL are per-organization (multi-tenant),
+// never global: account id + base URL live in
+// public.organization_chatwoot_accounts and the API token is resolved from
+// Vault via get_organization_secret().
 // This function used to read a single VITE_CHATWOOT_ACCOUNT_ID/VITE_CHATWOOT_API_TOKEN
 // pair from Edge Function env vars, which only ever covered one business and
 // silently no-oped (missing env vars -> thrown error before any row was
 // written) for everyone once the project went multi-tenant.
 const resolveAccountTargets = async (
     supabase: ReturnType<typeof createClient>,
+    fallbackChatwootBaseUrl: string,
     organizationIdFilter?: string,
 ): Promise<{ targets: AccountTarget[]; skipped: SkippedAccount[] }> => {
     let query = supabase
         .from("organization_chatwoot_accounts")
-        .select("organization_id, chatwoot_account_id");
+        .select("organization_id, chatwoot_account_id, chatwoot_base_url");
 
     if (organizationIdFilter) {
         query = query.eq("organization_id", organizationIdFilter);
@@ -486,7 +489,15 @@ const resolveAccountTargets = async (
             continue;
         }
 
-        targets.push({ organizationId, chatwootAccountId, apiToken: apiToken as string });
+        targets.push({
+            organizationId,
+            chatwootAccountId,
+            chatwootBaseUrl: resolveOrganizationChatwootBaseUrl(
+                account.chatwoot_base_url,
+                fallbackChatwootBaseUrl,
+            ),
+            apiToken: apiToken as string,
+        });
     }
 
     return { targets, skipped };
@@ -547,6 +558,7 @@ const syncAccount = async (params: {
         .insert({
             sync_type: mode === "full" ? "daily_full" : "daily_delta",
             status: "running",
+            chatwoot_account_id: dashboardAccountId,
             stats: {
                 mode,
                 window_hours: windowHours,
@@ -953,10 +965,12 @@ serve(async (req) => {
     try {
         const supabaseUrl = Deno.env.get("SUPABASE_URL") ?? "";
         const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
-        const chatwootBase = Deno.env.get("VITE_CHATWOOT_BASE_URL") ?? Deno.env.get("CHATWOOT_BASE_URL") ?? "";
+        const fallbackChatwootBase = Deno.env.get("VITE_CHATWOOT_BASE_URL")
+            ?? Deno.env.get("CHATWOOT_BASE_URL")
+            ?? "https://app.chatwoot.com";
 
-        if (!supabaseUrl || !serviceRoleKey || !chatwootBase) {
-            throw new Error("Missing required Supabase or Chatwoot environment variables.");
+        if (!supabaseUrl || !serviceRoleKey) {
+            throw new Error("Missing required Supabase environment variables.");
         }
 
         const supabase = createClient(supabaseUrl, serviceRoleKey);
@@ -969,14 +983,18 @@ serve(async (req) => {
         const maxPages = Math.max(1, Math.min(Number(body.max_pages || MAX_CHATWOOT_PAGES), MAX_CHATWOOT_PAGES));
         const organizationIdFilter = typeof body.organization_id === "string" ? body.organization_id : undefined;
 
-        const { targets, skipped } = await resolveAccountTargets(supabase, organizationIdFilter);
+        const { targets, skipped } = await resolveAccountTargets(
+            supabase,
+            fallbackChatwootBase,
+            organizationIdFilter,
+        );
 
         const results = [];
         for (const target of targets) {
             try {
                 const result = await syncAccount({
                     supabase,
-                    chatwootBase,
+                    chatwootBase: target.chatwootBaseUrl,
                     organizationId: target.organizationId,
                     chatwootAccountId: target.chatwootAccountId,
                     apiToken: target.apiToken,

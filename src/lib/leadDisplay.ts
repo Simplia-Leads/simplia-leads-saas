@@ -2,7 +2,10 @@ import { config } from "@/config";
 import type { ConversationMessage, Inbox, LeadLike } from "@/domain/lead";
 import { asRecord } from "@/domain/common/types";
 import { resolveLeadAttributes } from "@/domain/lead";
-import { getChatwootAccountId as getCurrentOrgChatwootAccountId } from "@/lib/chatwootRuntimeConfig";
+import {
+    getChatwootAccountId as getCurrentOrgChatwootAccountId,
+    getChatwootBaseUrl,
+} from "@/lib/chatwootRuntimeConfig";
 
 type LeadDisplayInput = Partial<LeadLike> & {
     account_id?: unknown;
@@ -252,7 +255,8 @@ export const getChatwootUrl = (input: ChatwootUrlInput) => {
         }
     }
 
-    return `${config.chatwoot.publicUrl}/app/accounts/${getCurrentOrgChatwootAccountId()}/conversations/${conversationId}`;
+    const chatwootBaseUrl = getChatwootBaseUrl() || config.chatwoot.publicUrl;
+    return `${chatwootBaseUrl}/app/accounts/${getCurrentOrgChatwootAccountId()}/conversations/${conversationId}`;
 };
 
 export const getInitials = (name: string) =>
@@ -415,7 +419,7 @@ const findTextByKeys = (value: unknown, keys: string[], depth = 0, visited = new
 
 const isChatwootUrl = (url: string) => {
     try {
-        const chatwootHost = new URL(config.chatwoot.publicUrl).hostname;
+        const chatwootHost = new URL(getChatwootBaseUrl() || config.chatwoot.publicUrl).hostname;
         return new URL(url).hostname.includes(chatwootHost);
     } catch {
         return false;

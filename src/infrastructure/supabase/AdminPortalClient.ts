@@ -145,8 +145,10 @@ export const adminSaveChatwootCredentials = async (
     apiToken: string,
     accountId: number,
     chatwootBaseUrl?: string | null,
-): Promise<{ warning: string | null }> => {
-    const result = await invokeAuthenticatedFunction<BaseResponse>(FUNCTION_NAME, {
+): Promise<{ warning: string | null; dashboardActive: boolean }> => {
+    const result = await invokeAuthenticatedFunction<BaseResponse & {
+        status?: { dashboardActive?: boolean };
+    }>(FUNCTION_NAME, {
         action: "admin_save_chatwoot_credentials",
         targetOrganizationId,
         apiToken,
@@ -157,7 +159,10 @@ export const adminSaveChatwootCredentials = async (
         ...(chatwootBaseUrl ? { chatwootBaseUrl } : {}),
     });
     if (!result.ok) throw new Error(result.error || "No se pudieron guardar las credenciales de Chatwoot.");
-    return { warning: result.warning ?? null };
+    return {
+        warning: result.warning ?? null,
+        dashboardActive: Boolean(result.status?.dashboardActive),
+    };
 };
 
 /** Borra COMPLETAMENTE un negocio (BDD + storage). Irreversible. */

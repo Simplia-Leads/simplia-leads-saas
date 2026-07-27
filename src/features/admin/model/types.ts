@@ -8,6 +8,10 @@ export interface PendingActivationRow {
     reviewStatus: string;
     /** El cliente ya completó OpenAI + Meta Ads + Meta CAPI. */
     clientIntegrationsReady: boolean;
+    /** Las credenciales se guardaron, pero esto no implica que la sincronización inicial haya terminado. */
+    chatwootCredentialSaved: boolean;
+    webhookConfigured: boolean;
+    lastActivationFailedAt: string | null;
 }
 
 export type AdminSubscriptionStatus = "active" | "past_due" | "suspended" | "canceled";

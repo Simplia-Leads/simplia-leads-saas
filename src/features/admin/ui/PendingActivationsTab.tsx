@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { AlertCircle, CheckCircle2, Eye, EyeOff, ExternalLink, Loader2, RefreshCw, Search, X } from "lucide-react";
+import { AlertCircle, CheckCircle2, Eye, EyeOff, ExternalLink, Loader2, RefreshCw, RotateCcw, Search, X } from "lucide-react";
 import { toast } from "sonner";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import {
@@ -21,7 +21,11 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { listPendingActivations, adminSaveChatwootCredentials } from "@/infrastructure/supabase/AdminPortalClient";
+import {
+    adminRetryTrialActivation,
+    adminSaveChatwootCredentials,
+    listPendingActivations,
+} from "@/infrastructure/supabase/AdminPortalClient";
 import type { OrgFilter, PendingActivationRow } from "@/features/admin/model/types";
 import { REVIEW_STATUS_LABELS, reviewStatusBadgeClassName } from "@/features/admin/model/statusLabels";
 import { resolveChatwootActivationInput, SELF_HOSTED_URL_EXAMPLE } from "@/features/admin/model/chatwootConnectionInput";
@@ -51,19 +55,34 @@ const ActivationForm = ({ row, onActivated }: { row: PendingActivationRow; onAct
             }
             return adminSaveChatwootCredentials(row.organizationId, apiToken.trim(), resolution.accountId, resolution.baseUrl);
         },
-        onSuccess: ({ warning: saveWarning }) => {
+        onSuccess: ({ warning: saveWarning, dashboardActive }) => {
             setWarning(saveWarning ?? "");
+            if (dashboardActive) {
+                toast.success(`Dashboard de ${row.organizationName} activado`);
+                if (saveWarning) toast.warning(saveWarning, { duration: 12000 });
+                onActivated();
+                return;
+            }
+            setError("Las credenciales se guardaron, pero la activación todavía no terminó. Reintenta la sincronización.");
+        },
+        onError: (err) => setError(err instanceof Error ? err.message : "No se pudo activar el dashboard."),
+    });
+    const retryMutation = useMutation({
+        mutationFn: () => adminRetryTrialActivation(row.organizationId),
+        onSuccess: () => {
             toast.success(`Dashboard de ${row.organizationName} activado`);
             onActivated();
         },
-        onError: (err) => setError(err instanceof Error ? err.message : "No se pudo activar el dashboard."),
+        onError: (err) => setError(err instanceof Error ? err.message : "No se pudo reintentar la activación."),
     });
 
     const canSubmit =
         apiToken.trim().length > 0 &&
         resolution.accountId !== null &&
         resolution.error === null &&
-        !mutation.isPending;
+        !mutation.isPending &&
+        !retryMutation.isPending;
+    const isPending = mutation.isPending || retryMutation.isPending;
 
     // En self-hosted el Account ID es de solo lectura (viene de la URL); en Cloud
     // es el número que el admin escribe a mano.
@@ -73,6 +92,39 @@ const ActivationForm = ({ row, onActivated }: { row: PendingActivationRow; onAct
 
     return (
         <div className="space-y-4">
+            {row.chatwootCredentialSaved && (
+                <Alert>
+                    <RotateCcw className="h-4 w-4" />
+                    <AlertTitle>Activación técnica pendiente</AlertTitle>
+                    <AlertDescription className="space-y-3">
+                        <p>
+                            Las credenciales y el webhook quedaron guardados, pero la sincronización inicial no terminó.
+                            La prueba todavía no comenzó y el negocio permanece en esta cola.
+                        </p>
+                        {row.lastActivationFailedAt && (
+                            <p className="text-xs">
+                                Último intento fallido: {formatDate(row.lastActivationFailedAt)}.
+                            </p>
+                        )}
+                        <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            disabled={isPending}
+                            onClick={() => {
+                                setError("");
+                                setWarning("");
+                                retryMutation.mutate();
+                            }}
+                        >
+                            {retryMutation.isPending
+                                ? <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                                : <RotateCcw className="mr-2 h-4 w-4" />}
+                            Reintentar sincronización y activar
+                        </Button>
+                    </AlertDescription>
+                </Alert>
+            )}
             {error && (
                 <Alert variant="destructive">
                     <AlertCircle className="h-4 w-4" />
@@ -99,7 +151,7 @@ const ActivationForm = ({ row, onActivated }: { row: PendingActivationRow; onAct
                     placeholder={SELF_HOSTED_URL_EXAMPLE}
                     value={chatwootUrl}
                     onChange={(event) => setChatwootUrl(event.target.value)}
-                    disabled={mutation.isPending}
+                    disabled={isPending}
                     aria-invalid={Boolean(hasUrlText && resolution.error)}
                 />
                 {!hasUrlText ? (
@@ -123,7 +175,7 @@ const ActivationForm = ({ row, onActivated }: { row: PendingActivationRow; onAct
                         autoComplete="off"
                         value={apiToken}
                         onChange={(event) => setApiToken(event.target.value)}
-                        disabled={mutation.isPending}
+                        disabled={isPending}
                         className="pr-10"
                     />
                     <button
@@ -145,7 +197,7 @@ const ActivationForm = ({ row, onActivated }: { row: PendingActivationRow; onAct
                     placeholder="1"
                     value={accountIdFieldValue}
                     onChange={(event) => setManualAccountId(event.target.value)}
-                    disabled={isSelfHosted || mutation.isPending}
+                    disabled={isSelfHosted || isPending}
                     readOnly={isSelfHosted}
                 />
                 <p className="text-xs text-muted-foreground">
@@ -158,7 +210,7 @@ const ActivationForm = ({ row, onActivated }: { row: PendingActivationRow; onAct
                 <AlertDialogTrigger asChild>
                     <Button type="button" disabled={!canSubmit}>
                         {mutation.isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
-                        Activar dashboard
+                        {row.chatwootCredentialSaved ? "Reemplazar credenciales y activar" : "Activar dashboard"}
                     </Button>
                 </AlertDialogTrigger>
                 <AlertDialogContent>
@@ -173,13 +225,13 @@ const ActivationForm = ({ row, onActivated }: { row: PendingActivationRow; onAct
                     </AlertDialogHeader>
                     <AlertDialogFooter>
                         <AlertDialogCancel>Revisar de nuevo</AlertDialogCancel>
-                        <AlertDialogAction disabled={mutation.isPending} onClick={() => mutation.mutate()}>
+                        <AlertDialogAction disabled={isPending} onClick={() => mutation.mutate()}>
                             Confirmar y activar
                         </AlertDialogAction>
                     </AlertDialogFooter>
                 </AlertDialogContent>
             </AlertDialog>
-            {mutation.isPending && (
+            {isPending && (
                 <p className="text-xs text-muted-foreground">
                     Conectando y creando webhooks, etiquetas y atributos en Chatwoot… puede tardar unos segundos.
                 </p>
