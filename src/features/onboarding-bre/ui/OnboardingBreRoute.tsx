@@ -2791,7 +2791,7 @@ const GoogleCalendarIntegrationCard = ({
                 <CardTitle className="text-lg">Google Calendar y Gmail</CardTitle>
                 <CardDescription>
                     Crea tu propio cliente OAuth2 de Google Cloud y comparte su Client ID y Client Secret. En Google Cloud Console habilita <strong>Google Calendar API y Gmail API en el mismo proyecto donde creaste tu cliente OAuth</strong>: así el bot agenda tus citas o reuniones en Google Calendar y envía los correos desde tu propio Gmail.{" "}
-                    <a href="https://www.loom.com/share/7e70e01712fb496f8d543783fd2a25d1" target="_blank" rel="noreferrer" className="underline">Ver video guía</a>
+                    <a href="https://www.loom.com/share/55209fcdd3624b5ebe2bd6494ae81747" target="_blank" rel="noreferrer" className="underline">Ver video guía</a>
                 </CardDescription>
             </CardHeader>
             <CardContent className="space-y-3">
