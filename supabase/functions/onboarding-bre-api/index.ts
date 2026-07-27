@@ -1464,10 +1464,10 @@ const STAGES = {
 // CLASIFICACIÓN OFICIAL:
 // - bienvenida: aplica para citas y reuniones. SOLO PLANTILLA_BIENVENIDA, PLANTILLA_BIENVENIDA_CON_DATOS, PLANTILLA_BIENVENIDA_FALTAN_DATOS y PLANTILLA_BIENVENIDA_SIN_DATOS.
 // - solicita_informacion: aplica para citas y reuniones. Va toda la información del negocio, preguntas FAQ, guía del usuario hacia agendamiento, consultas/respuestas sobre preguntas del usuario y PLANTILLA_AGRADECIMIENTO_LIMITADO. También es el fallback cuando no hay match claro.
-// - solicita_informacion solo citas: PLANTILLA_SIN_CITAS, PLANTILLA_LISTADO_CITAS_PARA_ELIMINAR, PLANTILLA_NUMERO_OBLIGATORIO, PLANTILLA_MIS_CITAS.
+// - solicita_informacion solo citas: PLANTILLA_SIN_CITAS, PLANTILLA_LISTADO_CITAS_PARA_ELIMINAR, PLANTILLA_NUMERO_OBLIGATORIO, PLANTILLA_MIS_CITAS, PLANTILLA_CIUDADES, PLANTILLA_SECTOR_MATCH_CIUDAD_DEDUCIDA, PLANTILLA_UBICACIONES_CON_CIUDAD (listan varias sedes por NOMBRE/ciudad, sin detalle de una sede puntual todavía).
 // - solicita_informacion solo reuniones: PLANTILLA_CONSULTA_UNA_REUNION, PLANTILLA_CONSULTA_VARIAS_REUNIONES, PLANTILLA_CONSULTA_SIN_REUNIONES, PLANTILLA_LISTADO_REUNIONES_PARA_CANCELAR, PLANTILLA_NUMERO_OBLIGATORIO, PLANTILLA_CANCELACION_ABORTADA.
 // - interesado común: PLANTILLA_CLIENTE_INTERESADO, PLANTILLA_AGRADECIMIENTO_UTIL y plantillas de recolección/datos incompletos de cita o reunión.
-// - interesado solo citas: cuando se muestra una sede con detalle (nombre, dirección, horario, maps o ubicación concreta) y se invita a agendar; además PLANTILLA_INTERES_CON_CIUDAD, PLANTILLA_INTERES_CON_AGENCIA, PLANTILLA_CIUDADES, PLANTILLA_SECTOR_MATCH_CIUDAD_DEDUCIDA, PLANTILLA_UBICACIONES_CON_CIUDAD, PLANTILLA_DATOS_CITA, PLANTILLA_DATOS_INCOMPLETOS, PLANTILLA_FECHA_PASADA, PLANTILLA_HORA_INTERVALO, PLANTILLA_HORA_FUERA_DE_ATENCION, PLANTILLA_HORA_OCUPADA, PLANTILLA_NO_AGENDAR_HOY.
+// - interesado solo citas: cuando se muestra el detalle de UNA sede puntual (nombre, dirección, horario, maps o ubicación concreta) y se invita a agendar — ya sea porque se dedujo por referencia geográfica (PLANTILLA_REFERENCIA_MATCH) o porque el usuario nombró esa sede y pidió su ubicación/dirección/horario; además PLANTILLA_INTERES_CON_CIUDAD, PLANTILLA_INTERES_CON_AGENCIA (sede ya elegida, sin pedir ubicación), PLANTILLA_DATOS_CITA, PLANTILLA_DATOS_INCOMPLETOS, PLANTILLA_FECHA_PASADA, PLANTILLA_HORA_INTERVALO, PLANTILLA_HORA_FUERA_DE_ATENCION, PLANTILLA_HORA_OCUPADA, PLANTILLA_NO_AGENDAR_HOY. Simplemente LISTAR varias sedes por nombre (aunque incluya ciudad) NO es interesado todavía — ver solicita_informacion arriba.
 // - interesado solo reuniones: cuando se muestran horarios disponibles; además PLANTILLA_NO_AGENDAR_HOY, PLANTILLA_FECHA_PASADA, PLANTILLA_DIA_NO_HABIL, PLANTILLA_HORA_NO_EN_PUNTO, PLANTILLA_HORA_FUERA_DE_ATENCION, PLANTILLA_HORA_OCUPADA, PLANTILLA_MOSTRAR_HORARIOS, PLANTILLA_DATOS_REUNION, PLANTILLA_DATOS_REUNION_INCOMPLETOS, PLANTILLA_PEDIR_UBICACION_REUNION.
 // - desinteresado común: SOLO PLANTILLA_NO_INTERES, PLANTILLA_NO_APLICA, PLANTILLA_LENGUAJE_OFENSIVO_CIERRE, PLANTILLA_NO_AYUDA o PLANTILLA_EQUIVOCACION_CHAT.
 // - desinteresado solo citas: PLANTILLA_UBICACION_DESCONOCIDA, PLANTILLA_CIUDADAGENCIA_NO_REGISTRADA, PLANTILLA_CIUDAD_SIN_AGENCIA, PLANTILLA_CIUDAD_SIN_AGENCIA_INSISTE, PLANTILLA_UBICACIONES_SIN_CIUDAD, PLANTILLA_REFERENCIA_CERCANA_SIN_CIUDAD.
@@ -1774,6 +1774,32 @@ if (bestMatch) {
   return returnPipelineStage(bestMatch.stage, bestMatch.template);
 }
 
+
+// =====================================================
+// 6) CONTENT-BASED FALLBACK
+// Respuestas redactadas ad hoc por el modelo que no calzan por frase con
+// ninguna plantilla conocida, pero cuyo contenido real ya muestra intención
+// clara: detalle concreto de UNA sede (nombre/dirección/horario/maps) con
+// invitación a agendar, o disponibilidad de horarios de reunión mostrada.
+// Sin esto, estas respuestas caían por defecto en solicita_informacion.
+// =====================================================
+
+const fallbackText = normalizeText(lastAiMessage || candidateText);
+
+const showsDetailedLocation =
+  /\\b(direccion|google maps|matriz|edificio|avenida|av\\.|ubicad[ao]|se ubica|horario de atencion)\\b/.test(fallbackText) &&
+  /\\b(agendar|agendamiento|cita|agenda)\\b/.test(fallbackText);
+if (showsDetailedLocation) {
+  return returnPipelineStage(STAGES.INTERESTED, null);
+}
+
+const showsMeetingAvailability =
+  /\\b(horarios disponibles|opciones horarias|lista de horarios|puede elegir|cual prefiere)\\b/.test(fallbackText) &&
+  /\\b(reunion|meet|google meet|agenda comercial)\\b/.test(fallbackText);
+if (showsMeetingAvailability) {
+  return returnPipelineStage(STAGES.INTERESTED, null);
+}
+
 return returnEmptyOutput();`;
 
 const rebuildCompiledPrompt = (blocks: Array<{ blockKey: string; content: string }>) => [
@@ -1903,7 +1929,8 @@ const buildAppointmentFlowBlock = (params: { businessName: string; locationTerm:
     "",
     "2. DETECCIÓN DE UBICACIÓN",
     `Si el usuario menciona ciudad, sector, barrio, parroquia, referencia cercana o nombre de ${params.locationTerm}, usa las referencias enriquecidas por sede para mapear la opción correcta. Si solo existe una sede, no preguntes ciudad: confirma esa sede y avanza a datos de cita.`,
-    "Si hay match exacto de sede, continúa a datos para agendar.",
+    "Si el usuario nombra una sede exacta Y ADEMÁS pide su ubicación, dirección, cómo llegar, mapa o punto de referencia — aunque lo escriba de forma informal o abreviada ('ubi', 'dónde queda', 'dónde está', 'cómo llego', 'mapa') — NO asumas que ya confirmó la sede para agendar: responde primero con el nombre completo, dirección, horario de atención y Google Maps (si existe) de esa sede exacta, en el mismo formato de PLANTILLA_REFERENCIA_MATCH, y cierra preguntando si desea agendar en esa sede. No uses PLANTILLA_INTERES_CON_AGENCIA en este caso.",
+    "Si el usuario nombra una sede exacta SIN pedir su ubicación ni dirección (por ejemplo, solo dice 'la de Ofelia' o 'esa misma'), continúa directo a datos para agendar con PLANTILLA_INTERES_CON_AGENCIA.",
     "Si hay match de zona o ciudad, muestra solo las sedes compatibles cuando sea posible.",
     "Si no hay match confiable, muestra las sedes disponibles y pide elección.",
     "",
@@ -3145,6 +3172,14 @@ const inferMatcherStageForTemplate = (template: { name: string; content: string 
         "PLANTILLA_MIS_CITAS",
         "PLANTILLA_CANCELACION_CITA_ABORTADA",
         "PLANTILLA_CITA_CANCELADA",
+        // Listan varias sedes por NOMBRE (ciudad/zona) sin dar detalle de una sede
+        // puntual todavía: es solicita_informacion, no interesado. El interés sube
+        // recién cuando se entrega detalle concreto de UNA sede (ver
+        // showsDetailedAppointmentLocation) o el usuario confirma la sede elegida
+        // (PLANTILLA_INTERES_CON_AGENCIA).
+        "PLANTILLA_CIUDADES",
+        "PLANTILLA_SECTOR_MATCH_CIUDAD_DEDUCIDA",
+        "PLANTILLA_UBICACIONES_CON_CIUDAD",
     ];
     const meetingInformationTemplates = [
         "PLANTILLA_CONSULTA_UNA_REUNION",
@@ -3157,9 +3192,6 @@ const inferMatcherStageForTemplate = (template: { name: string; content: string 
     const appointmentInterestedTemplates = [
         "PLANTILLA_INTERES_CON_CIUDAD",
         "PLANTILLA_INTERES_CON_AGENCIA",
-        "PLANTILLA_CIUDADES",
-        "PLANTILLA_SECTOR_MATCH_CIUDAD_DEDUCIDA",
-        "PLANTILLA_UBICACIONES_CON_CIUDAD",
         "PLANTILLA_DATOS_CITA",
         "PLANTILLA_DATOS_INCOMPLETOS",
         "PLANTILLA_FECHA_PASADA",
@@ -3535,17 +3567,17 @@ const buildAppointmentCompiledPrompt = (input: {
         "",
         renderCase(t("PLANTILLA_INTERES_CON_CIUDAD"), "Cuando ya se conoce ciudad o zona:"),
         "",
-        renderCase(t("PLANTILLA_INTERES_CON_AGENCIA"), "Cuando ya se conoce la sede elegida:"),
+        renderCase(t("PLANTILLA_INTERES_CON_AGENCIA"), "Cuando ya se conoce la sede elegida Y el usuario NO pidió su ubicación/dirección/horario (si la pidió, usa el caso de PLANTILLA_REFERENCIA_MATCH más abajo con esa sede exacta en vez de este):"),
         "",
         renderCase(t("PLANTILLA_CIUDADES"), "Cuando el usuario pregunta por ciudades, zonas o ubicaciones generales:"),
         "",
         renderCase(t("PLANTILLA_SECTOR_MATCH_CIUDAD_DEDUCIDA"), "Cuando una referencia permite deducir zona:"),
         "",
-        renderCase(t("PLANTILLA_UBICACIONES_CON_CIUDAD"), "Cuando se debe listar sedes de una ciudad o zona conocida:"),
+        renderCase(t("PLANTILLA_UBICACIONES_CON_CIUDAD"), "Cuando se debe listar sedes de una ciudad o zona conocida (esto es solo un listado de nombres; todavía no es el detalle de una sede puntual):"),
         "",
         renderCase(t("PLANTILLA_UBICACIONES_SIN_CIUDAD"), "Cuando no se conoce ciudad ni zona:"),
         "",
-        renderCase(t("PLANTILLA_REFERENCIA_MATCH"), "Cuando existe una referencia geográfica cercana a una sede:"),
+        renderCase(t("PLANTILLA_REFERENCIA_MATCH"), "Cuando existe una referencia geográfica cercana a una sede, O cuando el usuario nombra una sede exacta ya conocida y pide expresamente su ubicación, dirección u horario:"),
         "",
         renderCase(t("PLANTILLA_REFERENCIA_CERCANA_SIN_CIUDAD"), "Cuando hay referencia, pero todavía no hay ciudad o zona suficiente:"),
         "",
