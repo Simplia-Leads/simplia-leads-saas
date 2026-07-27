@@ -222,7 +222,7 @@ Después del lanzamiento:
 
 Condicional o futuro:
 
-- Video 9: Google Calendar, solo para negocios con reuniones.
+- Video 9: Google Calendar y Gmail, obligatorio para negocios con citas o reuniones.
 - Video 19: Equipo y Ajustes; la parte de Ajustes se graba cuando el módulo Ajustes quede habilitado (en construcción, diseño en `docs/ajustes/`).
 
 ## 7. Flujo de FAQs
@@ -342,4 +342,3 @@ Al cambiar un guion:
 6. Registrar el cambio en el estado.
 
 No mantener correcciones exclusivas en una copia de Word enviada por correo.
-

@@ -2761,7 +2761,6 @@ const GoogleCalendarIntegrationCard = ({
     oauthRedirectUrl: string;
     onSaved: () => void;
 }) => {
-    const isMeetings = objective === "meetings";
     const [clientId, setClientId] = useState("");
     const [clientSecret, setClientSecret] = useState("");
     const [saving, setSaving] = useState(false);
@@ -2773,9 +2772,9 @@ const GoogleCalendarIntegrationCard = ({
             setClientId("");
             setClientSecret("");
             onSaved();
-            toast.success("Google Calendar guardado");
+            toast.success("Credenciales de Google guardadas");
         } catch (err) {
-            toast.error(err instanceof Error ? err.message : "No se pudo guardar la credencial de Google Calendar.");
+            toast.error(err instanceof Error ? err.message : "No se pudieron guardar las credenciales de Google.");
         } finally {
             setSaving(false);
         }
@@ -2789,9 +2788,9 @@ const GoogleCalendarIntegrationCard = ({
     return (
         <Card className="shadow-card animate-fade-in">
             <CardHeader>
-                <CardTitle className="text-lg">{isMeetings ? "Google (Calendario + correos)" : "Google (correos del bot)"}</CardTitle>
+                <CardTitle className="text-lg">Google Calendar y Gmail</CardTitle>
                 <CardDescription>
-                    Crea tu propio cliente OAuth2 de Google Cloud y comparte su Client ID y Client Secret. En Google Cloud Console habilita {isMeetings ? "Gmail API y Google Calendar API" : "Gmail API"} <strong>en el mismo proyecto donde creaste tu cliente OAuth</strong>: así el bot envía los correos desde tu propio Gmail{isMeetings ? " y agenda las reuniones en tu Google Calendar" : ""}.{" "}
+                    Crea tu propio cliente OAuth2 de Google Cloud y comparte su Client ID y Client Secret. En Google Cloud Console habilita <strong>Google Calendar API y Gmail API en el mismo proyecto donde creaste tu cliente OAuth</strong>: así el bot agenda tus citas o reuniones en Google Calendar y envía los correos desde tu propio Gmail.{" "}
                     <a href="https://www.loom.com/share/7e70e01712fb496f8d543783fd2a25d1" target="_blank" rel="noreferrer" className="underline">Ver video guía</a>
                 </CardDescription>
             </CardHeader>
@@ -2817,7 +2816,7 @@ const GoogleCalendarIntegrationCard = ({
                 </div>
                 <Button size="sm" variant="outline" disabled={saving || !clientId.trim() || !clientSecret.trim()} onClick={handleSave}>
                     {saving ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Save className="mr-2 h-4 w-4" />}
-                    Guardar Google Calendar
+                    Guardar credenciales de Google
                 </Button>
                 {credentialSaved && !configured && (
                     <div className="space-y-2 rounded-lg border bg-muted/30 p-3">
@@ -2887,10 +2886,10 @@ const ConnectStep = ({ project }: { project: OnboardingBreProjectV1 }) => {
         const gcalResult = searchParams.get("gcal");
         if (!gcalResult) return;
         if (gcalResult === "connected") {
-            toast.success("Google Calendar conectado");
+            toast.success("Google Calendar y Gmail conectados");
             invalidateStatus();
         } else if (gcalResult === "error") {
-            toast.error("No se pudo conectar Google Calendar. Intenta de nuevo.");
+            toast.error("No se pudo conectar Google Calendar y Gmail. Intenta de nuevo.");
         }
         const next = new URLSearchParams(searchParams);
         next.delete("gcal");

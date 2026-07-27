@@ -217,14 +217,14 @@ test("style preference accepts only configured emoji modes", () => {
     assert.ok(validateStylePreference({ emojiMode: "loud" }).length > 0);
 });
 
-test("connect step requirements always include Google (Gmail-only) for appointments", () => {
+test("connect step requirements include Google Calendar and Gmail for appointments", () => {
     const incomplete = buildConnectStepRequirements(
         { metaAdsConfigured: true, metaCapiConfigured: true, googleCalendarConfigured: false, notificationsConfigured: true },
         "appointments",
     );
     assert.equal(incomplete.length, 4);
     const gcal = incomplete.find((i) => i.key === "googleCalendar");
-    assert.equal(gcal.label, "Google (correos del bot)");
+    assert.equal(gcal.label, "Google Calendar y Gmail");
     assert.equal(gcal.done, false);
     assert.equal(incomplete.at(-1).key, "notifications");
 
@@ -235,13 +235,13 @@ test("connect step requirements always include Google (Gmail-only) for appointme
     assert.ok(complete.every((item) => item.done));
 });
 
-test("connect step requirements include Google (Calendar + Gmail) for meetings + notifications", () => {
+test("connect step requirements include Google Calendar and Gmail for meetings + notifications", () => {
     const incomplete = buildConnectStepRequirements(
         { metaAdsConfigured: true, metaCapiConfigured: true, googleCalendarConfigured: false, notificationsConfigured: false },
         "meetings",
     );
     assert.equal(incomplete.length, 4);
-    assert.equal(incomplete.find((i) => i.key === "googleCalendar").label, "Google (Calendario + correos)");
+    assert.equal(incomplete.find((i) => i.key === "googleCalendar").label, "Google Calendar y Gmail");
     assert.equal(incomplete.find((i) => i.key === "notifications").done, false);
 
     const complete = buildConnectStepRequirements(
@@ -251,13 +251,14 @@ test("connect step requirements include Google (Calendar + Gmail) for meetings +
     assert.ok(complete.every((item) => item.done));
 });
 
-test("buildGoogleCalendarAuthUrl requests gmail.send for appointments (no calendar scope)", () => {
+test("buildGoogleCalendarAuthUrl requests Gmail and Calendar for appointments", () => {
     const url = buildGoogleCalendarAuthUrl("client-abc", "https://example.com/callback", "state-xyz", "appointments");
     const parsed = new URL(url);
     assert.equal(parsed.origin + parsed.pathname, "https://accounts.google.com/o/oauth2/v2/auth");
     assert.equal(parsed.searchParams.get("client_id"), "client-abc");
     assert.equal(parsed.searchParams.get("redirect_uri"), "https://example.com/callback");
-    assert.equal(parsed.searchParams.get("scope"), "https://www.googleapis.com/auth/gmail.send");
+    assert.ok(parsed.searchParams.get("scope").includes("https://www.googleapis.com/auth/gmail.send"));
+    assert.ok(parsed.searchParams.get("scope").includes("https://www.googleapis.com/auth/calendar"));
     assert.equal(parsed.searchParams.get("state"), "state-xyz");
     assert.equal(parsed.searchParams.get("access_type"), "offline");
     assert.equal(parsed.searchParams.get("prompt"), "consent");

@@ -994,19 +994,18 @@ export interface ConnectStepIntegrationsStatus {
 
 // La OpenAI key ya no se pide al negocio: la empresa (Simplia) asume el costo
 // con una key global única. Google (OAuth propio del negocio) es obligatorio
-// para AMBOS objetivos: el bot ahora envía los correos desde el Gmail del
-// propio negocio (todos los objetivos) y, en "meetings", además agenda las
-// reuniones en el Google Calendar del negocio. Una sola credencial OAuth cubre
-// ambos usos (ver buildGoogleCalendarAuthUrl).
+// para AMBOS objetivos: el bot envía los correos desde el Gmail del negocio y
+// agenda citas o reuniones en su Google Calendar. Una sola credencial OAuth
+// cubre ambos usos (ver buildGoogleCalendarAuthUrl).
 export const buildConnectStepRequirements = (
     status: ConnectStepIntegrationsStatus,
-    objective: BreOperationalObjective | null | undefined,
+    _objective: BreOperationalObjective | null | undefined,
 ): ConnectStepRequirement[] => [
     { key: "metaAds", label: "Meta Ads Insights", done: status.metaAdsConfigured },
     { key: "metaCapi", label: "Meta CAPI", done: status.metaCapiConfigured },
     {
         key: "googleCalendar",
-        label: objective === "meetings" ? "Google (Calendario + correos)" : "Google (correos del bot)",
+        label: "Google Calendar y Gmail",
         done: status.googleCalendarConfigured,
     },
     { key: "notifications", label: "Correos de notificación", done: status.notificationsConfigured },
@@ -1016,21 +1015,16 @@ const GOOGLE_GMAIL_SEND_SCOPE = "https://www.googleapis.com/auth/gmail.send";
 const GOOGLE_CALENDAR_OAUTH_SCOPE = "https://www.googleapis.com/auth/calendar";
 
 // Una sola credencial OAuth del negocio cubre el envío de correos del bot
-// (Gmail, todos los objetivos) y, en "meetings", también Google Calendar —
-// mismo redirect URI para ambos. access_type=offline + prompt=consent
-// garantizan que Google siempre devuelva un refresh_token, incluso si el
-// negocio ya había autorizado esta app antes (sin esto, una segunda
-// autorización puede omitir el refresh_token y dejar la conexión sin forma de
-// renovarse sola).
+// (Gmail + Calendar para todos los objetivos) con el mismo redirect URI.
+// access_type=offline + prompt=consent garantizan que Google siempre devuelva
+// un refresh_token, incluso si el negocio ya había autorizado esta app antes.
 export const buildGoogleCalendarAuthUrl = (
     clientId: string,
     redirectUri: string,
     stateToken: string,
-    objective: BreOperationalObjective | null | undefined,
+    _objective: BreOperationalObjective | null | undefined,
 ): string => {
-    const scopes = objective === "meetings"
-        ? [GOOGLE_GMAIL_SEND_SCOPE, GOOGLE_CALENDAR_OAUTH_SCOPE]
-        : [GOOGLE_GMAIL_SEND_SCOPE];
+    const scopes = [GOOGLE_GMAIL_SEND_SCOPE, GOOGLE_CALENDAR_OAUTH_SCOPE];
     const params = new URLSearchParams({
         client_id: clientId,
         redirect_uri: redirectUri,

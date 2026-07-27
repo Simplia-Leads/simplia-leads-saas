@@ -7,6 +7,7 @@ const {
     verifyGoogleOAuthState,
     buildGoogleCalendarOAuthCallbackUrl,
 } = jiti("../../supabase/functions/_shared/google-oauth-state.ts");
+const { requiresGoogleIntegration } = jiti("../../supabase/functions/_shared/google-integration.ts");
 
 const test = (name, fn) => {
     fn().then(() => console.log(`ok - ${name}`)).catch((error) => {
@@ -55,4 +56,11 @@ test("buildGoogleCalendarOAuthCallbackUrl derives the callback path from the Sup
         buildGoogleCalendarOAuthCallbackUrl("https://imfgvtcqisknzuyzhsur.supabase.co/"),
         "https://imfgvtcqisknzuyzhsur.supabase.co/functions/v1/google-calendar-oauth-callback",
     );
+});
+
+test("Google Calendar and Gmail are required for appointments and meetings", async () => {
+    assert.equal(requiresGoogleIntegration("appointments"), true);
+    assert.equal(requiresGoogleIntegration("meetings"), true);
+    assert.equal(requiresGoogleIntegration(null), false);
+    assert.equal(requiresGoogleIntegration("other"), false);
 });

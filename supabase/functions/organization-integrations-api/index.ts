@@ -5,6 +5,7 @@ import { ensureChatwootWebhook } from "../_shared/chatwoot-webhooks.ts";
 import { ensureChatwootLabels, ensureChatwootContactAttributes } from "../_shared/chatwoot-provisioning.ts";
 import { N8N_BASE_URL, createOrUpdateN8nGoogleCalendarCredential } from "../_shared/n8n.ts";
 import { buildGoogleCalendarOAuthCallbackUrl, createGoogleOAuthState } from "../_shared/google-oauth-state.ts";
+import { requiresGoogleIntegration } from "../_shared/google-integration.ts";
 import { getResendEnv, renderSimpliaEmail, sendResendEmail } from "../_shared/resend.ts";
 
 const corsHeaders = {
@@ -161,8 +162,8 @@ const getPendingMetaConfig = async (supabase: SupabaseClient, organizationId: st
     return (data as UnknownRecord | null) ?? null;
 };
 
-// Resuelve el proyecto bre más reciente del negocio y su objetivo operativo
-// (appointments|meetings) — solo "meetings" requiere Google Calendar.
+// Resuelve el proyecto BRE más reciente del negocio y su objetivo operativo.
+// Tanto "appointments" como "meetings" requieren Google Calendar + Gmail.
 const getLatestBreProjectAndObjective = async (supabase: SupabaseClient, organizationId: string) => {
     const bre = supabase.schema("bre");
     const { data: project } = await bre
@@ -234,8 +235,7 @@ const getStatusForOrg = async (supabase: SupabaseClient, supabaseUrl: string, or
         // cw.* cuando Simplia activa la cuenta de Chatwoot.
         metaAdsConfigured: Boolean(pendingMeta?.ad_account_id && pendingMeta?.access_token),
         metaCapiConfigured: Boolean(pendingMeta?.dataset_id && pendingMeta?.access_token),
-        // Solo aplica (y solo se exige) cuando el objetivo operativo es
-        // "meetings" — ver ObjectiveStep/ConnectStep en el frontend.
+        // Calendar + Gmail se configuran para ambos objetivos operativos.
         operationalObjective: breInfo?.objective ?? null,
         // googleCalendarConfigured ahora significa "conectado de verdad con
         // Google" (ver google-calendar-oauth-callback), no solo "Client
@@ -248,8 +248,8 @@ const getStatusForOrg = async (supabase: SupabaseClient, supabaseUrl: string, or
     };
 };
 
-// Opción B también para reuniones: el negocio trae su propio cliente OAuth2
-// de Google Cloud. Auto-provisiona (crea o actualiza) la credencial en n8n
+// El negocio trae su propio cliente OAuth2 de Google Cloud para Calendar +
+// Gmail. Auto-provisiona (crea o actualiza) la credencial en n8n
 // vía su API pública y guarda clientId/clientSecret en el vault — n8n nunca
 // devuelve esos valores en texto plano una vez guardados, así que esta es la
 // única copia recuperable si hay que volver a hacer PATCH más adelante.
@@ -481,13 +481,14 @@ const assertTrialActivationReady = async (
 ) => {
     const status = await getStatusForOrg(supabase, supabaseUrl, organizationId);
     const accountId = normalizeAccountId(status.chatwootAccountId);
+    const googleRequired = requiresGoogleIntegration(status.operationalObjective);
     if (
         !accountId ||
         !status.chatwootConfigured ||
         !status.webhookConfigured ||
         !status.metaAdsConfigured ||
         !status.metaCapiConfigured ||
-        (status.operationalObjective === "meetings" && !status.googleCalendarConfigured)
+        (googleRequired && !status.googleCalendarConfigured)
     ) {
         throw new Error("La activación técnica sigue incompleta; vuelve a guardar las credenciales después de corregir las integraciones.");
     }
@@ -616,12 +617,12 @@ serve(async (req) => {
             return jsonResponse({ ok: true });
         }
 
-        // Solo aplica a negocios con objetivo "meetings" (Google Meet). El
-        // negocio trae su propio cliente OAuth2 de Google Cloud; nosotros
-        // auto-provisionamos la credencial en n8n vía su API pública.
+        // Aplica a ambos objetivos. El negocio trae su propio cliente OAuth2
+        // con Calendar + Gmail y nosotros auto-provisionamos la credencial en
+        // n8n vía su API pública.
         if (action === "save_google_calendar_credential") {
             if (!requireOrgAdmin(profile)) {
-                return jsonResponse({ ok: false, error: "Solo el administrador del negocio puede configurar Google Calendar." }, { status: 403 });
+                return jsonResponse({ ok: false, error: "Solo el administrador del negocio puede configurar Google Calendar y Gmail." }, { status: 403 });
             }
             const clientId = cleanText(body.clientId);
             const clientSecret = cleanText(body.clientSecret);
@@ -629,15 +630,21 @@ serve(async (req) => {
                 return jsonResponse({ ok: false, error: "clientId y clientSecret son obligatorios." }, { status: 400 });
             }
             const breInfo = await getLatestBreProjectAndObjective(supabase, profile.organizationId);
-            if (breInfo?.objective !== "meetings") {
-                return jsonResponse({ ok: false, error: "Esta integración solo aplica a negocios con objetivo de reuniones." }, { status: 400 });
+            if (!breInfo || !requiresGoogleIntegration(breInfo.objective)) {
+                return jsonResponse({ ok: false, error: "Selecciona primero un objetivo de citas o reuniones." }, { status: 400 });
             }
             await saveGoogleCalendarCredentialForOrg(supabase, profile.organizationId, breInfo, clientId, clientSecret);
-            return jsonResponse({ ok: true, status: { googleCalendarConfigured: true } });
+            return jsonResponse({
+                ok: true,
+                status: {
+                    googleCalendarCredentialSaved: true,
+                    googleCalendarConfigured: false,
+                },
+            });
         }
 
         // El negocio terminó sus integraciones (Meta Ads Insights + Meta CAPI,
-        // y Google Calendar si el objetivo es reuniones): avisar a Simplia que
+        // más Google Calendar + Gmail): avisar a Simplia que
         // falta solo la configuración manual de Chatwoot. La OpenAI key ya no se
         // pide — la asume la empresa con una key global única.
         // Idempotente vía organizations.metadata.activation_requested_at.
@@ -646,12 +653,12 @@ serve(async (req) => {
                 return jsonResponse({ ok: false, error: "Solo el administrador del negocio puede solicitar la activación." }, { status: 403 });
             }
             const orgStatus = await getStatusForOrg(supabase, supabaseUrl, profile.organizationId);
-            const requiresGoogleCalendar = orgStatus.operationalObjective === "meetings";
+            const requiresGoogleCalendar = requiresGoogleIntegration(orgStatus.operationalObjective);
             if (
                 !orgStatus.metaAdsConfigured || !orgStatus.metaCapiConfigured
                 || (requiresGoogleCalendar && !orgStatus.googleCalendarConfigured)
             ) {
-                const missingGoogleCalendar = requiresGoogleCalendar ? " y Google Calendar" : "";
+                const missingGoogleCalendar = requiresGoogleCalendar ? " y Google Calendar + Gmail" : "";
                 return jsonResponse({ ok: false, error: `Completa Meta Ads Insights y Meta CAPI${missingGoogleCalendar} antes de solicitar la activación.` }, { status: 400 });
             }
 
@@ -991,10 +998,10 @@ serve(async (req) => {
                     completedAt: project.operational_completed_at ?? null,
                     reviewStatus: cleanText((reviewRow as UnknownRecord | null)?.review_status) || "pending_review",
                     // El cliente ya completó sus integraciones obligatorias
-                    // (Meta Ads + Meta CAPI, más Google Calendar si el objetivo es reuniones)
+                    // (Meta Ads + Meta CAPI, más Google Calendar + Gmail)
                     clientIntegrationsReady: Boolean(
                         orgStatus.metaAdsConfigured && orgStatus.metaCapiConfigured
-                        && (orgStatus.operationalObjective !== "meetings" || orgStatus.googleCalendarConfigured),
+                        && (!requiresGoogleIntegration(orgStatus.operationalObjective) || orgStatus.googleCalendarConfigured),
                     ),
                 });
             }

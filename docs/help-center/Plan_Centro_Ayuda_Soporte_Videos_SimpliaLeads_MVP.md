@@ -309,7 +309,7 @@ Cada ficha contiene la narracion completa y la accion que debe verse en pantalla
 
 | Tiempo | Voz en off | Pantalla / accion |
 | --- | --- | --- |
-| 0:00-0:25 | Este video solo aplica si tu negocio trabaja con reuniones, por ejemplo Google Meet. Si tu flujo es de citas presenciales o seguimiento manual, puede que Google Calendar no aparezca como requisito. | Mostrar requisito condicional. |
+| 0:00-0:25 | Esta integración aplica tanto para agendamiento de citas como para reuniones. En ambos casos debes habilitar Google Calendar API y Gmail API en el mismo proyecto de Google Cloud. | Mostrar el requisito común para ambos objetivos. |
 | 0:25-1:10 | La integracion permite conectar un calendario para gestionar disponibilidad y reuniones. La pantalla muestra una OAuth Redirect URL que debes copiar en tu configuracion de Google Cloud. | Mostrar redirect URL. |
 | 1:10-2:00 | Despues se ingresan Client ID y Client Secret. Estos datos pertenecen al cliente OAuth de Google. Si los datos no coinciden con la redirect URL autorizada, la conexion puede fallar. | Mostrar campos Client ID/Secret. |
 | 2:00-2:45 | Cuando guardas la credencial, falta un segundo paso: conectar con Google. Ese boton abre la autorizacion de Google para conceder permisos de calendario. La conexion termina cuando vuelves a SimpliaLeads con estado conectado. | Mostrar boton conectar. |

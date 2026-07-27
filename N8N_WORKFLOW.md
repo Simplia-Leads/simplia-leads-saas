@@ -439,11 +439,11 @@ crea una credencial nativa de Calendar por negocio vía API e inyecta el token (
 
 ### Prerrequisitos del lado repo (ya hechos)
 
-- `buildGoogleCalendarAuthUrl` pide scope `gmail.send` siempre y `calendar` sólo en `meetings`
+- `buildGoogleCalendarAuthUrl` pide los scopes `gmail.send` y `calendar` en ambos objetivos
   (`src/features/onboarding-bre/model/onboardingBreModel.ts`).
-- El onboarding muestra la tarjeta "Google" también en **citas** (Gmail) y en **reuniones** (Gmail+Calendar),
-  con la instrucción de habilitar en Google Cloud Console *Gmail API* (citas) o *Gmail API + Google Calendar
-  API* (reuniones).
+- El onboarding muestra la misma tarjeta **Google Calendar y Gmail** en **citas** y **reuniones**, permite
+  guardar/conectar las credenciales en ambos casos y exige habilitar *Gmail API + Google Calendar API* en el
+  mismo proyecto de Google Cloud.
 - `google-calendar-oauth-callback` guarda el `refresh_token` en el vault del org como
   `google_oauth_refresh_token` (además del `google_calendar_client_id`/`google_calendar_client_secret` que ya
   guardaba). Estos tres son la fuente que lee `Resolve Business`.
@@ -491,7 +491,8 @@ Corrección 2026-07-24: la API pública **sí** sirve para editar estos workflow
   Cloud donde creó su cliente OAuth** (el número del `client_id` es el número del proyecto). Habilitarlas en
   otro proyecto da 403 "API … disabled in project N".
 - **Repo (onboarding/Ajustes):** el onboarding pide los 3 correos (paso "Correos de notificación", obligatorio)
-  y Ajustes → Notificaciones los edita (sin toggles). `citas` no tiene Calendar ni meeting link.
+  y Ajustes → Notificaciones los edita (sin toggles). Ambos objetivos conectan Calendar + Gmail; el workflow
+  de `citas` todavía agenda en base de datos/sedes sin crear un evento ni meeting link en Calendar.
 
 ### Paso 1 — `Resolve Business` (Postgres, ambos): agregar columnas + join
 
