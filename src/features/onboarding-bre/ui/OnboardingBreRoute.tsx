@@ -2238,8 +2238,11 @@ const AiBrainDecisionPanel = ({ project }: { project: OnboardingBreProjectV1 }) 
 };
 
 const GenerateStep = ({ project, onReady }: { project: OnboardingBreProjectV1; onReady: () => void }) => {
-    const { role } = useAuth();
-    const isTechnicalReviewer = role === "platform_admin";
+    const { role, isAdminViewingAs } = useAuth();
+    // Bajo "Entrar como administrador" el admin ve exactamente lo que ve el
+    // negocio (ver ConnectStep más abajo); fuera de eso conserva su atajo de
+    // revisión técnica.
+    const isTechnicalReviewer = role === "platform_admin" && !isAdminViewingAs;
     const queryClient = useQueryClient();
     const legalRecommendation = useMemo(() => dataProtectionRecommendationForProject(project), [project]);
     const showLegalTextCard = !isEcuadorProject(project);
@@ -2272,7 +2275,6 @@ const GenerateStep = ({ project, onReady }: { project: OnboardingBreProjectV1; o
                 <Card className={`${POLISHED_CARD_CLASS}`} style={staggerDelay(1)}><CardHeader><div className="flex items-center gap-3"><IconBadge icon={CalendarClock} variant="primary" /><CardTitle className="text-lg">Agenda</CardTitle></div></CardHeader><CardContent><p className="font-display text-lg font-bold">{project.agendaConfig ? `${project.agendaConfig.startIntervalMinutes} min · ${project.agendaConfig.capacityPerSlot === 0 ? "cupos ilimitados" : `${project.agendaConfig.capacityPerSlot} cupo(s)`}${project.operationalObjective?.objective === "meetings" ? ` · ${project.agendaConfig.durationMinutes} min` : ""}` : "Pendiente"}</p></CardContent></Card>
                 <Card className={`${POLISHED_CARD_CLASS}`} style={staggerDelay(2)}><CardHeader><div className="flex items-center gap-3"><IconBadge icon={ListChecks} variant="primary" /><CardTitle className="text-lg">Campos</CardTitle></div></CardHeader><CardContent><p className="font-display text-lg font-bold">{project.leadCaptureFields.filter((field) => field.enabled).length} activos</p></CardContent></Card>
             </div>
-            {isTechnicalReviewer && <AiBrainDecisionPanel project={project} />}
             {showLegalTextCard && (
                 <Card className="shadow-card animate-fade-in">
                     <CardHeader>
@@ -2868,9 +2870,14 @@ const AccordionStepCard = ({
 
 const ConnectStep = ({ project }: { project: OnboardingBreProjectV1 }) => {
     const navigate = useNavigate();
-    const { accessState, refreshOnboardingStatus, role, organizationId } = useAuth();
+    const { accessState, refreshOnboardingStatus, role, organizationId, isAdminViewingAs } = useAuth();
     const queryClient = useQueryClient();
-    const isPlatformAdmin = role === "platform_admin";
+    // Bajo "Entrar como administrador" (view-as) el admin opera sobre la
+    // organización del negocio (organizationId ya resuelve a la suya, ver
+    // AuthContext), así que debe ver las 4 integraciones reales — no el aviso
+    // "se gestiona desde el portal interno" pensado solo para cuando el admin
+    // navega directo sin una organización propia.
+    const isPlatformAdmin = role === "platform_admin" && !isAdminViewingAs;
     const statusQueryKey = ["onboarding-bre", "integrations-status"];
     const statusQuery = useQuery<OrganizationIntegrationsStatus>({
         queryKey: statusQueryKey,
@@ -3121,8 +3128,11 @@ const ConnectStep = ({ project }: { project: OnboardingBreProjectV1 }) => {
 };
 
 const ProjectWizard = ({ projectId }: { projectId: string }) => {
-    const { role } = useAuth();
-    const isPlatformAdmin = role === "platform_admin";
+    const { role, isAdminViewingAs } = useAuth();
+    // Ver GenerateStep/ConnectStep: bajo "Entrar como administrador" el admin
+    // recorre el wizard igual que el negocio (sin la pestaña de revisión
+    // técnica ni el enrutamiento a "review"), no solo el módulo de conexión.
+    const isPlatformAdmin = role === "platform_admin" && !isAdminViewingAs;
     const visibleStages = useMemo(() => isPlatformAdmin ? STAGES : STAGES.filter((item) => item.key !== "review"), [isPlatformAdmin]);
     const [stage, setStage] = useState<WizardStage>("sources");
     const [stageHydrated, setStageHydrated] = useState(false);
