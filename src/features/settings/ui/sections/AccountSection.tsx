@@ -23,8 +23,8 @@ const ROLE_LABELS: Record<string, string> = {
 };
 
 export const AccountSection = () => {
-    const { user, role, organizationId, signIn, updatePassword } = useAuth();
-    const canManage = canManageOrganization(role);
+    const { user, role, organizationId, signIn, updatePassword, isAdminViewingAs } = useAuth();
+    const canManage = canManageOrganization(role) || isAdminViewingAs;
 
     const [businessName, setBusinessName] = useState('');
     const [savedBusinessName, setSavedBusinessName] = useState('');

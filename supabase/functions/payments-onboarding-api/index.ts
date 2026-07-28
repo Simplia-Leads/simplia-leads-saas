@@ -4,7 +4,7 @@ import { getResendEnv, renderSimpliaEmail, sendResendEmail } from "../_shared/re
 
 const corsHeaders = {
     "Access-Control-Allow-Origin": "*",
-    "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+    "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type, x-admin-view-account, x-admin-view-organization",
     "Access-Control-Allow-Methods": "POST, OPTIONS",
 };
 
@@ -1775,6 +1775,11 @@ const resolveIvaRate = async (supabase: SupabaseClient) => {
 };
 
 // Autenticación del negocio: resuelve su organización desde el JWT y verifica membresía.
+// "Ver dashboard" (view-as, ver src/lib/adminViewContext.ts): un platform_admin
+// no tiene organización propia, así que cuando manda x-admin-view-organization
+// (solo esa sesión lo hace) se resuelve la organización objetivo directamente,
+// sin exigir membership — igual que el mismo patrón ya usado en
+// organization-integrations-api/invite-organization-member.
 const requireOrganizationMember = async (supabase: SupabaseClient, req: Request) => {
     const jwt = cleanText(req.headers.get("authorization")).replace(/^Bearer\s+/i, "");
     if (!jwt) throw Object.assign(new Error("No autenticado."), { status: 401 });
@@ -1782,7 +1787,11 @@ const requireOrganizationMember = async (supabase: SupabaseClient, req: Request)
     if (error || !userData.user) throw Object.assign(new Error("No autenticado."), { status: 401 });
     const userId = userData.user.id;
     const { data: profile } = await supabase
-        .from("user_profiles").select("current_organization_id").eq("id", userId).maybeSingle();
+        .from("user_profiles").select("current_organization_id, role").eq("id", userId).maybeSingle();
+    const adminViewOrganizationId = cleanText(req.headers.get("x-admin-view-organization")) || null;
+    if (cleanText((profile as UnknownRecord | null)?.role) === "platform_admin" && adminViewOrganizationId) {
+        return { userId, email: userData.user.email ?? "", organizationId: adminViewOrganizationId };
+    }
     const organizationId = cleanText((profile as UnknownRecord | null)?.current_organization_id);
     if (!organizationId) throw Object.assign(new Error("El usuario no tiene organización activa."), { status: 403 });
     const { data: membership } = await supabase

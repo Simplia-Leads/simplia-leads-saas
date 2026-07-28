@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
-import { Link, useLocation } from 'react-router-dom';
-import { CircleHelp, Clock3, CreditCard, LayoutDashboard, LogOut, Megaphone, Plug, ReceiptText, Settings, Users } from 'lucide-react';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { CircleHelp, Clock3, CreditCard, LayoutDashboard, LogOut, Megaphone, Plug, ReceiptText, Settings, ShieldAlert, Users } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
@@ -20,6 +20,8 @@ import {
 } from '@/components/ui/sidebar';
 import { useAuth } from '@/context/useAuth';
 import { canManageOrganization } from '@/domain/auth/permissions';
+import { getAdminViewTarget, setAdminViewTarget } from '@/lib/adminViewContext';
+import { setChatwootAccountId, setChatwootBaseUrl } from '@/lib/chatwootRuntimeConfig';
 
 const PAGE_TITLES: Record<string, string> = {
     '/': 'Dashboard',
@@ -32,10 +34,22 @@ const PAGE_TITLES: Record<string, string> = {
 
 export const CustomerAppShell = ({ children }: { children: ReactNode }) => {
     const { pathname } = useLocation();
-    const { role, user, signOut, accessState } = useAuth();
-    const canManage = canManageOrganization(role);
+    const navigate = useNavigate();
+    const { role, user, signOut, accessState, isAdminViewingAs } = useAuth();
+    // Un platform_admin viendo un negocio ("Ver dashboard") debe ver el sidebar
+    // completo tal cual lo vería ese negocio, sin importar que platform_admin no
+    // sea company_owner/company_admin.
+    const canManage = canManageOrganization(role) || isAdminViewingAs;
     const trialActive = accessState?.status === 'trial_active';
+    const viewedOrganizationName = getAdminViewTarget()?.organizationName ?? 'este negocio';
     const pageTitle = PAGE_TITLES[pathname] ?? 'SimpliaLeads';
+
+    const handleExitAdminView = () => {
+        setAdminViewTarget(null);
+        setChatwootAccountId(null);
+        setChatwootBaseUrl(null);
+        navigate('/admin');
+    };
     const navItems = [
         { href: '/', label: 'Dashboard', icon: LayoutDashboard, visible: true },
         { href: '/ayuda', label: 'Ayuda', icon: CircleHelp, visible: true },
@@ -138,6 +152,17 @@ export const CustomerAppShell = ({ children }: { children: ReactNode }) => {
                     <div className="h-5 w-px bg-border" />
                     <h1 className="truncate text-base font-semibold text-[#152252]">{pageTitle}</h1>
                 </header>
+                {isAdminViewingAs && (
+                    <div className="flex flex-wrap items-center justify-between gap-3 border-b bg-amber-50 px-4 py-2 text-sm text-amber-900 sm:px-6">
+                        <span className="flex items-center gap-2 font-medium">
+                            <ShieldAlert className="h-4 w-4 shrink-0" />
+                            Viendo la app de <strong>{viewedOrganizationName}</strong> como administrador de Simplia
+                        </span>
+                        <Button size="sm" variant="outline" onClick={handleExitAdminView}>
+                            Volver al portal
+                        </Button>
+                    </div>
+                )}
                 {trialActive && accessState?.trialEndsAt && (
                     <div className="flex flex-col gap-3 border-b border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-950 sm:flex-row sm:items-center sm:justify-between sm:px-6">
                         <p className="flex items-center gap-2">

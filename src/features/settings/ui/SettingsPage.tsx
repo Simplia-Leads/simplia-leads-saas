@@ -23,8 +23,8 @@ const SECTIONS: SectionDefinition[] = [
 ];
 
 const SettingsPage = () => {
-    const { role } = useAuth();
-    const canManage = canManageOrganization(role);
+    const { role, isAdminViewingAs } = useAuth();
+    const canManage = canManageOrganization(role) || isAdminViewingAs;
     const visibleSections = useMemo(
         () => SECTIONS.filter((section) => !section.adminOnly || canManage),
         [canManage],

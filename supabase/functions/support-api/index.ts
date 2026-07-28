@@ -4,7 +4,7 @@ import { getResendEnv, renderSimpliaEmail, sendResendEmail } from "../_shared/re
 
 const corsHeaders = {
     "Access-Control-Allow-Origin": "*",
-    "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+    "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type, x-admin-view-account, x-admin-view-organization",
     "Access-Control-Allow-Methods": "POST, OPTIONS",
 };
 
@@ -63,9 +63,14 @@ const jsonResponse = (payload: Record<string, unknown>, init?: ResponseInit) =>
         headers: { ...corsHeaders, "Content-Type": "application/json", ...(init?.headers || {}) },
     });
 
+// "Ver dashboard" (view-as): un platform_admin no tiene organización propia,
+// así que cuando manda x-admin-view-organization (solo esa sesión lo hace) se
+// resuelve la organización objetivo en vez de la propia — mismo patrón que
+// organization-integrations-api/invite-organization-member.
 const getAuthProfile = async (
     supabase: SupabaseClient,
     authHeader: string | null,
+    adminViewOrganizationId: string | null,
 ): Promise<AuthProfile | null> => {
     const jwt = cleanText(authHeader).replace(/^Bearer\s+/i, "");
     if (!jwt) return null;
@@ -81,10 +86,13 @@ const getAuthProfile = async (
     if (profileError) return null;
 
     const profileRole = cleanText((profile as UnknownRecord | null)?.role) || null;
-    const organizationId = cleanText((profile as UnknownRecord | null)?.current_organization_id) || null;
+    const isPlatformAdminProfile = profileRole === "platform_admin";
+    const organizationId = (isPlatformAdminProfile && adminViewOrganizationId)
+        ? adminViewOrganizationId
+        : cleanText((profile as UnknownRecord | null)?.current_organization_id) || null;
     let membershipRole: string | null = null;
 
-    if (organizationId) {
+    if (organizationId && !(isPlatformAdminProfile && adminViewOrganizationId)) {
         const { data: membership } = await supabase
             .from("organization_members")
             .select("role, status")
@@ -645,7 +653,8 @@ Deno.serve(async (req) => {
         if (!supabaseUrl || !serviceRoleKey) throw new Error("Faltan variables de entorno de Supabase.");
         const supabase = createClient(supabaseUrl, serviceRoleKey, { auth: { persistSession: false } });
         const body = await req.json().catch(() => ({} as UnknownRecord));
-        const profile = await getAuthProfile(supabase, req.headers.get("Authorization"));
+        const adminViewOrganizationId = cleanText(req.headers.get("x-admin-view-organization")) || null;
+        const profile = await getAuthProfile(supabase, req.headers.get("Authorization"), adminViewOrganizationId);
         if (!profile) return jsonResponse({ ok: false, error: "Sesión no válida." }, { status: 401 });
         const action = cleanText(body.action);
 

@@ -20,6 +20,7 @@ const ProtectedRoute = ({ children, allowedRoles }: ProtectedRouteProps) => {
         subscriptionStatus,
         paymentGateSatisfied,
         accessState,
+        isAdminViewingAs,
     } = useAuth();
     const location = useLocation();
 
@@ -35,17 +36,25 @@ const ProtectedRoute = ({ children, allowedRoles }: ProtectedRouteProps) => {
         return <Navigate to="/login" state={{ from: location }} replace />;
     }
 
-    if (allowedRoles && (!role || !allowedRoles.includes(role))) {
+    // platform_admin has no organization of its own, so the onboarding and
+    // subscription gates below can never resolve for it — Simplia staff go
+    // straight to the internal portal, EXCEPT while an active "Ver dashboard"
+    // (view-as) session is open: then it's treated as having full customer
+    // capability for that one business, on every route (allowedRoles included),
+    // so the entire customer app (dashboard, facturación, equipo, ajustes, ayuda)
+    // is reachable exactly as that business would see it.
+    if (role === 'platform_admin' && !isAdminViewingAs) {
+        if (allowedRoles || location.pathname === '/') {
+            return <Navigate to="/admin" replace />;
+        }
+        return <>{children}</>;
+    }
+
+    if (allowedRoles && (!role || !allowedRoles.includes(role)) && !(role === 'platform_admin' && isAdminViewingAs)) {
         return <Navigate to={role === 'platform_admin' ? '/admin' : '/'} replace />;
     }
 
-    // platform_admin has no organization of its own, so the onboarding and
-    // subscription gates below can never resolve for it — Simplia staff go
-    // straight to the internal portal when landing on the dashboard root.
     if (role === 'platform_admin') {
-        if (location.pathname === '/') {
-            return <Navigate to="/admin" replace />;
-        }
         return <>{children}</>;
     }
 

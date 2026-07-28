@@ -1074,9 +1074,6 @@ const AppShell = ({ children, projectName }: { children: React.ReactNode; projec
                         </div>
                     </div>
                     <div className="flex items-center gap-2">
-                        {role === "platform_admin" && (
-                            <Button variant="outline" size="sm" asChild><Link to="/onboarding-bre">Proyectos</Link></Button>
-                        )}
                         <Button variant="ghost" size="icon" onClick={() => signOut().then(() => navigate("/login"))} aria-label="Cerrar sesión">
                             <LogOut className="h-4 w-4" />
                         </Button>

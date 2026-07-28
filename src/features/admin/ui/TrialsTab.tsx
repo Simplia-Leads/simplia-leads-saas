@@ -171,13 +171,13 @@ export const TrialsTab = () => {
                                                         </Button>
                                                     )}
                                                     {row.chatwootConfigured ? (
-                                                        <Button size="icon" variant="ghost" title="Ver dashboard" asChild>
+                                                        <Button size="icon" variant="ghost" title="Entrar como administrador" asChild>
                                                             <Link to={`/admin/organizations/${row.organizationId}/dashboard`} state={{ organizationName: row.organizationName }}>
                                                                 <LayoutDashboard className="h-4 w-4" />
                                                             </Link>
                                                         </Button>
                                                     ) : (
-                                                        <Button size="icon" variant="ghost" disabled title="Activa Chatwoot primero para poder ver el dashboard">
+                                                        <Button size="icon" variant="ghost" disabled title="Activa Chatwoot primero para poder entrar como administrador">
                                                             <LayoutDashboard className="h-4 w-4" />
                                                         </Button>
                                                     )}

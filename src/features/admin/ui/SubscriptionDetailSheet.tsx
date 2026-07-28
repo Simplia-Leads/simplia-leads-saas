@@ -319,7 +319,7 @@ export const SubscriptionDetailSheet = ({
                                     variant="outline"
                                     className="justify-start"
                                     disabled={!row.chatwootConfigured}
-                                    title={row.chatwootConfigured ? undefined : "Activa Chatwoot primero para poder ver el dashboard"}
+                                    title={row.chatwootConfigured ? undefined : "Activa Chatwoot primero para poder entrar como administrador"}
                                     asChild={row.chatwootConfigured}
                                 >
                                     {row.chatwootConfigured ? (
@@ -328,12 +328,12 @@ export const SubscriptionDetailSheet = ({
                                             state={{ organizationName: row.organizationName }}
                                         >
                                             <LayoutDashboard className="mr-2 h-4 w-4" />
-                                            Ver dashboard
+                                            Entrar como administrador
                                         </Link>
                                     ) : (
                                         <span className="flex items-center">
                                             <LayoutDashboard className="mr-2 h-4 w-4" />
-                                            Ver dashboard
+                                            Entrar como administrador
                                         </span>
                                     )}
                                 </Button>

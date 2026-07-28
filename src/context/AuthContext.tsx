@@ -3,7 +3,7 @@ import { supabase } from '@/lib/supabase';
 import type { User } from '@supabase/supabase-js';
 import { AuthContext, type SignUpBillingData, type UserRole } from './authContextValue';
 import { setChatwootAccountId, setChatwootBaseUrl } from '@/lib/chatwootRuntimeConfig';
-import { getAdminViewTarget, setAdminViewTarget } from '@/lib/adminViewContext';
+import { getAdminViewTarget, setAdminViewTarget, subscribeAdminViewTarget } from '@/lib/adminViewContext';
 import { queryClient } from '@/app/queryClient';
 import type { SubscriptionStatus } from '@/infrastructure/supabase/BillingClient';
 import type { OrganizationAccessState } from '@/domain/billing/trialLifecycle';
@@ -18,7 +18,22 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const [paymentGateSatisfied, setPaymentGateSatisfied] = useState(false);
     const [accessState, setAccessState] = useState<OrganizationAccessState | null>(null);
     const [loading, setLoading] = useState(true);
+    const [adminViewOrganizationId, setAdminViewOrganizationId] = useState<string | null>(
+        () => getAdminViewTarget()?.organizationId ?? null,
+    );
     const lastUserIdRef = useRef<string | null>(null);
+
+    // "Ver dashboard" (view-as): mientras un platform_admin está viendo un
+    // negocio, el resto de la app (Ajustes, Facturación, Equipo, Ayuda) debe
+    // operar sobre ESE negocio, no sobre el (inexistente) propio del admin.
+    // adminViewContext.ts vive fuera del árbol de React (singleton), así que
+    // esta suscripción es lo que hace reactivo el cambio al entrar/salir.
+    useEffect(() => {
+        const unsubscribe = subscribeAdminViewTarget((target) => setAdminViewOrganizationId(target?.organizationId ?? null));
+        return () => { unsubscribe(); };
+    }, []);
+    const effectiveOrganizationId = adminViewOrganizationId ?? organizationId;
+    const isAdminViewingAs = adminViewOrganizationId !== null;
 
     // La caché de React Query sobrevive al componente: si cambia el usuario
     // (logout, o login con otra cuenta), los datos del anterior (estado de
@@ -244,7 +259,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
             value={{
                 user,
                 role,
-                organizationId,
+                organizationId: effectiveOrganizationId,
+                isAdminViewingAs,
                 onboardingCompleted,
                 subscriptionStatus,
                 paymentGateSatisfied,

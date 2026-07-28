@@ -21,6 +21,8 @@ export interface AuthContextType {
     user: User | null;
     role: UserRole | null;
     organizationId: string | null;
+    /** true while a platform_admin has an active "Ver dashboard"/view-as session (src/lib/adminViewContext.ts). */
+    isAdminViewingAs: boolean;
     onboardingCompleted: boolean;
     subscriptionStatus: SubscriptionStatus | null;
     paymentGateSatisfied: boolean;

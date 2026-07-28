@@ -16,13 +16,18 @@ if (!supabaseUrl || !supabaseAnonKey) {
 // get them attached: PostgREST (RLS scoping, migration 20260707150000) and
 // the Edge Functions patched to resolve an explicit organización instead of
 // the caller's own (chatwoot-proxy, organization-integrations-api,
-// generate-ai-report, invite-organization-member). Every other Edge
-// Function keeps its current CORS allow-list and behavior untouched.
+// generate-ai-report, invite-organization-member, payments-onboarding-api,
+// support-api — the last two added so Facturación/Ayuda work under view-as
+// too, part of the CustomerAppShell reuse for the admin org view). Every
+// other Edge Function keeps its current CORS allow-list and behavior
+// untouched.
 const ADMIN_VIEW_EDGE_FUNCTIONS = [
   "chatwoot-proxy",
   "organization-integrations-api",
   "generate-ai-report",
   "invite-organization-member",
+  "payments-onboarding-api",
+  "support-api",
 ];
 const ADMIN_VIEW_HEADER_PATH_PATTERNS = [
   /\/rest\/v1\//,
