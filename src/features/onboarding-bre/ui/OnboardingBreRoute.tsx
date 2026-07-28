@@ -1619,12 +1619,11 @@ const InternalStep = ({ project, onSaved }: { project: OnboardingBreProjectV1; o
 const ObjectiveStep = ({ project, onSaved }: { project: OnboardingBreProjectV1; onSaved: (objective: BreOperationalObjective) => void }) => {
     const queryClient = useQueryClient();
     const [objective, setObjective] = useState<BreOperationalObjective>(project.operationalObjective?.objective || "appointments");
-    const [calendarEmail, setCalendarEmail] = useState(project.operationalObjective?.calendarEmail || "");
     const mutation = useMutation({
         mutationFn: () => onboardingBreApiClient.saveOperationalObjective({
             projectId: project.id,
             objective,
-            calendarEmail: objective === "meetings" ? calendarEmail : null,
+            calendarEmail: null,
             locationTerm: objective === "appointments" ? "sedes" : null,
         }),
         onSuccess: (updated) => {
@@ -1634,16 +1633,15 @@ const ObjectiveStep = ({ project, onSaved }: { project: OnboardingBreProjectV1; 
         },
         onError: (error) => toast.error(toSpanishError(error.message)),
     });
-    const canSave = objective === "appointments" || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(calendarEmail.trim());
     return (
         <div className="space-y-6">
             {mutation.isPending && <LoadingOverlay />}
             <div><h2 className="text-2xl font-bold">Objetivo operativo</h2><p className="mt-1 text-muted-foreground">Selecciona si el bot debe agendar citas presenciales o reuniones comerciales.</p></div>
             <Card className="shadow-card animate-fade-in"><CardHeader><div className="flex items-start justify-between"><div><CardTitle>Tipo de agendamiento</CardTitle><CardDescription>Esta elección determina las siguientes preguntas del onboarding: agenda, sedes y datos que pedirá el bot.</CardDescription></div><InfoSeal info={OPERATIONAL_INFO_SEALS.objective} /></div></CardHeader><CardContent className="grid gap-3 md:grid-cols-2">{OBJECTIVE_OPTIONS.map((option) => <SelectableOptionCard key={option.value} selected={objective === option.value} icon={option.value === "meetings" ? CalendarDays : MapPin} label={option.label} description={option.description} onClick={() => setObjective(option.value)} />)}</CardContent></Card>
             {objective === "meetings" && (
-                <Card className="shadow-card animate-fade-in"><CardHeader><div className="flex items-start justify-between"><div><CardTitle className="text-lg">Reuniones con Google Meet</CardTitle><CardDescription>Esta rama tiene un costo único adicional de USD 300.</CardDescription></div><InfoSeal info={OPERATIONAL_INFO_SEALS.calendarEmail} /></div></CardHeader><CardContent className="space-y-3"><Alert><CalendarDays className="h-4 w-4" /><AlertTitle>Configuración técnica pendiente</AlertTitle><AlertDescription>Guardaremos el correo y el equipo técnico se contactará para habilitar permisos de calendario y Google Meet.</AlertDescription></Alert><Input type="email" value={calendarEmail} onChange={(event) => setCalendarEmail(event.target.value)} placeholder="agenda@empresa.com" /></CardContent></Card>
+                <Alert><CalendarDays className="h-4 w-4" /><AlertTitle>Reuniones con Google Meet</AlertTitle><AlertDescription>Esta rama tiene un costo único adicional de USD 300. La cuenta de Google (Calendar + Gmail) se conecta más adelante, en el paso "Activación".</AlertDescription></Alert>
             )}
-            <div className="flex justify-end"><Button size="lg" disabled={!canSave || mutation.isPending} onClick={() => mutation.mutate()}>{mutation.isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Save className="mr-2 h-4 w-4" />}Guardar objetivo</Button></div>
+            <div className="flex justify-end"><Button size="lg" disabled={mutation.isPending} onClick={() => mutation.mutate()}>{mutation.isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Save className="mr-2 h-4 w-4" />}Guardar objetivo</Button></div>
         </div>
     );
 };
@@ -2797,6 +2795,13 @@ const GoogleCalendarIntegrationCard = ({
                     <Alert>
                         <CheckCircle2 className="h-4 w-4" />
                         <AlertTitle>Google conectado</AlertTitle>
+                    </Alert>
+                )}
+                {objective === "meetings" && (
+                    <Alert>
+                        <CalendarDays className="h-4 w-4" />
+                        <AlertTitle>Aquí se agendan tus reuniones</AlertTitle>
+                        <AlertDescription>Como tu objetivo es agendamiento de reuniones, la cuenta de Google que conectes aquí es la que usará el bot: cada reunión se crea en el Google Calendar de esta cuenta y el link de Google Meet se genera automáticamente ahí.</AlertDescription>
                     </Alert>
                 )}
                 <div className="space-y-2">

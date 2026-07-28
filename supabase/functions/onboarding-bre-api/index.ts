@@ -5862,12 +5862,16 @@ serve(async (req) => {
             if (currentObjective.error) throw currentObjective.error;
             const changedObjective = currentObjective.data?.objective && currentObjective.data.objective !== objective;
             await invalidateFromObjective(bre, project.id);
+            // El correo de calendario ya no se pide aquí: la cuenta de Google
+            // (Calendar + Gmail) se conecta después, en "Activación"
+            // (ConnectStep -> GoogleCalendarIntegrationCard), vía OAuth propio
+            // del negocio. calendar_email queda opcional/legado.
             const row = objective === "meetings"
                 ? {
                     project_id: project.id,
                     objective,
                     meeting_setup_fee_usd: 300,
-                    calendar_email: validateEmail(body.calendarEmail, "El correo de calendario"),
+                    calendar_email: body.calendarEmail ? validateEmail(body.calendarEmail, "El correo de calendario") : null,
                     meet_status: "pending_technical_setup",
                     location_term: null,
                     updated_by: user.id,

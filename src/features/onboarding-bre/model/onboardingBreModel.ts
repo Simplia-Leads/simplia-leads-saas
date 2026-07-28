@@ -377,12 +377,6 @@ export const OPERATIONAL_INFO_SEALS = {
         reason: "El bot necesita sedes confirmadas para orientar al lead y evitar ubicaciones inventadas.",
         expectedFormat: "Nombre, ubicación y horario por cada sede. Google Maps es opcional.",
     },
-    calendarEmail: {
-        definition: "Correo con el que el equipo técnico configurará calendario y Google Meet.",
-        examples: ["ventas@empresa.com", "agenda@empresa.com"],
-        reason: "Las reuniones requieren permisos técnicos antes de automatizar calendario y Meet.",
-        expectedFormat: "Un correo válido. Quedará pendiente de configuración técnica.",
-    },
     agenda: {
         definition: "Reglas operativas de agendamiento: intervalo de inicio, cupos y notas comunes. En reuniones también define la zona horaria del negocio.",
         examples: ["Intervalos de 30 minutos, duración 60 minutos, 2 cupos por bloque"],
