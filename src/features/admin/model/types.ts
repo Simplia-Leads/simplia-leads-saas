@@ -53,6 +53,10 @@ export interface AdminTrialRow {
     convertedAt: string | null;
     cleanupStartedAt: string | null;
     latestCheckout: Record<string, unknown> | null;
+    /** Proyecto BRE más reciente del negocio, para el link "Ver onboarding". */
+    projectId: string | null;
+    /** Si ya tiene Chatwoot conectado, para habilitar el link "Ver dashboard". */
+    chatwootConfigured: boolean;
 }
 
 export type BillingPeriodPaymentStatus = "pending" | "paid" | "waived";

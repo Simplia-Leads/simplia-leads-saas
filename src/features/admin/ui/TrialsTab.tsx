@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
+import { Link } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { AlertTriangle, Loader2, RefreshCw, RotateCcw, Search, TimerReset, Trash2 } from "lucide-react";
+import { AlertTriangle, ExternalLink, LayoutDashboard, Loader2, RefreshCw, RotateCcw, Search, TimerReset, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -158,6 +159,28 @@ export const TrialsTab = () => {
                                             <TableCell>{risky ? <span className="flex items-center gap-1 text-xs font-semibold text-destructive"><AlertTriangle className="h-3.5 w-3.5" /> Riesgo de limpieza</span> : "—"}</TableCell>
                                             <TableCell>
                                                 <div className="flex justify-end gap-1">
+                                                    {row.projectId ? (
+                                                        <Button size="icon" variant="ghost" title="Ver onboarding" asChild>
+                                                            <Link to={`/onboarding-bre/${row.projectId}`}>
+                                                                <ExternalLink className="h-4 w-4" />
+                                                            </Link>
+                                                        </Button>
+                                                    ) : (
+                                                        <Button size="icon" variant="ghost" disabled title="Todavía no tiene proyecto BRE">
+                                                            <ExternalLink className="h-4 w-4" />
+                                                        </Button>
+                                                    )}
+                                                    {row.chatwootConfigured ? (
+                                                        <Button size="icon" variant="ghost" title="Ver dashboard" asChild>
+                                                            <Link to={`/admin/organizations/${row.organizationId}/dashboard`} state={{ organizationName: row.organizationName }}>
+                                                                <LayoutDashboard className="h-4 w-4" />
+                                                            </Link>
+                                                        </Button>
+                                                    ) : (
+                                                        <Button size="icon" variant="ghost" disabled title="Activa Chatwoot primero para poder ver el dashboard">
+                                                            <LayoutDashboard className="h-4 w-4" />
+                                                        </Button>
+                                                    )}
                                                     {row.status === "onboarding" && !duePassed && <Button size="sm" variant="outline" disabled={actionMutation.isPending} onClick={() => actionMutation.mutate({ action: "extend", row })}><TimerReset className="mr-1 h-3.5 w-3.5" /> +24 h</Button>}
                                                     {row.status === "activation_pending" && <Button size="sm" variant="outline" disabled={actionMutation.isPending} onClick={() => actionMutation.mutate({ action: "retry", row })}><RotateCcw className="mr-1 h-3.5 w-3.5" /> Reintentar</Button>}
                                                     {duePassed && !row.trialStartedAt && !["converted", "cleanup_pending"].includes(row.status) && <Button size="sm" variant="outline" disabled={actionMutation.isPending} onClick={() => actionMutation.mutate({ action: "reactivate", row })}><RotateCcw className="mr-1 h-3.5 w-3.5" /> Reactivar</Button>}

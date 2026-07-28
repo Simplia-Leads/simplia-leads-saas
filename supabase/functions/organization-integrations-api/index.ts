@@ -795,6 +795,26 @@ serve(async (req) => {
                     .in("organization_id", organizationIds)
                     .order("created_at", { ascending: false })
                 : { data: [] as UnknownRecord[] };
+            // Para que "Pruebas" tenga los mismos cross-links que "Clientes"
+            // (SubscriptionDetailSheet: Ver onboarding / Ver dashboard), sin un
+            // N+1 por fila: un solo query batcheado por cada dato adicional.
+            const [{ data: trialProjects }, { data: trialChatwootAccounts }] = organizationIds.length
+                ? await Promise.all([
+                    supabase.schema("bre").from("projects").select("id, organization_id")
+                        .in("organization_id", organizationIds).order("updated_at", { ascending: false }),
+                    supabase.from("organization_chatwoot_accounts").select("organization_id")
+                        .in("organization_id", organizationIds),
+                ])
+                : [{ data: [] as UnknownRecord[] }, { data: [] as UnknownRecord[] }];
+            const projectIdByOrg = new Map<string, string>();
+            for (const row of (trialProjects ?? []) as UnknownRecord[]) {
+                const orgId = cleanText(row.organization_id);
+                if (!orgId || projectIdByOrg.has(orgId)) continue;
+                projectIdByOrg.set(orgId, cleanText(row.id));
+            }
+            const chatwootConfiguredOrgs = new Set(
+                ((trialChatwootAccounts ?? []) as UnknownRecord[]).map((row) => cleanText(row.organization_id)),
+            );
             const items = await Promise.all(trialRows.map(async (trial) => {
                 const organizationId = cleanText(trial.organization_id);
                 const latestCheckout = ((checkouts ?? []) as UnknownRecord[])
@@ -813,6 +833,8 @@ serve(async (req) => {
                     convertedAt: trial.converted_at ?? null,
                     cleanupStartedAt: trial.cleanup_started_at ?? null,
                     latestCheckout: latestCheckout ?? null,
+                    projectId: projectIdByOrg.get(organizationId) ?? null,
+                    chatwootConfigured: chatwootConfiguredOrgs.has(organizationId),
                 };
             }));
             return jsonResponse({ ok: true, items });
