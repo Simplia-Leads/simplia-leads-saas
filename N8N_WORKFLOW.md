@@ -191,6 +191,25 @@ Bug real que esto causó (encontrado 2026-07-09, ver `ONBOARDING_BRE_MIGRATION.m
 
 ---
 
+## 4.5. Bug crítico corregido en 2026-07-28: `EXTRACT_CONFIRMATION_TEMPLATE` de **reuniones** nunca detectó una sola confirmación — ninguna reunión llegó jamás a `scheduled_appointments`, Google Calendar ni el correo de confirmación
+
+**Síntoma reportado**: el bot confirmaba la reunión al cliente por Chatwoot con el mensaje completo ("Listo, {nombre}. Su reunión ha sido registrada correctamente...") pero la ejecución terminaba en el nodo `If6` sin crear nada (ver ejecución reuniones `#213`). Consultando `public.scheduled_appointments` se confirmó que **nunca existió una sola fila con objetivo "reuniones"** — solo hay filas de Test 1 (citas); el bug lleva presente desde que este nodo se creó.
+
+**Causa raíz (dos bugs independientes, ambos bloqueantes):**
+
+1. **Detección**: el código de `EXTRACT_CONFIRMATION_TEMPLATE` en el workflow de reuniones era una copia sin adaptar del de citas. Buscaba anclas de texto exclusivas de citas — `"su cita ha sido agendada con éxito"`, `"le esperamos el ... en la agencia ..."` — que **nunca existen** en la plantilla real de reuniones (que dice "Su reunión ha sido registrada correctamente" y no tiene concepto de sede/agencia). El código incluso conservaba anclas de depuración de un negocio de pruebas ajeno y no relacionado ("cédula de identidad física", "joyas de oro"), evidencia de que se copió tal cual sin revisar. Resultado: `has_confirmation_block` era `false` siempre, `pipeline_stage` se quedaba en `"UNKNOWN"` para siempre, y el nodo `If6` (que depende de eso) nunca dejaba pasar la ejecución.
+2. **Forma de la salida**: incluso si la detección hubiera funcionado, **seis nodos posteriores** (`save data1`, `Does that appointment already exist?`, `create new appointment`, `Create an event`, `Meeting Email`, y el nombre del evento) leen `$('EXTRACT_CONFIRMATION_TEMPLATE').json.output.*` — pero el código de este nodo nunca devolvía un objeto `output` anidado, solo campos planos en la raíz. Cualquier lectura de `.output.appointment_date`, `.output.start_event`, etc. resolvía a `undefined`. Esto incluye datos que **nunca se extraían en absoluto** (`start_event`/`end_event`/`titulo_reunion`/`descripcion`, necesarios para crear el evento real de Google Calendar en `Create an event`).
+
+**Fix aplicado (reescritura completa del nodo, por API, verificado con GET después del PUT — `binaryMode`/`active`/conteo de nodos/`connections` intactos, único nodo modificado):**
+- Anclas de detección reescritas para la plantilla real de reuniones: `"su reunión ha sido registrada correctamente"` + `"google meet"` + `"invitación enviada a"` (las tres son texto fijo de la plantilla, no campos opcionales/condicionales como Identificación/Edad/Número celular — así que exigir las tres juntas es robusto sin depender de lo que el bot decida omitir).
+- Extracción de nombre reescrita (`"Listo, {nombre}. Su reunión ha sido registrada correctamente"` — el patrón de citas, "le agradecemos mucho...", no aplica aquí).
+- Nuevas extracciones que antes no existían en absoluto: fecha/hora/ciudad/país del usuario y fecha/hora del negocio (parseadas de las dos líneas "a las ... hora de ..."/"a las ... hora del negocio"), `Ciudad` como línea propia (el bot a veces la usa en vez de Identificación/Edad cuando esos campos no aplican al negocio), `Inicio del evento`/`Fin del evento` (ISO 8601 tal cual, sin reformatear) y `Descripcion` (usado como `product`/`descripcion`/`product_interest`).
+- `business_timezone` se resuelve desde `Variables.service_hours` (que ya trae `service_hours_timezone` resuelto por `Resolve Business`), **no** del texto del mensaje — la plantilla nunca nombra el IANA timezone, solo dice "hora del negocio".
+- Toda la salida ahora se anida bajo `output: {...}`, cubriendo exactamente los campos que los 6 nodos posteriores ya esperaban (incluidos `titulo_reunion`/`start_event`/`end_event` para `Create an event`, y `meeting_platform`/`product_interest`/`producto_interes` para `Meeting Email`, que antes nunca se producían).
+- Probado localmente contra el mensaje real de la ejecución `#213` (recreado con `new Function` simulando el runtime de un nodo Code de n8n) y una batería adversarial de 12 casos antes de desplegar: detecta correctamente con/sin el bloque opcional de teléfono, **no** detecta una respuesta genérica del bot, **no** detecta la plantilla de confirmación de *citas* (evita contaminación cruzada), detecta el bloque con placeholders `[sin resolver]` pero deja esos campos en `null` y marca `is_template_valid: false` (nunca inventa datos), y no detecta si por algún motivo la plataforma no dice "Google Meet".
+
+---
+
 ## 5. Meta CAPI: flujo de eventos de conversión
 
 - `payload Meta CAPI` (nodo Code): construye el body del evento para la Conversions API.
