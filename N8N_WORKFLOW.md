@@ -160,6 +160,21 @@ Bug real que esto causó (encontrado 2026-07-09, ver `ONBOARDING_BRE_MIGRATION.m
 
 ---
 
+## 4.3. Bug crítico corregido en 2026-07-28: ninguna cita/reunión se guardaba en `scheduled_appointments` desde el 2026-07-24
+
+**Síntoma reportado**: el bot confirmaba la cita al cliente por Chatwoot ("¡Su cita ha sido agendada con éxito!...") pero el nodo `create new appointment` fallaba con `Bad request` y el error de Postgres `new row for relation "scheduled_appointments" violates check constraint "scheduled_appointments_tenant_linkage_required"` (ver ejecución citas `#104`).
+
+**Causa raíz**: la migración `20260724160000_free_trial_lifecycle.sql` agregó, el 2026-07-24, un CHECK `NOT VALID` a cuatro tablas (`n8n_error_logs`, `n8n_chat_histories`, `n8n_followups_sent`, `scheduled_appointments`) exigiendo `organization_id is not null and bre_project_id is not null` en cada fila. De esas cuatro, solo `n8n_chat_histories` tiene un trigger `before insert` que rellena ambas columnas solo (`n8n_chat_histories_set_tenant_columns`, ver sección 4.1) — `scheduled_appointments` no tiene ningún trigger equivalente, y el nodo `Variables` (Set) de **ambos** workflows nunca copiaba `organization_id` desde `Resolve Business` (sí copiaba `organization_name`, pero no el id), así que el nodo `create new appointment` (Supabase) solo enviaba `bre_project_id`, nunca `organization_id`. Resultado: **ninguna fila se pudo insertar en `scheduled_appointments` desde el 2026-07-24** — confirmado contra producción: la tabla está completamente vacía (0 filas, cualquier organización). El cliente veía su cita "confirmada" en el chat, pero no quedaba ningún registro real — ni para "Mis citas"/cancelación, ni para reportes, ni para el negocio.
+
+**Fix aplicado (por API, verificado con GET después de cada PUT — `binaryMode`/`active`/conteo de nodos intactos en ambos):**
+- **`Variables`** (Set, ambos workflows): se agregó `organization_id` = `={{ $('Resolve Business').first().json.organization_id }}` (ese campo ya lo devolvía "Resolve Business" desde siempre — solo faltaba copiarlo).
+- **`create new appointment`** (Supabase, ambos workflows): se agregó el campo `organization_id` = `={{ $('Variables').first().json.organization_id }}` a `fieldsUi.fieldValues`.
+- Se aplicó primero en **citas** (`AxLLw9gXslVlv4Mn`) y se verificó, y recién después en **reuniones** (`wPpki2jnvFZNInw3`, que está `active: true` en vivo).
+
+**Pendiente de verificar (no cerrado en este mismo cambio)**: si `n8n_error_logs`/`n8n_followups_sent` tienen el mismo problema — ningún nodo de los workflows de citas/reuniones escribe hoy en esas dos tablas (no hay ninguna referencia a ellas en ninguno de los dos JSON), así que ninguna automatización activa depende de ellas ahora mismo, pero si algo empieza a escribirles en el futuro, replicar este mismo fix (agregar `organization_id` al insert) antes de asumir que van a funcionar.
+
+---
+
 ## 5. Meta CAPI: flujo de eventos de conversión
 
 - `payload Meta CAPI` (nodo Code): construye el body del evento para la Conversions API.
