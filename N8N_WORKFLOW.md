@@ -175,6 +175,22 @@ Bug real que esto causó (encontrado 2026-07-09, ver `ONBOARDING_BRE_MIGRATION.m
 
 ---
 
+## 4.4. Bug crítico corregido en 2026-07-28: el nodo "Does that appointment already exist?" ignoraba los cupos (`capacity_per_slot`) del onboarding
+
+**Síntoma reportado**: al agendar una cita/reunión para una fecha+hora+sede donde YA existía una cita de **otra persona**, el bot confirmaba el mensaje de éxito al cliente por Chatwoot pero nunca creaba la fila real — el nodo `create new appointment` simplemente no se ejecutaba. Ejemplo real: ejecución citas `#172` — Stefan Jativa intentó agendar en sede Quitumbe, 2026-08-03 10:00, la misma sede/fecha/hora donde Paul Duran ya tenía una cita confirmada (de una prueba anterior); el negocio (Test 1) tiene `capacity_per_slot = 2` (2 cupos por bloque), así que la cita de Stefan sí debía crearse — y no se creó.
+
+**Causa raíz**: el nodo `Does that appointment already exist?` (Postgres, ambos workflows) hacía un `select exists(...)` que solo comprobaba si **ya existía alguna** fila en `scheduled_appointments` con `bre_project_id` + `status = 'scheduled'` + `appointment_date` + `appointment_time` (+ `agency` en citas). No filtraba por identidad del lead/conversación ni comparaba contra ningún límite — cualquier cita ya guardada en ese slot, sin importar de quién, bloqueaba la creación de una nueva. El límite real por slot (`capacity_per_slot`, configurado en el paso "Agenda" del onboarding, `bre.agenda_configs`) nunca se leía en ninguno de los dos workflows.
+
+**Fix aplicado (por API, verificado con GET después de cada PUT — `binaryMode`/`active`/conteo de nodos/`connections` intactos en ambos):**
+- **`Resolve Business`** (Postgres, ambos): se agregó `coalesce(ac.capacity_per_slot, 1) as capacity_per_slot` al `select`, con `left join bre.agenda_configs ac on ac.project_id = p.id`. El `coalesce(...,1)` solo cubre el caso defensivo de un proyecto sin fila de agenda (no debería pasar en producción); la columna en sí es `not null` en la tabla.
+- **`Variables`** (Set, ambos): se agregó `capacity_per_slot` = `={{ $('Resolve Business').first().json.capacity_per_slot }}`.
+- **`Does that appointment already exist?`** (Postgres, ambos): la query pasó de `select exists(...)` a un `with slot_capacity as (...), slot_count as (select count(*) ...)` que compara `slot_count.booked >= slot_capacity.capacity`, devolviendo el mismo alias `exists` (el nodo IF `That appointment already exists?` no necesitó ningún cambio). `capacity_per_slot = 0` significa "cupos ilimitados" (así lo trata la UI de onboarding) y el `and capacity > 0` de la query lo respeta — nunca bloquea en ese caso. Citas conserva el filtro `and sa.agency = ...`; reuniones no lo tiene (no existe el concepto de sede ahí).
+- Verificado contra la base real antes de desplegar: para Test 1 (`capacity_per_slot = 2`, 1 cita ya guardada en ese slot) la nueva query da `exists = false` (deja agendar); con 2 ya guardadas da `true` (bloquea correctamente); con `capacity_per_slot = 0` y 5 guardadas da `false` (nunca bloquea).
+
+**Limitación conocida, no resuelta en este cambio**: hay una ventana de condición de carrera (TOCTOU) entre el `select count(*)` y el `insert` de `create new appointment` — dos mensajes casi simultáneos para el mismo slot podrían, en teoría, pasar ambos el check y sobre-reservar un cupo. Esto ya existía en la versión anterior (con `capacity=1` implícito) y no es distinto en severidad; resolverlo de raíz requeriría una constraint a nivel de base de datos (p. ej. un índice único parcial contando reservas por slot) o serializar la escritura, lo cual está fuera del alcance de este fix puntual.
+
+---
+
 ## 5. Meta CAPI: flujo de eventos de conversión
 
 - `payload Meta CAPI` (nodo Code): construye el body del evento para la Conversions API.
