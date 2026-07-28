@@ -474,9 +474,9 @@ Implementado julio 2026, sobre `payments-onboarding-api` (Edge Function nueva, s
 
 ---
 
-## 14. `/admin` → "Ver dashboard": acceso real de platform_admin a cualquier negocio
+## 14. `/admin` → "Entrar como administrador": acceso real de platform_admin a la app completa de cualquier negocio
 
-Antes de esto, `platform_admin` no tenía forma de ver el dashboard operativo de un negocio (sin organización propia, `ProtectedRoute` lo redirige de `/` a `/admin`). Reemplaza por completo a la cuenta de soporte sintética por proyecto (sección 6.2).
+Antes de esto, `platform_admin` no tenía forma de ver el dashboard operativo de un negocio (sin organización propia, `ProtectedRoute` lo redirige de `/` a `/admin`). Reemplaza por completo a la cuenta de soporte sintética por proyecto (sección 6.2). **Actualizado 2026-07-27** (sección 14.7): dejó de ser una vista de solo-dashboard hecha aparte — ahora reutiliza literalmente la app real del cliente (`CustomerAppShell` + sus rutas), botón renombrado a "Entrar como administrador".
 
 ### 14.1 El problema de fondo
 
@@ -490,13 +490,17 @@ En vez de tocar cada archivo de consulta (decenas), se modificó **una sola func
 
 ### 14.3 Piezas del lado del frontend
 
-- `src/lib/adminViewContext.ts` — estado en memoria (`{ organizationId, chatwootAccountId }`, nunca persistido; se limpia solo al recargar la pestaña, y explícitamente al salir de la vista o cambiar de usuario en `AuthContext`).
-- `src/lib/supabase.ts` — el cliente Supabase singleton usa un `fetch` personalizado que agrega los headers `x-admin-view-account`/`x-admin-view-organization` **solo** a `/rest/v1/*` y a las 4 Edge Functions parcheadas para leerlos (`chatwoot-proxy`, `organization-integrations-api`, `generate-ai-report`, `invite-organization-member`) — el resto de funciones no reciben el header y siguen exactamente igual que antes.
-- `src/features/admin/ui/AdminOrgDashboardView.tsx` — ruta `/admin/organizations/:organizationId/dashboard`: resuelve el `chatwoot_account_id` del negocio, activa el contexto, monta `DashboardDataProvider` + `DashboardLayout` reales (no una vista resumida) bajo una banda "Viendo el dashboard de X como administrador" con botón "Volver al portal".
+- `src/lib/adminViewContext.ts` — estado en memoria (`{ organizationId, chatwootAccountId }`, nunca persistido; se limpia solo al recargar la pestaña, y explícitamente al salir de la vista o cambiar de usuario en `AuthContext`). Expone `subscribeAdminViewTarget` para que otros módulos reaccionen al entrar/salir de la vista.
+- `src/lib/supabase.ts` — el cliente Supabase singleton usa un `fetch` personalizado que agrega los headers `x-admin-view-account`/`x-admin-view-organization` **solo** a `/rest/v1/*` y a las Edge Functions parcheadas para leerlos (ver 14.4) — el resto de funciones no reciben el header y siguen exactamente igual que antes.
+- `src/context/AuthContext.tsx` — se suscribe a `subscribeAdminViewTarget` y expone `organizationId` como `adminViewOrganizationId ?? organizationId` (el propio del perfil solo cuando no hay vista activa), más un nuevo `isAdminViewingAs: boolean`. Esto es lo que hace que **cualquier** página que lea "mi organización" desde `useAuth()` funcione sola durante la vista, sin cableado admin-específico por página.
+- `src/components/ProtectedRoute.tsx` — un `platform_admin` con `isAdminViewingAs=true` pasa por **cualquier** ruta, incluidas las de `allowedRoles` (antes solo pasaba por rutas sin restricción de rol); sin vista activa, el comportamiento es idéntico al de antes (solo `/admin` y rutas sin `allowedRoles`).
+- `src/components/CustomerAppShell.tsx` — el mismo shell que usa cualquier negocio (`/`, `/facturacion`, `/team`, `/ayuda`, `/ajustes`): con `isAdminViewingAs=true` fuerza `canManage=true` (para que Facturación/Equipo se vean aunque `platform_admin` no sea `company_owner`/`company_admin`) y pinta la banda "Viendo la app de X como administrador de Simplia" con botón "Volver al portal" (antes esa banda solo existía en la vista dashboard-only de abajo).
+- `src/features/admin/ui/AdminOrgDashboardView.tsx` — ruta `/admin/organizations/:organizationId/dashboard`: ya **no** monta una vista propia. Resuelve el `chatwoot_account_id` del negocio, activa el contexto de vista, y redirige a `/` — de ahí en adelante es la app real (`CustomerAppShell` + rutas normales) la que renderiza todo, banda incluida.
+- `src/features/settings/ui/SettingsPage.tsx` / `AccountSection.tsx` — sus gates `canManageOrganization(role)` se volvieron `canManageOrganization(role) || isAdminViewingAs`, mismo motivo que el de `CustomerAppShell`.
 
 ### 14.4 Edge Functions que también necesitaron el ajuste
 
-`chatwoot-proxy` (conversaciones "en vivo" de Chatwoot), `organization-integrations-api` (estado de integraciones, guardar la key de OpenAI del negocio viendo), `generate-ai-report` (reportes IA), `invite-organization-member` (pestaña Equipo) resuelven normalmente "la organización del propio perfil del usuario" — para `platform_admin` eso es `null`. Las 4 se parchearon para: si el rol es `platform_admin` y llega `x-admin-view-organization`, usar esa organización en vez de la propia (nula). `meta-campaign-insights`/`meta-capi` no necesitaron cambios — ya confiaban en el `accountId` que manda el cliente, sin resolver organización propia.
+`chatwoot-proxy` (conversaciones "en vivo" de Chatwoot), `organization-integrations-api` (estado de integraciones, guardar la key de OpenAI del negocio viendo), `generate-ai-report` (reportes IA), `invite-organization-member` (pestaña Equipo), `payments-onboarding-api` (Facturación — `requireOrganizationMember`, agregado 2026-07-27), `support-api` (Ayuda/Soporte — `getAuthProfile`, agregado 2026-07-27) resuelven normalmente "la organización del propio perfil del usuario" — para `platform_admin` eso es `null`. Las 6 se parchearon para: si el rol es `platform_admin` y llega `x-admin-view-organization`, usar esa organización en vez de la propia (nula), sin exigir membership. `meta-campaign-insights`/`meta-capi` no necesitaron cambios — ya confiaban en el `accountId` que manda el cliente, sin resolver organización propia.
 
 ### 14.5 Bug crítico real encontrado durante la implementación (post-mortem)
 
@@ -511,6 +515,18 @@ La primera versión de `fetchWithAdminViewHeaders` combinaba headers con `{ ...i
 **Fix**: `checkOnboardingStatus` ahora revisa `getAdminViewTarget()` (`src/lib/adminViewContext.ts`) antes de limpiar `chatwootAccountId` — si hay una sesión de "Ver dashboard" activa, no la toca. Al salir de la vista (o cerrar sesión), `AdminOrgDashboardView`/`clearCacheOnUserChange` siguen limpiando ambos estados juntos como antes, así que no queda un `chatwootAccountId` obsoleto tras salir.
 
 **Fix**: siempre combinar headers vía `new Headers(init?.headers)` + `.set(...)`, nunca `{...headers}`. Verificado con una reproducción directa en Node comparando ambos métodos antes de dar el fix por bueno. **Lección para código futuro**: cualquier wrapper de `fetch` que reciba `init.headers` debe asumir que puede ser una instancia de `Headers`, no un objeto plano.
+
+### 14.7 De "solo dashboard" a la app completa (2026-07-27)
+
+**Motivo**: "Ver dashboard" montaba `DashboardDataProvider`+`DashboardLayout` a mano en una ruta propia (`AdminOrgDashboardView`), sin sidebar ni acceso a Facturación/Equipo/Ayuda/Ajustes — un admin viendo un negocio no podía ver lo mismo que ese negocio ve. Además, cualquier pestaña nueva que se agregara a `CustomerAppShell` en el futuro no aparecería acá salvo que alguien la replicara a mano en la vista admin.
+
+**Cambio**: en vez de mantener una vista paralela, la vista admin ahora **es** la app real — mismas rutas (`/`, `/facturacion`, `/team`, `/ayuda`, `/ajustes`), mismo `CustomerAppShell`, mismos componentes de página. El detalle técnico está en 14.3/14.4. Efecto práctico: cualquier feature nueva que se agregue al sidebar del cliente aparece sola en la vista admin, sin trabajo adicional — siempre que la Edge Function que la alimente resuelva `x-admin-view-organization` (si es una función nueva, agregarla a `ADMIN_VIEW_EDGE_FUNCTIONS` en `src/lib/supabase.ts` y aplicar el mismo patrón de `getAuthProfile`/`requireOrganizationMember` que ya usan las 6 de la sección 14.4).
+
+**Botón "Proyectos" eliminado** del header de `/onboarding-bre` (solo lo veía `platform_admin`): quedó redundante porque `SubscriptionDetailSheet`/`TrialsTab` ya enlazan directo a `/onboarding-bre/:projectId` de cada negocio ("Ver onboarding") — no hacía falta una lista aparte para llegar ahí.
+
+**Botón renombrado**: "Ver dashboard" → "Entrar como administrador" en Suscripciones (`SubscriptionDetailSheet.tsx`) y Pruebas (`TrialsTab.tsx`), reflejando que abre la app completa, no solo el dashboard. `TrialsTab` (negocios en prueba, sin convertir todavía) recibió el mismo botón — antes solo existía en Suscripciones — más "Ver onboarding"; el backend de `admin_list_trials` (`organization-integrations-api`) ahora resuelve `projectId`/`chatwootConfigured` por negocio para habilitarlos (2 queries batcheadas, no N+1).
+
+**Alcance no cubierto todavía**: `accessState`/`subscriptionStatus`/`onboardingCompleted` en `AuthContext` siguen reflejando el estado del **propio** `platform_admin` (siempre vacío), no el del negocio visto — por diseño, para no tener que auditar cada gate de `ProtectedRoute` en esta pasada. Efecto: el banner de prueba gratuita de `CustomerAppShell` no aparece al ver un negocio en trial, aunque el resto de la app sí carga correctamente. No bloqueante, pendiente si se necesita más adelante.
 
 ## 15. Incidente: `chatwoot-sync`/`chatwoot-repair-conversations` nunca sincronizaron en multi-tenant (post-mortem, 2026-07-09)
 
