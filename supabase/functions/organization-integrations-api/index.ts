@@ -266,11 +266,23 @@ const getStatusForOrg = async (supabase: SupabaseClient, supabaseUrl: string, or
         googleCalendarOAuthStateToken = await createGoogleOAuthState(organizationId, appOrigin, Deno.env.get("GOOGLE_OAUTH_STATE_SECRET") ?? "");
     }
 
+    // organization_has_operational_access() por sí sola NO basta aquí: es un
+    // check de facturación (suscripción activa/past_due, o prueba iniciada) y
+    // vuelve true para cualquier negocio con suscripción activa aunque Simplia
+    // nunca haya conectado Chatwoot (p. ej. negocios de prueba con
+    // suscripción seteada directa, o un pago inicial aprobado antes de que
+    // termine el onboarding) — mostraba "tu dashboard está activo" sin que
+    // exista siquiera la fila en organization_chatwoot_accounts. Exigir el
+    // mapping real de Chatwoot corrige eso sin tocar la protección original
+    // (esperar a que la sincronización inicial confirme la prueba antes de
+    // reportar el dashboard como activo).
+    const chatwootAccountMapped = Boolean((mapping as UnknownRecord | null)?.chatwoot_account_id);
+
     return {
         chatwootConfigured: Boolean(chatwootTokenSet.data),
         chatwootAccountId: (mapping as UnknownRecord | null)?.chatwoot_account_id ?? null,
         chatwootBaseUrl: cleanText((mapping as UnknownRecord | null)?.chatwoot_base_url) || null,
-        dashboardActive: Boolean(dashboardActive),
+        dashboardActive: Boolean(dashboardActive) && chatwootAccountMapped,
         webhookConfigured: Boolean(webhookSecretSet.data),
         webhookUrl: webhookSecretSet.data ? buildWebhookUrl(supabaseUrl) : null,
         openaiConfigured: Boolean(openaiKeySet.data),
