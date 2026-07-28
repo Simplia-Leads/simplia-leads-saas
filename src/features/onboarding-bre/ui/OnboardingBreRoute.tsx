@@ -37,7 +37,6 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { useAuth } from "@/context/useAuth";
-import { hasOperationalDashboardAccess } from "@/domain/billing/trialLifecycle";
 import { fetchNotificationSettings, saveNotificationSettings, type OrganizationNotificationSettings } from "@/infrastructure/supabase/OrganizationSettingsClient";
 import {
     getIntegrationsStatus,
@@ -2870,7 +2869,7 @@ const AccordionStepCard = ({
 
 const ConnectStep = ({ project }: { project: OnboardingBreProjectV1 }) => {
     const navigate = useNavigate();
-    const { accessState, refreshOnboardingStatus, role, organizationId, isAdminViewingAs } = useAuth();
+    const { refreshOnboardingStatus, role, organizationId, isAdminViewingAs } = useAuth();
     const queryClient = useQueryClient();
     // Bajo "Entrar como administrador" (view-as) el admin opera sobre la
     // organización del negocio (organizationId ya resuelve a la suya, ver
@@ -2914,10 +2913,16 @@ const ConnectStep = ({ project }: { project: OnboardingBreProjectV1 }) => {
     }, []);
 
     const chatwootConfigured = Boolean(status?.chatwootConfigured);
-    const dashboardActive = Boolean(
-        status?.dashboardActive
-        || hasOperationalDashboardAccess(accessState),
-    );
+    // hasOperationalDashboardAccess(accessState) used to be OR'd in here as a
+    // fallback, but get_my_access_state() has the same billing-only shortcut
+    // as organization_has_operational_access() (see getStatusForOrg's fix):
+    // it reports accessAllowed=true for any org with an active/past_due
+    // subscription regardless of whether Chatwoot is connected. That silently
+    // reintroduced "¡Tu dashboard está activo!" before Simplia had connected
+    // anything for orgs whose subscription is active without going through
+    // the trial flow. status?.dashboardActive (server, Chatwoot-aware) is the
+    // only signal this step should trust.
+    const dashboardActive = Boolean(status?.dashboardActive);
     const metaAdsConfigured = Boolean(status?.metaAdsConfigured);
     const metaCapiConfigured = Boolean(status?.metaCapiConfigured);
     const googleCalendarConfigured = Boolean(status?.googleCalendarConfigured);
