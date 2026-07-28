@@ -1,6 +1,6 @@
 import { useState } from "react";
-import { Link, Navigate } from "react-router-dom";
-import { FolderOpen, LogOut, ShieldCheck } from "lucide-react";
+import { Navigate } from "react-router-dom";
+import { LogOut, ShieldCheck } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useAuth } from "@/context/useAuth";
@@ -43,12 +43,6 @@ export const AdminPortalPage = () => {
                     </div>
                     <div className="flex items-center gap-3">
                         <span className="hidden text-sm text-muted-foreground sm:inline">{user?.email}</span>
-                        <Button variant="outline" size="sm" asChild>
-                            <Link to="/onboarding-bre">
-                                <FolderOpen className="mr-2 h-4 w-4" />
-                                Proyectos
-                            </Link>
-                        </Button>
                         <Button variant="outline" size="sm" onClick={() => void signOut()}>
                             <LogOut className="mr-2 h-4 w-4" />
                             Salir

@@ -44,7 +44,10 @@ const ProtectedRoute = ({ children, allowedRoles }: ProtectedRouteProps) => {
     // so the entire customer app (dashboard, facturación, equipo, ajustes, ayuda)
     // is reachable exactly as that business would see it.
     if (role === 'platform_admin' && !isAdminViewingAs) {
-        if (allowedRoles || location.pathname === '/') {
+        if (allowedRoles && !allowedRoles.includes('platform_admin')) {
+            return <Navigate to="/admin" replace />;
+        }
+        if (location.pathname === '/') {
             return <Navigate to="/admin" replace />;
         }
         return <>{children}</>;
