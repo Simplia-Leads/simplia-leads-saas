@@ -602,3 +602,33 @@ Estado vigente: **diseño aprobado; implementación por fases en curso**. Diseñ
 - **Gap que cierra**: nada marca jamás `bre.prompt_versions.status = 'published'` — todas las versiones quedan `candidate` y el nodo "Bring BRE bot version" de n8n toma la última por `version_number`. El módulo introduce el ciclo real (`publish`/`rollback` + `published_at/by` + backfill para negocios activados) y el cambio manual de la query de n8n a `status='published'` (ambos workflows, en la UI de n8n — ver `N8N_WORKFLOW.md` §0 por qué no por API).
 - **Sidebar**: se agregan «Campañas» (módulo Outbound futuro — spec en `docs/outbound/`) e «Integraciones» (conexión de canales: WhatsApp, Instagram, TikTok, Facebook, Telegram, página web) como ítems deshabilitados `Próximamente`, visibles solo para admins.
 - **Docs centralizados** (antes en la carpeta externa de PMO): `docs/onboarding-break/` (spec + roadmap originales con mapa doc→realidad), `docs/outbound/` (spec v0.2 auditada), `docs/ajustes/` (diseño canónico). Ver Plan Maestro §3.3 (actualización v1.5, INI-09/INI-10/INI-11).
+
+## 18. Sesión 2026-07-28: onboarding de reuniones — Google en Activación, view-as en el wizard, cupos y `EXTRACT_CONFIRMATION_TEMPLATE` roto
+
+Cadena de bugs encontrados probando el flujo de **reuniones** en vivo (Test 1/Test 2), todos corregidos y desplegados el mismo día.
+
+### 18.1 Tarjeta "Reuniones con Google Meet" duplicada en Objetivo
+
+El paso "Objetivo operativo" del onboarding todavía pedía un correo de calendario con un aviso de "configuración técnica pendiente" — un remanente de antes de que existiera la conexión Google OAuth self-service (esa conexión real vive en "Activación", ver sección 6.4/`ConnectStep`). Se quitó la tarjeta (solo queda el aviso del costo de USD 300) y se relajó el constraint `operational_meetings_require_email` en `bre.operational_objectives` (migración `20260728120000`) ya que `calendar_email` quedó opcional/legado. La tarjeta de Google en Activación ahora aclara, cuando el objetivo es reuniones, que esa cuenta es donde se crean los eventos de Calendar y el link de Meet.
+
+### 18.2 `isPlatformAdmin` sin `isAdminViewingAs` en el wizard de onboarding-bre
+
+El rework de "Entrar como administrador" (sección 14.7) nunca tocó `OnboardingBreRoute.tsx`: `GenerateStep`, `ConnectStep` y `ProjectWizard` seguían computando `isPlatformAdmin` como `role === "platform_admin"` puro, sin restar `isAdminViewingAs`. Efecto: un admin viendo un negocio con "Entrar como administrador" seguía cayendo en las vistas reducidas pensadas para cuando el admin navega directo sin organización propia (panel técnico completo en "Generar" en vez del resumen simple; "Se gestiona desde el portal interno" en vez del checklist real de 4 integraciones en "Activación"). Corregido a `role === "platform_admin" && !isAdminViewingAs` en los tres sitios — bajo view-as, `organizationId` ya resuelve al negocio visto (mismo mecanismo de la sección 14), así que las queries de estado ahora sí funcionan. Se aprovechó para eliminar el panel `AiBrainDecisionPanel` duplicado de `GenerateStep` (ya vive en la pestaña dedicada "Activar asistente", solo para platform_admin real).
+
+### 18.3 `dashboardActive` con dos atajos de facturación independientes que ignoraban Chatwoot
+
+Bug real, no solo de view-as: `ConnectStep` mostraba "¡Tu dashboard está activo!" antes de que Simplia conectara Chatwoot, para cualquier negocio cuya suscripción ya estuviera `active`/`past_due` sin pasar por el sistema de prueba gratuita (negocios de prueba con suscripción seteada directa, o un pago inicial aprobado antes de terminar el onboarding). Dos fuentes independientes de `dashboardActive` tenían el mismo defecto:
+- `organization_has_operational_access()` (usada por `getStatusForOrg`): vuelve `true` con solo `organization_subscriptions.status in ('active','past_due')`, sin mirar si existe fila en `organization_chatwoot_accounts`. Corregido exigiendo también `chatwoot_account_id is not null`.
+- `get_my_access_state()` (usada por `AuthContext.accessState`, consumida vía `hasOperationalDashboardAccess`): mismo atajo por suscripción activa. Se quitó ese fallback de `ConnectStep` por completo — ahora `dashboardActive` depende únicamente de `status?.dashboardActive` (el que sí exige el mapping de Chatwoot).
+
+Confirmado con Test 2 (`subscription_status = active`, `chatwoot_account_id = null`, todavía en la cola de "Conexión Chatwoot" de `/admin`): antes del fix mostraba activo sin estarlo; después, correctamente en espera.
+
+### 18.4 n8n: `Does that appointment already exist?` ignoraba `capacity_per_slot` (ambos workflows)
+
+Detalle completo en `N8N_WORKFLOW.md` §4.4. El nodo bloqueaba una nueva cita/reunión si **cualquier** cita ya existía en esa fecha+hora(+sede), sin comparar contra los cupos configurados en el onboarding (`bre.agenda_configs.capacity_per_slot`). Encontrado con Test 1 (`capacity_per_slot = 2`): la segunda cita en el mismo horario se rechazaba por error. Corregido para comparar un `count(*)` real contra la capacidad; `capacity_per_slot = 0` (cupos ilimitados) nunca bloquea. Aplicado y verificado por API en citas y reuniones.
+
+### 18.5 n8n: `EXTRACT_CONFIRMATION_TEMPLATE` de reuniones nunca detectó nada — ninguna reunión llegó jamás a producción
+
+El más grave de la sesión. Detalle completo en `N8N_WORKFLOW.md` §4.5. El nodo de reuniones era una copia sin adaptar del de citas (anclas de detección "cita ha sido agendada con éxito"/"en la agencia", que no existen en la plantilla de reuniones) más una discrepancia de forma (`.output.*` que seis nodos posteriores leían pero que el nodo nunca producía) — confirmado contra producción: **cero filas de `scheduled_appointments` con objetivo reuniones han existido jamás**. Reescrito por completo: anclas correctas, extracción de campos que antes no existían en absoluto (`start_event`/`end_event`/`titulo_reunion`/`descripcion`, necesarios para que `Create an event` cree el evento real de Google Calendar), `business_timezone` resuelto desde configuración (no del texto del bot). Probado contra el mensaje real de la ejecución `#213` más una batería adversarial de 12 casos antes de desplegar.
+
+**Pendiente de confirmar por el negocio** (no verificable sin disparar una conversación real): que una reunión completa de punta a punta cree la fila en `scheduled_appointments`, el evento real en el Google Calendar del negocio, y envíe el correo de confirmación — la lógica de extracción está probada exhaustivamente offline, pero el flujo completo (incluyendo la llamada real a la API de Google Calendar) no se ha ejercitado en vivo todavía tras este fix.
