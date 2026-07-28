@@ -5,6 +5,7 @@ import { ensureChatwootWebhook } from "../_shared/chatwoot-webhooks.ts";
 import { resolveOrganizationChatwootBaseUrl } from "../_shared/chatwoot-instance.ts";
 import { canCreateBreProject, type BreProjectTrialAccess } from "../_shared/onboarding-access.ts";
 import { isValidIanaTimezone, resolveAppointmentTimezone } from "../_shared/timezone.ts";
+import { buildMatcherConfigFromTemplates } from "../_shared/bre-matcher.ts";
 
 const corsHeaders = {
     "Access-Control-Allow-Origin": "*",
@@ -3116,199 +3117,12 @@ const createTemplateCaseRenderer = () => {
     return (template: { name: string; content: string }, activation?: string) => renderTemplateScenario(index++, template, activation);
 };
 
-const extractTemplatePhrases = (content: string) => {
-    const normalized = String(content || "")
-        .replace(/\\n/g, "\n")
-        .replace(/\{\{[\s\S]*?\}\}/g, " ")
-        .replace(/\[[^\]]+\]/g, " ")
-        .split(/\n+/)
-        .map((line) => line.replace(/[•*]/g, " ").replace(/\s+/g, " ").trim())
-        .filter((line) => line.length >= 14)
-        .slice(0, 6);
-    return normalized.length ? normalized : ["plantilla conversacional del prompt candidato"];
-};
-
 const buildTemplateIndex = (templates: Array<{ name: string; content: string }>) =>
     Object.fromEntries(templates.map((template) => [template.name, template]));
 
 const getTemplate = (index: Record<string, { name: string; content: string }>, name: string) =>
     index[name] || { name, content: "" };
 
-const buildMatcherGroupRule = (template: { name: string; content: string }, priority: number, minHits = 1) => ({
-    template: template.name,
-    phrases: extractTemplatePhrases(template.content),
-    minHits,
-    priority,
-});
-
-const templateNameIn = (name: string, values: string[]) => values.includes(name);
-
-const inferMatcherStageForTemplate = (template: { name: string; content: string }, isAppointments: boolean) => {
-    const name = String(template.name || "").toUpperCase();
-    const normalizedContent = String(template.content || "")
-        .normalize("NFD")
-        .replace(/[\u0300-\u036f]/g, "")
-        .toLowerCase();
-
-    const commonWelcomeTemplates = [
-        "PLANTILLA_BIENVENIDA",
-        "PLANTILLA_BIENVENIDA_CON_DATOS",
-        "PLANTILLA_BIENVENIDA_FALTAN_DATOS",
-        "PLANTILLA_BIENVENIDA_SIN_DATOS",
-    ];
-    const commonInformationTemplates = [
-        "PLANTILLA_AGRADECIMIENTO_LIMITADO",
-    ];
-    const commonInterestedTemplates = [
-        "PLANTILLA_CLIENTE_INTERESADO",
-        "PLANTILLA_AGRADECIMIENTO_UTIL",
-    ];
-    const commonNotInterestedTemplates = [
-        "PLANTILLA_NO_INTERES",
-        "PLANTILLA_NO_APLICA",
-        "PLANTILLA_LENGUAJE_OFENSIVO_CIERRE",
-        "PLANTILLA_NO_AYUDA",
-        "PLANTILLA_EQUIVOCACION_CHAT",
-    ];
-    const appointmentInformationTemplates = [
-        "PLANTILLA_SIN_CITAS",
-        "PLANTILLA_LISTADO_CITAS_PARA_ELIMINAR",
-        "PLANTILLA_NUMERO_OBLIGATORIO",
-        "PLANTILLA_MIS_CITAS",
-        "PLANTILLA_CANCELACION_CITA_ABORTADA",
-        "PLANTILLA_CITA_CANCELADA",
-        // Listan varias sedes por NOMBRE (ciudad/zona) sin dar detalle de una sede
-        // puntual todavía: es solicita_informacion, no interesado. El interés sube
-        // recién cuando se entrega detalle concreto de UNA sede (ver
-        // showsDetailedAppointmentLocation) o el usuario confirma la sede elegida
-        // (PLANTILLA_INTERES_CON_AGENCIA).
-        "PLANTILLA_CIUDADES",
-        "PLANTILLA_SECTOR_MATCH_CIUDAD_DEDUCIDA",
-        "PLANTILLA_UBICACIONES_CON_CIUDAD",
-    ];
-    const meetingInformationTemplates = [
-        "PLANTILLA_CONSULTA_UNA_REUNION",
-        "PLANTILLA_CONSULTA_VARIAS_REUNIONES",
-        "PLANTILLA_CONSULTA_SIN_REUNIONES",
-        "PLANTILLA_LISTADO_REUNIONES_PARA_CANCELAR",
-        "PLANTILLA_NUMERO_OBLIGATORIO",
-        "PLANTILLA_CANCELACION_ABORTADA",
-    ];
-    const appointmentInterestedTemplates = [
-        "PLANTILLA_INTERES_CON_CIUDAD",
-        "PLANTILLA_INTERES_CON_AGENCIA",
-        "PLANTILLA_DATOS_CITA",
-        "PLANTILLA_DATOS_INCOMPLETOS",
-        "PLANTILLA_FECHA_PASADA",
-        "PLANTILLA_HORA_INTERVALO",
-        "PLANTILLA_HORA_FUERA_DE_ATENCION",
-        "PLANTILLA_HORA_OCUPADA",
-        "PLANTILLA_NO_AGENDAR_HOY",
-        "PLANTILLA_DIA_NO_HABIL",
-        "PLANTILLA_REFERENCIA_MATCH",
-        "PLANTILLA_VISITA_SIN_CITA",
-    ];
-    const meetingInterestedTemplates = [
-        "PLANTILLA_NO_AGENDAR_HOY",
-        "PLANTILLA_FECHA_PASADA",
-        "PLANTILLA_DIA_NO_HABIL",
-        "PLANTILLA_HORA_NO_EN_PUNTO",
-        "PLANTILLA_HORA_FUERA_DE_ATENCION",
-        "PLANTILLA_HORA_OCUPADA",
-        "PLANTILLA_MOSTRAR_HORARIOS",
-        "PLANTILLA_DATOS_REUNION",
-        "PLANTILLA_DATOS_REUNION_INCOMPLETOS",
-        "PLANTILLA_PEDIR_UBICACION_REUNION",
-    ];
-    const appointmentNotInterestedTemplates = [
-        "PLANTILLA_UBICACION_DESCONOCIDA",
-        "PLANTILLA_CIUDADAGENCIA_NO_REGISTRADA",
-        "PLANTILLA_CIUDAD_SIN_AGENCIA",
-        "PLANTILLA_CIUDAD_SIN_AGENCIA_INSISTE",
-        "PLANTILLA_UBICACIONES_SIN_CIUDAD",
-        "PLANTILLA_REFERENCIA_CERCANA_SIN_CIUDAD",
-    ];
-
-    if (templateNameIn(name, ["PLANTILLA_CONFIRMACION", "PLANTILLA_CONFIRMACION_REUNION"])) {
-        return "cita_agendada";
-    }
-    if (name === "PLANTILLA_CLIENTE_TIENE_DUDAS") {
-        return "tiene_dudas";
-    }
-    if (templateNameIn(name, commonNotInterestedTemplates)) {
-        return "desinteresado";
-    }
-    if (isAppointments && templateNameIn(name, appointmentNotInterestedTemplates)) {
-        return "desinteresado";
-    }
-    if (templateNameIn(name, commonWelcomeTemplates)) {
-        return "bienvenida";
-    }
-    if (templateNameIn(name, commonInterestedTemplates)) {
-        return "interesado";
-    }
-    if (isAppointments && templateNameIn(name, appointmentInterestedTemplates)) {
-        return "interesado";
-    }
-    if (!isAppointments && templateNameIn(name, meetingInterestedTemplates)) {
-        return "interesado";
-    }
-    const showsDetailedAppointmentLocation = isAppointments
-        && /\b(sede confirmada|direccion|google maps|maps|horario|edificio|avenida|av\.|ubicad[ao]|matriz)\b/.test(normalizedContent)
-        && /\b(agendamiento|agendar|cita|agenda)\b/.test(normalizedContent);
-    if (showsDetailedAppointmentLocation) {
-        return "interesado";
-    }
-    const showsMeetingAvailability = !isAppointments
-        && /\b(horarios disponibles|opciones horarias|lista horarios|puede elegir|cual prefiere|cuál prefiere)\b/.test(normalizedContent)
-        && /\b(reunion|meet|google meet|agenda comercial)\b/.test(normalizedContent);
-    if (showsMeetingAvailability) {
-        return "interesado";
-    }
-    if (templateNameIn(name, commonInformationTemplates)) {
-        return "solicita_informacion";
-    }
-    if (isAppointments && templateNameIn(name, appointmentInformationTemplates)) {
-        return "solicita_informacion";
-    }
-    if (!isAppointments && templateNameIn(name, meetingInformationTemplates)) {
-        return "solicita_informacion";
-    }
-    if (/^PLANTILLA_FAQ_/.test(name)) {
-        return "solicita_informacion";
-    }
-    return "solicita_informacion";
-};
-
-const buildMatcherConfigFromTemplates = (templates: Array<{ name: string; content: string }>, isAppointments: boolean) => {
-    const groups: Record<string, any[]> = {
-        bienvenida: [],
-        solicita_informacion: [],
-        interesado: [],
-        desinteresado: [],
-        cita_agendada: [],
-        tiene_dudas: [],
-    };
-    const seen = new Set<string>();
-    templates
-        .filter((template) => isResponseTemplateName(template.name))
-        .forEach((template) => {
-            const name = String(template.name || "").trim();
-            if (seen.has(name)) return;
-            seen.add(name);
-            const stage = inferMatcherStageForTemplate(template, isAppointments);
-            const priority =
-                stage === "cita_agendada" ? 100
-                    : stage === "tiene_dudas" ? 90
-                        : stage === "desinteresado" ? 84
-                            : stage === "interesado" ? 82
-                                : stage === "bienvenida" ? 80
-                                    : 70;
-            const minHits = 1;
-            groups[stage].push(buildMatcherGroupRule(template, priority - Math.min(groups[stage].length, 30), minHits));
-        });
-    return groups;
-};
 
 const normalizeRuleKey = (value: string) => String(value || "")
     .normalize("NFD")
