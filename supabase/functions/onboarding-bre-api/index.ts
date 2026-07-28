@@ -2059,25 +2059,32 @@ const buildPriorityRuleBlock = (isAppointments: boolean) => [
 // solo condicionan por canal (vía $('Webhook'), que sí resuelve correctamente) y
 // dejan que el modelo decida qué falta realmente, usando la regla de "datos ya
 // compartidos" en MEMORIA Y CONTEXTO.
-const buildChannelConditionSnippet = () => [
+const buildChannelConditionSnippet = (line: string) => [
     "{{",
     "  (function () {",
     "    const raw = $('Webhook').first().json.body?.conversation?.channel ?? '';",
     "    const channel = raw.replace('Channel::', '').toLowerCase();",
     "    const shouldAskPhone = ['facebookpage', 'instagram', 'webwidget', 'tiktok'].includes(channel);",
-    "    return shouldAskPhone ? '• Número celular\\n' : '';",
+    `    return shouldAskPhone ? '${line}' : '';`,
     "  })()",
     "}}",
 ].join("\n");
 
 const buildLeadFieldRequestLine = (field: any) =>
     field?.fieldKey === "phone"
-        ? (field?.required ? "• Número celular\\n" : buildChannelConditionSnippet())
+        ? (field?.required ? "• Número celular\\n" : buildChannelConditionSnippet("• Número celular\\n"))
         : `• ${leadFieldRequestLabel(field)}\\n`;
 
+// "Activo" (enabled) es lo único que decide si un campo se vuelve a pedir antes
+// de confirmar — "Obligatorio" solo decide si BLOQUEA el avance sin ese dato
+// (ver welcomeBlockingFields/appointmentDataFieldLines). Un campo activo pero
+// no obligatorio SÍ debe aparecer aquí si todavía no se entregó: el onboarding
+// lo promete explícitamente ("volverá a pedir el dato antes de confirmar el
+// agendamiento"). El teléfono conserva su excepción propia por canal
+// (WhatsApp ya trae el número, no hace falta pedirlo ahí).
 const buildLeadFieldMissingLine = (field: any) => {
     if (field?.fieldKey === "phone") {
-        return field?.required ? "• Su número celular\\n" : "";
+        return field?.required ? "• Su número celular\\n" : buildChannelConditionSnippet("• Su número celular\\n");
     }
     return `• ${leadFieldMissingLabel(field)}\\n`;
 };
@@ -2291,7 +2298,7 @@ const buildUniversalVariableBlock = (timezone: string, includeTime = true) => [
     "",
     "REGLA DINAMICA POR CANAL",
     "Usa este bloque cuando una condicion o plantilla deba cambiar si el lead no viene de WhatsApp:",
-    buildChannelConditionSnippet(),
+    buildChannelConditionSnippet("• Número celular\\n"),
 ].join("\n");
 
 const buildLocationTimezoneBlock = (locations: any[] = [], fallbackTimezone = "America/Guayaquil") => {
@@ -2879,7 +2886,6 @@ const buildAppointmentTemplates = (
         .filter(Boolean)
         .join("");
     const requiredMissingLines = enabledFields
-        .filter((field: any) => field.required)
         .map(buildLeadFieldMissingLine)
         .filter(Boolean)
         .join("");
@@ -2972,7 +2978,6 @@ const buildMeetingTemplates = (
         .filter(Boolean)
         .join("");
     const requiredMissingLines = enabledFields
-        .filter((field: any) => field.required)
         .map(buildLeadFieldMissingLine)
         .filter(Boolean)
         .join("");
