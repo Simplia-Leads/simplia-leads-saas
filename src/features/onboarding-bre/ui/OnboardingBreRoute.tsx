@@ -3176,7 +3176,7 @@ const ProjectWizard = ({ projectId }: { projectId: string }) => {
 
     return (
         <AppShell projectName={project.name}>
-            <div className="mb-5 flex items-center justify-between gap-3"><Button variant="ghost" asChild><Link to="/onboarding-bre"><ArrowLeft className="mr-2 h-4 w-4" />Volver</Link></Button><Badge variant={["base_context_complete", "ready_for_technical_review"].includes(project.status) ? "default" : "secondary"}>{STATUS_LABELS[project.status]}</Badge></div>
+            <div className="mb-5 flex items-center justify-between gap-3"><Button variant="ghost" asChild><Link to={isPlatformAdmin ? "/admin" : "/onboarding-bre"}><ArrowLeft className="mr-2 h-4 w-4" />Volver</Link></Button><Badge variant={["base_context_complete", "ready_for_technical_review"].includes(project.status) ? "default" : "secondary"}>{STATUS_LABELS[project.status]}</Badge></div>
             <WizardProgress stage={stage} stages={visibleStages} canVisitStage={canVisitStage} onSelectStage={setStage} />
             {stage === "sources" && <SourcesStep project={project} onStarted={() => setStage("processing")} />}
             {stage === "processing" && <ProcessingStep project={project} onBack={() => setStage("sources")} onContinue={() => setStage("gaps")} />}
