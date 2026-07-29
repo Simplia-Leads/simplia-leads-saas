@@ -1,0 +1,88 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { test } from "node:test";
+
+const read = (path) => readFileSync(new URL(`../../${path}`, import.meta.url), "utf8");
+const migration = read("supabase/migrations/20260725160000_recurring_dunning_v2.sql");
+const dispatcher = read("supabase/functions/send-billing-reminders/index.ts");
+const webhook = read("supabase/functions/billing-email-webhook/index.ts");
+const paymentsApi = read("supabase/functions/payments-onboarding-api/index.ts");
+const reports = read("supabase/functions/send-scheduled-reports/index.ts");
+const protectedRoute = read("src/components/ProtectedRoute.tsx");
+
+test("la migración fija la política v2 y nace con todos los switches de riesgo apagados", () => {
+    for (const fragment of [
+        "'preventive_days_before', jsonb_build_array(7, 3, 1)",
+        "'collection_days_after', jsonb_build_array(1, 3, 5)",
+        "'past_due_after_days', 1",
+        "'suspend_after_days', 8",
+        "'escalate_after_days', 15",
+        "'cancellation_review_after_days', 30",
+        "'notifications_enabled', false",
+        "'suspension_v2_enabled', false",
+        "'inbound_proof_enabled', false",
+        "'payphone_single_charge_enabled', false",
+        "'payphone_tokenized_enabled', false",
+        "'dry_run', true",
+    ]) {
+        assert.match(migration, new RegExp(fragment.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")));
+    }
+});
+
+test("el outbox y la auditoría financiera tienen las tablas y barreras idempotentes", () => {
+    for (const table of [
+        "billing_notification_deliveries",
+        "billing_inbound_messages",
+        "billing_dunning_holds",
+        "billing_collection_cases",
+        "billing_collection_case_notes",
+        "billing_charge_attempts",
+    ]) {
+        assert.match(migration, new RegExp(`create table if not exists public\\.${table}`));
+    }
+    assert.match(migration, /for update skip locked/i);
+    assert.match(migration, /billing_notification_event_recipient_uidx/);
+    assert.match(migration, /payment_reviews_one_approval_uidx/);
+    assert.match(migration, /tax_documents_billing_period_uidx/);
+});
+
+test("el dispatcher revalida pago y hold antes de enviar y usa idempotencia Resend", () => {
+    assert.match(dispatcher, /billing_has_active_hold/);
+    assert.match(dispatcher, /period_settled/);
+    assert.match(dispatcher, /claim_billing_notification_deliveries/);
+    assert.match(dispatcher, /idempotencyKey:\s*cleanText\(raw\.idempotency_key\)/);
+    assert.match(dispatcher, /pago\+\$\{replyToken\}@\$\{replyDomain\}/);
+});
+
+test("el inbound verifica Svix, limita adjuntos, valida magic bytes y reanuda eventos fallidos", () => {
+    assert.match(webhook, /verifySvix\(rawBody, req\.headers, webhookSecret\)/);
+    assert.match(webhook, /MAX_ATTACHMENTS = 5/);
+    assert.match(webhook, /MAX_FILE_BYTES = 10 \* 1024 \* 1024/);
+    assert.match(webhook, /MAX_TOTAL_BYTES = 20 \* 1024 \* 1024/);
+    assert.match(webhook, /isValidMagic/);
+    assert.match(webhook, /resumed_at/);
+    assert.match(webhook, /provider_event_id/);
+    assert.match(webhook, /content_hash/);
+});
+
+test("PayPhone recurrente está preparado pero exige flag y confirmación server-side", () => {
+    assert.match(paymentsApi, /prepare_recurring_payphone_payment/);
+    assert.match(paymentsApi, /confirm_recurring_payphone_payment/);
+    assert.match(paymentsApi, /payphone_single_charge_enabled/);
+    assert.match(paymentsApi, /PAYPHONE_PROXY_URL/);
+    assert.match(paymentsApi, /verified_by:\s*"server"/);
+    assert.doesNotMatch(
+        migration.slice(
+            migration.indexOf("create table if not exists public.billing_charge_attempts"),
+            migration.indexOf("-- ============================================================\n-- 3."),
+        ),
+        /\b(pan|cvv|ctoken|card_token)\b/i,
+    );
+});
+
+test("la suspensión detiene reportes pero conserva Facturación y Ayuda", () => {
+    assert.match(reports, /subscription_suspended/);
+    assert.match(reports, /\["suspended", "canceled"\]/);
+    assert.match(protectedRoute, /pathname\.startsWith\('\/facturacion'\)/);
+    assert.match(protectedRoute, /pathname\.startsWith\('\/ayuda'\)/);
+});

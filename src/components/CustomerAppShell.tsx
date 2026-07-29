@@ -20,6 +20,8 @@ import {
 } from '@/components/ui/sidebar';
 import { useAuth } from '@/context/useAuth';
 import { canManageOrganization } from '@/domain/auth/permissions';
+import { roleLabel } from '@/domain/auth/roleLabels';
+import { CustomerServiceNoticeBanner } from '@/features/provider-status/ui/CustomerServiceNoticeBanner';
 import { getAdminViewTarget, setAdminViewTarget } from '@/lib/adminViewContext';
 import { setChatwootAccountId, setChatwootBaseUrl } from '@/lib/chatwootRuntimeConfig';
 
@@ -132,7 +134,7 @@ export const CustomerAppShell = ({ children }: { children: ReactNode }) => {
                 <SidebarFooter className="border-t p-3">
                     <div className="mb-2 min-w-0 px-2 group-data-[collapsible=icon]:hidden">
                         <p className="truncate text-xs font-medium">{user?.email}</p>
-                        <p className="truncate text-[11px] capitalize text-muted-foreground">{role?.replace(/_/g, ' ')}</p>
+                        <p className="truncate text-[11px] text-muted-foreground">{roleLabel(role)}</p>
                     </div>
                     <SidebarMenu>
                         <SidebarMenuItem>
@@ -180,6 +182,7 @@ export const CustomerAppShell = ({ children }: { children: ReactNode }) => {
                         </Button>
                     </div>
                 )}
+                <CustomerServiceNoticeBanner />
                 <main className="min-w-0 flex-1 px-4 py-6 sm:px-6 lg:px-8">
                     {children}
                 </main>

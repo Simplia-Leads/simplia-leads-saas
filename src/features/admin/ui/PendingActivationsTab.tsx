@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
+import { onboardingProjectPath } from "@/app/routes";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { AlertCircle, CheckCircle2, Eye, EyeOff, ExternalLink, Loader2, RefreshCw, RotateCcw, Search, X } from "lucide-react";
 import { toast } from "sonner";
@@ -361,7 +362,7 @@ export const PendingActivationsTab = ({ orgFilter, onClearOrgFilter }: PendingAc
                                         <TableCell className="text-right">
                                             <div className="flex items-center justify-end gap-2">
                                                 <Button variant="ghost" size="sm" asChild>
-                                                    <Link to={`/onboarding-bre/${row.projectId}`}>
+                                                    <Link to={onboardingProjectPath(row.projectId)}>
                                                         <ExternalLink className="mr-1 h-4 w-4" />
                                                         Revisar
                                                     </Link>

@@ -1,4 +1,6 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import createJiti from "jiti";
 
 const jiti = createJiti(import.meta.url);
@@ -16,6 +18,21 @@ const {
 const {
     canAccessCriticalReportProfile: canAccessCriticalReportProfileAtEdge,
 } = jiti("../../supabase/functions/_shared/report-permissions.ts");
+const {
+    INVITABLE_ROLES,
+    roleDescription,
+    roleLabel,
+} = jiti("../../src/domain/auth/roleLabels.ts");
+
+const ALL_ROLES = [
+    "platform_admin",
+    "company_owner",
+    "company_admin",
+    "project_admin",
+    "marketing",
+    "operator",
+    "viewer",
+];
 
 const test = (name, fn) => {
     try {
@@ -91,4 +108,65 @@ test("admins can access every critical report profile", () => {
         assert.equal(canAccessCriticalReportProfile("platform_admin", profileKey), true);
         assert.equal(canAccessCriticalReportProfile("company_admin", profileKey), true);
     });
+});
+
+test("every role has a Spanish label and description, and no slug ever leaks", () => {
+    ALL_ROLES.forEach((role) => {
+        const label = roleLabel(role);
+        assert.notEqual(label, role, `${role} muestra el slug crudo`);
+        assert.ok(!label.includes("_"), `${role} muestra guiones bajos`);
+        assert.ok(roleDescription(role).length > 20, `${role} no tiene descripción útil`);
+    });
+    assert.equal(roleLabel(null), "Sin rol");
+    assert.equal(roleDescription(null), "");
+    // Un rol desconocido se devuelve tal cual en vez de romper la pantalla.
+    assert.equal(roleLabel("rol_inventado"), "rol_inventado");
+    assert.equal(roleDescription("rol_inventado"), "");
+});
+
+test("the invitable roles offered in the UI are exactly the ones the backend accepts", () => {
+    const source = readFileSync(
+        fileURLToPath(new URL("../../supabase/functions/invite-organization-member/index.ts", import.meta.url)),
+        "utf8",
+    );
+    const match = source.match(/const INVITABLE_ROLES\s*=\s*\[([^\]]*)\]/);
+    assert.ok(match, "no se encontró INVITABLE_ROLES en invite-organization-member");
+    const backendRoles = match[1]
+        .split(",")
+        .map((entry) => entry.trim().replace(/^["']|["']$/g, ""))
+        .filter(Boolean);
+    assert.deepEqual([...INVITABLE_ROLES].sort(), [...backendRoles].sort());
+    // El propietario no se invita: se crea con el negocio.
+    assert.ok(!INVITABLE_ROLES.includes("company_owner"));
+    assert.ok(!INVITABLE_ROLES.includes("platform_admin"));
+});
+
+test("each role sees a distinct, non-empty slice of the dashboard", () => {
+    const seen = new Map();
+    ALL_ROLES.forEach((role) => {
+        const tabs = getVisibleTabs(role);
+        assert.ok(tabs.length > 0, `${role} no ve ninguna pestaña`);
+        assert.ok(tabs.includes(getDefaultTab(role)), `${role} aterriza en una pestaña que no ve`);
+        seen.set(role, tabs.join(","));
+    });
+    // Los roles restringidos no pueden coincidir entre sí ni con el set completo.
+    assert.notEqual(seen.get("operator"), seen.get("marketing"));
+    assert.notEqual(seen.get("viewer"), seen.get("company_admin"));
+    assert.notEqual(seen.get("operator"), seen.get("company_admin"));
+});
+
+test("viewer is read-only: no management, no scheduling, no integrations", () => {
+    assert.equal(canManageOrganization("viewer"), false);
+    assert.equal(canScheduleReports("viewer"), false);
+    assert.equal(canConfigureReportContext("viewer"), false);
+    assert.equal(canConfigureMetaAds("viewer"), false);
+    assert.equal(canConfigureMetaCapi("viewer"), false);
+    assert.equal(isAdmin("viewer"), false);
+});
+
+test("project_admin configures the assistant but never billing or team", () => {
+    assert.equal(canScheduleReports("project_admin"), true);
+    assert.deepEqual(getVisibleTabs("project_admin"), getVisibleTabs("company_admin"));
+    assert.equal(canManageOrganization("project_admin"), false);
+    assert.equal(isAdmin("project_admin"), false);
 });

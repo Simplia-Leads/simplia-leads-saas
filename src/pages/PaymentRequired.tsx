@@ -16,7 +16,7 @@ const PaymentRequired = () => {
                     </div>
                     <h1 className="mt-6 font-display text-2xl font-bold text-slate-950">Pago inicial pendiente</h1>
                     <p className="mt-3 text-sm leading-relaxed text-slate-600">
-                        Tu cuenta existe, pero SimpliaLeads no habilita onboarding BRE ni dashboard hasta que el pago inicial esté aprobado por el equipo de Simplia.
+                        Tu cuenta existe, pero SimpliaLeads no habilita la configuración inicial ni el dashboard hasta que el pago inicial esté aprobado por el equipo de Simplia.
                     </p>
                     <div className="mt-7 flex flex-col gap-3 sm:flex-row sm:justify-center">
                         <Button asChild>

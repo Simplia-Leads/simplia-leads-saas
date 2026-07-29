@@ -1,5 +1,7 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { renderBillingTransactionalEmail } from "../_shared/billing-emails.ts";
+import { sendAuditedBillingEmail } from "../_shared/audited-billing-email.ts";
 import { getResendEnv, renderSimpliaEmail, sendResendEmail } from "../_shared/resend.ts";
 
 const corsHeaders = {
@@ -40,6 +42,10 @@ const ADMIN_ACTIONS = new Set([
     "admin_convert_checkout_to_registration",
     "admin_mark_tax_document_issued",
     "reconcile_payphone_payment",
+    "admin_pause_billing_dunning",
+    "admin_resume_billing_dunning",
+    "admin_list_collection_cases",
+    "admin_update_collection_case",
 ]);
 
 // Acciones del NEGOCIO autenticado (cobro recurrente): resueltas por su JWT/organización.
@@ -50,10 +56,14 @@ const MEMBER_ACTIONS = new Set([
     "start_recurring_payment",
     "upload_recurring_proof",
     "submit_recurring_for_review",
+    "prepare_recurring_payphone_payment",
+    "confirm_recurring_payphone_payment",
 ]);
 
 const ALLOWED_PROOF_TYPES = new Set(["image/png", "image/jpeg", "application/pdf"]);
-const MAX_PROOF_BYTES = 5 * 1024 * 1024;
+const MAX_PROOF_BYTES = 10 * 1024 * 1024;
+const MAX_PROOF_TOTAL_BYTES = 20 * 1024 * 1024;
+const MAX_PROOFS_PER_PAYMENT = 5;
 const CHECKOUT_ACCESS_TOKEN_TTL_DAYS = 14;
 
 const jsonResponse = (payload: UnknownRecord, init?: ResponseInit) =>
@@ -225,6 +235,22 @@ const decodeBase64 = (value: string) => {
     return bytes;
 };
 
+const hasValidProofMagic = (bytes: Uint8Array, contentType: string) => {
+    if (contentType === "image/png") {
+        return bytes.length >= 8
+            && bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4e && bytes[3] === 0x47
+            && bytes[4] === 0x0d && bytes[5] === 0x0a && bytes[6] === 0x1a && bytes[7] === 0x0a;
+    }
+    if (contentType === "image/jpeg") {
+        return bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff;
+    }
+    if (contentType === "application/pdf") {
+        return bytes.length >= 5
+            && bytes[0] === 0x25 && bytes[1] === 0x50 && bytes[2] === 0x44 && bytes[3] === 0x46 && bytes[4] === 0x2d;
+    }
+    return false;
+};
+
 const getSettings = async (supabase: SupabaseClient, keys: string[]) => {
     const { data, error } = await supabase.from("billing_settings").select("key,value").in("key", keys);
     if (error) throw new Error(error.message);
@@ -383,6 +409,73 @@ const sendBestEffortEmail = async (params: { to: string[]; subject: string; titl
     }
 };
 
+const resolveBillingContact = async (supabase: SupabaseClient, organizationId: string) => {
+    const [{ data: organization }, { data: billingProfile }, { data: owner }] = await Promise.all([
+        supabase.from("organizations").select("name").eq("id", organizationId).maybeSingle(),
+        supabase.from("organization_billing_profiles").select("billing_email").eq("organization_id", organizationId).maybeSingle(),
+        supabase
+            .from("organization_members")
+            .select("user_profiles(email)")
+            .eq("organization_id", organizationId)
+            .eq("role", "company_owner")
+            .eq("status", "active")
+            .limit(1)
+            .maybeSingle(),
+    ]);
+    const ownerRelation = (owner as UnknownRecord | null)?.user_profiles;
+    const ownerProfile = (Array.isArray(ownerRelation) ? ownerRelation[0] : ownerRelation) as UnknownRecord | undefined;
+    const billingEmail = lowerText((billingProfile as UnknownRecord | null)?.billing_email);
+    const ownerEmail = lowerText(ownerProfile?.email);
+    return {
+        organizationName: cleanText((organization as UnknownRecord | null)?.name),
+        email: billingEmail || ownerEmail,
+        billingEmail,
+        ownerEmail,
+    };
+};
+
+const sendBillingBestEffort = async (params: {
+    supabase: SupabaseClient;
+    organizationId: string;
+    billingPeriodId: string;
+    cycleDueAt: string;
+    to: string;
+    fallbackEmail?: string;
+    templateCode: "COB-09" | "COB-10" | "COB-11" | "COB-12" | "COB-13";
+    eventCode?: string;
+    organizationName?: string;
+    amountUsd?: unknown;
+    visibleComment?: string;
+    idempotencyKey: string;
+}) => {
+    try {
+        if (!params.to) return;
+        const rendered = renderBillingTransactionalEmail({
+            templateCode: params.templateCode,
+            organizationName: params.organizationName,
+            amountUsd: params.amountUsd,
+            visibleComment: params.visibleComment,
+            appBaseUrl: cleanText(Deno.env.get("APP_BASE_URL")),
+        });
+        await sendAuditedBillingEmail({
+            supabase: params.supabase,
+            organizationId: params.organizationId,
+            billingPeriodId: params.billingPeriodId,
+            cycleDueAt: params.cycleDueAt,
+            eventCode: params.eventCode ?? params.templateCode.toLowerCase(),
+            templateCode: params.templateCode,
+            recipientEmail: params.to,
+            fallbackEmail: params.fallbackEmail,
+            recipientSource: "billing_profile",
+            subject: rendered.subject,
+            html: rendered.html,
+            idempotencyKey: params.idempotencyKey,
+        });
+    } catch (error) {
+        console.error("payments-onboarding-api billing email warning:", errorMessage(error));
+    }
+};
+
 const checkoutEmailRecipients = (checkout: UnknownRecord) =>
     [cleanText(checkout.admin_email), cleanText(checkout.billing_email)].filter(Boolean);
 
@@ -494,8 +587,8 @@ const getTrialOffer = async (supabase: SupabaseClient) => {
     const freeTrial = (settings.get("free_trial") ?? {}) as UnknownRecord;
     return {
         ok: true,
-        enabled: Boolean(freeTrial.enabled) && Boolean(freeTrial.legal_version_approved),
-        legalApprovalPending: !Boolean(freeTrial.legal_version_approved),
+        enabled: freeTrial.enabled === true && freeTrial.legal_version_approved === true,
+        legalApprovalPending: freeTrial.legal_version_approved !== true,
         onboardingHours: asNumber(freeTrial.onboarding_hours, 168),
         trialHours: asNumber(freeTrial.trial_hours, 120),
         paymentGraceHours: asNumber(freeTrial.payment_grace_hours, 25),
@@ -523,7 +616,7 @@ const createTrialRegistration = async (
         supabase.rpc("is_registered_auth_email", { p_email: adminEmail }),
     ]);
     const config = (offer.get("free_trial") ?? {}) as UnknownRecord;
-    if (!Boolean(config.enabled) || !Boolean(config.legal_version_approved)) {
+    if (config.enabled !== true || config.legal_version_approved !== true) {
         throw Object.assign(new Error("Las nuevas pruebas gratuitas todavía no están habilitadas."), { status: 503 });
     }
     if (cleanText(terms.id) !== termsDocumentId) {
@@ -733,7 +826,7 @@ const createCheckoutIntent = async (
     const annualPrice = asNumber((plan as UnknownRecord).annual_price_usd) || money(monthlyPrice * 12 * (1 - annualDiscountPercent / 100));
     const subscriptionAmount = billingCycle === "annual" ? annualPrice : monthlyPrice;
     const onboardingAmount = asNumber(fee.amount_usd);
-    const onboardingTax = Boolean(fee.plus_iva) ? money(onboardingAmount * ivaRate) : 0;
+    const onboardingTax = fee.plus_iva === true ? money(onboardingAmount * ivaRate) : 0;
 
     let discount: UnknownRecord | null = null;
     let discountAmount = 0;
@@ -954,12 +1047,14 @@ const uploadPaymentProof = async (supabase: SupabaseClient, body: UnknownRecord)
         throw new Error("Primero genera o reinicia el pago por transferencia.");
     }
 
-    const { count, error: countError } = await supabase
+    const { data: existingProofs, error: countError } = await supabase
         .from("payment_proofs")
-        .select("id", { count: "exact", head: true })
+        .select("id,file_size_bytes")
         .eq("payment_intent_id", payment.id);
     if (countError) throw new Error(countError.message);
-    if ((count ?? 0) >= 3) throw new Error("Solo puedes subir hasta 3 comprobantes por intento de pago.");
+    if ((existingProofs?.length ?? 0) >= MAX_PROOFS_PER_PAYMENT) {
+        throw new Error(`Solo puedes subir hasta ${MAX_PROOFS_PER_PAYMENT} comprobantes por intento de pago.`);
+    }
 
     const fileName = cleanText(body.fileName) || "comprobante";
     const contentType = cleanText(body.contentType);
@@ -967,9 +1062,17 @@ const uploadPaymentProof = async (supabase: SupabaseClient, body: UnknownRecord)
     if (!ALLOWED_PROOF_TYPES.has(contentType)) throw new Error("Formato no permitido. Usa PNG, JPG/JPEG o PDF.");
     if (!fileBase64) throw new Error("Archivo requerido.");
     const bytes = decodeBase64(fileBase64);
-    if (!bytes.byteLength || bytes.byteLength > MAX_PROOF_BYTES) throw new Error("El archivo debe pesar máximo 5 MB.");
+    if (!bytes.byteLength || bytes.byteLength > MAX_PROOF_BYTES) throw new Error("El archivo debe pesar máximo 10 MB.");
+    if (!hasValidProofMagic(bytes, contentType)) throw new Error("El contenido real del archivo no coincide con PNG, JPG o PDF.");
+    const existingBytes = (existingProofs ?? []).reduce(
+        (sum, proof) => sum + asNumber((proof as UnknownRecord).file_size_bytes),
+        0,
+    );
+    if (existingBytes + bytes.byteLength > MAX_PROOF_TOTAL_BYTES) {
+        throw new Error("Los comprobantes no pueden superar 20 MB en total.");
+    }
 
-    const safeName = fileName.replace(/[^\w.\-]+/g, "_").slice(0, 120) || "comprobante";
+    const safeName = fileName.replace(/[^\w.-]+/g, "_").slice(0, 120) || "comprobante";
     const storagePath = `${checkout.id}/${payment.id}/${crypto.randomUUID()}-${safeName}`;
     const { error: storageError } = await supabase.storage.from("payment-proofs").upload(storagePath, bytes, {
         contentType,
@@ -977,20 +1080,26 @@ const uploadPaymentProof = async (supabase: SupabaseClient, body: UnknownRecord)
     });
     if (storageError) throw new Error(storageError.message);
 
-    const { error: proofError } = await supabase.from("payment_proofs").insert({
-        payment_intent_id: payment.id,
-        checkout_intent_id: checkout.id,
-        storage_path: storagePath,
-        original_file_name: fileName,
-        content_type: contentType,
-        file_size_bytes: bytes.byteLength,
-        amount_declared_usd: body.amountDeclaredUsd === undefined ? null : asNumber(body.amountDeclaredUsd),
-        transfer_date: cleanText(body.transferDate) || null,
-        source_bank: cleanText(body.sourceBank) || null,
-        transfer_reference: cleanText(body.transferReference) || null,
-        comment: cleanText(body.comment) || null,
+    const { error: proofError } = await supabase.rpc("register_payment_proof", {
+        p_payment_intent_id: payment.id,
+        p_checkout_intent_id: checkout.id,
+        p_organization_id: checkout.organization_id || null,
+        p_storage_path: storagePath,
+        p_original_file_name: fileName,
+        p_content_type: contentType,
+        p_file_size_bytes: bytes.byteLength,
+        p_amount_declared_usd: body.amountDeclaredUsd === undefined ? null : asNumber(body.amountDeclaredUsd),
+        p_transfer_date: cleanText(body.transferDate) || null,
+        p_source_bank: cleanText(body.sourceBank) || null,
+        p_transfer_reference: cleanText(body.transferReference) || null,
+        p_comment: cleanText(body.comment) || null,
+        p_status: "uploaded",
+        p_metadata: {},
     });
-    if (proofError) throw new Error(proofError.message);
+    if (proofError) {
+        await supabase.storage.from("payment-proofs").remove([storagePath]);
+        throw new Error(proofError.message);
+    }
 
     const [{ error: paymentError }, { data: updated, error: checkoutError }] = await Promise.all([
         supabase.from("payment_intents").update({ status: "proof_uploaded" }).eq("id", payment.id),
@@ -1101,10 +1210,13 @@ const listPayments = async (supabase: SupabaseClient, body: UnknownRecord) => {
     const statusFilter = Array.isArray(body.statusFilter)
         ? (body.statusFilter as unknown[]).map((value) => cleanText(value)).filter(Boolean)
         : [];
+    const origin = cleanText(body.origin);
     let query = supabase
         .from("payment_intents")
-        .select("id, checkout_intent_id, provider, status, provider_reference, total_amount_usd, created_at, updated_at, checkout_intents(id, status, business_name, razon_social, ruc, admin_email, billing_email, plan_code_snapshot, plan_name_snapshot, billing_cycle, total_amount_usd, created_at)")
+        .select("id, checkout_intent_id, billing_period_id, organization_id, provider, status, provider_reference, total_amount_usd, created_at, updated_at, checkout_intents(id, status, business_name, razon_social, ruc, admin_email, billing_email, plan_code_snapshot, plan_name_snapshot, billing_cycle, total_amount_usd, created_at), organization_billing_periods(id, organization_id, period_start, period_end, plan_code, total_amount_usd, payment_status)")
         .order("updated_at", { ascending: false });
+    if (origin === "initial") query = query.not("checkout_intent_id", "is", null);
+    if (origin === "recurring") query = query.not("billing_period_id", "is", null);
     if (statusFilter.length) {
         query = query.in("status", statusFilter);
     } else {
@@ -1112,7 +1224,28 @@ const listPayments = async (supabase: SupabaseClient, body: UnknownRecord) => {
     }
     const { data, error } = await query;
     if (error) throw new Error(error.message);
-    return { ok: true, items: data ?? [] };
+    const rows = (data ?? []) as UnknownRecord[];
+    const organizationIds = Array.from(new Set(rows.map((row) => cleanText(row.organization_id)).filter(Boolean)));
+    const [{ data: organizations }, { data: billingProfiles }] = organizationIds.length
+        ? await Promise.all([
+            supabase.from("organizations").select("id,name").in("id", organizationIds),
+            supabase.from("organization_billing_profiles").select("organization_id,razon_social,ruc,billing_email").in("organization_id", organizationIds),
+        ])
+        : [{ data: [] as UnknownRecord[] }, { data: [] as UnknownRecord[] }];
+    const organizationById = new Map(((organizations ?? []) as UnknownRecord[]).map((row) => [cleanText(row.id), row]));
+    const billingProfileById = new Map(((billingProfiles ?? []) as UnknownRecord[]).map((row) => [cleanText(row.organization_id), row]));
+    return {
+        ok: true,
+        items: rows.map((row) => {
+            const organizationId = cleanText(row.organization_id);
+            return {
+                ...row,
+                origin: cleanText(row.billing_period_id) ? "recurring" : "initial",
+                organization: organizationById.get(organizationId) ?? null,
+                billing_profile: billingProfileById.get(organizationId) ?? null,
+            };
+        }),
+    };
 };
 
 const getAdminPaymentDetail = async (supabase: SupabaseClient, body: UnknownRecord) => {
@@ -1120,17 +1253,39 @@ const getAdminPaymentDetail = async (supabase: SupabaseClient, body: UnknownReco
     if (!paymentIntentId) throw new Error("paymentIntentId es obligatorio.");
     const { data: payment, error: paymentError } = await supabase
         .from("payment_intents")
-        .select("*, checkout_intents(*)")
+        .select("*, checkout_intents(*), organization_billing_periods(*)")
         .eq("id", paymentIntentId)
         .maybeSingle();
     if (paymentError) throw new Error(paymentError.message);
     if (!payment) throw new Error("El pago no existe.");
 
-    const [{ data: proofs, error: proofsError }, { data: reviews, error: reviewsError }, { data: terms, error: termsError }, { data: taxDocs, error: taxError }] = await Promise.all([
+    const typedPayment = payment as UnknownRecord;
+    const recurringPeriod = typedPayment.organization_billing_periods as UnknownRecord | undefined;
+    const recurringOrganizationId = cleanText(typedPayment.organization_id) || cleanText(recurringPeriod?.organization_id);
+    const [{ data: proofs, error: proofsError }, { data: reviews, error: reviewsError }, { data: terms, error: termsError }, { data: taxDocs, error: taxError }, { data: organization }, { data: billingProfile }, { data: deliveries }, { data: holds }, { data: attempts }] = await Promise.all([
         supabase.from("payment_proofs").select("*").eq("payment_intent_id", paymentIntentId).order("uploaded_at", { ascending: false }),
         supabase.from("payment_reviews").select("*").eq("payment_intent_id", paymentIntentId).order("reviewed_at", { ascending: false }),
-        supabase.from("terms_acceptances").select("*, terms_documents(code, version, title)").eq("checkout_intent_id", cleanText((payment as UnknownRecord).checkout_intent_id)),
-        supabase.from("tax_documents").select("*").eq("payment_intent_id", paymentIntentId).order("created_at", { ascending: false }),
+        cleanText((payment as UnknownRecord).checkout_intent_id)
+            ? supabase.from("terms_acceptances").select("*, terms_documents(code, version, title)").eq("checkout_intent_id", cleanText((payment as UnknownRecord).checkout_intent_id))
+            : Promise.resolve({ data: [] as UnknownRecord[], error: null }),
+        recurringPeriod
+            ? supabase.from("tax_documents").select("*").or(`payment_intent_id.eq.${paymentIntentId},billing_period_id.eq.${cleanText(recurringPeriod.id)}`).order("created_at", { ascending: false })
+            : supabase.from("tax_documents").select("*").eq("payment_intent_id", paymentIntentId).order("created_at", { ascending: false }),
+        recurringOrganizationId
+            ? supabase.from("organizations").select("id,name").eq("id", recurringOrganizationId).maybeSingle()
+            : Promise.resolve({ data: null }),
+        recurringOrganizationId
+            ? supabase.from("organization_billing_profiles").select("*").eq("organization_id", recurringOrganizationId).maybeSingle()
+            : Promise.resolve({ data: null }),
+        recurringPeriod
+            ? supabase.from("billing_notification_deliveries").select("*").eq("billing_period_id", cleanText(recurringPeriod.id)).order("created_at", { ascending: false })
+            : Promise.resolve({ data: [] as UnknownRecord[] }),
+        recurringPeriod
+            ? supabase.from("billing_dunning_holds").select("*").eq("billing_period_id", cleanText(recurringPeriod.id)).order("created_at", { ascending: false })
+            : Promise.resolve({ data: [] as UnknownRecord[] }),
+        recurringPeriod
+            ? supabase.from("billing_charge_attempts").select("*").eq("billing_period_id", cleanText(recurringPeriod.id)).order("attempt_number")
+            : Promise.resolve({ data: [] as UnknownRecord[] }),
     ]);
     if (proofsError) throw new Error(proofsError.message);
     if (reviewsError) throw new Error(reviewsError.message);
@@ -1144,7 +1299,23 @@ const getAdminPaymentDetail = async (supabase: SupabaseClient, body: UnknownReco
         proofsWithUrls.push({ ...proof, signedUrl: signed?.signedUrl ?? null });
     }
 
-    return { ok: true, payment, proofs: proofsWithUrls, reviews: reviews ?? [], terms: terms ?? [], taxDocuments: taxDocs ?? [] };
+    return {
+        ok: true,
+        payment,
+        proofs: proofsWithUrls,
+        reviews: reviews ?? [],
+        terms: terms ?? [],
+        taxDocuments: taxDocs ?? [],
+        billingContext: recurringPeriod ? {
+            origin: "recurring",
+            organization,
+            billingProfile,
+            period: recurringPeriod,
+            deliveries: deliveries ?? [],
+            holds: holds ?? [],
+            chargeAttempts: attempts ?? [],
+        } : { origin: "initial" },
+    };
 };
 
 // Registro manual de la factura electrónica SRI emitida (MVP de facturación, SL-PMO-002 §16): el
@@ -1252,7 +1423,7 @@ const approveCheckoutPayment = async (
     ]);
     if (paymentUpdateError) throw new Error(paymentUpdateError.message);
     if (checkoutUpdateError) throw new Error(checkoutUpdateError.message);
-    if (reviewError) throw new Error(reviewError.message);
+    if (reviewError && reviewError.code !== "23505") throw new Error(reviewError.message);
 
     await supabase.from("payment_proofs").update({ status: "approved" }).eq("payment_intent_id", paymentIntentId);
 
@@ -1315,13 +1486,17 @@ const reviewPayment = async (
     if (paymentError) throw new Error(paymentError.message);
     if (!payment) throw new Error("El pago no existe.");
     const typedPayment = payment as UnknownRecord;
+    const currentPaymentStatus = cleanText(typedPayment.status);
+    if (currentPaymentStatus === "approved") {
+        throw new Error("Este pago ya fue aprobado y no se puede volver a revisar.");
+    }
+    if (currentPaymentStatus !== "pending_review") {
+        throw new Error("El pago no está pendiente de revisión. El cliente debe enviar un comprobante vigente.");
+    }
 
     // Origen recurrente (período): ruta paralela que NO toca el flujo del checkout inicial.
     const recurringPeriod = typedPayment.organization_billing_periods as UnknownRecord | undefined;
     if (cleanText(typedPayment.billing_period_id) && recurringPeriod) {
-        if (cleanText(typedPayment.status) === "approved") {
-            throw new Error("Este pago ya fue aprobado y no se puede volver a revisar.");
-        }
         if (status === "approved") {
             return await approveRecurringPayment(supabase, typedPayment, recurringPeriod, { reviewerUserId, internalComment });
         }
@@ -1337,20 +1512,56 @@ const reviewPayment = async (
             }),
         ]);
         await supabase.from("payment_proofs").update({ status: "rejected" }).eq("payment_intent_id", paymentIntentId);
+
+        const periodId = cleanText(typedPayment.billing_period_id);
+        const organizationId = cleanText(typedPayment.organization_id) || cleanText(recurringPeriod.organization_id);
+        await supabase
+            .from("billing_dunning_holds")
+            .update({
+                status: "released",
+                released_at: new Date().toISOString(),
+                released_by: reviewerUserId,
+                release_reason: status === "requires_information"
+                    ? "Se solicitó información adicional."
+                    : "El comprobante fue rechazado.",
+            })
+            .eq("billing_period_id", periodId)
+            .eq("status", "active");
+
+        const graceHours = status === "requires_information" ? 48 : 24;
+        await supabase.from("billing_dunning_holds").insert({
+            organization_id: organizationId,
+            billing_period_id: periodId,
+            hold_type: status === "requires_information" ? "requires_information" : "rejected_correction",
+            reason: status === "requires_information"
+                ? "Información adicional solicitada al cliente."
+                : "Ventana de corrección posterior al rechazo.",
+            starts_at: new Date().toISOString(),
+            expires_at: new Date(Date.now() + graceHours * 60 * 60 * 1000).toISOString(),
+            created_by: reviewerUserId,
+            metadata: { payment_intent_id: paymentIntentId, visible_comment: visibleComment },
+        });
+
+        const billingContact = await resolveBillingContact(supabase, organizationId);
+        await sendBillingBestEffort({
+            supabase,
+            organizationId,
+            billingPeriodId: periodId,
+            cycleDueAt: cleanText(recurringPeriod.period_end),
+            to: billingContact.email,
+            fallbackEmail: billingContact.ownerEmail,
+            templateCode: status === "requires_information" ? "COB-10" : "COB-11",
+            eventCode: status === "requires_information" ? "proof_requires_information" : "proof_rejected",
+            organizationName: billingContact.organizationName,
+            amountUsd: recurringPeriod.total_amount_usd,
+            visibleComment,
+            idempotencyKey: `billing/payment/${paymentIntentId}/${status}`,
+        });
         return { ok: true, registrationUrl: "", statusUrl: "", paymentIntentId, status };
     }
 
     const checkout = typedPayment.checkout_intents as UnknownRecord | undefined;
     if (!checkout) throw new Error("El pago no tiene checkout asociado.");
-    // Estado terminal: un pago ya aprobado no puede volver a revisarse (evita duplicar el
-    // tax_document SRI y reenviar el correo de acceso/registro). "rejected"/"requires_information"
-    // NO son terminales aquí: ver createManualBankPayment, que abre un payment_intent nuevo para
-    // el reintento del cliente, así que ese flujo legítimo de re-revisión nunca llega a este
-    // guard con un intent que ya pasó por "approved".
-    if (cleanText(typedPayment.status) === "approved") {
-        throw new Error("Este pago ya fue aprobado y no se puede volver a revisar.");
-    }
-
     if (status === "approved") {
         const link = await approveCheckoutPayment(supabase, req, typedPayment, checkout, {
             source: "admin_approved",
@@ -1908,7 +2119,7 @@ const openRecurringIntentFor = async (supabase: SupabaseClient, billingPeriodId:
     const { data } = await supabase
         .from("payment_intents").select("*")
         .eq("billing_period_id", billingPeriodId)
-        .in("status", ["created", "awaiting_payment", "proof_uploaded", "pending_review"])
+        .in("status", ["created", "awaiting_payment", "proof_uploaded", "pending_review", "requires_information", "rejected"])
         .maybeSingle();
     return (data as UnknownRecord | null) ?? null;
 };
@@ -1921,14 +2132,65 @@ const listMyBillingPeriods = async (supabase: SupabaseClient, member: { organiza
         .order("period_end", { ascending: false });
     if (error) throw new Error(error.message);
     const ids = ((periods ?? []) as UnknownRecord[]).map((p) => cleanText(p.id));
-    const { data: payments } = ids.length
-        ? await supabase.from("payment_intents").select("id, billing_period_id, status, provider").in("billing_period_id", ids)
-        : { data: [] as UnknownRecord[] };
-    const [settings, bankAccounts] = await Promise.all([
-        getSettings(supabase, ["payment_bank_account_public"]),
+    const [{ data: payments }, { data: deliveries }, { data: holds }, { data: subscription }, settings, bankAccounts] = await Promise.all([
+        ids.length
+            ? supabase.from("payment_intents")
+                .select("id,billing_period_id,status,provider,created_at,updated_at")
+                .in("billing_period_id", ids)
+                .order("created_at", { ascending: false })
+            : Promise.resolve({ data: [] as UnknownRecord[] }),
+        supabase.from("billing_notification_deliveries")
+            .select("id,billing_period_id,event_code,template_code,status,scheduled_for,sent_at,delivered_at")
+            .eq("organization_id", member.organizationId)
+            .order("scheduled_for", { ascending: false }),
+        ids.length
+            ? supabase.from("billing_dunning_holds")
+                .select("id,billing_period_id,hold_type,status,reason,starts_at,expires_at")
+                .in("billing_period_id", ids)
+                .eq("status", "active")
+            : Promise.resolve({ data: [] as UnknownRecord[] }),
+        supabase.from("organization_subscriptions")
+            .select("status,current_period_start,next_renewal_at,subscription_plans(code,name,monthly_price_usd,included_qualified_leads,extra_lead_price_usd,included_whatsapp_messages,extra_whatsapp_message_price_usd)")
+            .eq("organization_id", member.organizationId)
+            .maybeSingle(),
+        getSettings(supabase, ["payment_bank_account_public", "billing_collection_features"]),
         getActiveBankAccounts(supabase),
     ]);
-    const openStatuses = ["created", "awaiting_payment", "proof_uploaded", "pending_review"];
+    const openStatuses = ["created", "awaiting_payment", "proof_uploaded", "pending_review", "requires_information"];
+    const typedSubscription = (subscription as UnknownRecord | null) ?? null;
+    const plan = typedSubscription?.subscription_plans as UnknownRecord | undefined;
+    let currentEstimate: UnknownRecord | null = null;
+    if (typedSubscription && plan) {
+        const [{ count: leadsCount }, { data: whatsappCount }] = await Promise.all([
+            supabase
+                .from("billing_qualified_leads")
+                .select("id", { count: "exact", head: true })
+                .eq("organization_id", member.organizationId)
+                .gte("first_qualified_at", cleanText(typedSubscription.current_period_start))
+                .lt("first_qualified_at", cleanText(typedSubscription.next_renewal_at)),
+            supabase.rpc("count_whatsapp_messages", {
+                p_organization_id: member.organizationId,
+                p_from: typedSubscription.current_period_start,
+                p_to: new Date().toISOString(),
+            }),
+        ]);
+        const qualifiedLeads = leadsCount ?? 0;
+        const whatsappMessages = asNumber(whatsappCount);
+        const estimatedAmount = money(
+            asNumber(plan.monthly_price_usd)
+            + Math.max(0, qualifiedLeads - asNumber(plan.included_qualified_leads)) * asNumber(plan.extra_lead_price_usd)
+            + Math.max(0, whatsappMessages - asNumber(plan.included_whatsapp_messages)) * asNumber(plan.extra_whatsapp_message_price_usd),
+        );
+        currentEstimate = {
+            cutoff_at: new Date().toISOString(),
+            next_renewal_at: typedSubscription.next_renewal_at,
+            plan_code: plan.code,
+            qualified_leads_count: qualifiedLeads,
+            whatsapp_messages_count: whatsappMessages,
+            estimated_amount_usd: estimatedAmount,
+        };
+    }
+    const collectionFeatures = (settings.get("billing_collection_features") ?? {}) as UnknownRecord;
     return {
         ok: true,
         periods: ((periods ?? []) as UnknownRecord[]).map((p) => ({
@@ -1936,9 +2198,22 @@ const listMyBillingPeriods = async (supabase: SupabaseClient, member: { organiza
             payment: ((payments ?? []) as UnknownRecord[]).find(
                 (pi) => cleanText(pi.billing_period_id) === cleanText(p.id) && openStatuses.includes(cleanText(pi.status)),
             ) ?? null,
+            notifications: ((deliveries ?? []) as UnknownRecord[]).filter(
+                (delivery) => cleanText(delivery.billing_period_id) === cleanText(p.id),
+            ),
+            activeHold: ((holds ?? []) as UnknownRecord[]).find(
+                (hold) => cleanText(hold.billing_period_id) === cleanText(p.id),
+            ) ?? null,
         })),
         bankAccount: bankAccounts[0] ?? settings.get("payment_bank_account_public") ?? null,
         bankAccounts,
+        subscription: subscription ?? null,
+        currentEstimate,
+        paymentMethods: {
+            manualBank: true,
+            payphoneSingle: collectionFeatures.payphone_single_charge_enabled === true,
+            payphoneTokenized: collectionFeatures.payphone_tokenized_enabled === true,
+        },
     };
 };
 
@@ -1985,11 +2260,16 @@ const uploadRecurringProof = async (supabase: SupabaseClient, member: { organiza
     if (!payment) throw new Error("Pago no encontrado.");
     const typed = payment as UnknownRecord;
     if (!cleanText(typed.billing_period_id)) throw new Error("Este pago no es de un período recurrente.");
-    if (!["awaiting_payment", "proof_uploaded"].includes(cleanText(typed.status))) throw new Error("Este pago no admite comprobantes.");
+    if (!["awaiting_payment", "proof_uploaded", "requires_information", "rejected"].includes(cleanText(typed.status))) {
+        throw new Error("Este pago no admite comprobantes.");
+    }
 
-    const { count } = await supabase.from("payment_proofs")
-        .select("id", { count: "exact", head: true }).eq("payment_intent_id", paymentIntentId);
-    if ((count ?? 0) >= 3) throw new Error("Solo puedes subir hasta 3 comprobantes por pago.");
+    const { data: existingProofs, error: existingProofsError } = await supabase.from("payment_proofs")
+        .select("id,file_size_bytes").eq("payment_intent_id", paymentIntentId);
+    if (existingProofsError) throw new Error(existingProofsError.message);
+    if ((existingProofs?.length ?? 0) >= MAX_PROOFS_PER_PAYMENT) {
+        throw new Error(`Solo puedes subir hasta ${MAX_PROOFS_PER_PAYMENT} comprobantes por pago.`);
+    }
 
     const fileName = cleanText(body.fileName) || "comprobante";
     const contentType = cleanText(body.contentType);
@@ -1997,34 +2277,52 @@ const uploadRecurringProof = async (supabase: SupabaseClient, member: { organiza
     if (!ALLOWED_PROOF_TYPES.has(contentType)) throw new Error("Formato no permitido. Usa PNG, JPG/JPEG o PDF.");
     if (!fileBase64) throw new Error("Archivo requerido.");
     const bytes = decodeBase64(fileBase64);
-    if (!bytes.byteLength || bytes.byteLength > MAX_PROOF_BYTES) throw new Error("El archivo debe pesar máximo 5 MB.");
+    if (!bytes.byteLength || bytes.byteLength > MAX_PROOF_BYTES) throw new Error("El archivo debe pesar máximo 10 MB.");
+    if (!hasValidProofMagic(bytes, contentType)) throw new Error("El contenido real del archivo no coincide con PNG, JPG o PDF.");
+    const existingBytes = (existingProofs ?? []).reduce(
+        (sum, proof) => sum + asNumber((proof as UnknownRecord).file_size_bytes),
+        0,
+    );
+    if (existingBytes + bytes.byteLength > MAX_PROOF_TOTAL_BYTES) {
+        throw new Error("Los comprobantes no pueden superar 20 MB en total.");
+    }
 
-    const safeName = fileName.replace(/[^\w.\-]+/g, "_").slice(0, 120) || "comprobante";
+    const safeName = fileName.replace(/[^\w.-]+/g, "_").slice(0, 120) || "comprobante";
     const storagePath = `recurring/${cleanText(typed.billing_period_id)}/${paymentIntentId}/${crypto.randomUUID()}-${safeName}`;
     const { error: storageError } = await supabase.storage.from("payment-proofs").upload(storagePath, bytes, { contentType, upsert: false });
     if (storageError) throw new Error(storageError.message);
 
-    const { error: proofError } = await supabase.from("payment_proofs").insert({
-        payment_intent_id: paymentIntentId,
-        checkout_intent_id: null,
-        organization_id: member.organizationId,
-        storage_path: storagePath,
-        original_file_name: fileName,
-        content_type: contentType,
-        file_size_bytes: bytes.byteLength,
-        amount_declared_usd: body.amountDeclaredUsd === undefined ? null : asNumber(body.amountDeclaredUsd),
-        transfer_date: cleanText(body.transferDate) || null,
-        source_bank: cleanText(body.sourceBank) || null,
-        transfer_reference: cleanText(body.transferReference) || null,
-        comment: cleanText(body.comment) || null,
+    const { error: proofError } = await supabase.rpc("register_payment_proof", {
+        p_payment_intent_id: paymentIntentId,
+        p_checkout_intent_id: null,
+        p_organization_id: member.organizationId,
+        p_storage_path: storagePath,
+        p_original_file_name: fileName,
+        p_content_type: contentType,
+        p_file_size_bytes: bytes.byteLength,
+        p_amount_declared_usd: body.amountDeclaredUsd === undefined ? null : asNumber(body.amountDeclaredUsd),
+        p_transfer_date: cleanText(body.transferDate) || null,
+        p_source_bank: cleanText(body.sourceBank) || null,
+        p_transfer_reference: cleanText(body.transferReference) || null,
+        p_comment: cleanText(body.comment) || null,
+        p_status: "uploaded",
+        p_metadata: {},
     });
-    if (proofError) throw new Error(proofError.message);
+    if (proofError) {
+        await supabase.storage.from("payment-proofs").remove([storagePath]);
+        throw new Error(proofError.message);
+    }
     await supabase.from("payment_intents").update({ status: "proof_uploaded" }).eq("id", paymentIntentId);
     return { ok: true, status: "proof_uploaded" };
 };
 
 // Envía el pago recurrente a revisión de Simplia (reusa el correo interno de aviso).
-const submitRecurringForReview = async (supabase: SupabaseClient, req: Request, member: { organizationId: string }, body: UnknownRecord) => {
+const submitRecurringForReview = async (
+    supabase: SupabaseClient,
+    req: Request,
+    member: { organizationId: string; userId: string; email: string },
+    body: UnknownRecord,
+) => {
     const paymentIntentId = cleanText(body.paymentIntentId);
     if (!paymentIntentId) throw new Error("paymentIntentId es obligatorio.");
     const { data: payment } = await supabase
@@ -2037,22 +2335,67 @@ const submitRecurringForReview = async (supabase: SupabaseClient, req: Request, 
     await supabase.from("payment_proofs").update({ status: "under_review" }).eq("payment_intent_id", paymentIntentId).eq("status", "uploaded");
     await supabase.from("payment_intents").update({ status: "pending_review" }).eq("id", paymentIntentId);
 
-    const { data: org } = await supabase.from("organizations").select("name").eq("id", member.organizationId).maybeSingle();
+    const period = typed.organization_billing_periods as UnknownRecord | undefined;
+    const periodId = cleanText(typed.billing_period_id);
+    await supabase
+        .from("billing_dunning_holds")
+        .update({
+            status: "released",
+            released_at: new Date().toISOString(),
+            released_by: member.userId,
+            release_reason: "El cliente envió un nuevo comprobante.",
+        })
+        .eq("billing_period_id", periodId)
+        .eq("status", "active")
+        .in("hold_type", ["requires_information", "rejected_correction"]);
+
+    const { data: existingHold } = await supabase
+        .from("billing_dunning_holds")
+        .select("id")
+        .eq("billing_period_id", periodId)
+        .eq("hold_type", "proof_pending")
+        .eq("status", "active")
+        .maybeSingle();
+    if (!existingHold) {
+        await supabase.from("billing_dunning_holds").insert({
+            organization_id: member.organizationId,
+            billing_period_id: periodId,
+            hold_type: "proof_pending",
+            reason: "Comprobante cargado en Facturación y pendiente de revisión.",
+            created_by: member.userId,
+            metadata: { payment_intent_id: paymentIntentId, source: "billing_portal" },
+        });
+    }
+
+    const billingContact = await resolveBillingContact(supabase, member.organizationId);
     const settings = await getSettings(supabase, ["admin_notification_email"]);
     const adminEmail = cleanText((settings.get("admin_notification_email") as UnknownRecord | undefined)?.email);
     const appBaseUrl = publicOrigin(req);
     if (adminEmail) {
         await sendBestEffortEmail({
             to: [adminEmail],
-            subject: `Pago recurrente por revisar — ${cleanText((org as UnknownRecord | null)?.name)}`,
+            subject: `Pago recurrente por revisar — ${billingContact.organizationName}`,
             title: "Comprobante de mensualidad por revisar",
             paragraphsHtml: [
-                `<strong>${cleanText((org as UnknownRecord | null)?.name)}</strong> subió el comprobante de un período recurrente.`,
+                `<strong>${billingContact.organizationName}</strong> subió el comprobante de un período recurrente.`,
                 `Monto: <strong>$${asNumber(typed.total_amount_usd).toFixed(2)}</strong>. Revísalo en /admin → Facturas.`,
             ],
             ...(appBaseUrl ? { cta: { label: "Revisar en /admin", url: `${appBaseUrl}/admin` } } : {}),
         });
     }
+    await sendBillingBestEffort({
+        supabase,
+        organizationId: member.organizationId,
+        billingPeriodId: periodId,
+        cycleDueAt: cleanText(period?.period_end),
+        to: billingContact.email || lowerText(member.email),
+        fallbackEmail: billingContact.ownerEmail || lowerText(member.email),
+        templateCode: "COB-09",
+        eventCode: "proof_received",
+        organizationName: billingContact.organizationName,
+        amountUsd: period?.total_amount_usd ?? typed.total_amount_usd,
+        idempotencyKey: `billing/proof/${paymentIntentId}/received`,
+    });
     return { ok: true, status: "pending_review" };
 };
 
@@ -2065,58 +2408,339 @@ const approveRecurringPayment = async (
     opts: { reviewerUserId?: string | null; internalComment?: string },
 ) => {
     const paymentIntentId = cleanText(typedPayment.id);
-    const organizationId = cleanText(typedPayment.organization_id) || cleanText(period.organization_id);
-
-    const [{ error: payErr }, { error: reviewErr }] = await Promise.all([
-        supabase.from("payment_intents").update({ status: "approved", approved_at: new Date().toISOString() }).eq("id", paymentIntentId),
-        supabase.from("payment_reviews").insert({
-            payment_intent_id: paymentIntentId,
-            checkout_intent_id: null,
-            reviewed_by: opts.reviewerUserId ?? null,
-            review_status: "approved",
-            internal_comment: opts.internalComment || null,
-            visible_comment: null,
-        }),
-    ]);
-    if (payErr) throw new Error(payErr.message);
-    if (reviewErr) throw new Error(reviewErr.message);
-    await supabase.from("payment_proofs").update({ status: "approved" }).eq("payment_intent_id", paymentIntentId);
-
-    // Marca el período pagado.
-    await supabase.from("organization_billing_periods").update({
-        payment_status: "paid",
-        paid_at: new Date().toISOString(),
-        paid_by: opts.reviewerUserId ?? null,
-        payment_note: "Comprobante recurrente aprobado por Simplia.",
-    }).eq("id", cleanText(period.id));
-
-    // Crea tax_document del período (si no existe) desde el perfil fiscal del negocio.
-    const { count: taxCount } = await supabase.from("tax_documents")
-        .select("id", { count: "exact", head: true }).eq("billing_period_id", cleanText(period.id));
-    if (!taxCount) {
-        const { data: bp } = await supabase.from("organization_billing_profiles")
-            .select("ruc, razon_social, direccion, billing_email").eq("organization_id", organizationId).maybeSingle();
-        const total = asNumber(typedPayment.total_amount_usd) || asNumber(period.total_amount_usd);
-        await supabase.from("tax_documents").insert({
-            billing_period_id: cleanText(period.id),
-            organization_id: organizationId,
-            status: "pending_issue",
-            customer_ruc: cleanText((bp as UnknownRecord | null)?.ruc),
-            customer_name: cleanText((bp as UnknownRecord | null)?.razon_social),
-            customer_email: cleanText((bp as UnknownRecord | null)?.billing_email),
-            customer_address: cleanText((bp as UnknownRecord | null)?.direccion),
-            concept: `Mensualidad SimpliaLeads - Plan ${cleanText(period.plan_code)}`,
-            subtotal_usd: asNumber(typedPayment.amount_subtotal_usd),
-            tax_usd: asNumber(typedPayment.tax_usd),
-            total_usd: total,
-            metadata: { source: "recurring_manual" },
-        });
-    }
+    const { data: approval, error: approvalError } = await supabase.rpc(
+        "approve_recurring_billing_payment",
+        {
+            p_payment_intent_id: paymentIntentId,
+            p_reviewer_user_id: opts.reviewerUserId ?? null,
+            p_internal_comment: opts.internalComment || null,
+            p_source: cleanText(typedPayment.provider) === "payphone"
+                ? "payphone_recurring_single"
+                : "recurring_manual",
+        },
+    );
+    if (approvalError) throw new Error(approvalError.message);
+    const result = (approval as UnknownRecord | null) ?? {};
+    const organizationId = cleanText(result.organizationId)
+        || cleanText(typedPayment.organization_id)
+        || cleanText(period.organization_id);
+    const billingPeriodId = cleanText(result.billingPeriodId) || cleanText(period.id);
+    const cycleDueAt = cleanText(result.cycleDueAt) || cleanText(period.period_end);
+    const wasDunningSuspended = result.wasDunningSuspended === true;
 
     // Reactiva la suscripción si el cron la había suspendido por morosidad y ya no hay impagos.
-    await supabase.rpc("suspend_overdue_subscriptions");
+    const { error: reconcileError } = await supabase.rpc("suspend_overdue_subscriptions");
+    if (reconcileError) throw new Error(reconcileError.message);
+
+    const billingContact = await resolveBillingContact(supabase, organizationId);
+    await sendBillingBestEffort({
+        supabase,
+        organizationId,
+        billingPeriodId,
+        cycleDueAt,
+        to: billingContact.email,
+        fallbackEmail: billingContact.ownerEmail,
+        templateCode: wasDunningSuspended ? "COB-13" : "COB-12",
+        eventCode: wasDunningSuspended ? "payment_reactivated" : "payment_confirmed",
+        organizationName: billingContact.organizationName,
+        amountUsd: result.totalAmountUsd ?? typedPayment.total_amount_usd ?? period.total_amount_usd,
+        idempotencyKey: `billing/payment/${paymentIntentId}/approved`,
+    });
 
     return { ok: true, paymentIntentId, status: "approved" };
+};
+
+const requireCollectionFeature = async (supabase: SupabaseClient, key: string) => {
+    const settings = await getSettings(supabase, ["billing_collection_features"]);
+    const features = (settings.get("billing_collection_features") ?? {}) as UnknownRecord;
+    if (features[key] !== true) {
+        throw Object.assign(new Error(`La función ${key} todavía no está habilitada en producción.`), { status: 503 });
+    }
+    return features;
+};
+
+const prepareRecurringPayphonePayment = async (
+    supabase: SupabaseClient,
+    req: Request,
+    member: { organizationId: string },
+    body: UnknownRecord,
+) => {
+    await requireCollectionFeature(supabase, "payphone_single_charge_enabled");
+    if (!cleanText(Deno.env.get("PAYPHONE_PROXY_URL")) || !cleanText(Deno.env.get("PAYPHONE_PROXY_SECRET"))) {
+        throw Object.assign(new Error("El pago mensual PayPhone requiere el proxy ecuatoriano verificado."), { status: 503 });
+    }
+    const billingPeriodId = cleanText(body.billingPeriodId);
+    if (!billingPeriodId) throw new Error("billingPeriodId es obligatorio.");
+    const { data: period } = await supabase
+        .from("organization_billing_periods")
+        .select("*")
+        .eq("id", billingPeriodId)
+        .eq("organization_id", member.organizationId)
+        .maybeSingle();
+    if (!period || cleanText((period as UnknownRecord).payment_status) !== "pending") {
+        throw new Error("El período no existe o ya está pagado.");
+    }
+    const { data: openPayment } = await supabase
+        .from("payment_intents")
+        .select("id,status,provider")
+        .eq("billing_period_id", billingPeriodId)
+        .in("status", ["created", "awaiting_payment", "proof_uploaded", "pending_review"])
+        .maybeSingle();
+    if (openPayment && ["proof_uploaded", "pending_review"].includes(cleanText((openPayment as UnknownRecord).status))) {
+        throw new Error("Ya existe un comprobante en proceso para este período.");
+    }
+
+    const reference = paymentReference();
+    const typedPeriod = period as UnknownRecord;
+    const total = asNumber(typedPeriod.total_amount_usd);
+    const { subtotal, tax } = ivaSplit(total, await resolveIvaRate(supabase));
+    const { storeId } = payphoneEnv();
+    const appBaseUrl = publicOrigin(req);
+    if (!appBaseUrl) throw new Error("No se pudo determinar la URL de retorno.");
+    const responseUrl = `${appBaseUrl}/facturacion?payphone_return=1&billingPeriodId=${encodeURIComponent(billingPeriodId)}`;
+    const prepared = await payphonePrepare({
+        ...payphoneAmounts(tax, total, 0.15),
+        clientTransactionId: reference,
+        storeId,
+        currency: "USD",
+        reference: `SimpliaLeads mensualidad ${cleanText(typedPeriod.plan_code)}`.slice(0, 100),
+        responseUrl,
+        cancellationUrl: responseUrl,
+    });
+    const redirectUrl = cleanText(prepared.payWithCard) || cleanText(prepared.payWithPayPhone);
+    if (!redirectUrl) throw new Error("PayPhone no devolvió una URL de pago.");
+
+    if (openPayment) {
+        await supabase.from("payment_intents")
+            .update({ status: "canceled" })
+            .eq("id", cleanText((openPayment as UnknownRecord).id));
+    }
+    const { data: created, error } = await supabase.from("payment_intents").insert({
+        billing_period_id: billingPeriodId,
+        organization_id: member.organizationId,
+        provider: "payphone",
+        status: "awaiting_payment",
+        provider_reference: reference,
+        currency: "USD",
+        amount_subtotal_usd: subtotal,
+        tax_usd: tax,
+        total_amount_usd: total,
+        due_at: new Date(Date.now() + 60 * 60 * 1000).toISOString(),
+        metadata: {
+            source: "payphone_recurring_single",
+            payphone_payment_id: cleanText(prepared.paymentId),
+            server_confirmation_required: true,
+        },
+    }).select("id").single();
+    if (error) throw new Error(error.message);
+    return {
+        ok: true,
+        paymentIntentId: cleanText((created as UnknownRecord).id),
+        redirectUrl,
+        clientTransactionId: reference,
+    };
+};
+
+const confirmRecurringPayphonePayment = async (
+    supabase: SupabaseClient,
+    member: { organizationId: string },
+    body: UnknownRecord,
+) => {
+    await requireCollectionFeature(supabase, "payphone_single_charge_enabled");
+    if (!cleanText(Deno.env.get("PAYPHONE_PROXY_URL")) || !cleanText(Deno.env.get("PAYPHONE_PROXY_SECRET"))) {
+        throw Object.assign(new Error("No se puede confirmar PayPhone sin el proxy ecuatoriano."), { status: 503 });
+    }
+    const transactionId = cleanText(body.id ?? body.transactionId);
+    const clientTxId = cleanText(body.clientTransactionId ?? body.clientTxId);
+    if (!transactionId || !clientTxId) throw new Error("Faltan id y clientTransactionId de PayPhone.");
+    const { data: payment, error } = await supabase
+        .from("payment_intents")
+        .select("*, organization_billing_periods(*)")
+        .eq("provider", "payphone")
+        .eq("provider_reference", clientTxId)
+        .eq("organization_id", member.organizationId)
+        .maybeSingle();
+    if (error) throw new Error(error.message);
+    if (!payment) throw new Error("No existe el pago recurrente PayPhone.");
+    const typed = payment as UnknownRecord;
+    const period = typed.organization_billing_periods as UnknownRecord | undefined;
+    if (!period) throw new Error("El pago no tiene período recurrente.");
+    if (cleanText(typed.status) === "approved") {
+        return { ok: true, paymentStatus: "approved", billingPeriodId: period.id };
+    }
+
+    const confirm = await payphoneConfirm(transactionId, clientTxId);
+    const approved = asNumber(confirm.statusCode) === 3 || lowerText(confirm.transactionStatus) === "approved";
+    const externalId = cleanText(confirm.transactionId) || transactionId;
+    const metadata = { ...((typed.metadata as UnknownRecord | undefined) ?? {}), payphone_confirm: confirm, verified_by: "server" };
+    if (!approved) {
+        await Promise.all([
+            supabase.from("payment_intents").update({
+                status: "rejected",
+                rejected_at: new Date().toISOString(),
+                external_transaction_id: externalId,
+                metadata,
+            }).eq("id", typed.id),
+            supabase.from("billing_charge_attempts").upsert({
+                organization_id: member.organizationId,
+                billing_period_id: period.id,
+                payment_intent_id: typed.id,
+                attempt_number: 0,
+                scheduled_for: typed.created_at ?? new Date().toISOString(),
+                executed_at: new Date().toISOString(),
+                result: "declined",
+                failure_class: "unknown",
+                provider_code: cleanText(confirm.statusCode),
+                provider_reference: externalId,
+                metadata: { payphone_confirm: confirm, automatic_retry_enabled: false },
+            }, { onConflict: "billing_period_id,attempt_number" }),
+        ]);
+        return { ok: true, paymentStatus: "rejected", billingPeriodId: period.id };
+    }
+
+    await Promise.all([
+        supabase.from("payment_intents").update({
+            external_transaction_id: externalId,
+            metadata,
+        }).eq("id", typed.id),
+        supabase.from("billing_charge_attempts").upsert({
+            organization_id: member.organizationId,
+            billing_period_id: period.id,
+            payment_intent_id: typed.id,
+            attempt_number: 0,
+            scheduled_for: typed.created_at ?? new Date().toISOString(),
+            executed_at: new Date().toISOString(),
+            result: "succeeded",
+            provider_reference: externalId,
+            metadata: { payphone_confirm: confirm, verified_by: "server" },
+        }, { onConflict: "billing_period_id,attempt_number" }),
+    ]);
+    await approveRecurringPayment(supabase, { ...typed, external_transaction_id: externalId, metadata }, period, {
+        reviewerUserId: null,
+        internalComment: `PayPhone confirmado server-side. Tx ${externalId}.`,
+    });
+    return { ok: true, paymentStatus: "approved", billingPeriodId: period.id };
+};
+
+const adminPauseBillingDunning = async (
+    supabase: SupabaseClient,
+    reviewerUserId: string,
+    body: UnknownRecord,
+) => {
+    const billingPeriodId = cleanText(body.billingPeriodId);
+    const reason = cleanText(body.reason);
+    const durationDays = Math.floor(asNumber(body.durationDays));
+    if (!billingPeriodId) throw new Error("billingPeriodId es obligatorio.");
+    if (reason.length < 3) throw new Error("El motivo de la pausa es obligatorio.");
+    if (durationDays < 1 || durationDays > 30) throw new Error("La pausa debe durar entre 1 y 30 días.");
+    const { data: period } = await supabase
+        .from("organization_billing_periods")
+        .select("id,organization_id,payment_status")
+        .eq("id", billingPeriodId)
+        .maybeSingle();
+    if (!period || cleanText((period as UnknownRecord).payment_status) !== "pending") {
+        throw new Error("Solo se puede pausar un período pendiente.");
+    }
+    await supabase
+        .from("billing_dunning_holds")
+        .update({
+            status: "released",
+            released_at: new Date().toISOString(),
+            released_by: reviewerUserId,
+            release_reason: "Reemplazada por una nueva pausa administrativa.",
+        })
+        .eq("billing_period_id", billingPeriodId)
+        .eq("hold_type", "manual_admin")
+        .eq("status", "active");
+    const startsAt = new Date();
+    const { data: hold, error } = await supabase.from("billing_dunning_holds").insert({
+        organization_id: (period as UnknownRecord).organization_id,
+        billing_period_id: billingPeriodId,
+        hold_type: "manual_admin",
+        reason,
+        starts_at: startsAt.toISOString(),
+        expires_at: new Date(startsAt.getTime() + durationDays * 86_400_000).toISOString(),
+        created_by: reviewerUserId,
+    }).select("*").single();
+    if (error) throw new Error(error.message);
+    return { ok: true, hold };
+};
+
+const adminResumeBillingDunning = async (
+    supabase: SupabaseClient,
+    reviewerUserId: string,
+    body: UnknownRecord,
+) => {
+    const billingPeriodId = cleanText(body.billingPeriodId);
+    const reason = cleanText(body.reason);
+    if (!billingPeriodId) throw new Error("billingPeriodId es obligatorio.");
+    if (reason.length < 3) throw new Error("El motivo de reanudación es obligatorio.");
+    const { data, error } = await supabase
+        .from("billing_dunning_holds")
+        .update({
+            status: "released",
+            released_at: new Date().toISOString(),
+            released_by: reviewerUserId,
+            release_reason: reason,
+        })
+        .eq("billing_period_id", billingPeriodId)
+        .eq("hold_type", "manual_admin")
+        .eq("status", "active")
+        .select("id");
+    if (error) throw new Error(error.message);
+    if (!data?.length) throw new Error("No existe una pausa administrativa activa para reanudar.");
+    await supabase.rpc("suspend_overdue_subscriptions");
+    return { ok: true, releasedCount: data?.length ?? 0 };
+};
+
+const adminListCollectionCases = async (supabase: SupabaseClient) => {
+    const { data, error } = await supabase
+        .from("billing_collection_cases")
+        .select("*, organizations(name), organization_billing_periods(period_start,period_end,total_amount_usd,payment_status), billing_collection_case_notes(id,note,author_id,created_at)")
+        .order("created_at", { ascending: false });
+    if (error) throw new Error(error.message);
+    return { ok: true, items: data ?? [] };
+};
+
+const adminUpdateCollectionCase = async (
+    supabase: SupabaseClient,
+    reviewerUserId: string,
+    body: UnknownRecord,
+) => {
+    const caseId = cleanText(body.caseId);
+    const status = cleanText(body.status);
+    const note = cleanText(body.note);
+    const assignToSelf = body.assignToSelf === true;
+    if (!caseId) throw new Error("caseId es obligatorio.");
+    if (status && !["open", "in_progress", "resolved", "dismissed"].includes(status)) {
+        throw new Error("Estado de caso inválido.");
+    }
+    if (!status && !note && !assignToSelf) throw new Error("No hay cambios para guardar.");
+    if (["resolved", "dismissed"].includes(status) && note.length < 3) {
+        throw new Error("La resolución o descarte exige una nota auditable.");
+    }
+
+    const patch: UnknownRecord = {};
+    if (status) {
+        patch.status = status;
+        patch.resolved_at = ["resolved", "dismissed"].includes(status) ? new Date().toISOString() : null;
+        if (["resolved", "dismissed"].includes(status)) patch.resolution = note;
+    }
+    if (assignToSelf) patch.assigned_to = reviewerUserId;
+
+    if (Object.keys(patch).length) {
+        const { error } = await supabase.from("billing_collection_cases").update(patch).eq("id", caseId);
+        if (error) throw new Error(error.message);
+    }
+    if (note) {
+        const { error } = await supabase.from("billing_collection_case_notes").insert({
+            collection_case_id: caseId,
+            author_id: reviewerUserId,
+            note,
+        });
+        if (error) throw new Error(error.message);
+    }
+    return { ok: true };
 };
 
 serve(async (req) => {
@@ -2148,6 +2772,10 @@ serve(async (req) => {
             if (action === "admin_request_information") return jsonResponse(await reviewPayment(supabase, profile.userId, req, body, "requires_information"));
             if (action === "admin_convert_checkout_to_registration") return jsonResponse(await convertCheckoutToRegistration(supabase, body));
             if (action === "admin_mark_tax_document_issued") return jsonResponse(await markTaxDocumentIssued(supabase, profile.userId, body));
+            if (action === "admin_pause_billing_dunning") return jsonResponse(await adminPauseBillingDunning(supabase, profile.userId, body));
+            if (action === "admin_resume_billing_dunning") return jsonResponse(await adminResumeBillingDunning(supabase, profile.userId, body));
+            if (action === "admin_list_collection_cases") return jsonResponse(await adminListCollectionCases(supabase));
+            if (action === "admin_update_collection_case") return jsonResponse(await adminUpdateCollectionCase(supabase, profile.userId, body));
             if (action === "reconcile_payphone_payment") {
                 const clientTxId = cleanText(body.clientTransactionId ?? body.clientTxId);
                 const transactionId = cleanText(body.transactionId ?? body.id);
@@ -2166,6 +2794,12 @@ serve(async (req) => {
             if (action === "start_recurring_payment") return jsonResponse(await startRecurringPayment(supabase, member, body));
             if (action === "upload_recurring_proof") return jsonResponse(await uploadRecurringProof(supabase, member, body));
             if (action === "submit_recurring_for_review") return jsonResponse(await submitRecurringForReview(supabase, req, member, body));
+            if (action === "prepare_recurring_payphone_payment") {
+                return jsonResponse(await prepareRecurringPayphonePayment(supabase, req, member, body));
+            }
+            if (action === "confirm_recurring_payphone_payment") {
+                return jsonResponse(await confirmRecurringPayphonePayment(supabase, member, body));
+            }
         }
 
         if (action === "get_trial_offer") return jsonResponse(await getTrialOffer(supabase));

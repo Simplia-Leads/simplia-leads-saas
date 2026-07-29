@@ -1609,6 +1609,28 @@ const processPendingAiRuns = async (
 const processReport = async (supabase: any, report: any, env: { resendKey: string; fromEmail: string }, now: Date, force = false) => {
     if (!force && !isScheduleDue(report, now)) return { id: report.id, status: "skipped" };
 
+    // A billing suspension must stop every customer-facing automation. The
+    // report remains configured and auditable, but it is not generated or sent
+    // until the subscription is reactivated. `force` intentionally does not
+    // bypass this gate: platform operators can still view the tenant through
+    // admin view-as without sending customer automations.
+    const organizationId = cleanText(report.organization_id);
+    if (organizationId) {
+        const { data: subscription, error: subscriptionError } = await supabase
+            .from("organization_subscriptions")
+            .select("status")
+            .eq("organization_id", organizationId)
+            .maybeSingle();
+        if (subscriptionError) throw subscriptionError;
+        if (["suspended", "canceled"].includes(cleanText(subscription?.status))) {
+            return {
+                id: report.id,
+                status: "skipped",
+                reason: "subscription_suspended",
+            };
+        }
+    }
+
     const range = closedPeriodRange(report.frequency, now);
     let runId: string | null = null;
     const recipients = parseRecipients(report.recipients);

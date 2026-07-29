@@ -425,7 +425,7 @@ const Register = () => {
                             <Alert>
                                 <ShieldCheck className="h-4 w-4" />
                                 <AlertTitle>Gate aprobado</AlertTitle>
-                                <AlertDescription>Al crear la cuenta se habilita el acceso al onboarding BRE, no antes.</AlertDescription>
+                                <AlertDescription>Al crear la cuenta se habilita el acceso a la configuración inicial, no antes.</AlertDescription>
                             </Alert>
                         </CardContent>
                     </Card>

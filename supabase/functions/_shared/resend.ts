@@ -13,12 +13,33 @@ export interface ResendEnv {
     from: string;
 }
 
+export interface ResendTag {
+    name: string;
+    value: string;
+}
+
+export interface ResendSendResult {
+    id: string;
+    [key: string]: unknown;
+}
+
 export const getResendEnv = (): ResendEnv | null => {
     const apiKey = Deno.env.get("RESEND_API_KEY") ?? "";
     if (!apiKey) return null;
     return {
         apiKey,
         from: Deno.env.get("RESEND_FROM_EMAIL") || "Simplia Reportes <onboarding@resend.dev>",
+    };
+};
+
+/** Identidad dedicada para cobranzas; no altera el remitente de reportes/soporte. */
+export const getBillingResendEnv = (): ResendEnv | null => {
+    const apiKey = Deno.env.get("RESEND_API_KEY") ?? "";
+    if (!apiKey) return null;
+    return {
+        apiKey,
+        from: Deno.env.get("BILLING_FROM_EMAIL")
+            || "SimpliaLeads Facturación <facturacion@notificaciones.simpliaconsulting.com>",
     };
 };
 
@@ -77,12 +98,17 @@ export const sendResendEmail = async (params: {
     subject: string;
     html: string;
     attachments?: Array<{ filename: string; content: string }>;
-}) => {
+    replyTo?: string | string[];
+    tags?: ResendTag[];
+    idempotencyKey?: string;
+    headers?: Record<string, string>;
+}): Promise<ResendSendResult> => {
     const response = await fetch(RESEND_API_URL, {
         method: "POST",
         headers: {
             Authorization: `Bearer ${params.apiKey}`,
             "Content-Type": "application/json",
+            ...(params.idempotencyKey ? { "Idempotency-Key": params.idempotencyKey } : {}),
         },
         body: JSON.stringify({
             from: params.from,
@@ -90,12 +116,17 @@ export const sendResendEmail = async (params: {
             subject: params.subject,
             html: params.html,
             ...(params.attachments ? { attachments: params.attachments } : {}),
+            ...(params.replyTo ? { reply_to: params.replyTo } : {}),
+            ...(params.tags?.length ? { tags: params.tags } : {}),
+            ...(params.headers ? { headers: params.headers } : {}),
         }),
     });
 
-    const body = await response.json().catch(() => ({}));
+    const body = await response.json().catch(() => ({})) as Record<string, unknown>;
     if (!response.ok) {
         throw new Error(`Resend ${response.status}: ${JSON.stringify(body)}`);
     }
-    return body;
+    const id = typeof body.id === "string" ? body.id : "";
+    if (!id) throw new Error("Resend no devolvió el identificador del correo.");
+    return { ...body, id };
 };

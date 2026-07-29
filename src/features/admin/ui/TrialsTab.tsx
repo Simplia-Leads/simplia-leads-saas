@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
+import { onboardingProjectPath } from "@/app/routes";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { AlertTriangle, ExternalLink, LayoutDashboard, Loader2, RefreshCw, RotateCcw, Search, TimerReset, Trash2 } from "lucide-react";
 import { toast } from "sonner";
@@ -161,12 +162,12 @@ export const TrialsTab = () => {
                                                 <div className="flex justify-end gap-1">
                                                     {row.projectId ? (
                                                         <Button size="icon" variant="ghost" title="Ver onboarding" asChild>
-                                                            <Link to={`/onboarding-bre/${row.projectId}`}>
+                                                            <Link to={onboardingProjectPath(row.projectId)}>
                                                                 <ExternalLink className="h-4 w-4" />
                                                             </Link>
                                                         </Button>
                                                     ) : (
-                                                        <Button size="icon" variant="ghost" disabled title="Todavía no tiene proyecto BRE">
+                                                        <Button size="icon" variant="ghost" disabled title="Todavía no tiene configuración inicial">
                                                             <ExternalLink className="h-4 w-4" />
                                                         </Button>
                                                     )}

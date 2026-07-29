@@ -130,7 +130,7 @@ export interface AdminDiscountRow {
 }
 
 /** Navegación/filtro compartido entre los módulos del portal admin. */
-export type AdminPortalTab = "subscriptions" | "activations" | "invoices" | "plans" | "support";
+export type AdminPortalTab = "subscriptions" | "activations" | "invoices" | "plans" | "support" | "operations";
 export type ActivationsSubTab = "payments" | "chatwoot";
 
 export interface OrgFilter {

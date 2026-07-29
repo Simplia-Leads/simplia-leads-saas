@@ -1,0 +1,103 @@
+{
+  "data": {
+    "id": "chatwoot",
+    "type": "status_page",
+    "attributes": {
+      "company_name": "Chatwoot",
+      "timezone": "UTC",
+      "aggregate_state": "degraded",
+      "updated_at": "2026-07-29T04:55:00.000Z"
+    }
+  },
+  "included": [
+    {
+      "id": "core",
+      "type": "status_page_section",
+      "attributes": { "name": "Core Platform", "position": 0 }
+    },
+    {
+      "id": "channels",
+      "type": "status_page_section",
+      "attributes": { "name": "Channels", "position": 1 }
+    },
+    {
+      "id": "dashboard-api",
+      "type": "status_page_resource",
+      "attributes": {
+        "status_page_section_id": "core",
+        "public_name": "Application (Dashboard & API)",
+        "position": 0,
+        "availability": 99.996,
+        "status": "operational"
+      }
+    },
+    {
+      "id": "whatsapp",
+      "type": "status_page_resource",
+      "attributes": {
+        "status_page_section_id": "channels",
+        "public_name": "WhatsApp",
+        "position": 0,
+        "availability": 100,
+        "status": "degraded"
+      }
+    },
+    {
+      "id": "facebook",
+      "type": "status_page_resource",
+      "attributes": {
+        "status_page_section_id": "channels",
+        "public_name": "Facebook Messenger",
+        "position": 1,
+        "availability": 100,
+        "status": "degraded"
+      }
+    },
+    {
+      "id": "instagram",
+      "type": "status_page_resource",
+      "attributes": {
+        "status_page_section_id": "channels",
+        "public_name": "Instagram",
+        "position": 2,
+        "availability": 100,
+        "status": "degraded"
+      }
+    },
+    {
+      "id": "976975-update-1",
+      "type": "status_update",
+      "attributes": {
+        "message": "Meta has identified the root cause of the ongoing disruption, and we are working closely with their team on a resolution.",
+        "published_at": "2026-07-29T04:55:00.000Z",
+        "published_at_timezone": "UTC",
+        "affected_resources": [
+          { "status_page_resource_id": "whatsapp", "status": "degraded" },
+          { "status_page_resource_id": "facebook", "status": "degraded" },
+          { "status_page_resource_id": "instagram", "status": "degraded" }
+        ]
+      }
+    },
+    {
+      "id": "976975",
+      "type": "status_report",
+      "attributes": {
+        "title": "Service Degradation - Meta permissions affecting Instagram, Facebook Messenger, and WhatsApp",
+        "report_type": "manual",
+        "starts_at": "2026-07-24T11:01:00.000Z",
+        "ends_at": null,
+        "aggregate_state": "degraded",
+        "affected_resources": [
+          { "status_page_resource_id": "whatsapp", "status": "degraded" },
+          { "status_page_resource_id": "facebook", "status": "degraded" },
+          { "status_page_resource_id": "instagram", "status": "degraded" }
+        ]
+      },
+      "relationships": {
+        "status_updates": {
+          "data": [{ "id": "976975-update-1", "type": "status_update" }]
+        }
+      }
+    }
+  ]
+}

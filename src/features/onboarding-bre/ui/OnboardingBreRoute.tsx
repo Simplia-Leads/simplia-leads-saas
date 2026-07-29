@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
+import { ONBOARDING_PATH, onboardingProjectPath } from "@/app/routes";
 import {
     AlertCircle,
     ArrowLeft,
@@ -1128,7 +1129,7 @@ const ProjectList = () => {
             <div>
                 <section>
                     <div className="mb-5">
-                        <h1 className="text-2xl font-bold tracking-tight">Proyectos BRE</h1>
+                        <h1 className="text-2xl font-bold tracking-tight">Proyectos de configuración</h1>
                         <p className="mt-1 text-muted-foreground">Todos los onboardings de los negocios. La gestión de planes, activaciones y suscripciones está en el <Link to="/admin" className="font-medium text-primary hover:underline">portal interno</Link>.</p>
                     </div>
                     {projectsQuery.isLoading ? (
@@ -1138,7 +1139,7 @@ const ProjectList = () => {
                     ) : projectsQuery.data?.projects.length ? (
                         <div className="grid gap-4 md:grid-cols-2 2xl:grid-cols-3">
                             {projectsQuery.data.projects.map((project, index) => (
-                                <Card key={project.id} className={`cursor-pointer ${POLISHED_CARD_CLASS}`} style={staggerDelay(index)} onClick={() => navigate(`/onboarding-bre/${project.id}`)}>
+                                <Card key={project.id} className={`cursor-pointer ${POLISHED_CARD_CLASS}`} style={staggerDelay(index)} onClick={() => navigate(onboardingProjectPath(project.id))}>
                                     <CardHeader>
                                         <div className="flex items-start justify-between gap-3">
                                             <div className="flex min-w-0 items-center gap-3">
@@ -3196,7 +3197,7 @@ const ProjectWizard = ({ projectId }: { projectId: string }) => {
 
     return (
         <AppShell projectName={project.name}>
-            <div className="mb-5 flex items-center justify-between gap-3"><Button variant="ghost" asChild><Link to={isPlatformAdmin ? "/admin" : "/onboarding-bre"}><ArrowLeft className="mr-2 h-4 w-4" />Volver</Link></Button><Badge variant={["base_context_complete", "ready_for_technical_review"].includes(project.status) ? "default" : "secondary"}>{STATUS_LABELS[project.status]}</Badge></div>
+            <div className="mb-5 flex items-center justify-between gap-3"><Button variant="ghost" asChild><Link to={isPlatformAdmin ? "/admin" : ONBOARDING_PATH}><ArrowLeft className="mr-2 h-4 w-4" />Volver</Link></Button><Badge variant={["base_context_complete", "ready_for_technical_review"].includes(project.status) ? "default" : "secondary"}>{STATUS_LABELS[project.status]}</Badge></div>
             <WizardProgress stage={stage} stages={visibleStages} canVisitStage={canVisitStage} onSelectStage={setStage} />
             {stage === "sources" && <SourcesStep project={project} onStarted={() => setStage("processing")} />}
             {stage === "processing" && <ProcessingStep project={project} onBack={() => setStage("sources")} onContinue={() => setStage("gaps")} />}
@@ -3229,14 +3230,14 @@ const SingleProjectRedirect = () => {
     });
     const createMutation = useMutation({
         mutationFn: (name: string) => onboardingBreApiClient.createProject({ name, assignedUserIds: [] }),
-        onSuccess: ({ projectId }) => navigate(`/onboarding-bre/${projectId}`, { replace: true }),
+        onSuccess: ({ projectId }) => navigate(onboardingProjectPath(projectId), { replace: true }),
         onError: (error) => setCreateError(toSpanishError(error.message)),
     });
 
     useEffect(() => {
         if (!projectsQuery.data) return;
         const [firstProject] = projectsQuery.data.projects;
-        if (firstProject) navigate(`/onboarding-bre/${firstProject.id}`, { replace: true });
+        if (firstProject) navigate(onboardingProjectPath(firstProject.id), { replace: true });
     }, [projectsQuery.data, navigate]);
 
     if (projectsQuery.error) {
@@ -3310,7 +3311,7 @@ export const OnboardingBreRoute = () => {
     const { role } = useAuth();
     if (role === "operator" || role === "viewer" || role === "marketing") return (
         <AppShell>
-            <div className="mx-auto max-w-xl py-16"><Alert variant="destructive"><ShieldCheck className="h-4 w-4" /><AlertTitle>Acceso restringido</AlertTitle><AlertDescription>Este rol no puede acceder al onboarding BRE.</AlertDescription></Alert></div>
+            <div className="mx-auto max-w-xl py-16"><Alert variant="destructive"><ShieldCheck className="h-4 w-4" /><AlertTitle>Acceso restringido</AlertTitle><AlertDescription>Este rol no puede acceder a la configuración inicial.</AlertDescription></Alert></div>
         </AppShell>
     );
     if (projectId) return <ProjectWizard projectId={projectId} />;

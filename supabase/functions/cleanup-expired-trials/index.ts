@@ -113,7 +113,7 @@ const sendLifecycleReminders = async (supabase: SupabaseClient) => {
             thresholds: Array.isArray(config.onboarding_reminder_hours) ? config.onboarding_reminder_hours : [72, 24],
             subject: "Completa el onboarding de SimpliaLeads",
             title: "Tu onboarding sigue pendiente",
-            ctaPath: "/onboarding-bre",
+            ctaPath: "/configuracion-inicial",
         },
         {
             status: "trial_active",

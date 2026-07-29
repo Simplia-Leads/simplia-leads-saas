@@ -213,13 +213,31 @@ export interface UploadPaymentProofInput {
 
 export interface AdminPaymentListItem {
     id: string;
-    checkout_intent_id: string;
+    checkout_intent_id: string | null;
+    billing_period_id: string | null;
+    organization_id: string | null;
+    origin: "initial" | "recurring";
     provider: string;
     status: PaymentIntentStatus;
     provider_reference: string;
     total_amount_usd: number;
     created_at: string;
     updated_at: string;
+    organization?: { id?: string; name?: string } | null;
+    billing_profile?: {
+        razon_social?: string;
+        ruc?: string;
+        billing_email?: string;
+    } | null;
+    organization_billing_periods?: {
+        id?: string;
+        organization_id?: string;
+        period_start?: string;
+        period_end?: string;
+        plan_code?: string;
+        total_amount_usd?: number;
+        payment_status?: string;
+    } | null;
     checkout_intents?: {
         business_name?: string;
         razon_social?: string;
@@ -240,4 +258,13 @@ export interface AdminPaymentDetail {
     reviews: Record<string, unknown>[];
     terms: Record<string, unknown>[];
     taxDocuments: Record<string, unknown>[];
+    billingContext?: {
+        origin: "initial" | "recurring";
+        organization?: Record<string, unknown> | null;
+        billingProfile?: Record<string, unknown> | null;
+        period?: Record<string, unknown> | null;
+        deliveries?: Record<string, unknown>[];
+        holds?: Record<string, unknown>[];
+        chargeAttempts?: Record<string, unknown>[];
+    };
 }

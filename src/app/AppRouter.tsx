@@ -2,6 +2,8 @@ import { lazy, Suspense } from "react";
 import { BrowserRouter, Route, Routes } from "react-router-dom";
 import ProtectedRoute from "@/components/ProtectedRoute";
 import { DashboardDataProvider } from "@/context/DashboardDataContext";
+import LegacyOnboardingRedirect from "@/app/LegacyOnboardingRedirect";
+import { LEGACY_ONBOARDING_PATH, ONBOARDING_PATH } from "@/app/routes";
 
 const Login = lazy(() => import("@/pages/Login"));
 const Register = lazy(() => import("@/pages/Register"));
@@ -99,7 +101,7 @@ export const AppRouter = () => (
                     }
                 />
                 <Route
-                    path="/onboarding-bre"
+                    path={ONBOARDING_PATH}
                     element={
                         <ProtectedRoute allowedRoles={['platform_admin', 'company_owner', 'company_admin', 'project_admin']}>
                             <OnboardingBreRoute />
@@ -107,13 +109,16 @@ export const AppRouter = () => (
                     }
                 />
                 <Route
-                    path="/onboarding-bre/:projectId"
+                    path={`${ONBOARDING_PATH}/:projectId`}
                     element={
                         <ProtectedRoute allowedRoles={['platform_admin', 'company_owner', 'company_admin', 'project_admin']}>
                             <OnboardingBreRoute />
                         </ProtectedRoute>
                     }
                 />
+                {/* Enlaces antiguos (correos ya enviados, marcadores). No se eliminan. */}
+                <Route path={LEGACY_ONBOARDING_PATH} element={<LegacyOnboardingRedirect />} />
+                <Route path={`${LEGACY_ONBOARDING_PATH}/:projectId`} element={<LegacyOnboardingRedirect />} />
                 <Route
                     path="/"
                     element={

@@ -8,6 +8,8 @@ import { N8N_BASE_URL, createOrUpdateN8nGoogleCalendarCredential } from "../_sha
 import { buildGoogleCalendarOAuthCallbackUrl, createGoogleOAuthState } from "../_shared/google-oauth-state.ts";
 import { requiresGoogleIntegration } from "../_shared/google-integration.ts";
 import { getResendEnv, renderSimpliaEmail, sendResendEmail } from "../_shared/resend.ts";
+import { renderBillingTransactionalEmail } from "../_shared/billing-emails.ts";
+import { sendAuditedBillingEmail } from "../_shared/audited-billing-email.ts";
 
 const corsHeaders = {
     "Access-Control-Allow-Origin": "*",
@@ -567,7 +569,7 @@ const assertTrialActivationReady = async (
     }
 
     const projectIds = ((projects ?? []) as UnknownRecord[]).map((project) => cleanText(project.id)).filter(Boolean);
-    if (!projectIds.length) throw new Error("La organización no tiene un proyecto BRE listo para activar.");
+    if (!projectIds.length) throw new Error("La organización no tiene una configuración inicial lista para activar.");
     const { count: pendingReviews, error: reviewError } = await supabase
         .schema("bre")
         .from("technical_review_queue")
@@ -807,26 +809,6 @@ serve(async (req) => {
                     .in("organization_id", organizationIds)
                     .order("created_at", { ascending: false })
                 : { data: [] as UnknownRecord[] };
-            // Para que "Pruebas" tenga los mismos cross-links que "Clientes"
-            // (SubscriptionDetailSheet: Ver onboarding / Ver dashboard), sin un
-            // N+1 por fila: un solo query batcheado por cada dato adicional.
-            const [{ data: trialProjects }, { data: trialChatwootAccounts }] = organizationIds.length
-                ? await Promise.all([
-                    supabase.schema("bre").from("projects").select("id, organization_id")
-                        .in("organization_id", organizationIds).order("updated_at", { ascending: false }),
-                    supabase.from("organization_chatwoot_accounts").select("organization_id")
-                        .in("organization_id", organizationIds),
-                ])
-                : [{ data: [] as UnknownRecord[] }, { data: [] as UnknownRecord[] }];
-            const projectIdByOrg = new Map<string, string>();
-            for (const row of (trialProjects ?? []) as UnknownRecord[]) {
-                const orgId = cleanText(row.organization_id);
-                if (!orgId || projectIdByOrg.has(orgId)) continue;
-                projectIdByOrg.set(orgId, cleanText(row.id));
-            }
-            const chatwootConfiguredOrgs = new Set(
-                ((trialChatwootAccounts ?? []) as UnknownRecord[]).map((row) => cleanText(row.organization_id)),
-            );
             const items = await Promise.all(trialRows.map(async (trial) => {
                 const organizationId = cleanText(trial.organization_id);
                 const latestCheckout = ((checkouts ?? []) as UnknownRecord[])
@@ -845,8 +827,6 @@ serve(async (req) => {
                     convertedAt: trial.converted_at ?? null,
                     cleanupStartedAt: trial.cleanup_started_at ?? null,
                     latestCheckout: latestCheckout ?? null,
-                    projectId: projectIdByOrg.get(organizationId) ?? null,
-                    chatwootConfigured: chatwootConfiguredOrgs.has(organizationId),
                 };
             }));
             return jsonResponse({ ok: true, items });
@@ -1522,6 +1502,17 @@ serve(async (req) => {
             if (!billingPeriodId || !["pending", "paid", "waived"].includes(paymentStatus)) {
                 return jsonResponse({ ok: false, error: "billingPeriodId y paymentStatus (pending|paid|waived) son obligatorios." }, { status: 400 });
             }
+            const { data: billingPeriod, error: periodError } = await supabase
+                .from("organization_billing_periods")
+                .select("id, organization_id, period_start, period_end, total_amount_usd, payment_status, organizations(name)")
+                .eq("id", billingPeriodId)
+                .maybeSingle();
+            if (periodError) throw new Error(periodError.message);
+            if (!billingPeriod) {
+                return jsonResponse({ ok: false, error: "No se encontró el período." }, { status: 404 });
+            }
+
+            const wasUnpaid = cleanText((billingPeriod as UnknownRecord).payment_status) === "pending";
             const { error } = await supabase.from("organization_billing_periods").update({
                 payment_status: paymentStatus,
                 payment_note: cleanText(body.paymentNote) || null,
@@ -1532,7 +1523,83 @@ serve(async (req) => {
             // Reactivación inmediata: si al marcar pagado/condonado ya no quedan períodos impagos,
             // el reconciliador reactiva la suscripción suspendida por morosidad (sin esperar al cron).
             if (paymentStatus !== "pending") {
+                const nowIso = new Date().toISOString();
+                const organizationId = cleanText((billingPeriod as UnknownRecord).organization_id);
+                const { data: subscriptionBefore } = await supabase
+                    .from("organization_subscriptions")
+                    .select("status, metadata")
+                    .eq("organization_id", organizationId)
+                    .maybeSingle();
+                const subscriptionMetadata = ((subscriptionBefore as UnknownRecord | null)?.metadata as UnknownRecord | undefined) ?? {};
+                const wasDunningSuspended = cleanText((subscriptionBefore as UnknownRecord | null)?.status) === "suspended"
+                    && subscriptionMetadata.billing_dunning === true;
+
+                await Promise.all([
+                    supabase.from("billing_dunning_holds").update({
+                        status: "released",
+                        released_at: nowIso,
+                        released_by: profile.userId,
+                        release_reason: paymentStatus === "waived"
+                            ? "Período exonerado por administración."
+                            : "Período conciliado manualmente.",
+                    }).eq("billing_period_id", billingPeriodId).eq("status", "active"),
+                    supabase.from("billing_notification_deliveries").update({
+                        status: "suppressed",
+                        locked_at: null,
+                        next_attempt_at: null,
+                        last_error: paymentStatus === "waived" ? "Período exonerado." : "Período pagado.",
+                    }).eq("billing_period_id", billingPeriodId).in("status", ["queued", "processing", "failed"]),
+                    supabase.from("billing_charge_attempts").update({
+                        result: "canceled",
+                        executed_at: nowIso,
+                        error_message: paymentStatus === "waived" ? "Período exonerado." : "Pago conciliado manualmente.",
+                    }).eq("billing_period_id", billingPeriodId).in("result", ["scheduled", "processing"]),
+                ]);
                 await supabase.rpc("suspend_overdue_subscriptions");
+
+                // A waiver has no customer-facing "payment confirmed" email.
+                // A newly reconciled paid period gets exactly one confirmation.
+                if (paymentStatus === "paid" && wasUnpaid) {
+                    try {
+                        const ownerEmail = await getOrganizationOwnerEmail(supabase, organizationId);
+                        const { data: billingProfile } = await supabase
+                            .from("organization_billing_profiles")
+                            .select("billing_email")
+                            .eq("organization_id", organizationId)
+                            .maybeSingle();
+                        const billingEmail = cleanText((billingProfile as UnknownRecord | null)?.billing_email);
+                        const recipient = billingEmail || ownerEmail;
+                        if (recipient) {
+                            const orgRelation = (billingPeriod as UnknownRecord).organizations;
+                            const orgName = cleanText(Array.isArray(orgRelation)
+                                ? (orgRelation[0] as UnknownRecord | undefined)?.name
+                                : (orgRelation as UnknownRecord | null)?.name);
+                            const templateCode = wasDunningSuspended ? "COB-13" : "COB-12";
+                            const rendered = renderBillingTransactionalEmail({
+                                templateCode,
+                                organizationName: orgName,
+                                amountUsd: (billingPeriod as UnknownRecord).total_amount_usd,
+                                appBaseUrl: cleanText(Deno.env.get("APP_BASE_URL")),
+                            });
+                            await sendAuditedBillingEmail({
+                                supabase,
+                                organizationId,
+                                billingPeriodId,
+                                cycleDueAt: cleanText((billingPeriod as UnknownRecord).period_end),
+                                eventCode: wasDunningSuspended ? "payment_reactivated" : "payment_confirmed",
+                                templateCode,
+                                recipientEmail: recipient,
+                                fallbackEmail: ownerEmail,
+                                recipientSource: billingEmail ? "billing_profile" : "company_owner",
+                                subject: rendered.subject,
+                                html: rendered.html,
+                                idempotencyKey: `billing-admin-paid/${billingPeriodId}`,
+                            });
+                        }
+                    } catch (mailError) {
+                        console.error("No se pudo enviar la confirmación de pago recurrente:", errorMessage(mailError));
+                    }
+                }
             }
             return jsonResponse({ ok: true });
         }

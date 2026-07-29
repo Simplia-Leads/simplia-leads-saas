@@ -142,14 +142,22 @@ interface PaymentReviewDialogProps {
 export const PaymentReviewDialog = ({ payment, detail, open, onOpenChange, onSaved }: PaymentReviewDialogProps) => {
     const [visibleComment, setVisibleComment] = useState("");
     const [internalComment, setInternalComment] = useState("");
+    const [holdReason, setHoldReason] = useState("");
+    const [holdDays, setHoldDays] = useState("3");
     const checkout = detail?.payment.checkout_intents as Record<string, unknown> | undefined;
-    // Un pago ya aprobado es un estado terminal: reaprobarlo duplicaría el documento SRI y
-    // reenviaría el correo de acceso con un nuevo enlace de registro a un cliente que ya se
-    // registró. "rejected"/"requires_information" NO son terminales: el cliente puede volver a
-    // subir comprobante y ese reintento crea un payment_intent nuevo (ver
-    // createManualBankPayment en payments-onboarding-api), así que ese flujo de re-revisión
-    // legítimo nunca reutiliza un intent ya aprobado.
-    const isTerminal = detail ? valueText(detail.payment, "status") === "approved" : false;
+    const billingContext = detail?.billingContext;
+    const isRecurring = billingContext?.origin === "recurring" || payment.origin === "recurring";
+    const organization = billingContext?.organization as Record<string, unknown> | undefined;
+    const billingProfile = billingContext?.billingProfile as Record<string, unknown> | undefined;
+    const period = billingContext?.period as Record<string, unknown> | undefined;
+    const activeHold = billingContext?.holds?.find((hold) => valueText(hold, "status") === "active");
+    const manualHold = billingContext?.holds?.find(
+        (hold) => valueText(hold, "status") === "active" && valueText(hold, "hold_type") === "manual_admin",
+    );
+    // Solo un intent que volvió explícitamente a pending_review es accionable. Los
+    // rechazados/requires_information permanecen como auditoría; una corrección del
+    // cliente crea o actualiza el intent y debe pasar de nuevo por pending_review.
+    const isReviewable = detail ? valueText(detail.payment, "status") === "pending_review" : false;
 
     const mutation = useMutation({
         mutationFn: async (action: "approve" | "reject" | "info") => {
@@ -167,13 +175,37 @@ export const PaymentReviewDialog = ({ payment, detail, open, onOpenChange, onSav
         onError: (error) => toast.error(error instanceof Error ? error.message : "No se pudo actualizar el pago."),
     });
 
+    const holdMutation = useMutation({
+        mutationFn: async (action: "pause" | "resume") => {
+            const billingPeriodId = valueText(period, "id");
+            if (!billingPeriodId) throw new Error("No se pudo resolver el período recurrente.");
+            if (action === "pause") {
+                return paymentsOnboardingClient.adminPauseBillingDunning({
+                    billingPeriodId,
+                    reason: holdReason.trim(),
+                    durationDays: Number(holdDays),
+                });
+            }
+            return paymentsOnboardingClient.adminResumeBillingDunning(
+                billingPeriodId,
+                holdReason.trim() || "Reanudación manual desde revisión de pago.",
+            );
+        },
+        onSuccess: () => {
+            toast.success(manualHold ? "Cobranza reanudada" : "Cobranza pausada");
+            setHoldReason("");
+            onSaved();
+        },
+        onError: (error) => toast.error(error instanceof Error ? error.message : "No se pudo actualizar la pausa."),
+    });
+
     return (
         <Dialog open={open} onOpenChange={(next) => { if (!mutation.isPending) onOpenChange(next); }}>
-            <DialogContent className="max-w-3xl">
+            <DialogContent className="max-h-[90vh] max-w-3xl overflow-y-auto">
                 <DialogHeader>
-                    <DialogTitle>Revisión de pago inicial</DialogTitle>
+                    <DialogTitle>{isRecurring ? "Revisión de pago recurrente" : "Revisión de pago inicial"}</DialogTitle>
                     <DialogDescription>
-                        Valida el comprobante contra banco real antes de aprobar. La carga de comprobante no equivale a pago recibido.
+                        Valida el comprobante contra el banco real antes de aprobar. La carga del archivo no equivale a pago recibido.
                     </DialogDescription>
                 </DialogHeader>
 
@@ -184,13 +216,13 @@ export const PaymentReviewDialog = ({ payment, detail, open, onOpenChange, onSav
                 ) : (
                     <div className="space-y-5">
                         <div className="grid gap-3 rounded-lg border bg-muted/30 p-4 text-sm sm:grid-cols-2">
-                            <div><span className="text-muted-foreground">Negocio</span><p className="font-semibold">{valueText(checkout, "business_name")}</p></div>
-                            <div><span className="text-muted-foreground">RUC</span><p className="font-semibold">{valueText(checkout, "ruc")}</p></div>
-                            <div><span className="text-muted-foreground">Razón social</span><p className="font-semibold">{valueText(checkout, "razon_social")}</p></div>
-                            <div><span className="text-muted-foreground">Dirección fiscal</span><p className="font-semibold">{valueText(checkout, "direccion") || "—"}</p></div>
-                            <div><span className="text-muted-foreground">Correo administrativo</span><p className="font-semibold">{valueText(checkout, "admin_email")}</p></div>
-                            <div><span className="text-muted-foreground">Correo facturación</span><p className="font-semibold">{valueText(checkout, "billing_email") || valueText(checkout, "admin_email")}</p></div>
-                            <div><span className="text-muted-foreground">Plan</span><p className="font-semibold">{valueText(checkout, "plan_name_snapshot")} · {valueText(checkout, "billing_cycle")}</p></div>
+                            <div><span className="text-muted-foreground">Negocio</span><p className="font-semibold">{isRecurring ? valueText(organization, "name") : valueText(checkout, "business_name")}</p></div>
+                            <div><span className="text-muted-foreground">RUC</span><p className="font-semibold">{isRecurring ? valueText(billingProfile, "ruc") : valueText(checkout, "ruc")}</p></div>
+                            <div><span className="text-muted-foreground">Razón social</span><p className="font-semibold">{isRecurring ? valueText(billingProfile, "razon_social") : valueText(checkout, "razon_social")}</p></div>
+                            <div><span className="text-muted-foreground">Dirección fiscal</span><p className="font-semibold">{(isRecurring ? valueText(billingProfile, "direccion") : valueText(checkout, "direccion")) || "—"}</p></div>
+                            <div><span className="text-muted-foreground">Correo facturación</span><p className="font-semibold">{(isRecurring ? valueText(billingProfile, "billing_email") : valueText(checkout, "billing_email") || valueText(checkout, "admin_email")) || "—"}</p></div>
+                            <div><span className="text-muted-foreground">{isRecurring ? "Período" : "Plan"}</span><p className="font-semibold">{isRecurring ? `${valueText(period, "period_start")} – ${valueText(period, "period_end")}` : `${valueText(checkout, "plan_name_snapshot")} · ${valueText(checkout, "billing_cycle")}`}</p></div>
+                            <div><span className="text-muted-foreground">Plan</span><p className="font-semibold">{isRecurring ? valueText(period, "plan_code") : valueText(checkout, "plan_name_snapshot")}</p></div>
                             <div><span className="text-muted-foreground">Referencia</span><p className="font-semibold">{valueText(detail.payment, "provider_reference")}</p></div>
                             <div><span className="text-muted-foreground">Subtotal</span><p className="font-semibold">{money.format(valueNumber(detail.payment, "amount_subtotal_usd"))}</p></div>
                             <div><span className="text-muted-foreground">IVA</span><p className="font-semibold">{money.format(valueNumber(detail.payment, "tax_usd"))}</p></div>
@@ -225,7 +257,7 @@ export const PaymentReviewDialog = ({ payment, detail, open, onOpenChange, onSav
                             )}
                         </div>
 
-                        <div>
+                        {!isRecurring && <div>
                             <h3 className="mb-2 font-semibold">T&C aceptados</h3>
                             {detail.terms.length === 0 ? (
                                 <p className="text-sm text-muted-foreground">No hay aceptación registrada.</p>
@@ -244,7 +276,64 @@ export const PaymentReviewDialog = ({ payment, detail, open, onOpenChange, onSav
                                     })}
                                 </div>
                             )}
-                        </div>
+                        </div>}
+
+                        {isRecurring && (
+                            <div className="space-y-3 rounded-lg border p-4">
+                                <div>
+                                    <h3 className="font-semibold">Cobranza y entregabilidad</h3>
+                                    <p className="text-xs text-muted-foreground">
+                                        Historial auditable del período. Una pausa detiene avisos y suspensión, pero no marca el pago como recibido.
+                                    </p>
+                                </div>
+                                <div className="grid gap-2 text-sm sm:grid-cols-2">
+                                    <div>
+                                        <span className="text-muted-foreground">Pausa activa</span>
+                                        <p className="font-medium">{activeHold ? `${valueText(activeHold, "hold_type")} · ${valueText(activeHold, "reason")}` : "No"}</p>
+                                    </div>
+                                    <div>
+                                        <span className="text-muted-foreground">Eventos de correo</span>
+                                        <p className="font-medium">{billingContext?.deliveries?.length ?? 0}</p>
+                                    </div>
+                                </div>
+                                {(billingContext?.deliveries?.length ?? 0) > 0 && (
+                                    <div className="space-y-1">
+                                        {billingContext?.deliveries?.slice(0, 6).map((delivery) => (
+                                            <div key={valueText(delivery, "id")} className="flex items-center justify-between rounded bg-muted/40 px-3 py-2 text-xs">
+                                                <span>{valueText(delivery, "template_code")} · {valueText(delivery, "event_code")}</span>
+                                                <Badge variant="outline">{valueText(delivery, "status")}</Badge>
+                                            </div>
+                                        ))}
+                                    </div>
+                                )}
+                                <div className="grid gap-3 sm:grid-cols-[1fr_100px_auto]">
+                                    <Input
+                                        value={holdReason}
+                                        onChange={(event) => setHoldReason(event.target.value)}
+                                        placeholder={manualHold ? "Motivo para reanudar" : "Motivo obligatorio de la pausa"}
+                                    />
+                                    {!manualHold && (
+                                        <Input
+                                            type="number"
+                                            min={1}
+                                            max={30}
+                                            value={holdDays}
+                                            onChange={(event) => setHoldDays(event.target.value)}
+                                            aria-label="Días de pausa"
+                                        />
+                                    )}
+                                    <Button
+                                        type="button"
+                                        variant="outline"
+                                        disabled={holdMutation.isPending || !holdReason.trim()}
+                                        onClick={() => holdMutation.mutate(manualHold ? "resume" : "pause")}
+                                    >
+                                        {holdMutation.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                                        {manualHold ? "Reanudar" : "Pausar"}
+                                    </Button>
+                                </div>
+                            </div>
+                        )}
 
                         {detail.taxDocuments.length > 0 && (
                             <div>
@@ -284,9 +373,9 @@ export const PaymentReviewDialog = ({ payment, detail, open, onOpenChange, onSav
                 )}
 
                 <DialogFooter className="gap-2 sm:flex-col sm:items-end">
-                    {isTerminal && (
+                    {detail && !isReviewable && (
                         <p className="text-sm text-muted-foreground">
-                            Este pago ya fue aprobado. No se puede volver a revisar.
+                            Este intento no está pendiente de revisión; se conserva como historial y no admite nuevas acciones.
                         </p>
                     )}
                     <div className="flex w-full flex-wrap items-center justify-between gap-2">
@@ -294,13 +383,13 @@ export const PaymentReviewDialog = ({ payment, detail, open, onOpenChange, onSav
                             Cerrar
                         </Button>
                         <div className="flex flex-wrap justify-end gap-2">
-                            <Button variant="outline" disabled={!detail || isTerminal || mutation.isPending} onClick={() => mutation.mutate("info")}>
+                            <Button variant="outline" disabled={!detail || !isReviewable || mutation.isPending || !visibleComment.trim()} onClick={() => mutation.mutate("info")}>
                                 <AlertCircle className="mr-2 h-4 w-4" /> Pedir info
                             </Button>
-                            <Button variant="destructive" disabled={!detail || isTerminal || mutation.isPending} onClick={() => mutation.mutate("reject")}>
+                            <Button variant="destructive" disabled={!detail || !isReviewable || mutation.isPending || !visibleComment.trim()} onClick={() => mutation.mutate("reject")}>
                                 <XCircle className="mr-2 h-4 w-4" /> Rechazar
                             </Button>
-                            <Button disabled={!detail || isTerminal || mutation.isPending} onClick={() => mutation.mutate("approve")}>
+                            <Button disabled={!detail || !isReviewable || mutation.isPending} onClick={() => mutation.mutate("approve")}>
                                 <CheckCircle2 className="mr-2 h-4 w-4" /> Aprobar
                             </Button>
                         </div>

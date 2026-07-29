@@ -38,7 +38,10 @@ export const PaymentsReviewTab = ({ orgFilter, onClearOrgFilter }: PaymentsRevie
 
     const query = useQuery({
         queryKey: ["admin", "payments-review", statusFilter],
-        queryFn: () => paymentsOnboardingClient.adminListPayments(statusFilter.length ? statusFilter as PaymentIntentStatus[] : undefined),
+        queryFn: () => paymentsOnboardingClient.adminListPayments(
+            statusFilter.length ? statusFilter as PaymentIntentStatus[] : undefined,
+            "initial",
+        ),
     });
     const detailQuery = useQuery({
         queryKey: ["admin", "payments-review-detail", selected?.id],

@@ -25,6 +25,8 @@ Documentos de dirección/PMO. Códigos **SL-PMO**. Fuente canónica (antes viví
 | `SL-PMO-004_Paso_a_Produccion_PayPhone_v1.0.md` / `.docx` | SL-PMO-004 | Runbook para pasar PayPhone de pruebas a producción | 🟢 |
 | `SL-PMO-005_Guia_Operativa_Pagos_Facturacion_v1.0.md` / `.docx` | SL-PMO-005 | Guía operativa del equipo para cada pago y su facturación | 🟢 |
 | `SL-PMO-006_Cobro_Recurrente_Tokenizado_PayPhone_v1.0.md` | SL-PMO-006 | Diseño + runbook del cobro recurrente automático con tarjeta (tokenización PayPhone); dormido hasta habilitación + proxy (SL-PMO-003) | 🟢 |
+| `SL-PMO-007_Implementacion_Modulo_Cobranzas_MVP_v1.1.md` / `.docx` | SL-PMO-007 | Política v2, outbox, comprobantes recurrentes web/inbound, suspensión, administración, correos y compuertas PayPhone | 🟢 |
+| `SL-PMO-008_Arquitectura_Chatwoot_Cloud_vs_SelfHosted_v1.0.md` / `.docx` | SL-PMO-008 | Decisión Cloud vs self-hosted, precios verificados, proyección a 3 años con meta de 20 clientes/año, dashboard propio vs migrar a Chatwoot, asistente IA | 🟢 |
 
 ## `payments-qa/` — Pruebas de pagos y facturación (🟢 vivos)
 | Documento | Qué es | Estado |

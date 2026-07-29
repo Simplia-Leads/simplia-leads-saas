@@ -308,7 +308,7 @@ const CheckoutPage = ({ mode = "legacy" }: { mode?: "legacy" | "trial" }) => {
                     <p className="mx-auto mt-3 max-w-2xl text-slate-600">
                         {isTrialConversion
                             ? "Tu negocio, RUC y correo ya están verificados. Completa los datos fiscales y elige transferencia o tarjeta para comenzar el período pagado."
-                            : "Primero registramos tu pago y T&C. Cuando Simplia apruebe el comprobante podrás crear tu cuenta y continuar al onboarding BRE."}
+                            : "Primero registramos tu pago y T&C. Cuando Simplia apruebe el comprobante podrás crear tu cuenta y continuar con la configuración inicial."}
                     </p>
                 </div>
 
@@ -587,7 +587,7 @@ const CheckoutPage = ({ mode = "legacy" }: { mode?: "legacy" | "trial" }) => {
                             <p className="flex items-center gap-2"><FileText className="h-3.5 w-3.5" /> La factura se registra para emisión electrónica SRI.</p>
                             <p className="flex items-center gap-2"><MapPin className="h-3.5 w-3.5" /> Se usan los datos fiscales declarados.</p>
                             <p className="flex items-center gap-2"><Phone className="h-3.5 w-3.5" /> Simplia puede contactarte si falta información.</p>
-                            <p className="flex items-center gap-2"><MessageCircle className="h-3.5 w-3.5" /> El onboarding BRE se habilita después del pago aprobado.</p>
+                            <p className="flex items-center gap-2"><MessageCircle className="h-3.5 w-3.5" /> La configuración inicial se habilita después del pago aprobado.</p>
                         </div>
                     </aside>
                 </form>

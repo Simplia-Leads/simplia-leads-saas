@@ -7,20 +7,11 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { useAuth } from '@/context/useAuth';
 import { canManageOrganization } from '@/domain/auth/permissions';
+import { roleLabel } from '@/domain/auth/roleLabels';
 import {
     fetchOrganizationProfile,
     updateOrganizationName,
 } from '@/infrastructure/supabase/OrganizationSettingsClient';
-
-const ROLE_LABELS: Record<string, string> = {
-    platform_admin: 'Administrador de plataforma',
-    company_owner: 'Propietario',
-    company_admin: 'Administrador',
-    project_admin: 'Administrador de proyecto',
-    marketing: 'Marketing',
-    operator: 'Operador',
-    viewer: 'Solo lectura',
-};
 
 export const AccountSection = () => {
     const { user, role, organizationId, signIn, updatePassword, isAdminViewingAs } = useAuth();
@@ -135,7 +126,7 @@ export const AccountSection = () => {
                         </div>
                         <div className="space-y-1">
                             <Label>Rol</Label>
-                            <Input value={role ? ROLE_LABELS[role] ?? role : ''} disabled />
+                            <Input value={role ? roleLabel(role) : ''} disabled />
                         </div>
                     </div>
                 </CardContent>

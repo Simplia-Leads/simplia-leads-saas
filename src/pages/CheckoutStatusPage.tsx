@@ -50,7 +50,7 @@ const STATUS_COPY: Record<CheckoutStatus, { label: string; title: string; descri
     approved: {
         label: "Aprobado",
         title: "Pago aprobado",
-        description: "Ya puedes crear tu cuenta administrativa y continuar con el onboarding BRE.",
+        description: "Ya puedes crear tu cuenta administrativa y continuar con la configuración inicial.",
         icon: "check",
     },
     rejected: {

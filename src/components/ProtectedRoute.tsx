@@ -5,6 +5,7 @@ import SubscriptionSuspended from '@/pages/SubscriptionSuspended';
 import PaymentRequired from '@/pages/PaymentRequired';
 import TrialPaymentRequired from '@/pages/TrialPaymentRequired';
 import type { UserRole } from '@/context/authContextValue';
+import { ONBOARDING_PATH, isBareOnboardingPath, isOnboardingPath } from '@/app/routes';
 
 interface ProtectedRouteProps {
     children: React.ReactNode;
@@ -64,8 +65,10 @@ const ProtectedRoute = ({ children, allowedRoles }: ProtectedRouteProps) => {
     const isHelpRoute = location.pathname.startsWith('/ayuda');
     const isBillingRoute = location.pathname.startsWith('/facturacion');
     const isActivationPlanRoute = location.pathname.startsWith('/activar-plan');
-    const isOnboardingRoute = location.pathname.startsWith('/onboarding-bre');
-    const isBareOnboardingRoute = location.pathname === '/onboarding-bre';
+    // Aceptan también la ruta antigua para que un enlace viejo no rebote antes
+    // de que `LegacyOnboardingRedirect` lo traduzca.
+    const isOnboardingRoute = isOnboardingPath(location.pathname);
+    const isBareOnboardingRoute = isBareOnboardingPath(location.pathname);
 
     // Ayuda siempre permanece disponible. Facturación también queda abierta
     // para clientes suspendidos/cancelados, de modo que puedan regularizarse.
@@ -82,7 +85,7 @@ const ProtectedRoute = ({ children, allowedRoles }: ProtectedRouteProps) => {
 
         if (accessState.status === 'onboarding' || accessState.status === 'activation_pending') {
             if (isHelpRoute || isOnboardingRoute) return <>{children}</>;
-            return <Navigate to="/onboarding-bre" replace />;
+            return <Navigate to={ONBOARDING_PATH} replace />;
         }
 
         if (accessState.status === 'trial_active') {
@@ -107,7 +110,7 @@ const ProtectedRoute = ({ children, allowedRoles }: ProtectedRouteProps) => {
     }
 
     if (!onboardingCompleted && !isOnboardingRoute) {
-        return <Navigate to="/onboarding-bre" replace />;
+        return <Navigate to={ONBOARDING_PATH} replace />;
     }
 
     if (onboardingCompleted && isBareOnboardingRoute) {

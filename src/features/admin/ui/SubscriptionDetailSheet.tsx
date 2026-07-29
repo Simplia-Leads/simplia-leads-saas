@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
+import { onboardingProjectPath } from "@/app/routes";
 import { useMutation } from "@tanstack/react-query";
 import { ExternalLink, LayoutDashboard, Loader2, ReceiptText, ShieldAlert, Trash2, Wallet } from "lucide-react";
 import { toast } from "sonner";
@@ -83,7 +84,7 @@ const DeleteOrganizationDialog = ({
                     <DialogTitle>Eliminar {row.organizationName} definitivamente</DialogTitle>
                     <DialogDescription>
                         Esto borra TODO el negocio de la base de datos: usuarios, suscripción, perfil de facturación,
-                        historial de cobros, conversaciones y métricas de Chatwoot, onboarding BRE, secretos y archivos.
+                        historial de cobros, conversaciones y métricas de Chatwoot, configuración inicial, secretos y archivos.
                         <strong> No se puede deshacer.</strong>
                     </DialogDescription>
                 </DialogHeader>
@@ -344,7 +345,7 @@ export const SubscriptionDetailSheet = ({
                                     asChild={Boolean(row.projectId)}
                                 >
                                     {row.projectId ? (
-                                        <Link to={`/onboarding-bre/${row.projectId}`}>
+                                        <Link to={onboardingProjectPath(row.projectId)}>
                                             <ExternalLink className="mr-2 h-4 w-4" />
                                             Ver onboarding
                                         </Link>

@@ -5222,7 +5222,7 @@ serve(async (req) => {
         if (profileError) throw profileError;
         const role = String(profile?.role || "operator");
         const activeOrganizationId = String(profile?.current_organization_id || "").trim();
-        assert(role === "platform_admin" || role === "company_admin" || role === "company_owner" || role === "project_admin", "No tienes acceso al onboarding BRE.", 403);
+        assert(role === "platform_admin" || role === "company_admin" || role === "company_owner" || role === "project_admin", "No tienes acceso a la configuración inicial.", 403);
 
         const assertProjectAccess = async (projectId: string) => {
             assert(projectId, "projectId es obligatorio.");
@@ -5546,7 +5546,7 @@ serve(async (req) => {
                     paymentApproved: Boolean(paymentApproved),
                     trial,
                 }),
-                "Tu organización no tiene una ventana vigente para crear el proyecto de onboarding BRE.",
+                "Tu organización no tiene una ventana vigente para crear la configuración inicial.",
                 403,
             );
             let name = String(body.name || "").trim();

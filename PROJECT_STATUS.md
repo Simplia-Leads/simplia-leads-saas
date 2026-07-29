@@ -53,6 +53,7 @@ Regla de oro: las dependencias solo fluyen hacia abajo (`features` puede usar `d
 | `meta-ads` | Insights de campañas de Meta Ads, configuración de CAPI |
 | `manual-sale` | Registro manual de prospectos/ventas |
 | `onboarding-bre` | Onboarding con IA: scraping público + generación de bot (ver sección 6) |
+| `billing` | Perfil fiscal, períodos recurrentes, estado de cobranza, comprobantes web y acceso durante suspensión |
 | `admin` | Portal interno de Simplia (`/admin`, solo `platform_admin`), reorganizado 2026-07-14 en 4 módulos: Suscripciones, Activaciones, Facturas, Planes — más "Ver dashboard" de cualquier negocio (ver secciones 13.5 y 14) |
 
 ### 3.2 Backend — Supabase multi-schema
@@ -75,6 +76,8 @@ Las 3 quedan expuestas en PostgREST (`db_schema`), pero solo `public` y `cw` tie
 | `chatwoot-proxy` | Proxy autenticado: el frontend nunca llama a Chatwoot directamente. Resuelve el token de Chatwoot del vault según la organización del usuario y hace la llamada server-side | Frontend (`ChatwootClient.ts`) |
 | `generate-ai-report` | Genera un reporte con IA (PDF/Excel) bajo demanda | Frontend |
 | `send-scheduled-reports` | Revisa qué reportes programados están vencidos y los envía por correo (Resend) | `pg_cron` job `send-scheduled-reports`, `*/5 * * * *` (cada 5 min) |
+| `send-billing-reminders` | Encola la política de cobranza v1/v2, reclama el outbox con `SKIP LOCKED`, envía COB-01…08 por Resend e impide duplicados | `pg_cron` diario + invocación operativa controlada |
+| `billing-email-webhook` | Verifica firmas Svix/Resend, registra entregabilidad y procesa comprobantes recibidos por respuesta de correo | Resend, público sin JWT pero con firma obligatoria |
 | `meta-capi` / `meta-campaign-insights` | Integración con Meta Ads (Conversions API, insights de campañas) | Frontend |
 | `onboarding-bre-api` | Toda la lógica del onboarding BRE: gestión de proyecto, fuentes, scraping (coordinación con el worker Python), contexto, generación de bot | Frontend + worker Python (`x-bre-worker-secret`) |
 | `organization-integrations-api` | Guarda/valida credenciales de Chatwoot (solo `admin_*`, ver sección 13.3) y OpenAI/Meta por organización; al guardar Chatwoot crea automáticamente **dos** webhooks vía su API: el de sincronización ("SimpliaLeads Sync", hacia `chatwoot-label-webhook`) y, si ya hay un objetivo operativo guardado, el del bot de n8n (ver sección 6.1). También hospeda casi todas las acciones `admin_*` del portal `/admin` — suscripciones, activación de Chatwoot, períodos de facturación, planes, descuentos (ver sección 13.5). Honra `x-admin-view-organization` (ver sección 14) para que `/admin` → "Ver dashboard" opere sobre el negocio correcto | Frontend (`ConnectStep`, `/admin`, panel de reportes) |
@@ -82,7 +85,7 @@ Las 3 quedan expuestas en PostgREST (`db_schema`), pero solo `public` y `cw` tie
 | `invite-organization-member` | Invita usuarios al equipo de una organización (`supabase.auth.admin.inviteUserByEmail`), lista miembros/invitaciones pendientes. Honra `x-admin-view-organization` | Frontend (`/team`) |
 | `archive-onboarding-live-data` | Copia lo nuevo de `public.n8n_*`/`scheduled_appointments` (la data "en vivo" que usa el bot de n8n) hacia `cw.*` (archivo histórico), por negocio, en su propio fin de día local | `pg_cron`, cada hora en el minuto 59 (ver sección 11) |
 
-> Van 13 Edge Functions en total (más `_shared/`, que no es una función desplegable). `chatwoot-proxy` y `generate-ai-report` también honran `x-admin-view-organization` — ver sección 14.
+> Van 18 Edge Functions en total (más `_shared/`, que no es una función desplegable). `chatwoot-proxy` y `generate-ai-report` también honran `x-admin-view-organization` — ver sección 14.
 
 ### 3.4 Identidad de marca (auth + correo transaccional)
 
@@ -419,7 +422,7 @@ Reorganizado el 2026-07-14 de un layout plano de 2-3 pestañas a **4 módulos** 
 - **Activaciones** (`ActivationsTab.tsx`) — 2 sub-pestañas, ambas etapas secuenciales del mismo pipeline de alta de un negocio nuevo:
     - **"Revisión de pago"** (`PaymentsReviewTab.tsx`, antes la pestaña suelta "Pagos") — cola de comprobantes del **pago inicial** que un negocio sube en el checkout público (`/checkout`, sección 13.7), con filtro de estado (ya no oculta los aprobados, como sí hacía antes) y columna "Método de pago" (hoy siempre transferencia bancaria). Aprobar/rechazar/pedir información vía `PaymentReviewDialog.tsx` (compartido con Facturas, ver abajo) — un pago ya aprobado no se puede volver a aprobar (guard agregado tras un hallazgo de la revisión final de esta reorganización, ver más abajo).
     - **"Conexión Chatwoot"** (`PendingActivationsTab.tsx`, la vieja "Activaciones pendientes", sin cambios funcionales) — negocios cuyo proyecto BRE está `ready_for_technical_review` y cuyas 3 integraciones propias (OpenAI + Meta Ads + Meta CAPI) ya están completas. Formulario de activación: **API access token + Account ID de Chatwoot**. Al guardar: valida contra la API de Chatwoot, crea los 2 webhooks, copia el staging de Meta a las tablas reales, marca la cola de revisión técnica como `approved`, envía el correo de activación.
-- **Facturas** (`InvoicesTab.tsx`, módulo nuevo) — historial unificado que no existía antes de esta reorganización: une el pago inicial (`payment_intents`, vía `admin_list_payments`) con los snapshots de `organization_billing_periods` (períodos recurrentes cerrados, vía `admin_list_billing_periods`) en una sola tabla filtrable por negocio/tipo/estado/rango de fecha. **No hay cobro automático de períodos recurrentes** — se cierran solos en la fecha de renovación (`close_due_billing_periods()`, sección 13.2) pero nadie le cobra al negocio por ellos; "Marcar pago" solo fija un `payment_status` manual (`pending`/`paid`/`waived`) más una nota vía `admin_update_billing_period_payment` — no existe un flujo de comprobante para períodos recurrentes como sí existe para el pago inicial. Es una limitación de producto conocida y aceptada a propósito (Facturas hoy es un libro contable + marcador manual, no un flujo de cobro), no un olvido.
+- **Facturas** (`InvoicesTab.tsx`) — historial unificado del pago inicial y los snapshots de `organization_billing_periods`, una sola fila por período recurrente. Desde SL-PMO-007 el período puede pagarse por transferencia con comprobante desde `/facturacion` o por respuesta al correo firmado; ambos canales reutilizan `payment_intents`, `payment_proofs` y `PaymentReviewDialog`. La pantalla muestra entregabilidad, holds e intentos, permite pausa/reanudación con comentario y expone la cola interna D+15/D+30 con asignación, notas y resolución. `admin_list_payments` devuelve origen tipado `initial|recurring`, por lo que Activaciones conserva solo pagos iniciales y Facturas ya no duplica ni etiqueta un comprobante recurrente como “Pago inicial”. El débito recurrente PayPhone sigue apagado por compuertas de seguridad; “Marcar pago”/`waived` queda como conciliación manual complementaria.
 - **Planes** (`PlansTab.tsx`, módulo nuevo) — 2 sub-pestañas: "Planes" (CRUD completo de `subscription_plans`, incluyendo planes inactivos que el catálogo público oculta — antes solo se podía reasignar un negocio a un plan ya existente, nunca editar precios/cupos ni crear un plan nuevo desde la UI) y "Descuentos" (CRUD de `billing_discounts` — la tabla existía desde el checkout público, sección 13.7, pero sin ninguna pantalla; los códigos se creaban a mano por SQL).
 
 `admin_delete_organization` (acción de `organization-integrations-api`) llama a `public.purge_organization_data(organization_id)`: borra `cw.*` por cuenta de Chatwoot, `bre.*` por organización (cascada desde `bre.projects`), secretos del vault, usuarios de `auth.users` exclusivos de esa organización (nunca borra `platform_admin` ni usuarios con membresía en otra organización), y la fila de `organizations` — exige escribir el nombre exacto del negocio como confirmación en el modal. Los objetos de storage (`bre-raw`) se borran aparte vía la Storage API (SQL no puede borrar `storage.objects` directamente — hay un trigger `storage.protect_delete`).
@@ -438,9 +441,9 @@ Implementado julio 2026, sobre `payments-onboarding-api` (Edge Function nueva, s
 
 **Tablas nuevas** (migración `20260710120000_payments_onboarding_gate.sql`, más `20260713143000`/`20260713170000` de ajustes):
 - `payment_intents` — un intento de pago por checkout (puede reintentarse); `provider` admite `manual_bank`/`payphone`/`kushki`/`stripe`/`ppm`. **`manual_bank` (transferencia) y `payphone` (tarjeta online) están activos**; Kushki/Stripe/PPM siguen sin integrar. **PayPhone — pago inicial:** hoy funciona por la **Cajita client-side** (puente ante el geo-bloqueo del Confirm server-side); el detalle completo del estado, la bandera y el checklist de producción están en la **sección 13.8**. **PayPhone — cobro recurrente tokenizado: NO construido** (requiere autorización de tokenización de PayPhone, distinta de la Notificación Externa, y el flujo de redirección no devuelve `cardToken`); ver `SL-PMO-002 §30.3`.
-- `payment_proofs` — comprobantes subidos (máx. 3 por intento, máx. 5MB, PNG/JPG/PDF), en el bucket privado `payment-proofs`; el admin los ve vía URLs firmadas de 10 minutos, nunca URLs públicas.
+- `payment_proofs` — comprobantes iniciales o recurrentes recibidos por portal/inbound (máx. 5 por intento, 10 MB cada uno y 20 MB totales, PNG/JPG/PDF con validación de firma binaria), en el bucket privado `payment-proofs`; el admin los ve vía URLs firmadas de 10 minutos, nunca URLs públicas.
 - `payment_reviews` — auditoría de cada decisión de Simplia (aprobar/rechazar/pedir información), con comentario visible al cliente + comentario interno.
-- `tax_documents` — la factura del pago. Se crea automáticamente `status='pending_issue'` al aprobar el pago inicial (con los datos del cliente y montos ya listos). Desde jul 2026 el admin puede **registrar la factura emitida** (acción `admin_mark_tax_document_issued`): en `PaymentReviewDialog` → sección "Facturación SRI" (`TaxDocumentRow`) ingresa número de factura, clave de acceso SRI (validada a 49 dígitos), N° de autorización y fecha, y la marca `issued`, cerrando la trazabilidad pago↔factura. Es un **MVP de emisión manual** (SL-PMO-002 §16): NO emite nada contra el SRI (sin XML/clave/autorización automáticas) — la emisión la hace el contador/Simplia en el portal del SRI y aquí se registra. El mismo diálogo muestra todo lo necesario para facturar a mano: razón social/RUC/dirección/correo del cliente (capturados y RUC-validado en `/checkout`), concepto y desglose subtotal/IVA/total. La emisión automática vía Dátil/Contífico es fase posterior. No se genera ninguna fila de `tax_documents` cuando cierra un período recurrente (`organization_billing_periods`) — el `billing_period_id` de esta tabla existe mas nunca se usa.
+- `tax_documents` — la factura del pago. Se crea `status='pending_issue'` al aprobar un pago inicial o un comprobante recurrente, con índice único por intento/período para impedir duplicados. El admin registra la emisión SRI manual desde `PaymentReviewDialog`; no existe todavía emisión automática contra el SRI.
 - `terms_documents`/`terms_acceptances` — T&C versionados (código + versión, contenido en markdown simple) con auditoría de quién aceptó qué versión, IP y user-agent.
 - `checkout_access_tokens` — magic links de un solo uso, con propósito (`status`/`registration`) y vencimiento de 14 días, para que el prospecto recupere su estado o su enlace de registro sin necesitar cuenta.
 - `payment_bank_accounts` — catálogo de cuentas bancarias (multi-país/banco) que se muestran en el checkout para transferir.
@@ -474,9 +477,9 @@ Implementado julio 2026, sobre `payments-onboarding-api` (Edge Function nueva, s
 
 ---
 
-## 14. `/admin` → "Entrar como administrador": acceso real de platform_admin a la app completa de cualquier negocio
+## 14. `/admin` → "Ver dashboard": acceso real de platform_admin a cualquier negocio
 
-Antes de esto, `platform_admin` no tenía forma de ver el dashboard operativo de un negocio (sin organización propia, `ProtectedRoute` lo redirige de `/` a `/admin`). Reemplaza por completo a la cuenta de soporte sintética por proyecto (sección 6.2). **Actualizado 2026-07-27** (sección 14.7): dejó de ser una vista de solo-dashboard hecha aparte — ahora reutiliza literalmente la app real del cliente (`CustomerAppShell` + sus rutas), botón renombrado a "Entrar como administrador".
+Antes de esto, `platform_admin` no tenía forma de ver el dashboard operativo de un negocio (sin organización propia, `ProtectedRoute` lo redirige de `/` a `/admin`). Reemplaza por completo a la cuenta de soporte sintética por proyecto (sección 6.2).
 
 ### 14.1 El problema de fondo
 
@@ -490,17 +493,13 @@ En vez de tocar cada archivo de consulta (decenas), se modificó **una sola func
 
 ### 14.3 Piezas del lado del frontend
 
-- `src/lib/adminViewContext.ts` — estado en memoria (`{ organizationId, chatwootAccountId }`, nunca persistido; se limpia solo al recargar la pestaña, y explícitamente al salir de la vista o cambiar de usuario en `AuthContext`). Expone `subscribeAdminViewTarget` para que otros módulos reaccionen al entrar/salir de la vista.
-- `src/lib/supabase.ts` — el cliente Supabase singleton usa un `fetch` personalizado que agrega los headers `x-admin-view-account`/`x-admin-view-organization` **solo** a `/rest/v1/*` y a las Edge Functions parcheadas para leerlos (ver 14.4) — el resto de funciones no reciben el header y siguen exactamente igual que antes.
-- `src/context/AuthContext.tsx` — se suscribe a `subscribeAdminViewTarget` y expone `organizationId` como `adminViewOrganizationId ?? organizationId` (el propio del perfil solo cuando no hay vista activa), más un nuevo `isAdminViewingAs: boolean`. Esto es lo que hace que **cualquier** página que lea "mi organización" desde `useAuth()` funcione sola durante la vista, sin cableado admin-específico por página.
-- `src/components/ProtectedRoute.tsx` — un `platform_admin` con `isAdminViewingAs=true` pasa por **cualquier** ruta, incluidas las de `allowedRoles` (antes solo pasaba por rutas sin restricción de rol); sin vista activa, el comportamiento es idéntico al de antes (solo `/admin` y rutas sin `allowedRoles`).
-- `src/components/CustomerAppShell.tsx` — el mismo shell que usa cualquier negocio (`/`, `/facturacion`, `/team`, `/ayuda`, `/ajustes`): con `isAdminViewingAs=true` fuerza `canManage=true` (para que Facturación/Equipo se vean aunque `platform_admin` no sea `company_owner`/`company_admin`) y pinta la banda "Viendo la app de X como administrador de Simplia" con botón "Volver al portal" (antes esa banda solo existía en la vista dashboard-only de abajo).
-- `src/features/admin/ui/AdminOrgDashboardView.tsx` — ruta `/admin/organizations/:organizationId/dashboard`: ya **no** monta una vista propia. Resuelve el `chatwoot_account_id` del negocio, activa el contexto de vista, y redirige a `/` — de ahí en adelante es la app real (`CustomerAppShell` + rutas normales) la que renderiza todo, banda incluida.
-- `src/features/settings/ui/SettingsPage.tsx` / `AccountSection.tsx` — sus gates `canManageOrganization(role)` se volvieron `canManageOrganization(role) || isAdminViewingAs`, mismo motivo que el de `CustomerAppShell`.
+- `src/lib/adminViewContext.ts` — estado en memoria (`{ organizationId, chatwootAccountId }`, nunca persistido; se limpia solo al recargar la pestaña, y explícitamente al salir de la vista o cambiar de usuario en `AuthContext`).
+- `src/lib/supabase.ts` — el cliente Supabase singleton usa un `fetch` personalizado que agrega los headers `x-admin-view-account`/`x-admin-view-organization` **solo** a `/rest/v1/*` y a las 4 Edge Functions parcheadas para leerlos (`chatwoot-proxy`, `organization-integrations-api`, `generate-ai-report`, `invite-organization-member`) — el resto de funciones no reciben el header y siguen exactamente igual que antes.
+- `src/features/admin/ui/AdminOrgDashboardView.tsx` — ruta `/admin/organizations/:organizationId/dashboard`: resuelve el `chatwoot_account_id` del negocio, activa el contexto, monta `DashboardDataProvider` + `DashboardLayout` reales (no una vista resumida) bajo una banda "Viendo el dashboard de X como administrador" con botón "Volver al portal".
 
 ### 14.4 Edge Functions que también necesitaron el ajuste
 
-`chatwoot-proxy` (conversaciones "en vivo" de Chatwoot), `organization-integrations-api` (estado de integraciones, guardar la key de OpenAI del negocio viendo), `generate-ai-report` (reportes IA), `invite-organization-member` (pestaña Equipo), `payments-onboarding-api` (Facturación — `requireOrganizationMember`, agregado 2026-07-27), `support-api` (Ayuda/Soporte — `getAuthProfile`, agregado 2026-07-27) resuelven normalmente "la organización del propio perfil del usuario" — para `platform_admin` eso es `null`. Las 6 se parchearon para: si el rol es `platform_admin` y llega `x-admin-view-organization`, usar esa organización en vez de la propia (nula), sin exigir membership. `meta-campaign-insights`/`meta-capi` no necesitaron cambios — ya confiaban en el `accountId` que manda el cliente, sin resolver organización propia.
+`chatwoot-proxy` (conversaciones "en vivo" de Chatwoot), `organization-integrations-api` (estado de integraciones, guardar la key de OpenAI del negocio viendo), `generate-ai-report` (reportes IA), `invite-organization-member` (pestaña Equipo) resuelven normalmente "la organización del propio perfil del usuario" — para `platform_admin` eso es `null`. Las 4 se parchearon para: si el rol es `platform_admin` y llega `x-admin-view-organization`, usar esa organización en vez de la propia (nula). `meta-campaign-insights`/`meta-capi` no necesitaron cambios — ya confiaban en el `accountId` que manda el cliente, sin resolver organización propia.
 
 ### 14.5 Bug crítico real encontrado durante la implementación (post-mortem)
 
@@ -515,18 +514,6 @@ La primera versión de `fetchWithAdminViewHeaders` combinaba headers con `{ ...i
 **Fix**: `checkOnboardingStatus` ahora revisa `getAdminViewTarget()` (`src/lib/adminViewContext.ts`) antes de limpiar `chatwootAccountId` — si hay una sesión de "Ver dashboard" activa, no la toca. Al salir de la vista (o cerrar sesión), `AdminOrgDashboardView`/`clearCacheOnUserChange` siguen limpiando ambos estados juntos como antes, así que no queda un `chatwootAccountId` obsoleto tras salir.
 
 **Fix**: siempre combinar headers vía `new Headers(init?.headers)` + `.set(...)`, nunca `{...headers}`. Verificado con una reproducción directa en Node comparando ambos métodos antes de dar el fix por bueno. **Lección para código futuro**: cualquier wrapper de `fetch` que reciba `init.headers` debe asumir que puede ser una instancia de `Headers`, no un objeto plano.
-
-### 14.7 De "solo dashboard" a la app completa (2026-07-27)
-
-**Motivo**: "Ver dashboard" montaba `DashboardDataProvider`+`DashboardLayout` a mano en una ruta propia (`AdminOrgDashboardView`), sin sidebar ni acceso a Facturación/Equipo/Ayuda/Ajustes — un admin viendo un negocio no podía ver lo mismo que ese negocio ve. Además, cualquier pestaña nueva que se agregara a `CustomerAppShell` en el futuro no aparecería acá salvo que alguien la replicara a mano en la vista admin.
-
-**Cambio**: en vez de mantener una vista paralela, la vista admin ahora **es** la app real — mismas rutas (`/`, `/facturacion`, `/team`, `/ayuda`, `/ajustes`), mismo `CustomerAppShell`, mismos componentes de página. El detalle técnico está en 14.3/14.4. Efecto práctico: cualquier feature nueva que se agregue al sidebar del cliente aparece sola en la vista admin, sin trabajo adicional — siempre que la Edge Function que la alimente resuelva `x-admin-view-organization` (si es una función nueva, agregarla a `ADMIN_VIEW_EDGE_FUNCTIONS` en `src/lib/supabase.ts` y aplicar el mismo patrón de `getAuthProfile`/`requireOrganizationMember` que ya usan las 6 de la sección 14.4).
-
-**Botón "Proyectos" eliminado** del header de `/onboarding-bre` (solo lo veía `platform_admin`): quedó redundante porque `SubscriptionDetailSheet`/`TrialsTab` ya enlazan directo a `/onboarding-bre/:projectId` de cada negocio ("Ver onboarding") — no hacía falta una lista aparte para llegar ahí.
-
-**Botón renombrado**: "Ver dashboard" → "Entrar como administrador" en Suscripciones (`SubscriptionDetailSheet.tsx`) y Pruebas (`TrialsTab.tsx`), reflejando que abre la app completa, no solo el dashboard. `TrialsTab` (negocios en prueba, sin convertir todavía) recibió el mismo botón — antes solo existía en Suscripciones — más "Ver onboarding"; el backend de `admin_list_trials` (`organization-integrations-api`) ahora resuelve `projectId`/`chatwootConfigured` por negocio para habilitarlos (2 queries batcheadas, no N+1).
-
-**Alcance no cubierto todavía**: `accessState`/`subscriptionStatus`/`onboardingCompleted` en `AuthContext` siguen reflejando el estado del **propio** `platform_admin` (siempre vacío), no el del negocio visto — por diseño, para no tener que auditar cada gate de `ProtectedRoute` en esta pasada. Efecto: el banner de prueba gratuita de `CustomerAppShell` no aparece al ver un negocio en trial, aunque el resto de la app sí carga correctamente. No bloqueante, pendiente si se necesita más adelante.
 
 ## 15. Incidente: `chatwoot-sync`/`chatwoot-repair-conversations` nunca sincronizaron en multi-tenant (post-mortem, 2026-07-09)
 
@@ -574,6 +561,42 @@ Estado vigente: **implementado y desplegado; contenido audiovisual pendiente de 
 - El formulario cliente solicita módulo, urgencia y problema. Crea primero un ticket `SUP`, registra actividad y evento saneado, y luego intenta notificar por Resend. La UI solo confirma el código: no muestra correo, responsable, temporalidad del canal, decisiones de MVP ni escalamiento interno.
 - El destino vigente es `justin.gomezcoello@simpliaconsulting.com`, administrable desde datos y visible solo internamente. Los canales WhatsApp están archivados.
 - Migraciones aplicadas: `20260722120000_help_center_support.sql` y `20260723120000_help_center_email_support.sql`.
+
+## 17. Cobranzas recurrentes v2 y notificaciones (SL-PMO-007, 2026-07-25)
+
+Estado del repositorio: **implementado con feature flags apagados; no desplegado ni habilitado
+para cobros automáticos**. La fuente funcional canónica es
+`docs/business/SL-PMO-007_Implementacion_Modulo_Cobranzas_MVP_v1.1.md`.
+
+- Política calendario `America/Guayaquil`: D-7/D-3/D-1 preventivos, D0 definitivo,
+  D+1/D+3/D+5 gestiones, `past_due` D+1, suspensión D+8, caso interno D+15 y revisión
+  manual D+30. Los períodos existentes al aplicar la migración quedan en v1; solo ciclos
+  nuevos toman v2.
+- `billing_notification_deliveries` reemplaza `reminders_sent` como outbox/auditoría e
+  idempotencia; `claim_billing_notification_deliveries()` usa `FOR UPDATE SKIP LOCKED`.
+  `billing_dunning_holds`, `billing_collection_cases`/notas y `billing_charge_attempts`
+  cubren pausas, gestión y futuros intentos PayPhone sin almacenar PAN/CVV/token.
+- Remitente dedicado: `SimpliaLeads Facturación
+  <facturacion@notificaciones.simpliaconsulting.com>`; atención humana
+  `facturacion@simpliaconsulting.com`. Las respuestas de un período usan token HMAC opaco
+  y se reciben en `billing-email-webhook`, que verifica la firma Svix, deduplica y valida
+  hasta 5 adjuntos PNG/JPEG/PDF (10 MB cada uno, 20 MB total) antes de reutilizar la cola
+  recurrente.
+- `/facturacion` muestra monto estimado/definitivo, saldo, holds, línea de tiempo y carga
+  múltiple. Durante suspensión `/facturacion` y `/ayuda` siguen disponibles; el dashboard
+  operativo permanece bloqueado.
+- Pago, exoneración o aprobación libera holds, suprime outbox y cancela intentos futuros.
+  La reactivación solo ocurre si `metadata.billing_dunning=true`; una suspensión manual no
+  se pisa.
+- `send-scheduled-reports` omite organizaciones suspendidas/canceladas. La base expone
+  `can_run_organization_automation()` para que n8n corte bot/follow-ups/Meta CAPI; la
+  edición externa de ambos workflows aún requiere despliegue y smoke test según
+  `N8N_WORKFLOW.md`.
+- `billing_collection_features` nace con correo, suspensión v2, inbound, PayPhone mensual y
+  tokenización en `false`, más `dry_run=true`. PayPhone mensual exige proxy/VPS y Confirm
+  server-side real; tokenización exige además aprobación formal, consentimiento auditable,
+  token en Vault y matriz de errores. Ningún flag debe habilitarse con el estado técnico
+  actual.
 - `support-api` versión 2 está activa y responde correctamente a preflight `OPTIONS`, resolviendo el bloqueo CORS observado desde Cloudflare.
 - `support-api` filtra contenido cliente a `published` y `audience_roles`; las acciones `admin_*` exigen `platform_admin`. La activación exige al menos 12 videos publicados con URL válida de Loom y una FAQ publicada.
 - `/admin` incorpora `Soporte`: Resumen, Tickets, Canales y Contenido. Los tickets usan P0-P3, estados canónicos, SLA L-V 09:00-18:00 `America/Guayaquil`, responsables, notas, adjuntos privados y clasificación de aprendizaje.
@@ -602,33 +625,3 @@ Estado vigente: **diseño aprobado; implementación por fases en curso**. Diseñ
 - **Gap que cierra**: nada marca jamás `bre.prompt_versions.status = 'published'` — todas las versiones quedan `candidate` y el nodo "Bring BRE bot version" de n8n toma la última por `version_number`. El módulo introduce el ciclo real (`publish`/`rollback` + `published_at/by` + backfill para negocios activados) y el cambio manual de la query de n8n a `status='published'` (ambos workflows, en la UI de n8n — ver `N8N_WORKFLOW.md` §0 por qué no por API).
 - **Sidebar**: se agregan «Campañas» (módulo Outbound futuro — spec en `docs/outbound/`) e «Integraciones» (conexión de canales: WhatsApp, Instagram, TikTok, Facebook, Telegram, página web) como ítems deshabilitados `Próximamente`, visibles solo para admins.
 - **Docs centralizados** (antes en la carpeta externa de PMO): `docs/onboarding-break/` (spec + roadmap originales con mapa doc→realidad), `docs/outbound/` (spec v0.2 auditada), `docs/ajustes/` (diseño canónico). Ver Plan Maestro §3.3 (actualización v1.5, INI-09/INI-10/INI-11).
-
-## 18. Sesión 2026-07-28: onboarding de reuniones — Google en Activación, view-as en el wizard, cupos y `EXTRACT_CONFIRMATION_TEMPLATE` roto
-
-Cadena de bugs encontrados probando el flujo de **reuniones** en vivo (Test 1/Test 2), todos corregidos y desplegados el mismo día.
-
-### 18.1 Tarjeta "Reuniones con Google Meet" duplicada en Objetivo
-
-El paso "Objetivo operativo" del onboarding todavía pedía un correo de calendario con un aviso de "configuración técnica pendiente" — un remanente de antes de que existiera la conexión Google OAuth self-service (esa conexión real vive en "Activación", ver sección 6.4/`ConnectStep`). Se quitó la tarjeta (solo queda el aviso del costo de USD 300) y se relajó el constraint `operational_meetings_require_email` en `bre.operational_objectives` (migración `20260728120000`) ya que `calendar_email` quedó opcional/legado. La tarjeta de Google en Activación ahora aclara, cuando el objetivo es reuniones, que esa cuenta es donde se crean los eventos de Calendar y el link de Meet.
-
-### 18.2 `isPlatformAdmin` sin `isAdminViewingAs` en el wizard de onboarding-bre
-
-El rework de "Entrar como administrador" (sección 14.7) nunca tocó `OnboardingBreRoute.tsx`: `GenerateStep`, `ConnectStep` y `ProjectWizard` seguían computando `isPlatformAdmin` como `role === "platform_admin"` puro, sin restar `isAdminViewingAs`. Efecto: un admin viendo un negocio con "Entrar como administrador" seguía cayendo en las vistas reducidas pensadas para cuando el admin navega directo sin organización propia (panel técnico completo en "Generar" en vez del resumen simple; "Se gestiona desde el portal interno" en vez del checklist real de 4 integraciones en "Activación"). Corregido a `role === "platform_admin" && !isAdminViewingAs` en los tres sitios — bajo view-as, `organizationId` ya resuelve al negocio visto (mismo mecanismo de la sección 14), así que las queries de estado ahora sí funcionan. Se aprovechó para eliminar el panel `AiBrainDecisionPanel` duplicado de `GenerateStep` (ya vive en la pestaña dedicada "Activar asistente", solo para platform_admin real).
-
-### 18.3 `dashboardActive` con dos atajos de facturación independientes que ignoraban Chatwoot
-
-Bug real, no solo de view-as: `ConnectStep` mostraba "¡Tu dashboard está activo!" antes de que Simplia conectara Chatwoot, para cualquier negocio cuya suscripción ya estuviera `active`/`past_due` sin pasar por el sistema de prueba gratuita (negocios de prueba con suscripción seteada directa, o un pago inicial aprobado antes de terminar el onboarding). Dos fuentes independientes de `dashboardActive` tenían el mismo defecto:
-- `organization_has_operational_access()` (usada por `getStatusForOrg`): vuelve `true` con solo `organization_subscriptions.status in ('active','past_due')`, sin mirar si existe fila en `organization_chatwoot_accounts`. Corregido exigiendo también `chatwoot_account_id is not null`.
-- `get_my_access_state()` (usada por `AuthContext.accessState`, consumida vía `hasOperationalDashboardAccess`): mismo atajo por suscripción activa. Se quitó ese fallback de `ConnectStep` por completo — ahora `dashboardActive` depende únicamente de `status?.dashboardActive` (el que sí exige el mapping de Chatwoot).
-
-Confirmado con Test 2 (`subscription_status = active`, `chatwoot_account_id = null`, todavía en la cola de "Conexión Chatwoot" de `/admin`): antes del fix mostraba activo sin estarlo; después, correctamente en espera.
-
-### 18.4 n8n: `Does that appointment already exist?` ignoraba `capacity_per_slot` (ambos workflows)
-
-Detalle completo en `N8N_WORKFLOW.md` §4.4. El nodo bloqueaba una nueva cita/reunión si **cualquier** cita ya existía en esa fecha+hora(+sede), sin comparar contra los cupos configurados en el onboarding (`bre.agenda_configs.capacity_per_slot`). Encontrado con Test 1 (`capacity_per_slot = 2`): la segunda cita en el mismo horario se rechazaba por error. Corregido para comparar un `count(*)` real contra la capacidad; `capacity_per_slot = 0` (cupos ilimitados) nunca bloquea. Aplicado y verificado por API en citas y reuniones.
-
-### 18.5 n8n: `EXTRACT_CONFIRMATION_TEMPLATE` de reuniones nunca detectó nada — ninguna reunión llegó jamás a producción
-
-El más grave de la sesión. Detalle completo en `N8N_WORKFLOW.md` §4.5. El nodo de reuniones era una copia sin adaptar del de citas (anclas de detección "cita ha sido agendada con éxito"/"en la agencia", que no existen en la plantilla de reuniones) más una discrepancia de forma (`.output.*` que seis nodos posteriores leían pero que el nodo nunca producía) — confirmado contra producción: **cero filas de `scheduled_appointments` con objetivo reuniones han existido jamás**. Reescrito por completo: anclas correctas, extracción de campos que antes no existían en absoluto (`start_event`/`end_event`/`titulo_reunion`/`descripcion`, necesarios para que `Create an event` cree el evento real de Google Calendar), `business_timezone` resuelto desde configuración (no del texto del bot). Probado contra el mensaje real de la ejecución `#213` más una batería adversarial de 12 casos antes de desplegar.
-
-**Pendiente de confirmar por el negocio** (no verificable sin disparar una conversación real): que una reunión completa de punta a punta cree la fila en `scheduled_appointments`, el evento real en el Google Calendar del negocio, y envíe el correo de confirmación — la lógica de extracción está probada exhaustivamente offline, pero el flujo completo (incluyendo la llamada real a la API de Google Calendar) no se ha ejercitado en vivo todavía tras este fix.

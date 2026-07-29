@@ -1,12 +1,20 @@
 import { useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { Navigate } from "react-router-dom";
-import { LogOut, ShieldCheck } from "lucide-react";
+import { Activity, LogOut, ShieldCheck } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useAuth } from "@/context/useAuth";
 import type { ActivationsSubTab, AdminPortalTab, OrgFilter } from "@/features/admin/model/types";
+import {
+    effectiveProviderStatus,
+    PROVIDER_STATUS_LABELS,
+    providerStatusClasses,
+} from "@/features/provider-status/model/types";
+import { getProviderStatusDashboard } from "@/infrastructure/supabase/ProviderStatusClient";
 import { ActivationsTab } from "./ActivationsTab";
 import { InvoicesTab } from "./InvoicesTab";
+import { OperationsTab, PROVIDER_STATUS_QUERY_KEY } from "./operations/OperationsTab";
 import { PlansTab } from "./PlansTab";
 import { SubscriptionsTab } from "./SubscriptionsTab";
 import { TrialsTab } from "./TrialsTab";
@@ -17,6 +25,13 @@ export const AdminPortalPage = () => {
     const [activeTab, setActiveTab] = useState<AdminPortalTab>("subscriptions");
     const [activationsSubTab, setActivationsSubTab] = useState<ActivationsSubTab>("payments");
     const [orgFilter, setOrgFilter] = useState<OrgFilter | null>(null);
+    const providerStatusQuery = useQuery({
+        queryKey: PROVIDER_STATUS_QUERY_KEY,
+        queryFn: getProviderStatusDashboard,
+        enabled: role === "platform_admin",
+        refetchInterval: 60_000,
+    });
+    const providerStatus = effectiveProviderStatus(providerStatusQuery.data?.source);
 
     const navigateToOrg = (tab: AdminPortalTab, org: OrgFilter, subTab?: ActivationsSubTab) => {
         setOrgFilter(org);
@@ -42,6 +57,16 @@ export const AdminPortalPage = () => {
                         </div>
                     </div>
                     <div className="flex items-center gap-3">
+                        <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            className={providerStatusClasses(providerStatus)}
+                            onClick={() => setActiveTab("operations")}
+                        >
+                            <Activity className="mr-2 h-4 w-4" />
+                            {PROVIDER_STATUS_LABELS[providerStatus]}
+                        </Button>
                         <span className="hidden text-sm text-muted-foreground sm:inline">{user?.email}</span>
                         <Button variant="outline" size="sm" onClick={() => void signOut()}>
                             <LogOut className="mr-2 h-4 w-4" />
@@ -59,6 +84,7 @@ export const AdminPortalPage = () => {
                         <TabsTrigger value="invoices">Facturas</TabsTrigger>
                         <TabsTrigger value="plans">Planes</TabsTrigger>
                         <TabsTrigger value="support">Soporte</TabsTrigger>
+                        <TabsTrigger value="operations">Operación</TabsTrigger>
                     </TabsList>
                     <TabsContent value="subscriptions">
                         <Tabs defaultValue="clients">
@@ -92,6 +118,9 @@ export const AdminPortalPage = () => {
                     </TabsContent>
                     <TabsContent value="support">
                         <SupportTab />
+                    </TabsContent>
+                    <TabsContent value="operations">
+                        <OperationsTab />
                     </TabsContent>
                 </Tabs>
             </main>

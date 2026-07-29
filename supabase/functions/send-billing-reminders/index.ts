@@ -1,17 +1,18 @@
-// Recordatorios de cobro recurrente (Parte A4·2). Cron diario: por cada período de facturación
-// IMPAGO cuya antigüedad (días desde el cierre) coincide con billing_settings.recurring_dunning
-// .reminder_days y aún no se envió, manda un correo al negocio con el monto + datos de transferencia
-// + aviso de suspensión. Idempotente: marca el offset en organization_billing_periods.reminders_sent.
+// Dispatcher durable de cobranzas recurrentes (SL-PMO-007).
 //
-// Espejo de src/domain/billing/recurringDunning.ts (mismos reminder_days). El cron de suspensión
-// (suspend_overdue_subscriptions) es SQL aparte; aquí SÓLO se avisa, no se cambia estado.
-//
-// Auth: se invoca desde pg_cron con el bearer de vault (mismo patrón que send-scheduled-reports),
-// verificado por la plataforma (verify-jwt por defecto).
+// El cron diario conserva el slug histórico `send-billing-reminders`, pero la función ahora:
+//   1) solicita a Postgres encolar la etapa correspondiente de la política v2;
+//   2) reclama el outbox de forma atómica (FOR UPDATE SKIP LOCKED);
+//   3) envía por Resend con idempotencia y Reply-To firmado;
+//   4) registra resultado/reintento sin usar reminders_sent.
 
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
-import { getResendEnv, renderSimpliaEmail, sendResendEmail } from "../_shared/resend.ts";
+import { renderBillingDunningEmail } from "../_shared/billing-emails.ts";
+import { getBillingResendEnv, sendResendEmail } from "../_shared/resend.ts";
+
+type UnknownRecord = Record<string, unknown>;
+type SupabaseClient = ReturnType<typeof createClient>;
 
 const corsHeaders = {
     "Access-Control-Allow-Origin": "*",
@@ -19,143 +20,237 @@ const corsHeaders = {
     "Access-Control-Allow-Methods": "POST, OPTIONS",
 };
 
-type SupabaseClient = ReturnType<typeof createClient>;
-type UnknownRecord = Record<string, unknown>;
+const encoder = new TextEncoder();
+const cleanText = (value: unknown) => String(value ?? "").trim();
+const errorMessage = (error: unknown) => error instanceof Error ? error.message : String(error);
 
-const DAY_MS = 86_400_000;
-const cleanText = (v: unknown) => String(v ?? "").trim();
-const asNumber = (v: unknown, f = 0) => { const n = Number(v); return Number.isFinite(n) ? n : f; };
-const errorMessage = (e: unknown) => (e instanceof Error ? e.message : String(e));
-const money = (v: number) => `$${(Math.round(asNumber(v) * 100) / 100).toFixed(2)}`;
-const fmtDate = (v: unknown) => {
-    try { return new Date(String(v)).toLocaleDateString("es-EC", { dateStyle: "medium" }); } catch { return cleanText(v); }
+const bytesToBase64Url = (bytes: Uint8Array) => {
+    let binary = "";
+    for (const byte of bytes) binary += String.fromCharCode(byte);
+    return btoa(binary).replaceAll("+", "-").replaceAll("/", "_").replace(/=+$/, "");
 };
 
-const overdueDaysOf = (periodEnd: unknown, now: Date) => {
-    const elapsed = now.getTime() - new Date(String(periodEnd)).getTime();
-    return elapsed <= 0 ? 0 : Math.floor(elapsed / DAY_MS);
+const hmacSignature = async (value: string, secret: string) => {
+    const key = await crypto.subtle.importKey(
+        "raw",
+        encoder.encode(secret),
+        { name: "HMAC", hash: "SHA-256" },
+        false,
+        ["sign"],
+    );
+    return bytesToBase64Url(new Uint8Array(await crypto.subtle.sign("HMAC", key, encoder.encode(value))));
 };
 
-// Destinatario: correo de facturación del negocio; si falta, el correo del dueño (company_owner).
-const resolveRecipient = async (supabase: SupabaseClient, organizationId: string) => {
-    const { data: profile } = await supabase
-        .from("organization_billing_profiles")
-        .select("billing_email, razon_social")
-        .eq("organization_id", organizationId)
-        .maybeSingle();
-    let email = cleanText((profile as UnknownRecord | null)?.billing_email);
-    const razonSocial = cleanText((profile as UnknownRecord | null)?.razon_social);
-    if (!email) {
-        const { data: owner } = await supabase
-            .from("organization_members")
-            .select("user_profiles(email)")
-            .eq("organization_id", organizationId)
-            .eq("role", "company_owner")
+const sha256Hex = async (value: string) =>
+    Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", encoder.encode(value))))
+        .map((byte) => byte.toString(16).padStart(2, "0"))
+        .join("");
+
+const createReplyToken = async (deliveryId: string, secret: string) =>
+    `${deliveryId}.${await hmacSignature(deliveryId, secret)}`;
+
+const shouldSuppress = async (supabase: SupabaseClient, delivery: UnknownRecord) => {
+    const periodId = cleanText(delivery.billing_period_id);
+    if (periodId) {
+        const [{ data: period }, { data: hasHold }] = await Promise.all([
+            supabase
+                .from("organization_billing_periods")
+                .select("payment_status")
+                .eq("id", periodId)
+                .maybeSingle(),
+            supabase.rpc("billing_has_active_hold", { p_billing_period_id: periodId }),
+        ]);
+        if (cleanText((period as UnknownRecord | null)?.payment_status) !== "pending") return "period_settled";
+        if (hasHold === true) return "dunning_hold";
+    } else {
+        const { data: subscription } = await supabase
+            .from("organization_subscriptions")
+            .select("status, next_renewal_at")
+            .eq("organization_id", cleanText(delivery.organization_id))
             .maybeSingle();
-        email = cleanText(((owner as UnknownRecord | null)?.user_profiles as UnknownRecord | undefined)?.email);
+        if (cleanText((subscription as UnknownRecord | null)?.status) !== "active") return "subscription_not_active";
+        const expectedCycle = new Date(cleanText(delivery.cycle_due_at)).getTime();
+        const actualCycle = new Date(cleanText((subscription as UnknownRecord | null)?.next_renewal_at)).getTime();
+        if (!Number.isFinite(actualCycle) || actualCycle !== expectedCycle) return "renewal_changed";
     }
-    return { email, razonSocial };
+    return "";
 };
 
-const bankBlockHtml = (bank: UnknownRecord | null) => {
-    if (!bank) return "";
-    const rows = [
-        ["Banco", cleanText(bank.bank)],
-        ["Tipo", cleanText(bank.account_type)],
-        ["Cuenta", cleanText(bank.account_number)],
-        ["Titular", cleanText(bank.account_holder ?? bank.holder)],
-        ["RUC / ID", cleanText(bank.tax_id ?? bank.holder_id ?? bank.document_id)],
-        ["Correo", cleanText(bank.email)],
-        ["Celular", cleanText(bank.phone)],
-    ].filter(([, v]) => v);
-    if (!rows.length) return "";
-    return `<table style="margin:8px 0;font-size:14px;color:#334155;">${rows
-        .map(([k, v]) => `<tr><td style="padding:2px 12px 2px 0;color:#64748b;">${k}</td><td style="padding:2px 0;font-weight:600;">${v}</td></tr>`)
-        .join("")}</table>`;
+const markSuppressed = async (supabase: SupabaseClient, deliveryId: string, reason: string) => {
+    await supabase
+        .from("billing_notification_deliveries")
+        .update({
+            status: "suppressed",
+            locked_at: null,
+            last_error: `Suprimido: ${reason}`,
+        })
+        .eq("id", deliveryId);
+};
+
+const markFailed = async (supabase: SupabaseClient, delivery: UnknownRecord, message: string) => {
+    const attemptCount = Number(delivery.attempt_count ?? 1);
+    const exhausted = attemptCount >= 5;
+    const retryMinutes = Math.min(360, 5 * (2 ** Math.max(0, attemptCount - 1)));
+    const nextAttempt = new Date(Date.now() + retryMinutes * 60_000).toISOString();
+    await supabase
+        .from("billing_notification_deliveries")
+        .update({
+            status: "failed",
+            locked_at: null,
+            next_attempt_at: exhausted ? null : nextAttempt,
+            last_error: message.slice(0, 2000),
+        })
+        .eq("id", cleanText(delivery.id));
+
+    if (exhausted && cleanText(delivery.billing_period_id)) {
+        await supabase.from("billing_collection_cases").upsert({
+            organization_id: cleanText(delivery.organization_id),
+            billing_period_id: cleanText(delivery.billing_period_id),
+            stage: "delivery_failed",
+            priority: "urgent",
+            metadata: {
+                notification_delivery_id: delivery.id,
+                event_code: delivery.event_code,
+                last_error: message.slice(0, 1000),
+            },
+        }, { onConflict: "billing_period_id,stage", ignoreDuplicates: true });
+    }
 };
 
 serve(async (req) => {
     if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
     try {
-        const supabaseUrl = Deno.env.get("SUPABASE_URL");
-        const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+        const supabaseUrl = cleanText(Deno.env.get("SUPABASE_URL"));
+        const serviceRoleKey = cleanText(Deno.env.get("SUPABASE_SERVICE_ROLE_KEY"));
         if (!supabaseUrl || !serviceRoleKey) throw new Error("Missing Supabase service role environment variables.");
-        const resendEnv = getResendEnv();
-        if (!resendEnv) throw new Error("Missing RESEND_API_KEY.");
-        const appBaseUrl = cleanText(Deno.env.get("APP_BASE_URL")).replace(/\/$/, "");
 
+        const body = await req.json().catch(() => ({})) as UnknownRecord;
         const supabase = createClient(supabaseUrl, serviceRoleKey, { auth: { persistSession: false } });
         const now = new Date();
 
-        const [{ data: cfgRow }, { data: bankRow }] = await Promise.all([
-            supabase.from("billing_settings").select("value").eq("key", "recurring_dunning").maybeSingle(),
+        const { data: featuresRow } = await supabase
+            .from("billing_settings")
+            .select("value")
+            .eq("key", "billing_collection_features")
+            .maybeSingle();
+        const features = ((featuresRow as UnknownRecord | null)?.value as UnknownRecord | undefined) ?? {};
+        const dryRun = body.dryRun === true || features.dry_run === true || features.notifications_enabled !== true;
+
+        const { data: enqueueResult, error: enqueueError } = await supabase.rpc(
+            "enqueue_billing_dunning_events",
+            { p_now: now.toISOString(), p_dry_run: dryRun },
+        );
+        if (enqueueError) throw new Error(enqueueError.message);
+
+        if (dryRun) {
+            return new Response(JSON.stringify({ ok: true, dryRun: true, enqueue: enqueueResult, sent: [] }), {
+                headers: { ...corsHeaders, "Content-Type": "application/json" },
+            });
+        }
+
+        const resendEnv = getBillingResendEnv();
+        if (!resendEnv) throw new Error("Missing RESEND_API_KEY.");
+        const replySecret = cleanText(Deno.env.get("BILLING_REPLY_TOKEN_SECRET"));
+        const replyDomain = cleanText(Deno.env.get("BILLING_REPLY_DOMAIN")) || "recepcion.simpliaconsulting.com";
+        if (!replySecret) throw new Error("Missing BILLING_REPLY_TOKEN_SECRET.");
+        const appBaseUrl = cleanText(Deno.env.get("APP_BASE_URL"));
+
+        const [{ data: bankRow }, { data: deliveries, error: claimError }] = await Promise.all([
             supabase.from("billing_settings").select("value").eq("key", "payment_bank_account_public").maybeSingle(),
+            supabase.rpc("claim_billing_notification_deliveries", {
+                p_limit: Math.max(1, Math.min(Number(body.limit ?? 25), 100)),
+                p_now: now.toISOString(),
+            }),
         ]);
-        const reminderDays: number[] = Array.isArray((cfgRow as UnknownRecord | null)?.value && ((cfgRow as UnknownRecord).value as UnknownRecord).reminder_days)
-            ? (((cfgRow as UnknownRecord).value as UnknownRecord).reminder_days as number[])
-            : [0, 3, 7, 12];
+        if (claimError) throw new Error(claimError.message);
         const bank = ((bankRow as UnknownRecord | null)?.value as UnknownRecord | undefined) ?? null;
 
-        // Sólo períodos impagos de suscripciones vivas (no canceladas).
-        const { data: periods, error } = await supabase
-            .from("organization_billing_periods")
-            .select("id, organization_id, period_start, period_end, total_amount_usd, payment_status, reminders_sent, plan_code")
-            .eq("payment_status", "pending");
-        if (error) throw error;
-
         const results: UnknownRecord[] = [];
-        for (const raw of (periods ?? []) as UnknownRecord[]) {
-            const overdue = overdueDaysOf(raw.period_end, now);
-            const alreadySent = (raw.reminders_sent as number[]) ?? [];
-            if (!reminderDays.includes(overdue) || alreadySent.includes(overdue)) continue;
-
-            // Saltar si la suscripción está cancelada.
-            const { data: sub } = await supabase
-                .from("organization_subscriptions")
-                .select("status")
-                .eq("organization_id", raw.organization_id)
-                .maybeSingle();
-            if (cleanText((sub as UnknownRecord | null)?.status) === "canceled") continue;
-
-            const { email, razonSocial } = await resolveRecipient(supabase, cleanText(raw.organization_id));
-            if (!email) { results.push({ periodId: raw.id, skipped: "no_recipient" }); continue; }
-
-            const overdueMsg = overdue <= 0
-                ? "Tu período de facturación se cerró y el pago está pendiente."
-                : `Tu pago lleva <strong>${overdue} día(s)</strong> pendiente.`;
-            const subject = overdue <= 0
-                ? "Tu mensualidad de SimpliaLeads está lista para pagar"
-                : `Recordatorio de pago — SimpliaLeads (${overdue} día(s))`;
-
+        for (const raw of (deliveries ?? []) as UnknownRecord[]) {
+            const deliveryId = cleanText(raw.id);
             try {
-                await sendResendEmail({
+                const suppressReason = await shouldSuppress(supabase, raw);
+                if (suppressReason) {
+                    await markSuppressed(supabase, deliveryId, suppressReason);
+                    results.push({ id: deliveryId, status: "suppressed", reason: suppressReason });
+                    continue;
+                }
+
+                const [{ data: organization }] = await Promise.all([
+                    supabase
+                        .from("organizations")
+                        .select("name")
+                        .eq("id", cleanText(raw.organization_id))
+                        .maybeSingle(),
+                ]);
+                const payload = (raw.payload as UnknownRecord | undefined) ?? {};
+                const rendered = payload.delivery_kind === "transactional"
+                    ? {
+                        subject: cleanText(payload.rendered_subject || raw.subject),
+                        html: cleanText(payload.rendered_html),
+                    }
+                    : renderBillingDunningEmail({
+                        templateCode: cleanText(raw.template_code),
+                        organizationName: cleanText((organization as UnknownRecord | null)?.name),
+                        cycleDueAt: cleanText(raw.cycle_due_at),
+                        payload,
+                        bankAccount: bank,
+                        appBaseUrl,
+                    });
+                if (!rendered.subject || !rendered.html) throw new Error("La entrega no contiene una plantilla renderizada válida.");
+
+                const replyToken = await createReplyToken(deliveryId, replySecret);
+                const replyTokenHash = await sha256Hex(replyToken);
+                const cycleMillis = new Date(cleanText(raw.cycle_due_at)).getTime();
+                const expiryBase = Math.max(Date.now(), Number.isFinite(cycleMillis) ? cycleMillis : Date.now());
+                const replyTokenExpiresAt = new Date(expiryBase + 60 * 86_400_000).toISOString();
+                const replyTo = `pago+${replyToken}@${replyDomain}`;
+
+                await supabase
+                    .from("billing_notification_deliveries")
+                    .update({
+                        reply_token_hash: replyTokenHash,
+                        reply_token_expires_at: replyTokenExpiresAt,
+                        subject: rendered.subject,
+                    })
+                    .eq("id", deliveryId);
+
+                const response = await sendResendEmail({
                     apiKey: resendEnv.apiKey,
                     from: resendEnv.from,
-                    to: [email],
-                    subject,
-                    html: renderSimpliaEmail({
-                        title: "Pago de tu mensualidad",
-                        paragraphsHtml: [
-                            `Hola${razonSocial ? ` <strong>${razonSocial}</strong>` : ""}, ${overdueMsg}`,
-                            `Período <strong>${fmtDate(raw.period_start)} – ${fmtDate(raw.period_end)}</strong> · Monto <strong>${money(asNumber(raw.total_amount_usd))}</strong>.`,
-                            bank ? `Puedes pagar por <strong>transferencia bancaria</strong> a:${bankBlockHtml(bank)}Luego inicia sesión en tu panel → <strong>Facturación</strong> para registrar el comprobante.` : "Inicia sesión en tu panel → <strong>Facturación</strong> para registrar tu pago.",
-                            "Si el pago no se registra, el acceso al dashboard se pausará temporalmente hasta regularizarlo.",
-                        ],
-                        ...(appBaseUrl ? { cta: { label: "Ir a Facturación", url: `${appBaseUrl}/facturacion` } } : {}),
-                        footnote: "Si ya realizaste el pago, ignora este correo o repórtalo a soporte@simpliaconsulting.com.",
-                    }),
+                    to: [cleanText(raw.recipient_email)],
+                    subject: rendered.subject,
+                    html: rendered.html,
+                    replyTo,
+                    idempotencyKey: cleanText(raw.idempotency_key),
+                    tags: [
+                        { name: "category", value: "billing" },
+                        { name: "event", value: cleanText(raw.event_code) },
+                        { name: "organization_id", value: cleanText(raw.organization_id) },
+                    ],
+                    headers: { "X-Entity-Ref-ID": deliveryId },
                 });
+
                 await supabase
-                    .from("organization_billing_periods")
-                    .update({ reminders_sent: [...alreadySent, overdue] })
-                    .eq("id", raw.id);
-                results.push({ periodId: raw.id, overdue, sentTo: email });
-            } catch (sendError) {
-                results.push({ periodId: raw.id, error: errorMessage(sendError) });
+                    .from("billing_notification_deliveries")
+                    .update({
+                        status: "sent",
+                        resend_email_id: response.id,
+                        sent_at: new Date().toISOString(),
+                        locked_at: null,
+                        next_attempt_at: null,
+                        last_error: null,
+                    })
+                    .eq("id", deliveryId);
+                results.push({ id: deliveryId, status: "sent", resendEmailId: response.id });
+            } catch (error) {
+                const message = errorMessage(error);
+                await markFailed(supabase, raw, message);
+                results.push({ id: deliveryId, status: "failed", error: message });
             }
         }
 
-        return new Response(JSON.stringify({ ok: true, processed: results.length, results }), {
+        return new Response(JSON.stringify({ ok: true, dryRun: false, enqueue: enqueueResult, processed: results.length, results }), {
             headers: { ...corsHeaders, "Content-Type": "application/json" },
         });
     } catch (error) {

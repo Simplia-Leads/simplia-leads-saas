@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '@/context/useAuth';
 import { isAdmin } from '@/domain/auth/permissions';
+import { INVITABLE_ROLES, roleDescription, roleLabel } from '@/domain/auth/roleLabels';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -18,16 +19,6 @@ import {
     type OrganizationMember,
     type PendingInvitation,
 } from '@/infrastructure/supabase/TeamClient';
-
-const INVITABLE_ROLES = [
-    { value: 'company_admin', label: 'Administrador' },
-    { value: 'marketing', label: 'Marketing' },
-    { value: 'operator', label: 'Operador' },
-    { value: 'viewer', label: 'Solo lectura' },
-];
-
-const roleLabel = (role: string) => INVITABLE_ROLES.find((r) => r.value === role)?.label
-    || (role === 'company_owner' ? 'Propietario' : role);
 
 const Team = () => {
     const { role } = useAuth();
@@ -155,12 +146,15 @@ const Team = () => {
                                 />
                             </div>
                             <Select value={inviteRole} onValueChange={setInviteRole} disabled={inviting}>
-                                <SelectTrigger className="w-full sm:w-48">
+                                <SelectTrigger className="w-full sm:w-56">
                                     <SelectValue />
                                 </SelectTrigger>
-                                <SelectContent>
+                                <SelectContent className="max-w-[22rem]">
                                     {INVITABLE_ROLES.map((r) => (
-                                        <SelectItem key={r.value} value={r.value}>{r.label}</SelectItem>
+                                        <SelectItem key={r} value={r}>
+                                            <span className="font-medium">{roleLabel(r)}</span>
+                                            <span className="block text-xs text-muted-foreground">{roleDescription(r)}</span>
+                                        </SelectItem>
                                     ))}
                                 </SelectContent>
                             </Select>
@@ -169,6 +163,9 @@ const Team = () => {
                                 Invitar
                             </Button>
                         </form>
+                        <p className="mt-3 text-xs text-muted-foreground">
+                            <strong>{roleLabel(inviteRole)}:</strong> {roleDescription(inviteRole)}
+                        </p>
                     </CardContent>
                 </Card>
 

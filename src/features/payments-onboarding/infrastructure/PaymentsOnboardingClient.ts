@@ -291,10 +291,14 @@ export const paymentsOnboardingClient = {
         return { message: response.message };
     },
 
-    async adminListPayments(statusFilter?: PaymentIntentStatus[]): Promise<AdminPaymentListItem[]> {
+    async adminListPayments(
+        statusFilter?: PaymentIntentStatus[],
+        origin?: "initial" | "recurring",
+    ): Promise<AdminPaymentListItem[]> {
         const response = await invokeAuthenticatedFunction<ApiBaseResponse & { items: AdminPaymentListItem[] }>(FUNCTION_NAME, {
             action: "admin_list_payments",
             statusFilter: statusFilter ?? [],
+            origin: origin ?? "",
         });
         return ensureOk(response).items ?? [];
     },
@@ -351,12 +355,23 @@ export const paymentsOnboardingClient = {
     },
 
     // ===== Cobro recurrente (negocio autenticado) =====
-    async listMyBillingPeriods(): Promise<{ periods: MyBillingPeriod[]; bankAccount: Record<string, unknown> | null }> {
-        const response = await invokeAuthenticatedFunction<ApiBaseResponse & { periods: MyBillingPeriod[]; bankAccount: Record<string, unknown> | null }>(FUNCTION_NAME, {
+    async listMyBillingPeriods(): Promise<MyBillingOverview> {
+        const response = await invokeAuthenticatedFunction<ApiBaseResponse & MyBillingOverview>(FUNCTION_NAME, {
             action: "list_my_billing_periods",
         });
         const ok = ensureOk(response);
-        return { periods: ok.periods ?? [], bankAccount: ok.bankAccount ?? null };
+        return {
+            periods: ok.periods ?? [],
+            bankAccount: ok.bankAccount ?? null,
+            bankAccounts: ok.bankAccounts ?? [],
+            subscription: ok.subscription ?? null,
+            currentEstimate: ok.currentEstimate ?? null,
+            paymentMethods: ok.paymentMethods ?? {
+                manualBank: true,
+                payphoneSingle: false,
+                payphoneTokenized: false,
+            },
+        };
     },
 
     async startRecurringPayment(billingPeriodId: string): Promise<{ paymentIntentId: string; status: string }> {
@@ -391,7 +406,126 @@ export const paymentsOnboardingClient = {
             paymentIntentId,
         }).then(ensureOk);
     },
+
+    async prepareRecurringPayphonePayment(billingPeriodId: string): Promise<{
+        paymentIntentId: string;
+        redirectUrl: string;
+        clientTransactionId: string;
+    }> {
+        return invokeAuthenticatedFunction<ApiBaseResponse & {
+            paymentIntentId: string;
+            redirectUrl: string;
+            clientTransactionId: string;
+        }>(FUNCTION_NAME, {
+            action: "prepare_recurring_payphone_payment",
+            billingPeriodId,
+        }).then(ensureOk);
+    },
+
+    async confirmRecurringPayphonePayment(input: {
+        id: string;
+        clientTransactionId: string;
+    }): Promise<{ paymentStatus: string; billingPeriodId: string }> {
+        return invokeAuthenticatedFunction<ApiBaseResponse & {
+            paymentStatus: string;
+            billingPeriodId: string;
+        }>(FUNCTION_NAME, {
+            action: "confirm_recurring_payphone_payment",
+            id: input.id,
+            clientTransactionId: input.clientTransactionId,
+        }).then(ensureOk);
+    },
+
+    async adminPauseBillingDunning(input: {
+        billingPeriodId: string;
+        reason: string;
+        durationDays: number;
+    }): Promise<void> {
+        await invokeAuthenticatedFunction<ApiBaseResponse>(FUNCTION_NAME, {
+            action: "admin_pause_billing_dunning",
+            ...input,
+        }).then(ensureOk);
+    },
+
+    async adminResumeBillingDunning(billingPeriodId: string, reason: string): Promise<void> {
+        await invokeAuthenticatedFunction<ApiBaseResponse>(FUNCTION_NAME, {
+            action: "admin_resume_billing_dunning",
+            billingPeriodId,
+            reason,
+        }).then(ensureOk);
+    },
+
+    async adminListCollectionCases(): Promise<BillingCollectionCase[]> {
+        const response = await invokeAuthenticatedFunction<ApiBaseResponse & { items: BillingCollectionCase[] }>(FUNCTION_NAME, {
+            action: "admin_list_collection_cases",
+        });
+        return ensureOk(response).items ?? [];
+    },
+
+    async adminUpdateCollectionCase(input: {
+        caseId: string;
+        status?: "open" | "in_progress" | "resolved" | "dismissed";
+        note?: string;
+        assignToSelf?: boolean;
+    }): Promise<void> {
+        await invokeAuthenticatedFunction<ApiBaseResponse>(FUNCTION_NAME, {
+            action: "admin_update_collection_case",
+            ...input,
+        }).then(ensureOk);
+    },
 };
+
+export interface BillingCollectionCaseNote {
+    id: string;
+    note: string;
+    author_id: string | null;
+    created_at: string;
+}
+
+export interface BillingCollectionCase {
+    id: string;
+    organization_id: string;
+    billing_period_id: string;
+    stage: "escalation_d15" | "cancellation_review_d30" | "recipient_missing" | "delivery_failed";
+    status: "open" | "in_progress" | "resolved" | "dismissed";
+    priority: "normal" | "high" | "urgent";
+    assigned_to: string | null;
+    next_action_at: string | null;
+    resolution: string | null;
+    created_at: string;
+    organizations: { name: string } | { name: string }[] | null;
+    organization_billing_periods: {
+        period_start: string;
+        period_end: string;
+        total_amount_usd: number;
+        payment_status: string;
+    } | {
+        period_start: string;
+        period_end: string;
+        total_amount_usd: number;
+        payment_status: string;
+    }[] | null;
+    billing_collection_case_notes: BillingCollectionCaseNote[];
+}
+
+export interface BillingNotificationSummary {
+    id: string;
+    event_code: string;
+    template_code: string;
+    status: string;
+    scheduled_for: string;
+    sent_at: string | null;
+    delivered_at: string | null;
+}
+
+export interface BillingDunningHoldSummary {
+    id: string;
+    hold_type: string;
+    status: string;
+    reason: string;
+    starts_at: string;
+    expires_at: string | null;
+}
 
 export interface MyBillingPeriod {
     id: string;
@@ -401,6 +535,33 @@ export interface MyBillingPeriod {
     total_amount_usd: number | string;
     payment_status: "pending" | "paid" | "waived";
     payment: { id: string; status: string; provider: string } | null;
+    notifications: BillingNotificationSummary[];
+    activeHold: BillingDunningHoldSummary | null;
+    dunning_policy_version: number;
+}
+
+export interface MyBillingOverview {
+    periods: MyBillingPeriod[];
+    bankAccount: Record<string, unknown> | null;
+    bankAccounts: Record<string, unknown>[];
+    subscription: {
+        status: "active" | "past_due" | "suspended" | "canceled";
+        current_period_start: string;
+        next_renewal_at: string;
+    } | null;
+    currentEstimate: {
+        cutoff_at: string;
+        next_renewal_at: string;
+        plan_code: string;
+        qualified_leads_count: number;
+        whatsapp_messages_count: number;
+        estimated_amount_usd: number;
+    } | null;
+    paymentMethods: {
+        manualBank: boolean;
+        payphoneSingle: boolean;
+        payphoneTokenized: boolean;
+    };
 }
 
 export const fileToBase64 = (file: File): Promise<string> =>

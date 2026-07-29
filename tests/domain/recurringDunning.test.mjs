@@ -2,7 +2,10 @@ import assert from "node:assert/strict";
 import createJiti from "jiti";
 
 const jiti = createJiti(import.meta.url);
-const { resolveRecurringDunning } = jiti("../../src/domain/billing/recurringDunning.ts");
+const {
+    RECURRING_DUNNING_V2,
+    resolveRecurringDunning,
+} = jiti("../../src/domain/billing/recurringDunning.ts");
 
 const test = (name, fn) => {
     try {
@@ -15,78 +18,112 @@ const test = (name, fn) => {
     }
 };
 
-// Espejo PURO de la política de morosidad/recordatorios que corren los crons SQL
-// (notify_due_billing_periods / suspend_overdue_subscriptions). Config default de la
-// migración 20260721120000: past_due_after_days=5, suspend_after_days=15, reminder_days=[0,3,7,12].
-const CONFIG = { pastDueAfterDays: 5, suspendAfterDays: 15, reminderDays: [0, 3, 7, 12] };
 const DAY = 86_400_000;
-const at = (periodEnd, daysLater) => new Date(new Date(periodEnd).getTime() + daysLater * DAY);
-const PERIOD_END = "2026-07-01T00:00:00.000Z";
+const DUE = "2026-08-01T05:00:00.000Z"; // 00:00 en America/Guayaquil.
+const at = (days) => new Date(new Date(DUE).getTime() + days * DAY);
 
-test("un período pagado no recuerda ni suspende, sin importar la fecha", () => {
-    const r = resolveRecurringDunning({ periodEnd: PERIOD_END, paymentStatus: "paid", now: at(PERIOD_END, 30) }, CONFIG);
-    assert.equal(r.shouldRemind, false);
-    assert.equal(r.subscriptionAction, "none");
+test("la política oficial v2 queda fijada en D-7/D-3/D-1 y D+1/D+3/D+5", () => {
+    assert.deepEqual(RECURRING_DUNNING_V2.preventiveDaysBefore, [7, 3, 1]);
+    assert.deepEqual(RECURRING_DUNNING_V2.collectionDaysAfter, [1, 3, 5]);
+    assert.equal(RECURRING_DUNNING_V2.pastDueAfterDays, 1);
+    assert.equal(RECURRING_DUNNING_V2.suspendAfterDays, 8);
 });
 
-test("un período condonado (waived) tampoco acciona", () => {
-    const r = resolveRecurringDunning({ periodEnd: PERIOD_END, paymentStatus: "waived", now: at(PERIOD_END, 30) }, CONFIG);
-    assert.equal(r.shouldRemind, false);
-    assert.equal(r.subscriptionAction, "none");
+for (const [days, eventCode, templateCode] of [
+    [-7, "upcoming_d7", "COB-01"],
+    [-3, "upcoming_d3", "COB-02"],
+    [-1, "upcoming_d1", "COB-03"],
+    [0, "due_d0", "COB-04"],
+    [1, "overdue_d1", "COB-05"],
+    [3, "overdue_d3", "COB-06"],
+    [5, "overdue_d5", "COB-07"],
+    [8, "suspended_d8", "COB-08"],
+]) {
+    test(`D${days >= 0 ? "+" : ""}${days} resuelve ${templateCode}`, () => {
+        const result = resolveRecurringDunning({
+            periodEnd: DUE,
+            paymentStatus: "pending",
+            now: at(days),
+        });
+        assert.equal(result.daysFromDue, days);
+        assert.equal(result.eventCode, eventCode);
+        assert.equal(result.templateCode, templateCode);
+        assert.equal(result.shouldNotify, true);
+    });
+}
+
+test("D+1 marca past_due y D+8 suspende", () => {
+    assert.equal(resolveRecurringDunning({ periodEnd: DUE, paymentStatus: "pending", now: at(1) }).subscriptionAction, "mark_past_due");
+    assert.equal(resolveRecurringDunning({ periodEnd: DUE, paymentStatus: "pending", now: at(8) }).subscriptionAction, "suspend");
 });
 
-test("día 0 (cierre): recuerda, aún no past_due", () => {
-    const r = resolveRecurringDunning({ periodEnd: PERIOD_END, paymentStatus: "pending", now: at(PERIOD_END, 0) }, CONFIG);
-    assert.equal(r.overdueDays, 0);
-    assert.equal(r.shouldRemind, true);
-    assert.equal(r.subscriptionAction, "none");
+test("D+15 y D+30 crean hitos internos sin correo al cliente", () => {
+    const d15 = resolveRecurringDunning({ periodEnd: DUE, paymentStatus: "pending", now: at(15) });
+    const d30 = resolveRecurringDunning({ periodEnd: DUE, paymentStatus: "pending", now: at(30) });
+    assert.equal(d15.eventCode, "case_d15");
+    assert.equal(d15.shouldNotify, false);
+    assert.equal(d30.eventCode, "case_d30");
+    assert.equal(d30.shouldNotify, false);
 });
 
-test("día 3: recuerda (está en reminder_days), aún no past_due", () => {
-    const r = resolveRecurringDunning({ periodEnd: PERIOD_END, paymentStatus: "pending", now: at(PERIOD_END, 3) }, CONFIG);
-    assert.equal(r.shouldRemind, true);
-    assert.equal(r.subscriptionAction, "none");
+test("paid y waived detienen correo, reintento y transición", () => {
+    for (const paymentStatus of ["paid", "waived"]) {
+        const result = resolveRecurringDunning({
+            periodEnd: DUE,
+            paymentStatus,
+            now: at(30),
+            paymentRail: "payphone_tokenized",
+            cardFailureClass: "soft",
+        });
+        assert.equal(result.stage, "settled");
+        assert.equal(result.shouldNotify, false);
+        assert.equal(result.eligibleForCardRetry, false);
+        assert.equal(result.subscriptionAction, "none");
+    }
 });
 
-test("día 2: NO recuerda (no está en reminder_days)", () => {
-    const r = resolveRecurringDunning({ periodEnd: PERIOD_END, paymentStatus: "pending", now: at(PERIOD_END, 2) }, CONFIG);
-    assert.equal(r.shouldRemind, false);
-    assert.equal(r.subscriptionAction, "none");
+test("un hold pausa correo, suspensión y reintento sin reiniciar el calendario", () => {
+    const result = resolveRecurringDunning({
+        periodEnd: DUE,
+        paymentStatus: "pending",
+        now: at(8),
+        isOnHold: true,
+        paymentRail: "payphone_tokenized",
+        cardFailureClass: "soft",
+    });
+    assert.equal(result.daysFromDue, 8);
+    assert.equal(result.shouldNotify, false);
+    assert.equal(result.subscriptionAction, "none");
+    assert.equal(result.eligibleForCardRetry, false);
 });
 
-test("día 5: past_due (>= past_due_after_days)", () => {
-    const r = resolveRecurringDunning({ periodEnd: PERIOD_END, paymentStatus: "pending", now: at(PERIOD_END, 5) }, CONFIG);
-    assert.equal(r.overdueDays, 5);
-    assert.equal(r.subscriptionAction, "mark_past_due");
+test("solo un rechazo blando tokenizado habilita reintento D+1/D+3/D+5", () => {
+    for (const day of [1, 3, 5]) {
+        const soft = resolveRecurringDunning({
+            periodEnd: DUE,
+            paymentStatus: "pending",
+            now: at(day),
+            paymentRail: "payphone_tokenized",
+            cardFailureClass: "soft",
+        });
+        assert.equal(soft.eligibleForCardRetry, true);
+    }
+
+    for (const failure of ["hard", "unknown"]) {
+        const result = resolveRecurringDunning({
+            periodEnd: DUE,
+            paymentStatus: "pending",
+            now: at(1),
+            paymentRail: "payphone_tokenized",
+            cardFailureClass: failure,
+        });
+        assert.equal(result.eligibleForCardRetry, false);
+    }
 });
 
-test("día 7: sigue past_due y recuerda", () => {
-    const r = resolveRecurringDunning({ periodEnd: PERIOD_END, paymentStatus: "pending", now: at(PERIOD_END, 7) }, CONFIG);
-    assert.equal(r.shouldRemind, true);
-    assert.equal(r.subscriptionAction, "mark_past_due");
-});
-
-test("día 15: suspende (>= suspend_after_days)", () => {
-    const r = resolveRecurringDunning({ periodEnd: PERIOD_END, paymentStatus: "pending", now: at(PERIOD_END, 15) }, CONFIG);
-    assert.equal(r.overdueDays, 15);
-    assert.equal(r.subscriptionAction, "suspend");
-});
-
-test("día 20: suspendido tiene prioridad sobre past_due", () => {
-    const r = resolveRecurringDunning({ periodEnd: PERIOD_END, paymentStatus: "pending", now: at(PERIOD_END, 20) }, CONFIG);
-    assert.equal(r.subscriptionAction, "suspend");
-});
-
-test("antes del cierre (now < periodEnd): nada", () => {
-    const r = resolveRecurringDunning({ periodEnd: PERIOD_END, paymentStatus: "pending", now: at(PERIOD_END, -3) }, CONFIG);
-    assert.equal(r.overdueDays, 0);
-    assert.equal(r.shouldRemind, false);
-    assert.equal(r.subscriptionAction, "none");
-});
-
-test("overdueDays cuenta días completos (fracción del día 3 sigue siendo día 3)", () => {
-    const now = new Date(new Date(PERIOD_END).getTime() + 3 * DAY + DAY / 2); // 3.5 días
-    const r = resolveRecurringDunning({ periodEnd: PERIOD_END, paymentStatus: "pending", now }, CONFIG);
-    assert.equal(r.overdueDays, 3);
-    assert.equal(r.shouldRemind, true);
+test("los días se calculan por fecha local de Ecuador, no por fracciones UTC", () => {
+    const beforeLocalMidnight = "2026-08-02T04:59:59.000Z";
+    const afterLocalMidnight = "2026-08-02T05:00:00.000Z";
+    assert.equal(resolveRecurringDunning({ periodEnd: DUE, paymentStatus: "pending", now: beforeLocalMidnight }).daysFromDue, 0);
+    assert.equal(resolveRecurringDunning({ periodEnd: DUE, paymentStatus: "pending", now: afterLocalMidnight }).daysFromDue, 1);
 });

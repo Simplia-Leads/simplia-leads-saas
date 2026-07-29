@@ -51,8 +51,8 @@ serve(async (req) => {
         const redirectToApp = async (breProjectId: string | null, result: "connected" | "error", step?: string, detail?: unknown) => {
             if (result === "error" && step) await writeDebug(step, detail);
             const target = breProjectId
-                ? `${returnBaseUrl}/onboarding-bre/${breProjectId}?gcal=${result}`
-                : `${returnBaseUrl}/onboarding-bre?gcal=${result}`;
+                ? `${returnBaseUrl}/configuracion-inicial/${breProjectId}?gcal=${result}`
+                : `${returnBaseUrl}/configuracion-inicial?gcal=${result}`;
             return Response.redirect(target, 302);
         };
 

@@ -68,6 +68,29 @@ organization_chatwoot_accounts (chatwoot_account_id → organization_id)
 
 Los `LEFT JOIN` son intencionales: un negocio puede no tener Meta Ads/CAPI configurado todavía y el flujo no debe romperse por eso.
 
+### Corte por suspensión de cobranza (SL-PMO-007)
+
+El esquema incluye `public.can_run_organization_automation(organization_id)`: devuelve `true`
+únicamente para suscripciones `active` o `past_due`, y `false` para `suspended`, `canceled` o
+una organización sin suscripción. El nodo **Resolve Business** de ambos workflows debe devolver:
+
+```sql
+s.status as subscription_status,
+public.can_run_organization_automation(oca.organization_id) as billing_automation_allowed
+```
+
+Inmediatamente después de **Variables**, un nodo IF debe terminar la ejecución cuando
+`billing_automation_allowed !== true`, antes de cualquier respuesta Chatwoot, follow-up,
+llamada a OpenAI, Gmail o evento Meta CAPI. El branch bloqueado registra el motivo
+`subscription_suspended` en el log técnico y finaliza sin marcar ni modificar la conversación.
+Chatwoot sigue recibiendo el mensaje entrante y conserva el historial; Simplia mantiene el acceso
+administrativo.
+
+Esta edición debe aplicarse por GET → PUT → GET en **citas y reuniones**, siguiendo el runbook de
+la sección 0. El código/migración del repositorio está preparado, pero el cambio del workflow
+externo no se considera desplegado hasta verificar ambos JSON y ejecutar una conversación de
+prueba con una organización suspendida.
+
 ### `url_chatwoot` — base URL por negocio (self-hosted), corregido 2026-07-17
 
 **Antes** (bug): la línea que construye `url_chatwoot` tenía la base **hardcodeada** a `app.chatwoot.com`:
@@ -157,56 +180,6 @@ El nodo `RENDER_PROMPT_FROM_DB` evalúa las expresiones `{{ ... }}` que vienen e
 Bug real que esto causó (encontrado 2026-07-09, ver `ONBOARDING_BRE_MIGRATION.md`): plantillas generadas con condicionales tipo `{{ !$json.hora ? '• La hora...' : '' }}` se evaluaban **siempre** como "falta" (porque `$json.hora` es `undefined` ahí, sin importar lo que el cliente ya haya dicho en la conversación), así que el bot repetía preguntas ya respondidas indefinidamente. Los únicos `{{ }}` que sí resuelven correctamente son los que leen `$('Webhook').first().json...` (por ejemplo el condicional de canal para pedir celular) — esos apuntan a un nodo real con los datos del webhook actual, no al item de paso de `RENDER_PROMPT_FROM_DB`.
 
 **Regla para cualquier plantilla nueva que se agregue a `onboarding-bre-api`**: nunca generar un `{{ }}` que dependa de `$json.<campo-del-lead>` para decidir qué mostrar. Si la decisión depende de datos ya conversados por el lead, esa lógica debe ser una instrucción en lenguaje natural que el modelo interprete con su propia memoria de la conversación (ver bloque "MEMORIA Y CONTEXTO" en `onboarding-bre-api/index.ts`), no una expresión que n8n evalúe de antemano.
-
----
-
-## 4.3. Bug crítico corregido en 2026-07-28: ninguna cita/reunión se guardaba en `scheduled_appointments` desde el 2026-07-24
-
-**Síntoma reportado**: el bot confirmaba la cita al cliente por Chatwoot ("¡Su cita ha sido agendada con éxito!...") pero el nodo `create new appointment` fallaba con `Bad request` y el error de Postgres `new row for relation "scheduled_appointments" violates check constraint "scheduled_appointments_tenant_linkage_required"` (ver ejecución citas `#104`).
-
-**Causa raíz**: la migración `20260724160000_free_trial_lifecycle.sql` agregó, el 2026-07-24, un CHECK `NOT VALID` a cuatro tablas (`n8n_error_logs`, `n8n_chat_histories`, `n8n_followups_sent`, `scheduled_appointments`) exigiendo `organization_id is not null and bre_project_id is not null` en cada fila. De esas cuatro, solo `n8n_chat_histories` tiene un trigger `before insert` que rellena ambas columnas solo (`n8n_chat_histories_set_tenant_columns`, ver sección 4.1) — `scheduled_appointments` no tiene ningún trigger equivalente, y el nodo `Variables` (Set) de **ambos** workflows nunca copiaba `organization_id` desde `Resolve Business` (sí copiaba `organization_name`, pero no el id), así que el nodo `create new appointment` (Supabase) solo enviaba `bre_project_id`, nunca `organization_id`. Resultado: **ninguna fila se pudo insertar en `scheduled_appointments` desde el 2026-07-24** — confirmado contra producción: la tabla está completamente vacía (0 filas, cualquier organización). El cliente veía su cita "confirmada" en el chat, pero no quedaba ningún registro real — ni para "Mis citas"/cancelación, ni para reportes, ni para el negocio.
-
-**Fix aplicado (por API, verificado con GET después de cada PUT — `binaryMode`/`active`/conteo de nodos intactos en ambos):**
-- **`Variables`** (Set, ambos workflows): se agregó `organization_id` = `={{ $('Resolve Business').first().json.organization_id }}` (ese campo ya lo devolvía "Resolve Business" desde siempre — solo faltaba copiarlo).
-- **`create new appointment`** (Supabase, ambos workflows): se agregó el campo `organization_id` = `={{ $('Variables').first().json.organization_id }}` a `fieldsUi.fieldValues`.
-- Se aplicó primero en **citas** (`AxLLw9gXslVlv4Mn`) y se verificó, y recién después en **reuniones** (`wPpki2jnvFZNInw3`, que está `active: true` en vivo).
-
-**Pendiente de verificar (no cerrado en este mismo cambio)**: si `n8n_error_logs`/`n8n_followups_sent` tienen el mismo problema — ningún nodo de los workflows de citas/reuniones escribe hoy en esas dos tablas (no hay ninguna referencia a ellas en ninguno de los dos JSON), así que ninguna automatización activa depende de ellas ahora mismo, pero si algo empieza a escribirles en el futuro, replicar este mismo fix (agregar `organization_id` al insert) antes de asumir que van a funcionar.
-
----
-
-## 4.4. Bug crítico corregido en 2026-07-28: el nodo "Does that appointment already exist?" ignoraba los cupos (`capacity_per_slot`) del onboarding
-
-**Síntoma reportado**: al agendar una cita/reunión para una fecha+hora+sede donde YA existía una cita de **otra persona**, el bot confirmaba el mensaje de éxito al cliente por Chatwoot pero nunca creaba la fila real — el nodo `create new appointment` simplemente no se ejecutaba. Ejemplo real: ejecución citas `#172` — Stefan Jativa intentó agendar en sede Quitumbe, 2026-08-03 10:00, la misma sede/fecha/hora donde Paul Duran ya tenía una cita confirmada (de una prueba anterior); el negocio (Test 1) tiene `capacity_per_slot = 2` (2 cupos por bloque), así que la cita de Stefan sí debía crearse — y no se creó.
-
-**Causa raíz**: el nodo `Does that appointment already exist?` (Postgres, ambos workflows) hacía un `select exists(...)` que solo comprobaba si **ya existía alguna** fila en `scheduled_appointments` con `bre_project_id` + `status = 'scheduled'` + `appointment_date` + `appointment_time` (+ `agency` en citas). No filtraba por identidad del lead/conversación ni comparaba contra ningún límite — cualquier cita ya guardada en ese slot, sin importar de quién, bloqueaba la creación de una nueva. El límite real por slot (`capacity_per_slot`, configurado en el paso "Agenda" del onboarding, `bre.agenda_configs`) nunca se leía en ninguno de los dos workflows.
-
-**Fix aplicado (por API, verificado con GET después de cada PUT — `binaryMode`/`active`/conteo de nodos/`connections` intactos en ambos):**
-- **`Resolve Business`** (Postgres, ambos): se agregó `coalesce(ac.capacity_per_slot, 1) as capacity_per_slot` al `select`, con `left join bre.agenda_configs ac on ac.project_id = p.id`. El `coalesce(...,1)` solo cubre el caso defensivo de un proyecto sin fila de agenda (no debería pasar en producción); la columna en sí es `not null` en la tabla.
-- **`Variables`** (Set, ambos): se agregó `capacity_per_slot` = `={{ $('Resolve Business').first().json.capacity_per_slot }}`.
-- **`Does that appointment already exist?`** (Postgres, ambos): la query pasó de `select exists(...)` a un `with slot_capacity as (...), slot_count as (select count(*) ...)` que compara `slot_count.booked >= slot_capacity.capacity`, devolviendo el mismo alias `exists` (el nodo IF `That appointment already exists?` no necesitó ningún cambio). `capacity_per_slot = 0` significa "cupos ilimitados" (así lo trata la UI de onboarding) y el `and capacity > 0` de la query lo respeta — nunca bloquea en ese caso. Citas conserva el filtro `and sa.agency = ...`; reuniones no lo tiene (no existe el concepto de sede ahí).
-- Verificado contra la base real antes de desplegar: para Test 1 (`capacity_per_slot = 2`, 1 cita ya guardada en ese slot) la nueva query da `exists = false` (deja agendar); con 2 ya guardadas da `true` (bloquea correctamente); con `capacity_per_slot = 0` y 5 guardadas da `false` (nunca bloquea).
-
-**Limitación conocida, no resuelta en este cambio**: hay una ventana de condición de carrera (TOCTOU) entre el `select count(*)` y el `insert` de `create new appointment` — dos mensajes casi simultáneos para el mismo slot podrían, en teoría, pasar ambos el check y sobre-reservar un cupo. Esto ya existía en la versión anterior (con `capacity=1` implícito) y no es distinto en severidad; resolverlo de raíz requeriría una constraint a nivel de base de datos (p. ej. un índice único parcial contando reservas por slot) o serializar la escritura, lo cual está fuera del alcance de este fix puntual.
-
----
-
-## 4.5. Bug crítico corregido en 2026-07-28: `EXTRACT_CONFIRMATION_TEMPLATE` de **reuniones** nunca detectó una sola confirmación — ninguna reunión llegó jamás a `scheduled_appointments`, Google Calendar ni el correo de confirmación
-
-**Síntoma reportado**: el bot confirmaba la reunión al cliente por Chatwoot con el mensaje completo ("Listo, {nombre}. Su reunión ha sido registrada correctamente...") pero la ejecución terminaba en el nodo `If6` sin crear nada (ver ejecución reuniones `#213`). Consultando `public.scheduled_appointments` se confirmó que **nunca existió una sola fila con objetivo "reuniones"** — solo hay filas de Test 1 (citas); el bug lleva presente desde que este nodo se creó.
-
-**Causa raíz (dos bugs independientes, ambos bloqueantes):**
-
-1. **Detección**: el código de `EXTRACT_CONFIRMATION_TEMPLATE` en el workflow de reuniones era una copia sin adaptar del de citas. Buscaba anclas de texto exclusivas de citas — `"su cita ha sido agendada con éxito"`, `"le esperamos el ... en la agencia ..."` — que **nunca existen** en la plantilla real de reuniones (que dice "Su reunión ha sido registrada correctamente" y no tiene concepto de sede/agencia). El código incluso conservaba anclas de depuración de un negocio de pruebas ajeno y no relacionado ("cédula de identidad física", "joyas de oro"), evidencia de que se copió tal cual sin revisar. Resultado: `has_confirmation_block` era `false` siempre, `pipeline_stage` se quedaba en `"UNKNOWN"` para siempre, y el nodo `If6` (que depende de eso) nunca dejaba pasar la ejecución.
-2. **Forma de la salida**: incluso si la detección hubiera funcionado, **seis nodos posteriores** (`save data1`, `Does that appointment already exist?`, `create new appointment`, `Create an event`, `Meeting Email`, y el nombre del evento) leen `$('EXTRACT_CONFIRMATION_TEMPLATE').json.output.*` — pero el código de este nodo nunca devolvía un objeto `output` anidado, solo campos planos en la raíz. Cualquier lectura de `.output.appointment_date`, `.output.start_event`, etc. resolvía a `undefined`. Esto incluye datos que **nunca se extraían en absoluto** (`start_event`/`end_event`/`titulo_reunion`/`descripcion`, necesarios para crear el evento real de Google Calendar en `Create an event`).
-
-**Fix aplicado (reescritura completa del nodo, por API, verificado con GET después del PUT — `binaryMode`/`active`/conteo de nodos/`connections` intactos, único nodo modificado):**
-- Anclas de detección reescritas para la plantilla real de reuniones: `"su reunión ha sido registrada correctamente"` + `"google meet"` + `"invitación enviada a"` (las tres son texto fijo de la plantilla, no campos opcionales/condicionales como Identificación/Edad/Número celular — así que exigir las tres juntas es robusto sin depender de lo que el bot decida omitir).
-- Extracción de nombre reescrita (`"Listo, {nombre}. Su reunión ha sido registrada correctamente"` — el patrón de citas, "le agradecemos mucho...", no aplica aquí).
-- Nuevas extracciones que antes no existían en absoluto: fecha/hora/ciudad/país del usuario y fecha/hora del negocio (parseadas de las dos líneas "a las ... hora de ..."/"a las ... hora del negocio"), `Ciudad` como línea propia (el bot a veces la usa en vez de Identificación/Edad cuando esos campos no aplican al negocio), `Inicio del evento`/`Fin del evento` (ISO 8601 tal cual, sin reformatear) y `Descripcion` (usado como `product`/`descripcion`/`product_interest`).
-- `business_timezone` se resuelve desde `Variables.service_hours` (que ya trae `service_hours_timezone` resuelto por `Resolve Business`), **no** del texto del mensaje — la plantilla nunca nombra el IANA timezone, solo dice "hora del negocio".
-- Toda la salida ahora se anida bajo `output: {...}`, cubriendo exactamente los campos que los 6 nodos posteriores ya esperaban (incluidos `titulo_reunion`/`start_event`/`end_event` para `Create an event`, y `meeting_platform`/`product_interest`/`producto_interes` para `Meeting Email`, que antes nunca se producían).
-- Probado localmente contra el mensaje real de la ejecución `#213` (recreado con `new Function` simulando el runtime de un nodo Code de n8n) y una batería adversarial de 12 casos antes de desplegar: detecta correctamente con/sin el bloque opcional de teléfono, **no** detecta una respuesta genérica del bot, **no** detecta la plantilla de confirmación de *citas* (evita contaminación cruzada), detecta el bloque con placeholders `[sin resolver]` pero deja esos campos en `null` y marca `is_template_valid: false` (nunca inventa datos), y no detecta si por algún motivo la plataforma no dice "Google Meet".
 
 ---
 
