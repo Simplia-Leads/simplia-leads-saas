@@ -337,8 +337,20 @@ Ver la lista completa de principios de desarrollo a mantener en [PROJECT_STATUS.
 
 ## Deployment
 
-Frontend configurado para **Vercel** (`vercel.json`, detecta Vite automáticamente). Backend en Supabase (Edge Functions + Postgres). Worker de onboarding BRE: hoy local/Docker, con Google Cloud Run Jobs listo para activar (ver [PROJECT_STATUS.md, sección 9.1](PROJECT_STATUS.md#91-despliegue-en-google-cloud-run-jobs)).
+El frontend productivo se publica como **Cloudflare Worker de assets estáticos**
+(`simplia-leads-saas`) mediante `wrangler.jsonc`; `assets.not_found_handling =
+"single-page-application"` conserva los deep-links de React Router. `vercel.json`
+permanece como configuración histórica/alternativa, pero no es el destino
+productivo vigente. Backend en Supabase (Edge Functions + Postgres). Worker de
+onboarding BRE: hoy local/Docker, con Google Cloud Run Jobs listo para activar
+(ver [PROJECT_STATUS.md, sección 9.1](PROJECT_STATUS.md#91-despliegue-en-google-cloud-run-jobs)).
 
 ```sh
-npm run build   # salida en /dist
+npm run check
+npx wrangler deploy --dry-run
+npx wrangler deploy
 ```
+
+El manual completo de monitoreo de proveedores, incluido su runbook de
+producción, vive en
+[docs/provider-status/](docs/provider-status/README.md).

@@ -6,6 +6,7 @@ import createJiti from "jiti";
 const jiti = createJiti(import.meta.url);
 const {
     classifyIncidentNotification,
+    hasExpectedServiceRoleClaims,
     nextMonitorFailureState,
     normalizeProviderStatus,
     parseBetterStackStatus,
@@ -112,6 +113,22 @@ test("mantenimiento y valores desconocidos se normalizan de forma segura", () =>
     assert.equal(normalizeProviderStatus("invented"), "unknown");
 });
 
+test("Better Stack marca resueltos con aggregate_state aunque ends_at sea null", () => {
+    const resolvedFixture = structuredClone(fixture);
+    const report = resolvedFixture.included.find((item) => item.type === "status_report");
+    report.attributes.aggregate_state = "resolved";
+    report.attributes.ends_at = null;
+    assert.equal(parseBetterStackStatus(resolvedFixture, "https://status.chatwoot.com").incidents[0].status, "resolved");
+});
+
+test("normaliza availability tanto si Better Stack entrega ratio como porcentaje", () => {
+    const ratioFixture = structuredClone(fixture);
+    const resource = ratioFixture.included.find((item) => item.type === "status_page_resource");
+    resource.attributes.availability = 0.999968;
+    const parsed = parseBetterStackStatus(ratioFixture, "https://status.chatwoot.com");
+    assert.equal(parsed.components[0].availability, 99.9968);
+});
+
 test("la tercera falla alerta una sola vez y la frescura caduca a los 15 minutos", () => {
     assert.deepEqual(nextMonitorFailureState(1, false), { consecutiveFailures: 2, shouldAlert: false });
     assert.deepEqual(nextMonitorFailureState(2, false), { consecutiveFailures: 3, shouldAlert: true });
@@ -164,7 +181,36 @@ test("RLS cierra datos internos y el cron exige el bearer de servicio exacto", (
         assert.match(migration, new RegExp(`alter table public\\.${table} enable row level security`, "i"));
         assert.match(migration, new RegExp(`revoke all on table public\\.${table} from anon, authenticated`, "i"));
     }
-    assert.match(edgeFunction, /bearer !== serviceRoleKey/);
+    assert.match(edgeFunction, /hasExpectedServiceRoleClaims/);
+    assert.match(edgeFunction, /paragraphsHtml:/);
     assert.match(cronMigration, /provider_status_cron_jwt/);
     assert.match(edgeFunction, /allowedSelected\.has/);
+});
+
+test("el cron acepta solo claims service_role del proyecto esperado", () => {
+    const encode = (value) => Buffer.from(JSON.stringify(value)).toString("base64url");
+    const header = encode({ alg: "HS256", typ: "JWT" });
+    const signature = "gateway-validates-signature";
+    const expectedIssuer = "https://imfgvtcqisknzuyzhsur.supabase.co/auth/v1";
+    const expectedProjectRef = "imfgvtcqisknzuyzhsur";
+    const serviceJwt = `${header}.${encode({ role: "service_role", iss: expectedIssuer })}.${signature}`;
+    const legacyServiceJwt = `${header}.${encode({
+        role: "service_role",
+        iss: "supabase",
+        ref: expectedProjectRef,
+    })}.${signature}`;
+    const userJwt = `${header}.${encode({ role: "authenticated", iss: expectedIssuer })}.${signature}`;
+    const foreignJwt = `${header}.${encode({ role: "service_role", iss: "https://otro.supabase.co/auth/v1" })}.${signature}`;
+    const foreignLegacyJwt = `${header}.${encode({
+        role: "service_role",
+        iss: "supabase",
+        ref: "otro",
+    })}.${signature}`;
+
+    assert.equal(hasExpectedServiceRoleClaims(serviceJwt, expectedIssuer, expectedProjectRef), true);
+    assert.equal(hasExpectedServiceRoleClaims(legacyServiceJwt, expectedIssuer, expectedProjectRef), true);
+    assert.equal(hasExpectedServiceRoleClaims(userJwt, expectedIssuer, expectedProjectRef), false);
+    assert.equal(hasExpectedServiceRoleClaims(foreignJwt, expectedIssuer, expectedProjectRef), false);
+    assert.equal(hasExpectedServiceRoleClaims(foreignLegacyJwt, expectedIssuer, expectedProjectRef), false);
+    assert.equal(hasExpectedServiceRoleClaims("not-a-jwt", expectedIssuer, expectedProjectRef), false);
 });

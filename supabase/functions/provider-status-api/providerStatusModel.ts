@@ -49,7 +49,8 @@ const record = (value: unknown): UnknownRecord =>
         : {};
 
 const list = (value: unknown): unknown[] => Array.isArray(value) ? value : [];
-const text = (value: unknown): string => typeof value === "string" ? value.trim() : "";
+const text = (value: unknown): string =>
+    typeof value === "string" || typeof value === "number" ? String(value).trim() : "";
 const integer = (value: unknown): number => {
     const parsed = Number(value);
     return Number.isFinite(parsed) ? Math.trunc(parsed) : 0;
@@ -65,6 +66,37 @@ const isoOrNull = (value: unknown): string | null => {
     return Number.isNaN(Date.parse(candidate)) ? null : new Date(candidate).toISOString();
 };
 
+const decodeBase64Url = (value: string): string => {
+    const normalized = value.replaceAll("-", "+").replaceAll("_", "/");
+    const padded = normalized.padEnd(Math.ceil(normalized.length / 4) * 4, "=");
+    return atob(padded);
+};
+
+/**
+ * La firma del JWT la valida el gateway de Supabase porque la función se
+ * despliega con verify_jwt=true. Aquí solo se aplica la autorización adicional:
+ * el cron debe presentar un JWT service_role emitido por este mismo proyecto.
+ */
+export const hasExpectedServiceRoleClaims = (
+    jwt: string,
+    expectedIssuer: string,
+    expectedProjectRef: string,
+): boolean => {
+    try {
+        const parts = jwt.split(".");
+        if (parts.length !== 3) return false;
+        const payload = record(JSON.parse(decodeBase64Url(parts[1])));
+        if (text(payload.role) !== "service_role") return false;
+        const issuer = text(payload.iss).replace(/\/+$/, "");
+        const modernIssuerMatches = issuer === expectedIssuer.replace(/\/+$/, "");
+        const legacyIssuerMatches = issuer === "supabase"
+            && text(payload.ref) === expectedProjectRef;
+        return modernIssuerMatches || legacyIssuerMatches;
+    } catch {
+        return false;
+    }
+};
+
 export const normalizeProviderStatus = (value: unknown): ProviderAggregateStatus => {
     const candidate = text(value).toLowerCase();
     if (candidate === "operational" || candidate === "degraded" || candidate === "downtime" || candidate === "maintenance") {
@@ -75,6 +107,7 @@ export const normalizeProviderStatus = (value: unknown): ProviderAggregateStatus
 
 const incidentStatus = (attributes: UnknownRecord): ProviderIncidentStatus => {
     if (isoOrNull(attributes.ends_at)) return "resolved";
+    if (text(attributes.aggregate_state).toLowerCase() === "resolved") return "resolved";
     const aggregate = normalizeProviderStatus(attributes.aggregate_state);
     if (aggregate === "downtime" || aggregate === "maintenance" || aggregate === "degraded") return aggregate;
     if (text(attributes.report_type).toLowerCase() === "maintenance") return "maintenance";
@@ -129,6 +162,7 @@ export const parseBetterStackStatus = (
         if (!id || type !== "status_page_resource") continue;
         const sectionExternalId = text(attributes.status_page_section_id) || null;
         const section = sectionExternalId ? sections.get(sectionExternalId) : undefined;
+        const rawAvailability = decimal(attributes.availability);
         resources.set(id, {
             externalId: id,
             sectionExternalId,
@@ -136,7 +170,11 @@ export const parseBetterStackStatus = (
             sectionPosition: section?.position ?? 0,
             publicName: text(attributes.public_name) || `Servicio ${id}`,
             position: integer(attributes.position),
-            availability: decimal(attributes.availability),
+            // Better Stack currently emits a 0..1 ratio on Chatwoot, while
+            // older/public examples show 0..100. Normalize both to percent.
+            availability: rawAvailability !== null && rawAvailability >= 0 && rawAvailability <= 1
+                ? rawAvailability * 100
+                : rawAvailability,
             status: normalizeProviderStatus(attributes.status),
             sourcePayload: item,
         });

@@ -62,10 +62,15 @@ export const publishCustomerServiceNotice = async (params: {
     });
 };
 
-export const closeCustomerServiceNotice = async (noticeId: string): Promise<void> => {
+export const closeCustomerServiceNotice = async (params: {
+    noticeId: string;
+    publishResolution: boolean;
+    finalTitle: string;
+    finalMessage: string;
+}): Promise<void> => {
     await invokeAuthenticatedFunction(FUNCTION_NAME, {
         action: "admin_close_customer_notice",
-        noticeId,
+        ...params,
     });
 };
 

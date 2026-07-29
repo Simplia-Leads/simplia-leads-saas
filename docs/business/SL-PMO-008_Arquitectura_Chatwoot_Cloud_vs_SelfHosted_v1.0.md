@@ -579,3 +579,47 @@ Toda la información de precios, planes y limitaciones fue verificada contra fue
 | Precios de modelos de IA | Tarifas publicadas de la API de OpenAI, julio de 2026 |
 | Verificación de aprovisionamiento en plan Startups | Prueba propia en la cuenta Cloud 160227, 28 de julio de 2026 |
 | Medición de lentitud en self-hosted | Registro propio de aprovisionamiento secuencial, documentación interna del repositorio |
+| Estado global e incidentes de Chatwoot | Página oficial `https://status.chatwoot.com/` |
+| Contrato del endpoint `/index.json` | Documentación oficial de Better Stack, “JSON API status” |
+
+---
+
+## 15. Control operativo del proveedor
+
+La decisión de mantener Chatwoot Cloud exige un control operativo explícito: una caída o
+degradación del proveedor puede afectar a varios negocios al mismo tiempo, aunque
+SimpliaLeads, Supabase y el dashboard sigan disponibles.
+
+Desde el 29 de julio de 2026 el repositorio incluye el módulo **Operación → Estado de
+servicios** en `/admin` y un indicador permanente en la cabecera. El monitor consulta cada
+cinco minutos el endpoint JSON público oficial de Better Stack
+(`https://status.chatwoot.com/index.json`); no interpreta colores ni raspa HTML. Conserva
+estado global, componentes, incidentes, versiones de sus actualizaciones y evidencia de cada
+ejecución durante 90 días.
+
+Reglas operativas:
+
+- `degraded` se muestra como **Degradación parcial**: algunas operaciones pueden fallar sin
+  que el proveedor completo esté caído.
+- El estado vigente se toma del campo `status`; `availability` es únicamente histórico.
+- Si no existe una verificación exitosa en los últimos 15 minutos se muestra **Sin
+  verificar**, aunque el último valor almacenado haya sido operativo.
+- El primer backfill no envía correos históricos. Si hay un incidente activo, se envía solo
+  un resumen del estado vigente.
+- Incidente nuevo, actualización, resolución, tercer fallo consecutivo y recuperación se
+  entregan por Resend a una lista técnica propia, inicialmente
+  `justin.gomezcoello@simpliaconsulting.com`.
+- El texto original del proveedor se conserva sin traducción automática. Ningún contenido se
+  publica automáticamente a clientes.
+- Simplia puede acusar y asignar un incidente, escribir una nota interna y publicar un aviso
+  manual en español para todos los negocios o una selección. El cierre del incidente no
+  cierra silenciosamente ese aviso.
+- Los avisos clientes no revelan el nombre del proveedor ni detalles internos salvo que el
+  autor lo escriba deliberadamente.
+
+La fuente oficial refleja el estado global de Chatwoot. No sustituye el diagnóstico por
+organización de credenciales, webhooks, sincronización o configuración de canales.
+
+El diseño técnico, el modelo de datos, la seguridad, el flujo de incidentes, el runbook y la
+evidencia productiva se mantienen en el manual específico
+`docs/provider-status/MONITOREO_PROVEEDORES_E_INCIDENTES_SIMPLIALEADS.md`.

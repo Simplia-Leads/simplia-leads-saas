@@ -137,6 +137,7 @@ create table if not exists public.customer_service_notices (
     incident_id uuid references public.provider_status_incidents(id) on delete set null,
     title text not null check (char_length(trim(title)) between 3 and 160),
     message text not null check (char_length(trim(message)) between 10 and 4000),
+    notice_type text not null default 'incident' check (notice_type in ('incident', 'resolution')),
     scope text not null check (scope in ('all', 'selected')),
     status text not null default 'active' check (status in ('active', 'closed')),
     published_at timestamptz not null default now(),

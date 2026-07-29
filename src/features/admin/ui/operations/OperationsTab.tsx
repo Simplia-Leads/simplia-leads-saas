@@ -40,6 +40,7 @@ import {
     PROVIDER_STATUS_LABELS,
     providerStatusClasses,
     sortProviderIncidents,
+    type CustomerServiceNotice,
     type ProviderIncident,
     type ProviderStatusDashboard,
     type ProviderStatusRecipient,
@@ -452,6 +453,94 @@ const TechnicalRecipientsCard = ({ dashboard }: { dashboard: ProviderStatusDashb
     );
 };
 
+const CloseNoticeDialog = ({
+    notice,
+    open,
+    onOpenChange,
+}: {
+    notice: CustomerServiceNotice | null;
+    open: boolean;
+    onOpenChange: (open: boolean) => void;
+}) => {
+    const queryClient = useQueryClient();
+    const [publishResolution, setPublishResolution] = useState(true);
+    const [finalTitle, setFinalTitle] = useState("Servicio restablecido");
+    const [finalMessage, setFinalMessage] = useState(
+        "La intermitencia reportada fue resuelta y las funciones afectadas operan con normalidad. Continuaremos monitoreando el servicio.",
+    );
+
+    useEffect(() => {
+        if (!open) return;
+        setPublishResolution(notice?.noticeType !== "resolution");
+        setFinalTitle("Servicio restablecido");
+        setFinalMessage("La intermitencia reportada fue resuelta y las funciones afectadas operan con normalidad. Continuaremos monitoreando el servicio.");
+    }, [open, notice?.id]);
+
+    const closeNotice = useMutation({
+        mutationFn: () => closeCustomerServiceNotice({
+            noticeId: notice?.id ?? "",
+            publishResolution,
+            finalTitle,
+            finalMessage,
+        }),
+        onSuccess: () => {
+            toast.success(publishResolution ? "Aviso cerrado y banner final publicado." : "Aviso cerrado.");
+            onOpenChange(false);
+            void queryClient.invalidateQueries({ queryKey: PROVIDER_STATUS_QUERY_KEY });
+        },
+        onError: (error) => toast.error(error instanceof Error ? error.message : "No se pudo cerrar el aviso."),
+    });
+
+    return (
+        <Dialog open={open} onOpenChange={onOpenChange}>
+            <DialogContent className="max-w-xl">
+                <DialogHeader>
+                    <DialogTitle>Cerrar aviso para clientes</DialogTitle>
+                    <DialogDescription>
+                        El incidente del proveedor y este aviso tienen ciclos independientes. Confirma qué verán los clientes al cerrar.
+                    </DialogDescription>
+                </DialogHeader>
+                <div className="space-y-4">
+                    <div className="flex items-center justify-between gap-4 rounded-md border p-3">
+                        <div>
+                            <p className="text-sm font-medium">Publicar banner final de resolución</p>
+                            <p className="text-xs text-muted-foreground">Conserva el mismo alcance del aviso actual.</p>
+                        </div>
+                        <Switch checked={publishResolution} onCheckedChange={setPublishResolution} />
+                    </div>
+                    {publishResolution && (
+                        <>
+                            <div className="space-y-2">
+                                <Label htmlFor="resolution-title">Título final</Label>
+                                <Input id="resolution-title" value={finalTitle} onChange={(event) => setFinalTitle(event.target.value)} />
+                            </div>
+                            <div className="space-y-2">
+                                <Label htmlFor="resolution-message">Mensaje final</Label>
+                                <Textarea
+                                    id="resolution-message"
+                                    rows={5}
+                                    value={finalMessage}
+                                    onChange={(event) => setFinalMessage(event.target.value)}
+                                />
+                            </div>
+                        </>
+                    )}
+                </div>
+                <DialogFooter>
+                    <Button variant="outline" onClick={() => onOpenChange(false)}>Cancelar</Button>
+                    <Button
+                        onClick={() => closeNotice.mutate()}
+                        disabled={closeNotice.isPending || !notice || (publishResolution && (finalTitle.trim().length < 3 || finalMessage.trim().length < 10))}
+                    >
+                        {closeNotice.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                        Confirmar cierre
+                    </Button>
+                </DialogFooter>
+            </DialogContent>
+        </Dialog>
+    );
+};
+
 export const OperationsTab = () => {
     const queryClient = useQueryClient();
     const query = useQuery({
@@ -461,6 +550,8 @@ export const OperationsTab = () => {
     });
     const [noticeIncident, setNoticeIncident] = useState<ProviderIncident | null>(null);
     const [noticeOpen, setNoticeOpen] = useState(false);
+    const [closingNotice, setClosingNotice] = useState<CustomerServiceNotice | null>(null);
+    const [closeNoticeOpen, setCloseNoticeOpen] = useState(false);
     const manualSync = useMutation({
         mutationFn: manualSyncProviderStatus,
         onSuccess: () => {
@@ -469,15 +560,6 @@ export const OperationsTab = () => {
         },
         onError: (error) => toast.error(error instanceof Error ? error.message : "No se pudo sincronizar."),
     });
-    const closeNotice = useMutation({
-        mutationFn: closeCustomerServiceNotice,
-        onSuccess: () => {
-            toast.success("Aviso cerrado.");
-            void queryClient.invalidateQueries({ queryKey: PROVIDER_STATUS_QUERY_KEY });
-        },
-        onError: (error) => toast.error(error instanceof Error ? error.message : "No se pudo cerrar el aviso."),
-    });
-
     const dashboard = query.data;
     const groupedComponents = useMemo(() => {
         const groups = new Map<string, NonNullable<typeof dashboard>["components"]>();
@@ -610,7 +692,14 @@ export const OperationsTab = () => {
                                     {notice.scope === "all" ? "Todas las organizaciones" : `${notice.targetOrganizationIds.length} organizaciones`} · {formatEcuador(notice.publishedAt)}
                                 </p>
                             </div>
-                            <Button variant="outline" size="sm" onClick={() => closeNotice.mutate(notice.id)} disabled={closeNotice.isPending}>
+                            <Button
+                                variant="outline"
+                                size="sm"
+                                onClick={() => {
+                                    setClosingNotice(notice);
+                                    setCloseNoticeOpen(true);
+                                }}
+                            >
                                 Cerrar aviso
                             </Button>
                         </CardContent>
@@ -643,6 +732,32 @@ export const OperationsTab = () => {
                 </Card>
             </div>
 
+            <Card>
+                <CardHeader>
+                    <CardTitle className="text-lg">Auditoría de alertas técnicas</CardTitle>
+                    <CardDescription>Deduplicación, reintentos y resultado devuelto por Resend.</CardDescription>
+                </CardHeader>
+                <CardContent className="space-y-3">
+                    {dashboard.deliveries.length === 0 && (
+                        <p className="text-sm text-muted-foreground">Todavía no hay entregas registradas.</p>
+                    )}
+                    {dashboard.deliveries.slice(0, 10).map((delivery) => (
+                        <div key={delivery.id} className="flex flex-col gap-2 border-b pb-3 last:border-0 sm:flex-row sm:items-start sm:justify-between">
+                            <div>
+                                <p className="text-sm font-medium">{delivery.eventType.replace(/_/g, " ")}</p>
+                                <p className="text-xs text-muted-foreground">
+                                    {formatEcuador(delivery.createdAt)} · {delivery.recipients.join(", ") || "Sin destinatarios"} · intento {delivery.attempts}
+                                </p>
+                                {delivery.lastError && <p className="mt-1 text-xs text-destructive">{delivery.lastError}</p>}
+                            </div>
+                            <Badge variant={delivery.status === "failed" ? "destructive" : "secondary"}>
+                                {delivery.status === "sent" ? "Enviado" : delivery.status === "suppressed" ? "Suprimido" : delivery.status}
+                            </Badge>
+                        </div>
+                    ))}
+                </CardContent>
+            </Card>
+
             <section className="space-y-4">
                 <h3 className="text-xl font-semibold">Historial reciente</h3>
                 {resolvedIncidents.map((incident) => (
@@ -663,6 +778,11 @@ export const OperationsTab = () => {
                 incident={noticeIncident}
                 open={noticeOpen}
                 onOpenChange={setNoticeOpen}
+            />
+            <CloseNoticeDialog
+                notice={closingNotice}
+                open={closeNoticeOpen}
+                onOpenChange={setCloseNoticeOpen}
             />
         </div>
     );

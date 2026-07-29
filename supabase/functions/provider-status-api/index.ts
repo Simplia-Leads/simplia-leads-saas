@@ -6,6 +6,7 @@ import {
 } from "../_shared/resend.ts";
 import {
     classifyIncidentNotification,
+    hasExpectedServiceRoleClaims,
     nextMonitorFailureState,
     parseBetterStackStatus,
     providerUpdateFingerprintInput,
@@ -165,6 +166,19 @@ const queueNotification = async (
     return !suppressed;
 };
 
+const legacyEmailBodyToParagraphs = (bodyHtml: string): string[] => {
+    const normalized = bodyHtml
+        .trim()
+        .replace(/<div\b/gi, "<span")
+        .replace(/<\/div>/gi, "</span>")
+        .replace(/^<p\b[^>]*>/i, "")
+        .replace(/<\/p>$/i, "");
+    return normalized
+        .split(/<\/p>\s*<p\b[^>]*>/i)
+        .map((paragraph) => paragraph.trim())
+        .filter(Boolean);
+};
+
 const processNotificationOutbox = async (supabase: SupabaseClient, sourceId: string): Promise<void> => {
     const { data, error } = await supabase
         .from("provider_status_notification_deliveries")
@@ -189,15 +203,20 @@ const processNotificationOutbox = async (supabase: SupabaseClient, sourceId: str
             const payload = asRecord(delivery.payload);
             const recipients = asArray(delivery.recipients).map((item) => cleanText(item)).filter(Boolean);
             if (recipients.length === 0) throw new Error("No hay destinatarios técnicos activos.");
+            const bodyParagraphs = legacyEmailBodyToParagraphs(cleanText(payload.bodyHtml, 30000));
             const result = await sendResendEmail({
                 ...resend,
                 to: recipients,
                 subject: cleanText(payload.subject, 240),
                 html: renderSimpliaEmail({
-                    eyebrow: cleanText(payload.eyebrow, 100) || "Estado de proveedores",
                     title: cleanText(payload.title, 240),
-                    bodyHtml: cleanText(payload.bodyHtml, 30000),
-                    footerText: "Aviso interno del monitor de proveedores de SimpliaLeads.",
+                    paragraphsHtml: [
+                        `<span style="font-size:12px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:#203885;">${
+                            escapeHtml(cleanText(payload.eyebrow, 100) || "Estado de proveedores")
+                        }</span>`,
+                        ...bodyParagraphs,
+                    ],
+                    footnote: "Aviso interno del monitor de proveedores de SimpliaLeads.",
                 }),
                 idempotencyKey: `provider-${(await sha256(cleanText(delivery.event_key))).slice(0, 40)}`,
                 tags: [{ name: "category", value: "provider-status" }],
@@ -627,6 +646,7 @@ const adminDashboard = async (supabase: SupabaseClient) => {
             incidentId: nullableText(row.incident_id),
             title: cleanText(row.title),
             message: cleanText(row.message),
+            noticeType: cleanText(row.notice_type) || "incident",
             scope: cleanText(row.scope),
             status: cleanText(row.status),
             targetOrganizationIds: targetsByNotice.get(cleanText(row.id)) || [],
@@ -714,6 +734,7 @@ const publishNotice = async (supabase: SupabaseClient, admin: AuthProfile, body:
         incident_id: incidentId,
         title,
         message,
+        notice_type: "incident",
         scope,
         published_by: admin.userId,
     }).select("id").single();
@@ -771,7 +792,20 @@ Deno.serve(async (req) => {
         const bearer = cleanText(req.headers.get("Authorization")).replace(/^Bearer\s+/i, "");
 
         if (action === "sync") {
-            if (!bearer || bearer !== serviceRoleKey) {
+            const projectRef = (() => {
+                try {
+                    return new URL(supabaseUrl).hostname.split(".")[0] || "";
+                } catch {
+                    return "";
+                }
+            })();
+            const hasServiceRole = bearer === serviceRoleKey
+                || hasExpectedServiceRoleClaims(
+                    bearer,
+                    `${supabaseUrl.replace(/\/+$/, "")}/auth/v1`,
+                    projectRef,
+                );
+            if (!bearer || !hasServiceRole) {
                 return jsonResponse({ ok: false, error: "El cron requiere el bearer de servicio dedicado." }, { status: 401 });
             }
             return jsonResponse({ ok: true, ...(await synchronizeChatwoot(supabase, "cron")) });
@@ -827,18 +861,70 @@ Deno.serve(async (req) => {
         if (action === "admin_close_customer_notice") {
             const noticeId = cleanText(body.noticeId, 80);
             if (!noticeId) throw new Error("Falta el aviso.");
+            const publishResolution = asBoolean(body.publishResolution);
+            const finalTitle = cleanText(body.finalTitle, 160);
+            const finalMessage = cleanText(body.finalMessage, 4000);
+            if (publishResolution && (finalTitle.length < 3 || finalMessage.length < 10)) {
+                throw new Error("Confirma el título y el mensaje final para clientes.");
+            }
+            const { data: currentNotice, error: readError } = await supabase.from("customer_service_notices")
+                .select("*").eq("id", noticeId).eq("status", "active").single();
+            if (readError) throw new Error(readError.message);
+            const current = currentNotice as UnknownRecord;
+            const { data: currentTargets, error: targetsError } = await supabase
+                .from("customer_service_notice_targets")
+                .select("organization_id")
+                .eq("notice_id", noticeId);
+            if (targetsError) throw new Error(targetsError.message);
             const { error } = await supabase.from("customer_service_notices").update({
                 status: "closed",
                 closed_at: new Date().toISOString(),
                 closed_by: admin.userId,
             }).eq("id", noticeId).eq("status", "active");
             if (error) throw new Error(error.message);
+            if (publishResolution) {
+                try {
+                    const { data: resolutionNotice, error: resolutionError } = await supabase
+                        .from("customer_service_notices")
+                        .insert({
+                            incident_id: nullableText(current.incident_id, 80),
+                            title: finalTitle,
+                            message: finalMessage,
+                            notice_type: "resolution",
+                            scope: cleanText(current.scope),
+                            published_by: admin.userId,
+                        })
+                        .select("id")
+                        .single();
+                    if (resolutionError) throw new Error(resolutionError.message);
+                    const resolutionId = cleanText((resolutionNotice as UnknownRecord).id);
+                    const targetIds = ((currentTargets ?? []) as UnknownRecord[])
+                        .map((row) => cleanText(row.organization_id))
+                        .filter(Boolean);
+                    if (targetIds.length > 0) {
+                        const { error: copyError } = await supabase.from("customer_service_notice_targets")
+                            .insert(targetIds.map((organizationId) => ({
+                                notice_id: resolutionId,
+                                organization_id: organizationId,
+                            })));
+                        if (copyError) throw new Error(copyError.message);
+                    }
+                } catch (resolutionError) {
+                    await supabase.from("customer_service_notices").update({
+                        status: "active",
+                        closed_at: null,
+                        closed_by: null,
+                    }).eq("id", noticeId);
+                    throw resolutionError;
+                }
+            }
             return jsonResponse({ ok: true });
         }
         if (action === "admin_send_test_email") {
             const source = await getChatwootSource(supabase);
+            const eventKey = `${source.provider_key}:test:${crypto.randomUUID()}`;
             const queued = await queueNotification(supabase, source, {
-                eventKey: `${source.provider_key}:test:${crypto.randomUUID()}`,
+                eventKey,
                 eventType: "test",
                 subject: `[SimpliaLeads][${source.display_name}][Prueba] Monitor de proveedores`,
                 title: "Correo técnico de prueba",
@@ -846,6 +932,16 @@ Deno.serve(async (req) => {
                 force: true,
             });
             if (queued) await processNotificationOutbox(supabase, source.id);
+            const { data: delivery, error: deliveryError } = await supabase
+                .from("provider_status_notification_deliveries")
+                .select("status, last_error")
+                .eq("event_key", eventKey)
+                .single();
+            if (deliveryError) throw new Error(deliveryError.message);
+            const result = delivery as UnknownRecord;
+            if (cleanText(result.status) !== "sent") {
+                throw new Error(cleanText(result.last_error) || "Resend no confirmó el envío de prueba.");
+            }
             return jsonResponse({ ok: true });
         }
         return jsonResponse({ ok: false, error: "Acción no soportada." }, { status: 400 });

@@ -83,6 +83,7 @@ export interface CustomerServiceNotice {
     incidentId: string | null;
     title: string;
     message: string;
+    noticeType: "incident" | "resolution";
     scope: "all" | "selected";
     status: "active" | "closed";
     targetOrganizationIds: string[];
@@ -173,4 +174,3 @@ export const sortProviderIncidents = (incidents: ProviderIncident[]): ProviderIn
     [...incidents].sort((left, right) =>
         INCIDENT_SEVERITY[left.status] - INCIDENT_SEVERITY[right.status]
         || Date.parse(right.startsAt || "1970-01-01") - Date.parse(left.startsAt || "1970-01-01"));
-

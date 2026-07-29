@@ -625,3 +625,48 @@ Estado vigente: **diseño aprobado; implementación por fases en curso**. Diseñ
 - **Gap que cierra**: nada marca jamás `bre.prompt_versions.status = 'published'` — todas las versiones quedan `candidate` y el nodo "Bring BRE bot version" de n8n toma la última por `version_number`. El módulo introduce el ciclo real (`publish`/`rollback` + `published_at/by` + backfill para negocios activados) y el cambio manual de la query de n8n a `status='published'` (ambos workflows, en la UI de n8n — ver `N8N_WORKFLOW.md` §0 por qué no por API).
 - **Sidebar**: se agregan «Campañas» (módulo Outbound futuro — spec en `docs/outbound/`) e «Integraciones» (conexión de canales: WhatsApp, Instagram, TikTok, Facebook, Telegram, página web) como ítems deshabilitados `Próximamente`, visibles solo para admins.
 - **Docs centralizados** (antes en la carpeta externa de PMO): `docs/onboarding-break/` (spec + roadmap originales con mapa doc→realidad), `docs/outbound/` (spec v0.2 auditada), `docs/ajustes/` (diseño canónico). Ver Plan Maestro §3.3 (actualización v1.5, INI-09/INI-10/INI-11).
+
+## 19. Monitoreo global de proveedores e incidentes (2026-07-29)
+
+Estado vigente: **implementado, validado y desplegado en producción**. Manual canónico:
+`docs/provider-status/MONITOREO_PROVEEDORES_E_INCIDENTES_SIMPLIALEADS.md` y su versión
+Word.
+
+- `/admin` tiene un sexto módulo, **Operación**, más un indicador de estado permanente en la
+  cabecera. La frescura vence a los 15 minutos: el estado efectivo se convierte en
+  `unknown`/“Sin verificar”.
+- El adaptador inicial consume únicamente `https://status.chatwoot.com/index.json`, la API
+  JSON pública de Better Stack. Persiste estado global, componentes, incidentes, versiones
+  inmutables de actualizaciones, ejecuciones y entregas de correo en tablas globales sin
+  `organization_id`, todas con RLS y sin grants para `anon`/`authenticated`.
+- `provider-status-api` separa `sync` (JWT `service_role` validado por el gateway y por
+  claims/`ref` del proyecto) de acciones
+  `admin_*` (`platform_admin`) y de `get_active_customer_notice` (organización resuelta desde
+  sesión/view-as, nunca desde el body).
+- El bootstrap importa historial sin spam; los eventos posteriores usan `event_key` único y
+  huella de contenido. Resend alerta incidente, actualización, resolución, tres fallos
+  consecutivos y recuperación. Destinatario inicial:
+  `justin.gomezcoello@simpliaconsulting.com`.
+- El aviso cliente es manual, en español y de alcance obligatorio (todos/selección). Se
+  muestra en `CustomerAppShell`; cerrar el incidente y cerrar el aviso son decisiones
+  independientes.
+- Migraciones productivas: `20260729120000_provider_status_monitoring.sql` y
+  `20260729121000_provider_status_cron.sql`. `provider_status_cron_jwt` está en Vault y
+  `provider-status-chatwoot` está activo como job 11 con `*/5 * * * *`.
+- Prueba focalizada: `tests/features/providerStatusModel.test.mjs` con snapshot degradado del
+  29-07-2026; cubre parser, estado actual vs disponibilidad, bootstrap, cambio de contenido,
+  resolución, repetición, mantenimiento/desconocido, tercer fallo, frescura, etiquetas, RLS
+  y autorización moderna/legacy del cron.
+- Bootstrap productivo: estado `degraded`, 13 componentes, 6 incidentes y 24
+  actualizaciones; la repetición dejó 0 incidentes y 0 actualizaciones nuevas.
+- El único correo bootstrap vigente quedó `sent` a
+  `justin.gomezcoello@simpliaconsulting.com` mediante Resend
+  (`c67a212e-ceda-4c7a-9d9e-6a1d115fe899`). La incompatibilidad inicial con la firma del
+  helper `renderSimpliaEmail` se detectó en el outbox, se corrigió y se reintentó sin crear
+  una segunda entrega.
+- Edge Function productiva: `provider-status-api` v4, `ACTIVE`, `verify_jwt=true`. Un JWT no
+  privilegiado fue rechazado con HTTP 401.
+- Frontend productivo: Cloudflare Worker `simplia-leads-saas`, versión
+  `efe299ea-a60c-44b5-8a29-31a1f347c431`,
+  `https://simplia-leads-saas.gerencia-49f.workers.dev`. `/admin` respondió HTTP 200 con el
+  asset vigente después del despliegue.
