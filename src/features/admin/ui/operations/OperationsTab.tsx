@@ -6,6 +6,7 @@ import {
     CheckCircle2,
     Clock3,
     ExternalLink,
+    Info,
     Loader2,
     MailCheck,
     Plus,
@@ -60,6 +61,16 @@ export const PROVIDER_STATUS_QUERY_KEY = ["admin", "provider-status"] as const;
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
+const DELIVERY_EVENT_LABELS: Record<string, string> = {
+    bootstrap_active: "Resumen inicial del incidente activo",
+    incident_new: "Incidente nuevo",
+    incident_update: "Nueva actualización del proveedor",
+    incident_resolved: "Incidente resuelto",
+    monitor_failure: "Monitor sin respuesta durante 15 minutos",
+    monitor_recovered: "Monitor recuperado",
+    test: "Correo de prueba solicitado manualmente",
+};
+
 const formatUtc = (value: string | null): string => {
     if (!value) return "Sin dato";
     return new Intl.DateTimeFormat("es-EC", {
@@ -84,6 +95,65 @@ const StatusBadge = ({ status }: { status: keyof typeof PROVIDER_STATUS_LABELS }
     </Badge>
 );
 
+const MonitorExplainerCard = () => (
+    <Card className="border-blue-200 bg-blue-50/40">
+        <CardHeader className="pb-4">
+            <div className="flex items-start gap-3">
+                <span className="rounded-full bg-blue-100 p-2 text-blue-700">
+                    <Info className="h-5 w-5" />
+                </span>
+                <div className="space-y-1">
+                    <CardTitle className="text-lg">Cómo funciona este módulo</CardTitle>
+                    <CardDescription>
+                        El monitoreo automático, los correos internos y los avisos para clientes son acciones diferentes.
+                    </CardDescription>
+                </div>
+            </div>
+        </CardHeader>
+        <CardContent className="space-y-4">
+            <Alert className="border-blue-200 bg-white/80">
+                <Info className="h-4 w-4 text-blue-700" />
+                <AlertTitle>Consultar cada 5 minutos no significa enviar un correo cada 5 minutos</AlertTitle>
+                <AlertDescription>
+                    La consulta es silenciosa. Solo se envía correo cuando aparece una novedad real o cuando el propio monitor acumula tres fallos consecutivos.
+                </AlertDescription>
+            </Alert>
+            <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+                {[
+                    {
+                        step: "1",
+                        title: "Consulta automática",
+                        description: "Cada 5 minutos lee el estado oficial de Chatwoot y registra la ejecución.",
+                    },
+                    {
+                        step: "2",
+                        title: "Detecta cambios",
+                        description: "Compara con el dato anterior y evita duplicar incidentes, actualizaciones o correos.",
+                    },
+                    {
+                        step: "3",
+                        title: "Alerta al equipo",
+                        description: "Envía correo solo por incidente, actualización, resolución, fallo prolongado o recuperación.",
+                    },
+                    {
+                        step: "4",
+                        title: "Simplia decide",
+                        description: "Un administrador revisa el impacto y, solo si hace falta, crea un banner para clientes.",
+                    },
+                ].map((item) => (
+                    <div key={item.step} className="rounded-lg border bg-white p-4">
+                        <div className="mb-2 flex items-center gap-2">
+                            <Badge className="h-6 w-6 justify-center rounded-full p-0">{item.step}</Badge>
+                            <p className="text-sm font-semibold">{item.title}</p>
+                        </div>
+                        <p className="text-xs leading-5 text-muted-foreground">{item.description}</p>
+                    </div>
+                ))}
+            </div>
+        </CardContent>
+    </Card>
+);
+
 const IncidentCard = ({
     incident,
     dashboard,
@@ -99,10 +169,10 @@ const IncidentCard = ({
     const acknowledge = useMutation({
         mutationFn: () => acknowledgeProviderIncident(incident.id, note),
         onSuccess: () => {
-            toast.success("Incidente acusado y nota guardada.");
+            toast.success("Incidente marcado como revisado y nota interna guardada.");
             void invalidate();
         },
-        onError: (error) => toast.error(error instanceof Error ? error.message : "No se pudo acusar el incidente."),
+        onError: (error) => toast.error(error instanceof Error ? error.message : "No se pudo marcar el incidente como revisado."),
     });
     const assign = useMutation({
         mutationFn: (assignedTo: string | null) => assignProviderIncident(incident.id, assignedTo),
@@ -122,7 +192,7 @@ const IncidentCard = ({
                             <StatusBadge status={incident.status} />
                             {incident.acknowledgedAt && (
                                 <Badge variant="secondary" className="gap-1">
-                                    <CheckCircle2 className="h-3 w-3" /> Acusado
+                                    <CheckCircle2 className="h-3 w-3" /> Revisado internamente
                                 </Badge>
                             )}
                         </div>
@@ -159,6 +229,16 @@ const IncidentCard = ({
                 </div>
 
                 <div className="grid gap-4 rounded-lg border bg-muted/20 p-4 md:grid-cols-2">
+                    <div className="flex gap-3 rounded-md border border-blue-200 bg-blue-50 p-3 md:col-span-2">
+                        <Info className="mt-0.5 h-4 w-4 shrink-0 text-blue-700" />
+                        <div className="space-y-1">
+                            <p className="text-sm font-semibold">Gestión interna de Simplia</p>
+                            <p className="text-xs leading-5 text-muted-foreground">
+                                Asigna quién dará seguimiento, registra el posible impacto y marca el incidente como revisado.
+                                Esto no modifica el estado oficial, no cierra el incidente y no avisa a ningún cliente.
+                            </p>
+                        </div>
+                    </div>
                     <div className="space-y-2">
                         <Label>Responsable interno</Label>
                         <Select
@@ -176,6 +256,9 @@ const IncidentCard = ({
                                 ))}
                             </SelectContent>
                         </Select>
+                        <p className="text-xs text-muted-foreground">
+                            Persona del equipo que coordinará el seguimiento. El cambio se guarda al seleccionarla.
+                        </p>
                     </div>
                     <div className="space-y-2">
                         <Label htmlFor={`note-${incident.id}`}>Nota interna de impacto</Label>
@@ -186,19 +269,27 @@ const IncidentCard = ({
                             placeholder="Qué procesos o clientes podrían estar afectados..."
                             rows={3}
                         />
+                        <p className="text-xs text-muted-foreground">
+                            Solo la ven los administradores de Simplia; nunca se muestra al cliente.
+                        </p>
                     </div>
-                    <div className="flex flex-wrap gap-2 md:col-span-2">
-                        <Button
-                            size="sm"
-                            onClick={() => acknowledge.mutate()}
-                            disabled={acknowledge.isPending}
-                        >
-                            {acknowledge.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-                            {incident.acknowledgedAt ? "Guardar nota" : "Acusar incidente"}
-                        </Button>
-                        <Button size="sm" variant="outline" onClick={() => onPublishNotice(incident)}>
-                            <BellRing className="mr-2 h-4 w-4" /> Publicar aviso para clientes
-                        </Button>
+                    <div className="space-y-2 md:col-span-2">
+                        <div className="flex flex-wrap gap-2">
+                            <Button
+                                size="sm"
+                                onClick={() => acknowledge.mutate()}
+                                disabled={acknowledge.isPending}
+                            >
+                                {acknowledge.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                                {incident.acknowledgedAt ? "Guardar nota interna" : "Marcar como revisado"}
+                            </Button>
+                            <Button size="sm" variant="outline" onClick={() => onPublishNotice(incident)}>
+                                <BellRing className="mr-2 h-4 w-4" /> Crear banner para clientes
+                            </Button>
+                        </div>
+                        <p className="text-xs text-muted-foreground">
+                            “Marcar como revisado” deja constancia interna. “Crear banner” abre un formulario y no publica nada hasta la confirmación final.
+                        </p>
                     </div>
                 </div>
             </CardContent>
@@ -255,17 +346,26 @@ const NoticeDialog = ({
         <Dialog open={open} onOpenChange={onOpenChange}>
             <DialogContent className="max-h-[90vh] max-w-2xl overflow-y-auto">
                 <DialogHeader>
-                    <DialogTitle>Publicar aviso para clientes</DialogTitle>
+                    <DialogTitle>Crear banner informativo para clientes</DialogTitle>
                     <DialogDescription>
-                        Redacta el mensaje en español. No se copiará ni traducirá automáticamente el comunicado de Chatwoot.
+                        Redacta un mensaje propio de Simplia, selecciona quién debe verlo y revisa la vista previa antes de publicarlo.
                     </DialogDescription>
                 </DialogHeader>
                 <div className="space-y-4">
+                    <Alert className="border-blue-200 bg-blue-50">
+                        <Info className="h-4 w-4 text-blue-700" />
+                        <AlertTitle>Este aviso aparece dentro del portal del cliente</AlertTitle>
+                        <AlertDescription>
+                            No envía correo ni WhatsApp. Tampoco copia automáticamente el nombre Chatwoot, el texto técnico del proveedor ni las notas internas.
+                        </AlertDescription>
+                    </Alert>
                     {incident && (
                         <Alert>
                             <Siren className="h-4 w-4" />
-                            <AlertTitle>Fuente interna vinculada</AlertTitle>
-                            <AlertDescription>{incident.title}</AlertDescription>
+                            <AlertTitle>Incidente de referencia — solo para el administrador</AlertTitle>
+                            <AlertDescription>
+                                {incident.title}. Esta referencia no será visible en el banner del cliente.
+                            </AlertDescription>
                         </Alert>
                     )}
                     <div className="space-y-2">
@@ -296,6 +396,9 @@ const NoticeDialog = ({
                                 <SelectItem value="selected">Organizaciones seleccionadas</SelectItem>
                             </SelectContent>
                         </Select>
+                        <p className="text-xs text-muted-foreground">
+                            “Todas” muestra el banner a cada organización. “Seleccionadas” limita exactamente qué negocios podrán verlo.
+                        </p>
                     </div>
                     {scope === "selected" && (
                         <div className="max-h-48 space-y-2 overflow-y-auto rounded-md border p-3">
@@ -312,7 +415,7 @@ const NoticeDialog = ({
                     )}
                     <Card className="bg-slate-50">
                         <CardHeader className="pb-2">
-                            <CardDescription>Vista previa</CardDescription>
+                            <CardDescription>Vista previa · así aparecerá dentro del portal del cliente</CardDescription>
                             <CardTitle className="text-base">{title || "Título del aviso"}</CardTitle>
                         </CardHeader>
                         <CardContent>
@@ -327,7 +430,7 @@ const NoticeDialog = ({
                         disabled={publish.isPending || title.trim().length < 3 || message.trim().length < 10 || (scope === "selected" && selectedIds.length === 0)}
                     >
                         {publish.isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Send className="mr-2 h-4 w-4" />}
-                        Publicar aviso
+                        Publicar banner en el portal
                     </Button>
                 </DialogFooter>
             </DialogContent>
@@ -386,25 +489,42 @@ const TechnicalRecipientsCard = ({ dashboard }: { dashboard: ProviderStatusDashb
             <CardHeader>
                 <CardTitle className="text-lg">Monitor y destinatarios técnicos</CardTitle>
                 <CardDescription>
-                    Lista independiente de pagos, activaciones y soporte. Los destinatarios inactivos se conservan sin recibir alertas.
+                    Configuración interna e independiente de pagos, activaciones y soporte.
                 </CardDescription>
             </CardHeader>
             <CardContent className="space-y-5">
+                <Alert className="border-amber-200 bg-amber-50">
+                    <Info className="h-4 w-4 text-amber-700" />
+                    <AlertTitle>El sondeo y el correo son controles separados</AlertTitle>
+                    <AlertDescription>
+                        El sondeo consulta 12 veces por hora. Una ejecución normal no genera correo; las alertas se disparan únicamente cuando cambia algo importante.
+                    </AlertDescription>
+                </Alert>
                 <div className="flex items-center justify-between gap-4">
                     <div>
-                        <p className="text-sm font-medium">Sondeo cada 5 minutos</p>
-                        <p className="text-xs text-muted-foreground">El cron omite la sincronización si está desactivado.</p>
+                        <p className="text-sm font-medium">Consulta automática cada 5 minutos</p>
+                        <p className="text-xs text-muted-foreground">
+                            Lee y registra el estado. Si se desactiva, el cron no sincroniza.
+                        </p>
                     </div>
                     <Switch checked={isEnabled} onCheckedChange={setIsEnabled} />
                 </div>
                 <div className="flex items-center justify-between gap-4">
                     <div>
-                        <p className="text-sm font-medium">Alertas internas por correo</p>
-                        <p className="text-xs text-muted-foreground">Incidente, actualización, resolución, fallo y recuperación.</p>
+                        <p className="text-sm font-medium">Correos por novedades importantes</p>
+                        <p className="text-xs text-muted-foreground">
+                            Incidente nuevo, actualización, resolución, 3 fallos seguidos y recuperación.
+                        </p>
                     </div>
                     <Switch checked={emailEnabled} onCheckedChange={setEmailEnabled} />
                 </div>
                 <div className="space-y-2">
+                    <div>
+                        <p className="text-sm font-medium">Quién recibe los correos técnicos</p>
+                        <p className="text-xs text-muted-foreground">
+                            Desactivar un destinatario lo conserva en la lista sin enviarle nuevas alertas.
+                        </p>
+                    </div>
                     {recipients.map((recipient) => (
                         <div key={recipient.email} className="flex items-center gap-2 rounded-md border p-2">
                             <Switch
@@ -441,13 +561,16 @@ const TechnicalRecipientsCard = ({ dashboard }: { dashboard: ProviderStatusDashb
                 </div>
                 <div className="flex flex-wrap gap-2">
                     <Button onClick={() => save.mutate()} disabled={save.isPending || recipients.length === 0}>
-                        {save.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />} Guardar
+                        {save.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />} Guardar configuración
                     </Button>
                     <Button variant="outline" onClick={() => test.mutate()} disabled={test.isPending || recipients.every((item) => !item.isActive)}>
                         {test.isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <MailCheck className="mr-2 h-4 w-4" />}
                         Enviar prueba
                     </Button>
                 </div>
+                <p className="text-xs text-muted-foreground">
+                    “Enviar prueba” sí genera un único correo inmediato para comprobar la configuración.
+                </p>
             </CardContent>
         </Card>
     );
@@ -602,6 +725,8 @@ export const OperationsTab = () => {
                 </Button>
             </div>
 
+            <MonitorExplainerCard />
+
             <Card className={providerStatusClasses(status)}>
                 <CardContent className="flex flex-col gap-4 p-6 md:flex-row md:items-center md:justify-between">
                     <div className="space-y-2">
@@ -680,8 +805,13 @@ export const OperationsTab = () => {
             </section>
 
             <section className="space-y-4">
-                <h3 className="text-xl font-semibold">Avisos vigentes para clientes</h3>
-                {activeNotices.length === 0 && <p className="text-sm text-muted-foreground">No hay banners activos.</p>}
+                <div>
+                    <h3 className="text-xl font-semibold">Banners vigentes para clientes</h3>
+                    <p className="text-sm text-muted-foreground">
+                        Aquí solo aparecen avisos creados manualmente por Simplia. Si no hay banners activos, el cliente no ve ningún mensaje.
+                    </p>
+                </div>
+                {activeNotices.length === 0 && <p className="text-sm text-muted-foreground">No hay banners activos; los portales de clientes no muestran avisos operativos.</p>}
                 {activeNotices.map((notice) => (
                     <Card key={notice.id}>
                         <CardContent className="flex flex-col gap-3 p-4 sm:flex-row sm:items-start sm:justify-between">
@@ -712,7 +842,9 @@ export const OperationsTab = () => {
                 <Card>
                     <CardHeader>
                         <CardTitle className="text-lg">Ejecuciones del monitor</CardTitle>
-                        <CardDescription>La evidencia propia confirma si la función terminó, no solo si pg_cron despachó HTTP.</CardDescription>
+                        <CardDescription>
+                            Una fila “Exitosa” cada 5 minutos es normal: confirma la consulta técnica y no representa un correo enviado.
+                        </CardDescription>
                     </CardHeader>
                     <CardContent className="space-y-3">
                         {dashboard.syncRuns.slice(0, 10).map((run) => (
@@ -734,8 +866,10 @@ export const OperationsTab = () => {
 
             <Card>
                 <CardHeader>
-                    <CardTitle className="text-lg">Auditoría de alertas técnicas</CardTitle>
-                    <CardDescription>Deduplicación, reintentos y resultado devuelto por Resend.</CardDescription>
+                    <CardTitle className="text-lg">Correos técnicos procesados</CardTitle>
+                    <CardDescription>
+                        A diferencia de las ejecuciones del monitor, cada fila de esta sección sí representa una alerta o prueba procesada por Resend.
+                    </CardDescription>
                 </CardHeader>
                 <CardContent className="space-y-3">
                     {dashboard.deliveries.length === 0 && (
@@ -744,7 +878,9 @@ export const OperationsTab = () => {
                     {dashboard.deliveries.slice(0, 10).map((delivery) => (
                         <div key={delivery.id} className="flex flex-col gap-2 border-b pb-3 last:border-0 sm:flex-row sm:items-start sm:justify-between">
                             <div>
-                                <p className="text-sm font-medium">{delivery.eventType.replace(/_/g, " ")}</p>
+                                <p className="text-sm font-medium">
+                                    {DELIVERY_EVENT_LABELS[delivery.eventType] ?? delivery.eventType.replace(/_/g, " ")}
+                                </p>
                                 <p className="text-xs text-muted-foreground">
                                     {formatEcuador(delivery.createdAt)} · {delivery.recipients.join(", ") || "Sin destinatarios"} · intento {delivery.attempts}
                                 </p>
