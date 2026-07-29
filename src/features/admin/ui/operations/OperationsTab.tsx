@@ -185,6 +185,10 @@ const IncidentCard = ({
     const [note, setNote] = useState(incident.internalNote ?? "");
     const updatesNewestFirst = [...incident.updates].reverse();
     const latestUpdate = updatesNewestFirst[0] ?? null;
+    const reviewer = dashboard.admins.find((admin) => admin.id === incident.acknowledgedBy);
+    const assignee = dashboard.admins.find((admin) => admin.id === incident.assignedTo);
+    const reviewerName = reviewer?.displayName || reviewer?.email || "Administrador de Simplia";
+    const assigneeName = assignee?.displayName || assignee?.email || (incident.assignedTo ? "Administrador de Simplia" : "Sin asignar");
     const invalidate = () => queryClient.invalidateQueries({ queryKey: PROVIDER_STATUS_QUERY_KEY });
     const acknowledge = useMutation({
         mutationFn: () => acknowledgeProviderIncident(incident.id, note),
@@ -244,6 +248,28 @@ const IncidentCard = ({
                 ) : (
                     <p className="text-sm text-muted-foreground">El proveedor no publicó actualizaciones detalladas.</p>
                 )}
+
+                <div className="grid gap-3 rounded-lg border bg-slate-50 p-4 sm:grid-cols-3">
+                    <div>
+                        <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Revisión interna</p>
+                        <p className="mt-1 text-sm font-medium">
+                            {incident.acknowledgedAt ? `Revisado por ${reviewerName}` : "Pendiente de revisión"}
+                        </p>
+                        {incident.acknowledgedAt && (
+                            <p className="text-xs text-muted-foreground">{formatEcuador(incident.acknowledgedAt)}</p>
+                        )}
+                    </div>
+                    <div>
+                        <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Responsable</p>
+                        <p className="mt-1 text-sm font-medium">{assigneeName}</p>
+                    </div>
+                    <div>
+                        <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Nota interna guardada</p>
+                        <p className="mt-1 line-clamp-2 whitespace-pre-wrap text-sm">
+                            {incident.internalNote?.trim() || "Sin nota interna"}
+                        </p>
+                    </div>
+                </div>
 
                 {updatesNewestFirst.length > 0 && (
                     <ExpandableHelp label={`Ver historial del proveedor (${updatesNewestFirst.length})`}>
