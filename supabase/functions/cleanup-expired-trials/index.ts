@@ -1,6 +1,7 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { getResendEnv, renderSimpliaEmail, sendResendEmail } from "../_shared/resend.ts";
+import { isServiceRoleRequest } from "../_shared/service-role-auth.ts";
 
 type UnknownRecord = Record<string, unknown>;
 type SupabaseClient = ReturnType<typeof createClient>;
@@ -14,19 +15,6 @@ const corsHeaders = {
 const cleanText = (value: unknown) => String(value ?? "").trim();
 const errorMessage = (error: unknown) =>
     error instanceof Error ? error.message : cleanText(error) || "Error desconocido";
-
-const readJwtRole = (token: string) => {
-    try {
-        const payload = token.split(".")[1];
-        if (!payload) return "";
-        const normalized = payload.replace(/-/g, "+").replace(/_/g, "/");
-        const padded = normalized.padEnd(Math.ceil(normalized.length / 4) * 4, "=");
-        const claims = JSON.parse(atob(padded)) as UnknownRecord;
-        return cleanText(claims.role);
-    } catch {
-        return "";
-    }
-};
 
 const jsonResponse = (payload: UnknownRecord, status = 200) =>
     new Response(JSON.stringify(payload), {
@@ -216,7 +204,7 @@ serve(async (req) => {
     // The Edge gateway verifies the JWT signature before invoking this
     // function. Checking the signed service-role claim keeps pg_cron working
     // across automatic key rotations while still rejecting user JWTs.
-    if (authorization !== serviceRoleKey && readJwtRole(authorization) !== "service_role") {
+    if (!isServiceRoleRequest(authorization, serviceRoleKey)) {
         return jsonResponse({ ok: false, error: "No autorizado." }, 401);
     }
 

@@ -5,6 +5,7 @@ import type {
     HelpEventName,
     HelpFaqItem,
     HelpVideo,
+    MySupportTicket,
     SupportAdminWorkspace,
     SupportAttachment,
     SupportChannel,
@@ -129,7 +130,36 @@ const mapUpdate = (rawValue: unknown): SupportTicketUpdate => {
         updateType: text(raw.update_type),
         body: nullableText(raw.body),
         metadata: record(raw.metadata),
+        isInternal: raw.is_internal === undefined ? true : bool(raw.is_internal),
         createdAt: text(raw.created_at),
+    };
+};
+
+const mapMyTicket = (rawValue: unknown): MySupportTicket => {
+    const raw = record(rawValue);
+    return {
+        id: text(raw.id),
+        ticketNumber: text(raw.ticket_number),
+        organizationId: text(raw.organization_id),
+        requesterUserId: nullableText(raw.requester_user_id),
+        contactName: nullableText(raw.contact_name),
+        contactEmail: nullableText(raw.contact_email),
+        sourceChannel: text(raw.source_channel),
+        module: text(raw.module),
+        category: text(raw.category) as MySupportTicket['category'],
+        priority: text(raw.priority) as MySupportTicket['priority'],
+        status: text(raw.status) as MySupportTicket['status'],
+        title: text(raw.title),
+        description: text(raw.description),
+        firstResponseDueAt: nullableText(raw.first_response_due_at),
+        resolutionDueAt: nullableText(raw.resolution_due_at),
+        firstRespondedAt: nullableText(raw.first_responded_at),
+        reopenedCount: number(raw.reopened_count),
+        createdAt: text(raw.created_at),
+        updatedAt: text(raw.updated_at),
+        resolvedAt: nullableText(raw.resolved_at),
+        closedAt: nullableText(raw.closed_at),
+        closureReason: nullableText(raw.closure_reason),
     };
 };
 
@@ -190,12 +220,64 @@ export const supportClient = {
         module: string;
         urgency: string;
         problem: string;
-    }): Promise<{ ticketNumber: string; emailSent: boolean }> {
+        category?: string;
+    }): Promise<{ ticketId: string; ticketNumber: string; emailSent: boolean }> {
         const result = await invoke<BaseResponse & Raw>({ action: 'submit_support_request', ...input });
         return {
+            ticketId: text(result.ticket_id),
             ticketNumber: text(result.ticket_number),
             emailSent: bool(result.email_sent),
         };
+    },
+
+    async listMyTickets(status?: string): Promise<MySupportTicket[]> {
+        const result = await invoke<BaseResponse & Raw>({ action: 'list_my_tickets', status });
+        return rows(result.tickets).map(mapMyTicket);
+    },
+
+    async getMyTicket(ticketId: string): Promise<{
+        ticket: MySupportTicket;
+        updates: SupportTicketUpdate[];
+        attachments: SupportAttachment[];
+    }> {
+        const result = await invoke<BaseResponse & Raw>({ action: 'get_my_ticket', ticketId });
+        return {
+            ticket: mapMyTicket(result.ticket),
+            updates: rows(result.updates).map(mapUpdate),
+            attachments: rows(result.attachments).map(mapAttachment),
+        };
+    },
+
+    async replyToTicket(ticketId: string, message: string): Promise<{ status: string }> {
+        const result = await invoke<BaseResponse & Raw>({ action: 'reply_to_ticket', ticketId, message });
+        return { status: text(result.status) };
+    },
+
+    async uploadMyAttachment(ticketId: string, file: File): Promise<void> {
+        const upload = await invoke<BaseResponse & { storagePath: string; token: string }>({
+            action: 'create_my_ticket_attachment_upload',
+            ticketId,
+            fileName: file.name,
+            contentType: file.type,
+            sizeBytes: file.size,
+        });
+        const { error } = await supabase.storage.from('support-attachments').uploadToSignedUrl(upload.storagePath, upload.token, file, {
+            contentType: file.type,
+        });
+        if (error) throw new Error(error.message);
+        await invoke({
+            action: 'register_my_ticket_attachment',
+            ticketId,
+            storagePath: upload.storagePath,
+            fileName: file.name,
+            contentType: file.type,
+            sizeBytes: file.size,
+        });
+    },
+
+    async openMyAttachment(attachmentId: string): Promise<string> {
+        const result = await invoke<BaseResponse & { url: string }>({ action: 'get_my_attachment_url', attachmentId });
+        return result.url;
     },
 
     async getAdminWorkspace(): Promise<SupportAdminWorkspace> {
@@ -249,6 +331,11 @@ export const supportClient = {
 
     addTicketNote(ticketId: string, note: string) {
         return invoke({ action: 'admin_add_ticket_note', ticketId, note });
+    },
+
+    async adminReplyToTicket(ticketId: string, message: string, waitForCustomer = true): Promise<{ emailSent: boolean }> {
+        const result = await invoke<BaseResponse & Raw>({ action: 'admin_reply_ticket', ticketId, message, waitForCustomer });
+        return { emailSent: bool(result.emailSent) };
     },
 
     async uploadAttachment(ticketId: string, file: File): Promise<void> {

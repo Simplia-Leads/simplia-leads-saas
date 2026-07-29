@@ -3,7 +3,6 @@ import createJiti from "jiti";
 
 const jiti = createJiti(import.meta.url);
 const {
-    buildSupportMessage,
     canViewHelpContent,
     filterHelpFaqs,
     filterHelpVideos,
@@ -77,20 +76,14 @@ test("faq search includes answers", () => {
     assert.deepEqual(filterHelpFaqs([faq()], "periodo", "billing"), []);
 });
 
-test("support message carries context without changing the description", () => {
-    const message = buildSupportMessage({ organizationName: "Empresa Uno", module: "Facturación", problem: "No puedo subir el comprobante", urgency: "Alta" });
-    assert.match(message, /Empresa Uno/);
-    assert.match(message, /Facturación/);
-    assert.match(message, /No puedo subir el comprobante/);
-    assert.match(message, /Alta/);
-});
-
-test("durations and SLA targets are deterministic", () => {
+test("durations and SLA resolution targets are deterministic", () => {
     assert.equal(formatVideoDuration(300), "5 min");
     assert.equal(formatVideoDuration(185), "3:05 min");
     assert.equal(formatVideoDuration(null), "Duración por confirmar");
-    assert.equal(getSlaBusinessHours("p0"), 0);
+    // p0 = 4h, no 0 — con 0, addBusinessHours interpretaba "hoy a las 18:00",
+    // dejando a la prioridad crítica con el plazo más laxo de las cuatro.
+    assert.equal(getSlaBusinessHours("p0"), 4);
     assert.equal(getSlaBusinessHours("p1"), 9);
-    assert.equal(getSlaBusinessHours("p2"), 18);
-    assert.equal(getSlaBusinessHours("p3"), 27);
+    assert.equal(getSlaBusinessHours("p2"), 27);
+    assert.equal(getSlaBusinessHours("p3"), 45);
 });

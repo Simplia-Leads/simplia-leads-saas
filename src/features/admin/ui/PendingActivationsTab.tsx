@@ -27,6 +27,7 @@ import {
     adminSaveChatwootCredentials,
     listPendingActivations,
 } from "@/infrastructure/supabase/AdminPortalClient";
+import { supportClient } from "@/infrastructure/supabase/SupportClient";
 import type { OrgFilter, PendingActivationRow } from "@/features/admin/model/types";
 import { REVIEW_STATUS_LABELS, reviewStatusBadgeClassName } from "@/features/admin/model/statusLabels";
 import { resolveChatwootActivationInput, SELF_HOSTED_URL_EXAMPLE } from "@/features/admin/model/chatwootConnectionInput";
@@ -39,6 +40,7 @@ const ActivationForm = ({ row, onActivated }: { row: PendingActivationRow; onAct
     const [manualAccountId, setManualAccountId] = useState("");
     const [apiToken, setApiToken] = useState("");
     const [showApiToken, setShowApiToken] = useState(false);
+    const [whatsappGroupUrl, setWhatsappGroupUrl] = useState("");
     const [error, setError] = useState("");
     const [warning, setWarning] = useState("");
 
@@ -56,11 +58,31 @@ const ActivationForm = ({ row, onActivated }: { row: PendingActivationRow; onAct
             }
             return adminSaveChatwootCredentials(row.organizationId, apiToken.trim(), resolution.accountId, resolution.baseUrl);
         },
-        onSuccess: ({ warning: saveWarning, dashboardActive }) => {
+        onSuccess: async ({ warning: saveWarning, dashboardActive }) => {
             setWarning(saveWarning ?? "");
             if (dashboardActive) {
                 toast.success(`Dashboard de ${row.organizationName} activado`);
                 if (saveWarning) toast.warning(saveWarning, { duration: 12000 });
+                // Best-effort: si se pegó el link del grupo de WhatsApp dedicado,
+                // se registra como canal de soporte de esta empresa. Un fallo
+                // aquí no debe bloquear la activación, que ya ocurrió.
+                if (whatsappGroupUrl.trim()) {
+                    try {
+                        await supportClient.saveChannel({
+                            organizationId: row.organizationId,
+                            channelType: "whatsapp_group",
+                            label: `Grupo de WhatsApp · ${row.organizationName}`,
+                            destination: whatsappGroupUrl.trim(),
+                            status: "active",
+                        });
+                    } catch (channelError) {
+                        toast.error(
+                            channelError instanceof Error
+                                ? `No se pudo guardar el grupo de WhatsApp: ${channelError.message}`
+                                : "No se pudo guardar el grupo de WhatsApp.",
+                        );
+                    }
+                }
                 onActivated();
                 return;
             }
@@ -205,6 +227,19 @@ const ActivationForm = ({ row, onActivated }: { row: PendingActivationRow; onAct
                     {isSelfHosted
                         ? "Se toma automáticamente de la URL self-hosted. Para cambiarlo, corrige la URL de arriba."
                         : "Chatwoot Cloud: escribe solo el número de la cuenta (por ejemplo, 1)."}
+                </p>
+            </div>
+            <div className="space-y-2">
+                <Label htmlFor={`whatsappGroup-${row.organizationId}`}>Grupo de WhatsApp del negocio <span className="text-muted-foreground font-normal">(opcional)</span></Label>
+                <Input
+                    id={`whatsappGroup-${row.organizationId}`}
+                    placeholder="https://chat.whatsapp.com/..."
+                    value={whatsappGroupUrl}
+                    onChange={(event) => setWhatsappGroupUrl(event.target.value)}
+                    disabled={isPending}
+                />
+                <p className="text-xs text-muted-foreground">
+                    Crea el grupo dedicado a este negocio y pega aquí el link de invitación — se activa como su canal de WhatsApp en Contactarnos. Se puede cargar o cambiar después desde Soporte → Canales.
                 </p>
             </div>
             <AlertDialog>

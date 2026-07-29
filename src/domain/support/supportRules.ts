@@ -1,5 +1,5 @@
 import type { UserRole } from '@/context/authContextValue';
-import type { HelpCategory, HelpFaqItem, HelpVideo, SupportTicketPriority } from './types';
+import type { HelpCategory, HelpFaqItem, HelpVideo, SupportTicketCategory, SupportTicketPriority, SupportTicketStatus } from './types';
 
 export const HELP_CATEGORY_LABELS: Record<HelpCategory, string> = {
     start: 'Empieza aquí',
@@ -17,6 +17,39 @@ export const SUPPORT_PRIORITY_LABELS: Record<SupportTicketPriority, string> = {
     p1: 'P1 - Alto',
     p2: 'P2 - Medio',
     p3: 'P3 - Bajo',
+};
+
+export const SUPPORT_STATUS_LABELS: Record<SupportTicketStatus, string> = {
+    new: 'Nuevo',
+    in_review: 'En revisión',
+    waiting_customer: 'Esperando cliente',
+    escalated_technical: 'Escalado técnico',
+    escalated_commercial: 'Escalado comercial',
+    resolved: 'Resuelto',
+    closed: 'Cerrado',
+};
+
+// Misma tabla de estados, en segunda persona — para "Mis solicitudes" en el
+// Centro de Ayuda. "Esperando cliente" (la redacción usada en /admin) suena
+// a tercera persona cuando el propio cliente lee su ticket.
+export const MY_TICKET_STATUS_LABELS: Record<SupportTicketStatus, string> = {
+    ...SUPPORT_STATUS_LABELS,
+    waiting_customer: 'Esperando tu respuesta',
+};
+
+export const SUPPORT_CATEGORY_LABELS: Record<SupportTicketCategory, string> = {
+    platform_usage: 'Uso de plataforma',
+    data_metrics: 'Datos y métricas',
+    reports: 'Reportes',
+    conversations: 'Conversaciones',
+    followup: 'Seguimiento',
+    billing: 'Datos de facturación',
+    payments: 'Pagos y comprobantes',
+    plan_change: 'Cambio de plan',
+    cancellation: 'Cancelación',
+    technical_error: 'Error técnico',
+    configuration: 'Configuración',
+    feature_request: 'Mejora solicitada',
 };
 
 export const canViewHelpContent = (
@@ -63,24 +96,15 @@ export const formatVideoDuration = (seconds: number | null): string => {
     return remainder ? `${minutes}:${String(remainder).padStart(2, '0')} min` : `${minutes} min`;
 };
 
+// Horas hábiles objetivo de RESOLUCIÓN por prioridad (1 día hábil = 9h,
+// ventana 09:00-18:00 América/Guayaquil). Mantener sincronizado con
+// RESOLUTION_HOURS de supabase/functions/support-api/index.ts — antes p0
+// tenía 0 aquí y en el backend, lo que hacía que la prioridad más crítica
+// tuviera el plazo de resolución más laxo de las cuatro; ver SL-PMO-009 C04.
 export const getSlaBusinessHours = (priority: SupportTicketPriority): number => ({
-    p0: 0,
+    p0: 4,
     p1: 9,
-    p2: 18,
-    p3: 27,
+    p2: 27,
+    p3: 45,
 })[priority];
-
-export const buildSupportMessage = (input: {
-    organizationName: string;
-    module: string;
-    problem: string;
-    urgency: string;
-}): string => [
-    'Hola, necesito soporte con SimpliaLeads.',
-    `Empresa: ${input.organizationName || 'Sin identificar'}.`,
-    `Módulo: ${input.module}.`,
-    `Problema: ${input.problem.trim()}.`,
-    `Urgencia: ${input.urgency}.`,
-    'Adjunto captura si aplica.',
-].join(' ');
 

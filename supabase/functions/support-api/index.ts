@@ -1,6 +1,14 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { getResendEnv, renderSimpliaEmail, sendResendEmail } from "../_shared/resend.ts";
+import { isServiceRoleRequest } from "../_shared/service-role-auth.ts";
+import {
+    applyStatusTransition,
+    businessMinutesBetween,
+    SUPPORT_AUTO_CLOSE_MINUTES,
+    SUPPORT_REMINDER_MINUTES,
+    ticketDueDates,
+} from "../_shared/support-sla.ts";
 
 const corsHeaders = {
     "Access-Control-Allow-Origin": "*",
@@ -87,7 +95,7 @@ const getAuthProfile = async (
 
     const profileRole = cleanText((profile as UnknownRecord | null)?.role) || null;
     const isPlatformAdminProfile = profileRole === "platform_admin";
-    const organizationId = (isPlatformAdminProfile && adminViewOrganizationId)
+    let organizationId = (isPlatformAdminProfile && adminViewOrganizationId)
         ? adminViewOrganizationId
         : cleanText((profile as UnknownRecord | null)?.current_organization_id) || null;
     let membershipRole: string | null = null;
@@ -101,12 +109,18 @@ const getAuthProfile = async (
             .eq("status", "active")
             .maybeSingle();
         membershipRole = cleanText((membership as UnknownRecord | null)?.role) || null;
+        // Un miembro DESACTIVADO no cae en el select de arriba (status='active'),
+        // así que membershipRole queda null — pero antes organizationId seguía
+        // apuntando a la organización igual, dejando que un usuario dado de baja
+        // conservara acceso a sus tickets/soporte vía current_organization_id.
+        // Sin membresía activa, tratamos al usuario como sin organización.
+        if (!membershipRole) organizationId = null;
     }
 
     return {
         userId: userData.user.id,
         organizationId,
-        role: membershipRole || profileRole,
+        role: membershipRole || (isPlatformAdminProfile ? profileRole : null),
         isPlatformAdmin: profileRole === "platform_admin",
     };
 };
@@ -142,73 +156,6 @@ const resolveSupportChannels = async (supabase: SupabaseClient, organizationId: 
     return {
         whatsapp: pick(["whatsapp_group", "whatsapp_general"]),
         email: pick(["email"]),
-    };
-};
-
-const nextBusinessDay = (parts: { year: number; month: number; day: number; hour: number; minute: number }) => {
-    let cursor = new Date(Date.UTC(parts.year, parts.month, parts.day + 1, 0, 0, 0));
-    while ([0, 6].includes(cursor.getUTCDay())) cursor = new Date(cursor.getTime() + 86400000);
-    return {
-        year: cursor.getUTCFullYear(),
-        month: cursor.getUTCMonth(),
-        day: cursor.getUTCDate(),
-        hour: 9,
-        minute: 0,
-    };
-};
-
-const normalizeBusinessStart = (date: Date) => {
-    const local = new Date(date.getTime() - (5 * 60 * 60 * 1000));
-    let parts = {
-        year: local.getUTCFullYear(),
-        month: local.getUTCMonth(),
-        day: local.getUTCDate(),
-        hour: local.getUTCHours(),
-        minute: local.getUTCMinutes(),
-    };
-    const dayOfWeek = local.getUTCDay();
-    if ([0, 6].includes(dayOfWeek)) {
-        while ([0, 6].includes(new Date(Date.UTC(parts.year, parts.month, parts.day)).getUTCDay())) {
-            parts = nextBusinessDay({ ...parts, day: parts.day - 1 });
-        }
-    } else if (parts.hour < 9) {
-        parts.hour = 9;
-        parts.minute = 0;
-    } else if (parts.hour >= 18) {
-        parts = nextBusinessDay(parts);
-    }
-    return parts;
-};
-
-const fromEcuadorParts = (parts: { year: number; month: number; day: number; hour: number; minute: number }) =>
-    new Date(Date.UTC(parts.year, parts.month, parts.day, parts.hour + 5, parts.minute, 0));
-
-const addBusinessHours = (date: Date, hours: number): Date => {
-    let parts = normalizeBusinessStart(date);
-    if (hours <= 0) return fromEcuadorParts({ ...parts, hour: 18, minute: 0 });
-
-    let remainingMinutes = hours * 60;
-    while (remainingMinutes > 0) {
-        const availableMinutes = ((18 - parts.hour) * 60) - parts.minute;
-        if (remainingMinutes <= availableMinutes) {
-            const totalMinutes = (parts.hour * 60) + parts.minute + remainingMinutes;
-            parts.hour = Math.floor(totalMinutes / 60);
-            parts.minute = totalMinutes % 60;
-            remainingMinutes = 0;
-        } else {
-            remainingMinutes -= Math.max(availableMinutes, 0);
-            parts = nextBusinessDay(parts);
-        }
-    }
-    return fromEcuadorParts(parts);
-};
-
-const ticketDueDates = (createdAt: Date, priority: string) => {
-    const firstResponseHours: Record<string, number> = { p0: 1, p1: 4, p2: 9, p3: 18 };
-    const resolutionHours: Record<string, number> = { p0: 0, p1: 9, p2: 18, p3: 27 };
-    return {
-        firstResponseDueAt: addBusinessHours(createdAt, firstResponseHours[priority] ?? 9).toISOString(),
-        resolutionDueAt: addBusinessHours(createdAt, resolutionHours[priority] ?? 18).toISOString(),
     };
 };
 
@@ -267,7 +214,10 @@ const submitSupportRequest = async (
     if (problem.length < 8) throw new Error("Describe el problema con un poco más de detalle.");
 
     const priority = ({ "Crítica": "p0", "Alta": "p1", "Media": "p2", "Baja": "p3" } as Record<string, string>)[urgency] ?? "p2";
-    const category = ({
+    // El cliente ahora puede elegir la categoría explícitamente (Fase 2); si no
+    // manda una válida, se conserva el mapeo por módulo de antes.
+    const explicitCategory = cleanText(body.category);
+    const category = TICKET_CATEGORIES.has(explicitCategory) ? explicitCategory : ({
         "Seguimiento": "followup",
         "Conversaciones": "conversations",
         "Reportes": "reports",
@@ -307,7 +257,7 @@ const submitSupportRequest = async (
         resolution_due_at: dueDates.resolutionDueAt,
         created_by: profile.userId,
         updated_by: profile.userId,
-    }).select("id, ticket_number").single();
+    }).select("id, ticket_number, organization_id").single();
     if (ticketError) throw new Error(ticketError.message);
 
     await supabase.from("support_ticket_updates").insert({
@@ -362,8 +312,384 @@ const submitSupportRequest = async (
     }
 
     return {
+        ticket_id: cleanText(ticket.id),
         ticket_number: cleanText(ticket.ticket_number),
         email_sent: emailSent,
+    };
+};
+
+// Correo best-effort a quien abrió el ticket (contact_email o, si no hay,
+// el correo de su perfil). Nunca lanza: un fallo de envío no debe tumbar la
+// operación de negocio (respuesta, recordatorio o cierre) que lo dispara.
+const notifyTicketContact = async (
+    supabase: SupabaseClient,
+    ticket: UnknownRecord,
+    content: { subject: string; title: string; message: string },
+): Promise<boolean> => {
+    let recipient = nullableText(ticket.contact_email, 240);
+    if (!recipient && ticket.requester_user_id) {
+        const { data: requester } = await supabase
+            .from("user_profiles")
+            .select("email")
+            .eq("id", cleanText(ticket.requester_user_id))
+            .maybeSingle();
+        recipient = nullableText((requester as UnknownRecord | null)?.email, 240);
+    }
+    if (!recipient) return false;
+    try {
+        const resendEnv = getResendEnv();
+        if (!resendEnv) throw new Error("RESEND_API_KEY no está configurada.");
+        await sendResendEmail({
+            apiKey: resendEnv.apiKey,
+            from: resendEnv.from,
+            to: [recipient],
+            subject: content.subject,
+            html: renderSimpliaEmail({
+                title: content.title,
+                paragraphsHtml: [content.message],
+                footnote: "Puedes revisar el detalle en el Centro de Ayuda de SimpliaLeads, en Mis solicitudes.",
+                supportEmail: SUPPORT_EMAIL_FALLBACK,
+            }),
+        });
+        return true;
+    } catch {
+        return false;
+    }
+};
+
+// Campos seguros para el cliente: sin assigned_to, resolution_notes ni los
+// should_be_* de triage interno.
+const CUSTOMER_TICKET_FIELDS = [
+    "id", "ticket_number", "organization_id", "requester_user_id", "contact_name", "contact_email",
+    "source_channel", "module", "category", "priority", "status", "title", "description",
+    "first_response_due_at", "resolution_due_at", "first_responded_at", "reopened_count",
+    "created_at", "updated_at", "resolved_at", "closed_at", "closure_reason",
+];
+const toCustomerTicket = (row: UnknownRecord): UnknownRecord =>
+    Object.fromEntries(CUSTOMER_TICKET_FIELDS.map((key) => [key, row[key] ?? null]));
+
+// company_owner/company_admin ven todos los tickets de su organización; el
+// resto de roles (operator, marketing, viewer, project_admin) solo los que
+// ellos mismos abrieron — submit_support_request es accesible a cualquier rol
+// y las descripciones pueden llevar detalle sensible.
+const customerSeesAllOrgTickets = (role: string | null) => role === "company_owner" || role === "company_admin";
+
+const listMyTickets = async (supabase: SupabaseClient, profile: AuthProfile, body: UnknownRecord) => {
+    if (!profile.organizationId) throw new Error("No se encontró una organización activa para el usuario.");
+    let query = supabase
+        .from("support_tickets")
+        .select("*")
+        .eq("organization_id", profile.organizationId)
+        .order("created_at", { ascending: false })
+        .limit(200);
+    if (!customerSeesAllOrgTickets(profile.role)) query = query.eq("requester_user_id", profile.userId);
+    const statusFilter = cleanText(body.status);
+    if (statusFilter && TICKET_STATUSES.has(statusFilter)) query = query.eq("status", statusFilter);
+    const { data, error } = await query;
+    if (error) throw new Error(error.message);
+    return { tickets: ((data ?? []) as UnknownRecord[]).map(toCustomerTicket) };
+};
+
+// Único punto de resolución de "¿este ticket es del que llama?" para las
+// acciones de cliente — filtro compuesto (id + organization_id [+ requester
+// si el rol no ve todo el negocio]) para que un id de otra organización nunca
+// distinga entre "no existe" y "no es tuyo".
+const loadCustomerTicket = async (
+    supabase: SupabaseClient,
+    profile: AuthProfile,
+    ticketId: string,
+): Promise<UnknownRecord> => {
+    if (!profile.organizationId) throw new Error("No se encontró una organización activa para el usuario.");
+    if (!ticketId) throw new Error("Ticket no encontrado.");
+    let query = supabase.from("support_tickets").select("*").eq("id", ticketId).eq("organization_id", profile.organizationId);
+    if (!customerSeesAllOrgTickets(profile.role)) query = query.eq("requester_user_id", profile.userId);
+    const { data, error } = await query.maybeSingle();
+    if (error) throw new Error(error.message);
+    if (!data) throw new Error("Ticket no encontrado.");
+    return data as UnknownRecord;
+};
+
+const getMyTicket = async (supabase: SupabaseClient, profile: AuthProfile, ticketId: string) => {
+    const ticket = await loadCustomerTicket(supabase, profile, ticketId);
+    const [{ data: updates, error: updatesError }, { data: attachments, error: attachmentsError }] = await Promise.all([
+        supabase.from("support_ticket_updates").select("*").eq("ticket_id", ticket.id).eq("is_internal", false).order("created_at"),
+        supabase.from("support_ticket_attachments").select("*").eq("ticket_id", ticket.id).eq("visible_to_customer", true).order("created_at"),
+    ]);
+    if (updatesError) throw new Error(updatesError.message);
+    if (attachmentsError) throw new Error(attachmentsError.message);
+    return {
+        ticket: toCustomerTicket(ticket),
+        updates: updates ?? [],
+        attachments: attachments ?? [],
+    };
+};
+
+const replyToTicket = async (supabase: SupabaseClient, profile: AuthProfile, body: UnknownRecord) => {
+    const ticketId = cleanText(body.ticketId);
+    const message = cleanText(body.message, 4000);
+    if (message.length < 2) throw new Error("Escribe un mensaje antes de enviarlo.");
+    const ticket = await loadCustomerTicket(supabase, profile, ticketId);
+    const now = new Date();
+    const currentStatus = cleanText(ticket.status);
+    const wasClosed = currentStatus === "resolved" || currentStatus === "closed";
+
+    const updates: UnknownRecord = { updated_by: profile.userId, last_customer_reply_at: now.toISOString() };
+    const nextStatus = (wasClosed || currentStatus === "waiting_customer") ? "in_review" : currentStatus;
+    if (wasClosed) {
+        updates.reopened_count = asNumber(ticket.reopened_count) + 1;
+        updates.resolved_at = null;
+        updates.closed_at = null;
+        updates.auto_closed_at = null;
+        updates.closure_reason = null;
+    }
+    if (nextStatus !== currentStatus) {
+        const transition = applyStatusTransition({
+            currentStatus,
+            nextStatus,
+            currentPausedAt: nullableText(ticket.paused_at),
+            currentPausedBusinessMinutes: asNumber(ticket.paused_business_minutes),
+            createdAt: cleanText(ticket.created_at),
+            priority: cleanText(ticket.priority),
+            firstRespondedAt: nullableText(ticket.first_responded_at),
+            now,
+        });
+        updates.status = nextStatus;
+        updates.paused_at = transition.pausedAt;
+        updates.paused_business_minutes = transition.pausedBusinessMinutes;
+        if (transition.resetReminder) updates.customer_reminder_sent_at = null;
+        if (transition.firstResponseDueAt !== undefined) updates.first_response_due_at = transition.firstResponseDueAt;
+        updates.resolution_due_at = transition.resolutionDueAt;
+    }
+
+    const { error: updateError } = await supabase.from("support_tickets").update(updates).eq("id", ticket.id);
+    if (updateError) throw new Error(updateError.message);
+
+    const { data: inserted, error: insertError } = await supabase.from("support_ticket_updates").insert({
+        ticket_id: ticket.id,
+        actor_user_id: profile.userId,
+        update_type: "customer_reply",
+        body: message,
+        is_internal: false,
+    }).select("*").single();
+    if (insertError) throw new Error(insertError.message);
+
+    return { update: inserted, status: nextStatus };
+};
+
+const createMyTicketAttachmentUpload = async (supabase: SupabaseClient, profile: AuthProfile, body: UnknownRecord) => {
+    const ticketId = cleanText(body.ticketId);
+    const fileName = cleanText(body.fileName, 240).replace(/[^a-zA-Z0-9._-]/g, "-");
+    const contentType = cleanText(body.contentType, 120);
+    const sizeBytes = asNumber(body.sizeBytes);
+    if (!fileName || !ALLOWED_ATTACHMENT_TYPES.has(contentType) || sizeBytes < 1 || sizeBytes > MAX_ATTACHMENT_BYTES) {
+        throw new Error("Archivo inválido. Usa PNG, JPG, WEBP o PDF de hasta 10 MB.");
+    }
+    const ticket = await loadCustomerTicket(supabase, profile, ticketId);
+    const storagePath = `${ticket.organization_id}/${ticket.id}/${crypto.randomUUID()}-${fileName}`;
+    const { data, error } = await supabase.storage.from("support-attachments").createSignedUploadUrl(storagePath);
+    if (error) throw new Error(error.message);
+    return { storagePath, token: data.token };
+};
+
+const registerMyTicketAttachment = async (supabase: SupabaseClient, profile: AuthProfile, body: UnknownRecord) => {
+    const ticketId = cleanText(body.ticketId);
+    const storagePath = cleanText(body.storagePath, 1000);
+    const fileName = cleanText(body.fileName, 240);
+    const contentType = cleanText(body.contentType, 120);
+    const sizeBytes = asNumber(body.sizeBytes);
+    if (!storagePath || !fileName || !ALLOWED_ATTACHMENT_TYPES.has(contentType) || sizeBytes < 1 || sizeBytes > MAX_ATTACHMENT_BYTES) {
+        throw new Error("Metadatos de adjunto inválidos.");
+    }
+    const ticket = await loadCustomerTicket(supabase, profile, ticketId);
+    // El storagePath debe pertenecer a ESTE ticket — evita registrar una URL
+    // firmada emitida para otro ticket/organización.
+    if (!storagePath.startsWith(`${ticket.organization_id}/${ticket.id}/`)) {
+        throw new Error("El adjunto no corresponde a este ticket.");
+    }
+    const { data, error } = await supabase.from("support_ticket_attachments").insert({
+        ticket_id: ticket.id,
+        storage_path: storagePath,
+        file_name: fileName,
+        content_type: contentType,
+        size_bytes: sizeBytes,
+        uploaded_by: profile.userId,
+        visible_to_customer: true,
+    }).select("*").single();
+    if (error) throw new Error(error.message);
+    await supabase.from("support_ticket_updates").insert({
+        ticket_id: ticket.id,
+        actor_user_id: profile.userId,
+        update_type: "attachment",
+        body: `Adjunto agregado: ${fileName}`,
+        is_internal: false,
+    });
+    return data;
+};
+
+const getMyAttachmentUrl = async (supabase: SupabaseClient, profile: AuthProfile, body: UnknownRecord) => {
+    const attachmentId = cleanText(body.attachmentId);
+    const { data: attachment, error: attachmentError } = await supabase
+        .from("support_ticket_attachments")
+        .select("id, ticket_id, storage_path, visible_to_customer")
+        .eq("id", attachmentId)
+        .maybeSingle();
+    if (attachmentError) throw new Error(attachmentError.message);
+    if (!attachment || !(attachment as UnknownRecord).visible_to_customer) throw new Error("Adjunto no encontrado.");
+    // Valida que el ticket dueño del adjunto sea del negocio (y, si aplica,
+    // del usuario) que llama — lanza "Ticket no encontrado" si no.
+    await loadCustomerTicket(supabase, profile, cleanText((attachment as UnknownRecord).ticket_id));
+    const { data, error } = await supabase.storage.from("support-attachments")
+        .createSignedUrl(cleanText((attachment as UnknownRecord).storage_path), 300);
+    if (error) throw new Error(error.message);
+    return { url: data.signedUrl };
+};
+
+// Respuesta pública del agente: a diferencia de admin_add_ticket_note (que
+// siempre es interna), esta queda visible para el cliente y le manda correo.
+const adminReplyTicket = async (supabase: SupabaseClient, admin: AuthProfile, body: UnknownRecord) => {
+    const ticketId = cleanText(body.ticketId);
+    const message = cleanText(body.message, 4000);
+    if (!ticketId || message.length < 2) throw new Error("Ticket y mensaje son requeridos.");
+    const waitForCustomer = body.waitForCustomer === undefined ? true : asBoolean(body.waitForCustomer);
+
+    const { data: current, error: currentError } = await supabase.from("support_tickets").select("*").eq("id", ticketId).single();
+    if (currentError) throw new Error(currentError.message);
+
+    const now = new Date();
+    const currentStatus = cleanText(current.status);
+    const updates: UnknownRecord = { updated_by: admin.userId };
+    if (!current.first_responded_at) updates.first_responded_at = now.toISOString();
+
+    const nextStatus = waitForCustomer ? "waiting_customer" : currentStatus;
+    if (nextStatus !== currentStatus) {
+        const transition = applyStatusTransition({
+            currentStatus,
+            nextStatus,
+            currentPausedAt: nullableText(current.paused_at),
+            currentPausedBusinessMinutes: asNumber(current.paused_business_minutes),
+            createdAt: cleanText(current.created_at),
+            priority: cleanText(current.priority),
+            firstRespondedAt: nullableText(updates.first_responded_at ?? current.first_responded_at),
+            now,
+        });
+        updates.status = nextStatus;
+        updates.paused_at = transition.pausedAt;
+        updates.paused_business_minutes = transition.pausedBusinessMinutes;
+        if (transition.resetReminder) updates.customer_reminder_sent_at = null;
+        if (transition.firstResponseDueAt !== undefined) updates.first_response_due_at = transition.firstResponseDueAt;
+        updates.resolution_due_at = transition.resolutionDueAt;
+    }
+
+    const { data: updated, error: updateError } = await supabase.from("support_tickets").update(updates).eq("id", ticketId).select("*").single();
+    if (updateError) throw new Error(updateError.message);
+
+    const { data: inserted, error: insertError } = await supabase.from("support_ticket_updates").insert({
+        ticket_id: ticketId,
+        actor_user_id: admin.userId,
+        update_type: "agent_reply",
+        body: message,
+        is_internal: false,
+    }).select("*").single();
+    if (insertError) throw new Error(insertError.message);
+
+    const emailSent = await notifyTicketContact(supabase, updated as UnknownRecord, {
+        subject: `[${cleanText((updated as UnknownRecord).ticket_number)}] Respuesta a tu solicitud de soporte`,
+        title: `Respuesta a ${escapeHtml((updated as UnknownRecord).ticket_number)}`,
+        message: `<strong>Módulo:</strong> ${escapeHtml((updated as UnknownRecord).module)}<br><br><strong>Mensaje del equipo de Simplia:</strong><br>${escapeHtml(message).replaceAll("\n", "<br>")}`,
+    });
+    if (!emailSent) {
+        await supabase.from("support_ticket_updates").insert({
+            ticket_id: ticketId,
+            actor_user_id: admin.userId,
+            update_type: "note",
+            body: "No se pudo enviar la notificación por correo de esta respuesta.",
+            is_internal: true,
+        });
+    }
+
+    return { ticket: updated, update: inserted, emailSent };
+};
+
+// Barrido periódico (pg_cron, cada 30 min): recordatorio a los 2 días hábiles
+// sin respuesta del cliente, cierre administrativo reabrible a los 5.
+// Gated por billing_settings.support_sla_automation.enabled — en dry-run
+// (flag apagado, o body.dryRun) cuenta candidatos pero no escribe ni envía
+// nada, para poder validar el barrido antes de dejarlo escribir en vivo.
+const runSupportSlaSweep = async (supabase: SupabaseClient, body: UnknownRecord) => {
+    const { data: settingRow, error: settingError } = await supabase
+        .from("billing_settings").select("value").eq("key", "support_sla_automation").maybeSingle();
+    if (settingError) throw new Error(settingError.message);
+    const settingValue = (settingRow as UnknownRecord | null)?.value as UnknownRecord | undefined;
+    const enabled = settingValue?.enabled === true;
+    const dryRun = asBoolean(body.dryRun) || !enabled;
+
+    const { data: candidates, error: candidatesError } = await supabase
+        .from("support_tickets")
+        .select("id, ticket_number, contact_email, requester_user_id, module, paused_at, paused_business_minutes, customer_reminder_sent_at")
+        .eq("status", "waiting_customer")
+        .not("paused_at", "is", null)
+        .is("closed_at", null);
+    if (candidatesError) throw new Error(candidatesError.message);
+
+    const now = new Date();
+    let remindersSent = 0;
+    let autoClosed = 0;
+
+    for (const row of (candidates ?? []) as UnknownRecord[]) {
+        const pausedAt = nullableText(row.paused_at);
+        if (!pausedAt) continue;
+        const waited = businessMinutesBetween(new Date(pausedAt), now);
+
+        if (waited >= SUPPORT_AUTO_CLOSE_MINUTES) {
+            autoClosed += 1;
+            if (dryRun) continue;
+            const { error: closeError } = await supabase.from("support_tickets").update({
+                status: "closed",
+                closed_at: now.toISOString(),
+                auto_closed_at: now.toISOString(),
+                closure_reason: "auto_closed_no_reply",
+                paused_at: null,
+                paused_business_minutes: asNumber(row.paused_business_minutes) + waited,
+            }).eq("id", row.id);
+            if (closeError) throw new Error(closeError.message);
+            await supabase.from("support_ticket_updates").insert({
+                ticket_id: row.id,
+                update_type: "auto_close",
+                body: "Se cerró automáticamente por falta de respuesta durante 5 días hábiles. Responde para reabrirlo.",
+                is_internal: false,
+            });
+            await notifyTicketContact(supabase, row, {
+                subject: `[${cleanText(row.ticket_number)}] Cerramos tu solicitud por falta de respuesta`,
+                title: `Cerramos ${escapeHtml(row.ticket_number)}`,
+                message: "No recibimos respuesta durante 5 días hábiles, así que cerramos esta solicitud. Si el problema continúa, responde desde el Centro de Ayuda, en Mis solicitudes, para reabrirla.",
+            });
+        } else if (waited >= SUPPORT_REMINDER_MINUTES && !row.customer_reminder_sent_at) {
+            remindersSent += 1;
+            if (dryRun) continue;
+            const { error: reminderError } = await supabase.from("support_tickets")
+                .update({ customer_reminder_sent_at: now.toISOString() }).eq("id", row.id);
+            if (reminderError) throw new Error(reminderError.message);
+            await supabase.from("support_ticket_updates").insert({
+                ticket_id: row.id,
+                update_type: "reminder",
+                body: "Recordatorio: seguimos esperando tu respuesta para continuar con esta solicitud.",
+                is_internal: false,
+            });
+            await notifyTicketContact(supabase, row, {
+                subject: `[${cleanText(row.ticket_number)}] Seguimos esperando tu respuesta`,
+                title: `Recordatorio de ${escapeHtml(row.ticket_number)}`,
+                message: "Quedamos a la espera de tu respuesta para continuar con esta solicitud de soporte.",
+            });
+        }
+    }
+
+    return {
+        dryRun,
+        enabled,
+        candidateCount: (candidates ?? []).length,
+        remindersSent,
+        autoClosed,
+        evaluatedAt: now.toISOString(),
     };
 };
 
@@ -387,7 +713,10 @@ const buildMetrics = (tickets: UnknownRecord[], events: UnknownRecord[]) => {
     ]));
     return {
         open_tickets: open.length,
+        // waiting_customer tiene el reloj pausado — no debe verse vencido
+        // mientras Simplia espera al cliente.
         overdue_tickets: open.filter((ticket) => {
+            if (cleanText(ticket.status) === "waiting_customer") return false;
             const nextDueAt = ticket.first_responded_at ? ticket.resolution_due_at : ticket.first_response_due_at;
             return nextDueAt && new Date(nextDueAt).getTime() < now;
         }).length,
@@ -603,21 +932,43 @@ const updateTicket = async (supabase: SupabaseClient, profile: AuthProfile, body
         if (!TICKET_CATEGORIES.has(category)) throw new Error("Categoría inválida.");
         updates.category = category;
     }
-    if (body.priority !== undefined && priority !== cleanText(current.priority)) {
+
+    const priorityChanged = body.priority !== undefined && priority !== cleanText(current.priority);
+    const statusChanged = body.status !== undefined && status !== cleanText(current.status);
+
+    if (priorityChanged) {
         updates.priority = priority;
-        Object.assign(updates, {
-            first_response_due_at: ticketDueDates(new Date(current.created_at), priority).firstResponseDueAt,
-            resolution_due_at: ticketDueDates(new Date(current.created_at), priority).resolutionDueAt,
-        });
         changeMetadata.priority = { from: current.priority, to: priority };
     }
-    if (body.status !== undefined && status !== cleanText(current.status)) {
+    if (asBoolean(body.markFirstResponded) && !current.first_responded_at) updates.first_responded_at = new Date().toISOString();
+    if (statusChanged) {
         updates.status = status;
         changeMetadata.status = { from: current.status, to: status };
         if (status === "resolved" && !current.resolved_at) updates.resolved_at = new Date().toISOString();
         if (status === "closed" && !current.closed_at) updates.closed_at = new Date().toISOString();
     }
-    if (asBoolean(body.markFirstResponded) && !current.first_responded_at) updates.first_responded_at = new Date().toISOString();
+
+    // Recalcula los plazos si cambió la prioridad o el estado — esto es lo
+    // que hace que entrar/salir de "waiting_customer" pause y retome el SLA
+    // correctamente, en vez de perder la pausa como hacía antes un cambio de
+    // prioridad (updateTicket:606-613 en la versión previa).
+    if (priorityChanged || statusChanged) {
+        const transition = applyStatusTransition({
+            currentStatus: cleanText(current.status),
+            nextStatus: status,
+            currentPausedAt: nullableText(current.paused_at),
+            currentPausedBusinessMinutes: asNumber(current.paused_business_minutes),
+            createdAt: cleanText(current.created_at),
+            priority,
+            firstRespondedAt: nullableText(updates.first_responded_at ?? current.first_responded_at),
+            now: new Date(),
+        });
+        updates.paused_at = transition.pausedAt;
+        updates.paused_business_minutes = transition.pausedBusinessMinutes;
+        if (transition.resetReminder) updates.customer_reminder_sent_at = null;
+        if (transition.firstResponseDueAt !== undefined) updates.first_response_due_at = transition.firstResponseDueAt;
+        updates.resolution_due_at = transition.resolutionDueAt;
+    }
     for (const [inputKey, dbKey] of [
         ["shouldBeFaq", "should_be_faq"],
         ["shouldBeVideo", "should_be_video"],
@@ -653,10 +1004,21 @@ Deno.serve(async (req) => {
         if (!supabaseUrl || !serviceRoleKey) throw new Error("Faltan variables de entorno de Supabase.");
         const supabase = createClient(supabaseUrl, serviceRoleKey, { auth: { persistSession: false } });
         const body = await req.json().catch(() => ({} as UnknownRecord));
+        const action = cleanText(body.action);
+
+        // pg_cron invoca esta acción con el JWT de service_role — nunca hay un
+        // usuario que resolver, así que se atiende ANTES de getAuthProfile (que
+        // devolvería "Sesión no válida" para ese JWT).
+        if (action === "support_sla_sweep") {
+            if (!isServiceRoleRequest(req.headers.get("Authorization"), serviceRoleKey)) {
+                return jsonResponse({ ok: false, error: "No autorizado." }, { status: 401 });
+            }
+            return jsonResponse({ ok: true, ...(await runSupportSlaSweep(supabase, body)) });
+        }
+
         const adminViewOrganizationId = cleanText(req.headers.get("x-admin-view-organization")) || null;
         const profile = await getAuthProfile(supabase, req.headers.get("Authorization"), adminViewOrganizationId);
         if (!profile) return jsonResponse({ ok: false, error: "Sesión no válida." }, { status: 401 });
-        const action = cleanText(body.action);
 
         if (action === "get_help_center") {
             return jsonResponse({ ok: true, ...(await listHelpCenter(supabase, profile)) });
@@ -678,6 +1040,29 @@ Deno.serve(async (req) => {
 
         if (action === "submit_support_request") {
             return jsonResponse({ ok: true, ...(await submitSupportRequest(supabase, profile, body)) });
+        }
+
+        // Acciones de cliente (Fase 2 de soporte): cada una filtra por
+        // organization_id (y, salvo company_owner/company_admin, por
+        // requester_user_id) — deben quedar SIEMPRE arriba del guard de
+        // platform_admin de abajo, o quedan inalcanzables para el negocio.
+        if (action === "list_my_tickets") {
+            return jsonResponse({ ok: true, ...(await listMyTickets(supabase, profile, body)) });
+        }
+        if (action === "get_my_ticket") {
+            return jsonResponse({ ok: true, ...(await getMyTicket(supabase, profile, cleanText(body.ticketId))) });
+        }
+        if (action === "reply_to_ticket") {
+            return jsonResponse({ ok: true, ...(await replyToTicket(supabase, profile, body)) });
+        }
+        if (action === "create_my_ticket_attachment_upload") {
+            return jsonResponse({ ok: true, ...(await createMyTicketAttachmentUpload(supabase, profile, body)) });
+        }
+        if (action === "register_my_ticket_attachment") {
+            return jsonResponse({ ok: true, item: await registerMyTicketAttachment(supabase, profile, body) });
+        }
+        if (action === "get_my_attachment_url") {
+            return jsonResponse({ ok: true, ...(await getMyAttachmentUrl(supabase, profile, body)) });
         }
 
         const admin = requirePlatformAdmin(profile);
@@ -739,6 +1124,7 @@ Deno.serve(async (req) => {
         if (action === "admin_save_support_channel") return jsonResponse({ ok: true, item: await saveChannel(supabase, body) });
         if (action === "admin_create_support_ticket") return jsonResponse({ ok: true, item: await createTicket(supabase, admin, body) });
         if (action === "admin_update_support_ticket") return jsonResponse({ ok: true, item: await updateTicket(supabase, admin, body) });
+        if (action === "admin_reply_ticket") return jsonResponse({ ok: true, ...(await adminReplyTicket(supabase, admin, body)) });
 
         if (action === "admin_add_ticket_note") {
             const ticketId = cleanText(body.ticketId);

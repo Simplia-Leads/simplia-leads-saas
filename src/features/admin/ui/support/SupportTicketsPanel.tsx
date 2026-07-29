@@ -21,32 +21,11 @@ import type {
     SupportTicketStatus,
     SupportTicketUpdate,
 } from '@/domain/support/types';
+import { SUPPORT_CATEGORY_LABELS, SUPPORT_STATUS_LABELS } from '@/domain/support/supportRules';
 import { supportClient } from '@/infrastructure/supabase/SupportClient';
 
-const STATUS_LABELS: Record<SupportTicketStatus, string> = {
-    new: 'Nuevo',
-    in_review: 'En revisión',
-    waiting_customer: 'Esperando cliente',
-    escalated_technical: 'Escalado técnico',
-    escalated_commercial: 'Escalado comercial',
-    resolved: 'Resuelto',
-    closed: 'Cerrado',
-};
-
-const CATEGORY_LABELS: Record<SupportTicketCategory, string> = {
-    platform_usage: 'Uso de plataforma',
-    data_metrics: 'Datos y métricas',
-    reports: 'Reportes',
-    conversations: 'Conversaciones',
-    followup: 'Seguimiento',
-    billing: 'Datos de facturación',
-    payments: 'Pagos y comprobantes',
-    plan_change: 'Cambio de plan',
-    cancellation: 'Cancelación',
-    technical_error: 'Error técnico',
-    configuration: 'Configuración',
-    feature_request: 'Mejora solicitada',
-};
+const STATUS_LABELS = SUPPORT_STATUS_LABELS;
+const CATEGORY_LABELS = SUPPORT_CATEGORY_LABELS;
 
 const MODULES = ['Acceso', 'Dashboard', 'Seguimiento', 'Conversaciones', 'Reportes', 'Facturación', 'Equipo', 'Integraciones', 'Onboarding', 'Otro'];
 const PRIORITIES: SupportTicketPriority[] = ['p0', 'p1', 'p2', 'p3'];
@@ -121,6 +100,8 @@ export const SupportTicketsPanel = ({ tickets, organizations, staff, updates, at
     const [selectedId, setSelectedId] = useState<string | null>(null);
     const [edit, setEdit] = useState<TicketEditDraft | null>(null);
     const [note, setNote] = useState('');
+    const [reply, setReply] = useState('');
+    const [replying, setReplying] = useState(false);
     const [saving, setSaving] = useState(false);
 
     const selected = tickets.find((ticket) => ticket.id === selectedId) ?? null;
@@ -152,6 +133,7 @@ export const SupportTicketsPanel = ({ tickets, organizations, staff, updates, at
             markFirstResponded: false,
         });
         setNote('');
+        setReply('');
     };
 
     const create = async () => {
@@ -209,6 +191,21 @@ export const SupportTicketsPanel = ({ tickets, organizations, staff, updates, at
             toast.error(error instanceof Error ? error.message : 'No se pudo agregar la nota.');
         } finally {
             setSaving(false);
+        }
+    };
+
+    const sendReply = async () => {
+        if (!selected || reply.trim().length < 2) return;
+        setReplying(true);
+        try {
+            const { emailSent } = await supportClient.adminReplyToTicket(selected.id, reply);
+            setReply('');
+            await onSaved();
+            toast.success(emailSent ? 'Respuesta enviada al cliente.' : 'Respuesta guardada, pero no se pudo notificar por correo.');
+        } catch (error) {
+            toast.error(error instanceof Error ? error.message : 'No se pudo enviar la respuesta.');
+        } finally {
+            setReplying(false);
         }
     };
 
@@ -303,7 +300,16 @@ export const SupportTicketsPanel = ({ tickets, organizations, staff, updates, at
 
                         <section className="space-y-3 border-t pt-6"><div className="flex items-center justify-between"><h3 className="text-sm font-semibold">Adjuntos</h3><Label className="inline-flex cursor-pointer items-center rounded-md border px-3 py-2 text-sm font-medium hover:bg-accent"><FileUp className="mr-2 h-4 w-4" />Adjuntar<input type="file" className="sr-only" accept="image/png,image/jpeg,image/webp,application/pdf,video/mp4" onChange={(event) => void upload(event.target.files?.[0])} /></Label></div>{selectedAttachments.length ? <div className="space-y-2">{selectedAttachments.map((attachment) => <Button key={attachment.id} variant="outline" className="w-full justify-start" onClick={() => void openAttachment(attachment)}>{attachment.fileName} · {Math.ceil(attachment.sizeBytes / 1024)} KB</Button>)}</div> : <p className="text-sm text-muted-foreground">Sin adjuntos.</p>}</section>
 
-                        <section className="space-y-3 border-t pt-6"><h3 className="text-sm font-semibold">Historial interno</h3><div className="flex gap-2"><Textarea rows={2} value={note} onChange={(event) => setNote(event.target.value)} placeholder="Agregar nota interna" /><Button variant="outline" onClick={() => void addNote()} disabled={saving || note.trim().length < 2}>Agregar</Button></div><div className="space-y-3">{selectedUpdates.map((item) => <div key={item.id} className="border-l-2 pl-3"><p className="text-xs font-medium">{item.updateType.replace(/_/g, ' ')} · {formatDate(item.createdAt)}</p>{item.body && <p className="mt-1 whitespace-pre-wrap text-sm text-muted-foreground">{item.body}</p>}</div>)}</div></section>
+                        <section className="space-y-3 border-t pt-6">
+                            <h3 className="text-sm font-semibold">Responder al cliente</h3>
+                            <p className="text-xs text-muted-foreground">A diferencia de una nota interna, esto queda visible en "Mis solicitudes" del cliente y le llega por correo.</p>
+                            <div className="flex gap-2">
+                                <Textarea rows={3} value={reply} onChange={(event) => setReply(event.target.value)} placeholder="Escribe la respuesta que verá el cliente" />
+                                <Button onClick={() => void sendReply()} disabled={replying || reply.trim().length < 2}>{replying && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}Enviar</Button>
+                            </div>
+                        </section>
+
+                        <section className="space-y-3 border-t pt-6"><h3 className="text-sm font-semibold">Historial</h3><div className="flex gap-2"><Textarea rows={2} value={note} onChange={(event) => setNote(event.target.value)} placeholder="Agregar nota interna (no la ve el cliente)" /><Button variant="outline" onClick={() => void addNote()} disabled={saving || note.trim().length < 2}>Agregar</Button></div><div className="space-y-3">{selectedUpdates.map((item) => <div key={item.id} className={`border-l-2 pl-3 ${item.isInternal ? '' : 'border-l-blue-400'}`}><p className="text-xs font-medium">{item.updateType.replace(/_/g, ' ')} · {formatDate(item.createdAt)} · <span className={item.isInternal ? 'text-muted-foreground' : 'text-blue-600'}>{item.isInternal ? 'Interno' : 'Visible para el cliente'}</span></p>{item.body && <p className="mt-1 whitespace-pre-wrap text-sm text-muted-foreground">{item.body}</p>}</div>)}</div></section>
                     </div>}
                 </SheetContent>
             </Sheet>

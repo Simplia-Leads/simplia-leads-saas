@@ -113,7 +113,39 @@ export interface SupportTicketUpdate {
     updateType: string;
     body: string | null;
     metadata: Record<string, unknown>;
+    isInternal: boolean;
     createdAt: string;
+}
+
+/**
+ * Lo que ve el negocio de su propio ticket — subconjunto de SupportTicket sin
+ * `assignedTo`, `resolutionNotes` ni los `should_be_*` de triage interno
+ * (esos campos ni siquiera viaja desde support-api para las acciones de
+ * cliente, ver `toCustomerTicket` en el edge function).
+ */
+export interface MySupportTicket {
+    id: string;
+    ticketNumber: string;
+    organizationId: string;
+    requesterUserId: string | null;
+    contactName: string | null;
+    contactEmail: string | null;
+    sourceChannel: string;
+    module: string;
+    category: SupportTicketCategory;
+    priority: SupportTicketPriority;
+    status: SupportTicketStatus;
+    title: string;
+    description: string;
+    firstResponseDueAt: string | null;
+    resolutionDueAt: string | null;
+    firstRespondedAt: string | null;
+    reopenedCount: number;
+    createdAt: string;
+    updatedAt: string;
+    resolvedAt: string | null;
+    closedAt: string | null;
+    closureReason: string | null;
 }
 
 export interface SupportAttachment {

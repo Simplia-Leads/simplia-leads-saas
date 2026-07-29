@@ -1,6 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { useMutation, useQuery } from '@tanstack/react-query';
-import { BookOpen, CircleHelp, Clock3, ExternalLink, FileQuestion, LifeBuoy, Loader2, Play, Search, Send, Video } from 'lucide-react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import {
+    BookOpen, CircleHelp, Clock3, ExternalLink, FileQuestion, LifeBuoy, Loader2,
+    MessageCircle, Paperclip, Play, Search, Send, Video, X,
+} from 'lucide-react';
 import { toast } from 'sonner';
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from '@/components/ui/accordion';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
@@ -14,11 +17,18 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Textarea } from '@/components/ui/textarea';
 import { supportClient } from '@/infrastructure/supabase/SupportClient';
-import { filterHelpFaqs, filterHelpVideos, formatVideoDuration, HELP_CATEGORY_LABELS } from '@/domain/support/supportRules';
-import type { HelpCategory, HelpFaqItem, HelpVideo } from '@/domain/support/types';
+import {
+    filterHelpFaqs, filterHelpVideos, formatVideoDuration, HELP_CATEGORY_LABELS,
+    MY_TICKET_STATUS_LABELS, SUPPORT_CATEGORY_LABELS,
+} from '@/domain/support/supportRules';
+import type { HelpCategory, HelpFaqItem, HelpVideo, MySupportTicket, SupportTicketCategory, SupportTicketUpdate } from '@/domain/support/types';
 
 const CATEGORY_ORDER: HelpCategory[] = ['start', 'onboarding', 'integrations', 'dashboard', 'billing', 'team', 'settings', 'support'];
 const SUPPORT_MODULES = ['Acceso', 'Dashboard', 'Seguimiento', 'Conversaciones', 'Reportes', 'Facturación', 'Equipo', 'Integraciones', 'Otro'];
+const TICKET_CATEGORIES = Object.keys(SUPPORT_CATEGORY_LABELS) as SupportTicketCategory[];
+const MAX_ATTACHMENTS = 3;
+const MAX_ATTACHMENT_BYTES = 10 * 1024 * 1024;
+const ALLOWED_ATTACHMENT_TYPES = new Set(['image/png', 'image/jpeg', 'image/webp', 'application/pdf']);
 const MOCK_VIDEO_GROUPS = [
     { title: 'Primeros pasos', description: 'Acceso, navegación y recorrido inicial.' },
     { title: 'Onboarding', description: 'Configuración del negocio y del asistente.' },
@@ -43,20 +53,77 @@ const priorityLabel: Record<HelpVideo['priority'], string> = {
     low: 'Complementario',
 };
 
-const SupportContact = ({ email }: {
+const WhatsAppButton = ({ url }: { url: string }) => (
+    <a
+        href={url}
+        target="_blank"
+        rel="noreferrer"
+        onClick={() => void supportClient.recordHelpEvent('support_contact_clicked', { channelType: 'whatsapp' })}
+        className="flex items-center gap-3 rounded-lg border border-green-200 bg-green-50 p-4 transition hover:bg-green-100"
+    >
+        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-green-600 text-white">
+            <MessageCircle className="h-5 w-5" />
+        </div>
+        <div>
+            <p className="font-semibold text-green-900">Escribir por WhatsApp</p>
+            <p className="text-xs text-green-800">Respuesta directa del equipo de Simplia · lun-vie 09:00-18:00</p>
+        </div>
+    </a>
+);
+
+const SupportContact = ({ email, whatsappUrl }: {
     email: string | null;
+    whatsappUrl: string | null;
 }) => {
+    const queryClient = useQueryClient();
     const [module, setModule] = useState('Dashboard');
+    const [category, setCategory] = useState<SupportTicketCategory>('platform_usage');
     const [urgency, setUrgency] = useState('Media');
     const [problem, setProblem] = useState('');
+    const [files, setFiles] = useState<File[]>([]);
     const submitMutation = useMutation({
-        mutationFn: () => supportClient.submitSupportRequest({ module, urgency, problem }),
-        onSuccess: ({ ticketNumber }) => {
+        mutationFn: async () => {
+            const { ticketId, ticketNumber } = await supportClient.submitSupportRequest({ module, urgency, problem, category });
+            let attachmentsFailed = 0;
+            for (const file of files) {
+                try {
+                    await supportClient.uploadMyAttachment(ticketId, file);
+                } catch {
+                    attachmentsFailed += 1;
+                }
+            }
+            return { ticketNumber, attachmentsFailed };
+        },
+        onSuccess: ({ ticketNumber, attachmentsFailed }) => {
             setProblem('');
+            setFiles([]);
+            void queryClient.invalidateQueries({ queryKey: ['my-tickets'] });
             toast.success(`Tu solicitud fue enviada. Código de seguimiento: ${ticketNumber}.`);
+            if (attachmentsFailed > 0) toast.error('No se pudieron adjuntar algunos archivos. Puedes intentar de nuevo desde "Mis solicitudes".');
         },
         onError: (error) => toast.error(error instanceof Error ? error.message : 'No se pudo enviar la solicitud.'),
     });
+
+    const addFiles = (selected: FileList | null) => {
+        if (!selected) return;
+        const next = [...files];
+        for (const file of Array.from(selected)) {
+            if (next.length >= MAX_ATTACHMENTS) {
+                toast.error(`Puedes adjuntar hasta ${MAX_ATTACHMENTS} archivos.`);
+                break;
+            }
+            if (!ALLOWED_ATTACHMENT_TYPES.has(file.type)) {
+                toast.error(`${file.name}: usa PNG, JPG, WEBP o PDF.`);
+                continue;
+            }
+            if (file.size > MAX_ATTACHMENT_BYTES) {
+                toast.error(`${file.name}: supera los 10 MB.`);
+                continue;
+            }
+            next.push(file);
+        }
+        setFiles(next);
+    };
 
     const contact = () => {
         if (problem.trim().length < 8) {
@@ -67,7 +134,7 @@ const SupportContact = ({ email }: {
     };
 
     return (
-        <section id="soporte">
+        <section id="soporte" className="space-y-6">
             <div className="grid gap-7 lg:grid-cols-[0.8fr_1.2fr]">
                 <div>
                     <div className="mb-3 flex h-10 w-10 items-center justify-center rounded-lg bg-[#152252] text-white">
@@ -77,6 +144,7 @@ const SupportContact = ({ email }: {
                     <p className="mt-2 max-w-md text-sm leading-6 text-muted-foreground">
                         Selecciona el tema relacionado y cuéntanos qué ocurrió para que nuestro equipo pueda ayudarte.
                     </p>
+                    {whatsappUrl && <div className="mt-5 max-w-md"><WhatsAppButton url={whatsappUrl} /></div>}
                 </div>
                 <div className="rounded-lg border bg-background p-5 shadow-sm">
                     <div className="grid gap-4 sm:grid-cols-2">
@@ -88,6 +156,13 @@ const SupportContact = ({ email }: {
                             </Select>
                         </div>
                         <div className="space-y-2">
+                            <Label>Categoría</Label>
+                            <Select value={category} onValueChange={(value) => setCategory(value as SupportTicketCategory)}>
+                                <SelectTrigger><SelectValue /></SelectTrigger>
+                                <SelectContent>{TICKET_CATEGORIES.map((item) => <SelectItem key={item} value={item}>{SUPPORT_CATEGORY_LABELS[item]}</SelectItem>)}</SelectContent>
+                            </Select>
+                        </div>
+                        <div className="space-y-2 sm:col-span-2">
                             <Label>Urgencia</Label>
                             <Select value={urgency} onValueChange={setUrgency}>
                                 <SelectTrigger><SelectValue /></SelectTrigger>
@@ -103,6 +178,25 @@ const SupportContact = ({ email }: {
                             <Label htmlFor="support-problem">¿Qué está ocurriendo?</Label>
                             <Textarea id="support-problem" rows={4} value={problem} onChange={(event) => setProblem(event.target.value)} placeholder="Indica qué intentabas hacer, qué sucedió y desde cuándo." />
                         </div>
+                        <div className="space-y-2 sm:col-span-2">
+                            <Label>Adjuntos (opcional)</Label>
+                            <div className="flex flex-wrap items-center gap-2">
+                                {files.map((file, index) => (
+                                    <Badge key={`${file.name}-${index}`} variant="secondary" className="gap-1.5 py-1.5 pl-2.5 pr-1.5">
+                                        {file.name}
+                                        <button type="button" onClick={() => setFiles(files.filter((_, i) => i !== index))} className="rounded-full p-0.5 hover:bg-muted-foreground/20">
+                                            <X className="h-3 w-3" />
+                                        </button>
+                                    </Badge>
+                                ))}
+                                {files.length < MAX_ATTACHMENTS && (
+                                    <Label className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border px-3 py-1.5 text-xs font-medium hover:bg-accent">
+                                        <Paperclip className="h-3.5 w-3.5" />Adjuntar captura
+                                        <input type="file" className="sr-only" accept="image/png,image/jpeg,image/webp,application/pdf" multiple onChange={(event) => { addFiles(event.target.files); event.target.value = ''; }} />
+                                    </Label>
+                                )}
+                            </div>
+                        </div>
                     </div>
                     <div className="mt-4 flex justify-end">
                         <Button onClick={contact} disabled={!email || submitMutation.isPending}>
@@ -113,7 +207,148 @@ const SupportContact = ({ email }: {
                     {!email && <p className="mt-3 text-right text-xs text-muted-foreground">El servicio de soporte no está disponible en este momento.</p>}
                 </div>
             </div>
+            <MyTicketsPanel />
         </section>
+    );
+};
+
+const ticketStatusVariant = (status: MySupportTicket['status']) => {
+    if (status === 'closed' || status === 'resolved') return 'secondary' as const;
+    if (status.startsWith('escalated')) return 'destructive' as const;
+    return 'outline' as const;
+};
+
+const formatTicketDate = (value: string | null) => value
+    ? new Intl.DateTimeFormat('es-EC', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(value))
+    : 'Sin fecha';
+
+const UPDATE_AUTHOR_LABEL: Record<string, string> = {
+    created: 'Tu solicitud',
+    customer_reply: 'Tú',
+    agent_reply: 'Equipo de Simplia',
+    reminder: 'Recordatorio automático',
+    auto_close: 'Cierre automático',
+};
+
+const TicketThreadItem = ({ update }: { update: SupportTicketUpdate }) => (
+    <div className="rounded-lg border bg-background p-3">
+        <p className="text-xs font-semibold text-[#152252]">
+            {UPDATE_AUTHOR_LABEL[update.updateType] ?? 'Actualización'} · {formatTicketDate(update.createdAt)}
+        </p>
+        {update.body && <p className="mt-1.5 whitespace-pre-wrap text-sm leading-6 text-muted-foreground">{update.body}</p>}
+    </div>
+);
+
+const TicketDetailDialog = ({ ticketId, onClose }: { ticketId: string; onClose: () => void }) => {
+    const queryClient = useQueryClient();
+    const [message, setMessage] = useState('');
+    const detailQuery = useQuery({
+        queryKey: ['my-ticket', ticketId],
+        queryFn: () => supportClient.getMyTicket(ticketId),
+    });
+    const replyMutation = useMutation({
+        mutationFn: () => supportClient.replyToTicket(ticketId, message),
+        onSuccess: () => {
+            setMessage('');
+            void queryClient.invalidateQueries({ queryKey: ['my-ticket', ticketId] });
+            void queryClient.invalidateQueries({ queryKey: ['my-tickets'] });
+            toast.success('Respuesta enviada.');
+        },
+        onError: (error) => toast.error(error instanceof Error ? error.message : 'No se pudo enviar tu respuesta.'),
+    });
+
+    const openAttachment = async (attachmentId: string) => {
+        try {
+            window.open(await supportClient.openMyAttachment(attachmentId), '_blank', 'noopener,noreferrer');
+        } catch (error) {
+            toast.error(error instanceof Error ? error.message : 'No se pudo abrir el adjunto.');
+        }
+    };
+
+    const ticket = detailQuery.data?.ticket;
+    const wasClosed = ticket ? (ticket.status === 'resolved' || ticket.status === 'closed') : false;
+
+    return (
+        <Dialog open onOpenChange={(open) => { if (!open) onClose(); }}>
+            <DialogContent className="max-h-[85vh] max-w-2xl overflow-y-auto">
+                {detailQuery.isLoading && <div className="flex justify-center py-10"><Loader2 className="h-6 w-6 animate-spin text-muted-foreground" /></div>}
+                {ticket && (
+                    <>
+                        <DialogHeader>
+                            <div className="flex flex-wrap items-center gap-2">
+                                <span className="font-mono text-sm">{ticket.ticketNumber}</span>
+                                <Badge variant={ticketStatusVariant(ticket.status)}>{MY_TICKET_STATUS_LABELS[ticket.status]}</Badge>
+                            </div>
+                            <DialogTitle>{ticket.title}</DialogTitle>
+                            <DialogDescription>{ticket.module} · Enviado {formatTicketDate(ticket.createdAt)}</DialogDescription>
+                        </DialogHeader>
+                        <p className="whitespace-pre-wrap rounded-lg border bg-muted/30 p-4 text-sm leading-6">{ticket.description}</p>
+                        {detailQuery.data?.attachments.length ? (
+                            <div className="flex flex-wrap gap-2">
+                                {detailQuery.data.attachments.map((attachment) => (
+                                    <Button key={attachment.id} variant="outline" size="sm" onClick={() => void openAttachment(attachment.id)}>
+                                        <Paperclip className="mr-1.5 h-3.5 w-3.5" />{attachment.fileName}
+                                    </Button>
+                                ))}
+                            </div>
+                        ) : null}
+                        <div className="space-y-2">
+                            <h3 className="text-sm font-semibold">Conversación</h3>
+                            <div className="space-y-2">
+                                {(detailQuery.data?.updates ?? []).map((update) => <TicketThreadItem key={update.id} update={update} />)}
+                            </div>
+                        </div>
+                        <div className="space-y-2 border-t pt-4">
+                            <Label htmlFor="ticket-reply">{wasClosed ? 'Este caso está cerrado — responde para reabrirlo' : 'Responder'}</Label>
+                            <Textarea id="ticket-reply" rows={3} value={message} onChange={(event) => setMessage(event.target.value)} placeholder="Escribe tu mensaje" />
+                            <div className="flex justify-end">
+                                <Button onClick={() => replyMutation.mutate()} disabled={replyMutation.isPending || message.trim().length < 2}>
+                                    {replyMutation.isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Send className="mr-2 h-4 w-4" />}
+                                    {wasClosed ? 'Reabrir y responder' : 'Enviar'}
+                                </Button>
+                            </div>
+                        </div>
+                    </>
+                )}
+            </DialogContent>
+        </Dialog>
+    );
+};
+
+const MyTicketsPanel = () => {
+    const [selectedTicketId, setSelectedTicketId] = useState<string | null>(null);
+    const ticketsQuery = useQuery({ queryKey: ['my-tickets'], queryFn: () => supportClient.listMyTickets() });
+
+    return (
+        <div className="space-y-3">
+            <h3 className="text-lg font-bold text-[#152252]">Mis solicitudes</h3>
+            {ticketsQuery.isLoading && <div className="flex justify-center py-6"><Loader2 className="h-5 w-5 animate-spin text-muted-foreground" /></div>}
+            {ticketsQuery.data && ticketsQuery.data.length === 0 && (
+                <p className="rounded-lg border border-dashed py-8 text-center text-sm text-muted-foreground">Todavía no has enviado ninguna solicitud.</p>
+            )}
+            {ticketsQuery.data && ticketsQuery.data.length > 0 && (
+                <div className="divide-y rounded-lg border bg-background">
+                    {ticketsQuery.data.map((ticket) => (
+                        <button
+                            key={ticket.id}
+                            type="button"
+                            onClick={() => setSelectedTicketId(ticket.id)}
+                            className="flex w-full items-center justify-between gap-3 p-4 text-left transition hover:bg-muted/40"
+                        >
+                            <div className="min-w-0">
+                                <p className="flex items-center gap-2 text-sm font-semibold text-[#152252]">
+                                    <span className="font-mono text-xs text-muted-foreground">{ticket.ticketNumber}</span>
+                                    {ticket.title}
+                                </p>
+                                <p className="mt-0.5 text-xs text-muted-foreground">{ticket.module} · Enviado {formatTicketDate(ticket.createdAt)}</p>
+                            </div>
+                            <Badge variant={ticketStatusVariant(ticket.status)} className="shrink-0">{MY_TICKET_STATUS_LABELS[ticket.status]}</Badge>
+                        </button>
+                    ))}
+                </div>
+            )}
+            {selectedTicketId && <TicketDetailDialog ticketId={selectedTicketId} onClose={() => setSelectedTicketId(null)} />}
+        </div>
     );
 };
 
@@ -247,7 +482,7 @@ const HelpCenterPage = () => {
                     </TabsTrigger>
                     <TabsTrigger value="support" className="min-h-10 gap-2 px-2 text-xs sm:text-sm">
                         <LifeBuoy className="h-4 w-4" />
-                        <span>Soporte</span>
+                        <span>Contactarnos</span>
                     </TabsTrigger>
                 </TabsList>
 
@@ -307,7 +542,7 @@ const HelpCenterPage = () => {
                 </TabsContent>
 
                 <TabsContent value="support">
-                    <SupportContact email={data.channel.email?.destination ?? null} />
+                    <SupportContact email={data.channel.email?.destination ?? null} whatsappUrl={data.channel.whatsapp?.destination ?? null} />
                 </TabsContent>
             </Tabs>
 
