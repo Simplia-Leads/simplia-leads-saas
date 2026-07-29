@@ -49,6 +49,8 @@ export const MetaCapiConfigSection = () => {
         testEventError,
         resetTestEvent,
         testingEvent,
+        revokeToken,
+        revokingToken,
     } = useMetaCapiConfig(hasChatwootAccountId);
     // Solo bloquea los campos mientras no hay config todavía. Si ya cargó
     // una vez y el account id queda momentáneamente null de nuevo (p.ej. por
@@ -161,6 +163,16 @@ export const MetaCapiConfigSection = () => {
             return;
         }
         setLastTestResult(result.eventId ? `Evento enviado: ${result.eventId}` : "Evento de prueba enviado a Meta CAPI.");
+    };
+
+    const handleRevoke = async () => {
+        if (revokingToken) return;
+        try {
+            await revokeToken();
+            toast.success("Token de Meta CAPI revocado. El envío queda desactivado hasta que guardes uno nuevo.");
+        } catch (error) {
+            toast.error(error instanceof Error ? error.message : "No se pudo revocar el token.");
+        }
     };
 
     return (
@@ -356,10 +368,23 @@ export const MetaCapiConfigSection = () => {
                         />
                         Activar envio CAPI
                     </label>
-                    <Button type="submit" disabled={!canSave || configLoading || savingConfig} className="gap-2">
-                        <Save className="h-4 w-4" />
-                        {savingConfig ? "Guardando..." : "Guardar API CAPI"}
-                    </Button>
+                    <div className="flex flex-wrap gap-2">
+                        {hasStoredToken && (
+                            <Button
+                                type="button"
+                                variant="ghost"
+                                className="text-destructive hover:text-destructive"
+                                disabled={configLoading || savingConfig || revokingToken}
+                                onClick={() => void handleRevoke()}
+                            >
+                                {revokingToken ? "Revocando..." : "Revocar token"}
+                            </Button>
+                        )}
+                        <Button type="submit" disabled={!canSave || configLoading || savingConfig} className="gap-2">
+                            <Save className="h-4 w-4" />
+                            {savingConfig ? "Guardando..." : "Guardar API CAPI"}
+                        </Button>
+                    </div>
                 </div>
             </form>
 

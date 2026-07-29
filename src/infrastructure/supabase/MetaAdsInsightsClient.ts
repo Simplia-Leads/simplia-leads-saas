@@ -92,4 +92,19 @@ export const metaAdsInsightsClient = {
 
         return payload.config;
     },
+
+    async revokeToken(accountId?: number) {
+        const { data, error } = await supabase.functions.invoke("meta-campaign-insights", {
+            body: { action: "revoke_token", accountId: accountId ?? requireChatwootAccountId() },
+        });
+
+        if (error) throw new Error(await parseFunctionError(error));
+
+        const payload = data as MetaAdsCampaignConfigResponse & { error?: string };
+        if (!payload?.ok) {
+            throw new Error(payload?.error || "No se pudo revocar el token de Meta Ads.");
+        }
+
+        return payload.config;
+    },
 };

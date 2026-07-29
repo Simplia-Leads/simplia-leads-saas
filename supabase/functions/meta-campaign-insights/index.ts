@@ -1,6 +1,12 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import {
+    deleteMetaAccessToken,
+    getMetaAccessToken,
+    resolveOrganizationIdForAccount,
+    setMetaAccessToken,
+} from "../_shared/meta-secrets.ts";
 
 const corsHeaders = {
     "Access-Control-Allow-Origin": "*",
@@ -144,10 +150,10 @@ const getAuthProfile = async (supabase: SupabaseClient, authHeader: string | nul
 };
 
 const canReadMetaAds = (role: string | null) =>
-    role === "platform_admin" || role === "company_admin" || role === "marketing";
+    role === "platform_admin" || role === "company_owner" || role === "company_admin" || role === "marketing";
 
 const canConfigureMetaAds = (role: string | null) =>
-    role === "platform_admin" || role === "company_admin";
+    role === "platform_admin" || role === "company_owner" || role === "company_admin";
 
 const hasOperationalAccountAccess = async (
     supabase: SupabaseClient,
@@ -204,10 +210,12 @@ const toPublicMetaConfig = (config: UnknownRecord | null, source?: "database" | 
     };
 };
 
-const resolveMetaAdsConfig = async (supabase: SupabaseClient, accountId: number) => {
+const resolveMetaAdsConfig = async (supabase: SupabaseClient, accountId: number, organizationId: string | null) => {
     const savedConfig = await readMetaAdsConfig(supabase, accountId);
     const savedAdAccountId = savedConfig ? normalizeAdAccountId(savedConfig.ad_account_id) : "";
-    const savedToken = savedConfig ? normalizeAccessToken(savedConfig.access_token) : "";
+    const savedToken = savedConfig
+        ? normalizeAccessToken(await getMetaAccessToken(supabase, organizationId, "meta_ads_access_token", savedConfig.access_token))
+        : "";
 
     if (savedAdAccountId && savedToken) {
         return {
@@ -250,6 +258,7 @@ const saveMetaAdsConfig = async (
     supabase: SupabaseClient,
     params: {
         accountId: number;
+        organizationId: string | null;
         userId: string;
         adAccountId: unknown;
         accessToken: unknown;
@@ -285,6 +294,13 @@ const saveMetaAdsConfig = async (
         .upsert(row, { onConflict: "account_id" });
 
     if (error) throw error;
+
+    // Doble escritura durante la transición al Vault (Release 1, SL-PMO-009 C07).
+    if (params.organizationId) {
+        await setMetaAccessToken(supabase, params.organizationId, "meta_ads_access_token", accessToken)
+            .catch((vaultError) => console.error("No se pudo espejar el token de Meta Ads al Vault:", vaultError));
+    }
+
     return toPublicMetaConfig(row, "database");
 };
 
@@ -682,9 +698,12 @@ serve(async (req) => {
         if (!await hasOperationalAccountAccess(supabase, authProfile, accountId)) {
             return jsonResponse({ ok: false, error: "El acceso operativo de esta organización está bloqueado." }, { status: 403 });
         }
+        // Se resuelve para TODO rol (incluido platform_admin) porque el Vault
+        // está keyed por organización, no por cuenta de Chatwoot.
+        const organizationId = await resolveOrganizationIdForAccount(supabase, accountId);
 
         if (action === "get_config") {
-            const config = await resolveMetaAdsConfig(supabase, accountId);
+            const config = await resolveMetaAdsConfig(supabase, accountId, organizationId);
             return jsonResponse({ ok: true, config: config.publicConfig });
         }
 
@@ -695,6 +714,7 @@ serve(async (req) => {
 
             const config = await saveMetaAdsConfig(supabase, {
                 accountId,
+                organizationId,
                 userId: authProfile.userId,
                 adAccountId: body.adAccountId ?? body.ad_account_id,
                 accessToken: body.accessToken ?? body.access_token ?? body.bearerToken ?? body.token,
@@ -704,7 +724,22 @@ serve(async (req) => {
             return jsonResponse({ ok: true, config });
         }
 
-        const metaConfig = await resolveMetaAdsConfig(supabase, accountId);
+        if (action === "revoke_token") {
+            if (!canConfigureMetaAds(authProfile.role)) {
+                return jsonResponse({ ok: false, error: "No tienes permisos para configurar Meta Ads." }, { status: 403 });
+            }
+            if (organizationId) {
+                await deleteMetaAccessToken(supabase, organizationId, "meta_ads_access_token");
+            }
+            const { error } = await supabase.schema("cw").from("meta_ads_configs")
+                .update({ access_token: null, token_last_four: "", enabled: false, updated_at: new Date().toISOString() })
+                .eq("account_id", accountId);
+            if (error) throw error;
+            const refreshed = await resolveMetaAdsConfig(supabase, accountId, organizationId);
+            return jsonResponse({ ok: true, config: refreshed.publicConfig });
+        }
+
+        const metaConfig = await resolveMetaAdsConfig(supabase, accountId, organizationId);
         const { adAccountId, token, version } = metaConfig;
         if (!adAccountId || !token) {
             return jsonResponse({

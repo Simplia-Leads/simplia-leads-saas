@@ -1,6 +1,12 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import {
+    deleteMetaAccessToken,
+    getMetaAccessToken,
+    resolveOrganizationIdForAccount,
+    setMetaAccessToken,
+} from "../_shared/meta-secrets.ts";
 
 const corsHeaders = {
     "Access-Control-Allow-Origin": "*",
@@ -111,10 +117,15 @@ const getAuthProfile = async (supabase: SupabaseClient, authHeader: string | nul
     return { userId: userData.user.id, role };
 };
 
-const canConfigureMetaCapi = (role: string | null) => role === "platform_admin" || role === "company_admin";
+// Union con permissions.ts del frontend (que solo listaba company_owner) en
+// vez de reemplazo — evita que un negocio cuyo user_profiles.role sea
+// company_owner (en vez de company_admin, el valor que hoy pone
+// handle_new_user para el dueño) pierda acceso a Meta CAPI.
+const canConfigureMetaCapi = (role: string | null) =>
+    role === "platform_admin" || role === "company_owner" || role === "company_admin";
 
 const canSendMetaCapi = (role: string | null) =>
-    role === "platform_admin" || role === "company_admin" || role === "operator";
+    role === "platform_admin" || role === "company_owner" || role === "company_admin" || role === "operator";
 
 const hasOperationalAccountAccess = async (
     supabase: SupabaseClient,
@@ -180,6 +191,7 @@ const saveMetaCapiConfig = async (
     supabase: SupabaseClient,
     params: {
         accountId: number;
+        organizationId: string | null;
         userId: string;
         graphVersion: unknown;
         datasetId: unknown;
@@ -252,6 +264,15 @@ const saveMetaCapiConfig = async (
         .upsert(row, { onConflict: "account_id" });
 
     if (error) throw error;
+
+    // Doble escritura durante la transición al Vault (Release 1, SL-PMO-009
+    // C07): la columna en texto plano sigue siendo la fuente de verdad hasta
+    // Release 2, pero cada guardado ya deja el token también en el Vault.
+    if (params.organizationId) {
+        await setMetaAccessToken(supabase, params.organizationId, "meta_capi_access_token", accessToken)
+            .catch((vaultError) => console.error("No se pudo espejar el token de Meta CAPI al Vault:", vaultError));
+    }
+
     return toPublicConfig(row);
 };
 
@@ -405,6 +426,7 @@ const sendPayloadToMeta = async (config: UnknownRecord, payload: UnknownRecord) 
 const handleSendEvent = async (
     supabase: SupabaseClient,
     accountId: number,
+    organizationId: string | null,
     body: UnknownRecord,
     eventKind: "appointment" | "sale" | "test",
 ) => {
@@ -448,7 +470,8 @@ const handleSendEvent = async (
     }
 
     try {
-        const responsePayload = await sendPayloadToMeta(config, built.payload);
+        const resolvedToken = await getMetaAccessToken(supabase, organizationId, "meta_capi_access_token", config.access_token);
+        const responsePayload = await sendPayloadToMeta({ ...config, access_token: resolvedToken }, built.payload);
         await logCapiEvent(supabase, {
             accountId,
             eventKind,
@@ -521,6 +544,9 @@ serve(async (req) => {
         if (!await hasOperationalAccountAccess(supabase, authProfile, accountId)) {
             return jsonResponse({ ok: false, error: "El acceso operativo de esta organización está bloqueado." }, { status: 403 });
         }
+        // Se resuelve para TODO rol (incluido platform_admin) porque el Vault
+        // está keyed por organización, no por cuenta de Chatwoot.
+        const organizationId = await resolveOrganizationIdForAccount(supabase, accountId);
 
         if (action === "get_config") {
             if (!canConfigureMetaCapi(authProfile.role)) {
@@ -531,6 +557,20 @@ serve(async (req) => {
             return jsonResponse({ ok: true, config: toPublicConfig(config) });
         }
 
+        if (action === "revoke_token") {
+            if (!canConfigureMetaCapi(authProfile.role)) {
+                return jsonResponse({ ok: false, error: "No tienes permisos para configurar Meta CAPI." }, { status: 403 });
+            }
+            if (organizationId) {
+                await deleteMetaAccessToken(supabase, organizationId, "meta_capi_access_token");
+            }
+            const { error } = await supabase.schema("cw").from("meta_capi_configs")
+                .update({ access_token: null, token_last_four: "", enabled: false, updated_at: new Date().toISOString() })
+                .eq("account_id", accountId);
+            if (error) throw error;
+            return jsonResponse({ ok: true, config: toPublicConfig(await readMetaCapiConfig(supabase, accountId)) });
+        }
+
         if (action === "save_config") {
             if (!canConfigureMetaCapi(authProfile.role)) {
                 return jsonResponse({ ok: false, error: "No tienes permisos para configurar Meta CAPI." }, { status: 403 });
@@ -538,6 +578,7 @@ serve(async (req) => {
 
             const config = await saveMetaCapiConfig(supabase, {
                 accountId,
+                organizationId,
                 userId: authProfile.userId,
                 graphVersion: body.graphVersion ?? body.graph_version,
                 datasetId: body.datasetId ?? body.dataset_id,
@@ -566,7 +607,7 @@ serve(async (req) => {
             if (!testEventCode) {
                 return jsonResponse({ ok: false, error: "Configura un test_event_code antes de probar CAPI." }, { status: 400 });
             }
-            return await handleSendEvent(supabase, accountId, { ...body, testEventCode }, "test");
+            return await handleSendEvent(supabase, accountId, organizationId, { ...body, testEventCode }, "test");
         }
 
         if (!canSendMetaCapi(authProfile.role)) {
@@ -575,7 +616,7 @@ serve(async (req) => {
 
         const requestedKind = cleanText(body.eventKind || body.event_kind);
         const eventKind = requestedKind === "sale" ? "sale" : "appointment";
-        return await handleSendEvent(supabase, accountId, body, eventKind);
+        return await handleSendEvent(supabase, accountId, organizationId, body, eventKind);
     } catch (error) {
         return jsonResponse({
             ok: false,

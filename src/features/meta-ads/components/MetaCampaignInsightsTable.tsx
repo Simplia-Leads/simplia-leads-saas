@@ -160,6 +160,8 @@ export const MetaCampaignInsightsTable = ({ filters }: { filters: DashboardFilte
         saveConfigError,
         resetSaveConfig,
         savingConfig,
+        revokeToken,
+        revokingToken,
     } = useMetaAdsCampaignConfig(canConfigureCampaigns && hasChatwootAccountId);
     const [search, setSearch] = useState("");
     const [page, setPage] = useState(1);
@@ -196,6 +198,13 @@ export const MetaCampaignInsightsTable = ({ filters }: { filters: DashboardFilte
         await saveConfig(params);
         toast.success("Configuración de Meta Ads actualizada");
         setConfigOpen(false);
+        await refetchConfig();
+        refetch();
+    };
+
+    const handleRevokeToken = async () => {
+        await revokeToken();
+        toast.success("Token de Meta Ads revocado. Meta Ads queda desactivado hasta que guardes uno nuevo.");
         await refetchConfig();
         refetch();
     };
@@ -415,6 +424,8 @@ export const MetaCampaignInsightsTable = ({ filters }: { filters: DashboardFilte
                     saving={savingConfig}
                     error={saveConfigError || configError}
                     onSave={handleSaveConfig}
+                    onRevoke={handleRevokeToken}
+                    revoking={revokingToken}
                 />
             )}
         </Card>

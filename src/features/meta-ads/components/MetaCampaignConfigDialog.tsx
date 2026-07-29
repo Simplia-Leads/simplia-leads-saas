@@ -26,6 +26,8 @@ interface MetaCampaignConfigDialogProps {
     saving?: boolean;
     error?: unknown;
     onSave: (params: SaveMetaAdsCampaignConfigParams) => Promise<void>;
+    onRevoke?: () => Promise<void>;
+    revoking?: boolean;
 }
 
 const getErrorMessage = (error: unknown) => {
@@ -42,6 +44,8 @@ export const MetaCampaignConfigDialog = ({
     saving = false,
     error,
     onSave,
+    onRevoke,
+    revoking = false,
 }: MetaCampaignConfigDialogProps) => {
     const [adAccountId, setAdAccountId] = useState("");
     const [accessToken, setAccessToken] = useState("");
@@ -153,13 +157,26 @@ export const MetaCampaignConfigDialog = ({
                         />
                     </div>
 
-                    <DialogFooter>
-                        <Button type="button" variant="outline" onClick={() => onOpenChange(false)} disabled={saving}>
-                            Cancelar
-                        </Button>
-                        <Button type="submit" disabled={!canSave || loading || saving}>
-                            {saving ? "Guardando..." : "Guardar configuración"}
-                        </Button>
+                    <DialogFooter className="sm:justify-between">
+                        {hasStoredToken && onRevoke ? (
+                            <Button
+                                type="button"
+                                variant="ghost"
+                                className="text-destructive hover:text-destructive"
+                                disabled={loading || saving || revoking}
+                                onClick={() => void onRevoke()}
+                            >
+                                {revoking ? "Revocando..." : "Revocar token"}
+                            </Button>
+                        ) : <span />}
+                        <div className="flex gap-2">
+                            <Button type="button" variant="outline" onClick={() => onOpenChange(false)} disabled={saving}>
+                                Cancelar
+                            </Button>
+                            <Button type="submit" disabled={!canSave || loading || saving}>
+                                {saving ? "Guardando..." : "Guardar configuración"}
+                            </Button>
+                        </div>
                     </DialogFooter>
                 </form>
             </DialogContent>

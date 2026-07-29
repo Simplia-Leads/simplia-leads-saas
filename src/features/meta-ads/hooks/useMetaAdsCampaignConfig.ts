@@ -23,6 +23,14 @@ export const useMetaAdsCampaignConfig = (enabled: boolean) => {
         },
     });
 
+    const revokeTokenMutation = useMutation({
+        mutationFn: () => metaAdsInsightsClient.revokeToken(),
+        onSuccess: () => {
+            queryClient.invalidateQueries({ queryKey: META_ADS_CONFIG_QUERY_KEY });
+            queryClient.invalidateQueries({ queryKey: META_ADS_INSIGHTS_QUERY_KEY });
+        },
+    });
+
     return {
         config: configQuery.data,
         configLoading: configQuery.isLoading || configQuery.isFetching,
@@ -32,5 +40,7 @@ export const useMetaAdsCampaignConfig = (enabled: boolean) => {
         saveConfigError: saveConfigMutation.error,
         resetSaveConfig: saveConfigMutation.reset,
         savingConfig: saveConfigMutation.isPending,
+        revokeToken: revokeTokenMutation.mutateAsync,
+        revokingToken: revokeTokenMutation.isPending,
     };
 };

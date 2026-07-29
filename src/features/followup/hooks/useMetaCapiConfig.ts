@@ -30,6 +30,13 @@ export const useMetaCapiConfig = (enabled: boolean) => {
             metaCapiClient.testEvent(params),
     });
 
+    const revokeTokenMutation = useMutation({
+        mutationFn: () => metaCapiClient.revokeToken(),
+        onSuccess: () => {
+            queryClient.invalidateQueries({ queryKey: META_CAPI_CONFIG_QUERY_KEY });
+        },
+    });
+
     return {
         config: configQuery.data,
         configLoading: configQuery.isLoading || configQuery.isFetching,
@@ -43,5 +50,7 @@ export const useMetaCapiConfig = (enabled: boolean) => {
         testEventError: testEventMutation.error,
         resetTestEvent: testEventMutation.reset,
         testingEvent: testEventMutation.isPending,
+        revokeToken: revokeTokenMutation.mutateAsync,
+        revokingToken: revokeTokenMutation.isPending,
     };
 };
