@@ -27,7 +27,9 @@ const HELP_EVENTS = new Set([
     "support_contact_clicked",
 ]);
 const CONTENT_STATUSES = new Set(["draft", "published", "future", "archived"]);
-const HELP_CATEGORIES = new Set(["start", "onboarding", "integrations", "dashboard", "billing", "team", "settings", "support"]);
+const HELP_CATEGORIES = new Set(["start", "onboarding", "integrations", "dashboard", "zero_data", "sql", "billing", "team", "settings", "support"]);
+// Categorías con cobertura mínima obligatoria (C08) antes de encender FAQs.
+const HELP_FAQ_MINIMUM_CATEGORIES = ["start", "dashboard", "zero_data", "sql", "billing", "support"] as const;
 const HELP_PRIORITIES = new Set(["critical", "high", "medium", "low"]);
 const TICKET_PRIORITIES = new Set(["p0", "p1", "p2", "p3"]);
 const TICKET_STATUSES = new Set(["new", "in_review", "waiting_customer", "escalated_technical", "escalated_commercial", "resolved", "closed"]);
@@ -169,29 +171,29 @@ const listHelpCenter = async (supabase: SupabaseClient, profile: AuthProfile) =>
     ]);
     if (settingsError) throw new Error(settingsError.message);
 
-    const enabled = Boolean((settings as UnknownRecord | null)?.is_enabled);
-    if (!enabled) {
-        return {
-            enabled: false,
-            minimum_published_videos: asNumber((settings as UnknownRecord | null)?.minimum_published_videos, 12),
-            organization_name: cleanText((organization as UnknownRecord | null)?.name),
-            videos: [],
-            faqs: [],
-            channel: channels,
-        };
-    }
+    const settingsRow = settings as UnknownRecord | null;
+    const faqsEnabled = Boolean(settingsRow?.faqs_enabled);
+    const videosEnabled = Boolean(settingsRow?.videos_enabled);
+    const roleFilter = (row: UnknownRecord) => asArray(row.audience_roles).map(cleanText).includes(profile.role || "");
 
     const [{ data: videos, error: videosError }, { data: faqs, error: faqsError }] = await Promise.all([
-        supabase.from("help_videos").select("*").eq("status", "published").order("display_order"),
-        supabase.from("help_faq_items").select("*").eq("status", "published").order("display_order"),
+        videosEnabled
+            ? supabase.from("help_videos").select("*").eq("status", "published").order("display_order")
+            : Promise.resolve({ data: [] as UnknownRecord[], error: null }),
+        faqsEnabled
+            ? supabase.from("help_faq_items").select("*").eq("status", "published").order("display_order")
+            : Promise.resolve({ data: [] as UnknownRecord[], error: null }),
     ]);
     if (videosError) throw new Error(videosError.message);
     if (faqsError) throw new Error(faqsError.message);
 
-    const roleFilter = (row: UnknownRecord) => asArray(row.audience_roles).map(cleanText).includes(profile.role || "");
     return {
-        enabled: true,
-        minimum_published_videos: asNumber((settings as UnknownRecord | null)?.minimum_published_videos, 12),
+        // `enabled` se conserva por compatibilidad con clientes viejos que no
+        // conozcan los dos flags nuevos; refleja "hay algo prendido".
+        enabled: faqsEnabled || videosEnabled,
+        faqs_enabled: faqsEnabled,
+        videos_enabled: videosEnabled,
+        minimum_published_videos: asNumber(settingsRow?.minimum_published_videos, 12),
         organization_name: cleanText((organization as UnknownRecord | null)?.name),
         videos: ((videos ?? []) as UnknownRecord[]).filter(roleFilter),
         faqs: ((faqs ?? []) as UnknownRecord[]).filter(roleFilter),
@@ -1072,30 +1074,40 @@ Deno.serve(async (req) => {
         }
 
         if (action === "admin_update_help_settings") {
-            const isEnabled = asBoolean(body.isEnabled);
+            const videosEnabled = asBoolean(body.videosEnabled);
+            const faqsEnabled = asBoolean(body.faqsEnabled);
             const minimumPublishedVideos = Math.max(12, asNumber(body.minimumPublishedVideos, 12));
             const supportEmail = nullableText(body.supportEmail, 240);
             if (supportEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(supportEmail)) {
                 throw new Error("El correo de soporte no es válido.");
             }
-            if (isEnabled) {
-                const [{ data: publishedVideos, error: videosError }, { count: publishedFaqCount, error: faqsError }] = await Promise.all([
-                    supabase.from("help_videos").select("video_url").eq("status", "published"),
-                    supabase.from("help_faq_items").select("id", { count: "exact", head: true }).eq("status", "published"),
-                ]);
+            if (videosEnabled) {
+                const { data: publishedVideos, error: videosError } = await supabase
+                    .from("help_videos").select("video_url").eq("status", "published");
                 if (videosError) throw new Error(videosError.message);
-                if (faqsError) throw new Error(faqsError.message);
                 const validPublishedVideoCount = ((publishedVideos ?? []) as UnknownRecord[])
                     .filter((video) => /^https:\/\/(www\.)?loom\.com\/(share|embed)\//i.test(cleanText(video.video_url))).length;
                 if (validPublishedVideoCount < minimumPublishedVideos) {
-                    throw new Error(`Publica al menos ${minimumPublishedVideos} videos con URL de Loom antes de activar el Centro de Ayuda.`);
+                    throw new Error(`Publica al menos ${minimumPublishedVideos} videos con URL de Loom antes de activar Videos guía.`);
                 }
-                if ((publishedFaqCount ?? 0) < 1) {
-                    throw new Error("Publica al menos una pregunta frecuente antes de activar el Centro de Ayuda.");
+            }
+            if (faqsEnabled) {
+                const { data: publishedFaqs, error: faqsError } = await supabase
+                    .from("help_faq_items").select("category").eq("status", "published");
+                if (faqsError) throw new Error(faqsError.message);
+                const countsByCategory = new Map<string, number>();
+                for (const faq of (publishedFaqs ?? []) as UnknownRecord[]) {
+                    const category = cleanText(faq.category);
+                    countsByCategory.set(category, (countsByCategory.get(category) ?? 0) + 1);
+                }
+                const missing = HELP_FAQ_MINIMUM_CATEGORIES.filter((category) => (countsByCategory.get(category) ?? 0) < 2);
+                if (missing.length) {
+                    throw new Error(`Publica al menos 2 preguntas frecuentes en cada categoría mínima. Faltan: ${missing.join(", ")}.`);
                 }
             }
             const { data, error } = await supabase.from("help_center_settings").update({
-                is_enabled: isEnabled,
+                faqs_enabled: faqsEnabled,
+                videos_enabled: videosEnabled,
                 minimum_published_videos: minimumPublishedVideos,
                 support_email: supportEmail,
             }).eq("id", "default").select("*").single();

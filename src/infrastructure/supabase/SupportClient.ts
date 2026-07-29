@@ -201,6 +201,8 @@ export const supportClient = {
         const channel = record(result.channel);
         return {
             enabled: bool(result.enabled),
+            faqsEnabled: bool(result.faqs_enabled),
+            videosEnabled: bool(result.videos_enabled),
             minimumPublishedVideos: number(result.minimum_published_videos, 12),
             organizationName: text(result.organization_name),
             videos: rows(result.videos).map(mapVideo),
@@ -285,7 +287,8 @@ export const supportClient = {
         const settings = record(result.settings);
         return {
             settings: {
-                isEnabled: bool(settings.is_enabled),
+                faqsEnabled: bool(settings.faqs_enabled),
+                videosEnabled: bool(settings.videos_enabled),
                 minimumPublishedVideos: number(settings.minimum_published_videos, 12),
                 supportEmail: nullableText(settings.support_email),
             },
@@ -305,7 +308,7 @@ export const supportClient = {
         };
     },
 
-    updateSettings(input: { isEnabled: boolean; minimumPublishedVideos: number; supportEmail: string | null }) {
+    updateSettings(input: { faqsEnabled: boolean; videosEnabled: boolean; minimumPublishedVideos: number; supportEmail: string | null }) {
         return invoke({ action: 'admin_update_help_settings', ...input });
     },
 

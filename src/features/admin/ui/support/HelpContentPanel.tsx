@@ -13,7 +13,7 @@ import { Switch } from '@/components/ui/switch';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Textarea } from '@/components/ui/textarea';
-import { HELP_CATEGORY_LABELS } from '@/domain/support/supportRules';
+import { HELP_CATEGORY_LABELS, HELP_FAQ_MINIMUM_CATEGORIES, HELP_FAQ_MINIMUM_PER_CATEGORY } from '@/domain/support/supportRules';
 import type { HelpCenterSettings, HelpFaqItem, HelpVideo } from '@/domain/support/types';
 import type { UserRole } from '@/context/authContextValue';
 import { supportClient } from '@/infrastructure/supabase/SupportClient';
@@ -57,6 +57,14 @@ export const HelpContentPanel = ({ settings, videos, faqs, onSaved }: {
     useEffect(() => setLocalSettings(settings), [settings]);
 
     const publishedCount = videos.filter((video) => video.status === 'published').length;
+    const publishedFaqCategoryCounts = faqs
+        .filter((faq) => faq.status === 'published')
+        .reduce<Record<string, number>>((acc, faq) => {
+            acc[faq.category] = (acc[faq.category] ?? 0) + 1;
+            return acc;
+        }, {});
+    const missingFaqCategories = HELP_FAQ_MINIMUM_CATEGORIES
+        .filter((category) => (publishedFaqCategoryCounts[category] ?? 0) < HELP_FAQ_MINIMUM_PER_CATEGORY);
 
     const saveSettings = async () => {
         setSaving(true);
@@ -121,7 +129,8 @@ export const HelpContentPanel = ({ settings, videos, faqs, onSaved }: {
             <div className="rounded-lg border bg-card p-5">
                 <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
                     <div className="space-y-3">
-                        <div className="flex items-center gap-3"><Switch checked={localSettings.isEnabled} onCheckedChange={(value) => setLocalSettings({ ...localSettings, isEnabled: value })} /><div><p className="font-medium">Centro de Ayuda público</p><p className="text-xs text-muted-foreground">Los clientes solo reciben contenido publicado.</p></div></div>
+                        <div className="flex items-center gap-3"><Switch checked={localSettings.faqsEnabled} onCheckedChange={(value) => setLocalSettings({ ...localSettings, faqsEnabled: value })} /><div><p className="font-medium">Preguntas frecuentes públicas</p><p className="text-xs text-muted-foreground">Independiente de Videos guía — solo exige cobertura mínima de FAQs.</p></div></div>
+                        <div className="flex items-center gap-3"><Switch checked={localSettings.videosEnabled} onCheckedChange={(value) => setLocalSettings({ ...localSettings, videosEnabled: value })} /><div><p className="font-medium">Videos guía públicos</p><p className="text-xs text-muted-foreground">Exige el mínimo de videos con URL de Loom.</p></div></div>
                         <div className="grid gap-3 sm:grid-cols-2">
                             <div className="space-y-1"><Label>Mínimo de videos</Label><Input type="number" min={12} value={localSettings.minimumPublishedVideos} onChange={(event) => setLocalSettings({ ...localSettings, minimumPublishedVideos: Math.max(12, Number(event.target.value) || 12) })} /></div>
                             <div className="space-y-1"><Label>Correo fallback</Label><Input type="email" value={localSettings.supportEmail ?? ''} onChange={(event) => setLocalSettings({ ...localSettings, supportEmail: event.target.value || null })} /></div>
@@ -129,7 +138,8 @@ export const HelpContentPanel = ({ settings, videos, faqs, onSaved }: {
                     </div>
                     <Button onClick={() => void saveSettings()} disabled={saving}>{saving && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}Guardar configuración</Button>
                 </div>
-                {localSettings.isEnabled && publishedCount < localSettings.minimumPublishedVideos && <Alert variant="destructive" className="mt-4"><AlertTitle>Publicación incompleta</AlertTitle><AlertDescription>Hay {publishedCount} de {localSettings.minimumPublishedVideos} videos mínimos publicados. La API impedirá activar el Centro de Ayuda.</AlertDescription></Alert>}
+                {localSettings.videosEnabled && publishedCount < localSettings.minimumPublishedVideos && <Alert variant="destructive" className="mt-4"><AlertTitle>Publicación de videos incompleta</AlertTitle><AlertDescription>Hay {publishedCount} de {localSettings.minimumPublishedVideos} videos mínimos publicados. La API impedirá activar Videos guía.</AlertDescription></Alert>}
+                {localSettings.faqsEnabled && missingFaqCategories.length > 0 && <Alert variant="destructive" className="mt-4"><AlertTitle>Cobertura de FAQs incompleta</AlertTitle><AlertDescription>Faltan al menos {HELP_FAQ_MINIMUM_PER_CATEGORY} preguntas publicadas en: {missingFaqCategories.map((category) => HELP_CATEGORY_LABELS[category]).join(', ')}. La API impedirá activar FAQs.</AlertDescription></Alert>}
             </div>
 
             <Tabs defaultValue="videos">

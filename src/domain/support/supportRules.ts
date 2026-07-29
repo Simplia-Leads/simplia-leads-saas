@@ -6,11 +6,18 @@ export const HELP_CATEGORY_LABELS: Record<HelpCategory, string> = {
     onboarding: 'Onboarding',
     integrations: 'Integraciones',
     dashboard: 'Dashboard',
+    zero_data: 'Datos en cero',
+    sql: 'SQL y calificación',
     billing: 'Facturación',
     team: 'Equipo',
     settings: 'Ajustes',
     support: 'Soporte',
 };
+
+// Categorías con cobertura mínima obligatoria (C08) antes de poder encender
+// FAQs — debe reflejar HELP_FAQ_MINIMUM_CATEGORIES en support-api/index.ts.
+export const HELP_FAQ_MINIMUM_CATEGORIES: HelpCategory[] = ['start', 'dashboard', 'zero_data', 'sql', 'billing', 'support'];
+export const HELP_FAQ_MINIMUM_PER_CATEGORY = 2;
 
 export const SUPPORT_PRIORITY_LABELS: Record<SupportTicketPriority, string> = {
     p0: 'P0 - Crítico',

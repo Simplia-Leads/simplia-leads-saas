@@ -23,7 +23,7 @@ import {
 } from '@/domain/support/supportRules';
 import type { HelpCategory, HelpFaqItem, HelpVideo, MySupportTicket, SupportTicketCategory, SupportTicketUpdate } from '@/domain/support/types';
 
-const CATEGORY_ORDER: HelpCategory[] = ['start', 'onboarding', 'integrations', 'dashboard', 'billing', 'team', 'settings', 'support'];
+const CATEGORY_ORDER: HelpCategory[] = ['start', 'onboarding', 'integrations', 'dashboard', 'zero_data', 'sql', 'billing', 'team', 'settings', 'support'];
 const SUPPORT_MODULES = ['Acceso', 'Dashboard', 'Seguimiento', 'Conversaciones', 'Reportes', 'Facturación', 'Equipo', 'Integraciones', 'Otro'];
 const TICKET_CATEGORIES = Object.keys(SUPPORT_CATEGORY_LABELS) as SupportTicketCategory[];
 const MAX_ATTACHMENTS = 3;
@@ -427,12 +427,13 @@ const HelpCenterPage = () => {
     const [selectedVideo, setSelectedVideo] = useState<HelpVideo | null>(null);
     const viewRecorded = useRef(false);
 
+    const someContentEnabled = Boolean(helpQuery.data?.faqsEnabled || helpQuery.data?.videosEnabled);
     useEffect(() => {
-        if (helpQuery.data?.enabled && !viewRecorded.current) {
+        if (someContentEnabled && !viewRecorded.current) {
             viewRecorded.current = true;
             void supportClient.recordHelpEvent('help_center_viewed');
         }
-    }, [helpQuery.data?.enabled]);
+    }, [someContentEnabled]);
 
     const videos = useMemo(() => filterHelpVideos(helpQuery.data?.videos ?? [], query, category), [category, helpQuery.data?.videos, query]);
     const faqs = useMemo(() => filterHelpFaqs(helpQuery.data?.faqs ?? [], query, category), [category, helpQuery.data?.faqs, query]);
@@ -487,7 +488,7 @@ const HelpCenterPage = () => {
                 </TabsList>
 
                 <TabsContent value="videos" className="space-y-6">
-                    {!data.enabled ? (
+                    {!data.videosEnabled ? (
                         <VideoGuideMockup />
                     ) : (
                         <>
@@ -514,7 +515,7 @@ const HelpCenterPage = () => {
                 </TabsContent>
 
                 <TabsContent value="faqs" className="space-y-6">
-                    {!data.enabled ? (
+                    {!data.faqsEnabled ? (
                         <FaqMockup />
                     ) : (
                         <>

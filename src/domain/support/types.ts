@@ -1,6 +1,6 @@
 import type { UserRole } from '@/context/authContextValue';
 
-export type HelpCategory = 'start' | 'onboarding' | 'integrations' | 'dashboard' | 'billing' | 'team' | 'settings' | 'support';
+export type HelpCategory = 'start' | 'onboarding' | 'integrations' | 'dashboard' | 'zero_data' | 'sql' | 'billing' | 'team' | 'settings' | 'support';
 export type HelpContentStatus = 'draft' | 'published' | 'future' | 'archived';
 export type HelpPriority = 'critical' | 'high' | 'medium' | 'low';
 export type HelpEventName = 'help_center_viewed' | 'tutorial_video_clicked' | 'faq_category_opened' | 'faq_item_opened' | 'support_contact_clicked';
@@ -41,7 +41,10 @@ export interface HelpFaqItem {
 }
 
 export interface HelpCenterPayload {
+    /** @deprecated usar faqsEnabled/videosEnabled — se conserva por compatibilidad. */
     enabled: boolean;
+    faqsEnabled: boolean;
+    videosEnabled: boolean;
     minimumPublishedVideos: number;
     organizationName: string;
     videos: HelpVideo[];
@@ -169,7 +172,8 @@ export interface SupportMetrics {
 }
 
 export interface HelpCenterSettings {
-    isEnabled: boolean;
+    faqsEnabled: boolean;
+    videosEnabled: boolean;
     minimumPublishedVideos: number;
     supportEmail: string | null;
 }
