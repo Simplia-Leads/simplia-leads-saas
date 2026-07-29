@@ -172,6 +172,47 @@ export const renderBillingDunningEmail = ({
     };
 };
 
+const USAGE_RESOURCE_LABELS: Record<string, string> = {
+    qualified_leads: "SQLs calificados",
+    whatsapp_messages: "mensajes de WhatsApp",
+};
+
+// Alertas de consumo (Video 18 / SL-PMO-009): CON-01/03 al 90%, CON-02/04 al
+// 100% (leads/WhatsApp respectivamente). A diferencia de las plantillas COB,
+// no hay un monto adeudado que anunciar — el aviso es sobre cupo consumido.
+export const renderUsageAlertEmail = (input: {
+    templateCode: string;
+    organizationName?: string;
+    payload: UnknownRecord;
+    appBaseUrl?: string;
+}): BillingEmailRenderResult => {
+    const resource = cleanText(input.payload.resource);
+    const resourceLabel = USAGE_RESOURCE_LABELS[resource] ?? "tu consumo incluido";
+    const used = asNumber(input.payload.used_count);
+    const included = asNumber(input.payload.included_count);
+    const thresholdPct = asNumber(input.payload.threshold_pct);
+    const name = input.organizationName ? ` <strong>${escapeHtml(input.organizationName)}</strong>` : "";
+    const isOver = thresholdPct >= 100;
+    const subject = isOver
+        ? `Superaste tu cupo de ${resourceLabel} — SimpliaLeads`
+        : `Estás cerca de tu cupo de ${resourceLabel} — SimpliaLeads`;
+    const title = isOver ? "Ya generaste excedentes" : "Aviso de consumo";
+    const lead = isOver
+        ? `Hola${name}, tu consumo de ${resourceLabel} (<strong>${used}</strong> de <strong>${included}</strong> incluidos) ya superó el cupo de tu plan. Los adicionales se cobran a la tarifa vigente de tu plan y se confirman al cerrar el período.`
+        : `Hola${name}, tu consumo de ${resourceLabel} llegó al <strong>${thresholdPct}%</strong> del cupo incluido en tu plan (<strong>${used}</strong> de <strong>${included}</strong>).`;
+    return {
+        subject,
+        html: renderSimpliaEmail({
+            title,
+            paragraphsHtml: [lead, "Puedes revisar el detalle en Facturación."],
+            ...(input.appBaseUrl
+                ? { cta: { label: "Ir a Facturación", url: `${input.appBaseUrl.replace(/\/$/, "")}/facturacion` } }
+                : {}),
+            supportEmail: "facturacion@simpliaconsulting.com",
+        }),
+    };
+};
+
 export const renderBillingTransactionalEmail = (input: {
     templateCode: "COB-09" | "COB-10" | "COB-11" | "COB-12" | "COB-13";
     organizationName?: string;

@@ -8,7 +8,7 @@
 
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
-import { renderBillingDunningEmail } from "../_shared/billing-emails.ts";
+import { renderBillingDunningEmail, renderUsageAlertEmail } from "../_shared/billing-emails.ts";
 import { getBillingResendEnv, sendResendEmail } from "../_shared/resend.ts";
 
 type UnknownRecord = Record<string, unknown>;
@@ -136,14 +136,23 @@ serve(async (req) => {
         const features = ((featuresRow as UnknownRecord | null)?.value as UnknownRecord | undefined) ?? {};
         const dryRun = body.dryRun === true || features.dry_run === true || features.notifications_enabled !== true;
 
-        const { data: enqueueResult, error: enqueueError } = await supabase.rpc(
-            "enqueue_billing_dunning_events",
-            { p_now: now.toISOString(), p_dry_run: dryRun },
-        );
+        // El barrido de alertas de consumo corre cada 15 min (usage-alerts-sweep,
+        // onlyUsageAlerts=true) para no dejar pasar todo un día entre que el
+        // negocio cruza 90/100% y se le avisa. El encolado de dunning es
+        // idempotente y no necesita esa cadencia — se deja en su corrida diaria
+        // (billing-send-reminders) para no cambiar el horario de esos correos.
+        const onlyUsageAlerts = body.onlyUsageAlerts === true;
+        const [{ data: enqueueResult, error: enqueueError }, { data: usageEnqueueResult, error: usageEnqueueError }] = await Promise.all([
+            onlyUsageAlerts
+                ? Promise.resolve({ data: { skipped: true }, error: null })
+                : supabase.rpc("enqueue_billing_dunning_events", { p_now: now.toISOString(), p_dry_run: dryRun }),
+            supabase.rpc("enqueue_usage_alerts", { p_now: now.toISOString(), p_dry_run: dryRun }),
+        ]);
         if (enqueueError) throw new Error(enqueueError.message);
+        if (usageEnqueueError) throw new Error(usageEnqueueError.message);
 
         if (dryRun) {
-            return new Response(JSON.stringify({ ok: true, dryRun: true, enqueue: enqueueResult, sent: [] }), {
+            return new Response(JSON.stringify({ ok: true, dryRun: true, enqueue: enqueueResult, usageEnqueue: usageEnqueueResult, sent: [] }), {
                 headers: { ...corsHeaders, "Content-Type": "application/json" },
             });
         }
@@ -184,19 +193,27 @@ serve(async (req) => {
                         .maybeSingle(),
                 ]);
                 const payload = (raw.payload as UnknownRecord | undefined) ?? {};
+                const templateCode = cleanText(raw.template_code);
                 const rendered = payload.delivery_kind === "transactional"
                     ? {
                         subject: cleanText(payload.rendered_subject || raw.subject),
                         html: cleanText(payload.rendered_html),
                     }
-                    : renderBillingDunningEmail({
-                        templateCode: cleanText(raw.template_code),
-                        organizationName: cleanText((organization as UnknownRecord | null)?.name),
-                        cycleDueAt: cleanText(raw.cycle_due_at),
-                        payload,
-                        bankAccount: bank,
-                        appBaseUrl,
-                    });
+                    : templateCode.startsWith("CON-")
+                        ? renderUsageAlertEmail({
+                            templateCode,
+                            organizationName: cleanText((organization as UnknownRecord | null)?.name),
+                            payload,
+                            appBaseUrl,
+                        })
+                        : renderBillingDunningEmail({
+                            templateCode,
+                            organizationName: cleanText((organization as UnknownRecord | null)?.name),
+                            cycleDueAt: cleanText(raw.cycle_due_at),
+                            payload,
+                            bankAccount: bank,
+                            appBaseUrl,
+                        });
                 if (!rendered.subject || !rendered.html) throw new Error("La entrega no contiene una plantilla renderizada válida.");
 
                 const replyToken = await createReplyToken(deliveryId, replySecret);

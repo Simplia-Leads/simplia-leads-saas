@@ -538,6 +538,23 @@ export interface MyBillingPeriod {
     notifications: BillingNotificationSummary[];
     activeHold: BillingDunningHoldSummary | null;
     dunning_policy_version: number;
+    // Desglose del período — ya vive en organization_billing_periods
+    // (select("*") del backend), solo faltaba declararlo aquí para poder
+    // renderizarlo (Video 18 §2, "Facturación tenía datos fiscales pero no
+    // explicaba el consumo").
+    included_qualified_leads: number;
+    qualified_leads_count: number;
+    extra_leads: number;
+    base_price_usd: number | string;
+    extra_lead_price_usd: number | string;
+    extras_amount_usd: number | string;
+    included_whatsapp_messages: number;
+    whatsapp_messages_count: number;
+    extra_whatsapp_messages: number;
+    extra_whatsapp_message_price_usd: number | string;
+    whatsapp_extras_amount_usd: number | string;
+    paid_at: string | null;
+    payment_note: string | null;
 }
 
 export interface MyBillingOverview {
@@ -548,13 +565,32 @@ export interface MyBillingOverview {
         status: "active" | "past_due" | "suspended" | "canceled";
         current_period_start: string;
         next_renewal_at: string;
+        subscription_plans: {
+            code: string;
+            name: string;
+            monthly_price_usd: number | string;
+            included_qualified_leads: number;
+            extra_lead_price_usd: number | string;
+            included_whatsapp_messages: number;
+            extra_whatsapp_message_price_usd: number | string;
+        } | null;
     } | null;
     currentEstimate: {
         cutoff_at: string;
         next_renewal_at: string;
         plan_code: string;
+        plan_name: string;
+        included_qualified_leads: number;
         qualified_leads_count: number;
+        extra_leads: number;
+        extra_lead_price_usd: number;
+        included_whatsapp_messages: number;
         whatsapp_messages_count: number;
+        extra_whatsapp_messages: number;
+        extra_whatsapp_message_price_usd: number;
+        base_price_usd: number;
+        lead_extras_usd: number;
+        whatsapp_extras_usd: number;
         estimated_amount_usd: number;
     } | null;
     paymentMethods: {

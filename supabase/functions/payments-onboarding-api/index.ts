@@ -2176,18 +2176,32 @@ const listMyBillingPeriods = async (supabase: SupabaseClient, member: { organiza
         ]);
         const qualifiedLeads = leadsCount ?? 0;
         const whatsappMessages = asNumber(whatsappCount);
-        const estimatedAmount = money(
-            asNumber(plan.monthly_price_usd)
-            + Math.max(0, qualifiedLeads - asNumber(plan.included_qualified_leads)) * asNumber(plan.extra_lead_price_usd)
-            + Math.max(0, whatsappMessages - asNumber(plan.included_whatsapp_messages)) * asNumber(plan.extra_whatsapp_message_price_usd),
-        );
+        const includedQualifiedLeads = asNumber(plan.included_qualified_leads);
+        const includedWhatsappMessages = asNumber(plan.included_whatsapp_messages);
+        const extraLeads = Math.max(0, qualifiedLeads - includedQualifiedLeads);
+        const extraWhatsappMessages = Math.max(0, whatsappMessages - includedWhatsappMessages);
+        const basePriceUsd = money(asNumber(plan.monthly_price_usd));
+        const leadExtrasUsd = money(extraLeads * asNumber(plan.extra_lead_price_usd));
+        const whatsappExtrasUsd = money(extraWhatsappMessages * asNumber(plan.extra_whatsapp_message_price_usd));
+        // Desglose (Video 18 §2, "Próximo pago"): el cliente debe ver base,
+        // extras de SQL y extras de WhatsApp por separado, no solo el total.
         currentEstimate = {
             cutoff_at: new Date().toISOString(),
             next_renewal_at: typedSubscription.next_renewal_at,
             plan_code: plan.code,
+            plan_name: plan.name,
+            included_qualified_leads: includedQualifiedLeads,
             qualified_leads_count: qualifiedLeads,
+            extra_leads: extraLeads,
+            extra_lead_price_usd: asNumber(plan.extra_lead_price_usd),
+            included_whatsapp_messages: includedWhatsappMessages,
             whatsapp_messages_count: whatsappMessages,
-            estimated_amount_usd: estimatedAmount,
+            extra_whatsapp_messages: extraWhatsappMessages,
+            extra_whatsapp_message_price_usd: asNumber(plan.extra_whatsapp_message_price_usd),
+            base_price_usd: basePriceUsd,
+            lead_extras_usd: leadExtrasUsd,
+            whatsapp_extras_usd: whatsappExtrasUsd,
+            estimated_amount_usd: money(basePriceUsd + leadExtrasUsd + whatsappExtrasUsd),
         };
     }
     const collectionFeatures = (settings.get("billing_collection_features") ?? {}) as UnknownRecord;

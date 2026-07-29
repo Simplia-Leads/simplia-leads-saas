@@ -22,6 +22,7 @@ import { useAuth } from '@/context/useAuth';
 import { canManageOrganization } from '@/domain/auth/permissions';
 import { roleLabel } from '@/domain/auth/roleLabels';
 import { CustomerServiceNoticeBanner } from '@/features/provider-status/ui/CustomerServiceNoticeBanner';
+import { UsageAlertsBanner } from '@/features/billing/ui/UsageAlertsBanner';
 import { getAdminViewTarget, setAdminViewTarget } from '@/lib/adminViewContext';
 import { setChatwootAccountId, setChatwootBaseUrl } from '@/lib/chatwootRuntimeConfig';
 
@@ -183,6 +184,7 @@ export const CustomerAppShell = ({ children }: { children: ReactNode }) => {
                     </div>
                 )}
                 <CustomerServiceNoticeBanner />
+                <UsageAlertsBanner />
                 <main className="min-w-0 flex-1 px-4 py-6 sm:px-6 lg:px-8">
                     {children}
                 </main>
