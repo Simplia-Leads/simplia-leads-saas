@@ -457,6 +457,118 @@ Estado a 2026-07-29: el punto 1 ya se verificó pasivamente con tráfico real de
 
 ---
 
+## 9.1. Horario de atención por día individual (2026-07-30) — cambio manual pendiente
+
+**Motivo:** el horario de atención agrupaba lunes-viernes en un solo bloque (`weekday`). Un negocio no podía cerrar solo un día puntual (ej. miércoles) ni darle un horario distinto a cada día. Se pidió que fuera "súper robusto": los 7 días configurables de forma independiente, válido tanto para `citas` como para `reuniones`.
+
+**Ya aplicado (lado repo, sin tocar n8n todavía):**
+- Migración `20260730120000_service_hours_per_day.sql` — agrega `monday_enabled/start/end` … `friday_enabled/start/end` a `bre.service_hours` (aditivo; la tabla tenía 0 filas en producción, sin backfill que hacer). Las columnas legacy `weekday_enabled/start/end` **se conservan sin tocar** — siguen ahí únicamente para que la query actual de `Resolve Business` (que todavía las lee) no se rompa hasta que se aplique el cambio de abajo.
+- `onboarding-bre-api`: `get_bot_settings`/`update_service_hours` ya leen y escriben los 7 días individuales. Desplegado.
+- UI de `/ajustes` → Bot → Horario de atención: rediseñada, un switch + rango de horas por cada uno de los 7 días, con botón "Copiar horario del lunes a Lun-Vie". Desplegado.
+
+**Pendiente, a mano en la UI de n8n (no por API — ver sección 0), en AMBOS workflows (citas `AxLLw9gXslVlv4Mn` y reuniones `wPpki2jnvFZNInw3`):**
+
+### Paso 1 — Nodo `Resolve Business`: reemplazar las 9 líneas del bloque `weekday`/`saturday`/`sunday`
+
+Buscar estas 9 líneas (siguen exactamente iguales desde la sección 9):
+
+```sql
+  coalesce(sh.weekday_enabled, false) as service_hours_weekday_enabled,
+  sh.weekday_start as service_hours_weekday_start,
+  sh.weekday_end as service_hours_weekday_end,
+  coalesce(sh.saturday_enabled, false) as service_hours_saturday_enabled,
+  sh.saturday_start as service_hours_saturday_start,
+  sh.saturday_end as service_hours_saturday_end,
+  coalesce(sh.sunday_enabled, false) as service_hours_sunday_enabled,
+  sh.sunday_start as service_hours_sunday_start,
+  sh.sunday_end as service_hours_sunday_end
+```
+
+Y reemplazarlas por estas 21 (agrega monday-friday individuales, saturday/sunday quedan igual):
+
+```sql
+  coalesce(sh.monday_enabled, false) as service_hours_monday_enabled,
+  sh.monday_start as service_hours_monday_start,
+  sh.monday_end as service_hours_monday_end,
+  coalesce(sh.tuesday_enabled, false) as service_hours_tuesday_enabled,
+  sh.tuesday_start as service_hours_tuesday_start,
+  sh.tuesday_end as service_hours_tuesday_end,
+  coalesce(sh.wednesday_enabled, false) as service_hours_wednesday_enabled,
+  sh.wednesday_start as service_hours_wednesday_start,
+  sh.wednesday_end as service_hours_wednesday_end,
+  coalesce(sh.thursday_enabled, false) as service_hours_thursday_enabled,
+  sh.thursday_start as service_hours_thursday_start,
+  sh.thursday_end as service_hours_thursday_end,
+  coalesce(sh.friday_enabled, false) as service_hours_friday_enabled,
+  sh.friday_start as service_hours_friday_start,
+  sh.friday_end as service_hours_friday_end,
+  coalesce(sh.saturday_enabled, false) as service_hours_saturday_enabled,
+  sh.saturday_start as service_hours_saturday_start,
+  sh.saturday_end as service_hours_saturday_end,
+  coalesce(sh.sunday_enabled, false) as service_hours_sunday_enabled,
+  sh.sunday_start as service_hours_sunday_start,
+  sh.sunday_end as service_hours_sunday_end
+```
+
+Nada más de la query cambia (mismo `from`/`join`/`where`).
+
+### Paso 2 — Nodo `Variables`: reemplazar el valor del campo `service_hours`
+
+Sigue siendo un único campo `service_hours` (String) con `JSON.stringify(...)`. Reemplazar su valor completo por (una sola línea):
+
+```
+={{ JSON.stringify({ configured: $('Resolve Business').first().json.service_hours_configured, timezone: $('Resolve Business').first().json.service_hours_timezone, monday: { enabled: $('Resolve Business').first().json.service_hours_monday_enabled, start: $('Resolve Business').first().json.service_hours_monday_start, end: $('Resolve Business').first().json.service_hours_monday_end }, tuesday: { enabled: $('Resolve Business').first().json.service_hours_tuesday_enabled, start: $('Resolve Business').first().json.service_hours_tuesday_start, end: $('Resolve Business').first().json.service_hours_tuesday_end }, wednesday: { enabled: $('Resolve Business').first().json.service_hours_wednesday_enabled, start: $('Resolve Business').first().json.service_hours_wednesday_start, end: $('Resolve Business').first().json.service_hours_wednesday_end }, thursday: { enabled: $('Resolve Business').first().json.service_hours_thursday_enabled, start: $('Resolve Business').first().json.service_hours_thursday_start, end: $('Resolve Business').first().json.service_hours_thursday_end }, friday: { enabled: $('Resolve Business').first().json.service_hours_friday_enabled, start: $('Resolve Business').first().json.service_hours_friday_start, end: $('Resolve Business').first().json.service_hours_friday_end }, saturday: { enabled: $('Resolve Business').first().json.service_hours_saturday_enabled, start: $('Resolve Business').first().json.service_hours_saturday_start, end: $('Resolve Business').first().json.service_hours_saturday_end }, sunday: { enabled: $('Resolve Business').first().json.service_hours_sunday_enabled, start: $('Resolve Business').first().json.service_hours_sunday_start, end: $('Resolve Business').first().json.service_hours_sunday_end } }) }}
+```
+
+### Paso 3 — Nodo `activation schedule`: reemplazar solo el bloque final (día de la semana)
+
+Todo el nodo queda igual (kill switch, `configured=false` → sin restricción, `TZ`, `now`, `toMinutes`, `isWithinRange`) **excepto** el bloque final que decide qué ventana aplica hoy. Reemplazar exactamente este bloque:
+
+```javascript
+let allow = false;
+let windowUsed = null;
+
+if (day === 0 && serviceHours.sunday?.enabled) {
+  windowUsed = 'sunday';
+  allow = isWithinRange(toMinutes(serviceHours.sunday.start), toMinutes(serviceHours.sunday.end));
+} else if (day === 6 && serviceHours.saturday?.enabled) {
+  windowUsed = 'saturday';
+  allow = isWithinRange(toMinutes(serviceHours.saturday.start), toMinutes(serviceHours.saturday.end));
+} else if (day >= 1 && day <= 5 && serviceHours.weekday?.enabled) {
+  windowUsed = 'weekday';
+  allow = isWithinRange(toMinutes(serviceHours.weekday.start), toMinutes(serviceHours.weekday.end));
+}
+```
+
+Por este (más simple: un solo lookup por día en vez de 3 ramas):
+
+```javascript
+const DAY_KEYS = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
+const todayKey = DAY_KEYS[day];
+const todayWindow = serviceHours[todayKey];
+
+let allow = false;
+let windowUsed = null;
+
+if (todayWindow?.enabled) {
+  windowUsed = todayKey;
+  allow = isWithinRange(toMinutes(todayWindow.start), toMinutes(todayWindow.end));
+}
+```
+
+El resto del nodo (incluido `debug_schedule` al final, que expone `windowUsed`) no necesita cambios — `windowUsed` ahora será el nombre del día en inglés (`monday`, `tuesday`, …) en vez de `weekday`/`saturday`/`sunday`.
+
+### Paso 4 — Guardar y verificar
+
+- Repetir los 3 pasos en **ambos** workflows — son byte-a-byte idénticos en este nodo, igual que en la sección 9.
+- Guardar desde la UI de n8n (no por API — rompe `settings.binaryMode`).
+- Verificar por lectura (`GET`, sin riesgo) que `settings`, número de nodos y nodos deshabilitados quedan idénticos en ambos, igual que se hizo para los cambios de la sección 9 y de Meta Vault.
+- Solo después de este cambio, configurar un horario real de prueba (ej. deshabilitar el miércoles) y probar un mensaje ese día — debe caer en "No Operation, do nothing4".
+
+**Orden recomendado con el resto de pendientes de horario:** este cambio y la prueba en vivo del kill switch (sección 9, puntos 2-4) se pueden hacer en la misma sesión de pruebas.
+
+---
+
 ## 10. Google por negocio (Calendar + Gmail) + correo de notificación por negocio — cambio manual pendiente
 
 **Objetivo:** que cada negocio (a) reciba los avisos internos del bot en SU correo, (b) los correos salgan

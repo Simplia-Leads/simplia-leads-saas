@@ -52,6 +52,15 @@
 - [ ] **Prueba en vivo pendiente**: mensaje real con el bot apagado → confirmar que cae en "No Operation, do nothing4" y cero respuesta; mensaje dentro/fuera de un horario de prueba configurado. Se preparó el toggle de prueba en un negocio de test (2026-07-29) pero la prueba en vivo quedó para que el usuario la ejecute cuando le convenga.
 - [ ] **Endurecimiento defensivo (no urgente)**: reemplazar el cálculo de zona horaria en `activation schedule` (`new Date(new Date().toLocaleString(...))`) por `Intl.DateTimeFormat(...).formatToParts()`, determinista. El cambio está redactado pero no aplicado — ningún negocio real tiene todavía `service_hours` configurado, así que esa rama no se ejecuta hoy en producción.
 
+### Horario por día individual (2026-07-30)
+
+El horario agrupaba lunes-viernes en un solo bloque; se pidió granularidad de los 7 días (deshabilitar un día puntual, horario distinto por día), válido para citas y reuniones.
+
+- [x] Migración `20260730120000_service_hours_per_day.sql` — `bre.service_hours` gana `monday_enabled/start/end` … `friday_enabled/start/end` (aditivo, 0 filas en producción, sin backfill). Las columnas legacy `weekday_*` se conservan hasta que n8n deje de leerlas.
+- [x] `onboarding-bre-api` (`get_bot_settings`/`update_service_hours`) migrado a los 7 días individuales. Desplegado.
+- [x] `ServiceHoursForm.tsx` rediseñado: switch + rango de horas por cada uno de los 7 días, botón "Copiar horario del lunes a Lun-Vie". Desplegado.
+- [ ] **Manual n8n pendiente**: `Resolve Business` (9 líneas → 21, monday-friday individuales), `Variables` (campo `service_hours` con 7 días), `activation schedule` (bloque final simplificado a un lookup por día) — instrucciones exactas de copy-paste en `N8N_WORKFLOW.md` §9.1, para AMBOS workflows, a mano en la UI de n8n.
+
 ## Riesgos abiertos
 
 - View-as de platform_admin no cubre la sección Bot (D8 del diseño) — si Simplia necesita operar los settings de un negocio, se hace por soporte/DB, no por UI, en v1.

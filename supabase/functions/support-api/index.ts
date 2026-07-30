@@ -987,13 +987,39 @@ const updateTicket = async (supabase: SupabaseClient, profile: AuthProfile, body
         : changeMetadata.priority
             ? "priority_change"
             : "assignment";
+    // Resolver o cerrar un ticket sin pasar por "Responder al cliente" no debe
+    // dejar al cliente sin ninguna noticia: la nota de resolución (obligatoria
+    // en la UI al resolver/cerrar, ver SupportTicketsPanel) se vuelve el
+    // mensaje que ve el cliente en "Mis solicitudes" y dispara el mismo tipo
+    // de correo que una respuesta explícita vía admin_reply_ticket.
+    const isResolution = updateType === "resolution";
+    const resolutionMessage = isResolution ? nullableText(body.resolutionNotes, 4000) : null;
     await supabase.from("support_ticket_updates").insert({
         ticket_id: ticketId,
         actor_user_id: profile.userId,
         update_type: updateType,
-        body: nullableText(body.updateNote, 4000),
+        body: isResolution
+            ? (resolutionMessage || "El equipo de Simplia marcó tu solicitud como resuelta.")
+            : nullableText(body.updateNote, 4000),
         metadata: changeMetadata,
+        is_internal: !isResolution,
     });
+    if (isResolution) {
+        const emailSent = await notifyTicketContact(supabase, data as UnknownRecord, {
+            subject: `[${cleanText((data as UnknownRecord).ticket_number)}] Tu solicitud fue marcada como resuelta`,
+            title: `Solicitud ${escapeHtml((data as UnknownRecord).ticket_number)} resuelta`,
+            message: `<strong>Módulo:</strong> ${escapeHtml((data as UnknownRecord).module)}<br><br>${escapeHtml(resolutionMessage || "El equipo de Simplia marcó tu solicitud como resuelta.").replaceAll("\n", "<br>")}`,
+        });
+        if (!emailSent) {
+            await supabase.from("support_ticket_updates").insert({
+                ticket_id: ticketId,
+                actor_user_id: profile.userId,
+                update_type: "note",
+                body: "No se pudo enviar la notificación por correo de esta resolución.",
+                is_internal: true,
+            });
+        }
+    }
     return data;
 };
 
@@ -1185,6 +1211,11 @@ Deno.serve(async (req) => {
                 content_type: contentType,
                 size_bytes: sizeBytes,
                 uploaded_by: admin.userId,
+                // El admin adjunta este archivo como parte de la atención del
+                // caso (evidencia, captura, documento pedido al cliente, etc.);
+                // a diferencia de una nota interna, el cliente debe poder verlo
+                // y descargarlo desde "Mis solicitudes".
+                visible_to_customer: true,
             }).select("*").single();
             if (error) throw new Error(error.message);
             await supabase.from("support_ticket_updates").insert({

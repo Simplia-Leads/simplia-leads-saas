@@ -289,7 +289,11 @@ export const SupportTicketsPanel = ({ tickets, organizations, staff, updates, at
                             <div className="space-y-2"><Label>Estado</Label><Select value={edit.status} onValueChange={(value) => setEdit({ ...edit, status: value as SupportTicketStatus })}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent>{STATUSES.map((status) => <SelectItem key={status} value={status}>{STATUS_LABELS[status]}</SelectItem>)}</SelectContent></Select></div>
                             <div className="space-y-2"><Label>Prioridad</Label><Select value={edit.priority} onValueChange={(value) => setEdit({ ...edit, priority: value as SupportTicketPriority })}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent>{PRIORITIES.map((priority) => <SelectItem key={priority} value={priority}>{priority.toUpperCase()}</SelectItem>)}</SelectContent></Select></div>
                             <div className="space-y-2 sm:col-span-2"><Label>Responsable</Label><Select value={edit.assignedTo || 'unassigned'} onValueChange={(value) => setEdit({ ...edit, assignedTo: value === 'unassigned' ? '' : value })}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent><SelectItem value="unassigned">Sin asignar</SelectItem>{staff.map((person) => <SelectItem key={person.id} value={person.id}>{person.displayName || person.email}</SelectItem>)}</SelectContent></Select></div>
-                            <div className="space-y-2 sm:col-span-2"><Label>Notas de resolución</Label><Textarea rows={4} value={edit.resolutionNotes} onChange={(event) => setEdit({ ...edit, resolutionNotes: event.target.value })} placeholder="Qué se hizo, resultado y próximos pasos" /></div>
+                            <div className="space-y-2 sm:col-span-2">
+                                <Label>Notas de resolución</Label>
+                                <p className="text-xs text-muted-foreground">Al resolver o cerrar el ticket, esto se envía al cliente por correo y queda visible en "Mis solicitudes" — no es una nota interna.</p>
+                                <Textarea rows={4} value={edit.resolutionNotes} onChange={(event) => setEdit({ ...edit, resolutionNotes: event.target.value })} placeholder="Qué se hizo, resultado y próximos pasos (esto lo verá el cliente)" />
+                            </div>
                             {!selected.firstRespondedAt && <label className="flex items-center gap-2 text-sm sm:col-span-2"><Checkbox checked={edit.markFirstResponded} onCheckedChange={(checked) => setEdit({ ...edit, markFirstResponded: checked === true })} />Marcar primera respuesta</label>}
                         </section>
 
@@ -298,7 +302,16 @@ export const SupportTicketsPanel = ({ tickets, organizations, staff, updates, at
                         ] as const).map(([key, label]) => <label key={key} className="flex items-center gap-2 text-sm"><Checkbox checked={edit[key]} onCheckedChange={(checked) => setEdit({ ...edit, [key]: checked === true })} />{label}</label>)}</div></section>
                         <div className="flex justify-end"><Button onClick={() => void save()} disabled={saving}>{saving && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}Guardar cambios</Button></div>
 
-                        <section className="space-y-3 border-t pt-6"><div className="flex items-center justify-between"><h3 className="text-sm font-semibold">Adjuntos</h3><Label className="inline-flex cursor-pointer items-center rounded-md border px-3 py-2 text-sm font-medium hover:bg-accent"><FileUp className="mr-2 h-4 w-4" />Adjuntar<input type="file" className="sr-only" accept="image/png,image/jpeg,image/webp,application/pdf,video/mp4" onChange={(event) => void upload(event.target.files?.[0])} /></Label></div>{selectedAttachments.length ? <div className="space-y-2">{selectedAttachments.map((attachment) => <Button key={attachment.id} variant="outline" className="w-full justify-start" onClick={() => void openAttachment(attachment)}>{attachment.fileName} · {Math.ceil(attachment.sizeBytes / 1024)} KB</Button>)}</div> : <p className="text-sm text-muted-foreground">Sin adjuntos.</p>}</section>
+                        <section className="space-y-3 border-t pt-6">
+                            <div className="flex items-center justify-between">
+                                <div>
+                                    <h3 className="text-sm font-semibold">Adjuntos</h3>
+                                    <p className="text-xs text-muted-foreground">Lo que subas aquí también lo ve el cliente en "Mis solicitudes".</p>
+                                </div>
+                                <Label className="inline-flex cursor-pointer items-center rounded-md border px-3 py-2 text-sm font-medium hover:bg-accent"><FileUp className="mr-2 h-4 w-4" />Adjuntar<input type="file" className="sr-only" accept="image/png,image/jpeg,image/webp,application/pdf,video/mp4" onChange={(event) => void upload(event.target.files?.[0])} /></Label>
+                            </div>
+                            {selectedAttachments.length ? <div className="space-y-2">{selectedAttachments.map((attachment) => <Button key={attachment.id} variant="outline" className="w-full justify-start" onClick={() => void openAttachment(attachment)}>{attachment.fileName} · {Math.ceil(attachment.sizeBytes / 1024)} KB</Button>)}</div> : <p className="text-sm text-muted-foreground">Sin adjuntos.</p>}
+                        </section>
 
                         <section className="space-y-3 border-t pt-6">
                             <h3 className="text-sm font-semibold">Responder al cliente</h3>

@@ -77,13 +77,28 @@ export interface ServiceHoursWindow {
     end: string;
 }
 
-export interface BotServiceHours {
+export type ServiceHoursDay = 'monday' | 'tuesday' | 'wednesday' | 'thursday' | 'friday' | 'saturday' | 'sunday';
+
+export const SERVICE_HOURS_DAYS: ServiceHoursDay[] = [
+    'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday',
+];
+
+export const SERVICE_HOURS_DAY_LABELS: Record<ServiceHoursDay, string> = {
+    monday: 'Lunes',
+    tuesday: 'Martes',
+    wednesday: 'Miércoles',
+    thursday: 'Jueves',
+    friday: 'Viernes',
+    saturday: 'Sábado',
+    sunday: 'Domingo',
+};
+
+export type BotServiceHoursDays = Record<ServiceHoursDay, ServiceHoursWindow>;
+
+export interface BotServiceHours extends BotServiceHoursDays {
     /** false = el negocio nunca configuró horario de atención: el bot no aplica ninguna restricción. */
     configured: boolean;
     timezone: string;
-    weekday: ServiceHoursWindow;
-    saturday: ServiceHoursWindow;
-    sunday: ServiceHoursWindow;
 }
 
 export interface BotSettings {
@@ -140,9 +155,9 @@ const HHMM_PATTERN = /^([01]\d|2[0-3]):[0-5]\d$/;
 export const serviceHoursWindowIsValid = (window: ServiceHoursWindow): boolean =>
     !window.enabled || (HHMM_PATTERN.test(window.start) && HHMM_PATTERN.test(window.end));
 
-/** At least one window must be enabled — an all-disabled config would silence the bot every day. */
-export const serviceHoursHasAtLeastOneWindow = (hours: Pick<BotServiceHours, 'weekday' | 'saturday' | 'sunday'>): boolean =>
-    hours.weekday.enabled || hours.saturday.enabled || hours.sunday.enabled;
+/** At least one day must be enabled — an all-disabled config would silence the bot every day. */
+export const serviceHoursHasAtLeastOneWindow = (hours: BotServiceHoursDays): boolean =>
+    SERVICE_HOURS_DAYS.some((day) => hours[day].enabled);
 
 /** Only an archived version can be restored; only a candidate can be published. */
 export const canPublishVersion = (version: Pick<BotPromptVersionSummary, 'status'> | null): boolean =>

@@ -69,7 +69,7 @@ export async function toggleBotEnabled(enabled: boolean): Promise<BotSettings> {
 }
 
 export async function updateServiceHours(
-    payload: Pick<BotServiceHours, 'timezone' | 'weekday' | 'saturday' | 'sunday'>,
+    payload: Omit<BotServiceHours, 'configured'>,
 ): Promise<BotSettings> {
     const { settings } = await invoke<{ settings: BotSettings }>({
         action: 'update_service_hours',

@@ -6614,26 +6614,23 @@ serve(async (req) => {
                     group: entry.group,
                     hasOverride: overridesByKey.has(String(entry.name)),
                 }));
+                const dayWindow = (dayKey: string, defaultEnabled: boolean, defaultStart: string, defaultEnd: string) => ({
+                    enabled: serviceHours?.[`${dayKey}_enabled`] ?? defaultEnabled,
+                    start: serviceHours?.[`${dayKey}_start`]?.slice(0, 5) || defaultStart,
+                    end: serviceHours?.[`${dayKey}_end`]?.slice(0, 5) || defaultEnd,
+                });
                 return {
                     botEnabled: project.bot_enabled !== false,
                     serviceHours: {
                         configured: Boolean(serviceHours),
                         timezone: serviceHours?.timezone || "America/Guayaquil",
-                        weekday: {
-                            enabled: serviceHours?.weekday_enabled ?? true,
-                            start: serviceHours?.weekday_start?.slice(0, 5) || "09:00",
-                            end: serviceHours?.weekday_end?.slice(0, 5) || "18:00",
-                        },
-                        saturday: {
-                            enabled: serviceHours?.saturday_enabled ?? false,
-                            start: serviceHours?.saturday_start?.slice(0, 5) || "09:00",
-                            end: serviceHours?.saturday_end?.slice(0, 5) || "13:00",
-                        },
-                        sunday: {
-                            enabled: serviceHours?.sunday_enabled ?? false,
-                            start: serviceHours?.sunday_start?.slice(0, 5) || "09:00",
-                            end: serviceHours?.sunday_end?.slice(0, 5) || "13:00",
-                        },
+                        monday: dayWindow("monday", true, "09:00", "18:00"),
+                        tuesday: dayWindow("tuesday", true, "09:00", "18:00"),
+                        wednesday: dayWindow("wednesday", true, "09:00", "18:00"),
+                        thursday: dayWindow("thursday", true, "09:00", "18:00"),
+                        friday: dayWindow("friday", true, "09:00", "18:00"),
+                        saturday: dayWindow("saturday", false, "09:00", "13:00"),
+                        sunday: dayWindow("sunday", false, "09:00", "13:00"),
                     },
                     objective: {
                         objective: data.objective.objective,
@@ -7017,22 +7014,25 @@ serve(async (req) => {
                     }
                     return { enabled, start: start || null, end: end || null };
                 };
-                const weekday = normalizeWindow(payload.weekday, "lunes a viernes");
-                const saturday = normalizeWindow(payload.saturday, "sábado");
-                const sunday = normalizeWindow(payload.sunday, "domingo");
-                assert(weekday.enabled || saturday.enabled || sunday.enabled, "Activa al menos un rango de atención.");
+                const DAY_LABELS: Record<string, string> = {
+                    monday: "lunes", tuesday: "martes", wednesday: "miércoles", thursday: "jueves",
+                    friday: "viernes", saturday: "sábado", sunday: "domingo",
+                };
+                const days = Object.fromEntries(
+                    Object.entries(DAY_LABELS).map(([key, label]) => [key, normalizeWindow(payload[key], label)]),
+                );
+                assert(Object.values(days).some((day) => day.enabled), "Activa al menos un día de atención.");
+                const dayColumns = Object.fromEntries(
+                    Object.entries(days).flatMap(([key, day]) => [
+                        [`${key}_enabled`, day.enabled],
+                        [`${key}_start`, day.start],
+                        [`${key}_end`, day.end],
+                    ]),
+                );
                 assertDb(await bre.from("service_hours").upsert({
                     project_id: project.id,
                     timezone,
-                    weekday_enabled: weekday.enabled,
-                    weekday_start: weekday.start,
-                    weekday_end: weekday.end,
-                    saturday_enabled: saturday.enabled,
-                    saturday_start: saturday.start,
-                    saturday_end: saturday.end,
-                    sunday_enabled: sunday.enabled,
-                    sunday_start: sunday.start,
-                    sunday_end: sunday.end,
+                    ...dayColumns,
                     updated_by: user.id,
                 }, { onConflict: "project_id" }));
                 assertDb(await bre.from("audit_logs").insert({
@@ -7042,7 +7042,7 @@ serve(async (req) => {
                     action: "service_hours_updated",
                     entity_type: "project",
                     entity_id: project.id,
-                    payload: { timezone, weekday, saturday, sunday },
+                    payload: { timezone, ...days },
                 }));
                 return json({ settings: await buildBotSettingsPayload() });
             }

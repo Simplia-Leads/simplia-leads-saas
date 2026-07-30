@@ -1,43 +1,50 @@
 import { useState } from 'react';
-import { Loader2 } from 'lucide-react';
+import { Copy, Loader2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
 import {
+    SERVICE_HOURS_DAYS,
+    SERVICE_HOURS_DAY_LABELS,
     serviceHoursHasAtLeastOneWindow,
     serviceHoursWindowIsValid,
     type BotServiceHours,
+    type BotServiceHoursDays,
+    type ServiceHoursDay,
     type ServiceHoursWindow,
 } from '../../domain/botSettings';
 
 interface ServiceHoursFormProps {
     serviceHours: BotServiceHours;
     saving: boolean;
-    onSave: (payload: Pick<BotServiceHours, 'timezone' | 'weekday' | 'saturday' | 'sunday'>) => Promise<void>;
+    onSave: (payload: Omit<BotServiceHours, 'configured'>) => Promise<void>;
 }
 
-const WINDOWS: Array<{ key: 'weekday' | 'saturday' | 'sunday'; label: string }> = [
-    { key: 'weekday', label: 'Lunes a viernes' },
-    { key: 'saturday', label: 'Sábado' },
-    { key: 'sunday', label: 'Domingo' },
-];
+const WEEKDAYS: ServiceHoursDay[] = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday'];
 
 export const ServiceHoursForm = ({ serviceHours, saving, onSave }: ServiceHoursFormProps) => {
     const [timezone, setTimezone] = useState(serviceHours.timezone);
-    const [windows, setWindows] = useState<Record<'weekday' | 'saturday' | 'sunday', ServiceHoursWindow>>({
-        weekday: { ...serviceHours.weekday },
-        saturday: { ...serviceHours.saturday },
-        sunday: { ...serviceHours.sunday },
-    });
+    const [days, setDays] = useState<BotServiceHoursDays>(() =>
+        Object.fromEntries(SERVICE_HOURS_DAYS.map((day) => [day, { ...serviceHours[day] }])) as BotServiceHoursDays,
+    );
 
-    const updateWindow = (key: 'weekday' | 'saturday' | 'sunday', patch: Partial<ServiceHoursWindow>) => {
-        setWindows((prev) => ({ ...prev, [key]: { ...prev[key], ...patch } }));
+    const updateDay = (day: ServiceHoursDay, patch: Partial<ServiceHoursWindow>) => {
+        setDays((prev) => ({ ...prev, [day]: { ...prev[day], ...patch } }));
     };
 
-    const isValid = Object.values(windows).every(serviceHoursWindowIsValid)
-        && serviceHoursHasAtLeastOneWindow(windows)
+    const copyMondayToWeekdays = () => {
+        const monday = days.monday;
+        setDays((prev) => {
+            const next = { ...prev };
+            for (const day of WEEKDAYS) next[day] = { ...monday };
+            return next;
+        });
+    };
+
+    const isValid = SERVICE_HOURS_DAYS.every((day) => serviceHoursWindowIsValid(days[day]))
+        && serviceHoursHasAtLeastOneWindow(days)
         && timezone.trim().length > 0;
 
     return (
@@ -45,9 +52,11 @@ export const ServiceHoursForm = ({ serviceHours, saving, onSave }: ServiceHoursF
             <CardHeader>
                 <CardTitle className="text-base">Horario de atención</CardTitle>
                 <CardDescription>
-                    Define cuándo responde tu asistente automáticamente. Fuera de este horario, el bot no
-                    contestará hasta la siguiente franja habilitada. Este cambio se aplica de inmediato, sin
-                    pasar por publicación. Si no configuras ningún horario, el bot responde sin restricción.
+                    Define, día por día, cuándo responde tu asistente automáticamente — para agendamiento de citas
+                    y de reuniones por igual. Puedes deshabilitar un día puntual (por ejemplo, si no atiendes los
+                    miércoles) o darle un horario distinto a cada uno. Fuera de las franjas habilitadas, el bot no
+                    contestará hasta la siguiente. Este cambio se aplica de inmediato, sin pasar por publicación. Si
+                    no habilitas ningún día, el bot responde sin restricción de horario.
                 </CardDescription>
             </CardHeader>
             <CardContent>
@@ -55,7 +64,7 @@ export const ServiceHoursForm = ({ serviceHours, saving, onSave }: ServiceHoursF
                     className="space-y-4"
                     onSubmit={(e) => {
                         e.preventDefault();
-                        void onSave({ timezone, ...windows }).catch(() => undefined);
+                        void onSave({ timezone, ...days }).catch(() => undefined);
                     }}
                 >
                     <div className="space-y-1">
@@ -68,25 +77,31 @@ export const ServiceHoursForm = ({ serviceHours, saving, onSave }: ServiceHoursF
                             className="w-full sm:w-72"
                         />
                     </div>
+                    <div className="flex items-center justify-between">
+                        <Label className="text-sm font-medium">Días de la semana</Label>
+                        <Button type="button" variant="outline" size="sm" onClick={copyMondayToWeekdays}>
+                            <Copy className="mr-2 h-3.5 w-3.5" />Copiar horario del lunes a Lun-Vie
+                        </Button>
+                    </div>
                     <div className="space-y-3">
-                        {WINDOWS.map(({ key, label }) => {
-                            const window_ = windows[key];
+                        {SERVICE_HOURS_DAYS.map((day) => {
+                            const window_ = days[day];
                             const rangeIsValid = serviceHoursWindowIsValid(window_);
                             return (
-                                <div key={key} className="flex flex-wrap items-center gap-3 rounded-lg border p-3">
-                                    <label className="flex w-44 items-center gap-2 text-sm font-medium">
+                                <div key={day} className="flex flex-wrap items-center gap-3 rounded-lg border p-3">
+                                    <label className="flex w-36 items-center gap-2 text-sm font-medium">
                                         <Switch
                                             checked={window_.enabled}
-                                            onCheckedChange={(checked) => updateWindow(key, { enabled: checked })}
+                                            onCheckedChange={(checked) => updateDay(day, { enabled: checked })}
                                         />
-                                        {label}
+                                        {SERVICE_HOURS_DAY_LABELS[day]}
                                     </label>
                                     <Input
                                         type="time"
                                         className="w-32"
                                         value={window_.start}
                                         disabled={!window_.enabled}
-                                        onChange={(e) => updateWindow(key, { start: e.target.value })}
+                                        onChange={(e) => updateDay(day, { start: e.target.value })}
                                     />
                                     <span className="text-muted-foreground">a</span>
                                     <Input
@@ -94,10 +109,13 @@ export const ServiceHoursForm = ({ serviceHours, saving, onSave }: ServiceHoursF
                                         className="w-32"
                                         value={window_.end}
                                         disabled={!window_.enabled}
-                                        onChange={(e) => updateWindow(key, { end: e.target.value })}
+                                        onChange={(e) => updateDay(day, { end: e.target.value })}
                                     />
                                     {window_.enabled && !rangeIsValid && (
                                         <span className="text-xs text-destructive">Horario inválido</span>
+                                    )}
+                                    {!window_.enabled && (
+                                        <span className="text-xs text-muted-foreground">Cerrado — el bot no responde este día</span>
                                     )}
                                 </div>
                             );

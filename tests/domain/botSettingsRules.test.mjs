@@ -78,12 +78,17 @@ test("serviceHoursWindowIsValid: una ventana habilitada exige HH:MM válido", ()
     assert.equal(serviceHoursWindowIsValid({ enabled: true, start: "", end: "18:00" }), false);
 });
 
-test("serviceHoursHasAtLeastOneWindow: rechaza que las 3 ventanas estén apagadas", () => {
+test("serviceHoursHasAtLeastOneWindow: rechaza que los 7 días estén apagados", () => {
     const allDisabled = {
-        weekday: { enabled: false, start: "09:00", end: "18:00" },
+        monday: { enabled: false, start: "09:00", end: "18:00" },
+        tuesday: { enabled: false, start: "09:00", end: "18:00" },
+        wednesday: { enabled: false, start: "09:00", end: "18:00" },
+        thursday: { enabled: false, start: "09:00", end: "18:00" },
+        friday: { enabled: false, start: "09:00", end: "18:00" },
         saturday: { enabled: false, start: "09:00", end: "13:00" },
         sunday: { enabled: false, start: "09:00", end: "13:00" },
     };
     assert.equal(serviceHoursHasAtLeastOneWindow(allDisabled), false);
-    assert.equal(serviceHoursHasAtLeastOneWindow({ ...allDisabled, weekday: { ...allDisabled.weekday, enabled: true } }), true);
+    assert.equal(serviceHoursHasAtLeastOneWindow({ ...allDisabled, wednesday: { ...allDisabled.wednesday, enabled: true } }), true);
+    assert.equal(serviceHoursHasAtLeastOneWindow({ ...allDisabled, monday: { ...allDisabled.monday, enabled: true } }), true);
 });

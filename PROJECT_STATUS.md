@@ -730,3 +730,25 @@ Eliminado `.github/workflows/daily-sync.yml` (código muerto/duplicado, cero val
 ### Lección para futuras investigaciones
 
 Antes de "arreglar" un cron o workflow que falla, comprobar si ya existe **otro** mecanismo haciendo lo mismo (mismo endpoint, mismo payload) — puede que el que falla sea el obsoleto y el que hay que tocar sea ninguno. Además: cuando un mismo archivo de workflow se propaga a varios repos "clonados" (snapshots para despliegue), un bug en uno está en todos — vale la pena revisar los repos hermanos aunque solo lleguen alertas de algunos. Y no asumir que un `git push` a un repo conectado a Cloudflare Pages efectivamente dispara un build — confirmarlo con `GET .../pages/projects/{name}/deployments` (o el status check en GitHub), no solo con que el push se haya aceptado.
+
+## 22. QA en vivo de SL-PMO-009: horario por día, soporte robusto (2026-07-30)
+
+Tras desplegar la revisión de la sección 20, se probó en vivo y aparecieron 3 hallazgos.
+
+### FAQs vacías en /ayuda (investigado, no reproducido a nivel de datos/backend)
+
+El cliente reportó que "Preguntas FAQ" mostraba "No encontramos preguntas con esos filtros" pese a que las 23 FAQs estaban publicadas. Verificación exhaustiva: `help_center_settings.faqs_enabled=true`; las 23 FAQs `published` son visibles tanto para `company_admin` como para `company_owner` (el usuario de prueba tiene `user_profiles.role='company_admin'` pero `organization_members.role='company_owner'` para esa organización — una inconsistencia menor entre ambas tablas que no afecta el resultado, porque `getAuthProfile` prioriza el rol de membresía y ambos roles ven las 23); el código desplegado de `support-api` (`listHelpCenter`) es byte-idéntico al del repo; los logs no muestran errores. No se pudo reproducir la causa exacta sin acceso a la sesión real del navegador. Aplicado como mitigación: `staleTime: 0` + `refetchOnMount: 'always'` en el query de `/ayuda`, para eliminar cualquier posibilidad de caché obsoleto. Pendiente: confirmar con un refresco duro (Ctrl+Shift+R) si el problema persiste; si sí, revisar la respuesta real de red con las herramientas de desarrollador.
+
+### Soporte: resolver un ticket no avisaba al cliente
+
+Un agente respondió un ticket desde `/admin`, lo marcó resuelto, y el cliente nunca vio la respuesta ni recibió correo. Causa raíz: `admin_reply_ticket` (el botón "Responder al cliente") sí notifica correctamente, pero `admin_update_support_ticket` (el botón general "Guardar cambios", que incluye cambiar el estado a resuelto/cerrado) creaba una actualización `is_internal=true` por defecto — invisible para el cliente, sin correo — así que un agente podía cerrar un caso completo sin que el cliente se enterara nunca, si usaba solo ese botón. Además, los adjuntos que un agente sube desde `/admin` nacían con `visible_to_customer=false`, invisibles también.
+
+**Corregido**: al resolver/cerrar, la nota de resolución (ya obligatoria en la UI, ≥4 caracteres) ahora se guarda como actualización visible (`is_internal=false`) y dispara el mismo correo que una respuesta explícita (`notifyTicketContact`, mismo patrón que `admin_reply_ticket`). Los adjuntos que sube un agente ahora son `visible_to_customer=true` por defecto. Ambos cambios en `supabase/functions/support-api/index.ts`, desplegados. UI de `/admin` actualizada para dejarlo explícito ("esto lo verá el cliente").
+
+### Horario de atención: granularidad por día individual
+
+Pedido explícito: poder deshabilitar un día puntual (ej. miércoles) o darle horario distinto a cada día, para citas y para reuniones. El diseño anterior agrupaba lunes-viernes en un solo bloque. Confirmado por el cliente que el kill switch (bot on/off) ya funciona correctamente en producción — no se tocó.
+
+Implementado: migración `20260730120000_service_hours_per_day.sql` (aditiva, `bre.service_hours` tenía 0 filas reales) agrega `monday_enabled/start/end` … `friday_enabled/start/end`; `onboarding-bre-api` y `ServiceHoursForm.tsx` migrados a 7 días independientes con botón "Copiar horario del lunes a Lun-Vie"; ambos desplegados. **Pendiente, a mano en n8n** (API pública sigue rechazando `settings.binaryMode` — ver `N8N_WORKFLOW.md §0`): `Resolve Business`, `Variables` y `activation schedule` de `citas`/`reuniones` todavía leen el bloque `weekday` viejo — instrucciones exactas de copy-paste en `N8N_WORKFLOW.md §9.1`. Las columnas legacy `weekday_enabled/start/end` se conservan en la base para que esa lectura vieja no se rompa mientras tanto.
+
+`npm run check` en verde; `onboarding-bre-api` y `support-api` desplegados vía `npx supabase functions deploy` (CLI, más eficiente que subir el archivo completo por MCP para funciones grandes); frontend desplegado vía `npx wrangler deploy`.

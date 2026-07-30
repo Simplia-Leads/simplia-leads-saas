@@ -111,6 +111,8 @@ stateDiagram-v2
 
 - **Notas internas** (`admin_add_ticket_note`, `is_internal=true`) nunca llegan al cliente.
 - **Respuestas al cliente** (`admin_reply_ticket`, `is_internal=false`) marcan la primera respuesta si es la primera, pasan el ticket a `waiting_customer` y notifican al cliente por correo.
+- **Resolver o cerrar un ticket también notifica al cliente** (desde 2026-07-30): las "Notas de resolución" — obligatorias en `/admin` al pasar a `resolved`/`closed` — dejan de ser solo un registro interno: se guardan como una actualización `is_internal=false` visible en "Mis solicitudes" y disparan el mismo tipo de correo que una respuesta explícita. Antes de este cambio, un agente podía resolver un caso vía "Guardar cambios" sin que el cliente se enterara nunca (ni por correo ni en pantalla) — solo `admin_reply_ticket` notificaba.
+- Los adjuntos que el agente sube desde `/admin` (sección "Adjuntos" del ticket) son visibles para el cliente por defecto — antes quedaban invisibles (`visible_to_customer` nacía en `false` y nada lo cambiaba).
 - El cliente solo ve, en "Mis solicitudes", las actualizaciones con `is_internal=false`.
 
 ## 6. Escalamiento y responsables

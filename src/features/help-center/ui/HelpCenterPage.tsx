@@ -226,6 +226,7 @@ const UPDATE_AUTHOR_LABEL: Record<string, string> = {
     created: 'Tu solicitud',
     customer_reply: 'Tú',
     agent_reply: 'Equipo de Simplia',
+    resolution: 'Equipo de Simplia',
     reminder: 'Recordatorio automático',
     auto_close: 'Cierre automático',
 };
@@ -421,7 +422,12 @@ const VideoCard = ({ video, onOpen }: { video: HelpVideo; onOpen: (video: HelpVi
 );
 
 const HelpCenterPage = () => {
-    const helpQuery = useQuery({ queryKey: ['help-center'], queryFn: () => supportClient.getHelpCenter() });
+    const helpQuery = useQuery({
+        queryKey: ['help-center'],
+        queryFn: () => supportClient.getHelpCenter(),
+        staleTime: 0,
+        refetchOnMount: 'always',
+    });
     const [query, setQuery] = useState('');
     const [category, setCategory] = useState<HelpCategory | 'all'>('all');
     const [selectedVideo, setSelectedVideo] = useState<HelpVideo | null>(null);
