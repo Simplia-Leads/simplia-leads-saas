@@ -1,11 +1,12 @@
-import { useState } from 'react';
-import { Copy, Loader2 } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { Copy, Loader2, MessageCircleOff, MessagesSquare } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
 import {
+    computeServiceHoursLiveStatus,
     SERVICE_HOURS_DAYS,
     SERVICE_HOURS_DAY_LABELS,
     serviceHoursHasAtLeastOneWindow,
@@ -17,6 +18,7 @@ import {
 } from '../../domain/botSettings';
 
 interface ServiceHoursFormProps {
+    botEnabled: boolean;
     serviceHours: BotServiceHours;
     saving: boolean;
     onSave: (payload: Omit<BotServiceHours, 'configured'>) => Promise<void>;
@@ -24,7 +26,67 @@ interface ServiceHoursFormProps {
 
 const WEEKDAYS: ServiceHoursDay[] = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday'];
 
-export const ServiceHoursForm = ({ serviceHours, saving, onSave }: ServiceHoursFormProps) => {
+/**
+ * "Ahora mismo" banner — el mismo cálculo día/hora que evalúa n8n en vivo
+ * (computeServiceHoursLiveStatus), para que nadie tenga que adivinar si el
+ * bot está respondiendo o no en este preciso momento. Se recalcula cada
+ * minuto, siempre contra la configuración GUARDADA (no contra ediciones sin
+ * guardar en el formulario de abajo).
+ */
+const LiveStatusBanner = ({ botEnabled, serviceHours }: { botEnabled: boolean; serviceHours: BotServiceHours }) => {
+    const [now, setNow] = useState(() => new Date());
+
+    useEffect(() => {
+        const id = setInterval(() => setNow(new Date()), 30_000);
+        return () => clearInterval(id);
+    }, []);
+
+    if (!botEnabled) {
+        return (
+            <div className="flex items-center gap-3 rounded-lg border border-destructive/40 bg-destructive/5 p-4">
+                <MessageCircleOff className="h-5 w-5 shrink-0 text-destructive" />
+                <p className="text-sm">
+                    <span className="font-semibold text-destructive">El bot está apagado.</span>{' '}
+                    No responde ningún mensaje ahora mismo, sin importar el horario configurado abajo.
+                </p>
+            </div>
+        );
+    }
+
+    if (!serviceHours.configured) {
+        return (
+            <div className="flex items-center gap-3 rounded-lg border border-blue-200 bg-blue-50 p-4">
+                <MessagesSquare className="h-5 w-5 shrink-0 text-blue-700" />
+                <p className="text-sm text-blue-900">
+                    No has configurado ningún horario todavía: el bot responde <span className="font-semibold">sin restricción</span> mientras esté activo.
+                </p>
+            </div>
+        );
+    }
+
+    const status = computeServiceHoursLiveStatus(serviceHours, now);
+    const dayLabel = SERVICE_HOURS_DAY_LABELS[status.day];
+
+    return (
+        <div className={`flex items-center gap-3 rounded-lg border p-4 ${status.withinWindow ? 'border-green-200 bg-green-50' : 'border-amber-300 bg-amber-50'}`}>
+            {status.withinWindow ? (
+                <MessagesSquare className="h-5 w-5 shrink-0 text-green-700" />
+            ) : (
+                <MessageCircleOff className="h-5 w-5 shrink-0 text-amber-700" />
+            )}
+            <p className="text-sm">
+                Ahora mismo son las <span className="font-semibold">{status.timeLabel}</span> del <span className="font-semibold">{dayLabel.toLowerCase()}</span> en {serviceHours.timezone} —{' '}
+                {status.withinWindow ? (
+                    <span className="font-semibold text-green-800">el bot está respondiendo (dentro de su horario).</span>
+                ) : (
+                    <span className="font-semibold text-amber-800">el bot NO está respondiendo (fuera de su horario para hoy).</span>
+                )}
+            </p>
+        </div>
+    );
+};
+
+export const ServiceHoursForm = ({ botEnabled, serviceHours, saving, onSave }: ServiceHoursFormProps) => {
     const [timezone, setTimezone] = useState(serviceHours.timezone);
     const [days, setDays] = useState<BotServiceHoursDays>(() =>
         Object.fromEntries(SERVICE_HOURS_DAYS.map((day) => [day, { ...serviceHours[day] }])) as BotServiceHoursDays,
@@ -50,16 +112,20 @@ export const ServiceHoursForm = ({ serviceHours, saving, onSave }: ServiceHoursF
     return (
         <Card>
             <CardHeader>
-                <CardTitle className="text-base">Horario de atención</CardTitle>
+                <CardTitle className="text-base">Horario de atención del bot</CardTitle>
                 <CardDescription>
-                    Define, día por día, cuándo responde tu asistente automáticamente — para agendamiento de citas
-                    y de reuniones por igual. Puedes deshabilitar un día puntual (por ejemplo, si no atiendes los
-                    miércoles) o darle un horario distinto a cada uno. Fuera de las franjas habilitadas, el bot no
-                    contestará hasta la siguiente. Este cambio se aplica de inmediato, sin pasar por publicación. Si
-                    no habilitas ningún día, el bot responde sin restricción de horario.
+                    Este es el horario en el que tu asistente escucha y responde mensajes de verdad — lo evalúa
+                    el motor conversacional en cada mensaje entrante, tanto para agendamiento de citas como de
+                    reuniones. No tiene relación con el horario semanal que describes en la pestaña "Agenda" de
+                    Configuración del asistente (ese es un dato informativo que tu asistente usa al conversar
+                    sobre disponibilidad; este de aquí decide si el asistente contesta o no). Puedes deshabilitar
+                    un día puntual (por ejemplo, si no atiendes los miércoles) o darle un horario distinto a cada
+                    uno. Este cambio se aplica de inmediato, sin publicación. Si no habilitas ningún día, el bot
+                    responde sin restricción de horario.
                 </CardDescription>
             </CardHeader>
-            <CardContent>
+            <CardContent className="space-y-4">
+                <LiveStatusBanner botEnabled={botEnabled} serviceHours={serviceHours} />
                 <form
                     className="space-y-4"
                     onSubmit={(e) => {

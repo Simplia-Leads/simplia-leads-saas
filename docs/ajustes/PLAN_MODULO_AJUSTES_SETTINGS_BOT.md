@@ -219,8 +219,10 @@ de inmediato al guardar.
   al apagarse, hace que el asistente no responda absolutamente ningún mensaje hasta reactivarse.
   Requiere confirmación explícita (modal) antes de apagar.
 - **Horario de atención** (`bre.service_hours`, una fila opcional por proyecto): rangos configurables
-  de lunes a viernes, sábado y domingo (cada uno con su propio horario y switch de activación) más
-  zona horaria. Fuera del rango configurado, el bot no responde hasta la siguiente franja. Si el
+  **por cada uno de los 7 días de la semana individualmente** (desde 2026-07-30 — antes lunes-viernes
+  era un solo bloque; se separó porque un negocio necesitaba poder cerrar un día puntual o darle un
+  horario distinto a cada día), cada uno con su propio switch de activación, más zona horaria. Fuera
+  del rango configurado para ese día, el bot no responde hasta la siguiente franja habilitada. Si el
   negocio nunca configura esta sección, **no se aplica ninguna restricción** (comportamiento actual
   preservado) — evita silenciar retroactivamente negocios ya en producción.
 
@@ -230,7 +232,21 @@ regla hardcodeada (no configurable). Se reemplazó esa regla por una que lee `bo
 `service_hours` — el nodo `IF` que decide si el flujo continúa o no hace nada
 (`Does it meet the schedule?`) no necesitó ningún cambio, porque ya leía el booleano `allow` que
 `activation schedule` produce. Instrucciones exactas de copy-paste para el cambio manual en la UI de
-n8n: `N8N_WORKFLOW.md`, sección 9.
+n8n: `N8N_WORKFLOW.md`, sección 9 (gate original) y sección 9.1 (upgrade a 7 días individuales).
+
+**UI (2026-07-30)**: dentro de la sección Bot de `/ajustes`, el kill switch y el horario de atención
+viven en un bloque propio, **"Disponibilidad del bot"**, separado visualmente y por texto de la
+**"Configuración del asistente"** (versión, objetivo y los 8 módulos del §3, incluida la pestaña
+"Agenda"). Es una separación deliberada: "Disponibilidad" decide **si/cuándo** el asistente contesta
+en absoluto (infraestructura, efecto inmediato, nunca pasa por `prompt_versions`); "Configuración"
+decide **qué dice y cómo se comporta** cuando sí contesta (contenido versionado). La pestaña "Agenda"
+tiene su propio "horario semanal" — un dato conversacional que el asistente usa para explicarle al
+lead su disponibilidad de citas/reuniones — que **no tiene ninguna relación** con el horario de
+atención de esta sección; no deben confundirse ni fusionarse. El bloque "Disponibilidad del bot"
+además muestra un estado en vivo ("Ahora mismo son las HH:MM del `<día>` en `<timezone>` — el bot
+está/no está respondiendo"), calculado con la misma lógica día-por-día que evalúa `activation
+schedule` en n8n (`computeServiceHoursLiveStatus` en `src/features/settings/domain/botSettings.ts`),
+para que nunca diverja de lo que el bot realmente hace.
 
 ## 12. Fases de implementación
 

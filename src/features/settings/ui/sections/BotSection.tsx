@@ -179,38 +179,77 @@ export const BotSection = () => {
     const isAppointments = settings.objective.objective === 'appointments';
 
     return (
-        <div className="space-y-4">
-            {/* Kill switch */}
-            <Card className={settings.botEnabled ? undefined : 'border-destructive'}>
-                <CardContent className="flex flex-wrap items-center gap-3 pt-6">
-                    <div className="flex items-center gap-2">
-                        <Power className={`h-5 w-5 ${settings.botEnabled ? 'text-green-600' : 'text-destructive'}`} />
-                        <div>
-                            <p className="text-sm font-semibold">
-                                {settings.botEnabled ? 'Bot activo' : 'Bot apagado'}
-                            </p>
-                            <p className="text-xs text-muted-foreground">
-                                {settings.botEnabled
-                                    ? 'Tu asistente responde normalmente a los leads.'
-                                    : 'Tu asistente no está respondiendo a ningún mensaje.'}
-                            </p>
+        <div className="space-y-8">
+            {/* SECCIÓN 1: disponibilidad del bot — kill switch + horario de n8n.
+                Deliberadamente separada de "Configuración del asistente": esto controla
+                SI y CUÁNDO el motor conversacional responde en absoluto (infraestructura,
+                efecto inmediato); lo de abajo controla QUÉ dice y CÓMO se comporta cuando
+                sí responde (contenido versionado). No confundir con el horario semanal de
+                la pestaña "Agenda" — ese es un dato que el asistente usa al conversar, no
+                un interruptor de si contesta o no. */}
+            <div className="space-y-4">
+                <div>
+                    <h2 className="text-base font-semibold text-[#152252]">Disponibilidad del bot</h2>
+                    <p className="text-sm text-muted-foreground">
+                        Si tu asistente está respondiendo mensajes ahora mismo, y en qué horario lo hace.
+                        Se aplica de inmediato, sin publicación.
+                    </p>
+                </div>
+
+                {/* Kill switch */}
+                <Card className={settings.botEnabled ? undefined : 'border-destructive'}>
+                    <CardContent className="flex flex-wrap items-center gap-3 pt-6">
+                        <div className="flex items-center gap-2">
+                            <Power className={`h-5 w-5 ${settings.botEnabled ? 'text-green-600' : 'text-destructive'}`} />
+                            <div>
+                                <p className="text-sm font-semibold">
+                                    {settings.botEnabled ? 'Bot activo' : 'Bot apagado'}
+                                </p>
+                                <p className="text-xs text-muted-foreground">
+                                    {settings.botEnabled
+                                        ? 'Tu asistente responde normalmente a los leads.'
+                                        : 'Tu asistente no está respondiendo a ningún mensaje.'}
+                                </p>
+                            </div>
                         </div>
-                    </div>
-                    <div className="ml-auto">
-                        <Switch
-                            checked={settings.botEnabled}
-                            disabled={togglingBot}
-                            onCheckedChange={(checked) => {
-                                if (!checked) {
-                                    setKillSwitchOpen(true);
-                                } else {
-                                    void handleToggleBotEnabled(true);
-                                }
-                            }}
-                        />
-                    </div>
-                </CardContent>
-            </Card>
+                        <div className="ml-auto">
+                            <Switch
+                                checked={settings.botEnabled}
+                                disabled={togglingBot}
+                                onCheckedChange={(checked) => {
+                                    if (!checked) {
+                                        setKillSwitchOpen(true);
+                                    } else {
+                                        void handleToggleBotEnabled(true);
+                                    }
+                                }}
+                            />
+                        </div>
+                    </CardContent>
+                </Card>
+
+                <ServiceHoursForm
+                    botEnabled={settings.botEnabled}
+                    serviceHours={settings.serviceHours}
+                    saving={savingHours}
+                    onSave={handleSaveServiceHours}
+                />
+            </div>
+
+            <div className="border-t" />
+
+            {/* SECCIÓN 2: configuración del asistente — versión, objetivo y los módulos
+                que arman el prompt (comportamiento, FAQs, plantillas, filtros, datos del
+                lead, sedes, agenda, restricciones). Todo esto pasa por el ciclo
+                candidate → published → archived. */}
+            <div className="space-y-4">
+                <div>
+                    <h2 className="text-base font-semibold text-[#152252]">Configuración del asistente</h2>
+                    <p className="text-sm text-muted-foreground">
+                        Qué dice y cómo se comporta tu asistente cuando responde. Los cambios quedan como
+                        borrador hasta que publiques una nueva versión.
+                    </p>
+                </div>
 
             {/* Barra de versión */}
             <Card>
@@ -297,7 +336,6 @@ export const BotSection = () => {
                         <TabsTrigger value="lead_fields">Datos del lead</TabsTrigger>
                         {isAppointments && <TabsTrigger value="locations">Sedes y horarios</TabsTrigger>}
                         <TabsTrigger value="agenda">Agenda</TabsTrigger>
-                        <TabsTrigger value="service_hours">Horario de atención</TabsTrigger>
                         <TabsTrigger value="restrictions">Restricciones</TabsTrigger>
                     </TabsList>
                 </div>
@@ -324,13 +362,11 @@ export const BotSection = () => {
                 <TabsContent value="agenda">
                     <AgendaForm agenda={settings.agenda} isAppointments={isAppointments} saving={saving} onSave={handleModuleSave} />
                 </TabsContent>
-                <TabsContent value="service_hours">
-                    <ServiceHoursForm serviceHours={settings.serviceHours} saving={savingHours} onSave={handleSaveServiceHours} />
-                </TabsContent>
                 <TabsContent value="restrictions">
                     <RestrictionsForm restrictions={settings.restrictions} saving={saving} onSave={handleModuleSave} />
                 </TabsContent>
             </Tabs>
+            </div>
 
             {/* Diálogo de publicación */}
             <Dialog open={publishOpen} onOpenChange={setPublishOpen}>

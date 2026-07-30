@@ -9,6 +9,7 @@ const {
     PROMPT_BLOCK_LABELS,
     serviceHoursWindowIsValid,
     serviceHoursHasAtLeastOneWindow,
+    computeServiceHoursLiveStatus,
 } = jiti("../../src/features/settings/domain/botSettings.ts");
 
 const test = (name, fn) => {
@@ -91,4 +92,45 @@ test("serviceHoursHasAtLeastOneWindow: rechaza que los 7 días estén apagados",
     assert.equal(serviceHoursHasAtLeastOneWindow(allDisabled), false);
     assert.equal(serviceHoursHasAtLeastOneWindow({ ...allDisabled, wednesday: { ...allDisabled.wednesday, enabled: true } }), true);
     assert.equal(serviceHoursHasAtLeastOneWindow({ ...allDisabled, monday: { ...allDisabled.monday, enabled: true } }), true);
+});
+
+// Mismo esqueleto que evalúa n8n en "activation schedule" (N8N_WORKFLOW.md §9.1):
+// day-of-week lookup + rango que puede cruzar medianoche.
+const allDays = (overrides = {}) => ({
+    monday: { enabled: true, start: "09:00", end: "18:00" },
+    tuesday: { enabled: true, start: "09:00", end: "18:00" },
+    wednesday: { enabled: false, start: "09:00", end: "18:00" },
+    thursday: { enabled: true, start: "09:00", end: "18:00" },
+    friday: { enabled: true, start: "09:00", end: "18:00" },
+    saturday: { enabled: false, start: "09:00", end: "13:00" },
+    sunday: { enabled: true, start: "20:00", end: "02:00" },
+    timezone: "America/Guayaquil",
+    ...overrides,
+});
+
+test("computeServiceHoursLiveStatus: dentro del rango normal de un día habilitado", () => {
+    // Lunes 2026-07-27 15:00 America/Guayaquil (UTC-5) = 20:00Z.
+    const status = computeServiceHoursLiveStatus(allDays(), new Date("2026-07-27T20:00:00Z"));
+    assert.equal(status.day, "monday");
+    assert.equal(status.timeLabel, "15:00");
+    assert.equal(status.withinWindow, true);
+});
+
+test("computeServiceHoursLiveStatus: un día deshabilitado nunca está dentro de rango", () => {
+    // Miércoles 2026-07-29 15:00 America/Guayaquil = 20:00Z, pero wednesday.enabled=false.
+    const status = computeServiceHoursLiveStatus(allDays(), new Date("2026-07-29T20:00:00Z"));
+    assert.equal(status.day, "wednesday");
+    assert.equal(status.withinWindow, false);
+});
+
+test("computeServiceHoursLiveStatus: rango que cruza medianoche (domingo 20:00-02:00)", () => {
+    // Domingo 2026-08-02 23:00 America/Guayaquil = 04:00Z del lunes.
+    const lateNight = computeServiceHoursLiveStatus(allDays(), new Date("2026-08-03T04:00:00Z"));
+    assert.equal(lateNight.day, "sunday");
+    assert.equal(lateNight.timeLabel, "23:00");
+    assert.equal(lateNight.withinWindow, true);
+
+    // Domingo 2026-08-02 10:00 America/Guayaquil = 15:00Z — fuera del rango 20:00-02:00.
+    const midday = computeServiceHoursLiveStatus(allDays(), new Date("2026-08-02T15:00:00Z"));
+    assert.equal(midday.withinWindow, false);
 });
