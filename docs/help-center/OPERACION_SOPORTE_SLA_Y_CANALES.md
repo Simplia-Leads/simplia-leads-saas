@@ -1,7 +1,7 @@
 # Operación de Soporte: SLA, canales y ciclo de vida del ticket
 
-**Corte:** 29 de julio de 2026
-**Estado:** vigente y desplegado en producción
+**Corte:** 30 de julio de 2026
+**Estado:** vigente y desplegado en producción, incluida la automatización de SLA (recordatorio/cierre)
 **Relacionado:** `docs/business/SL-PMO-009_Revision_Funcional_Control_Cambios_Soporte_SimpliaLeads_v1.0.md` (registro de decisión), `IMPLEMENTACION_TECNICA_CENTRO_AYUDA_SOPORTE.md` (arquitectura), `OPERACION_APROBACION_PUBLICACION_CONTENIDO.md` (contenido editorial)
 
 ## 1. Modelo de soporte: híbrido
@@ -90,6 +90,7 @@ La urgencia que elige el cliente en el formulario se traduce a prioridad interna
 - Cron `support_sla_sweep`, cada 30 minutos.
 - Antes de la autenticación normal por JWT de usuario, `support-api` reconoce la invocación por `service_role` (mismo patrón que `cleanup-expired-trials`) — de lo contrario el cron recibiría 401 en silencio.
 - Aplica recordatorio y cierre administrativo según los umbrales de la sección anterior.
+- **Automatización activada en producción el 30-07-2026** (`billing_settings.support_sla_automation.enabled = true`). Antes corría solo en modo `dryRun` (calculaba candidatos pero no tocaba ningún ticket) desde su despliegue en Fase 2 — quedó pendiente de encender tras una corrida limpia; se encendió en esta revisión porque ya no había negocios de prueba activos que pudieran verse afectados por un cierre automático inesperado.
 
 ## 5. Ciclo de vida y estados del ticket
 
@@ -114,6 +115,7 @@ stateDiagram-v2
 - **Resolver o cerrar un ticket también notifica al cliente** (desde 2026-07-30): las "Notas de resolución" — obligatorias en `/admin` al pasar a `resolved`/`closed` — dejan de ser solo un registro interno: se guardan como una actualización `is_internal=false` visible en "Mis solicitudes" y disparan el mismo tipo de correo que una respuesta explícita. Antes de este cambio, un agente podía resolver un caso vía "Guardar cambios" sin que el cliente se enterara nunca (ni por correo ni en pantalla) — solo `admin_reply_ticket` notificaba.
 - Los adjuntos que el agente sube desde `/admin` (sección "Adjuntos" del ticket) son visibles para el cliente por defecto — antes quedaban invisibles (`visible_to_customer` nacía en `false` y nada lo cambiaba).
 - El cliente solo ve, en "Mis solicitudes", las actualizaciones con `is_internal=false`.
+- **El equipo de Simplia también recibe correo cuando el cliente responde o reabre un ticket** (desde 2026-07-30, `reply_to_ticket`): antes, una respuesta del cliente solo quedaba como actualización en la base de datos, sin ninguna notificación — dependía de que un agente revisara `/admin` por su cuenta. Ahora llega un correo al mismo destino configurado en `support_channels` (canal `email`), con asunto distinto si es una respuesta normal ("Cliente respondió") o una reapertura de un caso ya cerrado ("Cliente reabrió el ticket").
 
 ## 6. Escalamiento y responsables
 

@@ -187,6 +187,21 @@ const listHelpCenter = async (supabase: SupabaseClient, profile: AuthProfile) =>
     if (videosError) throw new Error(videosError.message);
     if (faqsError) throw new Error(faqsError.message);
 
+    const rawFaqs = (faqs ?? []) as UnknownRecord[];
+    const filteredFaqs = rawFaqs.filter(roleFilter);
+    // TEMP DIAG (2026-07-30, quitar tras confirmar el reporte de FAQs vacías en /ayuda):
+    // no cambia el comportamiento, solo deja evidencia en los logs de la función para
+    // la próxima vez que un cliente real cargue /ayuda.
+    console.log("[diag-faq]", JSON.stringify({
+        role: profile.role,
+        organizationId: profile.organizationId,
+        faqsEnabled,
+        rawFaqsCount: rawFaqs.length,
+        filteredFaqsCount: filteredFaqs.length,
+        sampleAudienceRoles: rawFaqs[0]?.audience_roles ?? null,
+        sampleAudienceRolesType: typeof rawFaqs[0]?.audience_roles,
+    }));
+
     return {
         // `enabled` se conserva por compatibilidad con clientes viejos que no
         // conozcan los dos flags nuevos; refleja "hay algo prendido".
@@ -196,7 +211,7 @@ const listHelpCenter = async (supabase: SupabaseClient, profile: AuthProfile) =>
         minimum_published_videos: asNumber(settingsRow?.minimum_published_videos, 12),
         organization_name: cleanText((organization as UnknownRecord | null)?.name),
         videos: ((videos ?? []) as UnknownRecord[]).filter(roleFilter),
-        faqs: ((faqs ?? []) as UnknownRecord[]).filter(roleFilter),
+        faqs: filteredFaqs,
         channel: channels,
     };
 };
@@ -475,7 +490,49 @@ const replyToTicket = async (supabase: SupabaseClient, profile: AuthProfile, bod
     }).select("*").single();
     if (insertError) throw new Error(insertError.message);
 
-    return { update: inserted, status: nextStatus };
+    // El equipo de Simplia debe enterarse cada vez que el cliente responde
+    // (o reabre un caso cerrado) — sin esto, una respuesta del cliente podía
+    // quedar esperando indefinidamente sin que nadie la viera hasta la
+    // siguiente revisión manual de /admin.
+    let emailSent = false;
+    try {
+        const [{ data: organization }, channels] = await Promise.all([
+            supabase.from("organizations").select("name").eq("id", ticket.organization_id).maybeSingle(),
+            resolveSupportChannels(supabase, cleanText(ticket.organization_id)),
+        ]);
+        const organizationName = cleanText((organization as UnknownRecord | null)?.name) || "Negocio sin nombre";
+        const supportEmail = cleanText(channels.email?.destination, 240) || SUPPORT_EMAIL_FALLBACK;
+        const resendEnv = getResendEnv();
+        if (!resendEnv) throw new Error("RESEND_API_KEY no está configurada.");
+        await sendResendEmail({
+            apiKey: resendEnv.apiKey,
+            from: resendEnv.from,
+            to: [supportEmail],
+            subject: `[${cleanText(ticket.ticket_number)}] ${wasClosed ? "Cliente reabrió el ticket" : "Cliente respondió"} · ${organizationName}`,
+            html: renderSimpliaEmail({
+                title: `${wasClosed ? "Reapertura" : "Seguimiento"} de ${escapeHtml(cleanText(ticket.ticket_number))}`,
+                paragraphsHtml: [
+                    `<strong>Negocio:</strong> ${escapeHtml(organizationName)}<br><strong>Módulo:</strong> ${escapeHtml(cleanText(ticket.module))}${wasClosed ? "<br>El cliente reabrió un caso que estaba resuelto/cerrado." : ""}<br><br><strong>Mensaje del cliente:</strong><br>${escapeHtml(message).replaceAll("\n", "<br>")}`,
+                ],
+                footnote: "Revisa y responde desde /admin > Soporte.",
+                supportEmail: SUPPORT_EMAIL_FALLBACK,
+            }),
+        });
+        emailSent = true;
+    } catch {
+        emailSent = false;
+    }
+    if (!emailSent) {
+        await supabase.from("support_ticket_updates").insert({
+            ticket_id: ticket.id,
+            actor_user_id: profile.userId,
+            update_type: "note",
+            body: "No se pudo enviar la notificación interna de esta respuesta del cliente.",
+            is_internal: true,
+        });
+    }
+
+    return { update: inserted, status: nextStatus, emailSent };
 };
 
 const createMyTicketAttachmentUpload = async (supabase: SupabaseClient, profile: AuthProfile, body: UnknownRecord) => {
