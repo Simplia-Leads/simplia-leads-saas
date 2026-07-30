@@ -714,17 +714,19 @@ El workflow siempre falló porque **ninguno de los 4 repos tuvo nunca configurad
 
 - `knsmqbkdsfhttizaepzv` (Supabase de `simplia_leads`): `cw.sync_runs` con `status: 'success'` todos los días del 21 al 30 de julio, sin huecos.
 - `imfgvtcqisknzuyzhsur` (Supabase SaaS de `simplia-leads-saas`): mismo job activo y saludable.
-- `vbcswxtioavfywxplkus` (monte-midas-dashboard) y `ovibbweeoxpqflbtzazx` (quski-oro-dashboard): **no se pudieron verificar directamente** — sus organizaciones de Supabase no son accesibles con el token de gestión disponible en esta sesión (403). Verificación pendiente por parte de Dirección antes de tocar esos 2 repos (ver "Pendiente" abajo).
+- `vbcswxtioavfywxplkus` (monte-midas-dashboard) y `ovibbweeoxpqflbtzazx` (quski-oro-dashboard): no accesibles con el token de gestión disponible en esta sesión (403), así que Dirección corrió la consulta manualmente en el SQL Editor de cada proyecto — 5/5 días con `status: 'success'` y sin errores en ambos. Con esa confirmación se aplicó el mismo fix ahí también (ver abajo).
 
 ### Fix aplicado
 
-Eliminado `.github/workflows/daily-sync.yml` (código muerto/duplicado, cero valor: mismo endpoint, mismo payload, misma hora que el `pg_cron` ya activo) únicamente en los repos donde se confirmó con evidencia real que el `pg_cron` equivalente funciona:
+Eliminado `.github/workflows/daily-sync.yml` (código muerto/duplicado, cero valor: mismo endpoint, mismo payload, misma hora que el `pg_cron` ya activo) en los 4 repos, cada uno solo después de confirmar con evidencia real que su `pg_cron` equivalente funciona:
 
 - `simplia-leads-saas` — commit `93bbd05`.
 - `simplia_leads` — commit `dbb962f`.
+- `monte-midas-dashboard` — commit `f915b24`.
+- `quski-oro-dashboard` — commit `d9650fd`.
 
-**Pendiente**: `monte-midas-dashboard` y `quski-oro-dashboard` — Dirección va a verificar manualmente `cron.job_run_details`/`cw.sync_runs` en esos 2 proyectos de Supabase (consulta SQL provista) antes de autorizar el mismo borrado ahí. Regla aplicada a propósito: no se borra nada sin evidencia de que el reemplazo (`pg_cron`) esté sano en ese proyecto específico.
+**Hallazgo adicional al desplegar**: el push de estos commits a los 3 repos de Cloudflare Pages quedó encolado (`queued`) indefinidamente — GitHub nunca registró un status check de Cloudflare para esos commits (`total_count: 0` en `commits/{sha}/status`), es decir el webhook de push→build de la integración GitHub↔Cloudflare Pages de estos 3 proyectos no está disparando builds automáticos (posible desde que se crearon vía script en 2026-07-20, no vía flujo interactivo normal de conexión de repo). Se disparó un deploy manual por API (`POST /pages/projects/{name}/deployments`) en cada uno de los 3 — los tres terminaron en `deploy: success` y los 3 dominios (`simplia-leads.pages.dev`, `monte-midas-dashboard.pages.dev`, `quski-oro-dashboard.pages.dev`) responden HTTP 200. **Pendiente real**: la integración Git de estos 3 proyectos de Cloudflare Pages no auto-despliega con cada push; cualquier cambio futuro a esos repos necesita el mismo disparo manual (o reconectar el repo desde el dashboard de Cloudflare) hasta que se investigue por qué el webhook no llega.
 
 ### Lección para futuras investigaciones
 
-Antes de "arreglar" un cron o workflow que falla, comprobar si ya existe **otro** mecanismo haciendo lo mismo (mismo endpoint, mismo payload) — puede que el que falla sea el obsoleto y el que hay que tocar sea ninguno. Además: cuando un mismo archivo de workflow se propaga a varios repos "clonados" (snapshots para despliegue), un bug en uno está en todos — vale la pena revisar los repos hermanos aunque solo lleguen alertas de algunos.
+Antes de "arreglar" un cron o workflow que falla, comprobar si ya existe **otro** mecanismo haciendo lo mismo (mismo endpoint, mismo payload) — puede que el que falla sea el obsoleto y el que hay que tocar sea ninguno. Además: cuando un mismo archivo de workflow se propaga a varios repos "clonados" (snapshots para despliegue), un bug en uno está en todos — vale la pena revisar los repos hermanos aunque solo lleguen alertas de algunos. Y no asumir que un `git push` a un repo conectado a Cloudflare Pages efectivamente dispara un build — confirmarlo con `GET .../pages/projects/{name}/deployments` (o el status check en GitHub), no solo con que el push se haya aceptado.
