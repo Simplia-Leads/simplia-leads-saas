@@ -61,7 +61,7 @@ Verificar:
 - Que la secuencia coincida con la app.
 - Que no se prometa una función futura.
 - Que no se soliciten credenciales eliminadas.
-- Que Chatwoot y WhatsApp no aparezcan como configuración del cliente.
+- Que Chatwoot no aparezca en ningún momento como configuración del cliente (WhatsApp sí es un canal de contacto visible: un botón en Contactarnos, no una configuración que el cliente realiza).
 - Que OpenAI no se solicite al negocio.
 - Que la duración estimada no supere cinco minutos.
 
@@ -204,7 +204,7 @@ Propuesta de 12 videos:
 | 8 | Integración Meta CAPI | Conversión y atribución |
 | 10 | Cómo leer Estrategia | Lectura gerencial |
 | 13 | Cómo usar Seguimiento | Trabajo diario |
-| 18 | Datos de facturación, pagos y comprobantes | Autogestión administrativa |
+| 18 | Plan, consumo, facturación y pagos | Autogestión administrativa (guion aprobado por jefatura) |
 | 20 | Soporte y problemas comunes | Cierre del recorrido |
 
 Esta selección es una propuesta para aprobación. Jefatura puede sustituir videos sin reducir el mínimo de 12.
@@ -242,35 +242,39 @@ Antes de activar el Centro debe existir al menos una FAQ publicada. Operativamen
 
 ## 8. Operación del soporte
 
+Modelo híbrido vigente desde el 29 de julio de 2026 — detalle operativo completo en `OPERACION_SOPORTE_SLA_Y_CANALES.md`.
+
 ### 8.1 Lo que ve el cliente
 
-- Selector de módulo.
+- Botón de WhatsApp en Contactarnos, si su empresa tiene un grupo activo.
+- Selector de módulo y categoría.
 - Selector de urgencia.
-- Campo para describir lo ocurrido.
+- Campo para describir lo ocurrido, con opción de adjuntar una captura.
 - Botón `Enviar solicitud`.
 - Confirmación con código `SUP`.
+- "Mis solicitudes": estado del caso, respuesta del equipo y opción de responder/reabrir.
 
 ### 8.2 Lo que no ve
 
-- Dirección de correo.
+- Dirección de correo interna.
 - Nombre del responsable.
-- Estado temporal del canal.
-- Posible cambio futuro.
 - Prioridad interna P0-P3.
-- SLA interno.
-- Historial o notas.
+- Plazos de SLA en horas.
+- Notas internas (`is_internal=true`).
+- Reglas de escalamiento.
 
 ### 8.3 Atención interna
 
-1. Revisar el correo y `/admin` > `Soporte`.
-2. Abrir el ticket por su código.
-3. Asignar responsable.
-4. Marcar primera respuesta.
-5. Cambiar estado conforme avance.
-6. Agregar notas y adjuntos.
-7. Resolver y documentar.
-8. Cerrar.
-9. Clasificar como FAQ, video, bug o mejora.
+1. Revisar el correo, el grupo de WhatsApp de la empresa y `/admin` > `Soporte`.
+2. Si el caso llegó por WhatsApp, registrarlo como ticket con `source_channel='whatsapp_group'`.
+3. Abrir el ticket por su código.
+4. Asignar responsable.
+5. Marcar primera respuesta (`admin_reply_ticket` para responder al cliente; `admin_add_ticket_note` para notas internas).
+6. Cambiar estado conforme avance.
+7. Agregar notas y adjuntos.
+8. Resolver y documentar.
+9. Cerrar.
+10. Clasificar como FAQ, video, bug o mejora.
 
 ### 8.4 Cambio de destinatario
 
@@ -302,23 +306,24 @@ Regla: una duda repetida tres veces entra en evaluación como FAQ, video o mejor
 
 ## 10. Activación inicial
 
-Checklist:
+Ya cerrado (29 de julio de 2026): FAQs depuradas, 23 en `published`, cobertura mínima por categoría cumplida, interruptor de FAQs activado.
 
-- [ ] 20 guiones revisados técnicamente.
+Checklist restante, solo para Videos guía:
+
+- [ ] 20 guiones revisados técnicamente (v2, sin jerga "BRE").
 - [ ] Guiones de la primera ola ajustados a tono comercial.
 - [ ] Jefatura aprobó catálogo y primera ola.
 - [ ] 12 videos grabados.
 - [ ] 12 videos cargados en Loom privado.
 - [ ] 12 registros con URL válida.
 - [ ] 12 videos en `published`.
-- [ ] FAQs depuradas.
-- [ ] Al menos una FAQ en `published`.
-- [ ] Roles y categorías revisados.
-- [ ] Formulario de soporte probado con correo real.
-- [ ] Destinatario confirmado.
+- [ ] Roles y categorías revisados con contenido real.
+- [ ] Formulario de soporte y botón de WhatsApp probados con correo/grupo real.
+- [ ] Destinatario de correo confirmado.
+- [ ] Grupos de WhatsApp de los negocios activos cargados.
 - [ ] Desktop y móvil probados.
 - [ ] Telemetría revisada.
-- [ ] Interruptor global activado.
+- [ ] Interruptor de videos activado.
 - [ ] Revisión posterior a publicación completada.
 
 ## 11. Retroceso

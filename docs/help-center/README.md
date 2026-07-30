@@ -2,8 +2,8 @@
 
 Paquete documental canónico de la experiencia de ayuda de SimpliaLeads.
 
-**Fecha de corte:** 23 de julio de 2026  
-**Estado general:** infraestructura desplegada; videos y FAQs pendientes de aprobación y publicación  
+**Fecha de corte:** 29 de julio de 2026  
+**Estado general:** infraestructura desplegada; FAQs publicadas; soporte híbrido (tickets + WhatsApp) en producción; videos pendientes de grabación  
 **Ruta cliente:** `/ayuda`  
 **Ruta interna:** `/admin` > `Soporte`
 
@@ -14,24 +14,29 @@ El orden de autoridad para este alcance es:
 1. Código, migraciones y configuración productiva.
 2. [ESTADO_Y_PENDIENTES_CENTRO_AYUDA.md](./ESTADO_Y_PENDIENTES_CENTRO_AYUDA.md).
 3. [IMPLEMENTACION_TECNICA_CENTRO_AYUDA_SOPORTE.md](./IMPLEMENTACION_TECNICA_CENTRO_AYUDA_SOPORTE.md).
-4. [OPERACION_APROBACION_PUBLICACION_CONTENIDO.md](./OPERACION_APROBACION_PUBLICACION_CONTENIDO.md).
-5. Plan editorial en [Markdown](./Plan_Centro_Ayuda_Soporte_Videos_SimpliaLeads_MVP.md) y [Word](./Plan_Centro_Ayuda_Soporte_Videos_SimpliaLeads_MVP.docx).
+4. [OPERACION_SOPORTE_SLA_Y_CANALES.md](./OPERACION_SOPORTE_SLA_Y_CANALES.md) — runbook de SLA, pausas y WhatsApp por empresa.
+5. [OPERACION_APROBACION_PUBLICACION_CONTENIDO.md](./OPERACION_APROBACION_PUBLICACION_CONTENIDO.md).
+6. Plan editorial en [Markdown](./Plan_Centro_Ayuda_Soporte_Videos_SimpliaLeads_v2.md) y [Word](./Plan_Centro_Ayuda_Soporte_Videos_SimpliaLeads_v2.docx).
+7. Registro de decisión [SL-PMO-009](../business/SL-PMO-009_Revision_Funcional_Control_Cambios_Soporte_SimpliaLeads_v1.0.md) — por qué el plan cambió de MVP a v2.
 
 El Word y el Markdown del plan se generan desde:
 
 `scripts/docs_generation/create_help_center_video_plan_docx.py`
 
-Los guiones no deben corregirse solo en Word. Se modifica el generador y se regeneran ambos formatos para evitar versiones divergentes.
+Los guiones no deben corregirse solo en Word. Se edita el Markdown y se regenera el Word con ese script para evitar versiones divergentes.
 
 ## Documentos
 
 | Documento | Propósito | Estado |
 |---|---|---|
-| `Plan_Centro_Ayuda_Soporte_Videos_SimpliaLeads_MVP.md` | Plan completo, catálogo de 20 videos, fichas, guiones y FAQs candidatas. | Vivo, pendiente de aprobación editorial |
-| `Plan_Centro_Ayuda_Soporte_Videos_SimpliaLeads_MVP.docx` | Versión formal para revisión y aprobación de jefatura. | Vivo, pendiente de aprobación editorial |
+| `Plan_Centro_Ayuda_Soporte_Videos_SimpliaLeads_v2.md` | Plan completo, catálogo de 20 videos, fichas, guiones (incluido el Video 18 aprobado por jefatura) y FAQs candidatas. | Vivo, pendiente de aprobación editorial |
+| `Plan_Centro_Ayuda_Soporte_Videos_SimpliaLeads_v2.docx` | Versión formal para revisión y aprobación de jefatura. | Vivo, pendiente de aprobación editorial |
 | `IMPLEMENTACION_TECNICA_CENTRO_AYUDA_SOPORTE.md` | Arquitectura implementada, rutas, datos, API, permisos, seguridad, despliegue y pruebas. | Vivo |
-| `OPERACION_APROBACION_PUBLICACION_CONTENIDO.md` | Flujo de aprobación, grabación, Loom, QA, publicación, soporte y mejora continua. | Vivo |
+| `OPERACION_SOPORTE_SLA_Y_CANALES.md` | Runbook: matriz de SLA, reglas de pausa/cierre, proceso del grupo de WhatsApp por empresa, escalamiento. | Vivo |
+| `OPERACION_APROBACION_PUBLICACION_CONTENIDO.md` | Flujo de aprobación, grabación, Loom, QA, publicación y mejora continua. | Vivo |
 | `ESTADO_Y_PENDIENTES_CENTRO_AYUDA.md` | Qué está terminado, qué está parcial, qué falta, responsables y siguiente hito. | Vivo |
+
+`Plan_Centro_Ayuda_Soporte_Videos_SimpliaLeads_MVP.md`/`.docx` fueron retirados el 29 de julio de 2026 — su contenido de soporte (WhatsApp exclusivo sin tickets) quedó superado por la decisión híbrida registrada en SL-PMO-009.
 
 ## Experiencia aprobada
 
@@ -55,17 +60,17 @@ La pantalla cliente tiene exactamente tres pestañas:
 
 1. `Videos guía`.
 2. `Preguntas FAQ`.
-3. `Soporte`.
+3. `Soporte` (Contactarnos).
 
-Mientras el contenido editorial está apagado:
+Estado actual de cada una (dos interruptores independientes, `faqs_enabled`/`videos_enabled`):
 
-- Videos guía muestra un catálogo visual de categorías marcado `Próximamente`.
-- Preguntas FAQ muestra preguntas de ejemplo con respuestas pendientes.
-- Soporte funciona y permite enviar solicitudes reales.
+- Videos guía muestra un catálogo visual de categorías marcado `Próximamente` — apagado hasta que existan los 12 Loom del lanzamiento.
+- Preguntas FAQ ya está **activa**: 23 FAQs `published`, filtradas por rol y categoría.
+- Soporte funciona en modo híbrido: botón de WhatsApp (si el negocio tiene un grupo activo) + formulario con categoría/adjuntos + "Mis solicitudes" para seguir el caso.
 
-Cuando se active el contenido:
+Cuando se active también Videos guía:
 
-- Solo llegan al cliente videos y FAQs con estado `published`.
+- Solo llegan al cliente videos con estado `published`.
 - Los resultados se filtran por rol.
 - Los videos se reproducen en un modal responsive de Loom.
 - El buscador y los filtros usan las categorías administrables.
@@ -91,21 +96,24 @@ El cliente solo necesita saber qué puede hacer, completar el formulario y recib
 |---|---:|---|
 | Videos planificados | 20 | Guion técnico preparado; registros productivos en `draft` |
 | Videos mínimos para lanzamiento | 12 | Pendientes de aprobación, grabación y URL de Loom |
-| FAQs candidatas del plan | 24 | Pendientes de depuración editorial |
-| FAQs sembradas en producto | 17 | `draft`; deben revisarse antes de publicar |
-| Interruptor global | 1 | Desactivado |
+| FAQs candidatas del plan | 24 | Base de referencia editorial |
+| FAQs publicadas en producto | 23 | `published`; cobertura mínima cumplida en las 6 categorías exigidas |
+| Interruptor de FAQs | 1 | **Activo** |
+| Interruptor de videos | 1 | Desactivado |
 
-La activación está protegida en backend: exige el mínimo configurado de videos publicados con URL válida de Loom y al menos una FAQ publicada.
+La activación del interruptor de videos está protegida en backend: exige el mínimo configurado de videos publicados con URL válida de Loom. La de FAQs exige al menos 2 FAQs publicadas por cada categoría mínima (ya cumplido).
 
 ## Soporte vigente
 
-El cliente:
+El modelo es híbrido — ver el detalle completo en [OPERACION_SOPORTE_SLA_Y_CANALES.md](./OPERACION_SOPORTE_SLA_Y_CANALES.md).
 
-1. Selecciona módulo.
+El cliente, por WhatsApp (si su empresa tiene grupo activo) o por formulario:
+
+1. Selecciona módulo y categoría.
 2. Selecciona urgencia.
-3. Describe lo ocurrido.
-4. Envía la solicitud.
-5. Recibe un código `SUP-XXXXXX`.
+3. Describe lo ocurrido y adjunta una captura si aplica.
+4. Envía la solicitud (o el agente la registra si llegó por WhatsApp).
+5. Recibe/ve un código `SUP-XXXXXX`, visible después en "Mis solicitudes" con estado, respuesta y opción de reabrir.
 
 Internamente:
 
@@ -114,20 +122,20 @@ Internamente:
 3. Se registra el evento de contacto sin guardar el texto libre en telemetría.
 4. `support-api` intenta notificar por Resend al destino configurado.
 5. Si el correo falla, el ticket se conserva y recibe una nota interna de error.
+6. Un cron (`support_sla_sweep`, cada 30 min) aplica recordatorios y cierre administrativo según la matriz de SLA.
 
-El destinatario vigente es `justin.gomezcoello@simpliaconsulting.com`. Este dato es interno, administrable y no aparece en la pantalla cliente. Los canales de WhatsApp están archivados.
+El destinatario de notificación interna vigente es `justin.gomezcoello@simpliaconsulting.com`. Este dato es interno, administrable y no aparece en la pantalla cliente. El grupo de WhatsApp es por empresa, no un canal general.
 
 ## Próximo hito
 
-El desarrollo estructural está terminado. El siguiente hito es de contenido:
+La infraestructura de soporte (tickets + WhatsApp + Mis solicitudes) y de FAQs ya está desplegada y en producción. El siguiente hito es exclusivamente de contenido audiovisual:
 
-1. Revisar exactitud técnica de los 20 guiones.
+1. Revisar exactitud técnica de los 20 guiones (v2, sin jerga "BRE").
 2. Convertirlos a tono comercial.
 3. Obtener aprobación de jefatura.
 4. Grabar los 12 videos de lanzamiento.
 5. Subirlos a Loom privado.
-6. Revisar y aprobar FAQs.
-7. Cargar URLs y estados desde `/admin`.
-8. Ejecutar QA de contenido.
-9. Activar el interruptor global.
+6. Cargar URLs y estados desde `/admin`.
+7. Ejecutar QA de contenido.
+8. Activar el interruptor de videos.
 

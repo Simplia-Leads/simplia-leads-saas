@@ -1,36 +1,39 @@
 # Implementación técnica del Centro de Ayuda y soporte
 
 **Sistema:** SimpliaLeads  
-**Fecha de corte:** 23 de julio de 2026  
+**Fecha de corte:** 29 de julio de 2026  
 **Estado:** implementado y desplegado  
-**Contenido público:** desactivado hasta aprobación
+**Contenido público:** FAQs publicadas; Videos guía desactivado hasta aprobación
 
 ## 1. Alcance implementado
 
-Se construyó la infraestructura que permite operar el Centro de Ayuda antes de que estén aprobados y grabados los videos:
+Se construyó la infraestructura que permite operar el Centro de Ayuda antes de que estén aprobados y grabados los videos, y desde el 29 de julio de 2026 el soporte al cliente es híbrido (tickets + WhatsApp):
 
 - Shell autenticado global con sidebar responsive.
 - Ruta protegida `/ayuda`.
-- Tres pestañas cliente: Videos guía, Preguntas FAQ y Soporte.
-- Mockups visibles mientras el contenido editorial está apagado.
-- Catálogo administrable de videos y FAQs.
+- Tres pestañas cliente: Videos guía, Preguntas FAQ y Soporte (Contactarnos).
+- Mockups de Videos guía visibles mientras ese interruptor sigue apagado.
+- Catálogo administrable de videos y FAQs, con dos interruptores independientes (`faqs_enabled`/`videos_enabled`).
 - Reproductor responsive para URLs de Loom.
 - Filtros por rol, categoría y estado.
-- Formulario de soporte que registra tickets y notifica por correo.
+- Formulario de soporte con categoría y adjuntos, que registra tickets y notifica por correo.
+- Botón de WhatsApp condicional a un canal `whatsapp_group` activo por organización.
+- "Mis solicitudes": el cliente ve estado, respuesta del equipo, adjuntos y puede responder/reabrir un caso, sin ver notas internas.
 - Portal interno `/admin` > `Soporte`.
-- Ticketing, actividad, adjuntos privados, canales y métricas.
+- Ticketing con SLA en horas hábiles (pausa/recordatorio/cierre automático), actividad, adjuntos privados, canales y métricas.
+- Cron `support_sla_sweep` (cada 30 min) que aplica recordatorio y cierre administrativo.
 - Eventos de autoservicio sin descripción libre.
-- Barrera de publicación que exige contenido mínimo.
+- Barrera de publicación que exige contenido mínimo (independiente para FAQs y para videos).
 - Configuración de canal basada en datos.
 
 No se implementó ni se promete al cliente:
 
 - Chatbot de soporte.
-- Soporte por WhatsApp activo.
 - Cambio de plan o cancelación desde Facturación.
-- Pantalla funcional de Ajustes (en construcción como módulo aparte — diseño en `docs/ajustes/`).
+- Pantalla funcional de Ajustes → Bot (en construcción — diseño en `docs/ajustes/`; el resto de Ajustes ya está implementado).
 - Módulos Campañas e Integraciones (placeholders `Próximamente`, specs en `docs/outbound/`).
 - Publicación de videos sin aprobación.
+- Un grupo de WhatsApp general o compartido: es siempre uno por empresa.
 
 ## 2. Arquitectura
 
@@ -80,10 +83,11 @@ Definidas en:
 | `/ayuda` | `HelpCenterPage` | `ProtectedRoute` + shell cliente |
 | `/facturacion` | `FacturacionPage` | `ProtectedRoute` + permiso de administración |
 | `/team` | `Team` | `ProtectedRoute` + permiso de administración |
-| `/onboarding-bre` | `OnboardingBreRoute` | Forzada cuando onboarding está pendiente |
+| `/configuracion-inicial` | `OnboardingBreRoute` | Forzada cuando la configuración inicial está pendiente |
+| `/onboarding-bre` (legacy) | `LegacyOnboardingRedirect` | Redirect permanente a `/configuracion-inicial`, preserva `search`/`hash`; no se elimina porque hay correos ya enviados con esta ruta |
 | `/admin` | Portal interno | `platform_admin` |
 
-`Onboarding` está deliberadamente ausente de la navegación. `src/components/ProtectedRoute.tsx` redirige al flujo cuando no está terminado y evita reabrir la ruta general una vez completado.
+`Onboarding` está deliberadamente ausente de la navegación. `src/components/ProtectedRoute.tsx` redirige al flujo cuando no está terminado y evita reabrir la ruta general una vez completado. Las constantes de ruta viven en `src/app/routes.ts` (`ONBOARDING_PATH`, `LEGACY_ONBOARDING_PATH`).
 
 ## 4. Experiencia de `/ayuda`
 
@@ -93,11 +97,11 @@ Archivo:
 
 ### 4.1 Pestañas
 
-| Pestaña | Contenido apagado | Contenido activo |
-|---|---|---|
-| Videos guía | Seis grupos visuales `Próximamente` | Buscador, categorías, Empieza aquí, cards y reproductor Loom |
-| Preguntas FAQ | Cuatro preguntas de ejemplo | Buscador, categorías y acordeones |
-| Soporte | Formulario funcional | Mismo formulario funcional |
+| Pestaña | Estado al 29/07/2026 |
+|---|---|
+| Videos guía | Apagada: seis grupos visuales `Próximamente` |
+| Preguntas FAQ | **Activa**: buscador, categorías y acordeones sobre 23 FAQs `published` |
+| Soporte (Contactarnos) | Activa: botón de WhatsApp condicional + formulario con categoría/adjuntos + Mis solicitudes |
 
 ### 4.2 Categorías editoriales
 
@@ -186,11 +190,16 @@ Esto resolvió el fallo de preflight observado desde el dominio de Cloudflare.
 
 | Acción | Propósito |
 |---|---|
-| `get_help_center` | Devuelve configuración, contenido publicado permitido y canal resuelto |
+| `get_help_center` | Devuelve configuración (`faqs_enabled`/`videos_enabled`), contenido publicado permitido y canal WhatsApp resuelto |
 | `record_help_event` | Registra un evento permitido con metadata saneada |
 | `submit_support_request` | Crea ticket, actividad, evento y notificación por correo |
+| `list_my_tickets` | Lista los tickets del usuario (o de toda la organización si es `company_owner`/`company_admin`) |
+| `get_my_ticket` | Detalle de un ticket propio, con solo las actualizaciones `is_internal=false`; filtro compuesto por `id` + `organization_id` |
+| `reply_to_ticket` | El cliente responde; reabre el ticket si estaba `resolved`/`closed` e incrementa `reopened_count` |
+| `create_my_ticket_attachment_upload` / `register_my_ticket_attachment` | Sube y registra un adjunto propio |
+| `get_my_attachment_url` | URL firmada temporal de un adjunto propio |
 
-`get_help_center` solo devuelve `published` y filtra `audience_roles`. Con el interruptor apagado devuelve la configuración necesaria para que la página muestre los mockups y mantenga soporte disponible.
+`get_help_center` solo devuelve `published` y filtra `audience_roles`. Con `faqs_enabled`/`videos_enabled` apagados devuelve la configuración necesaria para que la página muestre los mockups correspondientes y mantenga soporte disponible.
 
 ### 6.3 Acciones administrativas
 
@@ -207,6 +216,8 @@ Esto resolvió el fallo de preflight observado desde el dominio de Cloudflare.
 | `admin_create_attachment_upload` | Genera ruta y token de carga |
 | `admin_register_ticket_attachment` | Registra el archivo cargado |
 | `admin_get_attachment_url` | Genera URL firmada temporal |
+| `admin_reply_ticket` | Responde al cliente (`is_internal=false`), marca la primera respuesta, pasa el ticket a `waiting_customer` y notifica por correo — distinta de `admin_add_ticket_note` (nota interna) |
+| `support_sla_sweep` | Invocada por el cron cada 30 min con JWT de `service_role`, **antes** de `getAuthProfile`; aplica recordatorio (2 días hábiles) y cierre administrativo (5 días hábiles) |
 
 Todas las acciones `admin_*` requieren `platform_admin`.
 
@@ -273,17 +284,19 @@ Migraciones:
 
 - `supabase/migrations/20260722120000_help_center_support.sql`
 - `supabase/migrations/20260723120000_help_center_email_support.sql`
+- `supabase/migrations/20260729150000_support_phase2.sql` — pausa/recordatorio/cierre, adjuntos visibles al cliente, `support_sla_automation`
+- `supabase/migrations/20260729180000_help_center_faqs_toggle.sql` — `faqs_enabled`/`videos_enabled`, categorías `zero_data`/`sql`, publicación de las 23 FAQs
 
 | Tabla | Propósito |
 |---|---|
-| `help_center_settings` | Interruptor, mínimo de videos y correo general |
+| `help_center_settings` | Interruptores (`faqs_enabled`/`videos_enabled`), mínimo de videos y correo general |
 | `help_videos` | Catálogo global de videos, URL, roles, orden y estado |
 | `help_faq_items` | FAQs, categoría, roles, video relacionado y estado |
 | `help_center_events` | Telemetría de autoservicio |
-| `support_channels` | Canales globales o por organización |
-| `support_tickets` | Fuente de verdad de casos |
-| `support_ticket_updates` | Historial de actividad |
-| `support_ticket_attachments` | Metadata de adjuntos privados |
+| `support_channels` | Canales globales o por organización, incluido `whatsapp_group` por empresa |
+| `support_tickets` | Fuente de verdad de casos; `paused_at`/`paused_business_minutes`, `reopened_count`, `closure_reason` |
+| `support_ticket_updates` | Historial de actividad; `is_internal` distingue nota interna de respuesta al cliente |
+| `support_ticket_attachments` | Metadata de adjuntos privados; `visible_to_customer` |
 | `organization_billing_profile_audit` | Auditoría de cambios fiscales |
 
 Bucket privado:
@@ -303,13 +316,12 @@ Límite: 10 MB. Tipos permitidos: PNG, JPEG, WebP, PDF y MP4.
 
 ### 9.2 Barrera global
 
-`admin_update_help_settings` no permite activar el Centro de Ayuda si:
+Dos interruptores independientes desde el 29 de julio de 2026. `admin_update_help_settings` no permite activar `videos_enabled` si:
 
-- Hay menos de `minimum_published_videos` videos publicados.
+- Hay menos de `minimum_published_videos` videos publicados (mínimo 12).
 - Algún video contado no tiene URL válida de Loom.
-- No existe al menos una FAQ publicada.
 
-El mínimo inicial es 12.
+No permite activar `faqs_enabled` si falta cobertura mínima: menos de 2 FAQs `published` en cualquiera de las 6 categorías exigidas por C08 (`start`, `dashboard`, `zero_data`, `sql`, `billing`, `support`) — `HELP_FAQ_MINIMUM_CATEGORIES` en `support-api`. A la fecha de este documento, `faqs_enabled=true` y `videos_enabled=false`.
 
 ### 9.3 URLs de video
 
@@ -361,13 +373,16 @@ El cierre permite marcar el caso como candidato a FAQ, video, bug o mejora.
 
 ## 13. SLA
 
-Calendario MVP:
+Ventana hábil: lunes a viernes, 09:00 a 18:00, zona `America/Guayaquil` (1 día hábil = 9 horas).
 
-- Lunes a viernes.
-- 09:00 a 18:00.
-- Zona `America/Guayaquil`.
+| Prioridad | Primera respuesta | Resolución |
+|---|---|---|
+| P0 | 1 hora hábil | 4 horas hábiles |
+| P1 | 4 horas hábiles | 9 horas hábiles |
+| P2 | 9 horas hábiles | 27 horas hábiles |
+| P3 | 18 horas hábiles | 45 horas hábiles |
 
-Las fechas objetivo se calculan según prioridad. Las alertas son visuales dentro de `/admin`; no hay notificación automática de vencimiento en esta fase.
+Corregido el 29 de julio de 2026: antes, P0 tenía `resolutionHours=0` (vencía en el instante de creación) y P2/P3 vencían antes de lo debido. El reloj se pausa en `waiting_customer` y se reanuda al responder el cliente; recordatorio a los 2 días hábiles sin respuesta, cierre administrativo reabrible a los 5 días hábiles. Cron `support_sla_sweep` cada 30 minutos. Detalle completo en `OPERACION_SOPORTE_SLA_Y_CANALES.md`.
 
 ## 14. Despliegue verificado
 
@@ -375,15 +390,17 @@ Las fechas objetivo se calculan según prioridad. Las alertas son visuales dentr
 |---|---|
 | Migración base | Aplicada en producción |
 | Migración de soporte por correo | Aplicada en producción |
-| `support-api` | Versión 2 activa |
+| Migración de soporte Fase 2 (pausas/adjuntos visibles) | Aplicada en producción (29/07/2026) |
+| Migración de interruptores FAQs/videos | Aplicada en producción (29/07/2026) |
+| `support-api` | Con acciones de cliente (`list_my_tickets`, `reply_to_ticket`, etc.) y cron `support_sla_sweep` |
 | CORS `OPTIONS` | Corregido |
 | Frontend Cloudflare | Desplegado |
-| Versión de frontend observada | `699479df-3940-41d3-95b6-e4959090c87b` |
 | Videos | 20 registros `draft` |
-| FAQs | 17 registros `draft` |
-| Interruptor global | Desactivado |
+| FAQs | 23 registros `published` |
+| Interruptor de FAQs | Activo |
+| Interruptor de videos | Desactivado |
 | Canal email | Activo |
-| Canales WhatsApp | Archivados |
+| Canales WhatsApp | Por empresa, capacidad desplegada; ningún negocio real con grupo cargado aún |
 
 ## 15. Pruebas ejecutadas
 
@@ -439,15 +456,16 @@ supabase/
     └── 20260723120000_help_center_email_support.sql
 ```
 
-## 18. Pendiente técnico antes de activar
+## 18. Pendiente técnico antes de activar Videos guía
 
-- Ejecutar prueba controlada de ticket y correo real.
+- Ejecutar prueba controlada de ticket y correo real (con el correo productivo).
 - Revisar que el destinatario configurado sea correcto.
-- Depurar la FAQ sembrada que todavía mencione un canal archivado antes de publicarla.
-- Replicar en `support-api` la validación de la UI que impide resolver o cerrar sin nota de resolución.
+- Poblar el canal `whatsapp_group` de cada negocio real activo.
+- Replicar en `support-api` la validación de la UI que impide resolver o cerrar sin nota de resolución (sigue pendiente; no se tocó en la revisión del 29/07/2026).
 - Cargar 12 URLs válidas de Loom.
-- Publicar al menos una FAQ aprobada.
 - Probar roles y responsive con contenido real publicado en un entorno controlado.
 - Confirmar telemetría y métricas en `/admin`.
 - Como mejora posterior, añadir alerta específica de P0/P1 sin responsable o próximos a vencer.
 - Como mejora posterior, agregar métricas agregadas por organización, módulo y categoría.
+
+Ya cerrado (no repetir): cobertura mínima de FAQs por categoría, interruptor de FAQs, jerga "BRE" en textos y ruta.

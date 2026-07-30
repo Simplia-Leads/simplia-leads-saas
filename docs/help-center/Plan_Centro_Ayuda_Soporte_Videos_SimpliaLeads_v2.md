@@ -1,9 +1,10 @@
-# Plan Centro de Ayuda, Soporte y Videos SimpliaLeads MVP
+# Plan Centro de Ayuda, Soporte y Videos SimpliaLeads v2
 
-**Version:** 2.0  
-**Fecha de corte:** 23 de julio de 2026  
-**Estado:** infraestructura desplegada; contenido audiovisual y FAQs pendientes de aprobacion  
+**Version:** 2.1
+**Fecha de corte:** 29 de julio de 2026
+**Estado:** infraestructura desplegada; FAQs publicadas; soporte hibrido (tickets + WhatsApp) en vivo; videos pendientes de grabacion
 **Uso:** documento interno de aprobacion, produccion y publicacion
+**Supera a:** `Plan_Centro_Ayuda_Soporte_Videos_SimpliaLeads_MVP.md` (retirado). El registro de la decision que originó esta version es `docs/business/SL-PMO-009_Revision_Funcional_Control_Cambios_Soporte_SimpliaLeads_v1.0.md`.
 
 > Este Markdown y el Word del mismo nombre se generan desde `scripts/docs_generation/create_help_center_video_plan_docx.py`. Las modificaciones del catalogo y de los guiones deben hacerse en esa fuente para conservar paridad.
 
@@ -11,21 +12,24 @@
 
 Definir de inicio a fin la experiencia del Centro de Ayuda de SimpliaLeads, el modelo de soporte, el catalogo de 20 videos, los guiones tecnicos completos, las FAQs candidatas y los criterios de aprobacion, grabacion y publicacion.
 
-La infraestructura ya esta desplegada: sidebar global, ruta `/ayuda`, tres pestanas cliente, formulario de soporte, ticketing, notificacion por correo, administracion interna, base de datos, permisos y telemetria. Los 20 videos y 17 FAQs sembradas continuan en `draft`; el interruptor global permanece apagado. El lanzamiento requiere como minimo 12 videos con URL de Loom y al menos una FAQ publicada.
+La infraestructura ya esta desplegada: sidebar global, ruta `/ayuda`, tres pestanas cliente, formulario de soporte con categoria y adjuntos, ticketing con "Mis solicitudes" visible para el cliente, notificacion por correo, administracion interna, base de datos, permisos y telemetria. Las FAQs ya estan publicadas (23, con cobertura minima cumplida en las 6 categorias exigidas); Videos guia sigue en "Proximamente" hasta que existan los 12 Loom del lanzamiento. El interruptor de FAQs esta activo; el de videos permanece apagado.
 
-El canal operativo actual es correo. El destinatario vigente se administra internamente y no se muestra al cliente. WhatsApp esta archivado y queda como posibilidad futura, no como promesa de la interfaz actual.
+El soporte es hibrido: el ticket es el registro unico y visible para el cliente en "Mis solicitudes" (estado, respuesta del equipo, adjuntos y reapertura); WhatsApp es una puerta de entrada adicional mediante un grupo propio por empresa, y todo lo que llega por ahi tambien queda registrado como ticket con su codigo SUP. El destinatario de notificacion interna por correo se administra internamente y no se muestra al cliente. El detalle operativo completo (matriz de SLA, reglas de pausa/cierre, proceso del grupo de WhatsApp) vive en `docs/help-center/OPERACION_SOPORTE_SLA_Y_CANALES.md`.
 
 ## 2. Estado de implementacion
 
-| Componente | Estado al 23/07/2026 | Observacion |
+| Componente | Estado al 29/07/2026 | Observacion |
 | --- | --- | --- |
 | Sidebar global | Desplegado | Responsive; Onboarding no aparece. |
-| /ayuda | Desplegada | Videos guia, Preguntas FAQ y Soporte. |
-| Mockups | Desplegados | Visibles mientras el contenido aprobado permanece apagado. |
-| Formulario de soporte | Desplegado | Crea ticket SUP y envia aviso por correo. |
+| /ayuda | Desplegada | Videos guia, Preguntas FAQ y Soporte (Contactarnos). |
+| Mockups de Videos guia | Desplegados | Visibles mientras el interruptor de videos permanece apagado. |
+| FAQs | Publicadas | 23 preguntas, cobertura minima cumplida en las 6 categorias exigidas (Empieza aqui, Dashboard, Datos en cero, SQL, Facturacion, Soporte). |
+| Formulario de soporte | Desplegado | Crea ticket SUP con categoria y adjuntos; envia aviso por correo. |
+| Mis solicitudes | Desplegado | El cliente ve estado, respuesta del equipo, adjuntos y puede reabrir un caso. |
+| WhatsApp por empresa | Desplegado, en poblacion | Un grupo por negocio, cargado durante la activacion de Chatwoot (ver `OPERACION_SOPORTE_SLA_Y_CANALES.md`). Ningun negocio real tiene grupo cargado todavia. |
 | /admin > Soporte | Desplegado | Tickets, canales, contenido y previsualizacion. |
 | Datos y seguridad | Desplegados | RLS cerrada y operaciones por support-api. |
-| Videos y FAQs finales | Pendientes | Aprobacion, grabacion, Loom y publicacion. |
+| Videos finales | Pendientes | Aprobacion, grabacion, Loom y publicacion (12 minimos). |
 
 ## 3. Mapa de navegacion lateral
 
@@ -33,13 +37,13 @@ El canal operativo actual es correo. El destinatario vigente se administra inter
 | --- | --- | --- | --- |
 | Dashboard | / | Activo | Dashboard con sus tabs internas. |
 | Ayuda | /ayuda | Activo | Centro de Ayuda filtrado por rol y estado. |
-| Facturacion | /facturacion | Activo / admin | Datos fiscales, periodos y comprobantes. |
+| Facturacion | /facturacion | Activo / admin | Plan, consumo, alertas, datos fiscales, periodos y comprobantes. |
 | Equipo | /team | Activo / admin | Integrantes y permisos. |
 | Campanas | Sin ruta | Proximamente / admin | Visible y deshabilitado (modulo Outbound futuro). |
 | Integraciones | Sin ruta | Proximamente / admin | Visible y deshabilitado (conexion de canales futura). |
 | Ajustes | /ajustes | En habilitacion | Cuenta, preferencias, notificaciones y configuracion del bot. |
 
-`Onboarding` no aparece en el sidebar. `ProtectedRoute` lo abre automaticamente solo cuando el negocio todavia debe completarlo. Dentro de Ayuda se conserva como categoria educativa.
+`Onboarding` no aparece en el sidebar. `ProtectedRoute` lo abre automaticamente solo cuando el negocio todavia debe completarlo, en la ruta `/configuracion-inicial` (el enlace historico `/onboarding-bre` sigue funcionando mediante una redireccion permanente). Dentro de Ayuda se conserva como categoria educativa.
 
 ## 4. Estructura de la pagina Ayuda
 
@@ -47,11 +51,11 @@ El canal operativo actual es correo. El destinatario vigente se administra inter
 | --- | --- | --- |
 | Videos guia | Tutoriales por Empieza aqui, Onboarding, Integraciones, Dashboard, Facturacion, Equipo, Ajustes y Soporte. | Dar una ruta visual y breve para aprender cada modulo. |
 | Preguntas FAQ | Respuestas por categoria, buscables y enlazables a videos relacionados. | Resolver dudas comunes sin depender del equipo humano. |
-| Soporte | Formulario con modulo, urgencia y descripcion; confirmacion con codigo de seguimiento. | Recibir solicitudes completas sin mostrar detalles operativos internos. |
+| Soporte (Contactarnos) | Boton de WhatsApp (si el negocio tiene grupo activo) + formulario con modulo, categoria, urgencia, descripcion y adjuntos; confirmacion con codigo de seguimiento; acceso a Mis solicitudes. | Recibir solicitudes completas por el canal que el cliente prefiera, sin mostrar detalles operativos internos. |
 
-Categorias internas de Videos guia y Preguntas FAQ: Empieza aqui, Onboarding, Integraciones, Dashboard, Facturacion, Equipo, Ajustes y Soporte.
+Categorias internas de Videos guia y Preguntas FAQ: Empieza aqui, Onboarding, Integraciones, Dashboard, Datos en cero, SQL, Facturacion, Equipo, Ajustes y Soporte.
 
-La interfaz cliente no muestra correos internos, estrategia de canal, estados editoriales, cantidades pendientes, decisiones de MVP ni detalles del proceso de escalamiento. Esa informacion pertenece a `/admin` y a la documentacion interna.
+La interfaz cliente no muestra correos internos, estrategia de canal, estados editoriales, cantidades pendientes, decisiones de MVP ni detalles del proceso de escalamiento o SLA. Esa informacion pertenece a `/admin` y a la documentacion interna.
 
 Estados administrables: `draft`, `published`, `future` y `archived`.
 
@@ -63,7 +67,7 @@ Catalogo total: 20 videos. Minimo de lanzamiento: 12. Ningun video puede superar
 | --- | --- | --- | --- | --- |
 | 1 | Bienvenida a SimpliaLeads | Empieza aqui | Grabable ahora | 2-3 min |
 | 2 | Acceso, navegacion, filtros y exportacion | Empieza aqui / Dashboard | Grabable ahora | 4-5 min |
-| 3 | Ruta general del onboarding | Onboarding | Grabable ahora | 4 min |
+| 3 | Ruta general de la configuracion inicial | Onboarding | Grabable ahora | 4 min |
 | 4 | Fuentes y contexto del negocio | Onboarding | Grabable ahora | 4-5 min |
 | 5 | Objetivo, agenda, sedes y campos del lead | Onboarding | Grabable ahora | 4-5 min |
 | 6 | Estilo del asistente y generacion | Onboarding | Grabable ahora | 4 min |
@@ -78,19 +82,20 @@ Catalogo total: 20 videos. Minimo de lanzamiento: 12. Ningun video puede superar
 | 15 | Como leer Rendimiento Humano | Dashboard | Grabable ahora | 4 min |
 | 16 | Como leer Tendencias y Calidad | Dashboard | Grabable ahora | 5 min |
 | 17 | Como descargar y usar Reportes | Dashboard | Grabable ahora | 4-5 min |
-| 18 | Datos de facturacion, pagos y comprobantes | Facturacion | Grabable ahora | 4-5 min |
+| 18 | Plan, consumo, facturacion y pagos | Facturacion | Grabable ahora | 4 min 50 seg |
 | 19 | Equipo, permisos y ajustes | Equipo / Ajustes | Grabable cuando Ajustes este habilitado | 4 min |
 | 20 | Soporte y problemas comunes | Soporte | Grabable ahora | 4 min |
 
 ## 6. Reglas de contenido
 
 - No presentar TikTok como integracion self-service.
-- No presentar WhatsApp ni Chatwoot como configuraciones que el cliente realiza.
+- No presentar Chatwoot como configuracion que el cliente realiza.
 - No solicitar OpenAI al negocio.
 - Distinguir entre grabable ahora, condicional y futuro.
 - Mantener cada video entre uno y cinco minutos.
 - Partir del tono tecnico claro y convertirlo a tono comercial antes de grabar.
 - No exponer datos o decisiones internas en la UI cliente.
+- No usar el termino "BRE" en ningun guion ni pantalla dirigida al cliente: usar "configuracion inicial" para el proceso general y "configuracion del agente" para el asistente especificamente.
 
 ## 7. Fichas y scripts completos
 
@@ -135,7 +140,7 @@ Cada ficha contiene la narracion completa y la accion que debe verse en pantalla
 | Tiempo | Voz en off | Pantalla / accion |
 | --- | --- | --- |
 | 0:00-0:30 | En este video veremos como ingresar, navegar y preparar la vista correcta antes de analizar cualquier numero. Este paso es clave porque la mayoria de dudas iniciales vienen de filtros o fechas mal seleccionadas. | Mostrar login y entrada al dashboard. |
-| 0:30-1:10 | Al entrar veras la navegacion principal. Dashboard lleva a los indicadores comerciales; Ayuda contiene videos, preguntas frecuentes y contacto; Facturacion permite actualizar datos fiscales y revisar pagos; Equipo administra usuarios; y Ajustes concentra la configuracion de cuenta, preferencias, notificaciones y el bot. Campanas e Integraciones aparecen deshabilitados como Proximamente. Onboarding no aparece en este menu: solo se abre automaticamente cuando el negocio debe completarlo. | Mostrar sidebar real sin item Onboarding; abrir Ajustes brevemente y resaltar Campanas e Integraciones como Proximamente. |
+| 0:30-1:10 | Al entrar veras la navegacion principal. Dashboard lleva a los indicadores comerciales; Ayuda contiene videos, preguntas frecuentes y contacto; Facturacion permite revisar tu plan, consumo, pagos y datos fiscales; Equipo administra usuarios; y Ajustes concentra la configuracion de cuenta, preferencias, notificaciones y el bot. Campanas e Integraciones aparecen deshabilitados como Proximamente. Onboarding no aparece en este menu: solo se abre automaticamente cuando el negocio debe completar su configuracion inicial. | Mostrar sidebar real sin item Onboarding; abrir Ajustes brevemente y resaltar Campanas e Integraciones como Proximamente. |
 | 1:10-2:00 | Dentro del dashboard, las tabs organizan las preguntas de negocio: Estrategia para salud general, Embudo para conversiones, Operacion para respuesta, Seguimiento para tareas diarias, Conversaciones para auditoria y Reportes para exportar. | Recorrer tabs sin abrir demasiado detalle. |
 | 2:00-3:00 | Antes de analizar, revisa dos filtros: canal y periodo. Si eliges Todos los canales, ves una lectura consolidada. Si eliges un canal especifico, los numeros cambian. Lo mismo pasa con el rango de fechas: no es lo mismo mirar esta semana que todo el mes. | Cambiar canal y fechas mostrando que los KPIs se recalculan. |
 | 3:00-3:45 | El boton Actualizar solicita datos recientes. No cambia la definicion de las metricas, solo vuelve a pedir informacion disponible. Si los datos siguen vacios, revisa fecha, canal, integraciones y si ya existen leads reales. | Mostrar boton actualizar y badge de datos. |
@@ -145,26 +150,26 @@ Cada ficha contiene la narracion completa y la accion que debe verse en pantalla
 
 **Nota para ajuste comercial:** Mantenerlo muy practico: 'asi evitas revisar informacion equivocada'.
 
-### Video 3. Ruta general del onboarding
+### Video 3. Ruta general de la configuracion inicial
 
 - **Seccion:** Onboarding
 - **Estado:** Grabable ahora
 - **Duracion objetivo:** 4 min
 - **Audiencia:** Gerencia y responsables de implementacion
 - **Objetivo:** Explicar el camino desde pago aprobado hasta dashboard activo.
-- **Descripcion:** Visión de punta a punta del onboarding BRE, incluyendo espera de activacion por Simplia.
-- **Pantalla o flujo:** Checkout aprobado, login, ruta /onboarding-bre, wizard por etapas y pantalla de espera.
+- **Descripcion:** Vision de punta a punta de la configuracion inicial, incluyendo espera de activacion por Simplia.
+- **Pantalla o flujo:** Checkout aprobado, login, ruta /configuracion-inicial, wizard por etapas y pantalla de espera.
 
 #### Guion con timestamps
 
 | Tiempo | Voz en off | Pantalla / accion |
 | --- | --- | --- |
-| 0:00-0:25 | Este video explica la ruta completa de onboarding: que pasa despues del pago aprobado, que debe completar el cliente y cuando queda activo el dashboard. | Mostrar diagrama simple o pasos del wizard. |
-| 0:25-1:05 | Primero, Simplia aprueba el pago inicial y se habilita el registro. Despues el usuario entra al onboarding BRE. Un negocio trabaja con un proyecto principal, y ese proyecto contiene el contexto que usara la plataforma. | Mostrar entrada a /onboarding-bre. |
-| 1:05-1:55 | El onboarding recopila fuentes, completa contexto, define objetivo operativo, agenda, campos del lead, estilo y genera la configuracion base del asistente. No se trata solo de llenar formularios: cada respuesta afecta como se interpretan leads y conversaciones. | Recorrer etapas del wizard. |
+| 0:00-0:25 | Este video explica la ruta completa de la configuracion inicial: que pasa despues del pago aprobado, que debe completar el cliente y cuando queda activo el dashboard. | Mostrar diagrama simple o pasos del wizard. |
+| 0:25-1:05 | Primero, Simplia aprueba el pago inicial y se habilita el registro. Despues el usuario entra a la configuracion inicial. Un negocio trabaja con un proyecto principal, y ese proyecto contiene el contexto que usara la plataforma. | Mostrar entrada a /configuracion-inicial. |
+| 1:05-1:55 | La configuracion inicial recopila fuentes, completa contexto, define objetivo operativo, agenda, campos del lead, estilo y genera la configuracion base del asistente. No se trata solo de llenar formularios: cada respuesta afecta como se interpretan leads y conversaciones. | Recorrer etapas del wizard. |
 | 1:55-2:45 | Al final, el cliente completa sus integraciones permitidas: Meta Ads Insights, Meta CAPI y Google Calendar si su objetivo usa reuniones. OpenAI no se pide al cliente y Chatwoot no se muestra; Chatwoot lo configura Simplia desde el portal interno. | Mostrar ConnectStep e integraciones. |
 | 2:45-3:30 | Cuando las integraciones estan completas, la plataforma avisa a Simplia. El cliente ve un estado de espera mientras el equipo conecta Chatwoot, valida webhooks y activa el dashboard. | Mostrar pantalla de espera. |
-| 3:30-4:00 | La regla es simple: completa los pasos del onboarding, revisa los videos de integraciones y espera el correo de activacion. Si algo no avanza, contacta soporte indicando empresa, etapa y captura. | Cerrar en Centro de Ayuda / Soporte. |
+| 3:30-4:00 | La regla es simple: completa los pasos de la configuracion inicial, revisa los videos de integraciones y espera el correo de activacion. Si algo no avanza, contacta soporte indicando empresa, etapa y captura. | Cerrar en Centro de Ayuda / Soporte. |
 
 **Dudas que cubre:** Esperar dashboard antes de completar integraciones; creer que Chatwoot se configura por cliente; confundir pago aprobado con activacion tecnica terminada.
 
@@ -177,14 +182,14 @@ Cada ficha contiene la narracion completa y la accion que debe verse en pantalla
 - **Duracion objetivo:** 4-5 min
 - **Audiencia:** Gerencia, marketing e implementacion
 - **Objetivo:** Explicar como las fuentes publicas y respuestas internas construyen el contexto comercial.
-- **Descripcion:** Guia para entender por que se piden sitio, redes y datos faltantes en el onboarding.
+- **Descripcion:** Guia para entender por que se piden sitio, redes y datos faltantes en la configuracion inicial.
 - **Pantalla o flujo:** Etapas de fuentes, procesamiento, campos de contexto y faltantes.
 
 #### Guion con timestamps
 
 | Tiempo | Voz en off | Pantalla / accion |
 | --- | --- | --- |
-| 0:00-0:25 | En este video veremos para que sirven las fuentes del onboarding y por que el contexto del negocio es una de las partes mas importantes de SimpliaLeads. | Mostrar etapa Fuentes. |
+| 0:00-0:25 | En este video veremos para que sirven las fuentes de la configuracion inicial y por que el contexto del negocio es una de las partes mas importantes de SimpliaLeads. | Mostrar etapa Fuentes. |
 | 0:25-1:10 | Las fuentes publicas, como sitio web y redes disponibles, ayudan a obtener productos, servicios, tono, preguntas frecuentes y senales comerciales. No todas las redes permiten lectura automatica; si una plataforma bloquea acceso, el sistema lo marca y pide completar la informacion manualmente. | Mostrar URLs y estado de procesamiento. |
 | 1:10-2:00 | Despues del analisis, el sistema propone campos de contexto. El objetivo no es aceptar todo sin revisar, sino validar que la informacion sea correcta: que vende el negocio, a quien atiende, que objeciones aparecen y que datos necesita para calificar. | Mostrar campos de contexto. |
 | 2:00-2:55 | Si aparecen faltantes, responde con informacion concreta. Por ejemplo, no escribas 'vendemos varios servicios'; es mejor decir que servicio se ofrece, para que cliente ideal, en que zona y que criterio define un lead calificado. | Mostrar preguntas faltantes y ejemplo. |
@@ -209,7 +214,7 @@ Cada ficha contiene la narracion completa y la accion que debe verse en pantalla
 
 | Tiempo | Voz en off | Pantalla / accion |
 | --- | --- | --- |
-| 0:00-0:30 | Ahora vamos a revisar las decisiones operativas del onboarding: objetivo, agenda, sedes y campos del lead. Esta parte define que debe hacer el asistente cuando llega un prospecto. | Mostrar etapa Objetivo. |
+| 0:00-0:30 | Ahora vamos a revisar las decisiones operativas de la configuracion inicial: objetivo, agenda, sedes y campos del lead. Esta parte define que debe hacer el asistente cuando llega un prospecto. | Mostrar etapa Objetivo. |
 | 0:30-1:15 | El objetivo puede orientarse a citas, reuniones u otro flujo comercial. Si el negocio atiende en una sede o necesita asignar ubicacion, se configura la parte de sedes. Si el cierre ocurre por reunion virtual, Google Calendar puede volverse necesario. | Mostrar objetivo y sedes. |
 | 1:15-2:10 | La agenda define disponibilidad, horarios y reglas basicas. Aqui conviene ser concreto: dias de atencion, ventanas validas, duracion esperada y cualquier limitacion que el equipo realmente pueda cumplir. | Mostrar agenda. |
 | 2:10-3:05 | Luego vienen los campos del lead: nombre, telefono, producto de interes, ciudad, presupuesto u otros datos. La recomendacion es pedir lo necesario para calificar sin convertir la conversacion en un formulario largo. | Mostrar campos del lead. |
@@ -234,7 +239,7 @@ Cada ficha contiene la narracion completa y la accion que debe verse en pantalla
 
 | Tiempo | Voz en off | Pantalla / accion |
 | --- | --- | --- |
-| 0:00-0:25 | En este video veremos como definir el estilo del asistente y que pasa cuando se genera la configuracion final del onboarding. | Mostrar etapa Estilo. |
+| 0:00-0:25 | En este video veremos como definir el estilo del asistente y que pasa cuando se genera la configuracion final de la configuracion inicial. | Mostrar etapa Estilo. |
 | 0:25-1:10 | El estilo controla como habla el asistente: mas comercial, mas moderado, con o sin emojis y con una forma de responder alineada al negocio. La recomendacion es elegir un tono natural, claro y profesional. | Mostrar opciones de estilo. |
 | 1:10-1:55 | No se trata de hacerlo sonar bonito solamente. El estilo afecta confianza, claridad y conversion. Un tono excesivamente informal puede restar seriedad; uno demasiado rigido puede bajar respuesta del prospecto. | Mostrar ejemplos de texto. |
 | 1:55-2:40 | Cuando presionas generar, el sistema combina contexto, objetivo, agenda, campos del lead y estilo para preparar la configuracion base. Esto no significa que el dashboard ya este activo; aun falta revision e integraciones. | Mostrar generacion. |
@@ -264,9 +269,9 @@ Cada ficha contiene la narracion completa y la accion que debe verse en pantalla
 | 1:10-2:00 | El token debe tener permisos suficientes y duracion adecuada. Si se usa un token temporal, la integracion puede funcionar al inicio y fallar despues. Por eso se solicita token de larga duracion. | Mostrar campo token en password. |
 | 2:00-2:45 | Cuando guardas Meta Ads Insights, el sistema valida y conserva la configuracion en staging mientras Simplia termina la activacion de Chatwoot. El cliente no tiene que configurar Chatwoot para esto. | Mostrar guardar y estado configurado. |
 | 2:45-3:25 | Este mismo token se reutiliza luego para Meta CAPI, por eso conviene guardar primero Meta Ads Insights y despues avanzar a CAPI. Si el token esta mal, la segunda integracion tambien puede quedar bloqueada. | Mostrar orden de acordeones. |
-| 3:25-4:00 | Antes de contactar soporte, verifica que el ID tenga el formato correcto, que el token no tenga espacios copiados y que pertenezca a la cuenta publicitaria correcta. | Cerrar con checklist. |
+| 3:25-4:00 | Antes de contactar soporte, verifica que el ID tenga el formato correcto, que el token no tenga espacios copiados y que pertenezca a la cuenta publicitaria correcta. Desde esta pantalla tambien puedes revocar el token si necesitas reemplazarlo. | Cerrar con checklist y boton de revocar token. |
 
-**Dudas que cubre:** Usar un token corto; confundir cuenta publicitaria con pagina; olvidar el prefijo act_; pegar espacios.
+**Dudas que cubre:** Usar un token corto; confundir cuenta publicitaria con pagina; olvidar el prefijo act_; pegar espacios; no saber como reemplazar un token expuesto.
 
 **Nota para ajuste comercial:** No convertirlo en tutorial profundo de Meta Business; mantenerlo en lo que SimpliaLeads necesita.
 
@@ -287,7 +292,7 @@ Cada ficha contiene la narracion completa y la accion que debe verse en pantalla
 | 0:00-0:25 | Meta CAPI significa Meta Conversions API. En SimpliaLeads se usa para enviar eventos importantes, como citas o ventas, hacia Meta cuando la configuracion lo permite. | Mostrar tarjeta Meta CAPI. |
 | 0:25-1:10 | Antes de guardar CAPI, Meta Ads Insights debe estar configurado porque ambos usan el token de Meta. Si el paso anterior no esta listo, esta tarjeta aparecera bloqueada o mostrara que debes guardar primero el token. | Mostrar dependencia. |
 | 1:10-1:55 | El dato principal aqui es el Dataset ID. Este identificador viene desde Meta Events Manager. No es necesariamente el mismo ID de la cuenta publicitaria; debe corresponder al dataset donde quieres recibir eventos. | Resaltar campo Dataset ID. |
-| 1:55-2:40 | El sistema completa automaticamente algunos valores, como la URL de origen del evento y el nombre del sistema, usando el sitio web y el nombre del proyecto. Por eso es importante que el onboarding tenga sitio web registrado. | Mostrar event_source_url/system_name automaticos. |
+| 1:55-2:40 | El sistema completa automaticamente algunos valores, como la URL de origen del evento y el nombre del sistema, usando el sitio web y el nombre del proyecto. Por eso es importante que la configuracion inicial tenga sitio web registrado. | Mostrar event_source_url/system_name automaticos. |
 | 2:40-3:20 | CAPI no sustituye la gestion comercial ni garantiza que una campana mejore sola. Su objetivo es mejorar trazabilidad de conversiones para que marketing tenga senales mas completas. | Mostrar ejemplo de cita/venta enviada. |
 | 3:20-4:00 | Si algo falla, revisa tres puntos: Meta Ads guardado, Dataset ID correcto y sitio web disponible en fuentes. Si todo parece correcto, contacta soporte con captura del error. | Cerrar con checklist. |
 
@@ -312,8 +317,8 @@ Cada ficha contiene la narracion completa y la accion que debe verse en pantalla
 | 0:00-0:25 | Esta integración aplica tanto para agendamiento de citas como para reuniones. En ambos casos debes habilitar Google Calendar API y Gmail API en el mismo proyecto de Google Cloud. | Mostrar el requisito común para ambos objetivos. |
 | 0:25-1:10 | La integracion permite conectar un calendario para gestionar disponibilidad y reuniones. La pantalla muestra una OAuth Redirect URL que debes copiar en tu configuracion de Google Cloud. | Mostrar redirect URL. |
 | 1:10-2:00 | Despues se ingresan Client ID y Client Secret. Estos datos pertenecen al cliente OAuth de Google. Si los datos no coinciden con la redirect URL autorizada, la conexion puede fallar. | Mostrar campos Client ID/Secret. |
-| 2:00-2:45 | Cuando guardas la credencial, falta un segundo paso: conectar con Google. Ese boton abre la autorizacion de Google para conceder permisos de calendario. La conexion termina cuando vuelves a SimpliaLeads con estado conectado. | Mostrar boton conectar. |
-| 2:45-3:25 | El sistema solicita permisos de calendario porque necesita leer o crear eventos segun el flujo. No se usa para configurar Chatwoot ni para acceder a informacion fuera del alcance de agenda. | Mostrar permiso de calendario. |
+| 2:00-2:45 | Cuando guardas la credencial, falta un segundo paso: conectar con Google. Ese boton abre la autorizacion de Google para conceder permisos de calendario y correo. La conexion termina cuando vuelves a SimpliaLeads con estado conectado. | Mostrar boton conectar. |
+| 2:45-3:25 | El sistema solicita permisos de calendario y correo porque el asistente envia correos y, en el flujo de reuniones, crea eventos desde la cuenta de Google del propio negocio. No se usa para configurar Chatwoot ni para acceder a informacion fuera del alcance de agenda y correo. | Mostrar permisos solicitados. |
 | 3:25-4:00 | Si falla, revisa redirect URI, Client ID, Client Secret y que estes usando la cuenta de Google correcta. Luego contacta soporte con captura y el paso donde se detuvo. | Cerrar con troubleshooting. |
 
 **Dudas que cubre:** Intentar configurar Calendar sin objetivo de reuniones; no pegar redirect URI; perder refresh token por no usar consentimiento offline.
@@ -523,31 +528,33 @@ Cada ficha contiene la narracion completa y la accion que debe verse en pantalla
 
 **Nota para ajuste comercial:** Resaltar que los reportes ayudan a tomar decisiones en menos tiempo.
 
-### Video 18. Datos de facturacion, pagos y comprobantes
+### Video 18. Plan, consumo, facturacion y pagos
 
 - **Seccion:** Facturacion
 - **Estado:** Grabable ahora
-- **Duracion objetivo:** 4-5 min
-- **Audiencia:** Propietarios y administradores del negocio
-- **Objetivo:** Ensenar a mantener datos fiscales correctos, revisar periodos y enviar comprobantes de transferencia.
-- **Descripcion:** Recorrido completo por la pantalla activa de Facturacion, sin incluir cambios de plan ni cancelacion.
-- **Pantalla o flujo:** Ruta /facturacion: Datos de facturacion, confirmacion de identidad fiscal, datos bancarios, periodos y carga de comprobante.
+- **Duracion objetivo:** 4 min 50 seg
+- **Audiencia:** Propietarios, administradores y responsable administrativo del negocio
+- **Objetivo:** Que el cliente comprenda que incluye su plan, cuanto ha consumido, cuando se generan excedentes, cuanto podria pagar y como completar el pago sin sorpresas.
+- **Descripcion:** Recorrido completo por /facturacion: plan contratado, consumo de SQLs y WhatsApp, alertas, proximo cobro, datos fiscales, periodos y comprobantes. Guion aprobado por jefatura (`Video_18_Plan_Consumo_Facturacion_Pagos_SimpliaLeads`, 29 de julio de 2026).
+- **Pantalla o flujo:** Ruta /facturacion: tarjeta de plan, consumo de SQLs, consumo de WhatsApp, alertas, proximo pago, datos de facturacion, periodos y carga de comprobante.
 
 #### Guion con timestamps
 
 | Tiempo | Voz en off | Pantalla / accion |
 | --- | --- | --- |
-| 0:00-0:25 | En este video veremos como actualizar tus datos de facturacion, revisar periodos y enviar un comprobante de transferencia desde SimpliaLeads. | Abrir Facturacion desde el sidebar. |
-| 0:25-1:15 | En Datos de facturacion encuentras RUC, razon social, direccion fiscal, telefono y correo de facturacion. Revisa que correspondan a la entidad que debe recibir los proximos documentos y corrige cualquier dato antes de guardar. | Recorrer los cinco campos sin mostrar datos reales. |
-| 1:15-1:55 | El RUC se valida antes de guardar. Si cambias RUC o razon social, la plataforma pide una confirmacion adicional porque estas modificando la identidad fiscal. El cambio queda registrado con usuario, valores anteriores, valores nuevos y fecha. | Ingresar un ejemplo controlado y mostrar el dialogo de confirmacion. |
-| 1:55-2:25 | Esta actualizacion aplica unicamente a documentos futuros. No cambia ni reemplaza facturas que Simplia ya haya emitido. Si necesitas revisar un documento anterior, contacta soporte indicando su numero. | Resaltar el aviso informativo sobre documentos futuros. |
-| 2:25-3:10 | En Pagos e historial puedes consultar los periodos cerrados, su valor y estado. Cuando un periodo esta pendiente, revisa los datos bancarios y confirma que la transferencia corresponda exactamente a ese periodo. | Bajar a Pagos e historial y abrir un periodo pendiente. |
-| 3:10-4:05 | Para enviar el comprobante, selecciona Pagar por transferencia, adjunta una imagen o PDF legible y confirma el envio. Cuando el archivo entra a revision, veras el estado Comprobante en revision y no necesitas volver a cargarlo. | Seleccionar archivo demo y mostrar el estado de revision sin enviar datos reales. |
-| 4:05-4:35 | Esta pantalla no incluye cambio de plan, cancelacion ni cambio de metodo de cobro. Para una duda sobre datos fiscales o un comprobante, entra a Ayuda y envia el contexto del periodo junto con una captura. | Cerrar en Ayuda y soporte. |
+| 0:00-0:25 | En este video veremos como revisar tu plan contratado, controlar el consumo de SQLs y WhatsApp, anticipar posibles sobrecargos, consultar tu proxima fecha de pago y enviar un comprobante de transferencia. | Abrir Facturacion desde el menu lateral y mostrar la vista general. |
+| 0:25-1:00 | En la parte superior encontraras el resumen de tu suscripcion: nombre del plan, valor mensual base, periodo de facturacion y recursos incluidos. El valor base se cobra al comienzo de cada periodo; los consumos adicionales, si existen, se calculan y cobran al finalizar ese periodo. | Resaltar nombre del plan, valor base, inicio y cierre del ciclo. |
+| 1:00-1:50 | La primera seccion de consumo corresponde a los SQLs: un lead que cumple los criterios comerciales de calificacion definidos para tu empresa. Revisa cuantos incluye tu plan, cuantos has utilizado y cuantos permanecen disponibles. Al superar la cantidad incluida, cada SQL adicional se calcula segun la tarifa de tu plan; el consumo se reinicia en cada ciclo. | Mostrar SQLs incluidos, utilizados, disponibles y adicionales. |
+| 1:50-2:25 | Tambien puedes revisar el consumo de WhatsApp: cantidad incluida, consumo acumulado y uso adicional. WhatsApp no es ilimitado; si superas la bolsa mensual incluida, el excedente se calcula segun la tarifa vigente de tu plan. | Mostrar mensajes incluidos, consumidos, disponibles y excedentes. |
+| 2:25-2:55 | SimpliaLeads te muestra alertas cuando te acercas al limite de SQLs o WhatsApp incluido, y una estimacion del consumo adicional acumulado. Este valor es referencial mientras el periodo continua y se confirma al cerrar el ciclo. | Mostrar alertas de consumo y estimacion de excedentes. |
+| 2:55-3:25 | En Proximo pago encontraras la fecha de cobro, el valor base y una estimacion de los consumos adicionales generados hasta ese momento. El valor final puede cambiar si sigues utilizando SQLs o WhatsApp antes del cierre del periodo. | Mostrar proxima fecha, valor base, extras estimados y total proyectado. |
+| 3:25-3:55 | En Datos de facturacion puedes revisar RUC, razon social, direccion fiscal, telefono y correo de facturacion. Si modificas RUC o razon social, la plataforma pide una confirmacion adicional; los cambios aplican solo a documentos futuros. | Recorrer los campos fiscales y mostrar la confirmacion de cambio. |
+| 3:55-4:30 | En Pagos e historial puedes consultar cada periodo, su valor, estado y desglose. Cuando un periodo este pendiente, selecciona Pagar por transferencia, verifica los datos bancarios y adjunta una imagen o PDF legible del comprobante. Despues del envio, el estado cambia a Comprobante en revision y no necesitas volver a cargarlo. | Abrir un periodo, mostrar el desglose y simular la carga de un comprobante. |
+| 4:30-4:50 | Si tienes dudas sobre un SQL contabilizado, un consumo de WhatsApp, un sobrecargo o un comprobante, entra a Contactarnos: puedes escribir por WhatsApp al grupo de tu empresa o enviar una solicitud que despues podras seguir en Mis solicitudes. | Mostrar Contactarnos con las dos opciones de contacto. |
 
-**Dudas que cubre:** Creer que un cambio modifica facturas emitidas; ingresar un RUC invalido; enviar el comprobante en un periodo equivocado; repetir el envio mientras esta en revision.
+**Dudas que cubre:** Confundir el total proyectado con el valor final; no saber por que aparece un excedente; no encontrar donde revisar un comprobante ya enviado; pensar que un cambio de RUC modifica facturas ya emitidas.
 
-**Nota para ajuste comercial:** Enfatizar autonomia y tranquilidad administrativa: datos correctos y pagos trazables en un solo lugar.
+**Nota para ajuste comercial:** No grabar hasta validar en el ambiente de demostracion que el total proyectado coincide exactamente con el desglose, y que los montos mostrados en pantalla sean coherentes entre si.
 
 ### Video 19. Equipo, permisos y ajustes
 
@@ -565,14 +572,14 @@ Cada ficha contiene la narracion completa y la accion que debe verse en pantalla
 | --- | --- | --- |
 | 0:00-0:25 | Este video cubre Equipo y Ajustes. Equipo administra los usuarios del negocio; Ajustes concentra la configuracion de cuenta, preferencias, notificaciones y el comportamiento del bot. | Mostrar sidebar Equipo/Ajustes. |
 | 0:25-1:10 | Desde Equipo, un administrador puede invitar usuarios por correo y asignar rol. No todos los usuarios necesitan acceso completo; el rol debe corresponder al trabajo real de la persona. | Mostrar /team. |
-| 1:10-1:50 | Roles como operator, marketing o viewer limitan que tabs puede ver cada usuario. Esto protege informacion y evita que personas operativas entren a configuraciones que no necesitan. | Mostrar tabla simple de roles. |
-| 1:50-2:25 | Company owner y company admin tienen mas visibilidad. Deben usarse para responsables reales, no como rol por defecto. Platform admin corresponde a Simplia, no al cliente. | Resaltar roles admin. |
-| 2:25-3:20 | En Ajustes, la seccion Cuenta permite cambiar el nombre del negocio y la contrasena; Notificaciones define el correo de avisos del bot; y la seccion Bot permite editar preguntas frecuentes, plantillas, tono, sedes, horarios, apagar el asistente por completo y definir su horario de atencion. | Recorrer secciones de Ajustes. |
+| 1:10-1:50 | Roles como administrador de proyecto, marketing, operador o solo lectura limitan que tabs puede ver cada usuario. Esto protege informacion y evita que personas operativas entren a configuraciones que no necesitan. | Mostrar tabla simple de roles. |
+| 1:50-2:25 | Propietario y administrador tienen mas visibilidad, incluida facturacion y equipo. Deben usarse para responsables reales, no como rol por defecto. Administrador de plataforma corresponde a Simplia, no al cliente. | Resaltar roles admin. |
+| 2:25-3:20 | En Ajustes, la seccion Cuenta permite cambiar el nombre del negocio y la contrasena; Notificaciones define los correos que usa el bot para dudas, errores y cancelaciones; y la seccion Bot permite editar preguntas frecuentes, plantillas, tono, sedes, horarios, apagar el asistente por completo y definir su horario de atencion. | Recorrer secciones de Ajustes. |
 | 3:20-4:00 | Cada cambio del bot crea una nueva version que primero se revisa y luego se publica. Si un cambio no funciona como esperabas, puedes volver a la version anterior. El objetivo del bot, citas o reuniones, se definio al crear el proyecto y no se puede cambiar desde aqui. | Mostrar publicar version y historial. |
 
 **Dudas que cubre:** Invitar usuarios con rol incorrecto; dar permisos de admin por comodidad; editar el bot sin revisar el cambio antes de publicar.
 
-**Nota para ajuste comercial:** Enfatizar seguridad y control: cada usuario con el permiso que necesita y cada cambio del bot publicado a proposito.
+**Nota para ajuste comercial:** Enfatizar seguridad y control: cada usuario con el permiso que necesita y cada cambio del bot publicado a proposito. No grabar la parte de Bot hasta que el modulo Ajustes -> Bot este operativo y haya pasado QA.
 
 ### Video 20. Soporte y problemas comunes
 
@@ -580,28 +587,29 @@ Cada ficha contiene la narracion completa y la accion que debe verse en pantalla
 - **Estado:** Grabable ahora
 - **Duracion objetivo:** 4 min
 - **Audiencia:** Todos los usuarios
-- **Objetivo:** Explicar como usar Videos guia, Preguntas FAQ y el formulario de Soporte antes de escalar una duda.
-- **Descripcion:** Guia para encontrar ayuda y enviar una solicitud con la informacion necesaria.
-- **Pantalla o flujo:** Centro de Ayuda con sus tres pestanas, categorias, formulario de soporte y confirmacion con codigo de seguimiento.
+- **Objetivo:** Explicar como usar Videos guia, Preguntas FAQ, WhatsApp y el formulario de Contactarnos antes de escalar una duda, y como dar seguimiento en Mis solicitudes.
+- **Descripcion:** Guia para encontrar ayuda, elegir el canal correcto y dar seguimiento a una solicitud ya enviada.
+- **Pantalla o flujo:** Centro de Ayuda con sus tres pestanas, categorias, boton de WhatsApp, formulario de Contactarnos, confirmacion con codigo de seguimiento y Mis solicitudes.
 
 #### Guion con timestamps
 
 | Tiempo | Voz en off | Pantalla / accion |
 | --- | --- | --- |
-| 0:00-0:25 | En este video veremos como pedir soporte correctamente y como resolver dudas comunes antes de escribir al equipo. | Mostrar Centro de Ayuda. |
-| 0:25-1:05 | El primer paso es revisar Videos guia. Entra a la categoria relacionada con tu duda y busca el tutorial del modulo. Muchas consultas sobre filtros, datos en cero, reportes o conceptos comerciales se resuelven con un recorrido corto. | Abrir la pestana Videos guia y recorrer categorias. |
-| 1:05-1:45 | Tambien puedes entrar a Preguntas FAQ para encontrar respuestas directas a dudas frecuentes. Revisa primero la categoria del modulo antes de enviar una solicitud. | Abrir Preguntas FAQ y mostrar una pregunta. |
-| 1:45-2:35 | Si todavia necesitas ayuda, abre Soporte. Selecciona el modulo, indica la urgencia y explica que intentabas hacer, que ocurrio y desde cuando. Mientras mas claro sea el contexto, mas facil sera ayudarte. | Mostrar los campos del formulario sin revelar datos internos. |
-| 2:35-3:15 | Usa urgencia critica solo cuando el problema impide continuar una operacion importante. Para dudas generales o consultas de uso, selecciona urgencia media o baja. | Mostrar selector de urgencia. |
-| 3:15-4:00 | Al enviar, veras una confirmacion con un codigo de seguimiento. Guardalo si necesitas consultar el mismo caso despues. Para una nueva duda de otro modulo, crea una solicitud separada. | Enviar con datos de demostracion y mostrar la confirmacion. |
+| 0:00-0:25 | En este video veremos como pedir soporte correctamente, elegir el canal adecuado y dar seguimiento a una solicitud ya enviada. | Mostrar Centro de Ayuda. |
+| 0:25-1:00 | El primer paso es revisar Videos guia y Preguntas FAQ. Muchas consultas sobre filtros, datos en cero, reportes o conceptos comerciales se resuelven con un recorrido corto o una respuesta directa. | Abrir Videos guia y Preguntas FAQ. |
+| 1:00-1:40 | Si necesitas hablar directamente con el equipo, usa el boton de WhatsApp en Contactarnos: te conecta con el grupo de tu empresa. Cualquier caso que reportes ahi tambien queda registrado como solicitud, con su propio codigo. | Mostrar el boton de WhatsApp. |
+| 1:40-2:30 | Si prefieres el formulario, selecciona el modulo, la urgencia, describe que intentabas hacer, que ocurrio y desde cuando, y adjunta una captura si ayuda a explicar el problema. | Mostrar los campos del formulario, incluida la opcion de adjuntar. |
+| 2:30-3:05 | Usa urgencia critica solo cuando el problema impide continuar una operacion importante. Para dudas generales, selecciona urgencia media o baja. | Mostrar selector de urgencia. |
+| 3:05-3:35 | Al enviar, veras una confirmacion con un codigo de seguimiento. Ese mismo caso queda disponible en Mis solicitudes, donde puedes ver su estado, leer la respuesta del equipo y responder si hace falta mas informacion. | Mostrar la confirmacion y abrir Mis solicitudes. |
+| 3:35-4:00 | Si el equipo marca tu caso como resuelto y la duda continua, puedes reabrirlo respondiendo desde el mismo hilo, sin crear una solicitud nueva. | Mostrar el boton de responder/reabrir en un caso resuelto. |
 
-**Dudas que cubre:** Enviar 'no funciona' sin modulo ni contexto; elegir una urgencia incorrecta; omitir que accion se intentaba realizar.
+**Dudas que cubre:** Enviar 'no funciona' sin modulo ni contexto; elegir una urgencia incorrecta; no saber que un caso reportado por WhatsApp tambien queda registrado; no encontrar donde ver la respuesta a una solicitud ya enviada.
 
-**Nota para ajuste comercial:** Mantener tono cercano: soporte ayuda mejor cuando llega informacion completa.
+**Nota para ajuste comercial:** Mantener tono cercano: soporte ayuda mejor cuando llega informacion completa, y el cliente nunca pierde de vista su caso.
 
 ## 8. FAQs por categoria
 
-Este banco contiene 24 preguntas candidatas. La base productiva tiene 17 FAQs iniciales en `draft`; se deben depurar y aprobar antes de publicar.
+Este banco contiene 24 preguntas candidatas. La base productiva tiene 23 FAQs publicadas, con cobertura minima cumplida en las 6 categorias exigidas (Empieza aqui, Dashboard, Datos en cero, SQL, Facturacion y Soporte).
 
 ### Acceso y navegacion
 
@@ -616,7 +624,7 @@ Este banco contiene 24 preguntas candidatas. La base productiva tiene 17 FAQs in
 | Pregunta | Respuesta recomendada |
 | --- | --- |
 | Por que debo completar fuentes y contexto? | Porque ese contexto ayuda a configurar el asistente y entender mejor el negocio. |
-| Que pasa cuando termino el onboarding? | Simplia recibe aviso para terminar la activacion tecnica y conectar Chatwoot desde el portal interno. |
+| Que pasa cuando termino la configuracion inicial? | Simplia recibe aviso para terminar la activacion tecnica y conectar Chatwoot desde el portal interno. |
 | Puedo entrar al dashboard antes de terminar? | No. El dashboard se habilita cuando las integraciones y la activacion de Simplia estan listas. |
 
 ### Integraciones
@@ -641,45 +649,45 @@ Este banco contiene 24 preguntas candidatas. La base productiva tiene 17 FAQs in
 | --- | --- |
 | Que reporte usa Gerencia? | El reporte gerencial o ejecutivo, con periodo y filtros validados. |
 | Puedo exportar informacion? | Si, desde los modulos donde existe exportacion y segun permisos del usuario. |
-| Que pasa si falta data en un reporte? | El reporte debe indicar la limitacion; no debe inventar informacion. |
+| Que pasa si falta data en un reporte? | El reporte debe indicarlo; no debe inventar informacion. |
 
 ### Facturacion
 
 | Pregunta | Respuesta recomendada |
 | --- | --- |
-| Donde cambio mis datos fiscales? | En Facturacion, dentro de Datos de facturacion. Los cambios aplican a documentos futuros. |
-| Cambiar mis datos modifica facturas emitidas? | No. Los documentos ya emitidos conservan los datos con los que fueron generados. |
+| Donde reviso mi plan y consumo? | En Facturacion: plan contratado, SQLs y WhatsApp incluidos/usados/disponibles, alertas y proximo pago. |
+| Cambiar mis datos fiscales modifica facturas emitidas? | No. Los documentos ya emitidos conservan los datos con los que fueron generados. |
 | Como envio un comprobante? | Abre el periodo pendiente, selecciona Pagar por transferencia, adjunta una imagen o PDF legible y envialo a revision. |
 
 ### Equipo y ajustes
 
 | Pregunta | Respuesta recomendada |
 | --- | --- |
-| Quien puede invitar usuarios? | Company owner, company admin o perfiles administrativos permitidos. |
-| Que rol debo asignar? | El menor permiso suficiente: operator para operacion, marketing para analisis de campanas, viewer para lectura. |
-| Donde cambio ajustes de cuenta? | En Ajustes, seccion Cuenta: nombre del negocio y contrasena. Las preferencias del embudo, las notificaciones y la configuracion del bot tambien viven en Ajustes para perfiles administrativos. |
+| Quien puede invitar usuarios? | Propietario, administrador o perfiles administrativos permitidos. |
+| Que rol debo asignar? | El menor permiso suficiente: administrador de proyecto para configurar sin ver facturacion/equipo, marketing para analisis de campanas, operador para gestion diaria, solo lectura para consulta. |
+| Donde cambio ajustes de cuenta? | En Ajustes, seccion Cuenta: nombre del negocio y contrasena. Las notificaciones y la configuracion del bot tambien viven en Ajustes para perfiles administrativos. |
 
 ### Soporte
 
 | Pregunta | Respuesta recomendada |
 | --- | --- |
-| Cual es el primer paso si tengo una duda? | Revisar Ayuda: videos, FAQs y seccion del modulo correspondiente. |
-| Que debo enviar a soporte? | Empresa, modulo, descripcion, captura si aplica y urgencia. |
-| Como se que mi solicitud fue enviada? | La plataforma muestra una confirmacion y un codigo de seguimiento al completar el envio. |
+| Cual es el primer paso si tengo una duda? | Revisar Ayuda: videos, FAQs y la seccion del modulo correspondiente. |
+| Puedo escribir por WhatsApp? | Si tu empresa tiene un grupo activo, veras el boton de WhatsApp en Contactarnos; cualquier caso reportado ahi tambien queda registrado como solicitud. |
+| Como le doy seguimiento a mi solicitud? | En Mis solicitudes puedes ver el estado, leer la respuesta del equipo, responder y reabrir el caso si sigue sin resolverse. |
 
 ## 9. Soporte y escalamiento
 
-Flujo vigente: Ayuda -> video o FAQ -> formulario de soporte. El usuario indica modulo, urgencia y problema; la aplicacion crea un ticket SUP, registra su actividad y notifica por correo al destinatario interno configurado. La pantalla solo muestra una confirmacion y el codigo del caso.
+Flujo vigente: Ayuda -> video o FAQ -> WhatsApp del grupo de la empresa o formulario de Contactarnos -> Mis solicitudes. El ticket es el registro unico: se crea al enviar el formulario o cuando un agente registra un caso reportado por WhatsApp, y el cliente puede seguir su estado, leer la respuesta y reabrirlo desde Mis solicitudes.
 
 | Elemento | Definicion interna |
 | --- | --- |
 | Ticket | Numeracion SUP-000001; prioridades P0-P3; estados, responsable, notas y cierre. |
+| WhatsApp | Un grupo por empresa, cargado en la activacion de Chatwoot; puerta de entrada, no un registro paralelo. |
 | Correo | Notificacion por Resend al destino configurado en support_channels. |
 | Destino vigente | justin.gomezcoello@simpliaconsulting.com; nunca visible para el cliente. |
-| SLA | Lunes a viernes, 09:00-18:00, America/Guayaquil. |
+| SLA | Lunes a viernes, 09:00-18:00, America/Guayaquil; matriz completa en `OPERACION_SOPORTE_SLA_Y_CANALES.md`. |
 | Privacidad | Los eventos no guardan texto libre; el problema vive en el ticket protegido. |
 | Mejora continua | Tres dudas repetidas convierten el tema en candidato a FAQ, video o mejora. |
-| Futuro | El canal puede cambiar por configuracion sin modificar la pantalla cliente. |
 
 ## 10. Contenido futuro contemplado
 
@@ -687,7 +695,7 @@ Flujo vigente: Ayuda -> video o FAQ -> formulario de soporte. El usuario indica 
 - Ajustes: en habilitacion — cuenta, preferencias, notificaciones y configuracion del bot (diseno en `docs/ajustes/`).
 - Campanas (Outbound): campanas salientes por Email y WhatsApp (spec en `docs/outbound/`).
 - Integraciones: conexion de canales WhatsApp, Instagram, TikTok, Facebook, Telegram y pagina web.
-- Canal adicional o chatbot: pendiente de volumen, conocimiento y reglas operativas.
+- Canal adicional o chatbot de soporte: pendiente de volumen, conocimiento y reglas operativas.
 
 ## 11. Criterios de aprobacion y produccion
 
@@ -696,8 +704,8 @@ Flujo vigente: Ayuda -> video o FAQ -> formulario de soporte. El usuario indica 
 3. Aprobar catalogo, dependencias y orden de los 20 videos.
 4. Revisar exactitud tecnica y convertir cada guion a tono comercial.
 5. Grabar en Loom privado, maximo cinco minutos y sin datos sensibles.
-6. Publicar al menos 12 videos y una FAQ antes de activar el interruptor global.
-7. Validar el formulario de soporte de inicio a fin.
+6. Publicar al menos 12 videos antes de activar el interruptor global de videos (las FAQs ya estan publicadas).
+7. Validar el formulario de soporte y el boton de WhatsApp de inicio a fin.
 8. Confirmar que la UI cliente no revele informacion interna.
 
 ## 12. Checklist final para grabacion
@@ -715,6 +723,6 @@ Flujo vigente: Ayuda -> video o FAQ -> formulario de soporte. El usuario indica 
 
 ## 13. Control de cambios y siguiente hito
 
-La infraestructura esta terminada y desplegada. El siguiente hito es editorial: revision tecnica, ajuste comercial, aprobacion de jefatura, grabacion, carga de Loom, QA y publicacion controlada.
+La infraestructura esta terminada y desplegada, incluido el soporte hibrido con tickets y WhatsApp. El siguiente hito es editorial: revision tecnica, ajuste comercial, aprobacion de jefatura, grabacion, carga de Loom, QA y publicacion controlada de los 12 videos de lanzamiento.
 
-La operacion detallada vive en [OPERACION_APROBACION_PUBLICACION_CONTENIDO.md](./OPERACION_APROBACION_PUBLICACION_CONTENIDO.md) y el avance actualizado en [ESTADO_Y_PENDIENTES_CENTRO_AYUDA.md](./ESTADO_Y_PENDIENTES_CENTRO_AYUDA.md).
+La operacion detallada de soporte vive en [OPERACION_SOPORTE_SLA_Y_CANALES.md](./OPERACION_SOPORTE_SLA_Y_CANALES.md), el flujo editorial en [OPERACION_APROBACION_PUBLICACION_CONTENIDO.md](./OPERACION_APROBACION_PUBLICACION_CONTENIDO.md) y el avance actualizado en [ESTADO_Y_PENDIENTES_CENTRO_AYUDA.md](./ESTADO_Y_PENDIENTES_CENTRO_AYUDA.md).

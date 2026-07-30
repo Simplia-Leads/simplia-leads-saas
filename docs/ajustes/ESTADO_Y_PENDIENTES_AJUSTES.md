@@ -37,8 +37,8 @@
 - [x] Tests dominio (`tests/domain/botSettingsRules.test.mjs`) + `npm run check` en verde
 - [x] **Migración `20260723170000` aplicada** (2026-07-23, vía MCP) — backfill verificado por SQL: los 2 negocios activados quedaron con exactamente 1 prompt + 1 matcher `published`, anteriores archivadas
 - [x] **`onboarding-bre-api` desplegada** (2026-07-23, `--no-verify-jwt`) — smoke test OK (401 sin sesión)
-- [ ] **Manual n8n**: query de "Bring BRE bot version" → preferir `status='published'` con fallback a última versión (ambos workflows, a mano en la UI de n8n; spec exacta en `N8N_WORKFLOW.md` §6.9) + actualizar ese doc en el mismo cambio. ⚠️ Hasta este cambio, un borrador sin publicar podría ser leído por n8n — hacer QA y este cambio juntos
-- [ ] Verificación end-to-end (editar → diff → publicar → SQL n8n → rollback → auditoría en `bre.audit_logs`)
+- [x] **Manual n8n aplicado y verificado (2026-07-29)**: query de "Bring BRE bot version" en `citas` y `reuniones` ahora es `order by (pv.status = 'published') desc, pv.version_number desc limit 1` — el negocio lo aplicó a mano en la UI de n8n (bloqueado por la API pública, ver `N8N_WORKFLOW.md` §0/§6.9) y se confirmó por lectura (`GET`) que quedó igual en ambos workflows, sin alterar `settings`/nodos/conexiones. Hasta este cambio, "Publicar"/"Rollback" no tenían ningún efecto real — n8n siempre tomaba la última versión por número, ignorando el estado
+- [ ] Verificación end-to-end pendiente (editar → diff → publicar → confirmar que el bot responde con esa versión → rollback → confirmar que vuelve a la anterior → auditoría en `bre.audit_logs`). Confirmado por SQL que, a la fecha, **ninguna** versión de prompt está `published` para los 2 negocios reales — es decir, "Publicar" nunca se usó en producción porque hasta ahora no servía de nada
 
 ## Checklist ampliación: kill switch + horario de atención (2026-07-24)
 
@@ -47,16 +47,18 @@
 - [x] UI: switch "Bot activo/apagado" con confirmación + pestaña "Horario de atención" en la sección Bot
 - [x] Tests dominio (`serviceHoursWindowIsValid`, `serviceHoursHasAtLeastOneWindow`)
 - [x] `N8N_WORKFLOW.md` §9: instrucciones exactas de copy-paste (verificadas por lectura real de ambos workflows vía API) — el gate `activation schedule → Does it meet the schedule?` ya existía, solo se hizo configurable
-- [ ] **Aplicar migración `20260724120000`** y desplegar `onboarding-bre-api` con esta ampliación
-- [ ] **Manual n8n (usuario)**: pegar los 3 cambios de `N8N_WORKFLOW.md` §9 en AMBOS workflows (citas `AxLLw9gXslVlv4Mn`, reuniones `wPpki2jnvFZNInw3`)
-- [ ] Verificación: mensaje de prueba con bot apagado → cae en "No Operation, do nothing4"; mensaje dentro/fuera de un horario de prueba
+- [x] **Migración `20260724120000` aplicada** y `onboarding-bre-api` desplegada — confirmado por SQL (2026-07-29): `bre.projects.bot_enabled` y `bre.service_hours` existen y están en uso
+- [x] **Manual n8n (usuario) ya aplicado**: los 3 nodos de `N8N_WORKFLOW.md` §9 (`Resolve Business` con `bot_enabled`/`service_hours`, `Variables`, `activation schedule`, `Does it meet the schedule?`) están presentes, habilitados y correctamente cableados en AMBOS workflows — confirmado por lectura completa del grafo de conexiones el 2026-07-29: `Resolve Business → Variables → Incoming Message? → activation schedule → Does it meet the schedule? → [true] Agent? / [false] No Operation, do nothing4`. Este pendiente queda cerrado.
+- [ ] **Prueba en vivo pendiente**: mensaje real con el bot apagado → confirmar que cae en "No Operation, do nothing4" y cero respuesta; mensaje dentro/fuera de un horario de prueba configurado. Se preparó el toggle de prueba en un negocio de test (2026-07-29) pero la prueba en vivo quedó para que el usuario la ejecute cuando le convenga.
+- [ ] **Endurecimiento defensivo (no urgente)**: reemplazar el cálculo de zona horaria en `activation schedule` (`new Date(new Date().toLocaleString(...))`) por `Intl.DateTimeFormat(...).formatToParts()`, determinista. El cambio está redactado pero no aplicado — ningún negocio real tiene todavía `service_hours` configurado, así que esa rama no se ejecuta hoy en producción.
 
 ## Riesgos abiertos
 
-- El cambio de query en n8n es manual y debe coordinarse con el backfill (orden: migración+backfill → verificación SQL → query n8n). Hasta entonces n8n sigue leyendo la última versión por número.
 - View-as de platform_admin no cubre la sección Bot (D8 del diseño) — si Simplia necesita operar los settings de un negocio, se hace por soporte/DB, no por UI, en v1.
+- La API pública de n8n rechaza estructuralmente cualquier `PUT` que incluya `settings.binaryMode`/`settings.availableInMCP` (error 400), incluso reenviándolos tal cual los devuelve un `GET` — cualquier cambio futuro a `Resolve Business`/`Bring BRE bot version`/`activation schedule` en `citas` o `reuniones` debe aplicarse a mano en la UI de n8n, no por API. Confirmado empíricamente el 2026-07-29.
 
 ## Siguiente hito
 
 1. ~~Aplicar la migración `20260723150000`~~ ✅ aplicada (2026-07-23) — falta QA manual de `/ajustes` con los 3 roles.
-2. Rollout Fase D en orden estricto: aplicar migración `20260723170000` + verificación SQL del backfill → desplegar `onboarding-bre-api` → QA end-to-end de settings → cambio manual de la query en n8n (ambos workflows).
+2. ~~Rollout Fase D~~ ✅ completo: migración `20260723170000` + backfill verificado, `onboarding-bre-api` desplegada, cambio manual de la query en n8n aplicado y verificado en ambos workflows (2026-07-29).
+3. Pendiente real: verificación end-to-end de publicar/rollback desde `/ajustes` con un negocio real (nunca se ha hecho, porque hasta el 2026-07-29 no tenía efecto), y prueba en vivo del kill switch/horario de atención.

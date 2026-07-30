@@ -32,6 +32,8 @@ node -e 'const w=require("./citas.json");console.log(w.nodes.find(n=>/resolve bu
 
 **Regla práctica para editar por API sin romper nada:** GET → modificar sólo los nodos que tocan → PUT con `{ name, nodes, connections, settings: { executionOrder: "v1" } }` (sin `binaryMode`/`availableInMCP`/`active`) → GET para verificar que `binaryMode` sigue y `active` no cambió. Aun así, `reuniones` está **`active: true` (en vivo)**: validar primero en `citas` (`active: false`) y tener un backup del JSON para poder restaurar con otro PUT.
 
+**Reconfirmado 2026-07-29**: un PUT que reenvía `settings` **con** `binaryMode`/`availableInMCP` (eco literal de un GET previo) sigue devolviendo 400 "must NOT have additional properties" en ambos workflows — no es un caso aislado de 2026-07-24. Los dos cambios de esa fecha (Meta tokens → Vault en `Resolve Business`, orden por versión publicada en `Bring BRE bot version`) se aplicaron **a mano en la UI de n8n** por esta misma razón, y se verificaron después por `GET` (sin riesgo): `settings`, número de nodos y nodos deshabilitados quedaron idénticos en ambos workflows. Si se necesita editar `citas`/`reuniones` de nuevo: preferir la UI directamente en vez de perder tiempo probando variantes del PUT.
+
 ---
 
 ## 1. Qué es y qué hace
@@ -119,10 +121,14 @@ Campos que trae hoy:
 | `project_id` (= `bre_project_id`) | Resolve Business | Filtro en **todas** las queries a `public.n8n_*`/`scheduled_appointments` |
 | `conversation_id`, `contact_id` | Webhook | Identifican la conversación dentro del negocio |
 | `chatwoot_api_token` | Vault (`get_organization_secret`) | Header `api_access_token` en llamadas a Chatwoot |
-| `meta_capi_dataset_id`, `meta_capi_access_token` | `cw.meta_capi_configs` | Envío de eventos CAPI |
+| `meta_capi_dataset_id` | `cw.meta_capi_configs` | Envío de eventos CAPI |
+| `meta_capi_access_token` | **Vault** (`get_organization_secret(oca.organization_id, 'meta_capi_access_token')`) desde 2026-07-29 | Envío de eventos CAPI |
 | `meta_event_source_url`, `meta_system_name` | `cw.meta_capi_configs` | Payload del evento CAPI |
+| `meta_ads_access_token` | **Vault** (`get_organization_secret(oca.organization_id, 'meta_ads_access_token')`) desde 2026-07-29 | Resuelto por consistencia con el patrón; ningún nodo de n8n lo consume todavía (Meta Ads Insights vive en el dashboard React, no aquí) |
 
-**Pendiente (no agregado todavía)**: `meta_ads_account_id`, `meta_ads_access_token` — "Resolve Business" ya los trae (alias `mac.ad_account_id`/`mac.access_token`) pero el nodo Variables no los copia. Hoy es inconsecuente porque ningún nodo de n8n los consume (el consumo de Meta Ads Insights vive en el dashboard React, no aquí), pero conviene agregarlos por consistencia con el patrón.
+**Meta tokens → Vault (2026-07-29, ver `docs/business/SL-PMO-009_...md` §C07)**: `Resolve Business` ya no lee `mcc.access_token`/`mac.access_token` en texto plano de `cw.meta_capi_configs`/`cw.meta_ads_configs` — ambas líneas se reemplazaron por `public.get_organization_secret(oca.organization_id, 'meta_capi_access_token'|'meta_ads_access_token')`, mismo patrón que `chatwoot_api_token`. Aplicado a mano en la UI de n8n en ambos workflows (bloqueado por la API pública, ver sección 0) y verificado por lectura (`GET`) el 2026-07-29: `settings`, número de nodos y nodos deshabilitados quedaron idénticos en ambos. Las columnas `access_token` de esas dos tablas siguen existiendo (nullable) como fallback/lectura de otros consumidores — no se vaciaron ni se eliminaron en este cambio.
+
+**Pendiente (no agregado todavía)**: `meta_ads_account_id` — "Resolve Business" ya lo trae (alias `mac.ad_account_id`) pero el nodo Variables no lo copia. Sigue siendo inconsecuente porque ningún nodo de n8n lo consume.
 
 ---
 
@@ -202,8 +208,8 @@ Bug real que esto causó (encontrado 2026-07-09, ver `ONBOARDING_BRE_MIGRATION.m
 6. ~~Contenido hardcodeado por negocio en Gmail ("Send a message"/"Send a message2": "Justin Clinic"/"Monte Midas")~~ — **Resuelto** (2026-07-08): `Resolve Business` ahora hace join con `public.organizations` y trae `organization_name`; `Variables` lo copia; ambos nodos Gmail (asunto y, en `Send a message2`, también la firma del HTML) usan `{{ $('Variables').first().json.organization_name }}`. **Nota 2026-07-10**: quedaban 2 "Monte Midas" residuales dentro del HTML de `Send a message2` (el `<title>` y la firma) que la corrección de 2026-07-08 no cubrió; se limpiaron manualmente y se verificó contra el workflow vivo — hoy el cuerpo usa `organization_name` en ambos puntos.
 7. **Nodo deshabilitado `ai last messagges equals to second-to-last?1`** — tiene una query sin scope por negocio (`session_id` sin el prefijo `project_id::`). Como está `disabled` no urge, pero es una trampa si alguien lo reactiva sin corregirlo primero.
 8. **OpenAI key del razonamiento del bot** (`OpenAI2`/`OpenAI Chat Model`, credencial "Testings") — sigue siendo global (paga Simplia para todos los negocios). Hacerla por-negocio requeriría reemplazar los nodos nativos de LangChain por nodos HTTP Request crudos (reescritura mayor) — decisión de producto pendiente, no técnica.
-9. **"Bring BRE bot version" debe pasar a leer la versión PUBLICADA** (pendiente, bloqueado por el rollout del módulo Ajustes — ver `docs/ajustes/ESTADO_Y_PENDIENTES_AJUSTES.md`). Contexto: hoy la query toma la última `bre.prompt_versions` por `version_number`, sin filtrar `status` — funcionaba porque todas las versiones quedaban `candidate`. El módulo Ajustes introduce el ciclo real `candidate → published → archived` (migración `20260723170000` + acciones `publish_prompt_version`/`rollback_prompt_version` en `onboarding-bre-api`): el negocio edita módulos y crea borradores que **NO** deben llegar al bot hasta que pulse "Publicar". **Cambio requerido en AMBOS workflows (citas y reuniones), a mano en la UI de n8n** (no por API — ver sección 0): la query debe preferir `status = 'published'` y, como fallback transitorio para proyectos sin backfill, caer a la última versión por número. Ejemplo de forma (adaptar a la query real del nodo): `ORDER BY (status = 'published') DESC, version_number DESC LIMIT 1`. **Orden estricto del rollout**: primero la migración `20260723170000` (backfill de `published` para todos los negocios activados) + verificación SQL de que cada proyecto activado tiene exactamente una versión `published`, y solo después este cambio de query. Aplicar el mismo criterio a la lectura del matcher (`bre.matcher_versions`) si la query lo trae. Al hacerlo, actualizar este documento.
-10. **Kill switch + horario de atención configurables (módulo Ajustes) — pendiente de aplicar a mano.** Ver la sección 9 completa más abajo con el SQL, los campos de `Variables` y el reemplazo exacto del nodo `activation schedule` para AMBOS workflows.
+9. ~~"Bring BRE bot version" debe pasar a leer la versión PUBLICADA~~ — **Resuelto y verificado (2026-07-29)**. La query en `citas` y `reuniones` pasó de `ORDER BY version_number DESC LIMIT 1` a `ORDER BY (status = 'published') DESC, version_number DESC LIMIT 1`, aplicado a mano en la UI de n8n (bloqueado por la API pública, ver sección 0) y confirmado por lectura (`GET`) en ambos workflows. Con degradación segura: un proyecto sin ninguna versión `published` sigue tomando la última por número. **Verificación end-to-end pendiente**: a la fecha de este cambio, ningún negocio real tiene una versión `published` (confirmado por SQL) — o sea que "Publicar"/"Rollback" desde `/ajustes` nunca tuvieron efecto real hasta ahora, y todavía no se ha probado en vivo que el bot efectivamente responda con la versión publicada tras un publish/rollback.
+10. ~~Kill switch + horario de atención configurables (módulo Ajustes) — pendiente de aplicar a mano~~ — **Resuelto**. Ver la sección 9 completa más abajo: los 3 nodos ya están aplicados, habilitados y verificados por lectura del grafo completo de conexiones en ambos workflows. Queda pendiente la prueba en vivo (mensaje real con el bot apagado/dentro y fuera de horario) y un endurecimiento no urgente del cálculo de zona horaria (ver el cierre de la sección 9).
 
 ---
 
@@ -219,7 +225,7 @@ Bug real que esto causó (encontrado 2026-07-09, ver `ONBOARDING_BRE_MIGRATION.m
 
 ## 8. Variante de reuniones: "Onborading Meeting scheduling"
 
-Workflow hermano en la misma instancia de n8n (id `1ESJSXCcefmPz3Ez`), la segunda de las "dos URLs fijas" de la sección 1. Mismo esqueleto que el de citas, pero en vez de agendar citas presenciales por sede (`agency`), agenda **reuniones virtuales con Google Meet**. El 2026-07-10 se alineó por completo al patrón multitenant del workflow de citas (vía n8n MCP, verificado nodo a nodo contra el workflow de citas vivo); antes de esa fecha arrastraba el patrón manual viejo entero.
+Workflow hermano en la misma instancia de n8n (id `wPpki2jnvFZNInw3`), la segunda de las "dos URLs fijas" de la sección 1. Mismo esqueleto que el de citas, pero en vez de agendar citas presenciales por sede (`agency`), agenda **reuniones virtuales con Google Meet**. El 2026-07-10 se alineó por completo al patrón multitenant del workflow de citas (vía n8n MCP, verificado nodo a nodo contra el workflow de citas vivo); antes de esa fecha arrastraba el patrón manual viejo entero.
 
 ### Qué comparte con el de citas (tras el alignment de 2026-07-10)
 
@@ -257,7 +263,9 @@ Workflow hermano en la misma instancia de n8n (id `1ESJSXCcefmPz3Ez`), la segund
 
 ---
 
-## 9. Kill switch + horario de atención configurables (módulo Ajustes) — cambio manual pendiente
+## 9. Kill switch + horario de atención configurables (módulo Ajustes) — aplicado y verificado
+
+**Estado (2026-07-29): aplicado en ambos workflows.** Lo que sigue documenta el cambio (para referencia y para el próximo negocio que configure un horario) y dejó de ser una instrucción pendiente. Verificado por lectura completa del grafo de conexiones de ambos workflows el 2026-07-29: los 3 nodos (`Resolve Business` con `bot_enabled`/`service_hours`, `Variables` con los 2 campos nuevos, `activation schedule` con la lógica configurable) están presentes, habilitados y cableados exactamente como se describe abajo, en `citas` y `reuniones`.
 
 Verificado por lectura (GET, solo lectura) de ambos workflows vía la API pública el 2026-07-24: **ambos ya tienen el mecanismo de gate que este cambio necesita**, solo estaba hardcodeado. El flujo real (idéntico en citas `AxLLw9gXslVlv4Mn` y reuniones `wPpki2jnvFZNInw3`):
 
@@ -282,11 +290,11 @@ select
   public.get_organization_secret(oca.organization_id, 'chatwoot_api_token') as chatwoot_api_token,
   public.get_organization_secret(oca.organization_id, 'chatwoot_webhook_secret') as chatwoot_webhook_secret,
   mcc.dataset_id as meta_capi_dataset_id,
-  mcc.access_token as meta_capi_access_token,
+  public.get_organization_secret(oca.organization_id, 'meta_capi_access_token') as meta_capi_access_token,
   mcc.event_source_url as meta_event_source_url,
   mcc.system_name as meta_system_name,
   mac.ad_account_id as meta_ads_account_id,
-  mac.access_token as meta_ads_access_token,
+  public.get_organization_secret(oca.organization_id, 'meta_ads_access_token')  as meta_ads_access_token,
   oca.organization_id,
   o.name as organization_name,
   p.bot_enabled,
@@ -316,6 +324,8 @@ where oca.chatwoot_account_id = {{ $('Webhook').first().json.body.account.id }}:
 order by p.created_at asc
 limit 1;
 ```
+
+> Nota (2026-07-29): las líneas `meta_capi_access_token`/`meta_ads_access_token` de arriba ya reflejan el cambio de la sección 2 ("Meta tokens → Vault") — este bloque muestra la query **actual** de `Resolve Business`, no solo lo que se pegó originalmente el 2026-07-24 para el kill switch. Los dos cambios (kill switch + Meta Vault) terminaron tocando el mismo nodo.
 
 ### Paso 2 — Nodo `Variables` (Set): agregar 2 campos nuevos
 
@@ -428,6 +438,8 @@ return [{
 }];
 ```
 
+**Endurecimiento pendiente (no urgente, redactado pero no aplicado a 2026-07-29)**: el cálculo `new Date(new Date().toLocaleString('en-US', { timeZone: TZ }))` funciona pero depende de que el runtime soporte ese formato intermedio. Reemplazo determinista propuesto con `Intl.DateTimeFormat(...).formatToParts()` en vez de reparsear un string — no se aplicó porque ningún negocio real tiene todavía una fila en `bre.service_hours`, así que esa rama del código no se ejecuta hoy en producción. Aplicar junto con la primera vez que un negocio real configure horario de atención.
+
 ### Paso 4 — Nada más que tocar
 
 - `Does it meet the schedule?` (IF): **no se toca**, sigue leyendo `{{ $('activation schedule').first().json.allow}}`.
@@ -436,7 +448,9 @@ return [{
 
 ### Verificación después de pegar los cambios
 
-1. Enviar un mensaje de prueba desde un negocio con `bot_enabled = true` y sin fila en `bre.service_hours` (caso por defecto de todos los negocios hoy) → debe responder igual que antes (sin restricción de horario).
+Estado a 2026-07-29: el punto 1 ya se verificó pasivamente con tráfico real de producción (ejecución de `citas` del 2026-07-28, `debug_schedule.reason = "no_service_hours_configured"`, llegó hasta el agente con normalidad). Los puntos 2-4 quedan como prueba en vivo pendiente, a ejecutar cuando convenga:
+
+1. ~~Enviar un mensaje de prueba desde un negocio con `bot_enabled = true` y sin fila en `bre.service_hours`~~ — verificado con tráfico real (ver arriba).
 2. Desde `/ajustes` → sección Bot, apagar el bot de un proyecto de prueba → enviar un mensaje → el workflow debe caer en "No Operation, do nothing4" (revisar la ejecución en n8n, no debe llegar a "Agent?").
 3. Configurar un horario de atención acotado (ej. solo 10:00-11:00 de lunes a viernes) y probar un mensaje dentro y fuera de ese rango.
 4. Reactivar el bot y quitar el horario de prueba antes de dejarlo en un negocio real.

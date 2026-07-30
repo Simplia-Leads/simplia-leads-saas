@@ -1,0 +1,149 @@
+# Operación de Soporte: SLA, canales y ciclo de vida del ticket
+
+**Corte:** 29 de julio de 2026
+**Estado:** vigente y desplegado en producción
+**Relacionado:** `docs/business/SL-PMO-009_Revision_Funcional_Control_Cambios_Soporte_SimpliaLeads_v1.0.md` (registro de decisión), `IMPLEMENTACION_TECNICA_CENTRO_AYUDA_SOPORTE.md` (arquitectura), `OPERACION_APROBACION_PUBLICACION_CONTENIDO.md` (contenido editorial)
+
+## 1. Modelo de soporte: híbrido
+
+El ticket es el **registro único** de cada caso. WhatsApp es una **puerta de entrada**, no un canal paralelo: todo lo que llega por WhatsApp también queda como un ticket con su propio código `SUP-XXXXXX`, visible para el cliente en `/ayuda` > "Mis solicitudes".
+
+```mermaid
+flowchart LR
+    C["Cliente"] -->|Formulario en /ayuda| T["Ticket SUP-XXXXXX"]
+    C -->|WhatsApp del grupo de su empresa| A["Agente Simplia"]
+    A -->|Registra el caso| T
+    T --> Q["Cola en /admin > Soporte"]
+    Q --> R["Respuesta al cliente"]
+    R -->|Visible en| M["Mis solicitudes"]
+    R -->|Si vino por WhatsApp, también responde ahí| C
+```
+
+Dos entradas, un solo registro. Esto es lo que cierra el hueco que señalaba la revisión de jefatura: un caso reportado por WhatsApp ya no se pierde ni queda solo en la memoria del agente que lo atendió.
+
+## 2. Canal de WhatsApp: un grupo por empresa
+
+No existe un grupo general compartido entre negocios. Cada negocio tiene su propio grupo, creado en el momento de su activación.
+
+### 2.1 Proceso paso a paso
+
+1. **Cuándo:** en `/admin` > `Activaciones` > `Conexión Chatwoot`, cuando ya existen empresa, contacto y correo del negocio (mismo momento en que se completa el resto de la activación).
+2. **Quién:** el operador de Simplia que hace la activación.
+3. **Cómo:**
+   - Crear el grupo de WhatsApp: `SimpliaLeads · <Nombre del negocio>`.
+   - Invitar al contacto principal del negocio y a los agentes de Simplia que darán soporte.
+   - Copiar el link de invitación del grupo.
+4. **Dónde se registra:** el mismo formulario de activación de `PendingActivationsTab.tsx` tiene el campo para pegar ese link — no hay una pantalla aparte, justamente para que no se olvide configurarlo mientras se hace el resto de la activación.
+5. **Qué guarda el sistema:** una fila en `support_channels` con `organization_id` del negocio, `channel_type='whatsapp_group'`, `status='active'`. El índice único parcial de la tabla impide tener dos canales activos del mismo tipo para la misma organización.
+6. **Qué ve el cliente:** en `/ayuda` > `Contactarnos`, el botón "Escribir por WhatsApp" solo aparece si existe un canal activo para su organización. Sin canal cargado, el botón simplemente no se muestra — no hay un estado de error ni un placeholder.
+
+### 2.2 Rotar o reemplazar un grupo
+
+1. `/admin` > `Soporte` > `Canales`.
+2. Archivar el canal `whatsapp_group` activo del negocio.
+3. Crear el nuevo canal con el link actualizado.
+4. El índice único garantiza que nunca quedan dos activos a la vez.
+
+### 2.3 Trazabilidad de un caso que llegó por WhatsApp
+
+1. El agente que atiende el grupo abre `/admin` > `Soporte` > `Tickets`.
+2. Crea el ticket con `admin_create_support_ticket`, asignando `source_channel='whatsapp_group'`.
+3. Completa módulo, categoría, prioridad y descripción.
+4. El cliente ve el caso en "Mis solicitudes" con su código SUP, aunque nunca haya usado el formulario web.
+
+### 2.4 Estado a la fecha de este documento
+
+Ningún negocio real tiene todavía un grupo cargado — es una capacidad nueva. Se irá completando a medida que se activen negocios nuevos y, para los ya activos, en una pasada de backfill que el equipo de Operaciones debe programar.
+
+## 3. Matriz de SLA
+
+Ventana hábil: **lunes a viernes, 09:00–18:00, zona `America/Guayaquil`** (offset fijo de -5h; Ecuador no tiene horario de verano). Un día hábil equivale a 9 horas.
+
+| Prioridad | Ejemplo | Primera respuesta | Objetivo de resolución |
+|---|---|---|---|
+| P0 Crítica | Caída total o bloqueo operativo | 1 hora hábil | 4 horas hábiles |
+| P1 Alta | Función principal afectada | 4 horas hábiles | 9 horas hábiles (1 día) |
+| P2 Media | Problema parcial o de uso | 9 horas hábiles (1 día) | 27 horas hábiles (3 días) |
+| P3 Baja | Consulta o mejora | 18 horas hábiles (2 días) | 45 horas hábiles (5 días) |
+
+Implementado en `supabase/functions/_shared/support-sla.ts` (`FIRST_RESPONSE_HOURS`, `RESOLUTION_HOURS`). Antes del 29 de julio de 2026, P0 tenía `resolutionHours = 0` (vencía en el mismo instante de creación) y P2/P3 vencían antes de lo debido — corregido para que coincida exactamente con esta matriz.
+
+La urgencia que elige el cliente en el formulario se traduce a prioridad interna:
+
+| Urgencia que ve el cliente | Prioridad interna |
+|---|---|
+| Crítica | P0 |
+| Alta | P1 |
+| Media | P2 |
+| Baja | P3 |
+
+## 4. Reglas de pausa, recordatorio y cierre
+
+- **Pausa:** el reloj de SLA se pausa cuando el ticket pasa a `waiting_customer` (se necesita información del cliente para continuar). Se guarda en `paused_at` / `paused_business_minutes`.
+- **Reanudación:** se reanuda cuando el cliente responde (`reply_to_ticket`), sumando el tiempo pausado al presupuesto original — los plazos siguen siendo fechas absolutas, nada aguas abajo necesita saber que hubo una pausa.
+- **Recordatorio:** a los 2 días hábiles (1080 minutos hábiles) sin respuesta del cliente en estado `waiting_customer`.
+- **Cierre administrativo:** a los 5 días hábiles (2700 minutos hábiles) sin respuesta, el ticket se cierra automáticamente con `closure_reason='auto_closed_no_reply'`. El cliente puede reabrirlo respondiendo — `reopened_count` se incrementa y el estado vuelve a `in_review`.
+- **Consistencia:** las tres rutas que cambian el estado de un ticket (actualización de un admin, respuesta a un cliente, nota interna) pasan por la misma función `applyStatusTransition()`, para que un cambio de prioridad simultáneo nunca "pierda" la pausa vigente.
+
+### 4.1 Barrido automático
+
+- Cron `support_sla_sweep`, cada 30 minutos.
+- Antes de la autenticación normal por JWT de usuario, `support-api` reconoce la invocación por `service_role` (mismo patrón que `cleanup-expired-trials`) — de lo contrario el cron recibiría 401 en silencio.
+- Aplica recordatorio y cierre administrativo según los umbrales de la sección anterior.
+
+## 5. Ciclo de vida y estados del ticket
+
+```mermaid
+stateDiagram-v2
+    [*] --> new: Cliente envía / agente registra
+    new --> in_review: Se asigna responsable
+    in_review --> waiting_customer: Se pide información
+    waiting_customer --> in_review: Cliente responde
+    waiting_customer --> closed: 5 días hábiles sin respuesta (auto_closed_no_reply)
+    in_review --> escalated_technical: Requiere Tecnología
+    in_review --> escalated_commercial: Requiere Comercial/Finanzas
+    escalated_technical --> in_review
+    escalated_commercial --> in_review
+    in_review --> resolved: Se resuelve con nota
+    resolved --> closed: Se cierra
+    closed --> in_review: Cliente reabre
+```
+
+- **Notas internas** (`admin_add_ticket_note`, `is_internal=true`) nunca llegan al cliente.
+- **Respuestas al cliente** (`admin_reply_ticket`, `is_internal=false`) marcan la primera respuesta si es la primera, pasan el ticket a `waiting_customer` y notifican al cliente por correo.
+- El cliente solo ve, en "Mis solicitudes", las actualizaciones con `is_internal=false`.
+
+## 6. Escalamiento y responsables
+
+| Situación | Responsable | Acción |
+|---|---|---|
+| Caso nuevo sin asignar | Agente de turno | Asignarse y marcar primera respuesta dentro del SLA |
+| Requiere cambio de código o infraestructura | Tecnología | `escalated_technical`, nota interna con el diagnóstico |
+| Requiere decisión de plan, cobro o cancelación | Comercial / Finanzas | `escalated_commercial` |
+| P0/P1 sin responsable pasado el 50% del plazo de primera respuesta | Responsable de Soporte | Reasignar de inmediato |
+| Caso cerrado automáticamente por falta de respuesta | Agente original | Confirmar que el cierre fue correcto; si el cliente reabre, retomar con el contexto ya guardado |
+| Tres dudas repetidas sobre el mismo tema | Producto / Contenido | Evaluar como candidato a FAQ o video nuevo |
+
+## 7. Aislamiento multi-tenant
+
+- Un cliente solo ve sus propios tickets (`get_my_ticket`/`list_my_tickets` filtran por `organization_id` de su sesión) — pedir el ticket de otra organización devuelve "Ticket no encontrado", nunca un error que confirme que el ticket existe en otra empresa.
+- Dentro de una organización: `company_owner`/`company_admin` ven todos los tickets de su negocio; el resto de roles solo ven los propios.
+- Una membresía desactivada no conserva acceso a la organización (`getAuthProfile` exige membresía activa).
+
+## 8. Cambiar el destinatario interno de notificaciones
+
+1. Actualizar el canal `email` activo desde `/admin` > `Soporte` > `Canales`.
+2. Confirmar que `help_center_settings.support_email` refleja el mismo valor.
+3. Enviar un ticket de prueba controlado.
+4. Confirmar que el correo nuevo lo recibe.
+5. Verificar que la UI cliente no cambió (el destinatario nunca se muestra al cliente).
+
+## 9. Revisión continua
+
+| Actividad | Frecuencia |
+|---|---|
+| Revisar tickets sin responsable P0/P1 | Diaria |
+| Revisar el grupo de WhatsApp de cada negocio activo | Semanal |
+| Revisar tickets repetidos como candidatos a FAQ/video | Semanal |
+| Revisar destinatario y canal de correo | Mensual |
+| Auditar aislamiento multi-tenant con una cuenta de prueba | Trimestral |

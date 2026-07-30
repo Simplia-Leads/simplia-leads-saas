@@ -1,15 +1,15 @@
 # Estado y pendientes del Centro de Ayuda
 
-**Corte:** 23 de julio de 2026  
-**Estado global:** desarrollo estructural terminado; lanzamiento editorial pendiente
+**Corte:** 29 de julio de 2026  
+**Estado global:** FAQs y soporte híbrido (tickets + WhatsApp) en producción; solo falta contenido audiovisual
 
 ## 1. Resumen ejecutivo
 
-El sidebar, `/ayuda`, Facturación, Equipo, soporte interno, datos, permisos, CORS y despliegue están implementados. La aplicación puede permanecer así mientras jefatura revisa los guiones porque los clientes no reciben borradores.
+El sidebar, `/ayuda`, Facturación, Equipo, soporte interno, datos, permisos, CORS y despliegue están implementados. Desde el 29 de julio de 2026 también están en producción: FAQs publicadas (23), el sistema de tickets visible para el cliente ("Mis solicitudes": estado, respuesta, adjuntos, reapertura) y WhatsApp como puerta de entrada adicional con un grupo por empresa. El registro de la decisión que llevó a exponer tickets y WhatsApp ya (en vez de dejarlo para una fase posterior) es `docs/business/SL-PMO-009_...md`.
 
-Lo que falta para activar públicamente Videos guía y Preguntas FAQ es contenido: aprobación, grabación, Loom, QA y publicación.
+Lo que falta para activar públicamente Videos guía es contenido: aprobación, grabación, Loom, QA y publicación. Las FAQs ya no tienen ese pendiente — están activas.
 
-Soporte ya es funcional mediante formulario y correo. El cliente no ve la dirección interna ni explicaciones del canal.
+Soporte es funcional mediante WhatsApp, formulario, correo y Mis solicitudes. El cliente no ve la dirección interna ni explicaciones del canal ni del SLA.
 
 ## 2. Estado por frente
 
@@ -21,17 +21,21 @@ Soporte ya es funcional mediante formulario y correo. El cliente no ve la direcc
 | Tres pestañas | Terminado | `HelpCenterPage.tsx` | Contenido final |
 | Mockup Videos guía | Terminado | Producción | Reemplazo automático al activar |
 | Mockup Preguntas FAQ | Terminado | Producción | Reemplazo automático al activar |
-| Formulario de soporte | Terminado | UI + `submit_support_request` | Prueba controlada real |
-| Ticketing | Terminado | Tablas, API y `/admin` | Operación diaria |
+| Formulario de soporte | Terminado | UI + `submit_support_request`, con categoría y adjuntos | Prueba controlada real con correo productivo |
+| Mis solicitudes | Terminado | Cliente ve estado, respuesta, adjuntos y puede reabrir | Operación diaria |
+| WhatsApp por empresa | Terminado, en población | `support_channels` + botón condicional en Contactarnos | Cargar el grupo de cada negocio activo (ninguno cargado aún) |
+| Ticketing | Terminado | Tablas, API, SLA con pausas y `/admin` | Operación diaria |
+| SLA | Terminado | Matriz P0-P3 corregida + pausa/recordatorio/cierre + cron cada 30 min | Monitorear en operación real |
 | Control de cierre | Parcial | UI exige nota de resolución | Reforzar la misma regla en backend |
 | Correo interno | Terminado | Resend + canal activo | Prueba real y monitoreo |
 | CORS | Terminado | `OPTIONS` 200 | Mantener |
-| Administración de contenido | Terminado | `/admin` > Soporte > Contenido | Cargar Loom y aprobar |
-| Administración de canales | Terminado | `/admin` > Soporte > Canales | Confirmar destino |
+| Administración de contenido | Terminado | `/admin` > Soporte > Contenido | Cargar Loom y aprobar videos |
+| Administración de canales | Terminado | `/admin` > Soporte > Canales, incluido WhatsApp por empresa | Confirmar destino de correo y poblar grupos de WhatsApp |
 | Eventos | Terminado | `help_center_events` | Revisar métricas tras uso |
-| Videos | Guiones listos | Plan v2.0 | Revisión, aprobación y grabación |
-| FAQs | Borradores listos | 17 semillas + 24 candidatas | Depurar, aprobar y publicar |
-| Interruptor global | Correctamente apagado | `help_center_settings` | Activar al cumplir barrera |
+| Videos | Guiones listos | Plan v2 (sin jerga "BRE") | Revisión, aprobación y grabación |
+| FAQs | Publicadas | 23 en producción, cobertura mínima cumplida en las 6 categorías exigidas | Mantenimiento continuo |
+| Interruptor de FAQs | Activo | `help_center_settings.faqs_enabled` | Mantener |
+| Interruptor de videos | Correctamente apagado | `help_center_settings.videos_enabled` | Activar al cumplir barrera de 12 videos |
 | Ajustes | Diseñado, en construcción | Sidebar deshabilitado; diseño canónico en `docs/ajustes/` | Implementar fases B-D del plan del módulo |
 | Campañas / Integraciones | Futuro | Ítems `Próximamente` del sidebar (solo admins); specs en `docs/outbound/` | Desarrollar cuando toque su fase del roadmap |
 
@@ -45,9 +49,11 @@ Soporte ya es funcional mediante formulario y correo. El cliente no ve la direcc
 - Onboarding ausente del sidebar.
 - Ruta automática al onboarding cuando está pendiente.
 - Centro de Ayuda con tres pestañas.
-- Mockups claros y orientados al usuario.
-- Formulario sin información interna.
-- Confirmación mediante código.
+- Mockups claros y orientados al usuario (Videos guía, mientras sigue apagado).
+- Formulario sin información interna, con categoría y adjuntos.
+- Confirmación mediante código y seguimiento posterior en Mis solicitudes.
+- Botón de WhatsApp condicional al canal activo de la empresa.
+- Preguntas FAQ publicadas y filtradas por rol.
 
 ### Backend
 
@@ -69,11 +75,11 @@ Soporte ya es funcional mediante formulario y correo. El cliente no ve la direcc
 ### Datos
 
 - 20 videos sembrados en `draft`.
-- 17 FAQs sembradas en `draft`.
-- Interruptor desactivado.
-- Mínimo 12.
+- 23 FAQs `published`, cobertura mínima cumplida en las 6 categorías exigidas.
+- Interruptor de FAQs activo; interruptor de videos desactivado.
+- Mínimo de videos: 12.
 - Canal email activo.
-- WhatsApp archivado.
+- Canal WhatsApp por empresa: capacidad desplegada, en población (ningún negocio real con grupo cargado todavía).
 
 ### Calidad
 
@@ -112,16 +118,9 @@ Definición de terminado:
 - Probar desktop y móvil.
 - Volver a `draft` si aún no se lanza.
 
-### FAQs
+### FAQs — cerrado el 29 de julio de 2026
 
-Las 17 semillas son base técnica, no aprobación editorial. Al menos una referencia heredada a WhatsApp debe corregirse antes de publicar.
-
-Definición de terminado:
-
-- Revisar las 17.
-- Comparar con las 24 candidatas.
-- Eliminar contradicciones.
-- Aprobar por categoría.
+Ya no es parcial: se depuraron, se agregaron las dos categorías que exigía C08 (`zero_data`, `sql`) y se publicaron 23 FAQs con cobertura mínima de 2 por categoría en las 6 categorías exigidas (Empieza aquí, Dashboard, Datos en cero, SQL, Facturación, Soporte). El interruptor `faqs_enabled` está activo en producción.
 
 ### Controles y métricas de ticketing
 
@@ -181,12 +180,14 @@ Para cada video:
 | 12 videos grabados | Pendiente |
 | 12 URLs Loom | Pendiente |
 | 12 registros `published` | Pendiente |
-| Al menos una FAQ `published` | Pendiente |
-| Prueba real de soporte | Pendiente |
-| Roles probados | Pendiente con contenido real |
-| Responsive probado | Pendiente con contenido real |
-| Destinatario confirmado | Pendiente de prueba |
-| Interruptor global | Apagado correctamente |
+| FAQs `published` | **Cumplido** (23, cobertura mínima en 6 categorías) |
+| Prueba real de soporte con correo productivo | Pendiente |
+| Roles probados con contenido real | Pendiente con videos |
+| Responsive probado con contenido real | Pendiente con videos |
+| Destinatario de correo confirmado | Pendiente de prueba |
+| Grupos de WhatsApp por empresa | Pendiente de poblar (ninguno cargado aún) |
+| Interruptor de FAQs | **Activo** |
+| Interruptor de videos | Apagado correctamente |
 
 ## 8. Fuera de alcance actual
 
@@ -238,15 +239,16 @@ Este alcance se considera completamente lanzado cuando:
 
 - El sidebar y las rutas continúan estables.
 - Existen 12 videos aprobados y reproducibles.
-- Existe una base de FAQs aprobada.
-- El interruptor está activo.
-- Todos los roles ven lo correcto.
-- Soporte registra y notifica.
-- El correo fue probado.
+- ~~Existe una base de FAQs aprobada.~~ Cumplido el 29 de julio de 2026.
+- El interruptor de videos está activo.
+- Todos los roles ven lo correcto con contenido real.
+- Soporte registra y notifica, por ticket y por WhatsApp.
+- El correo fue probado con un caso controlado real.
+- Los grupos de WhatsApp de los negocios activos están cargados.
 - Las métricas se registran.
-- El equipo conoce el runbook.
+- El equipo conoce el runbook (`OPERACION_SOPORTE_SLA_Y_CANALES.md`).
 - La documentación refleja la versión publicada.
 
 Hasta entonces, el estado correcto es:
 
-**Infraestructura terminada, soporte operativo y contenido audiovisual pendiente de aprobación.**
+**FAQs y soporte híbrido (tickets + WhatsApp) operativos en producción; solo el contenido audiovisual (Videos guía) sigue pendiente de aprobación y grabación.**

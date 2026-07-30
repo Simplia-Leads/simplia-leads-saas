@@ -27,6 +27,7 @@ Documentos de dirección/PMO. Códigos **SL-PMO**. Fuente canónica (antes viví
 | `SL-PMO-006_Cobro_Recurrente_Tokenizado_PayPhone_v1.0.md` | SL-PMO-006 | Diseño + runbook del cobro recurrente automático con tarjeta (tokenización PayPhone); dormido hasta habilitación + proxy (SL-PMO-003) | 🟢 |
 | `SL-PMO-007_Implementacion_Modulo_Cobranzas_MVP_v1.1.md` / `.docx` | SL-PMO-007 | Política v2, outbox, comprobantes recurrentes web/inbound, suspensión, administración, correos y compuertas PayPhone | 🟢 |
 | `SL-PMO-008_Arquitectura_Chatwoot_Cloud_vs_SelfHosted_v1.0.md` / `.docx` | SL-PMO-008 | Decisión Cloud vs self-hosted, costos, dashboard propio, asistente IA y control operativo del estado oficial de Chatwoot | 🟢 |
+| `SL-PMO-009_Revision_Funcional_Control_Cambios_Soporte_SimpliaLeads_v1.0.md` / `.docx` | SL-PMO-009 | Resolución de las 12 decisiones de jefatura (C01–C12) sobre Soporte, Facturación y Roles; registra dónde Dirección resolvió distinto a lo propuesto (roles, canal de soporte) | 🟢 |
 
 ## `provider-status/` — Monitoreo de proveedores e incidentes (🟢 vivo)
 
@@ -45,8 +46,9 @@ Documentos de dirección/PMO. Códigos **SL-PMO**. Fuente canónica (antes viví
 | Documento | Qué es | Estado |
 |---|---|---|
 | `README.md` | Índice canónico, reglas de fuente y resumen del alcance | 🟢 |
-| `Plan_Centro_Ayuda_Soporte_Videos_SimpliaLeads_MVP.md` / `.docx` | Plan formal, catálogo de 20 videos, guiones completos y FAQs candidatas | 🟢, pendiente de aprobación editorial |
+| `Plan_Centro_Ayuda_Soporte_Videos_SimpliaLeads_v2.md` / `.docx` | Plan formal, catálogo de 20 videos, guiones completos (incl. Video 18 aprobado) y FAQs candidatas — sustituye a la versión MVP | 🟢, pendiente de aprobación editorial |
 | `IMPLEMENTACION_TECNICA_CENTRO_AYUDA_SOPORTE.md` | Arquitectura implementada, API, datos, seguridad, despliegue y pruebas | 🟢 |
+| `OPERACION_SOPORTE_SLA_Y_CANALES.md` | Runbook: matriz de SLA, pausas/cierre, proceso del grupo de WhatsApp por empresa, escalamiento | 🟢 |
 | `OPERACION_APROBACION_PUBLICACION_CONTENIDO.md` | Flujo de revisión, grabación, Loom, QA, publicación y mantenimiento | 🟢 |
 | `ESTADO_Y_PENDIENTES_CENTRO_AYUDA.md` | Estado real, pendientes, riesgos y siguiente hito | 🟢 |
 

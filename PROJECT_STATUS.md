@@ -598,22 +598,22 @@ para cobros automáticos**. La fuente funcional canónica es
   token en Vault y matriz de errores. Ningún flag debe habilitarse con el estado técnico
   actual.
 - `support-api` versión 2 está activa y responde correctamente a preflight `OPTIONS`, resolviendo el bloqueo CORS observado desde Cloudflare.
-- `support-api` filtra contenido cliente a `published` y `audience_roles`; las acciones `admin_*` exigen `platform_admin`. La activación exige al menos 12 videos publicados con URL válida de Loom y una FAQ publicada.
+- `support-api` filtra contenido cliente a `published` y `audience_roles`; las acciones `admin_*` exigen `platform_admin`. La activación de Videos guía exige 12 videos publicados con URL válida de Loom; la de FAQs (activa desde el 29-07-2026) exige 2 FAQs publicadas por categoría mínima.
 - `/admin` incorpora `Soporte`: Resumen, Tickets, Canales y Contenido. Los tickets usan P0-P3, estados canónicos, SLA L-V 09:00-18:00 `America/Guayaquil`, responsables, notas, adjuntos privados y clasificación de aprendizaje.
-- Estado de contenido: 20 videos `draft`, 17 FAQs `draft`, interruptor global apagado. Los guiones técnicos están preparados; falta ajuste comercial, aprobación de jefatura, grabación, Loom y QA.
+- Estado de contenido al 23-07-2026: 20 videos `draft`, 17 FAQs `draft`, interruptor global apagado. **Superado el 29-07-2026** — ver sección 20: FAQs ya publicadas (23) e interruptor de FAQs activo; solo Videos guía sigue pendiente.
 - Pendientes de endurecimiento documentados: prueba controlada de correo real; validación server-side de nota obligatoria al cerrar; alerta específica de P0/P1 sin responsable/próximos a vencer; métricas segmentadas por organización, módulo y categoría.
 - Frontend productivo verificado en la versión Cloudflare `699479df-3940-41d3-95b6-e4959090c87b`. `npm run check` aprobó.
 
-Paquete documental canónico:
+Paquete documental canónico (actualizado 29-07-2026, ver sección 20):
 
 - `docs/help-center/README.md`
-- `docs/help-center/Plan_Centro_Ayuda_Soporte_Videos_SimpliaLeads_MVP.md`
-- `docs/help-center/Plan_Centro_Ayuda_Soporte_Videos_SimpliaLeads_MVP.docx`
+- `docs/help-center/Plan_Centro_Ayuda_Soporte_Videos_SimpliaLeads_v2.md` / `.docx` (sustituye a la versión MVP, retirada)
 - `docs/help-center/IMPLEMENTACION_TECNICA_CENTRO_AYUDA_SOPORTE.md`
+- `docs/help-center/OPERACION_SOPORTE_SLA_Y_CANALES.md` (nuevo runbook de SLA/canales)
 - `docs/help-center/OPERACION_APROBACION_PUBLICACION_CONTENIDO.md`
 - `docs/help-center/ESTADO_Y_PENDIENTES_CENTRO_AYUDA.md`
 
-El Word y el Markdown del plan se generan desde `scripts/docs_generation/create_help_center_video_plan_docx.py`. La infraestructura permanece activa mientras el contenido público sigue apagado.
+El Word y el Markdown del plan se generan desde `scripts/docs_generation/create_help_center_video_plan_docx.py`. La infraestructura permanece activa; FAQs publicadas, Videos guía sigue apagado.
 
 ## 17. Módulo Ajustes (settings del negocio y del bot) + placeholders Campañas/Integraciones (2026-07-23)
 
@@ -622,7 +622,7 @@ Estado vigente: **diseño aprobado; implementación por fases en curso**. Diseñ
 - **Qué es**: habilita el ítem "Ajustes" del sidebar (deshabilitado como `Próximamente` desde el trabajo del Centro de Ayuda) como página real `/ajustes` con 3 secciones: **Cuenta** (todos los roles), **Notificaciones** y **Bot** (solo admins del negocio). Una sección "Preferencias" (config. del embudo, reusando `TagConfigDialog` del dashboard) se construyó y luego se retiró deliberadamente (2026-07-24) — esa configuración sigue viviendo solo en el toolbar del Dashboard. La sección Bot implementa la **Fase 5 pendiente de Onboarding Break** ("Settings y regeneración controlada", ver `docs/onboarding-break/`): edición por módulos de todo lo que afecta el prompt (comportamiento, FAQs, plantillas, filtros, datos del lead, ubicaciones/horarios, agenda, restricciones), con regeneración controlada, versión nueva por cambio, publicación por el negocio y rollback, todo auditado en `bre.audit_logs`.
 - **Reglas de producto cerradas**: el objetivo operativo (citas ↔ reuniones) es **inmutable** — se muestra read-only, no existe vía de cambio ni por UI ni por API; la sección Bot solo se habilita **tras la activación de Chatwoot** (antes, el único flujo de edición es el wizard + revisión técnica con `save_prompt_candidate`); el negocio publica sus propios cambios con preview del diff de bloques y rollback en un clic — Simplia no aprueba cambio por cambio.
 - **Base técnica que lo hace viable** (ya existente): el AI Brain devuelve solo decisiones estructuradas y el Prompt Compiler determinístico (`buildOperationalAssets`) arma los bloques — recompilar con los mismos datos estructurados produce bloques byte-idénticos, así que "regenerar solo lo afectado" se cumple recompilando y reutilizando las decisiones IA almacenadas (`filter_rules`, `lopdp_config`).
-- **Gap que cierra**: nada marca jamás `bre.prompt_versions.status = 'published'` — todas las versiones quedan `candidate` y el nodo "Bring BRE bot version" de n8n toma la última por `version_number`. El módulo introduce el ciclo real (`publish`/`rollback` + `published_at/by` + backfill para negocios activados) y el cambio manual de la query de n8n a `status='published'` (ambos workflows, en la UI de n8n — ver `N8N_WORKFLOW.md` §0 por qué no por API).
+- **Gap que cierra — resuelto el 29-07-2026** (ver sección 20): hasta esa fecha, nada marcaba jamás `bre.prompt_versions.status = 'published'` en producción — todas las versiones quedaban `candidate` y el nodo "Bring BRE bot version" de n8n tomaba la última por `version_number`, así que "Publicar"/"Rollback" no tenían ningún efecto real. Se cambió la query en ambos workflows (a mano en la UI de n8n — ver `N8N_WORKFLOW.md` §0 por qué no por API) a `order by (status = 'published') desc, version_number desc`, con degradación segura para proyectos sin backfill. Verificado por lectura tras el cambio. Falta la verificación end-to-end real (publicar → el bot responde con esa versión → rollback → vuelve a la anterior).
 - **Sidebar**: se agregan «Campañas» (módulo Outbound futuro — spec en `docs/outbound/`) e «Integraciones» (conexión de canales: WhatsApp, Instagram, TikTok, Facebook, Telegram, página web) como ítems deshabilitados `Próximamente`, visibles solo para admins.
 - **Docs centralizados** (antes en la carpeta externa de PMO): `docs/onboarding-break/` (spec + roadmap originales con mapa doc→realidad), `docs/outbound/` (spec v0.2 auditada), `docs/ajustes/` (diseño canónico). Ver Plan Maestro §3.3 (actualización v1.5, INI-09/INI-10/INI-11).
 
@@ -670,3 +670,21 @@ Word.
   `efe299ea-a60c-44b5-8a29-31a1f347c431`,
   `https://simplia-leads-saas.gerencia-49f.workers.dev`. `/admin` respondió HTTP 200 con el
   asset vigente después del despliegue.
+
+## 20. Revisión funcional Soporte/Facturación/Roles + control de cambios C01–C12 (2026-07-29)
+
+Jefatura entregó una revisión funcional del Centro de Ayuda y Facturación con 12 decisiones de control de cambios (C01–C12) más el guion aprobado del Video 18. Registro completo de la decisión, con la propuesta original de cada punto vs. lo aplicado: `docs/business/SL-PMO-009_Revision_Funcional_Control_Cambios_Soporte_SimpliaLeads_v1.0.md`. Tres puntos (roles, canal de soporte, su flujo) se resolvieron en sentido **distinto** al propuesto por jefatura, por instrucción directa de Dirección; los otros nueve se implementaron siguiendo la propuesta, superándola en varios casos.
+
+- **Roles (C01)**: en vez de reducir a un perfil único "Gerencia", Dirección mantuvo los roles de cliente existentes y los robusteció: `src/domain/auth/roleLabels.ts` unifica etiquetas/descripciones (antes había 3 mapas distintos e incompletos, uno de los cuales mostraba el slug crudo en inglés en el sidebar), y se expuso `project_admin` en el selector de invitación de `/team` — ya existía en el backend pero no se ofrecía en la UI.
+- **Soporte híbrido (C02/C03/C10)**: el sistema de tickets (`support_tickets`, ya construido) se expuso al cliente en vez de dejarlo para una fase posterior — "Mis solicitudes" (estado, respuesta, adjuntos, reapertura) vía `list_my_tickets`/`get_my_ticket`/`reply_to_ticket`. WhatsApp se implementó como **un grupo por empresa** (`support_channels.channel_type='whatsapp_group'`, cargado en la activación de Chatwoot), puerta de entrada al mismo ticket, no un canal paralelo. Runbook completo: `docs/help-center/OPERACION_SOPORTE_SLA_Y_CANALES.md`.
+- **SLA (C04)**: matriz de jefatura (P0: 1h/4h, P1: 4h/9h, P2: 9h/27h, P3: 18h/45h, todo en horas hábiles) aplicada tal cual en `_shared/support-sla.ts`, corrigiendo un bug donde P0 tenía `resolutionHours=0` (la prioridad crítica vencía antes de crearse) y P2/P3 vencían antes de lo debido. Pausa en `waiting_customer`, recordatorio a 2 días hábiles, cierre administrativo reabrible a 5 días hábiles, cron `support_sla_sweep` cada 30 min.
+- **Facturación (C05)**: `/facturacion` reconstruida siguiendo el guion aprobado del Video 18 — plan, consumo SQL/WhatsApp, alertas 70/90/100% (in-app siempre; correo solo 90/100%, `usage-alerts-sweep` cada 15 min), próximo pago con desglose siempre visible, historial por período. Ver sección 16 arriba para la infraestructura previa que ya exponía estos datos.
+- **Google Calendar (C06)**: ya estaba en Fase 2 (OAuth self-service del propio negocio) desde antes de esta revisión — por instrucción explícita de Dirección, no se tocó; solo se confirmó en n8n que los 3 secretos siguen resolviéndose por Vault.
+- **Tokens Meta (C07)**: migrados de columnas en texto plano a Supabase Vault (`_shared/meta-secrets.ts`, vault-first con fallback y auto-cura), con acción `revoke_token` y botón "Revocar token" en ambas integraciones. `Resolve Business` en n8n (citas y reuniones) actualizado a mano en la UI para leer ambos tokens por Vault — ver `N8N_WORKFLOW.md`.
+- **FAQs (C08)**: interruptor dividido en `faqs_enabled`/`videos_enabled` — FAQs ya **activas** en producción (23 publicadas, cobertura mínima de 2 por categoría en las 6 exigidas, incluidas las 2 categorías nuevas `zero_data`/`sql`); Videos guía sigue apagado hasta los 12 Loom.
+- **Jerga "BRE" (C09)**: eliminada de texto **y** de ruta — `/onboarding-bre` → `/configuracion-inicial`, con redirect permanente (`LegacyOnboardingRedirect`) porque ya hay correos reales enviados con la ruta vieja. Nueva versión de T&C (`2026-07-p2`) sin el término, sin tocar la versión ya firmada.
+- **OpenAI (C11)**: ya decidido y en producción desde antes — Simplia asume el costo con una key global; solo quedó documentado formalmente en SL-PMO-009.
+- **Ajustes (C12)**: el bloqueo técnico real que impedía que "Publicar"/"Rollback" tuvieran efecto (`Bring BRE bot version` ignoraba `status`) quedó corregido — ver sección 17 arriba. El módulo Ajustes → Bot en sí sigue en construcción; el Video 19 no se graba hasta que pase QA.
+- **n8n — protocolo de edición reconfirmado**: la API pública de n8n rechaza con 400 cualquier `PUT` que incluya `settings.binaryMode`/`availableInMCP`, incluso reenviándolos tal cual los devuelve un `GET`. Los dos cambios de esta sección (Meta Vault, versión publicada) se aplicaron a mano en la UI de n8n y se verificaron después por lectura — mismos `settings`, mismo número de nodos, mismos nodos deshabilitados en ambos workflows.
+- **Pendiente real, no de contenido**: prueba en vivo del kill switch/horario de atención (ya implementado y verificado por código desde antes de esta revisión, nunca antes exercised en producción con un toggle real); endurecimiento no urgente del cálculo de zona horaria en `activation schedule`; verificación end-to-end de Google Calendar/Gmail con un negocio real. Ninguno bloquea nada de lo ya desplegado.
+- `npm run check` en verde en cada fase; despliegue vía `npx wrangler deploy` (no hay CI que lo dispare por push).
