@@ -688,3 +688,43 @@ Jefatura entregó una revisión funcional del Centro de Ayuda y Facturación con
 - **n8n — protocolo de edición reconfirmado**: la API pública de n8n rechaza con 400 cualquier `PUT` que incluya `settings.binaryMode`/`availableInMCP`, incluso reenviándolos tal cual los devuelve un `GET`. Los dos cambios de esta sección (Meta Vault, versión publicada) se aplicaron a mano en la UI de n8n y se verificaron después por lectura — mismos `settings`, mismo número de nodos, mismos nodos deshabilitados en ambos workflows.
 - **Pendiente real, no de contenido**: prueba en vivo del kill switch/horario de atención (ya implementado y verificado por código desde antes de esta revisión, nunca antes exercised en producción con un toggle real); endurecimiento no urgente del cálculo de zona horaria en `activation schedule`; verificación end-to-end de Google Calendar/Gmail con un negocio real. Ninguno bloquea nada de lo ya desplegado.
 - `npm run check` en verde en cada fase; despliegue vía `npx wrangler deploy` (no hay CI que lo dispare por push).
+
+## 21. Incidente: workflow "Daily Chatwoot Sync" de GitHub Actions fallando a diario en 4 repos (post-mortem, 2026-07-30)
+
+**Contexto**: llegaron correos de GitHub Actions avisando "Run failed: Daily Chatwoot Sync" para los repos `Simplia-Leads/simplia_leads` y `Simplia-Leads/monte-midas-dashboard`, todos los días. Al investigar apareció un tercer repo con el mismo problema y nadie lo había notado (`quski-oro-dashboard`, sin alertar porque nadie estaba viendo ese correo).
+
+**Hallazgo de arquitectura no documentado hasta ahora**: estos 3 repos (más `Simplia-Leads/simplia-leads-saas`, el repo de desarrollo activo de este mismo proyecto) **no son el mismo backend**. Son despliegues single-tenant independientes — snapshots del código "preparados para Cloudflare Pages" en el commit inicial de cada repo (2026-07-20, sin más pushes después), cada uno con su propio proyecto de Cloudflare Pages, su propio proyecto de Supabase y su propia cuenta de Chatwoot:
+
+| Repo GitHub | Proyecto Cloudflare Pages | Proyecto Supabase | Cuenta Chatwoot |
+|---|---|---|---|
+| `simplia_leads` | `simplia-leads.pages.dev` | `knsmqbkdsfhttizaepzv` ("Simplia Leads") | 165009 |
+| `monte-midas-dashboard` | `monte-midas-dashboard.pages.dev` | `vbcswxtioavfywxplkus` | 145283 |
+| `quski-oro-dashboard` | `quski-oro-dashboard.pages.dev` | `ovibbweeoxpqflbtzazx` | 172141 |
+| `simplia-leads-saas` (dev, este repo) | — (se despliega con `wrangler deploy` a un Worker, no vía Pages/push) | `imfgvtcqisknzuyzhsur` ("Simplia Leads SaaS Production") | — |
+
+Estos 3 clientes (`simplia_leads`/`monte-midas-dashboard`/`quski-oro-dashboard`) corresponden al modelo **single-tenant** mencionado en la sección 1 ("credenciales horneadas en `.env`"), previo/paralelo a la migración multi-tenant que sí vive en `simplia-leads-saas`. Cada uno arrastra su propia copia completa de las migraciones de Supabase, incluidos sus propios `pg_cron`.
+
+### Causa raíz
+
+El workflow `.github/workflows/daily-sync.yml` (cron `1 5 * * *` = 00:01 hora Ecuador, dispara `POST /functions/v1/chatwoot-sync` con `{"mode":"full","window_hours":72,"sync_messages":"recent"}`) existe desde el **primer commit** de este proyecto (18-may-2026), antes de que existiera el job `pg_cron` `sync-chatwoot-diario` (ver sección 11). Cuando se agregó ese `pg_cron` vía migración, nadie eliminó el workflow de GitHub Actions — quedó como código muerto que se propagó tal cual a cada snapshot "preparado para Cloudflare Pages".
+
+El workflow siempre falló porque **ninguno de los 4 repos tuvo nunca configurados** los secretos `SUPABASE_URL`/`SUPABASE_SERVICE_ROLE_KEY` (`gh api .../actions/secrets` → `total_count: 0` en los 4) — el `curl` corre con esas variables vacías y GitHub reporta `curl: (3) URL rejected: No host part in the URL` en segundos, sin siquiera llegar a Supabase. En `simplia-leads-saas` el workflow ni siquiera llegó a dispararse una sola vez en 16 días (0 runs totales pese a estar "activo") — posiblemente por cómo GitHub evalúa el cron en un repo sin otros triggers recientes de Actions; no se investigó más a fondo por ser irrelevante (ver siguiente punto).
+
+**No hubo pérdida real de datos.** El mecanismo real — `pg_cron` `sync-chatwoot-diario` llamando a `chatwoot-sync` con el **mismo payload, byte a byte**, a la **misma hora** — está y estuvo funcionando correctamente todos los días. Verificado con evidencia real (no solo `cron.job_run_details`, que según la lección de la sección 15 no basta):
+
+- `knsmqbkdsfhttizaepzv` (Supabase de `simplia_leads`): `cw.sync_runs` con `status: 'success'` todos los días del 21 al 30 de julio, sin huecos.
+- `imfgvtcqisknzuyzhsur` (Supabase SaaS de `simplia-leads-saas`): mismo job activo y saludable.
+- `vbcswxtioavfywxplkus` (monte-midas-dashboard) y `ovibbweeoxpqflbtzazx` (quski-oro-dashboard): **no se pudieron verificar directamente** — sus organizaciones de Supabase no son accesibles con el token de gestión disponible en esta sesión (403). Verificación pendiente por parte de Dirección antes de tocar esos 2 repos (ver "Pendiente" abajo).
+
+### Fix aplicado
+
+Eliminado `.github/workflows/daily-sync.yml` (código muerto/duplicado, cero valor: mismo endpoint, mismo payload, misma hora que el `pg_cron` ya activo) únicamente en los repos donde se confirmó con evidencia real que el `pg_cron` equivalente funciona:
+
+- `simplia-leads-saas` — commit `93bbd05`.
+- `simplia_leads` — commit `dbb962f`.
+
+**Pendiente**: `monte-midas-dashboard` y `quski-oro-dashboard` — Dirección va a verificar manualmente `cron.job_run_details`/`cw.sync_runs` en esos 2 proyectos de Supabase (consulta SQL provista) antes de autorizar el mismo borrado ahí. Regla aplicada a propósito: no se borra nada sin evidencia de que el reemplazo (`pg_cron`) esté sano en ese proyecto específico.
+
+### Lección para futuras investigaciones
+
+Antes de "arreglar" un cron o workflow que falla, comprobar si ya existe **otro** mecanismo haciendo lo mismo (mismo endpoint, mismo payload) — puede que el que falla sea el obsoleto y el que hay que tocar sea ninguno. Además: cuando un mismo archivo de workflow se propaga a varios repos "clonados" (snapshots para despliegue), un bug en uno está en todos — vale la pena revisar los repos hermanos aunque solo lleguen alertas de algunos.
