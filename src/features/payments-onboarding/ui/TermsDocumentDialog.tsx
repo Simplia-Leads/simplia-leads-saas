@@ -10,6 +10,7 @@ import {
 } from "@/components/ui/dialog";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import type { TermsDocument } from "../model/types";
+import { parseTermsBlocks } from "../model/termsBlocks";
 
 interface TermsDocumentDialogProps {
     open: boolean;
@@ -17,75 +18,6 @@ interface TermsDocumentDialogProps {
     onOpenChange: (open: boolean) => void;
     onRead?: () => void;
 }
-
-type RenderBlock =
-    | { type: "heading"; level: number; text: string }
-    | { type: "paragraph"; text: string }
-    | { type: "list"; items: string[] };
-
-const normalizeTermsContent = (content: string) =>
-    content
-        .replace(/\\n/g, "\n")
-        .replace(/\r\n/g, "\n")
-        .replace(/\n{3,}/g, "\n\n")
-        .trim();
-
-const stripMarkdown = (text: string) =>
-    text
-        .replace(/^\s*#+\s*/, "")
-        .replace(/\*\*(.*?)\*\*/g, "$1")
-        .replace(/\*(.*?)\*/g, "$1")
-        .trim();
-
-const parseTermsBlocks = (content: string): RenderBlock[] => {
-    const lines = normalizeTermsContent(content).split("\n");
-    const blocks: RenderBlock[] = [];
-    let paragraph: string[] = [];
-    let listItems: string[] = [];
-
-    const flushParagraph = () => {
-        if (!paragraph.length) return;
-        blocks.push({ type: "paragraph", text: stripMarkdown(paragraph.join(" ")) });
-        paragraph = [];
-    };
-
-    const flushList = () => {
-        if (!listItems.length) return;
-        blocks.push({ type: "list", items: listItems.map(stripMarkdown) });
-        listItems = [];
-    };
-
-    for (const rawLine of lines) {
-        const line = rawLine.trim();
-        if (!line) {
-            flushParagraph();
-            flushList();
-            continue;
-        }
-
-        const heading = line.match(/^(#{1,4})\s+(.+)$/);
-        if (heading) {
-            flushParagraph();
-            flushList();
-            blocks.push({ type: "heading", level: heading[1].length, text: stripMarkdown(heading[2]) });
-            continue;
-        }
-
-        const listItem = line.match(/^(\d+\.|-)\s+(.+)$/);
-        if (listItem) {
-            flushParagraph();
-            listItems.push(listItem[2]);
-            continue;
-        }
-
-        flushList();
-        paragraph.push(line);
-    }
-
-    flushParagraph();
-    flushList();
-    return blocks;
-};
 
 export const TermsDocumentDialog = ({ open, terms, onOpenChange, onRead }: TermsDocumentDialogProps) => {
     const blocks = parseTermsBlocks(terms.contentMd);

@@ -12,6 +12,7 @@ const ActivatePlanPage = lazy(() => import("@/pages/CheckoutPage")
     .then((module) => ({ default: module.ActivatePlanPage })));
 const CheckoutLookupPage = lazy(() => import("@/pages/CheckoutLookupPage"));
 const CheckoutStatusPage = lazy(() => import("@/pages/CheckoutStatusPage"));
+const TermsPage = lazy(() => import("@/pages/TermsPage"));
 const ForgotPassword = lazy(() => import("@/pages/ForgotPassword"));
 const ResetPassword = lazy(() => import("@/pages/ResetPassword"));
 const Team = lazy(() => import("@/pages/Team"));
@@ -40,6 +41,7 @@ export const AppRouter = () => (
                 <Route path="/checkout" element={<CheckoutPage />} />
                 <Route path="/checkout/status" element={<CheckoutLookupPage />} />
                 <Route path="/checkout/status/:token" element={<CheckoutStatusPage />} />
+                <Route path="/terminos" element={<TermsPage />} />
                 <Route
                     path="/activar-plan"
                     element={
