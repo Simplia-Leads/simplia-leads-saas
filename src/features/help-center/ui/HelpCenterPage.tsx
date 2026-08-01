@@ -71,8 +71,7 @@ const WhatsAppButton = ({ url }: { url: string }) => (
     </a>
 );
 
-const SupportContact = ({ email, whatsappUrl }: {
-    email: string | null;
+const SupportContact = ({ whatsappUrl }: {
     whatsappUrl: string | null;
 }) => {
     const queryClient = useQueryClient();
@@ -199,12 +198,17 @@ const SupportContact = ({ email, whatsappUrl }: {
                         </div>
                     </div>
                     <div className="mt-4 flex justify-end">
-                        <Button onClick={contact} disabled={!email || submitMutation.isPending}>
+                        {/* El envío NUNCA se bloquea por configuración interna de
+                            enrutamiento: el backend siempre registra el ticket y cae a un
+                            destino por defecto si no hay canal de correo cargado. Antes esto
+                            estaba atado a `channel.email`, así que un canal faltante dejaba al
+                            cliente sin poder pedir soporte ("El servicio de soporte no está
+                            disponible en este momento") pese a que el sistema funcionaba. */}
+                        <Button onClick={contact} disabled={submitMutation.isPending}>
                             {submitMutation.isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Send className="mr-2 h-4 w-4" />}
                             {submitMutation.isPending ? 'Enviando...' : 'Enviar solicitud'}
                         </Button>
                     </div>
-                    {!email && <p className="mt-3 text-right text-xs text-muted-foreground">El servicio de soporte no está disponible en este momento.</p>}
                 </div>
             </div>
             <MyTicketsPanel />
@@ -549,7 +553,7 @@ const HelpCenterPage = () => {
                 </TabsContent>
 
                 <TabsContent value="support">
-                    <SupportContact email={data.channel.email?.destination ?? null} whatsappUrl={data.channel.whatsapp?.destination ?? null} />
+                    <SupportContact whatsappUrl={data.channel.whatsapp?.destination ?? null} />
                 </TabsContent>
             </Tabs>
 

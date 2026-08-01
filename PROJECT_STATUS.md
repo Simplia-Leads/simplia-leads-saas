@@ -683,7 +683,7 @@ Jefatura entregó una revisión funcional del Centro de Ayuda y Facturación con
 - **Tokens Meta (C07)**: migrados de columnas en texto plano a Supabase Vault (`_shared/meta-secrets.ts`, vault-first con fallback y auto-cura), con acción `revoke_token` y botón "Revocar token" en ambas integraciones. `Resolve Business` en n8n (citas y reuniones) actualizado a mano en la UI para leer ambos tokens por Vault — ver `N8N_WORKFLOW.md`.
 - **FAQs (C08)**: interruptor dividido en `faqs_enabled`/`videos_enabled` — FAQs ya **activas** en producción (23 publicadas, cobertura mínima de 2 por categoría en las 6 exigidas, incluidas las 2 categorías nuevas `zero_data`/`sql`); Videos guía sigue apagado hasta los 12 Loom.
 - **Jerga "BRE" (C09)**: eliminada de texto **y** de ruta — `/onboarding-bre` → `/configuracion-inicial`, con redirect permanente (`LegacyOnboardingRedirect`) porque ya hay correos reales enviados con la ruta vieja. Nueva versión de T&C (`2026-07-p2`) sin el término, sin tocar la versión ya firmada.
-- **OpenAI (C11)**: ya decidido y en producción desde antes — Simplia asume el costo con una key global; solo quedó documentado formalmente en SL-PMO-009.
+- **OpenAI (C11)**: en su momento se decidió que Simplia asumiera todo con una key global (SL-PMO-009). ⚠️ **Superado el 2026-07-30 por SL-PMO-010**: ahora son 3 claves por superficie — la global de Simplia solo para el onboarding, una por cliente (de Simplia) para la app, y **la del bot la crea y paga el propio negocio**. Verificado en vivo el 2026-07-31 en citas y reuniones.
 - **Ajustes (C12)**: el bloqueo técnico real que impedía que "Publicar"/"Rollback" tuvieran efecto (`Bring BRE bot version` ignoraba `status`) quedó corregido — ver sección 17 arriba. El módulo Ajustes → Bot en sí sigue en construcción; el Video 19 no se graba hasta que pase QA.
 - **n8n — protocolo de edición reconfirmado**: la API pública de n8n rechaza con 400 cualquier `PUT` que incluya `settings.binaryMode`/`availableInMCP`, incluso reenviándolos tal cual los devuelve un `GET`. Los dos cambios de esta sección (Meta Vault, versión publicada) se aplicaron a mano en la UI de n8n y se verificaron después por lectura — mismos `settings`, mismo número de nodos, mismos nodos deshabilitados en ambos workflows.
 - **Pendiente real, no de contenido**: prueba en vivo del kill switch/horario de atención (ya implementado y verificado por código desde antes de esta revisión, nunca antes exercised en producción con un toggle real); endurecimiento no urgente del cálculo de zona horaria en `activation schedule`; verificación end-to-end de Google Calendar/Gmail con un negocio real. Ninguno bloquea nada de lo ya desplegado.
@@ -760,3 +760,35 @@ Al re-verificar el fix de resolución de tickets, `support_tickets`/`support_tic
 Con la revisión de código como único mecanismo de verificación disponible, se encontró y corrigió un hueco adicional en el mismo flujo: **`reply_to_ticket` (cuando el cliente responde o reabre un ticket) no notificaba a nadie en Simplia** — quedaba como actualización en la base de datos esperando que un agente revisara `/admin` por su cuenta. Se agregó el mismo patrón de correo que ya usaba `submit_support_request` (mismo canal `email` de `support_channels`, mismo fallback), con asunto distinto para reapertura vs. respuesta normal. Desplegado.
 
 También se encontró que `support_sla_sweep` (recordatorio a 2 días hábiles, cierre automático a 5) llevaba desde su despliegue en Fase 2 corriendo cada 30 minutos en modo `dryRun` únicamente (`billing_settings.support_sla_automation.enabled = false`) — calculaba candidatos pero nunca actuaba, pendiente de un encendido explícito tras una corrida limpia. Se activó (`enabled = true`) aprovechando que no hay negocios de prueba activos que un cierre automático inesperado pudiera afectar.
+
+## 23. Causa raíz de las FAQs invisibles + soporte completo end-to-end (2026-08-01)
+
+Con "Test 1"/"Test 2" recreados fue posible reproducir en vivo (generando una sesión real del usuario vía Admin API y llamando `get_help_center` igual que el navegador) y se cerraron tres cosas.
+
+### FAQs vacías: bug de JavaScript en el filtro de audiencia
+
+**Síntoma**: `/ayuda` > Preguntas FAQ mostraba "No encontramos preguntas con esos filtros" pese a 23 FAQs `published`, `faqs_enabled = true` y rol correcto. Las revisiones anteriores no lo encontraron porque cada pieza, por separado, estaba bien.
+
+**Causa raíz** (medida, no deducida — se instrumentó la respuesta temporalmente y devolvió `rol resuelto: company_owner`, `FAQs crudas: 23`, `FAQs entregadas: 0`):
+
+```js
+asArray(row.audience_roles).map(cleanText).includes(profile.role || "")
+```
+
+`Array.prototype.map` pasa `(elemento, índice, array)` al callback, y `cleanText(value, max = 10000)` interpreta ese **índice como `max`**. Cada rol quedaba truncado a `índice` caracteres: `"company_owner"` → `""` en la posición 0, `"company_admin"` → `"c"` en la 1. El `includes` no coincidía **nunca**, con ningún rol. Es decir: el filtro de audiencia de FAQs y videos **jamás funcionó** desde que se escribió — no era un problema de datos, de despliegue ni de caché.
+
+**Corregido** con callback explícito, más dos endurecimientos: `platform_admin` ve todo el contenido (necesario para revisar lo publicado y para "Entrar como administrador"), y un registro sin `audience_roles` se considera visible para todos en vez de desaparecer en silencio. Verificado en producción: `faqs recibidas: 23`.
+
+**Regla para el futuro**: en `support-api`, `cleanText`/`nullableText` reciben un segundo parámetro `max`, así que **nunca** pasarlas peladas a `map`/`filter`. Se auditó el resto del repositorio: las homónimas de `ai-reporting.ts`, `send-scheduled-reports` y `cleanup-expired-trials` son de un solo argumento y no tienen el problema.
+
+### "El servicio de soporte no está disponible": el cliente no podía pedir soporte
+
+El botón "Enviar solicitud" estaba deshabilitado. Causa: el canal **global** de correo (`support_channels`, `organization_id is null`) había desaparecido de producción (`pg_stat_user_tables`: 3 inserts, 1 delete), y el frontend usaba ese dato de enrutamiento interno para habilitar el envío. El backend nunca dependió de él — `submitSupportRequest` siempre tuvo destino por defecto — así que el sistema funcionaba y aun así el cliente veía la puerta cerrada.
+
+Doble corrección: el frontend ya **no** condiciona el envío a configuración interna (migración `20260801120000` restaura además el canal, idempotente, para que el enrutamiento sea el correcto y administrable desde `/admin` en vez de caer al valor por defecto del código).
+
+### Trazabilidad completa del caso que entra por WhatsApp
+
+El flujo pedido: el negocio escribe por WhatsApp → se le resuelve ahí → Simplia registra el ticket con fotos → el negocio lo ve en su login. Faltaban dos piezas: la entrada de apertura de un ticket creado desde `/admin` se guardaba con el default `is_internal = true` (invisible para el cliente) y no se enviaba ningún aviso. Ahora la apertura es visible, indica el canal de origen ("El equipo de Simplia registró este caso reportado por WhatsApp") y se notifica por correo al negocio. En la UI se agregó el selector **"Canal de origen"** y, al crear, el ticket **se abre automáticamente** para poder adjuntar las capturas en el acto (los adjuntos solo se suben desde el detalle).
+
+La matriz completa de "quién se entera de qué" en cada evento quedó documentada en `docs/help-center/OPERACION_SOPORTE_SLA_Y_CANALES.md` §5.1.

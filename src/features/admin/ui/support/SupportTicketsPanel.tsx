@@ -143,7 +143,7 @@ export const SupportTicketsPanel = ({ tickets, organizations, staff, updates, at
         }
         setSaving(true);
         try {
-            await supportClient.createTicket({
+            const { id } = await supportClient.createTicket({
                 ...draft,
                 assignedTo: draft.assignedTo || null,
                 contactName: draft.contactName || null,
@@ -153,7 +153,12 @@ export const SupportTicketsPanel = ({ tickets, organizations, staff, updates, at
             await onSaved();
             setCreateOpen(false);
             setDraft(EMPTY_TICKET);
-            toast.success('Ticket creado.');
+            // Se abre el ticket recién creado: el caso típico (registrar algo que
+            // llegó por WhatsApp) sigue con adjuntar las capturas, y eso solo se
+            // puede hacer desde el detalle. Sin esto había que buscarlo a mano en
+            // la tabla antes de poder subir una sola foto.
+            if (id) setSelectedId(id);
+            toast.success('Ticket creado. Puedes adjuntar capturas aquí mismo.');
         } catch (error) {
             toast.error(error instanceof Error ? error.message : 'No se pudo crear el ticket.');
         } finally {
@@ -269,6 +274,19 @@ export const SupportTicketsPanel = ({ tickets, organizations, staff, updates, at
                         <div className="space-y-2"><Label>Categoría</Label><Select value={draft.category} onValueChange={(value) => setDraft({ ...draft, category: value as SupportTicketCategory })}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent>{CATEGORIES.map((category) => <SelectItem key={category} value={category}>{CATEGORY_LABELS[category]}</SelectItem>)}</SelectContent></Select></div>
                         <div className="space-y-2"><Label>Prioridad</Label><Select value={draft.priority} onValueChange={(value) => setDraft({ ...draft, priority: value as SupportTicketPriority })}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent>{PRIORITIES.map((priority) => <SelectItem key={priority} value={priority}>{priority.toUpperCase()}</SelectItem>)}</SelectContent></Select></div>
                         <div className="space-y-2"><Label>Responsable</Label><Select value={draft.assignedTo || 'unassigned'} onValueChange={(value) => setDraft({ ...draft, assignedTo: value === 'unassigned' ? '' : value })}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent><SelectItem value="unassigned">Sin asignar</SelectItem>{staff.map((person) => <SelectItem key={person.id} value={person.id}>{person.displayName || person.email}</SelectItem>)}</SelectContent></Select></div>
+                        <div className="space-y-2">
+                            <Label>Canal de origen</Label>
+                            <Select value={draft.sourceChannel} onValueChange={(value) => setDraft({ ...draft, sourceChannel: value })}>
+                                <SelectTrigger><SelectValue /></SelectTrigger>
+                                {/* Solo los valores que admite el CHECK de support_tickets.source_channel. */}
+                                <SelectContent>
+                                    <SelectItem value="whatsapp_group">WhatsApp del negocio</SelectItem>
+                                    <SelectItem value="internal">Interno (detectado por Simplia)</SelectItem>
+                                    <SelectItem value="email">Correo</SelectItem>
+                                </SelectContent>
+                            </Select>
+                            <p className="text-xs text-muted-foreground">Queda registrado en el ticket y el cliente lo ve en "Mis solicitudes".</p>
+                        </div>
                         <div className="space-y-2 sm:col-span-2"><Label>Título</Label><Input value={draft.title} onChange={(event) => setDraft({ ...draft, title: event.target.value })} /></div>
                         <div className="space-y-2 sm:col-span-2"><Label>Descripción</Label><Textarea rows={4} value={draft.description} onChange={(event) => setDraft({ ...draft, description: event.target.value })} /></div>
                         <div className="space-y-2"><Label>Nombre de contacto</Label><Input value={draft.contactName} onChange={(event) => setDraft({ ...draft, contactName: event.target.value })} /></div>

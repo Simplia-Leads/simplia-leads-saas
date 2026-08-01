@@ -46,10 +46,14 @@ No existe un grupo general compartido entre negocios. Cada negocio tiene su prop
 
 ### 2.3 Trazabilidad de un caso que llegó por WhatsApp
 
-1. El agente que atiende el grupo abre `/admin` > `Soporte` > `Tickets`.
-2. Crea el ticket con `admin_create_support_ticket`, asignando `source_channel='whatsapp_group'`.
-3. Completa módulo, categoría, prioridad y descripción.
-4. El cliente ve el caso en "Mis solicitudes" con su código SUP, aunque nunca haya usado el formulario web.
+Este es el flujo que justifica el modelo híbrido: el negocio escribe por WhatsApp, se le resuelve por ahí mismo, y el ticket existe para que quede **registro consultable por ambas partes**.
+
+1. El agente que atiende el grupo abre `/admin` > `Soporte` > `Tickets` > "Nuevo ticket".
+2. Selecciona la empresa y, en **"Canal de origen"**, elige **"WhatsApp del negocio"** (`source_channel='whatsapp_group'`).
+3. Completa módulo, categoría, prioridad, título y descripción de lo que se atendió.
+4. Al crear, el ticket **se abre automáticamente** para poder **adjuntar las capturas** en el mismo momento (los adjuntos solo se pueden subir desde el detalle, y son visibles para el cliente).
+5. El sistema registra una entrada visible de apertura ("El equipo de Simplia registró este caso reportado por WhatsApp") y **envía un correo al negocio** avisando que su solicitud quedó registrada.
+6. El cliente ve el caso en "Mis solicitudes" con su código SUP, la descripción, los adjuntos y puede responder ahí — aunque nunca haya usado el formulario web.
 
 ### 2.4 Estado a la fecha de este documento
 
@@ -116,6 +120,23 @@ stateDiagram-v2
 - Los adjuntos que el agente sube desde `/admin` (sección "Adjuntos" del ticket) son visibles para el cliente por defecto — antes quedaban invisibles (`visible_to_customer` nacía en `false` y nada lo cambiaba).
 - El cliente solo ve, en "Mis solicitudes", las actualizaciones con `is_internal=false`.
 - **El equipo de Simplia también recibe correo cuando el cliente responde o reabre un ticket** (desde 2026-07-30, `reply_to_ticket`): antes, una respuesta del cliente solo quedaba como actualización en la base de datos, sin ninguna notificación — dependía de que un agente revisara `/admin` por su cuenta. Ahora llega un correo al mismo destino configurado en `support_channels` (canal `email`), con asunto distinto si es una respuesta normal ("Cliente respondió") o una reapertura de un caso ya cerrado ("Cliente reabrió el ticket").
+- **Un ticket que abre Simplia por el negocio también le avisa y le queda visible** (desde 2026-08-01, `admin_create_support_ticket`): la entrada de apertura se guarda `is_internal=false` (antes caía en el default `true`, o sea invisible) y se envía correo al negocio. Sin esto, un caso registrado desde `/admin` aparecía en la lista del cliente pero sin ninguna entrada en el hilo ni aviso.
+
+### 5.1 Matriz de notificaciones (quién se entera de qué)
+
+| Evento | Se entera el cliente | Se entera Simplia |
+|---|---|---|
+| Cliente envía solicitud desde `/ayuda` | Código SUP en pantalla + caso en "Mis solicitudes" | Correo al canal `email` |
+| Simplia crea el ticket por el negocio (caso de WhatsApp) | Correo + entrada visible en el hilo | Es quien lo crea |
+| Simplia responde ("Responder al cliente") | Correo + respuesta visible en el hilo | — |
+| Simplia resuelve/cierra ("Guardar cambios") | Correo + nota de resolución visible | — |
+| Simplia adjunta un archivo | Visible y descargable en "Mis solicitudes" | — |
+| Cliente responde | — | Correo ("Cliente respondió") |
+| Cliente reabre un caso cerrado | — | Correo ("Cliente reabrió el ticket") |
+| 2 días hábiles sin respuesta del cliente | Correo de recordatorio + entrada visible | — |
+| 5 días hábiles sin respuesta | Correo de cierre + entrada visible (reabrible) | — |
+
+Nota interna (`admin_add_ticket_note`) es la **única** vía que no llega al cliente por ningún medio.
 
 ## 6. Escalamiento y responsables
 

@@ -174,7 +174,24 @@ const listHelpCenter = async (supabase: SupabaseClient, profile: AuthProfile) =>
     const settingsRow = settings as UnknownRecord | null;
     const faqsEnabled = Boolean(settingsRow?.faqs_enabled);
     const videosEnabled = Boolean(settingsRow?.videos_enabled);
-    const roleFilter = (row: UnknownRecord) => asArray(row.audience_roles).map(cleanText).includes(profile.role || "");
+    // OJO con el `.map(cleanText)` de la versión anterior: `Array.prototype.map`
+    // pasa (elemento, índice, array) al callback, y `cleanText(value, max)` toma
+    // ese índice como `max`, así que cada rol quedaba truncado a `índice`
+    // caracteres ("company_owner" → "" en la posición 0, "c" en la 1, …). El
+    // filtro nunca coincidía con NINGÚN rol: /ayuda mostraba 0 FAQs y 0 videos
+    // para todo el mundo, aunque el contenido estuviera publicado y el rol
+    // fuera el correcto. Por eso el callback va explícito aquí.
+    const roleFilter = (row: UnknownRecord) => {
+        // El equipo de Simplia ve todo el contenido, también cuando entra a la
+        // app de un negocio con "Entrar como administrador" — necesita poder
+        // revisar exactamente lo que se publicó.
+        if (profile.isPlatformAdmin) return true;
+        const audienceRoles = asArray(row.audience_roles).map((value) => cleanText(value));
+        // Sin audiencia declarada = visible para todos: un registro cargado sin
+        // roles no debe desaparecer en silencio.
+        if (!audienceRoles.length) return true;
+        return audienceRoles.includes(profile.role || "");
+    };
 
     const [{ data: videos, error: videosError }, { data: faqs, error: faqsError }] = await Promise.all([
         videosEnabled
@@ -187,21 +204,6 @@ const listHelpCenter = async (supabase: SupabaseClient, profile: AuthProfile) =>
     if (videosError) throw new Error(videosError.message);
     if (faqsError) throw new Error(faqsError.message);
 
-    const rawFaqs = (faqs ?? []) as UnknownRecord[];
-    const filteredFaqs = rawFaqs.filter(roleFilter);
-    // TEMP DIAG (2026-07-30, quitar tras confirmar el reporte de FAQs vacías en /ayuda):
-    // no cambia el comportamiento, solo deja evidencia en los logs de la función para
-    // la próxima vez que un cliente real cargue /ayuda.
-    console.log("[diag-faq]", JSON.stringify({
-        role: profile.role,
-        organizationId: profile.organizationId,
-        faqsEnabled,
-        rawFaqsCount: rawFaqs.length,
-        filteredFaqsCount: filteredFaqs.length,
-        sampleAudienceRoles: rawFaqs[0]?.audience_roles ?? null,
-        sampleAudienceRolesType: typeof rawFaqs[0]?.audience_roles,
-    }));
-
     return {
         // `enabled` se conserva por compatibilidad con clientes viejos que no
         // conozcan los dos flags nuevos; refleja "hay algo prendido".
@@ -211,7 +213,11 @@ const listHelpCenter = async (supabase: SupabaseClient, profile: AuthProfile) =>
         minimum_published_videos: asNumber(settingsRow?.minimum_published_videos, 12),
         organization_name: cleanText((organization as UnknownRecord | null)?.name),
         videos: ((videos ?? []) as UnknownRecord[]).filter(roleFilter),
-        faqs: filteredFaqs,
+        faqs: ((faqs ?? []) as UnknownRecord[]).filter(roleFilter),
+        // El cliente siempre puede enviar una solicitud: si no hay canal de
+        // correo configurado, `submitSupportRequest` cae al destino interno por
+        // defecto. La UI no debe bloquear el envío por esto (antes lo hacía).
+        support_available: true,
         channel: channels,
     };
 };
@@ -954,12 +960,39 @@ const createTicket = async (supabase: SupabaseClient, profile: AuthProfile, body
     };
     const { data, error } = await supabase.from("support_tickets").insert(payload).select("*").single();
     if (error) throw new Error(error.message);
+
+    // Un ticket que abre Simplia por el negocio (típicamente un caso que llegó
+    // por su grupo de WhatsApp) existe justamente PARA que quede registro del
+    // lado del cliente: la entrada de apertura va visible (`is_internal=false`),
+    // no como nota interna, para que aparezca en "Mis solicitudes" con el
+    // contexto de por dónde entró el caso.
+    const sourceChannel = cleanText(payload.source_channel);
+    const originLabel = sourceChannel === "whatsapp_group"
+        ? "El equipo de Simplia registró este caso reportado por WhatsApp."
+        : "El equipo de Simplia registró este caso.";
     await supabase.from("support_ticket_updates").insert({
         ticket_id: data.id,
         actor_user_id: profile.userId,
         update_type: "created",
-        body: "Ticket creado.",
+        body: originLabel,
+        is_internal: false,
     });
+
+    // Avisar al negocio de que su caso quedó registrado y dónde seguirlo.
+    const emailSent = await notifyTicketContact(supabase, data as UnknownRecord, {
+        subject: `[${cleanText(data.ticket_number)}] Registramos tu solicitud de soporte`,
+        title: `Solicitud ${escapeHtml(data.ticket_number)} registrada`,
+        message: `${escapeHtml(originLabel)}<br><br><strong>Módulo:</strong> ${escapeHtml(moduleName)}<br><strong>Asunto:</strong> ${escapeHtml(title)}<br><br>${escapeHtml(description).replaceAll("\n", "<br>")}`,
+    });
+    if (!emailSent) {
+        await supabase.from("support_ticket_updates").insert({
+            ticket_id: data.id,
+            actor_user_id: profile.userId,
+            update_type: "note",
+            body: "No se pudo enviar la notificación por correo de la creación de este ticket (revisar que el negocio tenga correo de contacto).",
+            is_internal: true,
+        });
+    }
     return data;
 };
 

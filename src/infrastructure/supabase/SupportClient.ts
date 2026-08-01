@@ -324,8 +324,9 @@ export const supportClient = {
         return invoke({ action: 'admin_save_support_channel', ...input });
     },
 
-    createTicket(input: Record<string, unknown>) {
-        return invoke({ action: 'admin_create_support_ticket', ...input });
+    async createTicket(input: Record<string, unknown>): Promise<{ id: string }> {
+        const result = await invoke<BaseResponse & Raw>({ action: 'admin_create_support_ticket', ...input });
+        return { id: text(record(result.item).id) };
     },
 
     updateTicket(ticketId: string, input: Record<string, unknown>) {
