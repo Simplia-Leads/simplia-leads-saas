@@ -560,6 +560,30 @@ const createMyTicketAttachmentUpload = async (supabase: SupabaseClient, profile:
     return { storagePath, token: data.token };
 };
 
+/**
+ * Valida que el mensaje al que se quiere colgar un adjunto exista y pertenezca
+ * al mismo ticket. Devuelve null cuando no se mandó `updateId` (adjunto suelto,
+ * de la solicitud original). Rechaza un id de otro ticket en vez de ignorarlo,
+ * para que un archivo nunca termine colgado de una conversación ajena.
+ */
+const resolveAttachmentUpdateId = async (
+    supabase: SupabaseClient,
+    ticketId: string,
+    rawUpdateId: unknown,
+): Promise<string | null> => {
+    const updateId = cleanText(rawUpdateId);
+    if (!updateId) return null;
+    const { data, error } = await supabase
+        .from("support_ticket_updates")
+        .select("id")
+        .eq("id", updateId)
+        .eq("ticket_id", ticketId)
+        .maybeSingle();
+    if (error) throw new Error(error.message);
+    if (!data) throw new Error("El mensaje al que intentas adjuntar no pertenece a este ticket.");
+    return updateId;
+};
+
 const registerMyTicketAttachment = async (supabase: SupabaseClient, profile: AuthProfile, body: UnknownRecord) => {
     const ticketId = cleanText(body.ticketId);
     const storagePath = cleanText(body.storagePath, 1000);
@@ -575,8 +599,12 @@ const registerMyTicketAttachment = async (supabase: SupabaseClient, profile: Aut
     if (!storagePath.startsWith(`${ticket.organization_id}/${ticket.id}/`)) {
         throw new Error("El adjunto no corresponde a este ticket.");
     }
+    // Un adjunto puede acompañar a un mensaje concreto de la conversación; se
+    // valida que ese mensaje sea de ESTE ticket antes de vincularlo.
+    const updateId = await resolveAttachmentUpdateId(supabase, cleanText(ticket.id), body.updateId);
     const { data, error } = await supabase.from("support_ticket_attachments").insert({
         ticket_id: ticket.id,
+        update_id: updateId,
         storage_path: storagePath,
         file_name: fileName,
         content_type: contentType,
@@ -585,13 +613,17 @@ const registerMyTicketAttachment = async (supabase: SupabaseClient, profile: Aut
         visible_to_customer: true,
     }).select("*").single();
     if (error) throw new Error(error.message);
-    await supabase.from("support_ticket_updates").insert({
-        ticket_id: ticket.id,
-        actor_user_id: profile.userId,
-        update_type: "attachment",
-        body: `Adjunto agregado: ${fileName}`,
-        is_internal: false,
-    });
+    // Si va dentro de un mensaje, el archivo ya se ve en esa burbuja: una
+    // entrada extra "Adjunto agregado" solo duplicaría ruido en el hilo.
+    if (!updateId) {
+        await supabase.from("support_ticket_updates").insert({
+            ticket_id: ticket.id,
+            actor_user_id: profile.userId,
+            update_type: "attachment",
+            body: `Adjunto agregado: ${fileName}`,
+            is_internal: false,
+        });
+    }
     return data;
 };
 
@@ -1088,7 +1120,7 @@ const updateTicket = async (supabase: SupabaseClient, profile: AuthProfile, body
     // de correo que una respuesta explícita vía admin_reply_ticket.
     const isResolution = updateType === "resolution";
     const resolutionMessage = isResolution ? nullableText(body.resolutionNotes, 4000) : null;
-    await supabase.from("support_ticket_updates").insert({
+    const { data: insertedUpdate } = await supabase.from("support_ticket_updates").insert({
         ticket_id: ticketId,
         actor_user_id: profile.userId,
         update_type: updateType,
@@ -1097,7 +1129,7 @@ const updateTicket = async (supabase: SupabaseClient, profile: AuthProfile, body
             : nullableText(body.updateNote, 4000),
         metadata: changeMetadata,
         is_internal: !isResolution,
-    });
+    }).select("id").single();
     if (isResolution) {
         const emailSent = await notifyTicketContact(supabase, data as UnknownRecord, {
             subject: `[${cleanText((data as UnknownRecord).ticket_number)}] Tu solicitud fue marcada como resuelta`,
@@ -1114,7 +1146,9 @@ const updateTicket = async (supabase: SupabaseClient, profile: AuthProfile, body
             });
         }
     }
-    return data;
+    // `updateId` permite que la UI adjunte archivos a la nota de resolución
+    // recién creada (van dentro de ese mensaje, no sueltos en el ticket).
+    return { ...(data as UnknownRecord), update_id: (insertedUpdate as UnknownRecord | null)?.id ?? null };
 };
 
 Deno.serve(async (req) => {
@@ -1298,8 +1332,10 @@ Deno.serve(async (req) => {
             if (!ticketId || !storagePath || !fileName || !ALLOWED_ATTACHMENT_TYPES.has(contentType) || sizeBytes < 1 || sizeBytes > MAX_ATTACHMENT_BYTES) {
                 throw new Error("Metadatos de adjunto inválidos.");
             }
+            const attachmentUpdateId = await resolveAttachmentUpdateId(supabase, ticketId, body.updateId);
             const { data, error } = await supabase.from("support_ticket_attachments").insert({
                 ticket_id: ticketId,
+                update_id: attachmentUpdateId,
                 storage_path: storagePath,
                 file_name: fileName,
                 content_type: contentType,
@@ -1312,12 +1348,16 @@ Deno.serve(async (req) => {
                 visible_to_customer: true,
             }).select("*").single();
             if (error) throw new Error(error.message);
-            await supabase.from("support_ticket_updates").insert({
-                ticket_id: ticketId,
-                actor_user_id: admin.userId,
-                update_type: "attachment",
-                body: `Adjunto agregado: ${fileName}`,
-            });
+            // Dentro de un mensaje el archivo ya se ve en su burbuja; la entrada
+            // suelta solo aplica al adjuntar desde la sección "Adjuntos".
+            if (!attachmentUpdateId) {
+                await supabase.from("support_ticket_updates").insert({
+                    ticket_id: ticketId,
+                    actor_user_id: admin.userId,
+                    update_type: "attachment",
+                    body: `Adjunto agregado: ${fileName}`,
+                });
+            }
             return jsonResponse({ ok: true, item: data });
         }
 

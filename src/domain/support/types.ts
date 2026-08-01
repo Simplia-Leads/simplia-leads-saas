@@ -154,6 +154,8 @@ export interface MySupportTicket {
 export interface SupportAttachment {
     id: string;
     ticketId: string;
+    /** Mensaje de la conversación que acompaña; null = adjunto de la solicitud original. */
+    updateId: string | null;
     storagePath: string;
     fileName: string;
     contentType: string;

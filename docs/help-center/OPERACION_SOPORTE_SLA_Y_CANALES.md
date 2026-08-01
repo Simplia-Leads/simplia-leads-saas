@@ -138,7 +138,22 @@ stateDiagram-v2
 
 Nota interna (`admin_add_ticket_note`) es la **única** vía que no llega al cliente por ningún medio.
 
-### 5.2 Adjuntos: cómo se ven
+### 5.2 Adjuntos dentro de la conversación
+
+Desde el 2026-08-01 se pueden mandar archivos **dentro de un mensaje**, en los tres puntos donde se escribe algo que el cliente va a leer:
+
+| Dónde | Quién | Qué pasa |
+|---|---|---|
+| "Responder" en Mis solicitudes | Cliente | El archivo va colgado de su respuesta y Simplia lo ve en el historial, dentro de ese mensaje |
+| "Responder al cliente" en `/admin` | Simplia | El archivo va colgado de la respuesta y el cliente lo ve dentro de ese mensaje |
+| "Notas de resolución" en `/admin` | Simplia | El archivo acompaña a la nota de cierre |
+| Sección "Adjuntos" en `/admin` | Simplia | Archivo suelto del ticket, sin mensaje asociado |
+
+Límites por mensaje: hasta 3 archivos, 10 MB cada uno, PNG/JPG/WEBP/PDF.
+
+Técnicamente: `support_ticket_attachments.update_id` (migración `20260801140000`) apunta al mensaje que acompaña. `NULL` significa "de la solicitud original" y se muestra en el bloque de archivos del ticket, no dentro de una burbuja. El backend valida que el mensaje pertenezca al mismo ticket antes de vincularlo, y cuando el archivo va dentro de un mensaje **no** genera la entrada suelta "Adjunto agregado" (sería ruido duplicado).
+
+### 5.3 Adjuntos: cómo se ven
 
 Los adjuntos se muestran en una galería (`SupportAttachmentGallery`, compartida por `/admin` > Soporte y `/ayuda` > Mis solicitudes): miniatura para imágenes (con vista ampliada al hacer clic), icono para PDF, más nombre, peso, fecha y dos acciones — **Ver** (pestaña nueva) y **Descargar**.
 

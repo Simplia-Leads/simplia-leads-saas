@@ -800,3 +800,13 @@ Con el primer ticket real (SUP-000004, enviado desde Test 2 con un PDF adjunto),
 Se reemplazó por `SupportAttachmentGallery` (`src/shared/ui/support/`, compartido por ambas features, presentacional: recibe la lista y una función `resolveUrl` inyectada, sin importar de `domain/` para respetar las reglas de capas). Resuelve las URLs firmadas al abrir el ticket y renderiza **enlaces `<a>` reales** — que nunca se bloquean — con miniatura para imágenes, vista ampliada, icono para PDF, peso, fecha y acciones "Ver"/"Descargar" (esta última con `?download=` que Supabase Storage respeta). La vigencia de la URL firmada pasó de 300 s a 3600 s: con 5 minutos, un panel abierto un rato dejaba de servir las vistas previas sin ninguna señal.
 
 Verificado end-to-end contra SUP-000004: el cliente ve el hilo completo, ve el adjunto y su URL firmada responde `HTTP 206 · application/pdf`.
+
+### Adjuntos dentro de la conversación (no solo al abrir el caso)
+
+Al probar el ciclo completo apareció el último hueco: se podía conversar, pero **no adjuntar nada al responder** — ni el cliente ni Simplia. Los archivos solo entraban al abrir el ticket o desde la sección "Adjuntos", y quedaban sueltos, sin saber a qué mensaje pertenecían.
+
+Migración `20260801140000`: `support_ticket_attachments.update_id` (FK a `support_ticket_updates`, `on delete set null`) vincula cada archivo al mensaje que acompaña; `NULL` = adjunto de la solicitud original. El backend valida que el mensaje sea del mismo ticket antes de vincularlo, y omite la entrada suelta "Adjunto agregado" cuando el archivo va dentro de un mensaje (sería ruido duplicado). `reply_to_ticket`, `admin_reply_ticket` y `admin_update_support_ticket` devuelven ahora el id del mensaje creado para que la UI pueda colgarle los archivos.
+
+En la interfaz: nuevo `SupportFilePicker` (`src/shared/ui/support/`) en las tres cajas de texto que el cliente llega a leer — "Responder" del cliente, "Responder al cliente" y "Notas de resolución" de Simplia — con validación de tipo/tamaño/cantidad (3 archivos, 10 MB, PNG/JPG/WEBP/PDF) y chips removibles. Cada burbuja del hilo renderiza sus propios archivos con la galería, en ambos lados.
+
+Verificado end-to-end contra SUP-000004: respuesta creada → archivo subido con su `update_id` → aparece dentro de esa burbuja → el adjunto original sigue separado → la imagen se descarga (`content-type: image/png`).

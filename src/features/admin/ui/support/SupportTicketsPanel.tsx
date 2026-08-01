@@ -24,6 +24,7 @@ import type {
 import { SUPPORT_CATEGORY_LABELS, SUPPORT_STATUS_LABELS } from '@/domain/support/supportRules';
 import { supportClient } from '@/infrastructure/supabase/SupportClient';
 import { SupportAttachmentGallery } from '@/shared/ui/support/SupportAttachmentGallery';
+import { SupportFilePicker } from '@/shared/ui/support/SupportFilePicker';
 
 const STATUS_LABELS = SUPPORT_STATUS_LABELS;
 const CATEGORY_LABELS = SUPPORT_CATEGORY_LABELS;
@@ -102,12 +103,22 @@ export const SupportTicketsPanel = ({ tickets, organizations, staff, updates, at
     const [edit, setEdit] = useState<TicketEditDraft | null>(null);
     const [note, setNote] = useState('');
     const [reply, setReply] = useState('');
+    const [replyFiles, setReplyFiles] = useState<File[]>([]);
+    const [resolutionFiles, setResolutionFiles] = useState<File[]>([]);
     const [replying, setReplying] = useState(false);
     const [saving, setSaving] = useState(false);
 
     const selected = tickets.find((ticket) => ticket.id === selectedId) ?? null;
     const selectedUpdates = updates.filter((item) => item.ticketId === selectedId);
     const selectedAttachments = attachments.filter((item) => item.ticketId === selectedId);
+    // Los adjuntos sin `updateId` son los sueltos del ticket; los demás se
+    // muestran dentro del mensaje del historial que acompañan.
+    const ticketLevelAttachments = selectedAttachments.filter((item) => !item.updateId);
+    const attachmentsByUpdate = new Map<string, SupportAttachment[]>();
+    for (const attachment of selectedAttachments) {
+        if (!attachment.updateId) continue;
+        attachmentsByUpdate.set(attachment.updateId, [...(attachmentsByUpdate.get(attachment.updateId) ?? []), attachment]);
+    }
     const filtered = useMemo(() => {
         const needle = query.trim().toLocaleLowerCase('es');
         return tickets.filter((ticket) => {
@@ -175,9 +186,22 @@ export const SupportTicketsPanel = ({ tickets, organizations, staff, updates, at
         }
         setSaving(true);
         try {
-            await supportClient.updateTicket(selected.id, { ...edit, assignedTo: edit.assignedTo || null });
+            const { updateId } = await supportClient.updateTicket(selected.id, { ...edit, assignedTo: edit.assignedTo || null });
+            // Los archivos de la resolución van dentro de esa nota, para que el
+            // cliente los vea junto al mensaje de cierre y no sueltos.
+            let failed = 0;
+            for (const file of resolutionFiles) {
+                try {
+                    await supportClient.uploadAttachment(selected.id, file, updateId || undefined);
+                } catch {
+                    failed += 1;
+                }
+            }
+            setResolutionFiles([]);
             await onSaved();
-            toast.success('Ticket actualizado.');
+            toast.success(failed > 0
+                ? 'Ticket actualizado, pero no se pudieron adjuntar algunos archivos.'
+                : 'Ticket actualizado.');
         } catch (error) {
             toast.error(error instanceof Error ? error.message : 'No se pudo actualizar el ticket.');
         } finally {
@@ -204,10 +228,20 @@ export const SupportTicketsPanel = ({ tickets, organizations, staff, updates, at
         if (!selected || reply.trim().length < 2) return;
         setReplying(true);
         try {
-            const { emailSent } = await supportClient.adminReplyToTicket(selected.id, reply);
+            const { emailSent, updateId } = await supportClient.adminReplyToTicket(selected.id, reply);
+            let failed = 0;
+            for (const file of replyFiles) {
+                try {
+                    await supportClient.uploadAttachment(selected.id, file, updateId || undefined);
+                } catch {
+                    failed += 1;
+                }
+            }
             setReply('');
+            setReplyFiles([]);
             await onSaved();
-            toast.success(emailSent ? 'Respuesta enviada al cliente.' : 'Respuesta guardada, pero no se pudo notificar por correo.');
+            if (failed > 0) toast.error('La respuesta se envió, pero no se pudieron adjuntar algunos archivos.');
+            else toast.success(emailSent ? 'Respuesta enviada al cliente.' : 'Respuesta guardada, pero no se pudo notificar por correo.');
         } catch (error) {
             toast.error(error instanceof Error ? error.message : 'No se pudo enviar la respuesta.');
         } finally {
@@ -304,6 +338,13 @@ export const SupportTicketsPanel = ({ tickets, organizations, staff, updates, at
                                 <Label>Notas de resolución</Label>
                                 <p className="text-xs text-muted-foreground">Al resolver o cerrar el ticket, esto se envía al cliente por correo y queda visible en "Mis solicitudes" — no es una nota interna.</p>
                                 <Textarea rows={4} value={edit.resolutionNotes} onChange={(event) => setEdit({ ...edit, resolutionNotes: event.target.value })} placeholder="Qué se hizo, resultado y próximos pasos (esto lo verá el cliente)" />
+                                <SupportFilePicker
+                                    files={resolutionFiles}
+                                    onChange={setResolutionFiles}
+                                    onReject={(error) => toast.error(error)}
+                                    disabled={saving}
+                                    label="Adjuntar evidencia"
+                                />
                             </div>
                             {!selected.firstRespondedAt && <label className="flex items-center gap-2 text-sm sm:col-span-2"><Checkbox checked={edit.markFirstResponded} onCheckedChange={(checked) => setEdit({ ...edit, markFirstResponded: checked === true })} />Marcar primera respuesta</label>}
                         </section>
@@ -322,22 +363,59 @@ export const SupportTicketsPanel = ({ tickets, organizations, staff, updates, at
                                 <Label className="inline-flex cursor-pointer items-center rounded-md border px-3 py-2 text-sm font-medium hover:bg-accent"><FileUp className="mr-2 h-4 w-4" />Adjuntar<input type="file" className="sr-only" accept="image/png,image/jpeg,image/webp,application/pdf,video/mp4" onChange={(event) => void upload(event.target.files?.[0])} /></Label>
                             </div>
                             <SupportAttachmentGallery
-                                attachments={selectedAttachments}
+                                attachments={ticketLevelAttachments}
                                 resolveUrl={(attachmentId) => supportClient.openAttachment(attachmentId)}
-                                emptyLabel="Sin adjuntos. Lo que subas aquí lo verá también el cliente."
+                                emptyLabel="Sin adjuntos sueltos. Los archivos enviados dentro de un mensaje se ven en el historial."
                             />
                         </section>
 
                         <section className="space-y-3 border-t pt-6">
                             <h3 className="text-sm font-semibold">Responder al cliente</h3>
                             <p className="text-xs text-muted-foreground">A diferencia de una nota interna, esto queda visible en "Mis solicitudes" del cliente y le llega por correo.</p>
-                            <div className="flex gap-2">
-                                <Textarea rows={3} value={reply} onChange={(event) => setReply(event.target.value)} placeholder="Escribe la respuesta que verá el cliente" />
+                            <Textarea rows={3} value={reply} onChange={(event) => setReply(event.target.value)} placeholder="Escribe la respuesta que verá el cliente" />
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                                <SupportFilePicker
+                                    files={replyFiles}
+                                    onChange={setReplyFiles}
+                                    onReject={(error) => toast.error(error)}
+                                    disabled={replying}
+                                    label="Adjuntar imagen o PDF"
+                                />
                                 <Button onClick={() => void sendReply()} disabled={replying || reply.trim().length < 2}>{replying && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}Enviar</Button>
                             </div>
                         </section>
 
-                        <section className="space-y-3 border-t pt-6"><h3 className="text-sm font-semibold">Historial</h3><div className="flex gap-2"><Textarea rows={2} value={note} onChange={(event) => setNote(event.target.value)} placeholder="Agregar nota interna (no la ve el cliente)" /><Button variant="outline" onClick={() => void addNote()} disabled={saving || note.trim().length < 2}>Agregar</Button></div><div className="space-y-3">{selectedUpdates.map((item) => <div key={item.id} className={`border-l-2 pl-3 ${item.isInternal ? '' : 'border-l-blue-400'}`}><p className="text-xs font-medium">{item.updateType.replace(/_/g, ' ')} · {formatDate(item.createdAt)} · <span className={item.isInternal ? 'text-muted-foreground' : 'text-blue-600'}>{item.isInternal ? 'Interno' : 'Visible para el cliente'}</span></p>{item.body && <p className="mt-1 whitespace-pre-wrap text-sm text-muted-foreground">{item.body}</p>}</div>)}</div></section>
+                        <section className="space-y-3 border-t pt-6">
+                            <h3 className="text-sm font-semibold">Historial</h3>
+                            <div className="flex gap-2">
+                                <Textarea rows={2} value={note} onChange={(event) => setNote(event.target.value)} placeholder="Agregar nota interna (no la ve el cliente)" />
+                                <Button variant="outline" onClick={() => void addNote()} disabled={saving || note.trim().length < 2}>Agregar</Button>
+                            </div>
+                            <div className="space-y-3">
+                                {selectedUpdates.map((item) => {
+                                    const itemAttachments = attachmentsByUpdate.get(item.id) ?? [];
+                                    return (
+                                        <div key={item.id} className={`border-l-2 pl-3 ${item.isInternal ? '' : 'border-l-blue-400'}`}>
+                                            <p className="text-xs font-medium">
+                                                {item.updateType.replace(/_/g, ' ')} · {formatDate(item.createdAt)} ·{' '}
+                                                <span className={item.isInternal ? 'text-muted-foreground' : 'text-blue-600'}>
+                                                    {item.isInternal ? 'Interno' : 'Visible para el cliente'}
+                                                </span>
+                                            </p>
+                                            {item.body && <p className="mt-1 whitespace-pre-wrap text-sm text-muted-foreground">{item.body}</p>}
+                                            {itemAttachments.length > 0 && (
+                                                <div className="mt-2">
+                                                    <SupportAttachmentGallery
+                                                        attachments={itemAttachments}
+                                                        resolveUrl={(attachmentId) => supportClient.openAttachment(attachmentId)}
+                                                    />
+                                                </div>
+                                            )}
+                                        </div>
+                                    );
+                                })}
+                            </div>
+                        </section>
                     </div>}
                 </SheetContent>
             </Sheet>

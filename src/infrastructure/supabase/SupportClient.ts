@@ -168,6 +168,7 @@ const mapAttachment = (rawValue: unknown): SupportAttachment => {
     return {
         id: text(raw.id),
         ticketId: text(raw.ticket_id),
+        updateId: nullableText(raw.update_id),
         storagePath: text(raw.storage_path),
         fileName: text(raw.file_name),
         contentType: text(raw.content_type),
@@ -250,12 +251,13 @@ export const supportClient = {
         };
     },
 
-    async replyToTicket(ticketId: string, message: string): Promise<{ status: string }> {
+    async replyToTicket(ticketId: string, message: string): Promise<{ status: string; updateId: string }> {
         const result = await invoke<BaseResponse & Raw>({ action: 'reply_to_ticket', ticketId, message });
-        return { status: text(result.status) };
+        return { status: text(result.status), updateId: text(record(result.update).id) };
     },
 
-    async uploadMyAttachment(ticketId: string, file: File): Promise<void> {
+    /** `updateId` cuelga el archivo del mensaje indicado; sin él queda como adjunto suelto del ticket. */
+    async uploadMyAttachment(ticketId: string, file: File, updateId?: string): Promise<void> {
         const upload = await invoke<BaseResponse & { storagePath: string; token: string }>({
             action: 'create_my_ticket_attachment_upload',
             ticketId,
@@ -270,6 +272,7 @@ export const supportClient = {
         await invoke({
             action: 'register_my_ticket_attachment',
             ticketId,
+            updateId,
             storagePath: upload.storagePath,
             fileName: file.name,
             contentType: file.type,
@@ -329,20 +332,23 @@ export const supportClient = {
         return { id: text(record(result.item).id) };
     },
 
-    updateTicket(ticketId: string, input: Record<string, unknown>) {
-        return invoke({ action: 'admin_update_support_ticket', ticketId, ...input });
+    /** Devuelve el id del mensaje creado (nota de resolución) para poder adjuntarle archivos. */
+    async updateTicket(ticketId: string, input: Record<string, unknown>): Promise<{ updateId: string }> {
+        const result = await invoke<BaseResponse & Raw>({ action: 'admin_update_support_ticket', ticketId, ...input });
+        return { updateId: text(record(result.item).update_id) };
     },
 
     addTicketNote(ticketId: string, note: string) {
         return invoke({ action: 'admin_add_ticket_note', ticketId, note });
     },
 
-    async adminReplyToTicket(ticketId: string, message: string, waitForCustomer = true): Promise<{ emailSent: boolean }> {
+    async adminReplyToTicket(ticketId: string, message: string, waitForCustomer = true): Promise<{ emailSent: boolean; updateId: string }> {
         const result = await invoke<BaseResponse & Raw>({ action: 'admin_reply_ticket', ticketId, message, waitForCustomer });
-        return { emailSent: bool(result.emailSent) };
+        return { emailSent: bool(result.emailSent), updateId: text(record(result.update).id) };
     },
 
-    async uploadAttachment(ticketId: string, file: File): Promise<void> {
+    /** `updateId` cuelga el archivo del mensaje indicado; sin él queda como adjunto suelto del ticket. */
+    async uploadAttachment(ticketId: string, file: File, updateId?: string): Promise<void> {
         const upload = await invoke<BaseResponse & { storagePath: string; token: string }>({
             action: 'admin_create_attachment_upload',
             ticketId,
@@ -357,6 +363,7 @@ export const supportClient = {
         await invoke({
             action: 'admin_register_ticket_attachment',
             ticketId,
+            updateId,
             storagePath: upload.storagePath,
             fileName: file.name,
             contentType: file.type,

@@ -21,8 +21,9 @@ import {
     filterHelpFaqs, filterHelpVideos, formatVideoDuration, HELP_CATEGORY_LABELS,
     MY_TICKET_STATUS_LABELS, SUPPORT_CATEGORY_LABELS,
 } from '@/domain/support/supportRules';
-import type { HelpCategory, HelpFaqItem, HelpVideo, MySupportTicket, SupportTicketCategory, SupportTicketUpdate } from '@/domain/support/types';
+import type { HelpCategory, HelpFaqItem, HelpVideo, MySupportTicket, SupportAttachment, SupportTicketCategory, SupportTicketUpdate } from '@/domain/support/types';
 import { SupportAttachmentGallery } from '@/shared/ui/support/SupportAttachmentGallery';
+import { SupportFilePicker } from '@/shared/ui/support/SupportFilePicker';
 
 const CATEGORY_ORDER: HelpCategory[] = ['start', 'onboarding', 'integrations', 'dashboard', 'zero_data', 'sql', 'billing', 'team', 'settings', 'support'];
 const SUPPORT_MODULES = ['Acceso', 'Dashboard', 'Seguimiento', 'Conversaciones', 'Reportes', 'Facturación', 'Equipo', 'Integraciones', 'Otro'];
@@ -236,35 +237,72 @@ const UPDATE_AUTHOR_LABEL: Record<string, string> = {
     auto_close: 'Cierre automático',
 };
 
-const TicketThreadItem = ({ update }: { update: SupportTicketUpdate }) => (
+const TicketThreadItem = ({ update, attachments }: {
+    update: SupportTicketUpdate;
+    attachments: SupportAttachment[];
+}) => (
     <div className="rounded-lg border bg-background p-3">
         <p className="text-xs font-semibold text-[#152252]">
             {UPDATE_AUTHOR_LABEL[update.updateType] ?? 'Actualización'} · {formatTicketDate(update.createdAt)}
         </p>
         {update.body && <p className="mt-1.5 whitespace-pre-wrap text-sm leading-6 text-muted-foreground">{update.body}</p>}
+        {attachments.length > 0 && (
+            <div className="mt-3">
+                <SupportAttachmentGallery
+                    attachments={attachments}
+                    resolveUrl={(attachmentId) => supportClient.openMyAttachment(attachmentId)}
+                />
+            </div>
+        )}
     </div>
 );
 
 const TicketDetailDialog = ({ ticketId, onClose }: { ticketId: string; onClose: () => void }) => {
     const queryClient = useQueryClient();
     const [message, setMessage] = useState('');
+    const [replyFiles, setReplyFiles] = useState<File[]>([]);
     const detailQuery = useQuery({
         queryKey: ['my-ticket', ticketId],
         queryFn: () => supportClient.getMyTicket(ticketId),
     });
     const replyMutation = useMutation({
-        mutationFn: () => supportClient.replyToTicket(ticketId, message),
-        onSuccess: () => {
+        mutationFn: async () => {
+            // Los archivos se cuelgan del mensaje recién creado para que
+            // aparezcan dentro de esa burbuja del hilo, no sueltos en el ticket.
+            const { updateId } = await supportClient.replyToTicket(ticketId, message);
+            let failed = 0;
+            for (const file of replyFiles) {
+                try {
+                    await supportClient.uploadMyAttachment(ticketId, file, updateId || undefined);
+                } catch {
+                    failed += 1;
+                }
+            }
+            return { failed };
+        },
+        onSuccess: ({ failed }) => {
             setMessage('');
+            setReplyFiles([]);
             void queryClient.invalidateQueries({ queryKey: ['my-ticket', ticketId] });
             void queryClient.invalidateQueries({ queryKey: ['my-tickets'] });
-            toast.success('Respuesta enviada.');
+            if (failed > 0) toast.error('Tu respuesta se envió, pero no se pudieron adjuntar algunos archivos.');
+            else toast.success('Respuesta enviada.');
         },
         onError: (error) => toast.error(error instanceof Error ? error.message : 'No se pudo enviar tu respuesta.'),
     });
 
     const ticket = detailQuery.data?.ticket;
     const wasClosed = ticket ? (ticket.status === 'resolved' || ticket.status === 'closed') : false;
+
+    // Los adjuntos sin `updateId` son los de la solicitud original y van arriba;
+    // el resto se muestra dentro del mensaje que acompañan.
+    const allAttachments = detailQuery.data?.attachments ?? [];
+    const ticketAttachments = allAttachments.filter((attachment) => !attachment.updateId);
+    const attachmentsByUpdate = new Map<string, SupportAttachment[]>();
+    for (const attachment of allAttachments) {
+        if (!attachment.updateId) continue;
+        attachmentsByUpdate.set(attachment.updateId, [...(attachmentsByUpdate.get(attachment.updateId) ?? []), attachment]);
+    }
 
     return (
         <Dialog open onOpenChange={(open) => { if (!open) onClose(); }}>
@@ -281,24 +319,37 @@ const TicketDetailDialog = ({ ticketId, onClose }: { ticketId: string; onClose: 
                             <DialogDescription>{ticket.module} · Enviado {formatTicketDate(ticket.createdAt)}</DialogDescription>
                         </DialogHeader>
                         <p className="whitespace-pre-wrap rounded-lg border bg-muted/30 p-4 text-sm leading-6">{ticket.description}</p>
-                        {detailQuery.data?.attachments.length ? (
+                        {ticketAttachments.length > 0 && (
                             <div className="space-y-2">
-                                <h3 className="text-sm font-semibold">Archivos</h3>
+                                <h3 className="text-sm font-semibold">Archivos de tu solicitud</h3>
                                 <SupportAttachmentGallery
-                                    attachments={detailQuery.data.attachments}
+                                    attachments={ticketAttachments}
                                     resolveUrl={(attachmentId) => supportClient.openMyAttachment(attachmentId)}
                                 />
                             </div>
-                        ) : null}
+                        )}
                         <div className="space-y-2">
                             <h3 className="text-sm font-semibold">Conversación</h3>
                             <div className="space-y-2">
-                                {(detailQuery.data?.updates ?? []).map((update) => <TicketThreadItem key={update.id} update={update} />)}
+                                {(detailQuery.data?.updates ?? []).map((update) => (
+                                    <TicketThreadItem
+                                        key={update.id}
+                                        update={update}
+                                        attachments={attachmentsByUpdate.get(update.id) ?? []}
+                                    />
+                                ))}
                             </div>
                         </div>
                         <div className="space-y-2 border-t pt-4">
                             <Label htmlFor="ticket-reply">{wasClosed ? 'Este caso está cerrado — responde para reabrirlo' : 'Responder'}</Label>
                             <Textarea id="ticket-reply" rows={3} value={message} onChange={(event) => setMessage(event.target.value)} placeholder="Escribe tu mensaje" />
+                            <SupportFilePicker
+                                files={replyFiles}
+                                onChange={setReplyFiles}
+                                onReject={(error) => toast.error(error)}
+                                disabled={replyMutation.isPending}
+                                label="Adjuntar imagen o PDF"
+                            />
                             <div className="flex justify-end">
                                 <Button onClick={() => replyMutation.mutate()} disabled={replyMutation.isPending || message.trim().length < 2}>
                                     {replyMutation.isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Send className="mr-2 h-4 w-4" />}
