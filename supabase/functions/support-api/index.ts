@@ -44,6 +44,10 @@ const SUPPORT_MODULES = new Set(["Acceso", "Dashboard", "Seguimiento", "Conversa
 const SUPPORT_EMAIL_FALLBACK = "justin.gomezcoello@simpliaconsulting.com";
 const ALLOWED_ATTACHMENT_TYPES = new Set(["image/png", "image/jpeg", "image/webp", "application/pdf", "video/mp4"]);
 const MAX_ATTACHMENT_BYTES = 10 * 1024 * 1024;
+// 1 hora: la UI resuelve las URLs firmadas al abrir el ticket y las deja como
+// enlaces reales (ver SupportAttachmentGallery). Con los 300s de antes, un panel
+// abierto un rato dejaba de servir las vistas previas sin ninguna señal.
+const ATTACHMENT_URL_TTL_SECONDS = 3600;
 
 interface AuthProfile {
     userId: string;
@@ -604,7 +608,7 @@ const getMyAttachmentUrl = async (supabase: SupabaseClient, profile: AuthProfile
     // del usuario) que llama — lanza "Ticket no encontrado" si no.
     await loadCustomerTicket(supabase, profile, cleanText((attachment as UnknownRecord).ticket_id));
     const { data, error } = await supabase.storage.from("support-attachments")
-        .createSignedUrl(cleanText((attachment as UnknownRecord).storage_path), 300);
+        .createSignedUrl(cleanText((attachment as UnknownRecord).storage_path), ATTACHMENT_URL_TTL_SECONDS);
     if (error) throw new Error(error.message);
     return { url: data.signedUrl };
 };
@@ -1321,7 +1325,8 @@ Deno.serve(async (req) => {
             const attachmentId = cleanText(body.attachmentId);
             const { data: attachment, error: attachmentError } = await supabase.from("support_ticket_attachments").select("storage_path").eq("id", attachmentId).single();
             if (attachmentError) throw new Error(attachmentError.message);
-            const { data, error } = await supabase.storage.from("support-attachments").createSignedUrl(attachment.storage_path, 300);
+            const { data, error } = await supabase.storage.from("support-attachments")
+                .createSignedUrl(attachment.storage_path, ATTACHMENT_URL_TTL_SECONDS);
             if (error) throw new Error(error.message);
             return jsonResponse({ ok: true, url: data.signedUrl });
         }

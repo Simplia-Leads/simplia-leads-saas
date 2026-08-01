@@ -22,6 +22,7 @@ import {
     MY_TICKET_STATUS_LABELS, SUPPORT_CATEGORY_LABELS,
 } from '@/domain/support/supportRules';
 import type { HelpCategory, HelpFaqItem, HelpVideo, MySupportTicket, SupportTicketCategory, SupportTicketUpdate } from '@/domain/support/types';
+import { SupportAttachmentGallery } from '@/shared/ui/support/SupportAttachmentGallery';
 
 const CATEGORY_ORDER: HelpCategory[] = ['start', 'onboarding', 'integrations', 'dashboard', 'zero_data', 'sql', 'billing', 'team', 'settings', 'support'];
 const SUPPORT_MODULES = ['Acceso', 'Dashboard', 'Seguimiento', 'Conversaciones', 'Reportes', 'Facturación', 'Equipo', 'Integraciones', 'Otro'];
@@ -262,14 +263,6 @@ const TicketDetailDialog = ({ ticketId, onClose }: { ticketId: string; onClose: 
         onError: (error) => toast.error(error instanceof Error ? error.message : 'No se pudo enviar tu respuesta.'),
     });
 
-    const openAttachment = async (attachmentId: string) => {
-        try {
-            window.open(await supportClient.openMyAttachment(attachmentId), '_blank', 'noopener,noreferrer');
-        } catch (error) {
-            toast.error(error instanceof Error ? error.message : 'No se pudo abrir el adjunto.');
-        }
-    };
-
     const ticket = detailQuery.data?.ticket;
     const wasClosed = ticket ? (ticket.status === 'resolved' || ticket.status === 'closed') : false;
 
@@ -289,12 +282,12 @@ const TicketDetailDialog = ({ ticketId, onClose }: { ticketId: string; onClose: 
                         </DialogHeader>
                         <p className="whitespace-pre-wrap rounded-lg border bg-muted/30 p-4 text-sm leading-6">{ticket.description}</p>
                         {detailQuery.data?.attachments.length ? (
-                            <div className="flex flex-wrap gap-2">
-                                {detailQuery.data.attachments.map((attachment) => (
-                                    <Button key={attachment.id} variant="outline" size="sm" onClick={() => void openAttachment(attachment.id)}>
-                                        <Paperclip className="mr-1.5 h-3.5 w-3.5" />{attachment.fileName}
-                                    </Button>
-                                ))}
+                            <div className="space-y-2">
+                                <h3 className="text-sm font-semibold">Archivos</h3>
+                                <SupportAttachmentGallery
+                                    attachments={detailQuery.data.attachments}
+                                    resolveUrl={(attachmentId) => supportClient.openMyAttachment(attachmentId)}
+                                />
                             </div>
                         ) : null}
                         <div className="space-y-2">

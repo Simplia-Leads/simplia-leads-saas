@@ -792,3 +792,11 @@ Doble corrección: el frontend ya **no** condiciona el envío a configuración i
 El flujo pedido: el negocio escribe por WhatsApp → se le resuelve ahí → Simplia registra el ticket con fotos → el negocio lo ve en su login. Faltaban dos piezas: la entrada de apertura de un ticket creado desde `/admin` se guardaba con el default `is_internal = true` (invisible para el cliente) y no se enviaba ningún aviso. Ahora la apertura es visible, indica el canal de origen ("El equipo de Simplia registró este caso reportado por WhatsApp") y se notifica por correo al negocio. En la UI se agregó el selector **"Canal de origen"** y, al crear, el ticket **se abre automáticamente** para poder adjuntar las capturas en el acto (los adjuntos solo se suben desde el detalle).
 
 La matriz completa de "quién se entera de qué" en cada evento quedó documentada en `docs/help-center/OPERACION_SOPORTE_SLA_Y_CANALES.md` §5.1.
+
+### Adjuntos que no se abrían: el `await` mata el gesto del usuario
+
+Con el primer ticket real (SUP-000004, enviado desde Test 2 con un PDF adjunto), el adjunto aparecía listado en `/admin` pero **hacer clic no producía nada**. Causa: `window.open(await resolveUrl(id))` — el `await` rompe la cadena del gesto del usuario, así que el navegador clasifica la llamada como ventana emergente y la bloquea **sin avisar**. Estaba igual en los dos lados (portal interno y Centro de Ayuda).
+
+Se reemplazó por `SupportAttachmentGallery` (`src/shared/ui/support/`, compartido por ambas features, presentacional: recibe la lista y una función `resolveUrl` inyectada, sin importar de `domain/` para respetar las reglas de capas). Resuelve las URLs firmadas al abrir el ticket y renderiza **enlaces `<a>` reales** — que nunca se bloquean — con miniatura para imágenes, vista ampliada, icono para PDF, peso, fecha y acciones "Ver"/"Descargar" (esta última con `?download=` que Supabase Storage respeta). La vigencia de la URL firmada pasó de 300 s a 3600 s: con 5 minutos, un panel abierto un rato dejaba de servir las vistas previas sin ninguna señal.
+
+Verificado end-to-end contra SUP-000004: el cliente ve el hilo completo, ve el adjunto y su URL firmada responde `HTTP 206 · application/pdf`.

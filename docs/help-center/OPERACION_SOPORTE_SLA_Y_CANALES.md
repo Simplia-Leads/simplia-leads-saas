@@ -138,6 +138,12 @@ stateDiagram-v2
 
 Nota interna (`admin_add_ticket_note`) es la **única** vía que no llega al cliente por ningún medio.
 
+### 5.2 Adjuntos: cómo se ven
+
+Los adjuntos se muestran en una galería (`SupportAttachmentGallery`, compartida por `/admin` > Soporte y `/ayuda` > Mis solicitudes): miniatura para imágenes (con vista ampliada al hacer clic), icono para PDF, más nombre, peso, fecha y dos acciones — **Ver** (pestaña nueva) y **Descargar**.
+
+**Gotcha resuelto el 2026-08-01**: antes el adjunto era un botón que hacía `window.open(await resolveUrl(id))`. El `await` rompe la cadena del gesto del usuario, así que el navegador lo trata como ventana emergente y **lo bloquea en silencio** — el clic no hacía absolutamente nada, en ambos lados. Ahora las URLs firmadas se resuelven al abrir el ticket y se renderizan como enlaces `<a>` reales (que nunca se bloquean y permiten copiar/abrir en pestaña nueva). Por eso la vigencia de la URL firmada subió de 5 minutos a 1 hora: con 5 minutos, un panel abierto un rato dejaba de servir las vistas previas sin ninguna señal.
+
 ## 6. Escalamiento y responsables
 
 | Situación | Responsable | Acción |

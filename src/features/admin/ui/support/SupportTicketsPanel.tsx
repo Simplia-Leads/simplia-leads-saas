@@ -23,6 +23,7 @@ import type {
 } from '@/domain/support/types';
 import { SUPPORT_CATEGORY_LABELS, SUPPORT_STATUS_LABELS } from '@/domain/support/supportRules';
 import { supportClient } from '@/infrastructure/supabase/SupportClient';
+import { SupportAttachmentGallery } from '@/shared/ui/support/SupportAttachmentGallery';
 
 const STATUS_LABELS = SUPPORT_STATUS_LABELS;
 const CATEGORY_LABELS = SUPPORT_CATEGORY_LABELS;
@@ -228,14 +229,6 @@ export const SupportTicketsPanel = ({ tickets, organizations, staff, updates, at
         }
     };
 
-    const openAttachment = async (attachment: SupportAttachment) => {
-        try {
-            window.open(await supportClient.openAttachment(attachment.id), '_blank', 'noopener,noreferrer');
-        } catch (error) {
-            toast.error(error instanceof Error ? error.message : 'No se pudo abrir el adjunto.');
-        }
-    };
-
     return (
         <div className="space-y-4">
             <div className="flex flex-col gap-3 lg:flex-row lg:items-center">
@@ -328,7 +321,11 @@ export const SupportTicketsPanel = ({ tickets, organizations, staff, updates, at
                                 </div>
                                 <Label className="inline-flex cursor-pointer items-center rounded-md border px-3 py-2 text-sm font-medium hover:bg-accent"><FileUp className="mr-2 h-4 w-4" />Adjuntar<input type="file" className="sr-only" accept="image/png,image/jpeg,image/webp,application/pdf,video/mp4" onChange={(event) => void upload(event.target.files?.[0])} /></Label>
                             </div>
-                            {selectedAttachments.length ? <div className="space-y-2">{selectedAttachments.map((attachment) => <Button key={attachment.id} variant="outline" className="w-full justify-start" onClick={() => void openAttachment(attachment)}>{attachment.fileName} · {Math.ceil(attachment.sizeBytes / 1024)} KB</Button>)}</div> : <p className="text-sm text-muted-foreground">Sin adjuntos.</p>}
+                            <SupportAttachmentGallery
+                                attachments={selectedAttachments}
+                                resolveUrl={(attachmentId) => supportClient.openAttachment(attachmentId)}
+                                emptyLabel="Sin adjuntos. Lo que subas aquí lo verá también el cliente."
+                            />
                         </section>
 
                         <section className="space-y-3 border-t pt-6">
