@@ -32,7 +32,11 @@ node -e 'const w=require("./citas.json");console.log(w.nodes.find(n=>/resolve bu
 
 **Regla práctica para editar por API sin romper nada:** GET → modificar sólo los nodos que tocan → PUT con `{ name, nodes, connections, settings: { executionOrder: "v1" } }` (sin `binaryMode`/`availableInMCP`/`active`) → GET para verificar que `binaryMode` sigue y `active` no cambió. Aun así, `reuniones` está **`active: true` (en vivo)**: validar primero en `citas` (`active: false`) y tener un backup del JSON para poder restaurar con otro PUT.
 
-**Reconfirmado 2026-07-29**: un PUT que reenvía `settings` **con** `binaryMode`/`availableInMCP` (eco literal de un GET previo) sigue devolviendo 400 "must NOT have additional properties" en ambos workflows — no es un caso aislado de 2026-07-24. Los dos cambios de esa fecha (Meta tokens → Vault en `Resolve Business`, orden por versión publicada en `Bring BRE bot version`) se aplicaron **a mano en la UI de n8n** por esta misma razón, y se verificaron después por `GET` (sin riesgo): `settings`, número de nodos y nodos deshabilitados quedaron idénticos en ambos workflows. Si se necesita editar `citas`/`reuniones` de nuevo: preferir la UI directamente en vez de perder tiempo probando variantes del PUT.
+**Reconfirmado 2026-07-29**: un PUT que reenvía `settings` **con** `binaryMode`/`availableInMCP` (eco literal de un GET previo) sigue devolviendo 400 "must NOT have additional properties" en ambos workflows — no es un caso aislado de 2026-07-24.
+
+**Corregido 2026-08-03 — sí se puede editar por API, y es el método recomendado.** La conclusión de "solo a mano en la UI" que arrastraba este documento era errónea: mezclaba dos cosas distintas. Lo que la API rechaza es **incluir** `binaryMode`/`availableInMCP` en el body; **omitirlos** funciona perfectamente y los preserva. Probado aplicando el cambio de horario por día (§9.1) a los dos workflows: `PUT` con `settings: { executionOrder: "v1" }` → **200**, y el `GET` posterior devolvió `{"executionOrder":"v1","binaryMode":"separate","availableInMCP":false}` intacto, mismo número de nodos, mismas conexiones, mismos nodos deshabilitados y `active` sin tocar, en ambos. Es exactamente lo que ya decía el punto 3 de arriba (verificado 2026-07-24); la nota contradictoria venía de un intento fallido que sí mandaba `binaryMode` en el body.
+
+**Receta corta:** GET → respaldo a disco → modificar solo los nodos necesarios sobre una copia (con *assert* de que el texto a reemplazar existe, para abortar sin enviar nada si el workflow cambió) → PUT `{ name, nodes, connections, settings: { executionOrder: "v1" } }` → GET y comparar `settings`, nº de nodos, conexiones, nodos deshabilitados y `active` contra el respaldo. Aplicar siempre primero en `citas`, verificar, y solo entonces en `reuniones`.
 
 ---
 
@@ -107,7 +111,7 @@ Eso solo funciona si TODOS los negocios viven en Chatwoot Cloud. Con Chatwoot **
 rtrim(coalesce(oca.chatwoot_base_url, 'https://app.chatwoot.com'), '/') || '/api/v1/accounts/' || oca.chatwoot_account_id || '/' as url_chatwoot
 ```
 
-`coalesce` mantiene a los negocios Cloud (columna `NULL`) funcionando igual; solo los self-hosted (columna con su URL) apuntan a su instancia. **Este mismo cambio de una línea va en AMBOS workflows** (citas y reuniones) — sus nodos `Resolve Business` son idénticos. Se aplica **a mano en la UI de n8n**, no por la API pública (ver sección "Acceso a la API de n8n": la API pública rechaza preservar `settings.binaryMode`, crítico para audios).
+`coalesce` mantiene a los negocios Cloud (columna `NULL`) funcionando igual; solo los self-hosted (columna con su URL) apuntan a su instancia. **Este mismo cambio de una línea va en AMBOS workflows** (citas y reuniones) — sus nodos `Resolve Business` son idénticos. Se puede aplicar por API con la receta de la sección 0 (PUT omitiendo `binaryMode`/`availableInMCP`, que se preservan solos) o a mano en la UI.
 
 ### Nodo "Variables"
 
@@ -126,7 +130,7 @@ Campos que trae hoy:
 | `meta_event_source_url`, `meta_system_name` | `cw.meta_capi_configs` | Payload del evento CAPI |
 | `meta_ads_access_token` | **Vault** (`get_organization_secret(oca.organization_id, 'meta_ads_access_token')`) desde 2026-07-29 | Resuelto por consistencia con el patrón; ningún nodo de n8n lo consume todavía (Meta Ads Insights vive en el dashboard React, no aquí) |
 
-**Meta tokens → Vault (2026-07-29, ver `docs/business/SL-PMO-009_...md` §C07)**: `Resolve Business` ya no lee `mcc.access_token`/`mac.access_token` en texto plano de `cw.meta_capi_configs`/`cw.meta_ads_configs` — ambas líneas se reemplazaron por `public.get_organization_secret(oca.organization_id, 'meta_capi_access_token'|'meta_ads_access_token')`, mismo patrón que `chatwoot_api_token`. Aplicado a mano en la UI de n8n en ambos workflows (bloqueado por la API pública, ver sección 0) y verificado por lectura (`GET`) el 2026-07-29: `settings`, número de nodos y nodos deshabilitados quedaron idénticos en ambos. Las columnas `access_token` de esas dos tablas siguen existiendo (nullable) como fallback/lectura de otros consumidores — no se vaciaron ni se eliminaron en este cambio.
+**Meta tokens → Vault (2026-07-29, ver `docs/business/SL-PMO-009_...md` §C07)**: `Resolve Business` ya no lee `mcc.access_token`/`mac.access_token` en texto plano de `cw.meta_capi_configs`/`cw.meta_ads_configs` — ambas líneas se reemplazaron por `public.get_organization_secret(oca.organization_id, 'meta_capi_access_token'|'meta_ads_access_token')`, mismo patrón que `chatwoot_api_token`. Aplicado a mano en la UI de n8n en ambos workflows (en su momento se creyó que la API lo bloqueaba; desde 2026-08-03 se sabe que sí se puede por API, ver sección 0) y verificado por lectura (`GET`) el 2026-07-29: `settings`, número de nodos y nodos deshabilitados quedaron idénticos en ambos. Las columnas `access_token` de esas dos tablas siguen existiendo (nullable) como fallback/lectura de otros consumidores — no se vaciaron ni se eliminaron en este cambio.
 
 **Pendiente (no agregado todavía)**: `meta_ads_account_id` — "Resolve Business" ya lo trae (alias `mac.ad_account_id`) pero el nodo Variables no lo copia. Sigue siendo inconsecuente porque ningún nodo de n8n lo consume.
 
@@ -207,8 +211,8 @@ Bug real que esto causó (encontrado 2026-07-09, ver `ONBOARDING_BRE_MIGRATION.m
 5. **Sticky Notes 11/36/37** — describen el flujo manual viejo ("cambiar url_chatwoot/project_id a mano") o dicen que Meta CAPI está "fuera de alcance", ya no es cierto — limpieza cosmética, no bloqueante.
 6. ~~Contenido hardcodeado por negocio en Gmail ("Send a message"/"Send a message2": "Justin Clinic"/"Monte Midas")~~ — **Resuelto** (2026-07-08): `Resolve Business` ahora hace join con `public.organizations` y trae `organization_name`; `Variables` lo copia; ambos nodos Gmail (asunto y, en `Send a message2`, también la firma del HTML) usan `{{ $('Variables').first().json.organization_name }}`. **Nota 2026-07-10**: quedaban 2 "Monte Midas" residuales dentro del HTML de `Send a message2` (el `<title>` y la firma) que la corrección de 2026-07-08 no cubrió; se limpiaron manualmente y se verificó contra el workflow vivo — hoy el cuerpo usa `organization_name` en ambos puntos.
 7. **Nodo deshabilitado `ai last messagges equals to second-to-last?1`** — tiene una query sin scope por negocio (`session_id` sin el prefijo `project_id::`). Como está `disabled` no urge, pero es una trampa si alguien lo reactiva sin corregirlo primero.
-8. **OpenAI key del razonamiento del bot** (`OpenAI2`/`OpenAI Chat Model`, credencial "Testings") — sigue siendo global (paga Simplia para todos los negocios). Hacerla por-negocio requeriría reemplazar los nodos nativos de LangChain por nodos HTTP Request crudos (reescritura mayor) — decisión de producto pendiente, no técnica.
-9. ~~"Bring BRE bot version" debe pasar a leer la versión PUBLICADA~~ — **Resuelto y verificado (2026-07-29)**. La query en `citas` y `reuniones` pasó de `ORDER BY version_number DESC LIMIT 1` a `ORDER BY (status = 'published') DESC, version_number DESC LIMIT 1`, aplicado a mano en la UI de n8n (bloqueado por la API pública, ver sección 0) y confirmado por lectura (`GET`) en ambos workflows. Con degradación segura: un proyecto sin ninguna versión `published` sigue tomando la última por número. **Verificación end-to-end pendiente**: a la fecha de este cambio, ningún negocio real tiene una versión `published` (confirmado por SQL) — o sea que "Publicar"/"Rollback" desde `/ajustes` nunca tuvieron efecto real hasta ahora, y todavía no se ha probado en vivo que el bot efectivamente responda con la versión publicada tras un publish/rollback.
+8. ~~**OpenAI key del razonamiento del bot** — sigue siendo global~~ → **RESUELTO el 2026-07-31**: efectivamente hubo que reemplazar los nodos LangChain por HTTP Request, y se hizo. Chat y transcripción de voz usan ya la clave del propio negocio. Ver sección 11.
+9. ~~"Bring BRE bot version" debe pasar a leer la versión PUBLICADA~~ — **Resuelto y verificado (2026-07-29)**. La query en `citas` y `reuniones` pasó de `ORDER BY version_number DESC LIMIT 1` a `ORDER BY (status = 'published') DESC, version_number DESC LIMIT 1`, aplicado a mano en la UI de n8n (en su momento se creyó que la API lo bloqueaba; ver la corrección de método en la sección 0) y confirmado por lectura (`GET`) en ambos workflows. Con degradación segura: un proyecto sin ninguna versión `published` sigue tomando la última por número. **Verificación end-to-end pendiente**: a la fecha de este cambio, ningún negocio real tiene una versión `published` (confirmado por SQL) — o sea que "Publicar"/"Rollback" desde `/ajustes` nunca tuvieron efecto real hasta ahora, y todavía no se ha probado en vivo que el bot efectivamente responda con la versión publicada tras un publish/rollback.
 10. ~~Kill switch + horario de atención configurables (módulo Ajustes) — pendiente de aplicar a mano~~ — **Resuelto**. Ver la sección 9 completa más abajo: los 3 nodos ya están aplicados, habilitados y verificados por lectura del grafo completo de conexiones en ambos workflows. Queda pendiente la prueba en vivo (mensaje real con el bot apagado/dentro y fuera de horario) y un endurecimiento no urgente del cálculo de zona horaria (ver el cierre de la sección 9).
 
 ---
@@ -444,7 +448,7 @@ return [{
 
 - `Does it meet the schedule?` (IF): **no se toca**, sigue leyendo `{{ $('activation schedule').first().json.allow}}`.
 - Repetir los 3 pasos en **ambos** workflows (citas y reuniones) — el código de `activation schedule` y la query de `Resolve Business` son byte-a-byte idénticos en los dos, así que el mismo texto sirve para ambos.
-- Guardar cada workflow desde la UI de n8n (no usar la API pública — ver sección 0: rompe `settings.binaryMode`/`availableInMCP`, crítico para audios).
+- Guardar cada workflow desde la UI de n8n, o por API con la receta de la sección 0 (PUT omitiendo `binaryMode`/`availableInMCP`: se preservan solos; incluirlos es lo que da 400).
 
 ### Verificación después de pegar los cambios
 
@@ -457,16 +461,20 @@ Estado a 2026-07-29: el punto 1 ya se verificó pasivamente con tráfico real de
 
 ---
 
-## 9.1. Horario de atención por día individual (2026-07-30) — cambio manual pendiente
+## 9.1. Horario de atención por día individual (2026-08-03) — APLICADO Y VERIFICADO
 
 **Motivo:** el horario de atención agrupaba lunes-viernes en un solo bloque (`weekday`). Un negocio no podía cerrar solo un día puntual (ej. miércoles) ni darle un horario distinto a cada día. Se pidió que fuera "súper robusto": los 7 días configurables de forma independiente, válido tanto para `citas` como para `reuniones`.
 
-**Ya aplicado (lado repo, sin tocar n8n todavía):**
-- Migración `20260730120000_service_hours_per_day.sql` — agrega `monday_enabled/start/end` … `friday_enabled/start/end` a `bre.service_hours` (aditivo; la tabla tenía 0 filas en producción, sin backfill que hacer). Las columnas legacy `weekday_enabled/start/end` **se conservan sin tocar** — siguen ahí únicamente para que la query actual de `Resolve Business` (que todavía las lee) no se rompa hasta que se aplique el cambio de abajo.
-- `onboarding-bre-api`: `get_bot_settings`/`update_service_hours` ya leen y escriben los 7 días individuales. Desplegado.
-- UI de `/ajustes` → Bot → Horario de atención: rediseñada, un switch + rango de horas por cada uno de los 7 días, con botón "Copiar horario del lunes a Lun-Vie". Desplegado.
+**Estado: cerrado el 2026-08-03.** Los tres cambios de abajo están aplicados en **ambos** workflows, por API (ver la nota de método al final de esta sección) y verificados por lectura independiente: los 7 días presentes en `Resolve Business` y `Variables`, `activation schedule` con lookup por día, cero rastro de `weekday_` legacy, `settings` intacto (`binaryMode: "separate"`), mismo número de nodos (citas 137, reuniones 150), mismas conexiones, mismos nodos deshabilitados, `active: true` sin cambios.
 
-**Pendiente, a mano en la UI de n8n (no por API — ver sección 0), en AMBOS workflows (citas `AxLLw9gXslVlv4Mn` y reuniones `wPpki2jnvFZNInw3`):**
+**Lado repo (previo):**
+- Migración `20260730120000_service_hours_per_day.sql` — agrega `monday_enabled/start/end` … `friday_enabled/start/end` a `bre.service_hours` (aditivo; la tabla tenía 0 filas en producción, sin backfill que hacer).
+- `onboarding-bre-api`: `get_bot_settings`/`update_service_hours` leen y escriben los 7 días individuales.
+- UI de `/ajustes` → Bot → Disponibilidad del bot: un switch + rango por cada uno de los 7 días, con botón "Copiar horario del lunes a Lun-Vie".
+
+> ⚠️ **Las columnas legacy `weekday_enabled/start/end` ya no las lee nadie, pero siguen en la tabla.** No fiarse de ellas: `update_service_hours` **no** las escribe, así que conservan su valor por defecto (`true`, 09:00-18:00) aunque el negocio configure otra cosa. Mientras `Resolve Business` las leía, un negocio con "miércoles cerrado" o "martes 14:00-20:00" habría sido atendido igual 09:00-18:00 de lunes a viernes — fallo silencioso, sin error en ningún lado. Se pueden dropear en una migración posterior.
+
+**Cambios aplicados en AMBOS workflows (citas `AxLLw9gXslVlv4Mn` y reuniones `wPpki2jnvFZNInw3`):**
 
 ### Paso 1 — Nodo `Resolve Business`: reemplazar las 9 líneas del bloque `weekday`/`saturday`/`sunday`
 
@@ -558,14 +566,29 @@ if (todayWindow?.enabled) {
 
 El resto del nodo (incluido `debug_schedule` al final, que expone `windowUsed`) no necesita cambios — `windowUsed` ahora será el nombre del día en inglés (`monday`, `tuesday`, …) en vez de `weekday`/`saturday`/`sunday`.
 
-### Paso 4 — Guardar y verificar
+### Método usado y verificación (2026-08-03)
 
-- Repetir los 3 pasos en **ambos** workflows — son byte-a-byte idénticos en este nodo, igual que en la sección 9.
-- Guardar desde la UI de n8n (no por API — rompe `settings.binaryMode`).
-- Verificar por lectura (`GET`, sin riesgo) que `settings`, número de nodos y nodos deshabilitados quedan idénticos en ambos, igual que se hizo para los cambios de la sección 9 y de Meta Vault.
-- Solo después de este cambio, configurar un horario real de prueba (ej. deshabilitar el miércoles) y probar un mensaje ese día — debe caer en "No Operation, do nothing4".
+Se aplicó **por API**, con el protocolo de la sección 0 (que resultó correcto y desmiente la nota previa de "solo a mano"):
 
-**Orden recomendado con el resto de pendientes de horario:** este cambio y la prueba en vivo del kill switch (sección 9, puntos 2-4) se pueden hacer en la misma sesión de pruebas.
+1. `GET` de ambos workflows → respaldo íntegro con fecha en el scratchpad.
+2. Reemplazo de los 3 puntos sobre una copia del JSON, con *assert* previo de que cada texto a sustituir existía exactamente (si no coincide, aborta sin enviar nada).
+3. `PUT` con **`{ name, nodes, connections, settings: { executionOrder: "v1" } }`** — es decir, **omitiendo** `binaryMode`/`availableInMCP` en vez de intentar reenviarlos.
+4. `GET` de verificación con asserts automáticos.
+
+**Resultado clave:** el `PUT` devolvió **200** y `settings` quedó `{"executionOrder":"v1","binaryMode":"separate","availableInMCP":false}` en los dos workflows — `binaryMode` **se preserva solo**, no hay que mandarlo. Lo que la API rechaza con 400 es *incluirlo* en el body, no omitirlo. Se aplicó primero en `citas`, se verificó, y solo entonces en `reuniones`.
+
+Verificación funcional real, no solo estructural: se configuró un horario de prueba en Test 1 (**martes 14:00-20:00, miércoles cerrado**, resto 09:00-18:00, fin de semana cerrado) y se ejecutó el **código real del nodo** `activation schedule` (descargado del workflow ya desplegado) contra ese horario:
+
+| Caso | Responde | Esperado |
+|---|---|---|
+| Martes 15:00 (dentro de 14:00-20:00) | sí | sí ✅ |
+| Martes 10:00 (antes de las 14:00) | no | no ✅ |
+| Miércoles 12:00 (día cerrado) | no | no ✅ |
+| Lunes 10:00 (dentro de 09:00-18:00) | sí | sí ✅ |
+| Sábado 10:00 (día cerrado) | no | no ✅ |
+| Martes 15:00 con el bot apagado | no | no ✅ (`reason: bot_disabled`) |
+
+También se comprobó que la query de `Resolve Business` devuelve exactamente lo configurado (martes 14:00-20:00, miércoles `false`) en vez de los valores por defecto de las columnas legacy. El horario de prueba se **borró** al terminar: ambos negocios quedan sin restricción de horario, como estaban.
 
 ---
 
@@ -708,3 +731,171 @@ Y el join (antes del `where`):
    cliente.
 3. Validar 100% en **citas** antes de tocar **reuniones**. Confirmar por GET que `settings.binaryMode` sigue
    `"separate"` en ambos. Al terminar, actualizar este documento (marcar resuelto el ítem 1 de la sección 8).
+
+---
+
+## 11. API key de OpenAI por negocio: el bot deja de usar la clave de Simplia (2026-07-30)
+
+Desde SL-PMO-010 el costo de IA se reparte por superficie, y **el bot conversacional lo paga el propio
+negocio** con su cuenta de OpenAI. La clave vive en el vault por organización como `openai_api_key_bot` y la
+carga el negocio en su configuración inicial (paso "API key de OpenAI"). Ver
+`docs/architecture/Uso_de_IA_y_Modelo_de_Costos_SimpliaLeads.md`.
+
+### 11.1 Por qué hubo que reconstruir la sección de IA (y no bastó cambiar la credencial)
+
+Los nodos LangChain (`@n8n/n8n-nodes-langchain.agent` y `.lmChatOpenAi`) guardan la credencial en un **campo
+de tipo Credential**, que se elige de una lista en tiempo de DISEÑO y **no acepta expresiones**. No hay forma
+de resolver la clave por negocio en runtime como sí se hace con Chatwoot, Meta y Google en `Resolve Business`.
+
+**Hallazgo negativo verificado (2026-07-30)** — se probó el atajo de redirigir el endpoint con
+`options.baseURL` hacia un proxy propio, en un workflow desechable (`ZZ TEST baseURL expr`, ya eliminado):
+
+| Variante de `options.baseURL` | Resultado |
+| --- | --- |
+| Con expresión (`{{ $('Resolve Business')… }}`) | La petición fue a `api.openai.com` |
+| **Estático** (URL literal del proxy) | La petición **también** fue a `api.openai.com` |
+
+En ambos casos el error vino de OpenAI (`Incorrect API key provided: n8nbotpr…`), lo que prueba que el
+tráfico nunca pasó por el proxy. Como falla **también sin expresión**, no es un problema de resolución de
+expresiones en sub-nodos: `options.baseURL` simplemente es ignorado por `lmChatOpenAi` v1.2 en esta
+instancia. **No volver a intentar ese camino.**
+
+La única vía es controlar la petición completa con un nodo **HTTP Request**.
+
+### 11.2 Estructura nueva
+
+**Antes:**
+
+```
+RENDER_PROMPT_FROM_DB --main--> AI Agent Conversational --main--> RESPONSE_CHUNKER_FINAL
+                                   ^ai_languageModel: OpenAI Chat Model     + Get Chat History1
+                                   ^ai_memory:        Postgres Chat Memory1
+```
+
+**Después** (los 3 nodos de arriba se eliminan; ninguna expresión del workflow los referenciaba, verificado):
+
+```
+RENDER_PROMPT_FROM_DB
+  -> BOT_LOAD_MEMORY    (Postgres)  últimos 30 turnos de n8n_chat_histories
+  -> BOT_BUILD_REQUEST  (Code)      arma { model, messages } = system + historial + turno actual
+  -> BOT_OPENAI_CHAT    (HTTP)      POST api.openai.com/v1/chat/completions con la clave del negocio
+  -> BOT_PARSE_RESPONSE (Code)      emite { output }
+  -> BOT_SAVE_MEMORY    (Postgres)  persiste turno humano + turno IA y reemite { output }
+  -> RESPONSE_CHUNKER_FINAL + Get Chat History1
+```
+
+Además: `Resolve Business` gana la línea
+`public.get_organization_secret(oca.organization_id, 'openai_api_key_bot') as openai_api_key_bot,`
+y `Variables` la propaga como un campo más, igual que `chatwoot_api_token`.
+
+### 11.3 Contratos que hay que respetar (verificados contra la BD y el código de los nodos)
+
+1. **`RESPONSE_CHUNKER_FINAL` lee `item.output ?? item.text ?? item.message`.** Por eso
+   `BOT_PARSE_RESPONSE` emite `{ output }` y `BOT_SAVE_MEMORY` lo reemite: si el último nodo de la cadena
+   devolviera el resultado crudo del `INSERT`, el chunker se quedaría sin texto.
+2. **`BOT_SAVE_MEMORY` va ANTES de `Get Chat History1`**, no en paralelo. Ese nodo consulta en la BD el
+   último mensaje `ai` para la lógica de deduplicación; con la memoria del nodo LangChain la escritura ya
+   había ocurrido dentro de la ejecución del agente, así que el orden debe preservarse.
+3. **Basta insertar `(session_id, message)`.** El trigger `set_n8n_chat_history_tenant_columns` deriva
+   `bre_project_id`, `conversation_id` y `organization_id` del `session_id` (formato
+   `project_id::conversation_id`), e `id` es `GENERATED ALWAYS AS IDENTITY` (no se inserta).
+4. **El `message` conserva el formato de LangChain** (`{"type":"human|ai","data":{"content":"…"}}`) porque
+   `Get Chat History1` filtra por `message->>'type' = 'ai'`.
+5. **El texto va por parámetros `$1..$3`, nunca interpolado en el SQL**: el contenido viene del usuario y del
+   modelo y puede traer comillas. Se usa `options.queryReplacement`.
+6. **`BOT_LOAD_MEMORY` lleva `alwaysOutputData: true`**: una conversación nueva no tiene historial y sin eso
+   el nodo no emitiría items y la rama entera se detendría.
+7. `BOT_BUILD_REQUEST` **falla con mensaje explícito en español** si el negocio no tiene
+   `openai_api_key_bot`: es un problema de configuración del negocio, no un error técnico.
+
+### 11.4 Whisper también migrado (2026-07-31)
+
+El nodo de transcripción de notas de voz tenía la misma limitación de credencial fija y **también se migró**:
+
+```
+Download Audio1 -> BOT_WHISPER_TRANSCRIBE (HTTP) -> Prepare Text1
+```
+
+`OpenAI2` (`langchain.openAi`, credencial fija) fue reemplazado por un HTTP Request
+`multipart/form-data` a `https://api.openai.com/v1/audio/transcriptions`, con
+`Authorization: Bearer {{ $('Variables').first().json.openai_api_key_bot }}` y `model=whisper-1`.
+Script: `scripts/n8n_migrate_whisper_to_http.py`.
+
+Contratos verificados antes de tocar nada:
+
+1. `Download Audio1` entrega el audio en la propiedad binaria **`file`** (su
+   `options.response.outputPropertyName`), que es lo que consume `formBinaryData`.
+2. `Prepare Text1` lee **`$json.text`**, y `POST /v1/audio/transcriptions` devuelve exactamente
+   `{"text": "..."}` — reemplazo directo, sin nodo adaptador.
+3. **`Variables` es ancestro de `Download Audio1`** (verificado recorriendo el grafo hacia atrás), así que
+   la expresión de la clave resuelve en esa rama.
+4. Cero expresiones referenciaban `$('OpenAI2')`, por eso se pudo renombrar.
+
+**Con esto ya NO queda ninguna credencial `openAiApi` en ninguno de los dos workflows** (verificado por
+`GET`: `raw.count('"openAiApi"') == 0`). Todo el consumo de OpenAI del bot —chat y audio— corre por cuenta
+del negocio.
+
+### 11.5 Cómo se aplica y cómo se verifica
+
+El cambio está automatizado en un script que hace GET → modifica solo los nodos afectados → PUT con
+`{ name, nodes, connections, settings: { executionOrder: "v1" } }` (sin `binaryMode`/`availableInMCP`/
+`active`, que dan 400 — ver §0). Después del PUT, verificar por GET que:
+
+- `settings.binaryMode` sigue `"separate"` y `availableInMCP` sigue presente en ambos workflows.
+- `active` sigue `true` en ambos.
+- Existen los 5 nodos `BOT_*` y ya no existen `AI Agent Conversational`, `OpenAI Chat Model` ni
+  `Postgres Chat Memory1`.
+- `Resolve Business` contiene `openai_api_key_bot`.
+
+**Prueba end-to-end pendiente** (requiere un negocio real con Chatwoot conectado y su clave cargada):
+mensaje entrante → el bot responde → la respuesta queda en `n8n_chat_histories` con `type` `human` y `ai` →
+un segundo mensaje demuestra que el historial se está usando → el consumo aparece en la cuenta de OpenAI
+**del negocio**, no en la de Simplia. Validar 100% en **citas** antes de dar por bueno **reuniones**.
+
+### 11.6 Prueba end-to-end en producción — SUPERADA (2026-07-31)
+
+Verificada con negocios reales en **ambos** workflows. Todas las ejecuciones en `success`, sin un solo nodo
+en error:
+
+| Workflow | Ejecuciones | Mensajes en `BOT_BUILD_REQUEST` | Negocio |
+| --- | --- | --- | --- |
+| Citas | #291, #298, #305, #309 | 2 → 4 → 6 → 8 | Test 1 |
+| Reuniones | #299, #304, #310 | 2 → 4 → 6 | Test 2 |
+
+Lo que demuestra esa progresión 2→4→6→8: **la memoria se escribe Y se lee**. Cada mensaje nuevo llega con
+todos los turnos anteriores (`system, user, assistant, user, …`), reconstruidos por `BOT_LOAD_MEMORY` desde
+`n8n_chat_histories`. En #309 el bot llegó a listar correctamente las 9 sedes cargadas en el onboarding, lo
+que confirma que el `compiled_prompt` del negocio fluye completo.
+
+Otros puntos confirmados:
+
+- **Aislamiento multi-tenant real**: Test 1 usó `sk-svcacct-gk1…RLcA` y Test 2 `sk-svcacct-CGn…5qkA`. Claves
+  distintas, resueltas por `Resolve Business` desde el vault de cada organización. Ninguna es la global de
+  Simplia (`sk-svcacct-4Obd45…sFVDcA`).
+- **Conversación nueva sin historial**: `BOT_LOAD_MEMORY` devuelve el item vacío por `alwaysOutputData` y la
+  rama continúa (era el riesgo principal del diseño).
+- **Tenencia derivada por el trigger**: las filas de `n8n_chat_histories` quedaron con `bre_project_id`,
+  `organization_id` y `conversation_id` poblados insertando solo `(session_id, message)`.
+- **Entrega a Chatwoot**: `RESPONSE_CHUNKER_FINAL` trocea el `{ output }` en `part_1…part_5` y los nodos
+  `Answer 7`/`Answer 8` envían — todos en `success`.
+- Consumo: ~19.5k tokens de prompt en citas (9 sedes en el prompt) vs ~7.9k en reuniones.
+
+### 11.7 Limpieza de código muerto tras la reconstrucción
+
+Al quedar sin uso el agente LangChain, el equipo eliminó a mano 7 nodos en cada workflow (2026-07-31,
+confirmado por el propio autor del cambio). La auditoría contra el backup previo confirma que **eran código
+muerto y su eliminación no tiene impacto funcional**:
+
+- `ai last messagges equals to second-to-last?1` y `es igual?1`: ambos con **`disabled: true`** y la rama
+  **sin nadie que la alimentara** (ningún nodo conectaba hacia ellos) — nunca se ejecutaban.
+- `No Operation, do nothing1`: colgaba únicamente de `es igual?1`, ya deshabilitado.
+- 4 sticky notes: comentarios del lienzo que documentaban el agente LangChain que ya no existe.
+
+`Get Chat History1` conserva exactamente las mismas salidas que antes (`PIPELINE_STAGE_MATCHER` y
+`Does it have >=3 'human' conversations?`) y **no hay ninguna conexión rota** en ninguno de los dos
+workflows (verificado recorriendo todas las conexiones contra la lista de nodos).
+
+> **Cómo se auditó**, por si vuelve a aparecer una diferencia de conteo: las ejecuciones de n8n guardan en
+> `workflowData` una copia del workflow tal como estaba al correr. Comparar ese snapshot contra el backup
+> permite ubicar en el tiempo cualquier alta o baja de nodos sin depender de la memoria de nadie.
+> Conteo final: **citas 137, reuniones 150**.
