@@ -1465,10 +1465,10 @@ const STAGES = {
 // CLASIFICACIÓN OFICIAL:
 // - bienvenida: aplica para citas y reuniones. SOLO PLANTILLA_BIENVENIDA, PLANTILLA_BIENVENIDA_CON_DATOS, PLANTILLA_BIENVENIDA_FALTAN_DATOS y PLANTILLA_BIENVENIDA_SIN_DATOS.
 // - solicita_informacion: aplica para citas y reuniones. Va toda la información del negocio, preguntas FAQ, guía del usuario hacia agendamiento, consultas/respuestas sobre preguntas del usuario y PLANTILLA_AGRADECIMIENTO_LIMITADO. También es el fallback cuando no hay match claro.
-// - solicita_informacion solo citas: PLANTILLA_SIN_CITAS, PLANTILLA_LISTADO_CITAS_PARA_ELIMINAR, PLANTILLA_NUMERO_OBLIGATORIO, PLANTILLA_MIS_CITAS, PLANTILLA_CIUDADES, PLANTILLA_SECTOR_MATCH_CIUDAD_DEDUCIDA, PLANTILLA_UBICACIONES_CON_CIUDAD (listan varias sedes por NOMBRE/ciudad, sin detalle de una sede puntual todavía).
+// - solicita_informacion solo citas: PLANTILLA_SIN_CITAS, PLANTILLA_LISTADO_CITAS_PARA_ELIMINAR, PLANTILLA_NUMERO_OBLIGATORIO, PLANTILLA_MIS_CITAS.
 // - solicita_informacion solo reuniones: PLANTILLA_CONSULTA_UNA_REUNION, PLANTILLA_CONSULTA_VARIAS_REUNIONES, PLANTILLA_CONSULTA_SIN_REUNIONES, PLANTILLA_LISTADO_REUNIONES_PARA_CANCELAR, PLANTILLA_NUMERO_OBLIGATORIO, PLANTILLA_CANCELACION_ABORTADA.
 // - interesado común: PLANTILLA_CLIENTE_INTERESADO, PLANTILLA_AGRADECIMIENTO_UTIL y plantillas de recolección/datos incompletos de cita o reunión.
-// - interesado solo citas: cuando se muestra el detalle de UNA sede puntual (nombre, dirección, horario, maps o ubicación concreta) y se invita a agendar — ya sea porque se dedujo por referencia geográfica (PLANTILLA_REFERENCIA_MATCH) o porque el usuario nombró esa sede y pidió su ubicación/dirección/horario; además PLANTILLA_INTERES_CON_CIUDAD, PLANTILLA_INTERES_CON_AGENCIA (sede ya elegida, sin pedir ubicación), PLANTILLA_DATOS_CITA, PLANTILLA_DATOS_INCOMPLETOS, PLANTILLA_FECHA_PASADA, PLANTILLA_HORA_INTERVALO, PLANTILLA_HORA_FUERA_DE_ATENCION, PLANTILLA_HORA_OCUPADA, PLANTILLA_NO_AGENDAR_HOY. Simplemente LISTAR varias sedes por nombre (aunque incluya ciudad) NO es interesado todavía — ver solicita_informacion arriba.
+// - interesado solo citas: cuando se muestra la sede con detalle (nombre, dirección, horario, maps); además PLANTILLA_INTERES_CON_CIUDAD, PLANTILLA_INTERES_CON_AGENCIA, PLANTILLA_CIUDADES, PLANTILLA_SECTOR_MATCH_CIUDAD_DEDUCIDA, PLANTILLA_UBICACIONES_CON_CIUDAD, PLANTILLA_DATOS_CITA, PLANTILLA_DATOS_INCOMPLETOS, PLANTILLA_FECHA_PASADA, PLANTILLA_HORA_INTERVALO, PLANTILLA_HORA_FUERA_DE_ATENCION, PLANTILLA_HORA_OCUPADA, PLANTILLA_NO_AGENDAR_HOY.
 // - interesado solo reuniones: cuando se muestran horarios disponibles; además PLANTILLA_NO_AGENDAR_HOY, PLANTILLA_FECHA_PASADA, PLANTILLA_DIA_NO_HABIL, PLANTILLA_HORA_NO_EN_PUNTO, PLANTILLA_HORA_FUERA_DE_ATENCION, PLANTILLA_HORA_OCUPADA, PLANTILLA_MOSTRAR_HORARIOS, PLANTILLA_DATOS_REUNION, PLANTILLA_DATOS_REUNION_INCOMPLETOS, PLANTILLA_PEDIR_UBICACION_REUNION.
 // - desinteresado común: SOLO PLANTILLA_NO_INTERES, PLANTILLA_NO_APLICA, PLANTILLA_LENGUAJE_OFENSIVO_CIERRE, PLANTILLA_NO_AYUDA o PLANTILLA_EQUIVOCACION_CHAT.
 // - desinteresado solo citas: PLANTILLA_UBICACION_DESCONOCIDA, PLANTILLA_CIUDADAGENCIA_NO_REGISTRADA, PLANTILLA_CIUDAD_SIN_AGENCIA, PLANTILLA_CIUDAD_SIN_AGENCIA_INSISTE, PLANTILLA_UBICACIONES_SIN_CIUDAD, PLANTILLA_REFERENCIA_CERCANA_SIN_CIUDAD.
@@ -1526,8 +1526,15 @@ for (const inputItem of items) {
   const json = inputItem.json ?? {};
   const messageObject = json.message ?? json;
 
+  // messageObject.data?.content va PRIMERO: desde el rework de la clave de
+  // OpenAI por negocio (2026-07-31), BOT_SAVE_MEMORY guarda cada turno como
+  // {type, data:{content}} — un nivel mas abajo que antes. Leyendo solo
+  // .content, el transcript quedaba vacio, ninguna frase hacia match y TODA
+  // conversacion se etiquetaba solicita_informacion. Ver N8N_WORKFLOW.md 12.
   const content =
+    (messageObject.data && messageObject.data.content) ??
     messageObject.content ??
+    (json.message && json.message.data && json.message.data.content) ??
     json.content ??
     json.text ??
     json.output ??

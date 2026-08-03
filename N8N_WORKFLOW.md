@@ -967,3 +967,50 @@ real y enviaría una invitación a un correo real) — la verificación se hizo 
 desplegado contra datos de una ejecución real, el mismo nivel de rigor usado para el cambio de horario por
 día (sección 9.1). Pendiente: que el negocio repita una prueba de agendamiento real en Test 1/Test 2 para
 confirmar en vivo que el evento de Calendar y el registro en `scheduled_appointments` ahora sí se crean.
+
+### 12.3 Tercera víctima del mismo bug: `PIPELINE_STAGE_MATCHER` etiquetaba TODO igual
+
+Al revisar por qué el negocio reportaba que "no está categorizando bien", se encontró que **el 100% de los
+mensajes del bot quedaban con `pipeline_stage = solicita_informacion`** — incluida la confirmación de reunión
+que debía ser `cita_agendada` y los saludos que debían ser `bienvenida`. Verificado por SQL sobre
+`n8n_chat_histories`: 13 de 13 mensajes con la misma etiqueta.
+
+**Es exactamente el mismo bug de §12.1, en un tercer lugar.** `PIPELINE_STAGE_MATCHER` en n8n solo ejecuta
+código que viene de la base (`bre.matcher_versions.matcher_code`); ese código, generado por
+`buildMatcherCode()` en `onboarding-bre-api`, armaba el transcript leyendo `messageObject.content`. Con el
+formato nuevo `{type, data:{content}}` el contenido salía vacío, el `if (!content) continue;` descartaba
+todos los mensajes, el transcript quedaba vacío, ninguna frase hacía match y **todo caía en el fallback**
+`solicita_informacion`. Sin error, otra vez.
+
+Consecuencia de negocio: el embudo del dashboard y las etiquetas de Chatwoot mostraban a todos los leads en
+la misma etapa — imposible distinguir un interesado de uno que ya agendó.
+
+**Corregido en el generador** (`buildMatcherCode`, lee `messageObject.data.content` primero) y **parcheado en
+las filas ya generadas** de `bre.matcher_versions` (Test 1 y Test 2, únicas existentes, ambas `candidate`),
+con respaldo previo en `bre._matcher_backup_20260803`.
+
+Verificación sobre los 13 mensajes reales de producción, reproduciendo el matcher contra ellos:
+
+| Mensaje | Antes | Después |
+|---|---|---|
+| "Bienvenido a Monte Midas… necesitamos los siguientes datos" | solicita_informacion | **bienvenida** ✅ |
+| "¡Qué bueno saber que le interesa!" | solicita_informacion | **interesado** ✅ |
+| "Me alegra que le interese… puedo mostrarle las sedes" | solicita_informacion | **interesado** ✅ |
+| "Estas son nuestras sedes en Quito: …" | solicita_informacion | **interesado** ✅ |
+| "Para continuar con el agendamiento… comparta algunos datos" | solicita_informacion | **interesado** ✅ |
+| "Listo, Juan Gomez. Su reunión ha sido registrada correctamente" | solicita_informacion | **cita_agendada** ✅ |
+| Preguntas filtro / consentimiento (2 mensajes) | solicita_informacion | solicita_informacion ✅ (correcto) |
+
+11 de 13 hacen match con una plantilla concreta; los 2 restantes son texto ad-hoc del modelo y caen en el
+fallback documentado, que es lo correcto.
+
+> **Los 13 mensajes históricos conservan su etiqueta vieja** — no se recalcularon, porque sus conversaciones
+> ya tienen aplicada en Chatwoot la etiqueta correspondiente y reescribir solo un lado dejaría los dos
+> sistemas en desacuerdo. Los mensajes nuevos ya se etiquetan bien.
+
+**Lección para el futuro**: la migración del formato de memoria del 2026-07-31 rompió, en silencio, TRES
+consumidores distintos de `n8n_chat_histories.message` (`EXTRACT_CONFIRMATION_TEMPLATE`,
+`EXTRACT_TEMPLATE_LIST_OF_MEETINGS_TO_CANCEL` y el matcher generado). Todos fallaron sin excepción visible
+porque cada uno degrada a "no detecté nada" en vez de reventar. **Antes de cambiar la forma de esa columna,
+buscar TODOS los lectores** — están repartidos entre nodos de n8n y código generado que vive en la base de
+datos, no solo en el repo.

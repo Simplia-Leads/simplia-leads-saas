@@ -860,3 +860,30 @@ comparativa en `N8N_WORKFLOW.md §12`.
 Pendiente: que el negocio repita una prueba de agendamiento real para confirmar en vivo que el evento de
 Calendar y el registro en `scheduled_appointments` ahora sí se crean — no se disparó el webhook real para esta
 verificación porque hubiera creado un evento y enviado una invitación reales.
+
+### Tercera víctima del mismo bug: todos los leads se etiquetaban igual
+
+El negocio reportó además que `PIPELINE_STAGE_MATCHER` "no está categorizando bien". Medido por SQL: **el
+100% de los mensajes tenía `pipeline_stage = solicita_informacion`**, incluida la confirmación de reunión y
+los saludos de bienvenida. El embudo del dashboard y las etiquetas de Chatwoot mostraban a todos los leads en
+la misma etapa.
+
+Misma causa raíz que arriba, en un tercer sitio. El nodo de n8n solo ejecuta código que viene de la base
+(`bre.matcher_versions.matcher_code`), generado por `buildMatcherCode()` en `onboarding-bre-api`. Ese código
+armaba el transcript leyendo `messageObject.content`; con el formato nuevo el contenido salía vacío, el
+`continue` descartaba todos los mensajes y **todo caía en el fallback**.
+
+Corregido el generador y parcheadas las 2 filas ya existentes (Test 1 y Test 2, ambas `candidate`, respaldo
+en `bre._matcher_backup_20260803`). Verificado reproduciendo el matcher contra los 13 mensajes reales:
+bienvenidas → `bienvenida`, interés → `interesado`, mostrar sedes → `interesado`, pedir datos → `interesado`,
+confirmación de reunión → `cita_agendada`, y las preguntas filtro ad-hoc siguen en `solicita_informacion`,
+que es lo correcto. 11 de 13 hacen match con plantilla concreta; los otros 2 son texto libre del modelo.
+
+**Además, alineación con la clasificación oficial** (documento "variables prompt universales"):
+`PLANTILLA_CIUDADES`, `PLANTILLA_SECTOR_MATCH_CIUDAD_DEDUCIDA` y `PLANTILLA_UBICACIONES_CON_CIUDAD` pasan de
+`solicita_informacion` a **`interesado`**. Estaban en la otra etapa por una interpretación propia del matcher
+("listar sedes todavía no es interés"), documentada en un comentario del código; la especificación las lista
+explícitamente en `interesado`, así que manda la especificación. Tests actualizados en consecuencia.
+
+Los 13 mensajes históricos conservan su etiqueta vieja a propósito: sus conversaciones ya tienen aplicada la
+etiqueta correspondiente en Chatwoot y reescribir solo un lado dejaría ambos sistemas en desacuerdo.

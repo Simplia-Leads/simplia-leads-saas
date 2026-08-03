@@ -79,9 +79,27 @@ test("los bloques {{ }} no pegan líneas independientes en una sola frase", () =
 
 // --- clasificación estática por plantilla ---------------------------------
 
-test("citas: listar sedes por nombre es solicita_informacion, no interesado", () => {
-    assert.equal(inferMatcherStageForTemplate({ name: "PLANTILLA_UBICACIONES_CON_CIUDAD", content: "Estas son nuestras sedes:" }, true), "solicita_informacion");
-    assert.equal(inferMatcherStageForTemplate({ name: "PLANTILLA_CIUDADES", content: "¿Desde qué ciudad nos escribe?" }, true), "solicita_informacion");
+// La clasificación oficial (documento "variables prompt universales") lista las
+// plantillas de sedes en `interesado`: el usuario pidió ubicaciones para elegir
+// dónde agendar, eso ya es interés. Estuvieron en solicita_informacion hasta el
+// 2026-08-03 por una interpretación propia del matcher.
+test("citas: mostrar sedes es interesado", () => {
+    assert.equal(inferMatcherStageForTemplate({ name: "PLANTILLA_UBICACIONES_CON_CIUDAD", content: "Estas son nuestras sedes:" }, true), "interesado");
+    assert.equal(inferMatcherStageForTemplate({ name: "PLANTILLA_CIUDADES", content: "¿Desde qué ciudad nos escribe?" }, true), "interesado");
+    assert.equal(inferMatcherStageForTemplate({ name: "PLANTILLA_SECTOR_MATCH_CIUDAD_DEDUCIDA", content: "Su zona corresponde a:" }, true), "interesado");
+});
+
+test("citas: consultar/cancelar citas propias sigue siendo solicita_informacion", () => {
+    assert.equal(inferMatcherStageForTemplate({ name: "PLANTILLA_MIS_CITAS", content: "" }, true), "solicita_informacion");
+    assert.equal(inferMatcherStageForTemplate({ name: "PLANTILLA_SIN_CITAS", content: "" }, true), "solicita_informacion");
+    assert.equal(inferMatcherStageForTemplate({ name: "PLANTILLA_LISTADO_CITAS_PARA_ELIMINAR", content: "" }, true), "solicita_informacion");
+    assert.equal(inferMatcherStageForTemplate({ name: "PLANTILLA_NUMERO_OBLIGATORIO", content: "" }, true), "solicita_informacion");
+});
+
+test("citas: sedes sin cobertura son desinteresado, no interesado", () => {
+    assert.equal(inferMatcherStageForTemplate({ name: "PLANTILLA_UBICACIONES_SIN_CIUDAD", content: "" }, true), "desinteresado");
+    assert.equal(inferMatcherStageForTemplate({ name: "PLANTILLA_CIUDAD_SIN_AGENCIA", content: "" }, true), "desinteresado");
+    assert.equal(inferMatcherStageForTemplate({ name: "PLANTILLA_UBICACION_DESCONOCIDA", content: "" }, true), "desinteresado");
 });
 
 test("citas: el detalle de UNA sede con dirección/horario + invitación a agendar es interesado", () => {
@@ -141,9 +159,11 @@ const runtimeCases = [
         msg: `${LOPDP_RENDERED}\n✅ Hemos recibido todos sus datos, le agradecemos mucho Juan Pereira.\n¡Su cita ha sido agendada con éxito!\nLe esperamos el 2026-08-03 a las 10:00 en la sedes Agencia Quitumbe.`,
     },
     {
+        // Mostrar las sedes para que el usuario elija dónde agendar es
+        // `interesado` según la clasificación oficial (ver inferMatcherStageForTemplate).
         label: "citas: listado de sedes por nombre",
         groups: appointmentGroups,
-        expect: "solicita_informacion",
+        expect: "interesado",
         msg: `📍 Con mucho gusto Luis Gomez. Estas son nuestras sedes en quito sur:\n• Agencia Marianitas\n• Agencia Ofelia\n¿En qué sedes desea agendar su cita?`,
     },
     {

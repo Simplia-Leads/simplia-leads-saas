@@ -118,14 +118,6 @@ export const inferMatcherStageForTemplate = (template: BreTemplate, isAppointmen
         "PLANTILLA_MIS_CITAS",
         "PLANTILLA_CANCELACION_CITA_ABORTADA",
         "PLANTILLA_CITA_CANCELADA",
-        // Listan varias sedes por NOMBRE (ciudad/zona) sin dar detalle de una sede
-        // puntual todavía: es solicita_informacion, no interesado. El interés sube
-        // recién cuando se entrega detalle concreto de UNA sede (ver
-        // showsDetailedAppointmentLocation) o el usuario confirma la sede elegida
-        // (PLANTILLA_INTERES_CON_AGENCIA).
-        "PLANTILLA_CIUDADES",
-        "PLANTILLA_SECTOR_MATCH_CIUDAD_DEDUCIDA",
-        "PLANTILLA_UBICACIONES_CON_CIUDAD",
     ];
     const meetingInformationTemplates = [
         "PLANTILLA_CONSULTA_UNA_REUNION",
@@ -138,6 +130,14 @@ export const inferMatcherStageForTemplate = (template: BreTemplate, isAppointmen
     const appointmentInterestedTemplates = [
         "PLANTILLA_INTERES_CON_CIUDAD",
         "PLANTILLA_INTERES_CON_AGENCIA",
+        // Mostrar las sedes (aunque sea solo el listado por ciudad/zona) ya es
+        // interés según la clasificación oficial: el usuario pidió ubicaciones
+        // para elegir dónde agendar. Estuvieron en solicita_informacion hasta el
+        // 2026-08-03 por una interpretación propia — la especificación las lista
+        // explícitamente en `interesado`.
+        "PLANTILLA_CIUDADES",
+        "PLANTILLA_SECTOR_MATCH_CIUDAD_DEDUCIDA",
+        "PLANTILLA_UBICACIONES_CON_CIUDAD",
         "PLANTILLA_DATOS_CITA",
         "PLANTILLA_DATOS_INCOMPLETOS",
         "PLANTILLA_FECHA_PASADA",
