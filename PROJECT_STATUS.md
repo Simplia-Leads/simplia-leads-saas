@@ -887,3 +887,32 @@ explícitamente en `interesado`, así que manda la especificación. Tests actual
 
 Los 13 mensajes históricos conservan su etiqueta vieja a propósito: sus conversaciones ya tienen aplicada la
 etiqueta correspondiente en Chatwoot y reescribir solo un lado dejaría ambos sistemas en desacuerdo.
+
+## 26. Zonas horarias en reuniones: evento 7 horas corrido y correo con la hora del negocio (2026-08-03)
+
+Con el bug de §25 corregido, la ejecución `380` de `reuniones` ya crea el evento, manda el correo y guarda el
+registro. Al revisarla con un negocio en **Europe/Madrid** y un solicitante en **Quito** (7 h de diferencia)
+aparecieron dos errores de zona horaria distintos — el negocio los intuyó y tenía razón.
+
+**Lo que sí estaba bien**: la confirmación extrae correctamente las dos horas (10:00 Quito / 17:00 negocio), y
+el enlace de Meet es el mismo en el evento de Calendar, en el correo y en `scheduled_appointments` — no hay
+riesgo de salas distintas.
+
+**Error 1 — la zona del negocio salía de la tabla equivocada.** `getBusinessTimezone()` leía
+`bre.service_hours.timezone` (la del *horario de atención del bot*) en vez de `bre.agenda_configs.timezone`
+(la del negocio); `Resolve Business` ni siquiera traía esta última. Con Test 2 en `Europe/Madrid` el flujo
+resolvía `America/Guayaquil`, así que el evento se creaba como "17:00 en Guayaquil": **7 horas corrido**, y
+para el negocio caía al día siguiente. Corregido añadiendo el join a `agenda_configs` y publicando
+`business_timezone` por `Variables`.
+
+**Error 2 — el correo al cliente llevaba la hora del negocio.** `Meeting Email` usaba `appointment_time`
+(valor del negocio), así que el cliente de Quito que pidió las 10:00 recibía "Hora: 17:00", sin etiqueta de
+zona. Ahora usa `hora_usuario` con la etiqueta de su ciudad/país: "10:00 (hora de Quito, Ecuador)". El evento
+sigue creándose en la zona del negocio, que es su agenda.
+
+Aplicado por API con respaldo previo y verificación byte a byte de los 146 nodos no tocados. Validado por SQL
+que la query nueva resuelve `Europe/Madrid` para Test 2 y no altera Test 1, y recalculado el instante real del
+evento de la ejecución `380` con ambas zonas para medir el desfase. Detalle en `N8N_WORKFLOW.md` §13.
+
+**Gap abierto**: `requester_timezone` se sigue guardando `null` (del texto solo salen ciudad y país, no un
+IANA). No afecta al correo ni al evento, pero deja sin hora local la consulta "mis reuniones" del cliente.

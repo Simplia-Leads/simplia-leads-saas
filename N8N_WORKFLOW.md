@@ -1014,3 +1014,77 @@ consumidores distintos de `n8n_chat_histories.message` (`EXTRACT_CONFIRMATION_TE
 porque cada uno degrada a "no detecté nada" en vez de reventar. **Antes de cambiar la forma de esa columna,
 buscar TODOS los lectores** — están repartidos entre nodos de n8n y código generado que vive en la base de
 datos, no solo en el repo.
+
+## 13. Zonas horarias en reuniones: el evento caía 7 horas corrido y el correo iba en la hora equivocada (2026-08-03)
+
+Tras corregir §12, la ejecución `380` de `reuniones` **sí creó** el evento, envió el correo y guardó el
+registro — el flujo funciona. Pero al revisar el resultado con un negocio en **Europe/Madrid** atendiendo a
+un solicitante en **Quito (UTC-5, 7 horas de diferencia)**, aparecieron dos errores distintos de zona horaria.
+
+### 13.1 Lo que sí estaba bien
+
+- La confirmación se detectó y extrajo correctamente **ambas** horas: `hora_usuario` = `10:00` (Quito) y
+  `hora_negocio` = `17:00` (negocio). El modelo hace bien la conversión.
+- **El enlace de Meet es el mismo en los tres sitios**: `hangoutLink` del evento de Calendar, el cuerpo del
+  correo (3 apariciones) y `scheduled_appointments.meeting_link`. No hay riesgo de que el cliente y el
+  negocio entren a salas distintas.
+
+### 13.2 Error 1 — `business_timezone` salía de la tabla equivocada
+
+`getBusinessTimezone()` en `EXTRACT_CONFIRMATION_TEMPLATE` leía `service_hours.timezone`, que es la zona del
+**horario de atención del bot** (Disponibilidad del bot), no la del negocio. Peor: `Resolve Business` ni
+siquiera traía la zona real, que vive en **`bre.agenda_configs.timezone`**. Con Test 2 configurado en
+`Europe/Madrid`, el flujo resolvía `America/Guayaquil` (el valor por defecto del horario de atención).
+
+Como `Create an event` construye el evento con `start: { dateTime: out.start_event, timeZone: out.business_timezone }`,
+el evento se creó como `2026-08-07T17:00:00` **en América/Guayaquil**:
+
+| | Evento creado en la zona… | Hora real en Quito | Hora real en Madrid | ¿Es lo que pidió el usuario? |
+|---|---|---|---|---|
+| Antes | `America/Guayaquil` (mal) | 17:00 | 00:00 del día 8 | ❌ |
+| Después | `Europe/Madrid` (real) | **10:00** | **17:00** | ✅ |
+
+Es decir: el evento quedaba **7 horas corrido**, y para el negocio caía incluso al día siguiente.
+
+**Corregido**: `Resolve Business` ahora hace `left join bre.agenda_configs ac` y expone
+`coalesce(ac.timezone, sh.timezone, 'America/Guayaquil') as business_timezone`; `Variables` lo publica; y
+`getBusinessTimezone()` lo usa, dejando la lectura vieja solo como respaldo.
+
+### 13.3 Error 2 — el correo al cliente iba con la hora del negocio
+
+`Meeting Email` componía asunto y cuerpo con `output.appointment_date` / `output.appointment_time`, que son
+los valores **del negocio**. El cliente de Quito, que pidió las 10:00, recibía un correo que decía
+`Hora: 17:00` — la hora de Madrid. Sin etiqueta de zona, así que era sencillamente incorrecto para quien lo
+leía.
+
+**Corregido**: el correo usa ahora `fecha_usuario` / `hora_usuario` (con respaldo a los del negocio si
+faltaran) y añade la etiqueta de la ciudad/país del solicitante cuando existe:
+
+```
+Antes  -> Hora: 17:00
+Después -> Hora: 10:00 (hora de Quito, Ecuador)
+```
+
+El evento de Calendar sigue creándose en la zona del negocio (es su agenda); Google se encarga de mostrarle a
+cada invitado la hora en la suya.
+
+### 13.4 Aplicación y verificación
+
+Aplicado por API con el protocolo de la sección 0: respaldo íntegro previo, asserts de que cada texto a
+reemplazar existía, `PUT`, y verificación por `GET` comparando **byte a byte todos los nodos no tocados**
+(146 de 150) contra el respaldo, además de `settings`, conexiones, nodos deshabilitados y `active`.
+
+Antes de aplicar se comprobó por SQL que la query nueva resuelve la zona correcta por negocio: Test 2 pasa de
+`America/Guayaquil` a `Europe/Madrid`; Test 1 (que opera en Ecuador) no cambia. Y se recalculó el instante
+real del evento de la ejecución `380` con ambas zonas, reproduciendo la interpretación de Google Calendar —
+la tabla de §13.2 son esos números.
+
+> **Gap conocido, no corregido aquí**: `requester_timezone` se guarda como `null` en
+> `scheduled_appointments` — el nodo nunca lo deduce, porque del texto solo salen la ciudad y el país
+> ("Quito, Ecuador"), no un identificador IANA. No afecta al correo ni al evento (que ya usan
+> `hora_usuario` y la zona del negocio), pero sí deja sin poder formatear la hora local del cliente a la
+> variable `LISTA_MIS_REUNIONES_CONSULTA` cuando el cliente consulta sus reuniones. Requiere decidir de
+> dónde sale el IANA del solicitante (mapa ciudad→zona, o pedírselo al modelo en la plantilla).
+
+**Pendiente**: repetir una reunión de prueba de punta a punta con el negocio en Madrid y el solicitante en
+Quito, y confirmar en el Calendar del negocio que cae a las 17:00 de Madrid y que el correo dice 10:00.
