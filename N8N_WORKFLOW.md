@@ -1170,3 +1170,65 @@ instante desde la hora del cliente (10:00 America/Guayaquil): 2026-08-07T15:00:0
 
 **Pendiente**: agendar una reunión real de prueba para ver el correo del negocio en su bandeja y confirmar por
 SQL que `requester_timezone` / `appointment_timezone` quedan poblados en la fila nueva.
+
+## 15. El evento dependía de que el modelo escribiera bien el ISO (2026-08-03)
+
+Ejecución `409`: la confirmación se detectó bien (`has_confirmation_block: true`, `PLANTILLA_CONFIRMACION_REUNION`),
+las zonas horarias se resolvieron bien (`Europe/Madrid` / `America/Guayaquil` — §13 y §14 funcionando), pero
+`Create an event` murió con **`Request failed with status code 400`** de la API de Google.
+
+### 15.1 Causa
+
+`start_event` salía del texto que redactó el modelo, y esta vez escribió:
+
+```
+Inicio del evento: 2026-08-07 16:00      <- espacio, sin segundos
+```
+
+`cleanIsoDateTime()` solo reconocía el ISO ya perfecto (`\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}`) y **devolvía
+cualquier otra cosa tal cual**, así que a Google le llegaba `"2026-08-07 16:00"`, que no es RFC3339 → 400.
+
+La comparación entre ejecuciones lo deja claro — mismo código, mismo negocio, solo cambia cómo redactó el modelo:
+
+| Ejecución | `start_event` | Resultado |
+|---|---|---|
+| `380` | `2026-08-07T17:00:00` | ✅ evento creado |
+| `409` | `2026-08-07 16:00` | ❌ 400 |
+
+**El problema de fondo no era el formato, era la dependencia**: que se cree o no el evento no puede depender
+de cómo un LLM decida escribir una fecha.
+
+### 15.2 Corrección
+
+`start_event` / `end_event` se construyen ahora **de forma determinista** desde `fecha_negocio` y
+`hora_negocio`, que ya pasaron por `cleanDate()` / `cleanTime()` y no dependen de la redacción:
+
+- `localIsoFromParts(fecha_negocio, hora_negocio)` → `YYYY-MM-DDTHH:mm:ss`
+- La duración sale de la diferencia entre el inicio y el fin que escribió el modelo cuando ambos son
+  parseables (acotada a 8 h); si no, **30 minutos**.
+- `addMinutesToLocalIso()` calcula el fin. Usa `Date.UTC` solo como aritmética — no hay conversión de zona,
+  el resultado sigue siendo hora local del negocio.
+- `cleanIsoDateTime()` pasa a normalizar **siempre** a RFC3339 sin offset (acepta espacio o `T`, con o sin
+  segundos, con o sin offset). El offset se descarta a propósito: la zona la manda `business_timezone` en el
+  campo `timeZone`, y un offset inventado por el modelo que contradiga esa zona es peor que no tenerlo.
+- El ISO del modelo queda solo como respaldo si faltaran fecha u hora del negocio.
+
+Además, `Create an event` valida el formato antes de llamar a Google y lanza un error legible en español
+nombrando el valor ofensor, en vez del `AxiosError 400` opaco que costó rastrear.
+
+### 15.3 Verificación
+
+Aplicado por API con respaldo previo; `GET` posterior: `settings` intacto, 152 nodos, conexiones idénticas,
+`active` sin cambios, **150 nodos no tocados idénticos byte a byte**.
+
+Ejecutado el nodo **ya desplegado** contra los mensajes reales de las dos ejecuciones:
+
+| | Antes | Ahora |
+|---|---|---|
+| `409` (la que falló) | `2026-08-07 16:00` | `2026-08-07T16:00:00` ✅ |
+| `380` (la que funcionó) | `2026-08-07T17:00:00` | `2026-08-07T17:00:00` ✅ (sin cambios) |
+
+La que fallaba pasa a formato válido y la que ya funcionaba queda byte a byte igual — no hay regresión.
+
+> **Nota**: `citas` no crea eventos de Calendar (sus citas son presenciales en sedes), así que este cambio es
+> solo de `reuniones`.

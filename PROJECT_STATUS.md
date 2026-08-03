@@ -946,3 +946,24 @@ Verificado ejecutando el nodo **ya desplegado** contra el mensaje real de la eje
 `America/Guayaquil`, y otras 5 ciudades de prueba resuelven su zona correcta; una ciudad fuera de tabla cae al
 respaldo. La comprobación que importa: la hora del negocio (17:00 Madrid) y la del cliente (10:00 Guayaquil)
 describen **el mismo instante** (`2026-08-07T15:00:00Z`). Detalle en `N8N_WORKFLOW.md` §14.
+
+## 28. El evento de Calendar dependía de cómo el modelo escribiera la fecha (2026-08-03)
+
+Ejecución `409`: todo lo corregido en §25-§27 funcionó (confirmación detectada, `Europe/Madrid` y
+`America/Guayaquil` resueltas), pero `Create an event` devolvió **400** de Google.
+
+Causa: `start_event` salía del texto redactado por el modelo, que esta vez escribió `2026-08-07 16:00` —con
+espacio y sin segundos— en vez de `2026-08-07T16:00:00`. El normalizador solo reconocía el ISO ya perfecto y
+devolvía cualquier otra forma tal cual, así que Google recibía algo que no es RFC3339. Comparación entre
+ejecuciones: `380` con ISO correcto creó el evento; `409` con el mismo código y otro formato falló.
+
+**El problema real no era el formato sino la dependencia**: que se cree o no la reunión no puede depender de
+cómo un LLM decida escribir una fecha. Ahora `start_event`/`end_event` se construyen de forma determinista
+desde `fecha_negocio` + `hora_negocio` (ya normalizados por `cleanDate`/`cleanTime`), con la duración deducida
+del texto cuando es parseable y 30 minutos por defecto. El ISO del modelo queda solo como respaldo.
+`Create an event` además valida el formato y lanza un error legible en español en vez del `AxiosError 400`
+opaco.
+
+Verificado ejecutando el nodo ya desplegado contra los mensajes reales de ambas ejecuciones: la que fallaba
+produce `2026-08-07T16:00:00` y la que funcionaba queda byte a byte igual — sin regresión. Detalle en
+`N8N_WORKFLOW.md` §15.
