@@ -824,3 +824,39 @@ Dirección dio por cerrados los tres pendientes que arrastraba la sección 22. A
 **Verificación funcional, no solo estructural**: se configuró un horario de prueba en Test 1 (martes 14:00-20:00, miércoles cerrado, resto 09:00-18:00, fin de semana cerrado), se comprobó por SQL que la query de `Resolve Business` devuelve eso y no los defaults legacy, y se ejecutó el **código real del nodo** `activation schedule` (descargado del workflow ya desplegado) sobre 6 casos: dentro de rango, fuera de rango el mismo día, día deshabilitado, día normal, fin de semana y bot apagado. Los 6 correctos. El horario de prueba se borró: ambos negocios quedan sin restricción, como estaban.
 
 Los otros dos pendientes (prueba en vivo del kill switch, verificación de Google Calendar/Gmail) se cierran con la confirmación de Dirección; no son verificables desde aquí.
+
+## 25. Bug crítico: ninguna cita/reunión se confirmaba realmente desde el 2026-07-31 (2026-08-03)
+
+El negocio reportó tres ejecuciones de n8n para revisar (`335`, `339`, `351` de `reuniones`) y que en la `351`
+"EXTRACT_CONFIRMATION_TEMPLATE no detectó el mensaje". Al auditar las tres: `335` y `339` están correctos
+(`339` es de hecho una prueba en vivo real del horario por día que confirma que la sección 24 funciona en
+producción). El problema real, mucho más serio de lo que la descripción sugería: **desde que se reconstruyó
+la sección de IA para usar la clave de OpenAI por negocio (2026-07-31, `N8N_WORKFLOW.md §11`), el bot le dice
+a todo cliente que su cita/reunión quedó registrada — pero nunca se crea el evento de Calendar ni se guarda
+en base de datos**, en ninguno de los dos workflows.
+
+**Causa raíz**: `BOT_SAVE_MEMORY` (el nodo nuevo que reemplazó al guardado de memoria de LangChain en esa
+reconstrucción) guarda cada turno como `{"type":"ai","data":{"content":"..."}}` — el texto vive un nivel más
+abajo que antes. El nodo que arma el prompt (`BOT_BUILD_REQUEST`) ya se había actualizado para leer ese
+formato nuevo; pero **dos nodos aparte, que leen `n8n_chat_histories` por su cuenta** para detectar cuándo el
+bot acaba de confirmar algo (`EXTRACT_CONFIRMATION_TEMPLATE` para citas/reuniones nuevas,
+`EXTRACT_TEMPLATE_LIST_OF_MEETINGS_TO_CANCEL` para cancelaciones) se quedaron leyendo el formato viejo. Como
+nunca encuentran el texto, la detección siempre falla y la rama que crea el evento y guarda el registro nunca
+se ejecuta — sin ningún error visible, porque esa rama simplemente no tiene nada conectado del otro lado.
+
+**Alcance real**: solo "Test 1" y "Test 2" tienen Chatwoot activado hoy — ningún negocio real ha intentado
+agendar nada desde el 31 de julio, así que no hay ningún cliente real afectado. El caso que destapó el bug
+(Juan Gomez, viernes 07/08 10:00) fue una prueba interna en Test 2.
+
+**Fix**: se agregó `message.data?.content` como primera opción en ambos nodos, en ambos workflows — el mismo
+patrón que `BOT_BUILD_REQUEST` ya usaba, no uno inventado. Aplicado por API con el protocolo de siempre
+(respaldo, `citas` primero, verificación por `GET`), pero esta vez con una barra más alta: se comparó **cada
+nodo no tocado, byte a byte**, contra el respaldo — no solo el conteo. Antes de aplicar nada, se descargó el
+input real de la ejecución `351` y se corrió el código roto y el parcheado contra ese mismo dato: el original
+da `has_confirmation_block: false` y todo `null`; el parcheado da `true`, `pipeline_stage: agenda_cita`,
+nombre/correo/fechas extraídos correctamente y las 10 validaciones en `true`. Detalle completo con la tabla
+comparativa en `N8N_WORKFLOW.md §12`.
+
+Pendiente: que el negocio repita una prueba de agendamiento real para confirmar en vivo que el evento de
+Calendar y el registro en `scheduled_appointments` ahora sí se crean — no se disparó el webhook real para esta
+verificación porque hubiera creado un evento y enviado una invitación reales.

@@ -899,3 +899,71 @@ workflows (verificado recorriendo todas las conexiones contra la lista de nodos)
 > `workflowData` una copia del workflow tal como estaba al correr. Comparar ese snapshot contra el backup
 > permite ubicar en el tiempo cualquier alta o baja de nodos sin depender de la memoria de nadie.
 > Conteo final: **citas 137, reuniones 150**.
+
+## 12. Bug crítico corregido: ninguna cita ni reunión se confirmaba desde el 2026-07-31 (2026-08-03)
+
+**Reportado por el negocio** tras una prueba real en Test 2 (ejecución `351`, reuniones): el bot le confirmó
+al cliente "Listo, Juan Gomez. Su reunión ha sido registrada correctamente" con fecha, hora y enlace de Meet
+— pero nada de eso se creó. Auditando las ejecuciones `335`/`339`/`351` que el negocio pasó, se confirmó que
+`335` (kill switch apagado) y `339` (horario por día) están correctos — de hecho `339` es una prueba en vivo
+real donde el negocio deshabilitó "lunes" a propósito y el bot correctamente no respondió, confirmando que
+el cambio de la sección 9.1 funciona en producción. El problema real estaba en `351`.
+
+### 12.1 Causa raíz
+
+`EXTRACT_CONFIRMATION_TEMPLATE` (ambos workflows) lee el último mensaje "ai" de `n8n_chat_histories` con su
+propio nodo `Get Chat History`, y en él, la función `getMessageContent()` buscaba el texto en
+`message.content` (un nivel). Pero desde la reconstrucción de la sección 11 (2026-07-31), `BOT_SAVE_MEMORY`
+guarda cada turno como:
+
+```json
+{ "type": "ai", "data": { "content": "..." } }
+```
+
+— el texto vive en `message.data.content`, un nivel más abajo. `BOT_BUILD_REQUEST` (el nodo que arma el
+prompt para OpenAI) **ya tenía el fix correcto** desde esa misma reconstrucción
+(`(m.data && m.data.content) || m.content`, línea 52) — pero `EXTRACT_CONFIRMATION_TEMPLATE` y
+`EXTRACT_TEMPLATE_LIST_OF_MEETINGS_TO_CANCEL` (que detecta la plantilla de cancelación) se quedaron con la
+versión antigua. Resultado: desde el 2026-07-31, **el bot sigue conversando y confirmando citas/reuniones
+con normalidad, pero la detección de la plantilla de confirmación siempre falla** (`has_confirmation_block`
+queda en `false`, `latest_message_content` vacío, `debug_text: "No latest AI message content was found."`) —
+y como `If6`/su equivalente en citas solo tiene conectada la rama `true` (`Create an event` / el guardado en
+`scheduled_appointments`), la rama `false` termina la ejecución **en silencio, sin error**. El cliente recibe
+la confirmación completa (fecha, hora, Meet, invitación) porque esa parte la genera el LLM en su propia
+respuesta de texto; lo que nunca ocurre es la creación real del evento de Calendar ni el guardado en base de
+datos. Mismo bug, mismo helper, presente también en la detección de cancelaciones.
+
+**Alcance real verificado**: a la fecha de este hallazgo solo "Test 1" y "Test 2" tienen Chatwoot activado en
+producción — ningún negocio real ha intentado agendar una cita o reunión desde el 2026-07-31, así que no hay
+ningún cliente real al que se le haya prometido una cita/reunión que no existe. El impacto quedó confinado a
+las pruebas internas del propio negocio (ejecución `351`, sesión de "Test 2").
+
+### 12.2 Fix aplicado y verificado
+
+Se agregó `message.data?.content` como primera opción en `getMessageContent()` (`EXTRACT_CONFIRMATION_TEMPLATE`)
+y en el bloque equivalente de `EXTRACT_TEMPLATE_LIST_OF_MEETINGS_TO_CANCEL`, en **ambos** workflows — mismo
+patrón que ya usaba `BOT_BUILD_REQUEST`, no uno nuevo. Aplicado por API con la receta de la sección 0:
+respaldo previo, `citas` primero, verificación por `GET` con comparación byte-a-byte de **todos los demás
+nodos** contra el respaldo (no solo `settings`/conteo — para este cambio se comparó cada nodo no tocado
+completo, confirmando que ninguno cambió), y solo entonces `reuniones`.
+
+**Verificación funcional antes de tocar producción**: se descargó el input real que recibió la ejecución
+`351` (el mensaje de confirmación real que el bot le generó a Juan Gomez) y se ejecutó localmente el código
+ORIGINAL y el PARCHEADO contra ese mismo input:
+
+| | Código original (roto) | Código parcheado |
+|---|---|---|
+| `has_confirmation_block` | `false` | `true` |
+| `pipeline_stage` | `UNKNOWN` | `agenda_cita` |
+| Nombre / correo extraídos | `null` / `null` | `Juan Gomez` / `simplia.social@gmail.com` |
+| Inicio/fin de evento | `null` / `null` | `2026-08-07T17:00:00` / `2026-08-07T17:30:00` |
+| Las 10 validaciones (`is_template_valid`, etc.) | todas `false` | todas `true` |
+
+Con el código parcheado, `If6` habría dejado pasar a `Create an event` con los datos reales y correctos de
+esa conversación. El respaldo previo a este cambio queda en el scratchpad de la sesión que lo aplicó.
+
+**No se disparó un mensaje real a través del webhook para esta verificación** (crearía un evento de Calendar
+real y enviaría una invitación a un correo real) — la verificación se hizo reproduciendo el código exacto ya
+desplegado contra datos de una ejecución real, el mismo nivel de rigor usado para el cambio de horario por
+día (sección 9.1). Pendiente: que el negocio repita una prueba de agendamiento real en Test 1/Test 2 para
+confirmar en vivo que el evento de Calendar y el registro en `scheduled_appointments` ahora sí se crean.
