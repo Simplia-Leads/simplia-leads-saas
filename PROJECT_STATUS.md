@@ -916,3 +916,33 @@ evento de la ejecución `380` con ambas zonas para medir el desfase. Detalle en 
 
 **Gap abierto**: `requester_timezone` se sigue guardando `null` (del texto solo salen ciudad y país, no un
 IANA). No afecta al correo ni al evento, pero deja sin hora local la consulta "mis reuniones" del cliente.
+
+## 27. `requester_timezone` deducido y aviso por correo al negocio (2026-08-03)
+
+Cierra el gap de §26 y añade una pieza que faltaba en el flujo de reuniones.
+
+**`requester_timezone` ya no se guarda `null`.** La plantilla que pide ciudad y país al cliente existía
+justamente para esto, pero el dato se descartaba. Ahora se deduce con la **misma tabla ciudad→zona que
+`supabase/functions/_shared/timezone.ts`** (si se agrega un país allá, hay que agregarlo también en el nodo),
+y si la ciudad no está en la tabla se cae a un respaldo que calcula el desfase entre la hora del cliente y la
+del negocio y devuelve una zona de offset fijo — no conoce horario de verano, pero deja la hora del cliente
+correcta para esa reunión en vez de perderla.
+
+**`appointment_timezone` también se guardaba `null`** y ahora lleva la zona del negocio, que es en la que se
+guarda `appointment_time`. Sin eso, nadie podía saber a qué instante real correspondía la hora almacenada.
+
+Con las dos zonas en la fila, `Bring records of all appointments...` y `RENDER_PROMPT_FROM_DB` pueden
+responderle al cliente **en su propia hora** aunque la base guarde la del negocio — que es exactamente lo que
+las variables `LISTA_MIS_REUNIONES_CONSULTA` y `REUNIONES_AGENDADAS` ya sabían hacer pero no podían por falta
+del dato.
+
+**Correo de aviso al negocio**: dos nodos nuevos encadenados tras el correo del cliente. Va **en la hora del
+negocio** (con la zona explícita) e incluye como dato secundario la hora local del cliente, más nombre,
+correo, motivo y enlace de Meet. Se envía desde el propio Gmail del negocio, al correo que configuró en
+Ajustes → Notificaciones (o al Gmail conectado si no configuró ninguno), y respeta el flag
+`notify_appointments`.
+
+Verificado ejecutando el nodo **ya desplegado** contra el mensaje real de la ejecución `380`: Quito resuelve
+`America/Guayaquil`, y otras 5 ciudades de prueba resuelven su zona correcta; una ciudad fuera de tabla cae al
+respaldo. La comprobación que importa: la hora del negocio (17:00 Madrid) y la del cliente (10:00 Guayaquil)
+describen **el mismo instante** (`2026-08-07T15:00:00Z`). Detalle en `N8N_WORKFLOW.md` §14.

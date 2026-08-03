@@ -1088,3 +1088,85 @@ la tabla de §13.2 son esos números.
 
 **Pendiente**: repetir una reunión de prueba de punta a punta con el negocio en Madrid y el solicitante en
 Quito, y confirmar en el Calendar del negocio que cae a las 17:00 de Madrid y que el correo dice 10:00.
+
+## 14. `requester_timezone` deducido + correo de aviso al negocio (2026-08-03)
+
+Cierra el gap que quedó abierto en §13.4 y añade el aviso al negocio.
+
+### 14.1 `requester_timezone`: de dónde sale
+
+`PLANTILLA_PEDIR_UBICACION_REUNION` pide ciudad y país justamente para esto ("Si se encuentra en un país con
+varios husos horarios, incluya también el estado, provincia o región"), pero el dato se descartaba:
+`EXTRACT_CONFIRMATION_TEMPLATE` devolvía `requester_timezone: null` literal.
+
+Ahora lo deduce `resolveRequesterTimezone(ciudad, pais, hora_usuario, hora_negocio, business_timezone, fecha_negocio)`:
+
+1. **Tabla ciudad/país → IANA**, la **misma** que `supabase/functions/_shared/timezone.ts` (`timezoneHints`),
+   ampliada con el resto de Latinoamérica. **Si se agrega un país en un lado, agregarlo en el otro.**
+2. **Respaldo por desfase** cuando la ciudad no está en la tabla: compara `hora_usuario` con `hora_negocio` en
+   la misma fecha, calcula el offset real del negocio para ese día y devuelve una zona de offset fijo
+   (`Etc/GMT+N`, donde el signo va invertido por convención POSIX: `Etc/GMT+5` = UTC-5). No conoce horario de
+   verano, pero deja la hora del cliente **correcta para esa reunión** en vez de perderla.
+
+`buildEmptyOutput()` (cuando no se detectó plantilla) se deja en `null` a propósito: ahí no hay ciudad ni
+horas de las que deducir nada.
+
+### 14.2 Qué se guarda ahora en `scheduled_appointments`
+
+| Columna | Contenido | Nota |
+|---|---|---|
+| `appointment_date` / `appointment_time` | Hora **del negocio** | Sin cambios: es la referencia operativa |
+| `appointment_timezone` | Zona del negocio | **Nuevo** — antes `null`, así que nadie podía saber a qué instante correspondía la hora guardada |
+| `business_timezone` | Zona real del negocio (`bre.agenda_configs`) | Corregido en §13 |
+| `requester_timezone` | Zona del cliente | **Nuevo** — antes siempre `null` |
+
+Con las dos zonas guardadas, `Bring records of all appointments already scheduled from the current date
+onwards` y `RENDER_PROMPT_FROM_DB` pueden responderle al cliente **en su propia hora** aunque en la base esté
+guardada la del negocio — que es justamente para lo que las variables `LISTA_MIS_REUNIONES_CONSULTA` y
+`REUNIONES_AGENDADAS` ya traían la lógica de conversión.
+
+### 14.3 Correo de aviso al negocio
+
+Dos nodos nuevos encadenados **después** de `Send meeting link` (cliente) y antes de `send link meeting id`,
+para no alterar el resto del flujo:
+
+```
+Meeting Email -> Send meeting link -> Business Meeting Email -> Send business notification -> send link meeting id
+```
+
+- `Business Meeting Email` (Set) arma el correo **en la hora del negocio**, con la zona explícita, e incluye
+  como dato secundario la hora local del cliente. Trae también nombre, correo, motivo y el enlace de Meet.
+- `Send business notification` (Code) es una copia exacta del sender existente: envía desde el **propio Gmail
+  del negocio**, y degrada en silencio si no hay destinatario o Google no está conectado.
+- **Destinatario**: `notification_email` (`organization_notification_settings.bot_events_email`, que el
+  negocio configura en Ajustes → Notificaciones); si no hay ninguno, cae al Gmail con el que conectó Google
+  (el `organizer.email` del evento recién creado). Respeta `notify_appointments`: si está en `false`, el `to`
+  queda vacío y el sender no envía.
+
+### 14.4 Verificación
+
+Aplicado por API con respaldo previo. Verificado por `GET`: `settings` intacto, **152 nodos** (150 + 2),
+`active` sin cambios, mismos nodos deshabilitados, los **148 nodos no tocados idénticos byte a byte**, y las
+conexiones alteradas **solo** en las 3 claves de la cadena nueva.
+
+Después se ejecutó el nodo **ya desplegado** contra el mensaje real de la ejecución `380`:
+
+| Caso | `requester_timezone` |
+|---|---|
+| Quito, Ecuador (el real) | `America/Guayaquil` ✅ |
+| Bogotá, Colombia | `America/Bogota` ✅ |
+| Ciudad de México, México | `America/Mexico_City` ✅ |
+| Buenos Aires, Argentina | `America/Argentina/Buenos_Aires` ✅ |
+| Madrid, España | `Europe/Madrid` ✅ |
+| Miami, Estados Unidos | `America/New_York` ✅ |
+| Tombuctú, Malí (fuera de tabla) | `Etc/GMT+5` (respaldo por desfase) ✅ |
+
+Y la comprobación que de verdad importa — que las dos zonas describan **el mismo instante**:
+
+```
+instante desde la hora del negocio (17:00 Europe/Madrid): 2026-08-07T15:00:00.000Z
+instante desde la hora del cliente (10:00 America/Guayaquil): 2026-08-07T15:00:00.000Z
+```
+
+**Pendiente**: agendar una reunión real de prueba para ver el correo del negocio en su bandeja y confirmar por
+SQL que `requester_timezone` / `appointment_timezone` quedan poblados en la fila nueva.
