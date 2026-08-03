@@ -592,12 +592,18 @@ También se comprobó que la query de `Resolve Business` devuelve exactamente lo
 
 ---
 
-## 10. Google por negocio (Calendar + Gmail) + correo de notificación por negocio — cambio manual pendiente
+## 10. Google por negocio (Calendar + Gmail) + correo de notificación por negocio — APLICADO Y VERIFICADO
 
 **Objetivo:** que cada negocio (a) reciba los avisos internos del bot en SU correo, (b) los correos salgan
 DESDE SU Gmail y (c) las reuniones se agenden en SU Google Calendar — en vez de la única identidad Google de
-Simplia hardcodeada hoy. Estado a 2026-07-24: el lado **repo** (abajo) ya está hecho y desplegado; el lado
-**workflow** (nodos) es el cambio manual descrito aquí.
+Simplia hardcodeada hoy.
+
+> **Estado a 2026-08-03: cerrado y verificado en vivo.** Los nodos HTTP descritos aquí están aplicados en
+> ambos workflows, y la ejecución `414` lo demuestra de punta a punta: el evento se creó en el Calendar del
+> propio negocio (organizador `justin.gomezcoello@simpliaconsulting.com`, no Simplia) y los dos correos —el
+> del cliente y el de aviso al negocio— salieron desde el Gmail del negocio con `sent: true`. Ver §16.
+> El texto de abajo se conserva porque explica **por qué** hubo que usar HTTP Request en vez de las
+> credenciales nativas, que sigue siendo la razón de fondo del diseño.
 
 ### Por qué HTTP Request y no la credencial nativa (la pregunta de "que cambie sola la credencial por negocio")
 
@@ -965,8 +971,8 @@ esa conversación. El respaldo previo a este cambio queda en el scratchpad de la
 **No se disparó un mensaje real a través del webhook para esta verificación** (crearía un evento de Calendar
 real y enviaría una invitación a un correo real) — la verificación se hizo reproduciendo el código exacto ya
 desplegado contra datos de una ejecución real, el mismo nivel de rigor usado para el cambio de horario por
-día (sección 9.1). Pendiente: que el negocio repita una prueba de agendamiento real en Test 1/Test 2 para
-confirmar en vivo que el evento de Calendar y el registro en `scheduled_appointments` ahora sí se crean.
+día (sección 9.1). **Confirmado después en vivo** con una reunión real (ejecución `414`): el evento de Calendar
+y la fila de `scheduled_appointments` se crean correctamente — ver §16.
 
 ### 12.3 Tercera víctima del mismo bug: `PIPELINE_STAGE_MATCHER` etiquetaba TODO igual
 
@@ -1079,15 +1085,11 @@ Antes de aplicar se comprobó por SQL que la query nueva resuelve la zona correc
 real del evento de la ejecución `380` con ambas zonas, reproduciendo la interpretación de Google Calendar —
 la tabla de §13.2 son esos números.
 
-> **Gap conocido, no corregido aquí**: `requester_timezone` se guarda como `null` en
-> `scheduled_appointments` — el nodo nunca lo deduce, porque del texto solo salen la ciudad y el país
-> ("Quito, Ecuador"), no un identificador IANA. No afecta al correo ni al evento (que ya usan
-> `hora_usuario` y la zona del negocio), pero sí deja sin poder formatear la hora local del cliente a la
-> variable `LISTA_MIS_REUNIONES_CONSULTA` cuando el cliente consulta sus reuniones. Requiere decidir de
-> dónde sale el IANA del solicitante (mapa ciudad→zona, o pedírselo al modelo en la plantilla).
+> ~~**Gap conocido, no corregido aquí**: `requester_timezone` se guarda como `null`.~~ **Cerrado en §14**: se
+> deduce de la ciudad/país con la misma tabla que `_shared/timezone.ts`, con respaldo por desfase. Verificado
+> en vivo en §16.
 
-**Pendiente**: repetir una reunión de prueba de punta a punta con el negocio en Madrid y el solicitante en
-Quito, y confirmar en el Calendar del negocio que cae a las 17:00 de Madrid y que el correo dice 10:00.
+**Verificado en vivo (ejecución `414`)** — ver §16.
 
 ## 14. `requester_timezone` deducido + correo de aviso al negocio (2026-08-03)
 
@@ -1168,8 +1170,7 @@ instante desde la hora del negocio (17:00 Europe/Madrid): 2026-08-07T15:00:00.00
 instante desde la hora del cliente (10:00 America/Guayaquil): 2026-08-07T15:00:00.000Z
 ```
 
-**Pendiente**: agendar una reunión real de prueba para ver el correo del negocio en su bandeja y confirmar por
-SQL que `requester_timezone` / `appointment_timezone` quedan poblados en la fila nueva.
+**Verificado en vivo (ejecución `414`)** — ver §16.
 
 ## 15. El evento dependía de que el modelo escribiera bien el ISO (2026-08-03)
 
@@ -1232,3 +1233,75 @@ La que fallaba pasa a formato válido y la que ya funcionaba queda byte a byte i
 
 > **Nota**: `citas` no crea eventos de Calendar (sus citas son presenciales en sedes), así que este cambio es
 > solo de `reuniones`.
+
+## 16. Verificación end-to-end del agendamiento de reuniones (ejecución 414, 2026-08-03)
+
+Cierra §12, §13, §14 y §15. Reunión real agendada de punta a punta con el escenario más exigente: **negocio en
+`Europe/Madrid`, solicitante en Quito (`America/Guayaquil`)**, 7 horas de diferencia.
+
+**Ejecución `414`: `success`, 58 nodos, sin errores.** Los 8 nodos críticos corrieron:
+`EXTRACT_CONFIRMATION_TEMPLATE`, `Create an event`, `Meeting Email`, `Send meeting link`,
+`Business Meeting Email`, `Send business notification`, `create new appointment`, `send link meeting id`.
+
+### 16.1 El evento cae en el instante correcto
+
+```
+start.dateTime = 2026-08-07T09:00:00-05:00   timeZone = Europe/Madrid
+instante real  = 2026-08-07T14:00:00Z
+  visto desde Quito  -> 09:00   (lo que pidió el cliente)
+  visto desde Madrid -> 16:00   (la hora del negocio)
+```
+
+Un solo instante que es simultáneamente las 09:00 del cliente y las 16:00 del negocio — que es exactamente el
+comportamiento correcto y lo que estaba roto antes de §13.
+
+### 16.2 Cada correo en su hora
+
+| Correo | Destinatario | Hora que muestra |
+|---|---|---|
+| Cliente | el correo que dio el cliente | `09:00 (hora de Quito, Ecuador)` |
+| Negocio | `organization_notification_settings.bot_events_email` | `16:00 (Europe/Madrid)` + "Hora del cliente: 09:00 (Quito, Ecuador)" |
+
+Ambos con `sent: true`. El del negocio incluye además nombre, correo, motivo y el botón de Meet.
+
+### 16.3 La fila guarda las tres zonas
+
+```
+appointment_date      2026-08-07
+appointment_time      16:00:00            (hora del negocio)
+appointment_timezone  Europe/Madrid       <- antes null
+business_timezone     Europe/Madrid       <- antes America/Guayaquil (la del horario de atención)
+requester_timezone    America/Guayaquil   <- antes null
+```
+
+Con esto, `Bring records of all appointments already scheduled from the current date onwards` y
+`RENDER_PROMPT_FROM_DB` ya pueden responderle al cliente **en su propia hora** aunque la base guarde la del
+negocio.
+
+### 16.4 Un solo enlace de Meet en los cuatro sitios
+
+`meet.google.com/ovp-fswo-rae` idéntico en el evento de Calendar, el correo del cliente, el correo del negocio
+y `scheduled_appointments.meeting_link`. Nadie entra a una sala distinta.
+
+### 16.5 Limpieza de datos de prueba
+
+La reunión de la ejecución `380` (anterior a las correcciones) quedaba con el evento a las 17:00 de Quito —la
+hora equivocada— y la fila con `business_timezone` incorrecto y las otras dos zonas en `null`. Se borraron
+ambos: el evento vía API de Calendar (`DELETE` → `204`, comprobando antes qué era y después que el evento
+bueno seguía intacto) y la fila por `id` + `full_name` + `meeting_id` a la vez para no poder tocar la otra.
+
+> Las credenciales de Google del negocio se leyeron **dentro del script**, vía
+> `rpc/get_organization_secret` con la service-role key; nunca se imprimieron. Si hay que repetir una limpieza
+> así, seguir el mismo patrón: el `refresh_token` de un negocio no debe quedar en logs ni en transcripciones.
+
+### 16.6 Resumen de lo que estaba roto y ya no
+
+| # | Síntoma | Causa | Sección |
+|---|---|---|---|
+| 1 | El bot confirmaba la reunión pero nunca se creaba nada | `EXTRACT_CONFIRMATION_TEMPLATE` leía el formato viejo de la memoria | §12 |
+| 2 | Todos los leads con la misma etiqueta | El matcher generado leía el formato viejo | §12.3 |
+| 3 | Evento 7 h corrido | `business_timezone` salía de `service_hours` en vez de `agenda_configs` | §13.2 |
+| 4 | Correo al cliente con la hora del negocio | `Meeting Email` usaba `appointment_time` | §13.3 |
+| 5 | `requester_timezone` / `appointment_timezone` en `null` | Nunca se deducían ni se guardaban | §14 |
+| 6 | El negocio no se enteraba de las reuniones | No existía el correo de aviso | §14.3 |
+| 7 | 400 de Google al crear el evento | La fecha dependía de cómo la redactara el modelo | §15 |

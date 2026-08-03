@@ -857,9 +857,7 @@ da `has_confirmation_block: false` y todo `null`; el parcheado da `true`, `pipel
 nombre/correo/fechas extraídos correctamente y las 10 validaciones en `true`. Detalle completo con la tabla
 comparativa en `N8N_WORKFLOW.md §12`.
 
-Pendiente: que el negocio repita una prueba de agendamiento real para confirmar en vivo que el evento de
-Calendar y el registro en `scheduled_appointments` ahora sí se crean — no se disparó el webhook real para esta
-verificación porque hubiera creado un evento y enviado una invitación reales.
+**Verificado en vivo** en la ejecución `414` — ver §29.
 
 ### Tercera víctima del mismo bug: todos los leads se etiquetaban igual
 
@@ -914,8 +912,8 @@ Aplicado por API con respaldo previo y verificación byte a byte de los 146 nodo
 que la query nueva resuelve `Europe/Madrid` para Test 2 y no altera Test 1, y recalculado el instante real del
 evento de la ejecución `380` con ambas zonas para medir el desfase. Detalle en `N8N_WORKFLOW.md` §13.
 
-**Gap abierto**: `requester_timezone` se sigue guardando `null` (del texto solo salen ciudad y país, no un
-IANA). No afecta al correo ni al evento, pero deja sin hora local la consulta "mis reuniones" del cliente.
+~~**Gap abierto**: `requester_timezone` se sigue guardando `null`.~~ **Cerrado en §27** y verificado en vivo
+en §29.
 
 ## 27. `requester_timezone` deducido y aviso por correo al negocio (2026-08-03)
 
@@ -967,3 +965,47 @@ opaco.
 Verificado ejecutando el nodo ya desplegado contra los mensajes reales de ambas ejecuciones: la que fallaba
 produce `2026-08-07T16:00:00` y la que funcionaba queda byte a byte igual — sin regresión. Detalle en
 `N8N_WORKFLOW.md` §15.
+
+## 29. Agendamiento de reuniones verificado de punta a punta (2026-08-03)
+
+Cierra §25 a §28. Reunión real agendada con el escenario más exigente: **negocio en `Europe/Madrid`,
+solicitante en Quito**, 7 horas de diferencia. Ejecución `414`: `success`, 58 nodos, sin errores.
+
+**El evento cae en el instante correcto.** `2026-08-07T14:00:00Z`, que es simultáneamente las **09:00 en
+Quito** (lo que pidió el cliente) y las **16:00 en Madrid** (la hora del negocio). Antes quedaba 7 horas
+corrido, y para el negocio incluso al día siguiente.
+
+**Cada correo en su hora.** El del cliente dice `09:00 (hora de Quito, Ecuador)`; el del negocio dice
+`16:00 (Europe/Madrid)` e incluye la hora del cliente como dato secundario, más nombre, correo, motivo y el
+botón de Meet. Los dos enviados desde el Gmail del propio negocio.
+
+**La fila guarda las tres zonas**: `appointment_timezone` y `business_timezone` en `Europe/Madrid`,
+`requester_timezone` en `America/Guayaquil`. Las tres estaban mal o en `null` antes. Con esto,
+`Bring records of all appointments...` y `RENDER_PROMPT_FROM_DB` pueden responderle al cliente en su hora
+aunque la base guarde la del negocio.
+
+**Un solo enlace de Meet** en los cuatro sitios: evento de Calendar, correo del cliente, correo del negocio y
+base de datos.
+
+**Limpieza**: se borraron el evento y la fila de la prueba fallida anterior (ejecución `380`), que tenían la
+hora equivocada y las zonas sin poblar. Las credenciales de Google del negocio se leyeron dentro del script
+vía `rpc/get_organization_secret` y nunca se imprimieron — patrón a repetir en cualquier limpieza futura.
+
+### Los 7 fallos que se cerraron en el día
+
+| # | Síntoma | Causa raíz |
+|---|---|---|
+| 1 | El bot confirmaba la reunión pero no se creaba nada | Formato de memoria cambiado el 2026-07-31, lector sin actualizar |
+| 2 | Todos los leads con la misma etiqueta | Mismo bug, en el matcher generado que vive en la base |
+| 3 | Evento 7 h corrido | La zona del negocio salía de `service_hours` en vez de `agenda_configs` |
+| 4 | Correo al cliente con la hora del negocio | Usaba `appointment_time` en vez de la hora del solicitante |
+| 5 | `requester_timezone` / `appointment_timezone` en `null` | Nunca se deducían ni se guardaban |
+| 6 | El negocio no se enteraba de sus reuniones | No existía el correo de aviso |
+| 7 | 400 de Google al crear el evento | La fecha dependía de cómo la redactara el modelo |
+
+Los tres primeros compartían origen: **un cambio de formato en `n8n_chat_histories.message` rompió en
+silencio a tres consumidores distintos**, repartidos entre nodos de n8n y código generado almacenado en la
+base. Ninguno lanzó excepción: todos degradan a "no detecté nada". Antes de volver a tocar la forma de esa
+columna, buscar **todos** los lectores, no solo los del repo.
+
+Detalle técnico completo en `N8N_WORKFLOW.md` §12–§16.
