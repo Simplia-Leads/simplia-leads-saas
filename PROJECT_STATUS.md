@@ -1131,3 +1131,56 @@ Confirmado por SQL que nadie había llegado a guardar. Corregido con
    dejaba **todas sus conversiones reales entrando al Test Events Tool de Meta** en vez de contar como
    conversiones de producción, en silencio y para siempre. Ahora solo lo lleva un evento con
    `eventKind === "test"`.
+
+## 30. Puesta al día del repositorio: historial de migraciones reconciliado (2026-08-04)
+
+Cierre de la sesión: dejar el proyecto al día, sin trabajo colgando y sin trampas para el siguiente que toque
+producción.
+
+### 30.1 El trabajo llevaba días desplegado a mano pero sin commitear
+
+77 archivos (SL-PMO-010, SL-PMO-011, panel de conversación, estándar de embudo) vivían solo en el árbol de
+trabajo. **Cloudflare reconstruye producción desde el código commiteado en cada push**, así que cada push
+revertía lo que se había subido a mano — una corrección desplegada a las 20:47 la borró el rebuild que disparó
+el push de las 20:49. Todo commiteado y verificado en vivo: los bundles servidos son **byte a byte idénticos**
+al build local.
+
+### 30.2 El historial de migraciones era una mina
+
+Aplicar migraciones con la herramienta **MCP** de Supabase las registra con una versión generada por ella
+(`20260803172103`) en vez de la del fichero. Resultado: el fichero seguía figurando como "no aplicado" aunque
+su SQL ya había corrido. La deriva llegó a **31 ficheros locales sin registrar**, lo que convertía
+`supabase db push` en un arma cargada: habría intentado reaplicar 31 migraciones ya aplicadas.
+
+**No se reparó a ciegas.** Se verificó cada una contra el esquema vivo:
+
+| Método | Migraciones |
+|---|---|
+| Objetos extraídos del SQL (tablas, funciones, columnas) y comprobados en `information_schema` | 19 |
+| Comprobación específica (constraints que aceptan claves nuevas, cron jobs, datos sembrados) | 12 |
+| **Dudosas** | **0** |
+
+Solo entonces se ejecutó `supabase migration repair --status applied`. `migration list` pasó de 31 pendientes
+a **0**.
+
+Las **29 entradas remotas sin fichero se conservan a propósito**: son las versiones que generó el MCP para ese
+mismo SQL. No bloquean `db push` y son el registro histórico de lo que realmente corrió.
+
+> **Regla para el futuro**: si algo debe quedar en un fichero de migración, aplicarlo con `supabase db push`,
+> no con el `apply_migration` del MCP. Si no, la deriva vuelve.
+
+### 30.3 Limpieza
+
+- `tmp/` y `artifacts/` (89 renders intermedios de la generación de documentos) pasan a `.gitignore`: se
+  regeneran desde su script y solo ensuciaban `git status`.
+- `docs/README.md` indexa ya `Uso_de_IA_y_Modelo_de_Costos_SimpliaLeads.md`, que faltaba.
+- Edge Functions redesplegadas para que producción corra exactamente lo commiteado.
+
+### 30.4 Deuda conocida que queda abierta (a propósito)
+
+- **`npm run typecheck:functions:full`** sigue reportando ~440 errores preexistentes de tipado en las Edge
+  Functions, por crear el cliente de `supabase-js` sin tipos generados. Por eso el gate usa `deno lint` con
+  `no-undef` en vez del `deno check` completo: un gate siempre en rojo se ignora. Arreglarlo = generar los
+  tipos de la base y enhebrarlos.
+- **`bre._matcher_backup_20260803`**: respaldo del matcher previo al arreglo de §25. Se conserva mientras se
+  valida en producción; se puede borrar cuando el matcher lleve un tiempo estable.

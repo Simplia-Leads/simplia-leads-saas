@@ -106,6 +106,7 @@ variaciones, y que la Fase 5 "Settings" es el módulo Ajustes). Los `.docx` son 
 | `Decision_Estrategica_Arquitectura_SaaS_SimpliaLeads.md` / `.docx` | Decisión estratégica de arquitectura SaaS | 📄 (implementado — ver `PROJECT_STATUS.md`) |
 | `Decision_Arquitectura_SaaS_Multiempresa_SimpliaLeads.md` | Decisión de multi-tenancy | 📄 (implementado) |
 | `Plan_Implementacion_SaaS_Multiempresa_SimpliaLeads.md` / `.docx` | Plan de implementación multi-empresa | 📄 (implementado) |
+| `Uso_de_IA_y_Modelo_de_Costos_SimpliaLeads.md` | Qué IA usa cada superficie, con qué clave y quién la paga (las 3 claves de OpenAI); runbooks de rotación y de cambio de modelo | 🟢 |
 | `Decision_Tecnica_Google_Cloud_Run_Onboarding_BRE.docx` | Decisión de desplegar el worker BRE en Cloud Run | 📄 (implementado) |
 | `Informe_Comparativo_Chatwoot_Cloud_vs_Railway.docx` | Comparativo Chatwoot Cloud vs self-hosted | 📄 |
 | `Historical_Trends_Developer_Report (1).docx` | Reporte de tendencias históricas (dev) | 📄 |
