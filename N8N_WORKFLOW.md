@@ -1305,3 +1305,134 @@ bueno seguía intacto) y la fila por `id` + `full_name` + `meeting_id` a la vez 
 | 5 | `requester_timezone` / `appointment_timezone` en `null` | Nunca se deducían ni se guardaban | §14 |
 | 6 | El negocio no se enteraba de las reuniones | No existía el correo de aviso | §14.3 |
 | 7 | 400 de Google al crear el evento | La fecha dependía de cómo la redactara el modelo | §15 |
+
+## 17. Corte de persistencia en free trial (2026-08-04) — APLICADO Y VERIFICADO
+
+Free trial vs pagado (`docs/business/SL-PMO-011_...md`): el onboarding y el prompt generado son **idénticos**
+en trial y en pagado — eso no se toca. Lo único que cambia en tiempo de ejecución es que un negocio en trial
+**no persiste** lo agendado ni dispara Meta CAPI, mientras que la confirmación por chat, el evento de Google
+Calendar y los dos correos (lead + negocio) siguen funcionando exactamente igual.
+
+### 17.1 Dónde va el corte y por qué ahí
+
+Ambos workflows terminan su cadena de confirmación en el mismo punto:
+
+```
+... -> "That appointment already exists?" -> [false] -> "retrieve values​​from custom attributes"
+    -> "create new appointment" (INSERT en public.scheduled_appointments)
+    -> "payload Meta CAPI" -> "CAPI meta"
+```
+
+En `reuniones`, todo lo que **sí** debe seguir pasando en trial está **aguas arriba** de ese punto:
+`If6 -> Create an event -> Meeting Email -> Send meeting link -> Business Meeting Email -> Send business
+notification -> send link meeting id -> ...`. Cortar justo antes de `create new appointment` apaga el INSERT
+y el evento de Meta CAPI **a la vez** (uno cuelga del otro) sin tocar nada de lo anterior.
+
+### 17.2 `plan_tier`: misma fuente que usa el resto del producto
+
+`Resolve Business` (ambos workflows) gana una columna:
+
+```sql
+public.organization_plan_tier(oca.organization_id) as plan_tier,
+```
+
+`public.organization_plan_tier(uuid)` (migración `20260804120000_plan_tier_and_channels.sql`) es la
+**única** función que decide trial vs pagado en todo el producto — la usan también el frontend
+(`AuthContext.planTier`, resuelto por `organizationId` view-as-aware) y los 403 de backend en
+`organization-integrations-api` (Sitio web, cupo de Telegram) y `onboarding-bre-api` (editar el prompt en
+Ajustes). `paid` es el default: una organización sin fila de prueba y sin suscripción nunca se degrada por
+accidente. El guard de autorización incluye `auth.role() is null` — la rama que permite llamarla desde una
+conexión Postgres directa como la de `Resolve Business` (sin sesión de PostgREST, `auth.role()` no tiene nada
+que leer).
+
+`Variables` la propaga como un campo más: `plan_tier` = `{{ $('Resolve Business').first().json.plan_tier }}`.
+
+### 17.3 El nodo `TRIAL_PERSIST_GATE`
+
+IF nuevo, insertado entre el predecesor real de `create new appointment` y `create new appointment`:
+
+- Condición: `{{ $('Variables').first().json.plan_tier }}` **equals** `"paid"`.
+- Salida `true` (pagado) → `create new appointment` (igual que antes).
+- Salida `false` (trial) → sin conexión; la rama termina ahí. No se inserta la fila, no sale el evento CAPI.
+
+### 17.4 Gotcha que condicionó cómo se escribió el script
+
+El nodo que hoy alimenta a `create new appointment` se llama, literalmente,
+`retrieve values​​from custom attributes` — con **dos caracteres U+200B (zero-width space)** entre `values` y
+`from` (verificado con `codePointAt` antes de escribir nada), y existen variantes numeradas
+(`...attributes1`, `...attributes3`, `...attributes4`) de nodos parecidos en el mismo workflow. Cualquier
+script que busque ese nodo **por nombre retecleado** apunta al nodo equivocado o a ninguno, en silencio.
+
+`scripts/n8n_add_trial_gate.py` nunca lo hace: encuentra al predecesor real recorriendo `connections` y
+preguntando quién tiene `create new appointment` como destino (`create new appointment` sí es un nombre
+estable, sin caracteres raros). Confirmó exactamente 1 predecesor en cada workflow antes de tocar nada.
+
+### 17.5 Aplicación y verificación (2026-08-04)
+
+Runbook de la sección 0: `GET` → respaldo a disco (`scripts/.n8n_backups/`, no versionado) → modificar copia
+→ `PUT { name, nodes, connections, settings: { executionOrder: "v1" } }` (sin `binaryMode`/`availableInMCP`/
+`active`, que se preservan solos) → `GET` y comparar. Primero `citas`, verificado, y solo entonces
+`reuniones` (`active: true`, en vivo).
+
+| | `citas` | `reuniones` |
+|---|---|---|
+| Nodos antes → después | 137 → 138 | 152 → 153 |
+| `settings.binaryMode` | `separate` (sin cambios) | `separate` (sin cambios) |
+| `active` | `true` (sin cambios) | `true` (sin cambios) |
+| `TRIAL_PERSIST_GATE` presente | sí | sí |
+| Cableado del gate | `(true) -> create new appointment`, `(false) -> []` | igual |
+
+Verificado dos veces: por el propio script tras el `PUT`, y por una lectura independiente posterior
+(`GET` fresco de ambos workflows) comparando nodos/`active`/`binaryMode`/cableado contra lo esperado.
+
+**Pendiente de verificación en vivo** (no ejecutado en esta sesión — requiere una conversación real): agendar
+una cita/reunión desde una organización con `plan_tier = 'trial'` (ej. `Test 1`, `6dddea4e-…`) y confirmar que
+`scheduled_appointments` no crece y no sale evento CAPI, mientras que Calendar y los correos sí funcionan.
+Ver `docs/guides/FREE_TRIAL_ROLLOUT.md` para el checklist completo.
+
+---
+
+## 18. El nodo `Agent?` es ahora una superficie de producto — NO borrarlo (2026-08-04)
+
+Desde 2026-08-04 el dashboard expone, dentro del panel de conversación (pestaña **Conversaciones** →
+"Historial de: …"), un checkbox **"Seguimiento manual"** que escribe el contact attribute **`agente`**.
+Ese atributo ya existía y **este workflow ya lo evaluaba**; lo único nuevo es que ahora el negocio puede
+marcarlo y desmarcarlo por sí mismo desde el producto, sin entrar a Chatwoot.
+
+### Qué nodo lo implementa
+
+En **ambos** workflows (citas `AxLLw9gXslVlv4Mn` y reuniones `wPpki2jnvFZNInw3`) existe un IF llamado
+**`Agent?`**, colocado entre `Does it meet the schedule?` y `CHANNEL`:
+
+```
+Does it meet the schedule? --[out0]--> Agent? --[out0: agente = FALSE]--> CHANNEL (responde el bot)
+                                             \--[out1: agente = TRUE ]--> No Operation, do nothing16
+```
+
+Condición exacta:
+
+```
+leftValue:  {{ $('Incoming Message?').first().json.body.sender.custom_attributes.agente }}
+operator:   boolean / false (singleValue)
+```
+
+Es decir: **el bot solo contesta cuando `agente` es falso.** Marcado = atención 100% humana para ese lead.
+
+### Por qué importa que no se toque
+
+- `agente` es un atributo del **contacto**, no de la conversación: silencia al bot en todas las
+  conversaciones de esa persona. Es lo correcto para un traspaso a un vendedor.
+- El atributo se aprovisiona solo en cada activación de Chatwoot
+  (`SIMPLIA_CONTACT_ATTRIBUTES` en `supabase/functions/_shared/chatwoot-provisioning.ts`), así que
+  siempre existe en la cuenta del negocio.
+- **Si alguien borra o deshabilita `Agent?`, el checkbox del dashboard deja de tener efecto y el bot
+  contestará encima del vendedor delante del cliente**, sin ningún error visible. Es exactamente la
+  clase de fallo silencioso que ya mordió a este proyecto con `EXTRACT_CONFIRMATION_TEMPLATE` (§12).
+- Cambiar el nombre del nodo `Incoming Message?` también rompe la expresión, porque la condición lo
+  referencia por nombre.
+
+### Verificación
+
+Marcar "Seguimiento manual" en un lead desde el dashboard, escribirle al bot desde el canal real y
+comprobar en la ejecución de n8n que la rama termina en `No Operation, do nothing16` y que el cliente
+no recibe respuesta automática. Desmarcarlo y confirmar que el bot vuelve a responder.

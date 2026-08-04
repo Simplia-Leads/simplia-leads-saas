@@ -292,6 +292,20 @@ export const chatwootClient = {
         }
     },
 
+    // Responde al lead desde el dashboard (pestaña Conversaciones).
+    // `message_type: "outgoing"` + `private: false` es lo que hace que el
+    // mensaje llegue de verdad al cliente — y también lo que cuenta
+    // public.count_whatsapp_messages para la cuota del plan, así que esto NO
+    // es gratis para el negocio. Un `private: true` sería una nota interna
+    // (fuera de alcance). El envío está bloqueado server-side para
+    // organizaciones en prueba gratuita (ver chatwoot-proxy).
+    async sendMessage(conversationId: number, content: string): Promise<unknown> {
+        const response = await chatwootRequest("POST", `/conversations/${conversationId}/messages`, {
+            data: { content, message_type: "outgoing", private: false },
+        });
+        return unwrapBody(response.data);
+    },
+
     async updateConversationLabels(conversationId: number, labels: string[]): Promise<unknown> {
         try {
             const response = await chatwootRequest("POST", `/conversations/${conversationId}/labels`, {

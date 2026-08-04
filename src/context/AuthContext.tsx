@@ -7,6 +7,8 @@ import { getAdminViewTarget, setAdminViewTarget, subscribeAdminViewTarget } from
 import { queryClient } from '@/app/queryClient';
 import type { SubscriptionStatus } from '@/infrastructure/supabase/BillingClient';
 import type { OrganizationAccessState } from '@/domain/billing/trialLifecycle';
+import type { PlanTier } from '@/domain/billing/planTier';
+import { resolvePlanTierFromAccessStatus } from '@/domain/billing/planTier';
 import { paymentsOnboardingClient } from '@/features/payments-onboarding/infrastructure/PaymentsOnboardingClient';
 
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
@@ -17,6 +19,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const [subscriptionStatus, setSubscriptionStatus] = useState<SubscriptionStatus | null>(null);
     const [paymentGateSatisfied, setPaymentGateSatisfied] = useState(false);
     const [accessState, setAccessState] = useState<OrganizationAccessState | null>(null);
+    const [resolvedPlanTier, setResolvedPlanTier] = useState<PlanTier | null>(null);
     const [loading, setLoading] = useState(true);
     const [adminViewOrganizationId, setAdminViewOrganizationId] = useState<string | null>(
         () => getAdminViewTarget()?.organizationId ?? null,
@@ -34,6 +37,32 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }, []);
     const effectiveOrganizationId = adminViewOrganizationId ?? organizationId;
     const isAdminViewingAs = adminViewOrganizationId !== null;
+
+    // Resolved from the EFFECTIVE organization (view-as aware) via its own
+    // effect, deliberately decoupled from checkOnboardingStatus/organizationId
+    // below — that flow only re-runs on the admin's own profile resolution
+    // (which stays orgId=null under view-as, see the chatwootAccountId gotcha
+    // in CLAUDE.md) and does not react to adminViewOrganizationId changing.
+    // organization_plan_tier resolves against effectiveOrganizationId directly
+    // so a platform_admin viewing a trial business sees that business's
+    // gates, not their own (always-paid-by-default) state.
+    useEffect(() => {
+        if (!effectiveOrganizationId) {
+            setResolvedPlanTier(null);
+            return;
+        }
+        let cancelled = false;
+        supabase.rpc('organization_plan_tier', { p_organization_id: effectiveOrganizationId }).then(({ data, error }) => {
+            if (cancelled) return;
+            if (error) {
+                console.error('Error resolving plan tier:', error);
+                setResolvedPlanTier(null);
+                return;
+            }
+            setResolvedPlanTier((data as PlanTier | null) ?? null);
+        });
+        return () => { cancelled = true; };
+    }, [effectiveOrganizationId]);
 
     // La caché de React Query sobrevive al componente: si cambia el usuario
     // (logout, o login con otra cuenta), los datos del anterior (estado de
@@ -265,6 +294,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
                 subscriptionStatus,
                 paymentGateSatisfied,
                 accessState,
+                planTier: resolvedPlanTier ?? resolvePlanTierFromAccessStatus(accessState?.status),
                 loading,
                 signIn,
                 signUp,

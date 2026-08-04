@@ -10,12 +10,14 @@
     "lint": "eslint .",
     "preview": "vite preview",
     "typecheck": "tsc -p tsconfig.app.json --noEmit",
-    "test:domain": "node tests/domain/leadRules.test.mjs && node tests/domain/conversationRules.test.mjs && node tests/domain/permissions.test.mjs && node tests/domain/supportRules.test.mjs && node tests/domain/supportSla.test.mjs && node tests/domain/rucValidation.test.mjs && node tests/domain/billingRules.test.mjs && node tests/domain/checkoutPricing.test.mjs && node tests/domain/payphone.test.mjs && node tests/domain/recurringDunning.test.mjs && node tests/domain/trialLifecycle.test.mjs && node tests/domain/botSettingsRules.test.mjs && node tests/domain/usageAlerts.test.mjs",
+    "typecheck:functions": "deno lint supabase/functions",
+    "typecheck:functions:full": "deno check supabase/functions/**/index.ts",
+    "test:domain": "node tests/domain/leadRules.test.mjs && node tests/domain/conversationRules.test.mjs && node tests/domain/permissions.test.mjs && node tests/domain/supportRules.test.mjs && node tests/domain/supportSla.test.mjs && node tests/domain/rucValidation.test.mjs && node tests/domain/billingRules.test.mjs && node tests/domain/checkoutPricing.test.mjs && node tests/domain/payphone.test.mjs && node tests/domain/recurringDunning.test.mjs && node tests/domain/trialLifecycle.test.mjs && node tests/domain/botSettingsRules.test.mjs && node tests/domain/usageAlerts.test.mjs && node tests/domain/planTier.test.mjs && node tests/domain/conversationMessaging.test.mjs && node tests/domain/humanFlowDefaults.test.mjs",
     "test:application": "node tests/application/dashboardViewModel.test.mjs",
     "test:infrastructure": "node tests/infrastructure/conversationMapper.test.mjs",
-    "test:features": "node tests/features/followupModel.test.mjs && node tests/features/scoringModel.test.mjs && node tests/features/reportExportModel.test.mjs && node tests/features/reportCatalog.test.mjs && node tests/features/aiReportPrompt.test.mjs && node tests/features/metaAdsInsightsModel.test.mjs && node tests/features/onboardingBreModel.test.mjs && node tests/features/adminPortalModel.test.mjs && node tests/features/googleOAuthState.test.mjs && node tests/features/breMatcher.test.mjs && node tests/features/chatwootProvisioning.test.mjs && node tests/features/chatwootConnectionInput.test.mjs && node tests/features/payphoneCajitaReturn.test.mjs && node tests/features/billingCollectionsModel.test.mjs && node tests/features/providerStatusModel.test.mjs",
+    "test:features": "node tests/features/followupModel.test.mjs && node tests/features/scoringModel.test.mjs && node tests/features/reportExportModel.test.mjs && node tests/features/reportCatalog.test.mjs && node tests/features/aiReportPrompt.test.mjs && node tests/features/metaAdsInsightsModel.test.mjs && node tests/features/onboardingBreModel.test.mjs && node tests/features/adminPortalModel.test.mjs && node tests/features/googleOAuthState.test.mjs && node tests/features/breMatcher.test.mjs && node tests/features/chatwootProvisioning.test.mjs && node tests/features/chatwootConnectionInput.test.mjs && node tests/features/payphoneCajitaReturn.test.mjs && node tests/features/billingCollectionsModel.test.mjs && node tests/features/providerStatusModel.test.mjs && node tests/features/integrationsModel.test.mjs",
     "test:unit": "npm run test:domain && npm run test:application && npm run test:features && npm run test:infrastructure",
-    "check": "npm run typecheck && npm run test:unit && npm run build"
+    "check": "npm run typecheck && npm run typecheck:functions && npm run test:unit && npm run build"
   },
   "dependencies": {
     "@hookform/resolvers": "^3.10.0",
@@ -82,6 +84,7 @@
     "@types/react-dom": "^18.3.7",
     "@vitejs/plugin-react-swc": "^3.11.0",
     "autoprefixer": "^10.4.21",
+    "deno": "^2.9.4",
     "eslint": "^9.32.0",
     "eslint-plugin-react-hooks": "^5.2.0",
     "eslint-plugin-react-refresh": "^0.4.20",

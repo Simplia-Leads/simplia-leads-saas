@@ -13,6 +13,9 @@ type UnknownRecord = Record<string, any>;
 
 const ALLOWED_METHODS = ["GET", "POST", "PUT", "DELETE"];
 
+// Envío de un mensaje al cliente: la única ruta con gate de plan (ver abajo).
+const SEND_MESSAGE_PATH = /^\/conversations\/\d+\/messages\/?$/;
+
 const cleanText = (value: unknown) => String(value ?? "").trim();
 
 const errorMessage = (error: unknown) => {
@@ -116,6 +119,28 @@ serve(async (req) => {
         }
         if (!path.startsWith("/")) {
             return jsonResponse({ error: "path debe empezar con /." }, { status: 400 });
+        }
+
+        // Responder a un lead es una superficie de PAGO (SL-PMO-011): una
+        // organización en prueba gratuita ve todo el historial pero no escribe.
+        // Este proxy es un passthrough genérico sin allowlist de rutas, así que
+        // el candado de la UI no basta: sin este chequeo, un usuario en trial
+        // puede hacer el POST a mano desde devtools. Se bloquea SOLO el envío
+        // de mensajes; las escrituras que ya existían (/labels,
+        // /custom_attributes, PUT /contacts/:id — el flujo humano de la pestaña
+        // Seguimiento) se dejan intactas para no romper de rebote lo que un
+        // negocio en prueba ya podía hacer antes.
+        if (method === "POST" && SEND_MESSAGE_PATH.test(path)) {
+            const { data: planTier, error: planTierError } = await supabase.rpc(
+                "organization_plan_tier",
+                { p_organization_id: organizationId },
+            );
+            if (planTierError) throw new Error(planTierError.message);
+            if (cleanText(planTier) === "trial") {
+                return jsonResponse({
+                    error: "Responder a un lead desde el dashboard está disponible en los planes de pago. Durante la prueba gratuita puedes ver todo el historial.",
+                }, { status: 403 });
+            }
         }
 
         const { data: mapping } = await supabase

@@ -984,13 +984,19 @@ export interface ConnectStepIntegrationsStatus {
     googleCalendarConfigured: boolean;
     /** Los 3 correos de aviso del bot (dudas/errores/cancelaciones) están configurados. */
     notificationsConfigured: boolean;
+    /** API key de OpenAI del propio negocio: alimenta el bot conversacional de n8n. */
+    openaiBotConfigured: boolean;
 }
 
-// La OpenAI key ya no se pide al negocio: la empresa (Simplia) asume el costo
-// con una key global única. Google (OAuth propio del negocio) es obligatorio
-// para AMBOS objetivos: el bot envía los correos desde el Gmail del negocio y
-// agenda citas o reuniones en su Google Calendar. Una sola credencial OAuth
-// cubre ambos usos (ver buildGoogleCalendarAuthUrl).
+// El negocio trae su PROPIA API key de OpenAI (SL-PMO-010): alimenta solo el
+// bot conversacional de n8n y su consumo se factura a la cuenta del negocio.
+// Todo lo de la app (dashboard, reportes, Ajustes → Bot) corre con una clave
+// aparte que crea y paga Simplia, y que se carga en /admin al activar; la IA de
+// esta configuración inicial usa la clave global de Simplia.
+// Google (OAuth propio del negocio) es obligatorio para AMBOS objetivos: el bot
+// envía los correos desde el Gmail del negocio y agenda citas o reuniones en su
+// Google Calendar. Una sola credencial OAuth cubre ambos usos (ver
+// buildGoogleCalendarAuthUrl).
 export const buildConnectStepRequirements = (
     status: ConnectStepIntegrationsStatus,
     _objective: BreOperationalObjective | null | undefined,
@@ -1002,6 +1008,7 @@ export const buildConnectStepRequirements = (
         label: "Google Calendar y Gmail",
         done: status.googleCalendarConfigured,
     },
+    { key: "openaiBot", label: "API key de OpenAI", done: status.openaiBotConfigured },
     { key: "notifications", label: "Correos de notificación", done: status.notificationsConfigured },
 ];
 
@@ -1012,6 +1019,13 @@ const GOOGLE_CALENDAR_OAUTH_SCOPE = "https://www.googleapis.com/auth/calendar";
 // (Gmail + Calendar para todos los objetivos) con el mismo redirect URI.
 // access_type=offline + prompt=consent garantizan que Google siempre devuelva
 // un refresh_token, incluso si el negocio ya había autorizado esta app antes.
+//
+// `select_account` va junto a `consent` a propósito: con solo `consent`, Google
+// usa la sesión activa del navegador y NUNCA muestra el selector de cuenta. Un
+// dueño con su Gmail personal y el del negocio abiertos a la vez conectaba el
+// equivocado sin enterarse, y el bot terminaba enviando correos y agendando
+// citas desde la cuenta personal — una falla silenciosa y difícil de diagnosticar.
+// Forzar el selector obliga a elegir explícitamente, sin perder el refresh_token.
 export const buildGoogleCalendarAuthUrl = (
     clientId: string,
     redirectUri: string,
@@ -1025,7 +1039,7 @@ export const buildGoogleCalendarAuthUrl = (
         response_type: "code",
         scope: scopes.join(" "),
         access_type: "offline",
-        prompt: "consent",
+        prompt: "select_account consent",
         state: stateToken,
     });
     return `https://accounts.google.com/o/oauth2/v2/auth?${params.toString()}`;

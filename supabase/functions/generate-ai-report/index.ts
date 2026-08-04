@@ -249,8 +249,18 @@ serve(async (req) => {
         if (!Number.isFinite(accountId) || accountId <= 0) {
             return jsonResponse(failedPayload("La organización no tiene una cuenta de Chatwoot activa.", { code: "chatwoot_missing" }));
         }
-        // La empresa asume el costo de IA: los reportes usan siempre la key global.
-        const openAiApiKey = globalOpenAiApiKey;
+        // Los reportes corren con la clave de OpenAI de la APP: la crea Simplia
+        // en el Project propio de este cliente (Simplia Leads SaaS - <Negocio>) y la carga en /admin
+        // al activar, de modo que su consumo quede separado por negocio en el
+        // panel de OpenAI. Simplia asume este costo. La clave global queda como
+        // respaldo para negocios activados antes de este esquema (SL-PMO-010).
+        // No confundir con openai_api_key_bot, que es del negocio y solo
+        // alimenta el bot conversacional de n8n.
+        const { data: appOpenAiKey } = await supabase.rpc("get_organization_secret", {
+            p_organization_id: organizationId,
+            p_secret_key: "openai_api_key_app",
+        });
+        const openAiApiKey = cleanText(appOpenAiKey) || globalOpenAiApiKey;
         if (!openAiApiKey) throw new Error("Missing OPENAI_API_KEY.");
         if (!canAccessCriticalReportProfile(role, profileKey)) {
             return jsonResponse(failedPayload("No tienes acceso a este reporte.", { code: "forbidden" }));

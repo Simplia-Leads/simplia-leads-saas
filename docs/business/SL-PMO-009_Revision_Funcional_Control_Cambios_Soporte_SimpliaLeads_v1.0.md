@@ -31,7 +31,7 @@ De las 12 decisiones, **una se resolvió en sentido distinto al propuesto por je
 | C08 | Cobertura mínima de FAQs | ≥2 FAQs por categoría mínima | 23 FAQs publicadas, 6 categorías mínimas con ≥2 cada una (incluye las 2 categorías nuevas que pedía C08) | Implementado |
 | C09 | Eliminar "BRE" | Quitar el término de texto visible | Texto **y** ruta (`/onboarding-bre` → `/configuracion-inicial`) con redirect permanente | Implementado, más allá de lo pedido |
 | C10 | Separar flujo actual/futuro | Documentar MVP=WhatsApp, Fase 2=tickets | No aplica tal cual: como C02/C03 se resolvieron distinto, ambos flujos (WhatsApp y tickets) están vigentes hoy, documentados como uno solo en el runbook de soporte | Resuelto de forma distinta a la propuesta |
-| C11 | Cuenta y costo de OpenAI | Confirmar responsable de pago | Ya decidido y en producción desde antes: Simplia asume el costo con una key global | Ya implementado; solo se documenta aquí |
+| C11 | Cuenta y costo de OpenAI | Confirmar responsable de pago | Ya decidido y en producción desde antes: Simplia asume el costo con una key global | ⚠️ **SUPERADO por SL-PMO-010 (2026-07-30)**: el modelo cambió a 3 claves por superficie |
 | C12 | Alcance de Ajustes | Publicar solo lo que existe y pasó QA | El bloqueo real que impedía que "Publicar/Rollback" tuviera efecto (`Bring BRE bot version` ignoraba el estado publicado) quedó corregido en n8n | Bloqueo técnico resuelto; el módulo Ajustes → Bot sigue en construcción (ver `docs/ajustes/`) |
 
 ## 4. Detalle por decisión
@@ -103,6 +103,8 @@ Se reemplazó en texto **y en la ruta**, con redirect permanente:
 - `index.html`: título, idioma y metadatos Open Graph en español, sin la marca de la plantilla original del proyecto.
 
 ### C11. Cuenta y costo de OpenAI
+
+> ⚠️ **Esta decisión quedó superada el 2026-07-30 por `SL-PMO-010`.** Lo que sigue se conserva como registro de lo que se decidió en su momento, no como el modelo vigente. Hoy el costo se reparte por superficie: la clave global de Simplia cubre solo el onboarding, una clave por cliente (también de Simplia) cubre la app, y **el propio negocio paga la del bot**.
 
 Ya resuelto y en producción antes de esta revisión: Simplia asume el costo de OpenAI con una única key global (`OPENAI_API_KEY`), replicada en Supabase Secrets, GCP Secret Manager (worker de onboarding) y la credencial "Testings" de n8n. Ningún negocio conecta ni paga su propia cuenta de OpenAI; el vault `openai_api_key` por-organización es legado y ya no se usa. No requirió cambios en esta sesión, solo quedar documentado aquí como respuesta formal a C11.
 

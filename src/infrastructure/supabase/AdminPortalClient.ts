@@ -145,6 +145,12 @@ export const adminSaveChatwootCredentials = async (
     apiToken: string,
     accountId: number,
     chatwootBaseUrl?: string | null,
+    /**
+     * Clave de OpenAI de la APP (la de Simplia, del Project `Simplia Leads SaaS - <Negocio>`): cubre
+     * dashboard, reportes y Ajustes → Bot. Obligatoria para activar. Es distinta
+     * de la clave del bot, que trae y paga el propio negocio en su onboarding.
+     */
+    appOpenAiKey?: string,
 ): Promise<{ warning: string | null; dashboardActive: boolean }> => {
     const result = await invokeAuthenticatedFunction<BaseResponse & {
         status?: { dashboardActive?: boolean };
@@ -153,6 +159,7 @@ export const adminSaveChatwootCredentials = async (
         targetOrganizationId,
         apiToken,
         accountId,
+        appOpenAiKey,
         // Optional: for a self-hosted Chatwoot the backend needs the instance
         // base URL (parsed from the pasted settings URL); when omitted it falls
         // back to the shared default.

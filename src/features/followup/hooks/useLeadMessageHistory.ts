@@ -25,37 +25,45 @@ export const useLeadMessageHistory = <TLead extends LeadMessageHistoryLead>() =>
     const [historyMessages, setHistoryMessages] = useState<ConversationMessage[]>([]);
     const [loadingHistory, setLoadingHistory] = useState(false);
 
+    // Expuesto aparte de openHistory para poder refrescar el hilo tras enviar un
+    // mensaje sin reabrir el diálogo ni volver a mostrar el spinner.
+    const loadMessages = useCallback(async (lead: Pick<TLead, "id"> & Partial<TLead>) => {
+        let messages: ConversationMessage[] = await chatwootService.getMessages(lead.id);
+        if (!messages || messages.length === 0) {
+            messages = await supabaseHistoricalClient.getHistoricalMessages(lead.id);
+        }
+
+        const lastMessage = getLastMessage(lead);
+        if ((!messages || messages.length === 0) && lastMessage) {
+            messages = [lastMessage];
+        }
+
+        return getDisplayMessages(messages || []);
+    }, []);
+
     const openHistory = useCallback(async (lead: TLead) => {
         setHistoryLead(lead);
         setIsHistoryOpen(true);
         setLoadingHistory(true);
 
         try {
-            let messages: ConversationMessage[] = await chatwootService.getMessages(lead.id);
-            if (!messages || messages.length === 0) {
-                messages = await supabaseHistoricalClient.getHistoricalMessages(lead.id);
-            }
-
-            const lastMessage = getLastMessage(lead);
-            if ((!messages || messages.length === 0) && lastMessage) {
-                messages = [lastMessage];
-            }
-
-            setHistoryMessages(getDisplayMessages(messages || []));
+            setHistoryMessages(await loadMessages(lead));
         } catch (historyError) {
             console.error("Error fetching history:", historyError);
             toast.error("No se pudo cargar el historial");
         } finally {
             setLoadingHistory(false);
         }
-    }, []);
+    }, [loadMessages]);
 
     return {
         historyLead,
         isHistoryOpen,
         setIsHistoryOpen,
         historyMessages,
+        setHistoryMessages,
         loadingHistory,
         openHistory,
+        loadMessages,
     };
 };

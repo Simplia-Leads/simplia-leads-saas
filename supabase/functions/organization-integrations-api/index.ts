@@ -3,6 +3,14 @@ import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { ensureChatwootWebhook } from "../_shared/chatwoot-webhooks.ts";
 import { ensureChatwootLabels, ensureChatwootContactAttributes } from "../_shared/chatwoot-provisioning.ts";
+import {
+    listChatwootInboxes,
+    createTelegramInbox,
+    createWebWidgetInbox,
+    deleteChatwootInbox,
+    listChatwootAgentIds,
+    assignInboxAgents,
+} from "../_shared/chatwoot-channels.ts";
 import { resolveChatwootProfileAccess, resolveOrganizationChatwootBaseUrl } from "../_shared/chatwoot-instance.ts";
 import { N8N_BASE_URL, createOrUpdateN8nGoogleCalendarCredential } from "../_shared/n8n.ts";
 import { buildGoogleCalendarOAuthCallbackUrl, createGoogleOAuthState } from "../_shared/google-oauth-state.ts";
@@ -229,10 +237,15 @@ const getLatestBreProjectAndObjective = async (supabase: SupabaseClient, organiz
 };
 
 const getStatusForOrg = async (supabase: SupabaseClient, supabaseUrl: string, organizationId: string, appOrigin = "") => {
-    const [chatwootTokenSet, webhookSecretSet, openaiKeySet, gcalClientIdSet, gcalClientSecretSet, pendingMeta, breInfo, gcalIntegrationRow] = await Promise.all([
+    const [chatwootTokenSet, webhookSecretSet, openaiBotKeySet, openaiAppKeySet, gcalClientIdSet, gcalClientSecretSet, pendingMeta, breInfo, gcalIntegrationRow] = await Promise.all([
         supabase.rpc("has_organization_secret", { p_organization_id: organizationId, p_secret_key: "chatwoot_api_token" }),
         supabase.rpc("has_organization_secret", { p_organization_id: organizationId, p_secret_key: "chatwoot_webhook_secret" }),
-        supabase.rpc("has_organization_secret", { p_organization_id: organizationId, p_secret_key: "openai_api_key" }),
+        // Dos claves de OpenAI con dueños de costo distintos (SL-PMO-010):
+        // _bot la crea y paga el negocio (alimenta n8n) y la carga él mismo en
+        // su configuración inicial; _app la crea Simplia en un Project propio
+        // por cliente y la carga en /admin al activar Chatwoot.
+        supabase.rpc("has_organization_secret", { p_organization_id: organizationId, p_secret_key: "openai_api_key_bot" }),
+        supabase.rpc("has_organization_secret", { p_organization_id: organizationId, p_secret_key: "openai_api_key_app" }),
         supabase.rpc("has_organization_secret", { p_organization_id: organizationId, p_secret_key: "google_calendar_client_id" }),
         supabase.rpc("has_organization_secret", { p_organization_id: organizationId, p_secret_key: "google_calendar_client_secret" }),
         getPendingMetaConfig(supabase, organizationId),
@@ -287,7 +300,10 @@ const getStatusForOrg = async (supabase: SupabaseClient, supabaseUrl: string, or
         dashboardActive: Boolean(dashboardActive) && chatwootAccountMapped,
         webhookConfigured: Boolean(webhookSecretSet.data),
         webhookUrl: webhookSecretSet.data ? buildWebhookUrl(supabaseUrl) : null,
-        openaiConfigured: Boolean(openaiKeySet.data),
+        // Clave del bot: la ingresa el negocio en su configuración inicial.
+        openaiBotConfigured: Boolean(openaiBotKeySet.data),
+        // Clave de la app: la carga Simplia en /admin junto con Chatwoot.
+        openaiAppConfigured: Boolean(openaiAppKeySet.data),
         // Meta del cliente: se guarda en staging por organización y se copia a
         // cw.* cuando Simplia activa la cuenta de Chatwoot.
         metaAdsConfigured: Boolean(pendingMeta?.ad_account_id && pendingMeta?.access_token),
@@ -470,6 +486,36 @@ const saveChatwootCredentialsForOrg = async (
     }
 
     return { webhookUrl, webhookConfigured, warnings };
+};
+
+// Resolves what /integraciones needs to call the Chatwoot API on behalf of an
+// already-activated organization: its own account id + base url (self-hosted
+// aware, never app.chatwoot.com hardcoded) and its vault API token. Returns
+// null before activation — there is no account id or token to call with yet.
+const resolveOrgChatwootAccess = async (supabase: SupabaseClient, organizationId: string) => {
+    const { data: mapping } = await supabase
+        .from("organization_chatwoot_accounts")
+        .select("chatwoot_account_id, chatwoot_base_url")
+        .eq("organization_id", organizationId)
+        .maybeSingle();
+    const accountId = normalizeAccountId((mapping as UnknownRecord | null)?.chatwoot_account_id);
+    if (!accountId) return null;
+
+    const { data: apiTokenValue } = await supabase.rpc("get_organization_secret", {
+        p_organization_id: organizationId,
+        p_secret_key: "chatwoot_api_token",
+    });
+    const apiToken = cleanText(apiTokenValue);
+    if (!apiToken) return null;
+
+    return {
+        accountId,
+        apiToken,
+        baseUrl: resolveOrganizationChatwootBaseUrl(
+            (mapping as UnknownRecord | null)?.chatwoot_base_url,
+            Deno.env.get("CHATWOOT_BASE_URL"),
+        ),
+    };
 };
 
 const getOrganizationOwnerEmail = async (supabase: SupabaseClient, organizationId: string): Promise<string> => {
@@ -710,10 +756,37 @@ serve(async (req) => {
             });
         }
 
+        // El negocio trae su PROPIA clave de OpenAI para el bot conversacional
+        // (SL-PMO-010): la crea y la paga él en su cuenta de OpenAI, y alimenta
+        // solo los workflows de n8n. No se usa para nada de la app — eso corre
+        // con openai_api_key_app, que carga Simplia en /admin.
+        if (action === "save_bot_openai_key") {
+            if (!requireOrgAdmin(profile)) {
+                return jsonResponse({ ok: false, error: "Solo el administrador del negocio puede configurar la API key de OpenAI." }, { status: 403 });
+            }
+            const apiKey = cleanText(body.apiKey);
+            if (!apiKey) {
+                return jsonResponse({ ok: false, error: "La API key de OpenAI es obligatoria." }, { status: 400 });
+            }
+            // Validación de forma: evita guardar un texto pegado por error.
+            if (!apiKey.startsWith("sk-") || apiKey.length < 20) {
+                return jsonResponse({ ok: false, error: "La API key no tiene el formato de OpenAI (debe empezar con \"sk-\")." }, { status: 400 });
+            }
+            const { error: secretError } = await supabase.rpc("set_organization_secret", {
+                p_organization_id: profile.organizationId,
+                p_secret_key: "openai_api_key_bot",
+                p_secret_value: apiKey,
+            });
+            if (secretError) {
+                return jsonResponse({ ok: false, error: secretError.message }, { status: 500 });
+            }
+            return jsonResponse({ ok: true, status: { openaiBotConfigured: true } });
+        }
+
         // El negocio terminó sus integraciones (Meta Ads Insights + Meta CAPI,
-        // más Google Calendar + Gmail): avisar a Simplia que
-        // falta solo la configuración manual de Chatwoot. La OpenAI key ya no se
-        // pide — la asume la empresa con una key global única.
+        // Google Calendar + Gmail, y su propia API key de OpenAI para el bot):
+        // avisar a Simplia que falta solo la configuración manual de Chatwoot y
+        // la carga de la clave de la app.
         // Idempotente vía organizations.metadata.activation_requested_at.
         if (action === "request_activation") {
             if (!requireOrgAdmin(profile)) {
@@ -724,9 +797,10 @@ serve(async (req) => {
             if (
                 !orgStatus.metaAdsConfigured || !orgStatus.metaCapiConfigured
                 || (requiresGoogleCalendar && !orgStatus.googleCalendarConfigured)
+                || !orgStatus.openaiBotConfigured
             ) {
-                const missingGoogleCalendar = requiresGoogleCalendar ? " y Google Calendar + Gmail" : "";
-                return jsonResponse({ ok: false, error: `Completa Meta Ads Insights y Meta CAPI${missingGoogleCalendar} antes de solicitar la activación.` }, { status: 400 });
+                const missingGoogleCalendar = requiresGoogleCalendar ? ", Google Calendar + Gmail" : "";
+                return jsonResponse({ ok: false, error: `Completa Meta Ads Insights, Meta CAPI${missingGoogleCalendar} y tu API key de OpenAI antes de solicitar la activación.` }, { status: 400 });
             }
 
             const { data: trialActivation, error: trialActivationError } = await supabase.rpc(
@@ -782,6 +856,154 @@ serve(async (req) => {
             }
 
             return jsonResponse({ ok: true, alreadyRequested: false, trial: trialActivation ?? null });
+        }
+
+        // ------------------------------------------------------------------
+        // /integraciones (self-service Chatwoot channels: Telegram y Sitio web).
+        // Free trial vs pagado (docs/business/SL-PMO-011): Telegram siempre
+        // disponible (tope de 1 en trial), Sitio web solo en plan pagado. Solo
+        // operan tras la activación de Chatwoot por Simplia — antes de eso no
+        // hay account_id ni token con los que llamar a la API de Chatwoot.
+        // ------------------------------------------------------------------
+        if (action === "list_channels") {
+            if (!requireOrgAdmin(profile)) {
+                return jsonResponse({ ok: false, error: "Solo el administrador del negocio puede ver los canales." }, { status: 403 });
+            }
+            const access = await resolveOrgChatwootAccess(supabase, profile.organizationId);
+            if (!access) {
+                return jsonResponse({ ok: true, channels: [], chatwootConfigured: false });
+            }
+            const inboxes = await listChatwootInboxes(access.baseUrl, access.accountId, access.apiToken);
+            const { data: provenanceRows } = await supabase
+                .from("organization_channels")
+                .select("chatwoot_inbox_id")
+                .eq("organization_id", profile.organizationId)
+                .eq("chatwoot_account_id", access.accountId);
+            const provenanceInboxIds = new Set(((provenanceRows ?? []) as UnknownRecord[]).map((row) => Number(row.chatwoot_inbox_id)));
+            const channels = inboxes
+                .filter((inbox) => inbox.channelType === "Channel::Telegram" || inbox.channelType === "Channel::WebWidget")
+                .map((inbox) => ({
+                    id: inbox.id,
+                    name: inbox.name,
+                    channelType: inbox.channelType === "Channel::Telegram" ? "telegram" : "web_widget",
+                    websiteUrl: inbox.websiteUrl,
+                    createdBySimpliaLeads: provenanceInboxIds.has(inbox.id),
+                }));
+            return jsonResponse({ ok: true, channels, chatwootConfigured: true });
+        }
+
+        if (action === "create_telegram_channel") {
+            if (!requireOrgAdmin(profile)) {
+                return jsonResponse({ ok: false, error: "Solo el administrador del negocio puede conectar canales." }, { status: 403 });
+            }
+            const botToken = cleanText(body.botToken);
+            if (!botToken) {
+                return jsonResponse({ ok: false, error: "El token del bot de Telegram es obligatorio." }, { status: 400 });
+            }
+            const access = await resolveOrgChatwootAccess(supabase, profile.organizationId);
+            if (!access) {
+                return jsonResponse({ ok: false, error: "Tu cuenta de Chatwoot todavía no está activada." }, { status: 409 });
+            }
+            const { data: planTier } = await supabase.rpc("organization_plan_tier", { p_organization_id: profile.organizationId });
+            if (planTier === "trial") {
+                const { count } = await supabase
+                    .from("organization_channels")
+                    .select("id", { count: "exact", head: true })
+                    .eq("organization_id", profile.organizationId)
+                    .eq("channel_type", "telegram");
+                if ((count ?? 0) >= 1) {
+                    return jsonResponse({ ok: false, error: "La prueba gratuita permite un solo canal de Telegram. Pasa al plan completo para agregar más." }, { status: 403 });
+                }
+            }
+            const inbox = await createTelegramInbox(access.baseUrl, access.accountId, access.apiToken, cleanText(body.name) || "Telegram", botToken);
+            const { error: insertError } = await supabase.from("organization_channels").insert({
+                organization_id: profile.organizationId,
+                chatwoot_account_id: access.accountId,
+                chatwoot_inbox_id: inbox.id,
+                channel_type: "telegram",
+                created_by: profile.userId,
+            });
+            if (insertError) throw new Error(insertError.message);
+            const agentIds = await listChatwootAgentIds(access.baseUrl, access.accountId, access.apiToken);
+            await assignInboxAgents(access.baseUrl, access.accountId, access.apiToken, inbox.id, agentIds);
+            return jsonResponse({ ok: true, channel: { id: inbox.id, name: inbox.name, channelType: "telegram" } });
+        }
+
+        if (action === "create_website_channel") {
+            if (!requireOrgAdmin(profile)) {
+                return jsonResponse({ ok: false, error: "Solo el administrador del negocio puede conectar canales." }, { status: 403 });
+            }
+            // 403 aquí es la aplicación real de la regla — el candado de la UI
+            // solo evita que se llegue a intentarlo.
+            const { data: planTier } = await supabase.rpc("organization_plan_tier", { p_organization_id: profile.organizationId });
+            if (planTier === "trial") {
+                return jsonResponse({ ok: false, error: "El canal de Sitio web se habilita en el plan completo." }, { status: 403 });
+            }
+            const websiteUrl = cleanText(body.websiteUrl);
+            if (!websiteUrl) {
+                return jsonResponse({ ok: false, error: "La URL del sitio web es obligatoria." }, { status: 400 });
+            }
+            const access = await resolveOrgChatwootAccess(supabase, profile.organizationId);
+            if (!access) {
+                return jsonResponse({ ok: false, error: "Tu cuenta de Chatwoot todavía no está activada." }, { status: 409 });
+            }
+            const inbox = await createWebWidgetInbox(access.baseUrl, access.accountId, access.apiToken, {
+                name: cleanText(body.name) || "Sitio web",
+                websiteUrl,
+                welcomeTitle: cleanText(body.welcomeTitle) || "¡Hola! 👋",
+                welcomeTagline: cleanText(body.welcomeTagline) || "Escríbenos, con gusto te ayudamos.",
+                widgetColor: cleanText(body.widgetColor) || "#152252",
+            });
+            const { error: insertError } = await supabase.from("organization_channels").insert({
+                organization_id: profile.organizationId,
+                chatwoot_account_id: access.accountId,
+                chatwoot_inbox_id: inbox.id,
+                channel_type: "web_widget",
+                created_by: profile.userId,
+            });
+            if (insertError) throw new Error(insertError.message);
+            const agentIds = await listChatwootAgentIds(access.baseUrl, access.accountId, access.apiToken);
+            await assignInboxAgents(access.baseUrl, access.accountId, access.apiToken, inbox.id, agentIds);
+            return jsonResponse({
+                ok: true,
+                channel: {
+                    id: inbox.id,
+                    name: inbox.name,
+                    channelType: "web_widget",
+                    websiteToken: inbox.websiteToken,
+                    baseUrl: access.baseUrl,
+                },
+            });
+        }
+
+        if (action === "delete_channel") {
+            if (!requireOrgAdmin(profile)) {
+                return jsonResponse({ ok: false, error: "Solo el administrador del negocio puede eliminar canales." }, { status: 403 });
+            }
+            const inboxId = normalizeAccountId(body.inboxId);
+            if (!inboxId) {
+                return jsonResponse({ ok: false, error: "inboxId es obligatorio." }, { status: 400 });
+            }
+            const access = await resolveOrgChatwootAccess(supabase, profile.organizationId);
+            if (!access) {
+                return jsonResponse({ ok: false, error: "Tu cuenta de Chatwoot todavía no está activada." }, { status: 409 });
+            }
+            // Solo puede borrar canales que él mismo creó desde /integraciones —
+            // nunca el inbox de WhatsApp u otros que Simplia provisionó a mano.
+            const { data: provenance } = await supabase
+                .from("organization_channels")
+                .select("id")
+                .eq("organization_id", profile.organizationId)
+                .eq("chatwoot_account_id", access.accountId)
+                .eq("chatwoot_inbox_id", inboxId)
+                .maybeSingle();
+            if (!provenance) {
+                return jsonResponse({ ok: false, error: "Ese canal no fue creado desde SimpliaLeads y no se puede eliminar aquí." }, { status: 403 });
+            }
+            await deleteChatwootInbox(access.baseUrl, access.accountId, access.apiToken, inboxId);
+            const { error: deleteError } = await supabase.from("organization_channels").delete().eq("id", (provenance as UnknownRecord).id);
+            if (deleteError) throw new Error(deleteError.message);
+            return jsonResponse({ ok: true });
         }
 
         // ------------------------------------------------------------------
@@ -1093,12 +1315,18 @@ serve(async (req) => {
                     completedAt: project.operational_completed_at ?? null,
                     reviewStatus: cleanText((reviewRow as UnknownRecord | null)?.review_status) || "pending_review",
                     // El cliente ya completó sus integraciones obligatorias
-                    // (Meta Ads + Meta CAPI, más Google Calendar + Gmail)
+                    // (Meta Ads + Meta CAPI, Google Calendar + Gmail, y su
+                    // propia API key de OpenAI para el bot)
                     clientIntegrationsReady: Boolean(
                         orgStatus.metaAdsConfigured && orgStatus.metaCapiConfigured
-                        && (!requiresGoogleIntegration(orgStatus.operationalObjective) || orgStatus.googleCalendarConfigured),
+                        && (!requiresGoogleIntegration(orgStatus.operationalObjective) || orgStatus.googleCalendarConfigured)
+                        && orgStatus.openaiBotConfigured,
                     ),
                     chatwootCredentialSaved: orgStatus.chatwootConfigured,
+                    // Clave del bot: la puso el negocio. Clave de la app: la
+                    // pone Simplia en este mismo formulario de activación.
+                    openaiBotConfigured: orgStatus.openaiBotConfigured,
+                    openaiAppConfigured: orgStatus.openaiAppConfigured,
                     webhookConfigured: orgStatus.webhookConfigured,
                     lastActivationFailedAt: (lastActivationFailure as UnknownRecord | null)?.created_at ?? null,
                 });
@@ -1120,8 +1348,18 @@ serve(async (req) => {
             const targetOrganizationId = cleanText(body.targetOrganizationId);
             const apiToken = cleanText(body.apiToken);
             const accountId = normalizeAccountId(body.accountId);
+            // Clave de OpenAI de la app: la crea Simplia en el Project propio
+            // de este cliente (Simplia Leads SaaS - <Negocio>) y cubre reportes + Ajustes -> Bot.
+            // Obligatoria en la activación: sin ella el dashboard queda sin IA.
+            const appOpenAiKey = cleanText(body.appOpenAiKey);
             if (!targetOrganizationId || !apiToken || !accountId) {
                 return jsonResponse({ ok: false, error: "targetOrganizationId, apiToken y accountId son obligatorios." }, { status: 400 });
+            }
+            if (!appOpenAiKey) {
+                return jsonResponse({ ok: false, error: "La API key de OpenAI de la app es obligatoria para activar el negocio." }, { status: 400 });
+            }
+            if (!appOpenAiKey.startsWith("sk-") || appOpenAiKey.length < 20) {
+                return jsonResponse({ ok: false, error: "La API key de OpenAI de la app no tiene el formato esperado (debe empezar con \"sk-\")." }, { status: 400 });
             }
 
             const { data: org, error: orgError } = await supabase
@@ -1133,6 +1371,13 @@ serve(async (req) => {
             if (!org) {
                 return jsonResponse({ ok: false, error: "La organización no existe." }, { status: 404 });
             }
+
+            const { error: appKeyError } = await supabase.rpc("set_organization_secret", {
+                p_organization_id: targetOrganizationId,
+                p_secret_key: "openai_api_key_app",
+                p_secret_value: appOpenAiKey,
+            });
+            if (appKeyError) throw new Error(`OpenAI (app): ${appKeyError.message}`);
 
             const { webhookUrl, webhookConfigured, warnings } = await saveChatwootCredentialsForOrg(
                 supabase, supabaseUrl, targetOrganizationId, chatwootBaseUrl, apiToken, accountId,
@@ -1310,7 +1555,7 @@ serve(async (req) => {
                 supabase.from("organization_members").select("organization_id, user_id").in("organization_id", orgIds).eq("role", "company_owner"),
                 supabase.from("billing_qualified_leads").select("organization_id, first_qualified_at").in("organization_id", orgIds),
                 supabase.rpc("count_whatsapp_messages_for_subscriptions"),
-                supabase.from("organization_integration_secrets").select("organization_id, secret_key").in("organization_id", orgIds).in("secret_key", ["chatwoot_api_token", "openai_api_key"]),
+                supabase.from("organization_integration_secrets").select("organization_id, secret_key").in("organization_id", orgIds).in("secret_key", ["chatwoot_api_token", "openai_api_key_app", "openai_api_key_bot"]),
                 supabase.schema("bre").from("projects").select("id, organization_id").in("organization_id", orgIds).order("updated_at", { ascending: false }),
             ]);
 
@@ -1387,7 +1632,8 @@ serve(async (req) => {
                     extraWhatsappMessagePriceUsd: Number(sub.subscription_plans?.extra_whatsapp_message_price_usd ?? 0),
                     currentPeriodQualifiedLeads,
                     currentPeriodWhatsappMessages: whatsappByOrg.get(organizationId) ?? 0,
-                    openaiConfigured: Boolean(secretKeys?.has("openai_api_key")),
+                    openaiAppConfigured: Boolean(secretKeys?.has("openai_api_key_app")),
+                    openaiBotConfigured: Boolean(secretKeys?.has("openai_api_key_bot")),
                     chatwootConfigured: Boolean(secretKeys?.has("chatwoot_api_token")),
                     projectId: projectIdByOrg.get(organizationId) ?? null,
                     adminEmail: adminEmailByOrg.get(organizationId) ?? "",

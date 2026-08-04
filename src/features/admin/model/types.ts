@@ -6,10 +6,14 @@ export interface PendingActivationRow {
     adminEmail: string;
     completedAt: string | null;
     reviewStatus: string;
-    /** El cliente ya completó OpenAI + Meta Ads + Meta CAPI. */
+    /** El cliente ya completó Meta Ads + Meta CAPI + Google + su API key de OpenAI del bot. */
     clientIntegrationsReady: boolean;
     /** Las credenciales se guardaron, pero esto no implica que la sincronización inicial haya terminado. */
     chatwootCredentialSaved: boolean;
+    /** Clave de OpenAI del bot: la carga el propio negocio en su configuración inicial. */
+    openaiBotConfigured: boolean;
+    /** Clave de OpenAI de la app: la carga Simplia en este mismo formulario de activación. */
+    openaiAppConfigured: boolean;
     webhookConfigured: boolean;
     lastActivationFailedAt: string | null;
 }
@@ -32,7 +36,10 @@ export interface AdminSubscriptionRow {
     extraWhatsappMessagePriceUsd: number;
     currentPeriodQualifiedLeads: number;
     currentPeriodWhatsappMessages: number;
-    openaiConfigured: boolean;
+    /** Clave de OpenAI de la app (Simplia, Project por cliente). */
+    openaiAppConfigured: boolean;
+    /** Clave de OpenAI del bot (la trae y paga el propio negocio). */
+    openaiBotConfigured: boolean;
     chatwootConfigured: boolean;
     projectId: string | null;
     adminEmail: string;

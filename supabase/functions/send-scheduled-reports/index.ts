@@ -881,7 +881,11 @@ const qualityDistributionRows = (rows: any[], report: any) => {
     }));
 };
 
-const stageRows = (rows: any[]) => {
+// `report` se recibe como parámetro (mismo patrón que qualityDistributionRows):
+// antes se usaba una variable inexistente, lo que lanzaba
+// "ReferenceError: report is not defined" en CADA llamada y rompía las
+// secciones de embudo, colas y equipo de los reportes programados.
+const stageRows = (rows: any[], report: any = {}) => {
     const grouped = new Map<string, number>();
     rows.forEach((row) => grouped.set(stage(row, report), (grouped.get(stage(row, report)) || 0) + 1));
     return Array.from(grouped.entries()).map(([Etapa, Leads]) => ({ Etapa, Leads })).sort((a, b) => b.Leads - a.Leads);
@@ -915,8 +919,8 @@ const revenueByDateRows = (rows: any[], report: any = {}) => {
     return Array.from(grouped.values()).sort((a, b) => a.Fecha.localeCompare(b.Fecha));
 };
 
-const funnelConversionRows = (rows: any[]) => {
-    const stageMap = new Map(stageRows(rows).map((row) => [row.Etapa, Number(row.Leads)]));
+const funnelConversionRows = (rows: any[], report: any = {}) => {
+    const stageMap = new Map(stageRows(rows, report).map((row) => [row.Etapa, Number(row.Leads)]));
     const ordered = [
         { label: "SQL", value: stageMap.get("SQL") || 0 },
         { label: "Cita agendada", value: stageMap.get("Cita agendada") || 0 },
@@ -936,8 +940,8 @@ const analysisRows = (tabId: string, rows: any[], report: any) => {
     const add = (section: string, sectionRows: any[]) => result.push(...withReportSection(section, sectionRows));
 
     if (tabId === "funnel") {
-        add("Embudo actual", stageRows(rows));
-        add("Conversion entre etapas", funnelConversionRows(rows));
+        add("Embudo actual", stageRows(rows, report));
+        add("Conversion entre etapas", funnelConversionRows(rows, report));
         add("Perdidas y descalificacion", labelRows(rows).filter((row) => normalizeText(row.Etiqueta).includes("desinteres") || normalizeText(row.Etiqueta).includes("no_calificado")));
         return result;
     }
@@ -951,7 +955,7 @@ const analysisRows = (tabId: string, rows: any[], report: any) => {
     }
 
     if (tabId === "followup") {
-        add("Colas por etapa", stageRows(rows));
+        add("Colas por etapa", stageRows(rows, report));
         add("Ventas por canal", dimensionRows(rows.filter((row) => isCurrentSaleRow(row, report)), report, "Canal", (row) => detailRow(row, report).Canal));
         add("Ventas por mes", groupSalesByMonth(rows.filter((row) => isCurrentSaleRow(row, report))));
         add("Detalle por responsable", dimensionRows(rows, report, "Responsable", (row) => detailRow(row).Responsable));
@@ -960,7 +964,7 @@ const analysisRows = (tabId: string, rows: any[], report: any) => {
 
     if (tabId === "performance") {
         add("Ranking por responsable", dimensionRows(rows, report, "Responsable", (row) => detailRow(row).Responsable));
-        add("Estados por equipo", stageRows(rows));
+        add("Estados por equipo", stageRows(rows, report));
         return result;
     }
 
@@ -992,7 +996,7 @@ const analysisRows = (tabId: string, rows: any[], report: any) => {
         return result;
     }
 
-    add("Embudo resumido", stageRows(rows));
+    add("Embudo resumido", stageRows(rows, report));
     add("Leads por canal", dimensionRows(rows, report, "Canal", (row) => detailRow(row).Canal));
     add("Detalle comercial por campana", dimensionRows(rows, report, "Campana", (row) => detailRow(row).Campana || "Sin campana"));
     return result;
@@ -1450,6 +1454,22 @@ const normalizeAiJobs = (metadata: Record<string, unknown>): AiScheduledJob[] =>
         }).filter((job) => job.format && job.responseId)
         : [];
 
+/**
+ * Clave de OpenAI para los reportes de un negocio: la de su APP (creada por
+ * Simplia en el Project `Simplia Leads SaaS - <Negocio>` y cargada en /admin al activar), con la
+ * global como respaldo para negocios activados antes de este esquema.
+ * NUNCA usa openai_api_key_bot: esa es del negocio y solo alimenta n8n.
+ */
+const resolveAppOpenAiKey = async (supabase: SupabaseEdgeClient, organizationId: string): Promise<string> => {
+    const globalKey = Deno.env.get("OPENAI_API_KEY") || "";
+    if (!organizationId) return globalKey;
+    const { data } = await supabase.rpc("get_organization_secret", {
+        p_organization_id: organizationId,
+        p_secret_key: "openai_api_key_app",
+    });
+    return cleanText(data) || globalKey;
+};
+
 const finalizeAiScheduledRun = async (
     supabase: SupabaseEdgeClient,
     run: AiScheduledRun,
@@ -1686,7 +1706,10 @@ const processReport = async (supabase: any, report: any, env: { resendKey: strin
                 companyContext: cleanText(dashboardSettings.companyContext),
                 filters: report.filters || {},
                 tagSettings: dashboardSettings,
-                openAiApiKey: Deno.env.get("OPENAI_API_KEY") || "",
+                // Misma resolución que generate-ai-report: clave de la APP de
+                // este negocio (Project Simplia Leads SaaS - <Negocio>) y, si aún no la
+                // tiene cargada, la global de respaldo. Ver SL-PMO-010.
+                openAiApiKey: await resolveAppOpenAiKey(supabase, organizationId),
                 background: true,
             });
             const responseId = cleanText(responseBody.id);

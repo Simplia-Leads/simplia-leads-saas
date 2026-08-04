@@ -2,8 +2,12 @@ import React from "react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { ScrollArea } from "@/components/ui/scroll-area";
-import { ExternalLink, Loader2, MessageSquare } from "lucide-react";
-import { formatDateTime, getConversationMessageRole, getLeadName, getMessageText } from "@/lib/leadDisplay";
+import { ExternalLink, MessageSquare } from "lucide-react";
+import { getLeadName, isWhatsappChannel } from "@/lib/leadDisplay";
+import type { PlanTier } from "@/domain/billing/planTier";
+import { ConversationComposer } from "@/shared/ui/conversation/ConversationComposer";
+import { ConversationMessageList } from "@/shared/ui/conversation/ConversationMessageList";
+import { isAgentHandoffEnabled } from "@/shared/conversation/composerModel";
 
 interface ScoringHistoryDialogProps {
     viewingLead: any;
@@ -12,69 +16,64 @@ interface ScoringHistoryDialogProps {
     closeHistory: () => void;
     openInChatwoot: () => void;
     canOpenInChatwoot?: boolean;
+    planTier: PlanTier;
+    canUseConversationPanel: boolean;
+    channelName: string;
+    sending: boolean;
+    savingHandoff: boolean;
+    onSend: (content: string) => Promise<void>;
+    onToggleAgentHandoff: (enabled: boolean) => Promise<void>;
 }
 
 export const ScoringHistoryDialog: React.FC<ScoringHistoryDialogProps> = ({
-    viewingLead, historyMessages, loadingHistory, closeHistory, openInChatwoot, canOpenInChatwoot = false
+    viewingLead, historyMessages, loadingHistory, closeHistory, openInChatwoot, canOpenInChatwoot = false,
+    planTier, canUseConversationPanel, channelName, sending, savingHandoff, onSend, onToggleAgentHandoff,
 }) => {
     return (
         <Dialog open={!!viewingLead} onOpenChange={(open) => !open && closeHistory()}>
-            <DialogContent className="max-w-2xl sm:max-w-3xl">
-                <DialogHeader>
-                    <DialogTitle className="flex items-center gap-2">
-                        <MessageSquare className="h-5 w-5 text-primary" />
-                        Historial de: {viewingLead ? getLeadName(viewingLead) : ""}
+            <DialogContent className="flex max-h-[92dvh] w-[calc(100vw-1.5rem)] max-w-3xl flex-col gap-0 overflow-hidden p-0 sm:w-full">
+                <DialogHeader className="shrink-0 border-b px-4 py-3 text-left sm:px-6 sm:py-4">
+                    <DialogTitle className="flex items-center gap-2 text-base sm:text-lg">
+                        <MessageSquare className="h-5 w-5 shrink-0 text-primary" />
+                        <span className="truncate">Historial de: {viewingLead ? getLeadName(viewingLead) : ""}</span>
                     </DialogTitle>
-                    <DialogDescription>
-                        Mensajes disponibles del lead. Puedes abrir la conversación original para revisar más contexto.
+                    <DialogDescription className="text-xs sm:text-sm">
+                        Mensajes disponibles del lead. Puedes responder desde aquí o abrir la conversación original.
                     </DialogDescription>
                 </DialogHeader>
 
-                <ScrollArea className="mt-4 h-[500px] pr-4">
-                    {loadingHistory ? (
-                        <div className="flex h-full flex-col items-center justify-center">
-                            <Loader2 className="mb-2 h-8 w-8 animate-spin text-primary" />
-                            <p className="text-sm text-muted-foreground">Cargando mensajes...</p>
-                        </div>
-                    ) : (
-                        <div className="space-y-4">
-                            {historyMessages.length === 0 && (
-                                <div className="py-16 text-center text-sm text-muted-foreground">
-                                    No hay mensajes disponibles para este lead.
-                                </div>
-                            )}
-                            {historyMessages.map((message, index) => {
-                                const role = getConversationMessageRole(message);
-                                const isOutgoing = role === "outgoing";
-
-                                return (
-                                    <div key={message.id || index} className={`flex ${isOutgoing ? "justify-end" : "justify-start"}`}>
-                                        <div className={`max-w-[80%] rounded-2xl px-4 py-3 text-sm ${isOutgoing
-                                            ? "rounded-tr-none bg-primary text-primary-foreground"
-                                            : "rounded-tl-none bg-muted text-foreground"
-                                            }`}>
-                                            <div className="mb-1 text-[10px] font-bold uppercase opacity-70">
-                                                {isOutgoing ? "Agente / Bot" : "Cliente"}
-                                            </div>
-                                            <p className="whitespace-pre-wrap">{getMessageText(message)}</p>
-                                            <div className="mt-1 text-right text-[9px] opacity-60">
-                                                {formatDateTime(message.created_at || message.created_at_chatwoot)}
-                                            </div>
-                                        </div>
-                                    </div>
-                                );
-                            })}
-                        </div>
-                    )}
+                <ScrollArea className="min-h-0 flex-1 bg-muted/10">
+                    <ConversationMessageList messages={historyMessages} loading={loadingHistory} />
                 </ScrollArea>
 
-                <DialogFooter className="mt-4 border-t pt-4">
-                    <Button variant="outline" onClick={() => closeHistory()}>Cerrar</Button>
-                    <Button className="gap-2" onClick={openInChatwoot} disabled={!canOpenInChatwoot}>
-                        <ExternalLink className="h-4 w-4" />
-                        {canOpenInChatwoot ? "Abrir conversación" : "Sin conversación en Chatwoot"}
-                    </Button>
-                </DialogFooter>
+                <div className="shrink-0 border-t bg-background">
+                    {viewingLead && (
+                        <ConversationComposer
+                            planTier={planTier}
+                            canUseConversationPanel={canUseConversationPanel}
+                            hasChatwootConversation={canOpenInChatwoot}
+                            isWhatsapp={isWhatsappChannel(viewingLead, channelName)}
+                            messages={historyMessages}
+                            labels={viewingLead.labels || []}
+                            agentHandoffEnabled={isAgentHandoffEnabled(viewingLead)}
+                            sending={sending}
+                            savingHandoff={savingHandoff}
+                            onSend={onSend}
+                            onToggleAgentHandoff={onToggleAgentHandoff}
+                        />
+                    )}
+
+                    <DialogFooter className="flex-row justify-end gap-2 border-t px-4 py-3 sm:px-6">
+                        <Button variant="ghost" size="sm" onClick={() => closeHistory()}>Cerrar</Button>
+                        <Button variant="outline" size="sm" className="gap-2" onClick={openInChatwoot} disabled={!canOpenInChatwoot}>
+                            <ExternalLink className="h-4 w-4" />
+                            <span className="hidden sm:inline">
+                                {canOpenInChatwoot ? "Abrir conversación" : "Sin conversación en Chatwoot"}
+                            </span>
+                            <span className="sm:hidden">Abrir</span>
+                        </Button>
+                    </DialogFooter>
+                </div>
             </DialogContent>
         </Dialog>
     );

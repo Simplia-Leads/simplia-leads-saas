@@ -7,6 +7,7 @@ import { labelEventClient } from '@/infrastructure/supabase/LabelEventClient';
 import { commercialAuditClient } from '@/infrastructure/supabase/CommercialAuditClient';
 import { dashboardSettingsRepository } from '@/infrastructure/settings/DashboardSettingsRepository';
 import { indexedConversationRepository } from '@/infrastructure/storage/IndexedConversationRepository';
+import { getChatwootAccountId, requireChatwootAccountId } from '@/lib/chatwootRuntimeConfig';
 import { supabase } from '../lib/supabase';
 import { applyLatestLabelState, collectKnownLabels, getLeadAttrs, resolveLeadStage } from '../lib/conversationState';
 import type { CommercialAuditEvent } from '../lib/commercialFacts';
@@ -199,16 +200,27 @@ export const DashboardDataProvider = ({ children }: { children: ReactNode }) => 
         });
     }, [activeLabelsReady, labels, tagSettings.availableLabels, tagSettings.discoveredLabels, resolvedConversations, labelEvents]);
 
+    // Both calls MUST pass the real per-organization Chatwoot account id.
+    // dashboardSettingsRepository defaults to account_id=0 when omitted, which
+    // used to mean every organization silently shared (and could overwrite)
+    // the SAME funnel config row — exactly the account_id=0 corruption class
+    // already fixed for Meta Ads/CAPI (see requireChatwootAccountId's own
+    // comment). Now that "Configurar embudo" is admin-view-as only (see
+    // DashboardLayout.tsx), requireChatwootAccountId() throwing loudly here is
+    // correct: view-as always has the target account id resolved by the time
+    // this dashboard renders.
     const updateTagSettings = useCallback(async (newConfig: TagConfig) => {
         const normalizedConfig = activeLabelsReady
             ? pruneTagConfigToAvailableLabels(newConfig, labels)
             : normalizeTagConfig(newConfig);
         setTagSettings(normalizedConfig);
-        await dashboardSettingsRepository.saveTagSettings(normalizedConfig);
+        await dashboardSettingsRepository.saveTagSettings(normalizedConfig, requireChatwootAccountId());
     }, [activeLabelsReady, labels]);
 
     const loadTagSettings = useCallback(async () => {
-        const saved = await dashboardSettingsRepository.loadTagSettings();
+        const accountId = getChatwootAccountId();
+        if (accountId === null) return;
+        const saved = await dashboardSettingsRepository.loadTagSettings(accountId);
         if (saved) setTagSettings(saved);
     }, []);
 

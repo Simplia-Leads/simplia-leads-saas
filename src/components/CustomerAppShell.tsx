@@ -32,6 +32,7 @@ const PAGE_TITLES: Record<string, string> = {
     '/facturacion': 'Facturación',
     '/team': 'Equipo',
     '/ajustes': 'Ajustes',
+    '/integraciones': 'Integraciones',
     '/activar-plan': 'Activar plan',
 };
 
@@ -60,21 +61,21 @@ export const CustomerAppShell = ({ children }: { children: ReactNode }) => {
         { href: '/facturacion', label: 'Facturación', icon: ReceiptText, visible: canManage && !trialActive },
         { href: '/team', label: 'Equipo', icon: Users, visible: canManage && !trialActive },
         { href: '/ajustes', label: 'Ajustes', icon: Settings, visible: true },
+        // Habilitado desde docs/business/SL-PMO-011: Telegram siempre (tope de 1
+        // en trial), Sitio web solo en plan pagado — el gate real vive dentro de
+        // IntegrationsPage, no aquí. Visible también en trial (a diferencia de
+        // Facturación/Equipo) porque conectar Telegram es justamente lo que un
+        // trial puede hacer.
+        { href: '/integraciones', label: 'Integraciones', icon: Plug, visible: canManage },
     ].filter((item) => item.visible);
 
-    // Módulos futuros (specs en docs/outbound y docs/ajustes): visibles solo para admins,
-    // deshabilitados hasta que exista su implementación.
+    // Módulos futuros (spec en docs/outbound): visible solo para admins,
+    // deshabilitado hasta que exista su implementación.
     const comingSoonItems = [
         {
             label: 'Campañas',
             icon: Megaphone,
             tooltip: 'Campañas salientes por Email y WhatsApp — Próximamente',
-            visible: canManage,
-        },
-        {
-            label: 'Integraciones',
-            icon: Plug,
-            tooltip: 'Conecta WhatsApp, Instagram, TikTok, Facebook, Telegram y tu página web — Próximamente',
             visible: canManage,
         },
     ].filter((item) => item.visible);

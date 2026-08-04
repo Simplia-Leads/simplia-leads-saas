@@ -11,53 +11,59 @@ export const useScoringHistory = () => {
     const [historyMessages, setHistoryMessages] = useState<ConversationMessage[]>([]);
     const [loadingHistory, setLoadingHistory] = useState(false);
 
+    // Separado de openHistory para poder refrescar el hilo tras enviar un
+    // mensaje sin reabrir el diálogo ni volver a mostrar el spinner.
+    const loadMessages = async (lead: ResolvedConversation) => {
+        let history: ConversationMessage[] = [];
+        const chatwootUrl = getChatwootUrl(lead);
+        const isLivePreferred = Boolean(chatwootUrl) && lead.source !== "supabase";
+
+        const fetchApiMessages = async (): Promise<ConversationMessage[]> => {
+            if (!chatwootUrl) return [];
+            try {
+                return await chatwootService.getMessages(lead.id);
+            } catch (apiError) {
+                console.warn("[ScoringHistory] Chatwoot history failed:", apiError);
+                return [];
+            }
+        };
+
+        const fetchSupabaseMessages = async (): Promise<ConversationMessage[]> => {
+            try {
+                return await supabaseHistoricalClient.getHistoricalMessages(lead.id);
+            } catch (dbError) {
+                console.warn("[ScoringHistory] Supabase history failed:", dbError);
+                return [];
+            }
+        };
+
+        if (isLivePreferred) {
+            history = await fetchApiMessages();
+            if (!history || history.length === 0) {
+                history = await fetchSupabaseMessages();
+            }
+        } else {
+            history = await fetchSupabaseMessages();
+            if (!history || history.length === 0) {
+                history = await fetchApiMessages();
+            }
+        }
+
+        const lastMessage = getLastMessage(lead);
+        if ((!history || history.length === 0) && lastMessage) {
+            history = [lastMessage];
+        }
+
+        return getDisplayMessages(history || []);
+    };
+
     const openHistory = async (lead: ResolvedConversation) => {
         setViewingLead(lead);
         setHistoryMessages([]);
         setLoadingHistory(true);
 
         try {
-            let history: ConversationMessage[] = [];
-            const chatwootUrl = getChatwootUrl(lead);
-            const isLivePreferred = Boolean(chatwootUrl) && lead.source !== "supabase";
-
-            const fetchApiMessages = async (): Promise<ConversationMessage[]> => {
-                if (!chatwootUrl) return [];
-                try {
-                    return await chatwootService.getMessages(lead.id);
-                } catch (apiError) {
-                    console.warn("[ScoringHistory] Chatwoot history failed:", apiError);
-                    return [];
-                }
-            };
-
-            const fetchSupabaseMessages = async (): Promise<ConversationMessage[]> => {
-                try {
-                    return await supabaseHistoricalClient.getHistoricalMessages(lead.id);
-                } catch (dbError) {
-                    console.warn("[ScoringHistory] Supabase history failed:", dbError);
-                    return [];
-                }
-            };
-
-            if (isLivePreferred) {
-                history = await fetchApiMessages();
-                if (!history || history.length === 0) {
-                    history = await fetchSupabaseMessages();
-                }
-            } else {
-                history = await fetchSupabaseMessages();
-                if (!history || history.length === 0) {
-                    history = await fetchApiMessages();
-                }
-            }
-
-            const lastMessage = getLastMessage(lead);
-            if ((!history || history.length === 0) && lastMessage) {
-                history = [lastMessage];
-            }
-
-            setHistoryMessages(getDisplayMessages(history || []));
+            setHistoryMessages(await loadMessages(lead));
         } catch (historyError) {
             console.error("[ScoringHistory] History error:", historyError);
             toast.error("No se pudo cargar el historial");
@@ -81,8 +87,10 @@ export const useScoringHistory = () => {
     return {
         viewingLead,
         historyMessages,
+        setHistoryMessages,
         loadingHistory,
         openHistory,
+        loadMessages,
         closeHistory,
         openInChatwoot,
         canOpenInChatwoot: Boolean(viewingLead && getChatwootUrl(viewingLead)),

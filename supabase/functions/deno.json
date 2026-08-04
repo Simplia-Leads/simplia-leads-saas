@@ -1,0 +1,24 @@
+{
+  "//": [
+    "Configuración de Deno para las Edge Functions.",
+    "Existe sobre todo por la regla no-undef: atrapa identificadores que no existen (cleanText, stringifyError, report...),",
+    "que es el error que NO detecta 'npm run typecheck' — tsc solo cubre src/ y estas funciones corren en Deno,",
+    "así que un ReferenceError solo aparecía en producción al ejecutar la ruta. Ver CLAUDE.md, sección Commands.",
+    "Reglas excluidas: no-explicit-any y require-await porque el estilo de estas funciones usa any a propósito;",
+    "no-unused-vars porque son 11 avisos heredados, ruido cosmético que dejaría el gate siempre en rojo (deuda menor, no bugs)."
+  ],
+  "lint": {
+    "include": ["."],
+    "rules": {
+      "tags": ["recommended"],
+      "include": ["no-undef"],
+      "exclude": ["no-explicit-any", "require-await", "no-unused-vars"]
+    }
+  },
+  "fmt": {
+    "useTabs": false,
+    "lineWidth": 140,
+    "indentWidth": 4,
+    "singleQuote": false
+  }
+}

@@ -5,6 +5,10 @@ import { useDashboardContext } from "@/context/useDashboardContext";
 import { useScoringConfig } from "../hooks/useScoringConfig";
 import { useScoringData } from "../hooks/useScoringData";
 import { useScoringHistory } from "../hooks/useScoringHistory";
+import { getVisibleTabs } from "@/domain/auth/permissions";
+import { getLeadChannelName } from "@/lib/leadDisplay";
+import { useLeadConversationActions } from "@/hooks/useLeadConversationActions";
+import { useLeadWorkflowUpdate } from "@/features/followup/hooks/useLeadWorkflowUpdate";
 import { ScoringConfigPanel } from "./ScoringConfigPanel";
 import { ScoringFilters } from "./ScoringFilters";
 import { ScoringKPIs } from "./ScoringKPIs";
@@ -13,8 +17,12 @@ import { ScoringLeadsTable } from "./ScoringLeadsTable";
 import { ScoringHistoryDialog } from "./ScoringHistoryDialog";
 
 const LeadScoringLayer: React.FC = () => {
-    const { loading } = useDashboardContext();
-    const { role } = useAuth();
+    const { loading, replaceConversation, refetch: refetchContext } = useDashboardContext();
+    const { isAdminViewingAs, planTier, role } = useAuth();
+    const { applyLeadWorkflowUpdate } = useLeadWorkflowUpdate({
+        replaceConversation,
+        refetchContext,
+    });
 
     const scoringConfig = useScoringConfig();
     const {
@@ -35,6 +43,18 @@ const LeadScoringLayer: React.FC = () => {
 
     const scoringHistory = useScoringHistory();
 
+    const {
+        sendingMessage,
+        savingAgentHandoff,
+        sendMessage,
+        toggleAgentHandoff,
+    } = useLeadConversationActions({
+        reloadMessages: (lead) => scoringHistory.loadMessages(lead as never),
+        setMessages: scoringHistory.setHistoryMessages,
+        replaceMessages: scoringHistory.setHistoryMessages,
+        applyLeadWorkflowUpdate,
+    });
+
     if (loading) {
         return (
             <div className="flex h-96 items-center justify-center">
@@ -52,7 +72,10 @@ const LeadScoringLayer: React.FC = () => {
                 </p>
             </div>
 
-            <ScoringConfigPanel role={role} {...scoringConfig} />
+            {/* "Configuración" (score/umbrales) no se muestra al negocio — solo
+                Simplia, viendo el negocio desde /admin ("Entrar como administrador"),
+                puede tocar esta configuración. */}
+            <ScoringConfigPanel isAdminViewingAs={isAdminViewingAs} {...scoringConfig} />
 
             <ScoringFilters
                 campaignFilter={scoringData.campaignFilter}
@@ -106,6 +129,13 @@ const LeadScoringLayer: React.FC = () => {
                 closeHistory={scoringHistory.closeHistory}
                 openInChatwoot={scoringHistory.openInChatwoot}
                 canOpenInChatwoot={scoringHistory.canOpenInChatwoot}
+                planTier={planTier}
+                canUseConversationPanel={getVisibleTabs(role).includes('scoring')}
+                channelName={scoringHistory.viewingLead ? getLeadChannelName(scoringHistory.viewingLead) : ''}
+                sending={sendingMessage}
+                savingHandoff={savingAgentHandoff}
+                onSend={(content) => sendMessage(scoringHistory.viewingLead, content)}
+                onToggleAgentHandoff={(enabled) => toggleAgentHandoff(scoringHistory.viewingLead, enabled)}
             />
         </div>
     );

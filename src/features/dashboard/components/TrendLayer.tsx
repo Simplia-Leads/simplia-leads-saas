@@ -26,6 +26,8 @@ import {
 } from "recharts";
 
 import { useDashboardContext } from "@/context/useDashboardContext";
+import { useAuth } from "@/context/useAuth";
+import { PlanLockedOverlay } from "@/shared/ui/PlanLockedOverlay";
 import type { DashboardTrendMetrics, DashboardValuePoint } from "@/application/dashboard/viewModel";
 import { formatBusinessLabel, formatBusinessList } from "@/lib/displayCopy";
 import { MetaCampaignInsightsTable } from "@/features/meta-ads/components/MetaCampaignInsightsTable";
@@ -62,6 +64,7 @@ const EmptyState = ({ text }: { text: string }) => (
 
 const TrendLayer = () => {
     const { globalFilters, tagSettings } = useDashboardContext();
+    const { planTier } = useAuth();
     const { loading, data } = useDashboardData({
         ...globalFilters,
         ...tagSettings
@@ -318,7 +321,16 @@ const TrendLayer = () => {
                 </Card>
             </div>
 
-            <MetaCampaignInsightsTable filters={globalFilters} />
+            {planTier === "trial" ? (
+                <PlanLockedOverlay
+                    title="Meta Ads Insights"
+                    description="El rendimiento de tus campañas de Meta se ve al pasar al plan completo."
+                >
+                    <MetaCampaignInsightsTable filters={globalFilters} />
+                </PlanLockedOverlay>
+            ) : (
+                <MetaCampaignInsightsTable filters={globalFilters} />
+            )}
         </div>
     );
 };

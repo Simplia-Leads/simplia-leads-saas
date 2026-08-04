@@ -47,11 +47,21 @@ export const getMetaAccessToken = async (
     if (legacyValue && organizationId) {
         // Auto-curación best-effort: un fallo aquí no debe romper la lectura
         // en curso, solo significa que la próxima vez se repite el fallback.
-        await supabase.rpc("set_organization_secret", {
-            p_organization_id: organizationId,
-            p_secret_key: secretKey,
-            p_secret_value: legacyValue,
-        }).catch(() => undefined);
+        // NUNCA encadenar .catch() directo sobre supabase.rpc(...): el
+        // PostgrestBuilder que devuelve solo implementa PromiseLike.then(),
+        // no .catch() (ver node_modules/@supabase/postgrest-js/src/
+        // PostgrestBuilder.ts) — .catch() ahí lanza "X.catch is not a
+        // function" de forma síncrona, antes de que el await llegue a
+        // ejecutarse. Usar try/catch alrededor de un await normal en su lugar.
+        try {
+            await supabase.rpc("set_organization_secret", {
+                p_organization_id: organizationId,
+                p_secret_key: secretKey,
+                p_secret_value: legacyValue,
+            });
+        } catch {
+            // best-effort, ver comentario arriba
+        }
     }
     return legacyValue;
 };

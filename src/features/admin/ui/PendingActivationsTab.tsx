@@ -40,6 +40,11 @@ const ActivationForm = ({ row, onActivated }: { row: PendingActivationRow; onAct
     const [manualAccountId, setManualAccountId] = useState("");
     const [apiToken, setApiToken] = useState("");
     const [showApiToken, setShowApiToken] = useState(false);
+    // Clave de OpenAI de la APP: la crea Simplia en el Project propio de este
+    // cliente (Simplia Leads SaaS - <Negocio>) y cubre reportes + Ajustes → Bot.
+    // Es distinta de la clave del bot, que trae y paga el propio negocio.
+    const [appOpenAiKey, setAppOpenAiKey] = useState("");
+    const [showAppOpenAiKey, setShowAppOpenAiKey] = useState(false);
     const [whatsappGroupUrl, setWhatsappGroupUrl] = useState("");
     const [error, setError] = useState("");
     const [warning, setWarning] = useState("");
@@ -56,7 +61,13 @@ const ActivationForm = ({ row, onActivated }: { row: PendingActivationRow; onAct
             if (resolution.error || resolution.accountId === null) {
                 throw new Error(resolution.error ?? "Completa los datos de conexión de Chatwoot.");
             }
-            return adminSaveChatwootCredentials(row.organizationId, apiToken.trim(), resolution.accountId, resolution.baseUrl);
+            return adminSaveChatwootCredentials(
+                row.organizationId,
+                apiToken.trim(),
+                resolution.accountId,
+                resolution.baseUrl,
+                appOpenAiKey.trim(),
+            );
         },
         onSuccess: async ({ warning: saveWarning, dashboardActive }) => {
             setWarning(saveWarning ?? "");
@@ -99,8 +110,10 @@ const ActivationForm = ({ row, onActivated }: { row: PendingActivationRow; onAct
         onError: (err) => setError(err instanceof Error ? err.message : "No se pudo reintentar la activación."),
     });
 
+    const appOpenAiKeyValid = appOpenAiKey.trim().startsWith("sk-") && appOpenAiKey.trim().length >= 20;
     const canSubmit =
         apiToken.trim().length > 0 &&
+        appOpenAiKeyValid &&
         resolution.accountId !== null &&
         resolution.error === null &&
         !mutation.isPending &&
@@ -162,6 +175,10 @@ const ActivationForm = ({ row, onActivated }: { row: PendingActivationRow; onAct
                     <AlertDescription>{warning}</AlertDescription>
                 </Alert>
             )}
+            <div className="flex items-center gap-2 pt-1">
+                <h4 className="text-sm font-semibold text-foreground">Chatwoot</h4>
+                <span className="h-px flex-1 bg-border" />
+            </div>
             <div className="rounded-md border border-muted bg-muted/40 p-3 text-xs text-muted-foreground space-y-1">
                 <p><strong className="text-foreground">¿Cómo lleno esto?</strong></p>
                 <p><strong className="text-foreground">Chatwoot self-hosted</strong> (instancia propia, ej. Railway): pega abajo la <strong>URL COMPLETA</strong> de la cuenta, tal cual la ves en tu navegador — debe incluir la parte <code>/app/accounts/N</code>. Ejemplo: <code>{SELF_HOSTED_URL_EXAMPLE}</code>. De ahí se detectan la instancia y el Account ID.</p>
@@ -228,6 +245,54 @@ const ActivationForm = ({ row, onActivated }: { row: PendingActivationRow; onAct
                         ? "Se toma automáticamente de la URL self-hosted. Para cambiarlo, corrige la URL de arriba."
                         : "Chatwoot Cloud: escribe solo el número de la cuenta (por ejemplo, 1)."}
                 </p>
+            </div>
+            <div className="flex items-center gap-2 pt-2">
+                <h4 className="text-sm font-semibold text-foreground">OpenAI</h4>
+                <span className="h-px flex-1 bg-border" />
+            </div>
+            <div className="space-y-2 rounded-lg border border-dashed p-3">
+                <Label htmlFor={`appOpenAiKey-${row.organizationId}`}>API key de OpenAI de la app</Label>
+                <div className="relative">
+                    <Input
+                        id={`appOpenAiKey-${row.organizationId}`}
+                        type={showAppOpenAiKey ? "text" : "password"}
+                        autoComplete="off"
+                        placeholder="sk-..."
+                        value={appOpenAiKey}
+                        onChange={(event) => setAppOpenAiKey(event.target.value)}
+                        disabled={isPending}
+                        className="pr-10"
+                    />
+                    <button
+                        type="button"
+                        onClick={() => setShowAppOpenAiKey((current) => !current)}
+                        className="absolute inset-y-0 right-0 flex items-center px-3 text-muted-foreground hover:text-foreground"
+                        aria-label={showAppOpenAiKey ? "Ocultar API key" : "Mostrar API key"}
+                        tabIndex={-1}
+                    >
+                        {showAppOpenAiKey ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                    </button>
+                </div>
+                <div className="text-xs text-muted-foreground">
+                    <p>
+                        Clave de <strong>Simplia</strong> (nosotros asumimos este costo). Cubre el dashboard, los reportes
+                        y Ajustes → Bot. No confundir con la del bot, que trae el negocio.
+                    </p>
+                    <p className="mt-1">
+                        Estándar: en OpenAI crea el Project{" "}
+                        <code className="rounded bg-muted px-1">Simplia Leads SaaS - {row.organizationName}</code>{" "}
+                        y dentro una key <strong>Owned by: Service account</strong> llamada{" "}
+                        <code className="rounded bg-muted px-1">Simplia Leads SaaS - {row.organizationName} - App</code>.
+                        Un Project por cliente es lo que permite ponerle un límite de gasto propio: fíjaselo según su plan.
+                    </p>
+                    {row.openaiBotConfigured
+                        ? <p className="mt-1 text-foreground">✓ El negocio ya cargó su propia key para el bot.</p>
+                        : <p className="mt-1 font-medium text-destructive">⚠ El negocio todavía no cargó su key de OpenAI para el bot.</p>}
+                </div>
+            </div>
+            <div className="flex items-center gap-2 pt-2">
+                <h4 className="text-sm font-semibold text-foreground">Soporte</h4>
+                <span className="h-px flex-1 bg-border" />
             </div>
             <div className="space-y-2">
                 <Label htmlFor={`whatsappGroup-${row.organizationId}`}>Grupo de WhatsApp del negocio <span className="text-muted-foreground font-normal">(opcional)</span></Label>
@@ -409,7 +474,7 @@ export const PendingActivationsTab = ({ orgFilter, onClearOrgFilter }: PendingAc
                                                         openOrganizationId === row.organizationId ? null : row.organizationId,
                                                     )}
                                                 >
-                                                    Conectar Chatwoot
+                                                    Conectar
                                                 </Button>
                                             </div>
                                         </TableCell>
@@ -426,7 +491,8 @@ export const PendingActivationsTab = ({ orgFilter, onClearOrgFilter }: PendingAc
                     <CardHeader>
                         <CardTitle className="text-lg">Activar {row.organizationName}</CardTitle>
                         <CardDescription>
-                            Self-hosted: pega la URL de la cuenta (autocompleta el account ID). Cloud: solo el account ID. Más el API access token que Simplia creó para este negocio.
+                            Dos cosas para dejar operativo el negocio: la cuenta de <strong>Chatwoot</strong> que creó Simplia
+                            y la API key de <strong>OpenAI</strong> de la app. Ambas son obligatorias.
                         </CardDescription>
                     </CardHeader>
                     <CardContent>

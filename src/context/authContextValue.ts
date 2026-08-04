@@ -2,6 +2,7 @@ import { createContext } from 'react';
 import type { AuthError, User } from '@supabase/supabase-js';
 import type { SubscriptionStatus } from '@/infrastructure/supabase/BillingClient';
 import type { OrganizationAccessState } from '@/domain/billing/trialLifecycle';
+import type { PlanTier } from '@/domain/billing/planTier';
 
 export type UserRole = 'platform_admin' | 'company_owner' | 'company_admin' | 'project_admin' | 'marketing' | 'operator' | 'viewer';
 
@@ -27,6 +28,13 @@ export interface AuthContextType {
     subscriptionStatus: SubscriptionStatus | null;
     paymentGateSatisfied: boolean;
     accessState: OrganizationAccessState | null;
+    /**
+     * trial | paid — resolved via public.organization_plan_tier for the
+     * EFFECTIVE organization (view-as aware, unlike accessState/onboardingCompleted/
+     * subscriptionStatus which are a known gap — see PROJECT_STATUS.md §14.7).
+     * Defaults to 'paid' (resolvePlanTierFromAccessStatus) until the RPC resolves.
+     */
+    planTier: PlanTier;
     loading: boolean;
     signIn: (email: string, pass: string) => Promise<{ error: AuthError | null }>;
     signUp: (email: string, pass: string, businessName: string, billing: SignUpBillingData) => Promise<{ error: AuthError | null }>;

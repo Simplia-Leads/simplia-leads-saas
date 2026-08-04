@@ -401,16 +401,25 @@ export const MetaCapiConfigSection = () => {
                             Usa datos dummy y el test_event_code para validar el evento en Meta Events Manager.
                         </p>
                     </div>
-                    <Button
-                        type="button"
-                        variant="outline"
-                        onClick={handleTest}
-                        disabled={!canRunTest || testingEvent}
-                        className="gap-2"
-                    >
-                        <Send className="h-4 w-4" />
-                        {testingEvent ? "Probando..." : "Probar test"}
-                    </Button>
+                    <div className="flex flex-col items-start gap-1 md:items-end">
+                        <Button
+                            type="button"
+                            variant="outline"
+                            onClick={handleTest}
+                            disabled={!canRunTest || testingEvent}
+                            className="gap-2"
+                        >
+                            <Send className="h-4 w-4" />
+                            {testingEvent ? "Probando..." : "Probar test"}
+                        </Button>
+                        {!canRunTest && !testingEvent ? (
+                            <p className="text-xs text-muted-foreground md:text-right">
+                                {effectiveConfig.configured
+                                    ? "Pega tu test_event_code de Meta Events Manager (pestaña Test Events) arriba para habilitar esta prueba."
+                                    : "Guarda primero la configuración de Meta CAPI para habilitar esta prueba."}
+                            </p>
+                        ) : null}
+                    </div>
                 </div>
 
                 {testErrorMessage ? (

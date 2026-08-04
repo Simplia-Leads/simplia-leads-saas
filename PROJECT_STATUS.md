@@ -1009,3 +1009,125 @@ base. Ninguno lanzó excepción: todos degradan a "no detecté nada". Antes de v
 columna, buscar **todos** los lectores, no solo los del repo.
 
 Detalle técnico completo en `N8N_WORKFLOW.md` §12–§16.
+
+---
+
+## 30. Diferenciación free trial vs pagado, módulo Integraciones y panel de conversación (2026-08-04)
+
+Tres bloques de trabajo del mismo día. El detalle de producto está en
+`docs/business/SL-PMO-011_Diferenciacion_Free_Trial_vs_Pagado_v1.0.md`; el técnico, en
+`docs/integraciones/CANALES_TELEGRAM_Y_SITIO_WEB.md` y `docs/conversaciones/PANEL_DE_CONVERSACION.md`.
+
+### 30.1 Fuente de verdad única del tier
+
+`public.organization_plan_tier(organization_id) → 'trial' | 'paid'` (migración
+`20260804120000_plan_tier_and_channels.sql`). Default `'paid'`: una organización sin fila de prueba y sin
+suscripción viva **nunca** se degrada por accidente. La consultan el frontend
+(`AuthContext.planTier`, view-as aware), `organization-integrations-api`, `onboarding-bre-api`,
+`chatwoot-proxy` y los dos workflows de n8n (por conexión Postgres directa, de ahí la rama
+`auth.role() is null` en el guard).
+
+Cinco superficies distinguen a una prueba de un plan pagado. **El onboarding y el prompt generado son
+idénticos en ambos** — decisión deliberada para no tocar `onboarding-bre-api`.
+
+### 30.2 Módulo Integraciones (`/integraciones`)
+
+Canales self-service de Chatwoot: **Telegram** (ambos tiers, tope de 1 en prueba) y **Sitio web**
+(solo pagado). Backend en `organization-integrations-api` (reusa `requireOrgAdmin` y ya estaba en
+`ADMIN_VIEW_EDGE_FUNCTIONS`), con `supabase/functions/_shared/chatwoot-channels.ts`.
+
+`DELETE /api/v1/accounts/{id}/inboxes/{id}` **no** está en la documentación pública de Chatwoot pero sí
+existe (verificado contra su `routes.rb`/`InboxesController`): encola un `DeleteObjectJob`.
+`public.organization_channels` registra solo **qué inbox creó el negocio desde aquí** — nada de nombre,
+URL ni token, porque Chatwoot es la fuente de verdad y se lista en vivo. Eso es lo que impide que
+`delete_channel` pueda apuntar al inbox de WhatsApp que Simplia provisiona a mano.
+
+Hallazgo que ahorró trabajo: `src/domain/lead/channel.ts` **ya** mapeaba `telegram` y `web_widget`, y las
+4 Edge Functions de sync tienen la misma tabla — cero trabajo de mapeo para que las conversaciones nuevas
+aparezcan con su canal correcto.
+
+### 30.3 Panel de conversación
+
+El diálogo "Historial de: …" pasó de solo lectura a panel de atención real en las **tres** pestañas que lo
+muestran (Conversaciones, Seguimiento, Calidad): responder al lead, cambiar su estado y el checkbox
+**"Seguimiento manual"**.
+
+Ese checkbox **no es un mecanismo nuevo**: escribe el contact attribute `agente`, que los dos workflows de
+n8n ya evaluaban en el nodo IF `Agent?` para decidir si el bot responde. Exponerlo requirió **cero cambios
+en n8n** (ver `N8N_WORKFLOW.md §18`, que documenta por qué ese nodo no se debe borrar).
+
+Se respeta la **ventana de 24 h de WhatsApp** (regla de Meta) con contador en vivo; Telegram y sitio web no
+la tienen y ahí nunca se bloquea. Lógica pura en `src/domain/conversation/messaging.ts` + tests.
+
+**Hueco de seguridad corregido**: `chatwoot-proxy` es un passthrough genérico **sin allowlist de rutas**.
+El candado de UI no bastaba — un usuario en prueba podía hacer el `POST` a mano desde devtools. El bloqueo
+real es un 403 server-side sobre `POST /conversations/{id}/messages`. Se dejaron intactas a propósito las
+escrituras que ya existían (`/labels`, `/custom_attributes`, `PUT /contacts/:id`).
+
+**Consecuencia de facturación que hay que tener presente**: `count_whatsapp_messages` cuenta todo saliente
+no privado de WhatsApp, así que las respuestas humanas **consumen cuota del plan igual que las del bot**.
+El composer lo advierte en pantalla.
+
+---
+
+## 31. Incidente: la configuración del embudo y del flujo humano estaba vacía para todos los negocios (post-mortem, 2026-08-04)
+
+Post-mortem completo en `docs/conversaciones/ESTANDAR_EMBUDO_Y_FLUJO_HUMANO.md`.
+
+### Qué pasó
+
+En `cw.dashboard_tag_settings`, **todos** los arrays activos estaban guardados como `[]` y los dos destinos
+de etiqueta como `""`, para todos los negocios. Los valores útiles vivían solo en `autoTagGroups`, que es el
+payload de **sugerencias** que escribe `cw.refresh_dashboard_discovery` y que nada promueve a configuración
+activa.
+
+`normalizeTagArray` solo caía al default cuando el valor **no era un array**, y `[]` sí lo es. Es decir:
+**`DEFAULT_TAG_CONFIG` no se aplicaba nunca, a ningún negocio.**
+
+| Superficie | Efecto |
+|---|---|
+| Estrategia / Embudo | No clasificaba ningún lead (sin `sqlTags`/`appointmentTags`/`saleTags`/`unqualifiedTags`) |
+| Seguimiento | Ambas colas vacías con "Sin estados configurados", aunque hubiera leads con `seguimiento_humano` |
+| Calidad | Sin `scoreAppointmentLabels` |
+| Cita/venta manual | Sin campos → el formulario no abría; y con destino `""` guardaba `nextLabels: [""]`, es decir **escribía los datos del lead pero no cambiaba el estado**, sin error |
+
+Ninguno lanzaba error. El síntoma —pantallas vacías— es indistinguible del estado normal de una cuenta
+nueva, y por eso sobrevivió sin detectarse.
+
+### Por qué se destapó ahora
+
+El hueco era **latente**: un admin del negocio podía abrir "Configurar flujo humano" y rellenarlo a mano. Al
+ocultar ese panel el mismo día (los tres paneles de configuración pasaron a ser `isAdminViewingAs` only),
+pasó de latente a **bloqueante**: ya no quedaba ningún camino para arreglarlo desde el producto.
+
+### Corrección
+
+`normalizeStructuralTagArray`: para las listas **estructurales** del producto, un `[]` significa "nunca se
+configuró" y cae al estándar. Igual para `""` en las etiquetas destino. Se dejaron con el comportamiento
+anterior, a propósito, las listas donde vaciar **sí** es una elección legítima del usuario
+(`excelExportFields`, `reportColumnFields`). Una configuración explícita no vacía nunca se pisa.
+
+Regresión fijada en `tests/domain/humanFlowDefaults.test.mjs`, que reproduce la **forma literal** de la fila
+de producción.
+
+### Bug de multi-tenencia corregido en el camino
+
+`DashboardDataContext` llamaba a `loadTagSettings()`/`saveTagSettings()` **sin pasar el account id**, y el
+repositorio tiene `accountId = 0` por defecto. Como `cw.dashboard_tag_settings` está keyed por `account_id`,
+en cuanto alguien guardara desde el diálogo del embudo **todas las organizaciones habrían compartido y
+sobrescrito la misma fila `account_id = 0`** — la misma corrupción ya corregida para Meta Ads/CAPI.
+Confirmado por SQL que nadie había llegado a guardar. Corregido con
+`getChatwootAccountId()`/`requireChatwootAccountId()`.
+
+### Otros dos fallos silenciosos cerrados el mismo día
+
+1. **`supabase.rpc(...).catch(...)` en `_shared/meta-secrets.ts`.** El `PostgrestBuilder` que devuelve
+   `.rpc()` implementa `PromiseLike.then()` pero **no** `.catch()` (verificado en el código de
+   `postgrest-js`), así que lanzaba `"X.catch is not a function"` de forma síncrona. Se disparaba siempre
+   que el token de Meta existía solo en la columna legacy y no en el Vault — es decir, siempre. Meta Ads
+   llevaba días devolviendo 500 en cada carga. Corregido con `try/catch` sobre un `await` normal.
+2. **`test_event_code` aplicado a eventos reales.** `meta-capi` añadía el código guardado en la config a
+   **todos** los eventos, no solo a las pruebas: un negocio que lo pegó una vez para usar "Probar test"
+   dejaba **todas sus conversiones reales entrando al Test Events Tool de Meta** en vez de contar como
+   conversiones de producción, en silencio y para siempre. Ahora solo lo lleva un evento con
+   `eventKind === "test"`.

@@ -10,12 +10,12 @@ import { ChevronDown, Settings2 } from "lucide-react";
 import { formatBusinessLabel } from "@/lib/displayCopy";
 import { getBucketRangeLabel, SCORE_BUCKET_COPY, SCORE_BUCKET_ORDER } from "@/lib/leadScoreClassification";
 import { EmptyState } from "./ScoringShared";
-import { isAdmin } from "@/domain/auth/permissions";
 import type { ScoreAttributeOption } from "../model/leadScoringModel";
 import type { ScoreThresholds } from "@/domain/lead";
 
 interface ScoringConfigPanelProps {
-    role: string | null;
+    /** Solo Simplia, viendo el negocio desde /admin ("Entrar como administrador"), ve este panel. */
+    isAdminViewingAs: boolean;
     configOpen: boolean;
     setConfigOpen: (open: boolean) => void;
     settingsDirty: boolean;
@@ -42,14 +42,14 @@ const BUCKET_ORDER = SCORE_BUCKET_ORDER;
 const BUCKET_COPY = SCORE_BUCKET_COPY;
 
 export const ScoringConfigPanel: React.FC<ScoringConfigPanelProps> = ({
-    role, configOpen, setConfigOpen, settingsDirty, savingSettings,
+    isAdminViewingAs, configOpen, setConfigOpen, settingsDirty, savingSettings,
     scoreAttributeKeyDraft, setScoreAttributeKeyDraft,
     thresholdHotDraft, setThresholdHotDraft, thresholdWarmDraft, setThresholdWarmDraft,
     appointmentLabelsDraft, thresholdValidationError, noScoringAttributeAvailable,
     actualLabels, scoreAttributeOptions, selectedScoreAttribute,
     activeScoreThresholds, toggleAppointmentLabel, saveScoringConfig, restoreDefaultConfig,
 }) => {
-    if (!isAdmin(role)) return null;
+    if (!isAdminViewingAs) return null;
 
     return (
         <Card>

@@ -28,6 +28,8 @@ Documentos de dirección/PMO. Códigos **SL-PMO**. Fuente canónica (antes viví
 | `SL-PMO-007_Implementacion_Modulo_Cobranzas_MVP_v1.1.md` / `.docx` | SL-PMO-007 | Política v2, outbox, comprobantes recurrentes web/inbound, suspensión, administración, correos y compuertas PayPhone | 🟢 |
 | `SL-PMO-008_Arquitectura_Chatwoot_Cloud_vs_SelfHosted_v1.0.md` / `.docx` | SL-PMO-008 | Decisión Cloud vs self-hosted, costos, dashboard propio, asistente IA y control operativo del estado oficial de Chatwoot | 🟢 |
 | `SL-PMO-009_Revision_Funcional_Control_Cambios_Soporte_SimpliaLeads_v1.0.md` / `.docx` | SL-PMO-009 | Resolución de las 12 decisiones de jefatura (C01–C12) sobre Soporte, Facturación y Roles; registra dónde Dirección resolvió distinto a lo propuesto (roles, canal de soporte) | 🟢 |
+| `SL-PMO-010_Modelo_Responsabilidad_Costo_IA_SimpliaLeads_v1.0.md` | SL-PMO-010 | Reparto por superficie del costo de OpenAI (onboarding/app/bot) entre Simplia y el negocio | 🟢 |
+| `SL-PMO-011_Diferenciacion_Free_Trial_vs_Pagado_v1.0.md` | SL-PMO-011 | Qué distingue a un negocio en prueba gratuita de uno pagado: persistencia de agendamiento, Meta Ads/CAPI, canales en Integraciones, edición del prompt | 🟢 |
 
 ## `provider-status/` — Monitoreo de proveedores e incidentes (🟢 vivo)
 
@@ -62,6 +64,22 @@ versionado/publicación/rollback del prompt.
 | `README.md` | Índice canónico y reglas clave del módulo | 🟢 |
 | `PLAN_MODULO_AJUSTES_SETTINGS_BOT.md` | Diseño completo: secciones, módulos del bot, ciclo de regeneración, modelo de datos, API, integración n8n | 🟢 |
 | `ESTADO_Y_PENDIENTES_AJUSTES.md` | Estado real por fase, checklists y siguiente hito | 🟢 |
+
+## `integraciones/` — Canales self-service de Chatwoot (🟢 vivo)
+Telegram y Sitio web, conectables por el propio negocio desde `/integraciones` (SL-PMO-011).
+
+| Documento | Qué es | Estado |
+|---|---|---|
+| `CANALES_TELEGRAM_Y_SITIO_WEB.md` | Runbook: cómo conecta un negocio su bot de Telegram y su widget de sitio web, límites por tier, y cómo se implementó contra la API de Chatwoot | 🟢 |
+
+## `conversaciones/` — Atención al lead desde el dashboard (🟢 vivos)
+Panel que permite responder, etiquetar y pausar el bot sin salir de SimpliaLeads, y el estándar fijo de
+configuración comercial que lo sostiene.
+
+| Documento | Qué es | Estado |
+|---|---|---|
+| `PANEL_DE_CONVERSACION.md` | Manual funcional y técnico: responder al lead, cambiar estado, checkbox `agente` (pausa del bot), ventana de 24 h de WhatsApp, gating por plan y arquitectura compartida entre las 3 pestañas | 🟢 |
+| `ESTANDAR_EMBUDO_Y_FLUJO_HUMANO.md` | Decisión de convertir embudo/flujo humano/scoring en estándar no editable + post-mortem del bug que dejó esa configuración vacía para todos los negocios | 🟢 |
 
 ## `onboarding-break/` — Docs fuente del módulo Onboarding Break (📄 referencia)
 Especificación y roadmap originales (jun-2026) del onboarding con IA, implementado como la feature

@@ -59,3 +59,7 @@ supabase/.temp/
 
 # Estado de trabajo del skill subagent-driven-development (scratch, no versionar)
 .superpowers/
+
+# Respaldos locales de workflows n8n descargados antes de editarlos por API
+# (scripts/n8n_*.py) — pueden contener tokens/config operativa, no se versionan.
+scripts/.n8n_backups/

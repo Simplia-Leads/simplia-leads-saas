@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Bot, CheckCircle2, History, Loader2, Power, Rocket, TriangleAlert, Undo2 } from 'lucide-react';
+import { Bot, Loader2, Power, Undo2 } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -12,11 +12,10 @@ import {
     DialogTitle,
 } from '@/components/ui/dialog';
 import { Switch } from '@/components/ui/switch';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { useAuth } from '@/context/useAuth';
+import { PlanLockedOverlay } from '@/shared/ui/PlanLockedOverlay';
 import {
-    canPublishVersion,
     canRollbackToVersion,
-    PROMPT_BLOCK_LABELS,
     type BotSettings,
     type BotSettingsModuleKey,
 } from '../../domain/botSettings';
@@ -28,8 +27,7 @@ import {
     updateBotSettingsModule,
     updateServiceHours,
 } from '../../infrastructure/BotSettingsClient';
-import { BehaviorForm, FaqsForm, RestrictionsForm, TemplatesForm, FiltersForm } from '../bot/BotTextForms';
-import { AgendaForm, LeadFieldsForm, LocationsForm } from '../bot/BotStructuredForms';
+import { BotAssistantConfigSection } from '../bot/BotAssistantConfigSection';
 import { ServiceHoursForm } from '../bot/ServiceHoursForm';
 
 interface SaveFeedback {
@@ -38,6 +36,7 @@ interface SaveFeedback {
 }
 
 export const BotSection = () => {
+    const { planTier } = useAuth();
     const [settings, setSettings] = useState<BotSettings | null>(null);
     const [loading, setLoading] = useState(true);
     const [blockedMessage, setBlockedMessage] = useState('');
@@ -177,6 +176,20 @@ export const BotSection = () => {
     }
 
     const isAppointments = settings.objective.objective === 'appointments';
+    const isTrial = planTier === 'trial';
+
+    const assistantConfigSection = (
+        <BotAssistantConfigSection
+            settings={settings}
+            isAppointments={isAppointments}
+            error={error}
+            feedback={feedback}
+            saving={saving}
+            onModuleSave={handleModuleSave}
+            onOpenHistory={() => setHistoryOpen(true)}
+            onOpenPublish={() => setPublishOpen(true)}
+        />
+    );
 
     return (
         <div className="space-y-8">
@@ -186,7 +199,9 @@ export const BotSection = () => {
                 efecto inmediato); lo de abajo controla QUÉ dice y CÓMO se comporta cuando
                 sí responde (contenido versionado). No confundir con el horario semanal de
                 la pestaña "Agenda" — ese es un dato que el asistente usa al conversar, no
-                un interruptor de si contesta o no. */}
+                un interruptor de si contesta o no. Disponible también en free trial
+                (docs/business/SL-PMO-011): apagar el bot y su horario de atención son
+                controles operativos básicos, no personalización. */}
             <div className="space-y-4">
                 <div>
                     <h2 className="text-base font-semibold text-[#152252]">Disponibilidad del bot</h2>
@@ -241,7 +256,9 @@ export const BotSection = () => {
             {/* SECCIÓN 2: configuración del asistente — versión, objetivo y los módulos
                 que arman el prompt (comportamiento, FAQs, plantillas, filtros, datos del
                 lead, sedes, agenda, restricciones). Todo esto pasa por el ciclo
-                candidate → published → archived. */}
+                candidate → published → archived. Bloqueada en free trial
+                (docs/business/SL-PMO-011) — el gate real está en el backend
+                (onboarding-bre-api rechaza con 403); esto es solo la vista bloqueada. */}
             <div className="space-y-4">
                 <div>
                     <h2 className="text-base font-semibold text-[#152252]">Configuración del asistente</h2>
@@ -251,121 +268,16 @@ export const BotSection = () => {
                     </p>
                 </div>
 
-            {/* Barra de versión */}
-            <Card>
-                <CardContent className="flex flex-wrap items-center gap-3 pt-6">
-                    <div className="flex items-center gap-2">
-                        <Bot className="h-5 w-5 text-[#152252]" />
-                        <span className="text-sm font-semibold">Versión del bot</span>
-                    </div>
-                    {settings.publishedVersion ? (
-                        <Badge className="bg-green-600 hover:bg-green-600">
-                            <CheckCircle2 className="mr-1 h-3 w-3" />
-                            Publicada: v{settings.publishedVersion.versionNumber}
-                        </Badge>
-                    ) : (
-                        <Badge variant="secondary">Sin versión publicada</Badge>
-                    )}
-                    {settings.pendingCandidate && (
-                        <Badge variant="outline" className="border-amber-400 text-amber-700">
-                            Cambios sin publicar (v{settings.pendingCandidate.versionNumber})
-                        </Badge>
-                    )}
-                    <div className="ml-auto flex gap-2">
-                        <Button variant="outline" size="sm" onClick={() => setHistoryOpen(true)}>
-                            <History className="mr-1 h-4 w-4" />
-                            Historial
-                        </Button>
-                        <Button
-                            size="sm"
-                            disabled={!canPublishVersion(settings.pendingCandidate)}
-                            onClick={() => setPublishOpen(true)}
-                        >
-                            <Rocket className="mr-1 h-4 w-4" />
-                            Publicar
-                        </Button>
-                    </div>
-                </CardContent>
-            </Card>
-
-            {error && <p className="text-sm text-destructive">{error}</p>}
-
-            {feedback && (
-                <div className="space-y-2 rounded-lg border border-blue-200 bg-blue-50 p-4 text-sm">
-                    <p className="font-medium text-[#152252]">
-                        Cambio guardado como borrador. Bloques del prompt afectados:{' '}
-                        {feedback.changedBlocks.length
-                            ? feedback.changedBlocks.map((key) => PROMPT_BLOCK_LABELS[key] ?? key).join(', ')
-                            : 'ninguno (sin diferencias)'}
-                        .
-                    </p>
-                    {feedback.warnings.map((warning) => (
-                        <p key={warning} className="flex items-start gap-2 text-amber-700">
-                            <TriangleAlert className="mt-0.5 h-4 w-4 shrink-0" />
-                            {warning}
-                        </p>
-                    ))}
-                    <p className="text-muted-foreground">
-                        El bot seguirá usando la versión publicada hasta que pulses «Publicar».
-                    </p>
-                </div>
-            )}
-
-            {/* Objetivo (inmutable) */}
-            <Card>
-                <CardHeader className="pb-3">
-                    <div className="flex items-center gap-2">
-                        <CardTitle className="text-base">Objetivo del bot</CardTitle>
-                        <Badge variant="secondary">{isAppointments ? 'Citas presenciales' : 'Reuniones virtuales'}</Badge>
-                    </div>
-                    <CardDescription>
-                        Definido al crear el proyecto; no se puede cambiar porque determina el flujo operativo y
-                        las integraciones de tu asistente.
-                    </CardDescription>
-                </CardHeader>
-            </Card>
-
-            {/* Módulos editables */}
-            <Tabs defaultValue="behavior">
-                <div className="overflow-x-auto pb-1">
-                    <TabsList className="inline-flex h-auto flex-wrap justify-start">
-                        <TabsTrigger value="behavior">Comportamiento</TabsTrigger>
-                        <TabsTrigger value="faqs">FAQs</TabsTrigger>
-                        <TabsTrigger value="templates">Plantillas</TabsTrigger>
-                        <TabsTrigger value="filters">Filtros</TabsTrigger>
-                        <TabsTrigger value="lead_fields">Datos del lead</TabsTrigger>
-                        {isAppointments && <TabsTrigger value="locations">Sedes y horarios</TabsTrigger>}
-                        <TabsTrigger value="agenda">Agenda</TabsTrigger>
-                        <TabsTrigger value="restrictions">Restricciones</TabsTrigger>
-                    </TabsList>
-                </div>
-                <TabsContent value="behavior">
-                    <BehaviorForm behavior={settings.behavior} saving={saving} onSave={handleModuleSave} />
-                </TabsContent>
-                <TabsContent value="faqs">
-                    <FaqsForm faqs={settings.faqs} saving={saving} onSave={handleModuleSave} />
-                </TabsContent>
-                <TabsContent value="templates">
-                    <TemplatesForm templates={settings.templates} saving={saving} onSave={handleModuleSave} />
-                </TabsContent>
-                <TabsContent value="filters">
-                    <FiltersForm filters={settings.filters} saving={saving} onSave={handleModuleSave} />
-                </TabsContent>
-                <TabsContent value="lead_fields">
-                    <LeadFieldsForm leadFields={settings.leadFields} saving={saving} onSave={handleModuleSave} />
-                </TabsContent>
-                {isAppointments && (
-                    <TabsContent value="locations">
-                        <LocationsForm locations={settings.locations} saving={saving} onSave={handleModuleSave} />
-                    </TabsContent>
+                {isTrial ? (
+                    <PlanLockedOverlay
+                        title="Configuración del asistente"
+                        description="Editar el comportamiento, FAQs, plantillas y demás del bot se habilita en el plan completo."
+                    >
+                        {assistantConfigSection}
+                    </PlanLockedOverlay>
+                ) : (
+                    assistantConfigSection
                 )}
-                <TabsContent value="agenda">
-                    <AgendaForm agenda={settings.agenda} isAppointments={isAppointments} saving={saving} onSave={handleModuleSave} />
-                </TabsContent>
-                <TabsContent value="restrictions">
-                    <RestrictionsForm restrictions={settings.restrictions} saving={saving} onSave={handleModuleSave} />
-                </TabsContent>
-            </Tabs>
             </div>
 
             {/* Diálogo de publicación */}

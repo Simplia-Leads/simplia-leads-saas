@@ -125,6 +125,47 @@ del mayor valor entre el momento de revisión y el fin de la prueba.
 PayPhone sigue siendo un primer cobro no tokenizado. La tarjeta solamente se
 muestra cuando `active_payment_provider.online` contiene `payphone`.
 
+## Diferenciación trial vs pagado (SL-PMO-011)
+
+El onboarding y el prompt del bot son idénticos en trial y en pagado — no
+verificar diferencias ahí. Lo que sí debe confirmarse, con una organización
+real en `plan_tier = 'trial'` (`select public.organization_plan_tier(id) from
+organizations`):
+
+- Agendar una cita/reunión por chat: el bot confirma, crea el evento de
+  Google Calendar y envía los dos correos (lead + negocio) con normalidad,
+  pero `select count(*) from public.scheduled_appointments where
+  bre_project_id = '<project>'` **no aumenta** y no sale ningún evento a Meta
+  CAPI. Ver `N8N_WORKFLOW.md §17` para el detalle del corte
+  (`TRIAL_PERSIST_GATE`).
+- Tendencias → tabla de Meta Ads Insights bloqueada con candado. Seguimiento
+  → acordeón "Configurar API CAPI" bloqueado. Mover un lead a mano no dispara
+  eventos CAPI.
+- `/integraciones`: Telegram conectable (tope de 1 — un segundo intento debe
+  rechazarse con 403 desde el backend, no solo desde la UI); Sitio web
+  bloqueado con candado + CTA a `/activar-plan`.
+- Ajustes → Bot: "Disponibilidad del bot" (kill switch + horario) funciona
+  con normalidad; "Configuración del asistente" bloqueada — un intento
+  directo de `publish_prompt_version`/`update_bot_settings_module` contra
+  `onboarding-bre-api` debe devolver 403.
+- Panel de conversación (en las **tres** pestañas que muestran el historial:
+  Conversaciones, Seguimiento y Calidad): el historial se ve completo, pero
+  el composer aparece bloqueado y no hay forma de cambiar el estado ni de
+  marcar "Seguimiento manual". **Prueba de seguridad obligatoria**: llamar a
+  mano `POST chatwoot-proxy { method:"POST",
+  path:"/conversations/<id>/messages", data:{...} }` con el JWT del usuario
+  en prueba debe devolver **403** — el candado de la UI no cuenta como
+  verificación. Ver `docs/conversaciones/PANEL_DE_CONVERSACION.md`.
+- Al convertir la prueba a pago (`organization_subscriptions` pasa a
+  `active`), las cinco superficies de arriba deben desbloquearse sin
+  necesidad de reconectar nada — `organization_plan_tier` se resuelve en
+  vivo, no queda cacheado.
+
+Ver `docs/business/SL-PMO-011_...md` para la matriz completa,
+`docs/integraciones/CANALES_TELEGRAM_Y_SITIO_WEB.md` para el runbook de
+canales y `docs/conversaciones/PANEL_DE_CONVERSACION.md` para el panel de
+atención.
+
 ## Monitoreo
 
 `trial_lifecycle_events` permite medir:

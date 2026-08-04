@@ -1,4 +1,4 @@
-import { ExternalLink, Loader2, MessageSquare } from "lucide-react";
+import { ExternalLink, MessageSquare } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
     Dialog,
@@ -10,16 +10,15 @@ import {
 } from "@/components/ui/dialog";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import type { ConversationMessage } from "@/domain/lead";
-import {
-    formatDateTime,
-    getChatwootUrl,
-    getConversationMessageRole,
-    getLeadName,
-    getMessageText,
-} from "@/lib/leadDisplay";
+import type { PlanTier } from "@/domain/billing/planTier";
+import { ConversationComposer } from "@/shared/ui/conversation/ConversationComposer";
+import { ConversationMessageList } from "@/shared/ui/conversation/ConversationMessageList";
+import { isAgentHandoffEnabled } from "@/shared/conversation/composerModel";
+import { getChatwootUrl, getLeadName, isWhatsappChannel } from "@/lib/leadDisplay";
 
 type HistoryLead = Parameters<typeof getLeadName>[0] & {
     id: number;
+    labels?: string[];
 };
 
 type LeadMessageHistoryDialogProps = {
@@ -28,6 +27,14 @@ type LeadMessageHistoryDialogProps = {
     lead: HistoryLead | null;
     messages: ConversationMessage[];
     loading: boolean;
+    planTier: PlanTier;
+    canUseConversationPanel: boolean;
+    channelName: string;
+    sending: boolean;
+    savingHandoff: boolean;
+    onSend: (content: string) => Promise<void>;
+    onToggleAgentHandoff: (enabled: boolean) => Promise<void>;
+    onChangeLabel?: () => void;
 };
 
 export const LeadMessageHistoryDialog = ({
@@ -36,77 +43,72 @@ export const LeadMessageHistoryDialog = ({
     lead,
     messages,
     loading,
+    planTier,
+    canUseConversationPanel,
+    channelName,
+    sending,
+    savingHandoff,
+    onSend,
+    onToggleAgentHandoff,
+    onChangeLabel,
 }: LeadMessageHistoryDialogProps) => {
     const chatwootUrl = lead ? getChatwootUrl(lead) : "";
 
     return (
-    <Dialog open={isOpen} onOpenChange={onOpenChange}>
-        <DialogContent className="max-w-2xl sm:max-w-3xl">
-            <DialogHeader>
-                <DialogTitle className="flex items-center gap-2">
-                    <MessageSquare className="h-5 w-5 text-primary" />
-                    Historial de: {lead ? getLeadName(lead) : ""}
-                </DialogTitle>
-                <DialogDescription>
-                    Mensajes disponibles del lead. Si necesitas responder o revisar más contexto, abre la conversación original.
-                </DialogDescription>
-            </DialogHeader>
+        <Dialog open={isOpen} onOpenChange={onOpenChange}>
+            <DialogContent className="flex max-h-[92dvh] w-[calc(100vw-1.5rem)] max-w-3xl flex-col gap-0 overflow-hidden p-0 sm:w-full">
+                <DialogHeader className="shrink-0 border-b px-4 py-3 text-left sm:px-6 sm:py-4">
+                    <DialogTitle className="flex items-center gap-2 text-base sm:text-lg">
+                        <MessageSquare className="h-5 w-5 shrink-0 text-primary" />
+                        <span className="truncate">Historial de: {lead ? getLeadName(lead) : ""}</span>
+                    </DialogTitle>
+                    <DialogDescription className="text-xs sm:text-sm">
+                        Mensajes disponibles del lead. Puedes responder desde aquí o abrir la conversación original.
+                    </DialogDescription>
+                </DialogHeader>
 
-            <ScrollArea className="mt-4 h-[500px] pr-4">
-                {loading ? (
-                    <div className="flex h-full flex-col items-center justify-center">
-                        <Loader2 className="mb-2 h-8 w-8 animate-spin text-primary" />
-                        <p className="text-sm text-muted-foreground">Cargando mensajes...</p>
-                    </div>
-                ) : (
-                    <div className="space-y-4">
-                        {messages.length === 0 && (
-                            <div className="py-16 text-center text-sm text-muted-foreground">
-                                No hay mensajes disponibles para este lead.
-                            </div>
+                <ScrollArea className="min-h-0 flex-1 bg-muted/10">
+                    <ConversationMessageList messages={messages} loading={loading} />
+                </ScrollArea>
+
+                <div className="shrink-0 border-t bg-background">
+                    {lead && (
+                        <ConversationComposer
+                            planTier={planTier}
+                            canUseConversationPanel={canUseConversationPanel}
+                            hasChatwootConversation={Boolean(chatwootUrl)}
+                            isWhatsapp={isWhatsappChannel(lead, channelName)}
+                            messages={messages}
+                            labels={lead.labels || []}
+                            agentHandoffEnabled={isAgentHandoffEnabled(lead)}
+                            sending={sending}
+                            savingHandoff={savingHandoff}
+                            onSend={onSend}
+                            onToggleAgentHandoff={onToggleAgentHandoff}
+                            onChangeLabel={onChangeLabel}
+                        />
+                    )}
+
+                    <DialogFooter className="flex-row justify-end gap-2 border-t px-4 py-3 sm:px-6">
+                        <Button variant="ghost" size="sm" onClick={() => onOpenChange(false)}>Cerrar</Button>
+                        {chatwootUrl ? (
+                            <a href={chatwootUrl} target="_blank" rel="noreferrer">
+                                <Button variant="outline" size="sm" className="gap-2">
+                                    <ExternalLink className="h-4 w-4" />
+                                    <span className="hidden sm:inline">Abrir conversación</span>
+                                    <span className="sm:hidden">Abrir</span>
+                                </Button>
+                            </a>
+                        ) : (
+                            <Button variant="outline" size="sm" className="gap-2" disabled>
+                                <ExternalLink className="h-4 w-4" />
+                                <span className="hidden sm:inline">Sin conversación en Chatwoot</span>
+                                <span className="sm:hidden">Sin conversación</span>
+                            </Button>
                         )}
-                        {messages.map((message) => {
-                            const role = getConversationMessageRole(message);
-                            const isOutgoing = role === "outgoing";
-                            return (
-                                <div key={message.id} className={`flex ${isOutgoing ? "justify-end" : "justify-start"}`}>
-                                    <div className={`max-w-[80%] rounded-2xl px-4 py-3 text-sm ${isOutgoing
-                                        ? "rounded-tr-none bg-primary text-primary-foreground"
-                                        : "rounded-tl-none bg-muted text-foreground"
-                                        }`}
-                                    >
-                                        <div className="mb-1 text-[10px] font-bold uppercase opacity-70">
-                                            {isOutgoing ? "Agente / Bot" : "Cliente"}
-                                        </div>
-                                        {getMessageText(message)}
-                                        <div className="mt-1 text-right text-[9px] opacity-60">
-                                            {formatDateTime(message.created_at)}
-                                        </div>
-                                    </div>
-                                </div>
-                            );
-                        })}
-                    </div>
-                )}
-            </ScrollArea>
-
-            <DialogFooter className="mt-4 border-t pt-4">
-                <Button variant="outline" onClick={() => onOpenChange(false)}>Cerrar</Button>
-                {chatwootUrl ? (
-                    <a href={chatwootUrl} target="_blank" rel="noreferrer">
-                        <Button className="gap-2">
-                            <ExternalLink className="h-4 w-4" />
-                            Abrir conversación
-                        </Button>
-                    </a>
-                ) : (
-                    <Button className="gap-2" disabled>
-                        <ExternalLink className="h-4 w-4" />
-                        Sin conversación en Chatwoot
-                    </Button>
-                )}
-            </DialogFooter>
-        </DialogContent>
-    </Dialog>
+                    </DialogFooter>
+                </div>
+            </DialogContent>
+        </Dialog>
     );
 };

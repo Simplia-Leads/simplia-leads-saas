@@ -24,7 +24,7 @@ import type { ReportTabId } from '@/features/reporting/domain/reportCatalog';
 import { startOfMonth, endOfMonth } from 'date-fns';
 import { DateRange } from 'react-day-picker';
 import { useAuth } from '@/context/useAuth';
-import { getVisibleTabs, getDefaultTab, isAdmin, type TabId } from '@/domain/auth/permissions';
+import { getVisibleTabs, getDefaultTab, type TabId } from '@/domain/auth/permissions';
 
 const ExecutiveOverview = lazy(() => import('@/features/dashboard/ExecutiveOverview'));
 const FunnelLayer = lazy(() => import('@/features/dashboard/FunnelLayer'));
@@ -43,7 +43,7 @@ const TabFallback = () => (
 );
 
 const DashboardLayout = () => {
-    const { role } = useAuth();
+    const { role, isAdminViewingAs } = useAuth();
     const [activeTab, setActiveTab] = useState(() => getDefaultTab(role));
     const {
         dataSource,
@@ -177,7 +177,11 @@ const DashboardLayout = () => {
                                     value={{ from: globalFilters.startDate, to: globalFilters.endDate }}
                                     onChange={handleDateRangeChange}
                                 />
-                                {activeTab === 'overview' && isAdmin(role) && (
+                                {/* El embudo (SQL/Citas/Ventas/No aplica) es un estándar fijo
+                                    de SimpliaLeads (DEFAULT_TAG_CONFIG) — el negocio nunca lo edita.
+                                    Solo Simplia, viendo el negocio desde /admin ("Entrar como
+                                    administrador"), puede personalizarlo por excepción. */}
+                                {activeTab === 'overview' && isAdminViewingAs && (
                                     <>
                                         <div className="h-8 w-px bg-border mx-1 hidden sm:block" />
                                         <TagConfigDialog

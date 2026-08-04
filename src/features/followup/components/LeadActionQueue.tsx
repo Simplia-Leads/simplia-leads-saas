@@ -14,7 +14,8 @@ import { useDashboardContext } from "@/context/useDashboardContext";
 import type { ResolvedConversation } from "@/context/dashboardDataTypes";
 import type { DashboardQueueLead } from "@/application/dashboard";
 import { useAuth } from "@/context/useAuth";
-import { isAdmin } from "@/domain/auth/permissions";
+import { getVisibleTabs, isAdmin } from "@/domain/auth/permissions";
+import { useLeadConversationActions } from "@/hooks/useLeadConversationActions";
 import { DateRangePicker } from "@/shared/ui/dashboard/DateRangePicker";
 import { ChannelSelector } from "@/shared/ui/dashboard/ChannelSelector";
 import { TabExportMenu } from "@/features/dashboard/components/TabExportMenu";
@@ -125,7 +126,7 @@ const LeadActionQueue = () => {
         ...globalFilters,
         ...tagSettings
     });
-    const { role } = useAuth();
+    const { role, planTier, isAdminViewingAs } = useAuth();
     const { applyLeadWorkflowUpdate } = useLeadWorkflowUpdate({
         replaceConversation,
         refetchContext,
@@ -164,9 +165,23 @@ const LeadActionQueue = () => {
         isHistoryOpen,
         setIsHistoryOpen,
         historyMessages,
+        setHistoryMessages,
         loadingHistory,
-        openHistory
+        openHistory,
+        loadMessages,
     } = useLeadMessageHistory<QueueLead>();
+
+    const {
+        sendingMessage,
+        savingAgentHandoff,
+        sendMessage,
+        toggleAgentHandoff,
+    } = useLeadConversationActions({
+        reloadMessages: (lead) => loadMessages(lead as QueueLead),
+        setMessages: setHistoryMessages,
+        replaceMessages: setHistoryMessages,
+        applyLeadWorkflowUpdate,
+    });
 
     const [isTagDialogOpen, setIsTagDialogOpen] = useState(false);
     const [isTagConfirmOpen, setIsTagConfirmOpen] = useState(false);
@@ -215,6 +230,9 @@ const LeadActionQueue = () => {
         appointmentTime: string;
         meetingId?: unknown;
     }) => {
+        // Free trial: no Meta CAPI events go out, even from a manual
+        // workflow update (docs/business/SL-PMO-011).
+        if (planTier === "trial") return;
         try {
             const result = await metaCapiClient.sendEvent({
                 eventKind: params.eventKind,
@@ -236,7 +254,7 @@ const LeadActionQueue = () => {
             console.error("Meta CAPI event failed after workflow update:", capiError);
             toast.error("El cambio se guardó, pero Meta CAPI no pudo recibir el evento.");
         }
-    }, [buildMetaCapiLeadPayload, getChannelName]);
+    }, [buildMetaCapiLeadPayload, getChannelName, planTier]);
 
     const getQueueSearchValues = useCallback((lead: QueueLead) => {
         const attrs = getAttrs(lead);
@@ -608,7 +626,10 @@ const LeadActionQueue = () => {
                 </div>
             </div>
 
-            {isAdmin(role) && (
+            {/* "Configurar flujo humano" no se muestra al negocio — solo Simplia,
+                viendo el negocio desde /admin ("Entrar como administrador"), puede
+                tocar esta configuración. */}
+            {isAdminViewingAs && (
                 <HumanFlowConfigPanel
                     isOpen={isHumanConfigOpen}
                     onOpenChange={setIsHumanConfigOpen}
@@ -861,6 +882,14 @@ const LeadActionQueue = () => {
                 lead={historyLead}
                 messages={historyMessages}
                 loading={loadingHistory}
+                planTier={planTier}
+                canUseConversationPanel={getVisibleTabs(role).includes('followup')}
+                channelName={historyLead ? getChannelName(historyLead) : ''}
+                sending={sendingMessage}
+                savingHandoff={savingAgentHandoff}
+                onSend={(content) => sendMessage(historyLead, content)}
+                onToggleAgentHandoff={(enabled) => toggleAgentHandoff(historyLead, enabled)}
+                onChangeLabel={historyLead ? () => handleOpenTagChange(historyLead) : undefined}
             />
 
             <Dialog open={isTagDialogOpen} onOpenChange={setIsTagDialogOpen}>

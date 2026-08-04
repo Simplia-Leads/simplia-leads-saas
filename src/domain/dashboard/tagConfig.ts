@@ -53,15 +53,30 @@ export interface TagConfig {
     autoTagGroups?: AutoDiscoveredTagGroups;
 }
 
+// Embudo estándar de SimpliaLeads (todo negocio nuevo lo recibe con estos
+// valores fijos; no es editable por el negocio — solo Simplia puede
+// personalizarlo por excepción desde "Entrar como administrador", ver
+// TagConfigDialog/DashboardLayout.tsx). Coincide con las 10 etiquetas que
+// ensureChatwootLabels aprovisiona en cada activación de Chatwoot
+// (supabase/functions/_shared/chatwoot-provisioning.ts).
 export const DEFAULT_TAG_CONFIG: TagConfig = {
-    sqlTags: ["interesado", "crear_confianza", "crear_urgencia"],
-    appointmentTags: ["cita_agendada", "cita"],
-    saleTags: ["venta_exitosa", "venta"],
-    unqualifiedTags: ["desinteresado", "descartado"],
+    sqlTags: ["interesado"],
+    appointmentTags: ["cita_agendada", "cita_agendada_humano"],
+    saleTags: ["venta_exitosa"],
+    unqualifiedTags: ["desinteresado"],
     humanFollowupQueueTags: ["seguimiento_humano"],
     humanAppointmentTargetLabel: "cita_agendada_humano",
     humanSalesQueueTags: ["cita_agendada", "cita_agendada_humano"],
     humanSaleTargetLabel: "venta_exitosa",
+    // Campos que se piden al marcar a mano una cita o una venta. Son un estándar
+    // fijo, igual que el embudo de arriba: desde que "Configurar flujo humano"
+    // pasó a ser admin-view-as-only (2026-08-04) el negocio ya no tiene dónde
+    // definirlos, así que sin un default aquí `configuredAppointmentFields` /
+    // `configuredSaleFields` quedan vacíos y marcar "cita agendada" o "venta
+    // exitosa" muere con el toast "Configura primero los campos … en la sección
+    // de flujo humano", sin ninguna forma de resolverlo desde el producto.
+    // Las claves existen siempre: las aprovisiona ensureChatwootContactAttributes.
+    humanAppointmentFieldKeys: ["fecha_visita", "hora_visita"],
     humanSaleFieldKeys: ["monto_operacion", "fecha_monto_operacion"],
     scoreAttributeKey: "",
     scoreAppointmentLabels: ["cita_agendada", "cita", "cita_agendada_humano"],
@@ -88,6 +103,8 @@ export const DEFAULT_TAG_CONFIG: TagConfig = {
     companyContext: "",
 };
 
+// Para listas donde una selección vacía SÍ es una elección legítima del usuario
+// (columnas de export, columnas por reporte...): un [] guardado se respeta.
 const normalizeTagArray = (value: unknown, fallback: string[]) => {
     if (!Array.isArray(value)) return [...fallback];
 
@@ -96,6 +113,28 @@ const normalizeTagArray = (value: unknown, fallback: string[]) => {
             .map((item) => String(item || "").trim())
             .filter(Boolean),
     ));
+};
+
+// Para las listas ESTRUCTURALES del producto (embudo, colas de seguimiento,
+// campos de los formularios manuales, etiquetas de scoring): un [] guardado
+// significa "nunca se configuró", no "vacío a propósito".
+//
+// Por qué: `cw.dashboard_tag_settings` tiene TODOS estos arrays en [] para cada
+// negocio, mientras `autoTagGroups` guarda las sugerencias autodescubiertas —
+// que son solo sugerencias, nunca la config activa. Como [] es un array,
+// normalizeTagArray lo respetaba y DEFAULT_TAG_CONFIG no se aplicaba nunca:
+// el embudo quedaba sin etiquetas (Estrategia/Embudo sin SQLs, citas ni ventas),
+// "Cola de Trabajo Diaria" y "Citas Agendadas" salían con el badge "Sin estados
+// configurados" y vacías aunque hubiera leads con seguimiento_humano, y Calidad
+// se quedaba sin scoreAppointmentLabels. Todo en silencio.
+//
+// Desde que el embudo y el flujo humano son un estándar fijo (no editable por el
+// negocio), caer al default es la respuesta correcta y no pisa ninguna elección
+// real: si Simplia configura algo distinto desde view-as, ese valor no es vacío
+// y se respeta tal cual.
+const normalizeStructuralTagArray = (value: unknown, fallback: string[]) => {
+    const normalized = normalizeTagArray(value, fallback);
+    return normalized.length > 0 ? normalized : [...fallback];
 };
 
 const normalizeReportColumnFields = (value?: Record<string, unknown> | null) => {
@@ -134,27 +173,34 @@ const normalizeAutoTagGroups = (value?: Partial<AutoDiscoveredTagGroups> | null)
     scoreAttributeKey: String(value?.scoreAttributeKey || "").trim(),
 });
 
+// Una cadena vacía guardada significa "nunca se configuró", no "sin etiqueta a
+// propósito": cw.dashboard_tag_settings tiene "" en humanAppointmentTargetLabel
+// / humanSaleTargetLabel para todos los negocios (nadie abrió nunca el panel de
+// flujo humano). Antes solo se caía al default con null/undefined, así que ese
+// "" sobrevivía y marcar una cita/venta a mano guardaba nextLabels: [""] — es
+// decir, se guardaban los datos del lead pero el estado NO cambiaba, en silencio
+// y con el diálogo mostrando "cambiar el estado a ." sin nombre.
 const normalizeOptionalLabel = (value: unknown, fallback: string) => {
-    if (value === undefined || value === null) return fallback;
-    return String(value).trim();
+    const text = String(value ?? "").trim();
+    return text || fallback;
 };
 
 export const normalizeTagConfig = (value?: Partial<TagConfig> | null): TagConfig => ({
-    sqlTags: normalizeTagArray(value?.sqlTags, DEFAULT_TAG_CONFIG.sqlTags),
-    appointmentTags: normalizeTagArray(value?.appointmentTags, DEFAULT_TAG_CONFIG.appointmentTags),
-    saleTags: normalizeTagArray(value?.saleTags, DEFAULT_TAG_CONFIG.saleTags),
-    unqualifiedTags: normalizeTagArray(value?.unqualifiedTags, DEFAULT_TAG_CONFIG.unqualifiedTags),
+    sqlTags: normalizeStructuralTagArray(value?.sqlTags, DEFAULT_TAG_CONFIG.sqlTags),
+    appointmentTags: normalizeStructuralTagArray(value?.appointmentTags, DEFAULT_TAG_CONFIG.appointmentTags),
+    saleTags: normalizeStructuralTagArray(value?.saleTags, DEFAULT_TAG_CONFIG.saleTags),
+    unqualifiedTags: normalizeStructuralTagArray(value?.unqualifiedTags, DEFAULT_TAG_CONFIG.unqualifiedTags),
     scoreHighTags: normalizeTagArray(value?.scoreHighTags, DEFAULT_TAG_CONFIG.scoreHighTags || []),
     scoreMediumTags: normalizeTagArray(value?.scoreMediumTags, DEFAULT_TAG_CONFIG.scoreMediumTags || []),
     scoreLowTags: normalizeTagArray(value?.scoreLowTags, DEFAULT_TAG_CONFIG.scoreLowTags || []),
-    humanFollowupQueueTags: normalizeTagArray(value?.humanFollowupQueueTags, DEFAULT_TAG_CONFIG.humanFollowupQueueTags || []),
+    humanFollowupQueueTags: normalizeStructuralTagArray(value?.humanFollowupQueueTags, DEFAULT_TAG_CONFIG.humanFollowupQueueTags || []),
     humanAppointmentTargetLabel: normalizeOptionalLabel(value?.humanAppointmentTargetLabel, DEFAULT_TAG_CONFIG.humanAppointmentTargetLabel || ""),
-    humanSalesQueueTags: normalizeTagArray(value?.humanSalesQueueTags, DEFAULT_TAG_CONFIG.humanSalesQueueTags || []),
+    humanSalesQueueTags: normalizeStructuralTagArray(value?.humanSalesQueueTags, DEFAULT_TAG_CONFIG.humanSalesQueueTags || []),
     humanSaleTargetLabel: normalizeOptionalLabel(value?.humanSaleTargetLabel, DEFAULT_TAG_CONFIG.humanSaleTargetLabel || ""),
-    humanAppointmentFieldKeys: normalizeTagArray(value?.humanAppointmentFieldKeys, DEFAULT_TAG_CONFIG.humanAppointmentFieldKeys || []),
-    humanSaleFieldKeys: normalizeTagArray(value?.humanSaleFieldKeys, DEFAULT_TAG_CONFIG.humanSaleFieldKeys || []),
+    humanAppointmentFieldKeys: normalizeStructuralTagArray(value?.humanAppointmentFieldKeys, DEFAULT_TAG_CONFIG.humanAppointmentFieldKeys || []),
+    humanSaleFieldKeys: normalizeStructuralTagArray(value?.humanSaleFieldKeys, DEFAULT_TAG_CONFIG.humanSaleFieldKeys || []),
     scoreAttributeKey: String(value?.scoreAttributeKey || DEFAULT_TAG_CONFIG.scoreAttributeKey || "").trim(),
-    scoreAppointmentLabels: normalizeTagArray(value?.scoreAppointmentLabels, DEFAULT_TAG_CONFIG.scoreAppointmentLabels || []),
+    scoreAppointmentLabels: normalizeStructuralTagArray(value?.scoreAppointmentLabels, DEFAULT_TAG_CONFIG.scoreAppointmentLabels || []),
     scoreThresholds: normalizeScoreThresholds(value?.scoreThresholds),
     excelExportFields: normalizeTagArray(value?.excelExportFields, DEFAULT_TAG_CONFIG.excelExportFields || []),
     reportColumnFields: normalizeReportColumnFields(value?.reportColumnFields),
@@ -175,9 +221,15 @@ export const normalizeTagConfig = (value?: Partial<TagConfig> | null): TagConfig
 const pruneLabels = (values: unknown, availableSet: Set<string>) =>
     normalizeTagArray(values, []).filter((label) => availableSet.has(label));
 
-const keepLabel = (value: unknown, availableSet: Set<string>) => {
+// Poda contra las etiquetas que existen de verdad en Chatwoot. `fallback` evita
+// que el destino de cita/venta se quede vacío cuando la cuenta todavía no tiene
+// ese label sincronizado: con "" el guardado manual no cambiaba de estado (ver
+// normalizeOptionalLabel). Se prefiere el estándar aprovisionado por
+// ensureChatwootLabels antes que dejar el flujo roto.
+const keepLabel = (value: unknown, availableSet: Set<string>, fallback = "") => {
     const label = String(value || "").trim();
-    return availableSet.has(label) ? label : "";
+    if (availableSet.has(label)) return label;
+    return availableSet.has(fallback) ? fallback : label || fallback;
 };
 
 export const pruneTagConfigToAvailableLabels = (
@@ -198,9 +250,17 @@ export const pruneTagConfigToAvailableLabels = (
         scoreMediumTags: pruneLabels(normalized.scoreMediumTags, availableSet),
         scoreLowTags: pruneLabels(normalized.scoreLowTags, availableSet),
         humanFollowupQueueTags: pruneLabels(normalized.humanFollowupQueueTags, availableSet),
-        humanAppointmentTargetLabel: keepLabel(normalized.humanAppointmentTargetLabel, availableSet),
+        humanAppointmentTargetLabel: keepLabel(
+            normalized.humanAppointmentTargetLabel,
+            availableSet,
+            DEFAULT_TAG_CONFIG.humanAppointmentTargetLabel || "",
+        ),
         humanSalesQueueTags: pruneLabels(normalized.humanSalesQueueTags, availableSet),
-        humanSaleTargetLabel: keepLabel(normalized.humanSaleTargetLabel, availableSet),
+        humanSaleTargetLabel: keepLabel(
+            normalized.humanSaleTargetLabel,
+            availableSet,
+            DEFAULT_TAG_CONFIG.humanSaleTargetLabel || "",
+        ),
         scoreAppointmentLabels: pruneLabels(normalized.scoreAppointmentLabels, availableSet),
         availableLabels: activeLabels,
         discoveredLabels: pruneLabels(normalized.discoveredLabels, availableSet),

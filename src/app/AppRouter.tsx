@@ -19,6 +19,7 @@ const Team = lazy(() => import("@/pages/Team"));
 const FacturacionPage = lazy(() => import("@/pages/FacturacionPage"));
 const HelpCenterPage = lazy(() => import("@/features/help-center/ui/HelpCenterPage"));
 const SettingsPage = lazy(() => import("@/features/settings/ui/SettingsPage"));
+const IntegrationsPage = lazy(() => import("@/features/integrations/ui/IntegrationsPage"));
 const DashboardLayout = lazy(() => import("@/components/DashboardLayout"));
 const CustomerAppShell = lazy(() => import("@/components/CustomerAppShell"));
 const NotFound = lazy(() => import("@/pages/NotFound"));
@@ -83,6 +84,14 @@ export const AppRouter = () => (
                     element={
                         <ProtectedRoute>
                             <CustomerAppShell><SettingsPage /></CustomerAppShell>
+                        </ProtectedRoute>
+                    }
+                />
+                <Route
+                    path="/integraciones"
+                    element={
+                        <ProtectedRoute allowedRoles={['company_owner', 'company_admin']}>
+                            <CustomerAppShell><IntegrationsPage /></CustomerAppShell>
                         </ProtectedRoute>
                     }
                 />

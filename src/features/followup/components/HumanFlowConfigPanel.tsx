@@ -1,4 +1,6 @@
 import { ChevronDown, ChevronUp, Loader2, Settings2 } from "lucide-react";
+import { useAuth } from "@/context/useAuth";
+import { PlanLockedOverlay } from "@/shared/ui/PlanLockedOverlay";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -57,7 +59,9 @@ export const HumanFlowConfigPanel = ({
     updateHumanConfigList,
     updateHumanConfigLabel,
     saveHumanConfig,
-}: HumanFlowConfigPanelProps) => (
+}: HumanFlowConfigPanelProps) => {
+    const { planTier } = useAuth();
+    return (
     <Collapsible open={isOpen} onOpenChange={onOpenChange}>
         <Card className="border-primary/20 shadow-sm">
             <CardHeader className="pb-4">
@@ -325,7 +329,16 @@ export const HumanFlowConfigPanel = ({
                                 Configurar API CAPI
                             </AccordionTrigger>
                             <AccordionContent>
-                                <MetaCapiConfigSection />
+                                {planTier === "trial" ? (
+                                    <PlanLockedOverlay
+                                        title="Meta CAPI"
+                                        description="El envío de eventos de conversión a Meta se habilita en el plan completo."
+                                    >
+                                        <MetaCapiConfigSection />
+                                    </PlanLockedOverlay>
+                                ) : (
+                                    <MetaCapiConfigSection />
+                                )}
                             </AccordionContent>
                         </AccordionItem>
                     </Accordion>
@@ -346,4 +359,5 @@ export const HumanFlowConfigPanel = ({
             </CollapsibleContent>
         </Card>
     </Collapsible>
-);
+    );
+};

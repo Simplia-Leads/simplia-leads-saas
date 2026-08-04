@@ -60,7 +60,15 @@ const errorMessage = (error: unknown) => {
         return String(error);
     }
 };
-const assert = (condition: unknown, message: string, status = 400): asserts condition => {
+// La anotación de tipo explícita es obligatoria: TypeScript exige que toda
+// función de aserción asignada a un `const` la lleve, o falla con TS2775
+// ("Assertions require every name in the call target to be declared with an
+// explicit type annotation") en CADA una de sus ~118 llamadas.
+const assert: (condition: unknown, message: string, status?: number) => asserts condition = (
+    condition: unknown,
+    message: string,
+    status = 400,
+): asserts condition => {
     if (!condition) {
         const error = new Error(message) as Error & { status?: number };
         error.status = status;
@@ -1257,6 +1265,13 @@ const buildDetailedLocationReferencesWithAi = async (params: {
     objective: string;
     contextFields: any[];
     locations: any[];
+    /**
+     * Clave de la APP del negocio (Project `Simplia Leads SaaS - <Negocio>`). Solo la
+     * manda el flujo de Ajustes → Bot → Sedes, para que ese consumo quede
+     * atribuido al negocio. Durante la configuración inicial no existe todavía,
+     * así que se cae a la global de Simplia. Ver SL-PMO-010.
+     */
+    appOpenAiKey?: string;
 }) => {
     const baselineRows = params.locations.flatMap((location: any) => buildBaselineLocationReferences({
         name: location.name,
@@ -1267,7 +1282,7 @@ const buildDetailedLocationReferencesWithAi = async (params: {
         value: reference.value,
         confidence: reference.confidence,
     })));
-    const openAiKey = Deno.env.get("OPENAI_API_KEY") || "";
+    const openAiKey = String(params.appOpenAiKey ?? "").trim() || Deno.env.get("OPENAI_API_KEY") || "";
     const model = Deno.env.get("BRE_GEO_ENRICHER_MODEL") || "gpt-5.4-mini";
     const fallback = (mode: string, errorMessage?: string) => ({
         rows: baselineRows,
@@ -3936,7 +3951,11 @@ const buildOperationalAssets = (params: {
     const locationTerm = isAppointments ? "sedes" : (params.objective.location_term || "sedes");
     // Settings module "Plantillas": business-edited content wins over the generated template,
     // applied at construction time so blocks, compiled prompt and matcher all stay consistent.
-    const applyTemplateOverride = (entry: { name: string; content: string }) => {
+    // Genérico a propósito: las entradas de FAQ llevan además `question`, que se
+    // usa al compilar el prompt ("Si el usuario pregunta ..."). Con el parámetro
+    // fijado a { name, content } el tipo de retorno perdía ese campo — el spread
+    // sí lo conservaba en runtime, pero el compilador no podía verlo.
+    const applyTemplateOverride = <T extends { name: string; content: string }>(entry: T): T => {
         const override = params.templateOverrides?.[entry.name];
         return typeof override === "string" && override.trim() ? { ...entry, content: override } : entry;
     };
@@ -4752,7 +4771,7 @@ const buildOperationalAssetsWithAi = async (params: {
             errorMessage: null,
         };
     } catch (error) {
-        return fallback("openai_exception_fallback", stringifyError(error));
+        return fallback("openai_exception_fallback", errorMessage(error));
     }
 };
 
@@ -5830,7 +5849,8 @@ serve(async (req) => {
             });
             assert(unresolved.length === 0, `Aún existen ${unresolved.length} campos pendientes de validación.`);
             const { data: internalAnswer } = await bre.from("section_answers").select("value").eq("project_id", project.id).eq("section_key", "internal_data").eq("field_key", "payload").single();
-            validateInternalData(internalAnswer?.value);
+            assert(internalAnswer, "No se encontraron los datos internos del proyecto.");
+            validateInternalData(internalAnswer.value);
             const completedAt = new Date().toISOString();
             const dto = await getProjectDto(project.id);
             const completionPayload = {
@@ -5873,7 +5893,18 @@ serve(async (req) => {
             // (Calendar + Gmail) se conecta después, en "Activación"
             // (ConnectStep -> GoogleCalendarIntegrationCard), vía OAuth propio
             // del negocio. calendar_email queda opcional/legado.
-            const row = objective === "meetings"
+            // Tipo explícito para que el ternario no infiera una UNIÓN de dos
+            // formas: ambas ramas tienen las mismas claves y solo cambian los
+            // tipos de valor, pero upsert() de supabase-js rechaza uniones.
+            const row: {
+                project_id: string;
+                objective: string;
+                meeting_setup_fee_usd: number | null;
+                calendar_email: string | null;
+                meet_status: string;
+                location_term: string | null;
+                updated_by: string;
+            } = objective === "meetings"
                 ? {
                     project_id: project.id,
                     objective,
@@ -6130,7 +6161,7 @@ serve(async (req) => {
             assertDb(await bre.from("projects").update({ status: "generating_bot", current_step: "generate" }).eq("id", project.id));
             assertDb(await bre.from("filter_rules").delete().eq("project_id", project.id));
             assertDb(await bre.from("lopdp_config").delete().eq("project_id", project.id));
-            assertDb(await bre.from("filter_rules").insert(assets.filters.map((filter, index) => ({
+            assertDb(await bre.from("filter_rules").insert(assets.filters.map((filter: any, index: number) => ({
                 project_id: project.id,
                 display_order: index,
                 rule_key: filter.rule_key,
@@ -6385,6 +6416,23 @@ serve(async (req) => {
             if (activationError) throw activationError;
             assert(activation, "Los ajustes del bot se habilitan cuando Simplia activa tu cuenta.", 409);
             const project = settingsProject;
+
+            // Free trial (docs/business/SL-PMO-011): puede LEER su configuración
+            // (get_bot_settings, para que la UI muestre el bloque bloqueado con
+            // el contenido real detrás) y sigue controlando disponibilidad
+            // (toggle_bot_enabled/update_service_hours — apagar el bot y su
+            // horario son operación básica, no personalización). Lo que se
+            // bloquea es EDITAR el prompt: la UI ya lo oculta tras
+            // PlanLockedOverlay, pero el gate real vive aquí — nunca confiar
+            // solo en el frontend para esto.
+            const promptMutatingActions = new Set(["update_bot_settings_module", "publish_prompt_version", "rollback_prompt_version"]);
+            if (promptMutatingActions.has(action)) {
+                const { data: planTier, error: planTierError } = await admin.rpc("organization_plan_tier", {
+                    p_organization_id: activeOrganizationId,
+                });
+                if (planTierError) throw planTierError;
+                assert(planTier !== "trial", "Editar la configuración del asistente se habilita en el plan completo.", 403);
+            }
 
             const loadBotSettingsData = async () => {
                 const [objectiveResult, locationsResult, agendaResult, leadFieldsResult, styleResult, fieldsResult, answersResult, lopdpResult, filtersResult, overridesResult] = await Promise.all([
@@ -6838,12 +6886,20 @@ serve(async (req) => {
                         updated_by: user.id,
                     }))).select("*");
                     if (locationError) throw locationError;
+                    // Único punto de Ajustes → Bot que consume IA: se le pasa la
+                    // clave de la app del negocio para que el gasto quede en su
+                    // propio Project de OpenAI (SL-PMO-010).
+                    const { data: settingsAppKey } = await admin.rpc("get_organization_secret", {
+                        p_organization_id: project.organization_id,
+                        p_secret_key: "openai_api_key_app",
+                    });
                     const geoEnricherResult = await buildDetailedLocationReferencesWithAi({
                         projectId: project.id,
                         projectName: project.name,
                         objective: objectiveRow.objective,
                         contextFields: contextFields || [],
                         locations: savedLocations || [],
+                        appOpenAiKey: String(settingsAppKey ?? "").trim(),
                     });
                     const referenceRows = geoEnricherResult.rows.map((reference) => ({
                         project_id: project.id,

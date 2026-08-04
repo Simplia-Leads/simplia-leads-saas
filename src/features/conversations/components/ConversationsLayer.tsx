@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { chatwootService } from '@/services/ChatwootService';
 import { RefreshCw, DollarSign, CalendarDays, AlertTriangle } from 'lucide-react';
 import { useLeadWorkflowUpdate } from "@/features/followup/hooks/useLeadWorkflowUpdate";
@@ -42,6 +42,7 @@ const getWorkflowString = (value: unknown, fallback = "") =>
     String(value ?? fallback).trim();
 import { supabaseHistoricalClient } from '@/infrastructure/supabase/SupabaseHistoricalClient';
 import { useDashboardContext } from '@/context/useDashboardContext';
+import { useAuth } from '@/context/useAuth';
 import type { MinifiedConversation } from '@/services/StorageService';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -78,6 +79,12 @@ import {
     normalize
 } from '@/lib/leadDisplay';
 import { formatBusinessLabel } from '@/lib/displayCopy';
+import { getVisibleTabs } from '@/domain/auth/permissions';
+import { ConversationComposer } from '@/shared/ui/conversation/ConversationComposer';
+import { ConversationMessageList } from '@/shared/ui/conversation/ConversationMessageList';
+import { isAgentHandoffEnabled } from '@/shared/conversation/composerModel';
+import { useLeadConversationActions } from '@/hooks/useLeadConversationActions';
+import { isWhatsappChannel } from '@/lib/leadDisplay';
 import {
     buildWindowedListState,
     WINDOWED_TABLE_MAX_HEIGHT_PX
@@ -101,6 +108,11 @@ const dayEndUnix = (date?: Date) => {
 };
 
 const ConversationsLayer = () => {
+    const { planTier, role } = useAuth();
+    // Escribir se habilita exactamente para los roles a los que ya se les
+    // despliega esta pestaña — así el permiso no se puede desincronizar de la
+    // navegación (hoy: platform_admin, company_owner, company_admin, project_admin).
+    const canUseConversationPanel = getVisibleTabs(role).includes('chats');
     const {
         conversations,
         inboxes,
@@ -254,6 +266,9 @@ const ConversationsLayer = () => {
         appointmentTime: string;
         meetingId?: unknown;
     }) => {
+        // Free trial: no Meta CAPI events go out, even from a manual
+        // workflow update (docs/business/SL-PMO-011).
+        if (planTier === "trial") return;
         try {
             const result = await metaCapiClient.sendEvent({
                 eventKind: params.eventKind,
@@ -275,7 +290,7 @@ const ConversationsLayer = () => {
             console.error("Meta CAPI event failed after workflow update:", capiError);
             toast.error("El cambio se guardó, pero Meta CAPI no pudo recibir el evento.");
         }
-    }, [buildMetaCapiLeadPayload, getChannelName]);
+    }, [buildMetaCapiLeadPayload, getChannelName, planTier]);
 
     const closeAppointmentWorkflow = (force = false) => {
         if (isSavingAppointment && !force) return;
@@ -513,50 +528,72 @@ const ConversationsLayer = () => {
         window.open(url, '_blank');
     };
 
+    // El lead que se está viendo, pero leído SIEMPRE de la lista viva del
+    // contexto: tras cambiar la etiqueta o el checkbox `agente`,
+    // replaceConversation actualiza esa lista, y sin este lookup el panel
+    // seguiría mostrando el snapshot viejo que capturó handleOpenHistory.
+    const viewingLead = useMemo(() => {
+        if (!viewingConv) return null;
+        return conversations.find((item) => Number(item.id) === Number(viewingConv.id)) || viewingConv;
+    }, [conversations, viewingConv]);
+
+    const loadConversationMessages = useCallback(async (lead: MinifiedConversation) => {
+        let history: ConversationMessage[] = [];
+        const chatwootUrl = getChatwootUrl(lead);
+        const isLivePreferred = Boolean(chatwootUrl) && lead.source !== 'supabase';
+
+        const fetchApiMessages = async (): Promise<ConversationMessage[]> => {
+            if (!chatwootUrl) return [];
+            try {
+                return await chatwootService.getMessages(lead.id);
+            } catch (apiError) {
+                console.warn('[ChatwootPage] Chatwoot history failed:', apiError);
+                return [];
+            }
+        };
+        const fetchSupabaseMessages = async (): Promise<ConversationMessage[]> => {
+            try {
+                return await supabaseHistoricalClient.getHistoricalMessages(lead.id);
+            } catch (dbError) {
+                console.warn('[ChatwootPage] Supabase history failed:', dbError);
+                return [];
+            }
+        };
+
+        if (isLivePreferred) {
+            history = await fetchApiMessages();
+            if (!history || history.length === 0) history = await fetchSupabaseMessages();
+        } else {
+            history = await fetchSupabaseMessages();
+            if (!history || history.length === 0) history = await fetchApiMessages();
+        }
+
+        if ((!history || history.length === 0) && lead.last_non_activity_message) {
+            history = [lead.last_non_activity_message];
+        }
+
+        return getDisplayMessages(history || []);
+    }, []);
+
+    const {
+        sendingMessage,
+        savingAgentHandoff,
+        sendMessage,
+        toggleAgentHandoff,
+    } = useLeadConversationActions({
+        reloadMessages: (lead) => loadConversationMessages(lead as MinifiedConversation),
+        setMessages,
+        replaceMessages: setMessages,
+        applyLeadWorkflowUpdate,
+    });
+
     const handleOpenHistory = async (lead: MinifiedConversation) => {
         setViewingConv(lead);
         setMessages([]);
         setLoadingHistory(true);
 
         try {
-            let history: ConversationMessage[] = [];
-            const chatwootUrl = getChatwootUrl(lead);
-            const isLivePreferred = Boolean(chatwootUrl) && lead.source !== 'supabase';
-            const fetchApiMessages = async (): Promise<ConversationMessage[]> => {
-                if (!chatwootUrl) return [];
-                try {
-                    return await chatwootService.getMessages(lead.id);
-                } catch (apiError) {
-                    console.warn('[ChatwootPage] Chatwoot history failed:', apiError);
-                    return [];
-                }
-            };
-            const fetchSupabaseMessages = async (): Promise<ConversationMessage[]> => {
-                try {
-                    return await supabaseHistoricalClient.getHistoricalMessages(lead.id);
-                } catch (dbError) {
-                    console.warn('[ChatwootPage] Supabase history failed:', dbError);
-                    return [];
-                }
-            };
-
-            if (isLivePreferred) {
-                history = await fetchApiMessages();
-                if (!history || history.length === 0) {
-                    history = await fetchSupabaseMessages();
-                }
-            } else {
-                history = await fetchSupabaseMessages();
-                if (!history || history.length === 0) {
-                    history = await fetchApiMessages();
-                }
-            }
-
-            if ((!history || history.length === 0) && lead.last_non_activity_message) {
-                history = [lead.last_non_activity_message];
-            }
-
-            setMessages(getDisplayMessages(history || []));
+            setMessages(await loadConversationMessages(lead));
         } catch (historyError) {
             console.error('[ChatwootPage] History Error:', historyError);
             toast.error('Error al cargar el historial');
@@ -759,65 +796,60 @@ const ConversationsLayer = () => {
             </Card>
 
             <Dialog open={!!viewingConv} onOpenChange={(open) => !open && setViewingConv(null)}>
-                <DialogContent className="max-w-2xl sm:max-w-3xl">
-                    <DialogHeader>
-                        <DialogTitle className="flex items-center gap-2">
-                            <MessageSquare className="h-5 w-5 text-primary" />
-                            Historial de: {viewingConv ? getLeadName(viewingConv) : ''}
+                {/* Columna flex acotada al viewport (dvh, no vh: en móvil la barra
+                    de direcciones cambia el alto y vh dejaría el composer fuera de
+                    pantalla). El historial es la ÚNICA parte que scrollea; cabecera,
+                    composer y pie quedan siempre visibles. */}
+                <DialogContent className="flex max-h-[92dvh] w-[calc(100vw-1.5rem)] max-w-3xl flex-col gap-0 overflow-hidden p-0 sm:w-full">
+                    <DialogHeader className="shrink-0 border-b px-4 py-3 text-left sm:px-6 sm:py-4">
+                        <DialogTitle className="flex items-center gap-2 text-base sm:text-lg">
+                            <MessageSquare className="h-5 w-5 shrink-0 text-primary" />
+                            <span className="truncate">Historial de: {viewingConv ? getLeadName(viewingConv) : ''}</span>
                         </DialogTitle>
-                        <DialogDescription>
+                        <DialogDescription className="text-xs sm:text-sm">
                             Mensajes disponibles del lead. Puedes abrir la conversación original para revisar más contexto.
                         </DialogDescription>
                     </DialogHeader>
 
-                    <ScrollArea className="h-[500px] mt-4 pr-4">
-                        {loadingHistory ? (
-                            <div className="flex flex-col items-center justify-center h-full">
-                                <Loader2 className="h-8 w-8 animate-spin text-primary mb-2" />
-                                <p className="text-sm text-muted-foreground">Cargando mensajes...</p>
-                            </div>
-                        ) : (
-                            <div className="space-y-4">
-                                {messages.length === 0 && (
-                                    <div className="py-16 text-center text-sm text-muted-foreground">
-                                        No hay mensajes disponibles para este lead.
-                                    </div>
-                                )}
-                                {messages.map((msg, index) => {
-                                    const role = getConversationMessageRole(msg);
-                                    const isOutgoing = role === 'outgoing';
-                                    return (
-                                        <div key={msg.id || index} className={`flex ${isOutgoing ? 'justify-end' : 'justify-start'}`}>
-                                            <div className={`max-w-[80%] rounded-2xl px-4 py-3 text-sm ${isOutgoing
-                                                ? 'bg-primary text-primary-foreground rounded-tr-none'
-                                                : 'bg-muted text-foreground rounded-tl-none'
-                                                }`}>
-                                                <div className="font-bold text-[10px] mb-1 opacity-70 uppercase">
-                                                    {isOutgoing ? 'Agente / Bot' : 'Cliente'}
-                                                </div>
-                                                <p className="whitespace-pre-wrap">{getMessageText(msg)}</p>
-                                                <div className="text-[9px] mt-1 text-right opacity-60">
-                                                    {formatDateTime(msg.created_at || msg.created_at_chatwoot)}
-                                                </div>
-                                            </div>
-                                        </div>
-                                    );
-                                })}
-                            </div>
-                        )}
+                    <ScrollArea className="min-h-0 flex-1 bg-muted/10">
+                        <ConversationMessageList messages={messages} loading={loadingHistory} />
                     </ScrollArea>
 
-                    <DialogFooter className="mt-4 border-t pt-4">
-                        <Button variant="outline" onClick={() => setViewingConv(null)}>Cerrar</Button>
-                        <Button
-                            className="gap-2"
-                            onClick={() => viewingConv && openInChatwoot(viewingConv)}
-                            disabled={Boolean(viewingConv) && !getChatwootUrl(viewingConv)}
-                        >
-                            <ExternalLink className="h-4 w-4" />
-                            {viewingConv && !getChatwootUrl(viewingConv) ? 'Sin conversación en Chatwoot' : 'Abrir conversación'}
-                        </Button>
-                    </DialogFooter>
+                    <div className="shrink-0 border-t bg-background">
+                        {viewingLead && (
+                            <ConversationComposer
+                                planTier={planTier}
+                                canUseConversationPanel={canUseConversationPanel}
+                                hasChatwootConversation={Boolean(getChatwootUrl(viewingLead))}
+                                isWhatsapp={isWhatsappChannel(viewingLead, getChannelName(viewingLead))}
+                                messages={messages}
+                                labels={viewingLead.labels || []}
+                                agentHandoffEnabled={isAgentHandoffEnabled(viewingLead)}
+                                sending={sendingMessage}
+                                savingHandoff={savingAgentHandoff}
+                                onSend={(content) => sendMessage(viewingLead, content)}
+                                onToggleAgentHandoff={(enabled) => toggleAgentHandoff(viewingLead, enabled)}
+                                onChangeLabel={() => handleOpenTagChange(viewingLead)}
+                            />
+                        )}
+
+                        <DialogFooter className="flex-row justify-end gap-2 border-t px-4 py-3 sm:px-6">
+                            <Button variant="ghost" size="sm" onClick={() => setViewingConv(null)}>Cerrar</Button>
+                            <Button
+                                variant="outline"
+                                size="sm"
+                                className="gap-2"
+                                onClick={() => viewingConv && openInChatwoot(viewingConv)}
+                                disabled={Boolean(viewingConv) && !getChatwootUrl(viewingConv)}
+                            >
+                                <ExternalLink className="h-4 w-4" />
+                                <span className="hidden sm:inline">
+                                    {viewingConv && !getChatwootUrl(viewingConv) ? 'Sin conversación en Chatwoot' : 'Abrir conversación'}
+                                </span>
+                                <span className="sm:hidden">Abrir</span>
+                            </Button>
+                        </DialogFooter>
+                    </div>
                 </DialogContent>
             </Dialog>
 
@@ -827,49 +859,46 @@ const ConversationsLayer = () => {
                     if (!open) closeAppointmentWorkflow();
                 }}
             >
-                <DialogContent className="max-w-2xl">
-                    <DialogHeader>
-                        <DialogTitle className="flex items-center gap-2">
-                            <CalendarDays className="h-5 w-5 text-violet-600" />
+                <DialogContent className="flex max-h-[92dvh] w-[calc(100vw-1.5rem)] max-w-xl flex-col gap-0 overflow-hidden p-0 sm:w-full">
+                    <DialogHeader className="shrink-0 border-b px-4 py-3 text-left sm:px-6 sm:py-4">
+                        <DialogTitle className="flex items-center gap-2 text-base sm:text-lg">
+                            <CalendarDays className="h-5 w-5 shrink-0 text-violet-600" />
                             Marcar cita agendada
                         </DialogTitle>
-                        <DialogDescription>
-                            Completa los campos configurados para guardar los datos del cliente y cambiar el estado a {formatBusinessLabel(humanAppointmentTargetLabel)}.
+                        <DialogDescription className="text-xs sm:text-sm">
+                            Completa los campos configurados para guardar los datos del cliente y cambiar el estado a{" "}
+                            <strong>{formatBusinessLabel(humanAppointmentTargetLabel)}</strong>.
                         </DialogDescription>
                     </DialogHeader>
 
-                    <div className="space-y-4 py-4">
+                    <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-4 py-4 sm:px-6">
                         <div className="rounded-lg border bg-muted/30 p-3 text-sm">
                             <div className="font-semibold">{appointmentLead ? getLeadName(appointmentLead) : ""}</div>
                             <div className="text-xs text-muted-foreground">
-                                ID {appointmentLead?.id} - {appointmentLead ? getLeadPhone(appointmentLead, getChannelName(appointmentLead)) : ""} - {appointmentLead ? getChannelName(appointmentLead) : ""}
+                                ID {appointmentLead?.id} · {appointmentLead ? getChannelName(appointmentLead) : ""}
                             </div>
                         </div>
 
-                        {appointmentModalStep === "edit" && (
-                            <div className="max-h-[60vh] overflow-y-auto pr-4">
-                                <div className="space-y-4">
-                                    {configuredAppointmentFields.map((field) => (
-                                        <WorkflowField
-                                            key={field.key}
-                                            field={field}
-                                            value={appointmentValues[field.key]}
-                                            onValueChange={(key, val) => setAppointmentValues(prev => ({...prev, [key]: val}))}
-                                            fieldIdPrefix="appointment"
-                                        />
-                                    ))}
-                                </div>
+                        {appointmentModalStep === "edit" ? (
+                            <div className="space-y-4">
+                                {configuredAppointmentFields.map((field) => (
+                                    <WorkflowField
+                                        key={field.key}
+                                        field={field}
+                                        value={appointmentValues[field.key]}
+                                        onValueChange={(key, val) => setAppointmentValues(prev => ({...prev, [key]: val}))}
+                                        fieldIdPrefix="appointment"
+                                    />
+                                ))}
                             </div>
-                        )}
-
-                        {appointmentModalStep !== "edit" && (
+                        ) : (
                             <div className="space-y-4">
                                 <p className="text-sm text-muted-foreground">
                                     Vas a guardar la cita agendada de <strong>{appointmentLead ? getLeadName(appointmentLead) : ""}</strong> y cambiar el estado a{" "}
                                     <strong>{formatBusinessLabel(humanAppointmentTargetLabel)}</strong>.
                                 </p>
-                                <div className="rounded-lg border bg-amber-50 p-3 text-sm text-amber-900">
-                                    <p className="font-semibold mb-2">Datos que se guardarán</p>
+                                <div className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
+                                    <p className="mb-2 font-semibold">Datos que se guardarán</p>
                                     <div className="space-y-1">
                                         {configuredAppointmentFields.map((field) => (
                                             <div key={`confirm-appointment-${field.key}`}>
@@ -879,9 +908,6 @@ const ConversationsLayer = () => {
                                         ))}
                                     </div>
                                 </div>
-                                <p className="text-sm text-muted-foreground">
-                                    El lead quedará con el estado <strong>{formatBusinessLabel(humanAppointmentTargetLabel)}</strong>.
-                                </p>
                                 {appointmentModalStep === "saving" && (
                                     <div className="flex items-center gap-2 text-sm text-muted-foreground">
                                         <Loader2 className="h-4 w-4 animate-spin" />
@@ -892,10 +918,10 @@ const ConversationsLayer = () => {
                         )}
                     </div>
 
-                    <DialogFooter>
+                    <DialogFooter className="shrink-0 flex-row justify-end gap-2 border-t px-4 py-3 sm:px-6">
                         {appointmentModalStep === "edit" ? (
                             <>
-                                <Button variant="outline" onClick={() => closeAppointmentWorkflow()}>Cancelar</Button>
+                                <Button variant="ghost" onClick={() => closeAppointmentWorkflow()}>Cancelar</Button>
                                 <Button className="bg-violet-600 hover:bg-violet-700" onClick={handleAppointmentFormConfirm}>
                                     Guardar cita
                                 </Button>
@@ -903,7 +929,7 @@ const ConversationsLayer = () => {
                         ) : (
                             <>
                                 <Button
-                                    variant="outline"
+                                    variant="ghost"
                                     onClick={() => setAppointmentModalStep("edit")}
                                     disabled={isSavingAppointment}
                                 >
@@ -928,49 +954,46 @@ const ConversationsLayer = () => {
                     if (!open) closeOperationWorkflow();
                 }}
             >
-                <DialogContent>
-                    <DialogHeader>
-                        <DialogTitle className="flex items-center gap-2">
-                            <DollarSign className="h-5 w-5 text-emerald-600" />
+                <DialogContent className="flex max-h-[92dvh] w-[calc(100vw-1.5rem)] max-w-xl flex-col gap-0 overflow-hidden p-0 sm:w-full">
+                    <DialogHeader className="shrink-0 border-b px-4 py-3 text-left sm:px-6 sm:py-4">
+                        <DialogTitle className="flex items-center gap-2 text-base sm:text-lg">
+                            <DollarSign className="h-5 w-5 shrink-0 text-emerald-600" />
                             Confirmar operación
                         </DialogTitle>
-                        <DialogDescription>
-                            Completa los campos configurados para marcar este lead como {formatBusinessLabel(humanSaleTargetLabel).toLowerCase()}.
+                        <DialogDescription className="text-xs sm:text-sm">
+                            Completa los campos configurados para marcar este lead como{" "}
+                            <strong>{formatBusinessLabel(humanSaleTargetLabel)}</strong>.
                         </DialogDescription>
                     </DialogHeader>
 
-                    <div className="space-y-4 py-4">
+                    <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-4 py-4 sm:px-6">
                         <div className="rounded-lg border bg-muted/30 p-3 text-sm">
                             <div className="font-semibold">{operationLead ? getLeadName(operationLead) : ""}</div>
                             <div className="text-xs text-muted-foreground">
-                                ID {operationLead?.id} - {operationLead ? getLeadPhone(operationLead, getChannelName(operationLead)) : ""} - {operationLead ? getChannelName(operationLead) : ""}
+                                ID {operationLead?.id} · {operationLead ? getChannelName(operationLead) : ""}
                             </div>
                         </div>
 
-                        {operationModalStep === "edit" && (
-                            <div className="max-h-[60vh] overflow-y-auto pr-4">
-                                <div className="space-y-4">
-                                    {configuredSaleFields.map((field) => (
-                                        <WorkflowField
-                                            key={field.key}
-                                            field={field}
-                                            value={operationValues[field.key]}
-                                            onValueChange={(key, val) => setOperationValues(prev => ({...prev, [key]: val}))}
-                                            fieldIdPrefix="sale"
-                                        />
-                                    ))}
-                                </div>
+                        {operationModalStep === "edit" ? (
+                            <div className="space-y-4">
+                                {configuredSaleFields.map((field) => (
+                                    <WorkflowField
+                                        key={field.key}
+                                        field={field}
+                                        value={operationValues[field.key]}
+                                        onValueChange={(key, val) => setOperationValues(prev => ({...prev, [key]: val}))}
+                                        fieldIdPrefix="sale"
+                                    />
+                                ))}
                             </div>
-                        )}
-
-                        {operationModalStep !== "edit" && (
+                        ) : (
                             <div className="space-y-4">
                                 <p className="text-sm text-muted-foreground">
                                     Vas a confirmar la venta de <strong>{operationLead ? getLeadName(operationLead) : ""}</strong> y cambiar el estado a{" "}
                                     <strong>{formatBusinessLabel(humanSaleTargetLabel)}</strong>.
                                 </p>
-                                <div className="rounded-lg border bg-emerald-50 p-3 text-sm text-emerald-900">
-                                    <p className="font-semibold mb-2">Datos que se guardarán</p>
+                                <div className="rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-900">
+                                    <p className="mb-2 font-semibold">Datos que se guardarán</p>
                                     <div className="space-y-1">
                                         {configuredSaleFields.map((field) => (
                                             <div key={`confirm-sale-${field.key}`}>
@@ -990,10 +1013,10 @@ const ConversationsLayer = () => {
                         )}
                     </div>
 
-                    <DialogFooter>
+                    <DialogFooter className="shrink-0 flex-row justify-end gap-2 border-t px-4 py-3 sm:px-6">
                         {operationModalStep === "edit" ? (
                             <>
-                                <Button variant="outline" onClick={() => closeOperationWorkflow()}>Cancelar</Button>
+                                <Button variant="ghost" onClick={() => closeOperationWorkflow()}>Cancelar</Button>
                                 <Button className="bg-emerald-600 hover:bg-emerald-700" onClick={handleOperationFormConfirm}>
                                     Confirmar
                                 </Button>
@@ -1001,7 +1024,7 @@ const ConversationsLayer = () => {
                         ) : (
                             <>
                                 <Button
-                                    variant="outline"
+                                    variant="ghost"
                                     onClick={() => setOperationModalStep("edit")}
                                     disabled={isSavingOperation}
                                 >

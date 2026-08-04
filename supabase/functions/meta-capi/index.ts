@@ -351,7 +351,15 @@ const buildCapiPayload = async (config: UnknownRecord, body: UnknownRecord, even
         }],
     };
 
-    const testEventCode = cleanText(body.testEventCode || body.test_event_code || publicConfig.testEventCode);
+    // El test_event_code existe SOLO para el botón "Probar test". Antes se
+    // aplicaba también a las citas y ventas reales con solo estar guardado en la
+    // config, así que un negocio que lo pegó una vez para probar dejaba TODAS sus
+    // conversiones reales entrando al Test Events Tool de Meta en vez de contar
+    // como conversiones de producción — silenciosamente y para siempre.
+    // Un evento real nunca lleva test_event_code, esté o no guardado.
+    const testEventCode = eventKind === "test"
+        ? cleanText(body.testEventCode || body.test_event_code || publicConfig.testEventCode)
+        : "";
     if (testEventCode) payload.test_event_code = testEventCode;
 
     return {

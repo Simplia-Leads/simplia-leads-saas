@@ -219,17 +219,17 @@ test("style preference accepts only configured emoji modes", () => {
 
 test("connect step requirements include Google Calendar and Gmail for appointments", () => {
     const incomplete = buildConnectStepRequirements(
-        { metaAdsConfigured: true, metaCapiConfigured: true, googleCalendarConfigured: false, notificationsConfigured: true },
+        { metaAdsConfigured: true, metaCapiConfigured: true, googleCalendarConfigured: false, notificationsConfigured: true, openaiBotConfigured: true },
         "appointments",
     );
-    assert.equal(incomplete.length, 4);
+    assert.equal(incomplete.length, 5);
     const gcal = incomplete.find((i) => i.key === "googleCalendar");
     assert.equal(gcal.label, "Google Calendar y Gmail");
     assert.equal(gcal.done, false);
     assert.equal(incomplete.at(-1).key, "notifications");
 
     const complete = buildConnectStepRequirements(
-        { metaAdsConfigured: true, metaCapiConfigured: true, googleCalendarConfigured: true, notificationsConfigured: true },
+        { metaAdsConfigured: true, metaCapiConfigured: true, googleCalendarConfigured: true, notificationsConfigured: true, openaiBotConfigured: true },
         "appointments",
     );
     assert.ok(complete.every((item) => item.done));
@@ -237,18 +237,38 @@ test("connect step requirements include Google Calendar and Gmail for appointmen
 
 test("connect step requirements include Google Calendar and Gmail for meetings + notifications", () => {
     const incomplete = buildConnectStepRequirements(
-        { metaAdsConfigured: true, metaCapiConfigured: true, googleCalendarConfigured: false, notificationsConfigured: false },
+        { metaAdsConfigured: true, metaCapiConfigured: true, googleCalendarConfigured: false, notificationsConfigured: false, openaiBotConfigured: true },
         "meetings",
     );
-    assert.equal(incomplete.length, 4);
+    assert.equal(incomplete.length, 5);
     assert.equal(incomplete.find((i) => i.key === "googleCalendar").label, "Google Calendar y Gmail");
     assert.equal(incomplete.find((i) => i.key === "notifications").done, false);
 
     const complete = buildConnectStepRequirements(
-        { metaAdsConfigured: true, metaCapiConfigured: true, googleCalendarConfigured: true, notificationsConfigured: true },
+        { metaAdsConfigured: true, metaCapiConfigured: true, googleCalendarConfigured: true, notificationsConfigured: true, openaiBotConfigured: true },
         "meetings",
     );
     assert.ok(complete.every((item) => item.done));
+});
+
+// El negocio trae su propia API key de OpenAI para el bot de n8n (SL-PMO-010).
+// Es un requisito bloqueante más del paso de integraciones: sin ella no se
+// solicita la activación, porque el asistente no podría responder.
+test("connect step requires the business's own OpenAI API key for the bot", () => {
+    const missingKey = buildConnectStepRequirements(
+        { metaAdsConfigured: true, metaCapiConfigured: true, googleCalendarConfigured: true, notificationsConfigured: true, openaiBotConfigured: false },
+        "appointments",
+    );
+    const openai = missingKey.find((i) => i.key === "openaiBot");
+    assert.equal(openai.label, "API key de OpenAI");
+    assert.equal(openai.done, false);
+    assert.ok(!missingKey.every((item) => item.done), "no debe darse por completo sin la key del bot");
+
+    const withKey = buildConnectStepRequirements(
+        { metaAdsConfigured: true, metaCapiConfigured: true, googleCalendarConfigured: true, notificationsConfigured: true, openaiBotConfigured: true },
+        "appointments",
+    );
+    assert.ok(withKey.every((item) => item.done));
 });
 
 test("buildGoogleCalendarAuthUrl requests Gmail and Calendar for appointments", () => {
@@ -261,7 +281,13 @@ test("buildGoogleCalendarAuthUrl requests Gmail and Calendar for appointments", 
     assert.ok(parsed.searchParams.get("scope").includes("https://www.googleapis.com/auth/calendar"));
     assert.equal(parsed.searchParams.get("state"), "state-xyz");
     assert.equal(parsed.searchParams.get("access_type"), "offline");
-    assert.equal(parsed.searchParams.get("prompt"), "consent");
+    // `consent` garantiza el refresh_token; `select_account` fuerza el selector
+    // de cuenta. Sin este último, Google usa la sesión activa del navegador y un
+    // dueño con varias cuentas abiertas conecta la equivocada sin darse cuenta,
+    // dejando al bot enviando correos desde su Gmail personal.
+    const prompt = parsed.searchParams.get("prompt").split(" ");
+    assert.ok(prompt.includes("consent"), "prompt debe pedir consent para obtener refresh_token");
+    assert.ok(prompt.includes("select_account"), "prompt debe forzar la elección de cuenta");
     assert.equal(parsed.searchParams.get("response_type"), "code");
 });
 
