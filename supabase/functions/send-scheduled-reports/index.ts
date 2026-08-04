@@ -1,6 +1,8 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import type { Database } from "../_shared/database.types.ts";
+import { toJson } from "../_shared/db-typing.ts";
 import {
     AI_REPORT_PROFILES,
     createAiReportOpenAiResponse,
@@ -22,12 +24,12 @@ const TIMEZONE = "America/Guayaquil";
 
 type ReportFormat = "excel" | "pdf" | "csv";
 type ReportScope = "tab" | "critical_profile";
-type SupabaseEdgeClient = ReturnType<typeof createClient>;
+type SupabaseEdgeClient = ReturnType<typeof createClient<Database>>;
 type UnknownRecord = Record<string, unknown>;
 type AiScheduledJob = { format: ReportFormat; responseId: string; status: string };
 type AiScheduledRun = {
-    id: string | number;
-    automated_report_id: string | number;
+    id: string;
+    automated_report_id: string | null;
     recipients: string;
     file_formats?: ReportFormat[];
     report_scope?: ReportScope;
@@ -352,7 +354,10 @@ const fetchConversationRows = async (supabase: any, report: any, range: { sinceI
     return rows;
 };
 
-const fetchCommercialAuditEvents = async (supabase: any, range: { sinceIso: string; untilIso: string }) => {
+const fetchCommercialAuditEvents = async (
+    supabase: any,
+    range: { sinceIso: string; untilIso: string },
+): Promise<Record<string, unknown>[]> => {
     const { data, error } = await supabase
         .schema("cw")
         .from("commercial_audit_events")
@@ -411,7 +416,7 @@ const generatedAtLocal = () => {
     return `${current.dateKey} ${current.timeKey}`;
 };
 
-const rowLabelArray = (row: any) => Array.isArray(row.labels)
+const rowLabelArray = (row: any): string[] => Array.isArray(row.labels)
     ? row.labels.map((label: unknown) => cleanText(label)).filter(Boolean)
     : [];
 
@@ -1542,7 +1547,7 @@ const finalizeAiScheduledRun = async (
             .schema("cw")
             .from("automated_report_runs")
             .update({
-                metadata: { ...metadata, ai_jobs: nextJobs, last_checked_at: new Date().toISOString() },
+                metadata: toJson({ ...metadata, ai_jobs: nextJobs, last_checked_at: new Date().toISOString()  }),
             })
             .eq("id", run.id);
         return { id: run.automated_report_id, run_id: run.id, status: "running" };
@@ -1570,7 +1575,7 @@ const finalizeAiScheduledRun = async (
         .update({
             status: "success",
             finished_at: new Date().toISOString(),
-            metadata: { ...metadata, ai_jobs: nextJobs, resend: response, finished_ai_report: true },
+            metadata: toJson({ ...metadata, ai_jobs: nextJobs, resend: response, finished_ai_report: true  }),
         })
         .eq("id", run.id);
 
@@ -1602,7 +1607,7 @@ const processPendingAiRuns = async (
         .limit(10);
 
     const runs = (data || []).filter((run: any) => normalizeAiJobs(asObject(run.metadata)).length > 0);
-    const results = [];
+    const results: Array<{ id: string | null; run_id?: string; status: string; error?: string }> = [];
     for (const run of runs) {
         try {
             results.push(await finalizeAiScheduledRun(supabase, run, env));
@@ -1751,7 +1756,8 @@ const processReport = async (supabase: any, report: any, env: { resendKey: strin
                 .eq("id", report.id);
 
             return await finalizeAiScheduledRun(supabase, {
-                id: runId,
+                // El flujo solo llega aquí tras crear la corrida, así que runId existe.
+                id: String(runId),
                 automated_report_id: report.id,
                 recipients: recipients.join(", "),
                 file_formats: formats,
@@ -1841,7 +1847,7 @@ serve(async (req) => {
         const payload = await req.json().catch(() => ({}));
         const force = payload.force === true;
         const ids = Array.isArray(payload.ids) ? payload.ids.map(String) : [];
-        const supabase = createClient(supabaseUrl, serviceRoleKey, { auth: { persistSession: false } });
+        const supabase = createClient<Database>(supabaseUrl, serviceRoleKey, { auth: { persistSession: false } });
 
         let query = supabase
             .schema("cw")

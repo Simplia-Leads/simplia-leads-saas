@@ -1,6 +1,8 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { CwInsert, asInsert } from "../_shared/db-typing.ts";
+import type { Database } from "../_shared/database.types.ts";
 import { resolveOrganizationChatwootBaseUrl } from "../_shared/chatwoot-instance.ts";
 
 const corsHeaders = {
@@ -176,7 +178,7 @@ const optionalNumber = (value: unknown) => {
 };
 
 const upsertLabelTitles = async (
-    supabase: ReturnType<typeof createClient>,
+    supabase: ReturnType<typeof createClient<Database>>,
     labels: string[],
     dashboardAccountId: number,
     chatwootAccountId: unknown,
@@ -202,7 +204,7 @@ const upsertLabelTitles = async (
 };
 
 const refreshDashboardDiscovery = async (
-    supabase: ReturnType<typeof createClient>,
+    supabase: ReturnType<typeof createClient<Database>>,
     dashboardAccountId: number,
 ) => {
     const { data, error } = await supabase
@@ -336,7 +338,7 @@ serve(async (req) => {
             throw new Error("Missing Supabase environment variables.");
         }
 
-        const supabase = createClient(supabaseUrl, serviceRoleKey);
+        const supabase = createClient<Database>(supabaseUrl, serviceRoleKey);
         const body = await req.json().catch(() => ({}));
         const requestedIds = uniqueIds(Array.isArray(body.ids) ? body.ids : []);
         const limit = Math.max(1, Number(body.limit) || DEFAULT_LIMIT);
@@ -544,7 +546,7 @@ serve(async (req) => {
             const { error } = await supabase
                 .schema("cw")
                 .from("contacts_current")
-                .upsert(uniqueContacts, { onConflict: "chatwoot_contact_id" });
+                .upsert(asInsert<CwInsert<"contacts_current">[]>(uniqueContacts), { onConflict: "chatwoot_contact_id" });
 
             if (error) throw error;
         }
@@ -553,7 +555,7 @@ serve(async (req) => {
             const { error } = await supabase
                 .schema("cw")
                 .from("conversations_current")
-                .upsert(conversationRows, { onConflict: "chatwoot_conversation_id" });
+                .upsert(asInsert<CwInsert<"conversations_current">[]>(conversationRows), { onConflict: "chatwoot_conversation_id" });
 
             if (error) throw error;
         }
@@ -562,7 +564,7 @@ serve(async (req) => {
             const { error } = await supabase
                 .schema("cw")
                 .from("conversation_label_events")
-                .upsert(labelEventRows, { onConflict: "event_key", ignoreDuplicates: true });
+                .upsert(asInsert<CwInsert<"conversation_label_events">[]>(labelEventRows), { onConflict: "event_key", ignoreDuplicates: true });
 
             if (error) throw error;
         }

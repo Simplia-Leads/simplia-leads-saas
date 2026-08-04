@@ -1,4 +1,6 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { toJson } from "../_shared/db-typing.ts";
+import type { Database } from "../_shared/database.types.ts";
 import {
     getResendEnv,
     renderSimpliaEmail,
@@ -21,7 +23,7 @@ const corsHeaders = {
 };
 
 type UnknownRecord = Record<string, unknown>;
-type SupabaseClient = ReturnType<typeof createClient>;
+type SupabaseClient = ReturnType<typeof createClient<Database>>;
 
 interface AuthProfile {
     userId: string;
@@ -373,7 +375,7 @@ const synchronizeChatwoot = async (
                     position: component.position,
                     availability: component.availability,
                     current_status: component.status,
-                    source_payload: component.sourcePayload,
+                    source_payload: toJson(component.sourcePayload),
                     last_seen_at: new Date().toISOString(),
                 })),
                 { onConflict: "source_id,external_id" },
@@ -400,7 +402,7 @@ const synchronizeChatwoot = async (
                     affected_components: incident.affectedComponents,
                     last_seen_at: new Date().toISOString(),
                     resolved_at: incident.status === "resolved" ? incident.endsAt || new Date().toISOString() : null,
-                    source_payload: incident.sourcePayload,
+                    source_payload: toJson(incident.sourcePayload),
                 }, { onConflict: "source_id,external_id" })
                 .select("id")
                 .single();
@@ -424,8 +426,8 @@ const synchronizeChatwoot = async (
                         content_hash: hash,
                         message: update.message,
                         published_at: update.publishedAt,
-                        affected_components: update.affectedComponents,
-                        source_payload: update.sourcePayload,
+                        affected_components: toJson(update.affectedComponents),
+                        source_payload: toJson(update.sourcePayload),
                     }, { onConflict: "incident_id,external_id,content_hash", ignoreDuplicates: true })
                     .select("id")
                     .maybeSingle();
@@ -786,7 +788,7 @@ Deno.serve(async (req) => {
         const supabaseUrl = Deno.env.get("SUPABASE_URL") ?? "";
         const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
         if (!supabaseUrl || !serviceRoleKey) throw new Error("Faltan variables de entorno de Supabase.");
-        const supabase = createClient(supabaseUrl, serviceRoleKey, { auth: { persistSession: false } });
+        const supabase = createClient<Database>(supabaseUrl, serviceRoleKey, { auth: { persistSession: false } });
         const body = asRecord(await req.json().catch(() => ({})));
         const action = cleanText(body.action);
         const bearer = cleanText(req.headers.get("Authorization")).replace(/^Bearer\s+/i, "");

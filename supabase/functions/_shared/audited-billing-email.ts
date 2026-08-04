@@ -1,8 +1,9 @@
-import { createClient } from "npm:@supabase/supabase-js@2";
+import type { Database } from "./database.types.ts";
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { getBillingResendEnv, sendResendEmail } from "./resend.ts";
 
 type UnknownRecord = Record<string, unknown>;
-type SupabaseClient = ReturnType<typeof createClient>;
+type SupabaseClient = ReturnType<typeof createClient<Database>>;
 
 const encoder = new TextEncoder();
 const cleanText = (value: unknown) => String(value ?? "").trim();

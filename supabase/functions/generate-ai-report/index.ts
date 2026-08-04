@@ -1,5 +1,6 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import type { Database } from "../_shared/database.types.ts";
 import {
     AI_REPORT_PROFILES,
     createAiReportOpenAiResponse,
@@ -67,7 +68,7 @@ const rangeFromPayload = (payload: GenerateAiReportPayload) => {
 };
 
 const fetchConversationRows = async (
-    supabase: ReturnType<typeof createClient>,
+    supabase: ReturnType<typeof createClient<Database>>,
     payload: GenerateAiReportPayload,
     range: { sinceIso: string; untilIso: string },
     accountId: number,
@@ -105,7 +106,7 @@ const fetchConversationRows = async (
 };
 
 const fetchCommercialAuditEvents = async (
-    supabase: ReturnType<typeof createClient>,
+    supabase: ReturnType<typeof createClient<Database>>,
     range: { sinceIso: string; untilIso: string },
     conversationIds: number[],
 ) => {
@@ -130,7 +131,7 @@ const fetchCommercialAuditEvents = async (
 };
 
 const fetchDashboardSettings = async (
-    supabase: ReturnType<typeof createClient>,
+    supabase: ReturnType<typeof createClient<Database>>,
     accountId: number,
 ) => {
     const { data, error } = await supabase
@@ -149,7 +150,7 @@ const fetchDashboardSettings = async (
 // esa vista lo hace) se le resuelve la organización objetivo en vez de la
 // suya para poder generar/leer reportes de ese negocio.
 const fetchAuthContext = async (
-    supabase: ReturnType<typeof createClient>,
+    supabase: ReturnType<typeof createClient<Database>>,
     authHeader: string | null,
     adminViewOrganizationId: string | null,
 ) => {
@@ -220,7 +221,7 @@ serve(async (req) => {
         if (!profileKey || !AI_REPORT_PROFILES[profileKey]) throw new Error("Perfil de reporte IA inválido.");
         if (!format) throw new Error("Formato de reporte IA inválido.");
 
-        const supabase = createClient(supabaseUrl, serviceRoleKey, { auth: { persistSession: false } });
+        const supabase = createClient<Database>(supabaseUrl, serviceRoleKey, { auth: { persistSession: false } });
         const adminViewOrganizationId = cleanText(req.headers.get("x-admin-view-organization")) || null;
         const { role, organizationId } = await fetchAuthContext(supabase, req.headers.get("Authorization"), adminViewOrganizationId);
         if (!role || !organizationId) {

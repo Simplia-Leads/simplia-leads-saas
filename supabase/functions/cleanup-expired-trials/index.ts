@@ -1,16 +1,22 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import type { Database, Json } from "../_shared/database.types.ts";
 import { getResendEnv, renderSimpliaEmail, sendResendEmail } from "../_shared/resend.ts";
 import { isServiceRoleRequest } from "../_shared/service-role-auth.ts";
 
 type UnknownRecord = Record<string, unknown>;
-type SupabaseClient = ReturnType<typeof createClient>;
+type SupabaseClient = ReturnType<typeof createClient<Database>>;
 
 const corsHeaders = {
     "Access-Control-Allow-Origin": "*",
     "Access-Control-Allow-Headers": "authorization, apikey, content-type",
     "Access-Control-Allow-Methods": "POST, OPTIONS",
 };
+
+// Columnas jsonb: el contenido es JSON válido por construcción, pero viene
+// de UnknownRecord y el compilador no puede demostrarlo. Un único punto de
+// conversión explícito es preferible a sembrar casts en cada insert.
+const toJson = (value: unknown) => value as Json;
 
 const cleanText = (value: unknown) => String(value ?? "").trim();
 const errorMessage = (error: unknown) =>
@@ -183,7 +189,7 @@ const sendLifecycleReminders = async (supabase: SupabaseClient) => {
             });
             await supabase
                 .from("organization_trials")
-                .update({ metadata: { ...metadata, [rule.sentKey]: [...sentThresholds, threshold] } })
+                .update({ metadata: toJson({ ...metadata, [rule.sentKey]: [...sentThresholds, threshold] }) })
                 .eq("organization_id", cleanText(row.organization_id));
             sent += 1;
         }
@@ -208,7 +214,7 @@ serve(async (req) => {
         return jsonResponse({ ok: false, error: "No autorizado." }, 401);
     }
 
-    const supabase = createClient(supabaseUrl, serviceRoleKey, { auth: { persistSession: false } });
+    const supabase = createClient<Database>(supabaseUrl, serviceRoleKey, { auth: { persistSession: false } });
     const body = await req.json().catch(() => ({})) as UnknownRecord;
     const forcedOrganizationId = cleanText(body.organization_id);
     const forceAdmin = body.force_admin === true;

@@ -5,11 +5,12 @@
 
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import type { Database } from "../_shared/database.types.ts";
 import { sendAuditedBillingEmail } from "../_shared/audited-billing-email.ts";
 import { renderBillingTransactionalEmail } from "../_shared/billing-emails.ts";
 
 type UnknownRecord = Record<string, unknown>;
-type SupabaseClient = ReturnType<typeof createClient>;
+type SupabaseClient = ReturnType<typeof createClient<Database>>;
 
 const encoder = new TextEncoder();
 const ALLOWED_TYPES = new Set(["image/png", "image/jpeg", "application/pdf"]);
@@ -183,7 +184,7 @@ const handleDeliveryEvent = async (
         .eq("resend_email_id", emailId)
         .maybeSingle();
     if (!delivery) return { ignored: "not_billing_email" };
-    const typed = delivery as UnknownRecord;
+    const typed = delivery;
     const now = new Date().toISOString();
     const patch: UnknownRecord = { provider_event_id: eventId };
 
@@ -252,7 +253,7 @@ const findOrCreateRecurringIntent = async (
         .order("created_at", { ascending: false })
         .limit(1)
         .maybeSingle();
-    if (existing) return existing as UnknownRecord;
+    if (existing) return existing;
 
     const { data: ivaRow } = await supabase
         .from("billing_settings")
@@ -277,7 +278,7 @@ const findOrCreateRecurringIntent = async (
         metadata: { source: "resend_inbound" },
     }).select("*").single();
     if (error) throw new Error(error.message);
-    return created as UnknownRecord;
+    return created;
 };
 
 const handleInbound = async (
@@ -307,7 +308,7 @@ const handleInbound = async (
         .select("*")
         .maybeSingle();
 
-    let inbound = inserted as UnknownRecord | null;
+    let inbound = inserted;
     if (insertError) {
         if (insertError.code !== "23505") throw new Error(insertError.message);
         const { data: existingFromEvent, error: existingError } = await supabase
@@ -325,10 +326,10 @@ const handleInbound = async (
                 .maybeSingle();
             if (byMessage.error) throw new Error(byMessage.error.message);
             existing = byMessage.data;
-            if (existing) return { duplicate: true, status: cleanText((existing as UnknownRecord).status), reason: "message_id" };
+            if (existing) return { duplicate: true, status: cleanText(existing.status), reason: "message_id" };
         }
         if (!existing) throw new Error("No se pudo recuperar el evento inbound duplicado.");
-        const existingStatus = cleanText((existing as UnknownRecord).status);
+        const existingStatus = cleanText(existing.status);
         if (["processed", "duplicate", "quarantined", "no_attachment", "rejected", "processing"].includes(existingStatus)) {
             return { duplicate: true, status: existingStatus };
         }
@@ -695,7 +696,7 @@ serve(async (req) => {
         const supabaseUrl = cleanText(Deno.env.get("SUPABASE_URL"));
         const serviceRoleKey = cleanText(Deno.env.get("SUPABASE_SERVICE_ROLE_KEY"));
         if (!supabaseUrl || !serviceRoleKey) throw new Error("Missing Supabase service role environment variables.");
-        const supabase = createClient(supabaseUrl, serviceRoleKey, { auth: { persistSession: false } });
+        const supabase = createClient<Database>(supabaseUrl, serviceRoleKey, { auth: { persistSession: false } });
 
         const result = eventType === "email.received"
             ? await handleInbound(supabase, eventId, data)
@@ -709,7 +710,7 @@ serve(async (req) => {
                 const serviceRoleKey = cleanText(Deno.env.get("SUPABASE_SERVICE_ROLE_KEY"));
                 const eventId = cleanText(req.headers.get("svix-id"));
                 if (supabaseUrl && serviceRoleKey && eventId) {
-                    const recoveryClient = createClient(supabaseUrl, serviceRoleKey, { auth: { persistSession: false } });
+                    const recoveryClient = createClient<Database>(supabaseUrl, serviceRoleKey, { auth: { persistSession: false } });
                     await recoveryClient.from("billing_inbound_messages").update({
                         status: "error",
                         error_message: errorMessage(error).slice(0, 2000),

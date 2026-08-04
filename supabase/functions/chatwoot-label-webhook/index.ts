@@ -1,6 +1,8 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { CwInsert, asInsert } from "../_shared/db-typing.ts";
+import type { Database } from "../_shared/database.types.ts";
 
 const corsHeaders = {
     "Access-Control-Allow-Origin": "*",
@@ -174,7 +176,7 @@ const optionalNumber = (value: unknown) => {
 };
 
 const upsertLabelTitles = async (
-    supabase: ReturnType<typeof createClient>,
+    supabase: ReturnType<typeof createClient<Database>>,
     labels: string[],
     dashboardAccountId: number,
     chatwootAccountId: unknown,
@@ -200,7 +202,7 @@ const upsertLabelTitles = async (
 };
 
 const refreshDashboardDiscovery = async (
-    supabase: ReturnType<typeof createClient>,
+    supabase: ReturnType<typeof createClient<Database>>,
     dashboardAccountId: number,
 ) => {
     const { data, error } = await supabase
@@ -212,7 +214,7 @@ const refreshDashboardDiscovery = async (
 };
 
 const pruneDashboardLabelSettings = async (
-    supabase: ReturnType<typeof createClient>,
+    supabase: ReturnType<typeof createClient<Database>>,
     dashboardAccountId: number,
 ) => {
     const { data, error } = await supabase
@@ -397,7 +399,7 @@ serve(async (req) => {
         if (!supabaseUrl || !serviceRoleKey) {
             throw new Error("Missing Supabase environment variables.");
         }
-        const supabase = createClient(supabaseUrl, serviceRoleKey);
+        const supabase = createClient<Database>(supabaseUrl, serviceRoleKey);
 
         // Every Chatwoot webhook event carries which account it belongs to,
         // either at the top level or nested in the conversation payload.
@@ -618,7 +620,7 @@ serve(async (req) => {
                     const { error: attributeHistoryError } = await supabase
                         .schema("cw")
                         .from("conversation_attribute_history")
-                        .upsert(historyRows, { onConflict: "event_key", ignoreDuplicates: true });
+                        .upsert(asInsert<CwInsert<"conversation_attribute_history">[]>(historyRows), { onConflict: "event_key", ignoreDuplicates: true });
 
                     if (attributeHistoryError) throw attributeHistoryError;
                 }
@@ -627,7 +629,7 @@ serve(async (req) => {
             const { error: conversationError } = await supabase
                 .schema("cw")
                 .from("conversations_current")
-                .upsert(conversationUpsertRow, { onConflict: "chatwoot_conversation_id" });
+                .upsert(asInsert<CwInsert<"conversations_current">>(conversationUpsertRow), { onConflict: "chatwoot_conversation_id" });
 
             if (conversationError) throw conversationError;
         }

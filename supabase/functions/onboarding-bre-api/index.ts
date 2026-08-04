@@ -1,6 +1,8 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import type { Database } from "../_shared/database.types.ts";
+import { asInsert, BreInsert } from "../_shared/db-typing.ts";
 import { ensureChatwootWebhook } from "../_shared/chatwoot-webhooks.ts";
 import { resolveOrganizationChatwootBaseUrl } from "../_shared/chatwoot-instance.ts";
 import { canCreateBreProject, type BreProjectTrialAccess } from "../_shared/onboarding-access.ts";
@@ -4889,7 +4891,7 @@ serve(async (req) => {
         const supabaseUrl = Deno.env.get("SUPABASE_URL") || "";
         const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || "";
         assert(supabaseUrl && serviceRoleKey, "Configuración de Supabase incompleta.", 500);
-        const admin = createClient(supabaseUrl, serviceRoleKey, { auth: { persistSession: false } });
+        const admin = createClient<Database>(supabaseUrl, serviceRoleKey, { auth: { persistSession: false } });
         const bre = admin.schema("bre");
         const body = await req.json();
         const action = String(body?.action || "");
@@ -6081,10 +6083,18 @@ serve(async (req) => {
             for (const result of [objectiveResult, locationsResult, agendaResult, leadFieldsResult, styleResult, fieldsResult, answersResult]) {
                 if (result.error) throw result.error;
             }
+            // El bucle de arriba ya garantiza que no hubo error, y `.single()`
+            // solo devuelve data=null cuando lo hay. Se afirma explícitamente
+            // para que el invariante quede escrito (y no solo implícito) y para
+            // fallar con un mensaje claro si algún día deja de cumplirse.
+            assert(objectiveResult.data, "No se encontró el objetivo del proyecto.");
+            assert(agendaResult.data, "No se encontró la configuración de agenda del proyecto.");
+            assert(styleResult.data, "No se encontraron las preferencias de estilo del proyecto.");
             const objective = objectiveResult.data;
             if (objective.objective === "appointments") assert((locationsResult.data || []).length > 0, "Configura al menos una sede.");
             const internalAnswer = (answersResult.data || []).find((answer: any) => answer.section_key === "internal_data" && answer.field_key === "payload");
-            validateInternalData(internalAnswer?.value);
+            assert(internalAnswer, "No se encontraron los datos internos del proyecto.");
+            validateInternalData(internalAnswer.value);
             const leadFields = leadFieldsResult.data || [];
             const normalizedLeadFields = validateLeadFieldsPayload(leadFields.map((field: any) => ({
                 fieldKey: field.field_key,
@@ -6453,6 +6463,12 @@ serve(async (req) => {
                 const internalAnswer = (answersResult.data || []).find((answer: any) => answer.field_key === "payload");
                 const { data: referenceRows, error: referenceError } = await bre.from("location_references").select("*").eq("project_id", project.id);
                 if (referenceError) throw referenceError;
+                // El bucle de arriba lanza si hubo error, y `.single()` solo deja
+                // data=null en ese caso. Se afirma aquí, en el origen, para que
+                // todos los consumidores reciban el tipo ya sin null.
+                assert(objectiveResult.data, "No se encontró el objetivo del proyecto.");
+                assert(agendaResult.data, "No se encontró la configuración de agenda del proyecto.");
+                assert(styleResult.data, "No se encontraron las preferencias de estilo del proyecto.");
                 return {
                     objective: objectiveResult.data,
                     locations: mergeLocationReferencesIntoRows(locationsResult.data || [], referenceRows || []),
@@ -6669,10 +6685,13 @@ serve(async (req) => {
                     group: entry.group,
                     hasOverride: overridesByKey.has(String(entry.name)),
                 }));
+                // Acceso por clave dinámica (`monday_enabled`, `tuesday_start`...): el tipo
+                // generado no tiene índice, así que se estrecha aquí en un solo punto.
+                const hours = serviceHours as Record<string, unknown> | null;
                 const dayWindow = (dayKey: string, defaultEnabled: boolean, defaultStart: string, defaultEnd: string) => ({
-                    enabled: serviceHours?.[`${dayKey}_enabled`] ?? defaultEnabled,
-                    start: serviceHours?.[`${dayKey}_start`]?.slice(0, 5) || defaultStart,
-                    end: serviceHours?.[`${dayKey}_end`]?.slice(0, 5) || defaultEnd,
+                    enabled: (hours?.[`${dayKey}_enabled`] as boolean | undefined) ?? defaultEnabled,
+                    start: (hours?.[`${dayKey}_start`] as string | undefined)?.slice(0, 5) || defaultStart,
+                    end: (hours?.[`${dayKey}_end`] as string | undefined)?.slice(0, 5) || defaultEnd,
                 });
                 return {
                     botEnabled: project.bot_enabled !== false,
@@ -6811,11 +6830,11 @@ serve(async (req) => {
                     const legalText = String(payload.lopdpText || "").trim();
                     if (legalText) {
                         assert(legalText.length >= 20, "El texto legal de protección de datos es demasiado corto.");
-                        assertDb(await bre.from("lopdp_config").upsert({
+                        assertDb(await bre.from("lopdp_config").upsert(asInsert<BreInsert<"lopdp_config">>({
                             project_id: project.id,
                             legal_text: legalText,
                             status: "generated",
-                        }, { onConflict: "project_id" }));
+                        }), { onConflict: "project_id" }));
                         summary.lopdpUpdated = true;
                     }
                     summary.restrictionsLength = restrictions.length;
@@ -6890,7 +6909,7 @@ serve(async (req) => {
                     // clave de la app del negocio para que el gasto quede en su
                     // propio Project de OpenAI (SL-PMO-010).
                     const { data: settingsAppKey } = await admin.rpc("get_organization_secret", {
-                        p_organization_id: project.organization_id,
+                        p_organization_id: String(project.organization_id),
                         p_secret_key: "openai_api_key_app",
                     });
                     const geoEnricherResult = await buildDetailedLocationReferencesWithAi({

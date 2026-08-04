@@ -1,5 +1,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { PublicUpdate, asInsert } from "../_shared/db-typing.ts";
+import type { Database } from "../_shared/database.types.ts";
 import { getResendEnv, renderSimpliaEmail, sendResendEmail } from "../_shared/resend.ts";
 import { isServiceRoleRequest } from "../_shared/service-role-auth.ts";
 import {
@@ -17,7 +19,7 @@ const corsHeaders = {
 };
 
 type UnknownRecord = Record<string, any>;
-type SupabaseClient = ReturnType<typeof createClient>;
+type SupabaseClient = ReturnType<typeof createClient<Database>>;
 
 const HELP_EVENTS = new Set([
     "help_center_viewed",
@@ -488,7 +490,7 @@ const replyToTicket = async (supabase: SupabaseClient, profile: AuthProfile, bod
         updates.resolution_due_at = transition.resolutionDueAt;
     }
 
-    const { error: updateError } = await supabase.from("support_tickets").update(updates).eq("id", ticket.id);
+    const { error: updateError } = await supabase.from("support_tickets").update(asInsert<PublicUpdate<"support_tickets">>(updates)).eq("id", ticket.id);
     if (updateError) throw new Error(updateError.message);
 
     const { data: inserted, error: insertError } = await supabase.from("support_ticket_updates").insert({
@@ -681,7 +683,7 @@ const adminReplyTicket = async (supabase: SupabaseClient, admin: AuthProfile, bo
         updates.resolution_due_at = transition.resolutionDueAt;
     }
 
-    const { data: updated, error: updateError } = await supabase.from("support_tickets").update(updates).eq("id", ticketId).select("*").single();
+    const { data: updated, error: updateError } = await supabase.from("support_tickets").update(asInsert<PublicUpdate<"support_tickets">>(updates)).eq("id", ticketId).select("*").single();
     if (updateError) throw new Error(updateError.message);
 
     const { data: inserted, error: insertError } = await supabase.from("support_ticket_updates").insert({
@@ -1106,7 +1108,7 @@ const updateTicket = async (supabase: SupabaseClient, profile: AuthProfile, body
         if (body[inputKey] !== undefined) updates[dbKey] = asBoolean(body[inputKey]);
     }
 
-    const { data, error } = await supabase.from("support_tickets").update(updates).eq("id", ticketId).select("*").single();
+    const { data, error } = await supabase.from("support_tickets").update(asInsert<PublicUpdate<"support_tickets">>(updates)).eq("id", ticketId).select("*").single();
     if (error) throw new Error(error.message);
     const updateType = changeMetadata.status
         ? (["resolved", "closed"].includes(status) ? "resolution" : "status_change")
@@ -1158,7 +1160,7 @@ Deno.serve(async (req) => {
         const supabaseUrl = Deno.env.get("SUPABASE_URL") ?? "";
         const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
         if (!supabaseUrl || !serviceRoleKey) throw new Error("Faltan variables de entorno de Supabase.");
-        const supabase = createClient(supabaseUrl, serviceRoleKey, { auth: { persistSession: false } });
+        const supabase = createClient<Database>(supabaseUrl, serviceRoleKey, { auth: { persistSession: false } });
         const body = await req.json().catch(() => ({} as UnknownRecord));
         const action = cleanText(body.action);
 

@@ -8,11 +8,12 @@
 
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import type { Database, Json } from "../_shared/database.types.ts";
 import { renderBillingDunningEmail, renderUsageAlertEmail } from "../_shared/billing-emails.ts";
 import { getBillingResendEnv, sendResendEmail } from "../_shared/resend.ts";
 
 type UnknownRecord = Record<string, unknown>;
-type SupabaseClient = ReturnType<typeof createClient>;
+type SupabaseClient = ReturnType<typeof createClient<Database>>;
 
 const corsHeaders = {
     "Access-Control-Allow-Origin": "*",
@@ -21,6 +22,11 @@ const corsHeaders = {
 };
 
 const encoder = new TextEncoder();
+// Columnas jsonb: el contenido es JSON válido por construcción, pero viene
+// de UnknownRecord y el compilador no puede demostrarlo. Un único punto de
+// conversión explícito es preferible a sembrar casts en cada insert.
+const toJson = (value: unknown) => value as Json;
+
 const cleanText = (value: unknown) => String(value ?? "").trim();
 const errorMessage = (error: unknown) => error instanceof Error ? error.message : String(error);
 
@@ -108,11 +114,11 @@ const markFailed = async (supabase: SupabaseClient, delivery: UnknownRecord, mes
             billing_period_id: cleanText(delivery.billing_period_id),
             stage: "delivery_failed",
             priority: "urgent",
-            metadata: {
+            metadata: toJson({
                 notification_delivery_id: delivery.id,
                 event_code: delivery.event_code,
                 last_error: message.slice(0, 1000),
-            },
+            }),
         }, { onConflict: "billing_period_id,stage", ignoreDuplicates: true });
     }
 };
@@ -125,7 +131,7 @@ serve(async (req) => {
         if (!supabaseUrl || !serviceRoleKey) throw new Error("Missing Supabase service role environment variables.");
 
         const body = await req.json().catch(() => ({})) as UnknownRecord;
-        const supabase = createClient(supabaseUrl, serviceRoleKey, { auth: { persistSession: false } });
+        const supabase = createClient<Database>(supabaseUrl, serviceRoleKey, { auth: { persistSession: false } });
         const now = new Date();
 
         const { data: featuresRow } = await supabase

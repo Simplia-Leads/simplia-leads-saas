@@ -1,6 +1,8 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { toJson } from "../_shared/db-typing.ts";
+import type { Database } from "../_shared/database.types.ts";
 import {
     deleteMetaAccessToken,
     getMetaAccessToken,
@@ -13,7 +15,7 @@ const corsHeaders = {
     "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
 };
 
-type SupabaseClient = ReturnType<typeof createClient>;
+type SupabaseClient = ReturnType<typeof createClient<Database>>;
 type UnknownRecord = Record<string, any>;
 
 const DEFAULT_ACCOUNT_ID = 0;
@@ -401,8 +403,8 @@ const logCapiEvent = async (
             event_id: row.eventId || null,
             status: row.status,
             test_mode: Boolean(row.testMode),
-            request_payload: row.requestPayload || {},
-            response_payload: row.responsePayload || {},
+            request_payload: toJson(row.requestPayload || {}),
+            response_payload: toJson(row.responsePayload || {}),
             error_message: row.errorMessage || null,
             sent_at: row.status === "skipped" ? null : new Date().toISOString(),
         });
@@ -535,7 +537,7 @@ serve(async (req) => {
         const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
         if (!supabaseUrl || !serviceRoleKey) throw new Error("Missing Supabase service role environment variables.");
 
-        const supabase = createClient(supabaseUrl, serviceRoleKey, { auth: { persistSession: false } });
+        const supabase = createClient<Database>(supabaseUrl, serviceRoleKey, { auth: { persistSession: false } });
         const body = await req.json().catch(() => ({}));
         const authProfile = await getAuthProfile(supabase, req.headers.get("Authorization"));
         if (!authProfile?.role) return jsonResponse({ ok: false, error: "No autenticado." }, { status: 401 });

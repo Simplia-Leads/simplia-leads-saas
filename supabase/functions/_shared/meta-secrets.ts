@@ -3,8 +3,9 @@
 // Vault está keyed por organization_id — este módulo hace ese puente.
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import type { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import type { Database } from "./database.types.ts";
 
-type SupabaseClient = ReturnType<typeof createClient>;
+type SupabaseClient = ReturnType<typeof createClient<Database>>;
 export type MetaSecretKey = "meta_ads_access_token" | "meta_capi_access_token";
 
 const cleanText = (value: unknown) => String(value ?? "").trim();

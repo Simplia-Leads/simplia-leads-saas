@@ -1178,9 +1178,57 @@ mismo SQL. No bloquean `db push` y son el registro histórico de lo que realment
 
 ### 30.4 Deuda conocida que queda abierta (a propósito)
 
-- **`npm run typecheck:functions:full`** sigue reportando ~440 errores preexistentes de tipado en las Edge
-  Functions, por crear el cliente de `supabase-js` sin tipos generados. Por eso el gate usa `deno lint` con
-  `no-undef` en vez del `deno check` completo: un gate siempre en rojo se ignora. Arreglarlo = generar los
-  tipos de la base y enhebrarlos.
+- ~~**`npm run typecheck:functions:full`** reporta ~440 errores preexistentes.~~ **Resuelto el 2026-08-04, ver §31.**
 - **`bre._matcher_backup_20260803`**: respaldo del matcher previo al arreglo de §25. Se conserva mientras se
   valida en producción; se puede borrar cuando el matcher lleve un tiempo estable.
+
+
+## 31. Tipado real de las Edge Functions y trinquete en el gate (2026-08-04)
+
+`deno check` reportaba **420 errores** en las Edge Functions, así que nunca se pudo meter en el gate. El gate
+usaba solo `deno lint` con `no-undef`, que atrapa identificadores inexistentes pero no comprueba tipos.
+
+**La causa era una sola**: el cliente de `supabase-js` se creaba sin los tipos de la base, así que cada
+payload de insert/update era `never` y no se comprobaba nada. El 96% de los errores venía de ahí.
+
+### 31.1 Cómo se resolvió
+
+1. **Tipos generados**: `supabase/functions/_shared/database.types.ts` (7.9k líneas, esquemas `public`, `bre`
+   y `cw`), commiteado a propósito para que el gate sea reproducible sin acceso a la base.
+2. **Enhebrado**: `createClient<Database>` y `ReturnType<typeof createClient<Database>>` en las 19 funciones y
+   en los helpers compartidos. Un helper importaba `supabase-js` por `npm:` en vez de `esm.sh`, lo que creaba
+   **dos copias incompatibles del mismo tipo**; unificado.
+3. **Dos helpers nuevos**, para no sembrar `as` por todos lados:
+   - `_shared/db-typing.ts`: `toJson` (columnas `jsonb`), `asInsert<T>` (límite de confianza explícito y
+     buscable para payloads construidos desde datos externos ya validados) y alias `PublicInsert` /
+     `PublicUpdate` / `CwInsert` / `BreInsert`.
+   - `_shared/encoding.ts`: `encodeUtf8`, porque `TextEncoder` devuelve `Uint8Array<ArrayBufferLike>` y
+     `crypto.subtle` pide `ArrayBufferView<ArrayBuffer>` desde TS 5.7.
+
+### 31.2 Defectos reales que destapó
+
+No fue solo ruido de tipos:
+
+- Varios resultados de `.single()` se leían **sin comprobar null**. El bucle previo lanzaba si había error, así
+  que en la práctica no fallaba, pero el invariante era implícito: ahora está escrito con `assert()` **en el
+  origen** (`loadBotSettingsData`), así que todos los consumidores reciben el tipo ya sin null.
+- `send-scheduled-reports` declaraba `id: string | number` para una columna uuid, y `automated_report_id` sin
+  el `| null` que sí tiene la base.
+- `fetchCommercialAuditEvents` devolvía `any[] | null` hacia un parámetro que esperaba objetos.
+
+### 31.3 El trinquete
+
+`scripts/typecheck-functions.mjs`, ya dentro de `npm run check`:
+
+- `deno check` **completo** sobre las **17 de 19** funciones limpias. Si alguna se ensucia, el gate falla.
+- Las 2 con deuda (`payments-onboarding-api` 92, `billing-email-webhook` 27) están en `PENDIENTES` con su
+  cifra actual: solo informan, **pero el gate también falla si esa cifra crece**. La deuda solo puede encoger.
+- Al limpiar una, se quita de la lista y queda protegida para siempre.
+
+Probado que detecta regresiones de verdad: se introdujo a propósito un `.eq("columna_que_no_existe", 1)` en
+`support-api` y el gate falló; al revertirlo, verde.
+
+Las 19 funciones se redesplegaron y responden correctamente en producción (401/400 sin sesión, ni un 500).
+
+> **Regenerar `database.types.ts`** cuando una migración cambie una tabla que toquen las funciones:
+> `npx supabase gen types typescript --linked --schema public --schema bre --schema cw > supabase/functions/_shared/database.types.ts`

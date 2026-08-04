@@ -1,5 +1,6 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import type { Database } from "../_shared/database.types.ts";
 
 const serve = Deno.serve;
 
@@ -8,11 +9,16 @@ const corsHeaders = {
     "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type, x-admin-view-account, x-admin-view-organization",
 };
 
-type SupabaseClient = ReturnType<typeof createClient>;
+type SupabaseClient = ReturnType<typeof createClient<Database>>;
 type UnknownRecord = Record<string, any>;
 
 const ADMIN_ROLES = ["company_owner", "company_admin"];
-const INVITABLE_ROLES = ["company_admin", "project_admin", "marketing", "operator", "viewer"];
+// `as const` + InvitableRole: el guard de más abajo pasa a estrechar el tipo,
+// así el rol que llega a la base ya no es un string cualquiera.
+const INVITABLE_ROLES = ["company_admin", "project_admin", "marketing", "operator", "viewer"] as const;
+type InvitableRole = (typeof INVITABLE_ROLES)[number];
+const isInvitableRole = (value: string): value is InvitableRole =>
+    (INVITABLE_ROLES as readonly string[]).includes(value);
 
 const cleanText = (value: unknown) => String(value ?? "").trim();
 
@@ -100,7 +106,7 @@ serve(async (req) => {
         const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
         if (!supabaseUrl || !serviceRoleKey) throw new Error("Missing Supabase service role environment variables.");
 
-        const supabase = createClient(supabaseUrl, serviceRoleKey, { auth: { persistSession: false } });
+        const supabase = createClient<Database>(supabaseUrl, serviceRoleKey, { auth: { persistSession: false } });
         const body = await req.json().catch(() => ({} as UnknownRecord));
         const adminViewOrganizationId = cleanText(req.headers.get("x-admin-view-organization")) || null;
         const profile = await getAuthProfile(supabase, req.headers.get("Authorization"), adminViewOrganizationId);
@@ -160,7 +166,7 @@ serve(async (req) => {
             if (!email || !email.includes("@")) {
                 return jsonResponse({ ok: false, error: "Ingresa un correo válido." }, { status: 400 });
             }
-            if (!INVITABLE_ROLES.includes(role)) {
+            if (!isInvitableRole(role)) {
                 return jsonResponse({ ok: false, error: `Rol inválido: ${role}` }, { status: 400 });
             }
 

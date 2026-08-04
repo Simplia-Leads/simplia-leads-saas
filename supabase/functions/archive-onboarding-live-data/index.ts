@@ -8,6 +8,7 @@
 // n8n workflow reads/writes; cw.* is the durable historical archive.
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import type { Database } from "../_shared/database.types.ts";
 import { resolveAppointmentTimezone } from "../_shared/timezone.ts";
 
 const corsHeaders = {
@@ -66,7 +67,7 @@ serve(async (req) => {
         const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
         if (!supabaseUrl || !serviceRoleKey) throw new Error("Missing Supabase service role environment variables.");
 
-        const admin = createClient(supabaseUrl, serviceRoleKey, { auth: { persistSession: false } });
+        const admin = createClient<Database>(supabaseUrl, serviceRoleKey, { auth: { persistSession: false } });
         const bre = admin.schema("bre");
         const cw = admin.schema("cw");
         const now = new Date();

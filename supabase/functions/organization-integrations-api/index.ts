@@ -1,6 +1,9 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import type { Database } from "../_shared/database.types.ts";
+import { PublicInsert, PublicUpdate, asInsert } from "../_shared/db-typing.ts";
+import { encodeUtf8 } from "../_shared/encoding.ts";
 import { ensureChatwootWebhook } from "../_shared/chatwoot-webhooks.ts";
 import { ensureChatwootLabels, ensureChatwootContactAttributes } from "../_shared/chatwoot-provisioning.ts";
 import {
@@ -24,7 +27,7 @@ const corsHeaders = {
     "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type, x-admin-view-account, x-admin-view-organization",
 };
 
-type SupabaseClient = ReturnType<typeof createClient>;
+type SupabaseClient = ReturnType<typeof createClient<Database>>;
 type UnknownRecord = Record<string, any>;
 
 const ADMIN_ROLES = ["company_owner", "company_admin"];
@@ -52,7 +55,7 @@ const trialIdentityFingerprint = async (kind: "ruc" | "email", value: string) =>
     if (!pepper) throw new Error("TRIAL_IDENTITY_PEPPER no está configurado.");
     const key = await crypto.subtle.importKey(
         "raw",
-        new TextEncoder().encode(pepper),
+        encodeUtf8(pepper),
         { name: "HMAC", hash: "SHA-256" },
         false,
         ["sign"],
@@ -60,7 +63,7 @@ const trialIdentityFingerprint = async (kind: "ruc" | "email", value: string) =>
     const signature = await crypto.subtle.sign(
         "HMAC",
         key,
-        new TextEncoder().encode(`${kind}:${value}`),
+        encodeUtf8(`${kind}:${value}`),
     );
     return Array.from(new Uint8Array(signature))
         .map((byte) => byte.toString(16).padStart(2, "0"))
@@ -636,7 +639,7 @@ serve(async (req) => {
         const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
         if (!supabaseUrl || !serviceRoleKey) throw new Error("Missing Supabase service role environment variables.");
 
-        const supabase = createClient(supabaseUrl, serviceRoleKey, { auth: { persistSession: false } });
+        const supabase = createClient<Database>(supabaseUrl, serviceRoleKey, { auth: { persistSession: false } });
         const body = await req.json().catch(() => ({} as UnknownRecord));
         const adminViewOrganizationId = cleanText(req.headers.get("x-admin-view-organization")) || null;
         const profile = await getAuthProfile(supabase, req.headers.get("Authorization"), adminViewOrganizationId);
@@ -1722,7 +1725,7 @@ serve(async (req) => {
 
             const { error: updateError } = await supabase
                 .from("organization_subscriptions")
-                .update(updates)
+                .update(asInsert<PublicUpdate<"organization_subscriptions">>(updates))
                 .eq("organization_id", targetOrganizationId);
             if (updateError) throw new Error(updateError.message);
 
@@ -1923,7 +1926,7 @@ serve(async (req) => {
             if (!Object.keys(updates).length) {
                 return jsonResponse({ ok: false, error: "Nada que actualizar." }, { status: 400 });
             }
-            const { error } = await supabase.from("subscription_plans").update(updates).eq("id", planId);
+            const { error } = await supabase.from("subscription_plans").update(asInsert<PublicUpdate<"subscription_plans">>(updates)).eq("id", planId);
             if (error) throw new Error(error.message);
             return jsonResponse({ ok: true });
         }
@@ -1965,7 +1968,7 @@ serve(async (req) => {
                 .maybeSingle();
             const nextDisplayOrder = Number((maxOrderRow as UnknownRecord | null)?.display_order ?? 0) + 1;
 
-            const { error } = await supabase.from("subscription_plans").insert({
+            const { error } = await supabase.from("subscription_plans").insert(asInsert<PublicInsert<"subscription_plans">>({
                 code,
                 name,
                 ...requiredNumeric,
@@ -1974,7 +1977,7 @@ serve(async (req) => {
                 display_order: nextDisplayOrder,
                 iva_included: true,
                 features: [],
-            });
+            }));
             if (error) {
                 if (String(error.message).toLowerCase().includes("duplicate")) {
                     return jsonResponse({ ok: false, error: `Ya existe un plan con code "${code}".` }, { status: 400 });
@@ -2148,7 +2151,7 @@ serve(async (req) => {
                 return jsonResponse({ ok: false, error: "Nada que actualizar." }, { status: 400 });
             }
 
-            const { error } = await supabase.from("billing_discounts").update(updates).eq("id", discountId);
+            const { error } = await supabase.from("billing_discounts").update(asInsert<PublicUpdate<"billing_discounts">>(updates)).eq("id", discountId);
             if (error) {
                 if (String(error.message).toLowerCase().includes("duplicate")) {
                     return jsonResponse({ ok: false, error: `Ya existe un código de descuento "${cleanText(updates.code)}".` }, { status: 400 });

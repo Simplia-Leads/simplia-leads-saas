@@ -1,0 +1,7900 @@
+export type Json =
+  | string
+  | number
+  | boolean
+  | null
+  | { [key: string]: Json | undefined }
+  | Json[]
+
+export type Database = {
+  // Allows to automatically instantiate createClient with right options
+  // instead of createClient<Database, { PostgrestVersion: 'XX' }>(URL, KEY)
+  __InternalSupabase: {
+    PostgrestVersion: "14.5"
+  }
+  bre: {
+    Tables: {
+      agenda_configs: {
+        Row: {
+          capacity_per_slot: number
+          created_at: string
+          duration_minutes: number
+          notes: string | null
+          project_id: string
+          start_interval_minutes: number
+          timezone: string
+          updated_at: string
+          updated_by: string | null
+          weekly_hours: Json
+        }
+        Insert: {
+          capacity_per_slot: number
+          created_at?: string
+          duration_minutes: number
+          notes?: string | null
+          project_id: string
+          start_interval_minutes: number
+          timezone?: string
+          updated_at?: string
+          updated_by?: string | null
+          weekly_hours?: Json
+        }
+        Update: {
+          capacity_per_slot?: number
+          created_at?: string
+          duration_minutes?: number
+          notes?: string | null
+          project_id?: string
+          start_interval_minutes?: number
+          timezone?: string
+          updated_at?: string
+          updated_by?: string | null
+          weekly_hours?: Json
+        }
+        Relationships: [
+          {
+            foreignKeyName: "agenda_configs_project_id_fkey"
+            columns: ["project_id"]
+            isOneToOne: true
+            referencedRelation: "projects"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      ai_runs: {
+        Row: {
+          completed_at: string | null
+          created_at: string
+          error_message: string | null
+          id: string
+          input_hash: string | null
+          model: string
+          output_payload: Json | null
+          project_id: string
+          purpose: string
+          scrape_run_id: string | null
+          status: string
+        }
+        Insert: {
+          completed_at?: string | null
+          created_at?: string
+          error_message?: string | null
+          id?: string
+          input_hash?: string | null
+          model: string
+          output_payload?: Json | null
+          project_id: string
+          purpose: string
+          scrape_run_id?: string | null
+          status: string
+        }
+        Update: {
+          completed_at?: string | null
+          created_at?: string
+          error_message?: string | null
+          id?: string
+          input_hash?: string | null
+          model?: string
+          output_payload?: Json | null
+          project_id?: string
+          purpose?: string
+          scrape_run_id?: string | null
+          status?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "ai_runs_project_id_fkey"
+            columns: ["project_id"]
+            isOneToOne: false
+            referencedRelation: "projects"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "ai_runs_scrape_run_id_fkey"
+            columns: ["scrape_run_id"]
+            isOneToOne: false
+            referencedRelation: "scrape_runs"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      audit_logs: {
+        Row: {
+          action: string
+          actor_id: string | null
+          actor_type: string
+          created_at: string
+          entity_id: string | null
+          entity_type: string
+          id: number
+          payload: Json
+          project_id: string | null
+        }
+        Insert: {
+          action: string
+          actor_id?: string | null
+          actor_type: string
+          created_at?: string
+          entity_id?: string | null
+          entity_type: string
+          id?: never
+          payload?: Json
+          project_id?: string | null
+        }
+        Update: {
+          action?: string
+          actor_id?: string | null
+          actor_type?: string
+          created_at?: string
+          entity_id?: string | null
+          entity_type?: string
+          id?: never
+          payload?: Json
+          project_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "audit_logs_project_id_fkey"
+            columns: ["project_id"]
+            isOneToOne: false
+            referencedRelation: "projects"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      context_fields: {
+        Row: {
+          alternatives: Json
+          category: string
+          confidence: string | null
+          contradiction: boolean
+          created_at: string
+          field_key: string
+          id: string
+          origin: string
+          project_id: string
+          required_for_base: boolean
+          status: string
+          updated_at: string
+          updated_by: string | null
+          value: Json | null
+        }
+        Insert: {
+          alternatives?: Json
+          category: string
+          confidence?: string | null
+          contradiction?: boolean
+          created_at?: string
+          field_key: string
+          id?: string
+          origin: string
+          project_id: string
+          required_for_base?: boolean
+          status: string
+          updated_at?: string
+          updated_by?: string | null
+          value?: Json | null
+        }
+        Update: {
+          alternatives?: Json
+          category?: string
+          confidence?: string | null
+          contradiction?: boolean
+          created_at?: string
+          field_key?: string
+          id?: string
+          origin?: string
+          project_id?: string
+          required_for_base?: boolean
+          status?: string
+          updated_at?: string
+          updated_by?: string | null
+          value?: Json | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "context_fields_project_id_fkey"
+            columns: ["project_id"]
+            isOneToOne: false
+            referencedRelation: "projects"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      field_evidence: {
+        Row: {
+          captured_at: string
+          content_hash: string
+          context_field_id: string
+          created_at: string
+          id: string
+          original_text: string
+          source_id: string | null
+          source_type: string
+          url: string
+        }
+        Insert: {
+          captured_at: string
+          content_hash: string
+          context_field_id: string
+          created_at?: string
+          id?: string
+          original_text: string
+          source_id?: string | null
+          source_type: string
+          url: string
+        }
+        Update: {
+          captured_at?: string
+          content_hash?: string
+          context_field_id?: string
+          created_at?: string
+          id?: string
+          original_text?: string
+          source_id?: string | null
+          source_type?: string
+          url?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "field_evidence_context_field_id_fkey"
+            columns: ["context_field_id"]
+            isOneToOne: false
+            referencedRelation: "context_fields"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "field_evidence_source_id_fkey"
+            columns: ["source_id"]
+            isOneToOne: false
+            referencedRelation: "sources"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      filter_rules: {
+        Row: {
+          created_at: string
+          display_order: number
+          gate_type: string
+          id: string
+          metadata: Json
+          placement: string
+          project_id: string
+          question: string
+          reason: string | null
+          rule_key: string
+        }
+        Insert: {
+          created_at?: string
+          display_order?: number
+          gate_type: string
+          id?: string
+          metadata?: Json
+          placement: string
+          project_id: string
+          question: string
+          reason?: string | null
+          rule_key: string
+        }
+        Update: {
+          created_at?: string
+          display_order?: number
+          gate_type?: string
+          id?: string
+          metadata?: Json
+          placement?: string
+          project_id?: string
+          question?: string
+          reason?: string | null
+          rule_key?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "filter_rules_project_id_fkey"
+            columns: ["project_id"]
+            isOneToOne: false
+            referencedRelation: "projects"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      lead_capture_fields: {
+        Row: {
+          blocks_early_flow: boolean
+          capture_timing: string
+          created_at: string
+          custom_key: string | null
+          display_order: number
+          enabled: boolean
+          field_key: string
+          id: string
+          label: string
+          project_id: string
+          reason: string | null
+          required: boolean
+          updated_at: string
+          updated_by: string | null
+        }
+        Insert: {
+          blocks_early_flow?: boolean
+          capture_timing?: string
+          created_at?: string
+          custom_key?: string | null
+          display_order?: number
+          enabled?: boolean
+          field_key: string
+          id?: string
+          label: string
+          project_id: string
+          reason?: string | null
+          required?: boolean
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Update: {
+          blocks_early_flow?: boolean
+          capture_timing?: string
+          created_at?: string
+          custom_key?: string | null
+          display_order?: number
+          enabled?: boolean
+          field_key?: string
+          id?: string
+          label?: string
+          project_id?: string
+          reason?: string | null
+          required?: boolean
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "lead_capture_fields_project_id_fkey"
+            columns: ["project_id"]
+            isOneToOne: false
+            referencedRelation: "projects"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      location_references: {
+        Row: {
+          confidence: string | null
+          created_at: string
+          id: string
+          location_id: string
+          project_id: string
+          reference_type: string
+          value: string
+        }
+        Insert: {
+          confidence?: string | null
+          created_at?: string
+          id?: string
+          location_id: string
+          project_id: string
+          reference_type: string
+          value: string
+        }
+        Update: {
+          confidence?: string | null
+          created_at?: string
+          id?: string
+          location_id?: string
+          project_id?: string
+          reference_type?: string
+          value?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "location_references_location_id_fkey"
+            columns: ["location_id"]
+            isOneToOne: false
+            referencedRelation: "locations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "location_references_project_id_fkey"
+            columns: ["project_id"]
+            isOneToOne: false
+            referencedRelation: "projects"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      locations: {
+        Row: {
+          address: string
+          appointment_timezone: string | null
+          created_at: string
+          display_order: number
+          google_maps_url: string | null
+          hours: string
+          id: string
+          location_status: string
+          name: string
+          project_id: string
+          updated_at: string
+          updated_by: string | null
+        }
+        Insert: {
+          address: string
+          appointment_timezone?: string | null
+          created_at?: string
+          display_order?: number
+          google_maps_url?: string | null
+          hours: string
+          id?: string
+          location_status?: string
+          name: string
+          project_id: string
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Update: {
+          address?: string
+          appointment_timezone?: string | null
+          created_at?: string
+          display_order?: number
+          google_maps_url?: string | null
+          hours?: string
+          id?: string
+          location_status?: string
+          name?: string
+          project_id?: string
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "locations_project_id_fkey"
+            columns: ["project_id"]
+            isOneToOne: false
+            referencedRelation: "projects"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      lopdp_config: {
+        Row: {
+          country: string | null
+          created_at: string
+          legal_text: string
+          placement_option: number
+          project_id: string
+          status: string
+          updated_at: string
+        }
+        Insert: {
+          country?: string | null
+          created_at?: string
+          legal_text: string
+          placement_option: number
+          project_id: string
+          status?: string
+          updated_at?: string
+        }
+        Update: {
+          country?: string | null
+          created_at?: string
+          legal_text?: string
+          placement_option?: number
+          project_id?: string
+          status?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "lopdp_config_project_id_fkey"
+            columns: ["project_id"]
+            isOneToOne: true
+            referencedRelation: "projects"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      matcher_versions: {
+        Row: {
+          created_at: string
+          created_by: string | null
+          id: string
+          labels: Json
+          matcher_code: string
+          matcher_config: Json
+          project_id: string
+          published_at: string | null
+          published_by: string | null
+          status: string
+          version_number: number
+        }
+        Insert: {
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          labels: Json
+          matcher_code: string
+          matcher_config: Json
+          project_id: string
+          published_at?: string | null
+          published_by?: string | null
+          status?: string
+          version_number: number
+        }
+        Update: {
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          labels?: Json
+          matcher_code?: string
+          matcher_config?: Json
+          project_id?: string
+          published_at?: string | null
+          published_by?: string | null
+          status?: string
+          version_number?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "matcher_versions_project_id_fkey"
+            columns: ["project_id"]
+            isOneToOne: false
+            referencedRelation: "projects"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      operational_objectives: {
+        Row: {
+          calendar_email: string | null
+          created_at: string
+          location_term: string | null
+          meet_status: string
+          meeting_setup_fee_usd: number | null
+          objective: string
+          project_id: string
+          updated_at: string
+          updated_by: string | null
+        }
+        Insert: {
+          calendar_email?: string | null
+          created_at?: string
+          location_term?: string | null
+          meet_status?: string
+          meeting_setup_fee_usd?: number | null
+          objective: string
+          project_id: string
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Update: {
+          calendar_email?: string | null
+          created_at?: string
+          location_term?: string | null
+          meet_status?: string
+          meeting_setup_fee_usd?: number | null
+          objective?: string
+          project_id?: string
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "operational_objectives_project_id_fkey"
+            columns: ["project_id"]
+            isOneToOne: true
+            referencedRelation: "projects"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      project_members: {
+        Row: {
+          created_at: string
+          member_role: string
+          project_id: string
+          user_id: string
+        }
+        Insert: {
+          created_at?: string
+          member_role: string
+          project_id: string
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          member_role?: string
+          project_id?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "project_members_project_id_fkey"
+            columns: ["project_id"]
+            isOneToOne: false
+            referencedRelation: "projects"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      projects: {
+        Row: {
+          bot_enabled: boolean
+          completed_at: string | null
+          completion_payload: Json | null
+          created_at: string
+          created_by: string
+          current_step: string
+          id: string
+          name: string
+          operational_completed_at: string | null
+          operational_completion_payload: Json | null
+          organization_id: string | null
+          status: string
+          updated_at: string
+        }
+        Insert: {
+          bot_enabled?: boolean
+          completed_at?: string | null
+          completion_payload?: Json | null
+          created_at?: string
+          created_by: string
+          current_step?: string
+          id?: string
+          name: string
+          operational_completed_at?: string | null
+          operational_completion_payload?: Json | null
+          organization_id?: string | null
+          status?: string
+          updated_at?: string
+        }
+        Update: {
+          bot_enabled?: boolean
+          completed_at?: string | null
+          completion_payload?: Json | null
+          created_at?: string
+          created_by?: string
+          current_step?: string
+          id?: string
+          name?: string
+          operational_completed_at?: string | null
+          operational_completion_payload?: Json | null
+          organization_id?: string | null
+          status?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      prompt_blocks: {
+        Row: {
+          block_key: string
+          content: string
+          created_at: string
+          id: string
+          metadata: Json
+          project_id: string
+          prompt_version_id: string
+        }
+        Insert: {
+          block_key: string
+          content: string
+          created_at?: string
+          id?: string
+          metadata?: Json
+          project_id: string
+          prompt_version_id: string
+        }
+        Update: {
+          block_key?: string
+          content?: string
+          created_at?: string
+          id?: string
+          metadata?: Json
+          project_id?: string
+          prompt_version_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "prompt_blocks_project_id_fkey"
+            columns: ["project_id"]
+            isOneToOne: false
+            referencedRelation: "projects"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "prompt_blocks_prompt_version_id_fkey"
+            columns: ["prompt_version_id"]
+            isOneToOne: false
+            referencedRelation: "prompt_versions"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      prompt_versions: {
+        Row: {
+          compiled_prompt: string
+          created_at: string
+          created_by: string | null
+          id: string
+          input_snapshot: Json
+          project_id: string
+          published_at: string | null
+          published_by: string | null
+          source: string
+          status: string
+          version_number: number
+        }
+        Insert: {
+          compiled_prompt: string
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          input_snapshot?: Json
+          project_id: string
+          published_at?: string | null
+          published_by?: string | null
+          source?: string
+          status?: string
+          version_number: number
+        }
+        Update: {
+          compiled_prompt?: string
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          input_snapshot?: Json
+          project_id?: string
+          published_at?: string | null
+          published_by?: string | null
+          source?: string
+          status?: string
+          version_number?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "prompt_versions_project_id_fkey"
+            columns: ["project_id"]
+            isOneToOne: false
+            referencedRelation: "projects"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      scrape_runs: {
+        Row: {
+          created_at: string
+          error_summary: Json
+          finished_at: string | null
+          id: string
+          idempotency_key: string
+          pages_processed: number
+          project_id: string
+          sources_completed: number
+          sources_total: number
+          started_at: string | null
+          status: string
+          updated_at: string
+        }
+        Insert: {
+          created_at?: string
+          error_summary?: Json
+          finished_at?: string | null
+          id?: string
+          idempotency_key: string
+          pages_processed?: number
+          project_id: string
+          sources_completed?: number
+          sources_total?: number
+          started_at?: string | null
+          status?: string
+          updated_at?: string
+        }
+        Update: {
+          created_at?: string
+          error_summary?: Json
+          finished_at?: string | null
+          id?: string
+          idempotency_key?: string
+          pages_processed?: number
+          project_id?: string
+          sources_completed?: number
+          sources_total?: number
+          started_at?: string | null
+          status?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "scrape_runs_project_id_fkey"
+            columns: ["project_id"]
+            isOneToOne: false
+            referencedRelation: "projects"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      scrape_source_runs: {
+        Row: {
+          attempt: number
+          created_at: string
+          error_code: string | null
+          error_message: string | null
+          finished_at: string | null
+          id: string
+          pages_processed: number
+          run_id: string
+          source_id: string
+          started_at: string | null
+          status: string
+          updated_at: string
+        }
+        Insert: {
+          attempt?: number
+          created_at?: string
+          error_code?: string | null
+          error_message?: string | null
+          finished_at?: string | null
+          id?: string
+          pages_processed?: number
+          run_id: string
+          source_id: string
+          started_at?: string | null
+          status?: string
+          updated_at?: string
+        }
+        Update: {
+          attempt?: number
+          created_at?: string
+          error_code?: string | null
+          error_message?: string | null
+          finished_at?: string | null
+          id?: string
+          pages_processed?: number
+          run_id?: string
+          source_id?: string
+          started_at?: string | null
+          status?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "scrape_source_runs_run_id_fkey"
+            columns: ["run_id"]
+            isOneToOne: false
+            referencedRelation: "scrape_runs"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "scrape_source_runs_source_id_fkey"
+            columns: ["source_id"]
+            isOneToOne: false
+            referencedRelation: "sources"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      section_answers: {
+        Row: {
+          answer_status: string
+          answered_by: string
+          created_at: string
+          field_key: string
+          id: string
+          project_id: string
+          section_key: string
+          updated_at: string
+          value: Json
+        }
+        Insert: {
+          answer_status?: string
+          answered_by: string
+          created_at?: string
+          field_key: string
+          id?: string
+          project_id: string
+          section_key: string
+          updated_at?: string
+          value: Json
+        }
+        Update: {
+          answer_status?: string
+          answered_by?: string
+          created_at?: string
+          field_key?: string
+          id?: string
+          project_id?: string
+          section_key?: string
+          updated_at?: string
+          value?: Json
+        }
+        Relationships: [
+          {
+            foreignKeyName: "section_answers_project_id_fkey"
+            columns: ["project_id"]
+            isOneToOne: false
+            referencedRelation: "projects"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      service_hours: {
+        Row: {
+          created_at: string
+          friday_enabled: boolean
+          friday_end: string
+          friday_start: string
+          monday_enabled: boolean
+          monday_end: string
+          monday_start: string
+          project_id: string
+          saturday_enabled: boolean
+          saturday_end: string | null
+          saturday_start: string | null
+          sunday_enabled: boolean
+          sunday_end: string | null
+          sunday_start: string | null
+          thursday_enabled: boolean
+          thursday_end: string
+          thursday_start: string
+          timezone: string
+          tuesday_enabled: boolean
+          tuesday_end: string
+          tuesday_start: string
+          updated_at: string
+          updated_by: string | null
+          wednesday_enabled: boolean
+          wednesday_end: string
+          wednesday_start: string
+          weekday_enabled: boolean
+          weekday_end: string
+          weekday_start: string
+        }
+        Insert: {
+          created_at?: string
+          friday_enabled?: boolean
+          friday_end?: string
+          friday_start?: string
+          monday_enabled?: boolean
+          monday_end?: string
+          monday_start?: string
+          project_id: string
+          saturday_enabled?: boolean
+          saturday_end?: string | null
+          saturday_start?: string | null
+          sunday_enabled?: boolean
+          sunday_end?: string | null
+          sunday_start?: string | null
+          thursday_enabled?: boolean
+          thursday_end?: string
+          thursday_start?: string
+          timezone?: string
+          tuesday_enabled?: boolean
+          tuesday_end?: string
+          tuesday_start?: string
+          updated_at?: string
+          updated_by?: string | null
+          wednesday_enabled?: boolean
+          wednesday_end?: string
+          wednesday_start?: string
+          weekday_enabled?: boolean
+          weekday_end?: string
+          weekday_start?: string
+        }
+        Update: {
+          created_at?: string
+          friday_enabled?: boolean
+          friday_end?: string
+          friday_start?: string
+          monday_enabled?: boolean
+          monday_end?: string
+          monday_start?: string
+          project_id?: string
+          saturday_enabled?: boolean
+          saturday_end?: string | null
+          saturday_start?: string | null
+          sunday_enabled?: boolean
+          sunday_end?: string | null
+          sunday_start?: string | null
+          thursday_enabled?: boolean
+          thursday_end?: string
+          thursday_start?: string
+          timezone?: string
+          tuesday_enabled?: boolean
+          tuesday_end?: string
+          tuesday_start?: string
+          updated_at?: string
+          updated_by?: string | null
+          wednesday_enabled?: boolean
+          wednesday_end?: string
+          wednesday_start?: string
+          weekday_enabled?: boolean
+          weekday_end?: string
+          weekday_start?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "service_hours_project_id_fkey"
+            columns: ["project_id"]
+            isOneToOne: true
+            referencedRelation: "projects"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      source_documents: {
+        Row: {
+          captured_at: string
+          content_hash: string
+          created_at: string
+          extracted_text: string | null
+          id: string
+          metadata: Json
+          project_id: string
+          raw_expires_at: string
+          run_id: string
+          source_id: string
+          storage_path: string | null
+          title: string | null
+          url: string
+        }
+        Insert: {
+          captured_at: string
+          content_hash: string
+          created_at?: string
+          extracted_text?: string | null
+          id?: string
+          metadata?: Json
+          project_id: string
+          raw_expires_at?: string
+          run_id: string
+          source_id: string
+          storage_path?: string | null
+          title?: string | null
+          url: string
+        }
+        Update: {
+          captured_at?: string
+          content_hash?: string
+          created_at?: string
+          extracted_text?: string | null
+          id?: string
+          metadata?: Json
+          project_id?: string
+          raw_expires_at?: string
+          run_id?: string
+          source_id?: string
+          storage_path?: string | null
+          title?: string | null
+          url?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "source_documents_project_id_fkey"
+            columns: ["project_id"]
+            isOneToOne: false
+            referencedRelation: "projects"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "source_documents_run_id_fkey"
+            columns: ["run_id"]
+            isOneToOne: false
+            referencedRelation: "scrape_runs"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "source_documents_source_id_fkey"
+            columns: ["source_id"]
+            isOneToOne: false
+            referencedRelation: "sources"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      sources: {
+        Row: {
+          created_at: string
+          error_code: string | null
+          error_message: string | null
+          id: string
+          last_scraped_at: string | null
+          metadata: Json
+          normalized_url: string
+          pages_processed: number
+          project_id: string
+          source_origin: string
+          source_type: string
+          status: string
+          updated_at: string
+          url: string
+        }
+        Insert: {
+          created_at?: string
+          error_code?: string | null
+          error_message?: string | null
+          id?: string
+          last_scraped_at?: string | null
+          metadata?: Json
+          normalized_url: string
+          pages_processed?: number
+          project_id: string
+          source_origin?: string
+          source_type: string
+          status?: string
+          updated_at?: string
+          url: string
+        }
+        Update: {
+          created_at?: string
+          error_code?: string | null
+          error_message?: string | null
+          id?: string
+          last_scraped_at?: string | null
+          metadata?: Json
+          normalized_url?: string
+          pages_processed?: number
+          project_id?: string
+          source_origin?: string
+          source_type?: string
+          status?: string
+          updated_at?: string
+          url?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "sources_project_id_fkey"
+            columns: ["project_id"]
+            isOneToOne: false
+            referencedRelation: "projects"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      style_preferences: {
+        Row: {
+          created_at: string
+          emoji_mode: string
+          project_id: string
+          updated_at: string
+          updated_by: string | null
+        }
+        Insert: {
+          created_at?: string
+          emoji_mode: string
+          project_id: string
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Update: {
+          created_at?: string
+          emoji_mode?: string
+          project_id?: string
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "style_preferences_project_id_fkey"
+            columns: ["project_id"]
+            isOneToOne: true
+            referencedRelation: "projects"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      technical_review_queue: {
+        Row: {
+          created_at: string
+          id: string
+          matcher_version_id: string
+          notes: string | null
+          project_id: string
+          prompt_version_id: string
+          review_status: string
+          updated_at: string
+        }
+        Insert: {
+          created_at?: string
+          id?: string
+          matcher_version_id: string
+          notes?: string | null
+          project_id: string
+          prompt_version_id: string
+          review_status?: string
+          updated_at?: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          matcher_version_id?: string
+          notes?: string | null
+          project_id?: string
+          prompt_version_id?: string
+          review_status?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "technical_review_queue_matcher_version_id_fkey"
+            columns: ["matcher_version_id"]
+            isOneToOne: false
+            referencedRelation: "matcher_versions"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "technical_review_queue_project_id_fkey"
+            columns: ["project_id"]
+            isOneToOne: false
+            referencedRelation: "projects"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "technical_review_queue_prompt_version_id_fkey"
+            columns: ["prompt_version_id"]
+            isOneToOne: false
+            referencedRelation: "prompt_versions"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      template_overrides: {
+        Row: {
+          content: string
+          created_at: string
+          id: string
+          is_active: boolean
+          project_id: string
+          template_key: string
+          updated_at: string
+          updated_by: string | null
+        }
+        Insert: {
+          content: string
+          created_at?: string
+          id?: string
+          is_active?: boolean
+          project_id: string
+          template_key: string
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Update: {
+          content?: string
+          created_at?: string
+          id?: string
+          is_active?: boolean
+          project_id?: string
+          template_key?: string
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "template_overrides_project_id_fkey"
+            columns: ["project_id"]
+            isOneToOne: false
+            referencedRelation: "projects"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      validation_runs: {
+        Row: {
+          completed_at: string | null
+          created_at: string
+          error_message: string | null
+          field_key: string
+          id: string
+          input_payload: Json
+          model: string
+          output_payload: Json | null
+          project_id: string
+          status: string
+        }
+        Insert: {
+          completed_at?: string | null
+          created_at?: string
+          error_message?: string | null
+          field_key: string
+          id?: string
+          input_payload?: Json
+          model: string
+          output_payload?: Json | null
+          project_id: string
+          status: string
+        }
+        Update: {
+          completed_at?: string | null
+          created_at?: string
+          error_message?: string | null
+          field_key?: string
+          id?: string
+          input_payload?: Json
+          model?: string
+          output_payload?: Json | null
+          project_id?: string
+          status?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "validation_runs_project_id_fkey"
+            columns: ["project_id"]
+            isOneToOne: false
+            referencedRelation: "projects"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+    }
+    Views: {
+      [_ in never]: never
+    }
+    Functions: {
+      [_ in never]: never
+    }
+    Enums: {
+      [_ in never]: never
+    }
+    CompositeTypes: {
+      [_ in never]: never
+    }
+  }
+  cw: {
+    Tables: {
+      account_config: {
+        Row: {
+          chatwoot_account_id: number
+          chatwoot_base_url: string
+          company_name: string
+          created_at: string
+          id: string
+          notes: string | null
+          timezone: string
+          updated_at: string
+        }
+        Insert: {
+          chatwoot_account_id: number
+          chatwoot_base_url: string
+          company_name: string
+          created_at?: string
+          id?: string
+          notes?: string | null
+          timezone?: string
+          updated_at?: string
+        }
+        Update: {
+          chatwoot_account_id?: number
+          chatwoot_base_url?: string
+          company_name?: string
+          created_at?: string
+          id?: string
+          notes?: string | null
+          timezone?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      archive_watermarks: {
+        Row: {
+          last_archived_at: string
+          organization_id: string
+          source_table: string
+          updated_at: string
+        }
+        Insert: {
+          last_archived_at?: string
+          organization_id: string
+          source_table: string
+          updated_at?: string
+        }
+        Update: {
+          last_archived_at?: string
+          organization_id?: string
+          source_table?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      archived_legacy_chatwoot_attribute_history: {
+        Row: {
+          archive_reason: string | null
+          archived_at: string | null
+          attribute_key: string | null
+          change_source: string | null
+          changed_at: string | null
+          chatwoot_conversation_id: number | null
+          created_at: string | null
+          event_key: string | null
+          id: number | null
+          new_value: Json | null
+          old_value: Json | null
+        }
+        Insert: {
+          archive_reason?: string | null
+          archived_at?: string | null
+          attribute_key?: string | null
+          change_source?: string | null
+          changed_at?: string | null
+          chatwoot_conversation_id?: number | null
+          created_at?: string | null
+          event_key?: string | null
+          id?: number | null
+          new_value?: Json | null
+          old_value?: Json | null
+        }
+        Update: {
+          archive_reason?: string | null
+          archived_at?: string | null
+          attribute_key?: string | null
+          change_source?: string | null
+          changed_at?: string | null
+          chatwoot_conversation_id?: number | null
+          created_at?: string | null
+          event_key?: string | null
+          id?: number | null
+          new_value?: Json | null
+          old_value?: Json | null
+        }
+        Relationships: []
+      }
+      archived_legacy_chatwoot_conversations: {
+        Row: {
+          additional_attributes: Json | null
+          agencia: string | null
+          agent_last_seen_at_chatwoot: string | null
+          agente: boolean | null
+          applied_sla: Json | null
+          archive_reason: string | null
+          archived_at: string | null
+          assignee_id: number | null
+          assignee_last_seen_at_chatwoot: string | null
+          business_stage_current: string | null
+          campana: string | null
+          can_reply: boolean | null
+          canal: string | null
+          celular: string | null
+          channel_type: string | null
+          chatwoot_account_id: number | null
+          chatwoot_contact_id: number | null
+          chatwoot_conversation_id: number | null
+          chatwoot_inbox_id: number | null
+          chatwoot_team_id: number | null
+          ciudad: string | null
+          contact_custom_attributes: Json | null
+          contact_last_seen_at_chatwoot: string | null
+          conversation_custom_attributes: Json | null
+          conversation_url: string | null
+          correo: string | null
+          created_at: string | null
+          created_at_chatwoot: string | null
+          custom_attributes: Json | null
+          edad: string | null
+          external_lead_id: string | null
+          fecha_monto_operacion: string | null
+          fecha_visita: string | null
+          first_message_at: string | null
+          first_reply_created_at_chatwoot: string | null
+          hora_visita: string | null
+          import_batch_id: string | null
+          imported_at: string | null
+          imported_by: string | null
+          inbox_name: string | null
+          labels: string[] | null
+          last_activity_at_chatwoot: string | null
+          last_incoming_message_at: string | null
+          last_message_at: string | null
+          last_non_activity_message_id: number | null
+          last_non_activity_message_preview: string | null
+          last_outgoing_message_at: string | null
+          meta: Json | null
+          monto_operacion: string | null
+          muted: boolean | null
+          nombre_completo: string | null
+          perfil_url: string | null
+          priority: string | null
+          provider: string | null
+          raw_payload: Json | null
+          score_interes: number | null
+          sla_events: Json | null
+          snoozed_until: string | null
+          source_system: string | null
+          status: string | null
+          timestamp_text: string | null
+          total_messages: number | null
+          unread_count: number | null
+          updated_at: string | null
+          updated_at_chatwoot: string | null
+          uuid: string | null
+          waiting_since_chatwoot: string | null
+        }
+        Insert: {
+          additional_attributes?: Json | null
+          agencia?: string | null
+          agent_last_seen_at_chatwoot?: string | null
+          agente?: boolean | null
+          applied_sla?: Json | null
+          archive_reason?: string | null
+          archived_at?: string | null
+          assignee_id?: number | null
+          assignee_last_seen_at_chatwoot?: string | null
+          business_stage_current?: string | null
+          campana?: string | null
+          can_reply?: boolean | null
+          canal?: string | null
+          celular?: string | null
+          channel_type?: string | null
+          chatwoot_account_id?: number | null
+          chatwoot_contact_id?: number | null
+          chatwoot_conversation_id?: number | null
+          chatwoot_inbox_id?: number | null
+          chatwoot_team_id?: number | null
+          ciudad?: string | null
+          contact_custom_attributes?: Json | null
+          contact_last_seen_at_chatwoot?: string | null
+          conversation_custom_attributes?: Json | null
+          conversation_url?: string | null
+          correo?: string | null
+          created_at?: string | null
+          created_at_chatwoot?: string | null
+          custom_attributes?: Json | null
+          edad?: string | null
+          external_lead_id?: string | null
+          fecha_monto_operacion?: string | null
+          fecha_visita?: string | null
+          first_message_at?: string | null
+          first_reply_created_at_chatwoot?: string | null
+          hora_visita?: string | null
+          import_batch_id?: string | null
+          imported_at?: string | null
+          imported_by?: string | null
+          inbox_name?: string | null
+          labels?: string[] | null
+          last_activity_at_chatwoot?: string | null
+          last_incoming_message_at?: string | null
+          last_message_at?: string | null
+          last_non_activity_message_id?: number | null
+          last_non_activity_message_preview?: string | null
+          last_outgoing_message_at?: string | null
+          meta?: Json | null
+          monto_operacion?: string | null
+          muted?: boolean | null
+          nombre_completo?: string | null
+          perfil_url?: string | null
+          priority?: string | null
+          provider?: string | null
+          raw_payload?: Json | null
+          score_interes?: number | null
+          sla_events?: Json | null
+          snoozed_until?: string | null
+          source_system?: string | null
+          status?: string | null
+          timestamp_text?: string | null
+          total_messages?: number | null
+          unread_count?: number | null
+          updated_at?: string | null
+          updated_at_chatwoot?: string | null
+          uuid?: string | null
+          waiting_since_chatwoot?: string | null
+        }
+        Update: {
+          additional_attributes?: Json | null
+          agencia?: string | null
+          agent_last_seen_at_chatwoot?: string | null
+          agente?: boolean | null
+          applied_sla?: Json | null
+          archive_reason?: string | null
+          archived_at?: string | null
+          assignee_id?: number | null
+          assignee_last_seen_at_chatwoot?: string | null
+          business_stage_current?: string | null
+          campana?: string | null
+          can_reply?: boolean | null
+          canal?: string | null
+          celular?: string | null
+          channel_type?: string | null
+          chatwoot_account_id?: number | null
+          chatwoot_contact_id?: number | null
+          chatwoot_conversation_id?: number | null
+          chatwoot_inbox_id?: number | null
+          chatwoot_team_id?: number | null
+          ciudad?: string | null
+          contact_custom_attributes?: Json | null
+          contact_last_seen_at_chatwoot?: string | null
+          conversation_custom_attributes?: Json | null
+          conversation_url?: string | null
+          correo?: string | null
+          created_at?: string | null
+          created_at_chatwoot?: string | null
+          custom_attributes?: Json | null
+          edad?: string | null
+          external_lead_id?: string | null
+          fecha_monto_operacion?: string | null
+          fecha_visita?: string | null
+          first_message_at?: string | null
+          first_reply_created_at_chatwoot?: string | null
+          hora_visita?: string | null
+          import_batch_id?: string | null
+          imported_at?: string | null
+          imported_by?: string | null
+          inbox_name?: string | null
+          labels?: string[] | null
+          last_activity_at_chatwoot?: string | null
+          last_incoming_message_at?: string | null
+          last_message_at?: string | null
+          last_non_activity_message_id?: number | null
+          last_non_activity_message_preview?: string | null
+          last_outgoing_message_at?: string | null
+          meta?: Json | null
+          monto_operacion?: string | null
+          muted?: boolean | null
+          nombre_completo?: string | null
+          perfil_url?: string | null
+          priority?: string | null
+          provider?: string | null
+          raw_payload?: Json | null
+          score_interes?: number | null
+          sla_events?: Json | null
+          snoozed_until?: string | null
+          source_system?: string | null
+          status?: string | null
+          timestamp_text?: string | null
+          total_messages?: number | null
+          unread_count?: number | null
+          updated_at?: string | null
+          updated_at_chatwoot?: string | null
+          uuid?: string | null
+          waiting_since_chatwoot?: string | null
+        }
+        Relationships: []
+      }
+      archived_legacy_chatwoot_label_events: {
+        Row: {
+          added_labels: string[] | null
+          archive_reason: string | null
+          archived_at: string | null
+          chatwoot_conversation_id: number | null
+          created_at: string | null
+          detected_at: string | null
+          event_key: string | null
+          event_source: string | null
+          id: number | null
+          next_labels: string[] | null
+          occurred_at: string | null
+          previous_labels: string[] | null
+          raw_payload: Json | null
+          removed_labels: string[] | null
+        }
+        Insert: {
+          added_labels?: string[] | null
+          archive_reason?: string | null
+          archived_at?: string | null
+          chatwoot_conversation_id?: number | null
+          created_at?: string | null
+          detected_at?: string | null
+          event_key?: string | null
+          event_source?: string | null
+          id?: number | null
+          next_labels?: string[] | null
+          occurred_at?: string | null
+          previous_labels?: string[] | null
+          raw_payload?: Json | null
+          removed_labels?: string[] | null
+        }
+        Update: {
+          added_labels?: string[] | null
+          archive_reason?: string | null
+          archived_at?: string | null
+          chatwoot_conversation_id?: number | null
+          created_at?: string | null
+          detected_at?: string | null
+          event_key?: string | null
+          event_source?: string | null
+          id?: number | null
+          next_labels?: string[] | null
+          occurred_at?: string | null
+          previous_labels?: string[] | null
+          raw_payload?: Json | null
+          removed_labels?: string[] | null
+        }
+        Relationships: []
+      }
+      archived_legacy_chatwoot_label_history: {
+        Row: {
+          action: string | null
+          archive_reason: string | null
+          archived_at: string | null
+          change_source: string | null
+          changed_at: string | null
+          chatwoot_conversation_id: number | null
+          created_at: string | null
+          id: number | null
+          label: string | null
+        }
+        Insert: {
+          action?: string | null
+          archive_reason?: string | null
+          archived_at?: string | null
+          change_source?: string | null
+          changed_at?: string | null
+          chatwoot_conversation_id?: number | null
+          created_at?: string | null
+          id?: number | null
+          label?: string | null
+        }
+        Update: {
+          action?: string | null
+          archive_reason?: string | null
+          archived_at?: string | null
+          change_source?: string | null
+          changed_at?: string | null
+          chatwoot_conversation_id?: number | null
+          created_at?: string | null
+          id?: number | null
+          label?: string | null
+        }
+        Relationships: []
+      }
+      archived_legacy_chatwoot_messages: {
+        Row: {
+          additional_attributes: Json | null
+          archive_reason: string | null
+          archived_at: string | null
+          attachments: Json | null
+          chatwoot_account_id: number | null
+          chatwoot_contact_id: number | null
+          chatwoot_conversation_id: number | null
+          chatwoot_inbox_id: number | null
+          chatwoot_message_id: number | null
+          content: string | null
+          content_attributes: Json | null
+          content_type: string | null
+          created_at: string | null
+          created_at_chatwoot: string | null
+          external_source_ids: Json | null
+          is_private: boolean | null
+          message_direction: string | null
+          message_type: string | null
+          processed_message_content: string | null
+          raw_payload: Json | null
+          sender: Json | null
+          sender_id: number | null
+          sender_type: string | null
+          sentiment: Json | null
+          source_id: string | null
+          status: string | null
+          updated_at_chatwoot: string | null
+        }
+        Insert: {
+          additional_attributes?: Json | null
+          archive_reason?: string | null
+          archived_at?: string | null
+          attachments?: Json | null
+          chatwoot_account_id?: number | null
+          chatwoot_contact_id?: number | null
+          chatwoot_conversation_id?: number | null
+          chatwoot_inbox_id?: number | null
+          chatwoot_message_id?: number | null
+          content?: string | null
+          content_attributes?: Json | null
+          content_type?: string | null
+          created_at?: string | null
+          created_at_chatwoot?: string | null
+          external_source_ids?: Json | null
+          is_private?: boolean | null
+          message_direction?: string | null
+          message_type?: string | null
+          processed_message_content?: string | null
+          raw_payload?: Json | null
+          sender?: Json | null
+          sender_id?: number | null
+          sender_type?: string | null
+          sentiment?: Json | null
+          source_id?: string | null
+          status?: string | null
+          updated_at_chatwoot?: string | null
+        }
+        Update: {
+          additional_attributes?: Json | null
+          archive_reason?: string | null
+          archived_at?: string | null
+          attachments?: Json | null
+          chatwoot_account_id?: number | null
+          chatwoot_contact_id?: number | null
+          chatwoot_conversation_id?: number | null
+          chatwoot_inbox_id?: number | null
+          chatwoot_message_id?: number | null
+          content?: string | null
+          content_attributes?: Json | null
+          content_type?: string | null
+          created_at?: string | null
+          created_at_chatwoot?: string | null
+          external_source_ids?: Json | null
+          is_private?: boolean | null
+          message_direction?: string | null
+          message_type?: string | null
+          processed_message_content?: string | null
+          raw_payload?: Json | null
+          sender?: Json | null
+          sender_id?: number | null
+          sender_type?: string | null
+          sentiment?: Json | null
+          source_id?: string | null
+          status?: string | null
+          updated_at_chatwoot?: string | null
+        }
+        Relationships: []
+      }
+      archived_legacy_chatwoot_stage_history: {
+        Row: {
+          archive_reason: string | null
+          archived_at: string | null
+          change_reason: string | null
+          change_source: string | null
+          changed_at: string | null
+          chatwoot_conversation_id: number | null
+          created_at: string | null
+          id: number | null
+          new_stage: string | null
+          old_stage: string | null
+        }
+        Insert: {
+          archive_reason?: string | null
+          archived_at?: string | null
+          change_reason?: string | null
+          change_source?: string | null
+          changed_at?: string | null
+          chatwoot_conversation_id?: number | null
+          created_at?: string | null
+          id?: number | null
+          new_stage?: string | null
+          old_stage?: string | null
+        }
+        Update: {
+          archive_reason?: string | null
+          archived_at?: string | null
+          change_reason?: string | null
+          change_source?: string | null
+          changed_at?: string | null
+          chatwoot_conversation_id?: number | null
+          created_at?: string | null
+          id?: number | null
+          new_stage?: string | null
+          old_stage?: string | null
+        }
+        Relationships: []
+      }
+      attribute_definitions: {
+        Row: {
+          attribute_description: string | null
+          attribute_display_name: string | null
+          attribute_display_type: string | null
+          attribute_key: string
+          attribute_model: string | null
+          attribute_scope: string
+          attribute_values: Json | null
+          chatwoot_account_id: number | null
+          chatwoot_attribute_id: number
+          created_at: string
+          created_at_chatwoot: string | null
+          default_value: Json | null
+          id: number
+          raw_payload: Json
+          regex_cue: string | null
+          regex_pattern: string | null
+          updated_at: string
+          updated_at_chatwoot: string | null
+        }
+        Insert: {
+          attribute_description?: string | null
+          attribute_display_name?: string | null
+          attribute_display_type?: string | null
+          attribute_key: string
+          attribute_model?: string | null
+          attribute_scope: string
+          attribute_values?: Json | null
+          chatwoot_account_id?: number | null
+          chatwoot_attribute_id: number
+          created_at?: string
+          created_at_chatwoot?: string | null
+          default_value?: Json | null
+          id?: number
+          raw_payload?: Json
+          regex_cue?: string | null
+          regex_pattern?: string | null
+          updated_at?: string
+          updated_at_chatwoot?: string | null
+        }
+        Update: {
+          attribute_description?: string | null
+          attribute_display_name?: string | null
+          attribute_display_type?: string | null
+          attribute_key?: string
+          attribute_model?: string | null
+          attribute_scope?: string
+          attribute_values?: Json | null
+          chatwoot_account_id?: number | null
+          chatwoot_attribute_id?: number
+          created_at?: string
+          created_at_chatwoot?: string | null
+          default_value?: Json | null
+          id?: number
+          raw_payload?: Json
+          regex_cue?: string | null
+          regex_pattern?: string | null
+          updated_at?: string
+          updated_at_chatwoot?: string | null
+        }
+        Relationships: []
+      }
+      attribute_key_catalog: {
+        Row: {
+          account_id: number
+          attribute_key: string
+          attribute_scope: string
+          created_at: string
+          first_seen_at: string
+          id: number
+          last_seen_at: string
+          normalized_key: string | null
+          raw_payload: Json
+          rows_seen: number
+          source_names: string[]
+          updated_at: string
+        }
+        Insert: {
+          account_id?: number
+          attribute_key: string
+          attribute_scope?: string
+          created_at?: string
+          first_seen_at?: string
+          id?: number
+          last_seen_at?: string
+          normalized_key?: string | null
+          raw_payload?: Json
+          rows_seen?: number
+          source_names?: string[]
+          updated_at?: string
+        }
+        Update: {
+          account_id?: number
+          attribute_key?: string
+          attribute_scope?: string
+          created_at?: string
+          first_seen_at?: string
+          id?: number
+          last_seen_at?: string
+          normalized_key?: string | null
+          raw_payload?: Json
+          rows_seen?: number
+          source_names?: string[]
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      automated_report_runs: {
+        Row: {
+          automated_report_id: string | null
+          chatwoot_account_id: number | null
+          critical_profile_key: string | null
+          error_message: string | null
+          file_formats: string[]
+          finished_at: string | null
+          id: string
+          metadata: Json
+          recipients: string | null
+          report_scope: string | null
+          scheduled_for: string | null
+          started_at: string
+          status: string
+          tab_ids: string[]
+        }
+        Insert: {
+          automated_report_id?: string | null
+          chatwoot_account_id?: number | null
+          critical_profile_key?: string | null
+          error_message?: string | null
+          file_formats?: string[]
+          finished_at?: string | null
+          id?: string
+          metadata?: Json
+          recipients?: string | null
+          report_scope?: string | null
+          scheduled_for?: string | null
+          started_at?: string
+          status?: string
+          tab_ids?: string[]
+        }
+        Update: {
+          automated_report_id?: string | null
+          chatwoot_account_id?: number | null
+          critical_profile_key?: string | null
+          error_message?: string | null
+          file_formats?: string[]
+          finished_at?: string | null
+          id?: string
+          metadata?: Json
+          recipients?: string | null
+          report_scope?: string | null
+          scheduled_for?: string | null
+          started_at?: string
+          status?: string
+          tab_ids?: string[]
+        }
+        Relationships: [
+          {
+            foreignKeyName: "automated_report_runs_automated_report_id_fkey"
+            columns: ["automated_report_id"]
+            isOneToOne: false
+            referencedRelation: "automated_reports"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      automated_reports: {
+        Row: {
+          chatwoot_account_id: number | null
+          created_at: string | null
+          created_by: string | null
+          created_by_email: string | null
+          critical_profile_key: string | null
+          date_range_mode: string
+          file_formats: string[]
+          filters: Json
+          frequency: string
+          id: string
+          is_active: boolean | null
+          last_error: string | null
+          last_run_at: string | null
+          last_status: string | null
+          name: string
+          recipients: string
+          report_scope: string
+          schedule_days: string[]
+          schedule_month_day: number | null
+          schedule_time: string
+          tab_ids: string[]
+          updated_at: string | null
+        }
+        Insert: {
+          chatwoot_account_id?: number | null
+          created_at?: string | null
+          created_by?: string | null
+          created_by_email?: string | null
+          critical_profile_key?: string | null
+          date_range_mode?: string
+          file_formats?: string[]
+          filters?: Json
+          frequency?: string
+          id?: string
+          is_active?: boolean | null
+          last_error?: string | null
+          last_run_at?: string | null
+          last_status?: string | null
+          name: string
+          recipients: string
+          report_scope?: string
+          schedule_days?: string[]
+          schedule_month_day?: number | null
+          schedule_time?: string
+          tab_ids?: string[]
+          updated_at?: string | null
+        }
+        Update: {
+          chatwoot_account_id?: number | null
+          created_at?: string | null
+          created_by?: string | null
+          created_by_email?: string | null
+          critical_profile_key?: string | null
+          date_range_mode?: string
+          file_formats?: string[]
+          filters?: Json
+          frequency?: string
+          id?: string
+          is_active?: boolean | null
+          last_error?: string | null
+          last_run_at?: string | null
+          last_status?: string | null
+          name?: string
+          recipients?: string
+          report_scope?: string
+          schedule_days?: string[]
+          schedule_month_day?: number | null
+          schedule_time?: string
+          tab_ids?: string[]
+          updated_at?: string | null
+        }
+        Relationships: []
+      }
+      business_stage_history: {
+        Row: {
+          change_reason: string | null
+          change_source: string
+          changed_at: string
+          chatwoot_conversation_id: number
+          created_at: string
+          id: number
+          new_stage: string | null
+          old_stage: string | null
+        }
+        Insert: {
+          change_reason?: string | null
+          change_source?: string
+          changed_at?: string
+          chatwoot_conversation_id: number
+          created_at?: string
+          id?: number
+          new_stage?: string | null
+          old_stage?: string | null
+        }
+        Update: {
+          change_reason?: string | null
+          change_source?: string
+          changed_at?: string
+          chatwoot_conversation_id?: number
+          created_at?: string
+          id?: number
+          new_stage?: string | null
+          old_stage?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "business_stage_history_chatwoot_conversation_id_fkey"
+            columns: ["chatwoot_conversation_id"]
+            isOneToOne: false
+            referencedRelation: "conversations_current"
+            referencedColumns: ["chatwoot_conversation_id"]
+          },
+        ]
+      }
+      contact_attribute_history: {
+        Row: {
+          attribute_key: string
+          change_source: string
+          changed_at: string
+          chatwoot_contact_id: number
+          created_at: string
+          event_key: string | null
+          id: number
+          new_value: Json | null
+          old_value: Json | null
+        }
+        Insert: {
+          attribute_key: string
+          change_source?: string
+          changed_at?: string
+          chatwoot_contact_id: number
+          created_at?: string
+          event_key?: string | null
+          id?: number
+          new_value?: Json | null
+          old_value?: Json | null
+        }
+        Update: {
+          attribute_key?: string
+          change_source?: string
+          changed_at?: string
+          chatwoot_contact_id?: number
+          created_at?: string
+          event_key?: string | null
+          id?: number
+          new_value?: Json | null
+          old_value?: Json | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "contact_attribute_history_chatwoot_contact_id_fkey"
+            columns: ["chatwoot_contact_id"]
+            isOneToOne: false
+            referencedRelation: "contacts_current"
+            referencedColumns: ["chatwoot_contact_id"]
+          },
+        ]
+      }
+      contact_inboxes: {
+        Row: {
+          channel_type: string | null
+          chatwoot_account_id: number | null
+          chatwoot_contact_id: number
+          chatwoot_inbox_id: number | null
+          created_at: string
+          id: number
+          inbox_name: string | null
+          provider: string | null
+          raw_payload: Json
+          source_id: string | null
+          updated_at: string
+        }
+        Insert: {
+          channel_type?: string | null
+          chatwoot_account_id?: number | null
+          chatwoot_contact_id: number
+          chatwoot_inbox_id?: number | null
+          created_at?: string
+          id?: number
+          inbox_name?: string | null
+          provider?: string | null
+          raw_payload?: Json
+          source_id?: string | null
+          updated_at?: string
+        }
+        Update: {
+          channel_type?: string | null
+          chatwoot_account_id?: number | null
+          chatwoot_contact_id?: number
+          chatwoot_inbox_id?: number | null
+          created_at?: string
+          id?: number
+          inbox_name?: string | null
+          provider?: string | null
+          raw_payload?: Json
+          source_id?: string | null
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "contact_inboxes_chatwoot_contact_id_fkey"
+            columns: ["chatwoot_contact_id"]
+            isOneToOne: false
+            referencedRelation: "contacts_current"
+            referencedColumns: ["chatwoot_contact_id"]
+          },
+        ]
+      }
+      contacts_current: {
+        Row: {
+          additional_attributes: Json
+          availability_status: string | null
+          blocked: boolean | null
+          chatwoot_account_id: number | null
+          chatwoot_contact_id: number
+          created_at: string
+          created_at_chatwoot: string | null
+          custom_attributes: Json
+          email: string | null
+          first_seen_at: string
+          identifier: string | null
+          last_activity_at_chatwoot: string | null
+          last_seen_at: string
+          lead_identity_key: string | null
+          name: string | null
+          phone_number: string | null
+          raw_payload: Json
+          thumbnail: string | null
+          updated_at: string
+        }
+        Insert: {
+          additional_attributes?: Json
+          availability_status?: string | null
+          blocked?: boolean | null
+          chatwoot_account_id?: number | null
+          chatwoot_contact_id: number
+          created_at?: string
+          created_at_chatwoot?: string | null
+          custom_attributes?: Json
+          email?: string | null
+          first_seen_at?: string
+          identifier?: string | null
+          last_activity_at_chatwoot?: string | null
+          last_seen_at?: string
+          lead_identity_key?: string | null
+          name?: string | null
+          phone_number?: string | null
+          raw_payload?: Json
+          thumbnail?: string | null
+          updated_at?: string
+        }
+        Update: {
+          additional_attributes?: Json
+          availability_status?: string | null
+          blocked?: boolean | null
+          chatwoot_account_id?: number | null
+          chatwoot_contact_id?: number
+          created_at?: string
+          created_at_chatwoot?: string | null
+          custom_attributes?: Json
+          email?: string | null
+          first_seen_at?: string
+          identifier?: string | null
+          last_activity_at_chatwoot?: string | null
+          last_seen_at?: string
+          lead_identity_key?: string | null
+          name?: string | null
+          phone_number?: string | null
+          raw_payload?: Json
+          thumbnail?: string | null
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      conversation_attribute_history: {
+        Row: {
+          attribute_key: string
+          change_source: string
+          changed_at: string
+          chatwoot_conversation_id: number
+          created_at: string
+          event_key: string | null
+          id: number
+          new_value: Json | null
+          old_value: Json | null
+        }
+        Insert: {
+          attribute_key: string
+          change_source?: string
+          changed_at?: string
+          chatwoot_conversation_id: number
+          created_at?: string
+          event_key?: string | null
+          id?: number
+          new_value?: Json | null
+          old_value?: Json | null
+        }
+        Update: {
+          attribute_key?: string
+          change_source?: string
+          changed_at?: string
+          chatwoot_conversation_id?: number
+          created_at?: string
+          event_key?: string | null
+          id?: number
+          new_value?: Json | null
+          old_value?: Json | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "conversation_attribute_history_chatwoot_conversation_id_fkey"
+            columns: ["chatwoot_conversation_id"]
+            isOneToOne: false
+            referencedRelation: "conversations_current"
+            referencedColumns: ["chatwoot_conversation_id"]
+          },
+        ]
+      }
+      conversation_label_events: {
+        Row: {
+          added_labels: string[]
+          chatwoot_conversation_id: number
+          created_at: string
+          detected_at: string
+          event_key: string | null
+          event_source: string
+          id: number
+          next_labels: string[]
+          occurred_at: string
+          previous_labels: string[]
+          raw_payload: Json
+          removed_labels: string[]
+        }
+        Insert: {
+          added_labels?: string[]
+          chatwoot_conversation_id: number
+          created_at?: string
+          detected_at?: string
+          event_key?: string | null
+          event_source?: string
+          id?: number
+          next_labels?: string[]
+          occurred_at?: string
+          previous_labels?: string[]
+          raw_payload?: Json
+          removed_labels?: string[]
+        }
+        Update: {
+          added_labels?: string[]
+          chatwoot_conversation_id?: number
+          created_at?: string
+          detected_at?: string
+          event_key?: string | null
+          event_source?: string
+          id?: number
+          next_labels?: string[]
+          occurred_at?: string
+          previous_labels?: string[]
+          raw_payload?: Json
+          removed_labels?: string[]
+        }
+        Relationships: []
+      }
+      conversation_label_history: {
+        Row: {
+          action: string
+          change_source: string
+          changed_at: string
+          chatwoot_conversation_id: number
+          created_at: string
+          id: number
+          label: string
+        }
+        Insert: {
+          action: string
+          change_source?: string
+          changed_at?: string
+          chatwoot_conversation_id: number
+          created_at?: string
+          id?: number
+          label: string
+        }
+        Update: {
+          action?: string
+          change_source?: string
+          changed_at?: string
+          chatwoot_conversation_id?: number
+          created_at?: string
+          id?: number
+          label?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "conversation_label_history_chatwoot_conversation_id_fkey"
+            columns: ["chatwoot_conversation_id"]
+            isOneToOne: false
+            referencedRelation: "conversations_current"
+            referencedColumns: ["chatwoot_conversation_id"]
+          },
+        ]
+      }
+      conversations_current: {
+        Row: {
+          additional_attributes: Json
+          agencia: string | null
+          agent_last_seen_at_chatwoot: string | null
+          agente: boolean | null
+          applied_sla: Json
+          assignee_id: number | null
+          assignee_last_seen_at_chatwoot: string | null
+          business_stage_current: string | null
+          campana: string | null
+          can_reply: boolean | null
+          canal: string | null
+          celular: string | null
+          channel_type: string | null
+          chatwoot_account_id: number | null
+          chatwoot_contact_id: number | null
+          chatwoot_conversation_id: number
+          chatwoot_inbox_id: number | null
+          chatwoot_team_id: number | null
+          ciudad: string | null
+          contact_custom_attributes: Json
+          contact_last_seen_at_chatwoot: string | null
+          conversation_custom_attributes: Json
+          conversation_url: string | null
+          correo: string | null
+          created_at: string
+          created_at_chatwoot: string | null
+          custom_attributes: Json
+          edad: string | null
+          external_lead_id: string | null
+          fecha_monto_operacion: string | null
+          fecha_visita: string | null
+          first_message_at: string | null
+          first_reply_created_at_chatwoot: string | null
+          hora_visita: string | null
+          import_batch_id: string | null
+          imported_at: string | null
+          imported_by: string | null
+          inbox_name: string | null
+          labels: string[]
+          last_activity_at_chatwoot: string | null
+          last_incoming_message_at: string | null
+          last_message_at: string | null
+          last_non_activity_message_id: number | null
+          last_non_activity_message_preview: string | null
+          last_outgoing_message_at: string | null
+          meta: Json
+          monto_operacion: string | null
+          muted: boolean | null
+          nombre_completo: string | null
+          perfil_url: string | null
+          priority: string | null
+          provider: string | null
+          raw_payload: Json
+          score_interes: number | null
+          sla_events: Json
+          snoozed_until: string | null
+          source_system: string | null
+          status: string | null
+          timestamp_text: string | null
+          total_messages: number
+          unread_count: number | null
+          updated_at: string
+          updated_at_chatwoot: string | null
+          uuid: string | null
+          waiting_since_chatwoot: string | null
+        }
+        Insert: {
+          additional_attributes?: Json
+          agencia?: string | null
+          agent_last_seen_at_chatwoot?: string | null
+          agente?: boolean | null
+          applied_sla?: Json
+          assignee_id?: number | null
+          assignee_last_seen_at_chatwoot?: string | null
+          business_stage_current?: string | null
+          campana?: string | null
+          can_reply?: boolean | null
+          canal?: string | null
+          celular?: string | null
+          channel_type?: string | null
+          chatwoot_account_id?: number | null
+          chatwoot_contact_id?: number | null
+          chatwoot_conversation_id: number
+          chatwoot_inbox_id?: number | null
+          chatwoot_team_id?: number | null
+          ciudad?: string | null
+          contact_custom_attributes?: Json
+          contact_last_seen_at_chatwoot?: string | null
+          conversation_custom_attributes?: Json
+          conversation_url?: string | null
+          correo?: string | null
+          created_at?: string
+          created_at_chatwoot?: string | null
+          custom_attributes?: Json
+          edad?: string | null
+          external_lead_id?: string | null
+          fecha_monto_operacion?: string | null
+          fecha_visita?: string | null
+          first_message_at?: string | null
+          first_reply_created_at_chatwoot?: string | null
+          hora_visita?: string | null
+          import_batch_id?: string | null
+          imported_at?: string | null
+          imported_by?: string | null
+          inbox_name?: string | null
+          labels?: string[]
+          last_activity_at_chatwoot?: string | null
+          last_incoming_message_at?: string | null
+          last_message_at?: string | null
+          last_non_activity_message_id?: number | null
+          last_non_activity_message_preview?: string | null
+          last_outgoing_message_at?: string | null
+          meta?: Json
+          monto_operacion?: string | null
+          muted?: boolean | null
+          nombre_completo?: string | null
+          perfil_url?: string | null
+          priority?: string | null
+          provider?: string | null
+          raw_payload?: Json
+          score_interes?: number | null
+          sla_events?: Json
+          snoozed_until?: string | null
+          source_system?: string | null
+          status?: string | null
+          timestamp_text?: string | null
+          total_messages?: number
+          unread_count?: number | null
+          updated_at?: string
+          updated_at_chatwoot?: string | null
+          uuid?: string | null
+          waiting_since_chatwoot?: string | null
+        }
+        Update: {
+          additional_attributes?: Json
+          agencia?: string | null
+          agent_last_seen_at_chatwoot?: string | null
+          agente?: boolean | null
+          applied_sla?: Json
+          assignee_id?: number | null
+          assignee_last_seen_at_chatwoot?: string | null
+          business_stage_current?: string | null
+          campana?: string | null
+          can_reply?: boolean | null
+          canal?: string | null
+          celular?: string | null
+          channel_type?: string | null
+          chatwoot_account_id?: number | null
+          chatwoot_contact_id?: number | null
+          chatwoot_conversation_id?: number
+          chatwoot_inbox_id?: number | null
+          chatwoot_team_id?: number | null
+          ciudad?: string | null
+          contact_custom_attributes?: Json
+          contact_last_seen_at_chatwoot?: string | null
+          conversation_custom_attributes?: Json
+          conversation_url?: string | null
+          correo?: string | null
+          created_at?: string
+          created_at_chatwoot?: string | null
+          custom_attributes?: Json
+          edad?: string | null
+          external_lead_id?: string | null
+          fecha_monto_operacion?: string | null
+          fecha_visita?: string | null
+          first_message_at?: string | null
+          first_reply_created_at_chatwoot?: string | null
+          hora_visita?: string | null
+          import_batch_id?: string | null
+          imported_at?: string | null
+          imported_by?: string | null
+          inbox_name?: string | null
+          labels?: string[]
+          last_activity_at_chatwoot?: string | null
+          last_incoming_message_at?: string | null
+          last_message_at?: string | null
+          last_non_activity_message_id?: number | null
+          last_non_activity_message_preview?: string | null
+          last_outgoing_message_at?: string | null
+          meta?: Json
+          monto_operacion?: string | null
+          muted?: boolean | null
+          nombre_completo?: string | null
+          perfil_url?: string | null
+          priority?: string | null
+          provider?: string | null
+          raw_payload?: Json
+          score_interes?: number | null
+          sla_events?: Json
+          snoozed_until?: string | null
+          source_system?: string | null
+          status?: string | null
+          timestamp_text?: string | null
+          total_messages?: number
+          unread_count?: number | null
+          updated_at?: string
+          updated_at_chatwoot?: string | null
+          uuid?: string | null
+          waiting_since_chatwoot?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "conversations_current_chatwoot_contact_id_fkey"
+            columns: ["chatwoot_contact_id"]
+            isOneToOne: false
+            referencedRelation: "contacts_current"
+            referencedColumns: ["chatwoot_contact_id"]
+          },
+          {
+            foreignKeyName: "conversations_current_import_batch_id_fkey"
+            columns: ["import_batch_id"]
+            isOneToOne: false
+            referencedRelation: "import_batches"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      daily_metrics: {
+        Row: {
+          calculated_at: string
+          chatwoot_account_id: number | null
+          dim_hash: string | null
+          dimensions: Json
+          id: number
+          metric_date: string
+          metric_name: string
+          metric_scope: string
+          metric_value: number
+        }
+        Insert: {
+          calculated_at?: string
+          chatwoot_account_id?: number | null
+          dim_hash?: string | null
+          dimensions?: Json
+          id?: number
+          metric_date: string
+          metric_name: string
+          metric_scope: string
+          metric_value: number
+        }
+        Update: {
+          calculated_at?: string
+          chatwoot_account_id?: number | null
+          dim_hash?: string | null
+          dimensions?: Json
+          id?: number
+          metric_date?: string
+          metric_name?: string
+          metric_scope?: string
+          metric_value?: number
+        }
+        Relationships: []
+      }
+      dashboard_tag_settings: {
+        Row: {
+          account_id: number | null
+          id: string
+          settings: Json
+          updated_at: string | null
+        }
+        Insert: {
+          account_id?: number | null
+          id?: string
+          settings?: Json
+          updated_at?: string | null
+        }
+        Update: {
+          account_id?: number | null
+          id?: string
+          settings?: Json
+          updated_at?: string | null
+        }
+        Relationships: []
+      }
+      import_batch_errors: {
+        Row: {
+          chatwoot_account_id: number | null
+          created_at: string
+          field_name: string | null
+          id: number
+          import_batch_id: string | null
+          raw_row: Json
+          reason: string
+          row_number: number
+          severity: string
+        }
+        Insert: {
+          chatwoot_account_id?: number | null
+          created_at?: string
+          field_name?: string | null
+          id?: number
+          import_batch_id?: string | null
+          raw_row?: Json
+          reason: string
+          row_number: number
+          severity?: string
+        }
+        Update: {
+          chatwoot_account_id?: number | null
+          created_at?: string
+          field_name?: string | null
+          id?: number
+          import_batch_id?: string | null
+          raw_row?: Json
+          reason?: string
+          row_number?: number
+          severity?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "import_batch_errors_import_batch_id_fkey"
+            columns: ["import_batch_id"]
+            isOneToOne: false
+            referencedRelation: "import_batches"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      import_batches: {
+        Row: {
+          chatwoot_account_id: number | null
+          create_count: number
+          created_at: string
+          error_message: string | null
+          file_name: string
+          file_type: string
+          finished_at: string | null
+          id: string
+          imported_by: string | null
+          imported_by_email: string | null
+          mapping: Json
+          row_count: number
+          skipped_count: number
+          source_system: string
+          started_at: string
+          stats: Json
+          status: string
+          update_count: number
+          valid_count: number
+        }
+        Insert: {
+          chatwoot_account_id?: number | null
+          create_count?: number
+          created_at?: string
+          error_message?: string | null
+          file_name: string
+          file_type: string
+          finished_at?: string | null
+          id?: string
+          imported_by?: string | null
+          imported_by_email?: string | null
+          mapping?: Json
+          row_count?: number
+          skipped_count?: number
+          source_system?: string
+          started_at?: string
+          stats?: Json
+          status?: string
+          update_count?: number
+          valid_count?: number
+        }
+        Update: {
+          chatwoot_account_id?: number | null
+          create_count?: number
+          created_at?: string
+          error_message?: string | null
+          file_name?: string
+          file_type?: string
+          finished_at?: string | null
+          id?: string
+          imported_by?: string | null
+          imported_by_email?: string | null
+          mapping?: Json
+          row_count?: number
+          skipped_count?: number
+          source_system?: string
+          started_at?: string
+          stats?: Json
+          status?: string
+          update_count?: number
+          valid_count?: number
+        }
+        Relationships: []
+      }
+      inboxes: {
+        Row: {
+          avatar_url: string | null
+          channel_type: string | null
+          chatwoot_account_id: number | null
+          chatwoot_inbox_id: number
+          created_at: string
+          enable_auto_assignment: boolean | null
+          greeting_enabled: boolean | null
+          name: string | null
+          raw_payload: Json
+          updated_at: string
+          web_widget_script: string | null
+          website_token: string | null
+          website_url: string | null
+          welcome_tagline: string | null
+          welcome_title: string | null
+          widget_color: string | null
+        }
+        Insert: {
+          avatar_url?: string | null
+          channel_type?: string | null
+          chatwoot_account_id?: number | null
+          chatwoot_inbox_id: number
+          created_at?: string
+          enable_auto_assignment?: boolean | null
+          greeting_enabled?: boolean | null
+          name?: string | null
+          raw_payload?: Json
+          updated_at?: string
+          web_widget_script?: string | null
+          website_token?: string | null
+          website_url?: string | null
+          welcome_tagline?: string | null
+          welcome_title?: string | null
+          widget_color?: string | null
+        }
+        Update: {
+          avatar_url?: string | null
+          channel_type?: string | null
+          chatwoot_account_id?: number | null
+          chatwoot_inbox_id?: number
+          created_at?: string
+          enable_auto_assignment?: boolean | null
+          greeting_enabled?: boolean | null
+          name?: string | null
+          raw_payload?: Json
+          updated_at?: string
+          web_widget_script?: string | null
+          website_token?: string | null
+          website_url?: string | null
+          welcome_tagline?: string | null
+          welcome_title?: string | null
+          widget_color?: string | null
+        }
+        Relationships: []
+      }
+      label_catalog: {
+        Row: {
+          account_id: number
+          chatwoot_account_id: number | null
+          chatwoot_label_id: number | null
+          color: string | null
+          created_at: string
+          description: string | null
+          first_seen_at: string
+          id: number
+          last_seen_at: string
+          normalized_title: string | null
+          raw_payload: Json
+          show_on_sidebar: boolean | null
+          title: string
+          updated_at: string
+        }
+        Insert: {
+          account_id?: number
+          chatwoot_account_id?: number | null
+          chatwoot_label_id?: number | null
+          color?: string | null
+          created_at?: string
+          description?: string | null
+          first_seen_at?: string
+          id?: number
+          last_seen_at?: string
+          normalized_title?: string | null
+          raw_payload?: Json
+          show_on_sidebar?: boolean | null
+          title: string
+          updated_at?: string
+        }
+        Update: {
+          account_id?: number
+          chatwoot_account_id?: number | null
+          chatwoot_label_id?: number | null
+          color?: string | null
+          created_at?: string
+          description?: string | null
+          first_seen_at?: string
+          id?: number
+          last_seen_at?: string
+          normalized_title?: string | null
+          raw_payload?: Json
+          show_on_sidebar?: boolean | null
+          title?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      messages: {
+        Row: {
+          additional_attributes: Json
+          attachments: Json
+          chatwoot_account_id: number | null
+          chatwoot_contact_id: number | null
+          chatwoot_conversation_id: number
+          chatwoot_inbox_id: number | null
+          chatwoot_message_id: number
+          content: string | null
+          content_attributes: Json
+          content_type: string | null
+          created_at: string
+          created_at_chatwoot: string | null
+          external_source_ids: Json
+          is_private: boolean
+          message_direction: string
+          message_type: string | null
+          processed_message_content: string | null
+          raw_payload: Json
+          sender: Json
+          sender_id: number | null
+          sender_type: string | null
+          sentiment: Json
+          source_id: string | null
+          status: string | null
+          updated_at_chatwoot: string | null
+        }
+        Insert: {
+          additional_attributes?: Json
+          attachments?: Json
+          chatwoot_account_id?: number | null
+          chatwoot_contact_id?: number | null
+          chatwoot_conversation_id: number
+          chatwoot_inbox_id?: number | null
+          chatwoot_message_id: number
+          content?: string | null
+          content_attributes?: Json
+          content_type?: string | null
+          created_at?: string
+          created_at_chatwoot?: string | null
+          external_source_ids?: Json
+          is_private?: boolean
+          message_direction?: string
+          message_type?: string | null
+          processed_message_content?: string | null
+          raw_payload?: Json
+          sender?: Json
+          sender_id?: number | null
+          sender_type?: string | null
+          sentiment?: Json
+          source_id?: string | null
+          status?: string | null
+          updated_at_chatwoot?: string | null
+        }
+        Update: {
+          additional_attributes?: Json
+          attachments?: Json
+          chatwoot_account_id?: number | null
+          chatwoot_contact_id?: number | null
+          chatwoot_conversation_id?: number
+          chatwoot_inbox_id?: number | null
+          chatwoot_message_id?: number
+          content?: string | null
+          content_attributes?: Json
+          content_type?: string | null
+          created_at?: string
+          created_at_chatwoot?: string | null
+          external_source_ids?: Json
+          is_private?: boolean
+          message_direction?: string
+          message_type?: string | null
+          processed_message_content?: string | null
+          raw_payload?: Json
+          sender?: Json
+          sender_id?: number | null
+          sender_type?: string | null
+          sentiment?: Json
+          source_id?: string | null
+          status?: string | null
+          updated_at_chatwoot?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "messages_chatwoot_conversation_id_fkey"
+            columns: ["chatwoot_conversation_id"]
+            isOneToOne: false
+            referencedRelation: "conversations_current"
+            referencedColumns: ["chatwoot_conversation_id"]
+          },
+        ]
+      }
+      meta_ads_configs: {
+        Row: {
+          access_token: string | null
+          account_id: number
+          ad_account_id: string
+          configured_at: string
+          configured_by: string | null
+          created_at: string
+          enabled: boolean
+          graph_api_version: string
+          id: string
+          token_last_four: string
+          updated_at: string
+        }
+        Insert: {
+          access_token?: string | null
+          account_id?: number
+          ad_account_id: string
+          configured_at?: string
+          configured_by?: string | null
+          created_at?: string
+          enabled?: boolean
+          graph_api_version?: string
+          id?: string
+          token_last_four?: string
+          updated_at?: string
+        }
+        Update: {
+          access_token?: string | null
+          account_id?: number
+          ad_account_id?: string
+          configured_at?: string
+          configured_by?: string | null
+          created_at?: string
+          enabled?: boolean
+          graph_api_version?: string
+          id?: string
+          token_last_four?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      meta_ads_sync_runs: {
+        Row: {
+          ad_account_id: string
+          cache_hit: boolean
+          campaign_rows: number
+          date_start: string
+          date_stop: string
+          error_message: string | null
+          finished_at: string | null
+          force_refresh: boolean
+          id: string
+          insight_rows: number
+          metadata: Json
+          rate_limit_usage: Json
+          returned_rows: number
+          started_at: string
+          status: string
+        }
+        Insert: {
+          ad_account_id: string
+          cache_hit?: boolean
+          campaign_rows?: number
+          date_start: string
+          date_stop: string
+          error_message?: string | null
+          finished_at?: string | null
+          force_refresh?: boolean
+          id?: string
+          insight_rows?: number
+          metadata?: Json
+          rate_limit_usage?: Json
+          returned_rows?: number
+          started_at?: string
+          status?: string
+        }
+        Update: {
+          ad_account_id?: string
+          cache_hit?: boolean
+          campaign_rows?: number
+          date_start?: string
+          date_stop?: string
+          error_message?: string | null
+          finished_at?: string | null
+          force_refresh?: boolean
+          id?: string
+          insight_rows?: number
+          metadata?: Json
+          rate_limit_usage?: Json
+          returned_rows?: number
+          started_at?: string
+          status?: string
+        }
+        Relationships: []
+      }
+      meta_adset_insights_cache: {
+        Row: {
+          action_values: Json
+          actions: Json
+          ad_account_id: string
+          adset_id: string | null
+          adset_name: string | null
+          cache_key: string
+          campaign_id: string
+          campaign_name: string | null
+          clicks: number
+          cost_per_action_type: Json
+          cpc: number
+          cpm: number
+          ctr: number
+          date_start: string
+          date_stop: string
+          fetched_at: string
+          frequency: number
+          id: string
+          impressions: number
+          inline_link_clicks: number
+          objective: string | null
+          outbound_clicks: number
+          purchase_roas: Json
+          raw_payload: Json
+          reach: number
+          request_date_start: string
+          request_date_stop: string
+          spend: number
+          unique_clicks: number
+          updated_at: string
+        }
+        Insert: {
+          action_values?: Json
+          actions?: Json
+          ad_account_id: string
+          adset_id?: string | null
+          adset_name?: string | null
+          cache_key: string
+          campaign_id: string
+          campaign_name?: string | null
+          clicks?: number
+          cost_per_action_type?: Json
+          cpc?: number
+          cpm?: number
+          ctr?: number
+          date_start: string
+          date_stop: string
+          fetched_at?: string
+          frequency?: number
+          id?: string
+          impressions?: number
+          inline_link_clicks?: number
+          objective?: string | null
+          outbound_clicks?: number
+          purchase_roas?: Json
+          raw_payload?: Json
+          reach?: number
+          request_date_start: string
+          request_date_stop: string
+          spend?: number
+          unique_clicks?: number
+          updated_at?: string
+        }
+        Update: {
+          action_values?: Json
+          actions?: Json
+          ad_account_id?: string
+          adset_id?: string | null
+          adset_name?: string | null
+          cache_key?: string
+          campaign_id?: string
+          campaign_name?: string | null
+          clicks?: number
+          cost_per_action_type?: Json
+          cpc?: number
+          cpm?: number
+          ctr?: number
+          date_start?: string
+          date_stop?: string
+          fetched_at?: string
+          frequency?: number
+          id?: string
+          impressions?: number
+          inline_link_clicks?: number
+          objective?: string | null
+          outbound_clicks?: number
+          purchase_roas?: Json
+          raw_payload?: Json
+          reach?: number
+          request_date_start?: string
+          request_date_stop?: string
+          spend?: number
+          unique_clicks?: number
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      meta_campaigns_current: {
+        Row: {
+          ad_account_id: string
+          campaign_id: string
+          created_time: string | null
+          effective_status: string | null
+          fetched_at: string
+          id: string
+          name: string | null
+          objective: string | null
+          raw_payload: Json
+          start_time: string | null
+          status: string | null
+          stop_time: string | null
+          updated_at: string
+        }
+        Insert: {
+          ad_account_id: string
+          campaign_id: string
+          created_time?: string | null
+          effective_status?: string | null
+          fetched_at?: string
+          id?: string
+          name?: string | null
+          objective?: string | null
+          raw_payload?: Json
+          start_time?: string | null
+          status?: string | null
+          stop_time?: string | null
+          updated_at?: string
+        }
+        Update: {
+          ad_account_id?: string
+          campaign_id?: string
+          created_time?: string | null
+          effective_status?: string | null
+          fetched_at?: string
+          id?: string
+          name?: string | null
+          objective?: string | null
+          raw_payload?: Json
+          start_time?: string | null
+          status?: string | null
+          stop_time?: string | null
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      meta_capi_configs: {
+        Row: {
+          access_token: string | null
+          account_id: number
+          action_source: string
+          appointment_status: string
+          client_user_agent: string
+          configured_at: string
+          configured_by: string | null
+          created_at: string
+          dataset_id: string
+          default_channel: string
+          enabled: boolean
+          event_name: string
+          event_source_url: string
+          graph_version: string
+          id: string
+          source: string
+          system_name: string
+          test_event_code: string
+          token_last_four: string
+          updated_at: string
+        }
+        Insert: {
+          access_token?: string | null
+          account_id?: number
+          action_source?: string
+          appointment_status?: string
+          client_user_agent?: string
+          configured_at?: string
+          configured_by?: string | null
+          created_at?: string
+          dataset_id: string
+          default_channel?: string
+          enabled?: boolean
+          event_name?: string
+          event_source_url: string
+          graph_version?: string
+          id?: string
+          source?: string
+          system_name?: string
+          test_event_code?: string
+          token_last_four?: string
+          updated_at?: string
+        }
+        Update: {
+          access_token?: string | null
+          account_id?: number
+          action_source?: string
+          appointment_status?: string
+          client_user_agent?: string
+          configured_at?: string
+          configured_by?: string | null
+          created_at?: string
+          dataset_id?: string
+          default_channel?: string
+          enabled?: boolean
+          event_name?: string
+          event_source_url?: string
+          graph_version?: string
+          id?: string
+          source?: string
+          system_name?: string
+          test_event_code?: string
+          token_last_four?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      meta_capi_events: {
+        Row: {
+          account_id: number
+          conversation_id: string | null
+          created_at: string
+          error_message: string | null
+          event_id: string | null
+          event_kind: string
+          event_name: string | null
+          id: string
+          meeting_id: string | null
+          request_payload: Json
+          response_payload: Json
+          sent_at: string | null
+          status: string
+          test_mode: boolean
+        }
+        Insert: {
+          account_id?: number
+          conversation_id?: string | null
+          created_at?: string
+          error_message?: string | null
+          event_id?: string | null
+          event_kind?: string
+          event_name?: string | null
+          id?: string
+          meeting_id?: string | null
+          request_payload?: Json
+          response_payload?: Json
+          sent_at?: string | null
+          status?: string
+          test_mode?: boolean
+        }
+        Update: {
+          account_id?: number
+          conversation_id?: string | null
+          created_at?: string
+          error_message?: string | null
+          event_id?: string | null
+          event_kind?: string
+          event_name?: string | null
+          id?: string
+          meeting_id?: string | null
+          request_payload?: Json
+          response_payload?: Json
+          sent_at?: string | null
+          status?: string
+          test_mode?: boolean
+        }
+        Relationships: []
+      }
+      n8n_chat_histories: {
+        Row: {
+          archived_at: string
+          bre_project_id: string | null
+          channel: string | null
+          contact_id: string | null
+          content: string | null
+          conversation_id: string | null
+          created_at: string
+          email: string | null
+          full_name: string | null
+          id: number
+          message: Json | null
+          metadata: Json
+          organization_id: string | null
+          phone: string | null
+          pipeline_stage: string | null
+          profile_url: string | null
+          role: string | null
+          session_id: string | null
+        }
+        Insert: {
+          archived_at?: string
+          bre_project_id?: string | null
+          channel?: string | null
+          contact_id?: string | null
+          content?: string | null
+          conversation_id?: string | null
+          created_at: string
+          email?: string | null
+          full_name?: string | null
+          id: number
+          message?: Json | null
+          metadata?: Json
+          organization_id?: string | null
+          phone?: string | null
+          pipeline_stage?: string | null
+          profile_url?: string | null
+          role?: string | null
+          session_id?: string | null
+        }
+        Update: {
+          archived_at?: string
+          bre_project_id?: string | null
+          channel?: string | null
+          contact_id?: string | null
+          content?: string | null
+          conversation_id?: string | null
+          created_at?: string
+          email?: string | null
+          full_name?: string | null
+          id?: number
+          message?: Json | null
+          metadata?: Json
+          organization_id?: string | null
+          phone?: string | null
+          pipeline_stage?: string | null
+          profile_url?: string | null
+          role?: string | null
+          session_id?: string | null
+        }
+        Relationships: []
+      }
+      n8n_error_logs: {
+        Row: {
+          archived_at: string
+          bre_project_id: string | null
+          conversation_id: string | null
+          created_at: string
+          error_message: string
+          error_payload: Json
+          id: string
+          node_name: string | null
+          organization_id: string | null
+          severity: string
+          workflow_name: string | null
+        }
+        Insert: {
+          archived_at?: string
+          bre_project_id?: string | null
+          conversation_id?: string | null
+          created_at: string
+          error_message: string
+          error_payload?: Json
+          id: string
+          node_name?: string | null
+          organization_id?: string | null
+          severity?: string
+          workflow_name?: string | null
+        }
+        Update: {
+          archived_at?: string
+          bre_project_id?: string | null
+          conversation_id?: string | null
+          created_at?: string
+          error_message?: string
+          error_payload?: Json
+          id?: string
+          node_name?: string | null
+          organization_id?: string | null
+          severity?: string
+          workflow_name?: string | null
+        }
+        Relationships: []
+      }
+      n8n_followups_sent: {
+        Row: {
+          archived_at: string
+          bre_project_id: string | null
+          channel: string | null
+          contact_id: string | null
+          conversation_id: string
+          followup_key: string
+          id: string
+          metadata: Json
+          organization_id: string | null
+          sent_at: string
+        }
+        Insert: {
+          archived_at?: string
+          bre_project_id?: string | null
+          channel?: string | null
+          contact_id?: string | null
+          conversation_id: string
+          followup_key: string
+          id: string
+          metadata?: Json
+          organization_id?: string | null
+          sent_at: string
+        }
+        Update: {
+          archived_at?: string
+          bre_project_id?: string | null
+          channel?: string | null
+          contact_id?: string | null
+          conversation_id?: string
+          followup_key?: string
+          id?: string
+          metadata?: Json
+          organization_id?: string | null
+          sent_at?: string
+        }
+        Relationships: []
+      }
+      raw_ingest: {
+        Row: {
+          chatwoot_entity_id: number | null
+          endpoint_name: string
+          entity_type: string | null
+          event_name: string | null
+          fetched_at: string
+          id: number
+          payload: Json
+          processed: boolean
+          processing_error: string | null
+          source_type: string
+        }
+        Insert: {
+          chatwoot_entity_id?: number | null
+          endpoint_name: string
+          entity_type?: string | null
+          event_name?: string | null
+          fetched_at?: string
+          id?: number
+          payload: Json
+          processed?: boolean
+          processing_error?: string | null
+          source_type: string
+        }
+        Update: {
+          chatwoot_entity_id?: number | null
+          endpoint_name?: string
+          entity_type?: string | null
+          event_name?: string | null
+          fetched_at?: string
+          id?: number
+          payload?: Json
+          processed?: boolean
+          processing_error?: string | null
+          source_type?: string
+        }
+        Relationships: []
+      }
+      reporting_events: {
+        Row: {
+          chatwoot_account_id: number | null
+          chatwoot_conversation_id: number | null
+          chatwoot_inbox_id: number | null
+          chatwoot_reporting_event_id: number
+          chatwoot_user_id: number | null
+          created_at: string
+          created_at_chatwoot: string | null
+          event_end_time: string | null
+          event_start_time: string | null
+          name: string | null
+          raw_payload: Json
+          updated_at_chatwoot: string | null
+          value: number | null
+          value_in_business_hours: number | null
+        }
+        Insert: {
+          chatwoot_account_id?: number | null
+          chatwoot_conversation_id?: number | null
+          chatwoot_inbox_id?: number | null
+          chatwoot_reporting_event_id: number
+          chatwoot_user_id?: number | null
+          created_at?: string
+          created_at_chatwoot?: string | null
+          event_end_time?: string | null
+          event_start_time?: string | null
+          name?: string | null
+          raw_payload?: Json
+          updated_at_chatwoot?: string | null
+          value?: number | null
+          value_in_business_hours?: number | null
+        }
+        Update: {
+          chatwoot_account_id?: number | null
+          chatwoot_conversation_id?: number | null
+          chatwoot_inbox_id?: number | null
+          chatwoot_reporting_event_id?: number
+          chatwoot_user_id?: number | null
+          created_at?: string
+          created_at_chatwoot?: string | null
+          event_end_time?: string | null
+          event_start_time?: string | null
+          name?: string | null
+          raw_payload?: Json
+          updated_at_chatwoot?: string | null
+          value?: number | null
+          value_in_business_hours?: number | null
+        }
+        Relationships: []
+      }
+      scheduled_appointments: {
+        Row: {
+          age: number | null
+          agency: string | null
+          appointment_date: string
+          appointment_time: string
+          appointment_timezone: string | null
+          archived_at: string
+          bre_project_id: string | null
+          business_timezone: string | null
+          city: string | null
+          contact_id: string | null
+          conversation_id: string | null
+          created_at: string
+          email: string | null
+          full_name: string | null
+          id: string
+          identification: string | null
+          meeting_id: string | null
+          meeting_link: string | null
+          metadata: Json
+          organization_id: string | null
+          phone: string | null
+          pre_meeting_email_sent_at: string | null
+          pre_meeting_email_status: string | null
+          product: string | null
+          reminder_5h_sent_at: string | null
+          reminder_5h_status: string | null
+          requester_timezone: string | null
+          source_channel: string | null
+          status: string
+          updated_at: string
+        }
+        Insert: {
+          age?: number | null
+          agency?: string | null
+          appointment_date: string
+          appointment_time: string
+          appointment_timezone?: string | null
+          archived_at?: string
+          bre_project_id?: string | null
+          business_timezone?: string | null
+          city?: string | null
+          contact_id?: string | null
+          conversation_id?: string | null
+          created_at: string
+          email?: string | null
+          full_name?: string | null
+          id: string
+          identification?: string | null
+          meeting_id?: string | null
+          meeting_link?: string | null
+          metadata?: Json
+          organization_id?: string | null
+          phone?: string | null
+          pre_meeting_email_sent_at?: string | null
+          pre_meeting_email_status?: string | null
+          product?: string | null
+          reminder_5h_sent_at?: string | null
+          reminder_5h_status?: string | null
+          requester_timezone?: string | null
+          source_channel?: string | null
+          status?: string
+          updated_at: string
+        }
+        Update: {
+          age?: number | null
+          agency?: string | null
+          appointment_date?: string
+          appointment_time?: string
+          appointment_timezone?: string | null
+          archived_at?: string
+          bre_project_id?: string | null
+          business_timezone?: string | null
+          city?: string | null
+          contact_id?: string | null
+          conversation_id?: string | null
+          created_at?: string
+          email?: string | null
+          full_name?: string | null
+          id?: string
+          identification?: string | null
+          meeting_id?: string | null
+          meeting_link?: string | null
+          metadata?: Json
+          organization_id?: string | null
+          phone?: string | null
+          pre_meeting_email_sent_at?: string | null
+          pre_meeting_email_status?: string | null
+          product?: string | null
+          reminder_5h_sent_at?: string | null
+          reminder_5h_status?: string | null
+          requester_timezone?: string | null
+          source_channel?: string | null
+          status?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      sync_cursor: {
+        Row: {
+          chatwoot_account_id: number | null
+          cursor_name: string
+          cursor_payload: Json
+          last_since_ts: string | null
+          last_until_ts: string | null
+          updated_at: string
+        }
+        Insert: {
+          chatwoot_account_id?: number | null
+          cursor_name: string
+          cursor_payload?: Json
+          last_since_ts?: string | null
+          last_until_ts?: string | null
+          updated_at?: string
+        }
+        Update: {
+          chatwoot_account_id?: number | null
+          cursor_name?: string
+          cursor_payload?: Json
+          last_since_ts?: string | null
+          last_until_ts?: string | null
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      sync_runs: {
+        Row: {
+          chatwoot_account_id: number | null
+          created_at: string
+          error_message: string | null
+          finished_at: string | null
+          id: number
+          started_at: string
+          stats: Json
+          status: string
+          sync_type: string
+        }
+        Insert: {
+          chatwoot_account_id?: number | null
+          created_at?: string
+          error_message?: string | null
+          finished_at?: string | null
+          id?: number
+          started_at?: string
+          stats?: Json
+          status?: string
+          sync_type: string
+        }
+        Update: {
+          chatwoot_account_id?: number | null
+          created_at?: string
+          error_message?: string | null
+          finished_at?: string | null
+          id?: number
+          started_at?: string
+          stats?: Json
+          status?: string
+          sync_type?: string
+        }
+        Relationships: []
+      }
+      teams: {
+        Row: {
+          allow_auto_assign: boolean | null
+          chatwoot_account_id: number | null
+          chatwoot_team_id: number
+          created_at: string
+          description: string | null
+          is_member: boolean | null
+          name: string | null
+          raw_payload: Json
+          updated_at: string
+        }
+        Insert: {
+          allow_auto_assign?: boolean | null
+          chatwoot_account_id?: number | null
+          chatwoot_team_id: number
+          created_at?: string
+          description?: string | null
+          is_member?: boolean | null
+          name?: string | null
+          raw_payload?: Json
+          updated_at?: string
+        }
+        Update: {
+          allow_auto_assign?: boolean | null
+          chatwoot_account_id?: number | null
+          chatwoot_team_id?: number
+          created_at?: string
+          description?: string | null
+          is_member?: boolean | null
+          name?: string | null
+          raw_payload?: Json
+          updated_at?: string
+        }
+        Relationships: []
+      }
+    }
+    Views: {
+      commercial_audit_events: {
+        Row: {
+          attribute_key: string | null
+          business_impact: string | null
+          change_source: string | null
+          changed_at: string | null
+          chatwoot_conversation_id: number | null
+          current_value: Json | null
+          detected_at: string | null
+          event_key: string | null
+          event_type: string | null
+          field_name: string | null
+          historical_value: Json | null
+          id: number | null
+          previous_value: Json | null
+          raw_payload: Json | null
+        }
+        Relationships: []
+      }
+      sync_health: {
+        Row: {
+          contacts_count: number | null
+          conversations_count: number | null
+          cron_active: boolean | null
+          cron_job_id: number | null
+          cron_schedule: string | null
+          duration_seconds: number | null
+          error_message: string | null
+          finished_at: string | null
+          latest_pg_net_content: string | null
+          latest_pg_net_created_at: string | null
+          latest_pg_net_error: string | null
+          latest_pg_net_request_id: number | null
+          latest_pg_net_status_code: number | null
+          latest_pg_net_timed_out: boolean | null
+          latest_sync_run_id: number | null
+          latest_sync_status: string | null
+          messages_count: number | null
+          pages_count: number | null
+          started_at: string | null
+          stats: Json | null
+          sync_type: string | null
+        }
+        Relationships: []
+      }
+    }
+    Functions: {
+      catalog_text_key: { Args: { value: string }; Returns: string }
+      jsonb_text_array: { Args: { value: Json }; Returns: string[] }
+      merge_text_arrays: {
+        Args: { left_values: string[]; right_values: string[] }
+        Returns: string[]
+      }
+      prune_dashboard_settings_labels: {
+        Args: { target_account_id?: number }
+        Returns: Json
+      }
+      prune_deleted_label_references: {
+        Args: { target_account_id?: number }
+        Returns: Json
+      }
+      refresh_dashboard_discovery: {
+        Args: { target_account_id?: number }
+        Returns: Json
+      }
+      resolve_chatwoot_channel_label: {
+        Args: {
+          p_contact_custom_attributes: Json
+          p_conversation_custom_attributes: Json
+          p_current_canal: string
+          p_custom_attributes: Json
+          p_inbox_id: number
+          p_raw_payload: Json
+        }
+        Returns: string
+      }
+    }
+    Enums: {
+      [_ in never]: never
+    }
+    CompositeTypes: {
+      [_ in never]: never
+    }
+  }
+  public: {
+    Tables: {
+      billing_charge_attempts: {
+        Row: {
+          attempt_number: number
+          billing_period_id: string
+          created_at: string
+          error_message: string | null
+          executed_at: string | null
+          failure_class: string | null
+          id: string
+          metadata: Json
+          organization_id: string
+          payment_intent_id: string
+          provider_code: string | null
+          provider_reference: string | null
+          result: string
+          scheduled_for: string
+          updated_at: string
+        }
+        Insert: {
+          attempt_number: number
+          billing_period_id: string
+          created_at?: string
+          error_message?: string | null
+          executed_at?: string | null
+          failure_class?: string | null
+          id?: string
+          metadata?: Json
+          organization_id: string
+          payment_intent_id: string
+          provider_code?: string | null
+          provider_reference?: string | null
+          result?: string
+          scheduled_for: string
+          updated_at?: string
+        }
+        Update: {
+          attempt_number?: number
+          billing_period_id?: string
+          created_at?: string
+          error_message?: string | null
+          executed_at?: string | null
+          failure_class?: string | null
+          id?: string
+          metadata?: Json
+          organization_id?: string
+          payment_intent_id?: string
+          provider_code?: string | null
+          provider_reference?: string | null
+          result?: string
+          scheduled_for?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "billing_charge_attempts_billing_period_id_fkey"
+            columns: ["billing_period_id"]
+            isOneToOne: false
+            referencedRelation: "organization_billing_periods"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "billing_charge_attempts_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "billing_charge_attempts_payment_intent_id_fkey"
+            columns: ["payment_intent_id"]
+            isOneToOne: false
+            referencedRelation: "payment_intents"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      billing_collection_case_notes: {
+        Row: {
+          author_id: string | null
+          collection_case_id: string
+          created_at: string
+          id: string
+          note: string
+        }
+        Insert: {
+          author_id?: string | null
+          collection_case_id: string
+          created_at?: string
+          id?: string
+          note: string
+        }
+        Update: {
+          author_id?: string | null
+          collection_case_id?: string
+          created_at?: string
+          id?: string
+          note?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "billing_collection_case_notes_collection_case_id_fkey"
+            columns: ["collection_case_id"]
+            isOneToOne: false
+            referencedRelation: "billing_collection_cases"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      billing_collection_cases: {
+        Row: {
+          assigned_to: string | null
+          billing_period_id: string
+          created_at: string
+          id: string
+          metadata: Json
+          next_action_at: string | null
+          organization_id: string
+          priority: string
+          resolution: string | null
+          resolved_at: string | null
+          stage: string
+          status: string
+          updated_at: string
+        }
+        Insert: {
+          assigned_to?: string | null
+          billing_period_id: string
+          created_at?: string
+          id?: string
+          metadata?: Json
+          next_action_at?: string | null
+          organization_id: string
+          priority?: string
+          resolution?: string | null
+          resolved_at?: string | null
+          stage: string
+          status?: string
+          updated_at?: string
+        }
+        Update: {
+          assigned_to?: string | null
+          billing_period_id?: string
+          created_at?: string
+          id?: string
+          metadata?: Json
+          next_action_at?: string | null
+          organization_id?: string
+          priority?: string
+          resolution?: string | null
+          resolved_at?: string | null
+          stage?: string
+          status?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "billing_collection_cases_billing_period_id_fkey"
+            columns: ["billing_period_id"]
+            isOneToOne: false
+            referencedRelation: "organization_billing_periods"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "billing_collection_cases_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      billing_discounts: {
+        Row: {
+          applies_to: string
+          code: string | null
+          created_at: string
+          discount_type: string
+          ends_at: string | null
+          id: string
+          is_active: boolean
+          label: string
+          max_redemptions: number | null
+          metadata: Json
+          redeemed_count: number
+          starts_at: string | null
+          updated_at: string
+          value: number
+        }
+        Insert: {
+          applies_to?: string
+          code?: string | null
+          created_at?: string
+          discount_type: string
+          ends_at?: string | null
+          id?: string
+          is_active?: boolean
+          label: string
+          max_redemptions?: number | null
+          metadata?: Json
+          redeemed_count?: number
+          starts_at?: string | null
+          updated_at?: string
+          value: number
+        }
+        Update: {
+          applies_to?: string
+          code?: string | null
+          created_at?: string
+          discount_type?: string
+          ends_at?: string | null
+          id?: string
+          is_active?: boolean
+          label?: string
+          max_redemptions?: number | null
+          metadata?: Json
+          redeemed_count?: number
+          starts_at?: string | null
+          updated_at?: string
+          value?: number
+        }
+        Relationships: []
+      }
+      billing_dunning_holds: {
+        Row: {
+          billing_period_id: string
+          created_at: string
+          created_by: string | null
+          expires_at: string | null
+          hold_type: string
+          id: string
+          metadata: Json
+          organization_id: string
+          reason: string
+          release_reason: string | null
+          released_at: string | null
+          released_by: string | null
+          starts_at: string
+          status: string
+          updated_at: string
+        }
+        Insert: {
+          billing_period_id: string
+          created_at?: string
+          created_by?: string | null
+          expires_at?: string | null
+          hold_type: string
+          id?: string
+          metadata?: Json
+          organization_id: string
+          reason: string
+          release_reason?: string | null
+          released_at?: string | null
+          released_by?: string | null
+          starts_at?: string
+          status?: string
+          updated_at?: string
+        }
+        Update: {
+          billing_period_id?: string
+          created_at?: string
+          created_by?: string | null
+          expires_at?: string | null
+          hold_type?: string
+          id?: string
+          metadata?: Json
+          organization_id?: string
+          reason?: string
+          release_reason?: string | null
+          released_at?: string | null
+          released_by?: string | null
+          starts_at?: string
+          status?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "billing_dunning_holds_billing_period_id_fkey"
+            columns: ["billing_period_id"]
+            isOneToOne: false
+            referencedRelation: "organization_billing_periods"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "billing_dunning_holds_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      billing_inbound_messages: {
+        Row: {
+          attachment_count: number
+          billing_period_id: string | null
+          content_hash: string | null
+          created_at: string
+          error_message: string | null
+          id: string
+          message_id: string | null
+          metadata: Json
+          notification_delivery_id: string | null
+          organization_id: string | null
+          payment_intent_id: string | null
+          processed_at: string | null
+          provider: string
+          provider_email_id: string
+          provider_event_id: string
+          received_at: string
+          recipient_email: string | null
+          sender_email: string | null
+          status: string
+          subject: string | null
+          total_attachment_bytes: number
+        }
+        Insert: {
+          attachment_count?: number
+          billing_period_id?: string | null
+          content_hash?: string | null
+          created_at?: string
+          error_message?: string | null
+          id?: string
+          message_id?: string | null
+          metadata?: Json
+          notification_delivery_id?: string | null
+          organization_id?: string | null
+          payment_intent_id?: string | null
+          processed_at?: string | null
+          provider?: string
+          provider_email_id: string
+          provider_event_id: string
+          received_at?: string
+          recipient_email?: string | null
+          sender_email?: string | null
+          status?: string
+          subject?: string | null
+          total_attachment_bytes?: number
+        }
+        Update: {
+          attachment_count?: number
+          billing_period_id?: string | null
+          content_hash?: string | null
+          created_at?: string
+          error_message?: string | null
+          id?: string
+          message_id?: string | null
+          metadata?: Json
+          notification_delivery_id?: string | null
+          organization_id?: string | null
+          payment_intent_id?: string | null
+          processed_at?: string | null
+          provider?: string
+          provider_email_id?: string
+          provider_event_id?: string
+          received_at?: string
+          recipient_email?: string | null
+          sender_email?: string | null
+          status?: string
+          subject?: string | null
+          total_attachment_bytes?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "billing_inbound_messages_billing_period_id_fkey"
+            columns: ["billing_period_id"]
+            isOneToOne: false
+            referencedRelation: "organization_billing_periods"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "billing_inbound_messages_notification_delivery_id_fkey"
+            columns: ["notification_delivery_id"]
+            isOneToOne: false
+            referencedRelation: "billing_notification_deliveries"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "billing_inbound_messages_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "billing_inbound_messages_payment_intent_id_fkey"
+            columns: ["payment_intent_id"]
+            isOneToOne: false
+            referencedRelation: "payment_intents"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      billing_notification_deliveries: {
+        Row: {
+          attempt_count: number
+          billing_period_id: string | null
+          bounced_at: string | null
+          channel: string
+          complained_at: string | null
+          created_at: string
+          cycle_due_at: string
+          delivered_at: string | null
+          event_code: string
+          fallback_email: string | null
+          id: string
+          idempotency_key: string
+          last_error: string | null
+          locked_at: string | null
+          next_attempt_at: string | null
+          organization_id: string
+          payload: Json
+          payment_rail: string
+          provider_event_id: string | null
+          recipient_email: string
+          recipient_source: string
+          reply_token_expires_at: string | null
+          reply_token_hash: string | null
+          resend_email_id: string | null
+          scheduled_for: string
+          sent_at: string | null
+          status: string
+          subject: string | null
+          template_code: string
+          template_version: number
+          updated_at: string
+        }
+        Insert: {
+          attempt_count?: number
+          billing_period_id?: string | null
+          bounced_at?: string | null
+          channel?: string
+          complained_at?: string | null
+          created_at?: string
+          cycle_due_at: string
+          delivered_at?: string | null
+          event_code: string
+          fallback_email?: string | null
+          id?: string
+          idempotency_key: string
+          last_error?: string | null
+          locked_at?: string | null
+          next_attempt_at?: string | null
+          organization_id: string
+          payload?: Json
+          payment_rail?: string
+          provider_event_id?: string | null
+          recipient_email: string
+          recipient_source?: string
+          reply_token_expires_at?: string | null
+          reply_token_hash?: string | null
+          resend_email_id?: string | null
+          scheduled_for?: string
+          sent_at?: string | null
+          status?: string
+          subject?: string | null
+          template_code: string
+          template_version?: number
+          updated_at?: string
+        }
+        Update: {
+          attempt_count?: number
+          billing_period_id?: string | null
+          bounced_at?: string | null
+          channel?: string
+          complained_at?: string | null
+          created_at?: string
+          cycle_due_at?: string
+          delivered_at?: string | null
+          event_code?: string
+          fallback_email?: string | null
+          id?: string
+          idempotency_key?: string
+          last_error?: string | null
+          locked_at?: string | null
+          next_attempt_at?: string | null
+          organization_id?: string
+          payload?: Json
+          payment_rail?: string
+          provider_event_id?: string | null
+          recipient_email?: string
+          recipient_source?: string
+          reply_token_expires_at?: string | null
+          reply_token_hash?: string | null
+          resend_email_id?: string | null
+          scheduled_for?: string
+          sent_at?: string | null
+          status?: string
+          subject?: string | null
+          template_code?: string
+          template_version?: number
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "billing_notification_deliveries_billing_period_id_fkey"
+            columns: ["billing_period_id"]
+            isOneToOne: false
+            referencedRelation: "organization_billing_periods"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "billing_notification_deliveries_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      billing_qualified_leads: {
+        Row: {
+          chatwoot_account_id: number
+          chatwoot_conversation_id: number
+          created_at: string
+          first_qualified_at: string
+          id: number
+          organization_id: string
+        }
+        Insert: {
+          chatwoot_account_id: number
+          chatwoot_conversation_id: number
+          created_at?: string
+          first_qualified_at: string
+          id?: never
+          organization_id: string
+        }
+        Update: {
+          chatwoot_account_id?: number
+          chatwoot_conversation_id?: number
+          created_at?: string
+          first_qualified_at?: string
+          id?: never
+          organization_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "billing_qualified_leads_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      billing_settings: {
+        Row: {
+          is_public: boolean
+          key: string
+          updated_at: string
+          value: Json
+        }
+        Insert: {
+          is_public?: boolean
+          key: string
+          updated_at?: string
+          value: Json
+        }
+        Update: {
+          is_public?: boolean
+          key?: string
+          updated_at?: string
+          value?: Json
+        }
+        Relationships: []
+      }
+      checkout_access_tokens: {
+        Row: {
+          checkout_intent_id: string
+          created_at: string
+          expires_at: string
+          id: string
+          metadata: Json
+          purpose: string
+          token_hash: string
+          used_at: string | null
+        }
+        Insert: {
+          checkout_intent_id: string
+          created_at?: string
+          expires_at: string
+          id?: string
+          metadata?: Json
+          purpose: string
+          token_hash: string
+          used_at?: string | null
+        }
+        Update: {
+          checkout_intent_id?: string
+          created_at?: string
+          expires_at?: string
+          id?: string
+          metadata?: Json
+          purpose?: string
+          token_hash?: string
+          used_at?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "checkout_access_tokens_checkout_intent_id_fkey"
+            columns: ["checkout_intent_id"]
+            isOneToOne: false
+            referencedRelation: "checkout_intents"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      checkout_intents: {
+        Row: {
+          admin_email: string
+          amount_subtotal_usd: number
+          annual_discount_percent: number
+          billing_cycle: string
+          billing_email: string | null
+          business_name: string
+          checkout_kind: string
+          converted_at: string | null
+          converted_auth_user_id: string | null
+          converted_organization_id: string | null
+          created_at: string
+          currency: string
+          direccion: string | null
+          discount_id: string | null
+          discount_snapshot: Json
+          expires_at: string
+          id: string
+          metadata: Json
+          onboarding_fee_option_code: string | null
+          onboarding_fee_snapshot: Json
+          organization_id: string | null
+          plan_code_snapshot: string
+          plan_id: string
+          plan_name_snapshot: string
+          public_token_hash: string
+          razon_social: string
+          ruc: string
+          status: string
+          tax_usd: number
+          telefono: string | null
+          total_amount_usd: number
+          updated_at: string
+        }
+        Insert: {
+          admin_email: string
+          amount_subtotal_usd?: number
+          annual_discount_percent?: number
+          billing_cycle?: string
+          billing_email?: string | null
+          business_name: string
+          checkout_kind?: string
+          converted_at?: string | null
+          converted_auth_user_id?: string | null
+          converted_organization_id?: string | null
+          created_at?: string
+          currency?: string
+          direccion?: string | null
+          discount_id?: string | null
+          discount_snapshot?: Json
+          expires_at?: string
+          id?: string
+          metadata?: Json
+          onboarding_fee_option_code?: string | null
+          onboarding_fee_snapshot?: Json
+          organization_id?: string | null
+          plan_code_snapshot: string
+          plan_id: string
+          plan_name_snapshot: string
+          public_token_hash: string
+          razon_social: string
+          ruc: string
+          status?: string
+          tax_usd?: number
+          telefono?: string | null
+          total_amount_usd?: number
+          updated_at?: string
+        }
+        Update: {
+          admin_email?: string
+          amount_subtotal_usd?: number
+          annual_discount_percent?: number
+          billing_cycle?: string
+          billing_email?: string | null
+          business_name?: string
+          checkout_kind?: string
+          converted_at?: string | null
+          converted_auth_user_id?: string | null
+          converted_organization_id?: string | null
+          created_at?: string
+          currency?: string
+          direccion?: string | null
+          discount_id?: string | null
+          discount_snapshot?: Json
+          expires_at?: string
+          id?: string
+          metadata?: Json
+          onboarding_fee_option_code?: string | null
+          onboarding_fee_snapshot?: Json
+          organization_id?: string | null
+          plan_code_snapshot?: string
+          plan_id?: string
+          plan_name_snapshot?: string
+          public_token_hash?: string
+          razon_social?: string
+          ruc?: string
+          status?: string
+          tax_usd?: number
+          telefono?: string | null
+          total_amount_usd?: number
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "checkout_intents_converted_organization_id_fkey"
+            columns: ["converted_organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "checkout_intents_discount_id_fkey"
+            columns: ["discount_id"]
+            isOneToOne: false
+            referencedRelation: "billing_discounts"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "checkout_intents_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "checkout_intents_plan_id_fkey"
+            columns: ["plan_id"]
+            isOneToOne: false
+            referencedRelation: "subscription_plans"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      customer_service_notice_targets: {
+        Row: {
+          created_at: string
+          notice_id: string
+          organization_id: string
+        }
+        Insert: {
+          created_at?: string
+          notice_id: string
+          organization_id: string
+        }
+        Update: {
+          created_at?: string
+          notice_id?: string
+          organization_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "customer_service_notice_targets_notice_id_fkey"
+            columns: ["notice_id"]
+            isOneToOne: false
+            referencedRelation: "customer_service_notices"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "customer_service_notice_targets_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      customer_service_notices: {
+        Row: {
+          closed_at: string | null
+          closed_by: string | null
+          created_at: string
+          id: string
+          incident_id: string | null
+          message: string
+          notice_type: string
+          published_at: string
+          published_by: string
+          scope: string
+          status: string
+          title: string
+          updated_at: string
+        }
+        Insert: {
+          closed_at?: string | null
+          closed_by?: string | null
+          created_at?: string
+          id?: string
+          incident_id?: string | null
+          message: string
+          notice_type?: string
+          published_at?: string
+          published_by: string
+          scope: string
+          status?: string
+          title: string
+          updated_at?: string
+        }
+        Update: {
+          closed_at?: string | null
+          closed_by?: string | null
+          created_at?: string
+          id?: string
+          incident_id?: string | null
+          message?: string
+          notice_type?: string
+          published_at?: string
+          published_by?: string
+          scope?: string
+          status?: string
+          title?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "customer_service_notices_incident_id_fkey"
+            columns: ["incident_id"]
+            isOneToOne: false
+            referencedRelation: "provider_status_incidents"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      help_center_events: {
+        Row: {
+          created_at: string
+          event_name: string
+          id: string
+          metadata: Json
+          organization_id: string
+          user_id: string
+        }
+        Insert: {
+          created_at?: string
+          event_name: string
+          id?: string
+          metadata?: Json
+          organization_id: string
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          event_name?: string
+          id?: string
+          metadata?: Json
+          organization_id?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "help_center_events_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      help_center_settings: {
+        Row: {
+          created_at: string
+          faqs_enabled: boolean
+          id: string
+          is_enabled: boolean
+          minimum_published_videos: number
+          support_email: string | null
+          updated_at: string
+          videos_enabled: boolean
+        }
+        Insert: {
+          created_at?: string
+          faqs_enabled?: boolean
+          id?: string
+          is_enabled?: boolean
+          minimum_published_videos?: number
+          support_email?: string | null
+          updated_at?: string
+          videos_enabled?: boolean
+        }
+        Update: {
+          created_at?: string
+          faqs_enabled?: boolean
+          id?: string
+          is_enabled?: boolean
+          minimum_published_videos?: number
+          support_email?: string | null
+          updated_at?: string
+          videos_enabled?: boolean
+        }
+        Relationships: []
+      }
+      help_faq_items: {
+        Row: {
+          answer: string
+          audience_roles: string[]
+          category: string
+          content_version: number
+          created_at: string
+          display_order: number
+          id: string
+          last_reviewed_at: string | null
+          published_at: string | null
+          question: string
+          related_video_id: string | null
+          slug: string
+          status: string
+          updated_at: string
+        }
+        Insert: {
+          answer: string
+          audience_roles?: string[]
+          category: string
+          content_version?: number
+          created_at?: string
+          display_order?: number
+          id?: string
+          last_reviewed_at?: string | null
+          published_at?: string | null
+          question: string
+          related_video_id?: string | null
+          slug: string
+          status?: string
+          updated_at?: string
+        }
+        Update: {
+          answer?: string
+          audience_roles?: string[]
+          category?: string
+          content_version?: number
+          created_at?: string
+          display_order?: number
+          id?: string
+          last_reviewed_at?: string | null
+          published_at?: string | null
+          question?: string
+          related_video_id?: string | null
+          slug?: string
+          status?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "help_faq_items_related_video_id_fkey"
+            columns: ["related_video_id"]
+            isOneToOne: false
+            referencedRelation: "help_videos"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      help_videos: {
+        Row: {
+          audience_roles: string[]
+          category: string
+          content_version: number
+          created_at: string
+          description: string
+          display_order: number
+          duration_seconds: number | null
+          id: string
+          is_start_here: boolean
+          last_reviewed_at: string | null
+          priority: string
+          published_at: string | null
+          slug: string
+          status: string
+          thumbnail_url: string | null
+          title: string
+          transcript: string | null
+          updated_at: string
+          video_url: string | null
+        }
+        Insert: {
+          audience_roles?: string[]
+          category: string
+          content_version?: number
+          created_at?: string
+          description?: string
+          display_order?: number
+          duration_seconds?: number | null
+          id?: string
+          is_start_here?: boolean
+          last_reviewed_at?: string | null
+          priority?: string
+          published_at?: string | null
+          slug: string
+          status?: string
+          thumbnail_url?: string | null
+          title: string
+          transcript?: string | null
+          updated_at?: string
+          video_url?: string | null
+        }
+        Update: {
+          audience_roles?: string[]
+          category?: string
+          content_version?: number
+          created_at?: string
+          description?: string
+          display_order?: number
+          duration_seconds?: number | null
+          id?: string
+          is_start_here?: boolean
+          last_reviewed_at?: string | null
+          priority?: string
+          published_at?: string | null
+          slug?: string
+          status?: string
+          thumbnail_url?: string | null
+          title?: string
+          transcript?: string | null
+          updated_at?: string
+          video_url?: string | null
+        }
+        Relationships: []
+      }
+      integration_project_ids: {
+        Row: {
+          bre_project_id: string | null
+          business_name: string | null
+          created_at: string
+          external_project_id: string
+          id: string
+          integration: string
+          metadata: Json
+          organization_id: string
+          status: string
+          updated_at: string
+        }
+        Insert: {
+          bre_project_id?: string | null
+          business_name?: string | null
+          created_at?: string
+          external_project_id: string
+          id?: string
+          integration?: string
+          metadata?: Json
+          organization_id: string
+          status?: string
+          updated_at?: string
+        }
+        Update: {
+          bre_project_id?: string | null
+          business_name?: string | null
+          created_at?: string
+          external_project_id?: string
+          id?: string
+          integration?: string
+          metadata?: Json
+          organization_id?: string
+          status?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "integration_project_ids_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      legal_acceptances: {
+        Row: {
+          accepted_at: string
+          created_at: string
+          id: string
+          ip_address: string | null
+          metadata: Json
+          organization_id: string | null
+          purpose: string
+          source: string
+          source_reference: string | null
+          terms_document_id: string
+          user_agent: string | null
+          user_id: string | null
+        }
+        Insert: {
+          accepted_at?: string
+          created_at?: string
+          id?: string
+          ip_address?: string | null
+          metadata?: Json
+          organization_id?: string | null
+          purpose: string
+          source: string
+          source_reference?: string | null
+          terms_document_id: string
+          user_agent?: string | null
+          user_id?: string | null
+        }
+        Update: {
+          accepted_at?: string
+          created_at?: string
+          id?: string
+          ip_address?: string | null
+          metadata?: Json
+          organization_id?: string | null
+          purpose?: string
+          source?: string
+          source_reference?: string | null
+          terms_document_id?: string
+          user_agent?: string | null
+          user_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "legal_acceptances_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "legal_acceptances_terms_document_id_fkey"
+            columns: ["terms_document_id"]
+            isOneToOne: false
+            referencedRelation: "terms_documents"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      n8n_chat_histories: {
+        Row: {
+          bre_project_id: string | null
+          channel: string | null
+          contact_id: string | null
+          content: string | null
+          conversation_id: string | null
+          created_at: string
+          email: string | null
+          full_name: string | null
+          id: number
+          message: Json | null
+          metadata: Json
+          organization_id: string | null
+          phone: string | null
+          pipeline_stage: string | null
+          profile_url: string | null
+          role: string | null
+          session_id: string | null
+        }
+        Insert: {
+          bre_project_id?: string | null
+          channel?: string | null
+          contact_id?: string | null
+          content?: string | null
+          conversation_id?: string | null
+          created_at?: string
+          email?: string | null
+          full_name?: string | null
+          id?: never
+          message?: Json | null
+          metadata?: Json
+          organization_id?: string | null
+          phone?: string | null
+          pipeline_stage?: string | null
+          profile_url?: string | null
+          role?: string | null
+          session_id?: string | null
+        }
+        Update: {
+          bre_project_id?: string | null
+          channel?: string | null
+          contact_id?: string | null
+          content?: string | null
+          conversation_id?: string | null
+          created_at?: string
+          email?: string | null
+          full_name?: string | null
+          id?: never
+          message?: Json | null
+          metadata?: Json
+          organization_id?: string | null
+          phone?: string | null
+          pipeline_stage?: string | null
+          profile_url?: string | null
+          role?: string | null
+          session_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "n8n_chat_histories_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      n8n_error_logs: {
+        Row: {
+          bre_project_id: string | null
+          conversation_id: string | null
+          created_at: string
+          error_message: string
+          error_payload: Json
+          id: string
+          node_name: string | null
+          organization_id: string | null
+          severity: string
+          workflow_name: string | null
+        }
+        Insert: {
+          bre_project_id?: string | null
+          conversation_id?: string | null
+          created_at?: string
+          error_message: string
+          error_payload?: Json
+          id?: string
+          node_name?: string | null
+          organization_id?: string | null
+          severity?: string
+          workflow_name?: string | null
+        }
+        Update: {
+          bre_project_id?: string | null
+          conversation_id?: string | null
+          created_at?: string
+          error_message?: string
+          error_payload?: Json
+          id?: string
+          node_name?: string | null
+          organization_id?: string | null
+          severity?: string
+          workflow_name?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "n8n_error_logs_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      n8n_followups_sent: {
+        Row: {
+          bre_project_id: string | null
+          channel: string | null
+          contact_id: string | null
+          conversation_id: string
+          followup_key: string
+          id: string
+          metadata: Json
+          organization_id: string | null
+          sent_at: string
+        }
+        Insert: {
+          bre_project_id?: string | null
+          channel?: string | null
+          contact_id?: string | null
+          conversation_id: string
+          followup_key: string
+          id?: string
+          metadata?: Json
+          organization_id?: string | null
+          sent_at?: string
+        }
+        Update: {
+          bre_project_id?: string | null
+          channel?: string | null
+          contact_id?: string | null
+          conversation_id?: string
+          followup_key?: string
+          id?: string
+          metadata?: Json
+          organization_id?: string | null
+          sent_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "n8n_followups_sent_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      organization_billing_periods: {
+        Row: {
+          base_price_usd: number
+          created_at: string
+          dunning_policy_version: number
+          extra_lead_price_usd: number
+          extra_leads: number
+          extra_whatsapp_message_price_usd: number
+          extra_whatsapp_messages: number
+          extras_amount_usd: number
+          id: string
+          included_qualified_leads: number
+          included_whatsapp_messages: number
+          organization_id: string
+          paid_at: string | null
+          paid_by: string | null
+          payment_note: string | null
+          payment_status: string
+          period_end: string
+          period_start: string
+          plan_code: string
+          plan_snapshot: Json
+          qualified_leads_count: number
+          reminders_sent: number[]
+          total_amount_usd: number
+          whatsapp_extras_amount_usd: number
+          whatsapp_messages_count: number
+        }
+        Insert: {
+          base_price_usd: number
+          created_at?: string
+          dunning_policy_version?: number
+          extra_lead_price_usd: number
+          extra_leads: number
+          extra_whatsapp_message_price_usd?: number
+          extra_whatsapp_messages?: number
+          extras_amount_usd: number
+          id?: string
+          included_qualified_leads: number
+          included_whatsapp_messages?: number
+          organization_id: string
+          paid_at?: string | null
+          paid_by?: string | null
+          payment_note?: string | null
+          payment_status?: string
+          period_end: string
+          period_start: string
+          plan_code: string
+          plan_snapshot: Json
+          qualified_leads_count: number
+          reminders_sent?: number[]
+          total_amount_usd: number
+          whatsapp_extras_amount_usd?: number
+          whatsapp_messages_count?: number
+        }
+        Update: {
+          base_price_usd?: number
+          created_at?: string
+          dunning_policy_version?: number
+          extra_lead_price_usd?: number
+          extra_leads?: number
+          extra_whatsapp_message_price_usd?: number
+          extra_whatsapp_messages?: number
+          extras_amount_usd?: number
+          id?: string
+          included_qualified_leads?: number
+          included_whatsapp_messages?: number
+          organization_id?: string
+          paid_at?: string | null
+          paid_by?: string | null
+          payment_note?: string | null
+          payment_status?: string
+          period_end?: string
+          period_start?: string
+          plan_code?: string
+          plan_snapshot?: Json
+          qualified_leads_count?: number
+          reminders_sent?: number[]
+          total_amount_usd?: number
+          whatsapp_extras_amount_usd?: number
+          whatsapp_messages_count?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "organization_billing_periods_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      organization_billing_profile_audit: {
+        Row: {
+          changed_by: string | null
+          created_at: string
+          id: string
+          new_values: Json
+          organization_id: string
+          previous_values: Json
+        }
+        Insert: {
+          changed_by?: string | null
+          created_at?: string
+          id?: string
+          new_values: Json
+          organization_id: string
+          previous_values: Json
+        }
+        Update: {
+          changed_by?: string | null
+          created_at?: string
+          id?: string
+          new_values?: Json
+          organization_id?: string
+          previous_values?: Json
+        }
+        Relationships: [
+          {
+            foreignKeyName: "organization_billing_profile_audit_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      organization_billing_profiles: {
+        Row: {
+          billing_email: string | null
+          created_at: string
+          direccion: string | null
+          organization_id: string
+          razon_social: string
+          ruc: string
+          telefono: string | null
+          updated_at: string
+        }
+        Insert: {
+          billing_email?: string | null
+          created_at?: string
+          direccion?: string | null
+          organization_id: string
+          razon_social: string
+          ruc: string
+          telefono?: string | null
+          updated_at?: string
+        }
+        Update: {
+          billing_email?: string | null
+          created_at?: string
+          direccion?: string | null
+          organization_id?: string
+          razon_social?: string
+          ruc?: string
+          telefono?: string | null
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "organization_billing_profiles_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: true
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      organization_channels: {
+        Row: {
+          channel_type: string
+          chatwoot_account_id: number
+          chatwoot_inbox_id: number
+          created_at: string
+          created_by: string | null
+          id: string
+          organization_id: string
+        }
+        Insert: {
+          channel_type: string
+          chatwoot_account_id: number
+          chatwoot_inbox_id: number
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          organization_id: string
+        }
+        Update: {
+          channel_type?: string
+          chatwoot_account_id?: number
+          chatwoot_inbox_id?: number
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          organization_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "organization_channels_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      organization_chatwoot_accounts: {
+        Row: {
+          chatwoot_account_id: number
+          chatwoot_base_url: string | null
+          created_at: string
+          organization_id: string
+          updated_at: string
+        }
+        Insert: {
+          chatwoot_account_id: number
+          chatwoot_base_url?: string | null
+          created_at?: string
+          organization_id: string
+          updated_at?: string
+        }
+        Update: {
+          chatwoot_account_id?: number
+          chatwoot_base_url?: string | null
+          created_at?: string
+          organization_id?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "organization_chatwoot_accounts_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: true
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      organization_integration_secrets: {
+        Row: {
+          created_at: string
+          organization_id: string
+          secret_key: string
+          updated_at: string
+          vault_secret_id: string
+        }
+        Insert: {
+          created_at?: string
+          organization_id: string
+          secret_key: string
+          updated_at?: string
+          vault_secret_id: string
+        }
+        Update: {
+          created_at?: string
+          organization_id?: string
+          secret_key?: string
+          updated_at?: string
+          vault_secret_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "organization_integration_secrets_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      organization_invitations: {
+        Row: {
+          accepted_at: string | null
+          created_at: string
+          email: string
+          expires_at: string | null
+          id: string
+          invited_by: string | null
+          invited_user_id: string | null
+          metadata: Json
+          organization_id: string
+          role: Database["public"]["Enums"]["app_role"]
+          status: string
+          token_hash: string | null
+          updated_at: string
+        }
+        Insert: {
+          accepted_at?: string | null
+          created_at?: string
+          email: string
+          expires_at?: string | null
+          id?: string
+          invited_by?: string | null
+          invited_user_id?: string | null
+          metadata?: Json
+          organization_id: string
+          role?: Database["public"]["Enums"]["app_role"]
+          status?: string
+          token_hash?: string | null
+          updated_at?: string
+        }
+        Update: {
+          accepted_at?: string | null
+          created_at?: string
+          email?: string
+          expires_at?: string | null
+          id?: string
+          invited_by?: string | null
+          invited_user_id?: string | null
+          metadata?: Json
+          organization_id?: string
+          role?: Database["public"]["Enums"]["app_role"]
+          status?: string
+          token_hash?: string | null
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "organization_invitations_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      organization_members: {
+        Row: {
+          created_at: string
+          invited_by: string | null
+          organization_id: string
+          role: Database["public"]["Enums"]["app_role"]
+          status: string
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          created_at?: string
+          invited_by?: string | null
+          organization_id: string
+          role?: Database["public"]["Enums"]["app_role"]
+          status?: string
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          invited_by?: string | null
+          organization_id?: string
+          role?: Database["public"]["Enums"]["app_role"]
+          status?: string
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "organization_members_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      organization_notification_settings: {
+        Row: {
+          bot_events_email: string | null
+          cancellation_email: string | null
+          created_at: string
+          doubts_email: string | null
+          error_email: string | null
+          notify_appointments: boolean
+          notify_doubts: boolean
+          organization_id: string
+          updated_at: string
+          updated_by: string | null
+        }
+        Insert: {
+          bot_events_email?: string | null
+          cancellation_email?: string | null
+          created_at?: string
+          doubts_email?: string | null
+          error_email?: string | null
+          notify_appointments?: boolean
+          notify_doubts?: boolean
+          organization_id: string
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Update: {
+          bot_events_email?: string | null
+          cancellation_email?: string | null
+          created_at?: string
+          doubts_email?: string | null
+          error_email?: string | null
+          notify_appointments?: boolean
+          notify_doubts?: boolean
+          organization_id?: string
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "organization_notification_settings_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: true
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      organization_pending_meta_configs: {
+        Row: {
+          access_token: string
+          ad_account_id: string
+          created_at: string
+          dataset_id: string
+          event_source_url: string
+          organization_id: string
+          system_name: string
+          updated_at: string
+        }
+        Insert: {
+          access_token?: string
+          ad_account_id?: string
+          created_at?: string
+          dataset_id?: string
+          event_source_url?: string
+          organization_id: string
+          system_name?: string
+          updated_at?: string
+        }
+        Update: {
+          access_token?: string
+          ad_account_id?: string
+          created_at?: string
+          dataset_id?: string
+          event_source_url?: string
+          organization_id?: string
+          system_name?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "organization_pending_meta_configs_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: true
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      organization_subscriptions: {
+        Row: {
+          billing_cycle: string
+          created_at: string
+          current_period_start: string
+          discount_snapshot: Json
+          id: string
+          initial_payment_approved_at: string | null
+          metadata: Json
+          next_renewal_at: string
+          organization_id: string
+          plan_id: string
+          source_checkout_intent_id: string | null
+          status: string
+          subscribed_at: string
+          updated_at: string
+        }
+        Insert: {
+          billing_cycle?: string
+          created_at?: string
+          current_period_start?: string
+          discount_snapshot?: Json
+          id?: string
+          initial_payment_approved_at?: string | null
+          metadata?: Json
+          next_renewal_at: string
+          organization_id: string
+          plan_id: string
+          source_checkout_intent_id?: string | null
+          status?: string
+          subscribed_at?: string
+          updated_at?: string
+        }
+        Update: {
+          billing_cycle?: string
+          created_at?: string
+          current_period_start?: string
+          discount_snapshot?: Json
+          id?: string
+          initial_payment_approved_at?: string | null
+          metadata?: Json
+          next_renewal_at?: string
+          organization_id?: string
+          plan_id?: string
+          source_checkout_intent_id?: string | null
+          status?: string
+          subscribed_at?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "organization_subscriptions_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: true
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "organization_subscriptions_plan_id_fkey"
+            columns: ["plan_id"]
+            isOneToOne: false
+            referencedRelation: "subscription_plans"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "organization_subscriptions_source_checkout_intent_id_fkey"
+            columns: ["source_checkout_intent_id"]
+            isOneToOne: false
+            referencedRelation: "checkout_intents"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      organization_trials: {
+        Row: {
+          activation_requested_at: string | null
+          cleanup_started_at: string | null
+          converted_at: string | null
+          created_at: string
+          email_fingerprint: string
+          extended_at: string | null
+          extended_by: string | null
+          metadata: Json
+          onboarding_due_at: string | null
+          onboarding_started_at: string | null
+          organization_id: string
+          payment_grace_ends_at: string | null
+          registration_request_id: string | null
+          ruc: string
+          ruc_fingerprint: string
+          status: string
+          trial_ends_at: string | null
+          trial_started_at: string | null
+          updated_at: string
+        }
+        Insert: {
+          activation_requested_at?: string | null
+          cleanup_started_at?: string | null
+          converted_at?: string | null
+          created_at?: string
+          email_fingerprint: string
+          extended_at?: string | null
+          extended_by?: string | null
+          metadata?: Json
+          onboarding_due_at?: string | null
+          onboarding_started_at?: string | null
+          organization_id: string
+          payment_grace_ends_at?: string | null
+          registration_request_id?: string | null
+          ruc: string
+          ruc_fingerprint: string
+          status?: string
+          trial_ends_at?: string | null
+          trial_started_at?: string | null
+          updated_at?: string
+        }
+        Update: {
+          activation_requested_at?: string | null
+          cleanup_started_at?: string | null
+          converted_at?: string | null
+          created_at?: string
+          email_fingerprint?: string
+          extended_at?: string | null
+          extended_by?: string | null
+          metadata?: Json
+          onboarding_due_at?: string | null
+          onboarding_started_at?: string | null
+          organization_id?: string
+          payment_grace_ends_at?: string | null
+          registration_request_id?: string | null
+          ruc?: string
+          ruc_fingerprint?: string
+          status?: string
+          trial_ends_at?: string | null
+          trial_started_at?: string | null
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "organization_trials_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: true
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "organization_trials_registration_request_id_fkey"
+            columns: ["registration_request_id"]
+            isOneToOne: true
+            referencedRelation: "trial_registration_requests"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      organizations: {
+        Row: {
+          created_at: string
+          created_by: string | null
+          id: string
+          metadata: Json
+          name: string
+          slug: string | null
+          status: string
+          updated_at: string
+        }
+        Insert: {
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          metadata?: Json
+          name: string
+          slug?: string | null
+          status?: string
+          updated_at?: string
+        }
+        Update: {
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          metadata?: Json
+          name?: string
+          slug?: string | null
+          status?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      payment_bank_accounts: {
+        Row: {
+          account_number: string
+          account_type: string
+          bank_name: string
+          country_code: string
+          created_at: string
+          currency: string
+          email: string | null
+          holder_name: string
+          holder_tax_id: string | null
+          id: string
+          instructions: string | null
+          is_active: boolean
+          metadata: Json
+          phone: string | null
+          region_code: string | null
+          region_label: string | null
+          sort_order: number
+          updated_at: string
+        }
+        Insert: {
+          account_number: string
+          account_type: string
+          bank_name: string
+          country_code?: string
+          created_at?: string
+          currency?: string
+          email?: string | null
+          holder_name: string
+          holder_tax_id?: string | null
+          id?: string
+          instructions?: string | null
+          is_active?: boolean
+          metadata?: Json
+          phone?: string | null
+          region_code?: string | null
+          region_label?: string | null
+          sort_order?: number
+          updated_at?: string
+        }
+        Update: {
+          account_number?: string
+          account_type?: string
+          bank_name?: string
+          country_code?: string
+          created_at?: string
+          currency?: string
+          email?: string | null
+          holder_name?: string
+          holder_tax_id?: string | null
+          id?: string
+          instructions?: string | null
+          is_active?: boolean
+          metadata?: Json
+          phone?: string | null
+          region_code?: string | null
+          region_label?: string | null
+          sort_order?: number
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      payment_intents: {
+        Row: {
+          amount_subtotal_usd: number
+          approved_at: string | null
+          billing_period_id: string | null
+          checkout_intent_id: string | null
+          created_at: string
+          currency: string
+          due_at: string | null
+          external_transaction_id: string | null
+          id: string
+          metadata: Json
+          organization_id: string | null
+          provider: string
+          provider_reference: string
+          rejected_at: string | null
+          status: string
+          tax_usd: number
+          total_amount_usd: number
+          updated_at: string
+        }
+        Insert: {
+          amount_subtotal_usd?: number
+          approved_at?: string | null
+          billing_period_id?: string | null
+          checkout_intent_id?: string | null
+          created_at?: string
+          currency?: string
+          due_at?: string | null
+          external_transaction_id?: string | null
+          id?: string
+          metadata?: Json
+          organization_id?: string | null
+          provider?: string
+          provider_reference: string
+          rejected_at?: string | null
+          status?: string
+          tax_usd?: number
+          total_amount_usd?: number
+          updated_at?: string
+        }
+        Update: {
+          amount_subtotal_usd?: number
+          approved_at?: string | null
+          billing_period_id?: string | null
+          checkout_intent_id?: string | null
+          created_at?: string
+          currency?: string
+          due_at?: string | null
+          external_transaction_id?: string | null
+          id?: string
+          metadata?: Json
+          organization_id?: string | null
+          provider?: string
+          provider_reference?: string
+          rejected_at?: string | null
+          status?: string
+          tax_usd?: number
+          total_amount_usd?: number
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "payment_intents_billing_period_id_fkey"
+            columns: ["billing_period_id"]
+            isOneToOne: false
+            referencedRelation: "organization_billing_periods"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "payment_intents_checkout_intent_id_fkey"
+            columns: ["checkout_intent_id"]
+            isOneToOne: false
+            referencedRelation: "checkout_intents"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "payment_intents_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      payment_proofs: {
+        Row: {
+          amount_declared_usd: number | null
+          checkout_intent_id: string | null
+          comment: string | null
+          content_type: string
+          file_size_bytes: number
+          id: string
+          metadata: Json
+          organization_id: string | null
+          original_file_name: string
+          payment_intent_id: string
+          source_bank: string | null
+          status: string
+          storage_bucket: string
+          storage_path: string
+          transfer_date: string | null
+          transfer_reference: string | null
+          uploaded_at: string
+          uploaded_by_user_id: string | null
+        }
+        Insert: {
+          amount_declared_usd?: number | null
+          checkout_intent_id?: string | null
+          comment?: string | null
+          content_type: string
+          file_size_bytes: number
+          id?: string
+          metadata?: Json
+          organization_id?: string | null
+          original_file_name: string
+          payment_intent_id: string
+          source_bank?: string | null
+          status?: string
+          storage_bucket?: string
+          storage_path: string
+          transfer_date?: string | null
+          transfer_reference?: string | null
+          uploaded_at?: string
+          uploaded_by_user_id?: string | null
+        }
+        Update: {
+          amount_declared_usd?: number | null
+          checkout_intent_id?: string | null
+          comment?: string | null
+          content_type?: string
+          file_size_bytes?: number
+          id?: string
+          metadata?: Json
+          organization_id?: string | null
+          original_file_name?: string
+          payment_intent_id?: string
+          source_bank?: string | null
+          status?: string
+          storage_bucket?: string
+          storage_path?: string
+          transfer_date?: string | null
+          transfer_reference?: string | null
+          uploaded_at?: string
+          uploaded_by_user_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "payment_proofs_checkout_intent_id_fkey"
+            columns: ["checkout_intent_id"]
+            isOneToOne: false
+            referencedRelation: "checkout_intents"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "payment_proofs_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "payment_proofs_payment_intent_id_fkey"
+            columns: ["payment_intent_id"]
+            isOneToOne: false
+            referencedRelation: "payment_intents"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      payment_reviews: {
+        Row: {
+          checkout_intent_id: string
+          id: string
+          internal_comment: string | null
+          metadata: Json
+          payment_intent_id: string
+          review_status: string
+          reviewed_at: string
+          reviewed_by: string | null
+          visible_comment: string | null
+        }
+        Insert: {
+          checkout_intent_id: string
+          id?: string
+          internal_comment?: string | null
+          metadata?: Json
+          payment_intent_id: string
+          review_status: string
+          reviewed_at?: string
+          reviewed_by?: string | null
+          visible_comment?: string | null
+        }
+        Update: {
+          checkout_intent_id?: string
+          id?: string
+          internal_comment?: string | null
+          metadata?: Json
+          payment_intent_id?: string
+          review_status?: string
+          reviewed_at?: string
+          reviewed_by?: string | null
+          visible_comment?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "payment_reviews_checkout_intent_id_fkey"
+            columns: ["checkout_intent_id"]
+            isOneToOne: false
+            referencedRelation: "checkout_intents"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "payment_reviews_payment_intent_id_fkey"
+            columns: ["payment_intent_id"]
+            isOneToOne: false
+            referencedRelation: "payment_intents"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      provider_status_components: {
+        Row: {
+          availability: number | null
+          created_at: string
+          current_status: string
+          external_id: string
+          first_seen_at: string
+          id: string
+          last_seen_at: string
+          position: number
+          public_name: string
+          section_external_id: string | null
+          section_name: string | null
+          section_position: number
+          source_id: string
+          source_payload: Json
+          updated_at: string
+        }
+        Insert: {
+          availability?: number | null
+          created_at?: string
+          current_status?: string
+          external_id: string
+          first_seen_at?: string
+          id?: string
+          last_seen_at?: string
+          position?: number
+          public_name: string
+          section_external_id?: string | null
+          section_name?: string | null
+          section_position?: number
+          source_id: string
+          source_payload?: Json
+          updated_at?: string
+        }
+        Update: {
+          availability?: number | null
+          created_at?: string
+          current_status?: string
+          external_id?: string
+          first_seen_at?: string
+          id?: string
+          last_seen_at?: string
+          position?: number
+          public_name?: string
+          section_external_id?: string | null
+          section_name?: string | null
+          section_position?: number
+          source_id?: string
+          source_payload?: Json
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "provider_status_components_source_id_fkey"
+            columns: ["source_id"]
+            isOneToOne: false
+            referencedRelation: "provider_status_sources"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      provider_status_incidents: {
+        Row: {
+          acknowledged_at: string | null
+          acknowledged_by: string | null
+          affected_components: Json
+          assigned_to: string | null
+          created_at: string
+          ends_at: string | null
+          external_id: string
+          first_seen_at: string
+          id: string
+          internal_note: string | null
+          last_seen_at: string
+          report_type: string | null
+          resolved_at: string | null
+          source_id: string
+          source_payload: Json
+          source_url: string | null
+          starts_at: string | null
+          status: string
+          title: string
+          updated_at: string
+        }
+        Insert: {
+          acknowledged_at?: string | null
+          acknowledged_by?: string | null
+          affected_components?: Json
+          assigned_to?: string | null
+          created_at?: string
+          ends_at?: string | null
+          external_id: string
+          first_seen_at?: string
+          id?: string
+          internal_note?: string | null
+          last_seen_at?: string
+          report_type?: string | null
+          resolved_at?: string | null
+          source_id: string
+          source_payload?: Json
+          source_url?: string | null
+          starts_at?: string | null
+          status: string
+          title: string
+          updated_at?: string
+        }
+        Update: {
+          acknowledged_at?: string | null
+          acknowledged_by?: string | null
+          affected_components?: Json
+          assigned_to?: string | null
+          created_at?: string
+          ends_at?: string | null
+          external_id?: string
+          first_seen_at?: string
+          id?: string
+          internal_note?: string | null
+          last_seen_at?: string
+          report_type?: string | null
+          resolved_at?: string | null
+          source_id?: string
+          source_payload?: Json
+          source_url?: string | null
+          starts_at?: string | null
+          status?: string
+          title?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "provider_status_incidents_source_id_fkey"
+            columns: ["source_id"]
+            isOneToOne: false
+            referencedRelation: "provider_status_sources"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      provider_status_notification_deliveries: {
+        Row: {
+          attempts: number
+          created_at: string
+          event_key: string
+          event_type: string
+          id: string
+          incident_id: string | null
+          last_error: string | null
+          payload: Json
+          recipients: string[]
+          resend_email_id: string | null
+          sent_at: string | null
+          source_id: string | null
+          status: string
+          update_id: string | null
+          updated_at: string
+        }
+        Insert: {
+          attempts?: number
+          created_at?: string
+          event_key: string
+          event_type: string
+          id?: string
+          incident_id?: string | null
+          last_error?: string | null
+          payload?: Json
+          recipients?: string[]
+          resend_email_id?: string | null
+          sent_at?: string | null
+          source_id?: string | null
+          status?: string
+          update_id?: string | null
+          updated_at?: string
+        }
+        Update: {
+          attempts?: number
+          created_at?: string
+          event_key?: string
+          event_type?: string
+          id?: string
+          incident_id?: string | null
+          last_error?: string | null
+          payload?: Json
+          recipients?: string[]
+          resend_email_id?: string | null
+          sent_at?: string | null
+          source_id?: string | null
+          status?: string
+          update_id?: string | null
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "provider_status_notification_deliveries_incident_id_fkey"
+            columns: ["incident_id"]
+            isOneToOne: false
+            referencedRelation: "provider_status_incidents"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "provider_status_notification_deliveries_source_id_fkey"
+            columns: ["source_id"]
+            isOneToOne: false
+            referencedRelation: "provider_status_sources"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "provider_status_notification_deliveries_update_id_fkey"
+            columns: ["update_id"]
+            isOneToOne: false
+            referencedRelation: "provider_status_updates"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      provider_status_notification_recipients: {
+        Row: {
+          created_at: string
+          created_by: string | null
+          email: string
+          id: string
+          is_active: boolean
+          source_id: string
+          updated_at: string
+        }
+        Insert: {
+          created_at?: string
+          created_by?: string | null
+          email: string
+          id?: string
+          is_active?: boolean
+          source_id: string
+          updated_at?: string
+        }
+        Update: {
+          created_at?: string
+          created_by?: string | null
+          email?: string
+          id?: string
+          is_active?: boolean
+          source_id?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "provider_status_notification_recipients_source_id_fkey"
+            columns: ["source_id"]
+            isOneToOne: false
+            referencedRelation: "provider_status_sources"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      provider_status_sources: {
+        Row: {
+          aggregate_status: string
+          consecutive_failures: number
+          created_at: string
+          display_name: string
+          email_notifications_enabled: boolean
+          failure_alert_open: boolean
+          id: string
+          initialized_at: string | null
+          is_enabled: boolean
+          json_url: string
+          last_checked_at: string | null
+          last_error: string | null
+          last_failure_at: string | null
+          last_success_at: string | null
+          provider_key: string
+          source_updated_at: string | null
+          status_page_url: string
+          updated_at: string
+        }
+        Insert: {
+          aggregate_status?: string
+          consecutive_failures?: number
+          created_at?: string
+          display_name: string
+          email_notifications_enabled?: boolean
+          failure_alert_open?: boolean
+          id?: string
+          initialized_at?: string | null
+          is_enabled?: boolean
+          json_url: string
+          last_checked_at?: string | null
+          last_error?: string | null
+          last_failure_at?: string | null
+          last_success_at?: string | null
+          provider_key: string
+          source_updated_at?: string | null
+          status_page_url: string
+          updated_at?: string
+        }
+        Update: {
+          aggregate_status?: string
+          consecutive_failures?: number
+          created_at?: string
+          display_name?: string
+          email_notifications_enabled?: boolean
+          failure_alert_open?: boolean
+          id?: string
+          initialized_at?: string | null
+          is_enabled?: boolean
+          json_url?: string
+          last_checked_at?: string | null
+          last_error?: string | null
+          last_failure_at?: string | null
+          last_success_at?: string | null
+          provider_key?: string
+          source_updated_at?: string | null
+          status_page_url?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      provider_status_sync_runs: {
+        Row: {
+          counters: Json
+          created_at: string
+          error_message: string | null
+          finished_at: string | null
+          http_status: number | null
+          id: string
+          source_id: string | null
+          started_at: string
+          status: string
+          trigger_type: string
+        }
+        Insert: {
+          counters?: Json
+          created_at?: string
+          error_message?: string | null
+          finished_at?: string | null
+          http_status?: number | null
+          id?: string
+          source_id?: string | null
+          started_at?: string
+          status?: string
+          trigger_type?: string
+        }
+        Update: {
+          counters?: Json
+          created_at?: string
+          error_message?: string | null
+          finished_at?: string | null
+          http_status?: number | null
+          id?: string
+          source_id?: string | null
+          started_at?: string
+          status?: string
+          trigger_type?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "provider_status_sync_runs_source_id_fkey"
+            columns: ["source_id"]
+            isOneToOne: false
+            referencedRelation: "provider_status_sources"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      provider_status_updates: {
+        Row: {
+          affected_components: Json
+          content_hash: string
+          created_at: string
+          external_id: string
+          id: string
+          incident_id: string
+          message: string
+          published_at: string
+          source_payload: Json
+        }
+        Insert: {
+          affected_components?: Json
+          content_hash: string
+          created_at?: string
+          external_id: string
+          id?: string
+          incident_id: string
+          message: string
+          published_at: string
+          source_payload?: Json
+        }
+        Update: {
+          affected_components?: Json
+          content_hash?: string
+          created_at?: string
+          external_id?: string
+          id?: string
+          incident_id?: string
+          message?: string
+          published_at?: string
+          source_payload?: Json
+        }
+        Relationships: [
+          {
+            foreignKeyName: "provider_status_updates_incident_id_fkey"
+            columns: ["incident_id"]
+            isOneToOne: false
+            referencedRelation: "provider_status_incidents"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      provider_webhook_events: {
+        Row: {
+          error_message: string | null
+          event_id: string | null
+          event_type: string | null
+          headers: Json
+          id: string
+          payload: Json
+          payment_intent_id: string | null
+          processed_at: string | null
+          provider: string
+          provider_reference: string | null
+          received_at: string
+          status: string
+        }
+        Insert: {
+          error_message?: string | null
+          event_id?: string | null
+          event_type?: string | null
+          headers?: Json
+          id?: string
+          payload?: Json
+          payment_intent_id?: string | null
+          processed_at?: string | null
+          provider: string
+          provider_reference?: string | null
+          received_at?: string
+          status?: string
+        }
+        Update: {
+          error_message?: string | null
+          event_id?: string | null
+          event_type?: string | null
+          headers?: Json
+          id?: string
+          payload?: Json
+          payment_intent_id?: string | null
+          processed_at?: string | null
+          provider?: string
+          provider_reference?: string | null
+          received_at?: string
+          status?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "provider_webhook_events_payment_intent_id_fkey"
+            columns: ["payment_intent_id"]
+            isOneToOne: false
+            referencedRelation: "payment_intents"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      scheduled_appointments: {
+        Row: {
+          age: number | null
+          agency: string | null
+          appointment_date: string
+          appointment_time: string
+          appointment_timezone: string | null
+          bre_project_id: string | null
+          business_timezone: string | null
+          city: string | null
+          contact_id: string | null
+          conversation_id: string | null
+          created_at: string
+          email: string | null
+          full_name: string | null
+          id: string
+          identification: string | null
+          meeting_id: string | null
+          meeting_link: string | null
+          metadata: Json
+          organization_id: string | null
+          phone: string | null
+          pre_meeting_email_sent_at: string | null
+          pre_meeting_email_status: string | null
+          product: string | null
+          reminder_5h_sent_at: string | null
+          reminder_5h_status: string | null
+          requester_timezone: string | null
+          source_channel: string | null
+          status: string
+          updated_at: string
+        }
+        Insert: {
+          age?: number | null
+          agency?: string | null
+          appointment_date: string
+          appointment_time: string
+          appointment_timezone?: string | null
+          bre_project_id?: string | null
+          business_timezone?: string | null
+          city?: string | null
+          contact_id?: string | null
+          conversation_id?: string | null
+          created_at?: string
+          email?: string | null
+          full_name?: string | null
+          id?: string
+          identification?: string | null
+          meeting_id?: string | null
+          meeting_link?: string | null
+          metadata?: Json
+          organization_id?: string | null
+          phone?: string | null
+          pre_meeting_email_sent_at?: string | null
+          pre_meeting_email_status?: string | null
+          product?: string | null
+          reminder_5h_sent_at?: string | null
+          reminder_5h_status?: string | null
+          requester_timezone?: string | null
+          source_channel?: string | null
+          status?: string
+          updated_at?: string
+        }
+        Update: {
+          age?: number | null
+          agency?: string | null
+          appointment_date?: string
+          appointment_time?: string
+          appointment_timezone?: string | null
+          bre_project_id?: string | null
+          business_timezone?: string | null
+          city?: string | null
+          contact_id?: string | null
+          conversation_id?: string | null
+          created_at?: string
+          email?: string | null
+          full_name?: string | null
+          id?: string
+          identification?: string | null
+          meeting_id?: string | null
+          meeting_link?: string | null
+          metadata?: Json
+          organization_id?: string | null
+          phone?: string | null
+          pre_meeting_email_sent_at?: string | null
+          pre_meeting_email_status?: string | null
+          product?: string | null
+          reminder_5h_sent_at?: string | null
+          reminder_5h_status?: string | null
+          requester_timezone?: string | null
+          source_channel?: string | null
+          status?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "scheduled_appointments_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      subscription_plans: {
+        Row: {
+          annual_discount_percent: number
+          annual_price_usd: number | null
+          code: string
+          created_at: string
+          display_order: number
+          extra_lead_price_usd: number
+          extra_whatsapp_message_price_usd: number
+          features: Json
+          id: string
+          included_qualified_leads: number
+          included_whatsapp_messages: number
+          is_active: boolean
+          is_popular: boolean
+          iva_included: boolean
+          metadata: Json
+          monthly_price_usd: number
+          name: string
+          support_level: string
+          updated_at: string
+        }
+        Insert: {
+          annual_discount_percent?: number
+          annual_price_usd?: number | null
+          code: string
+          created_at?: string
+          display_order?: number
+          extra_lead_price_usd: number
+          extra_whatsapp_message_price_usd?: number
+          features?: Json
+          id?: string
+          included_qualified_leads: number
+          included_whatsapp_messages?: number
+          is_active?: boolean
+          is_popular?: boolean
+          iva_included?: boolean
+          metadata?: Json
+          monthly_price_usd: number
+          name: string
+          support_level?: string
+          updated_at?: string
+        }
+        Update: {
+          annual_discount_percent?: number
+          annual_price_usd?: number | null
+          code?: string
+          created_at?: string
+          display_order?: number
+          extra_lead_price_usd?: number
+          extra_whatsapp_message_price_usd?: number
+          features?: Json
+          id?: string
+          included_qualified_leads?: number
+          included_whatsapp_messages?: number
+          is_active?: boolean
+          is_popular?: boolean
+          iva_included?: boolean
+          metadata?: Json
+          monthly_price_usd?: number
+          name?: string
+          support_level?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      support_channels: {
+        Row: {
+          assigned_owner_id: string | null
+          channel_type: string
+          created_at: string
+          destination: string
+          id: string
+          label: string
+          migrated_at: string | null
+          notes: string | null
+          organization_id: string | null
+          status: string
+          updated_at: string
+        }
+        Insert: {
+          assigned_owner_id?: string | null
+          channel_type: string
+          created_at?: string
+          destination: string
+          id?: string
+          label: string
+          migrated_at?: string | null
+          notes?: string | null
+          organization_id?: string | null
+          status?: string
+          updated_at?: string
+        }
+        Update: {
+          assigned_owner_id?: string | null
+          channel_type?: string
+          created_at?: string
+          destination?: string
+          id?: string
+          label?: string
+          migrated_at?: string | null
+          notes?: string | null
+          organization_id?: string | null
+          status?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "support_channels_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      support_ticket_attachments: {
+        Row: {
+          content_type: string
+          created_at: string
+          file_name: string
+          id: string
+          size_bytes: number
+          storage_path: string
+          ticket_id: string
+          update_id: string | null
+          uploaded_by: string | null
+          visible_to_customer: boolean
+        }
+        Insert: {
+          content_type: string
+          created_at?: string
+          file_name: string
+          id?: string
+          size_bytes: number
+          storage_path: string
+          ticket_id: string
+          update_id?: string | null
+          uploaded_by?: string | null
+          visible_to_customer?: boolean
+        }
+        Update: {
+          content_type?: string
+          created_at?: string
+          file_name?: string
+          id?: string
+          size_bytes?: number
+          storage_path?: string
+          ticket_id?: string
+          update_id?: string | null
+          uploaded_by?: string | null
+          visible_to_customer?: boolean
+        }
+        Relationships: [
+          {
+            foreignKeyName: "support_ticket_attachments_ticket_id_fkey"
+            columns: ["ticket_id"]
+            isOneToOne: false
+            referencedRelation: "support_tickets"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "support_ticket_attachments_update_id_fkey"
+            columns: ["update_id"]
+            isOneToOne: false
+            referencedRelation: "support_ticket_updates"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      support_ticket_updates: {
+        Row: {
+          actor_user_id: string | null
+          body: string | null
+          created_at: string
+          id: string
+          is_internal: boolean
+          metadata: Json
+          ticket_id: string
+          update_type: string
+        }
+        Insert: {
+          actor_user_id?: string | null
+          body?: string | null
+          created_at?: string
+          id?: string
+          is_internal?: boolean
+          metadata?: Json
+          ticket_id: string
+          update_type: string
+        }
+        Update: {
+          actor_user_id?: string | null
+          body?: string | null
+          created_at?: string
+          id?: string
+          is_internal?: boolean
+          metadata?: Json
+          ticket_id?: string
+          update_type?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "support_ticket_updates_ticket_id_fkey"
+            columns: ["ticket_id"]
+            isOneToOne: false
+            referencedRelation: "support_tickets"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      support_tickets: {
+        Row: {
+          assigned_to: string | null
+          auto_closed_at: string | null
+          category: string
+          closed_at: string | null
+          closure_reason: string | null
+          contact_email: string | null
+          contact_name: string | null
+          contact_phone: string | null
+          created_at: string
+          created_by: string | null
+          customer_reminder_sent_at: string | null
+          description: string
+          first_responded_at: string | null
+          first_response_due_at: string | null
+          id: string
+          last_customer_reply_at: string | null
+          module: string
+          organization_id: string
+          paused_at: string | null
+          paused_business_minutes: number
+          priority: string
+          reopened_count: number
+          requester_user_id: string | null
+          resolution_due_at: string | null
+          resolution_notes: string | null
+          resolved_at: string | null
+          should_be_bug: boolean
+          should_be_faq: boolean
+          should_be_improvement: boolean
+          should_be_video: boolean
+          source_channel: string
+          status: string
+          ticket_number: string
+          title: string
+          updated_at: string
+          updated_by: string | null
+        }
+        Insert: {
+          assigned_to?: string | null
+          auto_closed_at?: string | null
+          category: string
+          closed_at?: string | null
+          closure_reason?: string | null
+          contact_email?: string | null
+          contact_name?: string | null
+          contact_phone?: string | null
+          created_at?: string
+          created_by?: string | null
+          customer_reminder_sent_at?: string | null
+          description: string
+          first_responded_at?: string | null
+          first_response_due_at?: string | null
+          id?: string
+          last_customer_reply_at?: string | null
+          module: string
+          organization_id: string
+          paused_at?: string | null
+          paused_business_minutes?: number
+          priority?: string
+          reopened_count?: number
+          requester_user_id?: string | null
+          resolution_due_at?: string | null
+          resolution_notes?: string | null
+          resolved_at?: string | null
+          should_be_bug?: boolean
+          should_be_faq?: boolean
+          should_be_improvement?: boolean
+          should_be_video?: boolean
+          source_channel?: string
+          status?: string
+          ticket_number?: string
+          title: string
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Update: {
+          assigned_to?: string | null
+          auto_closed_at?: string | null
+          category?: string
+          closed_at?: string | null
+          closure_reason?: string | null
+          contact_email?: string | null
+          contact_name?: string | null
+          contact_phone?: string | null
+          created_at?: string
+          created_by?: string | null
+          customer_reminder_sent_at?: string | null
+          description?: string
+          first_responded_at?: string | null
+          first_response_due_at?: string | null
+          id?: string
+          last_customer_reply_at?: string | null
+          module?: string
+          organization_id?: string
+          paused_at?: string | null
+          paused_business_minutes?: number
+          priority?: string
+          reopened_count?: number
+          requester_user_id?: string | null
+          resolution_due_at?: string | null
+          resolution_notes?: string | null
+          resolved_at?: string | null
+          should_be_bug?: boolean
+          should_be_faq?: boolean
+          should_be_improvement?: boolean
+          should_be_video?: boolean
+          source_channel?: string
+          status?: string
+          ticket_number?: string
+          title?: string
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "support_tickets_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      tax_documents: {
+        Row: {
+          billing_period_id: string | null
+          checkout_intent_id: string | null
+          concept: string
+          created_at: string
+          currency: string
+          customer_address: string | null
+          customer_email: string | null
+          customer_name: string | null
+          customer_ruc: string | null
+          document_number: string | null
+          document_type: string
+          external_url: string | null
+          id: string
+          issue_date: string | null
+          metadata: Json
+          organization_id: string | null
+          payment_intent_id: string | null
+          pdf_storage_path: string | null
+          sri_access_key: string | null
+          sri_authorization_number: string | null
+          status: string
+          subtotal_usd: number
+          tax_usd: number
+          total_usd: number
+          updated_at: string
+          xml_storage_path: string | null
+        }
+        Insert: {
+          billing_period_id?: string | null
+          checkout_intent_id?: string | null
+          concept?: string
+          created_at?: string
+          currency?: string
+          customer_address?: string | null
+          customer_email?: string | null
+          customer_name?: string | null
+          customer_ruc?: string | null
+          document_number?: string | null
+          document_type?: string
+          external_url?: string | null
+          id?: string
+          issue_date?: string | null
+          metadata?: Json
+          organization_id?: string | null
+          payment_intent_id?: string | null
+          pdf_storage_path?: string | null
+          sri_access_key?: string | null
+          sri_authorization_number?: string | null
+          status?: string
+          subtotal_usd?: number
+          tax_usd?: number
+          total_usd?: number
+          updated_at?: string
+          xml_storage_path?: string | null
+        }
+        Update: {
+          billing_period_id?: string | null
+          checkout_intent_id?: string | null
+          concept?: string
+          created_at?: string
+          currency?: string
+          customer_address?: string | null
+          customer_email?: string | null
+          customer_name?: string | null
+          customer_ruc?: string | null
+          document_number?: string | null
+          document_type?: string
+          external_url?: string | null
+          id?: string
+          issue_date?: string | null
+          metadata?: Json
+          organization_id?: string | null
+          payment_intent_id?: string | null
+          pdf_storage_path?: string | null
+          sri_access_key?: string | null
+          sri_authorization_number?: string | null
+          status?: string
+          subtotal_usd?: number
+          tax_usd?: number
+          total_usd?: number
+          updated_at?: string
+          xml_storage_path?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "tax_documents_billing_period_id_fkey"
+            columns: ["billing_period_id"]
+            isOneToOne: false
+            referencedRelation: "organization_billing_periods"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "tax_documents_checkout_intent_id_fkey"
+            columns: ["checkout_intent_id"]
+            isOneToOne: false
+            referencedRelation: "checkout_intents"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "tax_documents_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "tax_documents_payment_intent_id_fkey"
+            columns: ["payment_intent_id"]
+            isOneToOne: false
+            referencedRelation: "payment_intents"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      terms_acceptances: {
+        Row: {
+          accepted_at: string
+          checkout_intent_id: string
+          created_at: string
+          id: string
+          ip_address: string | null
+          metadata: Json
+          organization_id: string | null
+          terms_document_id: string
+          user_agent: string | null
+          user_id: string | null
+        }
+        Insert: {
+          accepted_at?: string
+          checkout_intent_id: string
+          created_at?: string
+          id?: string
+          ip_address?: string | null
+          metadata?: Json
+          organization_id?: string | null
+          terms_document_id: string
+          user_agent?: string | null
+          user_id?: string | null
+        }
+        Update: {
+          accepted_at?: string
+          checkout_intent_id?: string
+          created_at?: string
+          id?: string
+          ip_address?: string | null
+          metadata?: Json
+          organization_id?: string | null
+          terms_document_id?: string
+          user_agent?: string | null
+          user_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "terms_acceptances_checkout_intent_id_fkey"
+            columns: ["checkout_intent_id"]
+            isOneToOne: false
+            referencedRelation: "checkout_intents"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "terms_acceptances_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "terms_acceptances_terms_document_id_fkey"
+            columns: ["terms_document_id"]
+            isOneToOne: false
+            referencedRelation: "terms_documents"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      terms_documents: {
+        Row: {
+          code: string
+          content_md: string
+          created_at: string
+          created_by: string | null
+          effective_at: string
+          id: string
+          metadata: Json
+          status: string
+          title: string
+          updated_at: string
+          version: string
+        }
+        Insert: {
+          code: string
+          content_md: string
+          created_at?: string
+          created_by?: string | null
+          effective_at?: string
+          id?: string
+          metadata?: Json
+          status?: string
+          title: string
+          updated_at?: string
+          version: string
+        }
+        Update: {
+          code?: string
+          content_md?: string
+          created_at?: string
+          created_by?: string | null
+          effective_at?: string
+          id?: string
+          metadata?: Json
+          status?: string
+          title?: string
+          updated_at?: string
+          version?: string
+        }
+        Relationships: []
+      }
+      trial_cleanup_events: {
+        Row: {
+          created_at: string
+          details: Json
+          email_fingerprint: string
+          id: string
+          organization_id: string | null
+          outcome: string
+          ruc_fingerprint: string
+        }
+        Insert: {
+          created_at?: string
+          details?: Json
+          email_fingerprint: string
+          id?: string
+          organization_id?: string | null
+          outcome: string
+          ruc_fingerprint: string
+        }
+        Update: {
+          created_at?: string
+          details?: Json
+          email_fingerprint?: string
+          id?: string
+          organization_id?: string | null
+          outcome?: string
+          ruc_fingerprint?: string
+        }
+        Relationships: []
+      }
+      trial_identity_registry: {
+        Row: {
+          admin_override_at: string | null
+          admin_override_by: string | null
+          created_at: string
+          email_fingerprint: string
+          first_reserved_at: string
+          id: string
+          last_outcome: string | null
+          metadata: Json
+          organization_id: string | null
+          ruc_fingerprint: string
+          state: string
+          trial_started_at: string | null
+          updated_at: string
+        }
+        Insert: {
+          admin_override_at?: string | null
+          admin_override_by?: string | null
+          created_at?: string
+          email_fingerprint: string
+          first_reserved_at?: string
+          id?: string
+          last_outcome?: string | null
+          metadata?: Json
+          organization_id?: string | null
+          ruc_fingerprint: string
+          state?: string
+          trial_started_at?: string | null
+          updated_at?: string
+        }
+        Update: {
+          admin_override_at?: string | null
+          admin_override_by?: string | null
+          created_at?: string
+          email_fingerprint?: string
+          first_reserved_at?: string
+          id?: string
+          last_outcome?: string | null
+          metadata?: Json
+          organization_id?: string | null
+          ruc_fingerprint?: string
+          state?: string
+          trial_started_at?: string | null
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "trial_identity_registry_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      trial_lifecycle_events: {
+        Row: {
+          checkout_intent_id: string | null
+          created_at: string
+          details: Json
+          event_name: string
+          id: string
+          identity_fingerprint: string | null
+          occurred_at: string
+          organization_id: string | null
+        }
+        Insert: {
+          checkout_intent_id?: string | null
+          created_at?: string
+          details?: Json
+          event_name: string
+          id?: string
+          identity_fingerprint?: string | null
+          occurred_at?: string
+          organization_id?: string | null
+        }
+        Update: {
+          checkout_intent_id?: string | null
+          created_at?: string
+          details?: Json
+          event_name?: string
+          id?: string
+          identity_fingerprint?: string | null
+          occurred_at?: string
+          organization_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "trial_lifecycle_events_checkout_intent_id_fkey"
+            columns: ["checkout_intent_id"]
+            isOneToOne: false
+            referencedRelation: "checkout_intents"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "trial_lifecycle_events_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      trial_registration_requests: {
+        Row: {
+          admin_email: string
+          business_name: string
+          consumed_at: string | null
+          consumed_auth_user_id: string | null
+          consumed_organization_id: string | null
+          created_at: string
+          email_fingerprint: string
+          expires_at: string
+          id: string
+          ip_address: string | null
+          metadata: Json
+          ruc: string
+          ruc_fingerprint: string
+          status: string
+          terms_document_id: string | null
+          token_hash: string
+          updated_at: string
+          user_agent: string | null
+        }
+        Insert: {
+          admin_email: string
+          business_name: string
+          consumed_at?: string | null
+          consumed_auth_user_id?: string | null
+          consumed_organization_id?: string | null
+          created_at?: string
+          email_fingerprint: string
+          expires_at: string
+          id?: string
+          ip_address?: string | null
+          metadata?: Json
+          ruc: string
+          ruc_fingerprint: string
+          status?: string
+          terms_document_id?: string | null
+          token_hash: string
+          updated_at?: string
+          user_agent?: string | null
+        }
+        Update: {
+          admin_email?: string
+          business_name?: string
+          consumed_at?: string | null
+          consumed_auth_user_id?: string | null
+          consumed_organization_id?: string | null
+          created_at?: string
+          email_fingerprint?: string
+          expires_at?: string
+          id?: string
+          ip_address?: string | null
+          metadata?: Json
+          ruc?: string
+          ruc_fingerprint?: string
+          status?: string
+          terms_document_id?: string | null
+          token_hash?: string
+          updated_at?: string
+          user_agent?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "trial_registration_requests_consumed_organization_id_fkey"
+            columns: ["consumed_organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "trial_registration_requests_terms_document_id_fkey"
+            columns: ["terms_document_id"]
+            isOneToOne: false
+            referencedRelation: "terms_documents"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      user_profiles: {
+        Row: {
+          business_name: string | null
+          created_at: string
+          current_organization_id: string | null
+          display_name: string | null
+          email: string
+          id: string
+          onboarding_metadata: Json
+          role: Database["public"]["Enums"]["app_role"]
+          updated_at: string
+        }
+        Insert: {
+          business_name?: string | null
+          created_at?: string
+          current_organization_id?: string | null
+          display_name?: string | null
+          email: string
+          id: string
+          onboarding_metadata?: Json
+          role?: Database["public"]["Enums"]["app_role"]
+          updated_at?: string
+        }
+        Update: {
+          business_name?: string | null
+          created_at?: string
+          current_organization_id?: string | null
+          display_name?: string | null
+          email?: string
+          id?: string
+          onboarding_metadata?: Json
+          role?: Database["public"]["Enums"]["app_role"]
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "user_profiles_current_organization_id_fkey"
+            columns: ["current_organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+    }
+    Views: {
+      [_ in never]: never
+    }
+    Functions: {
+      approve_recurring_billing_payment: {
+        Args: {
+          p_internal_comment?: string
+          p_payment_intent_id: string
+          p_reviewer_user_id?: string
+          p_source?: string
+        }
+        Returns: Json
+      }
+      approve_trial_conversion_payment: {
+        Args: {
+          p_internal_comment?: string
+          p_payment_intent_id: string
+          p_provider_patch?: Json
+          p_reviewer_user_id?: string
+          p_source?: string
+          p_visible_comment?: string
+        }
+        Returns: Json
+      }
+      billing_has_active_hold: {
+        Args: { p_billing_period_id: string; p_now?: string }
+        Returns: boolean
+      }
+      bre_archive_scrape_job: { Args: { message_id: number }; Returns: boolean }
+      bre_enqueue_scrape_job: { Args: { message: Json }; Returns: number }
+      bre_read_scrape_jobs: {
+        Args: { quantity?: number; visibility_timeout?: number }
+        Returns: {
+          enqueued_at: string
+          headers: Json
+          message: Json
+          msg_id: number
+          read_ct: number
+          vt: string
+        }[]
+      }
+      can_run_organization_automation: {
+        Args: { p_organization_id: string }
+        Returns: boolean
+      }
+      check_is_platform_admin: { Args: never; Returns: boolean }
+      checkout_id_from_public_token: {
+        Args: { p_token: string }
+        Returns: string
+      }
+      claim_billing_notification_deliveries: {
+        Args: { p_limit?: number; p_now?: string }
+        Returns: {
+          attempt_count: number
+          billing_period_id: string | null
+          bounced_at: string | null
+          channel: string
+          complained_at: string | null
+          created_at: string
+          cycle_due_at: string
+          delivered_at: string | null
+          event_code: string
+          fallback_email: string | null
+          id: string
+          idempotency_key: string
+          last_error: string | null
+          locked_at: string | null
+          next_attempt_at: string | null
+          organization_id: string
+          payload: Json
+          payment_rail: string
+          provider_event_id: string | null
+          recipient_email: string
+          recipient_source: string
+          reply_token_expires_at: string | null
+          reply_token_hash: string | null
+          resend_email_id: string | null
+          scheduled_for: string
+          sent_at: string | null
+          status: string
+          subject: string | null
+          template_code: string
+          template_version: number
+          updated_at: string
+        }[]
+        SetofOptions: {
+          from: "*"
+          to: "billing_notification_deliveries"
+          isOneToOne: false
+          isSetofReturn: true
+        }
+      }
+      cleanup_provider_status_sync_runs: { Args: never; Returns: number }
+      cleanup_stale_checkout_requests: { Args: never; Returns: Json }
+      close_due_billing_periods: { Args: never; Returns: number }
+      convert_trial_checkout_after_payment: {
+        Args: { p_checkout_id: string }
+        Returns: Json
+      }
+      count_whatsapp_messages: {
+        Args: { p_from: string; p_organization_id: string; p_to: string }
+        Returns: number
+      }
+      count_whatsapp_messages_for_subscriptions: {
+        Args: never
+        Returns: {
+          organization_id: string
+          whatsapp_messages_count: number
+        }[]
+      }
+      current_organization_id: { Args: never; Returns: string }
+      delete_organization_secret: {
+        Args: { p_organization_id: string; p_secret_key: string }
+        Returns: undefined
+      }
+      enqueue_billing_dunning_events: {
+        Args: { p_dry_run?: boolean; p_now?: string }
+        Returns: Json
+      }
+      enqueue_usage_alerts: {
+        Args: { p_dry_run?: boolean; p_now?: string }
+        Returns: Json
+      }
+      expire_stale_payphone_intents: { Args: never; Returns: number }
+      extend_trial_payment_grace: {
+        Args: { p_organization_id: string; p_reason?: string }
+        Returns: string
+      }
+      get_my_access_state: { Args: never; Returns: Json }
+      get_organization_secret: {
+        Args: { p_organization_id: string; p_secret_key: string }
+        Returns: string
+      }
+      has_approved_initial_payment: {
+        Args: { target_organization_id: string }
+        Returns: boolean
+      }
+      has_organization_role: {
+        Args: {
+          allowed_roles: Database["public"]["Enums"]["app_role"][]
+          target_organization_id: string
+        }
+        Returns: boolean
+      }
+      has_organization_secret: {
+        Args: { p_organization_id: string; p_secret_key: string }
+        Returns: boolean
+      }
+      increment_discount_redemption: {
+        Args: { p_discount_id: string }
+        Returns: undefined
+      }
+      is_member_of_chatwoot_account: {
+        Args: { p_chatwoot_account_id: number }
+        Returns: boolean
+      }
+      is_organization_member: {
+        Args: { target_organization_id: string }
+        Returns: boolean
+      }
+      is_registered_auth_email: { Args: { p_email: string }; Returns: boolean }
+      is_valid_ec_ruc: { Args: { p_ruc: string }; Returns: boolean }
+      list_trial_cleanup_candidates: {
+        Args: never
+        Returns: {
+          email_fingerprint: string
+          organization_id: string
+          reason: string
+          ruc_fingerprint: string
+        }[]
+      }
+      mark_trial_activation_requested: {
+        Args: { p_organization_id: string }
+        Returns: Json
+      }
+      mark_trial_cleanup_pending: {
+        Args: { p_organization_id: string; p_reason: string }
+        Returns: boolean
+      }
+      organization_has_operational_access: {
+        Args: { p_organization_id: string }
+        Returns: boolean
+      }
+      organization_id_for_chatwoot_account: {
+        Args: { p_chatwoot_account_id: number }
+        Returns: string
+      }
+      organization_plan_tier: {
+        Args: { p_organization_id: string }
+        Returns: string
+      }
+      purge_organization_data: {
+        Args: { p_organization_id: string }
+        Returns: string[]
+      }
+      register_payment_proof: {
+        Args: {
+          p_amount_declared_usd?: number
+          p_checkout_intent_id: string
+          p_comment?: string
+          p_content_type: string
+          p_file_size_bytes: number
+          p_metadata?: Json
+          p_organization_id: string
+          p_original_file_name: string
+          p_payment_intent_id: string
+          p_source_bank?: string
+          p_status?: string
+          p_storage_path: string
+          p_transfer_date?: string
+          p_transfer_reference?: string
+        }
+        Returns: string
+      }
+      run_qualified_leads_metering: { Args: never; Returns: number }
+      schedule_provider_status_cron: { Args: never; Returns: number }
+      set_organization_secret: {
+        Args: {
+          p_organization_id: string
+          p_secret_key: string
+          p_secret_value: string
+        }
+        Returns: undefined
+      }
+      slugify: { Args: { value: string }; Returns: string }
+      start_organization_trial: {
+        Args: { p_organization_id: string }
+        Returns: Json
+      }
+      submit_trial_payment_for_review: {
+        Args: { p_checkout_id: string; p_payment_intent_id: string }
+        Returns: boolean
+      }
+      suspend_overdue_subscriptions: { Args: never; Returns: number }
+    }
+    Enums: {
+      app_role:
+        | "platform_admin"
+        | "company_owner"
+        | "company_admin"
+        | "project_admin"
+        | "marketing"
+        | "operator"
+        | "viewer"
+    }
+    CompositeTypes: {
+      [_ in never]: never
+    }
+  }
+}
+
+type DatabaseWithoutInternals = Omit<Database, "__InternalSupabase">
+
+type DefaultSchema = DatabaseWithoutInternals[Extract<keyof Database, "public">]
+
+export type Tables<
+  DefaultSchemaTableNameOrOptions extends
+    | keyof (DefaultSchema["Tables"] & DefaultSchema["Views"])
+    | { schema: keyof DatabaseWithoutInternals },
+  TableName extends DefaultSchemaTableNameOrOptions extends {
+    schema: keyof DatabaseWithoutInternals
+  }
+    ? keyof (DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"] &
+        DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Views"])
+    : never = never,
+> = DefaultSchemaTableNameOrOptions extends {
+  schema: keyof DatabaseWithoutInternals
+}
+  ? (DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"] &
+      DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Views"])[TableName] extends {
+      Row: infer R
+    }
+    ? R
+    : never
+  : DefaultSchemaTableNameOrOptions extends keyof (DefaultSchema["Tables"] &
+        DefaultSchema["Views"])
+    ? (DefaultSchema["Tables"] &
+        DefaultSchema["Views"])[DefaultSchemaTableNameOrOptions] extends {
+        Row: infer R
+      }
+      ? R
+      : never
+    : never
+
+export type TablesInsert<
+  DefaultSchemaTableNameOrOptions extends
+    | keyof DefaultSchema["Tables"]
+    | { schema: keyof DatabaseWithoutInternals },
+  TableName extends DefaultSchemaTableNameOrOptions extends {
+    schema: keyof DatabaseWithoutInternals
+  }
+    ? keyof DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"]
+    : never = never,
+> = DefaultSchemaTableNameOrOptions extends {
+  schema: keyof DatabaseWithoutInternals
+}
+  ? DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"][TableName] extends {
+      Insert: infer I
+    }
+    ? I
+    : never
+  : DefaultSchemaTableNameOrOptions extends keyof DefaultSchema["Tables"]
+    ? DefaultSchema["Tables"][DefaultSchemaTableNameOrOptions] extends {
+        Insert: infer I
+      }
+      ? I
+      : never
+    : never
+
+export type TablesUpdate<
+  DefaultSchemaTableNameOrOptions extends
+    | keyof DefaultSchema["Tables"]
+    | { schema: keyof DatabaseWithoutInternals },
+  TableName extends DefaultSchemaTableNameOrOptions extends {
+    schema: keyof DatabaseWithoutInternals
+  }
+    ? keyof DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"]
+    : never = never,
+> = DefaultSchemaTableNameOrOptions extends {
+  schema: keyof DatabaseWithoutInternals
+}
+  ? DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"][TableName] extends {
+      Update: infer U
+    }
+    ? U
+    : never
+  : DefaultSchemaTableNameOrOptions extends keyof DefaultSchema["Tables"]
+    ? DefaultSchema["Tables"][DefaultSchemaTableNameOrOptions] extends {
+        Update: infer U
+      }
+      ? U
+      : never
+    : never
+
+export type Enums<
+  DefaultSchemaEnumNameOrOptions extends
+    | keyof DefaultSchema["Enums"]
+    | { schema: keyof DatabaseWithoutInternals },
+  EnumName extends DefaultSchemaEnumNameOrOptions extends {
+    schema: keyof DatabaseWithoutInternals
+  }
+    ? keyof DatabaseWithoutInternals[DefaultSchemaEnumNameOrOptions["schema"]]["Enums"]
+    : never = never,
+> = DefaultSchemaEnumNameOrOptions extends {
+  schema: keyof DatabaseWithoutInternals
+}
+  ? DatabaseWithoutInternals[DefaultSchemaEnumNameOrOptions["schema"]]["Enums"][EnumName]
+  : DefaultSchemaEnumNameOrOptions extends keyof DefaultSchema["Enums"]
+    ? DefaultSchema["Enums"][DefaultSchemaEnumNameOrOptions]
+    : never
+
+export type CompositeTypes<
+  PublicCompositeTypeNameOrOptions extends
+    | keyof DefaultSchema["CompositeTypes"]
+    | { schema: keyof DatabaseWithoutInternals },
+  CompositeTypeName extends PublicCompositeTypeNameOrOptions extends {
+    schema: keyof DatabaseWithoutInternals
+  }
+    ? keyof DatabaseWithoutInternals[PublicCompositeTypeNameOrOptions["schema"]]["CompositeTypes"]
+    : never = never,
+> = PublicCompositeTypeNameOrOptions extends {
+  schema: keyof DatabaseWithoutInternals
+}
+  ? DatabaseWithoutInternals[PublicCompositeTypeNameOrOptions["schema"]]["CompositeTypes"][CompositeTypeName]
+  : PublicCompositeTypeNameOrOptions extends keyof DefaultSchema["CompositeTypes"]
+    ? DefaultSchema["CompositeTypes"][PublicCompositeTypeNameOrOptions]
+    : never
+
+export const Constants = {
+  bre: {
+    Enums: {},
+  },
+  cw: {
+    Enums: {},
+  },
+  public: {
+    Enums: {
+      app_role: [
+        "platform_admin",
+        "company_owner",
+        "company_admin",
+        "project_admin",
+        "marketing",
+        "operator",
+        "viewer",
+      ],
+    },
+  },
+} as const

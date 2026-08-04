@@ -1,10 +1,12 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { toJson } from "../_shared/db-typing.ts";
+import type { Database } from "../_shared/database.types.ts";
 import { attachN8nGoogleCalendarOAuthToken, N8N_BASE_URL } from "../_shared/n8n.ts";
 import { buildGoogleCalendarOAuthCallbackUrl, verifyGoogleOAuthState } from "../_shared/google-oauth-state.ts";
 
-type SupabaseClient = ReturnType<typeof createClient>;
+type SupabaseClient = ReturnType<typeof createClient<Database>>;
 type UnknownRecord = Record<string, any>;
 
 const cleanText = (value: unknown) => String(value ?? "").trim();
@@ -41,7 +43,7 @@ serve(async (req) => {
             try {
                 await debugSupabase
                     .from("integration_project_ids")
-                    .update({ metadata: { ...debugBaseMetadata, last_error: { step, detail, at: new Date().toISOString() } } })
+                    .update({ metadata: toJson({ ...debugBaseMetadata, last_error: { step, detail, at: new Date().toISOString() } }) })
                     .eq("organization_id", debugOrgId)
                     .eq("integration", "google_calendar_oauth");
             } catch {
@@ -61,7 +63,7 @@ serve(async (req) => {
         if (!verified) return await redirectToApp(null, "error", "verify_state");
         if (verified.appOrigin) returnBaseUrl = verified.appOrigin.replace(/\/$/, "");
 
-        const supabase = createClient(supabaseUrl, serviceRoleKey, { auth: { persistSession: false } });
+        const supabase = createClient<Database>(supabaseUrl, serviceRoleKey, { auth: { persistSession: false } });
         debugSupabase = supabase;
         debugOrgId = verified.organizationId;
 

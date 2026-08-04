@@ -1,3 +1,4 @@
+import { encodeUtf8 } from "./encoding.ts";
 // Firma/verifica el "state" de OAuth de Google Calendar sin tabla en la base
 // de datos: el organization_id viaja firmado (HMAC-SHA256) dentro del propio
 // token, con expiración corta. Cualquiera que reciba este token puede leer el
@@ -12,7 +13,9 @@ const toBase64Url = (bytes: Uint8Array): string => {
     return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 };
 
-const fromBase64Url = (value: string): Uint8Array => {
+// Uint8Array<ArrayBuffer> (no el genérico) para que crypto.subtle lo acepte
+// como BufferSource — mismo motivo que encodeUtf8, ver _shared/encoding.ts.
+const fromBase64Url = (value: string): Uint8Array<ArrayBuffer> => {
     const normalized = value.replace(/-/g, "+").replace(/_/g, "/");
     const padded = normalized.padEnd(normalized.length + ((4 - (normalized.length % 4)) % 4), "=");
     const binary = atob(padded);
@@ -20,7 +23,7 @@ const fromBase64Url = (value: string): Uint8Array => {
 };
 
 const hmacKey = (secret: string) =>
-    crypto.subtle.importKey("raw", new TextEncoder().encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign", "verify"]);
+    crypto.subtle.importKey("raw", encodeUtf8(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign", "verify"]);
 
 // appOrigin es el origen (protocolo+host) donde corre la app que inició el
 // flujo — lo pasa el frontend (window.location.origin) para que el callback
@@ -28,9 +31,9 @@ const hmacKey = (secret: string) =>
 // hardcodeada por entorno. Va firmado, así que no se puede alterar en tránsito.
 export const createGoogleOAuthState = async (organizationId: string, appOrigin: string, secret: string): Promise<string> => {
     const payload = JSON.stringify({ organizationId, appOrigin, exp: Date.now() + 10 * 60 * 1000 });
-    const payloadB64 = toBase64Url(new TextEncoder().encode(payload));
+    const payloadB64 = toBase64Url(encodeUtf8(payload));
     const key = await hmacKey(secret);
-    const signature = await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(payloadB64));
+    const signature = await crypto.subtle.sign("HMAC", key, encodeUtf8(payloadB64));
     return `${payloadB64}.${toBase64Url(new Uint8Array(signature))}`;
 };
 
@@ -38,13 +41,13 @@ export const verifyGoogleOAuthState = async (token: string, secret: string): Pro
     const [payloadB64, signatureB64] = String(token || "").split(".");
     if (!payloadB64 || !signatureB64) return null;
     const key = await hmacKey(secret);
-    let signatureBytes: Uint8Array;
+    let signatureBytes: Uint8Array<ArrayBuffer>;
     try {
         signatureBytes = fromBase64Url(signatureB64);
     } catch {
         return null;
     }
-    const valid = await crypto.subtle.verify("HMAC", key, signatureBytes, new TextEncoder().encode(payloadB64));
+    const valid = await crypto.subtle.verify("HMAC", key, signatureBytes, encodeUtf8(payloadB64));
     if (!valid) return null;
     try {
         const payload = JSON.parse(new TextDecoder().decode(fromBase64Url(payloadB64)));

@@ -1,6 +1,8 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import type { Database } from "../_shared/database.types.ts";
+import { asInsert, CwInsert, toJson } from "../_shared/db-typing.ts";
 import { resolveOrganizationChatwootBaseUrl } from "../_shared/chatwoot-instance.ts";
 
 const corsHeaders = {
@@ -220,7 +222,7 @@ const optionalNumber = (value: unknown) => {
 };
 
 const upsertLabelCatalog = async (
-    supabase: ReturnType<typeof createClient>,
+    supabase: ReturnType<typeof createClient<Database>>,
     labels: unknown[],
     dashboardAccountId: number,
     chatwootAccountId: string,
@@ -275,7 +277,7 @@ const upsertLabelCatalog = async (
     const { error } = await supabase
         .schema("cw")
         .from("label_catalog")
-        .upsert(rows, { onConflict: "account_id,normalized_title" });
+        .upsert(asInsert<CwInsert<"label_catalog">[]>(rows), { onConflict: "account_id,normalized_title" });
 
     if (error) throw error;
     return rows.length;
@@ -329,7 +331,7 @@ const fetchAttributeDefinitions = async (
 };
 
 const upsertAttributeDefinitions = async (
-    supabase: ReturnType<typeof createClient>,
+    supabase: ReturnType<typeof createClient<Database>>,
     definitions: Record<string, any>[],
 ) => {
     const rows = definitions.map((definition) => ({
@@ -359,14 +361,14 @@ const upsertAttributeDefinitions = async (
     const { error } = await supabase
         .schema("cw")
         .from("attribute_definitions")
-        .upsert(rows, { onConflict: "chatwoot_attribute_id" });
+        .upsert(asInsert<CwInsert<"attribute_definitions">[]>(rows), { onConflict: "chatwoot_attribute_id" });
 
     if (error) throw error;
     return rows.length;
 };
 
 const refreshDashboardDiscovery = async (
-    supabase: ReturnType<typeof createClient>,
+    supabase: ReturnType<typeof createClient<Database>>,
     dashboardAccountId: number,
 ) => {
     const { data, error } = await supabase
@@ -378,7 +380,7 @@ const refreshDashboardDiscovery = async (
 };
 
 const pruneDashboardLabelSettings = async (
-    supabase: ReturnType<typeof createClient>,
+    supabase: ReturnType<typeof createClient<Database>>,
     dashboardAccountId: number,
 ) => {
     const { data, error } = await supabase
@@ -390,7 +392,7 @@ const pruneDashboardLabelSettings = async (
 };
 
 const pruneDeletedLabelReferences = async (
-    supabase: ReturnType<typeof createClient>,
+    supabase: ReturnType<typeof createClient<Database>>,
     dashboardAccountId: number,
 ) => {
     const { data, error } = await supabase
@@ -453,7 +455,7 @@ type SkippedAccount = {
 // silently no-oped (missing env vars -> thrown error before any row was
 // written) for everyone once the project went multi-tenant.
 const resolveAccountTargets = async (
-    supabase: ReturnType<typeof createClient>,
+    supabase: ReturnType<typeof createClient<Database>>,
     fallbackChatwootBaseUrl: string,
     organizationIdFilter?: string,
 ): Promise<{ targets: AccountTarget[]; skipped: SkippedAccount[] }> => {
@@ -504,7 +506,7 @@ const resolveAccountTargets = async (
 };
 
 const syncAccount = async (params: {
-    supabase: ReturnType<typeof createClient>;
+    supabase: ReturnType<typeof createClient<Database>>;
     chatwootBase: string;
     organizationId: string;
     chatwootAccountId: number;
@@ -711,7 +713,7 @@ const syncAccount = async (params: {
                     const { error: labelEventError } = await supabase
                         .schema("cw")
                         .from("conversation_label_events")
-                        .upsert(labelEventRows, { onConflict: "event_key", ignoreDuplicates: true });
+                        .upsert(asInsert<CwInsert<"conversation_label_events">[]>(labelEventRows), { onConflict: "event_key", ignoreDuplicates: true });
 
                     if (labelEventError) throw labelEventError;
                     stats.label_events += labelEventRows.length;
@@ -833,7 +835,7 @@ const syncAccount = async (params: {
                     const { error: attributeHistoryError } = await supabase
                         .schema("cw")
                         .from("conversation_attribute_history")
-                        .upsert(attributeHistoryRows, { onConflict: "event_key", ignoreDuplicates: true });
+                        .upsert(asInsert<CwInsert<"conversation_attribute_history">[]>(attributeHistoryRows), { onConflict: "event_key", ignoreDuplicates: true });
 
                     if (attributeHistoryError) throw attributeHistoryError;
                     stats.attribute_events += attributeHistoryRows.length;
@@ -842,7 +844,7 @@ const syncAccount = async (params: {
                 const { error: conversationError } = await supabase
                     .schema("cw")
                     .from("conversations_current")
-                    .upsert(conversationRows, { onConflict: "chatwoot_conversation_id" });
+                    .upsert(asInsert<CwInsert<"conversations_current">[]>(conversationRows), { onConflict: "chatwoot_conversation_id" });
                 if (conversationError) throw conversationError;
                 stats.conversations += conversationRows.length;
 
@@ -929,7 +931,7 @@ const syncAccount = async (params: {
                 .update({
                     status: "success",
                     finished_at: new Date().toISOString(),
-                    stats,
+                    stats: toJson(stats),
                 })
                 .eq("id", runId);
 
@@ -948,7 +950,7 @@ const syncAccount = async (params: {
                 .update({
                     status: "error",
                     finished_at: new Date().toISOString(),
-                    stats,
+                    stats: toJson(stats),
                     error_message: errorMessage(syncError),
                 })
                 .eq("id", runId);
@@ -973,7 +975,7 @@ serve(async (req) => {
             throw new Error("Missing required Supabase environment variables.");
         }
 
-        const supabase = createClient(supabaseUrl, serviceRoleKey);
+        const supabase = createClient<Database>(supabaseUrl, serviceRoleKey);
         const body = await req.json().catch(() => ({}));
         const mode = body.mode === "full" ? "full" : "delta";
         const windowHours = Number(body.window_hours || 48);

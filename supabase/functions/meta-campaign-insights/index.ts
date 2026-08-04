@@ -1,6 +1,8 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import type { Database } from "../_shared/database.types.ts";
+import { CwInsert, asInsert } from "../_shared/db-typing.ts";
 import {
     deleteMetaAccessToken,
     getMetaAccessToken,
@@ -13,7 +15,7 @@ const corsHeaders = {
     "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
 };
 
-type SupabaseClient = ReturnType<typeof createClient>;
+type SupabaseClient = ReturnType<typeof createClient<Database>>;
 type UnknownRecord = Record<string, any>;
 
 const CAMPAIGN_FIELDS = "id,name,status,effective_status,objective,created_time,start_time,stop_time";
@@ -318,7 +320,7 @@ const graphFetchAll = async (
     url = firstUrl.toString();
 
     for (let page = 0; url && page < 100; page += 1) {
-        const response = await fetch(url, {
+        const response: Response = await fetch(url, {
             headers: {
                 Authorization: `Bearer ${env.token}`,
                 Accept: "application/json",
@@ -329,8 +331,9 @@ const graphFetchAll = async (
         rateLimitUsage.ad_account = parseJsonHeader(response.headers.get("x-ad-account-usage")) ?? rateLimitUsage.ad_account;
         rateLimitUsage.app = parseJsonHeader(response.headers.get("x-app-usage")) ?? rateLimitUsage.app;
 
-        const bodyText = await response.text();
-        const body = bodyText ? JSON.parse(bodyText) : {};
+        const bodyText: string = await response.text();
+        // Anotación explícita: sin ella la inferencia entra en ciclo (body -> url -> fetch -> body).
+        const body: UnknownRecord = bodyText ? JSON.parse(bodyText) : {};
         if (!response.ok) {
             throw new Error(`Meta ${path} falló: ${response.status} ${bodyText.slice(0, 700)}`);
         }
@@ -388,7 +391,7 @@ const upsertCampaigns = async (
     const { error } = await supabase
         .schema("cw")
         .from("meta_campaigns_current")
-        .upsert(rows, { onConflict: "ad_account_id,campaign_id" });
+        .upsert(asInsert<CwInsert<"meta_campaigns_current">[]>(rows), { onConflict: "ad_account_id,campaign_id" });
 
     if (error) throw error;
     return rows.length;
@@ -457,7 +460,7 @@ const upsertInsights = async (
     const { error } = await supabase
         .schema("cw")
         .from("meta_adset_insights_cache")
-        .upsert(rows, { onConflict: "cache_key" });
+        .upsert(asInsert<CwInsert<"meta_adset_insights_cache">[]>(rows), { onConflict: "cache_key" });
 
     if (error) throw error;
     return rows.length;
@@ -680,7 +683,7 @@ serve(async (req) => {
 
         if (!supabaseUrl || !serviceRoleKey) throw new Error("Missing Supabase service role environment variables.");
 
-        const supabase = createClient(supabaseUrl, serviceRoleKey, { auth: { persistSession: false } });
+        const supabase = createClient<Database>(supabaseUrl, serviceRoleKey, { auth: { persistSession: false } });
         const body = await req.json().catch(() => ({}));
         const authProfile = await getAuthProfile(supabase, req.headers.get("Authorization"));
         if (!authProfile?.role) return jsonResponse({ ok: false, error: "No autenticado." }, { status: 401 });
