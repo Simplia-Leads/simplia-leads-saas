@@ -4219,6 +4219,12 @@ const buildOperationalAssets = (params: {
                 "* No redactes libremente una respuesta cuando exista plantilla para ese caso.",
                 "* No agregues texto adicional antes o después de una plantilla obligatoria.",
                 "* No incluyas el nombre de la plantilla en la respuesta final al usuario.",
+                // Sin esta regla el modelo "arregla" lo que le parece una errata: con el
+                // nombre del negocio repetido decenas de veces en el prompt, una plantilla
+                // editada a propósito con otro texto se normalizaba al nombre habitual y
+                // el negocio veía que su cambio "no se aplicaba". Copiar es copiar.
+                "* Copia el texto de la plantilla EXACTAMENTE como está escrito, carácter por carácter.",
+                "* NO corrijas ni cambies nada dentro de una plantilla aunque te parezca un error de escritura, un nombre mal escrito o una incoherencia con el resto del prompt. El texto de la plantilla lo escribió el negocio a propósito y siempre manda sobre cualquier otra parte de este prompt.",
                 "* Reemplaza variables conocidas y omite variables desconocidas.",
                 `* Tono: ${tone}. ${emojiRule}`,
                 "",
