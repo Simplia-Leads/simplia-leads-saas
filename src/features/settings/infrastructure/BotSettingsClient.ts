@@ -8,6 +8,7 @@ import type {
     BotSettings,
     BotSettingsModuleKey,
     BotSettingsUpdateResult,
+    BotVersionComparison,
 } from '../domain/botSettings';
 
 type ApiResponse<T> = T & { error?: string };
@@ -58,6 +59,14 @@ export async function rollbackPromptVersion(promptVersionId: string): Promise<Bo
         promptVersionId,
     });
     return settings;
+}
+
+/** Compara una versión contra la publicada. Solo lectura: no cambia nada. */
+export async function comparePromptVersions(promptVersionId: string): Promise<BotVersionComparison> {
+    return invoke<BotVersionComparison>({
+        action: 'compare_prompt_versions',
+        promptVersionId,
+    });
 }
 
 export async function toggleBotEnabled(enabled: boolean): Promise<BotSettings> {

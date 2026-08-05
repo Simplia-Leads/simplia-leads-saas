@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Bot, Loader2, Power, Undo2 } from 'lucide-react';
+import { Bot, GitCompare, Loader2, Power, Undo2 } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -16,11 +16,15 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { useAuth } from '@/context/useAuth';
 import { PlanLockedOverlay } from '@/shared/ui/PlanLockedOverlay';
 import {
+    BLOCK_CHANGE_LABELS,
     canRollbackToVersion,
+    PROMPT_BLOCK_LABELS,
     type BotSettings,
     type BotSettingsModuleKey,
+    type BotVersionComparison,
 } from '../../domain/botSettings';
 import {
+    comparePromptVersions,
     getBotSettings,
     publishPromptVersion,
     rollbackPromptVersion,
@@ -50,6 +54,9 @@ export const BotSection = () => {
     const [killSwitchOpen, setKillSwitchOpen] = useState(false);
     const [togglingBot, setTogglingBot] = useState(false);
     const [savingHours, setSavingHours] = useState(false);
+    const [diffVersionId, setDiffVersionId] = useState<string | null>(null);
+    const [diff, setDiff] = useState<BotVersionComparison | null>(null);
+    const [diffLoading, setDiffLoading] = useState(false);
 
     const load = useCallback(async () => {
         setLoading(true);
@@ -110,11 +117,33 @@ export const BotSection = () => {
         setError('');
         try {
             setSettings(await rollbackPromptVersion(versionId));
+            setDiffVersionId(null);
+            setDiff(null);
             setHistoryOpen(false);
         } catch (err) {
             setError(err instanceof Error ? err.message : 'No se pudo restaurar la versión.');
         } finally {
             setPublishing(false);
+        }
+    };
+
+    const handleShowDiff = async (versionId: string) => {
+        if (diffVersionId === versionId) {
+            setDiffVersionId(null);
+            setDiff(null);
+            return;
+        }
+        setDiffVersionId(versionId);
+        setDiff(null);
+        setDiffLoading(true);
+        setError('');
+        try {
+            setDiff(await comparePromptVersions(versionId));
+        } catch (err) {
+            setError(err instanceof Error ? err.message : 'No se pudieron cargar los cambios de esta versión.');
+            setDiffVersionId(null);
+        } finally {
+            setDiffLoading(false);
         }
     };
 
@@ -331,35 +360,94 @@ export const BotSection = () => {
                             Puedes restaurar una versión anterior; la actual quedará archivada.
                         </DialogDescription>
                     </DialogHeader>
-                    <div className="max-h-80 space-y-2 overflow-y-auto">
-                        {settings.versions.map((version) => (
-                            <div key={version.id} className="flex items-center gap-3 rounded-lg border p-3 text-sm">
-                                <span className="font-medium">v{version.versionNumber}</span>
-                                <Badge
-                                    variant={version.status === 'published' ? 'default' : 'secondary'}
-                                    className={version.status === 'published' ? 'bg-green-600 hover:bg-green-600' : ''}
-                                >
-                                    {version.status === 'published' ? 'Publicada' : version.status === 'candidate' ? 'Borrador' : 'Archivada'}
-                                </Badge>
-                                <span className="text-xs text-muted-foreground">
-                                    {version.source === 'settings' ? 'Desde Ajustes' : version.source === 'rollback' ? 'Restauración' : 'Onboarding'}
-                                    {' · '}
-                                    {new Date(version.createdAt).toLocaleDateString()}
-                                </span>
-                                {canRollbackToVersion(version) && (
-                                    <Button
-                                        variant="outline"
-                                        size="sm"
-                                        className="ml-auto"
-                                        disabled={publishing}
-                                        onClick={() => void handleRollback(version.id)}
-                                    >
-                                        <Undo2 className="mr-1 h-3 w-3" />
-                                        Restaurar
-                                    </Button>
-                                )}
-                            </div>
-                        ))}
+                    <div className="max-h-[26rem] space-y-2 overflow-y-auto">
+                        {settings.versions.map((version) => {
+                            const abierta = diffVersionId === version.id;
+                            return (
+                                <div key={version.id} className="rounded-lg border text-sm">
+                                    <div className="flex flex-wrap items-center gap-2 p-3">
+                                        <span className="font-medium">v{version.versionNumber}</span>
+                                        <Badge
+                                            variant={version.status === 'published' ? 'default' : 'secondary'}
+                                            className={version.status === 'published' ? 'bg-green-600 hover:bg-green-600' : ''}
+                                        >
+                                            {version.status === 'published' ? 'Publicada' : version.status === 'candidate' ? 'Borrador' : 'Archivada'}
+                                        </Badge>
+                                        <span className="text-xs text-muted-foreground">
+                                            {version.source === 'settings' ? 'Desde Ajustes' : version.source === 'rollback' ? 'Restauración' : 'Onboarding'}
+                                            {' · '}
+                                            {new Date(version.createdAt).toLocaleDateString()}
+                                        </span>
+                                        <div className="ml-auto flex items-center gap-2">
+                                            {version.status !== 'published' && (
+                                                <Button
+                                                    variant="ghost"
+                                                    size="sm"
+                                                    disabled={diffLoading}
+                                                    onClick={() => void handleShowDiff(version.id)}
+                                                >
+                                                    {diffLoading && abierta
+                                                        ? <Loader2 className="mr-1 h-3 w-3 animate-spin" />
+                                                        : <GitCompare className="mr-1 h-3 w-3" />}
+                                                    {abierta ? 'Ocultar cambios' : 'Ver cambios'}
+                                                </Button>
+                                            )}
+                                            {canRollbackToVersion(version) && (
+                                                <Button
+                                                    variant="outline"
+                                                    size="sm"
+                                                    disabled={publishing}
+                                                    onClick={() => void handleRollback(version.id)}
+                                                >
+                                                    <Undo2 className="mr-1 h-3 w-3" />
+                                                    Restaurar
+                                                </Button>
+                                            )}
+                                        </div>
+                                    </div>
+
+                                    {abierta && diff && (
+                                        <div className="space-y-2 border-t bg-muted/20 p-3">
+                                            <p className="text-xs text-muted-foreground">
+                                                {diff.baseline
+                                                    ? `Comparado con la versión v${diff.baseline.versionNumber}. ${diff.changedCount === 0
+                                                        ? 'No hay diferencias.'
+                                                        : `${diff.changedCount} ${diff.changedCount === 1 ? 'bloque cambia' : 'bloques cambian'}.`}`
+                                                    : 'No hay otra versión con la que comparar: esta es la primera.'}
+                                            </p>
+                                            {diff.blocks.filter((block) => block.change !== 'igual').map((block) => (
+                                                <details key={block.blockKey} className="rounded-md border bg-background">
+                                                    <summary className="flex cursor-pointer items-center gap-2 p-2 text-xs font-medium">
+                                                        <Badge variant="outline" className="border-amber-400 text-amber-700">
+                                                            {BLOCK_CHANGE_LABELS[block.change]}
+                                                        </Badge>
+                                                        {PROMPT_BLOCK_LABELS[block.blockKey] ?? block.blockKey}
+                                                    </summary>
+                                                    <div className="grid gap-2 border-t p-2 sm:grid-cols-2">
+                                                        <div>
+                                                            <p className="mb-1 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+                                                                Versión publicada
+                                                            </p>
+                                                            <pre className="max-h-40 overflow-auto whitespace-pre-wrap rounded bg-muted/50 p-2 text-[11px] leading-relaxed">
+                                                                {block.before ?? '(no existía)'}
+                                                            </pre>
+                                                        </div>
+                                                        <div>
+                                                            <p className="mb-1 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+                                                                Esta versión
+                                                            </p>
+                                                            <pre className="max-h-40 overflow-auto whitespace-pre-wrap rounded bg-muted/50 p-2 text-[11px] leading-relaxed">
+                                                                {block.after ?? '(se elimina)'}
+                                                            </pre>
+                                                        </div>
+                                                    </div>
+                                                </details>
+                                            ))}
+                                        </div>
+                                    )}
+                                </div>
+                            );
+                        })}
                     </div>
                 </DialogContent>
             </Dialog>

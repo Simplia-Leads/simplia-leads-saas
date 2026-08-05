@@ -6405,7 +6405,7 @@ serve(async (req) => {
         // negocio; solo tras activación de Chatwoot; las ediciones NUNCA invalidan artefactos
         // (a diferencia del wizard) — crean una nueva versión candidate source='settings'.
 
-        const settingsActions = new Set(["get_bot_settings", "update_bot_settings_module", "publish_prompt_version", "rollback_prompt_version", "toggle_bot_enabled", "update_service_hours"]);
+        const settingsActions = new Set(["get_bot_settings", "update_bot_settings_module", "publish_prompt_version", "rollback_prompt_version", "compare_prompt_versions", "toggle_bot_enabled", "update_service_hours"]);
 
         if (settingsActions.has(action)) {
             assert(role === "company_owner" || role === "company_admin", "Solo administradores del negocio pueden gestionar los ajustes del bot.", 403);
@@ -7017,6 +7017,21 @@ serve(async (req) => {
                     .eq("project_id", project.id)
                     .eq("version_number", candidate.version_number)
                     .eq("status", "candidate"));
+                // Los borradores ANTERIORES al que se acaba de publicar quedan
+                // superados: nunca se van a publicar (eso sería ir hacia atrás, que
+                // es justo lo que hace "restaurar"). Se archivan para que dejen de
+                // parecer pendientes y para que se pueda volver a ellos —
+                // `rollback_prompt_version` solo acepta versiones archivadas.
+                assertDb(await bre.from("prompt_versions")
+                    .update({ status: "archived" })
+                    .eq("project_id", project.id)
+                    .eq("status", "candidate")
+                    .lt("version_number", candidate.version_number));
+                assertDb(await bre.from("matcher_versions")
+                    .update({ status: "archived" })
+                    .eq("project_id", project.id)
+                    .eq("status", "candidate")
+                    .lt("version_number", candidate.version_number));
                 assertDb(await bre.from("audit_logs").insert({
                     project_id: project.id,
                     actor_id: user.id,
@@ -7027,6 +7042,49 @@ serve(async (req) => {
                     payload: { versionNumber: candidate.version_number, source: candidate.source || "onboarding" },
                 }));
                 return json({ settings: await buildBotSettingsPayload() });
+            }
+
+            // Comparación bloque a bloque entre una versión y la que está publicada
+            // (o la anterior por número, si aún no hay ninguna publicada). Es solo
+            // lectura: responde "¿qué cambia si restauro esto?" antes de tocar nada.
+            if (action === "compare_prompt_versions") {
+                const promptVersionId = String(body.promptVersionId || "").trim();
+                assert(promptVersionId, "promptVersionId es obligatorio.");
+                const { data: target, error: targetError } = await bre.from("prompt_versions")
+                    .select("*").eq("id", promptVersionId).eq("project_id", project.id).single();
+                if (targetError) throw targetError;
+                assert(target, "No se encontró la versión indicada.");
+
+                const { data: allVersions, error: versionsError } = await bre.from("prompt_versions")
+                    .select("id,version_number,status").eq("project_id", project.id).order("version_number", { ascending: false });
+                if (versionsError) throw versionsError;
+                const baseline = (allVersions || []).find((v) => v.status === "published" && v.id !== target.id)
+                    || (allVersions || []).find((v) => v.version_number < target.version_number)
+                    || null;
+
+                const loadBlocks = async (versionId: string) => {
+                    const { data, error } = await bre.from("prompt_blocks")
+                        .select("block_key,content").eq("prompt_version_id", versionId);
+                    if (error) throw error;
+                    return new Map((data || []).map((b) => [String(b.block_key), String(b.content || "")]));
+                };
+                const targetBlocks = await loadBlocks(target.id);
+                const baselineBlocks = baseline ? await loadBlocks(baseline.id) : new Map<string, string>();
+
+                const keys = [...new Set([...baselineBlocks.keys(), ...targetBlocks.keys()])].sort();
+                const blocks = keys.map((key) => {
+                    const before = baselineBlocks.get(key) ?? null;
+                    const after = targetBlocks.get(key) ?? null;
+                    const change = before === after ? "igual" : before === null ? "nuevo" : after === null ? "eliminado" : "modificado";
+                    return { blockKey: key, change, before, after };
+                });
+
+                return json({
+                    target: { id: target.id, versionNumber: target.version_number, status: target.status, source: target.source },
+                    baseline: baseline ? { id: baseline.id, versionNumber: baseline.version_number, status: baseline.status } : null,
+                    blocks,
+                    changedCount: blocks.filter((b) => b.change !== "igual").length,
+                });
             }
 
             if (action === "rollback_prompt_version") {

@@ -270,3 +270,32 @@ export const serializeFaqEntries = (entries: BotFaqEntry[]): string => entries
 /** Una FAQ cuenta solo si tiene pregunta y respuesta. */
 export const faqEntryIsComplete = (entry: BotFaqEntry): boolean =>
     entry.question.trim().length > 0 && entry.answer.trim().length > 0;
+
+// --- Comparación entre versiones del prompt ---
+//
+// El bot se arma por bloques (contexto, objetivo, plantillas, FAQs...). Comparar
+// dos versiones bloque a bloque responde "¿qué cambia si restauro esto?" con la
+// precisión que hace falta para decidir, en vez de un "hay cambios" a ciegas.
+
+export type BotBlockChange = 'igual' | 'modificado' | 'nuevo' | 'eliminado';
+
+export interface BotBlockDiff {
+    blockKey: string;
+    change: BotBlockChange;
+    before: string | null;
+    after: string | null;
+}
+
+export interface BotVersionComparison {
+    target: { id: string; versionNumber: number; status: string; source: string | null };
+    baseline: { id: string; versionNumber: number; status: string } | null;
+    blocks: BotBlockDiff[];
+    changedCount: number;
+}
+
+export const BLOCK_CHANGE_LABELS: Record<BotBlockChange, string> = {
+    igual: 'Sin cambios',
+    modificado: 'Modificado',
+    nuevo: 'Nuevo',
+    eliminado: 'Eliminado',
+};
