@@ -222,3 +222,51 @@ export const canPublishVersion = (version: Pick<BotPromptVersionSummary, 'status
 
 export const canRollbackToVersion = (version: Pick<BotPromptVersionSummary, 'status'>): boolean =>
     version.status === 'archived';
+
+// --- FAQs: conversión entre el texto que guarda el backend y pares editables ---
+//
+// El backend guarda las FAQs como UN campo de texto (`context_fields.faqs`) y al
+// compilar el prompt las separa por SALTO DE LÍNEA (`splitPromptLines`), tomando
+// cada línea como una FAQ con el formato `¿Pregunta? Respuesta: ...`.
+//
+// Al leer, el backend puede devolver ese texto de dos formas según cómo se haya
+// guardado: si el valor original es un array (lo que genera el onboarding), lo
+// une con ", "; si ya es texto, lo devuelve tal cual. Por eso el parser acepta
+// ambas y siempre se guarda separando por saltos de línea, que es lo único que
+// el compilador entiende como varias FAQs.
+
+export interface BotFaqEntry {
+    question: string;
+    answer: string;
+}
+
+const ANSWER_MARKER = /\s*respuesta\s*:\s*/i;
+
+/** Texto guardado -> pares editables. Tolera separación por línea o por ", ¿". */
+export const parseFaqEntries = (value: string): BotFaqEntry[] => {
+    const text = String(value || '').trim();
+    if (!text) return [];
+    const byLine = text.split(/\n+/).map((line) => line.trim()).filter(Boolean);
+    // Una sola línea con varias preguntas = viene del array unido con comas.
+    // Se corta antes de cada "¿", que en español abre toda pregunta.
+    const chunks = byLine.length > 1 ? byLine : text.split(/,\s*(?=¿)/g);
+    return chunks
+        .map((chunk) => chunk.replace(/^[-*•]\s*/, '').trim())
+        .filter(Boolean)
+        .map((chunk) => {
+            const [question, ...rest] = chunk.split(ANSWER_MARKER);
+            return { question: question.trim(), answer: rest.join(' ').trim() };
+        })
+        .filter((entry) => entry.question.length > 0);
+};
+
+/** Pares editables -> el texto que espera el backend: una FAQ por línea. */
+export const serializeFaqEntries = (entries: BotFaqEntry[]): string => entries
+    .map((entry) => ({ question: entry.question.trim(), answer: entry.answer.trim() }))
+    .filter((entry) => entry.question.length > 0 && entry.answer.length > 0)
+    .map((entry) => `${entry.question} Respuesta: ${entry.answer}`)
+    .join('\n');
+
+/** Una FAQ cuenta solo si tiene pregunta y respuesta. */
+export const faqEntryIsComplete = (entry: BotFaqEntry): boolean =>
+    entry.question.trim().length > 0 && entry.answer.trim().length > 0;

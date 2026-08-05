@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Loader2, Plus, RotateCcw, Trash2 } from 'lucide-react';
+import { ChevronDown, HelpCircle, Loader2, Plus, RotateCcw, Trash2 } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -8,7 +8,11 @@ import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
 import {
+    faqEntryIsComplete,
+    parseFaqEntries,
+    serializeFaqEntries,
     templateContentIsValid,
+    type BotFaqEntry,
     type BotFilterRule,
     type BotSettings,
     type BotSettingsModuleKey,
@@ -92,27 +96,138 @@ export const FaqsForm = ({
     saving,
     onSave,
 }: { faqs: string; saving: boolean; onSave: SaveHandler }) => {
-    const [value, setValue] = useState(faqs);
+    // El backend sigue recibiendo UN campo de texto: aquí solo se edita como
+    // pares para que se vea qué es pregunta y qué es respuesta. La conversión
+    // vive en el dominio (parseFaqEntries / serializeFaqEntries) y está testeada.
+    const [entries, setEntries] = useState<BotFaqEntry[]>(() => parseFaqEntries(faqs));
+    const [openIndex, setOpenIndex] = useState<number | null>(null);
+
+    const update = (index: number, patch: Partial<BotFaqEntry>) =>
+        setEntries((prev) => prev.map((entry, i) => (i === index ? { ...entry, ...patch } : entry)));
+
+    const add = () => {
+        setOpenIndex(entries.length);
+        setEntries((prev) => [...prev, { question: '', answer: '' }]);
+    };
+
+    const completas = entries.filter(faqEntryIsComplete).length;
+    const incompletas = entries.length - completas;
 
     return (
         <FormShell
             title="Preguntas frecuentes"
-            description="Preguntas y respuestas aprobadas que tu asistente puede usar. Escribe cada pregunta con su respuesta; tus ediciones reemplazan las FAQs actuales del bot."
+            description="Preguntas y respuestas aprobadas que tu asistente puede usar. Al guardar, estas reemplazan las FAQs actuales del bot."
         >
             <form
                 className="space-y-4"
                 onSubmit={(e) => {
                     e.preventDefault();
-                    void onSave('faqs', { faqs: value }).catch(() => undefined);
+                    void onSave('faqs', { faqs: serializeFaqEntries(entries) }).catch(() => undefined);
                 }}
             >
-                <Textarea
-                    value={value}
-                    onChange={(e) => setValue(e.target.value)}
-                    rows={12}
-                    placeholder={'¿Cuánto cuesta la consulta? Respuesta: ...\n¿Atienden fines de semana? Respuesta: ...'}
-                />
-                <SaveButton saving={saving} disabled={value.trim().length < 10} />
+                {entries.length === 0 ? (
+                    <div className="rounded-lg border border-dashed p-8 text-center">
+                        <HelpCircle className="mx-auto h-8 w-8 text-muted-foreground/60" />
+                        <p className="mt-3 text-sm font-medium">Aún no hay preguntas frecuentes</p>
+                        <p className="mt-1 text-sm text-muted-foreground">
+                            Añade las preguntas que más te hacen tus clientes y la respuesta que quieres que dé tu asistente.
+                        </p>
+                        <Button type="button" variant="outline" className="mt-4" onClick={add}>
+                            <Plus className="mr-2 h-4 w-4" />Añadir la primera pregunta
+                        </Button>
+                    </div>
+                ) : (
+                    <ul className="space-y-2">
+                        {entries.map((entry, index) => {
+                            const abierta = openIndex === index;
+                            const completa = faqEntryIsComplete(entry);
+                            return (
+                                <li key={index} className="overflow-hidden rounded-lg border bg-background">
+                                    <div className="flex items-start gap-2 p-3">
+                                        <button
+                                            type="button"
+                                            className="flex min-w-0 flex-1 items-start gap-2 text-left"
+                                            onClick={() => setOpenIndex(abierta ? null : index)}
+                                            aria-expanded={abierta}
+                                        >
+                                            <ChevronDown
+                                                className={`mt-0.5 h-4 w-4 shrink-0 text-muted-foreground transition-transform ${abierta ? 'rotate-180' : ''}`}
+                                            />
+                                            <span className="min-w-0">
+                                                <span className={`block truncate text-sm font-medium ${entry.question ? '' : 'text-muted-foreground'}`}>
+                                                    {entry.question || 'Pregunta sin escribir'}
+                                                </span>
+                                                {!abierta && (
+                                                    <span className="mt-0.5 block truncate text-xs text-muted-foreground">
+                                                        {entry.answer || 'Sin respuesta'}
+                                                    </span>
+                                                )}
+                                            </span>
+                                        </button>
+                                        {!completa && (
+                                            <Badge variant="outline" className="shrink-0 border-amber-400 text-amber-700">
+                                                Incompleta
+                                            </Badge>
+                                        )}
+                                        <Button
+                                            type="button"
+                                            variant="ghost"
+                                            size="icon"
+                                            className="h-8 w-8 shrink-0 text-muted-foreground hover:text-destructive"
+                                            aria-label={`Eliminar ${entry.question || 'pregunta sin escribir'}`}
+                                            onClick={() => {
+                                                setEntries((prev) => prev.filter((_, i) => i !== index));
+                                                setOpenIndex(null);
+                                            }}
+                                        >
+                                            <Trash2 className="h-4 w-4" />
+                                        </Button>
+                                    </div>
+
+                                    {abierta && (
+                                        <div className="space-y-3 border-t bg-muted/20 p-3">
+                                            <div className="space-y-1.5">
+                                                <Label htmlFor={`faq-q-${index}`}>Pregunta</Label>
+                                                <Input
+                                                    id={`faq-q-${index}`}
+                                                    value={entry.question}
+                                                    onChange={(e) => update(index, { question: e.target.value })}
+                                                    placeholder="¿Cuánto cuesta la consulta?"
+                                                />
+                                            </div>
+                                            <div className="space-y-1.5">
+                                                <Label htmlFor={`faq-a-${index}`}>Respuesta</Label>
+                                                <Textarea
+                                                    id={`faq-a-${index}`}
+                                                    value={entry.answer}
+                                                    onChange={(e) => update(index, { answer: e.target.value })}
+                                                    rows={3}
+                                                    placeholder="La primera consulta es gratuita y dura 30 minutos."
+                                                />
+                                            </div>
+                                        </div>
+                                    )}
+                                </li>
+                            );
+                        })}
+                    </ul>
+                )}
+
+                {entries.length > 0 && (
+                    <Button type="button" variant="outline" onClick={add}>
+                        <Plus className="mr-2 h-4 w-4" />Añadir pregunta
+                    </Button>
+                )}
+
+                <div className="flex flex-wrap items-center gap-3 border-t pt-4">
+                    <SaveButton saving={saving} disabled={completas === 0} />
+                    <p className="text-xs text-muted-foreground">
+                        {completas === 0
+                            ? 'Escribe al menos una pregunta con su respuesta para poder guardar.'
+                            : `Se guardarán ${completas} ${completas === 1 ? 'pregunta' : 'preguntas'}.`}
+                        {incompletas > 0 && ` ${incompletas} sin completar ${incompletas === 1 ? 'no se guardará' : 'no se guardarán'}.`}
+                    </p>
+                </div>
             </form>
         </FormShell>
     );

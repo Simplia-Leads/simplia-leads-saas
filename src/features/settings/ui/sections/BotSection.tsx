@@ -12,6 +12,7 @@ import {
     DialogTitle,
 } from '@/components/ui/dialog';
 import { Switch } from '@/components/ui/switch';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { useAuth } from '@/context/useAuth';
 import { PlanLockedOverlay } from '@/shared/ui/PlanLockedOverlay';
 import {
@@ -192,24 +193,46 @@ export const BotSection = () => {
     );
 
     return (
-        <div className="space-y-8">
+        <div className="space-y-6">
+            {/* Dos pestañas porque son dos decisiones distintas y se confundían al estar
+                apiladas: "Disponibilidad" controla SI y CUÁNDO responde el motor
+                conversacional (infraestructura, efecto inmediato); "Configuración del
+                asistente" controla QUÉ dice y CÓMO se comporta cuando sí responde
+                (contenido versionado, requiere publicar). El indicador de estado va en la
+                propia pestaña para que se vea si el bot está apagado sin tener que
+                entrar. */}
+            <Tabs defaultValue="disponibilidad" className="space-y-6">
+                <TabsList>
+                    <TabsTrigger value="disponibilidad" className="gap-2">
+                        <span
+                            aria-hidden
+                            className={`h-2 w-2 rounded-full ${settings.botEnabled ? 'bg-green-600' : 'bg-destructive'}`}
+                        />
+                        Disponibilidad del bot
+                    </TabsTrigger>
+                    <TabsTrigger value="asistente" className="gap-2">
+                        Configuración del asistente
+                        {settings.pendingCandidate && (
+                            <span
+                                aria-hidden
+                                className="h-2 w-2 rounded-full bg-amber-500"
+                                title="Tienes cambios sin publicar"
+                            />
+                        )}
+                    </TabsTrigger>
+                </TabsList>
+
             {/* SECCIÓN 1: disponibilidad del bot — kill switch + horario de n8n.
-                Deliberadamente separada de "Configuración del asistente": esto controla
-                SI y CUÁNDO el motor conversacional responde en absoluto (infraestructura,
-                efecto inmediato); lo de abajo controla QUÉ dice y CÓMO se comporta cuando
-                sí responde (contenido versionado). No confundir con el horario semanal de
-                la pestaña "Agenda" — ese es un dato que el asistente usa al conversar, no
-                un interruptor de si contesta o no. Disponible también en free trial
-                (docs/business/SL-PMO-011): apagar el bot y su horario de atención son
-                controles operativos básicos, no personalización. */}
-            <div className="space-y-4">
-                <div>
-                    <h2 className="text-base font-semibold text-[#152252]">Disponibilidad del bot</h2>
-                    <p className="text-sm text-muted-foreground">
-                        Si tu asistente está respondiendo mensajes ahora mismo, y en qué horario lo hace.
-                        Se aplica de inmediato, sin publicación.
-                    </p>
-                </div>
+                No confundir con el horario semanal de la pestaña "Agenda" — ese es un dato
+                que el asistente usa al conversar, no un interruptor de si contesta o no.
+                Disponible también en free trial (docs/business/SL-PMO-011): apagar el bot
+                y su horario de atención son controles operativos básicos, no
+                personalización. */}
+            <TabsContent value="disponibilidad" className="space-y-4">
+                <p className="text-sm text-muted-foreground">
+                    Si tu asistente está respondiendo mensajes ahora mismo, y en qué horario lo hace.
+                    Se aplica de inmediato, sin publicación.
+                </p>
 
                 {/* Kill switch */}
                 <Card className={settings.botEnabled ? undefined : 'border-destructive'}>
@@ -249,9 +272,7 @@ export const BotSection = () => {
                     saving={savingHours}
                     onSave={handleSaveServiceHours}
                 />
-            </div>
-
-            <div className="border-t" />
+            </TabsContent>
 
             {/* SECCIÓN 2: configuración del asistente — versión, objetivo y los módulos
                 que arman el prompt (comportamiento, FAQs, plantillas, filtros, datos del
@@ -259,14 +280,11 @@ export const BotSection = () => {
                 candidate → published → archived. Bloqueada en free trial
                 (docs/business/SL-PMO-011) — el gate real está en el backend
                 (onboarding-bre-api rechaza con 403); esto es solo la vista bloqueada. */}
-            <div className="space-y-4">
-                <div>
-                    <h2 className="text-base font-semibold text-[#152252]">Configuración del asistente</h2>
-                    <p className="text-sm text-muted-foreground">
-                        Qué dice y cómo se comporta tu asistente cuando responde. Los cambios quedan como
-                        borrador hasta que publiques una nueva versión.
-                    </p>
-                </div>
+            <TabsContent value="asistente" className="space-y-4">
+                <p className="text-sm text-muted-foreground">
+                    Qué dice y cómo se comporta tu asistente cuando responde. Los cambios quedan como
+                    borrador hasta que publiques una nueva versión.
+                </p>
 
                 {isTrial ? (
                     <PlanLockedOverlay
@@ -278,7 +296,8 @@ export const BotSection = () => {
                 ) : (
                     assistantConfigSection
                 )}
-            </div>
+            </TabsContent>
+            </Tabs>
 
             {/* Diálogo de publicación */}
             <Dialog open={publishOpen} onOpenChange={setPublishOpen}>
