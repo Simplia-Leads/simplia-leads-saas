@@ -5,6 +5,9 @@ const jiti = createJiti(import.meta.url);
 const {
     DEFAULT_CAMPAIGN_SETTINGS,
     MAX_HANDOFF_DELAY_MINUTES,
+    PIPELINE_STAGES,
+    PIPELINE_STAGE_LABELS,
+    TERMINAL_PIPELINE_STAGES,
     campaignSettingsAreValid,
     formatDelayLabel,
     messagesPerUnansweredLead,
@@ -90,6 +93,34 @@ test("activar exige los dos mensajes; apagada se pueden guardar los tiempos sin 
     assert.ok(errores.step1Message);
     assert.ok(errores.step2Message);
     assert.deepEqual(validateCampaignSettings({ ...sinTextos, enabled: false }), {});
+});
+
+test("por defecto solo se les escribe a los recién llegados y a los que preguntan", () => {
+    assert.deepEqual(DEFAULT_CAMPAIGN_SETTINGS.eligibleStages, ['bienvenida', 'solicita_informacion']);
+});
+
+test("hay que elegir al menos un tipo de lead", () => {
+    const error = validateCampaignSettings({ ...valid, eligibleStages: [] });
+    assert.ok(error.eligibleStages);
+    assert.match(error.eligibleStages, /al menos un/);
+});
+
+test("no se aceptan etapas que no existen en el embudo", () => {
+    assert.ok(validateCampaignSettings({ ...valid, eligibleStages: ["inventada"] }).eligibleStages);
+});
+
+test("las 6 etapas del embudo tienen etiqueta y explicación para el negocio", () => {
+    // Si el matcher añade una etapa y aquí no está, el formulario la mostraría
+    // en blanco o la ocultaría sin que nadie se entere.
+    for (const stage of PIPELINE_STAGES) {
+        assert.ok(PIPELINE_STAGE_LABELS[stage]?.label, `falta la etiqueta de ${stage}`);
+        assert.ok(PIPELINE_STAGE_LABELS[stage]?.hint, `falta la explicación de ${stage}`);
+    }
+    assert.equal(PIPELINE_STAGES.length, 6);
+    // Las terminales tienen que ser un subconjunto real del vocabulario.
+    assert.ok(TERMINAL_PIPELINE_STAGES.every((stage) => PIPELINE_STAGES.includes(stage)));
+    // Ninguna terminal puede venir marcada por defecto.
+    assert.ok(TERMINAL_PIPELINE_STAGES.every((stage) => !DEFAULT_CAMPAIGN_SETTINGS.eligibleStages.includes(stage)));
 });
 
 test("formatDelayLabel traduce minutos a algo legible", () => {

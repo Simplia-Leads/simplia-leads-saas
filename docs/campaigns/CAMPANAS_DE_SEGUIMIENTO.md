@@ -73,7 +73,8 @@ ejecuciones se solaparían, se pisarían y mandarían mensajes duplicados.
 
 | Objeto | Para qué |
 |---|---|
-| `public.organization_campaign_settings` | Configuración por negocio: activa/apagada, los 2 mensajes, los 3 tiempos, margen de envío tardío y espera anti-interrupción. Va en `public` (no en `bre`) porque es un módulo del producto, no parte del onboarding del bot. |
+| `public.organization_campaign_settings` | Configuración por negocio: activa/apagada, a qué etapas se escribe, los 2 mensajes, los 3 tiempos, margen de envío tardío y espera anti-interrupción. Va en `public` (no en `bre`) porque es un módulo del producto, no parte del onboarding del bot. |
+| `public.set_campaign_enabled_at()` + trigger | Mantiene `enabled_at`, la línea base que impide que encender la campaña actúe sobre conversaciones antiguas. |
 | `public.claim_due_followups(int)` | **Toda la lógica.** Devuelve y reclama los seguimientos que vencen ahora. |
 | `public.release_followup_claim(uuid, text, text)` | Cierra el reclamo como `sent` / `skipped` / `failed`. |
 | `public.service_hours_open_at(uuid, timestamptz)` | ¿Está el negocio en horario de atención en ese instante? |
@@ -103,10 +104,38 @@ posteriores al último mensaje del cliente. Dejar el paso más tardío en 20 h d
 recordatorio caiga fuera de la ventana. El corte de 24 h se aplica **solo a WhatsApp**; Telegram y el
 widget web no tienen esa regla.
 
-**Un lead sale de la campaña si** su etapa es `cita_agendada`, `desinteresado` o `tiene_dudas` (ya
-convirtió, ya dijo que no, o ya pidió una persona), o si la conversación lleva alguna de las
-etiquetas terminales, o si el contacto tiene marcado `agente` (traspaso manual, ver
-`N8N_WORKFLOW.md` §18).
+### A quién se le escribe: lista de INCLUSIÓN, elegida por el negocio
+
+`eligible_stages` dice a qué etapas del embudo les escribe la campaña. Por defecto **`bienvenida` y
+`solicita_informacion`**. Las seis posibles son las del matcher (`buildMatcherCode` en
+`onboarding-bre-api`): `bienvenida`, `solicita_informacion`, `interesado`, `desinteresado`,
+`cita_agendada`, `tiene_dudas`. La interfaz avisa si se marca una de las tres últimas, porque son
+leads que ya cerraron la conversación en un sentido o en otro.
+
+Es de **inclusión** y no de exclusión a propósito, y no es un detalle cosmético: en cuanto el
+traspaso escribe `pipeline_stage = 'seguimiento_humano'`, esa etapa deja de estar en la lista y la
+conversación sale sola de la campaña. Con una lista de exclusión habría que acordarse de añadir cada
+etapa nueva, y olvidarse significaría seguir escribiéndole a alguien que ya no toca.
+
+Además, un lead queda fuera si la conversación lleva una etiqueta terminal en Chatwoot o si el
+contacto tiene marcado `agente` (traspaso manual, `N8N_WORKFLOW.md` §18) — eso se comprueba en el
+workflow, contra Chatwoot, porque puede haber cambiado en los segundos entre el reclamo y el envío.
+
+### Nada retroactivo: `enabled_at`
+
+**Encender la campaña no reescribe el pasado.** Solo se actúa sobre conversaciones cuyo último
+mensaje del lead sea posterior a la activación.
+
+Sin esto había un fallo serio: la ventana del traspaso va desde `handoff_delay_minutes` hasta el
+corte de 24 h, o sea **8 horas de ancho** con los valores por defecto. Al encender la campaña, toda
+conversación cuyo último mensaje cayera en ese rango recibía el traspaso **de golpe**: un negocio
+activaba la función y se encontraba media docena de conversaciones marcadas `seguimiento_humano` sin
+haber hecho nada. Se detectó preparando la prueba en vivo, donde las 4 conversaciones de Test 2
+(entre 13 y 20 horas de antigüedad) entraban todas.
+
+`enabled_at` lo mantiene un trigger, no el cliente: se pone al pasar de apagada a encendida y se
+borra al apagarla, así que apagar y volver a encender **empieza de cero** en vez de arrastrar lo de
+la etapa anterior.
 
 ### 4.2 Candados del plan gratuito (SL-PMO-011): tres, no uno
 

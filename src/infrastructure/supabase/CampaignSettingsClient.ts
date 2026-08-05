@@ -1,11 +1,13 @@
 import { supabase } from '@/lib/supabase';
 import {
     DEFAULT_CAMPAIGN_SETTINGS,
+    PIPELINE_STAGES,
     validateCampaignSettings,
     type FollowUpCampaignSettings,
     type FollowUpDelivery,
     type FollowUpDeliveryStatus,
     type FollowUpStepKey,
+    type PipelineStage,
 } from '@/domain/campaigns/followUpCampaign';
 
 /**
@@ -29,6 +31,7 @@ import {
 interface CampaignSettingsRow {
     organization_id: string;
     enabled: boolean;
+    eligible_stages: string[] | null;
     step_1_delay_minutes: number;
     step_1_message: string | null;
     step_2_delay_minutes: number;
@@ -53,6 +56,7 @@ interface FollowUpRow {
 const SETTINGS_COLUMNS = [
     'organization_id',
     'enabled',
+    'eligible_stages',
     'step_1_delay_minutes',
     'step_1_message',
     'step_2_delay_minutes',
@@ -65,6 +69,10 @@ const SETTINGS_COLUMNS = [
 
 const toSettings = (row: CampaignSettingsRow): FollowUpCampaignSettings => ({
     enabled: row.enabled,
+    // Una etapa que el frontend no conoce solo puede venir de una versión más
+    // nueva del backend: se descarta en vez de romper el formulario.
+    eligibleStages: (row.eligible_stages ?? [])
+        .filter((stage): stage is PipelineStage => PIPELINE_STAGES.includes(stage as PipelineStage)),
     step1DelayMinutes: row.step_1_delay_minutes,
     step1Message: row.step_1_message ?? '',
     step2DelayMinutes: row.step_2_delay_minutes,
@@ -128,6 +136,7 @@ export async function saveCampaignSettings(
             {
                 organization_id: organizationId,
                 enabled: settings.enabled,
+                eligible_stages: settings.eligibleStages,
                 step_1_delay_minutes: settings.step1DelayMinutes,
                 step_1_message: settings.step1Message.trim() || null,
                 step_2_delay_minutes: settings.step2DelayMinutes,

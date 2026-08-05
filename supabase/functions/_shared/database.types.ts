@@ -5390,7 +5390,9 @@ export type Database = {
       organization_campaign_settings: {
         Row: {
           created_at: string
+          eligible_stages: string[]
           enabled: boolean
+          enabled_at: string | null
           grace_minutes: number
           handoff_delay_minutes: number
           handoff_enabled: boolean
@@ -5405,7 +5407,9 @@ export type Database = {
         }
         Insert: {
           created_at?: string
+          eligible_stages?: string[]
           enabled?: boolean
+          enabled_at?: string | null
           grace_minutes?: number
           handoff_delay_minutes?: number
           handoff_enabled?: boolean
@@ -5420,7 +5424,9 @@ export type Database = {
         }
         Update: {
           created_at?: string
+          eligible_stages?: string[]
           enabled?: boolean
+          enabled_at?: string | null
           grace_minutes?: number
           handoff_delay_minutes?: number
           handoff_enabled?: boolean

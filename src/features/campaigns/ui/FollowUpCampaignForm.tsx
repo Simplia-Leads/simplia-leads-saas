@@ -7,9 +7,13 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
 import { Textarea } from '@/components/ui/textarea';
+import { Checkbox } from '@/components/ui/checkbox';
 import {
     formatDelayLabel,
     messagesPerUnansweredLead,
+    PIPELINE_STAGE_LABELS,
+    PIPELINE_STAGES,
+    TERMINAL_PIPELINE_STAGES,
     validateCampaignSettings,
     type FollowUpCampaignSettings,
 } from '@/domain/campaigns/followUpCampaign';
@@ -104,6 +108,7 @@ export const FollowUpCampaignForm = ({ settings, saving, onSave }: FollowUpCampa
     const errors = validateCampaignSettings(draft);
     const hasErrors = Object.keys(errors).length > 0;
     const messagesPerLead = messagesPerUnansweredLead(draft);
+    const selectedTerminalStages = TERMINAL_PIPELINE_STAGES.filter((stage) => draft.eligibleStages.includes(stage));
 
     const handleSave = async () => {
         setError('');
@@ -151,6 +156,57 @@ export const FollowUpCampaignForm = ({ settings, saving, onSave }: FollowUpCampa
                     </AlertDescription>
                 </Alert>
             )}
+
+            {/* A quién se le escribe. Es lista de INCLUSIÓN: lo que no esté
+                marcado no recibe nada. Va antes que los mensajes porque decidir
+                a quién le hablas es previo a decidir qué le dices. */}
+            <Card>
+                <CardHeader>
+                    <CardTitle className="text-base">¿A qué leads?</CardTitle>
+                    <CardDescription>
+                        Solo se les escribe a los que marques. Cuando un lead pasa a seguimiento humano, sale de la
+                        campaña automáticamente.
+                    </CardDescription>
+                </CardHeader>
+                <CardContent className="space-y-3">
+                    {PIPELINE_STAGES.map((stage) => {
+                        const checked = draft.eligibleStages.includes(stage);
+                        return (
+                            <label
+                                key={stage}
+                                htmlFor={`stage-${stage}`}
+                                className="flex cursor-pointer items-start gap-3 rounded-lg border p-3 hover:bg-muted/40"
+                            >
+                                <Checkbox
+                                    id={`stage-${stage}`}
+                                    checked={checked}
+                                    className="mt-0.5"
+                                    onCheckedChange={(value) => update({
+                                        eligibleStages: value === true
+                                            ? [...draft.eligibleStages, stage]
+                                            : draft.eligibleStages.filter((item) => item !== stage),
+                                    })}
+                                />
+                                <div className="space-y-0.5">
+                                    <p className="text-sm font-medium">{PIPELINE_STAGE_LABELS[stage].label}</p>
+                                    <p className="text-xs text-muted-foreground">{PIPELINE_STAGE_LABELS[stage].hint}</p>
+                                </div>
+                            </label>
+                        );
+                    })}
+                    {errors.eligibleStages && <p className="text-xs text-destructive">{errors.eligibleStages}</p>}
+                    {selectedTerminalStages.length > 0 && (
+                        <Alert variant="destructive">
+                            <AlertTriangle className="h-4 w-4" />
+                            <AlertDescription className="text-sm">
+                                Marcaste {selectedTerminalStages.map((stage) => PIPELINE_STAGE_LABELS[stage].label.toLowerCase()).join(' y ')}.
+                                Son leads que ya cerraron la conversación: escribirles suele molestar y, por WhatsApp,
+                                además consume tu plan.
+                            </AlertDescription>
+                        </Alert>
+                    )}
+                </CardContent>
+            </Card>
 
             <Card>
                 <CardHeader>

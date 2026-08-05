@@ -21,8 +21,65 @@ export type FollowUpStepKey = "step_1" | "step_2" | "handoff";
 /** Estado de un envío ya registrado, tal cual lo guarda n8n_followups_sent.status. */
 export type FollowUpDeliveryStatus = "claimed" | "sent" | "skipped" | "failed";
 
+/**
+ * Vocabulario de etapas del embudo, tal cual lo produce el matcher generado
+ * (`buildMatcherCode` en onboarding-bre-api). Son exactamente seis; no hay más.
+ */
+export type PipelineStage =
+    | 'bienvenida'
+    | 'solicita_informacion'
+    | 'interesado'
+    | 'desinteresado'
+    | 'cita_agendada'
+    | 'tiene_dudas';
+
+export const PIPELINE_STAGES: PipelineStage[] = [
+    'bienvenida', 'solicita_informacion', 'interesado', 'desinteresado', 'cita_agendada', 'tiene_dudas',
+];
+
+/** Cómo se le explica cada etapa al negocio, que no habla en nombres técnicos. */
+export const PIPELINE_STAGE_LABELS: Record<PipelineStage, { label: string; hint: string }> = {
+    bienvenida: {
+        label: 'Recién llegados',
+        hint: 'Escribieron por primera vez y la conversación apenas empezaba.',
+    },
+    solicita_informacion: {
+        label: 'Preguntando',
+        hint: 'Estaban pidiendo información sobre lo que ofreces.',
+    },
+    interesado: {
+        label: 'Interesados',
+        hint: 'Mostraron interés claro pero no llegaron a agendar. Suelen ser los que más vale la pena recuperar.',
+    },
+    desinteresado: {
+        label: 'No interesados',
+        hint: 'Dijeron que no les interesa. Insistirles suele ser contraproducente.',
+    },
+    cita_agendada: {
+        label: 'Ya agendaron',
+        hint: 'Ya cerraron su cita o reunión. No tienen nada que recuperar.',
+    },
+    tiene_dudas: {
+        label: 'Pidieron hablar con una persona',
+        hint: 'Ya solicitaron atención humana; el recordatorio automático se cruzaría con tu equipo.',
+    },
+};
+
+/**
+ * Etapas donde el lead ya cerró la conversación en un sentido o en otro.
+ * Se pueden elegir —es decisión del negocio— pero la interfaz avisa.
+ */
+export const TERMINAL_PIPELINE_STAGES: PipelineStage[] = ['desinteresado', 'cita_agendada', 'tiene_dudas'];
+
 export interface FollowUpCampaignSettings {
     enabled: boolean;
+    /**
+     * Lista de INCLUSIÓN: a qué leads les escribe la campaña. Lo que no está
+     * aquí no recibe nada. Como es de inclusión se cierra sola — en cuanto el
+     * traspaso marca `seguimiento_humano`, esa conversación sale de la campaña
+     * sin que haya que acordarse de excluirla.
+     */
+    eligibleStages: PipelineStage[];
     step1DelayMinutes: number;
     step1Message: string;
     step2DelayMinutes: number;
@@ -61,6 +118,7 @@ export const MAX_QUIET_RECENT_MINUTES = 120;
 
 export const DEFAULT_CAMPAIGN_SETTINGS: FollowUpCampaignSettings = {
     enabled: false,
+    eligibleStages: ['bienvenida', 'solicita_informacion'],
     step1DelayMinutes: 20,
     step1Message: "",
     step2DelayMinutes: 180,
@@ -137,6 +195,12 @@ export const validateCampaignSettings = (
         // NUNCA nada, sin error visible: el negocio la vería activa y sin
         // efecto. Mismo CHECK en la tabla.
         errors.quietRecentMinutes = 'Esta espera tiene que ser menor que el primer recordatorio; si no, no se enviaría nunca.';
+    }
+
+    if (!Array.isArray(settings.eligibleStages) || settings.eligibleStages.length === 0) {
+        errors.eligibleStages = 'Elige al menos un tipo de lead al que escribirle; si no, la campaña no haría nada.';
+    } else if (settings.eligibleStages.some((stage) => !PIPELINE_STAGES.includes(stage))) {
+        errors.eligibleStages = 'Hay un tipo de lead que no existe.';
     }
 
     if (settings.enabled) {
