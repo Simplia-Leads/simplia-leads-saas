@@ -13,7 +13,8 @@ Los workflows viven en una instancia n8n en Railway y se pueden **leer** (y en t
 - **Host**: `https://primary-production-407f7.up.railway.app`
 - **Base API**: `/api/v1/` — auth por header **`X-N8N-API-KEY: <token>`**.
 - **Token**: es una **n8n API key** propia (distinta del token de Chatwoot y de Supabase). Es secreta — **no** se commitea en este repo. Guárdala en tu entorno local como `N8N_API_TOKEN` (o pídela al dueño de la instancia). La key que se usó en jul-2026 se compartió por chat y **debe rotarse**.
-- **IDs de workflow**: citas = `AxLLw9gXslVlv4Mn`, reuniones = `wPpki2jnvFZNInw3`.
+- **IDs de workflow**: citas = `AxLLw9gXslVlv4Mn`, reuniones = `wPpki2jnvFZNInw3`, campañas de seguimiento = `ATNXwyxqaiQCwUWG`, manejador de errores = `lwvhKbhFCKEPXJth` (ver §19).
+- **Ojo con la instancia**: existe otra instancia de n8n (`primary-production-e5a3d8.up.railway.app`) con los flujos **single-tenant previos al SaaS** (Quski Oro, Monte Midas). El token de este documento **no abre esa**, y los JSON exportados de allí no se corresponden con nada de este proyecto. Si alguien pega un export cuya URL de ejecución apunta a `e5a3d8`, es de la instancia vieja.
 
 **Leer / auditar (GET) — recomendado, sin riesgo:**
 ```sh
@@ -160,12 +161,18 @@ Todas en el schema **`public`** (nunca `cw` — ver la distinción con el archiv
 | `public.n8n_error_logs` | Errores del workflow. |
 | `public.integration_project_ids` | Tabla puente histórica; usarla como referencia de solo lectura, no agregar lógica nueva sobre ella sin revisar primero si sigue vigente. |
 
-### Dos credenciales de Postgres en juego — riesgo no confirmado
+### ~~Dos credenciales de Postgres en juego — riesgo no confirmado~~ → CERRADO (2026-08-05)
 
-- `NTgYp5yuXRg5wAuG` ("simplia.social@gmail.com proyect simplia leads") — usada por ~15 nodos.
-- `USjqlUaoL4zXCXFl` ("SUPABASE Org SImpla Leads Saas proyect Simplia Leads SaaS Production") — usada solo por "Resolve Business".
+La versión anterior de esta sección advertía de dos credenciales Postgres distintas
+(`NTgYp5yuXRg5wAuG` en ~15 nodos y `USjqlUaoL4zXCXFl` solo en "Resolve Business") y de que, si
+apuntaran a proyectos distintos, el workflow resolvería negocios contra una base y leería/escribiría
+contra otra, en silencio. Era el ítem de mayor riesgo de la lista.
 
-**No está confirmado si ambas apuntan al mismo proyecto Supabase** (`imfgvtcqisknzuyzhsur`, donde se aplicaron todas las correcciones de esquema de esta auditoría). Si apuntan a proyectos distintos, "Resolve Business" estaría resolviendo negocios contra una base y los otros 15 nodos leyendo/escribiendo contra otra — silenciosamente. Es el ítem de mayor riesgo pendiente de esta lista.
+**Ya no aplica.** Leídos los dos workflows por la API el 2026-08-05, **todos** los nodos Postgres de
+`citas` (15) y de `reuniones` (15) usan **una sola** credencial: `0bbeSrwCut57D5Gb`
+("Simplia Leads SaaS Production"). Ninguna de las dos credenciales antiguas aparece ya en ninguno de
+los dos. El workflow de Campañas y el de soporte usan esa misma. Se deja escrito el hallazgo porque
+la duda estuvo abierta meses y conviene que nadie la reabra sin datos.
 
 ---
 
@@ -1480,9 +1487,43 @@ falla nombrando cuál falta **y qué se rompe si falta**:
 N8N_API_TOKEN=... npm run verify:n8n
 ```
 
-Cubre §9.1, §12, §13, §14, §15 y que `settings.binaryMode` siga en `separate`. **Ejecutarlo siempre después de
-tocar un workflow a mano**, que es justo cuando esto se rompe.
+Cubre §9.1, §12, §13, §14, §15, que `settings.binaryMode` siga en `separate`, que los dos workflows sigan
+apuntando al manejador de errores (§19) y las 4 reglas propias del workflow de campañas. **Ejecutarlo siempre
+después de tocar un workflow a mano**, que es justo cuando esto se rompe.
 
 > **Recomendación operativa**: editar por API con la receta de la sección 0 en vez de a mano. La interfaz de
 > n8n guarda el workflow **entero** tal como lo tenga cargado esa pestaña, así que una pestaña abierta desde
 > antes de un cambio lo revierte al guardar, sin avisar y sin dejar rastro.
+
+---
+
+## 19. Campañas de seguimiento y manejador de errores común (2026-08-05)
+
+Dos workflows nuevos, **generados desde el repo** y no dibujados a mano:
+
+| Workflow | ID | Script | Estado |
+|---|---|---|---|
+| `Follow-up Campaigns` | `ATNXwyxqaiQCwUWG` | `scripts/n8n_followup_campaigns_workflow.mjs` | **desactivado**, a la espera de la prueba end-to-end |
+| `Technical Support Simplia Leads` | `lwvhKbhFCKEPXJth` | `scripts/n8n_technical_support_workflow.mjs` | activo |
+
+**Manual completo: [`docs/campaigns/CAMPANAS_DE_SEGUIMIENTO.md`](docs/campaigns/CAMPANAS_DE_SEGUIMIENTO.md).**
+Aquí solo lo que hay que saber al tocar n8n:
+
+1. **La lógica de campañas NO está en el lienzo.** Vive entera en `public.claim_due_followups()`.
+   El workflow solo recorre lo que esa función devuelve. Si alguien mueve la decisión a n8n se pierde
+   el reclamo atómico y dos ejecuciones solapadas mandarían el mismo mensaje dos veces.
+2. **Nunca meter un `splitInBatches`.** El flujo antiguo iba de uno en uno y por eso no escalaba. Los
+   datos del reclamo se leen con `$('Claim Due Follow-ups').item`, **no** con `.first()`: `.first()`
+   devuelve siempre el primer lead del lote, así que sin bucle mandaría todos los mensajes a la misma
+   persona con el texto de otra.
+3. **El token de Chatwoot sale del item**, nunca de una credencial compartida. Es lo que lo hace
+   multi-negocio.
+4. **Los parámetros de consulta van como array** (`={{ [a, b] }}`). n8n parte la cadena de
+   `queryReplacement` por comas, y un mensaje de error o un motivo de omisión casi siempre lleva alguna.
+5. **`settings.errorWorkflow` de `citas` y `reuniones` apunta al manejador común** desde el
+   2026-08-05. Antes no apuntaba a ninguno: cuando el bot fallaba, no se enteraba nadie. Se aplicó con
+   `scripts/n8n_set_error_workflow.mjs`, con respaldo previo y comprobando que nodos, conexiones,
+   nodos deshabilitados, `binaryMode` y `active` quedaran idénticos (138 y 153 nodos, sin cambios).
+6. **Un solo workflow de soporte sirve para todos los flujos.** El segundo parámetro de la plantilla
+   `aviso_crash` se rellena con `$json.workflow.name`. Para vigilar un workflow nuevo basta con
+   ponerle este en `Settings → Error Workflow`; **no** hay que duplicar nada.

@@ -12,14 +12,19 @@ o audiencias cargadas por archivo. Antes vivía en la carpeta externa `extras` d
 |---|---|---|
 | `Documentacion_Modulo_Outbound_SimpliaLeads_v2.md` / `.docx` | Spec v0.2 auditada (jun-2026): tipos de campaña, flujo del wizard, canales Email (Resend) y WhatsApp (Meta Graph API + plantillas), audiencias, variables, auditoría end-to-end, modelo de datos, campañas activas con scheduler/dedup, RF/RNF, backlog y roadmap | 🟢 Spec viva del módulo futuro |
 
-## Estado actual en el producto (2026-07-23)
+## Estado actual en el producto (2026-08-05)
 
-- **No implementado.** En el dashboard del cliente aparece como ítem **«Campañas»** del sidebar,
-  deshabilitado con badge **"Próximamente"**, visible solo para admins del negocio
-  (`src/components/CustomerAppShell.tsx`).
-- El módulo hermano **«Integraciones»** (conexión de canales: WhatsApp, Instagram, TikTok, Facebook,
-  Telegram, página web) también aparece como "Próximamente" — la conexión de canales que este módulo
-  necesita para enviar (WABA/token/Phone Number ID, proveedor de email) vivirá ahí cuando se construya.
+- **Campañas Activas de Seguimiento (Fase 2 del roadmap de abajo): CONSTRUIDA.** Vive en
+  `/campanas` → pestaña «Seguimiento automático». Se adelantó a la Fase 1 porque no necesita nada de
+  ella: actúa sobre conversaciones que ya existen en Chatwoot, sin audiencias, sin carga de archivos
+  y sin plantillas aprobadas de Meta. Manual completo en
+  [`docs/campaigns/CAMPANAS_DE_SEGUIMIENTO.md`](../campaigns/CAMPANAS_DE_SEGUIMIENTO.md).
+- **Campañas puntuales (Fase 1): pendientes.** Ya no aparecen como ítem deshabilitado del sidebar:
+  el ítem «Campañas» es un enlace real y lo *Próximamente* se anuncia **dentro** de la página, en su
+  propia pestaña, donde hay sitio para explicar qué será.
+- El módulo hermano **«Integraciones»** ya está vivo (Telegram y Sitio web self-service, SL-PMO-011,
+  ver `docs/integraciones/`). Lo que este módulo necesitará para las campañas puntuales —proveedor de
+  email y plantillas aprobadas de WhatsApp— sigue sin construirse.
 
 ## Roadmap del doc (§25) — referencia rápida
 

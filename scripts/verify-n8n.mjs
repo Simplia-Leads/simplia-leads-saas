@@ -23,6 +23,11 @@ if (!TOKEN) {
 
 const WORKFLOWS = { citas: "AxLLw9gXslVlv4Mn", reuniones: "wPpki2jnvFZNInw3" };
 
+/** Manejador de errores común al que apuntan todos los workflows. */
+const TECHNICAL_SUPPORT_ID = "lwvhKbhFCKEPXJth";
+/** Módulo Campañas → seguimiento automático (docs/campaigns/). */
+const CAMPAIGNS_ID = "ATNXwyxqaiQCwUWG";
+
 /** Cada regla dice qué debe cumplirse y por qué, para que un fallo se entienda sin buscar. */
 const REGLAS = [
     {
@@ -72,6 +77,41 @@ const REGLAS = [
         porque: "binaryMode:'separate' es crítico para los audios; un PUT que lo incluya en el body lo rompe.",
         check: (w) => w.settings?.binaryMode === "separate",
     },
+    {
+        id: "manejador de errores conectado",
+        ambos: true,
+        porque: "Sin errorWorkflow, cuando el bot falla no se entera nadie: ni correo, ni WhatsApp, ni fila en n8n_error_logs. Estuvo así hasta el 2026-08-05.",
+        check: (w) => w.settings?.errorWorkflow === TECHNICAL_SUPPORT_ID,
+    },
+];
+
+/** Reglas del módulo Campañas, que es un workflow aparte y con otra forma. */
+const REGLAS_CAMPANAS = [
+    {
+        id: "la lógica sigue en Postgres",
+        porque: "Si alguien mueve la decisión de a quién escribir al lienzo de n8n, se pierde el reclamo atómico y dos ejecuciones solapadas mandarían el mismo mensaje dos veces.",
+        check: (w) => /claim_due_followups/.test(nodo(w, "Claim Due Follow-ups").parameters.query),
+    },
+    {
+        id: "sin bucle: procesa todos los items a la vez",
+        porque: "Un splitInBatches vuelve el flujo secuencial. Con 500 negocios no termina dentro de su ventana de 5 minutos, las ejecuciones se solapan y se pisan.",
+        check: (w) => !w.nodes.some((n) => n.type === "n8n-nodes-base.splitInBatches"),
+    },
+    {
+        id: "el token de Chatwoot sale del item, no de una credencial",
+        porque: "Una credencial fija haría que todos los negocios se conectaran a la cuenta de Chatwoot de uno solo. Es el corazón de que esto sea multi-negocio.",
+        check: (w) => w.nodes
+            .filter((n) => n.type === "n8n-nodes-base.httpRequest")
+            .every((n) => JSON.stringify(n.parameters.headerParameters ?? {}).includes("chatwoot_api_token")),
+    },
+    {
+        id: "los datos del reclamo se leen con .item, no con .first()",
+        porque: ".first() devuelve SIEMPRE el primer lead del lote: sin bucle, todos los mensajes se mandarían a la misma persona con el texto de otra.",
+        check: (w) => {
+            const json = JSON.stringify(w.nodes);
+            return json.includes("'Claim Due Follow-ups').item") && !json.includes("'Claim Due Follow-ups').first()");
+        },
+    },
 ];
 
 const nodo = (w, nombre) => {
@@ -91,6 +131,33 @@ for (const [etiqueta, id] of Object.entries(WORKFLOWS)) {
     console.log(`\n=== ${etiqueta} (${w.nodes.length} nodos, activo: ${w.active}) ===`);
     for (const regla of REGLAS) {
         if (regla.soloEn && regla.soloEn !== etiqueta) continue;
+        let ok = false;
+        let detalle = "";
+        try {
+            ok = regla.check(w);
+        } catch (e) {
+            detalle = ` (${e.message})`;
+        }
+        if (ok) {
+            console.log(`  OK     ${regla.id}`);
+        } else {
+            fallos += 1;
+            console.error(`  FALLA  ${regla.id}${detalle}`);
+            console.error(`         ${regla.porque}`);
+        }
+    }
+}
+
+// Campañas: workflow aparte, reglas propias.
+{
+    const r = await fetch(`${BASE}/api/v1/workflows/${CAMPAIGNS_ID}`, { headers: { "X-N8N-API-KEY": TOKEN } });
+    if (!r.ok) {
+        console.error(`\n  No se pudo leer el workflow de campañas: HTTP ${r.status}`);
+        process.exit(2);
+    }
+    const w = await r.json();
+    console.log(`\n=== campañas (${w.nodes.length} nodos, activo: ${w.active}) ===`);
+    for (const regla of REGLAS_CAMPANAS) {
         let ok = false;
         let detalle = "";
         try {

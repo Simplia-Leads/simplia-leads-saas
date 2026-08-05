@@ -1,0 +1,398 @@
+/**
+ * Define el workflow n8n "Follow-up Campaigns" (módulo Campañas → seguimiento
+ * automático) y lo crea o actualiza por la API pública.
+ *
+ * Por qué el workflow se genera desde el repo y no se dibuja a mano: los
+ * workflows viven fuera del control de versiones y una edición manual ya rompió
+ * el bot una vez sin que nadie se enterara (N8N_WORKFLOW.md §9.1). Teniendo la
+ * definición aquí, `npm run verify:n8n` puede comprobar que lo desplegado sigue
+ * siendo esto.
+ *
+ * La lógica de negocio NO está aquí: vive entera en
+ * `public.claim_due_followups()` (migración 20260805120000). Este workflow solo
+ * recorre lo que esa función devuelve, comprueba en Chatwoot que el lead siga
+ * siendo elegible, envía y cierra el reclamo.
+ *
+ * Uso:
+ *   N8N_API_TOKEN=... node scripts/n8n_followup_campaigns_workflow.mjs --dry-run
+ *   N8N_API_TOKEN=... node scripts/n8n_followup_campaigns_workflow.mjs --apply
+ *
+ * Se crea SIEMPRE desactivado: activarlo es una decisión aparte y manual.
+ */
+
+const BASE = process.env.N8N_BASE_URL || "https://primary-production-407f7.up.railway.app";
+const TOKEN = process.env.N8N_API_TOKEN;
+
+export const WORKFLOW_NAME = "Follow-up Campaigns";
+
+/** Credencial Postgres compartida por los dos workflows del bot: mismo proyecto Supabase. */
+const POSTGRES_CREDENTIAL = { id: "0bbeSrwCut57D5Gb", name: "Simplia Leads SaaS Production" };
+
+/** Workflow de errores común (ver scripts/n8n_technical_support_workflow.mjs). */
+export const TECHNICAL_SUPPORT_WORKFLOW_ID = "lwvhKbhFCKEPXJth";
+
+/**
+ * Etiquetas que sacan a un lead de la campaña. Si alguna está puesta en la
+ * conversación cuando llega el momento de escribir, no se escribe: o ya
+ * convirtió, o ya dijo que no, o ya lo tomó una persona.
+ *
+ * Se comprueba en Chatwoot y no en Postgres porque un humano puede haber tomado
+ * la conversación desde Chatwoot en los segundos que van entre el reclamo y el
+ * envío, y eso no se refleja en n8n_chat_histories.
+ */
+const TERMINAL_LABELS = [
+    "cita_agendada",
+    "cita_agendada_humano",
+    "venta_exitosa",
+    "desinteresado",
+    "seguimiento_humano",
+];
+
+const CLAIM_NODE = "Claim Due Follow-ups";
+
+/** Atajo: los datos del reclamo, tomados del item emparejado (NO `.first()`). */
+const claim = (field) => `$('${CLAIM_NODE}').item.json.${field}`;
+
+/**
+ * `replacements` se pasa como expresión que devuelve un ARRAY, no como lista
+ * separada por comas: n8n parte la cadena por comas, así que cualquier valor
+ * que contenga una coma (un motivo de omisión, un mensaje) correría el resto de
+ * los parámetros en silencio.
+ */
+const postgresNode = (name, position, query, replacements) => ({
+    parameters: {
+        operation: "executeQuery",
+        query,
+        options: replacements ? { queryReplacement: `={{ [${replacements}] }}` } : {},
+    },
+    type: "n8n-nodes-base.postgres",
+    typeVersion: 2.6,
+    position,
+    name,
+    credentials: { postgres: POSTGRES_CREDENTIAL },
+});
+
+export const buildWorkflow = () => ({
+    name: WORKFLOW_NAME,
+    nodes: [
+        {
+            parameters: {
+                content: [
+                    "## Campañas de seguimiento (multi-negocio)",
+                    "",
+                    "Vuelve a escribirle al lead que dejó de responder y, si sigue sin contestar,",
+                    "lo pasa a `seguimiento_humano`.",
+                    "",
+                    "**Toda la lógica está en Postgres**, en `public.claim_due_followups()`:",
+                    "qué negocios tienen campaña activa, si están en horario, si el plan lo",
+                    "permite, qué paso vence ahora y con qué texto. Este lienzo solo ejecuta lo",
+                    "que esa función ya decidió.",
+                    "",
+                    "### Por qué no hay bucle",
+                    "El flujo antiguo (un solo negocio) recorría los leads con `splitInBatches` de",
+                    "1 y leía los datos con `.first()`. Eso obliga a ir de uno en uno: con 500",
+                    "clientes no termina nunca dentro de su ventana de 5 minutos. Aquí cada nodo",
+                    "procesa todos los items a la vez y los datos del reclamo se leen con",
+                    "`.item` (item emparejado), que es lo que permite quitar el bucle.",
+                    "",
+                    "### Por qué se puede ejecutar en paralelo sin duplicar",
+                    "El reclamo es un INSERT con índice único: si dos ejecuciones coinciden, solo",
+                    "una gana la fila y la otra no recibe nada. Si algún día un tick no da",
+                    "abasto, se escala ejecutando más veces.",
+                    "",
+                    "Manual completo: `docs/campaigns/CAMPANAS_DE_SEGUIMIENTO.md`",
+                ].join("\n"),
+                height: 560,
+                width: 620,
+            },
+            type: "n8n-nodes-base.stickyNote",
+            typeVersion: 1,
+            position: [-560, -160],
+            name: "Sticky Note",
+        },
+        {
+            parameters: {
+                rule: { interval: [{ field: "minutes", minutesInterval: 5 }] },
+            },
+            type: "n8n-nodes-base.scheduleTrigger",
+            typeVersion: 1.2,
+            position: [120, 300],
+            name: "Every 5 Minutes",
+        },
+        postgresNode(
+            CLAIM_NODE,
+            [340, 300],
+            // El tope de 200 mantiene cada ejecución dentro de su ventana. Lo que
+            // sobre lo recoge el tick siguiente: la ventana de gracia de cada
+            // negocio lo hace seguro.
+            "select * from public.claim_due_followups(200);",
+        ),
+        {
+            parameters: {
+                url: `=${claim("url_chatwoot")}conversations/${claim("conversation_id")}?include_contact=1`,
+                sendHeaders: true,
+                headerParameters: {
+                    // El token sale del item, no de una credencial compartida:
+                    // es lo que hace que un mismo workflow sirva a todos los
+                    // negocios, cada uno contra su propia instancia de Chatwoot.
+                    parameters: [{ name: "api_access_token", value: `=${claim("chatwoot_api_token")}` }],
+                },
+                options: {},
+            },
+            type: "n8n-nodes-base.httpRequest",
+            typeVersion: 4.2,
+            position: [560, 300],
+            name: "Fetch Conversation State",
+            // Una conversación borrada en Chatwoot no puede tumbar el lote entero.
+            onError: "continueRegularOutput",
+            alwaysOutputData: true,
+        },
+        {
+            parameters: {
+                conditions: {
+                    options: { caseSensitive: true, leftValue: "", typeValidation: "loose", version: 2 },
+                    conditions: [
+                        {
+                            id: "fetch-ok",
+                            leftValue: "={{ $json.id != null }}",
+                            rightValue: "",
+                            operator: { type: "boolean", operation: "true", singleValue: true },
+                        },
+                    ],
+                    combinator: "and",
+                },
+                looseTypeValidation: true,
+                options: {},
+            },
+            type: "n8n-nodes-base.if",
+            typeVersion: 2.2,
+            position: [780, 300],
+            name: "Conversation Reachable?",
+        },
+        {
+            parameters: {
+                conditions: {
+                    options: { caseSensitive: true, leftValue: "", typeValidation: "loose", version: 2 },
+                    conditions: [
+                        {
+                            id: "still-eligible",
+                            // `agente` es el atributo de contacto que silencia al
+                            // bot para ese lead (N8N_WORKFLOW.md §18). Si está
+                            // marcado, lo lleva una persona y la campaña no debe
+                            // escribir encima.
+                            leftValue: `={{ (($json.meta?.sender?.custom_attributes?.agente ?? false) === false) && !(($json.labels ?? []).some(label => ${JSON.stringify(TERMINAL_LABELS)}.includes(label))) }}`,
+                            rightValue: "",
+                            operator: { type: "boolean", operation: "true", singleValue: true },
+                        },
+                    ],
+                    combinator: "and",
+                },
+                looseTypeValidation: true,
+                options: {},
+            },
+            type: "n8n-nodes-base.if",
+            typeVersion: 2.2,
+            position: [1000, 220],
+            name: "Lead Still Eligible?",
+        },
+        {
+            parameters: {
+                rules: {
+                    values: [
+                        {
+                            conditions: {
+                                options: { caseSensitive: true, leftValue: "", typeValidation: "strict", version: 2 },
+                                conditions: [
+                                    {
+                                        id: "is-message-step",
+                                        leftValue: `={{ ${claim("followup_key")} }}`,
+                                        rightValue: "handoff",
+                                        operator: { type: "string", operation: "notEquals" },
+                                    },
+                                ],
+                                combinator: "and",
+                            },
+                            renameOutput: true,
+                            outputKey: "reminder",
+                        },
+                        {
+                            conditions: {
+                                options: { caseSensitive: true, leftValue: "", typeValidation: "strict", version: 2 },
+                                conditions: [
+                                    {
+                                        id: "is-handoff",
+                                        leftValue: `={{ ${claim("followup_key")} }}`,
+                                        rightValue: "handoff",
+                                        operator: { type: "string", operation: "equals" },
+                                    },
+                                ],
+                                combinator: "and",
+                            },
+                            renameOutput: true,
+                            outputKey: "handoff",
+                        },
+                    ],
+                },
+                options: {},
+            },
+            type: "n8n-nodes-base.switch",
+            typeVersion: 3.4,
+            position: [1220, 160],
+            name: "Route Step",
+        },
+        {
+            parameters: {
+                method: "POST",
+                url: `=${claim("url_chatwoot")}conversations/${claim("conversation_id")}/messages`,
+                sendHeaders: true,
+                headerParameters: {
+                    parameters: [{ name: "api_access_token", value: `=${claim("chatwoot_api_token")}` }],
+                },
+                sendBody: true,
+                specifyBody: "json",
+                // JSON.stringify y no una plantilla literal: el texto lo escribe el
+                // negocio y puede llevar comillas, saltos de línea o emojis. El
+                // flujo antiguo incrustaba el texto escapado a mano en el JSON,
+                // que solo funcionaba porque el mensaje era fijo.
+                jsonBody: `={{ JSON.stringify({ content: ${claim("message")}, message_type: 'outgoing', private: false }) }}`,
+                options: {},
+            },
+            type: "n8n-nodes-base.httpRequest",
+            typeVersion: 4.2,
+            position: [1440, 80],
+            name: "Send Follow-up Message",
+            onError: "continueRegularOutput",
+            alwaysOutputData: true,
+        },
+        {
+            parameters: {
+                method: "POST",
+                url: `=${claim("url_chatwoot")}conversations/${claim("conversation_id")}/labels`,
+                sendHeaders: true,
+                headerParameters: {
+                    parameters: [{ name: "api_access_token", value: `=${claim("chatwoot_api_token")}` }],
+                },
+                sendBody: true,
+                specifyBody: "json",
+                // POST /labels REEMPLAZA todas las etiquetas de la conversación.
+                // Es intencional y es lo que ya hace el resto del producto
+                // (una etiqueta por conversación, no el multi-etiqueta de Chatwoot).
+                jsonBody: '{ "labels": ["seguimiento_humano"] }',
+                options: {},
+            },
+            type: "n8n-nodes-base.httpRequest",
+            typeVersion: 4.2,
+            position: [1440, 260],
+            name: "Apply Human Handover Label",
+            onError: "continueRegularOutput",
+            alwaysOutputData: true,
+        },
+        postgresNode(
+            "Update Pipeline Stage",
+            [1660, 260],
+            "update public.n8n_chat_histories\nset pipeline_stage = 'seguimiento_humano'\nwhere bre_project_id = $1::uuid\n  and conversation_id = $2;",
+            `${claim("bre_project_id")}, ${claim("conversation_id")}`,
+        ),
+        postgresNode(
+            "Mark Follow-up Sent",
+            [1880, 160],
+            "select public.release_followup_claim($1::uuid, 'sent');",
+            claim("followup_id"),
+        ),
+        postgresNode(
+            "Skip Follow-up",
+            [1220, 380],
+            "select public.release_followup_claim($1::uuid, 'skipped', $2);",
+            `${claim("followup_id")}, 'lead atendido por una persona o conversacion ya cerrada'`,
+        ),
+        postgresNode(
+            "Release Failed Claim",
+            [1000, 440],
+            // 'failed' BORRA el reclamo, así que el siguiente tick lo reintenta
+            // mientras siga dentro de su ventana de gracia.
+            "select public.release_followup_claim($1::uuid, 'failed', $2);",
+            `${claim("followup_id")}, 'no se pudo leer la conversacion en Chatwoot'`,
+        ),
+    ],
+    connections: {
+        "Every 5 Minutes": { main: [[{ node: CLAIM_NODE, type: "main", index: 0 }]] },
+        [CLAIM_NODE]: { main: [[{ node: "Fetch Conversation State", type: "main", index: 0 }]] },
+        "Fetch Conversation State": { main: [[{ node: "Conversation Reachable?", type: "main", index: 0 }]] },
+        "Conversation Reachable?": {
+            main: [
+                [{ node: "Lead Still Eligible?", type: "main", index: 0 }],
+                [{ node: "Release Failed Claim", type: "main", index: 0 }],
+            ],
+        },
+        "Lead Still Eligible?": {
+            main: [
+                [{ node: "Route Step", type: "main", index: 0 }],
+                [{ node: "Skip Follow-up", type: "main", index: 0 }],
+            ],
+        },
+        "Route Step": {
+            main: [
+                [{ node: "Send Follow-up Message", type: "main", index: 0 }],
+                [{ node: "Apply Human Handover Label", type: "main", index: 0 }],
+            ],
+        },
+        "Send Follow-up Message": { main: [[{ node: "Mark Follow-up Sent", type: "main", index: 0 }]] },
+        "Apply Human Handover Label": { main: [[{ node: "Update Pipeline Stage", type: "main", index: 0 }]] },
+        "Update Pipeline Stage": { main: [[{ node: "Mark Follow-up Sent", type: "main", index: 0 }]] },
+    },
+    settings: {
+        executionOrder: "v1",
+        timezone: "America/Guayaquil",
+        errorWorkflow: TECHNICAL_SUPPORT_WORKFLOW_ID,
+    },
+});
+
+// --- despliegue -------------------------------------------------------------
+
+const api = async (path, init = {}) => {
+    const response = await fetch(`${BASE}/api/v1${path}`, {
+        ...init,
+        headers: { "X-N8N-API-KEY": TOKEN, "Content-Type": "application/json", ...(init.headers || {}) },
+    });
+    const text = await response.text();
+    if (!response.ok) throw new Error(`${init.method || "GET"} ${path} -> ${response.status}: ${text.slice(0, 500)}`);
+    return text ? JSON.parse(text) : null;
+};
+
+const main = async () => {
+    const workflow = buildWorkflow();
+    const apply = process.argv.includes("--apply");
+
+    if (!apply) {
+        console.log(`[dry-run] "${workflow.name}": ${workflow.nodes.length} nodos, ${Object.keys(workflow.connections).length} orígenes de conexión.`);
+        console.log("Añade --apply para crearlo/actualizarlo en n8n.");
+        return;
+    }
+    if (!TOKEN) throw new Error("Falta N8N_API_TOKEN.");
+
+    const { data: existing } = await api("/workflows?limit=250");
+    const match = existing.find((item) => item.name === workflow.name);
+
+    if (match) {
+        // Respaldo antes de pisar nada, misma regla que N8N_WORKFLOW.md §0.
+        const before = await api(`/workflows/${match.id}`);
+        const { writeFileSync, mkdirSync } = await import("node:fs");
+        mkdirSync("scripts/.n8n_backups", { recursive: true });
+        const backup = `scripts/.n8n_backups/${workflow.name.replace(/\s+/g, "_")}_${Date.now()}.json`;
+        writeFileSync(backup, JSON.stringify(before, null, 2));
+        console.log(`Respaldo en ${backup} (${before.nodes.length} nodos, active=${before.active}).`);
+
+        await api(`/workflows/${match.id}`, { method: "PUT", body: JSON.stringify(workflow) });
+        console.log(`Actualizado ${match.id}.`);
+    } else {
+        const created = await api("/workflows", { method: "POST", body: JSON.stringify(workflow) });
+        console.log(`Creado ${created.id} (desactivado, como debe ser).`);
+    }
+};
+
+if (import.meta.url === `file://${process.argv[1]}` || process.argv[1]?.endsWith("n8n_followup_campaigns_workflow.mjs")) {
+    main().catch((error) => {
+        console.error(error.message);
+        process.exit(1);
+    });
+}

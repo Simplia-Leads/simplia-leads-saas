@@ -33,6 +33,7 @@ const PAGE_TITLES: Record<string, string> = {
     '/team': 'Equipo',
     '/ajustes': 'Ajustes',
     '/integraciones': 'Integraciones',
+    '/campanas': 'Campañas',
     '/activar-plan': 'Activar plan',
 };
 
@@ -67,17 +68,12 @@ export const CustomerAppShell = ({ children }: { children: ReactNode }) => {
         // Facturación/Equipo) porque conectar Telegram es justamente lo que un
         // trial puede hacer.
         { href: '/integraciones', label: 'Integraciones', icon: Plug, visible: canManage },
-    ].filter((item) => item.visible);
-
-    // Módulos futuros (spec en docs/outbound): visible solo para admins,
-    // deshabilitado hasta que exista su implementación.
-    const comingSoonItems = [
-        {
-            label: 'Campañas',
-            icon: Megaphone,
-            tooltip: 'Campañas salientes por Email y WhatsApp — Próximamente',
-            visible: canManage,
-        },
+        // Dejó de ser un placeholder el 2026-08-05: el submódulo "Campañas
+        // activas de seguimiento" de docs/outbound/ ya está construido. Las
+        // campañas puntuales de esa misma spec siguen pendientes y se anuncian
+        // DENTRO de /campanas, no aquí — un ítem de menú deshabilitado no
+        // explica nada y ocupa lo mismo que uno que funciona.
+        { href: '/campanas', label: 'Campañas', icon: Megaphone, visible: canManage },
     ].filter((item) => item.visible);
 
     const handleLogout = async () => {
@@ -114,17 +110,6 @@ export const CustomerAppShell = ({ children }: { children: ReactNode }) => {
                                                 <item.icon />
                                                 <span>{item.label}</span>
                                             </Link>
-                                        </SidebarMenuButton>
-                                    </SidebarMenuItem>
-                                ))}
-                                {comingSoonItems.map((item) => (
-                                    <SidebarMenuItem key={item.label}>
-                                        <SidebarMenuButton disabled tooltip={item.tooltip} size="lg">
-                                            <item.icon />
-                                            <span>{item.label}</span>
-                                            <Badge variant="secondary" className="ml-auto text-[10px] group-data-[collapsible=icon]:hidden">
-                                                Próximamente
-                                            </Badge>
                                         </SidebarMenuButton>
                                     </SidebarMenuItem>
                                 ))}

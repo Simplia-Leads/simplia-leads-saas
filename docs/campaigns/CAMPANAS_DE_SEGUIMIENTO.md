@@ -1,0 +1,329 @@
+# Campañas de seguimiento + manejador de errores de n8n
+
+| Campo | Detalle |
+|---|---|
+| Módulo | Campañas (`/campanas`) → pestaña «Seguimiento automático» |
+| Spec de origen | `docs/outbound/Documentacion_Modulo_Outbound_SimpliaLeads_v2.md` (submódulo «Campañas Activas de Seguimiento») |
+| Estado | Código completo y verificado. **El workflow de n8n está creado pero DESACTIVADO** — ver «Pendiente» al final |
+| Fecha | 5 de agosto de 2026 |
+
+## 1. Qué hace
+
+Recupera al lead que se quedó a medias. Cuando alguien deja de responder al bot:
+
+1. **Primer recordatorio** (20 min por defecto) — un mensaje del negocio en la misma conversación.
+2. **Segundo recordatorio** (3 h por defecto) — el último intento automático.
+3. **Traspaso a seguimiento humano** (16 h por defecto) — **no envía nada**: pone la etiqueta
+   `seguimiento_humano` en Chatwoot y mueve `pipeline_stage`, para que la conversación aparezca en la
+   cola de trabajo de la pestaña Seguimiento y la retome una persona.
+
+El reloj arranca en el **último mensaje del lead**, no en el del bot. Si el lead responde en
+cualquier momento, el reloj se reinicia y la campaña deja de aplicar.
+
+Vale igual para negocios de **citas** y de **reuniones**: la elegibilidad sale de `pipeline_stage` y
+de las etiquetas de Chatwoot, que son iguales en los dos objetivos, y el texto lo pone cada negocio.
+
+## 2. De dónde viene
+
+Sustituye al workflow n8n **«Campañas follow up 20 min - 3h»**, de la época en que el producto servía
+a un solo negocio (Quski Oro). Ese flujo tenía la URL de Chatwoot, los textos de los mensajes y las
+etapas del embudo escritos a mano dentro de los nodos, y vive en **otra instancia de n8n**
+(`primary-production-e5a3d8`), no en la del SaaS.
+
+> Ojo: en la instancia del SaaS hay **tres copias muertas** de ese flujo (`IsPmHrK3Pq3p40Ac`,
+> `AKxT7xhn44rahrFM` y `fTGPXUx2mZ9Ha4q7`, esta última ya renombrada a inglés). **No son trabajo
+> previo de este módulo**: son clones single-tenant de Quski/Monte Midas. No reutilizarlas.
+
+## 3. La decisión de arquitectura: Postgres decide, n8n solo envía
+
+Es lo que hace que esto aguante 500 clientes, y merece entenderse antes de tocar nada.
+
+**Cómo lo hacía el flujo viejo.** Su consulta `candidatos mensaje<24h` traía a n8n **todas** las
+conversaciones con mensaje humano en las últimas 24 h y las recorría con un `Loop Over Items2`
+(`splitInBatches` de 1), es decir estrictamente de una en una, con 5-6 llamadas HTTP/SQL por lead.
+Con 500 negocios y ~100 conversaciones activas al día cada uno son ~50 000 items por ejecución: a
+~200 ms por llamada, unas **14 horas de trabajo dentro de una ventana de 5 minutos**. Las
+ejecuciones se solaparían, se pisarían y mandarían mensajes duplicados.
+
+**Cómo lo hace ahora.**
+
+- `public.claim_due_followups(p_limit)` devuelve **solo lo que vence en este tick**, ya resuelto con
+  la URL de Chatwoot del negocio, su token del vault y el texto del mensaje. En régimen los eventos
+  diarios son `conversaciones nuevas × 3 pasos`; repartidos entre los 288 ticks del día, con 50 000
+  conversaciones/día salen **~520 items por ejecución**, no 50 000.
+- **No hay bucle.** Cada nodo procesa todos los items a la vez y n8n despacha las llamadas HTTP en
+  paralelo. ~520 items × 2 llamadas ≈ 3,5 req/s repartidas en el tick.
+- **Tope duro** (`p_limit = 200`): una ejecución nunca puede pasarse de su ventana. Lo que sobre lo
+  recoge el tick siguiente; la ventana de gracia de cada negocio lo hace seguro.
+- **El reclamo es atómico** y no depende de que haya una sola ejecución viva: es un
+  `INSERT ... ON CONFLICT DO NOTHING` contra el índice único de `n8n_followups_sent`. Si dos
+  ejecuciones coinciden, solo una gana la fila; la otra recibe 0 filas y no envía nada. **Por eso el
+  sistema escala ejecutando más veces** (cron más frecuente, o workers en queue mode) sin ningún
+  riesgo de duplicado.
+
+> **Detalle que hace posible quitar el bucle**: el flujo viejo leía los datos con
+> `$('Nodo').first()`, que devuelve siempre el **primer** item del lote. Con eso, procesar varios
+> leads a la vez mandaría todos los mensajes a la misma persona. El workflow nuevo usa
+> `$('Claim Due Follow-ups').item` (item emparejado), que resuelve el lead correcto para cada rama.
+> `npm run verify:n8n` comprueba que nadie lo cambie de vuelta.
+
+## 4. Piezas
+
+### 4.1 Base de datos (`supabase/migrations/20260805120000_followup_campaigns.sql`)
+
+| Objeto | Para qué |
+|---|---|
+| `public.organization_campaign_settings` | Configuración por negocio: activa/apagada, los 2 mensajes, los 3 tiempos, margen de envío tardío y espera anti-interrupción. Va en `public` (no en `bre`) porque es un módulo del producto, no parte del onboarding del bot. |
+| `public.claim_due_followups(int)` | **Toda la lógica.** Devuelve y reclama los seguimientos que vencen ahora. |
+| `public.release_followup_claim(uuid, text, text)` | Cierra el reclamo como `sent` / `skipped` / `failed`. |
+| `public.service_hours_open_at(uuid, timestamptz)` | ¿Está el negocio en horario de atención en ese instante? |
+| `public.n8n_followups_sent` (ampliada) | Bitácora de envíos. Gana `status`, `skip_reason`, `error_message`. |
+| `public.log_campaign_settings_change()` + trigger | Escribe `campaign_settings_updated` en `bre.audit_logs`. |
+
+**Los límites viven en la base, no en la interfaz** (CHECK constraints): primer paso ≥ 5 min, los tres
+pasos en orden estricto, traspaso ≤ 20 h, margen entre 5 y 60 min, espera entre 0 y 120 min, y
+**espera anti-interrupción < primer recordatorio**. El dominio del frontend
+(`src/domain/campaigns/followUpCampaign.ts`) los repite **solo** para dar un mensaje entendible antes
+de enviar la petición; si divergen, manda la base.
+
+> El último constraint se añadió tras encontrar el fallo montando la prueba en vivo: si la espera
+> anti-interrupción alcanza al primer recordatorio (por ejemplo recordatorio a 20 min y espera de
+> 30), las dos condiciones se excluyen —«han pasado ya 20 minutos» contra «no escribas si habló hace
+> menos de 30»— y **la campaña no envía nunca nada, sin error y sin aviso**: el negocio la ve activa
+> y se pregunta por qué no pasa nada. Los valores por defecto (20 y 15) ya lo cumplen.
+>
+> Ojo al añadir constraints a esta migración: como la tabla se crea con `create table if not
+> exists`, los constraints escritos dentro del `CREATE TABLE` **se ignoran en silencio** en una tabla
+> que ya existe. Cualquier restricción posterior va en un bloque `do $$ ... alter table ... add
+> constraint ... $$` al final. Esto ya mordió una vez el mismo día: la migración devolvía 201 y el
+> constraint no estaba.
+
+**Por qué el traspaso se topa en 20 h**: WhatsApp solo permite texto libre dentro de las 24 h
+posteriores al último mensaje del cliente. Dejar el paso más tardío en 20 h da margen y evita que un
+recordatorio caiga fuera de la ventana. El corte de 24 h se aplica **solo a WhatsApp**; Telegram y el
+widget web no tienen esa regla.
+
+**Un lead sale de la campaña si** su etapa es `cita_agendada`, `desinteresado` o `tiene_dudas` (ya
+convirtió, ya dijo que no, o ya pidió una persona), o si la conversación lleva alguna de las
+etiquetas terminales, o si el contacto tiene marcado `agente` (traspaso manual, ver
+`N8N_WORKFLOW.md` §18).
+
+### 4.2 Candados del plan gratuito (SL-PMO-011): tres, no uno
+
+1. **UI** — `PlanLockedOverlay` sobre la pestaña, con el contenido real detrás.
+2. **RLS** — las policies de escritura de `organization_campaign_settings` exigen
+   `organization_plan_tier(organization_id) = 'paid'`. **Este es el candado de verdad**: el negocio
+   escribe esa tabla directamente por PostgREST, así que uno que viviera solo en la UI se saltaría
+   desde las herramientas de desarrollo del navegador.
+3. **Motor** — `claim_due_followups` vuelve a comprobar el plan antes de reclamar nada.
+
+### 4.3 Frontend
+
+```
+src/domain/campaigns/followUpCampaign.ts          reglas puras + límites
+src/infrastructure/supabase/CampaignSettingsClient.ts   PostgREST (lectura y escritura)
+src/features/campaigns/ui/CampaignsPage.tsx       2 pestañas
+src/features/campaigns/ui/FollowUpCampaignForm.tsx
+src/features/campaigns/ui/FollowUpHistoryTable.tsx
+```
+
+No hay Edge Function: es configuración de organización y sigue el patrón de
+`OrganizationSettingsClient` (`organization_notification_settings`). Las reglas de acceso están en la
+RLS y la auditoría en un trigger, así que no dependen de que un cliente se acuerde de mandarlas.
+
+**El sidebar**: «Campañas» dejó de ser un placeholder «Próximamente». Las *campañas puntuales* de la
+spec de outbound (CSV, plantillas Meta, Resend) siguen sin construirse y se anuncian **dentro** de
+`/campanas`, no en el menú — un ítem deshabilitado no explica nada y ocupa lo mismo que uno que
+funciona.
+
+**Consumo del plan**: cada recordatorio que sale por WhatsApp lo cuenta
+`public.count_whatsapp_messages` y se le factura al negocio. El formulario lo dice antes de guardar,
+con el número exacto de mensajes que puede consumir un lead que nunca responda.
+
+### 4.4 Workflow de n8n — `Follow-up Campaigns` (`ATNXwyxqaiQCwUWG`)
+
+13 nodos. Se genera desde el repo con `scripts/n8n_followup_campaigns_workflow.mjs`.
+
+```
+Every 5 Minutes
+  → Claim Due Follow-ups           select * from public.claim_due_followups(200)
+  → Fetch Conversation State       GET conversations/{id}?include_contact=1
+  → Conversation Reachable?        no → Release Failed Claim (borra el reclamo, reintentará)
+  → Lead Still Eligible?           no → Skip Follow-up (queda registrado con su motivo)
+  → Route Step
+       ├─ reminder → Send Follow-up Message  → Mark Follow-up Sent
+       └─ handoff  → Apply Human Handover Label → Update Pipeline Stage → Mark Follow-up Sent
+```
+
+Cosas que **no** se pueden cambiar sin romperlo:
+
+- El token de Chatwoot sale **del item** (`$json.chatwoot_api_token`), nunca de una credencial
+  compartida. Es lo que lo hace multi-negocio.
+- El cuerpo del mensaje se arma con `JSON.stringify(...)`, no con una plantilla de texto: el mensaje
+  lo escribe el negocio y puede llevar comillas, saltos de línea o emojis.
+- Los parámetros de las consultas van como **array** (`={{ [a, b] }}`), no como lista separada por
+  comas: n8n parte la cadena por comas y cualquier valor que lleve una las correría en silencio.
+- `POST /labels` **reemplaza** todas las etiquetas de la conversación. Es intencional y coincide con
+  el resto del producto (una etiqueta por conversación, no el multi-etiqueta de Chatwoot).
+
+## 5. Manejador de errores — `Technical Support Simplia Leads` (`lwvhKbhFCKEPXJth`)
+
+Un **único** workflow de errores para todos los flujos. Se genera con
+`scripts/n8n_technical_support_workflow.mjs`.
+
+```
+Error Trigger → Build Error Report → Log Error (public.n8n_error_logs)
+              → Notify by Email (Gmail) → Notify by WhatsApp (plantilla aviso_crash)
+```
+
+**La plantilla `aviso_crash` lleva 3 parámetros: correo, en qué flujo, en qué plataforma.** El
+segundo se rellena solo con `$json.workflow.name`, así que **no hay que duplicar este workflow ni
+tocar parámetros cuando se añade un flujo nuevo**: basta con apuntarlo en su
+`Settings → Error Workflow`. El mensaje que llega es:
+
+> Tu deploy en el correo justin.gomezcoello@simpliaconsulting.com para «\<nombre del flujo\>» en n8n
+> acaba de tener un error. VERIFICA CORREO!
+
+### Lo que estaba roto y ya no
+
+1. **No registraba ni un error.** Escribía en `public."N8N_error_Logs"`, una tabla que **no existe**
+   en el proyecto Supabase del SaaS (es de la instancia single-tenant vieja). Ahora escribe en
+   `public.n8n_error_logs`.
+2. **Los 3 parámetros de WhatsApp estaban fijos** (`Simplia Leads`), así que «en qué flujo falló»
+   mentía en cuanto el fallo no era el de ese workflow.
+3. **El correo del primer parámetro no coincidía con el destinatario real** del correo: te decía que
+   revisaras una bandeja que no recibía nada. Ahora los dos salen de la misma constante.
+4. **Solo entendía el fallo de una ejecución.** Un fallo de *trigger* (un cron que no arranca) llega
+   con otra forma (`$json.trigger.error`, sin `execution`) y habría guardado campos vacíos justo en
+   el caso más grave.
+5. **Ni `citas` ni `reuniones` tenían `errorWorkflow`.** El manejador existía y estaba activo, pero
+   **no lo invocaba nadie**: cuando el bot fallaba, no se enteraba nadie. Cableado el 2026-08-05 con
+   `scripts/n8n_set_error_workflow.mjs` (respaldo previo + verificación de que nodos, conexiones,
+   `binaryMode` y `active` quedaron idénticos).
+6. El lienzo tenía una nota adhesiva con un **token de larga duración de WhatsApp en texto plano**.
+   Retirada.
+
+`organization_id` y `bre_project_id` quedan `NULL` en `n8n_error_logs` a propósito: el aviso de error
+de n8n no dice a qué negocio pertenecía la ejecución. Es preferible un registro honesto a uno
+adivinado.
+
+## 6. La regla del horario está escrita tres veces
+
+`activation schedule` (n8n), `computeServiceHoursLiveStatus()` (navegador) y
+`public.service_hours_open_at()` (Postgres) responden la misma pregunta en tres runtimes distintos.
+Que diverjan es un fallo silencioso: la UI diría una cosa y el bot haría otra — ya pasó
+(`N8N_WORKFLOW.md` §9.1).
+
+`tests/domain/serviceHoursParity.test.mjs` fija la equivalencia sobre 9 casos, incluidos los rangos
+que cruzan medianoche y el día habilitado sin horas. **Los valores esperados de la parte SQL no son
+inventados**: son la salida literal de `service_hours_open_at()` contra producción. Para regenerarlos:
+
+```sql
+begin;
+update bre.service_hours set /* la configuración del test */ where project_id = '<proyecto>';
+select label, public.service_hours_open_at('<proyecto>', at_utc) from (values /* los 9 instantes */) …;
+rollback;
+```
+
+Caso de borde que hay que respetar en las tres: **sin fila en `bre.service_hours` no hay ninguna
+restricción** (devuelve abierto), porque el negocio nunca configuró horario.
+
+## 7. Verificación hecha (2026-08-05)
+
+Todo contra la base de producción, dentro de transacciones revertidas salvo donde se indica.
+
+| Qué | Resultado |
+|---|---|
+| Ventanas de vencimiento (21 min → paso 1; 3 h 05 → paso 2; 17 h → traspaso) | Correcto |
+| Lead que escribió hace 5 min (anti-interrupción) | No se le escribe |
+| Lead en `cita_agendada` | Excluido |
+| Lead a 45 min (pasada la gracia del paso 1, antes del paso 2) | No se le escribe |
+| Lead de hace 30 h (fuera de las 24 h) | Excluido |
+| Negocio en prueba gratuita | 0 filas |
+| Segunda llamada seguida | 0 filas (no reenvía) |
+| `release_followup_claim` `sent` / `skipped` | La fila queda y bloquea reintentos |
+| `release_followup_claim` `failed` | Borra el reclamo y el siguiente tick lo vuelve a tomar |
+| `claim_due_followups` / `release_followup_claim` como usuario autenticado | Rechazado (42501) |
+| Estado inválido en `release_followup_claim` | Rechazado (22023) |
+| Admin de negocio pagado guarda su configuración | Permitido |
+| Admin escribiendo en OTRO negocio | Bloqueado por RLS |
+| Admin borrando su bitácora de envíos | Bloqueado (sin GRANT) |
+| **Admin de negocio en prueba activando campañas** | **Bloqueado por RLS (candado de plan)** |
+| Trigger de auditoría | Escribe `campaign_settings_updated` |
+| `service_hours_open_at` vs `computeServiceHoursLiveStatus` | Coinciden en los 9 casos |
+| `npm run verify:n8n` | 15 comprobaciones en verde |
+
+## 8. Pendiente
+
+**El workflow de campañas está DESACTIVADO a propósito.** Falta la prueba de extremo a extremo, que
+manda un mensaje real a una conversación real:
+
+1. Activar la campaña de un negocio de prueba desde `/campanas` con tiempos cortos.
+2. Escribir al bot desde el canal real y dejar de responder.
+3. Activar `Follow-up Campaigns` (o ejecutarlo a mano) y comprobar: el mensaje llega a Chatwoot, la
+   fila de `n8n_followups_sent` queda en `sent`, y una segunda ejecución no reenvía.
+4. Forzar el vencimiento del traspaso y comprobar la etiqueta `seguimiento_humano` en Chatwoot y el
+   `pipeline_stage` en Postgres.
+5. Provocar un error real en un workflow de prueba y comprobar la fila en `n8n_error_logs`, el correo
+   y el WhatsApp **con el nombre del flujo correcto** en el segundo parámetro.
+
+Hasta que eso esté hecho, ningún negocio recibe nada: `enabled` nace en `false` para todos.
+
+## 9. Dónde viven los workflows (y por qué hay que moverlos a mano)
+
+Los dos van en la carpeta **«Simplia Leads SaaS»** (`EfwBITjGggj1DR7f`) del proyecto
+**«Gerencia Simplia»** (`cLVRlOpulPpB2VRY`), junto a `citas` y `reuniones`.
+
+**Los scripts no pueden ponerlos ahí.** La API pública de n8n no expone carpetas para escritura
+—comprobado el 2026-08-05—, así que un workflow recién creado aparece en la **raíz del proyecto** y
+hay que arrastrarlo (o `⋮ → Move to folder`) una sola vez:
+
+| Intento | Resultado |
+|---|---|
+| `POST /workflows` con campo de carpeta | no existe tal campo |
+| `PUT /workflows/{id}` con `parentFolderId` | 400 `must NOT have additional properties` |
+| `PATCH /workflows/{id}` | 405 |
+| `PUT /workflows/{id}/folder` | 405 |
+| `GET /projects/{id}/folders` | 200 (solo lectura) |
+
+**Mover un workflow NO cambia su id**, así que no rompe nada: el `errorWorkflow` de `citas` y
+`reuniones`, `verify-n8n.mjs` y los tres scripts de despliegue referencian ids, no rutas. Y volver a
+correr un script sobre un workflow que ya existe lo actualiza **en su carpeta actual**: solo hay que
+moverlo la primera vez.
+
+> Aviso: la carpeta «Errores» del mismo proyecto cuelga de «FacturasPoint». Es de la operación de
+> Point, no de SimpliaLeads — no meter ahí el manejador de errores del SaaS.
+
+## 10. Runbook
+
+```sh
+# Ver qué se desplegaría (no toca nada)
+node scripts/n8n_followup_campaigns_workflow.mjs --dry-run
+
+# Crear/actualizar los workflows (siempre con respaldo previo en scripts/.n8n_backups/)
+N8N_API_TOKEN=... node scripts/n8n_followup_campaigns_workflow.mjs --apply
+N8N_API_TOKEN=... node scripts/n8n_technical_support_workflow.mjs --apply
+
+# Apuntar los workflows del bot al manejador de errores
+N8N_API_TOKEN=... node scripts/n8n_set_error_workflow.mjs --apply
+
+# Comprobar que nadie revirtió nada a mano
+N8N_API_TOKEN=... npm run verify:n8n
+```
+
+**Diagnóstico rápido** cuando un negocio dice que no salen los recordatorios, en este orden:
+
+```sql
+-- 1. ¿Tiene campaña activa y con textos?
+select * from public.organization_campaign_settings where organization_id = '<org>';
+-- 2. ¿Está el bot encendido y en horario?
+select p.bot_enabled, public.service_hours_open_at(p.id, now())
+from bre.projects p where p.organization_id = '<org>';
+-- 3. ¿El plan lo permite y la cobranza está al día?
+select public.organization_plan_tier('<org>'), public.can_run_organization_automation('<org>');
+-- 4. ¿Qué hizo la campaña?
+select * from public.n8n_followups_sent where organization_id = '<org>' order by sent_at desc limit 20;
+```
+
+Un `status = 'skipped'` no es un fallo: significa que el lead dejó de ser elegible entre el reclamo y
+el envío (normalmente porque una persona ya lo estaba atendiendo).

@@ -1,0 +1,308 @@
+/**
+ * Define el workflow n8n "Technical Support Simplia Leads" — el manejador de
+ * errores al que apuntan TODOS los demás workflows en `settings.errorWorkflow`.
+ *
+ * Qué arregla respecto a lo que había:
+ *
+ *  1. Escribía en `public."N8N_error_Logs"`, una tabla que **no existe** en el
+ *     proyecto Supabase del SaaS (es de la instancia single-tenant vieja). No
+ *     había registrado ni un solo error. Ahora escribe en
+ *     `public.n8n_error_logs`, que sí existe y es multi-negocio.
+ *  2. Los 3 parámetros de la plantilla de WhatsApp `aviso_crash` estaban fijos
+ *     en el nodo, así que "en qué flujo falló" mentía en cuanto el workflow no
+ *     era ese. Ahora el nombre del flujo lo pone n8n solo
+ *     (`$json.workflow.name`), y por eso **un único workflow de soporte sirve a
+ *     todos los flujos**, presentes y futuros, sin duplicar nada.
+ *  3. El correo del primer parámetro (el que el mensaje te dice que revises) no
+ *     coincidía con el destinatario real del correo. Ahora los dos salen de la
+ *     misma constante y no pueden separarse.
+ *  4. Solo entendía el fallo de una ejecución. Un fallo de *trigger* (por
+ *     ejemplo un cron que no arranca) llega con otra forma y habría guardado
+ *     campos vacíos.
+ *  5. El lienzo tenía una nota adhesiva con un **token de larga duración de
+ *     WhatsApp en texto plano**. Fuera.
+ *
+ * Uso:
+ *   N8N_API_TOKEN=... node scripts/n8n_technical_support_workflow.mjs --dry-run
+ *   N8N_API_TOKEN=... node scripts/n8n_technical_support_workflow.mjs --apply
+ */
+
+const BASE = process.env.N8N_BASE_URL || "https://primary-production-407f7.up.railway.app";
+const TOKEN = process.env.N8N_API_TOKEN;
+
+export const WORKFLOW_ID = "lwvhKbhFCKEPXJth";
+export const WORKFLOW_NAME = "Technical Support Simplia Leads";
+
+/**
+ * Bandeja de soporte de Simplia. Es a la vez el destinatario del correo y el
+ * primer parámetro de la plantilla de WhatsApp ("...en el correo X ... VERIFICA
+ * CORREO!"), justamente para que no puedan apuntar a sitios distintos.
+ */
+const SUPPORT_INBOX = "justin.gomezcoello@simpliaconsulting.com";
+
+/** Plantilla de utilidad ya aprobada. 3 parámetros: correo, flujo, plataforma. */
+const WHATSAPP_TEMPLATE = "aviso_crash|es";
+const WHATSAPP_PHONE_NUMBER_ID = "735363923004637";
+const WHATSAPP_RECIPIENT = "+593980267544";
+
+const POSTGRES_CREDENTIAL = { id: "0bbeSrwCut57D5Gb", name: "Simplia Leads SaaS Production" };
+const GMAIL_CREDENTIAL = { id: "7Se3B6PKG2BmiMxM", name: "justin.gomezcoello@simpliaconsulting.com" };
+const WHATSAPP_CREDENTIAL = { id: "fjbYosqmvz5gRehX", name: "chatwoot facturas POINT" };
+
+const BUILD_REPORT_CODE = `// Normaliza el aviso de error, venga de donde venga.
+//
+// El Error Trigger de n8n entrega DOS formas distintas:
+//   - fallo de ejecución: $json.execution.{error,url,lastNodeExecuted}
+//   - fallo de trigger:   $json.trigger.error  (sin execution)
+// Leer solo la primera deja el registro vacío justo cuando algo no llegó ni a
+// arrancar, que es el caso más grave.
+
+const source = $input.first().json || {};
+const execution = source.execution || {};
+const trigger = source.trigger || {};
+const workflow = source.workflow || {};
+const error = execution.error || trigger.error || {};
+
+const text = (value) => {
+  const clean = String(value ?? '').trim();
+  return clean.length ? clean : null;
+};
+
+// Los mensajes de n8n a veces traen HTML (enlaces a su documentación); en un
+// correo o en la base de datos eso solo estorba.
+const stripHtml = (value) => text(String(value ?? '').replace(/<[^>]*>/g, ' ').replace(/\\s+/g, ' '));
+
+const workflowName = text(workflow.name) || 'workflow sin nombre';
+const nodeName = text(execution.lastNodeExecuted) || text(error.node && error.node.name);
+const message = stripHtml(error.message) || stripHtml(error.description) || 'Error sin mensaje';
+
+// La hora local de Ecuador, calculada con Intl y no restando 5 horas a mano:
+// determinista y sin suponer el desfase.
+const localTime = new Intl.DateTimeFormat('es-EC', {
+  timeZone: 'America/Guayaquil',
+  dateStyle: 'medium',
+  timeStyle: 'medium',
+}).format(new Date());
+
+return [{
+  json: {
+    workflow_name: workflowName,
+    workflow_id: text(workflow.id),
+    node_name: nodeName,
+    error_message: message,
+    // 'warning' es lo que n8n marca cuando el flujo pudo continuar.
+    severity: text(error.level) === 'warning' ? 'warning' : 'error',
+    execution_id: text(execution.id),
+    execution_url: text(execution.url),
+    failure_kind: execution.error ? 'execution' : (trigger.error ? 'trigger' : 'unknown'),
+    local_time: localTime,
+    // El payload completo se guarda tal cual para poder investigar después sin
+    // depender de qué campos supimos extraer hoy.
+    error_payload: source,
+  },
+}];`;
+
+/** Los datos del informe, leídos por nombre de nodo: el `$json` que llega al
+ *  correo es la salida del INSERT, no el informe. */
+const R = "$('Build Error Report').item.json";
+
+const EMAIL_HTML = `=<!DOCTYPE html>
+<html lang="es">
+  <head><meta charset="UTF-8" /><title>Error en {{ ${R}.workflow_name }}</title></head>
+  <body style="margin:0;padding:0;background:#f5f6f8;font-family:Arial,Helvetica,sans-serif;">
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
+      <tr><td align="center" style="padding:24px;">
+        <table role="presentation" width="600" cellpadding="0" cellspacing="0" style="background:#ffffff;border-radius:8px;overflow:hidden;">
+          <tr><td style="background:#152252;padding:20px 24px;">
+            <p style="margin:0;font-size:18px;color:#ffffff;font-weight:bold;">
+              Simplia<span style="color:#f5c542;">Leads</span>
+            </p>
+          </td></tr>
+          <tr><td style="padding:24px;">
+            <h2 style="margin:0 0 16px 0;font-size:20px;color:#333333;">
+              Error en el flujo: {{ ${R}.workflow_name }}
+            </h2>
+            <p style="margin:0 0 8px 0;font-size:15px;color:#555555;">
+              Ocurrió el <strong>{{ ${R}.local_time }}</strong> (hora de Ecuador).
+            </p>
+            <p style="margin:0 0 8px 0;font-size:15px;color:#555555;">
+              Nodo: <strong>{{ ${R}.node_name || 'no identificado' }}</strong>
+            </p>
+            <p style="margin:0 0 8px 0;font-size:15px;color:#555555;">
+              Tipo: <strong>{{ ${R}.failure_kind }}</strong> &middot; Severidad: <strong>{{ ${R}.severity }}</strong>
+            </p>
+            <p style="margin:0 0 16px 0;font-size:15px;color:#555555;">
+              Mensaje: <em>{{ ${R}.error_message }}</em>
+            </p>
+            {{ ${R}.execution_url ? '<a href="' + ${R}.execution_url + '" style="display:inline-block;padding:12px 24px;background:#0069ed;color:#ffffff;font-weight:bold;font-size:15px;text-decoration:none;border-radius:4px;">Ver ejecución</a>' : '<p style="font-size:14px;color:#888888;">Sin ejecución asociada (falló el disparador).</p>' }}
+          </td></tr>
+        </table>
+      </td></tr>
+    </table>
+  </body>
+</html>`;
+
+export const buildWorkflow = () => ({
+    name: WORKFLOW_NAME,
+    nodes: [
+        {
+            parameters: {
+                content: [
+                    "## Manejador de errores de TODOS los workflows",
+                    "",
+                    "No se dispara solo: lo invoca n8n cuando otro workflow falla, porque ese",
+                    "otro workflow lo tiene puesto en `Settings → Error Workflow`.",
+                    "",
+                    "**Un solo workflow sirve para todos los flujos.** El nombre del que falló",
+                    "lo pone n8n (`$json.workflow.name`) y viaja como segundo parámetro de la",
+                    "plantilla de WhatsApp. No hay que duplicar este flujo ni tocar parámetros",
+                    "cuando se añade un workflow nuevo: basta con apuntarlo aquí.",
+                    "",
+                    "Registra en `public.n8n_error_logs`. `organization_id` y `bre_project_id`",
+                    "quedan vacíos a propósito: el aviso de error de n8n no dice a qué negocio",
+                    "pertenecía la ejecución, y es preferible un registro honesto a uno",
+                    "adivinado.",
+                    "",
+                    "Manual: `docs/campaigns/CAMPANAS_DE_SEGUIMIENTO.md`",
+                ].join("\n"),
+                height: 420,
+                width: 520,
+            },
+            type: "n8n-nodes-base.stickyNote",
+            typeVersion: 1,
+            position: [-420, -60],
+            name: "Sticky Note",
+        },
+        {
+            parameters: {},
+            type: "n8n-nodes-base.errorTrigger",
+            typeVersion: 1,
+            position: [180, 200],
+            name: "Error Trigger",
+        },
+        {
+            parameters: { jsCode: BUILD_REPORT_CODE },
+            type: "n8n-nodes-base.code",
+            typeVersion: 2,
+            position: [400, 200],
+            name: "Build Error Report",
+        },
+        {
+            parameters: {
+                operation: "executeQuery",
+                query: [
+                    "insert into public.n8n_error_logs",
+                    "  (workflow_name, node_name, error_message, error_payload, severity)",
+                    "values ($1, $2, $3, $4::jsonb, $5);",
+                ].join("\n"),
+                options: {
+                    // Array y no lista separada por comas: n8n parte la cadena por
+                    // comas, y un mensaje de error casi siempre lleva alguna. Con
+                    // la lista, el texto se troceaba y los parámetros se corrían.
+                    // Aquí `$json` SÍ es el informe: este nodo recibe su salida.
+                    queryReplacement:
+                        "={{ [$json.workflow_name, $json.node_name, $json.error_message, JSON.stringify($json.error_payload), $json.severity] }}",
+                },
+            },
+            type: "n8n-nodes-base.postgres",
+            typeVersion: 2.6,
+            position: [620, 200],
+            name: "Log Error",
+            credentials: { postgres: POSTGRES_CREDENTIAL },
+            // Que no se pueda escribir en la base no debe impedir el aviso: el
+            // correo y el WhatsApp son justamente para enterarse de que algo va mal.
+            onError: "continueRegularOutput",
+            alwaysOutputData: true,
+        },
+        {
+            parameters: {
+                sendTo: SUPPORT_INBOX,
+                subject: "=[SimpliaLeads] Error en {{ $('Build Error Report').item.json.workflow_name }}",
+                message: EMAIL_HTML,
+                options: { appendAttribution: false },
+            },
+            type: "n8n-nodes-base.gmail",
+            typeVersion: 2.1,
+            position: [840, 200],
+            name: "Notify by Email",
+            credentials: { gmailOAuth2: GMAIL_CREDENTIAL },
+            onError: "continueRegularOutput",
+            alwaysOutputData: true,
+        },
+        {
+            parameters: {
+                phoneNumberId: WHATSAPP_PHONE_NUMBER_ID,
+                recipientPhoneNumber: WHATSAPP_RECIPIENT,
+                template: WHATSAPP_TEMPLATE,
+                components: {
+                    component: [
+                        {
+                            bodyParameters: {
+                                parameter: [
+                                    // 1) correo — el mismo al que se acaba de enviar el detalle.
+                                    { text: SUPPORT_INBOX },
+                                    // 2) en qué flujo — dinámico: esto es lo que evita duplicar
+                                    //    este workflow una vez por cada flujo vigilado.
+                                    { text: "={{ $('Build Error Report').item.json.workflow_name }}" },
+                                    // 3) en qué plataforma.
+                                    { text: "n8n" },
+                                ],
+                            },
+                        },
+                    ],
+                },
+            },
+            type: "n8n-nodes-base.whatsApp",
+            typeVersion: 1.1,
+            position: [1060, 200],
+            name: "Notify by WhatsApp",
+            credentials: { whatsAppApi: WHATSAPP_CREDENTIAL },
+        },
+    ],
+    connections: {
+        "Error Trigger": { main: [[{ node: "Build Error Report", type: "main", index: 0 }]] },
+        "Build Error Report": { main: [[{ node: "Log Error", type: "main", index: 0 }]] },
+        "Log Error": { main: [[{ node: "Notify by Email", type: "main", index: 0 }]] },
+        "Notify by Email": { main: [[{ node: "Notify by WhatsApp", type: "main", index: 0 }]] },
+    },
+    settings: { executionOrder: "v1", timezone: "America/Guayaquil" },
+});
+
+// --- despliegue -------------------------------------------------------------
+
+const api = async (path, init = {}) => {
+    const response = await fetch(`${BASE}/api/v1${path}`, {
+        ...init,
+        headers: { "X-N8N-API-KEY": TOKEN, "Content-Type": "application/json", ...(init.headers || {}) },
+    });
+    const text = await response.text();
+    if (!response.ok) throw new Error(`${init.method || "GET"} ${path} -> ${response.status}: ${text.slice(0, 500)}`);
+    return text ? JSON.parse(text) : null;
+};
+
+const main = async () => {
+    const workflow = buildWorkflow();
+    if (!process.argv.includes("--apply")) {
+        console.log(`[dry-run] "${workflow.name}": ${workflow.nodes.length} nodos.`);
+        return;
+    }
+    if (!TOKEN) throw new Error("Falta N8N_API_TOKEN.");
+
+    const before = await api(`/workflows/${WORKFLOW_ID}`);
+    const { writeFileSync, mkdirSync } = await import("node:fs");
+    mkdirSync("scripts/.n8n_backups", { recursive: true });
+    const backup = `scripts/.n8n_backups/technical_support_${Date.now()}.json`;
+    writeFileSync(backup, JSON.stringify(before, null, 2));
+    console.log(`Respaldo en ${backup} (${before.nodes.length} nodos, active=${before.active}).`);
+
+    await api(`/workflows/${WORKFLOW_ID}`, { method: "PUT", body: JSON.stringify(workflow) });
+    const after = await api(`/workflows/${WORKFLOW_ID}`);
+    console.log(`Actualizado. Nodos ${before.nodes.length} -> ${after.nodes.length}, active=${after.active}.`);
+};
+
+if (process.argv[1]?.endsWith("n8n_technical_support_workflow.mjs")) {
+    main().catch((error) => {
+        console.error(error.message);
+        process.exit(1);
+    });
+}

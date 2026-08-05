@@ -69,6 +69,20 @@ El horario agrupaba lunes-viernes en un solo bloque; se pidió granularidad de l
 - [x] **n8n aplicado y verificado (2026-08-03)**: `Resolve Business` (los 7 días individuales, sin `weekday_` legacy), `Variables` (campo `service_hours` con los 7 días) y `activation schedule` (lookup por día vía `DAY_KEYS`) en AMBOS workflows. Aplicado **por API** —se descubrió que sí se puede: la API rechaza *incluir* `binaryMode` en el body, pero omitirlo lo preserva; ver `N8N_WORKFLOW.md` §0— con respaldo previo, `citas` primero y verificación por `GET`: `settings` intacto, mismo nº de nodos/conexiones/nodos deshabilitados, `active` sin cambios.
 - [x] **Verificado funcionalmente**: con un horario de prueba en Test 1 (martes 14:00-20:00, miércoles cerrado) se ejecutó el código real del nodo `activation schedule` sobre 6 casos (dentro/fuera de rango, día cerrado, fin de semana, bot apagado) — los 6 correctos. También se comprobó que `Resolve Business` devuelve lo configurado y no los valores por defecto de las columnas legacy. El horario de prueba se borró al terminar.
 
+## Campañas de seguimiento: se decidió que NO viven en Ajustes (2026-08-05)
+
+El primer diseño ponía las campañas de seguimiento como una tercera pestaña de Ajustes → Bot, junto a
+"Disponibilidad del bot" y "Configuración del asistente". Se descartó: una campaña no es un ajuste del
+asistente, es un módulo con su propia entrada de menú, su propio historial de envíos y su propia
+auditoría — y además ya tenía sitio reservado en el sidebar («Campañas», hasta entonces
+"Próximamente") y spec propia en `docs/outbound/`.
+
+Vive en **`/campanas`**. Ajustes → Bot no cambia. La única relación es que las campañas **respetan el
+horario de atención y el kill switch** que se configuran en "Disponibilidad del bot", así que el
+formulario de campañas lo dice explícitamente para que nadie busque ese control dos veces.
+
+Manual: [`docs/campaigns/CAMPANAS_DE_SEGUIMIENTO.md`](../campaigns/CAMPANAS_DE_SEGUIMIENTO.md).
+
 ## Riesgos abiertos
 
 - View-as de platform_admin no cubre la sección Bot (D8 del diseño) — si Simplia necesita operar los settings de un negocio, se hace por soporte/DB, no por UI, en v1.

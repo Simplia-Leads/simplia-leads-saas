@@ -5168,37 +5168,46 @@ export type Database = {
       }
       n8n_followups_sent: {
         Row: {
-          bre_project_id: string | null
+          bre_project_id: string
           channel: string | null
           contact_id: string | null
           conversation_id: string
+          error_message: string | null
           followup_key: string
           id: string
           metadata: Json
-          organization_id: string | null
+          organization_id: string
           sent_at: string
+          skip_reason: string | null
+          status: string
         }
         Insert: {
-          bre_project_id?: string | null
+          bre_project_id: string
           channel?: string | null
           contact_id?: string | null
           conversation_id: string
+          error_message?: string | null
           followup_key: string
           id?: string
           metadata?: Json
-          organization_id?: string | null
+          organization_id: string
           sent_at?: string
+          skip_reason?: string | null
+          status?: string
         }
         Update: {
-          bre_project_id?: string | null
+          bre_project_id?: string
           channel?: string | null
           contact_id?: string | null
           conversation_id?: string
+          error_message?: string | null
           followup_key?: string
           id?: string
           metadata?: Json
-          organization_id?: string | null
+          organization_id?: string
           sent_at?: string
+          skip_reason?: string | null
+          status?: string
         }
         Relationships: [
           {
@@ -5371,6 +5380,62 @@ export type Database = {
         Relationships: [
           {
             foreignKeyName: "organization_billing_profiles_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: true
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      organization_campaign_settings: {
+        Row: {
+          created_at: string
+          enabled: boolean
+          grace_minutes: number
+          handoff_delay_minutes: number
+          handoff_enabled: boolean
+          organization_id: string
+          quiet_recent_minutes: number
+          step_1_delay_minutes: number
+          step_1_message: string | null
+          step_2_delay_minutes: number
+          step_2_message: string | null
+          updated_at: string
+          updated_by: string | null
+        }
+        Insert: {
+          created_at?: string
+          enabled?: boolean
+          grace_minutes?: number
+          handoff_delay_minutes?: number
+          handoff_enabled?: boolean
+          organization_id: string
+          quiet_recent_minutes?: number
+          step_1_delay_minutes?: number
+          step_1_message?: string | null
+          step_2_delay_minutes?: number
+          step_2_message?: string | null
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Update: {
+          created_at?: string
+          enabled?: boolean
+          grace_minutes?: number
+          handoff_delay_minutes?: number
+          handoff_enabled?: boolean
+          organization_id?: string
+          quiet_recent_minutes?: number
+          step_1_delay_minutes?: number
+          step_1_message?: string | null
+          step_2_delay_minutes?: number
+          step_2_message?: string | null
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "organization_campaign_settings_organization_id_fkey"
             columns: ["organization_id"]
             isOneToOne: true
             referencedRelation: "organizations"
@@ -7601,6 +7666,20 @@ export type Database = {
           isSetofReturn: true
         }
       }
+      claim_due_followups: {
+        Args: { p_limit?: number }
+        Returns: {
+          bre_project_id: string
+          channel: string
+          chatwoot_api_token: string
+          conversation_id: string
+          followup_id: string
+          followup_key: string
+          message: string
+          organization_id: string
+          url_chatwoot: string
+        }[]
+      }
       cleanup_provider_status_sync_runs: { Args: never; Returns: number }
       cleanup_stale_checkout_requests: { Args: never; Returns: Json }
       close_due_billing_periods: { Args: never; Returns: number }
@@ -7723,8 +7802,16 @@ export type Database = {
         }
         Returns: string
       }
+      release_followup_claim: {
+        Args: { p_followup_id: string; p_reason?: string; p_status: string }
+        Returns: undefined
+      }
       run_qualified_leads_metering: { Args: never; Returns: number }
       schedule_provider_status_cron: { Args: never; Returns: number }
+      service_hours_open_at: {
+        Args: { p_at?: string; p_project_id: string }
+        Returns: boolean
+      }
       set_organization_secret: {
         Args: {
           p_organization_id: string

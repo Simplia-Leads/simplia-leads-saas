@@ -92,10 +92,18 @@ variaciones, y que la Fase 5 "Settings" es el módulo Ajustes). Los `.docx` son 
 | `Documento_Onboarding_Break_SimpliaLeads.md` / `.docx` | Spec funcional/técnica/operativa v2.0 del módulo | 📄 (implementado con variaciones) |
 | `Roadmap_Onboarding_Break_SimpliaLeads.md` / `.docx` | Roadmap de implementación por días/fases | 📄 (ejecutado con variaciones; Fase 5 → `ajustes/`) |
 
-## `outbound/` — Módulo Outbound / Campañas (🟢 spec viva, módulo futuro)
+## `campaigns/` — Módulo Campañas: seguimiento automático (🟢 vivo)
+Recupera al lead que dejó de responder: dos recordatorios configurables y traspaso a seguimiento
+humano. Es el submódulo «Campañas Activas de Seguimiento» de la spec de `outbound/`, ya construido.
+
 | Documento | Qué es | Estado |
 |---|---|---|
-| `Documentacion_Modulo_Outbound_SimpliaLeads_v2.md` / `.docx` | Spec v0.2 auditada: campañas puntuales + campañas activas de seguimiento (Email/WhatsApp), auditoría end-to-end, modelo de datos, roadmap 5 fases | 🟢 (no implementado; hoy solo placeholder «Campañas» en el sidebar) |
+| `CAMPANAS_DE_SEGUIMIENTO.md` | Manual completo: por qué la lógica vive en Postgres y no en n8n (escala a 500 clientes), modelo de datos, los 3 candados del plan gratuito, el workflow de n8n, el manejador de errores común y su runbook de diagnóstico | 🟢 |
+
+## `outbound/` — Módulo Outbound / Campañas puntuales (🟢 spec viva, parcialmente implementada)
+| Documento | Qué es | Estado |
+|---|---|---|
+| `Documentacion_Modulo_Outbound_SimpliaLeads_v2.md` / `.docx` | Spec v0.2 auditada: campañas puntuales + campañas activas de seguimiento (Email/WhatsApp), auditoría end-to-end, modelo de datos, roadmap 5 fases | 🟢 (las **activas de seguimiento** ya están construidas → `campaigns/`; las **puntuales** —CSV, plantillas Meta, Resend— siguen pendientes) |
 
 ## `architecture/` — Arquitectura y decisiones técnicas
 | Documento | Qué es | Estado |
