@@ -18,7 +18,8 @@
     "test:features": "node tests/features/followupModel.test.mjs && node tests/features/scoringModel.test.mjs && node tests/features/reportExportModel.test.mjs && node tests/features/reportCatalog.test.mjs && node tests/features/aiReportPrompt.test.mjs && node tests/features/metaAdsInsightsModel.test.mjs && node tests/features/onboardingBreModel.test.mjs && node tests/features/adminPortalModel.test.mjs && node tests/features/googleOAuthState.test.mjs && node tests/features/breMatcher.test.mjs && node tests/features/chatwootProvisioning.test.mjs && node tests/features/chatwootConnectionInput.test.mjs && node tests/features/payphoneCajitaReturn.test.mjs && node tests/features/billingCollectionsModel.test.mjs && node tests/features/providerStatusModel.test.mjs && node tests/features/integrationsModel.test.mjs",
     "test:unit": "npm run test:domain && npm run test:application && npm run test:features && npm run test:infrastructure",
     "check": "npm run typecheck && npm run typecheck:functions && npm run typecheck:functions:full && npm run test:unit && npm run build",
-    "typecheck:functions:all": "deno check supabase/functions/**/index.ts"
+    "typecheck:functions:all": "deno check supabase/functions/**/index.ts",
+    "verify:n8n": "node scripts/verify-n8n.mjs"
   },
   "dependencies": {
     "@hookform/resolvers": "^3.10.0",

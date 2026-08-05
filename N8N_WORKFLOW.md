@@ -1436,3 +1436,53 @@ Es decir: **el bot solo contesta cuando `agente` es falso.** Marcado = atención
 Marcar "Seguimiento manual" en un lead desde el dashboard, escribirle al bot desde el canal real y
 comprobar en la ejecución de n8n que la rama termina en `No Operation, do nothing16` y que el cliente
 no recibe respuesta automática. Desmarcarlo y confirmar que el bot vuelve a responder.
+
+## 17. Una edición manual revirtió el horario por día y el bot se quedó callado (2026-08-04)
+
+**Síntoma**: el negocio configuró martes y miércoles hasta las 23:00, pulsó "Guardar y aplicar" y a las 21:44
+de un martes el bot no respondía. Ejecución `434`: `success` en 285 ms, terminando en `No Operation, do nothing4`.
+
+**El guardado había funcionado**. En `bre.service_hours`, `tuesday_end = 23:00:00`, escrito 9 segundos antes
+del mensaje. El fallo estaba en el otro lado: el `debug_schedule` de esa ejecución mostraba
+`"windowUsed": "weekday"` y un `serviceHours` con la forma **vieja** (`weekday`/`saturday`/`sunday`).
+
+Alguien había editado los workflows a mano desde la interfaz de n8n —hay una nota nueva en el lienzo,
+"Change timezone flow to Guayaquil"— y en el proceso revirtió el cambio de §9.1 en `Resolve Business`,
+`Variables` y `activation schedule`, dejando intacto el resto. El bot volvió a leer `weekday_*`, que
+`update_service_hours` **nunca escribe** y por eso conserva su valor por defecto de 09:00-18:00. A las 18:01
+dejó de contestar.
+
+**Es exactamente el fallo que §9.1 anticipaba como riesgo** — «la pantalla diciendo una cosa y el bot haciendo
+otra, sin error en ningún lado». Esta vez ocurrió de verdad.
+
+### 17.1 Reparación
+
+Se volvió a aplicar §9.1 solo a `reuniones` (en `citas` seguía intacto), con el protocolo de la sección 0.
+Verificado que la reparación **no pisó nada de lo demás**: §12, §13, §14 y §15 siguen presentes, el conteo de
+nodos no cambia (153) y la nota que había añadido el negocio se conserva.
+
+Comprobado después con el horario real guardado en la base:
+
+| Momento | ¿Responde? | |
+|---|---|---|
+| Martes 21:44 (el que falló) | sí | ✅ |
+| Martes 23:30 (ya cerrado) | no | ✅ |
+| Miércoles 22:00 | sí | ✅ |
+| Lunes 21:44 (lunes cierra a las 18:00) | no | ✅ |
+
+### 17.2 Protección: `npm run verify:n8n`
+
+Los workflows viven **fuera del repo** y se editan a mano, así que ningún test del repositorio puede
+protegerlos. `scripts/verify-n8n.mjs` (solo lectura) comprueba que los arreglos críticos siguen aplicados y
+falla nombrando cuál falta **y qué se rompe si falta**:
+
+```
+N8N_API_TOKEN=... npm run verify:n8n
+```
+
+Cubre §9.1, §12, §13, §14, §15 y que `settings.binaryMode` siga en `separate`. **Ejecutarlo siempre después de
+tocar un workflow a mano**, que es justo cuando esto se rompe.
+
+> **Recomendación operativa**: editar por API con la receta de la sección 0 en vez de a mano. La interfaz de
+> n8n guarda el workflow **entero** tal como lo tenga cargado esa pestaña, así que una pestaña abierta desde
+> antes de un cambio lo revierte al guardar, sin avisar y sin dejar rastro.
