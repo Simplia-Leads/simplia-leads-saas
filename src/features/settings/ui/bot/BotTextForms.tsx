@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ChevronDown, HelpCircle, Loader2, Plus, RotateCcw, Trash2 } from 'lucide-react';
+import { ChevronDown, HelpCircle, Info, Loader2, Plus, RotateCcw, Trash2 } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -11,6 +11,7 @@ import {
     faqEntryIsComplete,
     parseFaqEntries,
     serializeFaqEntries,
+    TEMPLATE_USAGE_HINTS,
     templateContentIsValid,
     type BotFaqEntry,
     type BotFilterRule,
@@ -404,11 +405,30 @@ export const TemplatesForm = ({
                     <SelectContent>
                         {templates.map((template) => (
                             <SelectItem key={template.name} value={template.name}>
-                                {template.name}{template.hasOverride ? ' · editada' : ''}
+                                <span className="block">
+                                    {template.name}{template.hasOverride ? ' · editada' : ''}
+                                </span>
+                                {TEMPLATE_USAGE_HINTS[template.name] && (
+                                    <span className="block text-xs text-muted-foreground">
+                                        {TEMPLATE_USAGE_HINTS[template.name]}
+                                    </span>
+                                )}
                             </SelectItem>
                         ))}
                     </SelectContent>
                 </Select>
+
+                {/* Sin esto el negocio no puede saber qué momento gobierna cada
+                    plantilla: los nombres se parecen mucho entre sí (las cuatro de
+                    bienvenida, por ejemplo) y editar la equivocada parece un fallo
+                    del sistema cuando en realidad el cambio sí se aplicó. */}
+                {current && TEMPLATE_USAGE_HINTS[current.name] && (
+                    <p className="flex items-start gap-2 rounded-md border border-blue-200 bg-blue-50 p-3 text-sm text-[#152252]">
+                        <Info className="mt-0.5 h-4 w-4 shrink-0" />
+                        <span><strong>Cuándo la usa el bot:</strong> {TEMPLATE_USAGE_HINTS[current.name]}</span>
+                    </p>
+                )}
+
                 {current && (
                     <form
                         className="space-y-3"

@@ -300,3 +300,77 @@ export const BLOCK_CHANGE_LABELS: Record<BotBlockChange, string> = {
     nuevo: 'Nuevo',
     eliminado: 'Eliminado',
 };
+
+// --- Cuándo usa el bot cada plantilla ---
+//
+// El selector mostraba solo el nombre técnico (PLANTILLA_BIENVENIDA_SIN_DATOS),
+// así que era imposible saber cuál gobierna cada momento de la conversación.
+// El 2026-08-04 eso costó una confusión real: se editó PLANTILLA_BIENVENIDA y el
+// bot siguió respondiendo con PLANTILLA_BIENVENIDA_SIN_DATOS —la correcta para
+// un lead que llega sin nombre ni correo—, y pareció que el cambio no se había
+// aplicado cuando sí lo estaba.
+//
+// Fuente: la clasificación oficial de plantillas (documento "variables prompt
+// universales"). Si se añade una plantilla al prompt, añádela también aquí.
+
+export const TEMPLATE_USAGE_HINTS: Record<string, string> = {
+    // Bienvenida — las cuatro se parecen y es donde más se confunde
+    PLANTILLA_BIENVENIDA: 'Primer mensaje, cuando hay que pedirle sus datos al lead.',
+    PLANTILLA_BIENVENIDA_CON_DATOS: 'Primer mensaje cuando el lead ya llegó con algún dato suyo.',
+    PLANTILLA_BIENVENIDA_SIN_DATOS: 'Primer mensaje cuando el lead llega sin ningún dato y no hace falta pedírselos.',
+    PLANTILLA_BIENVENIDA_FALTAN_DATOS: 'Cuando compartió algunos datos pero faltan los obligatorios.',
+
+    // Interés y cierre de conversación
+    PLANTILLA_CLIENTE_INTERESADO: 'Cuando el lead muestra interés en lo que ofreces.',
+    PLANTILLA_CLIENTE_TIENE_DUDAS: 'Cuando prefiere hablar con una persona: avisa que le contactarán.',
+    PLANTILLA_AGRADECIMIENTO_UTIL: 'Despedida cuando sí pudiste resolver lo que preguntaba.',
+    PLANTILLA_AGRADECIMIENTO_LIMITADO: 'Despedida cuando no se pudo resolver del todo.',
+    PLANTILLA_NO_INTERES: 'Cuando dice que no le interesa.',
+    PLANTILLA_NO_APLICA: 'Cuando su caso no encaja con lo que ofreces.',
+    PLANTILLA_NO_AYUDA: 'Cuando pide algo que no puedes ayudarle a resolver.',
+    PLANTILLA_EQUIVOCACION_CHAT: 'Cuando escribió por error.',
+    PLANTILLA_LENGUAJE_OFENSIVO_CIERRE: 'Cierra la conversación ante lenguaje ofensivo.',
+    PLANTILLA_LOPDP: 'Aviso de protección de datos. Va incrustado en otras plantillas, no se envía solo.',
+
+    // Agenda: fechas y horas
+    PLANTILLA_NO_AGENDAR_HOY: 'Cuando pide para hoy y solo se agenda desde el día siguiente.',
+    PLANTILLA_FECHA_PASADA: 'Cuando pide una fecha que ya pasó.',
+    PLANTILLA_DIA_NO_HABIL: 'Cuando el día que pide no es laborable.',
+    PLANTILLA_HORA_NO_EN_PUNTO: 'Cuando pide una hora que no encaja en los bloques disponibles.',
+    PLANTILLA_HORA_FUERA_DE_ATENCION: 'Cuando pide una hora fuera del horario de atención.',
+    PLANTILLA_HORA_OCUPADA: 'Cuando esa hora ya está tomada.',
+    PLANTILLA_MOSTRAR_HORARIOS: 'Lista los horarios libres para que elija.',
+    PLANTILLA_PEDIR_UBICACION_REUNION: 'Pide ciudad y país, para calcular su hora local.',
+
+    // Datos y confirmación
+    PLANTILLA_DATOS_CITA: 'Pide los datos necesarios para agendar la cita.',
+    PLANTILLA_DATOS_REUNION: 'Pide los datos necesarios para agendar la reunión.',
+    PLANTILLA_DATOS_INCOMPLETOS: 'Cuando faltan datos para cerrar la cita.',
+    PLANTILLA_DATOS_REUNION_INCOMPLETOS: 'Cuando faltan datos para cerrar la reunión.',
+    PLANTILLA_CONFIRMACION: 'Confirma la cita agendada. Dispara el registro y las etiquetas.',
+    PLANTILLA_CONFIRMACION_REUNION: 'Confirma la reunión agendada. Dispara el evento de Calendar y los correos.',
+
+    // Consultar y cancelar
+    PLANTILLA_MIS_CITAS: 'Cuando pregunta qué citas tiene agendadas.',
+    PLANTILLA_SIN_CITAS: 'Cuando pregunta por sus citas y no tiene ninguna.',
+    PLANTILLA_CONSULTA_UNA_REUNION: 'Cuando pregunta por sus reuniones y tiene una.',
+    PLANTILLA_CONSULTA_VARIAS_REUNIONES: 'Cuando pregunta por sus reuniones y tiene varias.',
+    PLANTILLA_CONSULTA_SIN_REUNIONES: 'Cuando pregunta por sus reuniones y no tiene ninguna.',
+    PLANTILLA_LISTADO_CITAS_PARA_ELIMINAR: 'Lista sus citas para que elija cuál cancelar.',
+    PLANTILLA_LISTADO_REUNIONES_PARA_CANCELAR: 'Lista sus reuniones para que elija cuál cancelar.',
+    PLANTILLA_NUMERO_OBLIGATORIO: 'Cuando responde con texto en vez del número de la lista.',
+    PLANTILLA_CANCELACION_ABORTADA: 'Cuando desiste de cancelar y todo sigue igual.',
+
+    // Sedes (solo citas presenciales)
+    PLANTILLA_CIUDADES: 'Muestra las ciudades o sedes disponibles.',
+    PLANTILLA_INTERES_CON_CIUDAD: 'Cuando ya sabes su ciudad y puedes mostrarle las sedes.',
+    PLANTILLA_INTERES_CON_AGENCIA: 'Cuando ya eligió sede y se puede pasar a agendar.',
+    PLANTILLA_UBICACIONES_CON_CIUDAD: 'Muestra las sedes de la ciudad que indicó.',
+    PLANTILLA_UBICACIONES_SIN_CIUDAD: 'Muestra las sedes y le pide su ciudad.',
+    PLANTILLA_SECTOR_MATCH_CIUDAD_DEDUCIDA: 'Cuando se dedujo su zona por una referencia que dio.',
+    PLANTILLA_UBICACION_DESCONOCIDA: 'Cuando no se reconoce la ubicación que indicó.',
+    PLANTILLA_CIUDAD_SIN_AGENCIA: 'Cuando no hay sede en su ciudad.',
+    PLANTILLA_CIUDAD_SIN_AGENCIA_INSISTE: 'Cuando insiste en una ciudad donde no hay sede.',
+    PLANTILLA_CIUDADAGENCIA_NO_REGISTRADA: 'Cuando la sede que menciona no existe.',
+    PLANTILLA_REFERENCIA_CERCANA_SIN_CIUDAD: 'Cuando da una referencia pero no su ciudad.',
+};
