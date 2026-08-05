@@ -408,12 +408,17 @@ export const BotSection = () => {
 
                                     {abierta && diff && (
                                         <div className="space-y-2 border-t bg-muted/20 p-3">
+                                            {/* Se listan solo los apartados que configura el negocio.
+                                                El prompt ensamblado no se muestra ni se envía (ver
+                                                BLOQUES_INTERNOS en onboarding-bre-api): cambia siempre
+                                                que cambie cualquier otra cosa y no aporta nada aquí. */}
                                             <p className="text-xs text-muted-foreground">
                                                 {diff.baseline
                                                     ? `Comparado con la versión v${diff.baseline.versionNumber}. ${diff.changedCount === 0
-                                                        ? 'No hay diferencias.'
-                                                        : `${diff.changedCount} ${diff.changedCount === 1 ? 'bloque cambia' : 'bloques cambian'}.`}`
+                                                        ? 'No hay diferencias en lo que puedes configurar.'
+                                                        : `Cambia ${diff.changedCount} ${diff.changedCount === 1 ? 'apartado' : 'apartados'}.`}`
                                                     : 'No hay otra versión con la que comparar: esta es la primera.'}
+                                                {' '}Al restaurar se vuelve a esta versión completa, no solo a los apartados listados.
                                             </p>
                                             {diff.blocks.filter((block) => block.change !== 'igual').map((block) => (
                                                 <details key={block.blockKey} className="rounded-md border bg-background">

@@ -50,7 +50,7 @@ test("canRollbackToVersion: solo una versión archivada se puede restaurar", () 
     assert.equal(canRollbackToVersion({ status: "candidate" }), false);
 });
 
-test("PROMPT_BLOCK_LABELS cubre los 11 block keys del prompt segmentado", () => {
+test("PROMPT_BLOCK_LABELS cubre los 10 bloques que ve el negocio", () => {
     const expectedKeys = [
         "business_context",
         "objective_config",
@@ -62,11 +62,19 @@ test("PROMPT_BLOCK_LABELS cubre los 11 block keys del prompt segmentado", () => 
         "templates_block",
         "variables_block",
         "faq_products_block",
-        "compiled_prompt",
     ];
     for (const key of expectedKeys) {
         assert.ok(typeof PROMPT_BLOCK_LABELS[key] === "string" && PROMPT_BLOCK_LABELS[key].length > 0, `falta label para ${key}`);
     }
+});
+
+test("compiled_prompt NO tiene etiqueta: no se le muestra al negocio", () => {
+    // Es el prompt ya ensamblado (el resto de bloques concatenados más el
+    // andamiaje del sistema). El backend lo excluye de compare_prompt_versions
+    // para que ni siquiera viaje al navegador; tener etiqueta aquí invitaría a
+    // volver a pintarlo. Si algún día se decide mostrarlo, hay que cambiar
+    // BLOQUES_INTERNOS en onboarding-bre-api, no solo esta tabla.
+    assert.equal(PROMPT_BLOCK_LABELS.compiled_prompt, undefined);
 });
 
 test("serviceHoursWindowIsValid: una ventana deshabilitada siempre es válida", () => {

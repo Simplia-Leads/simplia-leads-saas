@@ -7071,7 +7071,16 @@ serve(async (req) => {
                 const targetBlocks = await loadBlocks(target.id);
                 const baselineBlocks = baseline ? await loadBlocks(baseline.id) : new Map<string, string>();
 
-                const keys = [...new Set([...baselineBlocks.keys(), ...targetBlocks.keys()])].sort();
+                // `compiled_prompt` NO se devuelve: es el prompt entero ya ensamblado
+                // (todos los demás bloques concatenados más el andamiaje del sistema).
+                // Al negocio no le aporta —cambia siempre que cambie cualquier otra
+                // cosa— y mostrarlo entregaría el núcleo del asistente al navegador,
+                // donde cualquiera puede leerlo desde las herramientas del navegador.
+                // Se filtra AQUÍ, no en la interfaz, para que ni siquiera viaje.
+                const BLOQUES_INTERNOS = new Set(["compiled_prompt"]);
+                const keys = [...new Set([...baselineBlocks.keys(), ...targetBlocks.keys()])]
+                    .filter((key) => !BLOQUES_INTERNOS.has(key))
+                    .sort();
                 const blocks = keys.map((key) => {
                     const before = baselineBlocks.get(key) ?? null;
                     const after = targetBlocks.get(key) ?? null;
