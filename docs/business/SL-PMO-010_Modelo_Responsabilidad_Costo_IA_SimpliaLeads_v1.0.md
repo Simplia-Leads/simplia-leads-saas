@@ -29,7 +29,7 @@ Se adopta un **reparto por superficie**: quién paga depende de qué parte del p
 | Superficie | Quién asume el costo | Por qué |
 | --- | --- | --- |
 | **Configuración inicial** (onboarding) | **Simplia**, con una clave global única | Es parte del servicio de configuración que Simplia ya cobra en el *onboarding fee* ($800 único / 2×$450 / 12×$85 + IVA). |
-| **La app** (dashboard, reportes, Ajustes → Bot, y toda funcionalidad futura de la plataforma) | **Simplia**, con una clave por cliente en un Project propio de OpenAI | Es producto de Simplia. La clave por cliente permite ver el costo de cada negocio por separado y ponerle un tope. |
+| **La app** (dashboard, reportes, Asistente de Ventas, y toda funcionalidad futura de la plataforma) | **Simplia**, con una clave por cliente en un Project propio de OpenAI | Es producto de Simplia. La clave por cliente permite ver el costo de cada negocio por separado y ponerle un tope. |
 | **El bot conversacional** (citas y reuniones) | **El propio negocio**, con su cuenta de OpenAI | Es el único consumo que escala con la actividad comercial del cliente: mientras más conversaciones tenga, más cuesta. Que lo pague quien lo genera protege el margen sin límite de volumen. |
 
 Esto reemplaza el modelo anterior, en el que Simplia asumía el 100% con una sola clave global.
@@ -61,7 +61,7 @@ Volumen: **una vez por negocio nuevo**. Es costo de venta.
 
 Volumen bajo: un clic = una llamada; máximo un envío diario por negocio. No se envían las conversaciones completas a OpenAI, solo estadísticas agregadas y una muestra de 40 filas.
 
-### Ajustes → Bot — 1 punto · clave de la app (Simplia)
+### Asistente de Ventas — 1 punto · clave de la app (Simplia)
 
 De los 8 módulos editables, **solo "Sedes" usa IA**. Los otros 7 (comportamiento, FAQs, plantillas, filtros, campos de lead, agenda, restricciones) **no gastan nada**: recompilan el prompt de forma determinística reutilizando lo que la IA ya generó en el onboarding. Publicar y revertir versiones tampoco gasta.
 
@@ -113,7 +113,7 @@ Con *Service account* la clave pertenece a la organización, no a alguien: sobre
 | Reparto de costos definido y registrado en la base | ✅ En producción |
 | Paso "API key de OpenAI" en la configuración inicial del cliente | ✅ En producción |
 | Campo de la clave de la app en `/admin`, con el estándar de nombres | ✅ En producción |
-| Reportes y Ajustes → Bot usando la clave de la app del negocio | ✅ En producción |
+| Reportes y Asistente de Ventas usando la clave de la app del negocio | ✅ En producción |
 | Textos comerciales corregidos (los planes decían algo que ya no era cierto) | ✅ En producción |
 | **El bot de n8n usando la clave del negocio** | ✅ En producción y **probado en vivo** (chat y transcripción de voz) |
 

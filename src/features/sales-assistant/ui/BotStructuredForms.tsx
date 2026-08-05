@@ -11,7 +11,7 @@ import type {
     BotLeadField,
     BotLocation,
     BotSettingsModuleKey,
-} from '../../domain/botSettings';
+} from '../domain/botSettings';
 
 type SaveHandler = (moduleKey: BotSettingsModuleKey, payload: Record<string, unknown>) => Promise<void>;
 
@@ -110,7 +110,7 @@ export const LocationsForm = ({
             <CardHeader>
                 <CardTitle className="text-base">Sedes y horarios</CardTitle>
                 <CardDescription>
-                    Sedes donde el bot puede agendar citas. Al guardar, las referencias de ubicación se
+                    Sedes donde el asistente puede agendar citas. Al guardar, las referencias de ubicación se
                     recalculan automáticamente.
                 </CardDescription>
             </CardHeader>

@@ -22,7 +22,7 @@ apunta a la cuenta completa, no a un inbox específico).
 | | Free trial | Plan pagado |
 | --- | --- | --- |
 | Telegram | 1 canal máximo | Sin tope |
-| Sitio web | No disponible (candado + CTA a `/activar-plan`) | Sin tope |
+| Sitio web | No disponible (candado + CTA a `/ajustes/elegir-plan`) | Sin tope |
 
 El gate real vive en el **backend** (`organization-integrations-api`, acciones `create_telegram_channel`/
 `create_website_channel`) — el candado de la UI (`PlanLockedOverlay`) es solo la vista bloqueada, nunca la
@@ -92,8 +92,8 @@ lo que permite borrar con seguridad y contar contra el cupo de trial. Sin acceso
 Cliente en `src/infrastructure/supabase/OrganizationIntegrationsClient.ts` (mismo archivo que ya envuelve
 `organization-integrations-api` para el resto de acciones de onboarding).
 
-Ruta `/integraciones`, `allowedRoles={['company_owner', 'company_admin']}` (igual que `/team` y
-`/facturacion`). Sidebar: `CustomerAppShell.tsx`, visible con `canManage` — a diferencia de
+Ruta `/integraciones`, `allowedRoles={['company_owner', 'company_admin']}` (igual que Asistente de Ventas y
+Campañas). Sidebar: `CustomerAppShell.tsx`, visible con `canManage` — a diferencia de
 Facturación/Equipo, **también visible en trial** (conectar Telegram es justamente lo que un trial puede
 hacer). El placeholder "Conecta WhatsApp, Instagram, TikTok, Facebook, Telegram y tu página web —
 Próximamente" se retiró de `comingSoonItems`; "Campañas" (Outbound) sigue como estaba.

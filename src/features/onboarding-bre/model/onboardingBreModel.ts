@@ -300,7 +300,7 @@ const FIELD_INFO: Record<DynamicContextFieldKey, InfoSealV1> = {
         expectedFormat: "Una frase concreta centrada en el beneficio diferencial.",
     },
     primary_offers: {
-        definition: "Los productos o servicios prioritarios que el bot debe conocer.",
+        definition: "Los productos o servicios prioritarios que el asistente debe conocer.",
         examples: ["Consulta inicial", "Plan empresarial", "Software de facturación"],
         reason: "Delimita la oferta base sin reemplazar el catálogo futuro.",
         expectedFormat: "Lista corta de ofertas principales.",
@@ -353,7 +353,7 @@ export const INTERNAL_INFO_SEALS = {
     cac: {
         definition: "Costo total aproximado de conseguir un cliente nuevo.",
         examples: ["USD 25", "USD 30 a 50 en campañas pagadas"],
-        reason: "Da contexto sobre la eficiencia comercial y el impacto esperado del bot.",
+        reason: "Da contexto sobre la eficiencia comercial y el impacto esperado del asistente.",
         expectedFormat: "Moneda y un valor positivo o un rango mínimo/máximo.",
     },
     businessModels: {
@@ -366,7 +366,7 @@ export const INTERNAL_INFO_SEALS = {
 
 export const OPERATIONAL_INFO_SEALS = {
     objective: {
-        definition: "Define si el bot debe llevar al lead a una cita presencial o a una reunión comercial.",
+        definition: "Define si el asistente debe llevar al lead a una cita presencial o a una reunión comercial.",
         examples: ["Citas para visitar una sede", "Reuniones para una demo virtual"],
         reason: "Esta elección cambia las preguntas que verás en los siguientes pasos.",
         expectedFormat: "Selecciona una sola opción.",
@@ -374,7 +374,7 @@ export const OPERATIONAL_INFO_SEALS = {
     locations: {
         definition: "Sedes reales donde el negocio atiende citas presenciales.",
         examples: ["Sede Norte, Av. Principal 123, lunes a viernes 09:00-17:00"],
-        reason: "El bot necesita sedes confirmadas para orientar al lead y evitar ubicaciones inventadas.",
+        reason: "El asistente necesita sedes confirmadas para orientar al lead y evitar ubicaciones inventadas.",
         expectedFormat: "Nombre, ubicación y horario por cada sede. Google Maps es opcional.",
     },
     agenda: {
@@ -384,7 +384,7 @@ export const OPERATIONAL_INFO_SEALS = {
         expectedFormat: "Intervalo 15/30/60 y cupos válidos. En reuniones, zona horaria IANA; en citas, horario y zona horaria se definen por sede.",
     },
     leadFields: {
-        definition: "Datos que el bot debe pedir al lead antes de agendar.",
+        definition: "Datos que el asistente debe pedir al lead antes de agendar.",
         examples: ["Nombre obligatorio", "Correo obligatorio", "Teléfono obligatorio solo si aplica"],
         reason: "El mensaje de confirmación incluirá todos los datos que actives aquí.",
         expectedFormat: "Activa cada campo y marca si es obligatorio u opcional.",
@@ -990,7 +990,7 @@ export interface ConnectStepIntegrationsStatus {
 
 // El negocio trae su PROPIA API key de OpenAI (SL-PMO-010): alimenta solo el
 // bot conversacional de n8n y su consumo se factura a la cuenta del negocio.
-// Todo lo de la app (dashboard, reportes, Ajustes → Bot) corre con una clave
+// Todo lo de la app (dashboard, reportes, Asistente de Ventas) corre con una clave
 // aparte que crea y paga Simplia, y que se carga en /admin al activar; la IA de
 // esta configuración inicial usa la clave global de Simplia.
 // Google (OAuth propio del negocio) es obligatorio para AMBOS objetivos: el bot

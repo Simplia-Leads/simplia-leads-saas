@@ -1,7 +1,20 @@
 # Estado y pendientes — Módulo Ajustes
 
-**Fecha de corte:** 23 de julio de 2026
+**Fecha de corte:** 5 de agosto de 2026
 **Diseño canónico:** [PLAN_MODULO_AJUSTES_SETTINGS_BOT.md](./PLAN_MODULO_AJUSTES_SETTINGS_BOT.md)
+
+> **Actualización que supersede la navegación histórica de este documento:** Ajustes usa subrutas para Cuenta, Notificaciones, Elegir plan, Facturación y Equipo. El antiguo `Ajustes → Bot` es ahora el módulo independiente **Asistente de Ventas** (`/asistente-de-ventas`, `src/features/sales-assistant/`). View-as sí conserva acceso administrativo mediante el contexto efectivo. Las secciones cronológicas siguientes se mantienen para trazabilidad técnica.
+
+## Reorganización UI/UX (2026-08-05)
+
+- [x] Sidebar en orden Dashboard, Ayuda, Ajustes, Asistente de Ventas, Integraciones, Campañas.
+- [x] Ajustes route-driven: `/ajustes/cuenta`, `/ajustes/notificaciones`, `/ajustes/elegir-plan`, `/ajustes/facturacion`, `/ajustes/equipo`.
+- [x] Gating por rol/estado/tier, incluyendo suspensión y view-as.
+- [x] Redirects compatibles de `/facturacion`, `/team`, `/activar-plan` y `/ajustes/bot`, preservando query/hash.
+- [x] Facturación/Equipo retirados de Cuenta y reutilizados como contenido de Ajustes.
+- [x] Slice `sales-assistant` separado y rebranding de toda la UX relacionada; contratos técnicos `bot_*` intactos.
+- [x] Pruebas de regresión en `tests/features/navigationReorganization.test.mjs`.
+- [ ] QA manual de esta entrega y despliegue a producción.
 
 ## Estado general
 
@@ -85,7 +98,7 @@ Manual: [`docs/campaigns/CAMPANAS_DE_SEGUIMIENTO.md`](../campaigns/CAMPANAS_DE_S
 
 ## Riesgos abiertos
 
-- View-as de platform_admin no cubre la sección Bot (D8 del diseño) — si Simplia necesita operar los settings de un negocio, se hace por soporte/DB, no por UI, en v1.
+- ~~View-as de platform_admin no cubre la sección Bot.~~ Superado: la ruta Asistente de Ventas trata `isAdminViewingAs` como administración y usa el tier efectivo del negocio; los clientes/funciones compatibles ya honran el contexto view-as.
 - ~~La API pública de n8n obliga a editar estos workflows a mano.~~ **Corregido el 2026-08-03**: la API rechaza con 400 *incluir* `settings.binaryMode`/`availableInMCP` en el body, pero un `PUT` que los **omite** funciona y los preserva intactos. El cambio de horario por día se aplicó así en ambos workflows. Receta y verificación en `N8N_WORKFLOW.md` §0.
 
 ## Siguiente hito

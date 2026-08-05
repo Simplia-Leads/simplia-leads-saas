@@ -30,7 +30,7 @@ No se implementó ni se promete al cliente:
 
 - Chatbot de soporte.
 - Cambio de plan o cancelación desde Facturación.
-- Pantalla funcional de Ajustes → Bot (en construcción — diseño en `docs/ajustes/`; el resto de Ajustes ya está implementado).
+- Pantalla funcional independiente de Asistente de Ventas (`/asistente-de-ventas`); Ajustes agrupa cuenta, notificaciones, plan, facturación y equipo.
 - Módulos Campañas e Integraciones (placeholders `Próximamente`, specs en `docs/outbound/`).
 - Publicación de videos sin aprobación.
 - Un grupo de WhatsApp general o compartido: es siempre uno por empresa.
@@ -69,7 +69,7 @@ El shell:
 - Filtra Facturación y Equipo con permisos centralizados.
 - Conserva el banner de modo administrativo cuando corresponde.
 - Marca la ruta activa.
-- Muestra Ajustes deshabilitado como `Próximamente` (hasta que el módulo `docs/ajustes/` se habilite) y, para admins, Campañas e Integraciones también como `Próximamente`.
+- Mantiene el orden Dashboard, Ayuda, Ajustes, Asistente de Ventas, Integraciones y Campañas; las tres últimas son administrativas.
 
 ### 3.2 Rutas
 
@@ -81,8 +81,13 @@ Definidas en:
 |---|---|---|
 | `/` | Dashboard | `ProtectedRoute` + shell cliente |
 | `/ayuda` | `HelpCenterPage` | `ProtectedRoute` + shell cliente |
-| `/facturacion` | `FacturacionPage` | `ProtectedRoute` + permiso de administración |
-| `/team` | `Team` | `ProtectedRoute` + permiso de administración |
+| `/ajustes/*` | `SettingsPage` + secciones | `ProtectedRoute` + gating por rol/estado/tier |
+| `/ajustes/facturacion` | `FacturacionPage` | Administración pagada; también durante suspensión/cancelación |
+| `/ajustes/equipo` | `Team` | Administración pagada |
+| `/ajustes/elegir-plan` | `ActivatePlanPage` | Administración durante trial/pago pendiente/revisión |
+| `/asistente-de-ventas` | `SalesAssistantPage` | Administración; configuración avanzada bloqueada en trial |
+| `/integraciones` | `IntegrationsPage` | Administración |
+| `/campanas` | `CampaignsPage` | Administración |
 | `/configuracion-inicial` | `OnboardingBreRoute` | Forzada cuando la configuración inicial está pendiente |
 | `/onboarding-bre` (legacy) | `LegacyOnboardingRedirect` | Redirect permanente a `/configuracion-inicial`, preserva `search`/`hash`; no se elimina porque hay correos ya enviados con esta ruta |
 | `/admin` | Portal interno | `platform_admin` |

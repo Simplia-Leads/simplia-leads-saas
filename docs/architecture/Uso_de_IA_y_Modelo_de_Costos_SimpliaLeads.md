@@ -29,7 +29,7 @@ Desde el 2026-07-30 el producto usa **tres claves de OpenAI distintas, con dueñ
 | Clave | Quién la crea y la paga | Qué alimenta | Dónde vive | Dónde se carga |
 | --- | --- | --- | --- | --- |
 | **Global** (`OPENAI_API_KEY`) | **Simplia** | Toda la IA de la **configuración inicial** (onboarding) | Supabase Secrets + GCP Secret Manager | Por consola, ver §5 |
-| **App** (`openai_api_key_app`) | **Simplia** — Project propio por cliente | Todo lo de la **app**: reportes del dashboard y Ajustes → Bot. Y cualquier IA futura de la plataforma. | Vault por organización | `/admin` → Activaciones → **Chatwoot y OpenAI** |
+| **App** (`openai_api_key_app`) | **Simplia** — Project propio por cliente | Todo lo de la **app**: reportes del dashboard y Asistente de Ventas. Y cualquier IA futura de la plataforma. | Vault por organización | `/admin` → Empresas → Activaciones → **Chatwoot y OpenAI** |
 | **Bot** (`openai_api_key_bot`) | **EL NEGOCIO**, en su propia cuenta de OpenAI | El **bot conversacional de n8n** (citas y reuniones) | Vault por organización | El negocio, en su configuración inicial, paso **"API key de OpenAI"** |
 
 Regla de oro para código nuevo: **si corre en la app, usa la clave `app` con la global como respaldo; si corre en n8n, usa la clave `bot`.** La IA del onboarding se queda en la global porque ocurre *antes* de que exista ninguna de las otras dos.
@@ -50,7 +50,7 @@ No hay ningún otro lugar del proyecto que llame a un LLM (verificado por búsqu
 | 3 | Onboarding | Validación de campo | `BRE_VALIDATION_MODEL` → `gpt-5.4-mini` | Global | ~11 por onboarding |
 | 4 | Onboarding | Geo Enricher (alta de sedes) | `BRE_GEO_ENRICHER_MODEL` → `gpt-5.4-mini` | Global | 1 por guardado de sedes |
 | 5 | Onboarding | Geo Enricher (refresco al generar bot) | idem #4 | Global | Solo si las referencias vencieron |
-| 6 | **Ajustes → Bot** | Geo Enricher (edición de Sedes) | idem #4 | **App** | 1 por guardado del módulo Sedes |
+| 6 | **Asistente de Ventas** | Geo Enricher (edición de Sedes) | idem #4 | **App** | 1 por guardado del módulo Sedes |
 | 7 | Dashboard | Reporte IA manual | `OPENAI_REPORT_MODEL*` → `gpt-5.4-mini` | **App** | 1 por clic |
 | 8 | Dashboard | Reporte IA programado | idem #7 | **App** | Máx. 1/día por negocio |
 | 9 | **Bot n8n** | Agente conversacional | `o3-mini` | **Bot** (del negocio) | **Por cada mensaje entrante** |
@@ -90,7 +90,7 @@ Todos tienen **fallback determinístico**: si la clave no está, el sistema no s
   const openAiApiKey = cleanText(appOpenAiKey) || globalOpenAiApiKey;
   ```
 
-### 3.3 Ajustes → Bot — punto 6 (clave app)
+### 3.3 Asistente de Ventas — punto 6 (clave app)
 
 De los **8 módulos** que acepta `update_bot_settings_module` (`onboarding-bre-api/index.ts:6694`), **solo uno consume IA**:
 
@@ -274,7 +274,7 @@ Hecho y confirmado por `GET` en ambos workflows: `active: true`, `settings.binar
 | --- | --- | --- |
 | `Simplia Leads SaaS` | `Simplia Leads SaaS - Onboarding BRE` | La global (`OPENAI_API_KEY`): onboarding de **todos** los negocios |
 | `Simplia Leads SaaS` | `Simplia Leads SaaS - Dev` *(opcional)* | Pruebas y desarrollo |
-| `Simplia Leads SaaS - <Negocio>` | `Simplia Leads SaaS - <Negocio> - App` | Reportes + Ajustes → Bot de ese cliente |
+| `Simplia Leads SaaS - <Negocio>` | `Simplia Leads SaaS - <Negocio> - App` | Reportes + Asistente de Ventas de ese cliente |
 
 Ejemplo: Project `Simplia Leads SaaS - Monte Midas`, key `Simplia Leads SaaS - Monte Midas - App`.
 `<Negocio>` es el nombre de la organización tal como aparece en `/admin` — el formulario de activación lo muestra ya calculado, no hay que recordarlo. A cada Project de cliente se le fija un **límite de gasto** acorde a su plan.

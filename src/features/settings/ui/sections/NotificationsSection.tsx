@@ -71,7 +71,7 @@ export const NotificationsSection = () => {
         <div className="space-y-6">
             <Card>
                 <CardHeader>
-                    <CardTitle>Avisos del bot</CardTitle>
+                    <CardTitle>Avisos del asistente</CardTitle>
                     <CardDescription>
                         Define a qué correo del negocio llega cada aviso del asistente. Puedes usar el mismo
                         correo para los tres. Los avisos se envían desde el Gmail de tu negocio.
@@ -105,7 +105,7 @@ export const NotificationsSection = () => {
                                     value={errorEmail}
                                     onChange={(e) => setErrorEmail(e.target.value)}
                                 />
-                                <p className="text-xs text-muted-foreground">Cuando el bot no pudo procesar un mensaje entrante.</p>
+                                <p className="text-xs text-muted-foreground">Cuando el asistente no pudo procesar un mensaje entrante.</p>
                             </div>
                             <div className="space-y-1">
                                 <Label htmlFor="notif-cancellation">Cancelaciones de cita/reunión</Label>

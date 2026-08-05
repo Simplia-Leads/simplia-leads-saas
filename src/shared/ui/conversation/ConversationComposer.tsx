@@ -158,7 +158,7 @@ export const ConversationComposer = ({
                     Marcado, el bot deja de responderle a este lead. */}
                 <label
                     className="ml-auto flex cursor-pointer items-center gap-2 text-xs"
-                    title="Mientras esté activo, el bot deja de responderle a este lead y la conversación queda 100% en manos de tu equipo."
+                    title="Mientras esté activo, el asistente deja de responderle a este lead y la conversación queda 100% en manos de tu equipo."
                 >
                     <Checkbox
                         checked={agentHandoffEnabled}
@@ -175,7 +175,7 @@ export const ConversationComposer = ({
 
             {agentHandoffEnabled && (
                 <p className="text-[11px] text-muted-foreground">
-                    El bot no le responderá a este lead mientras el seguimiento manual esté activo.
+                    El asistente no le responderá a este lead mientras el seguimiento manual esté activo.
                 </p>
             )}
 

@@ -10,7 +10,7 @@ const {
     serviceHoursWindowIsValid,
     serviceHoursHasAtLeastOneWindow,
     computeServiceHoursLiveStatus,
-} = jiti("../../src/features/settings/domain/botSettings.ts");
+} = jiti("../../src/features/sales-assistant/domain/botSettings.ts");
 
 const test = (name, fn) => {
     try {

@@ -22,7 +22,7 @@ import {
     type BotSettings,
     type BotSettingsModuleKey,
     type BotVersionComparison,
-} from '../../domain/botSettings';
+} from '../domain/botSettings';
 import {
     comparePromptVersions,
     getBotSettings,
@@ -31,16 +31,16 @@ import {
     toggleBotEnabled,
     updateBotSettingsModule,
     updateServiceHours,
-} from '../../infrastructure/BotSettingsClient';
-import { BotAssistantConfigSection } from '../bot/BotAssistantConfigSection';
-import { ServiceHoursForm } from '../bot/ServiceHoursForm';
+} from '../infrastructure/BotSettingsClient';
+import { BotAssistantConfigSection } from './BotAssistantConfigSection';
+import { ServiceHoursForm } from './ServiceHoursForm';
 
 interface SaveFeedback {
     changedBlocks: string[];
     warnings: string[];
 }
 
-export const BotSection = () => {
+export const SalesAssistantPage = () => {
     const { planTier } = useAuth();
     const [settings, setSettings] = useState<BotSettings | null>(null);
     const [loading, setLoading] = useState(true);
@@ -65,7 +65,7 @@ export const BotSection = () => {
         try {
             setSettings(await getBotSettings());
         } catch (err) {
-            const message = err instanceof Error ? err.message : 'No se pudo cargar la configuración del bot.';
+            const message = err instanceof Error ? err.message : 'No se pudo cargar la configuración del asistente.';
             // 409/404 del backend: bot no generado o cuenta no activada — estado informativo, no error.
             if (/activa|generado|onboarding|proyecto/i.test(message)) {
                 setBlockedMessage(message);
@@ -154,7 +154,7 @@ export const BotSection = () => {
             setSettings(await toggleBotEnabled(enabled));
             setKillSwitchOpen(false);
         } catch (err) {
-            setError(err instanceof Error ? err.message : 'No se pudo cambiar el estado del bot.');
+            setError(err instanceof Error ? err.message : 'No se pudo cambiar el estado del asistente.');
         } finally {
             setTogglingBot(false);
         }
@@ -177,7 +177,7 @@ export const BotSection = () => {
         return (
             <div className="flex items-center gap-2 rounded-lg border bg-card p-6 text-sm text-muted-foreground">
                 <Loader2 className="h-4 w-4 animate-spin" />
-                Cargando configuración del bot...
+                Cargando configuración del asistente...
             </div>
         );
     }
@@ -188,13 +188,13 @@ export const BotSection = () => {
                 <CardHeader>
                     <div className="flex items-center gap-2">
                         <Bot className="h-5 w-5 text-[#152252]" />
-                        <CardTitle>Configuración del bot</CardTitle>
+                        <CardTitle>Asistente de Ventas</CardTitle>
                     </div>
                     <CardDescription>{blockedMessage}</CardDescription>
                 </CardHeader>
                 <CardContent>
                     <p className="text-sm text-muted-foreground">
-                        Podrás editar tu asistente desde aquí cuando el bot esté generado y tu cuenta activada.
+                        Podrás editar tu asistente desde aquí cuando esté generado y tu cuenta esté activada.
                     </p>
                 </CardContent>
             </Card>
@@ -202,7 +202,7 @@ export const BotSection = () => {
     }
 
     if (!settings) {
-        return <p className="text-sm text-destructive">{error || 'No se pudo cargar la configuración del bot.'}</p>;
+        return <p className="text-sm text-destructive">{error || 'No se pudo cargar la configuración del asistente.'}</p>;
     }
 
     const isAppointments = settings.objective.objective === 'appointments';
@@ -223,12 +223,18 @@ export const BotSection = () => {
 
     return (
         <div className="space-y-6">
+            <div>
+                <h2 className="text-2xl font-bold text-[#152252]">Asistente de Ventas</h2>
+                <p className="mt-1 text-sm text-muted-foreground">
+                    Controla cuándo responde y publica el comportamiento que usará en las conversaciones.
+                </p>
+            </div>
             {/* Dos pestañas porque son dos decisiones distintas y se confundían al estar
                 apiladas: "Disponibilidad" controla SI y CUÁNDO responde el motor
                 conversacional (infraestructura, efecto inmediato); "Configuración del
                 asistente" controla QUÉ dice y CÓMO se comporta cuando sí responde
                 (contenido versionado, requiere publicar). El indicador de estado va en la
-                propia pestaña para que se vea si el bot está apagado sin tener que
+                propia pestaña para que se vea si el asistente está apagado sin tener que
                 entrar. */}
             <Tabs defaultValue="disponibilidad" className="space-y-6">
                 <TabsList>
@@ -237,7 +243,7 @@ export const BotSection = () => {
                             aria-hidden
                             className={`h-2 w-2 rounded-full ${settings.botEnabled ? 'bg-green-600' : 'bg-destructive'}`}
                         />
-                        Disponibilidad del bot
+                        Disponibilidad del asistente
                     </TabsTrigger>
                     <TabsTrigger value="asistente" className="gap-2">
                         Configuración del asistente
@@ -251,10 +257,10 @@ export const BotSection = () => {
                     </TabsTrigger>
                 </TabsList>
 
-            {/* SECCIÓN 1: disponibilidad del bot — kill switch + horario de n8n.
+            {/* SECCIÓN 1: disponibilidad del asistente — kill switch + horario de n8n.
                 No confundir con el horario semanal de la pestaña "Agenda" — ese es un dato
                 que el asistente usa al conversar, no un interruptor de si contesta o no.
-                Disponible también en free trial (docs/business/SL-PMO-011): apagar el bot
+                Disponible también en free trial (docs/business/SL-PMO-011): apagar el asistente
                 y su horario de atención son controles operativos básicos, no
                 personalización. */}
             <TabsContent value="disponibilidad" className="space-y-4">
@@ -270,7 +276,7 @@ export const BotSection = () => {
                             <Power className={`h-5 w-5 ${settings.botEnabled ? 'text-green-600' : 'text-destructive'}`} />
                             <div>
                                 <p className="text-sm font-semibold">
-                                    {settings.botEnabled ? 'Bot activo' : 'Bot apagado'}
+                                    {settings.botEnabled ? 'Asistente activo' : 'Asistente apagado'}
                                 </p>
                                 <p className="text-xs text-muted-foreground">
                                     {settings.botEnabled
@@ -318,7 +324,7 @@ export const BotSection = () => {
                 {isTrial ? (
                     <PlanLockedOverlay
                         title="Configuración del asistente"
-                        description="Editar el comportamiento, FAQs, plantillas y demás del bot se habilita en el plan completo."
+                        description="Editar el comportamiento, FAQs, plantillas y demás del asistente se habilita en el plan completo."
                     >
                         {assistantConfigSection}
                     </PlanLockedOverlay>
@@ -332,7 +338,7 @@ export const BotSection = () => {
             <Dialog open={publishOpen} onOpenChange={setPublishOpen}>
                 <DialogContent>
                     <DialogHeader>
-                        <DialogTitle>Publicar versión del bot</DialogTitle>
+                        <DialogTitle>Publicar versión del asistente</DialogTitle>
                         <DialogDescription>
                             Se publicará la versión v{settings.pendingCandidate?.versionNumber} y tu asistente empezará
                             a usarla en las próximas conversaciones. La versión actual quedará disponible en el
@@ -457,11 +463,11 @@ export const BotSection = () => {
                 </DialogContent>
             </Dialog>
 
-            {/* Confirmación para apagar el bot */}
+            {/* Confirmación para apagar el asistente */}
             <Dialog open={killSwitchOpen} onOpenChange={setKillSwitchOpen}>
                 <DialogContent>
                     <DialogHeader>
-                        <DialogTitle>¿Apagar el bot?</DialogTitle>
+                        <DialogTitle>¿Apagar el asistente?</DialogTitle>
                         <DialogDescription>
                             Tu asistente dejará de responder absolutamente todos los mensajes hasta que lo vuelvas
                             a activar desde aquí. Los leads seguirán escribiendo, pero nadie les contestará
@@ -478,7 +484,7 @@ export const BotSection = () => {
                             disabled={togglingBot}
                         >
                             {togglingBot && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-                            Apagar bot
+                            Apagar asistente
                         </Button>
                     </DialogFooter>
                 </DialogContent>

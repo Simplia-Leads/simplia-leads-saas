@@ -15,7 +15,7 @@ import {
     type BotServiceHoursDays,
     type ServiceHoursDay,
     type ServiceHoursWindow,
-} from '../../domain/botSettings';
+} from '../domain/botSettings';
 
 interface ServiceHoursFormProps {
     botEnabled: boolean;
@@ -29,7 +29,7 @@ const WEEKDAYS: ServiceHoursDay[] = ['monday', 'tuesday', 'wednesday', 'thursday
 /**
  * "Ahora mismo" banner — el mismo cálculo día/hora que evalúa n8n en vivo
  * (computeServiceHoursLiveStatus), para que nadie tenga que adivinar si el
- * bot está respondiendo o no en este preciso momento. Se recalcula cada
+ * asistente está respondiendo o no en este preciso momento. Se recalcula cada
  * minuto, siempre contra la configuración GUARDADA (no contra ediciones sin
  * guardar en el formulario de abajo).
  */
@@ -46,7 +46,7 @@ const LiveStatusBanner = ({ botEnabled, serviceHours }: { botEnabled: boolean; s
             <div className="flex items-center gap-3 rounded-lg border border-destructive/40 bg-destructive/5 p-4">
                 <MessageCircleOff className="h-5 w-5 shrink-0 text-destructive" />
                 <p className="text-sm">
-                    <span className="font-semibold text-destructive">El bot está apagado.</span>{' '}
+                    <span className="font-semibold text-destructive">El asistente está apagado.</span>{' '}
                     No responde ningún mensaje ahora mismo, sin importar el horario configurado abajo.
                 </p>
             </div>
@@ -58,7 +58,7 @@ const LiveStatusBanner = ({ botEnabled, serviceHours }: { botEnabled: boolean; s
             <div className="flex items-center gap-3 rounded-lg border border-blue-200 bg-blue-50 p-4">
                 <MessagesSquare className="h-5 w-5 shrink-0 text-blue-700" />
                 <p className="text-sm text-blue-900">
-                    No has configurado ningún horario todavía: el bot responde <span className="font-semibold">sin restricción</span> mientras esté activo.
+                    No has configurado ningún horario todavía: el asistente responde <span className="font-semibold">sin restricción</span> mientras esté activo.
                 </p>
             </div>
         );
@@ -77,9 +77,9 @@ const LiveStatusBanner = ({ botEnabled, serviceHours }: { botEnabled: boolean; s
             <p className="text-sm">
                 Ahora mismo son las <span className="font-semibold">{status.timeLabel}</span> del <span className="font-semibold">{dayLabel.toLowerCase()}</span> en {serviceHours.timezone} —{' '}
                 {status.withinWindow ? (
-                    <span className="font-semibold text-green-800">el bot está respondiendo (dentro de su horario).</span>
+                    <span className="font-semibold text-green-800">el asistente está respondiendo (dentro de su horario).</span>
                 ) : (
-                    <span className="font-semibold text-amber-800">el bot NO está respondiendo (fuera de su horario para hoy).</span>
+                    <span className="font-semibold text-amber-800">el asistente NO está respondiendo (fuera de su horario para hoy).</span>
                 )}
             </p>
         </div>
@@ -112,7 +112,7 @@ export const ServiceHoursForm = ({ botEnabled, serviceHours, saving, onSave }: S
     return (
         <Card>
             <CardHeader>
-                <CardTitle className="text-base">Horario de atención del bot</CardTitle>
+                <CardTitle className="text-base">Horario de atención del asistente</CardTitle>
                 <CardDescription>
                     Este es el horario en el que tu asistente escucha y responde mensajes de verdad — lo evalúa
                     el motor conversacional en cada mensaje entrante, tanto para agendamiento de citas como de
@@ -120,7 +120,7 @@ export const ServiceHoursForm = ({ botEnabled, serviceHours, saving, onSave }: S
                     Configuración del asistente (ese es un dato informativo que tu asistente usa al conversar
                     sobre disponibilidad; este de aquí decide si el asistente contesta o no). Puedes deshabilitar
                     un día puntual (por ejemplo, si no atiendes los miércoles) o darle un horario distinto a cada
-                    uno. Este cambio se aplica de inmediato, sin publicación. Si no habilitas ningún día, el bot
+                    uno. Este cambio se aplica de inmediato, sin publicación. Si no habilitas ningún día, el asistente
                     responde sin restricción de horario.
                 </CardDescription>
             </CardHeader>
@@ -181,7 +181,7 @@ export const ServiceHoursForm = ({ botEnabled, serviceHours, saving, onSave }: S
                                         <span className="text-xs text-destructive">Horario inválido</span>
                                     )}
                                     {!window_.enabled && (
-                                        <span className="text-xs text-muted-foreground">Cerrado — el bot no responde este día</span>
+                                        <span className="text-xs text-muted-foreground">Cerrado — el asistente no responde este día</span>
                                     )}
                                 </div>
                             );

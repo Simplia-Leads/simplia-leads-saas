@@ -12,7 +12,7 @@ import test from 'node:test';
 import createJiti from 'jiti';
 
 const jiti = createJiti(import.meta.url);
-const { TEMPLATE_USAGE_HINTS } = jiti('../../src/features/settings/domain/botSettings.ts');
+const { TEMPLATE_USAGE_HINTS } = jiti('../../src/features/sales-assistant/domain/botSettings.ts');
 
 // Nombres tomados del prompt publicado real de un negocio de reuniones.
 const EN_EL_PROMPT = [

@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
-import { Loader2, ReceiptText, Users } from 'lucide-react';
+import { Loader2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
@@ -214,28 +213,6 @@ export const AccountSection = () => {
                 </CardContent>
             </Card>
 
-            {canManage && (
-                <Card>
-                    <CardHeader>
-                        <CardTitle>Accesos rápidos</CardTitle>
-                        <CardDescription>Gestión del negocio en otros módulos.</CardDescription>
-                    </CardHeader>
-                    <CardContent className="flex flex-wrap gap-3">
-                        <Button asChild variant="outline">
-                            <Link to="/facturacion">
-                                <ReceiptText className="mr-2 h-4 w-4" />
-                                Facturación
-                            </Link>
-                        </Button>
-                        <Button asChild variant="outline">
-                            <Link to="/team">
-                                <Users className="mr-2 h-4 w-4" />
-                                Equipo
-                            </Link>
-                        </Button>
-                    </CardContent>
-                </Card>
-            )}
         </div>
     );
 };

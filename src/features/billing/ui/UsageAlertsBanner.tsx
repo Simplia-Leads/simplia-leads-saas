@@ -57,7 +57,7 @@ export const UsageAlertsBanner = () => {
                     ? `Ya superaste el cupo incluido de tu plan — ${parts}`
                     : `Te estás acercando al cupo incluido de tu plan — ${parts}`}
             </span>
-            <Link to="/facturacion" className="whitespace-nowrap text-sm font-semibold underline underline-offset-2">
+            <Link to="/ajustes/facturacion" className="whitespace-nowrap text-sm font-semibold underline underline-offset-2">
                 Ver consumo
             </Link>
         </div>

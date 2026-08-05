@@ -92,7 +92,7 @@ const loadCajitaSdk = () =>
         document.body.appendChild(script);
     });
 
-const CheckoutPage = ({ mode = "legacy" }: { mode?: "legacy" | "trial" }) => {
+const CheckoutPage = ({ mode = "legacy", embedded = false }: { mode?: "legacy" | "trial"; embedded?: boolean }) => {
     const isTrialConversion = mode === "trial";
     const { accessState, refreshAccessState } = useAuth();
     const navigate = useNavigate();
@@ -267,7 +267,7 @@ const CheckoutPage = ({ mode = "legacy" }: { mode?: "legacy" | "trial" }) => {
 
     if (catalogQuery.isLoading) {
         return (
-            <div className="flex min-h-screen items-center justify-center bg-slate-50">
+            <div className={`flex items-center justify-center bg-slate-50 ${embedded ? 'min-h-64 rounded-xl' : 'min-h-screen'}`}>
                 <Loader2 className="h-8 w-8 animate-spin text-primary" />
             </div>
         );
@@ -275,9 +275,9 @@ const CheckoutPage = ({ mode = "legacy" }: { mode?: "legacy" | "trial" }) => {
 
     if (catalogQuery.error || !catalog) {
         return (
-            <div className="min-h-screen bg-slate-50">
-                <TopBar trialConversion={isTrialConversion} />
-                <div className="mx-auto max-w-2xl px-5 py-16">
+            <div className={embedded ? 'rounded-xl bg-slate-50' : 'min-h-screen bg-slate-50'}>
+                {!embedded && <TopBar trialConversion={isTrialConversion} />}
+                <div className={`mx-auto max-w-2xl px-5 ${embedded ? 'py-8' : 'py-16'}`}>
                     <Alert variant="destructive">
                         <AlertTitle>No se pudo cargar el checkout</AlertTitle>
                         <AlertDescription>{catalogQuery.error instanceof Error ? catalogQuery.error.message : "Intenta nuevamente."}</AlertDescription>
@@ -297,9 +297,9 @@ const CheckoutPage = ({ mode = "legacy" }: { mode?: "legacy" | "trial" }) => {
             : [];
 
     return (
-        <div className="min-h-screen bg-slate-50">
-            <TopBar trialConversion={isTrialConversion} />
-            <main className="mx-auto max-w-6xl px-5 py-10">
+        <div className={embedded ? 'bg-transparent' : 'min-h-screen bg-slate-50'}>
+            {!embedded && <TopBar trialConversion={isTrialConversion} />}
+            <main className={`mx-auto max-w-6xl ${embedded ? 'px-0 py-0' : 'px-5 py-10'}`}>
                 <div className="mb-8 text-center">
                     <p className="text-xs font-semibold uppercase tracking-[0.22em] text-primary">{isTrialConversion ? "Activación de plan" : "Pago inicial"}</p>
                     <h1 className="mt-2 font-display text-4xl font-bold tracking-tight text-slate-950">
@@ -596,6 +596,6 @@ const CheckoutPage = ({ mode = "legacy" }: { mode?: "legacy" | "trial" }) => {
     );
 };
 
-export const ActivatePlanPage = () => <CheckoutPage mode="trial" />;
+export const ActivatePlanPage = () => <CheckoutPage mode="trial" embedded />;
 
 export default CheckoutPage;

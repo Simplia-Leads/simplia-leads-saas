@@ -116,7 +116,7 @@ const sendLifecycleReminders = async (supabase: SupabaseClient) => {
             thresholds: Array.isArray(config.trial_reminder_hours) ? config.trial_reminder_hours : [48, 24],
             subject: "Tu prueba de SimpliaLeads está por finalizar",
             title: "Aprovecha el tiempo restante de tu prueba",
-            ctaPath: "/activar-plan",
+            ctaPath: "/ajustes/elegir-plan",
         },
         {
             status: "payment_due",
@@ -125,7 +125,7 @@ const sendLifecycleReminders = async (supabase: SupabaseClient) => {
             thresholds: Array.isArray(config.grace_reminder_hours) ? config.grace_reminder_hours : [6],
             subject: "Activa tu plan para conservar tu información",
             title: "Tu ventana de protección está por finalizar",
-            ctaPath: "/activar-plan",
+            ctaPath: "/ajustes/elegir-plan",
         },
     ] as const;
     const appBaseUrl = cleanText(Deno.env.get("APP_BASE_URL")).replace(/\/$/, "");

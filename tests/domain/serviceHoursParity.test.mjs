@@ -7,7 +7,7 @@
  *   1. n8n, nodo Code `activation schedule` — decide si el bot contesta un
  *      mensaje entrante (N8N_WORKFLOW.md §9.1).
  *   2. El navegador, `computeServiceHoursLiveStatus()` — pinta el "ahora mismo
- *      son las HH:MM, el bot está/no está respondiendo" de Ajustes → Bot.
+ *      son las HH:MM, el asistente está/no está respondiendo" de Asistente de Ventas.
  *   3. Postgres, `public.service_hours_open_at()` — filtra dentro de
  *      `claim_due_followups()`, porque el módulo Campañas tiene que descartar
  *      negocios fuera de horario DENTRO de la consulta, no después.
@@ -25,7 +25,7 @@ import assert from "node:assert/strict";
 import createJiti from "jiti";
 
 const jiti = createJiti(import.meta.url);
-const { computeServiceHoursLiveStatus } = jiti("../../src/features/settings/domain/botSettings.ts");
+const { computeServiceHoursLiveStatus } = jiti("../../src/features/sales-assistant/domain/botSettings.ts");
 
 const test = (name, fn) => {
     try {

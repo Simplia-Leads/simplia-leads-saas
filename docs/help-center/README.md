@@ -46,11 +46,12 @@ Los guiones no deben corregirse solo en Word. Se edita el Markdown y se regenera
 |---|---|---|
 | Dashboard | `/` | Todos los roles autorizados |
 | Ayuda | `/ayuda` | Todos los roles autorizados |
-| Facturación | `/facturacion` | Propietario y administradores |
-| Equipo | `/team` | Propietario y administradores |
-| Campañas | Sin ruta | Propietario y administradores; deshabilitado como `Próximamente` (módulo Outbound, ver `docs/outbound/`) |
-| Integraciones | Sin ruta | Propietario y administradores; deshabilitado como `Próximamente` (conexión de canales: WhatsApp, Instagram, TikTok, Facebook, Telegram, página web) |
-| Ajustes | `/ajustes` (en construcción) | Todos los roles; deshabilitado como `Próximamente` hasta que se habilite el módulo (diseño en `docs/ajustes/`) |
+| Ajustes | `/ajustes` | Todos; Cuenta para todos y navegación administrativa según plan/estado |
+| Asistente de Ventas | `/asistente-de-ventas` | Propietario y administradores |
+| Integraciones | `/integraciones` | Propietario y administradores |
+| Campañas | `/campanas` | Propietario y administradores |
+
+Facturación (`/ajustes/facturacion`), Equipo (`/ajustes/equipo`) y Elegir plan (`/ajustes/elegir-plan`) viven dentro de Ajustes y no ocupan entradas principales.
 
 `Onboarding` no aparece en el sidebar. `ProtectedRoute` lo presenta automáticamente solo cuando el negocio todavía debe completarlo. En Ayuda permanece como categoría educativa.
 
@@ -138,4 +139,3 @@ La infraestructura de soporte (tickets + WhatsApp + Mis solicitudes) y de FAQs y
 6. Cargar URLs y estados desde `/admin`.
 7. Ejecutar QA de contenido.
 8. Activar el interruptor de videos.
-

@@ -83,6 +83,6 @@ test("PayPhone recurrente está preparado pero exige flag y confirmación server
 test("la suspensión detiene reportes pero conserva Facturación y Ayuda", () => {
     assert.match(reports, /subscription_suspended/);
     assert.match(reports, /\["suspended", "canceled"\]/);
-    assert.match(protectedRoute, /pathname\.startsWith\('\/facturacion'\)/);
+    assert.match(protectedRoute, /pathname\.startsWith\('\/ajustes\/facturacion'\)/);
     assert.match(protectedRoute, /pathname\.startsWith\('\/ayuda'\)/);
 });

@@ -1,4 +1,4 @@
-// El editor de FAQs de Ajustes → Bot no cambia el contrato con el backend: sigue
+// El editor de FAQs de Asistente de Ventas no cambia el contrato con el backend: sigue
 // guardando UN campo de texto. Lo que se comprueba aquí es que la conversión
 // entre ese texto y los pares editables no pierda ni corrompa datos, incluida la
 // forma "unida por comas" con la que el backend devuelve un array guardado.
@@ -7,7 +7,7 @@ import test from 'node:test';
 import createJiti from 'jiti';
 
 const jiti = createJiti(import.meta.url);
-const { parseFaqEntries, serializeFaqEntries, faqEntryIsComplete } = jiti('../../src/features/settings/domain/botSettings.ts');
+const { parseFaqEntries, serializeFaqEntries, faqEntryIsComplete } = jiti('../../src/features/sales-assistant/domain/botSettings.ts');
 
 test('lee el formato real del backend cuando une un array con comas', () => {
     const guardado = '¿Qué hace Simplia? Respuesta: consultoría en IA., ¿Qué automatiza? Respuesta: ventas, cobranzas y citas.';

@@ -75,8 +75,8 @@ export const useLeadConversationActions = ({
                 contactAttributePatch: { [AGENT_HANDOFF_ATTRIBUTE_KEY]: enabled },
                 rawPayload: { action: "toggle_agent_handoff", agente: enabled },
                 successMessage: enabled
-                    ? "Seguimiento manual activado: el bot ya no responde a este lead."
-                    : "Seguimiento manual desactivado: el bot vuelve a responder.",
+                    ? "Seguimiento manual activado: el asistente ya no responde a este lead."
+                    : "Seguimiento manual desactivado: el asistente vuelve a responder.",
             });
         } catch (handoffError) {
             console.error("[LeadConversation] Agent handoff toggle failed:", handoffError);

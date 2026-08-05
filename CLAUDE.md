@@ -97,6 +97,8 @@ UI components render view models and dispatch intents; they do not own integrati
 
 ### Product features (`src/features/`)
 
+> **Navegación vigente desde 2026-08-05 (supersede nombres/rutas antiguas en notas cronológicas posteriores):** sidebar cliente en orden `Dashboard`, `Ayuda`, `Ajustes`, `Asistente de Ventas`, `Integraciones`, `Campañas`. Ajustes usa `/ajustes/{cuenta|notificaciones|elegir-plan|facturacion|equipo}`; `/facturacion`, `/team`, `/activar-plan` y `/ajustes/bot` son redirects compatibles. El antiguo `Ajustes → Bot` vive en `src/features/sales-assistant/` y la UX visible dice “Asistente de Ventas/asistente”. `/admin` tiene cuatro tabs superiores (`companies | finance | support | operations`): Empresas agrupa Suscripciones/Activaciones/Facturas y Finanzas agrupa Planes/Métricas.
+
 - **dashboard** — Executive Overview (KPIs), FunnelLayer (pipeline drop-off), OperationalEfficiency (SLA/speed), TrendLayer/HistoricalTrendLayer, PerformanceLayer (channel/campaign/owner comparison).
 - **followup** — Lead Action Queue: prioritized actionable work queue with priority/status/channel/owner filters, SLA/urgency badges, manual workflow updates.
 - **scoring** — Lead scoring engine, score KPIs, distribution, risk profiles.

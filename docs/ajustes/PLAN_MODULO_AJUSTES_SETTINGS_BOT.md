@@ -6,6 +6,8 @@
 **Estado:** Diseño aprobado; en construcción por fases (ver [ESTADO_Y_PENDIENTES_AJUSTES.md](./ESTADO_Y_PENDIENTES_AJUSTES.md))
 **Docs fuente:** [Documento Onboarding Break §15 "Settings posteriores a la creación del bot"](../onboarding-break/Documento_Onboarding_Break_SimpliaLeads.md) y [Roadmap Onboarding Break — Día 6 "Settings y regeneración controlada"](../onboarding-break/Roadmap_Onboarding_Break_SimpliaLeads.md)
 
+> **Supersesión de navegación y nomenclatura (2026-08-05):** este documento sigue siendo la fuente del contrato técnico de edición/publicación, pero ya no de la ubicación UI. La funcionalidad descrita como `Ajustes → Bot` vive en `/asistente-de-ventas` y `src/features/sales-assistant/`, con copy visible “Asistente de Ventas/asistente”. Ajustes contiene Cuenta, Notificaciones, Elegir plan, Facturación y Equipo mediante subrutas. Ver [README.md](./README.md).
+
 ---
 
 ## 1. Resumen ejecutivo

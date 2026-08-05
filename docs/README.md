@@ -54,7 +54,7 @@ Documentos de dirección/PMO. Códigos **SL-PMO**. Fuente canónica (antes viví
 | `OPERACION_APROBACION_PUBLICACION_CONTENIDO.md` | Flujo de revisión, grabación, Loom, QA, publicación y mantenimiento | 🟢 |
 | `ESTADO_Y_PENDIENTES_CENTRO_AYUDA.md` | Estado real, pendientes, riesgos y siguiente hito | 🟢 |
 
-## `ajustes/` — Módulo Ajustes: settings del negocio y del bot (🟢 vivos)
+## `ajustes/` — Ajustes + módulo independiente Asistente de Ventas (🟢 vivos)
 Diseño canónico del módulo `/ajustes` (shell Cuenta/Notificaciones/Bot). La sección Bot
 implementa la Fase 5 pendiente de Onboarding Break: settings editables + regeneración controlada +
 versionado/publicación/rollback del prompt.

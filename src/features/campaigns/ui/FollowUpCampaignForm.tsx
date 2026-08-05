@@ -212,7 +212,7 @@ export const FollowUpCampaignForm = ({ settings, saving, onSave }: FollowUpCampa
                 <CardHeader>
                     <CardTitle className="text-base">Recordatorios</CardTitle>
                     <CardDescription>
-                        El reloj empieza en el último mensaje del lead, no en el del bot. Si el lead responde, la
+                        El reloj empieza en el último mensaje del lead, no en el del asistente. Si el lead responde, la
                         campaña se detiene sola.
                     </CardDescription>
                 </CardHeader>
@@ -350,7 +350,7 @@ export const FollowUpCampaignForm = ({ settings, saving, onSave }: FollowUpCampa
                 <Clock className="h-4 w-4" />
                 <AlertDescription className="text-sm">
                     Los recordatorios respetan el <strong>horario de atención</strong> que configuraste en Ajustes →
-                    Bot → Disponibilidad del bot, y no salen si el bot está apagado. Fuera de ese horario nadie
+                    Asistente de Ventas → Disponibilidad del asistente, y no salen si el asistente está apagado. Fuera de ese horario nadie
                     recibe nada.
                 </AlertDescription>
             </Alert>

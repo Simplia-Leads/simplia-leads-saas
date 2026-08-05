@@ -63,8 +63,13 @@ const ProtectedRoute = ({ children, allowedRoles }: ProtectedRouteProps) => {
     }
 
     const isHelpRoute = location.pathname.startsWith('/ayuda');
-    const isBillingRoute = location.pathname.startsWith('/facturacion');
-    const isActivationPlanRoute = location.pathname.startsWith('/activar-plan');
+    const isSettingsRoot = location.pathname === '/ajustes' || location.pathname === '/ajustes/';
+    const isBillingRoute = location.pathname.startsWith('/ajustes/facturacion')
+        || location.pathname.startsWith('/facturacion');
+    const isTeamRoute = location.pathname.startsWith('/ajustes/equipo')
+        || location.pathname.startsWith('/team');
+    const isActivationPlanRoute = location.pathname.startsWith('/ajustes/elegir-plan')
+        || location.pathname.startsWith('/activar-plan');
     // Aceptan también la ruta antigua para que un enlace viejo no rebote antes
     // de que `LegacyOnboardingRedirect` lo traduzca.
     const isOnboardingRoute = isOnboardingPath(location.pathname);
@@ -73,13 +78,13 @@ const ProtectedRoute = ({ children, allowedRoles }: ProtectedRouteProps) => {
     // Ayuda siempre permanece disponible. Facturación también queda abierta
     // para clientes suspendidos/cancelados, de modo que puedan regularizarse.
     if (subscriptionStatus === 'suspended' || subscriptionStatus === 'canceled') {
-        if (isHelpRoute || isBillingRoute) return <>{children}</>;
+        if (isHelpRoute || isBillingRoute || isSettingsRoot) return <>{children}</>;
         return <SubscriptionSuspended status={subscriptionStatus} />;
     }
 
     if (accessState) {
         if (accessState.status === 'payment_due' || accessState.status === 'payment_review') {
-            if (isHelpRoute || isActivationPlanRoute) return <>{children}</>;
+            if (isHelpRoute || isActivationPlanRoute || isSettingsRoot) return <>{children}</>;
             return <TrialPaymentRequired accessState={accessState} />;
         }
 
@@ -89,7 +94,7 @@ const ProtectedRoute = ({ children, allowedRoles }: ProtectedRouteProps) => {
         }
 
         if (accessState.status === 'trial_active') {
-            if (isBillingRoute || location.pathname.startsWith('/team')) {
+            if (isBillingRoute || isTeamRoute) {
                 return <Navigate to="/" replace />;
             }
             if (onboardingCompleted && isBareOnboardingRoute) {

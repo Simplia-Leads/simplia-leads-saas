@@ -9,7 +9,7 @@
 
 ## 1. Qué hace
 
-Recupera al lead que se quedó a medias. Cuando alguien deja de responder al bot:
+Recupera al lead que se quedó a medias. Cuando alguien deja de responder al asistente:
 
 1. **Primer recordatorio** (20 min por defecto) — un mensaje del negocio en la misma conversación.
 2. **Segundo recordatorio** (3 h por defecto) — el último intento automático.
@@ -17,7 +17,7 @@ Recupera al lead que se quedó a medias. Cuando alguien deja de responder al bot
    `seguimiento_humano` en Chatwoot y mueve `pipeline_stage`, para que la conversación aparezca en la
    cola de trabajo de la pestaña Seguimiento y la retome una persona.
 
-El reloj arranca en el **último mensaje del lead**, no en el del bot. Si el lead responde en
+El reloj arranca en el **último mensaje del lead**, no en el del asistente. Si el lead responde en
 cualquier momento, el reloj se reinicia y la campaña deja de aplicar.
 
 Vale igual para negocios de **citas** y de **reuniones**: la elegibilidad sale de `pipeline_stage` y
@@ -164,6 +164,8 @@ RLS y la auditoría en un trigger, así que no dependen de que un cliente se acu
 spec de outbound (CSV, plantillas Meta, Resend) siguen sin construirse y se anuncian **dentro** de
 `/campanas`, no en el menú — un ítem deshabilitado no explica nada y ocupa lo mismo que uno que
 funciona.
+
+Desde la reorganización del 2026-08-05, Campañas es la **sexta** entrada del sidebar, después de Integraciones. El horario y el kill switch que respeta este módulo se administran en **Asistente de Ventas → Disponibilidad del asistente**.
 
 **Consumo del plan**: cada recordatorio que sale por WhatsApp lo cuenta
 `public.count_whatsapp_messages` y se le factura al negocio. El formulario lo dice antes de guardar,

@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { CircleHelp, Clock3, CreditCard, LayoutDashboard, LogOut, Megaphone, Plug, ReceiptText, Settings, ShieldAlert, Users } from 'lucide-react';
+import { Bot, CircleHelp, Clock3, LayoutDashboard, LogOut, Megaphone, Plug, Settings, ShieldAlert } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
@@ -25,16 +25,33 @@ import { CustomerServiceNoticeBanner } from '@/features/provider-status/ui/Custo
 import { UsageAlertsBanner } from '@/features/billing/ui/UsageAlertsBanner';
 import { getAdminViewTarget, setAdminViewTarget } from '@/lib/adminViewContext';
 import { setChatwootAccountId, setChatwootBaseUrl } from '@/lib/chatwootRuntimeConfig';
+import {
+    getCustomerNavItems,
+    isCustomerNavItemActive,
+    type CustomerNavItemId,
+} from '@/features/navigation/model/customerNavigation';
 
 const PAGE_TITLES: Record<string, string> = {
     '/': 'Dashboard',
     '/ayuda': 'Centro de Ayuda',
-    '/facturacion': 'Facturación',
-    '/team': 'Equipo',
     '/ajustes': 'Ajustes',
+    '/ajustes/cuenta': 'Ajustes · Cuenta',
+    '/ajustes/notificaciones': 'Ajustes · Notificaciones',
+    '/ajustes/elegir-plan': 'Ajustes · Elegir plan',
+    '/ajustes/facturacion': 'Ajustes · Facturación',
+    '/ajustes/equipo': 'Ajustes · Equipo',
+    '/asistente-de-ventas': 'Asistente de Ventas',
     '/integraciones': 'Integraciones',
     '/campanas': 'Campañas',
-    '/activar-plan': 'Activar plan',
+};
+
+const NAV_ICONS: Record<CustomerNavItemId, typeof LayoutDashboard> = {
+    dashboard: LayoutDashboard,
+    help: CircleHelp,
+    settings: Settings,
+    'sales-assistant': Bot,
+    integrations: Plug,
+    campaigns: Megaphone,
 };
 
 export const CustomerAppShell = ({ children }: { children: ReactNode }) => {
@@ -55,26 +72,10 @@ export const CustomerAppShell = ({ children }: { children: ReactNode }) => {
         setChatwootBaseUrl(null);
         navigate('/admin');
     };
-    const navItems = [
-        { href: '/', label: 'Dashboard', icon: LayoutDashboard, visible: true },
-        { href: '/ayuda', label: 'Ayuda', icon: CircleHelp, visible: true },
-        { href: '/activar-plan', label: 'Elegir plan', icon: CreditCard, visible: trialActive && canManage },
-        { href: '/facturacion', label: 'Facturación', icon: ReceiptText, visible: canManage && !trialActive },
-        { href: '/team', label: 'Equipo', icon: Users, visible: canManage && !trialActive },
-        { href: '/ajustes', label: 'Ajustes', icon: Settings, visible: true },
-        // Habilitado desde docs/business/SL-PMO-011: Telegram siempre (tope de 1
-        // en trial), Sitio web solo en plan pagado — el gate real vive dentro de
-        // IntegrationsPage, no aquí. Visible también en trial (a diferencia de
-        // Facturación/Equipo) porque conectar Telegram es justamente lo que un
-        // trial puede hacer.
-        { href: '/integraciones', label: 'Integraciones', icon: Plug, visible: canManage },
-        // Dejó de ser un placeholder el 2026-08-05: el submódulo "Campañas
-        // activas de seguimiento" de docs/outbound/ ya está construido. Las
-        // campañas puntuales de esa misma spec siguen pendientes y se anuncian
-        // DENTRO de /campanas, no aquí — un ítem de menú deshabilitado no
-        // explica nada y ocupa lo mismo que uno que funciona.
-        { href: '/campanas', label: 'Campañas', icon: Megaphone, visible: canManage },
-    ].filter((item) => item.visible);
+    const navItems = getCustomerNavItems(canManage).map((item) => ({
+        ...item,
+        icon: NAV_ICONS[item.id],
+    }));
 
     const handleLogout = async () => {
         await signOut();
@@ -102,7 +103,7 @@ export const CustomerAppShell = ({ children }: { children: ReactNode }) => {
                                     <SidebarMenuItem key={item.href}>
                                         <SidebarMenuButton
                                             asChild
-                                            isActive={pathname === item.href}
+                                            isActive={isCustomerNavItemActive(pathname, item.href)}
                                             tooltip={item.label}
                                             size="lg"
                                         >
@@ -163,7 +164,7 @@ export const CustomerAppShell = ({ children }: { children: ReactNode }) => {
                             </span>
                         </p>
                         <Button asChild size="sm" className="shrink-0 bg-[#152252] text-white hover:bg-[#152252]/90">
-                            <Link to="/activar-plan">
+                            <Link to="/ajustes/elegir-plan">
                                 {accessState.paymentUnderReview ? 'Ver estado del pago' : 'Elegir plan y activar'}
                             </Link>
                         </Button>

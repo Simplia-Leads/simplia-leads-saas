@@ -37,11 +37,12 @@ El soporte es hibrido: el ticket es el registro unico y visible para el cliente 
 | --- | --- | --- | --- |
 | Dashboard | / | Activo | Dashboard con sus tabs internas. |
 | Ayuda | /ayuda | Activo | Centro de Ayuda filtrado por rol y estado. |
-| Facturacion | /facturacion | Activo / admin | Plan, consumo, alertas, datos fiscales, periodos y comprobantes. |
-| Equipo | /team | Activo / admin | Integrantes y permisos. |
-| Campanas | Sin ruta | Proximamente / admin | Visible y deshabilitado (modulo Outbound futuro). |
-| Integraciones | Sin ruta | Proximamente / admin | Visible y deshabilitado (conexion de canales futura). |
-| Ajustes | /ajustes | En habilitacion | Cuenta, preferencias, notificaciones y configuracion del bot. |
+| Ajustes | /ajustes | Activo | Cuenta y navegación contextual a Notificaciones, Elegir plan, Facturación y Equipo según rol/estado. |
+| Asistente de Ventas | /asistente-de-ventas | Activo / admin | Disponibilidad, comportamiento, versiones y publicación del asistente. |
+| Integraciones | /integraciones | Activo / admin | Telegram y sitio web según tier. |
+| Campanas | /campanas | Activo / admin | Seguimiento automático; campañas puntuales se anuncian dentro como Próximamente. |
+
+Facturación (`/ajustes/facturacion`), Equipo (`/ajustes/equipo`) y Elegir plan (`/ajustes/elegir-plan`) no son ítems principales.
 
 `Onboarding` no aparece en el sidebar. `ProtectedRoute` lo abre automaticamente solo cuando el negocio todavia debe completarlo, en la ruta `/configuracion-inicial` (el enlace historico `/onboarding-bre` sigue funcionando mediante una redireccion permanente). Dentro de Ayuda se conserva como categoria educativa.
 
@@ -535,8 +536,8 @@ Cada ficha contiene la narracion completa y la accion que debe verse en pantalla
 - **Duracion objetivo:** 4 min 50 seg
 - **Audiencia:** Propietarios, administradores y responsable administrativo del negocio
 - **Objetivo:** Que el cliente comprenda que incluye su plan, cuanto ha consumido, cuando se generan excedentes, cuanto podria pagar y como completar el pago sin sorpresas.
-- **Descripcion:** Recorrido completo por /facturacion: plan contratado, consumo de SQLs y WhatsApp, alertas, proximo cobro, datos fiscales, periodos y comprobantes. Guion aprobado por jefatura (`Video_18_Plan_Consumo_Facturacion_Pagos_SimpliaLeads`, 29 de julio de 2026).
-- **Pantalla o flujo:** Ruta /facturacion: tarjeta de plan, consumo de SQLs, consumo de WhatsApp, alertas, proximo pago, datos de facturacion, periodos y carga de comprobante.
+- **Descripcion:** Recorrido completo por Ajustes → Facturación: plan contratado, consumo de SQLs y WhatsApp, alertas, proximo cobro, datos fiscales, periodos y comprobantes. Guion aprobado por jefatura (`Video_18_Plan_Consumo_Facturacion_Pagos_SimpliaLeads`, 29 de julio de 2026).
+- **Pantalla o flujo:** Ruta `/ajustes/facturacion`: tarjeta de plan, consumo de SQLs, consumo de WhatsApp, alertas, proximo pago, datos de facturacion, periodos y carga de comprobante.
 
 #### Guion con timestamps
 
@@ -558,28 +559,28 @@ Cada ficha contiene la narracion completa y la accion que debe verse en pantalla
 
 ### Video 19. Equipo, permisos y ajustes
 
-- **Seccion:** Ajustes
-- **Estado:** Grabable cuando Ajustes este habilitado
+- **Seccion:** Equipo, Ajustes y Asistente de Ventas
+- **Estado:** Grabable tras QA de la reorganización
 - **Duracion objetivo:** 4 min
 - **Audiencia:** Company owner, company admin y gerencia
-- **Objetivo:** Explicar invitaciones, roles y el modulo Ajustes: cuenta, preferencias, notificaciones y configuracion del bot.
-- **Descripcion:** Guion para el modulo de equipo y la pantalla Ajustes del dashboard.
-- **Pantalla o flujo:** Pantalla Equipo actual y pantalla Ajustes con sus secciones.
+- **Objetivo:** Explicar invitaciones, roles, Ajustes y el módulo Asistente de Ventas.
+- **Descripcion:** Guion para `/ajustes/equipo`, las subrutas de Ajustes y el Asistente de Ventas.
+- **Pantalla o flujo:** Ajustes → Equipo/Cuenta/Notificaciones y Asistente de Ventas.
 
 #### Guion con timestamps
 
 | Tiempo | Voz en off | Pantalla / accion |
 | --- | --- | --- |
-| 0:00-0:25 | Este video cubre Equipo y Ajustes. Equipo administra los usuarios del negocio; Ajustes concentra la configuracion de cuenta, preferencias, notificaciones y el comportamiento del bot. | Mostrar sidebar Equipo/Ajustes. |
-| 0:25-1:10 | Desde Equipo, un administrador puede invitar usuarios por correo y asignar rol. No todos los usuarios necesitan acceso completo; el rol debe corresponder al trabajo real de la persona. | Mostrar /team. |
+| 0:00-0:25 | Este video cubre Ajustes y Asistente de Ventas. Ajustes concentra cuenta, notificaciones, plan, facturacion y equipo; Asistente de Ventas controla cuándo y cómo responde el asistente. | Mostrar sidebar y navegación interna de Ajustes. |
+| 0:25-1:10 | Desde Ajustes → Equipo, un administrador puede invitar usuarios por correo y asignar rol. No todos los usuarios necesitan acceso completo; el rol debe corresponder al trabajo real de la persona. | Mostrar /ajustes/equipo. |
 | 1:10-1:50 | Roles como administrador de proyecto, marketing, operador o solo lectura limitan que tabs puede ver cada usuario. Esto protege informacion y evita que personas operativas entren a configuraciones que no necesitan. | Mostrar tabla simple de roles. |
 | 1:50-2:25 | Propietario y administrador tienen mas visibilidad, incluida facturacion y equipo. Deben usarse para responsables reales, no como rol por defecto. Administrador de plataforma corresponde a Simplia, no al cliente. | Resaltar roles admin. |
-| 2:25-3:20 | En Ajustes, la seccion Cuenta permite cambiar el nombre del negocio y la contrasena; Notificaciones define los correos que usa el bot para dudas, errores y cancelaciones; y la seccion Bot permite editar preguntas frecuentes, plantillas, tono, sedes, horarios, apagar el asistente por completo y definir su horario de atencion. | Recorrer secciones de Ajustes. |
-| 3:20-4:00 | Cada cambio del bot crea una nueva version que primero se revisa y luego se publica. Si un cambio no funciona como esperabas, puedes volver a la version anterior. El objetivo del bot, citas o reuniones, se definio al crear el proyecto y no se puede cambiar desde aqui. | Mostrar publicar version y historial. |
+| 2:25-3:20 | En Ajustes, Cuenta permite cambiar el nombre del negocio y la contraseña; Notificaciones define los correos de avisos; según el estado también aparecen Elegir plan, Facturación y Equipo. Asistente de Ventas es un módulo independiente para FAQs, plantillas, tono, sedes, horarios y disponibilidad. | Recorrer Ajustes y abrir Asistente de Ventas. |
+| 3:20-4:00 | Cada cambio del asistente crea una nueva versión que primero se revisa y luego se publica. Si no funciona como esperabas, puedes volver a una anterior. El objetivo —citas o reuniones— se definió durante la configuración inicial y no cambia aquí. | Mostrar publicar versión e historial. |
 
-**Dudas que cubre:** Invitar usuarios con rol incorrecto; dar permisos de admin por comodidad; editar el bot sin revisar el cambio antes de publicar.
+**Dudas que cubre:** Invitar usuarios con rol incorrecto; dar permisos de admin por comodidad; editar el asistente sin revisar el cambio antes de publicar.
 
-**Nota para ajuste comercial:** Enfatizar seguridad y control: cada usuario con el permiso que necesita y cada cambio del bot publicado a proposito. No grabar la parte de Bot hasta que el modulo Ajustes -> Bot este operativo y haya pasado QA.
+**Nota para ajuste comercial:** Enfatizar seguridad y control: cada usuario con el permiso que necesita y cada cambio del asistente publicado a propósito. No grabar Asistente de Ventas hasta que la nueva navegación pase QA.
 
 ### Video 20. Soporte y problemas comunes
 
@@ -665,7 +666,7 @@ Este banco contiene 24 preguntas candidatas. La base productiva tiene 23 FAQs pu
 | --- | --- |
 | Quien puede invitar usuarios? | Propietario, administrador o perfiles administrativos permitidos. |
 | Que rol debo asignar? | El menor permiso suficiente: administrador de proyecto para configurar sin ver facturacion/equipo, marketing para analisis de campanas, operador para gestion diaria, solo lectura para consulta. |
-| Donde cambio ajustes de cuenta? | En Ajustes, seccion Cuenta: nombre del negocio y contrasena. Las notificaciones y la configuracion del bot tambien viven en Ajustes para perfiles administrativos. |
+| Donde cambio ajustes de cuenta? | En Ajustes → Cuenta: nombre del negocio y contraseña. Notificaciones, Facturación, Equipo o Elegir plan aparecen allí según tu rol y estado; el comportamiento se configura en Asistente de Ventas. |
 
 ### Soporte
 

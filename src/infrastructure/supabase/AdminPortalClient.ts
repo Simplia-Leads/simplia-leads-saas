@@ -147,7 +147,7 @@ export const adminSaveChatwootCredentials = async (
     chatwootBaseUrl?: string | null,
     /**
      * Clave de OpenAI de la APP (la de Simplia, del Project `Simplia Leads SaaS - <Negocio>`): cubre
-     * dashboard, reportes y Ajustes → Bot. Obligatoria para activar. Es distinta
+     * dashboard, reportes y Asistente de Ventas. Obligatoria para activar. Es distinta
      * de la clave del bot, que trae y paga el propio negocio en su onboarding.
      */
     appOpenAiKey?: string,

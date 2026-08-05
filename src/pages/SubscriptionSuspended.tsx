@@ -31,7 +31,7 @@ const SubscriptionSuspended = ({ status }: SubscriptionSuspendedProps) => {
                 </CardHeader>
                 <CardContent className="space-y-3">
                     <Button asChild className="w-full">
-                        <Link to="/facturacion">Ir a Facturación y pagar</Link>
+                        <Link to="/ajustes/facturacion">Ir a Facturación y pagar</Link>
                     </Button>
                     <Button asChild variant="secondary" className="w-full">
                         <Link to="/ayuda">Abrir Centro de Ayuda</Link>

@@ -41,7 +41,7 @@ const ActivationForm = ({ row, onActivated }: { row: PendingActivationRow; onAct
     const [apiToken, setApiToken] = useState("");
     const [showApiToken, setShowApiToken] = useState(false);
     // Clave de OpenAI de la APP: la crea Simplia en el Project propio de este
-    // cliente (Simplia Leads SaaS - <Negocio>) y cubre reportes + Ajustes → Bot.
+    // cliente (Simplia Leads SaaS - <Negocio>) y cubre reportes + Asistente de Ventas.
     // Es distinta de la clave del bot, que trae y paga el propio negocio.
     const [appOpenAiKey, setAppOpenAiKey] = useState("");
     const [showAppOpenAiKey, setShowAppOpenAiKey] = useState(false);
@@ -276,7 +276,7 @@ const ActivationForm = ({ row, onActivated }: { row: PendingActivationRow; onAct
                 <div className="text-xs text-muted-foreground">
                     <p>
                         Clave de <strong>Simplia</strong> (nosotros asumimos este costo). Cubre el dashboard, los reportes
-                        y Ajustes → Bot. No confundir con la del bot, que trae el negocio.
+                        y Asistente de Ventas. No confundir con la del bot, que trae el negocio.
                     </p>
                     <p className="mt-1">
                         Estándar: en OpenAI crea el Project{" "}

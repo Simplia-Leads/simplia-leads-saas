@@ -137,7 +137,12 @@ export interface AdminDiscountRow {
 }
 
 /** Navegación/filtro compartido entre los módulos del portal admin. */
-export type AdminPortalTab = "subscriptions" | "activations" | "invoices" | "plans" | "support" | "operations";
+export const ADMIN_PORTAL_TABS = ["companies", "finance", "support", "operations"] as const;
+export const COMPANIES_SUB_TABS = ["subscriptions", "activations", "invoices"] as const;
+export const FINANCE_SUB_TABS = ["plans", "metrics"] as const;
+export type AdminPortalTab = (typeof ADMIN_PORTAL_TABS)[number];
+export type CompaniesSubTab = (typeof COMPANIES_SUB_TABS)[number];
+export type FinanceSubTab = (typeof FINANCE_SUB_TABS)[number];
 export type ActivationsSubTab = "payments" | "chatwoot";
 
 export interface OrgFilter {

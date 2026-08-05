@@ -52,7 +52,7 @@ export const ConversationMessageList = ({ messages, loading }: ConversationMessa
                                 : "rounded-tl-none border bg-background text-foreground"
                                 }`}>
                                 <div className="mb-1 text-[10px] font-bold uppercase opacity-70">
-                                    {isOutgoing ? "Agente / Bot" : "Cliente"}
+                                    {isOutgoing ? "Agente / Asistente" : "Cliente"}
                                 </div>
                                 <p className="whitespace-pre-wrap break-words">{getMessageText(message)}</p>
                                 <div className="mt-1 text-right text-[9px] opacity-60">

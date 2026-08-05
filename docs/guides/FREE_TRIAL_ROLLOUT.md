@@ -143,8 +143,8 @@ organizations`):
   eventos CAPI.
 - `/integraciones`: Telegram conectable (tope de 1 — un segundo intento debe
   rechazarse con 403 desde el backend, no solo desde la UI); Sitio web
-  bloqueado con candado + CTA a `/activar-plan`.
-- Ajustes → Bot: "Disponibilidad del bot" (kill switch + horario) funciona
+  bloqueado con candado + CTA a `/ajustes/elegir-plan`.
+- Asistente de Ventas: "Disponibilidad del asistente" (kill switch + horario) funciona
   con normalidad; "Configuración del asistente" bloqueada — un intento
   directo de `publish_prompt_version`/`update_bot_settings_module` contra
   `onboarding-bre-api` debe devolver 403.

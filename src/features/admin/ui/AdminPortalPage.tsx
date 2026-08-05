@@ -5,7 +5,13 @@ import { Activity, LogOut, ShieldCheck } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useAuth } from "@/context/useAuth";
-import type { ActivationsSubTab, AdminPortalTab, OrgFilter } from "@/features/admin/model/types";
+import type {
+    ActivationsSubTab,
+    AdminPortalTab,
+    CompaniesSubTab,
+    FinanceSubTab,
+    OrgFilter,
+} from "@/features/admin/model/types";
 import {
     effectiveProviderStatus,
     PROVIDER_STATUS_LABELS,
@@ -19,10 +25,13 @@ import { PlansTab } from "./PlansTab";
 import { SubscriptionsTab } from "./SubscriptionsTab";
 import { TrialsTab } from "./TrialsTab";
 import { SupportTab } from "./support/SupportTab";
+import { MetricsTab } from "./MetricsTab";
 
 export const AdminPortalPage = () => {
     const { role, user, signOut } = useAuth();
-    const [activeTab, setActiveTab] = useState<AdminPortalTab>("subscriptions");
+    const [activeTab, setActiveTab] = useState<AdminPortalTab>("companies");
+    const [companiesSubTab, setCompaniesSubTab] = useState<CompaniesSubTab>("subscriptions");
+    const [financeSubTab, setFinanceSubTab] = useState<FinanceSubTab>("plans");
     const [activationsSubTab, setActivationsSubTab] = useState<ActivationsSubTab>("payments");
     const [orgFilter, setOrgFilter] = useState<OrgFilter | null>(null);
     const providerStatusQuery = useQuery({
@@ -33,10 +42,11 @@ export const AdminPortalPage = () => {
     });
     const providerStatus = effectiveProviderStatus(providerStatusQuery.data?.source);
 
-    const navigateToOrg = (tab: AdminPortalTab, org: OrgFilter, subTab?: ActivationsSubTab) => {
+    const navigateToOrg = (subTab: CompaniesSubTab, org: OrgFilter, activationSubTab?: ActivationsSubTab) => {
         setOrgFilter(org);
-        setActiveTab(tab);
-        if (subTab) setActivationsSubTab(subTab);
+        setActiveTab("companies");
+        setCompaniesSubTab(subTab);
+        if (activationSubTab) setActivationsSubTab(activationSubTab);
     };
 
     if (role !== "platform_admin") {
@@ -79,42 +89,56 @@ export const AdminPortalPage = () => {
             <main className="mx-auto max-w-6xl px-6 py-8">
                 <Tabs value={activeTab} onValueChange={(value) => setActiveTab(value as AdminPortalTab)}>
                     <TabsList className="mb-6 h-auto flex-wrap justify-start">
-                        <TabsTrigger value="subscriptions">Suscripciones</TabsTrigger>
-                        <TabsTrigger value="activations">Activaciones</TabsTrigger>
-                        <TabsTrigger value="invoices">Facturas</TabsTrigger>
-                        <TabsTrigger value="plans">Planes</TabsTrigger>
+                        <TabsTrigger value="companies">Empresas</TabsTrigger>
+                        <TabsTrigger value="finance">Finanzas</TabsTrigger>
                         <TabsTrigger value="support">Soporte</TabsTrigger>
                         <TabsTrigger value="operations">Operación</TabsTrigger>
                     </TabsList>
-                    <TabsContent value="subscriptions">
-                        <Tabs defaultValue="clients">
-                            <TabsList className="mb-5">
-                                <TabsTrigger value="clients">Clientes</TabsTrigger>
-                                <TabsTrigger value="trials">Pruebas</TabsTrigger>
+                    <TabsContent value="companies">
+                        <Tabs value={companiesSubTab} onValueChange={(value) => setCompaniesSubTab(value as CompaniesSubTab)}>
+                            <TabsList className="mb-5 h-auto flex-wrap justify-start">
+                                <TabsTrigger value="subscriptions">Suscripciones</TabsTrigger>
+                                <TabsTrigger value="activations">Activaciones</TabsTrigger>
+                                <TabsTrigger value="invoices">Facturas</TabsTrigger>
                             </TabsList>
-                            <TabsContent value="clients">
-                                <SubscriptionsTab
+                            <TabsContent value="subscriptions">
+                                <Tabs defaultValue="clients">
+                                    <TabsList className="mb-5">
+                                        <TabsTrigger value="clients">Clientes</TabsTrigger>
+                                        <TabsTrigger value="trials">Pruebas</TabsTrigger>
+                                    </TabsList>
+                                    <TabsContent value="clients">
+                                        <SubscriptionsTab
+                                            orgFilter={orgFilter}
+                                            onClearOrgFilter={() => setOrgFilter(null)}
+                                            onNavigateToOrg={navigateToOrg}
+                                        />
+                                    </TabsContent>
+                                    <TabsContent value="trials"><TrialsTab /></TabsContent>
+                                </Tabs>
+                            </TabsContent>
+                            <TabsContent value="activations">
+                                <ActivationsTab
                                     orgFilter={orgFilter}
                                     onClearOrgFilter={() => setOrgFilter(null)}
-                                    onNavigateToOrg={navigateToOrg}
+                                    subTab={activationsSubTab}
+                                    onSubTabChange={setActivationsSubTab}
                                 />
                             </TabsContent>
-                            <TabsContent value="trials"><TrialsTab /></TabsContent>
+                            <TabsContent value="invoices">
+                                <InvoicesTab orgFilter={orgFilter} onClearOrgFilter={() => setOrgFilter(null)} />
+                            </TabsContent>
                         </Tabs>
                     </TabsContent>
-                    <TabsContent value="activations">
-                        <ActivationsTab
-                            orgFilter={orgFilter}
-                            onClearOrgFilter={() => setOrgFilter(null)}
-                            subTab={activationsSubTab}
-                            onSubTabChange={setActivationsSubTab}
-                        />
-                    </TabsContent>
-                    <TabsContent value="invoices">
-                        <InvoicesTab orgFilter={orgFilter} onClearOrgFilter={() => setOrgFilter(null)} />
-                    </TabsContent>
-                    <TabsContent value="plans">
-                        <PlansTab />
+                    <TabsContent value="finance">
+                        <Tabs value={financeSubTab} onValueChange={(value) => setFinanceSubTab(value as FinanceSubTab)}>
+                            <TabsList className="mb-5">
+                                <TabsTrigger value="plans">Planes</TabsTrigger>
+                                <TabsTrigger value="metrics">Métricas</TabsTrigger>
+                            </TabsList>
+                            <TabsContent value="plans"><PlansTab /></TabsContent>
+                            <TabsContent value="metrics"><MetricsTab /></TabsContent>
+                        </Tabs>
                     </TabsContent>
                     <TabsContent value="support">
                         <SupportTab />

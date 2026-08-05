@@ -12,10 +12,10 @@ interface PlanLockedOverlayProps {
 
 // Presentational-only wrapper (no business logic — src/shared/ui rule): renders
 // its children dimmed and non-interactive behind a lock card with an upsell CTA
-// to /activar-plan. Callers decide WHETHER to lock (planTier check lives in the
+// to /ajustes/elegir-plan. Callers decide WHETHER to lock (planTier check lives in the
 // consuming feature, not here) — this component only renders the locked look.
 // Used for the 3 trial-gated dashboard surfaces (Meta Ads Insights, Meta CAPI
-// config, Ajustes → Bot → Configuración del asistente) so a trial business sees
+// config, Asistente de Ventas → Configuración del asistente) so a trial business sees
 // what it's missing instead of the feature vanishing outright.
 export function PlanLockedOverlay({ title, description, children, className }: PlanLockedOverlayProps) {
     return (
@@ -33,7 +33,7 @@ export function PlanLockedOverlay({ title, description, children, className }: P
                         <p className="text-sm text-muted-foreground">{description}</p>
                     </div>
                     <Button asChild size="sm">
-                        <Link to="/activar-plan">Disponible en el plan completo</Link>
+                        <Link to="/ajustes/elegir-plan">Disponible en el plan completo</Link>
                     </Button>
                 </div>
             </div>

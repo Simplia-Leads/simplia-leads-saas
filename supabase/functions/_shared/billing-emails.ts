@@ -164,7 +164,7 @@ export const renderBillingDunningEmail = ({
                 escapeHtml(copy.note),
             ].filter(Boolean),
             ...(appBaseUrl
-                ? { cta: { label: "Ir a Facturación", url: `${appBaseUrl.replace(/\/$/, "")}/facturacion` } }
+                ? { cta: { label: "Ir a Facturación", url: `${appBaseUrl.replace(/\/$/, "")}/ajustes/facturacion` } }
                 : {}),
             footnote: "También puedes responder este correo con el comprobante en PNG, JPG o PDF.",
             supportEmail: "facturacion@simpliaconsulting.com",
@@ -206,7 +206,7 @@ export const renderUsageAlertEmail = (input: {
             title,
             paragraphsHtml: [lead, "Puedes revisar el detalle en Facturación."],
             ...(input.appBaseUrl
-                ? { cta: { label: "Ir a Facturación", url: `${input.appBaseUrl.replace(/\/$/, "")}/facturacion` } }
+                ? { cta: { label: "Ir a Facturación", url: `${input.appBaseUrl.replace(/\/$/, "")}/ajustes/facturacion` } }
                 : {}),
             supportEmail: "facturacion@simpliaconsulting.com",
         }),
@@ -258,7 +258,7 @@ export const renderBillingTransactionalEmail = (input: {
             title: copy.title,
             paragraphsHtml: copy.paragraphs.filter(Boolean),
             ...(input.appBaseUrl
-                ? { cta: { label: "Ir a Facturación", url: `${input.appBaseUrl.replace(/\/$/, "")}/facturacion` } }
+                ? { cta: { label: "Ir a Facturación", url: `${input.appBaseUrl.replace(/\/$/, "")}/ajustes/facturacion` } }
                 : {}),
             supportEmail: "facturacion@simpliaconsulting.com",
         }),

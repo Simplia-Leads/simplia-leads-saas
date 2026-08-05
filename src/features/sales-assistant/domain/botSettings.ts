@@ -1,5 +1,5 @@
 /**
- * Domain types + pure rules for the customer-facing bot settings (module Ajustes → Bot).
+ * Domain types + pure rules for the customer-facing sales assistant settings.
  * Mirrors the payloads served by onboarding-bre-api's settings actions.
  * The operational objective (appointments ↔ meetings) is IMMUTABLE by design — these
  * types deliberately expose it read-only and no update payload exists for it.

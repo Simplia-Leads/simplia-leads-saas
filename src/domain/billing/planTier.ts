@@ -11,7 +11,7 @@ export type PlanTier = "trial" | "paid";
 // - Meta Ads Insights table (Tendencias)
 // - Meta CAPI config panel (Seguimiento) + the CAPI events it would send
 // - creating a Sitio web (web_widget) channel in /integraciones
-// - Ajustes → Bot → "Configuración del asistente" (prompt editing/publish)
+// - Asistente de Ventas → "Configuración del asistente" (prompt editing/publish)
 // - Conversaciones: replying to a lead, changing its label and toggling the
 //   `agente` bot switch. A trial still SEES the whole history, read-only.
 export type TrialLockedFeature =

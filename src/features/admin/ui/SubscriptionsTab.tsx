@@ -14,7 +14,7 @@ import {
     formatUsageLabel,
     formatWhatsappUsageLabel,
     type ActivationsSubTab,
-    type AdminPortalTab,
+    type CompaniesSubTab,
     type AdminSubscriptionRow,
     type AdminSubscriptionStatus,
     type OrgFilter,
@@ -31,7 +31,7 @@ const ALL_PLANS = "all";
 interface SubscriptionsTabProps {
     orgFilter?: OrgFilter | null;
     onClearOrgFilter?: () => void;
-    onNavigateToOrg?: (tab: AdminPortalTab, org: OrgFilter, subTab?: ActivationsSubTab) => void;
+    onNavigateToOrg?: (subTab: CompaniesSubTab, org: OrgFilter, activationSubTab?: ActivationsSubTab) => void;
 }
 
 export const SubscriptionsTab = ({

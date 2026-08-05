@@ -29,7 +29,7 @@ Contexto: el CIERRE de períodos ya funcionaba (`close_due_billing_periods`, men
 - `organization-integrations-api`: `admin_update_billing_period_payment` ahora **reactiva la suscripción** al marcar pagado/condonado (reconciliador inmediato).
 
 ### Frontend (CÓDIGO listo — `npm run check` verde)
-- `src/pages/FacturacionPage.tsx` + ruta protegida `/facturacion` (`AppRouter.tsx`): el negocio ve sus períodos y paga por transferencia subiendo comprobante.
+- `src/pages/FacturacionPage.tsx` + ruta protegida `/ajustes/facturacion` (`AppRouter.tsx`): el negocio ve sus períodos y paga por transferencia subiendo comprobante.
 - `PaymentsOnboardingClient.ts`: métodos recurrentes (`listMyBillingPeriods`, `startRecurringPayment`, `uploadRecurringProof`, `submitRecurringForReview`).
 
 ## 2. Parte B — tarjeta tokenizada (proxy enabler + documentada)
@@ -63,7 +63,7 @@ npm run build   # luego el deploy que uses (wrangler / CI)
 ## 4. Verificación post-deploy (con orgs efímeras)
 1. Forzar un período vencido impago en una org efímera (`metadata.ephemeral_test=true`).
 2. Invocar `send-billing-reminders` → revisar correo + `reminders_sent`.
-3. Como negocio: `/facturacion` → subir comprobante → enviar a revisión.
+3. Como negocio: `/ajustes/facturacion` → subir comprobante → enviar a revisión.
 4. Como admin: `/admin → Facturas` → aprobar → período `paid` + `tax_document` + suscripción reactivada.
 5. Dejar otro impago 20d → correr `suspend_overdue_subscriptions()` → `suspended` → dashboard bloqueado → marcar pagado → reactiva.
 6. Purgar las orgs efímeras (`purge_organization_data`); confirmar Test/Steve/Test 3 intactas. `npm run check` verde. Invariantes `whitebox_billing_invariants.sql` 0 filas.

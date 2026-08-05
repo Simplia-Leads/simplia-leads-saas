@@ -3,6 +3,7 @@ import { BrowserRouter, Route, Routes } from "react-router-dom";
 import ProtectedRoute from "@/components/ProtectedRoute";
 import { DashboardDataProvider } from "@/context/DashboardDataContext";
 import LegacyOnboardingRedirect from "@/app/LegacyOnboardingRedirect";
+import PreservingRedirect from "@/app/PreservingRedirect";
 import { LEGACY_ONBOARDING_PATH, ONBOARDING_PATH } from "@/app/routes";
 
 const Login = lazy(() => import("@/pages/Login"));
@@ -19,6 +20,14 @@ const Team = lazy(() => import("@/pages/Team"));
 const FacturacionPage = lazy(() => import("@/pages/FacturacionPage"));
 const HelpCenterPage = lazy(() => import("@/features/help-center/ui/HelpCenterPage"));
 const SettingsPage = lazy(() => import("@/features/settings/ui/SettingsPage"));
+const SettingsIndexRedirect = lazy(() => import("@/features/settings/ui/SettingsPage")
+    .then((module) => ({ default: module.SettingsIndexRedirect })));
+const AccountSection = lazy(() => import("@/features/settings/ui/sections/AccountSection")
+    .then((module) => ({ default: module.AccountSection })));
+const NotificationsSection = lazy(() => import("@/features/settings/ui/sections/NotificationsSection")
+    .then((module) => ({ default: module.NotificationsSection })));
+const SalesAssistantPage = lazy(() => import("@/features/sales-assistant/ui/SalesAssistantPage")
+    .then((module) => ({ default: module.SalesAssistantPage })));
 const IntegrationsPage = lazy(() => import("@/features/integrations/ui/IntegrationsPage"));
 const CampaignsPage = lazy(() => import("@/features/campaigns/ui/CampaignsPage"));
 const DashboardLayout = lazy(() => import("@/components/DashboardLayout"));
@@ -44,34 +53,13 @@ export const AppRouter = () => (
                 <Route path="/checkout/status" element={<CheckoutLookupPage />} />
                 <Route path="/checkout/status/:token" element={<CheckoutStatusPage />} />
                 <Route path="/terminos" element={<TermsPage />} />
-                <Route
-                    path="/activar-plan"
-                    element={
-                        <ProtectedRoute allowedRoles={['company_owner', 'company_admin']}>
-                            <ActivatePlanPage />
-                        </ProtectedRoute>
-                    }
-                />
+                <Route path="/activar-plan" element={<PreservingRedirect to="/ajustes/elegir-plan" />} />
                 <Route path="/register" element={<Register />} />
                 <Route path="/register/:token" element={<Register />} />
                 <Route path="/forgot-password" element={<ForgotPassword />} />
                 <Route path="/reset-password" element={<ResetPassword />} />
-                <Route
-                    path="/team"
-                    element={
-                        <ProtectedRoute allowedRoles={['company_owner', 'company_admin']}>
-                            <CustomerAppShell><Team /></CustomerAppShell>
-                        </ProtectedRoute>
-                    }
-                />
-                <Route
-                    path="/facturacion"
-                    element={
-                        <ProtectedRoute allowedRoles={['company_owner', 'company_admin']}>
-                            <CustomerAppShell><FacturacionPage /></CustomerAppShell>
-                        </ProtectedRoute>
-                    }
-                />
+                <Route path="/team" element={<PreservingRedirect to="/ajustes/equipo" />} />
+                <Route path="/facturacion" element={<PreservingRedirect to="/ajustes/facturacion" />} />
                 <Route
                     path="/ayuda"
                     element={
@@ -85,6 +73,23 @@ export const AppRouter = () => (
                     element={
                         <ProtectedRoute>
                             <CustomerAppShell><SettingsPage /></CustomerAppShell>
+                        </ProtectedRoute>
+                    }
+                >
+                    <Route index element={<SettingsIndexRedirect />} />
+                    <Route path="cuenta" element={<AccountSection />} />
+                    <Route path="notificaciones" element={<NotificationsSection />} />
+                    <Route path="elegir-plan" element={<ActivatePlanPage />} />
+                    <Route path="facturacion" element={<FacturacionPage />} />
+                    <Route path="equipo" element={<Team />} />
+                    <Route path="bot" element={<PreservingRedirect to="/asistente-de-ventas" />} />
+                    <Route path="*" element={<SettingsIndexRedirect />} />
+                </Route>
+                <Route
+                    path="/asistente-de-ventas"
+                    element={
+                        <ProtectedRoute allowedRoles={['company_owner', 'company_admin']}>
+                            <CustomerAppShell><SalesAssistantPage /></CustomerAppShell>
                         </ProtectedRoute>
                     }
                 />

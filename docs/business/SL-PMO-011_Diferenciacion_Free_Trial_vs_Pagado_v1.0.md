@@ -40,9 +40,9 @@ generación del bot (`onboarding-bre-api`), que es la pieza más compleja y frá
 | # | Superficie | Trial | Pagado |
 | --- | --- | --- | --- |
 | 1 | Persistencia de citas/reuniones agendadas por el bot | El bot confirma por chat, crea el evento de Calendar y envía los correos (lead + negocio) — pero **no** inserta en `public.scheduled_appointments` ni dispara Meta CAPI | Todo lo anterior + persiste y dispara CAPI |
-| 2 | Meta Ads Insights (Tendencias) / Meta CAPI (Seguimiento) | Visible pero bloqueado con candado + CTA a `/activar-plan` | Disponible |
+| 2 | Meta Ads Insights (Tendencias) / Meta CAPI (Seguimiento) | Visible pero bloqueado con candado + CTA a `/ajustes/elegir-plan` | Disponible |
 | 3 | Canales en Integraciones (`/integraciones`) | Solo Telegram, tope de 1 | Telegram + Sitio web, sin tope |
-| 4 | Ajustes → Bot → "Configuración del asistente" (editar comportamiento/FAQs/plantillas/filtros, publicar/revertir versión) | Bloqueado (candado en UI + 403 en backend) | Disponible |
+| 4 | Asistente de Ventas → "Configuración del asistente" (editar comportamiento/FAQs/plantillas/filtros, publicar/revertir versión) | Bloqueado (candado en UI + 403 en backend) | Disponible |
 | 5 | Panel de conversación (Conversaciones, Seguimiento y Calidad): responder al lead, cambiar su estado y pausar el bot con "Seguimiento manual" | **Solo lectura**: ve todo el historial, no escribe ni etiqueta | Disponible en las 3 pestañas |
 
 **Lo que se mantiene igual a propósito, incluso en trial:**
@@ -50,7 +50,7 @@ generación del bot (`onboarding-bre-api`), que es la pieza más compleja y frá
 - El onboarding exige las mismas 5 integraciones (Meta Ads, Meta CAPI, Google, clave de OpenAI del bot, 3
   correos) — no se relajó nada ahí.
 - El prompt que genera `onboarding-bre-api` es idéntico en trial y en pagado.
-- Ajustes → Bot → "Disponibilidad del bot" (kill switch + horario de atención) sigue disponible en trial —
+- Asistente de Ventas → "Disponibilidad del asistente" (kill switch + horario de atención) sigue disponible en trial —
   son controles operativos básicos (apagar el bot), no personalización.
 
 ## 3. Por qué estas cinco y no otras

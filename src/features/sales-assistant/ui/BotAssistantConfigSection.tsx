@@ -8,7 +8,7 @@ import {
     PROMPT_BLOCK_LABELS,
     type BotSettings,
     type BotSettingsModuleKey,
-} from '../../domain/botSettings';
+} from '../domain/botSettings';
 import { BehaviorForm, FaqsForm, RestrictionsForm, TemplatesForm, FiltersForm } from './BotTextForms';
 import { AgendaForm, LeadFieldsForm, LocationsForm } from './BotStructuredForms';
 
@@ -29,7 +29,7 @@ interface BotAssistantConfigSectionProps {
 }
 
 // Version bar + objective + the 8 prompt module tabs — "Configuración del
-// asistente" (Ajustes → Bot §2). Extracted out of BotSection so it can be
+// asistente" (Asistente de Ventas §2). Extracted out of SalesAssistantPage so it can be
 // rendered once for real and once inside PlanLockedOverlay for a free trial
 // (docs/business/SL-PMO-011) without duplicating this markup.
 export const BotAssistantConfigSection = ({
@@ -48,7 +48,7 @@ export const BotAssistantConfigSection = ({
             <CardContent className="flex flex-wrap items-center gap-3 pt-6">
                 <div className="flex items-center gap-2">
                     <Bot className="h-5 w-5 text-[#152252]" />
-                    <span className="text-sm font-semibold">Versión del bot</span>
+                    <span className="text-sm font-semibold">Versión del asistente</span>
                 </div>
                 {settings.publishedVersion ? (
                     <Badge className="bg-green-600 hover:bg-green-600">
@@ -116,7 +116,7 @@ export const BotAssistantConfigSection = ({
                     </p>
                 ))}
                 <p className="text-muted-foreground">
-                    El bot seguirá usando la versión publicada hasta que pulses «Publicar».
+                    El asistente seguirá usando la versión publicada hasta que pulses «Publicar».
                 </p>
             </div>
         )}
@@ -125,7 +125,7 @@ export const BotAssistantConfigSection = ({
         <Card>
             <CardHeader className="pb-3">
                 <div className="flex items-center gap-2">
-                    <CardTitle className="text-base">Objetivo del bot</CardTitle>
+                    <CardTitle className="text-base">Objetivo del asistente</CardTitle>
                     <Badge variant="secondary">{isAppointments ? 'Citas presenciales' : 'Reuniones virtuales'}</Badge>
                 </div>
                 <CardDescription>

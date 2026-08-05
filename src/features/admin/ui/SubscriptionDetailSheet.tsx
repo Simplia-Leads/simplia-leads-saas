@@ -44,7 +44,7 @@ import {
     formatUsageLabel,
     formatWhatsappUsageLabel,
     type ActivationsSubTab,
-    type AdminPortalTab,
+    type CompaniesSubTab,
     type AdminSubscriptionRow,
     type AdminSubscriptionStatus,
     type OrgFilter,
@@ -123,7 +123,7 @@ interface SubscriptionDetailSheetProps {
     plans: SubscriptionPlan[];
     open: boolean;
     onOpenChange: (open: boolean) => void;
-    onNavigateToOrg: (tab: AdminPortalTab, org: OrgFilter, subTab?: ActivationsSubTab) => void;
+    onNavigateToOrg: (subTab: CompaniesSubTab, org: OrgFilter, activationSubTab?: ActivationsSubTab) => void;
     onChanged: () => void;
 }
 

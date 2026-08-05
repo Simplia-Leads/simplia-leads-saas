@@ -1,82 +1,93 @@
-import { useMemo, useState } from 'react';
-import { Bell, Bot, UserRound } from 'lucide-react';
+import { Navigate, NavLink, Outlet, useLocation } from 'react-router-dom';
+import { Bell, CreditCard, ReceiptText, UserRound, Users } from 'lucide-react';
 import { useAuth } from '@/context/useAuth';
-import { canManageOrganization } from '@/domain/auth/permissions';
-import { AccountSection } from './sections/AccountSection';
-import { NotificationsSection } from './sections/NotificationsSection';
-import { BotSection } from './sections/BotSection';
+import {
+    getDefaultSettingsPath,
+    getVisibleSettingsSectionIds,
+    SETTINGS_SECTIONS,
+    settingsPath,
+    settingsSectionFromPathname,
+    type SettingsSectionId,
+} from '../model/settingsNavigation';
 
-type SettingsSectionId = 'cuenta' | 'notificaciones' | 'bot';
+const SECTION_ICONS: Record<SettingsSectionId, typeof UserRound> = {
+    cuenta: UserRound,
+    notificaciones: Bell,
+    'elegir-plan': CreditCard,
+    facturacion: ReceiptText,
+    equipo: Users,
+};
 
-interface SectionDefinition {
-    id: SettingsSectionId;
-    label: string;
-    description: string;
-    icon: typeof UserRound;
-    adminOnly: boolean;
-}
+const useSettingsNavigationContext = () => {
+    const { role, isAdminViewingAs, accessState, subscriptionStatus, planTier } = useAuth();
+    return {
+        role,
+        isAdminViewingAs,
+        accessStatus: accessState?.status,
+        subscriptionStatus,
+        planTier,
+    };
+};
 
-const SECTIONS: SectionDefinition[] = [
-    { id: 'cuenta', label: 'Cuenta', description: 'Perfil, negocio y contraseña', icon: UserRound, adminOnly: false },
-    { id: 'notificaciones', label: 'Notificaciones', description: 'Avisos del bot y reportes', icon: Bell, adminOnly: true },
-    { id: 'bot', label: 'Bot', description: 'Comportamiento del asistente', icon: Bot, adminOnly: true },
-];
+export const SettingsIndexRedirect = () => {
+    const context = useSettingsNavigationContext();
+    const location = useLocation();
+    return (
+        <Navigate
+            to={`${getDefaultSettingsPath(context)}${location.search}${location.hash}`}
+            replace
+        />
+    );
+};
 
 const SettingsPage = () => {
-    const { role, isAdminViewingAs } = useAuth();
-    const canManage = canManageOrganization(role) || isAdminViewingAs;
-    const visibleSections = useMemo(
-        () => SECTIONS.filter((section) => !section.adminOnly || canManage),
-        [canManage],
-    );
-    const [activeSection, setActiveSection] = useState<SettingsSectionId>('cuenta');
-    const currentSection = visibleSections.some((section) => section.id === activeSection)
-        ? activeSection
-        : 'cuenta';
+    const location = useLocation();
+    const context = useSettingsNavigationContext();
+    const visibleIds = getVisibleSettingsSectionIds(context);
+    const currentSection = settingsSectionFromPathname(location.pathname);
+    const isSettingsRoot = location.pathname === '/ajustes' || location.pathname === '/ajustes/';
+    const isLegacyBotRoute = location.pathname === '/ajustes/bot' || location.pathname === '/ajustes/bot/';
 
-    const renderSection = () => {
-        switch (currentSection) {
-            case 'notificaciones':
-                return <NotificationsSection />;
-            case 'bot':
-                return <BotSection />;
-            case 'cuenta':
-            default:
-                return <AccountSection />;
-        }
-    };
+    if (!isSettingsRoot && !isLegacyBotRoute && (!currentSection || !visibleIds.includes(currentSection))) {
+        return <Navigate to={getDefaultSettingsPath(context)} replace />;
+    }
+
+    const visibleSections = SETTINGS_SECTIONS.filter((section) => visibleIds.includes(section.id));
 
     return (
-        <div className="mx-auto flex max-w-5xl flex-col gap-6 lg:flex-row">
-            <nav className="w-full shrink-0 lg:w-60">
+        <div className="mx-auto flex max-w-7xl flex-col gap-6 lg:flex-row">
+            <nav className="w-full shrink-0 lg:w-64" aria-label="Secciones de Ajustes">
                 <ul className="flex gap-2 overflow-x-auto pb-2 lg:flex-col lg:gap-1 lg:overflow-visible lg:pb-0">
                     {visibleSections.map((section) => {
-                        const isActive = section.id === currentSection;
+                        const Icon = SECTION_ICONS[section.id];
                         return (
                             <li key={section.id}>
-                                <button
-                                    type="button"
-                                    onClick={() => setActiveSection(section.id)}
-                                    className={`flex w-full items-center gap-3 whitespace-nowrap rounded-lg px-3 py-2 text-left text-sm transition-colors lg:whitespace-normal ${
+                                <NavLink
+                                    to={settingsPath(section.id)}
+                                    className={({ isActive }) => `flex w-full items-center gap-3 whitespace-nowrap rounded-lg px-3 py-2 text-left text-sm transition-colors lg:whitespace-normal ${
                                         isActive
                                             ? 'bg-[#152252] text-white'
                                             : 'text-foreground hover:bg-muted'
                                     }`}
                                 >
-                                    <section.icon className="h-4 w-4 shrink-0" />
-                                    <span className="flex flex-col">
-                                        <span className="font-medium">{section.label}</span>
-                                        <span className={`hidden text-xs lg:block ${isActive ? 'text-white/70' : 'text-muted-foreground'}`}>
-                                            {section.description}
-                                        </span>
-                                    </span>
-                                </button>
+                                    {({ isActive }) => (
+                                        <>
+                                            <Icon className="h-4 w-4 shrink-0" />
+                                            <span className="flex flex-col">
+                                                <span className="font-medium">{section.label}</span>
+                                                <span className={`hidden text-xs lg:block ${isActive ? 'text-white/70' : 'text-muted-foreground'}`}>
+                                                    {section.description}
+                                                </span>
+                                            </span>
+                                        </>
+                                    )}
+                                </NavLink>
                             </li>
                         );
                     })}
                 </ul>
             </nav>
-            <div className="min-w-0 flex-1">{renderSection()}</div>
+            <div className="min-w-0 flex-1"><Outlet /></div>
         </div>
     );
 };

@@ -18,7 +18,7 @@ import {
     type BotSettings,
     type BotSettingsModuleKey,
     type BotTemplateEntry,
-} from '../../domain/botSettings';
+} from '../domain/botSettings';
 
 type SaveHandler = (moduleKey: BotSettingsModuleKey, payload: Record<string, unknown>) => Promise<void>;
 
@@ -117,7 +117,7 @@ export const FaqsForm = ({
     return (
         <FormShell
             title="Preguntas frecuentes"
-            description="Preguntas y respuestas aprobadas que tu asistente puede usar. Al guardar, estas reemplazan las FAQs actuales del bot."
+            description="Preguntas y respuestas aprobadas que tu asistente puede usar. Al guardar, estas reemplazan las FAQs actuales del asistente."
         >
             <form
                 className="space-y-4"
@@ -307,7 +307,7 @@ export const FiltersForm = ({
     return (
         <FormShell
             title="Filtros y validaciones"
-            description="Preguntas filtro y reglas que deciden cuándo el bot avanza, pide datos o bloquea la confirmación."
+            description="Preguntas filtro y reglas que deciden cuándo el asistente avanza, pide datos o bloquea la confirmación."
         >
             <form
                 className="space-y-4"
@@ -397,7 +397,7 @@ export const TemplatesForm = ({
     return (
         <FormShell
             title="Plantillas de mensajes"
-            description="Mensajes literales que el bot usa en cada situación. Edita el contenido manteniendo los marcadores entre corchetes, por ejemplo [nombre]."
+            description="Mensajes literales que el asistente usa en cada situación. Edita el contenido manteniendo los marcadores entre corchetes, por ejemplo [nombre]."
         >
             <div className="space-y-4">
                 <Select value={selected} onValueChange={setSelected}>
@@ -425,7 +425,7 @@ export const TemplatesForm = ({
                 {current && TEMPLATE_USAGE_HINTS[current.name] && (
                     <p className="flex items-start gap-2 rounded-md border border-blue-200 bg-blue-50 p-3 text-sm text-[#152252]">
                         <Info className="mt-0.5 h-4 w-4 shrink-0" />
-                        <span><strong>Cuándo la usa el bot:</strong> {TEMPLATE_USAGE_HINTS[current.name]}</span>
+                        <span><strong>Cuándo la usa el asistente:</strong> {TEMPLATE_USAGE_HINTS[current.name]}</span>
                     </p>
                 )}
 

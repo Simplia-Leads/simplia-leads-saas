@@ -175,12 +175,12 @@ const FacturacionPage = () => {
         onSuccess: ({ paymentStatus }) => {
             if (paymentStatus === 'approved') toast.success('Pago PayPhone confirmado y conciliado.');
             else toast.error('PayPhone no confirmó el pago. Puedes intentar de nuevo o pagar por transferencia.');
-            window.history.replaceState({}, '', '/facturacion');
+            window.history.replaceState({}, '', '/ajustes/facturacion');
             queryClient.invalidateQueries({ queryKey: ['my-billing-periods'] });
         },
         onError: (error) => {
             toast.error(error instanceof Error ? error.message : 'No se pudo confirmar PayPhone.');
-            window.history.replaceState({}, '', '/facturacion');
+            window.history.replaceState({}, '', '/ajustes/facturacion');
         },
     });
 

@@ -54,7 +54,7 @@ Regla de oro: las dependencias solo fluyen hacia abajo (`features` puede usar `d
 | `manual-sale` | Registro manual de prospectos/ventas |
 | `onboarding-bre` | Onboarding con IA: scraping público + generación de bot (ver sección 6) |
 | `billing` | Perfil fiscal, períodos recurrentes, estado de cobranza, comprobantes web y acceso durante suspensión |
-| `admin` | Portal interno de Simplia (`/admin`, solo `platform_admin`), reorganizado 2026-07-14 en 4 módulos: Suscripciones, Activaciones, Facturas, Planes — más "Ver dashboard" de cualquier negocio (ver secciones 13.5 y 14) |
+| `admin` | Portal interno de Simplia (`/admin`, solo `platform_admin`): tabs superiores Empresas, Finanzas, Soporte y Operación. Empresas agrupa Suscripciones/Activaciones/Facturas; Finanzas agrupa Planes/Métricas — más "Entrar como administrador" de cualquier negocio (ver secciones 13.5, 14 y 32) |
 
 ### 3.2 Backend — Supabase multi-schema
 
@@ -82,7 +82,7 @@ Las 3 quedan expuestas en PostgREST (`db_schema`), pero solo `public` y `cw` tie
 | `onboarding-bre-api` | Toda la lógica del onboarding BRE: gestión de proyecto, fuentes, scraping (coordinación con el worker Python), contexto, generación de bot | Frontend + worker Python (`x-bre-worker-secret`) |
 | `organization-integrations-api` | Guarda/valida credenciales de Chatwoot (solo `admin_*`, ver sección 13.3) y OpenAI/Meta por organización; al guardar Chatwoot crea automáticamente **dos** webhooks vía su API: el de sincronización ("SimpliaLeads Sync", hacia `chatwoot-label-webhook`) y, si ya hay un objetivo operativo guardado, el del bot de n8n (ver sección 6.1). También hospeda casi todas las acciones `admin_*` del portal `/admin` — suscripciones, activación de Chatwoot, períodos de facturación, planes, descuentos (ver sección 13.5). Honra `x-admin-view-organization` (ver sección 14) para que `/admin` → "Ver dashboard" opere sobre el negocio correcto | Frontend (`ConnectStep`, `/admin`, panel de reportes) |
 | `payments-onboarding-api` | El "payment gate" previo al registro: checkout público sin login (elegir plan, aceptar T&C, pagar por **transferencia** con comprobante o por **PayPhone** con tarjeta —Botón por redirección + Confirm, webhook `NotificacionPago` aprobado—, consultar estado), más las acciones `admin_*` de revisión de pago (aprobar/rechazar/pedir información) que usa `/admin` → Activaciones/Facturas. Ver sección 13.7 | Frontend público (`/checkout*`, `/register/:token`) + `/admin` |
-| `invite-organization-member` | Invita usuarios al equipo de una organización (`supabase.auth.admin.inviteUserByEmail`), lista miembros/invitaciones pendientes. Honra `x-admin-view-organization` | Frontend (`/team`) |
+| `invite-organization-member` | Invita usuarios al equipo de una organización (`supabase.auth.admin.inviteUserByEmail`), lista miembros/invitaciones pendientes. Honra `x-admin-view-organization` | Frontend (`/ajustes/equipo`; `/team` redirige por compatibilidad) |
 | `archive-onboarding-live-data` | Copia lo nuevo de `public.n8n_*`/`scheduled_appointments` (la data "en vivo" que usa el bot de n8n) hacia `cw.*` (archivo histórico), por negocio, en su propio fin de día local | `pg_cron`, cada hora en el minuto 59 (ver sección 11) |
 
 > Van 18 Edge Functions en total (más `_shared/`, que no es una función desplegable). `chatwoot-proxy` y `generate-ai-report` también honran `x-admin-view-organization` — ver sección 14.
@@ -1232,3 +1232,14 @@ Las 19 funciones se redesplegaron y responden correctamente en producción (401/
 
 > **Regenerar `database.types.ts`** cuando una migración cambie una tabla que toquen las funciones:
 > `npx supabase gen types typescript --linked --schema public --schema bre --schema cw > supabase/functions/_shared/database.types.ts`
+
+## 32. Reorganización de navegación cliente y portal interno (2026-08-05)
+
+Cambio exclusivamente de frontend/documentación: no añade migraciones, RLS, Edge Functions ni cambios de n8n.
+
+- Sidebar cliente, en orden fijo: **Dashboard, Ayuda, Ajustes, Asistente de Ventas, Integraciones, Campañas**. Los tres últimos son administrativos; Facturación, Equipo y Elegir plan dejaron de ser ítems principales.
+- Ajustes pasó de estado local a subrutas: `/ajustes/cuenta`, `/ajustes/notificaciones`, `/ajustes/elegir-plan`, `/ajustes/facturacion`, `/ajustes/equipo`. Trial/pago pendiente/revisión muestra Elegir plan y oculta Facturación/Equipo; pagado hace lo contrario. Suspensión/cancelación conserva Facturación. View-as usa el tier efectivo del negocio.
+- `/ajustes` abre Cuenta normalmente y Elegir plan durante `payment_due`/`payment_review`; durante suspensión/cancelación abre Facturación. Las rutas legacy `/facturacion`, `/team`, `/activar-plan` y `/ajustes/bot` conservan `search`/`hash` al redirigir. El retorno recurrente de PayPhone se limpia en `/ajustes/facturacion`.
+- El antiguo módulo `Ajustes → Bot` se extrajo a `src/features/sales-assistant/` y a `/asistente-de-ventas`. La UX visible usa **Asistente de Ventas/asistente**; los contratos (`get_bot_settings`, Vault, n8n, BotFather/tokens y `Simplia Leads - Bot`) conservan nombres técnicos.
+- Portal `/admin`: `AdminPortalTab = companies | finance | support | operations`; Empresas contiene Suscripciones/Activaciones/Facturas, Finanzas contiene Planes/Métricas. Métricas es un placeholder “Próximamente” que no consulta ni inventa datos. Los tres enlaces cruzados del detalle de Suscripciones conservan el filtro de empresa.
+- Pruebas: `tests/features/navigationReorganization.test.mjs` fija orden, permisos/estados, view-as, redirects, PayPhone, jerarquía admin y rebranding visible.

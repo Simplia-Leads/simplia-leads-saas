@@ -62,7 +62,7 @@ const TrialPaymentRequired = ({ accessState }: { accessState: OrganizationAccess
                         </>
                     )}
                     <Button asChild size="lg" className="w-full">
-                        <Link to="/activar-plan"><CreditCard className="mr-2 h-4 w-4" /> Elegir plan y activar</Link>
+                        <Link to="/ajustes/elegir-plan"><CreditCard className="mr-2 h-4 w-4" /> Elegir plan y activar</Link>
                     </Button>
                     <Button asChild variant="outline" className="w-full">
                         <Link to="/ayuda">Ir al centro de ayuda</Link>

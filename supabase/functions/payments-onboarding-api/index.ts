@@ -2125,7 +2125,7 @@ const openRecurringIntentFor = async (supabase: SupabaseClient, billingPeriodId:
     return (data as UnknownRecord | null) ?? null;
 };
 
-// Lista los períodos del negocio + su intent abierto + datos de transferencia (para /facturacion).
+// Lista los períodos del negocio + su intent abierto + datos de transferencia (para /ajustes/facturacion).
 const listMyBillingPeriods = async (supabase: SupabaseClient, member: { organizationId: string }) => {
     const { data: periods, error } = await supabase
         .from("organization_billing_periods").select("*")
@@ -2512,7 +2512,7 @@ const prepareRecurringPayphonePayment = async (
     const { storeId } = payphoneEnv();
     const appBaseUrl = publicOrigin(req);
     if (!appBaseUrl) throw new Error("No se pudo determinar la URL de retorno.");
-    const responseUrl = `${appBaseUrl}/facturacion?payphone_return=1&billingPeriodId=${encodeURIComponent(billingPeriodId)}`;
+    const responseUrl = `${appBaseUrl}/ajustes/facturacion?payphone_return=1&billingPeriodId=${encodeURIComponent(billingPeriodId)}`;
     const prepared = await payphonePrepare({
         ...payphoneAmounts(tax, total, 0.15),
         clientTransactionId: reference,

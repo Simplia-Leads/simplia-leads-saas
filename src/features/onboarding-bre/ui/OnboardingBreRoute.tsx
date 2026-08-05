@@ -194,7 +194,7 @@ const STATUS_LABELS: Record<string, string> = {
     agenda_configured: "Agenda configurada",
     lead_fields_configured: "Datos del lead configurados",
     style_configured: "Estilo configurado",
-    generating_bot: "Generando bot",
+    generating_bot: "Generando asistente",
     ready_for_technical_review: "Listo para revisión técnica",
     pending: "Pendiente",
     queued: "En cola",
@@ -1637,8 +1637,8 @@ const ObjectiveStep = ({ project, onSaved }: { project: OnboardingBreProjectV1; 
     return (
         <div className="space-y-6">
             {mutation.isPending && <LoadingOverlay />}
-            <div><h2 className="text-2xl font-bold">Objetivo operativo</h2><p className="mt-1 text-muted-foreground">Selecciona si el bot debe agendar citas presenciales o reuniones comerciales.</p></div>
-            <Card className="shadow-card animate-fade-in"><CardHeader><div className="flex items-start justify-between"><div><CardTitle>Tipo de agendamiento</CardTitle><CardDescription>Esta elección determina las siguientes preguntas del onboarding: agenda, sedes y datos que pedirá el bot.</CardDescription></div><InfoSeal info={OPERATIONAL_INFO_SEALS.objective} /></div></CardHeader><CardContent className="grid gap-3 md:grid-cols-2">{OBJECTIVE_OPTIONS.map((option) => <SelectableOptionCard key={option.value} selected={objective === option.value} icon={option.value === "meetings" ? CalendarDays : MapPin} label={option.label} description={option.description} onClick={() => setObjective(option.value)} />)}</CardContent></Card>
+            <div><h2 className="text-2xl font-bold">Objetivo operativo</h2><p className="mt-1 text-muted-foreground">Selecciona si el asistente debe agendar citas presenciales o reuniones comerciales.</p></div>
+            <Card className="shadow-card animate-fade-in"><CardHeader><div className="flex items-start justify-between"><div><CardTitle>Tipo de agendamiento</CardTitle><CardDescription>Esta elección determina las siguientes preguntas del onboarding: agenda, sedes y datos que pedirá el asistente.</CardDescription></div><InfoSeal info={OPERATIONAL_INFO_SEALS.objective} /></div></CardHeader><CardContent className="grid gap-3 md:grid-cols-2">{OBJECTIVE_OPTIONS.map((option) => <SelectableOptionCard key={option.value} selected={objective === option.value} icon={option.value === "meetings" ? CalendarDays : MapPin} label={option.label} description={option.description} onClick={() => setObjective(option.value)} />)}</CardContent></Card>
             {objective === "meetings" && (
                 <Alert><CalendarDays className="h-4 w-4" /><AlertTitle>Reuniones con Google Meet</AlertTitle><AlertDescription>Esta rama tiene un costo único adicional de USD 300. La cuenta de Google (Calendar + Gmail) se conecta más adelante, en el paso "Activación".</AlertDescription></Alert>
             )}
@@ -1952,8 +1952,8 @@ const LeadFieldsStep = ({ project, onSaved }: { project: OnboardingBreProjectV1;
     return (
         <div className="space-y-6">
             {mutation.isPending && <LoadingOverlay />}
-            <div><h2 className="text-2xl font-bold">Datos que pedirá el bot al lead</h2><p className="mt-1 text-muted-foreground">Fecha y hora son variables operativas de agenda; aquí se definen datos personales o comerciales del lead.</p></div>
-            <Alert><FileText className="h-4 w-4" /><AlertTitle>Regla por canal</AlertTitle><AlertDescription>Si el lead viene de WhatsApp, el bot no pedirá teléfono salvo que lo marques estrictamente obligatorio.</AlertDescription></Alert>
+            <div><h2 className="text-2xl font-bold">Datos que pedirá el asistente al lead</h2><p className="mt-1 text-muted-foreground">Fecha y hora son variables operativas de agenda; aquí se definen datos personales o comerciales del lead.</p></div>
+            <Alert><FileText className="h-4 w-4" /><AlertTitle>Regla por canal</AlertTitle><AlertDescription>Si el lead viene de WhatsApp, el asistente no pedirá teléfono salvo que lo marques estrictamente obligatorio.</AlertDescription></Alert>
             <Card className="shadow-card animate-fade-in"><CardHeader><div className="flex items-start justify-between"><div><CardTitle>Campos de captura</CardTitle><CardDescription>Activa campos, define si son obligatorios y cuándo deben bloquear el flujo.</CardDescription></div><InfoSeal info={OPERATIONAL_INFO_SEALS.leadFields} /></div></CardHeader><CardContent className="space-y-3">{fields.map((field, index) => {
                 const isCustom = field.fieldKey === "custom";
                 const isLocked = isMeetingRequiredLeadField(field.fieldKey, objective);
@@ -1989,13 +1989,13 @@ const LeadFieldsStep = ({ project, onSaved }: { project: OnboardingBreProjectV1;
                                             <Checkbox checked={Boolean(field.blocksEarlyFlow)} onCheckedChange={(checked) => updateField(index, { blocksEarlyFlow: Boolean(checked) })} />
                                             <span>
                                                 <span className="font-medium">Bloquear flujo si no entrega este dato al inicio</span>
-                                                <span className="mt-1 block text-xs text-muted-foreground">Si queda desactivado, el bot puede responder preguntas del negocio y volverá a pedir el dato antes de confirmar el agendamiento.</span>
+                                                <span className="mt-1 block text-xs text-muted-foreground">Si queda desactivado, el asistente puede responder preguntas del negocio y volverá a pedir el dato antes de confirmar el agendamiento.</span>
                                             </span>
                                         </label>
                                     </div>
                                 ) : !field.required ? (
                                     <div className="rounded-lg border bg-background p-3 text-sm text-muted-foreground">
-                                        Este dato se pedirá al inicio como dato opcional. Si el usuario no lo entrega, el bot continuará el flujo y no lo usará como bloqueo.
+                                        Este dato se pedirá al inicio como dato opcional. Si el usuario no lo entrega, el asistente continuará el flujo y no lo usará como bloqueo.
                                     </div>
                                 ) : (
                                     <div className="rounded-lg border bg-background p-3 text-sm text-muted-foreground">
@@ -2879,7 +2879,7 @@ const GoogleCalendarIntegrationCard = ({
             <CardHeader>
                 <CardTitle className="text-lg">Google Calendar y Gmail</CardTitle>
                 <CardDescription>
-                    Crea tu propio cliente OAuth2 de Google Cloud y comparte su Client ID y Client Secret. En Google Cloud Console habilita <strong>Google Calendar API y Gmail API en el mismo proyecto donde creaste tu cliente OAuth</strong>: así el bot agenda tus citas o reuniones en Google Calendar y envía los correos desde tu propio Gmail.{" "}
+                    Crea tu propio cliente OAuth2 de Google Cloud y comparte su Client ID y Client Secret. En Google Cloud Console habilita <strong>Google Calendar API y Gmail API en el mismo proyecto donde creaste tu cliente OAuth</strong>: así el asistente agenda tus citas o reuniones en Google Calendar y envía los correos desde tu propio Gmail.{" "}
                     <a href="https://www.loom.com/share/55209fcdd3624b5ebe2bd6494ae81747" target="_blank" rel="noreferrer" className="underline">Ver video guía</a>
                 </CardDescription>
             </CardHeader>
@@ -2894,7 +2894,7 @@ const GoogleCalendarIntegrationCard = ({
                     <Alert>
                         <CalendarDays className="h-4 w-4" />
                         <AlertTitle>Aquí se agendan tus reuniones</AlertTitle>
-                        <AlertDescription>Como tu objetivo es agendamiento de reuniones, la cuenta de Google que conectes aquí es la que usará el bot: cada reunión se crea en el Google Calendar de esta cuenta y el link de Google Meet se genera automáticamente ahí.</AlertDescription>
+                        <AlertDescription>Como tu objetivo es agendamiento de reuniones, la cuenta de Google que conectes aquí es la que usará el asistente: cada reunión se crea en el Google Calendar de esta cuenta y el link de Google Meet se genera automáticamente ahí.</AlertDescription>
                     </Alert>
                 )}
                 <div className="space-y-2">

@@ -3,8 +3,8 @@
 ## SimpliaLeads MVP
 
 **Código:** SL-PMO-001  
-**Versión:** 1.4
-**Fecha de emisión:** 2026-07-09 (v1.0) · **Actualizado:** 2026-07-23 (v1.4)
+**Versión:** 1.7
+**Fecha de emisión:** 2026-07-09 (v1.0) · **Actualizado:** 2026-08-05 (v1.7)
 **Estado:** Para revisión interna  
 **Clasificación:** Confidencial - Uso interno Simplia  
 **Propietario:** Producto y Operaciones SimpliaLeads  
@@ -23,7 +23,7 @@
 | --- | --- |
 | Identificador | SL-PMO-001 |
 | Título | Plan Maestro Integral de Priorización, Estado y Ejecución de SimpliaLeads MVP |
-| Versión | 1.0 |
+| Versión | 1.7 |
 | Estado | Para revisión interna |
 | Propietario | Producto y Operaciones |
 | Aprobador | Dirección Simplia |
@@ -45,8 +45,11 @@
 | 1.4 | 2026-07-23 | Para revisión | INI-03 pasó a **infraestructura desplegada y soporte operativo**. `/ayuda` tiene tres pestañas cliente: Videos guía, Preguntas FAQ y Soporte. Videos/FAQ muestran mockups mientras el interruptor permanece apagado. Soporte es email-only en esta fase: crea ticket SUP y notifica por Resend a un destino interno administrable sin exponer correo ni estrategia de canal en la UI. WhatsApp queda archivado. Se crea el paquete canónico `docs/help-center/` y se actualiza el plan audiovisual v2.0; publicación sigue pendiente de aprobación, 12 Loom y FAQs. | Producto y Operaciones | Pendiente Dirección |
 | 1.5 | 2026-07-23 | Para revisión | Se formalizan tres módulos de producto en el roadmap: **Ajustes** (INI-09, en construcción: shell Cuenta/Preferencias/Notificaciones/Bot; la sección Bot cierra la Fase 5 de Onboarding Break — settings editables con regeneración controlada, versionado, publicación y rollback del prompt), **Campañas/Outbound** (INI-10, futuro; spec auditada) e **Integraciones de canales** (INI-11, futuro). Los docs fuente externos se centralizan en `docs/onboarding-break/` y `docs/outbound/`; el diseño canónico de Ajustes queda en `docs/ajustes/`. El sidebar incorpora `Campañas` e `Integraciones` como `Próximamente` (solo admins). Ver §3.3. | Producto y Operaciones | Pendiente Dirección |
 | 1.6 | 2026-07-24 | Para revisión | Corrige v1.5: la sección **"Preferencias"** de Ajustes (config. del embudo comercial, reusando `TagConfigDialog` del Dashboard) se construyó y luego se **retiró deliberadamente** — esa configuración no debe vivir en Ajustes y sigue existiendo solo en el toolbar del Dashboard. Módulo Ajustes queda en **3 secciones**: Cuenta, Notificaciones y Bot. Se ampliaron los alcances de la sección Bot con dos reglas runtime (no pasan por el ciclo de publicación del prompt): **kill switch** (`bre.projects.bot_enabled`) para apagar el asistente por completo, y **horario de atención** (`bre.service_hours`, por día lunes-viernes/sábado/domingo) — ambas evaluadas por el nodo `activation schedule` que ya existía (pero deshabilitado) en los workflows de n8n. Detalle en `docs/ajustes/`. | Producto y Operaciones | Pendiente Dirección |
+| 1.7 | 2026-08-05 | Para revisión | Reorganiza la navegación sin cambios de backend: sidebar cliente `Dashboard / Ayuda / Ajustes / Asistente de Ventas / Integraciones / Campañas`; Ajustes agrupa Cuenta, Notificaciones, Elegir plan, Facturación y Equipo mediante subrutas y gating por estado/tier. El antiguo `Ajustes → Bot` pasa a `/asistente-de-ventas` y a `src/features/sales-assistant/`, conservando contratos técnicos. El portal interno queda en Empresas/Finanzas/Soporte/Operación; Empresas agrupa Suscripciones/Activaciones/Facturas y Finanzas Planes/Métricas. | Producto y Operaciones | Pendiente Dirección |
 
 ## 3. Reglas de control documental
+
+> Las descripciones cronológicas anteriores a v1.7 que mencionan rutas planas (`/facturacion`, `/team`, `/activar-plan`), `Ajustes → Bot` o seis tabs superiores del portal representan el estado de su fecha. La navegación vigente es la registrada en v1.7; las rutas antiguas se conservan únicamente como redirects compatibles.
 - La versión Markdown es la única fuente editable y debe conservar el mismo código y versión que el Word.
 - Toda modificación debe registrar motivo, responsable, fecha, secciones afectadas y evidencia.
 - Una versión sustituida se marca obsoleta y se conserva solo para trazabilidad.
@@ -2150,11 +2153,11 @@ Toda solicitud debe registrar solicitante, problema, valor esperado, urgencia, r
 ## Anexo D - Evidencia técnica resumida
 | Área | Evidencia actual | Lectura |
 | --- | --- | --- |
-| Rutas | Login, checkout, register, onboarding-bre, dashboard, ayuda, facturación, team y admin | Payment, Ayuda, Facturación cliente y Soporte están implementados |
+| Rutas | Login, checkout, register, configuración inicial, dashboard, ayuda, ajustes, asistente de ventas, integraciones, campañas y admin | Ajustes agrupa plan/facturación/equipo; rutas planas legacy redirigen preservando parámetros |
 | Registro | Register + handle_new_user | Plan/RUC/suscripción provisionados |
 | Gate | ProtectedRoute + payment gate | Pago aprobado, onboarding y estado de suscripción controlan el acceso |
 | Billing | BillingClient, pricing.ts y migraciones 20260706-07 | Metering y snapshots existentes |
-| Admin | Suscripciones, Activaciones, Facturas, Planes y Soporte | Portal interno ampliado y operativo |
+| Admin | Empresas, Finanzas, Soporte y Operación | Empresas agrupa Suscripciones/Activaciones/Facturas; Finanzas agrupa Planes/Métricas |
 | Onboarding | OnboardingBreRoute + APIs | Flujo técnico maduro |
 | Soporte | support-api, 5 tablas operativas, canal email, Resend y UI admin | Implementado; falta prueba controlada de correo y mejoras de alertas/métricas |
 | Ayuda | `/ayuda`, settings, 20 videos y 17 FAQs `draft`, eventos y publicación administrable | Infraestructura desplegada; contenido audiovisual pendiente de aprobación |
