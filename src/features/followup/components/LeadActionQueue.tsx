@@ -605,7 +605,7 @@ const LeadActionQueue = () => {
 
     return (
         <div className="space-y-6">
-            <div className="flex flex-col lg:flex-row justify-between items-start lg:items-center gap-4 bg-card p-4 rounded-xl border shadow-sm">
+            <div className="flex flex-col lg:flex-row justify-between items-start lg:items-center gap-4 bg-card p-4 rounded-2xl border border-border shadow-card">
                 <div className="flex flex-wrap items-center gap-3 w-full lg:w-auto">
                     <ChannelSelector
                         selectedInboxes={globalFilters.selectedInboxes || []}

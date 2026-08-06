@@ -32,7 +32,7 @@ import type { DashboardTrendMetrics, DashboardValuePoint } from "@/application/d
 import { formatBusinessLabel, formatBusinessList } from "@/lib/displayCopy";
 import { MetaCampaignInsightsTable } from "@/features/meta-ads/components/MetaCampaignInsightsTable";
 
-const COLORS = ["#243d90", "#059669", "#d97706", "#7c3aed", "#db2777", "#475569", "#0891b2"];
+const COLORS = ["#071D4F", "#1D4ED8", "#773AFB", "#8F64F4", "#A78BFA", "#5F6F8C", "#C4B5FD"];
 const WARM_COLORS = ["#ef4444", "#f97316", "#f43f5e", "#f59e0b", "#dc2626", "#ea580c"];
 type RevenuePeakDay = NonNullable<DashboardTrendMetrics["revenuePeakDays"]>[number];
 

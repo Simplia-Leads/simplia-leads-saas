@@ -394,7 +394,7 @@ const OperationalEfficiency = () => {
                                         <span><span className="text-amber-400">●</span> Bajo: más de 0% hasta 30%</span>
                                         <span><span className="text-amber-500">●</span> Medio: más de 30% hasta 70%</span>
                                         <span><span className="text-amber-600">●</span> Alto: más de 70% hasta 100%</span>
-                                        <span><span className="text-slate-300">●</span> Sin actividad: 0 mensajes</span>
+                                        <span><span className="text-muted-foreground/50">●</span> Sin actividad: 0 mensajes</span>
                                     </div>
                                 </div>
                                 <div className="overflow-x-auto">

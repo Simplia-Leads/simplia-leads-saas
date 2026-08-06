@@ -275,50 +275,50 @@ const HistoricalTrendLayer = () => {
     return (
         <div className="space-y-6 pb-20">
             {/* Header */}
-            <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 bg-indigo-500/5 border border-indigo-500/10 p-6 rounded-2xl">
+            <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 bg-primary/5 border border-primary/15 p-6 rounded-2xl">
                 <div className="flex items-start gap-4">
-                    <div className="p-3 bg-indigo-500/10 rounded-xl">
-                        <Database className="h-6 w-6 text-indigo-600" />
+                    <div className="p-3 bg-primary/10 rounded-xl">
+                        <Database className="h-6 w-6 text-primary" />
                     </div>
                     <div>
-                        <h3 className="font-bold text-indigo-900 text-lg">Reporte de Tendencias Históricas</h3>
-                        <p className="text-sm text-indigo-700/60 max-w-2xl">
+                        <h3 className="font-bold text-[#071D4F] text-lg">Reporte de Tendencias Históricas</h3>
+                        <p className="text-sm text-muted-foreground max-w-2xl">
                             Información histórica consolidada para analizar estacionalidad y comportamiento comercial por periodos amplios.
                         </p>
-                        <div className="mt-3 flex gap-4 text-[10px] font-bold uppercase tracking-widest text-indigo-600">
+                        <div className="mt-3 flex gap-4 text-[10px] font-bold uppercase tracking-widest text-primary">
                             <span className="flex items-center gap-1"><CheckCircle2 className="h-3 w-3" /> Historial activo</span>
                             <span>Leads: {stats.totalSyncLeads.toLocaleString()}</span>
                             <span>Desde: {stats.firstSyncDate}</span>
                         </div>
                     </div>
                 </div>
-                <Button onClick={exportToCSV} variant="outline" className="bg-white border-indigo-100 text-indigo-600 hover:bg-indigo-50 gap-2 shrink-0">
+                <Button onClick={exportToCSV} variant="outline" className="bg-white border-border text-primary hover:bg-secondary gap-2 shrink-0">
                     <Download className="h-4 w-4" />
                     Exportar CSV
                 </Button>
             </div>
 
             {/* Filters */}
-            <div className="grid grid-cols-1 md:grid-cols-4 gap-4 p-4 bg-white rounded-2xl shadow-sm border border-slate-100">
+            <div className="grid grid-cols-1 md:grid-cols-4 gap-4 p-4 bg-white rounded-2xl shadow-sm border border-border">
                 <div className="space-y-1.5">
-                    <label className="text-[10px] font-black text-slate-400 uppercase ml-1">Frecuencia</label>
-                    <div className="flex bg-slate-50 p-1 rounded-lg border border-slate-100">
-                        <button onClick={() => setTimeGrain('monthly')} className={`flex-1 py-1 selection:px-2 rounded-md text-[10px] font-bold transition-all ${timeGrain === 'monthly' ? 'bg-white text-indigo-600 shadow-sm' : 'text-slate-400'}`}>MENSUAL</button>
-                        <button onClick={() => setTimeGrain('weekly')} className={`flex-1 py-1 selection:px-2 rounded-md text-[10px] font-bold transition-all ${timeGrain === 'weekly' ? 'bg-white text-indigo-600 shadow-sm' : 'text-slate-400'}`}>SEMANAL</button>
+                    <label className="text-[10px] font-black text-muted-foreground uppercase ml-1">Frecuencia</label>
+                    <div className="flex bg-muted/40 p-1 rounded-lg border border-border">
+                        <button onClick={() => setTimeGrain('monthly')} className={`flex-1 py-1 selection:px-2 rounded-md text-[10px] font-bold transition-all ${timeGrain === 'monthly' ? 'bg-white text-primary shadow-sm' : 'text-muted-foreground'}`}>MENSUAL</button>
+                        <button onClick={() => setTimeGrain('weekly')} className={`flex-1 py-1 selection:px-2 rounded-md text-[10px] font-bold transition-all ${timeGrain === 'weekly' ? 'bg-white text-primary shadow-sm' : 'text-muted-foreground'}`}>SEMANAL</button>
                     </div>
                 </div>
 
                 <div className="space-y-1.5">
-                    <label className="text-[10px] font-black text-slate-400 uppercase ml-1">Año</label>
-                    <select value={selectedYear} onChange={(e) => setSelectedYear(e.target.value)} className="w-full bg-slate-50 border-none rounded-lg text-xs font-bold py-2 focus:ring-2 focus:ring-indigo-100">
+                    <label className="text-[10px] font-black text-muted-foreground uppercase ml-1">Año</label>
+                    <select value={selectedYear} onChange={(e) => setSelectedYear(e.target.value)} className="w-full bg-muted/40 border-none rounded-lg text-xs font-bold py-2 focus:ring-2 focus:ring-primary/20">
                         <option value="all">TODOS</option>
                         {years.map(y => <option key={y} value={y}>{y}</option>)}
                     </select>
                 </div>
 
                 <div className="space-y-1.5">
-                    <label className="text-[10px] font-black text-slate-400 uppercase ml-1">Canal</label>
-                    <select value={selectedChannel} onChange={(e) => setSelectedChannel(e.target.value)} className="w-full bg-slate-50 border-none rounded-lg text-xs font-bold py-2 focus:ring-2 focus:ring-indigo-100 uppercase">
+                    <label className="text-[10px] font-black text-muted-foreground uppercase ml-1">Canal</label>
+                    <select value={selectedChannel} onChange={(e) => setSelectedChannel(e.target.value)} className="w-full bg-muted/40 border-none rounded-lg text-xs font-bold py-2 focus:ring-2 focus:ring-primary/20 uppercase">
                         <option value="all">TODOS LOS CANALES</option>
                         {channels.map(c => <option key={c} value={c}>{c}</option>)}
                     </select>
@@ -327,55 +327,55 @@ const HistoricalTrendLayer = () => {
 
             {/* KPI Summary Cards */}
             <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-4">
-                <Card className="bg-white border-slate-100 shadow-sm hover:shadow-md transition-shadow">
+                <Card className="bg-white border-border shadow-sm hover:shadow-md transition-shadow">
                     <CardContent className="p-4">
                         <div className="flex items-center justify-between mb-2">
-                            <p className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Total Leads</p>
-                            <Users className="h-4 w-4 text-indigo-500" />
+                            <p className="text-[11px] font-bold text-muted-foreground uppercase tracking-wider">Total Leads</p>
+                            <Users className="h-4 w-4 text-primary" />
                         </div>
-                        <p className="text-2xl font-black text-indigo-700">{summaryStats.leads.toLocaleString()}</p>
+                        <p className="text-2xl font-black text-primary">{summaryStats.leads.toLocaleString()}</p>
                     </CardContent>
                 </Card>
-                <Card className="bg-white border-slate-100 shadow-sm hover:shadow-md transition-shadow">
+                <Card className="bg-white border-border shadow-sm hover:shadow-md transition-shadow">
                     <CardContent className="p-4">
                         <div className="flex items-center justify-between mb-2">
-                            <p className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Citas Totales</p>
+                            <p className="text-[11px] font-bold text-muted-foreground uppercase tracking-wider">Citas Totales</p>
                             <Calendar className="h-4 w-4 text-emerald-500" />
                         </div>
                         <p className="text-2xl font-black text-emerald-600">{summaryStats.appointments.toLocaleString()}</p>
                     </CardContent>
                 </Card>
-                <Card className="bg-white border-slate-100 shadow-sm hover:shadow-md transition-shadow">
+                <Card className="bg-white border-border shadow-sm hover:shadow-md transition-shadow">
                     <CardContent className="p-4">
                         <div className="flex items-center justify-between mb-2">
-                            <p className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Conversión Total</p>
+                            <p className="text-[11px] font-bold text-muted-foreground uppercase tracking-wider">Conversión Total</p>
                             <Target className="h-4 w-4 text-amber-500" />
                         </div>
                         <p className="text-2xl font-black text-amber-600">{summaryStats.conversion.toFixed(1)}%</p>
                     </CardContent>
                 </Card>
-                <Card className="bg-white border-slate-100 shadow-sm hover:shadow-md transition-shadow">
+                <Card className="bg-white border-border shadow-sm hover:shadow-md transition-shadow">
                     <CardContent className="p-4">
                         <div className="flex items-center justify-between mb-2">
-                            <p className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Mediana Rpta</p>
+                            <p className="text-[11px] font-bold text-muted-foreground uppercase tracking-wider">Mediana Rpta</p>
                             <Clock className="h-4 w-4 text-sky-500" />
                         </div>
                         <p className="text-2xl font-black text-sky-600">{summaryStats.medianRT} min</p>
                     </CardContent>
                 </Card>
-                <Card className="bg-white border-slate-100 shadow-sm hover:shadow-md transition-shadow">
+                <Card className="bg-white border-border shadow-sm hover:shadow-md transition-shadow">
                     <CardContent className="p-4">
                         <div className="flex items-center justify-between mb-2">
-                            <p className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">SLA Cumplido</p>
+                            <p className="text-[11px] font-bold text-muted-foreground uppercase tracking-wider">SLA Cumplido</p>
                             <CheckCircle2 className="h-4 w-4 text-teal-500" />
                         </div>
                         <p className="text-2xl font-black text-teal-600">{summaryStats.slaCompliance}%</p>
                     </CardContent>
                 </Card>
-                <Card className="bg-white border-slate-100 shadow-sm hover:shadow-md transition-shadow">
+                <Card className="bg-white border-border shadow-sm hover:shadow-md transition-shadow">
                     <CardContent className="p-4">
                         <div className="flex items-center justify-between mb-2">
-                            <p className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Backlog Promed.</p>
+                            <p className="text-[11px] font-bold text-muted-foreground uppercase tracking-wider">Backlog Promed.</p>
                             <Activity className="h-4 w-4 text-rose-500" />
                         </div>
                         <p className="text-2xl font-black text-rose-600">{summaryStats.avgBacklog}</p>
@@ -385,9 +385,9 @@ const HistoricalTrendLayer = () => {
 
             {/* Layout Block 1: Business Trends */}
             <Card className="border-none shadow-sm overflow-hidden bg-white">
-                <CardHeader className="pb-2 border-b border-slate-50">
+                <CardHeader className="border-b border-border pb-2">
                     <CardTitle className="text-sm font-bold flex items-center gap-2">
-                        <LayoutDashboard className="h-4 w-4 text-indigo-500" />
+                        <LayoutDashboard className="h-4 w-4 text-primary" />
                         1. Tendencias de Negocio ({timeGrain})
                     </CardTitle>
                 </CardHeader>
@@ -400,7 +400,7 @@ const HistoricalTrendLayer = () => {
                                 <YAxis axisLine={false} tickLine={false} tick={{ fontSize: 10 }} />
                                 <Tooltip contentStyle={{ borderRadius: '8px', border: 'none', boxShadow: '0 4px 6px -1px rgb(0 0 0 / 0.1)' }} />
                                 <Legend verticalAlign="top" align="right" iconType="circle" />
-                                <Bar name="Leads" dataKey="leads" fill="#6366f1" radius={[4, 4, 0, 0]} barSize={40} />
+                                <Bar name="Leads" dataKey="leads" fill="#773AFB" radius={[4, 4, 0, 0]} barSize={40} />
                                 <Line type="monotone" name="Citas" dataKey="appointments" stroke="#10b981" strokeWidth={3} dot={{ r: 4 }} />
                                 <Line type="monotone" name="Perdidos" dataKey="lost" stroke="#f43f5e" strokeWidth={3} dot={{ r: 4 }} />
                             </ComposedChart>
@@ -411,7 +411,7 @@ const HistoricalTrendLayer = () => {
 
             {/* Layout Block 2: Conversion Trends */}
             <Card className="border-none shadow-sm overflow-hidden bg-white">
-                <CardHeader className="pb-2 border-b border-slate-50">
+                <CardHeader className="border-b border-border pb-2">
                     <CardTitle className="text-sm font-bold flex items-center gap-2">
                         <TrendingUp className="h-4 w-4 text-emerald-500" />
                         2. Tendencias de Conversión ({timeGrain})
@@ -426,9 +426,9 @@ const HistoricalTrendLayer = () => {
                                 <YAxis axisLine={false} tickLine={false} tick={{ fontSize: 10 }} unit="%" />
                                 <Tooltip />
                                 <Legend verticalAlign="top" align="right" iconType="circle" />
-                                <Line type="monotone" name="Tasa Contacto" dataKey="contactRate" stroke="#6366f1" strokeWidth={2} dot={{ r: 4 }} />
-                                <Line type="monotone" name="Tasa Interés" dataKey="interestRate" stroke="#8b5cf6" strokeWidth={2} dot={{ r: 4 }} />
-                                <Line type="monotone" name="Tasa Citas" dataKey="bookingRate" stroke="#14b8a6" strokeWidth={2} dot={{ r: 4 }} />
+                                <Line type="monotone" name="Tasa Contacto" dataKey="contactRate" stroke="#071D4F" strokeWidth={2} dot={{ r: 4 }} />
+                                <Line type="monotone" name="Tasa Interés" dataKey="interestRate" stroke="#773AFB" strokeWidth={2} dot={{ r: 4 }} />
+                                <Line type="monotone" name="Tasa Citas" dataKey="bookingRate" stroke="#8F64F4" strokeWidth={2} dot={{ r: 4 }} />
                                 <Line type="monotone" name="Conversión Total" dataKey="conversionRate" stroke="#10b981" strokeWidth={3} strokeDasharray="4 4" dot={{ r: 4 }} />
                                 <ReferenceLine y={20} label={{ value: 'Meta Conv. 20%', fontSize: 10, fill: '#10b981' }} stroke="#10b981" strokeDasharray="3 3" strokeOpacity={0.5} />
                             </LineChart>
@@ -439,7 +439,7 @@ const HistoricalTrendLayer = () => {
 
             {/* Layout Block 3: Operational Trends */}
             <Card className="border-none shadow-sm overflow-hidden bg-white">
-                <CardHeader className="pb-2 border-b border-slate-50">
+                <CardHeader className="border-b border-border pb-2">
                     <CardTitle className="text-sm font-bold flex items-center gap-2">
                         <Zap className="h-4 w-4 text-amber-500" />
                         3. Tendencias Operativas ({timeGrain})
@@ -457,9 +457,9 @@ const HistoricalTrendLayer = () => {
                                 <Legend verticalAlign="top" align="right" iconType="circle" />
                                 <Bar yAxisId="left" name="Backlog(Mes)" dataKey="backlog" fill="#fbbf24" radius={[4, 4, 0, 0]} barSize={20} />
                                 <Bar yAxisId="left" name="Incumplen SLA" dataKey="slaBreaches" fill="#ef4444" radius={[4, 4, 0, 0]} barSize={20} />
-                                <Line yAxisId="left" type="monotone" name="Respuesta(min)" dataKey="medianResponseTime" stroke="#8b5cf6" strokeWidth={3} dot={{ r: 4 }} />
-                                <Line yAxisId="right" type="monotone" name="SLA %" dataKey="slaCompliance" stroke="#14b8a6" strokeWidth={2} strokeDasharray="5 5" />
-                                <ReferenceLine y={15} yAxisId="left" label={{ value: 'Meta Rpta 15m', fontSize: 10, fill: '#8b5cf6' }} stroke="#8b5cf6" strokeDasharray="3 3" strokeOpacity={0.5} />
+                                <Line yAxisId="left" type="monotone" name="Respuesta(min)" dataKey="medianResponseTime" stroke="#773AFB" strokeWidth={3} dot={{ r: 4 }} />
+                                <Line yAxisId="right" type="monotone" name="SLA %" dataKey="slaCompliance" stroke="#8F64F4" strokeWidth={2} strokeDasharray="5 5" />
+                                <ReferenceLine y={15} yAxisId="left" label={{ value: 'Meta Rpta 15m', fontSize: 10, fill: '#773AFB' }} stroke="#773AFB" strokeDasharray="3 3" strokeOpacity={0.5} />
                             </ComposedChart>
                         </ResponsiveContainer>
                     </div>
@@ -468,13 +468,13 @@ const HistoricalTrendLayer = () => {
 
             {/* Detail Table */}
             <Card className="border-none shadow-sm overflow-hidden bg-white">
-                <CardHeader className="border-b border-slate-50">
+                <CardHeader className="border-b border-border">
                     <CardTitle className="text-sm font-bold">Detalle de series históricas</CardTitle>
                 </CardHeader>
                 <CardContent className="p-0">
                     <div className="overflow-x-auto">
                         <table className="w-full text-left text-[11px]">
-                            <thead className="bg-slate-50/50 text-slate-400 font-bold uppercase tracking-widest border-b border-slate-50">
+                            <thead className="border-b border-border bg-muted/35 font-bold uppercase tracking-widest text-muted-foreground">
                                 <tr>
                                     <th className="px-6 py-4">Periodo</th>
                                     <th className="px-6 py-4">Leads</th>
@@ -487,23 +487,23 @@ const HistoricalTrendLayer = () => {
                             </thead>
                             <tbody>
                                 {aggregatedData.map(r => (
-                                    <tr key={r.date} className="border-b border-slate-50 hover:bg-indigo-50/20 transition-colors">
-                                        <td className="px-6 py-4 font-bold text-slate-700">{r.date}</td>
+                                    <tr key={r.date} className="border-b border-border transition-colors hover:bg-secondary/35">
+                                        <td className="px-6 py-4 font-bold text-foreground">{r.date}</td>
                                         <td className="px-6 py-4">{r.leads}</td>
                                         <td className="px-6 py-4 text-emerald-600 font-semibold">{r.appointments}</td>
-                                        <td className="px-6 py-4 font-semibold text-indigo-600">{r.contactRate}%</td>
-                                        <td className="px-6 py-4 text-slate-500">{r.medianResponseTime} min</td>
+                                        <td className="px-6 py-4 font-semibold text-primary">{r.contactRate}%</td>
+                                        <td className="px-6 py-4 text-muted-foreground">{r.medianResponseTime} min</td>
                                         <td className="px-6 py-4 text-center">
                                             <span className={`px-2 py-0.5 rounded-full font-bold text-[9px] ${r.slaCompliance > 80 ? 'bg-emerald-50 text-emerald-600' : 'bg-rose-50 text-rose-600'}`}>
                                                 {r.slaCompliance}%
                                             </span>
                                         </td>
-                                        <td className="px-6 py-4 text-right font-black text-slate-800">{r.conversionRate}%</td>
+                                        <td className="px-6 py-4 text-right font-black text-foreground">{r.conversionRate}%</td>
                                     </tr>
                                 ))}
                                 {aggregatedData.length === 0 && (
                                     <tr>
-                                        <td colSpan={6} className="px-6 py-12 text-center text-slate-400 italic">Sin datos conciliados</td>
+                                        <td colSpan={6} className="px-6 py-12 text-center text-muted-foreground italic">Sin datos conciliados</td>
                                     </tr>
                                 )}
                             </tbody>

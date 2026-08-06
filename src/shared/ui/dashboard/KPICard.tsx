@@ -52,7 +52,7 @@ export function KPICard({
   return (
     <div
       className={cn(
-        "rounded-xl border shadow-card transition-all duration-300 hover:shadow-card-hover",
+        "rounded-2xl border shadow-card transition-all duration-300 hover:-translate-y-0.5 hover:shadow-card-hover",
         variantStyles[variant],
         sizeStyles[size],
         "animate-fade-in",
@@ -69,6 +69,7 @@ export function KPICard({
           </p>
           <p className={cn(
             "font-display font-bold tracking-tight animate-number-count",
+            variant === "default" && "text-[#071D4F]",
             size === "lg" ? "text-3xl" : size === "md" ? "text-2xl" : "text-xl"
           )}>
             {value}

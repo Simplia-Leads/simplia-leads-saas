@@ -25,6 +25,7 @@ import { startOfMonth, endOfMonth } from 'date-fns';
 import { DateRange } from 'react-day-picker';
 import { useAuth } from '@/context/useAuth';
 import { getVisibleTabs, getDefaultTab, type TabId } from '@/domain/auth/permissions';
+import { PageHeader, StatusBadge } from '@/shared/ui/brand';
 
 const ExecutiveOverview = lazy(() => import('@/features/dashboard/ExecutiveOverview'));
 const FunnelLayer = lazy(() => import('@/features/dashboard/FunnelLayer'));
@@ -36,8 +37,20 @@ const LeadScoringLayer = lazy(() => import('@/features/scoring/LeadScoringLayer'
 const ReportingLayer = lazy(() => import('@/features/reporting/ReportingLayer'));
 const ChatwootPage = lazy(() => import('@/features/conversations/ConversationsPage'));
 
+const DASHBOARD_TABS: Array<{ id: TabId; label: string; description: string; icon: typeof LayoutDashboard }> = [
+    { id: 'overview', label: 'Estrategia', description: 'Panorama ejecutivo de resultados, oportunidades y avance comercial.', icon: LayoutDashboard },
+    { id: 'funnel', label: 'Embudo', description: 'Conversión entre etapas y puntos donde se están perdiendo oportunidades.', icon: Filter },
+    { id: 'operational', label: 'Operación', description: 'Velocidad de respuesta, carga de trabajo, SLA y eficiencia del equipo.', icon: Zap },
+    { id: 'followup', label: 'Seguimiento', description: 'Cola priorizada de leads que requieren una acción comercial.', icon: ListTodo },
+    { id: 'performance', label: 'Rendimiento Humano', description: 'Resultados por responsable, canal y desempeño de la gestión manual.', icon: BarChart3 },
+    { id: 'trends', label: 'Tendencias', description: 'Evolución histórica de demanda, conversión y tiempos de respuesta.', icon: TrendingUp },
+    { id: 'scoring', label: 'Calidad', description: 'Distribución del potencial comercial y señales de riesgo en los leads.', icon: Gauge },
+    { id: 'chats', label: 'Conversaciones', description: 'Revisa el contexto completo y continúa conversaciones desde un solo lugar.', icon: Search },
+    { id: 'reporting', label: 'Reportes', description: 'Exporta resultados y programa entregas para tu operación.', icon: FileText },
+];
+
 const TabFallback = () => (
-    <div className="flex min-h-[360px] items-center justify-center rounded-lg border bg-card text-sm text-muted-foreground">
+    <div className="flex min-h-[360px] items-center justify-center rounded-2xl border bg-card text-sm text-muted-foreground shadow-card">
         Cargando modulo...
     </div>
 );
@@ -81,6 +94,7 @@ const DashboardLayout = () => {
     const handleInboxesChange = (inboxes: number[]) => {
         setGlobalFilters(prev => ({ ...prev, selectedInboxes: inboxes }));
     };
+    const activeMeta = DASHBOARD_TABS.find((tab) => tab.id === activeTab) ?? DASHBOARD_TABS[0];
 
     const renderTabExport = (tabId: ReportTabId) => (
         <div className="flex justify-end">
@@ -97,43 +111,42 @@ const DashboardLayout = () => {
     const statusBadge = () => {
         if (dataSource === 'HYBRID') {
             return (
-                <div
-                    className="hidden md:flex items-center bg-green-500/10 text-green-600 px-3 py-1 rounded-full text-xs font-semibold border border-green-200"
+                <StatusBadge
+                    tone="success"
+                    className="hidden md:inline-flex"
                     title={lastLiveFetchAt ? `Última actualización: ${lastLiveFetchAt.toLocaleTimeString()}` : undefined}
                 >
                     <Activity className="w-3 h-3 mr-2 animate-pulse" />
                     Datos en vivo + historial
-                </div>
+                </StatusBadge>
             );
         }
 
         if (dataSource === 'API_ONLY') {
             return (
-                <div className="hidden md:flex items-center bg-green-500/10 text-green-600 px-3 py-1 rounded-full text-xs font-semibold border border-green-200">
+                <StatusBadge tone="success" className="hidden md:inline-flex">
                     <Activity className="w-3 h-3 mr-2 animate-pulse" />
                     Datos en vivo
-                </div>
+                </StatusBadge>
             );
         }
 
         return (
-            <div className="hidden md:flex items-center bg-amber-500/10 text-amber-600 px-3 py-1 rounded-full text-xs font-semibold border border-amber-200">
+            <StatusBadge tone="warning" className="hidden md:inline-flex">
                 <Database className="w-3 h-3 mr-2" />
                 Historial disponible
-            </div>
+            </StatusBadge>
         );
     };
 
     return (
         <div className="mx-auto max-w-[1600px] space-y-6">
-            <div className="flex min-h-7 flex-wrap items-center justify-end gap-2">
-                {statusBadge()}
-                {liveError && (
-                    <div className="hidden lg:flex items-center rounded-full border border-amber-200 bg-amber-500/10 px-3 py-1 text-xs font-semibold text-amber-700">
-                        Datos en vivo no disponibles
-                    </div>
-                )}
-            </div>
+            <PageHeader
+                eyebrow="Control comercial"
+                title={activeMeta.label}
+                description={activeMeta.description}
+                actions={<>{statusBadge()}{liveError && <StatusBadge tone="warning" className="hidden lg:inline-flex">Datos en vivo no disponibles</StatusBadge>}</>}
+            />
                 <Tabs
                     defaultValue="overview"
                     value={activeTab}
@@ -142,22 +155,12 @@ const DashboardLayout = () => {
                 >
                     <div className="overflow-x-auto pb-2 -mx-1 px-1">
                         <TabsList className="inline-flex h-auto p-1 bg-background border shadow-sm rounded-xl overflow-x-auto whitespace-nowrap">
-                            {[
-                                { id: 'overview', label: 'Estrategia', icon: LayoutDashboard },
-                                { id: 'funnel', label: 'Embudo', icon: Filter },
-                                { id: 'operational', label: 'Operación', icon: Zap },
-                                { id: 'followup', label: 'Seguimiento', icon: ListTodo },
-                                { id: 'performance', label: 'Rendimiento Humano', icon: BarChart3 },
-                                { id: 'trends', label: 'Tendencias', icon: TrendingUp },
-                                { id: 'scoring', label: 'Calidad', icon: Gauge },
-                                { id: 'chats', label: 'Conversaciones', icon: Search },
-                                { id: 'reporting', label: 'Reportes', icon: FileText },
-                            ].filter(tab => getVisibleTabs(role).includes(tab.id as TabId))
+                            {DASHBOARD_TABS.filter(tab => getVisibleTabs(role).includes(tab.id))
                             .map((tab) => (
                                 <TabsTrigger
                                     key={tab.id}
                                     value={tab.id}
-                                    className="flex items-center gap-2 px-6 py-2.5 rounded-lg data-[state=active]:bg-primary data-[state=active]:text-primary-foreground transition-all font-medium text-sm"
+                                    className="flex min-h-10 items-center gap-2 rounded-lg px-5 py-2.5 text-sm font-semibold transition-all data-[state=active]:brand-gradient data-[state=active]:text-primary-foreground"
                                 >
                                     <tab.icon className="h-4 w-4" />
                                     {tab.label}
@@ -167,7 +170,7 @@ const DashboardLayout = () => {
                     </div>
 
                     {activeTab !== 'followup' && (
-                        <div className="flex flex-col lg:flex-row justify-between items-start lg:items-center gap-4 bg-card p-4 rounded-xl border shadow-sm">
+                        <div className="flex flex-col items-start justify-between gap-4 rounded-2xl border border-border bg-card p-4 shadow-card lg:flex-row lg:items-center">
                             <div className="flex flex-wrap items-center gap-3 w-full lg:w-auto">
                                 <ChannelSelector
                                     selectedInboxes={globalFilters.selectedInboxes || []}

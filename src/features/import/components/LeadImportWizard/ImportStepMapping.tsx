@@ -97,7 +97,7 @@ export function ImportStepMapping({
                 <span className="text-muted-foreground">obligatorio sin columna</span>
                 <Badge className="bg-blue-50 text-blue-700 border-blue-200" variant="outline">Opc.</Badge>
                 <span className="text-muted-foreground">opcional sin bloquear</span>
-                <Badge className="bg-slate-50 text-slate-700 border-slate-200" variant="outline">Pend.</Badge>
+                <Badge className="bg-muted/40 text-foreground border-border" variant="outline">Pend.</Badge>
                 <span className="text-muted-foreground">todavía no revisado</span>
             </div>
 
@@ -133,7 +133,7 @@ export function ImportStepMapping({
                                 optional: "Opc.",
                             }[state];
                             const stateClass = {
-                                pending: "border-slate-200 bg-slate-50 text-slate-700",
+                                pending: "border-border bg-muted/40 text-foreground",
                                 missing: "border-red-200 bg-red-50 text-red-700",
                                 notice: "border-amber-200 bg-amber-50 text-amber-800",
                                 ok: "border-green-200 bg-green-50 text-green-700",
@@ -143,7 +143,7 @@ export function ImportStepMapping({
                                 ? "bg-primary text-primary-foreground"
                                 : isReviewed
                                     ? "hover:bg-muted"
-                                    : "border border-dashed border-slate-200 text-muted-foreground hover:bg-muted";
+                                    : "border border-dashed border-border text-muted-foreground hover:bg-muted";
                             return (
                                 <button
                                     key={target.id}

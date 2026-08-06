@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import type { HTMLAttributes, ReactNode } from "react";
 import { cn } from "@/lib/utils";
 
 const toneClasses = {
@@ -10,6 +10,11 @@ const toneClasses = {
   info: "border-blue-200 bg-blue-50 text-blue-800",
 };
 
-export const StatusBadge = ({ children, tone = "neutral", className }: { children: ReactNode; tone?: keyof typeof toneClasses; className?: string }) => (
-  <span className={cn("inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-semibold", toneClasses[tone], className)}>{children}</span>
+type StatusBadgeProps = HTMLAttributes<HTMLSpanElement> & {
+  children: ReactNode;
+  tone?: keyof typeof toneClasses;
+};
+
+export const StatusBadge = ({ children, tone = "neutral", className, ...props }: StatusBadgeProps) => (
+  <span className={cn("inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-semibold", toneClasses[tone], className)} {...props}>{children}</span>
 );

@@ -218,7 +218,7 @@ const PerformanceLayer = () => {
     const { humanMetrics } = data;
     const mode = modeCopy[humanAppointmentMetrics.humanAppointmentMode] || modeCopy.estimated_legacy;
     const appointmentComparison = [
-        { name: formatBusinessLabel(transitionFromLabel), value: humanAppointmentMetrics.followupCurrent, fill: "#243d90" },
+        { name: formatBusinessLabel(transitionFromLabel), value: humanAppointmentMetrics.followupCurrent, fill: "#071D4F" },
         { name: formatBusinessLabel(transitionToLabel), value: humanAppointmentMetrics.humanAppointmentConversions, fill: "#059669" }
     ];
     const salesChartData = humanMetrics.salesByDate?.length

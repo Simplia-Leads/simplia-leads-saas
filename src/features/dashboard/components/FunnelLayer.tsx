@@ -107,15 +107,15 @@ const FunnelLayer = () => {
                                         <Funnel
                                             dataKey="value"
                                             data={[
-                                                { label: "Total Procesados", value: kpis.totalLeads, color: "#64748b" },
+                                                { label: "Total Procesados", value: kpis.totalLeads, color: "#5F6F8C" },
                                                 ...(historicalFunnelData || [])
                                             ]}
                                             isAnimationActive
                                         >
-                                            <LabelList position="right" fill="#334155" stroke="none" dataKey="label" offset={12} />
+                                            <LabelList position="right" fill="#071D4F" stroke="none" dataKey="label" offset={12} />
                                             <LabelList position="center" fill="#fff" stroke="none" dataKey="value" style={{ fontWeight: 'bold' }} />
                                             {[...Array(4)].map((_, index) => (
-                                                <Cell key={`cell-${index}`} fill={index === 0 ? "#64748b" : historicalFunnelData?.[index - 1]?.color || "#000"} />
+                                                <Cell key={`cell-${index}`} fill={index === 0 ? "#5F6F8C" : historicalFunnelData?.[index - 1]?.color || "#071D4F"} />
                                             ))}
                                         </Funnel>
                                     </FunnelChart>
@@ -129,7 +129,7 @@ const FunnelLayer = () => {
                         <Card>
                             <CardHeader className="pb-2">
                                 <CardTitle className="text-sm font-medium flex items-center gap-2">
-                                    <Percent className="h-4 w-4 text-indigo-500" />
+                                    <Percent className="h-4 w-4 text-primary" />
                                     <MetricInfo text="Calculado usando la información histórica de todos los tags. Porcentaje puro de los que logran pasar el filtro de SQL." />
                                     Tasa Orgánica de Calificación
                                 </CardTitle>
@@ -138,7 +138,7 @@ const FunnelLayer = () => {
                                 <div className="text-2xl font-bold">{convTotalToSql}%</div>
                                 <p className="text-xs text-muted-foreground mt-1">Leads que conectan para buscar información</p>
                                 <div className="w-full bg-secondary h-1.5 rounded-full mt-3 overflow-hidden">
-                                    <div className="bg-indigo-500 h-full rounded-full" style={{ width: `${convTotalToSql}%` }} />
+                                    <div className="h-full rounded-full bg-primary" style={{ width: `${convTotalToSql}%` }} />
                                 </div>
                             </CardContent>
                         </Card>

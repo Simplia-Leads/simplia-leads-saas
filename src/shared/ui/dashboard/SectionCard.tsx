@@ -13,7 +13,7 @@ interface SectionCardProps {
 export function SectionCard({ title, subtitle, icon: Icon, children, className, action }: SectionCardProps) {
   return (
     <div className={cn(
-      "bg-card rounded-xl border border-border shadow-card p-6 animate-fade-in",
+      "rounded-2xl border border-border bg-card p-5 shadow-card animate-fade-in sm:p-6",
       className
     )}>
       <div className="flex items-center justify-between mb-5">
@@ -24,7 +24,7 @@ export function SectionCard({ title, subtitle, icon: Icon, children, className, 
             </div>
           )}
           <div>
-            <h3 className="text-lg font-display font-semibold text-foreground">{title}</h3>
+            <h3 className="font-display text-lg font-bold text-[#071D4F]">{title}</h3>
             {subtitle && (
               <p className="text-sm text-muted-foreground">{subtitle}</p>
             )}

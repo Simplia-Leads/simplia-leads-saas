@@ -44,7 +44,7 @@ const ExecutiveOverview = () => {
     return (
         <div className="space-y-6">
             {/* dynamic context and filter bar */}
-            <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 bg-card p-4 rounded-xl border shadow-sm">
+            <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 bg-card p-4 rounded-2xl border border-border shadow-card">
                 <div className="flex items-center gap-4">
                     <div className="p-2 bg-primary/10 rounded-lg">
                         <Layers className="h-5 w-5 text-primary" />

@@ -58,7 +58,7 @@ export const ScoringCharts: React.FC<ScoringChartsProps> = ({
                             <XAxis type="number" domain={scoreDomain} />
                             <YAxis dataKey="name" type="category" width={108} axisLine={false} tickLine={false} />
                             <Tooltip formatter={(value: number, _name: string, item: unknown) => [`${value}`, `${getTooltipPayloadNumber(item, "leads")} leads`]} />
-                            <Bar dataKey="score" fill="#243d90" radius={[0, 6, 6, 0]}>
+                            <Bar dataKey="score" fill="#773AFB" radius={[0, 6, 6, 0]}>
                                 <LabelList dataKey="score" position="right" style={{ fontWeight: 700 }} />
                             </Bar>
                         </BarChart>
