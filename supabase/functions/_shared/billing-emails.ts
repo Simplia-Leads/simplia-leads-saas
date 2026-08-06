@@ -2,6 +2,13 @@ import { renderSimpliaEmail } from "./resend.ts";
 
 type UnknownRecord = Record<string, unknown>;
 
+export const BILLING_DUNNING_TEMPLATE_CODES = [
+    "COB-01", "COB-02", "COB-03", "COB-04", "COB-05", "COB-06", "COB-07", "COB-08",
+] as const;
+export const USAGE_ALERT_TEMPLATE_CODES = ["CON-01", "CON-02", "CON-03", "CON-04"] as const;
+export type BillingDunningTemplateCode = typeof BILLING_DUNNING_TEMPLATE_CODES[number];
+export type UsageAlertTemplateCode = typeof USAGE_ALERT_TEMPLATE_CODES[number];
+
 export interface BillingEmailRenderInput {
     templateCode: string;
     organizationName?: string;
@@ -50,8 +57,8 @@ const bankBlock = (bank: UnknownRecord | null | undefined) => {
         ["RUC / ID", bank.tax_id ?? bank.holder_id ?? bank.document_id],
     ].filter(([, value]) => cleanText(value));
     if (!rows.length) return "";
-    return `<table role="presentation" style="margin:10px 0 16px;font-size:14px;color:#334155;">${rows
-        .map(([key, value]) => `<tr><td style="padding:2px 14px 2px 0;color:#64748b;">${escapeHtml(key)}</td><td style="padding:2px 0;font-weight:600;">${escapeHtml(value)}</td></tr>`)
+    return `<table role="presentation" style="margin:10px 0 16px;font-size:14px;color:#071D4F;">${rows
+        .map(([key, value]) => `<tr><td style="padding:2px 14px 2px 0;color:#5F6F8C;">${escapeHtml(key)}</td><td style="padding:2px 0;font-weight:600;">${escapeHtml(value)}</td></tr>`)
         .join("")}</table>`;
 };
 
@@ -64,70 +71,70 @@ const periodsBlock = (payload: UnknownRecord) => {
         `<tr><td style="padding:5px 12px 5px 0;">${date(period.period_start)} – ${date(period.period_end)}</td>`
         + `<td style="padding:5px 0;text-align:right;font-weight:600;">${money(period.total_amount_usd)}</td></tr>`,
     ).join("");
-    return `<table role="presentation" width="100%" style="margin:8px 0 16px;border-collapse:collapse;font-size:14px;color:#334155;">${rows}</table>`;
+    return `<table role="presentation" width="100%" style="margin:8px 0 16px;border-collapse:collapse;font-size:14px;color:#071D4F;">${rows}</table>`;
 };
 
 const templateCopy = (templateCode: string, amount: string, dueDate: string) => {
     switch (templateCode) {
         case "COB-01":
             return {
-                subject: "Tu próxima mensualidad de SimpliaLeads",
-                title: "Próxima facturación",
+                subject: "Tu próxima mensualidad: valor estimado",
+                title: "Revisa el valor estimado de tu próxima mensualidad",
                 lead: `Tu próximo período vence el <strong>${dueDate}</strong>. El valor estimado a la fecha es <strong>${amount}</strong>.`,
                 note: "Este valor es estimado y puede variar con el uso hasta el cierre del período.",
             };
         case "COB-02":
             return {
-                subject: "Recordatorio de próxima facturación — SimpliaLeads",
+                subject: "Tu renovación es en 3 días",
                 title: "Tu renovación se acerca",
                 lead: `Faltan 3 días para tu renovación. El valor estimado a la fecha es <strong>${amount}</strong>.`,
                 note: "El monto definitivo se confirmará al cerrar el período.",
             };
         case "COB-03":
             return {
-                subject: "Tu mensualidad vence mañana — SimpliaLeads",
-                title: "Último aviso preventivo",
+                subject: "Tu mensualidad vence mañana",
+                title: "Prepara el pago de tu mensualidad",
                 lead: `Tu mensualidad vence mañana. El valor estimado a la fecha es <strong>${amount}</strong>.`,
                 note: "Puedes preparar la transferencia; mañana recibirás el monto definitivo.",
             };
         case "COB-04":
             return {
-                subject: "Tu mensualidad de SimpliaLeads está lista para pagar",
-                title: "Pago de mensualidad",
+                subject: "Tu mensualidad está lista para pagar",
+                title: "Realiza el pago de tu mensualidad",
                 lead: `Tu período cerró y el monto definitivo pendiente es <strong>${amount}</strong>.`,
                 note: "Puedes cargar el comprobante en Facturación o responder este correo adjuntándolo.",
             };
         case "COB-05":
             return {
-                subject: "Recordatorio de pago pendiente — SimpliaLeads",
-                title: "Pago pendiente",
+                subject: "Tu pago lleva 1 día pendiente",
+                title: "Regulariza tu mensualidad",
                 lead: `Tu mensualidad lleva 1 día pendiente. El saldo total es <strong>${amount}</strong>.`,
                 note: "Si ya transferiste, carga o responde con el comprobante para pausar la cobranza mientras lo revisamos.",
             };
         case "COB-06":
             return {
-                subject: "Segundo recordatorio de pago — SimpliaLeads",
+                subject: "Tu pago lleva 3 días pendiente",
                 title: "Necesitamos regularizar tu mensualidad",
                 lead: `Tu mensualidad lleva 3 días pendiente. El saldo total es <strong>${amount}</strong>.`,
                 note: "Tu servicio continúa activo durante esta etapa de gracia.",
             };
         case "COB-07":
             return {
-                subject: "Aviso final antes de suspensión — SimpliaLeads",
-                title: "Último aviso de pago",
+                subject: "Acción requerida: evita la suspensión",
+                title: "Evita la suspensión temporal",
                 lead: `Tu mensualidad lleva 5 días pendiente. El saldo total es <strong>${amount}</strong>.`,
                 note: "Si el pago no se confirma, el servicio se suspenderá temporalmente en D+8.",
             };
         case "COB-08":
             return {
-                subject: "Servicio suspendido por pago pendiente — SimpliaLeads",
+                subject: "Servicio suspendido por pago pendiente",
                 title: "Suscripción suspendida",
                 lead: `Tu servicio fue pausado por un saldo pendiente de <strong>${amount}</strong>.`,
                 note: "Facturación y Ayuda siguen disponibles. Reactivaremos el servicio al aprobar o confirmar el pago.",
             };
         default:
             return {
-                subject: "Estado de tu facturación — SimpliaLeads",
+                subject: "Revisa el estado de tu facturación",
                 title: "Información de facturación",
                 lead: `Tienes un saldo pendiente de <strong>${amount}</strong>.`,
                 note: "Ingresa a Facturación para revisar el detalle.",
@@ -153,6 +160,12 @@ export const renderBillingDunningEmail = ({
     return {
         subject: copy.subject,
         html: renderSimpliaEmail({
+            templateId: templateCode,
+            audience: "customer",
+            preheader: copy.lead.replace(/<[^>]+>/g, ""),
+            eyebrow: "FACTURACIÓN",
+            senderRole: "billing",
+            brandMode: "billing",
             title: copy.title,
             paragraphsHtml: [
                 greeting,
@@ -194,8 +207,8 @@ export const renderUsageAlertEmail = (input: {
     const name = input.organizationName ? ` <strong>${escapeHtml(input.organizationName)}</strong>` : "";
     const isOver = thresholdPct >= 100;
     const subject = isOver
-        ? `Superaste tu cupo de ${resourceLabel} — SimpliaLeads`
-        : `Estás cerca de tu cupo de ${resourceLabel} — SimpliaLeads`;
+        ? `Superaste tu cupo de ${resourceLabel}`
+        : `Estás cerca de tu cupo de ${resourceLabel}`;
     const title = isOver ? "Ya generaste excedentes" : "Aviso de consumo";
     const lead = isOver
         ? `Hola${name}, tu consumo de ${resourceLabel} (<strong>${used}</strong> de <strong>${included}</strong> incluidos) ya superó el cupo de tu plan. Los adicionales se cobran a la tarifa vigente de tu plan y se confirman al cerrar el período.`
@@ -203,6 +216,12 @@ export const renderUsageAlertEmail = (input: {
     return {
         subject,
         html: renderSimpliaEmail({
+            templateId: input.templateCode,
+            audience: "customer",
+            preheader: isOver ? "Tu consumo ya genera excedentes." : `Tu consumo llegó al ${thresholdPct}% del cupo incluido.`,
+            eyebrow: "CONSUMO DEL PLAN",
+            senderRole: "billing",
+            brandMode: "billing",
             title,
             paragraphsHtml: [lead, "Puedes revisar el detalle en Facturación."],
             ...(input.appBaseUrl
@@ -226,27 +245,27 @@ export const renderBillingTransactionalEmail = (input: {
         : "";
     const copy = {
         "COB-09": {
-            subject: "Recibimos tu comprobante — SimpliaLeads",
+            subject: "Recibimos tu comprobante",
             title: "Comprobante recibido",
             paragraphs: [`Hola${name}, recibimos tu comprobante y pausamos la cobranza mientras lo revisamos.`, "La recepción no equivale todavía a pago aprobado."],
         },
         "COB-10": {
-            subject: "Necesitamos información de tu comprobante — SimpliaLeads",
+            subject: "Necesitamos información de tu comprobante",
             title: "Información adicional requerida",
             paragraphs: [`Hola${name}, necesitamos información adicional para validar tu pago.`, comment, "Tienes 48 horas para responder o cargar un nuevo archivo."],
         },
         "COB-11": {
-            subject: "No pudimos validar tu comprobante — SimpliaLeads",
+            subject: "No pudimos validar tu comprobante",
             title: "Comprobante rechazado",
             paragraphs: [`Hola${name}, no pudimos confirmar el comprobante enviado.`, comment, "Tienes 24 horas para corregirlo antes de retomar la etapa de cobranza correspondiente."],
         },
         "COB-12": {
-            subject: "Pago confirmado — SimpliaLeads",
+            subject: "Tu pago fue confirmado",
             title: "Pago confirmado",
             paragraphs: [`Hola${name}, confirmamos tu pago${input.amountUsd === undefined ? "" : ` por <strong>${money(input.amountUsd)}</strong>`}.`, "No quedan acciones pendientes para este período."],
         },
         "COB-13": {
-            subject: "Pago confirmado y servicio reactivado — SimpliaLeads",
+            subject: "Tu pago fue confirmado y el servicio está activo",
             title: "Tu servicio está activo nuevamente",
             paragraphs: [`Hola${name}, confirmamos tu pago${input.amountUsd === undefined ? "" : ` por <strong>${money(input.amountUsd)}</strong>`}.`, "La suspensión por cobranza fue retirada y tu servicio volvió a estar activo."],
         },
@@ -255,6 +274,12 @@ export const renderBillingTransactionalEmail = (input: {
     return {
         subject: copy.subject,
         html: renderSimpliaEmail({
+            templateId: input.templateCode,
+            audience: "customer",
+            preheader: copy.paragraphs.map((paragraph) => paragraph.replace(/<[^>]+>/g, "")).join(" "),
+            eyebrow: "FACTURACIÓN",
+            senderRole: "billing",
+            brandMode: "billing",
             title: copy.title,
             paragraphsHtml: copy.paragraphs.filter(Boolean),
             ...(input.appBaseUrl
@@ -281,8 +306,14 @@ export const renderInvoiceAvailableEmail = (input: {
     const name = input.organizationName ? ` <strong>${escapeHtml(input.organizationName)}</strong>` : "";
     const dueDateLabel = input.dueDate ? date(input.dueDate) : null;
     return {
-        subject: `Comprobante de cobro ${input.invoiceNumber} — SimpliaLeads`,
+        subject: `Comprobante de cobro ${input.invoiceNumber} disponible`,
         html: renderSimpliaEmail({
+            templateId: "COB-14",
+            audience: "customer",
+            preheader: `Tu comprobante ${input.invoiceNumber} ya está disponible.`,
+            eyebrow: "DOCUMENTO DE COBRO",
+            senderRole: "billing",
+            brandMode: "billing",
             title: "Comprobante de cobro disponible",
             paragraphsHtml: [
                 `Hola${name}, generamos el comprobante <strong>${escapeHtml(input.invoiceNumber)}</strong> por <strong>${money(input.amountDueUsd)}</strong>${dueDateLabel ? ` con vencimiento el <strong>${dueDateLabel}</strong>` : ""}.`,

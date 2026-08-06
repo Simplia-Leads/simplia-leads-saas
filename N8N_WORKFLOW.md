@@ -1541,3 +1541,17 @@ Aquí solo lo que hay que saber al tocar n8n:
    exist") y `Log Error` chocaba con un CHECK que exigía negocio en todo error — los dos con
    `onError: continueRegularOutput`, así que la ejecución igual salía en verde. Corregidos el
    2026-08-06; ver el manual de campañas para el detalle.
+
+## 18. Correos Brand V2 y actualización segura
+
+Las seis variantes de citas/reuniones y el manejador técnico están catalogados como
+`N8N-CANCELLATION-INTERNAL`, `N8N-DOUBT-INTERNAL`, `N8N-MEETING-BUSINESS`,
+`N8N-MEETING-ERROR-INTERNAL`, `N8N-MEETING-LEAD` y `N8N-WORKFLOW-ERROR`. El contenido, audiencia,
+asunto y evidencia se mantienen en `docs/email/email-catalog.json` y en el Manual Integral de
+Comunicaciones Brand V2.
+
+Una actualización editorial se realiza exclusivamente con `scripts/n8n_email_brand_v2.mjs`:
+primero obtiene JSON fresco, crea snapshot y compara nodos; al aplicar, verifica que no cambiaron
+credenciales, conexiones, cantidad de nodos, estado activo, `binaryMode` ni `errorWorkflow`. Requiere
+`N8N_API_TOKEN` por variable de entorno y confirmación explícita. Sin token, el repositorio puede
+generar y auditar el parche, pero no debe afirmar que el workflow vivo fue actualizado.

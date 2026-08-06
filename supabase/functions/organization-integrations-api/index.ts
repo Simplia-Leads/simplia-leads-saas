@@ -823,9 +823,15 @@ serve(async (req) => {
                         apiKey: resendEnv.apiKey,
                         from: resendEnv.from,
                         to: recipients,
-                        subject: `Onboarding finalizado — falta configurar Chatwoot: ${orgName}`,
+                        subject: `[SimpliaLeads][Activación][Pendiente] ${orgName}`,
                         html: renderSimpliaEmail({
-                            title: "Negocio listo para configuración final",
+                            templateId: "ACT-INTERNAL-READY",
+                            audience: "internal",
+                            preheader: `${orgName} requiere la configuración operativa final.`,
+                            eyebrow: "ACTIVACIÓN · ACCIÓN REQUERIDA",
+                            senderRole: "operations",
+                            brandMode: "internal",
+                            title: "Completa la activación del negocio",
                             paragraphsHtml: [
                                 `El negocio <strong>${orgName}</strong> llegó al estado final de su onboarding: completó Meta Ads Insights, Meta CAPI y las integraciones requeridas.`,
                                 `Correo del administrador: <strong>${ownerEmail || "desconocido"}</strong>`,
@@ -833,6 +839,10 @@ serve(async (req) => {
                             ],
                             ...(appBaseUrl ? { cta: { label: "Abrir portal de activaciones", url: `${appBaseUrl}/admin` } } : {}),
                         }),
+                        templateId: "ACT-INTERNAL-READY",
+                        audience: "internal",
+                        senderRole: "operations",
+                        brandMode: "internal",
                     });
                 }
             } catch (emailError) {
@@ -1179,8 +1189,13 @@ serve(async (req) => {
                         apiKey: resendEnv.apiKey,
                         from: resendEnv.from,
                         to: [ownerEmail],
-                        subject: `¡Tu prueba de SimpliaLeads ya comenzó! — ${organizationName}`,
+                        subject: `Tu prueba ya comenzó — ${organizationName}`,
                         html: renderSimpliaEmail({
+                            templateId: "TRL-STARTED",
+                            audience: "customer",
+                            preheader: "Tu dashboard está listo y la prueba ya está en curso.",
+                            eyebrow: "PRUEBA ACTIVA",
+                            brandMode: "customer",
                             title: "Tu dashboard está activo",
                             paragraphsHtml: [
                                 `La sincronización inicial de <strong>${organizationName}</strong> terminó correctamente.`,
@@ -1188,6 +1203,10 @@ serve(async (req) => {
                             ],
                             ...(appBaseUrl ? { cta: { label: "Entrar a mi dashboard", url: `${appBaseUrl}/login` } } : {}),
                         }),
+                        templateId: "TRL-STARTED",
+                        audience: "customer",
+                        senderRole: "default",
+                        brandMode: "customer",
                     });
                 }
             } catch (emailError) {
@@ -1474,11 +1493,16 @@ serve(async (req) => {
                             apiKey: resendEnv.apiKey,
                             from: resendEnv.from,
                             to: recipients,
-                            subject: `¡Tu dashboard de SimpliaLeads ya está activo! — ${orgName}`,
+                            subject: `Tu dashboard ya está activo — ${orgName}`,
                             html: renderSimpliaEmail({
-                                title: "¡Tu dashboard está activo!",
+                                templateId: "ACT-DASHBOARD-ACTIVE",
+                                audience: "customer",
+                                preheader: "La configuración terminó y ya puedes entrar a tu dashboard.",
+                                eyebrow: "ACTIVACIÓN COMPLETADA",
+                                brandMode: "customer",
+                                title: "Tu dashboard está activo",
                                 paragraphsHtml: [
-                                    `¡Buenas noticias! El equipo de Simplia terminó de configurar la plataforma de <strong>${orgName}</strong>.`,
+                                    `La configuración de <strong>${orgName}</strong> terminó correctamente.`,
                                     trialActivation?.trialEndsAt
                                         ? `Tu prueba gratuita ya comenzó y termina exactamente el <strong>${new Date(cleanText(trialActivation.trialEndsAt)).toLocaleString("es-EC", { timeZone: "America/Guayaquil" })}</strong>.`
                                         : "Ya puedes entrar con tu correo administrativo y tu contraseña para ver tus leads, tu asistente y tus métricas.",
@@ -1486,6 +1510,10 @@ serve(async (req) => {
                                 ...(appBaseUrl ? { cta: { label: "Entrar a mi dashboard", url: `${appBaseUrl}/login` } } : {}),
                                 footnote: "Si algo no se ve como esperabas, respóndenos a este correo y lo revisamos.",
                             }),
+                            templateId: "ACT-DASHBOARD-ACTIVE",
+                            audience: "customer",
+                            senderRole: "default",
+                            brandMode: "customer",
                         });
                     }
                 }

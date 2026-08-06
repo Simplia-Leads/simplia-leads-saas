@@ -474,3 +474,12 @@ supabase/
 - Como mejora posterior, agregar métricas agregadas por organización, módulo y categoría.
 
 Ya cerrado (no repetir): cobertura mínima de FAQs por categoría, interruptor de FAQs, jerga "BRE" en textos y ruta.
+
+## 19. Correos de soporte Brand V2
+
+Las ocho variantes activas (`SUP-CUSTOMER-*` y `SUP-INTERNAL-*`) comparten el renderer Brand V2,
+mantienen el código `SUP-XXXXXX`, el canal configurado, las reglas de fallback y la idempotencia del
+evento. Sus asuntos, cuerpos, audiencia, CTA y evidencias se administran en
+`docs/email/email-catalog.json` y el Manual Integral de Comunicaciones. Las capturas versionadas son
+renders QA sintéticos; solo deben marcarse como recibidas cuando el manifiesto contenga hash y fechas
+obtenidos desde una bandeja QA dedicada.

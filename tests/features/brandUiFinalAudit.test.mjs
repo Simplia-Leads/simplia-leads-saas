@@ -47,11 +47,14 @@ test("onboarding y portal interno aplican la jerarquía Brand V2", () => {
   assert.match(admin, /overflow-x-auto/);
 });
 
-test("la guía viva documenta tokens, responsive y límite de correos", () => {
+test("la guía viva documenta tokens, responsive y el contrato Brand V2 de correos", () => {
   const guide = read("docs/brand/BRAND_UI_V2.md");
   for (const token of ["#F5F5F8", "#071D4F", "#773AFB", "#8F64F4", "#DFDDED", "#5F6F8C"]) {
     assert.match(guide, new RegExp(token));
   }
   assert.match(guide, /390×844/);
-  assert.match(guide, /correos[\s\S]*iniciativa separada/i);
+  assert.match(guide, /Brand UI V2/i);
+  assert.match(guide, /correos Resend, facturación, Supabase Auth y n8n\/Gmail/i);
+  assert.match(guide, /docs\/email\/Manual_Integral_Correos_SimpliaLeads_Brand_V2\.md/);
+  assert.match(guide, /renderBrandEmail/);
 });

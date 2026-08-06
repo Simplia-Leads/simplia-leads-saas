@@ -165,36 +165,35 @@ return phones
  *  correo es la salida del INSERT, no el informe. */
 const R = "$('Build Error Report').item.json";
 
-const EMAIL_HTML = `=<!DOCTYPE html>
+export const EMAIL_HTML = `=<!DOCTYPE html>
 <html lang="es">
-  <head><meta charset="UTF-8" /><title>Error en {{ ${R}.workflow_name }}</title></head>
-  <body style="margin:0;padding:0;background:#f5f6f8;font-family:Arial,Helvetica,sans-serif;">
-    <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
-      <tr><td align="center" style="padding:24px;">
-        <table role="presentation" width="600" cellpadding="0" cellspacing="0" style="background:#ffffff;border-radius:8px;overflow:hidden;">
-          <tr><td style="background:#152252;padding:20px 24px;">
-            <p style="margin:0;font-size:18px;color:#ffffff;font-weight:bold;">
-              Simplia<span style="color:#f5c542;">Leads</span>
-            </p>
+  <head><meta charset="UTF-8" /><meta name="viewport" content="width=device-width,initial-scale=1" /><title>Error en {{ ${R}.workflow_name }}</title></head>
+  <body style="margin:0;padding:0;background:#F5F5F8;font-family:Arial,Helvetica,sans-serif;">
+    <div style="display:none!important;max-height:0;opacity:0;overflow:hidden;">Revisa el fallo técnico y abre la ejecución asociada.</div>
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#F5F5F8;">
+      <tr><td align="center" style="padding:32px 16px;">
+        <table role="presentation" width="600" cellpadding="0" cellspacing="0" style="width:100%;max-width:600px;background:#FFFFFF;border:1px solid #DFDDED;border-radius:20px;overflow:hidden;box-shadow:0 18px 50px rgba(7,29,79,.10);">
+          <tr><td style="background:#FFFFFF;padding:24px 28px;border-bottom:1px solid #DFDDED;">
+            <img src="https://simplia-leads-saas.gerencia-49f.workers.dev/brand/simplialeads-email-wordmark.png" width="178" height="38" alt="SimpliaLeads" style="display:block;width:178px;max-width:100%;height:auto;border:0;color:#071D4F;font-size:20px;font-weight:bold;" />
           </td></tr>
-          <tr><td style="padding:24px;">
-            <h2 style="margin:0 0 16px 0;font-size:20px;color:#333333;">
-              Error en el flujo: {{ ${R}.workflow_name }}
-            </h2>
-            <p style="margin:0 0 8px 0;font-size:15px;color:#555555;">
+          <tr><td style="padding:30px 28px;">
+            <p style="margin:0 0 10px;font-size:12px;line-height:1.3;font-weight:800;letter-spacing:1.4px;color:#773AFB;">OPERACIÓN · ERROR DE WORKFLOW</p>
+            <h2 style="margin:0 0 18px 0;font-size:26px;line-height:1.25;color:#071D4F;">Revisa el flujo {{ ${R}.workflow_name }}</h2>
+            <p style="margin:0 0 10px 0;font-size:15px;line-height:1.6;color:#5F6F8C;">
               Ocurrió el <strong>{{ ${R}.local_time }}</strong> (hora de Ecuador).
             </p>
-            <p style="margin:0 0 8px 0;font-size:15px;color:#555555;">
+            <p style="margin:0 0 10px 0;font-size:15px;line-height:1.6;color:#5F6F8C;">
               Nodo: <strong>{{ ${R}.node_name || 'no identificado' }}</strong>
             </p>
-            <p style="margin:0 0 8px 0;font-size:15px;color:#555555;">
+            <p style="margin:0 0 10px 0;font-size:15px;line-height:1.6;color:#5F6F8C;">
               Tipo: <strong>{{ ${R}.failure_kind }}</strong> &middot; Severidad: <strong>{{ ${R}.severity }}</strong>
             </p>
-            <p style="margin:0 0 16px 0;font-size:15px;color:#555555;">
+            <p style="margin:0 0 20px 0;font-size:15px;line-height:1.6;color:#5F6F8C;">
               Mensaje: <em>{{ ${R}.error_message }}</em>
             </p>
-            {{ ${R}.execution_url ? '<a href="' + ${R}.execution_url + '" style="display:inline-block;padding:12px 24px;background:#0069ed;color:#ffffff;font-weight:bold;font-size:15px;text-decoration:none;border-radius:4px;">Ver ejecución</a>' : '<p style="font-size:14px;color:#888888;">Sin ejecución asociada (falló el disparador).</p>' }}
+            {{ ${R}.execution_url ? '<a href="' + ${R}.execution_url + '" style="display:inline-block;min-height:44px;box-sizing:border-box;padding:14px 26px;background:#773AFB;background-image:linear-gradient(135deg,#773AFB,#8F64F4);color:#FFFFFF;font-weight:bold;font-size:15px;line-height:16px;text-decoration:none;border-radius:12px;">Abrir ejecución</a>' : '<p style="font-size:14px;color:#5F6F8C;">No existe una ejecución asociada porque falló el disparador.</p>' }}
           </td></tr>
+          <tr><td style="padding:18px 28px;background:#FBFAFF;border-top:1px solid #DFDDED;"><p style="margin:0;font-size:12px;line-height:1.5;color:#5F6F8C;"><strong style="color:#071D4F;">SimpliaLeads Operación</strong><br />Referencia N8N-WORKFLOW-ERROR</p></td></tr>
         </table>
       </td></tr>
     </table>
@@ -292,7 +291,7 @@ export const buildWorkflow = () => ({
         {
             parameters: {
                 sendTo: `={{ $('${TARGETS_NODE}').item.json.emails || '${FALLBACK_EMAIL}' }}`,
-                subject: "=[SimpliaLeads] Error en {{ $('Build Error Report').item.json.workflow_name }}",
+                subject: "=[SimpliaLeads][n8n][Error] {{ $('Build Error Report').item.json.workflow_name }}",
                 message: EMAIL_HTML,
                 options: { appendAttribution: false },
             },

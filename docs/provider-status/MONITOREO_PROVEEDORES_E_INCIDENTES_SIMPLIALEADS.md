@@ -762,3 +762,12 @@ Se crea un adaptador separado y se reutiliza el dominio.
   https://developers.cloudflare.com/workers/static-assets/
 - Cloudflare Versions and Deployments:
   https://developers.cloudflare.com/workers/versions-and-deployments/
+
+## 25. Supersesión visual de correos
+
+Desde 2026-08-06 los correos `incident_new`, `incident_update`, `incident_resolved`, `monitor_failure`,
+`monitor_recovered`, `bootstrap_active` y `test` usan Brand V2. La lógica del outbox, los tres intentos,
+`event_key`, destinatarios, reconocimiento de incidentes y mensajes técnicos no cambian. Este manual
+continúa siendo la fuente de operación del monitor; para asunto, preheader, HTML/texto y evidencia
+visual vigentes se debe consultar `docs/email/email-catalog.json` y el Manual Integral de
+Comunicaciones Brand V2.

@@ -101,30 +101,33 @@ const sendLifecycleReminders = async (supabase: SupabaseClient) => {
         .maybeSingle();
     const rules = [
         {
+            templateId: "ONB-REMINDER",
             status: "onboarding",
             dueField: "onboarding_due_at",
             sentKey: "onboarding_reminders_sent",
             thresholds: Array.isArray(config.onboarding_reminder_hours) ? config.onboarding_reminder_hours : [72, 24],
-            subject: "Completa el onboarding de SimpliaLeads",
-            title: "Tu onboarding sigue pendiente",
+            subject: "Completa la configuración inicial de tu negocio",
+            title: "Continúa la configuración inicial",
             ctaPath: "/configuracion-inicial",
         },
         {
+            templateId: "TRL-ENDING",
             status: "trial_active",
             dueField: "trial_ends_at",
             sentKey: "trial_reminders_sent",
             thresholds: Array.isArray(config.trial_reminder_hours) ? config.trial_reminder_hours : [48, 24],
-            subject: "Tu prueba de SimpliaLeads está por finalizar",
-            title: "Aprovecha el tiempo restante de tu prueba",
+            subject: "Tu prueba está por finalizar",
+            title: "Elige un plan para continuar",
             ctaPath: "/ajustes/elegir-plan",
         },
         {
+            templateId: "TRL-PAYMENT-DUE",
             status: "payment_due",
             dueField: "payment_grace_ends_at",
             sentKey: "grace_reminders_sent",
             thresholds: Array.isArray(config.grace_reminder_hours) ? config.grace_reminder_hours : [6],
-            subject: "Activa tu plan para conservar tu información",
-            title: "Tu ventana de protección está por finalizar",
+            subject: "Activa tu plan para conservar la información",
+            title: "Completa el pago dentro del plazo de protección",
             ctaPath: "/ajustes/elegir-plan",
         },
     ] as const;
@@ -182,10 +185,19 @@ const sendLifecycleReminders = async (supabase: SupabaseClient) => {
                 to: [email],
                 subject: `${rule.subject} — ${organizationName}`,
                 html: renderSimpliaEmail({
+                    templateId: rule.templateId,
+                    audience: "customer",
+                    preheader: `Quedan aproximadamente ${Math.ceil(remainingHours)} horas para completar la acción.`,
+                    eyebrow: rule.status === "onboarding" ? "CONFIGURACIÓN INICIAL" : "ESTADO DE TU PRUEBA",
+                    brandMode: "customer",
                     title: rule.title,
                     paragraphsHtml,
                     ...(appBaseUrl ? { cta: { label: "Continuar en SimpliaLeads", url: `${appBaseUrl}${rule.ctaPath}` } } : {}),
                 }),
+                templateId: rule.templateId,
+                audience: "customer",
+                senderRole: "default",
+                brandMode: "customer",
             });
             await supabase
                 .from("organization_trials")

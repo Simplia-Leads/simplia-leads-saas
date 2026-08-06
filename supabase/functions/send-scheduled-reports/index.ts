@@ -1440,7 +1440,14 @@ const sendEmail = async (params: {
     subject: string;
     html: string;
     attachments: Array<{ filename: string; content: string }>;
-}) => sendResendEmail(params);
+    templateId: "RPT-SCHEDULED" | "RPT-SCHEDULED-AI";
+}) => sendResendEmail({
+    ...params,
+    audience: "customer",
+    senderRole: "report",
+    brandMode: "report",
+    tags: [{ name: "category", value: "reports" }],
+});
 
 const parseRecipients = (value: unknown) => cleanText(value)
     .split(/[;,\n]/)
@@ -1557,16 +1564,23 @@ const finalizeAiScheduledRun = async (
         apiKey: env.resendKey,
         from: env.fromEmail,
         to: recipients,
-        subject: `${reportName} - ${rangeLabel}`,
+        subject: `${reportName} · ${rangeLabel}`,
         html: renderSimpliaEmail({
+            templateId: "RPT-SCHEDULED-AI",
+            audience: "customer",
+            preheader: `Tu reporte con IA ${reportName} está listo.`,
+            eyebrow: "REPORTE PROGRAMADO · IA",
+            senderRole: "report",
+            brandMode: "report",
             title: reportName,
             paragraphsHtml: [
-                `Adjuntamos tu reporte IA <strong>${reportName}</strong> del período <strong>${rangeLabel}</strong>.`,
+                `Tu reporte con IA <strong>${reportName}</strong> del período <strong>${rangeLabel}</strong> está listo y va adjunto a este correo.`,
                 "El análisis se generó con el contexto empresarial configurado para tu negocio.",
             ],
             footnote: "El archivo va adjunto a este correo. Puedes ajustar los reportes programados desde tu dashboard, en la pestaña Reportería.",
         }),
         attachments,
+        templateId: "RPT-SCHEDULED-AI",
     });
 
     await supabase
@@ -1775,21 +1789,28 @@ const processReport = async (supabase: any, report: any, env: { resendKey: strin
             },
         };
         const attachments = buildAttachments(reportWithDiscoveredSettings, rows, range.label, auditEvents);
-        const subject = `${report.name} - ${range.label}`;
+        const subject = `${report.name} · ${range.label}`;
         const response = await sendEmail({
             apiKey: env.resendKey,
             from: env.fromEmail,
             to: recipients,
             subject,
             html: renderSimpliaEmail({
+                templateId: "RPT-SCHEDULED",
+                audience: "customer",
+                preheader: `Tu reporte ${report.name} está listo.`,
+                eyebrow: "REPORTE PROGRAMADO",
+                senderRole: "report",
+                brandMode: "report",
                 title: report.name,
                 paragraphsHtml: [
-                    `Adjuntamos tu reporte <strong>${report.name}</strong> del período <strong>${range.label}</strong>.`,
+                    `Tu reporte <strong>${report.name}</strong> del período <strong>${range.label}</strong> está listo y va adjunto a este correo.`,
                     `Incluye <strong>${rows.length}</strong> conversaciones de tu negocio.`,
                 ],
                 footnote: "El archivo va adjunto a este correo. Puedes ajustar los reportes programados desde tu dashboard, en la pestaña Reportería.",
             }),
             attachments,
+            templateId: "RPT-SCHEDULED",
         });
 
         await supabase

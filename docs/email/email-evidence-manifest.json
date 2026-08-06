@@ -1,0 +1,813 @@
+{
+  "schemaVersion": "1.0.0",
+  "generatedAt": "2026-08-06",
+  "qaMailbox": null,
+  "note": "Las capturas renderizadas prueban la plantilla real con datos sintéticos. La evidencia de recepción queda pendiente hasta configurar EMAIL_EVIDENCE_RECIPIENT y completar los envíos QA.",
+  "entries": [
+    {
+      "templateId": "ACT-DASHBOARD-ACTIVE",
+      "desktopPath": "docs/email/evidence/ACT-DASHBOARD-ACTIVE-desktop.png",
+      "mobileFamilyPath": "docs/email/evidence/activation-mobile.png",
+      "renderedAt": null,
+      "deliveryProvider": null,
+      "deliveryReferenceHash": null,
+      "deliveredAt": null,
+      "receivedCapturedAt": null,
+      "state": "pending_render"
+    },
+    {
+      "templateId": "ACT-INTERNAL-READY",
+      "desktopPath": "docs/email/evidence/ACT-INTERNAL-READY-desktop.png",
+      "mobileFamilyPath": "docs/email/evidence/activation-mobile.png",
+      "renderedAt": null,
+      "deliveryProvider": null,
+      "deliveryReferenceHash": null,
+      "deliveredAt": null,
+      "receivedCapturedAt": null,
+      "state": "pending_render"
+    },
+    {
+      "templateId": "AUTH-CONFIRMATION",
+      "desktopPath": "docs/email/evidence/AUTH-CONFIRMATION-desktop.png",
+      "mobileFamilyPath": "docs/email/evidence/auth-mobile.png",
+      "renderedAt": null,
+      "deliveryProvider": null,
+      "deliveryReferenceHash": null,
+      "deliveredAt": null,
+      "receivedCapturedAt": null,
+      "state": "pending_render"
+    },
+    {
+      "templateId": "AUTH-EMAIL-CHANGE",
+      "desktopPath": "docs/email/evidence/AUTH-EMAIL-CHANGE-desktop.png",
+      "mobileFamilyPath": "docs/email/evidence/auth-mobile.png",
+      "renderedAt": null,
+      "deliveryProvider": null,
+      "deliveryReferenceHash": null,
+      "deliveredAt": null,
+      "receivedCapturedAt": null,
+      "state": "pending_render"
+    },
+    {
+      "templateId": "AUTH-INVITE",
+      "desktopPath": "docs/email/evidence/AUTH-INVITE-desktop.png",
+      "mobileFamilyPath": "docs/email/evidence/auth-mobile.png",
+      "renderedAt": null,
+      "deliveryProvider": null,
+      "deliveryReferenceHash": null,
+      "deliveredAt": null,
+      "receivedCapturedAt": null,
+      "state": "pending_render"
+    },
+    {
+      "templateId": "AUTH-MAGIC-LINK",
+      "desktopPath": "docs/email/evidence/AUTH-MAGIC-LINK-desktop.png",
+      "mobileFamilyPath": "docs/email/evidence/auth-mobile.png",
+      "renderedAt": null,
+      "deliveryProvider": null,
+      "deliveryReferenceHash": null,
+      "deliveredAt": null,
+      "receivedCapturedAt": null,
+      "state": "pending_render"
+    },
+    {
+      "templateId": "AUTH-REAUTHENTICATION",
+      "desktopPath": "docs/email/evidence/AUTH-REAUTHENTICATION-desktop.png",
+      "mobileFamilyPath": "docs/email/evidence/auth-mobile.png",
+      "renderedAt": null,
+      "deliveryProvider": null,
+      "deliveryReferenceHash": null,
+      "deliveredAt": null,
+      "receivedCapturedAt": null,
+      "state": "pending_render"
+    },
+    {
+      "templateId": "AUTH-RECOVERY",
+      "desktopPath": "docs/email/evidence/AUTH-RECOVERY-desktop.png",
+      "mobileFamilyPath": "docs/email/evidence/auth-mobile.png",
+      "renderedAt": null,
+      "deliveryProvider": null,
+      "deliveryReferenceHash": null,
+      "deliveredAt": null,
+      "receivedCapturedAt": null,
+      "state": "pending_render"
+    },
+    {
+      "templateId": "AUTH-SEC-EMAIL-CHANGED",
+      "desktopPath": "docs/email/evidence/AUTH-SEC-EMAIL-CHANGED-desktop.png",
+      "mobileFamilyPath": "docs/email/evidence/auth-mobile.png",
+      "renderedAt": null,
+      "deliveryProvider": null,
+      "deliveryReferenceHash": null,
+      "deliveredAt": null,
+      "receivedCapturedAt": null,
+      "state": "pending_render"
+    },
+    {
+      "templateId": "AUTH-SEC-IDENTITY-LINKED",
+      "desktopPath": "docs/email/evidence/AUTH-SEC-IDENTITY-LINKED-desktop.png",
+      "mobileFamilyPath": "docs/email/evidence/auth-mobile.png",
+      "renderedAt": null,
+      "deliveryProvider": null,
+      "deliveryReferenceHash": null,
+      "deliveredAt": null,
+      "receivedCapturedAt": null,
+      "state": "pending_render"
+    },
+    {
+      "templateId": "AUTH-SEC-IDENTITY-UNLINKED",
+      "desktopPath": "docs/email/evidence/AUTH-SEC-IDENTITY-UNLINKED-desktop.png",
+      "mobileFamilyPath": "docs/email/evidence/auth-mobile.png",
+      "renderedAt": null,
+      "deliveryProvider": null,
+      "deliveryReferenceHash": null,
+      "deliveredAt": null,
+      "receivedCapturedAt": null,
+      "state": "pending_render"
+    },
+    {
+      "templateId": "AUTH-SEC-MFA-ENROLLED",
+      "desktopPath": "docs/email/evidence/AUTH-SEC-MFA-ENROLLED-desktop.png",
+      "mobileFamilyPath": "docs/email/evidence/auth-mobile.png",
+      "renderedAt": null,
+      "deliveryProvider": null,
+      "deliveryReferenceHash": null,
+      "deliveredAt": null,
+      "receivedCapturedAt": null,
+      "state": "pending_render"
+    },
+    {
+      "templateId": "AUTH-SEC-MFA-UNENROLLED",
+      "desktopPath": "docs/email/evidence/AUTH-SEC-MFA-UNENROLLED-desktop.png",
+      "mobileFamilyPath": "docs/email/evidence/auth-mobile.png",
+      "renderedAt": null,
+      "deliveryProvider": null,
+      "deliveryReferenceHash": null,
+      "deliveredAt": null,
+      "receivedCapturedAt": null,
+      "state": "pending_render"
+    },
+    {
+      "templateId": "AUTH-SEC-PASSWORD-CHANGED",
+      "desktopPath": "docs/email/evidence/AUTH-SEC-PASSWORD-CHANGED-desktop.png",
+      "mobileFamilyPath": "docs/email/evidence/auth-mobile.png",
+      "renderedAt": null,
+      "deliveryProvider": null,
+      "deliveryReferenceHash": null,
+      "deliveredAt": null,
+      "receivedCapturedAt": null,
+      "state": "pending_render"
+    },
+    {
+      "templateId": "AUTH-SEC-PHONE-CHANGED",
+      "desktopPath": "docs/email/evidence/AUTH-SEC-PHONE-CHANGED-desktop.png",
+      "mobileFamilyPath": "docs/email/evidence/auth-mobile.png",
+      "renderedAt": null,
+      "deliveryProvider": null,
+      "deliveryReferenceHash": null,
+      "deliveredAt": null,
+      "receivedCapturedAt": null,
+      "state": "pending_render"
+    },
+    {
+      "templateId": "COB-01",
+      "desktopPath": "docs/email/evidence/COB-01-desktop.png",
+      "mobileFamilyPath": "docs/email/evidence/billing-mobile.png",
+      "renderedAt": null,
+      "deliveryProvider": null,
+      "deliveryReferenceHash": null,
+      "deliveredAt": null,
+      "receivedCapturedAt": null,
+      "state": "pending_render"
+    },
+    {
+      "templateId": "COB-02",
+      "desktopPath": "docs/email/evidence/COB-02-desktop.png",
+      "mobileFamilyPath": "docs/email/evidence/billing-mobile.png",
+      "renderedAt": null,
+      "deliveryProvider": null,
+      "deliveryReferenceHash": null,
+      "deliveredAt": null,
+      "receivedCapturedAt": null,
+      "state": "pending_render"
+    },
+    {
+      "templateId": "COB-03",
+      "desktopPath": "docs/email/evidence/COB-03-desktop.png",
+      "mobileFamilyPath": "docs/email/evidence/billing-mobile.png",
+      "renderedAt": null,
+      "deliveryProvider": null,
+      "deliveryReferenceHash": null,
+      "deliveredAt": null,
+      "receivedCapturedAt": null,
+      "state": "pending_render"
+    },
+    {
+      "templateId": "COB-04",
+      "desktopPath": "docs/email/evidence/COB-04-desktop.png",
+      "mobileFamilyPath": "docs/email/evidence/billing-mobile.png",
+      "renderedAt": null,
+      "deliveryProvider": null,
+      "deliveryReferenceHash": null,
+      "deliveredAt": null,
+      "receivedCapturedAt": null,
+      "state": "pending_render"
+    },
+    {
+      "templateId": "COB-05",
+      "desktopPath": "docs/email/evidence/COB-05-desktop.png",
+      "mobileFamilyPath": "docs/email/evidence/billing-mobile.png",
+      "renderedAt": null,
+      "deliveryProvider": null,
+      "deliveryReferenceHash": null,
+      "deliveredAt": null,
+      "receivedCapturedAt": null,
+      "state": "pending_render"
+    },
+    {
+      "templateId": "COB-06",
+      "desktopPath": "docs/email/evidence/COB-06-desktop.png",
+      "mobileFamilyPath": "docs/email/evidence/billing-mobile.png",
+      "renderedAt": null,
+      "deliveryProvider": null,
+      "deliveryReferenceHash": null,
+      "deliveredAt": null,
+      "receivedCapturedAt": null,
+      "state": "pending_render"
+    },
+    {
+      "templateId": "COB-07",
+      "desktopPath": "docs/email/evidence/COB-07-desktop.png",
+      "mobileFamilyPath": "docs/email/evidence/billing-mobile.png",
+      "renderedAt": null,
+      "deliveryProvider": null,
+      "deliveryReferenceHash": null,
+      "deliveredAt": null,
+      "receivedCapturedAt": null,
+      "state": "pending_render"
+    },
+    {
+      "templateId": "COB-08",
+      "desktopPath": "docs/email/evidence/COB-08-desktop.png",
+      "mobileFamilyPath": "docs/email/evidence/billing-mobile.png",
+      "renderedAt": null,
+      "deliveryProvider": null,
+      "deliveryReferenceHash": null,
+      "deliveredAt": null,
+      "receivedCapturedAt": null,
+      "state": "pending_render"
+    },
+    {
+      "templateId": "COB-09",
+      "desktopPath": "docs/email/evidence/COB-09-desktop.png",
+      "mobileFamilyPath": "docs/email/evidence/billing-mobile.png",
+      "renderedAt": null,
+      "deliveryProvider": null,
+      "deliveryReferenceHash": null,
+      "deliveredAt": null,
+      "receivedCapturedAt": null,
+      "state": "pending_render"
+    },
+    {
+      "templateId": "COB-10",
+      "desktopPath": "docs/email/evidence/COB-10-desktop.png",
+      "mobileFamilyPath": "docs/email/evidence/billing-mobile.png",
+      "renderedAt": null,
+      "deliveryProvider": null,
+      "deliveryReferenceHash": null,
+      "deliveredAt": null,
+      "receivedCapturedAt": null,
+      "state": "pending_render"
+    },
+    {
+      "templateId": "COB-11",
+      "desktopPath": "docs/email/evidence/COB-11-desktop.png",
+      "mobileFamilyPath": "docs/email/evidence/billing-mobile.png",
+      "renderedAt": null,
+      "deliveryProvider": null,
+      "deliveryReferenceHash": null,
+      "deliveredAt": null,
+      "receivedCapturedAt": null,
+      "state": "pending_render"
+    },
+    {
+      "templateId": "COB-12",
+      "desktopPath": "docs/email/evidence/COB-12-desktop.png",
+      "mobileFamilyPath": "docs/email/evidence/billing-mobile.png",
+      "renderedAt": null,
+      "deliveryProvider": null,
+      "deliveryReferenceHash": null,
+      "deliveredAt": null,
+      "receivedCapturedAt": null,
+      "state": "pending_render"
+    },
+    {
+      "templateId": "COB-13",
+      "desktopPath": "docs/email/evidence/COB-13-desktop.png",
+      "mobileFamilyPath": "docs/email/evidence/billing-mobile.png",
+      "renderedAt": null,
+      "deliveryProvider": null,
+      "deliveryReferenceHash": null,
+      "deliveredAt": null,
+      "receivedCapturedAt": null,
+      "state": "pending_render"
+    },
+    {
+      "templateId": "COB-14",
+      "desktopPath": "docs/email/evidence/COB-14-desktop.png",
+      "mobileFamilyPath": "docs/email/evidence/billing-mobile.png",
+      "renderedAt": null,
+      "deliveryProvider": null,
+      "deliveryReferenceHash": null,
+      "deliveredAt": null,
+      "receivedCapturedAt": null,
+      "state": "pending_render"
+    },
+    {
+      "templateId": "CON-01",
+      "desktopPath": "docs/email/evidence/CON-01-desktop.png",
+      "mobileFamilyPath": "docs/email/evidence/consumption-mobile.png",
+      "renderedAt": null,
+      "deliveryProvider": null,
+      "deliveryReferenceHash": null,
+      "deliveredAt": null,
+      "receivedCapturedAt": null,
+      "state": "pending_render"
+    },
+    {
+      "templateId": "CON-02",
+      "desktopPath": "docs/email/evidence/CON-02-desktop.png",
+      "mobileFamilyPath": "docs/email/evidence/consumption-mobile.png",
+      "renderedAt": null,
+      "deliveryProvider": null,
+      "deliveryReferenceHash": null,
+      "deliveredAt": null,
+      "receivedCapturedAt": null,
+      "state": "pending_render"
+    },
+    {
+      "templateId": "CON-03",
+      "desktopPath": "docs/email/evidence/CON-03-desktop.png",
+      "mobileFamilyPath": "docs/email/evidence/consumption-mobile.png",
+      "renderedAt": null,
+      "deliveryProvider": null,
+      "deliveryReferenceHash": null,
+      "deliveredAt": null,
+      "receivedCapturedAt": null,
+      "state": "pending_render"
+    },
+    {
+      "templateId": "CON-04",
+      "desktopPath": "docs/email/evidence/CON-04-desktop.png",
+      "mobileFamilyPath": "docs/email/evidence/consumption-mobile.png",
+      "renderedAt": null,
+      "deliveryProvider": null,
+      "deliveryReferenceHash": null,
+      "deliveredAt": null,
+      "receivedCapturedAt": null,
+      "state": "pending_render"
+    },
+    {
+      "templateId": "N8N-CANCELLATION-INTERNAL",
+      "desktopPath": "docs/email/evidence/N8N-CANCELLATION-INTERNAL-desktop.png",
+      "mobileFamilyPath": "docs/email/evidence/n8n-mobile.png",
+      "renderedAt": null,
+      "deliveryProvider": null,
+      "deliveryReferenceHash": null,
+      "deliveredAt": null,
+      "receivedCapturedAt": null,
+      "state": "pending_render"
+    },
+    {
+      "templateId": "N8N-DOUBT-INTERNAL",
+      "desktopPath": "docs/email/evidence/N8N-DOUBT-INTERNAL-desktop.png",
+      "mobileFamilyPath": "docs/email/evidence/n8n-mobile.png",
+      "renderedAt": null,
+      "deliveryProvider": null,
+      "deliveryReferenceHash": null,
+      "deliveredAt": null,
+      "receivedCapturedAt": null,
+      "state": "pending_render"
+    },
+    {
+      "templateId": "N8N-MEETING-BUSINESS",
+      "desktopPath": "docs/email/evidence/N8N-MEETING-BUSINESS-desktop.png",
+      "mobileFamilyPath": "docs/email/evidence/n8n-mobile.png",
+      "renderedAt": null,
+      "deliveryProvider": null,
+      "deliveryReferenceHash": null,
+      "deliveredAt": null,
+      "receivedCapturedAt": null,
+      "state": "pending_render"
+    },
+    {
+      "templateId": "N8N-MEETING-ERROR-INTERNAL",
+      "desktopPath": "docs/email/evidence/N8N-MEETING-ERROR-INTERNAL-desktop.png",
+      "mobileFamilyPath": "docs/email/evidence/n8n-mobile.png",
+      "renderedAt": null,
+      "deliveryProvider": null,
+      "deliveryReferenceHash": null,
+      "deliveredAt": null,
+      "receivedCapturedAt": null,
+      "state": "pending_render"
+    },
+    {
+      "templateId": "N8N-MEETING-LEAD",
+      "desktopPath": "docs/email/evidence/N8N-MEETING-LEAD-desktop.png",
+      "mobileFamilyPath": "docs/email/evidence/n8n-mobile.png",
+      "renderedAt": null,
+      "deliveryProvider": null,
+      "deliveryReferenceHash": null,
+      "deliveredAt": null,
+      "receivedCapturedAt": null,
+      "state": "pending_render"
+    },
+    {
+      "templateId": "N8N-WORKFLOW-ERROR",
+      "desktopPath": "docs/email/evidence/N8N-WORKFLOW-ERROR-desktop.png",
+      "mobileFamilyPath": "docs/email/evidence/n8n-mobile.png",
+      "renderedAt": null,
+      "deliveryProvider": null,
+      "deliveryReferenceHash": null,
+      "deliveredAt": null,
+      "receivedCapturedAt": null,
+      "state": "pending_render"
+    },
+    {
+      "templateId": "ONB-REMINDER",
+      "desktopPath": "docs/email/evidence/ONB-REMINDER-desktop.png",
+      "mobileFamilyPath": "docs/email/evidence/onboarding-mobile.png",
+      "renderedAt": null,
+      "deliveryProvider": null,
+      "deliveryReferenceHash": null,
+      "deliveredAt": null,
+      "receivedCapturedAt": null,
+      "state": "pending_render"
+    },
+    {
+      "templateId": "OPS-INCIDENT-ACTIVE",
+      "desktopPath": "docs/email/evidence/OPS-INCIDENT-ACTIVE-desktop.png",
+      "mobileFamilyPath": "docs/email/evidence/operations-mobile.png",
+      "renderedAt": null,
+      "deliveryProvider": null,
+      "deliveryReferenceHash": null,
+      "deliveredAt": null,
+      "receivedCapturedAt": null,
+      "state": "pending_render"
+    },
+    {
+      "templateId": "OPS-INCIDENT-NEW",
+      "desktopPath": "docs/email/evidence/OPS-INCIDENT-NEW-desktop.png",
+      "mobileFamilyPath": "docs/email/evidence/operations-mobile.png",
+      "renderedAt": null,
+      "deliveryProvider": null,
+      "deliveryReferenceHash": null,
+      "deliveredAt": null,
+      "receivedCapturedAt": null,
+      "state": "pending_render"
+    },
+    {
+      "templateId": "OPS-INCIDENT-RESOLVED",
+      "desktopPath": "docs/email/evidence/OPS-INCIDENT-RESOLVED-desktop.png",
+      "mobileFamilyPath": "docs/email/evidence/operations-mobile.png",
+      "renderedAt": null,
+      "deliveryProvider": null,
+      "deliveryReferenceHash": null,
+      "deliveredAt": null,
+      "receivedCapturedAt": null,
+      "state": "pending_render"
+    },
+    {
+      "templateId": "OPS-INCIDENT-UPDATE",
+      "desktopPath": "docs/email/evidence/OPS-INCIDENT-UPDATE-desktop.png",
+      "mobileFamilyPath": "docs/email/evidence/operations-mobile.png",
+      "renderedAt": null,
+      "deliveryProvider": null,
+      "deliveryReferenceHash": null,
+      "deliveredAt": null,
+      "receivedCapturedAt": null,
+      "state": "pending_render"
+    },
+    {
+      "templateId": "OPS-MONITOR-FAILURE",
+      "desktopPath": "docs/email/evidence/OPS-MONITOR-FAILURE-desktop.png",
+      "mobileFamilyPath": "docs/email/evidence/operations-mobile.png",
+      "renderedAt": null,
+      "deliveryProvider": null,
+      "deliveryReferenceHash": null,
+      "deliveredAt": null,
+      "receivedCapturedAt": null,
+      "state": "pending_render"
+    },
+    {
+      "templateId": "OPS-MONITOR-RECOVERED",
+      "desktopPath": "docs/email/evidence/OPS-MONITOR-RECOVERED-desktop.png",
+      "mobileFamilyPath": "docs/email/evidence/operations-mobile.png",
+      "renderedAt": null,
+      "deliveryProvider": null,
+      "deliveryReferenceHash": null,
+      "deliveredAt": null,
+      "receivedCapturedAt": null,
+      "state": "pending_render"
+    },
+    {
+      "templateId": "OPS-MONITOR-TEST",
+      "desktopPath": "docs/email/evidence/OPS-MONITOR-TEST-desktop.png",
+      "mobileFamilyPath": "docs/email/evidence/operations-mobile.png",
+      "renderedAt": null,
+      "deliveryProvider": null,
+      "deliveryReferenceHash": null,
+      "deliveredAt": null,
+      "receivedCapturedAt": null,
+      "state": "pending_render"
+    },
+    {
+      "templateId": "PAY-INITIAL-APPROVED",
+      "desktopPath": "docs/email/evidence/PAY-INITIAL-APPROVED-desktop.png",
+      "mobileFamilyPath": "docs/email/evidence/payments-mobile.png",
+      "renderedAt": null,
+      "deliveryProvider": null,
+      "deliveryReferenceHash": null,
+      "deliveredAt": null,
+      "receivedCapturedAt": null,
+      "state": "pending_render"
+    },
+    {
+      "templateId": "PAY-INITIAL-INFORMATION",
+      "desktopPath": "docs/email/evidence/PAY-INITIAL-INFORMATION-desktop.png",
+      "mobileFamilyPath": "docs/email/evidence/payments-mobile.png",
+      "renderedAt": null,
+      "deliveryProvider": null,
+      "deliveryReferenceHash": null,
+      "deliveredAt": null,
+      "receivedCapturedAt": null,
+      "state": "pending_render"
+    },
+    {
+      "templateId": "PAY-INITIAL-INTERNAL-REVIEW",
+      "desktopPath": "docs/email/evidence/PAY-INITIAL-INTERNAL-REVIEW-desktop.png",
+      "mobileFamilyPath": "docs/email/evidence/payments-mobile.png",
+      "renderedAt": null,
+      "deliveryProvider": null,
+      "deliveryReferenceHash": null,
+      "deliveredAt": null,
+      "receivedCapturedAt": null,
+      "state": "pending_render"
+    },
+    {
+      "templateId": "PAY-INITIAL-PROOF-RECEIVED",
+      "desktopPath": "docs/email/evidence/PAY-INITIAL-PROOF-RECEIVED-desktop.png",
+      "mobileFamilyPath": "docs/email/evidence/payments-mobile.png",
+      "renderedAt": null,
+      "deliveryProvider": null,
+      "deliveryReferenceHash": null,
+      "deliveredAt": null,
+      "receivedCapturedAt": null,
+      "state": "pending_render"
+    },
+    {
+      "templateId": "PAY-INITIAL-REJECTED",
+      "desktopPath": "docs/email/evidence/PAY-INITIAL-REJECTED-desktop.png",
+      "mobileFamilyPath": "docs/email/evidence/payments-mobile.png",
+      "renderedAt": null,
+      "deliveryProvider": null,
+      "deliveryReferenceHash": null,
+      "deliveredAt": null,
+      "receivedCapturedAt": null,
+      "state": "pending_render"
+    },
+    {
+      "templateId": "PAY-RECURRING-INTERNAL-REVIEW",
+      "desktopPath": "docs/email/evidence/PAY-RECURRING-INTERNAL-REVIEW-desktop.png",
+      "mobileFamilyPath": "docs/email/evidence/payments-mobile.png",
+      "renderedAt": null,
+      "deliveryProvider": null,
+      "deliveryReferenceHash": null,
+      "deliveredAt": null,
+      "receivedCapturedAt": null,
+      "state": "pending_render"
+    },
+    {
+      "templateId": "PAY-STATUS-LINK",
+      "desktopPath": "docs/email/evidence/PAY-STATUS-LINK-desktop.png",
+      "mobileFamilyPath": "docs/email/evidence/payments-mobile.png",
+      "renderedAt": null,
+      "deliveryProvider": null,
+      "deliveryReferenceHash": null,
+      "deliveredAt": null,
+      "receivedCapturedAt": null,
+      "state": "pending_render"
+    },
+    {
+      "templateId": "PAY-TRIAL-CONVERSION-ACTIVE",
+      "desktopPath": "docs/email/evidence/PAY-TRIAL-CONVERSION-ACTIVE-desktop.png",
+      "mobileFamilyPath": "docs/email/evidence/payments-mobile.png",
+      "renderedAt": null,
+      "deliveryProvider": null,
+      "deliveryReferenceHash": null,
+      "deliveredAt": null,
+      "receivedCapturedAt": null,
+      "state": "pending_render"
+    },
+    {
+      "templateId": "RPT-SCHEDULED",
+      "desktopPath": "docs/email/evidence/RPT-SCHEDULED-desktop.png",
+      "mobileFamilyPath": "docs/email/evidence/reports-mobile.png",
+      "renderedAt": null,
+      "deliveryProvider": null,
+      "deliveryReferenceHash": null,
+      "deliveredAt": null,
+      "receivedCapturedAt": null,
+      "state": "pending_render"
+    },
+    {
+      "templateId": "RPT-SCHEDULED-AI",
+      "desktopPath": "docs/email/evidence/RPT-SCHEDULED-AI-desktop.png",
+      "mobileFamilyPath": "docs/email/evidence/reports-mobile.png",
+      "renderedAt": null,
+      "deliveryProvider": null,
+      "deliveryReferenceHash": null,
+      "deliveredAt": null,
+      "receivedCapturedAt": null,
+      "state": "pending_render"
+    },
+    {
+      "templateId": "SUP-CUSTOMER-AUTO-CLOSED",
+      "desktopPath": "docs/email/evidence/SUP-CUSTOMER-AUTO-CLOSED-desktop.png",
+      "mobileFamilyPath": "docs/email/evidence/support-mobile.png",
+      "renderedAt": null,
+      "deliveryProvider": null,
+      "deliveryReferenceHash": null,
+      "deliveredAt": null,
+      "receivedCapturedAt": null,
+      "state": "pending_render"
+    },
+    {
+      "templateId": "SUP-CUSTOMER-CREATED",
+      "desktopPath": "docs/email/evidence/SUP-CUSTOMER-CREATED-desktop.png",
+      "mobileFamilyPath": "docs/email/evidence/support-mobile.png",
+      "renderedAt": null,
+      "deliveryProvider": null,
+      "deliveryReferenceHash": null,
+      "deliveredAt": null,
+      "receivedCapturedAt": null,
+      "state": "pending_render"
+    },
+    {
+      "templateId": "SUP-CUSTOMER-REMINDER",
+      "desktopPath": "docs/email/evidence/SUP-CUSTOMER-REMINDER-desktop.png",
+      "mobileFamilyPath": "docs/email/evidence/support-mobile.png",
+      "renderedAt": null,
+      "deliveryProvider": null,
+      "deliveryReferenceHash": null,
+      "deliveredAt": null,
+      "receivedCapturedAt": null,
+      "state": "pending_render"
+    },
+    {
+      "templateId": "SUP-CUSTOMER-RESOLVED",
+      "desktopPath": "docs/email/evidence/SUP-CUSTOMER-RESOLVED-desktop.png",
+      "mobileFamilyPath": "docs/email/evidence/support-mobile.png",
+      "renderedAt": null,
+      "deliveryProvider": null,
+      "deliveryReferenceHash": null,
+      "deliveredAt": null,
+      "receivedCapturedAt": null,
+      "state": "pending_render"
+    },
+    {
+      "templateId": "SUP-CUSTOMER-TEAM-REPLY",
+      "desktopPath": "docs/email/evidence/SUP-CUSTOMER-TEAM-REPLY-desktop.png",
+      "mobileFamilyPath": "docs/email/evidence/support-mobile.png",
+      "renderedAt": null,
+      "deliveryProvider": null,
+      "deliveryReferenceHash": null,
+      "deliveredAt": null,
+      "receivedCapturedAt": null,
+      "state": "pending_render"
+    },
+    {
+      "templateId": "SUP-INTERNAL-CUSTOMER-REPLY",
+      "desktopPath": "docs/email/evidence/SUP-INTERNAL-CUSTOMER-REPLY-desktop.png",
+      "mobileFamilyPath": "docs/email/evidence/support-mobile.png",
+      "renderedAt": null,
+      "deliveryProvider": null,
+      "deliveryReferenceHash": null,
+      "deliveredAt": null,
+      "receivedCapturedAt": null,
+      "state": "pending_render"
+    },
+    {
+      "templateId": "SUP-INTERNAL-NEW",
+      "desktopPath": "docs/email/evidence/SUP-INTERNAL-NEW-desktop.png",
+      "mobileFamilyPath": "docs/email/evidence/support-mobile.png",
+      "renderedAt": null,
+      "deliveryProvider": null,
+      "deliveryReferenceHash": null,
+      "deliveredAt": null,
+      "receivedCapturedAt": null,
+      "state": "pending_render"
+    },
+    {
+      "templateId": "SUP-INTERNAL-REOPENED",
+      "desktopPath": "docs/email/evidence/SUP-INTERNAL-REOPENED-desktop.png",
+      "mobileFamilyPath": "docs/email/evidence/support-mobile.png",
+      "renderedAt": null,
+      "deliveryProvider": null,
+      "deliveryReferenceHash": null,
+      "deliveredAt": null,
+      "receivedCapturedAt": null,
+      "state": "pending_render"
+    },
+    {
+      "templateId": "TRL-ENDING",
+      "desktopPath": "docs/email/evidence/TRL-ENDING-desktop.png",
+      "mobileFamilyPath": "docs/email/evidence/trial-mobile.png",
+      "renderedAt": null,
+      "deliveryProvider": null,
+      "deliveryReferenceHash": null,
+      "deliveredAt": null,
+      "receivedCapturedAt": null,
+      "state": "pending_render"
+    },
+    {
+      "templateId": "TRL-PAYMENT-DUE",
+      "desktopPath": "docs/email/evidence/TRL-PAYMENT-DUE-desktop.png",
+      "mobileFamilyPath": "docs/email/evidence/trial-mobile.png",
+      "renderedAt": null,
+      "deliveryProvider": null,
+      "deliveryReferenceHash": null,
+      "deliveredAt": null,
+      "receivedCapturedAt": null,
+      "state": "pending_render"
+    },
+    {
+      "templateId": "TRL-STARTED",
+      "desktopPath": "docs/email/evidence/TRL-STARTED-desktop.png",
+      "mobileFamilyPath": "docs/email/evidence/activation-mobile.png",
+      "renderedAt": null,
+      "deliveryProvider": null,
+      "deliveryReferenceHash": null,
+      "deliveredAt": null,
+      "receivedCapturedAt": null,
+      "state": "pending_render"
+    }
+  ],
+  "mobileFamilies": [
+    {
+      "family": "activation",
+      "path": "docs/email/evidence/activation-mobile.png",
+      "state": "pending_render"
+    },
+    {
+      "family": "auth",
+      "path": "docs/email/evidence/auth-mobile.png",
+      "state": "pending_render"
+    },
+    {
+      "family": "billing",
+      "path": "docs/email/evidence/billing-mobile.png",
+      "state": "pending_render"
+    },
+    {
+      "family": "consumption",
+      "path": "docs/email/evidence/consumption-mobile.png",
+      "state": "pending_render"
+    },
+    {
+      "family": "n8n",
+      "path": "docs/email/evidence/n8n-mobile.png",
+      "state": "pending_render"
+    },
+    {
+      "family": "onboarding",
+      "path": "docs/email/evidence/onboarding-mobile.png",
+      "state": "pending_render"
+    },
+    {
+      "family": "operations",
+      "path": "docs/email/evidence/operations-mobile.png",
+      "state": "pending_render"
+    },
+    {
+      "family": "payments",
+      "path": "docs/email/evidence/payments-mobile.png",
+      "state": "pending_render"
+    },
+    {
+      "family": "reports",
+      "path": "docs/email/evidence/reports-mobile.png",
+      "state": "pending_render"
+    },
+    {
+      "family": "support",
+      "path": "docs/email/evidence/support-mobile.png",
+      "state": "pending_render"
+    },
+    {
+      "family": "trial",
+      "path": "docs/email/evidence/trial-mobile.png",
+      "state": "pending_render"
+    }
+  ]
+}

@@ -1,0 +1,2892 @@
+{
+  "schemaVersion": "2.0.0",
+  "brandVersion": "SimpliaLeads Brand V2",
+  "generatedAt": "2026-08-06",
+  "syntheticQaBusiness": "Empresa Aurora",
+  "policy": {
+    "qaOnly": true,
+    "realRecipientsForbidden": true,
+    "secretsForbidden": true,
+    "receivedEvidenceRequiredForRelease": true
+  },
+  "entries": [
+    {
+      "id": "ACT-DASHBOARD-ACTIVE",
+      "family": "activation",
+      "process": "Activación de dashboard",
+      "moment": "Cuando Simplia guarda la conexión final del negocio",
+      "trigger": "organization-integrations-api · admin_configure_chatwoot",
+      "reason": "Confirmar que la plataforma ya está disponible",
+      "audience": "customer",
+      "recipient": "Correo operativo configurado para la organización",
+      "fallback": "Propietario activo; si no existe, el envío se suprime y queda auditado",
+      "qaRecipient": "qa+act-dashboard-active@example.invalid",
+      "sender": "SimpliaLeads <dirección verificada vigente>",
+      "replyTo": "soporte@simpliaconsulting.com",
+      "subject": "Tu dashboard ya está activo — {{organizationName}}",
+      "preheader": "Tu dashboard está activo",
+      "title": "Tu dashboard está activo",
+      "body": "La configuración terminó correctamente. Ya puedes entrar con tu correo administrativo.",
+      "variables": [
+        "organizationName",
+        "dueAt/trialEndsAt"
+      ],
+      "cta": {
+        "label": "Continuar en SimpliaLeads",
+        "url": "/login"
+      },
+      "attachments": [],
+      "links": [
+        "/login"
+      ],
+      "retries": "Best-effort salvo outboxes de facturación/operación; revisar la fuente indicada",
+      "idempotency": "Definida por el evento o por el outbox; no reenviar manualmente sin comprobar auditoría",
+      "failure": "El proceso de negocio continúa; el fallo se registra o queda reintentable según el módulo",
+      "source": "supabase/functions/organization-integrations-api/index.ts",
+      "operationalStatus": "active",
+      "brandMode": "customer",
+      "evidence": {
+        "desktop": "docs/email/evidence/ACT-DASHBOARD-ACTIVE-desktop.png",
+        "mobile": "docs/email/evidence/activation-mobile.png",
+        "deliveryReference": null,
+        "state": "rendered_qa_pending_received_capture"
+      }
+    },
+    {
+      "id": "ACT-INTERNAL-READY",
+      "family": "activation",
+      "process": "Activación operativa",
+      "moment": "Cuando el negocio completa las integraciones de onboarding y solicita activación",
+      "trigger": "organization-integrations-api · request_activation",
+      "reason": "Pedir al equipo de Simplia la configuración operativa final",
+      "audience": "internal",
+      "recipient": "Lista interna admin_notification_email",
+      "fallback": "soporte@simpliaconsulting.com",
+      "qaRecipient": "qa+act-internal-ready@example.invalid",
+      "sender": "SimpliaLeads Operación <dirección verificada vigente>",
+      "replyTo": "soporte@simpliaconsulting.com",
+      "subject": "[SimpliaLeads][Activación][Pendiente] {{organizationName}}",
+      "preheader": "Completa la activación del negocio",
+      "title": "Completa la activación del negocio",
+      "body": "El negocio terminó las integraciones requeridas. Crea la conexión operativa final desde el portal interno y confirma la activación.",
+      "variables": [
+        "organizationName",
+        "ownerEmail"
+      ],
+      "cta": {
+        "label": "Abrir portal de activaciones",
+        "url": "/admin"
+      },
+      "attachments": [],
+      "links": [
+        "/admin"
+      ],
+      "retries": "Best-effort salvo outboxes de facturación/operación; revisar la fuente indicada",
+      "idempotency": "Definida por el evento o por el outbox; no reenviar manualmente sin comprobar auditoría",
+      "failure": "El proceso de negocio continúa; el fallo se registra o queda reintentable según el módulo",
+      "source": "supabase/functions/organization-integrations-api/index.ts",
+      "operationalStatus": "active",
+      "brandMode": "internal",
+      "evidence": {
+        "desktop": "docs/email/evidence/ACT-INTERNAL-READY-desktop.png",
+        "mobile": "docs/email/evidence/activation-mobile.png",
+        "deliveryReference": null,
+        "state": "rendered_qa_pending_received_capture"
+      }
+    },
+    {
+      "id": "AUTH-CONFIRMATION",
+      "family": "auth",
+      "process": "Autenticación y seguridad",
+      "moment": "Cuando Supabase Auth dispara el flujo correspondiente",
+      "trigger": "Supabase Auth/GoTrue · mailer_subjects_confirmation",
+      "reason": "Completa la verificación para continuar con SimpliaLeads.",
+      "audience": "customer",
+      "recipient": "Usuario de Auth afectado",
+      "fallback": "Sin fallback; Auth usa el correo del usuario",
+      "qaRecipient": "qa+auth-confirmation@example.invalid",
+      "sender": "SimpliaLeads <remitente SMTP de Auth vigente>",
+      "replyTo": "soporte@simpliaconsulting.com",
+      "subject": "Confirma tu correo para activar la cuenta",
+      "preheader": "Completa la verificación para continuar con SimpliaLeads.",
+      "title": "Confirma tu correo electrónico",
+      "body": "Recibimos una solicitud para crear una cuenta con <strong>{{ .Email }}</strong>.\n\nConfirma el correo para continuar con el acceso a SimpliaLeads.\n\nSi no creaste esta cuenta, ignora el mensaje. El enlace es personal y vence automáticamente.",
+      "variables": [
+        "{{ .Email }}",
+        "{{ .ConfirmationURL }}"
+      ],
+      "cta": {
+        "label": "Confirmar correo",
+        "url": "{{ .ConfirmationURL }}"
+      },
+      "attachments": [],
+      "links": [
+        "{{ .ConfirmationURL }}"
+      ],
+      "retries": "Gestionados por Supabase Auth y el proveedor SMTP",
+      "idempotency": "Controlada por el token/acción Auth; los enlaces son personales y expiran",
+      "failure": "Auth informa el error al flujo solicitante; no se registran tokens en el repositorio",
+      "source": "supabase/templates/email/auth-email-templates.mjs",
+      "operationalStatus": "active",
+      "brandMode": "security",
+      "evidence": {
+        "desktop": "docs/email/evidence/AUTH-CONFIRMATION-desktop.png",
+        "mobile": "docs/email/evidence/auth-mobile.png",
+        "deliveryReference": null,
+        "state": "rendered_qa_pending_received_capture"
+      }
+    },
+    {
+      "id": "AUTH-EMAIL-CHANGE",
+      "family": "auth",
+      "process": "Autenticación y seguridad",
+      "moment": "Cuando Supabase Auth dispara el flujo correspondiente",
+      "trigger": "Supabase Auth/GoTrue · mailer_subjects_email_change",
+      "reason": "Autoriza el nuevo correo antes de actualizar tu acceso.",
+      "audience": "customer",
+      "recipient": "Usuario de Auth afectado",
+      "fallback": "Sin fallback; Auth usa el correo del usuario",
+      "qaRecipient": "qa+auth-email-change@example.invalid",
+      "sender": "SimpliaLeads <remitente SMTP de Auth vigente>",
+      "replyTo": "soporte@simpliaconsulting.com",
+      "subject": "Confirma tu nuevo correo electrónico",
+      "preheader": "Autoriza el nuevo correo antes de actualizar tu acceso.",
+      "title": "Confirma el cambio de correo",
+      "body": "Solicitaste cambiar el correo de acceso a <strong>{{ .NewEmail }}</strong>.\n\nConfirma el cambio para que el nuevo correo quede activo.\n\nSi no solicitaste este cambio, no abras el enlace y contacta a soporte de inmediato.",
+      "variables": [
+        "{{ .NewEmail }}",
+        "{{ .ConfirmationURL }}"
+      ],
+      "cta": {
+        "label": "Confirmar nuevo correo",
+        "url": "{{ .ConfirmationURL }}"
+      },
+      "attachments": [],
+      "links": [
+        "{{ .ConfirmationURL }}"
+      ],
+      "retries": "Gestionados por Supabase Auth y el proveedor SMTP",
+      "idempotency": "Controlada por el token/acción Auth; los enlaces son personales y expiran",
+      "failure": "Auth informa el error al flujo solicitante; no se registran tokens en el repositorio",
+      "source": "supabase/templates/email/auth-email-templates.mjs",
+      "operationalStatus": "active",
+      "brandMode": "security",
+      "evidence": {
+        "desktop": "docs/email/evidence/AUTH-EMAIL-CHANGE-desktop.png",
+        "mobile": "docs/email/evidence/auth-mobile.png",
+        "deliveryReference": null,
+        "state": "rendered_qa_pending_received_capture"
+      }
+    },
+    {
+      "id": "AUTH-INVITE",
+      "family": "auth",
+      "process": "Autenticación y seguridad",
+      "moment": "Cuando Supabase Auth dispara el flujo correspondiente",
+      "trigger": "Supabase Auth/GoTrue · mailer_subjects_invite",
+      "reason": "Configura tu acceso para colaborar con el negocio.",
+      "audience": "customer",
+      "recipient": "Usuario de Auth afectado",
+      "fallback": "Sin fallback; Auth usa el correo del usuario",
+      "qaRecipient": "qa+auth-invite@example.invalid",
+      "sender": "SimpliaLeads <remitente SMTP de Auth vigente>",
+      "replyTo": "soporte@simpliaconsulting.com",
+      "subject": "Te invitaron al equipo de SimpliaLeads",
+      "preheader": "Configura tu acceso para colaborar con el negocio.",
+      "title": "Acepta la invitación a tu equipo",
+      "body": "Te invitaron a formar parte de un equipo en SimpliaLeads con el correo <strong>{{ .Email }}</strong>.\n\nAcepta la invitación y define tu contraseña para comenzar.\n\nSi no reconoces al equipo que te invitó, no abras el enlace y comunícate con soporte.",
+      "variables": [
+        "{{ .Email }}",
+        "{{ .ConfirmationURL }}"
+      ],
+      "cta": {
+        "label": "Aceptar invitación",
+        "url": "{{ .ConfirmationURL }}"
+      },
+      "attachments": [],
+      "links": [
+        "{{ .ConfirmationURL }}"
+      ],
+      "retries": "Gestionados por Supabase Auth y el proveedor SMTP",
+      "idempotency": "Controlada por el token/acción Auth; los enlaces son personales y expiran",
+      "failure": "Auth informa el error al flujo solicitante; no se registran tokens en el repositorio",
+      "source": "supabase/templates/email/auth-email-templates.mjs",
+      "operationalStatus": "active",
+      "brandMode": "security",
+      "evidence": {
+        "desktop": "docs/email/evidence/AUTH-INVITE-desktop.png",
+        "mobile": "docs/email/evidence/auth-mobile.png",
+        "deliveryReference": null,
+        "state": "rendered_qa_pending_received_capture"
+      }
+    },
+    {
+      "id": "AUTH-MAGIC-LINK",
+      "family": "auth",
+      "process": "Autenticación y seguridad",
+      "moment": "Cuando Supabase Auth dispara el flujo correspondiente",
+      "trigger": "Supabase Auth/GoTrue · mailer_subjects_magic_link",
+      "reason": "Usa el enlace o el código temporal para entrar.",
+      "audience": "customer",
+      "recipient": "Usuario de Auth afectado",
+      "fallback": "Sin fallback; Auth usa el correo del usuario",
+      "qaRecipient": "qa+auth-magic-link@example.invalid",
+      "sender": "SimpliaLeads <remitente SMTP de Auth vigente>",
+      "replyTo": "soporte@simpliaconsulting.com",
+      "subject": "Tu enlace seguro para iniciar sesión",
+      "preheader": "Usa el enlace o el código temporal para entrar.",
+      "title": "Inicia sesión de forma segura",
+      "body": "Solicitaste acceso para <strong>{{ .Email }}</strong>.\n\nTambién puedes usar este código temporal: <strong style=\"font-size:20px;letter-spacing:3px;color:#071D4F;\">{{ .Token }}</strong>.\n\nEl enlace y el código son personales, de un solo uso y vencen automáticamente.",
+      "variables": [
+        "{{ .Email }}",
+        "{{ .Token }}",
+        "{{ .ConfirmationURL }}"
+      ],
+      "cta": {
+        "label": "Iniciar sesión",
+        "url": "{{ .ConfirmationURL }}"
+      },
+      "attachments": [],
+      "links": [
+        "{{ .ConfirmationURL }}"
+      ],
+      "retries": "Gestionados por Supabase Auth y el proveedor SMTP",
+      "idempotency": "Controlada por el token/acción Auth; los enlaces son personales y expiran",
+      "failure": "Auth informa el error al flujo solicitante; no se registran tokens en el repositorio",
+      "source": "supabase/templates/email/auth-email-templates.mjs",
+      "operationalStatus": "active",
+      "brandMode": "security",
+      "evidence": {
+        "desktop": "docs/email/evidence/AUTH-MAGIC-LINK-desktop.png",
+        "mobile": "docs/email/evidence/auth-mobile.png",
+        "deliveryReference": null,
+        "state": "rendered_qa_pending_received_capture"
+      }
+    },
+    {
+      "id": "AUTH-REAUTHENTICATION",
+      "family": "auth",
+      "process": "Autenticación y seguridad",
+      "moment": "Cuando Supabase Auth dispara el flujo correspondiente",
+      "trigger": "Supabase Auth/GoTrue · mailer_subjects_reauthentication",
+      "reason": "Usa el código temporal para completar la acción sensible.",
+      "audience": "customer",
+      "recipient": "Usuario de Auth afectado",
+      "fallback": "Sin fallback; Auth usa el correo del usuario",
+      "qaRecipient": "qa+auth-reauthentication@example.invalid",
+      "sender": "SimpliaLeads <remitente SMTP de Auth vigente>",
+      "replyTo": "soporte@simpliaconsulting.com",
+      "subject": "{{ .Token }} es tu código de verificación",
+      "preheader": "Usa el código temporal para completar la acción sensible.",
+      "title": "Verifica que eres tú",
+      "body": "SimpliaLeads necesita confirmar tu identidad antes de completar una acción sensible.\n\nTu código es <strong style=\"font-size:24px;letter-spacing:4px;color:#071D4F;\">{{ .Token }}</strong>.\n\nNo compartas este código. Si no iniciaste la acción, cambia tu contraseña y contacta a soporte.",
+      "variables": [
+        "{{ .Token }}"
+      ],
+      "cta": null,
+      "attachments": [],
+      "links": [],
+      "retries": "Gestionados por Supabase Auth y el proveedor SMTP",
+      "idempotency": "Controlada por el token/acción Auth; los enlaces son personales y expiran",
+      "failure": "Auth informa el error al flujo solicitante; no se registran tokens en el repositorio",
+      "source": "supabase/templates/email/auth-email-templates.mjs",
+      "operationalStatus": "active",
+      "brandMode": "security",
+      "evidence": {
+        "desktop": "docs/email/evidence/AUTH-REAUTHENTICATION-desktop.png",
+        "mobile": "docs/email/evidence/auth-mobile.png",
+        "deliveryReference": null,
+        "state": "rendered_qa_pending_received_capture"
+      }
+    },
+    {
+      "id": "AUTH-RECOVERY",
+      "family": "auth",
+      "process": "Autenticación y seguridad",
+      "moment": "Cuando Supabase Auth dispara el flujo correspondiente",
+      "trigger": "Supabase Auth/GoTrue · mailer_subjects_recovery",
+      "reason": "Usa el enlace seguro para recuperar el acceso.",
+      "audience": "customer",
+      "recipient": "Usuario de Auth afectado",
+      "fallback": "Sin fallback; Auth usa el correo del usuario",
+      "qaRecipient": "qa+auth-recovery@example.invalid",
+      "sender": "SimpliaLeads <remitente SMTP de Auth vigente>",
+      "replyTo": "soporte@simpliaconsulting.com",
+      "subject": "Restablece tu contraseña",
+      "preheader": "Usa el enlace seguro para recuperar el acceso.",
+      "title": "Crea una nueva contraseña",
+      "body": "Recibimos una solicitud para restablecer la contraseña de <strong>{{ .Email }}</strong>.\n\nAbre el enlace para crear una contraseña nueva.\n\nSi no solicitaste este cambio, ignora el mensaje. Tu contraseña actual seguirá funcionando.",
+      "variables": [
+        "{{ .Email }}",
+        "{{ .ConfirmationURL }}"
+      ],
+      "cta": {
+        "label": "Restablecer contraseña",
+        "url": "{{ .ConfirmationURL }}"
+      },
+      "attachments": [],
+      "links": [
+        "{{ .ConfirmationURL }}"
+      ],
+      "retries": "Gestionados por Supabase Auth y el proveedor SMTP",
+      "idempotency": "Controlada por el token/acción Auth; los enlaces son personales y expiran",
+      "failure": "Auth informa el error al flujo solicitante; no se registran tokens en el repositorio",
+      "source": "supabase/templates/email/auth-email-templates.mjs",
+      "operationalStatus": "active",
+      "brandMode": "security",
+      "evidence": {
+        "desktop": "docs/email/evidence/AUTH-RECOVERY-desktop.png",
+        "mobile": "docs/email/evidence/auth-mobile.png",
+        "deliveryReference": null,
+        "state": "rendered_qa_pending_received_capture"
+      }
+    },
+    {
+      "id": "AUTH-SEC-EMAIL-CHANGED",
+      "family": "auth",
+      "process": "Autenticación y seguridad",
+      "moment": "Cuando la notificación de seguridad correspondiente está habilitada y ocurre el cambio",
+      "trigger": "Supabase Auth/GoTrue · mailer_subjects_email_changed_notification",
+      "reason": "Aviso de seguridad sobre tu cuenta.",
+      "audience": "customer",
+      "recipient": "Usuario de Auth afectado",
+      "fallback": "Sin fallback; Auth usa el correo del usuario",
+      "qaRecipient": "qa+auth-sec-email-changed@example.invalid",
+      "sender": "SimpliaLeads <remitente SMTP de Auth vigente>",
+      "replyTo": "soporte@simpliaconsulting.com",
+      "subject": "Tu correo de acceso fue actualizado",
+      "preheader": "Aviso de seguridad sobre tu cuenta.",
+      "title": "El correo de acceso cambió",
+      "body": "El correo de acceso cambió de <strong>{{ .OldEmail }}</strong> a <strong>{{ .Email }}</strong>.\n\nSi no realizaste este cambio, contacta a soporte de inmediato.",
+      "variables": [
+        "{{ .OldEmail }}",
+        "{{ .Email }}"
+      ],
+      "cta": null,
+      "attachments": [],
+      "links": [],
+      "retries": "Gestionados por Supabase Auth y el proveedor SMTP",
+      "idempotency": "Controlada por el token/acción Auth; los enlaces son personales y expiran",
+      "failure": "Auth informa el error al flujo solicitante; no se registran tokens en el repositorio",
+      "source": "supabase/templates/email/auth-email-templates.mjs",
+      "operationalStatus": "conditional",
+      "brandMode": "security",
+      "evidence": {
+        "desktop": "docs/email/evidence/AUTH-SEC-EMAIL-CHANGED-desktop.png",
+        "mobile": "docs/email/evidence/auth-mobile.png",
+        "deliveryReference": null,
+        "state": "rendered_qa_pending_received_capture"
+      }
+    },
+    {
+      "id": "AUTH-SEC-IDENTITY-LINKED",
+      "family": "auth",
+      "process": "Autenticación y seguridad",
+      "moment": "Cuando la notificación de seguridad correspondiente está habilitada y ocurre el cambio",
+      "trigger": "Supabase Auth/GoTrue · mailer_subjects_identity_linked_notification",
+      "reason": "Aviso de seguridad sobre tu cuenta.",
+      "audience": "customer",
+      "recipient": "Usuario de Auth afectado",
+      "fallback": "Sin fallback; Auth usa el correo del usuario",
+      "qaRecipient": "qa+auth-sec-identity-linked@example.invalid",
+      "sender": "SimpliaLeads <remitente SMTP de Auth vigente>",
+      "replyTo": "soporte@simpliaconsulting.com",
+      "subject": "Se vinculó un nuevo método de acceso",
+      "preheader": "Aviso de seguridad sobre tu cuenta.",
+      "title": "Nuevo método de acceso vinculado",
+      "body": "Se vinculó <strong>{{ .Provider }}</strong> como método de acceso para <strong>{{ .Email }}</strong>.\n\nSi no reconoces este cambio, contacta a soporte de inmediato.",
+      "variables": [
+        "{{ .Provider }}",
+        "{{ .Email }}"
+      ],
+      "cta": null,
+      "attachments": [],
+      "links": [],
+      "retries": "Gestionados por Supabase Auth y el proveedor SMTP",
+      "idempotency": "Controlada por el token/acción Auth; los enlaces son personales y expiran",
+      "failure": "Auth informa el error al flujo solicitante; no se registran tokens en el repositorio",
+      "source": "supabase/templates/email/auth-email-templates.mjs",
+      "operationalStatus": "conditional",
+      "brandMode": "security",
+      "evidence": {
+        "desktop": "docs/email/evidence/AUTH-SEC-IDENTITY-LINKED-desktop.png",
+        "mobile": "docs/email/evidence/auth-mobile.png",
+        "deliveryReference": null,
+        "state": "rendered_qa_pending_received_capture"
+      }
+    },
+    {
+      "id": "AUTH-SEC-IDENTITY-UNLINKED",
+      "family": "auth",
+      "process": "Autenticación y seguridad",
+      "moment": "Cuando la notificación de seguridad correspondiente está habilitada y ocurre el cambio",
+      "trigger": "Supabase Auth/GoTrue · mailer_subjects_identity_unlinked_notification",
+      "reason": "Aviso de seguridad sobre tu cuenta.",
+      "audience": "customer",
+      "recipient": "Usuario de Auth afectado",
+      "fallback": "Sin fallback; Auth usa el correo del usuario",
+      "qaRecipient": "qa+auth-sec-identity-unlinked@example.invalid",
+      "sender": "SimpliaLeads <remitente SMTP de Auth vigente>",
+      "replyTo": "soporte@simpliaconsulting.com",
+      "subject": "Se eliminó un método de acceso",
+      "preheader": "Aviso de seguridad sobre tu cuenta.",
+      "title": "Método de acceso eliminado",
+      "body": "Se eliminó <strong>{{ .Provider }}</strong> como método de acceso para <strong>{{ .Email }}</strong>.\n\nSi no reconoces este cambio, contacta a soporte de inmediato.",
+      "variables": [
+        "{{ .Provider }}",
+        "{{ .Email }}"
+      ],
+      "cta": null,
+      "attachments": [],
+      "links": [],
+      "retries": "Gestionados por Supabase Auth y el proveedor SMTP",
+      "idempotency": "Controlada por el token/acción Auth; los enlaces son personales y expiran",
+      "failure": "Auth informa el error al flujo solicitante; no se registran tokens en el repositorio",
+      "source": "supabase/templates/email/auth-email-templates.mjs",
+      "operationalStatus": "conditional",
+      "brandMode": "security",
+      "evidence": {
+        "desktop": "docs/email/evidence/AUTH-SEC-IDENTITY-UNLINKED-desktop.png",
+        "mobile": "docs/email/evidence/auth-mobile.png",
+        "deliveryReference": null,
+        "state": "rendered_qa_pending_received_capture"
+      }
+    },
+    {
+      "id": "AUTH-SEC-MFA-ENROLLED",
+      "family": "auth",
+      "process": "Autenticación y seguridad",
+      "moment": "Cuando la notificación de seguridad correspondiente está habilitada y ocurre el cambio",
+      "trigger": "Supabase Auth/GoTrue · mailer_subjects_mfa_factor_enrolled_notification",
+      "reason": "Aviso de seguridad sobre tu cuenta.",
+      "audience": "customer",
+      "recipient": "Usuario de Auth afectado",
+      "fallback": "Sin fallback; Auth usa el correo del usuario",
+      "qaRecipient": "qa+auth-sec-mfa-enrolled@example.invalid",
+      "sender": "SimpliaLeads <remitente SMTP de Auth vigente>",
+      "replyTo": "soporte@simpliaconsulting.com",
+      "subject": "Se añadió un método de verificación",
+      "preheader": "Aviso de seguridad sobre tu cuenta.",
+      "title": "Nuevo método de verificación añadido",
+      "body": "Se añadió <strong>{{ .FactorType }}</strong> como método de verificación para <strong>{{ .Email }}</strong>.\n\nSi no reconoces este cambio, contacta a soporte de inmediato.",
+      "variables": [
+        "{{ .FactorType }}",
+        "{{ .Email }}"
+      ],
+      "cta": null,
+      "attachments": [],
+      "links": [],
+      "retries": "Gestionados por Supabase Auth y el proveedor SMTP",
+      "idempotency": "Controlada por el token/acción Auth; los enlaces son personales y expiran",
+      "failure": "Auth informa el error al flujo solicitante; no se registran tokens en el repositorio",
+      "source": "supabase/templates/email/auth-email-templates.mjs",
+      "operationalStatus": "conditional",
+      "brandMode": "security",
+      "evidence": {
+        "desktop": "docs/email/evidence/AUTH-SEC-MFA-ENROLLED-desktop.png",
+        "mobile": "docs/email/evidence/auth-mobile.png",
+        "deliveryReference": null,
+        "state": "rendered_qa_pending_received_capture"
+      }
+    },
+    {
+      "id": "AUTH-SEC-MFA-UNENROLLED",
+      "family": "auth",
+      "process": "Autenticación y seguridad",
+      "moment": "Cuando la notificación de seguridad correspondiente está habilitada y ocurre el cambio",
+      "trigger": "Supabase Auth/GoTrue · mailer_subjects_mfa_factor_unenrolled_notification",
+      "reason": "Aviso de seguridad sobre tu cuenta.",
+      "audience": "customer",
+      "recipient": "Usuario de Auth afectado",
+      "fallback": "Sin fallback; Auth usa el correo del usuario",
+      "qaRecipient": "qa+auth-sec-mfa-unenrolled@example.invalid",
+      "sender": "SimpliaLeads <remitente SMTP de Auth vigente>",
+      "replyTo": "soporte@simpliaconsulting.com",
+      "subject": "Se eliminó un método de verificación",
+      "preheader": "Aviso de seguridad sobre tu cuenta.",
+      "title": "Método de verificación eliminado",
+      "body": "Se eliminó <strong>{{ .FactorType }}</strong> como método de verificación para <strong>{{ .Email }}</strong>.\n\nSi no reconoces este cambio, contacta a soporte de inmediato.",
+      "variables": [
+        "{{ .FactorType }}",
+        "{{ .Email }}"
+      ],
+      "cta": null,
+      "attachments": [],
+      "links": [],
+      "retries": "Gestionados por Supabase Auth y el proveedor SMTP",
+      "idempotency": "Controlada por el token/acción Auth; los enlaces son personales y expiran",
+      "failure": "Auth informa el error al flujo solicitante; no se registran tokens en el repositorio",
+      "source": "supabase/templates/email/auth-email-templates.mjs",
+      "operationalStatus": "conditional",
+      "brandMode": "security",
+      "evidence": {
+        "desktop": "docs/email/evidence/AUTH-SEC-MFA-UNENROLLED-desktop.png",
+        "mobile": "docs/email/evidence/auth-mobile.png",
+        "deliveryReference": null,
+        "state": "rendered_qa_pending_received_capture"
+      }
+    },
+    {
+      "id": "AUTH-SEC-PASSWORD-CHANGED",
+      "family": "auth",
+      "process": "Autenticación y seguridad",
+      "moment": "Cuando la notificación de seguridad correspondiente está habilitada y ocurre el cambio",
+      "trigger": "Supabase Auth/GoTrue · mailer_subjects_password_changed_notification",
+      "reason": "Aviso de seguridad sobre tu cuenta.",
+      "audience": "customer",
+      "recipient": "Usuario de Auth afectado",
+      "fallback": "Sin fallback; Auth usa el correo del usuario",
+      "qaRecipient": "qa+auth-sec-password-changed@example.invalid",
+      "sender": "SimpliaLeads <remitente SMTP de Auth vigente>",
+      "replyTo": "soporte@simpliaconsulting.com",
+      "subject": "Tu contraseña fue actualizada",
+      "preheader": "Aviso de seguridad sobre tu cuenta.",
+      "title": "La contraseña cambió correctamente",
+      "body": "La contraseña de <strong>{{ .Email }}</strong> se actualizó correctamente.\n\nSi no realizaste este cambio, restablece tu contraseña y contacta a soporte de inmediato.",
+      "variables": [
+        "{{ .Email }}"
+      ],
+      "cta": null,
+      "attachments": [],
+      "links": [],
+      "retries": "Gestionados por Supabase Auth y el proveedor SMTP",
+      "idempotency": "Controlada por el token/acción Auth; los enlaces son personales y expiran",
+      "failure": "Auth informa el error al flujo solicitante; no se registran tokens en el repositorio",
+      "source": "supabase/templates/email/auth-email-templates.mjs",
+      "operationalStatus": "conditional",
+      "brandMode": "security",
+      "evidence": {
+        "desktop": "docs/email/evidence/AUTH-SEC-PASSWORD-CHANGED-desktop.png",
+        "mobile": "docs/email/evidence/auth-mobile.png",
+        "deliveryReference": null,
+        "state": "rendered_qa_pending_received_capture"
+      }
+    },
+    {
+      "id": "AUTH-SEC-PHONE-CHANGED",
+      "family": "auth",
+      "process": "Autenticación y seguridad",
+      "moment": "Cuando la notificación de seguridad correspondiente está habilitada y ocurre el cambio",
+      "trigger": "Supabase Auth/GoTrue · mailer_subjects_phone_changed_notification",
+      "reason": "Aviso de seguridad sobre tu cuenta.",
+      "audience": "customer",
+      "recipient": "Usuario de Auth afectado",
+      "fallback": "Sin fallback; Auth usa el correo del usuario",
+      "qaRecipient": "qa+auth-sec-phone-changed@example.invalid",
+      "sender": "SimpliaLeads <remitente SMTP de Auth vigente>",
+      "replyTo": "soporte@simpliaconsulting.com",
+      "subject": "Tu número de teléfono fue actualizado",
+      "preheader": "Aviso de seguridad sobre tu cuenta.",
+      "title": "El teléfono de seguridad cambió",
+      "body": "El número asociado cambió de <strong>{{ .OldPhone }}</strong> a <strong>{{ .Phone }}</strong>.\n\nSi no realizaste este cambio, contacta a soporte de inmediato.",
+      "variables": [
+        "{{ .OldPhone }}",
+        "{{ .Phone }}"
+      ],
+      "cta": null,
+      "attachments": [],
+      "links": [],
+      "retries": "Gestionados por Supabase Auth y el proveedor SMTP",
+      "idempotency": "Controlada por el token/acción Auth; los enlaces son personales y expiran",
+      "failure": "Auth informa el error al flujo solicitante; no se registran tokens en el repositorio",
+      "source": "supabase/templates/email/auth-email-templates.mjs",
+      "operationalStatus": "conditional",
+      "brandMode": "security",
+      "evidence": {
+        "desktop": "docs/email/evidence/AUTH-SEC-PHONE-CHANGED-desktop.png",
+        "mobile": "docs/email/evidence/auth-mobile.png",
+        "deliveryReference": null,
+        "state": "rendered_qa_pending_received_capture"
+      }
+    },
+    {
+      "id": "COB-01",
+      "family": "billing",
+      "process": "Cobranza recurrente",
+      "moment": "D-7",
+      "trigger": "Cadencia/outbox de facturación → send-billing-reminders o evento transaccional",
+      "reason": "El período vence el {{dueDate}} y el valor estimado es {{amount}}.",
+      "audience": "customer",
+      "recipient": "billing_email; fallback al company_owner activo",
+      "fallback": "Propietario activo; si no existe, el envío se suprime y queda auditado",
+      "qaRecipient": "qa+cob-01@example.invalid",
+      "sender": "SimpliaLeads Facturación <facturacion@notificaciones.simpliaconsulting.com>",
+      "replyTo": "Dirección tokenizada de recepción de comprobantes; fallback facturacion@simpliaconsulting.com",
+      "subject": "Tu próxima mensualidad: valor estimado",
+      "preheader": "Revisa el valor estimado de tu próxima mensualidad",
+      "title": "Revisa el valor estimado de tu próxima mensualidad",
+      "body": "El período vence el {{dueDate}} y el valor estimado es {{amount}}.",
+      "variables": [
+        "organizationName",
+        "amount",
+        "dueDate",
+        "bankAccount/openPeriods"
+      ],
+      "cta": {
+        "label": "Ir a Facturación",
+        "url": "/ajustes/facturacion"
+      },
+      "attachments": [],
+      "links": [
+        "/ajustes/facturacion"
+      ],
+      "retries": "Outbox persistente; reintento con backoff y máximo configurado",
+      "idempotency": "billing_notification_deliveries.idempotency_key y evento único por período/destinatario",
+      "failure": "Queda failed con next_attempt_at y last_error; nunca duplica el evento",
+      "source": "supabase/functions/_shared/billing-emails.ts; supabase/functions/send-billing-reminders/index.ts",
+      "operationalStatus": "active",
+      "brandMode": "billing",
+      "evidence": {
+        "desktop": "docs/email/evidence/COB-01-desktop.png",
+        "mobile": "docs/email/evidence/billing-mobile.png",
+        "deliveryReference": null,
+        "state": "rendered_qa_pending_received_capture"
+      }
+    },
+    {
+      "id": "COB-02",
+      "family": "billing",
+      "process": "Cobranza recurrente",
+      "moment": "D-3",
+      "trigger": "Cadencia/outbox de facturación → send-billing-reminders o evento transaccional",
+      "reason": "Faltan 3 días. El monto definitivo se confirma al cierre.",
+      "audience": "customer",
+      "recipient": "billing_email; fallback al company_owner activo",
+      "fallback": "Propietario activo; si no existe, el envío se suprime y queda auditado",
+      "qaRecipient": "qa+cob-02@example.invalid",
+      "sender": "SimpliaLeads Facturación <facturacion@notificaciones.simpliaconsulting.com>",
+      "replyTo": "Dirección tokenizada de recepción de comprobantes; fallback facturacion@simpliaconsulting.com",
+      "subject": "Tu renovación es en 3 días",
+      "preheader": "Tu renovación se acerca",
+      "title": "Tu renovación se acerca",
+      "body": "Faltan 3 días. El monto definitivo se confirma al cierre.",
+      "variables": [
+        "organizationName",
+        "amount",
+        "dueDate",
+        "bankAccount/openPeriods"
+      ],
+      "cta": {
+        "label": "Ir a Facturación",
+        "url": "/ajustes/facturacion"
+      },
+      "attachments": [],
+      "links": [
+        "/ajustes/facturacion"
+      ],
+      "retries": "Outbox persistente; reintento con backoff y máximo configurado",
+      "idempotency": "billing_notification_deliveries.idempotency_key y evento único por período/destinatario",
+      "failure": "Queda failed con next_attempt_at y last_error; nunca duplica el evento",
+      "source": "supabase/functions/_shared/billing-emails.ts; supabase/functions/send-billing-reminders/index.ts",
+      "operationalStatus": "active",
+      "brandMode": "billing",
+      "evidence": {
+        "desktop": "docs/email/evidence/COB-02-desktop.png",
+        "mobile": "docs/email/evidence/billing-mobile.png",
+        "deliveryReference": null,
+        "state": "rendered_qa_pending_received_capture"
+      }
+    },
+    {
+      "id": "COB-03",
+      "family": "billing",
+      "process": "Cobranza recurrente",
+      "moment": "D-1",
+      "trigger": "Cadencia/outbox de facturación → send-billing-reminders o evento transaccional",
+      "reason": "El valor sigue siendo estimado; el monto definitivo llega mañana.",
+      "audience": "customer",
+      "recipient": "billing_email; fallback al company_owner activo",
+      "fallback": "Propietario activo; si no existe, el envío se suprime y queda auditado",
+      "qaRecipient": "qa+cob-03@example.invalid",
+      "sender": "SimpliaLeads Facturación <facturacion@notificaciones.simpliaconsulting.com>",
+      "replyTo": "Dirección tokenizada de recepción de comprobantes; fallback facturacion@simpliaconsulting.com",
+      "subject": "Tu mensualidad vence mañana",
+      "preheader": "Prepara el pago de tu mensualidad",
+      "title": "Prepara el pago de tu mensualidad",
+      "body": "El valor sigue siendo estimado; el monto definitivo llega mañana.",
+      "variables": [
+        "organizationName",
+        "amount",
+        "dueDate",
+        "bankAccount/openPeriods"
+      ],
+      "cta": {
+        "label": "Ir a Facturación",
+        "url": "/ajustes/facturacion"
+      },
+      "attachments": [],
+      "links": [
+        "/ajustes/facturacion"
+      ],
+      "retries": "Outbox persistente; reintento con backoff y máximo configurado",
+      "idempotency": "billing_notification_deliveries.idempotency_key y evento único por período/destinatario",
+      "failure": "Queda failed con next_attempt_at y last_error; nunca duplica el evento",
+      "source": "supabase/functions/_shared/billing-emails.ts; supabase/functions/send-billing-reminders/index.ts",
+      "operationalStatus": "active",
+      "brandMode": "billing",
+      "evidence": {
+        "desktop": "docs/email/evidence/COB-03-desktop.png",
+        "mobile": "docs/email/evidence/billing-mobile.png",
+        "deliveryReference": null,
+        "state": "rendered_qa_pending_received_capture"
+      }
+    },
+    {
+      "id": "COB-04",
+      "family": "billing",
+      "process": "Cobranza recurrente",
+      "moment": "D0",
+      "trigger": "Cadencia/outbox de facturación → send-billing-reminders o evento transaccional",
+      "reason": "El período cerró y el saldo definitivo está pendiente.",
+      "audience": "customer",
+      "recipient": "billing_email; fallback al company_owner activo",
+      "fallback": "Propietario activo; si no existe, el envío se suprime y queda auditado",
+      "qaRecipient": "qa+cob-04@example.invalid",
+      "sender": "SimpliaLeads Facturación <facturacion@notificaciones.simpliaconsulting.com>",
+      "replyTo": "Dirección tokenizada de recepción de comprobantes; fallback facturacion@simpliaconsulting.com",
+      "subject": "Tu mensualidad está lista para pagar",
+      "preheader": "Realiza el pago de tu mensualidad",
+      "title": "Realiza el pago de tu mensualidad",
+      "body": "El período cerró y el saldo definitivo está pendiente.",
+      "variables": [
+        "organizationName",
+        "amount",
+        "dueDate",
+        "bankAccount/openPeriods"
+      ],
+      "cta": {
+        "label": "Ir a Facturación",
+        "url": "/ajustes/facturacion"
+      },
+      "attachments": [],
+      "links": [
+        "/ajustes/facturacion"
+      ],
+      "retries": "Outbox persistente; reintento con backoff y máximo configurado",
+      "idempotency": "billing_notification_deliveries.idempotency_key y evento único por período/destinatario",
+      "failure": "Queda failed con next_attempt_at y last_error; nunca duplica el evento",
+      "source": "supabase/functions/_shared/billing-emails.ts; supabase/functions/send-billing-reminders/index.ts",
+      "operationalStatus": "active",
+      "brandMode": "billing",
+      "evidence": {
+        "desktop": "docs/email/evidence/COB-04-desktop.png",
+        "mobile": "docs/email/evidence/billing-mobile.png",
+        "deliveryReference": null,
+        "state": "rendered_qa_pending_received_capture"
+      }
+    },
+    {
+      "id": "COB-05",
+      "family": "billing",
+      "process": "Cobranza recurrente",
+      "moment": "D+1",
+      "trigger": "Cadencia/outbox de facturación → send-billing-reminders o evento transaccional",
+      "reason": "El saldo lleva un día pendiente. Cargar el comprobante pausa la cobranza durante la revisión.",
+      "audience": "customer",
+      "recipient": "billing_email; fallback al company_owner activo",
+      "fallback": "Propietario activo; si no existe, el envío se suprime y queda auditado",
+      "qaRecipient": "qa+cob-05@example.invalid",
+      "sender": "SimpliaLeads Facturación <facturacion@notificaciones.simpliaconsulting.com>",
+      "replyTo": "Dirección tokenizada de recepción de comprobantes; fallback facturacion@simpliaconsulting.com",
+      "subject": "Tu pago lleva 1 día pendiente",
+      "preheader": "Regulariza tu mensualidad",
+      "title": "Regulariza tu mensualidad",
+      "body": "El saldo lleva un día pendiente. Cargar el comprobante pausa la cobranza durante la revisión.",
+      "variables": [
+        "organizationName",
+        "amount",
+        "dueDate",
+        "bankAccount/openPeriods"
+      ],
+      "cta": {
+        "label": "Ir a Facturación",
+        "url": "/ajustes/facturacion"
+      },
+      "attachments": [],
+      "links": [
+        "/ajustes/facturacion"
+      ],
+      "retries": "Outbox persistente; reintento con backoff y máximo configurado",
+      "idempotency": "billing_notification_deliveries.idempotency_key y evento único por período/destinatario",
+      "failure": "Queda failed con next_attempt_at y last_error; nunca duplica el evento",
+      "source": "supabase/functions/_shared/billing-emails.ts; supabase/functions/send-billing-reminders/index.ts",
+      "operationalStatus": "active",
+      "brandMode": "billing",
+      "evidence": {
+        "desktop": "docs/email/evidence/COB-05-desktop.png",
+        "mobile": "docs/email/evidence/billing-mobile.png",
+        "deliveryReference": null,
+        "state": "rendered_qa_pending_received_capture"
+      }
+    },
+    {
+      "id": "COB-06",
+      "family": "billing",
+      "process": "Cobranza recurrente",
+      "moment": "D+3",
+      "trigger": "Cadencia/outbox de facturación → send-billing-reminders o evento transaccional",
+      "reason": "El servicio continúa activo durante esta etapa de gracia.",
+      "audience": "customer",
+      "recipient": "billing_email; fallback al company_owner activo",
+      "fallback": "Propietario activo; si no existe, el envío se suprime y queda auditado",
+      "qaRecipient": "qa+cob-06@example.invalid",
+      "sender": "SimpliaLeads Facturación <facturacion@notificaciones.simpliaconsulting.com>",
+      "replyTo": "Dirección tokenizada de recepción de comprobantes; fallback facturacion@simpliaconsulting.com",
+      "subject": "Tu pago lleva 3 días pendiente",
+      "preheader": "Necesitamos regularizar tu mensualidad",
+      "title": "Necesitamos regularizar tu mensualidad",
+      "body": "El servicio continúa activo durante esta etapa de gracia.",
+      "variables": [
+        "organizationName",
+        "amount",
+        "dueDate",
+        "bankAccount/openPeriods"
+      ],
+      "cta": {
+        "label": "Ir a Facturación",
+        "url": "/ajustes/facturacion"
+      },
+      "attachments": [],
+      "links": [
+        "/ajustes/facturacion"
+      ],
+      "retries": "Outbox persistente; reintento con backoff y máximo configurado",
+      "idempotency": "billing_notification_deliveries.idempotency_key y evento único por período/destinatario",
+      "failure": "Queda failed con next_attempt_at y last_error; nunca duplica el evento",
+      "source": "supabase/functions/_shared/billing-emails.ts; supabase/functions/send-billing-reminders/index.ts",
+      "operationalStatus": "active",
+      "brandMode": "billing",
+      "evidence": {
+        "desktop": "docs/email/evidence/COB-06-desktop.png",
+        "mobile": "docs/email/evidence/billing-mobile.png",
+        "deliveryReference": null,
+        "state": "rendered_qa_pending_received_capture"
+      }
+    },
+    {
+      "id": "COB-07",
+      "family": "billing",
+      "process": "Cobranza recurrente",
+      "moment": "D+5",
+      "trigger": "Cadencia/outbox de facturación → send-billing-reminders o evento transaccional",
+      "reason": "Si el pago no se confirma, el servicio se suspende en D+8.",
+      "audience": "customer",
+      "recipient": "billing_email; fallback al company_owner activo",
+      "fallback": "Propietario activo; si no existe, el envío se suprime y queda auditado",
+      "qaRecipient": "qa+cob-07@example.invalid",
+      "sender": "SimpliaLeads Facturación <facturacion@notificaciones.simpliaconsulting.com>",
+      "replyTo": "Dirección tokenizada de recepción de comprobantes; fallback facturacion@simpliaconsulting.com",
+      "subject": "Acción requerida: evita la suspensión",
+      "preheader": "Evita la suspensión temporal",
+      "title": "Evita la suspensión temporal",
+      "body": "Si el pago no se confirma, el servicio se suspende en D+8.",
+      "variables": [
+        "organizationName",
+        "amount",
+        "dueDate",
+        "bankAccount/openPeriods"
+      ],
+      "cta": {
+        "label": "Ir a Facturación",
+        "url": "/ajustes/facturacion"
+      },
+      "attachments": [],
+      "links": [
+        "/ajustes/facturacion"
+      ],
+      "retries": "Outbox persistente; reintento con backoff y máximo configurado",
+      "idempotency": "billing_notification_deliveries.idempotency_key y evento único por período/destinatario",
+      "failure": "Queda failed con next_attempt_at y last_error; nunca duplica el evento",
+      "source": "supabase/functions/_shared/billing-emails.ts; supabase/functions/send-billing-reminders/index.ts",
+      "operationalStatus": "active",
+      "brandMode": "billing",
+      "evidence": {
+        "desktop": "docs/email/evidence/COB-07-desktop.png",
+        "mobile": "docs/email/evidence/billing-mobile.png",
+        "deliveryReference": null,
+        "state": "rendered_qa_pending_received_capture"
+      }
+    },
+    {
+      "id": "COB-08",
+      "family": "billing",
+      "process": "Cobranza recurrente",
+      "moment": "D+8",
+      "trigger": "Cadencia/outbox de facturación → send-billing-reminders o evento transaccional",
+      "reason": "Facturación y Ayuda siguen disponibles; el servicio se reactiva al confirmar el pago.",
+      "audience": "customer",
+      "recipient": "billing_email; fallback al company_owner activo",
+      "fallback": "Propietario activo; si no existe, el envío se suprime y queda auditado",
+      "qaRecipient": "qa+cob-08@example.invalid",
+      "sender": "SimpliaLeads Facturación <facturacion@notificaciones.simpliaconsulting.com>",
+      "replyTo": "Dirección tokenizada de recepción de comprobantes; fallback facturacion@simpliaconsulting.com",
+      "subject": "Servicio suspendido por pago pendiente",
+      "preheader": "Suscripción suspendida",
+      "title": "Suscripción suspendida",
+      "body": "Facturación y Ayuda siguen disponibles; el servicio se reactiva al confirmar el pago.",
+      "variables": [
+        "organizationName",
+        "amount",
+        "dueDate",
+        "bankAccount/openPeriods"
+      ],
+      "cta": {
+        "label": "Ir a Facturación",
+        "url": "/ajustes/facturacion"
+      },
+      "attachments": [],
+      "links": [
+        "/ajustes/facturacion"
+      ],
+      "retries": "Outbox persistente; reintento con backoff y máximo configurado",
+      "idempotency": "billing_notification_deliveries.idempotency_key y evento único por período/destinatario",
+      "failure": "Queda failed con next_attempt_at y last_error; nunca duplica el evento",
+      "source": "supabase/functions/_shared/billing-emails.ts; supabase/functions/send-billing-reminders/index.ts",
+      "operationalStatus": "active",
+      "brandMode": "billing",
+      "evidence": {
+        "desktop": "docs/email/evidence/COB-08-desktop.png",
+        "mobile": "docs/email/evidence/billing-mobile.png",
+        "deliveryReference": null,
+        "state": "rendered_qa_pending_received_capture"
+      }
+    },
+    {
+      "id": "COB-09",
+      "family": "billing",
+      "process": "Cobranza recurrente",
+      "moment": "Comprobante recurrente recibido",
+      "trigger": "Cadencia/outbox de facturación → send-billing-reminders o evento transaccional",
+      "reason": "La cobranza queda pausada mientras revisamos el archivo.",
+      "audience": "customer",
+      "recipient": "billing_email; fallback al company_owner activo",
+      "fallback": "Propietario activo; si no existe, el envío se suprime y queda auditado",
+      "qaRecipient": "qa+cob-09@example.invalid",
+      "sender": "SimpliaLeads Facturación <facturacion@notificaciones.simpliaconsulting.com>",
+      "replyTo": "Dirección tokenizada de recepción de comprobantes; fallback facturacion@simpliaconsulting.com",
+      "subject": "Recibimos tu comprobante",
+      "preheader": "Comprobante recibido",
+      "title": "Comprobante recibido",
+      "body": "La cobranza queda pausada mientras revisamos el archivo.",
+      "variables": [
+        "organizationName",
+        "amount",
+        "dueDate",
+        "bankAccount/openPeriods"
+      ],
+      "cta": {
+        "label": "Ir a Facturación",
+        "url": "/ajustes/facturacion"
+      },
+      "attachments": [],
+      "links": [
+        "/ajustes/facturacion"
+      ],
+      "retries": "Outbox persistente; reintento con backoff y máximo configurado",
+      "idempotency": "billing_notification_deliveries.idempotency_key y evento único por período/destinatario",
+      "failure": "Queda failed con next_attempt_at y last_error; nunca duplica el evento",
+      "source": "supabase/functions/_shared/billing-emails.ts; supabase/functions/send-billing-reminders/index.ts",
+      "operationalStatus": "active",
+      "brandMode": "billing",
+      "evidence": {
+        "desktop": "docs/email/evidence/COB-09-desktop.png",
+        "mobile": "docs/email/evidence/billing-mobile.png",
+        "deliveryReference": null,
+        "state": "rendered_qa_pending_received_capture"
+      }
+    },
+    {
+      "id": "COB-10",
+      "family": "billing",
+      "process": "Cobranza recurrente",
+      "moment": "Información requerida",
+      "trigger": "Cadencia/outbox de facturación → send-billing-reminders o evento transaccional",
+      "reason": "Responde o carga un nuevo archivo dentro de 48 horas.",
+      "audience": "customer",
+      "recipient": "billing_email; fallback al company_owner activo",
+      "fallback": "Propietario activo; si no existe, el envío se suprime y queda auditado",
+      "qaRecipient": "qa+cob-10@example.invalid",
+      "sender": "SimpliaLeads Facturación <facturacion@notificaciones.simpliaconsulting.com>",
+      "replyTo": "Dirección tokenizada de recepción de comprobantes; fallback facturacion@simpliaconsulting.com",
+      "subject": "Necesitamos información de tu comprobante",
+      "preheader": "Información adicional requerida",
+      "title": "Información adicional requerida",
+      "body": "Responde o carga un nuevo archivo dentro de 48 horas.",
+      "variables": [
+        "organizationName",
+        "amount",
+        "dueDate",
+        "bankAccount/openPeriods"
+      ],
+      "cta": {
+        "label": "Ir a Facturación",
+        "url": "/ajustes/facturacion"
+      },
+      "attachments": [],
+      "links": [
+        "/ajustes/facturacion"
+      ],
+      "retries": "Outbox persistente; reintento con backoff y máximo configurado",
+      "idempotency": "billing_notification_deliveries.idempotency_key y evento único por período/destinatario",
+      "failure": "Queda failed con next_attempt_at y last_error; nunca duplica el evento",
+      "source": "supabase/functions/_shared/billing-emails.ts; supabase/functions/send-billing-reminders/index.ts",
+      "operationalStatus": "active",
+      "brandMode": "billing",
+      "evidence": {
+        "desktop": "docs/email/evidence/COB-10-desktop.png",
+        "mobile": "docs/email/evidence/billing-mobile.png",
+        "deliveryReference": null,
+        "state": "rendered_qa_pending_received_capture"
+      }
+    },
+    {
+      "id": "COB-11",
+      "family": "billing",
+      "process": "Cobranza recurrente",
+      "moment": "Comprobante rechazado",
+      "trigger": "Cadencia/outbox de facturación → send-billing-reminders o evento transaccional",
+      "reason": "Corrige el comprobante dentro de 24 horas antes de retomar la cobranza.",
+      "audience": "customer",
+      "recipient": "billing_email; fallback al company_owner activo",
+      "fallback": "Propietario activo; si no existe, el envío se suprime y queda auditado",
+      "qaRecipient": "qa+cob-11@example.invalid",
+      "sender": "SimpliaLeads Facturación <facturacion@notificaciones.simpliaconsulting.com>",
+      "replyTo": "Dirección tokenizada de recepción de comprobantes; fallback facturacion@simpliaconsulting.com",
+      "subject": "No pudimos validar tu comprobante",
+      "preheader": "Comprobante rechazado",
+      "title": "Comprobante rechazado",
+      "body": "Corrige el comprobante dentro de 24 horas antes de retomar la cobranza.",
+      "variables": [
+        "organizationName",
+        "amount",
+        "dueDate",
+        "bankAccount/openPeriods"
+      ],
+      "cta": {
+        "label": "Ir a Facturación",
+        "url": "/ajustes/facturacion"
+      },
+      "attachments": [],
+      "links": [
+        "/ajustes/facturacion"
+      ],
+      "retries": "Outbox persistente; reintento con backoff y máximo configurado",
+      "idempotency": "billing_notification_deliveries.idempotency_key y evento único por período/destinatario",
+      "failure": "Queda failed con next_attempt_at y last_error; nunca duplica el evento",
+      "source": "supabase/functions/_shared/billing-emails.ts; supabase/functions/send-billing-reminders/index.ts",
+      "operationalStatus": "active",
+      "brandMode": "billing",
+      "evidence": {
+        "desktop": "docs/email/evidence/COB-11-desktop.png",
+        "mobile": "docs/email/evidence/billing-mobile.png",
+        "deliveryReference": null,
+        "state": "rendered_qa_pending_received_capture"
+      }
+    },
+    {
+      "id": "COB-12",
+      "family": "billing",
+      "process": "Cobranza recurrente",
+      "moment": "Pago confirmado",
+      "trigger": "Cadencia/outbox de facturación → send-billing-reminders o evento transaccional",
+      "reason": "No quedan acciones pendientes para el período.",
+      "audience": "customer",
+      "recipient": "billing_email; fallback al company_owner activo",
+      "fallback": "Propietario activo; si no existe, el envío se suprime y queda auditado",
+      "qaRecipient": "qa+cob-12@example.invalid",
+      "sender": "SimpliaLeads Facturación <facturacion@notificaciones.simpliaconsulting.com>",
+      "replyTo": "Dirección tokenizada de recepción de comprobantes; fallback facturacion@simpliaconsulting.com",
+      "subject": "Tu pago fue confirmado",
+      "preheader": "Pago confirmado",
+      "title": "Pago confirmado",
+      "body": "No quedan acciones pendientes para el período.",
+      "variables": [
+        "organizationName",
+        "amount",
+        "dueDate",
+        "bankAccount/openPeriods"
+      ],
+      "cta": {
+        "label": "Ir a Facturación",
+        "url": "/ajustes/facturacion"
+      },
+      "attachments": [],
+      "links": [
+        "/ajustes/facturacion"
+      ],
+      "retries": "Outbox persistente; reintento con backoff y máximo configurado",
+      "idempotency": "billing_notification_deliveries.idempotency_key y evento único por período/destinatario",
+      "failure": "Queda failed con next_attempt_at y last_error; nunca duplica el evento",
+      "source": "supabase/functions/_shared/billing-emails.ts; supabase/functions/send-billing-reminders/index.ts",
+      "operationalStatus": "active",
+      "brandMode": "billing",
+      "evidence": {
+        "desktop": "docs/email/evidence/COB-12-desktop.png",
+        "mobile": "docs/email/evidence/billing-mobile.png",
+        "deliveryReference": null,
+        "state": "rendered_qa_pending_received_capture"
+      }
+    },
+    {
+      "id": "COB-13",
+      "family": "billing",
+      "process": "Cobranza recurrente",
+      "moment": "Reactivación",
+      "trigger": "Cadencia/outbox de facturación → send-billing-reminders o evento transaccional",
+      "reason": "La suspensión por cobranza fue retirada.",
+      "audience": "customer",
+      "recipient": "billing_email; fallback al company_owner activo",
+      "fallback": "Propietario activo; si no existe, el envío se suprime y queda auditado",
+      "qaRecipient": "qa+cob-13@example.invalid",
+      "sender": "SimpliaLeads Facturación <facturacion@notificaciones.simpliaconsulting.com>",
+      "replyTo": "Dirección tokenizada de recepción de comprobantes; fallback facturacion@simpliaconsulting.com",
+      "subject": "Tu pago fue confirmado y el servicio está activo",
+      "preheader": "Tu servicio está activo nuevamente",
+      "title": "Tu servicio está activo nuevamente",
+      "body": "La suspensión por cobranza fue retirada.",
+      "variables": [
+        "organizationName",
+        "amount",
+        "dueDate",
+        "bankAccount/openPeriods"
+      ],
+      "cta": {
+        "label": "Ir a Facturación",
+        "url": "/ajustes/facturacion"
+      },
+      "attachments": [],
+      "links": [
+        "/ajustes/facturacion"
+      ],
+      "retries": "Outbox persistente; reintento con backoff y máximo configurado",
+      "idempotency": "billing_notification_deliveries.idempotency_key y evento único por período/destinatario",
+      "failure": "Queda failed con next_attempt_at y last_error; nunca duplica el evento",
+      "source": "supabase/functions/_shared/billing-emails.ts; supabase/functions/send-billing-reminders/index.ts",
+      "operationalStatus": "active",
+      "brandMode": "billing",
+      "evidence": {
+        "desktop": "docs/email/evidence/COB-13-desktop.png",
+        "mobile": "docs/email/evidence/billing-mobile.png",
+        "deliveryReference": null,
+        "state": "rendered_qa_pending_received_capture"
+      }
+    },
+    {
+      "id": "COB-14",
+      "family": "billing",
+      "process": "Cobranza recurrente",
+      "moment": "Documento generado",
+      "trigger": "Cadencia/outbox de facturación → send-billing-reminders o evento transaccional",
+      "reason": "El documento por {{amount}} ya se puede revisar y descargar.",
+      "audience": "customer",
+      "recipient": "billing_email; fallback al company_owner activo",
+      "fallback": "Propietario activo; si no existe, el envío se suprime y queda auditado",
+      "qaRecipient": "qa+cob-14@example.invalid",
+      "sender": "SimpliaLeads Facturación <facturacion@notificaciones.simpliaconsulting.com>",
+      "replyTo": "Dirección tokenizada de recepción de comprobantes; fallback facturacion@simpliaconsulting.com",
+      "subject": "Comprobante de cobro {{invoiceNumber}} disponible",
+      "preheader": "Comprobante de cobro disponible",
+      "title": "Comprobante de cobro disponible",
+      "body": "El documento por {{amount}} ya se puede revisar y descargar.",
+      "variables": [
+        "organizationName",
+        "amount",
+        "dueDate",
+        "bankAccount/openPeriods"
+      ],
+      "cta": {
+        "label": "Ver comprobante",
+        "url": "/ajustes/facturacion"
+      },
+      "attachments": [],
+      "links": [
+        "/ajustes/facturacion"
+      ],
+      "retries": "Outbox persistente; reintento con backoff y máximo configurado",
+      "idempotency": "billing_notification_deliveries.idempotency_key y evento único por período/destinatario",
+      "failure": "Queda failed con next_attempt_at y last_error; nunca duplica el evento",
+      "source": "supabase/functions/_shared/billing-emails.ts; supabase/functions/send-billing-reminders/index.ts",
+      "operationalStatus": "active",
+      "brandMode": "billing",
+      "evidence": {
+        "desktop": "docs/email/evidence/COB-14-desktop.png",
+        "mobile": "docs/email/evidence/billing-mobile.png",
+        "deliveryReference": null,
+        "state": "rendered_qa_pending_received_capture"
+      }
+    },
+    {
+      "id": "CON-01",
+      "family": "consumption",
+      "process": "Medición de consumo",
+      "moment": "90% SQL",
+      "trigger": "run_qualified_leads_metering/count_whatsapp_messages → send-billing-reminders",
+      "reason": "El consumo llegó al 90% del cupo incluido.",
+      "audience": "customer",
+      "recipient": "billing_email; fallback al company_owner activo",
+      "fallback": "Propietario activo; si no existe, el envío se suprime y queda auditado",
+      "qaRecipient": "qa+con-01@example.invalid",
+      "sender": "SimpliaLeads Facturación <facturacion@notificaciones.simpliaconsulting.com>",
+      "replyTo": "Dirección tokenizada de recepción de comprobantes; fallback facturacion@simpliaconsulting.com",
+      "subject": "Estás cerca de tu cupo de SQLs calificados",
+      "preheader": "Aviso de consumo",
+      "title": "Aviso de consumo",
+      "body": "El consumo llegó al 90% del cupo incluido.",
+      "variables": [
+        "organizationName",
+        "amount",
+        "dueDate",
+        "bankAccount/openPeriods"
+      ],
+      "cta": {
+        "label": "Ir a Facturación",
+        "url": "/ajustes/facturacion"
+      },
+      "attachments": [],
+      "links": [
+        "/ajustes/facturacion"
+      ],
+      "retries": "Outbox persistente; reintento con backoff y máximo configurado",
+      "idempotency": "billing_notification_deliveries.idempotency_key y evento único por período/destinatario",
+      "failure": "Queda failed con next_attempt_at y last_error; nunca duplica el evento",
+      "source": "supabase/functions/_shared/billing-emails.ts; supabase/functions/send-billing-reminders/index.ts",
+      "operationalStatus": "active",
+      "brandMode": "billing",
+      "evidence": {
+        "desktop": "docs/email/evidence/CON-01-desktop.png",
+        "mobile": "docs/email/evidence/consumption-mobile.png",
+        "deliveryReference": null,
+        "state": "rendered_qa_pending_received_capture"
+      }
+    },
+    {
+      "id": "CON-02",
+      "family": "consumption",
+      "process": "Medición de consumo",
+      "moment": "100% SQL",
+      "trigger": "run_qualified_leads_metering/count_whatsapp_messages → send-billing-reminders",
+      "reason": "Los SQLs adicionales se cobran a la tarifa vigente y se confirman al cierre.",
+      "audience": "customer",
+      "recipient": "billing_email; fallback al company_owner activo",
+      "fallback": "Propietario activo; si no existe, el envío se suprime y queda auditado",
+      "qaRecipient": "qa+con-02@example.invalid",
+      "sender": "SimpliaLeads Facturación <facturacion@notificaciones.simpliaconsulting.com>",
+      "replyTo": "Dirección tokenizada de recepción de comprobantes; fallback facturacion@simpliaconsulting.com",
+      "subject": "Superaste tu cupo de SQLs calificados",
+      "preheader": "Ya generaste excedentes",
+      "title": "Ya generaste excedentes",
+      "body": "Los SQLs adicionales se cobran a la tarifa vigente y se confirman al cierre.",
+      "variables": [
+        "organizationName",
+        "amount",
+        "dueDate",
+        "bankAccount/openPeriods"
+      ],
+      "cta": {
+        "label": "Ir a Facturación",
+        "url": "/ajustes/facturacion"
+      },
+      "attachments": [],
+      "links": [
+        "/ajustes/facturacion"
+      ],
+      "retries": "Outbox persistente; reintento con backoff y máximo configurado",
+      "idempotency": "billing_notification_deliveries.idempotency_key y evento único por período/destinatario",
+      "failure": "Queda failed con next_attempt_at y last_error; nunca duplica el evento",
+      "source": "supabase/functions/_shared/billing-emails.ts; supabase/functions/send-billing-reminders/index.ts",
+      "operationalStatus": "active",
+      "brandMode": "billing",
+      "evidence": {
+        "desktop": "docs/email/evidence/CON-02-desktop.png",
+        "mobile": "docs/email/evidence/consumption-mobile.png",
+        "deliveryReference": null,
+        "state": "rendered_qa_pending_received_capture"
+      }
+    },
+    {
+      "id": "CON-03",
+      "family": "consumption",
+      "process": "Medición de consumo",
+      "moment": "90% WhatsApp",
+      "trigger": "run_qualified_leads_metering/count_whatsapp_messages → send-billing-reminders",
+      "reason": "El consumo llegó al 90% del cupo incluido.",
+      "audience": "customer",
+      "recipient": "billing_email; fallback al company_owner activo",
+      "fallback": "Propietario activo; si no existe, el envío se suprime y queda auditado",
+      "qaRecipient": "qa+con-03@example.invalid",
+      "sender": "SimpliaLeads Facturación <facturacion@notificaciones.simpliaconsulting.com>",
+      "replyTo": "Dirección tokenizada de recepción de comprobantes; fallback facturacion@simpliaconsulting.com",
+      "subject": "Estás cerca de tu cupo de mensajes de WhatsApp",
+      "preheader": "Aviso de consumo",
+      "title": "Aviso de consumo",
+      "body": "El consumo llegó al 90% del cupo incluido.",
+      "variables": [
+        "organizationName",
+        "amount",
+        "dueDate",
+        "bankAccount/openPeriods"
+      ],
+      "cta": {
+        "label": "Ir a Facturación",
+        "url": "/ajustes/facturacion"
+      },
+      "attachments": [],
+      "links": [
+        "/ajustes/facturacion"
+      ],
+      "retries": "Outbox persistente; reintento con backoff y máximo configurado",
+      "idempotency": "billing_notification_deliveries.idempotency_key y evento único por período/destinatario",
+      "failure": "Queda failed con next_attempt_at y last_error; nunca duplica el evento",
+      "source": "supabase/functions/_shared/billing-emails.ts; supabase/functions/send-billing-reminders/index.ts",
+      "operationalStatus": "active",
+      "brandMode": "billing",
+      "evidence": {
+        "desktop": "docs/email/evidence/CON-03-desktop.png",
+        "mobile": "docs/email/evidence/consumption-mobile.png",
+        "deliveryReference": null,
+        "state": "rendered_qa_pending_received_capture"
+      }
+    },
+    {
+      "id": "CON-04",
+      "family": "consumption",
+      "process": "Medición de consumo",
+      "moment": "100% WhatsApp",
+      "trigger": "run_qualified_leads_metering/count_whatsapp_messages → send-billing-reminders",
+      "reason": "Los mensajes adicionales se cobran a la tarifa vigente y se confirman al cierre.",
+      "audience": "customer",
+      "recipient": "billing_email; fallback al company_owner activo",
+      "fallback": "Propietario activo; si no existe, el envío se suprime y queda auditado",
+      "qaRecipient": "qa+con-04@example.invalid",
+      "sender": "SimpliaLeads Facturación <facturacion@notificaciones.simpliaconsulting.com>",
+      "replyTo": "Dirección tokenizada de recepción de comprobantes; fallback facturacion@simpliaconsulting.com",
+      "subject": "Superaste tu cupo de mensajes de WhatsApp",
+      "preheader": "Ya generaste excedentes",
+      "title": "Ya generaste excedentes",
+      "body": "Los mensajes adicionales se cobran a la tarifa vigente y se confirman al cierre.",
+      "variables": [
+        "organizationName",
+        "amount",
+        "dueDate",
+        "bankAccount/openPeriods"
+      ],
+      "cta": {
+        "label": "Ir a Facturación",
+        "url": "/ajustes/facturacion"
+      },
+      "attachments": [],
+      "links": [
+        "/ajustes/facturacion"
+      ],
+      "retries": "Outbox persistente; reintento con backoff y máximo configurado",
+      "idempotency": "billing_notification_deliveries.idempotency_key y evento único por período/destinatario",
+      "failure": "Queda failed con next_attempt_at y last_error; nunca duplica el evento",
+      "source": "supabase/functions/_shared/billing-emails.ts; supabase/functions/send-billing-reminders/index.ts",
+      "operationalStatus": "active",
+      "brandMode": "billing",
+      "evidence": {
+        "desktop": "docs/email/evidence/CON-04-desktop.png",
+        "mobile": "docs/email/evidence/consumption-mobile.png",
+        "deliveryReference": null,
+        "state": "rendered_qa_pending_received_capture"
+      }
+    },
+    {
+      "id": "N8N-CANCELLATION-INTERNAL",
+      "family": "n8n",
+      "process": "Cancelación de cita",
+      "moment": "Cuando el lead cancela una reunión",
+      "trigger": "Workflows vivos de citas/reuniones",
+      "reason": "Identifica la cita cancelada y la acción de seguimiento.",
+      "audience": "internal",
+      "recipient": "Destinatarios resueltos por n8n_alert_targets/configuración del negocio",
+      "fallback": "Fallback operativo definido en el workflow",
+      "qaRecipient": "qa+n8n-cancellation-internal@example.invalid",
+      "sender": "SimpliaLeads Operación <cuenta Gmail configurada>",
+      "replyTo": "Cuenta Gmail configurada",
+      "subject": "[SimpliaLeads][Citas][Cancelada] {{leadName}}",
+      "preheader": "Una reunión fue cancelada",
+      "title": "Una reunión fue cancelada",
+      "body": "Identifica la cita cancelada y la acción de seguimiento.",
+      "variables": [
+        "businessName",
+        "leadName",
+        "meetingDate/time",
+        "workflowName/error"
+      ],
+      "cta": null,
+      "attachments": [],
+      "links": [],
+      "retries": "Definidos por la configuración de cada nodo y el errorWorkflow; no se alteran en Brand V2",
+      "idempotency": "Se conserva la lógica de Calendar/Gmail del workflow",
+      "failure": "El Error Workflow notifica y registra sin modificar la ejecución original",
+      "source": "n8n workflows AxLLw9gXslVlv4Mn / wPpki2jnvFZNInw3; N8N_WORKFLOW.md",
+      "operationalStatus": "active",
+      "brandMode": "internal",
+      "evidence": {
+        "desktop": "docs/email/evidence/N8N-CANCELLATION-INTERNAL-desktop.png",
+        "mobile": "docs/email/evidence/n8n-mobile.png",
+        "deliveryReference": null,
+        "state": "rendered_qa_pending_received_capture"
+      }
+    },
+    {
+      "id": "N8N-DOUBT-INTERNAL",
+      "family": "n8n",
+      "process": "Duda que requiere revisión",
+      "moment": "Cuando el asistente clasifica una consulta fuera de alcance",
+      "trigger": "Workflows vivos de citas/reuniones",
+      "reason": "Contexto mínimo necesario para que el negocio responda.",
+      "audience": "internal",
+      "recipient": "Destinatarios resueltos por n8n_alert_targets/configuración del negocio",
+      "fallback": "Fallback operativo definido en el workflow",
+      "qaRecipient": "qa+n8n-doubt-internal@example.invalid",
+      "sender": "SimpliaLeads Operación <cuenta Gmail configurada>",
+      "replyTo": "Cuenta Gmail configurada",
+      "subject": "[SimpliaLeads][Asistente][Revisión] Duda de {{leadName}}",
+      "preheader": "Revisa una duda del lead",
+      "title": "Revisa una duda del lead",
+      "body": "Contexto mínimo necesario para que el negocio responda.",
+      "variables": [
+        "businessName",
+        "leadName",
+        "meetingDate/time",
+        "workflowName/error"
+      ],
+      "cta": null,
+      "attachments": [],
+      "links": [],
+      "retries": "Definidos por la configuración de cada nodo y el errorWorkflow; no se alteran en Brand V2",
+      "idempotency": "Se conserva la lógica de Calendar/Gmail del workflow",
+      "failure": "El Error Workflow notifica y registra sin modificar la ejecución original",
+      "source": "n8n workflows AxLLw9gXslVlv4Mn / wPpki2jnvFZNInw3; N8N_WORKFLOW.md",
+      "operationalStatus": "active",
+      "brandMode": "internal",
+      "evidence": {
+        "desktop": "docs/email/evidence/N8N-DOUBT-INTERNAL-desktop.png",
+        "mobile": "docs/email/evidence/n8n-mobile.png",
+        "deliveryReference": null,
+        "state": "rendered_qa_pending_received_capture"
+      }
+    },
+    {
+      "id": "N8N-MEETING-BUSINESS",
+      "family": "n8n",
+      "process": "Aviso de reunión al negocio",
+      "moment": "Al crear correctamente el evento de Calendar",
+      "trigger": "Workflows vivos de citas/reuniones",
+      "reason": "Datos operativos del lead y de la cita para el negocio.",
+      "audience": "internal",
+      "recipient": "Destinatarios resueltos por n8n_alert_targets/configuración del negocio",
+      "fallback": "Fallback operativo definido en el workflow",
+      "qaRecipient": "qa+n8n-meeting-business@example.invalid",
+      "sender": "SimpliaLeads Operación <cuenta Gmail configurada>",
+      "replyTo": "Cuenta Gmail configurada",
+      "subject": "[SimpliaLeads][Citas][Confirmada] {{leadName}}",
+      "preheader": "Nueva reunión confirmada",
+      "title": "Nueva reunión confirmada",
+      "body": "Datos operativos del lead y de la cita para el negocio.",
+      "variables": [
+        "businessName",
+        "leadName",
+        "meetingDate/time",
+        "workflowName/error"
+      ],
+      "cta": null,
+      "attachments": [],
+      "links": [],
+      "retries": "Definidos por la configuración de cada nodo y el errorWorkflow; no se alteran en Brand V2",
+      "idempotency": "Se conserva la lógica de Calendar/Gmail del workflow",
+      "failure": "El Error Workflow notifica y registra sin modificar la ejecución original",
+      "source": "n8n workflows AxLLw9gXslVlv4Mn / wPpki2jnvFZNInw3; N8N_WORKFLOW.md",
+      "operationalStatus": "active",
+      "brandMode": "internal",
+      "evidence": {
+        "desktop": "docs/email/evidence/N8N-MEETING-BUSINESS-desktop.png",
+        "mobile": "docs/email/evidence/n8n-mobile.png",
+        "deliveryReference": null,
+        "state": "rendered_qa_pending_received_capture"
+      }
+    },
+    {
+      "id": "N8N-MEETING-ERROR-INTERNAL",
+      "family": "n8n",
+      "process": "Error de agenda",
+      "moment": "Cuando falla Calendar/Gmail en el flujo de reuniones",
+      "trigger": "Workflows vivos de citas/reuniones",
+      "reason": "Explica la etapa que falló sin exponer credenciales.",
+      "audience": "internal",
+      "recipient": "Destinatarios resueltos por n8n_alert_targets/configuración del negocio",
+      "fallback": "Fallback operativo definido en el workflow",
+      "qaRecipient": "qa+n8n-meeting-error-internal@example.invalid",
+      "sender": "SimpliaLeads Operación <cuenta Gmail configurada>",
+      "replyTo": "Cuenta Gmail configurada",
+      "subject": "[SimpliaLeads][Citas][Error] {{leadName}}",
+      "preheader": "No se pudo completar la reunión",
+      "title": "No se pudo completar la reunión",
+      "body": "Explica la etapa que falló sin exponer credenciales.",
+      "variables": [
+        "businessName",
+        "leadName",
+        "meetingDate/time",
+        "workflowName/error"
+      ],
+      "cta": null,
+      "attachments": [],
+      "links": [],
+      "retries": "Definidos por la configuración de cada nodo y el errorWorkflow; no se alteran en Brand V2",
+      "idempotency": "Se conserva la lógica de Calendar/Gmail del workflow",
+      "failure": "El Error Workflow notifica y registra sin modificar la ejecución original",
+      "source": "n8n workflows AxLLw9gXslVlv4Mn / wPpki2jnvFZNInw3; N8N_WORKFLOW.md",
+      "operationalStatus": "active",
+      "brandMode": "internal",
+      "evidence": {
+        "desktop": "docs/email/evidence/N8N-MEETING-ERROR-INTERNAL-desktop.png",
+        "mobile": "docs/email/evidence/n8n-mobile.png",
+        "deliveryReference": null,
+        "state": "rendered_qa_pending_received_capture"
+      }
+    },
+    {
+      "id": "N8N-MEETING-LEAD",
+      "family": "n8n",
+      "process": "Confirmación de reunión",
+      "moment": "Al crear correctamente el evento de Calendar",
+      "trigger": "Workflows vivos de citas/reuniones",
+      "reason": "Fecha, hora, zona horaria y enlace de reunión. El negocio aparece como identidad principal.",
+      "audience": "lead",
+      "recipient": "Correo del lead validado",
+      "fallback": "No enviar si falta correo",
+      "qaRecipient": "qa+n8n-meeting-lead@example.invalid",
+      "sender": "{{businessName}} <cuenta Gmail configurada>",
+      "replyTo": "Correo del negocio",
+      "subject": "Confirmación de tu reunión con {{businessName}}",
+      "preheader": "Tu reunión está confirmada",
+      "title": "Tu reunión está confirmada",
+      "body": "Fecha, hora, zona horaria y enlace de reunión. El negocio aparece como identidad principal.\n\nGestionado con SimpliaLeads.",
+      "variables": [
+        "businessName",
+        "leadName",
+        "meetingDate/time",
+        "workflowName/error"
+      ],
+      "cta": {
+        "label": "Abrir reunión",
+        "url": "{{meetingUrl}}"
+      },
+      "attachments": [],
+      "links": [
+        "{{meetingUrl}}"
+      ],
+      "retries": "Definidos por la configuración de cada nodo y el errorWorkflow; no se alteran en Brand V2",
+      "idempotency": "Se conserva la lógica de Calendar/Gmail del workflow",
+      "failure": "El Error Workflow notifica y registra sin modificar la ejecución original",
+      "source": "n8n workflows AxLLw9gXslVlv4Mn / wPpki2jnvFZNInw3; N8N_WORKFLOW.md",
+      "operationalStatus": "active",
+      "brandMode": "cobrand",
+      "evidence": {
+        "desktop": "docs/email/evidence/N8N-MEETING-LEAD-desktop.png",
+        "mobile": "docs/email/evidence/n8n-mobile.png",
+        "deliveryReference": null,
+        "state": "rendered_qa_pending_received_capture"
+      }
+    },
+    {
+      "id": "N8N-WORKFLOW-ERROR",
+      "family": "n8n",
+      "process": "Fallo técnico de workflow",
+      "moment": "Cuando n8n invoca el Error Workflow configurado",
+      "trigger": "n8n Error Trigger · SimpliaLeads | Technical Support",
+      "reason": "Hora, nodo, tipo, severidad, mensaje y enlace a la ejecución.",
+      "audience": "internal",
+      "recipient": "Destinatarios resueltos por n8n_alert_targets/configuración del negocio",
+      "fallback": "Fallback operativo definido en el workflow",
+      "qaRecipient": "qa+n8n-workflow-error@example.invalid",
+      "sender": "SimpliaLeads Operación <cuenta Gmail configurada>",
+      "replyTo": "Cuenta Gmail configurada",
+      "subject": "[SimpliaLeads][n8n][Error] {{workflowName}}",
+      "preheader": "Revisa el flujo {{workflowName}}",
+      "title": "Revisa el flujo {{workflowName}}",
+      "body": "Hora, nodo, tipo, severidad, mensaje y enlace a la ejecución.",
+      "variables": [
+        "businessName",
+        "leadName",
+        "meetingDate/time",
+        "workflowName/error"
+      ],
+      "cta": null,
+      "attachments": [],
+      "links": [],
+      "retries": "Definidos por la configuración de cada nodo y el errorWorkflow; no se alteran en Brand V2",
+      "idempotency": "Se conserva la lógica de Calendar/Gmail del workflow",
+      "failure": "El Error Workflow notifica y registra sin modificar la ejecución original",
+      "source": "scripts/n8n_technical_support_workflow.mjs",
+      "operationalStatus": "active",
+      "brandMode": "internal",
+      "evidence": {
+        "desktop": "docs/email/evidence/N8N-WORKFLOW-ERROR-desktop.png",
+        "mobile": "docs/email/evidence/n8n-mobile.png",
+        "deliveryReference": null,
+        "state": "rendered_qa_pending_received_capture"
+      }
+    },
+    {
+      "id": "ONB-REMINDER",
+      "family": "onboarding",
+      "process": "Configuración inicial",
+      "moment": "Antes de vencer el plazo de onboarding (umbrales configurables, por defecto 72 h y 24 h)",
+      "trigger": "cleanup-expired-trials · barrido de lifecycle",
+      "reason": "Continuar la configuración inicial",
+      "audience": "customer",
+      "recipient": "Correo operativo configurado para la organización",
+      "fallback": "Propietario activo; si no existe, el envío se suprime y queda auditado",
+      "qaRecipient": "qa+onb-reminder@example.invalid",
+      "sender": "SimpliaLeads <dirección verificada vigente>",
+      "replyTo": "soporte@simpliaconsulting.com",
+      "subject": "Completa la configuración inicial de tu negocio",
+      "preheader": "Continúa la configuración inicial",
+      "title": "Continúa la configuración inicial",
+      "body": "Tu negocio todavía debe completar la configuración antes de la fecha límite.",
+      "variables": [
+        "organizationName",
+        "dueAt/trialEndsAt"
+      ],
+      "cta": {
+        "label": "Continuar en SimpliaLeads",
+        "url": "/configuracion-inicial"
+      },
+      "attachments": [],
+      "links": [
+        "/configuracion-inicial"
+      ],
+      "retries": "Best-effort salvo outboxes de facturación/operación; revisar la fuente indicada",
+      "idempotency": "Definida por el evento o por el outbox; no reenviar manualmente sin comprobar auditoría",
+      "failure": "El proceso de negocio continúa; el fallo se registra o queda reintentable según el módulo",
+      "source": "supabase/functions/organization-integrations-api/index.ts",
+      "operationalStatus": "active",
+      "brandMode": "customer",
+      "evidence": {
+        "desktop": "docs/email/evidence/ONB-REMINDER-desktop.png",
+        "mobile": "docs/email/evidence/onboarding-mobile.png",
+        "deliveryReference": null,
+        "state": "rendered_qa_pending_received_capture"
+      }
+    },
+    {
+      "id": "OPS-INCIDENT-ACTIVE",
+      "family": "operations",
+      "process": "Monitoreo de proveedores",
+      "moment": "Incidente activo detectado al inicializar",
+      "trigger": "provider-status-api · bootstrap_active",
+      "reason": "Mantener al equipo informado sobre disponibilidad y fallos del monitor",
+      "audience": "internal",
+      "recipient": "provider_status_notification_recipients activos",
+      "fallback": "Sin fallback; el outbox se suprime si no existen destinatarios",
+      "qaRecipient": "qa+ops-incident-active@example.invalid",
+      "sender": "SimpliaLeads Operación <dirección verificada vigente>",
+      "replyTo": "soporte@simpliaconsulting.com",
+      "subject": "[SimpliaLeads][{{provider}}][{{state}}] {{incidentTitle}}",
+      "preheader": "{{incidentTitle}}",
+      "title": "{{incidentTitle}}",
+      "body": "Estado, servicios afectados, última actualización y enlace a la publicación oficial. Los fallos incluyen el error técnico.",
+      "variables": [
+        "provider",
+        "state",
+        "incidentTitle",
+        "components",
+        "officialUrl"
+      ],
+      "cta": {
+        "label": "Abrir publicación oficial",
+        "url": "{{officialUrl}}"
+      },
+      "attachments": [],
+      "links": [
+        "{{officialUrl}}"
+      ],
+      "retries": "Outbox hasta 3 intentos",
+      "idempotency": "event_key único y cabecera Idempotency-Key derivada por SHA-256",
+      "failure": "La entrega queda failed con last_error; el incidente y el run permanecen registrados",
+      "source": "supabase/functions/provider-status-api/index.ts",
+      "operationalStatus": "active",
+      "brandMode": "internal",
+      "evidence": {
+        "desktop": "docs/email/evidence/OPS-INCIDENT-ACTIVE-desktop.png",
+        "mobile": "docs/email/evidence/operations-mobile.png",
+        "deliveryReference": null,
+        "state": "rendered_qa_pending_received_capture"
+      }
+    },
+    {
+      "id": "OPS-INCIDENT-NEW",
+      "family": "operations",
+      "process": "Monitoreo de proveedores",
+      "moment": "Nuevo incidente del proveedor",
+      "trigger": "provider-status-api · incident_new",
+      "reason": "Mantener al equipo informado sobre disponibilidad y fallos del monitor",
+      "audience": "internal",
+      "recipient": "provider_status_notification_recipients activos",
+      "fallback": "Sin fallback; el outbox se suprime si no existen destinatarios",
+      "qaRecipient": "qa+ops-incident-new@example.invalid",
+      "sender": "SimpliaLeads Operación <dirección verificada vigente>",
+      "replyTo": "soporte@simpliaconsulting.com",
+      "subject": "[SimpliaLeads][{{provider}}][{{state}}] {{incidentTitle}}",
+      "preheader": "{{incidentTitle}}",
+      "title": "{{incidentTitle}}",
+      "body": "Estado, servicios afectados, última actualización y enlace a la publicación oficial. Los fallos incluyen el error técnico.",
+      "variables": [
+        "provider",
+        "state",
+        "incidentTitle",
+        "components",
+        "officialUrl"
+      ],
+      "cta": {
+        "label": "Abrir publicación oficial",
+        "url": "{{officialUrl}}"
+      },
+      "attachments": [],
+      "links": [
+        "{{officialUrl}}"
+      ],
+      "retries": "Outbox hasta 3 intentos",
+      "idempotency": "event_key único y cabecera Idempotency-Key derivada por SHA-256",
+      "failure": "La entrega queda failed con last_error; el incidente y el run permanecen registrados",
+      "source": "supabase/functions/provider-status-api/index.ts",
+      "operationalStatus": "active",
+      "brandMode": "internal",
+      "evidence": {
+        "desktop": "docs/email/evidence/OPS-INCIDENT-NEW-desktop.png",
+        "mobile": "docs/email/evidence/operations-mobile.png",
+        "deliveryReference": null,
+        "state": "rendered_qa_pending_received_capture"
+      }
+    },
+    {
+      "id": "OPS-INCIDENT-RESOLVED",
+      "family": "operations",
+      "process": "Monitoreo de proveedores",
+      "moment": "Incidente marcado como resuelto",
+      "trigger": "provider-status-api · incident_resolved",
+      "reason": "Mantener al equipo informado sobre disponibilidad y fallos del monitor",
+      "audience": "internal",
+      "recipient": "provider_status_notification_recipients activos",
+      "fallback": "Sin fallback; el outbox se suprime si no existen destinatarios",
+      "qaRecipient": "qa+ops-incident-resolved@example.invalid",
+      "sender": "SimpliaLeads Operación <dirección verificada vigente>",
+      "replyTo": "soporte@simpliaconsulting.com",
+      "subject": "[SimpliaLeads][{{provider}}][{{state}}] {{incidentTitle}}",
+      "preheader": "{{incidentTitle}}",
+      "title": "{{incidentTitle}}",
+      "body": "Estado, servicios afectados, última actualización y enlace a la publicación oficial. Los fallos incluyen el error técnico.",
+      "variables": [
+        "provider",
+        "state",
+        "incidentTitle",
+        "components",
+        "officialUrl"
+      ],
+      "cta": {
+        "label": "Abrir publicación oficial",
+        "url": "{{officialUrl}}"
+      },
+      "attachments": [],
+      "links": [
+        "{{officialUrl}}"
+      ],
+      "retries": "Outbox hasta 3 intentos",
+      "idempotency": "event_key único y cabecera Idempotency-Key derivada por SHA-256",
+      "failure": "La entrega queda failed con last_error; el incidente y el run permanecen registrados",
+      "source": "supabase/functions/provider-status-api/index.ts",
+      "operationalStatus": "active",
+      "brandMode": "internal",
+      "evidence": {
+        "desktop": "docs/email/evidence/OPS-INCIDENT-RESOLVED-desktop.png",
+        "mobile": "docs/email/evidence/operations-mobile.png",
+        "deliveryReference": null,
+        "state": "rendered_qa_pending_received_capture"
+      }
+    },
+    {
+      "id": "OPS-INCIDENT-UPDATE",
+      "family": "operations",
+      "process": "Monitoreo de proveedores",
+      "moment": "Actualización material de un incidente",
+      "trigger": "provider-status-api · incident_update",
+      "reason": "Mantener al equipo informado sobre disponibilidad y fallos del monitor",
+      "audience": "internal",
+      "recipient": "provider_status_notification_recipients activos",
+      "fallback": "Sin fallback; el outbox se suprime si no existen destinatarios",
+      "qaRecipient": "qa+ops-incident-update@example.invalid",
+      "sender": "SimpliaLeads Operación <dirección verificada vigente>",
+      "replyTo": "soporte@simpliaconsulting.com",
+      "subject": "[SimpliaLeads][{{provider}}][{{state}}] {{incidentTitle}}",
+      "preheader": "{{incidentTitle}}",
+      "title": "{{incidentTitle}}",
+      "body": "Estado, servicios afectados, última actualización y enlace a la publicación oficial. Los fallos incluyen el error técnico.",
+      "variables": [
+        "provider",
+        "state",
+        "incidentTitle",
+        "components",
+        "officialUrl"
+      ],
+      "cta": {
+        "label": "Abrir publicación oficial",
+        "url": "{{officialUrl}}"
+      },
+      "attachments": [],
+      "links": [
+        "{{officialUrl}}"
+      ],
+      "retries": "Outbox hasta 3 intentos",
+      "idempotency": "event_key único y cabecera Idempotency-Key derivada por SHA-256",
+      "failure": "La entrega queda failed con last_error; el incidente y el run permanecen registrados",
+      "source": "supabase/functions/provider-status-api/index.ts",
+      "operationalStatus": "active",
+      "brandMode": "internal",
+      "evidence": {
+        "desktop": "docs/email/evidence/OPS-INCIDENT-UPDATE-desktop.png",
+        "mobile": "docs/email/evidence/operations-mobile.png",
+        "deliveryReference": null,
+        "state": "rendered_qa_pending_received_capture"
+      }
+    },
+    {
+      "id": "OPS-MONITOR-FAILURE",
+      "family": "operations",
+      "process": "Monitoreo de proveedores",
+      "moment": "Tercer fallo consecutivo del monitor",
+      "trigger": "provider-status-api · monitor_failure",
+      "reason": "Mantener al equipo informado sobre disponibilidad y fallos del monitor",
+      "audience": "internal",
+      "recipient": "provider_status_notification_recipients activos",
+      "fallback": "Sin fallback; el outbox se suprime si no existen destinatarios",
+      "qaRecipient": "qa+ops-monitor-failure@example.invalid",
+      "sender": "SimpliaLeads Operación <dirección verificada vigente>",
+      "replyTo": "soporte@simpliaconsulting.com",
+      "subject": "[SimpliaLeads][{{provider}}][{{state}}] {{incidentTitle}}",
+      "preheader": "{{incidentTitle}}",
+      "title": "{{incidentTitle}}",
+      "body": "Estado, servicios afectados, última actualización y enlace a la publicación oficial. Los fallos incluyen el error técnico.",
+      "variables": [
+        "provider",
+        "state",
+        "incidentTitle",
+        "components",
+        "officialUrl"
+      ],
+      "cta": {
+        "label": "Abrir publicación oficial",
+        "url": "{{officialUrl}}"
+      },
+      "attachments": [],
+      "links": [
+        "{{officialUrl}}"
+      ],
+      "retries": "Outbox hasta 3 intentos",
+      "idempotency": "event_key único y cabecera Idempotency-Key derivada por SHA-256",
+      "failure": "La entrega queda failed con last_error; el incidente y el run permanecen registrados",
+      "source": "supabase/functions/provider-status-api/index.ts",
+      "operationalStatus": "active",
+      "brandMode": "internal",
+      "evidence": {
+        "desktop": "docs/email/evidence/OPS-MONITOR-FAILURE-desktop.png",
+        "mobile": "docs/email/evidence/operations-mobile.png",
+        "deliveryReference": null,
+        "state": "rendered_qa_pending_received_capture"
+      }
+    },
+    {
+      "id": "OPS-MONITOR-RECOVERED",
+      "family": "operations",
+      "process": "Monitoreo de proveedores",
+      "moment": "Primera verificación correcta después de un fallo abierto",
+      "trigger": "provider-status-api · monitor_recovered",
+      "reason": "Mantener al equipo informado sobre disponibilidad y fallos del monitor",
+      "audience": "internal",
+      "recipient": "provider_status_notification_recipients activos",
+      "fallback": "Sin fallback; el outbox se suprime si no existen destinatarios",
+      "qaRecipient": "qa+ops-monitor-recovered@example.invalid",
+      "sender": "SimpliaLeads Operación <dirección verificada vigente>",
+      "replyTo": "soporte@simpliaconsulting.com",
+      "subject": "[SimpliaLeads][{{provider}}][{{state}}] {{incidentTitle}}",
+      "preheader": "{{incidentTitle}}",
+      "title": "{{incidentTitle}}",
+      "body": "Estado, servicios afectados, última actualización y enlace a la publicación oficial. Los fallos incluyen el error técnico.",
+      "variables": [
+        "provider",
+        "state",
+        "incidentTitle",
+        "components",
+        "officialUrl"
+      ],
+      "cta": {
+        "label": "Abrir publicación oficial",
+        "url": "{{officialUrl}}"
+      },
+      "attachments": [],
+      "links": [
+        "{{officialUrl}}"
+      ],
+      "retries": "Outbox hasta 3 intentos",
+      "idempotency": "event_key único y cabecera Idempotency-Key derivada por SHA-256",
+      "failure": "La entrega queda failed con last_error; el incidente y el run permanecen registrados",
+      "source": "supabase/functions/provider-status-api/index.ts",
+      "operationalStatus": "active",
+      "brandMode": "internal",
+      "evidence": {
+        "desktop": "docs/email/evidence/OPS-MONITOR-RECOVERED-desktop.png",
+        "mobile": "docs/email/evidence/operations-mobile.png",
+        "deliveryReference": null,
+        "state": "rendered_qa_pending_received_capture"
+      }
+    },
+    {
+      "id": "OPS-MONITOR-TEST",
+      "family": "operations",
+      "process": "Monitoreo de proveedores",
+      "moment": "Prueba manual autorizada",
+      "trigger": "provider-status-api · test",
+      "reason": "Mantener al equipo informado sobre disponibilidad y fallos del monitor",
+      "audience": "internal",
+      "recipient": "provider_status_notification_recipients activos",
+      "fallback": "Sin fallback; el outbox se suprime si no existen destinatarios",
+      "qaRecipient": "qa+ops-monitor-test@example.invalid",
+      "sender": "SimpliaLeads Operación <dirección verificada vigente>",
+      "replyTo": "soporte@simpliaconsulting.com",
+      "subject": "[SimpliaLeads][{{provider}}][{{state}}] {{incidentTitle}}",
+      "preheader": "{{incidentTitle}}",
+      "title": "{{incidentTitle}}",
+      "body": "Estado, servicios afectados, última actualización y enlace a la publicación oficial. Los fallos incluyen el error técnico.",
+      "variables": [
+        "provider",
+        "state",
+        "incidentTitle",
+        "components",
+        "officialUrl"
+      ],
+      "cta": {
+        "label": "Abrir publicación oficial",
+        "url": "{{officialUrl}}"
+      },
+      "attachments": [],
+      "links": [
+        "{{officialUrl}}"
+      ],
+      "retries": "Outbox hasta 3 intentos",
+      "idempotency": "event_key único y cabecera Idempotency-Key derivada por SHA-256",
+      "failure": "La entrega queda failed con last_error; el incidente y el run permanecen registrados",
+      "source": "supabase/functions/provider-status-api/index.ts",
+      "operationalStatus": "active",
+      "brandMode": "internal",
+      "evidence": {
+        "desktop": "docs/email/evidence/OPS-MONITOR-TEST-desktop.png",
+        "mobile": "docs/email/evidence/operations-mobile.png",
+        "deliveryReference": null,
+        "state": "rendered_qa_pending_received_capture"
+      }
+    },
+    {
+      "id": "PAY-INITIAL-APPROVED",
+      "family": "payments",
+      "process": "Pago inicial",
+      "moment": "Al aprobar el pago inicial",
+      "trigger": "payments-onboarding-api · approveCheckoutPayment",
+      "reason": "Validamos el pago inicial. Ya puedes crear la cuenta administrativa y continuar con el onboarding.",
+      "audience": "customer",
+      "recipient": "Correo administrativo y correo de facturación del checkout",
+      "fallback": "Se deduplican ambos correos",
+      "qaRecipient": "qa+pay-initial-approved@example.invalid",
+      "sender": "SimpliaLeads <dirección verificada vigente>",
+      "replyTo": "soporte@simpliaconsulting.com",
+      "subject": "Tu pago fue aprobado",
+      "preheader": "Pago aprobado",
+      "title": "Pago aprobado",
+      "body": "Validamos el pago inicial. Ya puedes crear la cuenta administrativa y continuar con el onboarding.",
+      "variables": [
+        "businessName/organizationName",
+        "token",
+        "amount/comment"
+      ],
+      "cta": {
+        "label": "Crear cuenta",
+        "url": "/register/{{token}}"
+      },
+      "attachments": [],
+      "links": [
+        "/register/{{token}}"
+      ],
+      "retries": "Best-effort salvo outboxes de facturación/operación; revisar la fuente indicada",
+      "idempotency": "Definida por el evento o por el outbox; no reenviar manualmente sin comprobar auditoría",
+      "failure": "El proceso de negocio continúa; el fallo se registra o queda reintentable según el módulo",
+      "source": "supabase/functions/payments-onboarding-api/index.ts",
+      "operationalStatus": "active",
+      "brandMode": "customer",
+      "evidence": {
+        "desktop": "docs/email/evidence/PAY-INITIAL-APPROVED-desktop.png",
+        "mobile": "docs/email/evidence/payments-mobile.png",
+        "deliveryReference": null,
+        "state": "rendered_qa_pending_received_capture"
+      }
+    },
+    {
+      "id": "PAY-INITIAL-INFORMATION",
+      "family": "payments",
+      "process": "Pago inicial",
+      "moment": "Al solicitar información adicional",
+      "trigger": "payments-onboarding-api · reviewPayment(requires_information)",
+      "reason": "Revisamos el comprobante. Completa la observación visible dentro del plazo informado.",
+      "audience": "customer",
+      "recipient": "Correo administrativo y correo de facturación del checkout",
+      "fallback": "Se deduplican ambos correos",
+      "qaRecipient": "qa+pay-initial-information@example.invalid",
+      "sender": "SimpliaLeads <dirección verificada vigente>",
+      "replyTo": "soporte@simpliaconsulting.com",
+      "subject": "Necesitamos información para validar tu pago",
+      "preheader": "Necesitamos información adicional",
+      "title": "Necesitamos información adicional",
+      "body": "Revisamos el comprobante. Completa la observación visible dentro del plazo informado.",
+      "variables": [
+        "businessName/organizationName",
+        "token",
+        "amount/comment"
+      ],
+      "cta": {
+        "label": "Ver estado del pago",
+        "url": "/checkout/status/{{token}}"
+      },
+      "attachments": [],
+      "links": [
+        "/checkout/status/{{token}}"
+      ],
+      "retries": "Best-effort salvo outboxes de facturación/operación; revisar la fuente indicada",
+      "idempotency": "Definida por el evento o por el outbox; no reenviar manualmente sin comprobar auditoría",
+      "failure": "El proceso de negocio continúa; el fallo se registra o queda reintentable según el módulo",
+      "source": "supabase/functions/payments-onboarding-api/index.ts",
+      "operationalStatus": "active",
+      "brandMode": "customer",
+      "evidence": {
+        "desktop": "docs/email/evidence/PAY-INITIAL-INFORMATION-desktop.png",
+        "mobile": "docs/email/evidence/payments-mobile.png",
+        "deliveryReference": null,
+        "state": "rendered_qa_pending_received_capture"
+      }
+    },
+    {
+      "id": "PAY-INITIAL-INTERNAL-REVIEW",
+      "family": "payments",
+      "process": "Pago inicial",
+      "moment": "Al recibir un comprobante inicial",
+      "trigger": "payments-onboarding-api · submit_payment_proof",
+      "reason": "El negocio envió un comprobante. Revisa la referencia y el monto esperado en el portal interno.",
+      "audience": "internal",
+      "recipient": "Correo interno admin_notification_email",
+      "fallback": "Sin envío si no existe configuración",
+      "qaRecipient": "qa+pay-initial-internal-review@example.invalid",
+      "sender": "SimpliaLeads Facturación <dirección verificada vigente>",
+      "replyTo": "facturacion@simpliaconsulting.com",
+      "subject": "[SimpliaLeads][Pagos][Revisión pendiente] {{businessName}}",
+      "preheader": "Nuevo comprobante por revisar",
+      "title": "Nuevo comprobante por revisar",
+      "body": "El negocio envió un comprobante. Revisa la referencia y el monto esperado en el portal interno.",
+      "variables": [
+        "businessName/organizationName",
+        "token",
+        "amount/comment"
+      ],
+      "cta": {
+        "label": "Revisar en /admin",
+        "url": "/admin"
+      },
+      "attachments": [],
+      "links": [
+        "/admin"
+      ],
+      "retries": "Best-effort salvo outboxes de facturación/operación; revisar la fuente indicada",
+      "idempotency": "Definida por el evento o por el outbox; no reenviar manualmente sin comprobar auditoría",
+      "failure": "El proceso de negocio continúa; el fallo se registra o queda reintentable según el módulo",
+      "source": "supabase/functions/payments-onboarding-api/index.ts",
+      "operationalStatus": "active",
+      "brandMode": "internal",
+      "evidence": {
+        "desktop": "docs/email/evidence/PAY-INITIAL-INTERNAL-REVIEW-desktop.png",
+        "mobile": "docs/email/evidence/payments-mobile.png",
+        "deliveryReference": null,
+        "state": "rendered_qa_pending_received_capture"
+      }
+    },
+    {
+      "id": "PAY-INITIAL-PROOF-RECEIVED",
+      "family": "payments",
+      "process": "Pago inicial",
+      "moment": "Al enviar el comprobante inicial",
+      "trigger": "payments-onboarding-api · submit_payment_proof",
+      "reason": "El comprobante quedó pendiente de revisión. La recepción todavía no equivale a pago aprobado.",
+      "audience": "customer",
+      "recipient": "Correo administrativo y correo de facturación del checkout",
+      "fallback": "Se deduplican ambos correos",
+      "qaRecipient": "qa+pay-initial-proof-received@example.invalid",
+      "sender": "SimpliaLeads <dirección verificada vigente>",
+      "replyTo": "soporte@simpliaconsulting.com",
+      "subject": "Recibimos tu comprobante",
+      "preheader": "Comprobante recibido",
+      "title": "Comprobante recibido",
+      "body": "El comprobante quedó pendiente de revisión. La recepción todavía no equivale a pago aprobado.",
+      "variables": [
+        "businessName/organizationName",
+        "token",
+        "amount/comment"
+      ],
+      "cta": {
+        "label": "Ver estado del pago",
+        "url": "/checkout/status/{{token}}"
+      },
+      "attachments": [],
+      "links": [
+        "/checkout/status/{{token}}"
+      ],
+      "retries": "Best-effort salvo outboxes de facturación/operación; revisar la fuente indicada",
+      "idempotency": "Definida por el evento o por el outbox; no reenviar manualmente sin comprobar auditoría",
+      "failure": "El proceso de negocio continúa; el fallo se registra o queda reintentable según el módulo",
+      "source": "supabase/functions/payments-onboarding-api/index.ts",
+      "operationalStatus": "active",
+      "brandMode": "customer",
+      "evidence": {
+        "desktop": "docs/email/evidence/PAY-INITIAL-PROOF-RECEIVED-desktop.png",
+        "mobile": "docs/email/evidence/payments-mobile.png",
+        "deliveryReference": null,
+        "state": "rendered_qa_pending_received_capture"
+      }
+    },
+    {
+      "id": "PAY-INITIAL-REJECTED",
+      "family": "payments",
+      "process": "Pago inicial",
+      "moment": "Al rechazar el comprobante",
+      "trigger": "payments-onboarding-api · reviewPayment(rejected)",
+      "reason": "Revisamos el comprobante. Corrige la observación visible y vuelve a cargar la información solicitada.",
+      "audience": "customer",
+      "recipient": "Correo administrativo y correo de facturación del checkout",
+      "fallback": "Se deduplican ambos correos",
+      "qaRecipient": "qa+pay-initial-rejected@example.invalid",
+      "sender": "SimpliaLeads <dirección verificada vigente>",
+      "replyTo": "soporte@simpliaconsulting.com",
+      "subject": "No pudimos validar tu comprobante",
+      "preheader": "No pudimos validar tu comprobante",
+      "title": "No pudimos validar tu comprobante",
+      "body": "Revisamos el comprobante. Corrige la observación visible y vuelve a cargar la información solicitada.",
+      "variables": [
+        "businessName/organizationName",
+        "token",
+        "amount/comment"
+      ],
+      "cta": {
+        "label": "Ver estado del pago",
+        "url": "/checkout/status/{{token}}"
+      },
+      "attachments": [],
+      "links": [
+        "/checkout/status/{{token}}"
+      ],
+      "retries": "Best-effort salvo outboxes de facturación/operación; revisar la fuente indicada",
+      "idempotency": "Definida por el evento o por el outbox; no reenviar manualmente sin comprobar auditoría",
+      "failure": "El proceso de negocio continúa; el fallo se registra o queda reintentable según el módulo",
+      "source": "supabase/functions/payments-onboarding-api/index.ts",
+      "operationalStatus": "active",
+      "brandMode": "customer",
+      "evidence": {
+        "desktop": "docs/email/evidence/PAY-INITIAL-REJECTED-desktop.png",
+        "mobile": "docs/email/evidence/payments-mobile.png",
+        "deliveryReference": null,
+        "state": "rendered_qa_pending_received_capture"
+      }
+    },
+    {
+      "id": "PAY-RECURRING-INTERNAL-REVIEW",
+      "family": "payments",
+      "process": "Pago recurrente",
+      "moment": "Al cargar un comprobante recurrente",
+      "trigger": "payments-onboarding-api · submit_recurring_payment_proof",
+      "reason": "El negocio subió el comprobante de un período recurrente. Revisa el monto en Facturas.",
+      "audience": "internal",
+      "recipient": "Correo interno admin_notification_email",
+      "fallback": "Sin envío si no existe configuración",
+      "qaRecipient": "qa+pay-recurring-internal-review@example.invalid",
+      "sender": "SimpliaLeads Facturación <dirección verificada vigente>",
+      "replyTo": "facturacion@simpliaconsulting.com",
+      "subject": "[SimpliaLeads][Facturación][Revisión pendiente] {{organizationName}}",
+      "preheader": "Comprobante de mensualidad por revisar",
+      "title": "Comprobante de mensualidad por revisar",
+      "body": "El negocio subió el comprobante de un período recurrente. Revisa el monto en Facturas.",
+      "variables": [
+        "businessName/organizationName",
+        "token",
+        "amount/comment"
+      ],
+      "cta": {
+        "label": "Revisar en /admin",
+        "url": "/admin"
+      },
+      "attachments": [],
+      "links": [
+        "/admin"
+      ],
+      "retries": "Best-effort salvo outboxes de facturación/operación; revisar la fuente indicada",
+      "idempotency": "Definida por el evento o por el outbox; no reenviar manualmente sin comprobar auditoría",
+      "failure": "El proceso de negocio continúa; el fallo se registra o queda reintentable según el módulo",
+      "source": "supabase/functions/payments-onboarding-api/index.ts",
+      "operationalStatus": "active",
+      "brandMode": "internal",
+      "evidence": {
+        "desktop": "docs/email/evidence/PAY-RECURRING-INTERNAL-REVIEW-desktop.png",
+        "mobile": "docs/email/evidence/payments-mobile.png",
+        "deliveryReference": null,
+        "state": "rendered_qa_pending_received_capture"
+      }
+    },
+    {
+      "id": "PAY-STATUS-LINK",
+      "family": "payments",
+      "process": "Consulta de pago",
+      "moment": "Al solicitar un nuevo enlace seguro desde /checkout/status",
+      "trigger": "payments-onboarding-api · request_checkout_status_link",
+      "reason": "Encontramos la solicitud del negocio. Usa el enlace seguro para ver el estado o corregir el comprobante.",
+      "audience": "customer",
+      "recipient": "Correo administrativo y correo de facturación del checkout",
+      "fallback": "Se deduplican ambos correos",
+      "qaRecipient": "qa+pay-status-link@example.invalid",
+      "sender": "SimpliaLeads <dirección verificada vigente>",
+      "replyTo": "soporte@simpliaconsulting.com",
+      "subject": "Consulta el estado de tu pago",
+      "preheader": "Consulta el estado de tu pago",
+      "title": "Consulta el estado de tu pago",
+      "body": "Encontramos la solicitud del negocio. Usa el enlace seguro para ver el estado o corregir el comprobante.",
+      "variables": [
+        "businessName/organizationName",
+        "token",
+        "amount/comment"
+      ],
+      "cta": {
+        "label": "Ver estado del pago",
+        "url": "/checkout/status/{{token}}"
+      },
+      "attachments": [],
+      "links": [
+        "/checkout/status/{{token}}"
+      ],
+      "retries": "Best-effort salvo outboxes de facturación/operación; revisar la fuente indicada",
+      "idempotency": "Definida por el evento o por el outbox; no reenviar manualmente sin comprobar auditoría",
+      "failure": "El proceso de negocio continúa; el fallo se registra o queda reintentable según el módulo",
+      "source": "supabase/functions/payments-onboarding-api/index.ts",
+      "operationalStatus": "active",
+      "brandMode": "customer",
+      "evidence": {
+        "desktop": "docs/email/evidence/PAY-STATUS-LINK-desktop.png",
+        "mobile": "docs/email/evidence/payments-mobile.png",
+        "deliveryReference": null,
+        "state": "rendered_qa_pending_received_capture"
+      }
+    },
+    {
+      "id": "PAY-TRIAL-CONVERSION-ACTIVE",
+      "family": "payments",
+      "process": "Conversión de prueba",
+      "moment": "Al aprobar el primer pago de una conversión",
+      "trigger": "payments-onboarding-api · approveCheckoutPayment",
+      "reason": "La prueba terminó y el período pagado comenzó en la fecha de aprobación.",
+      "audience": "customer",
+      "recipient": "Correo administrativo y correo de facturación del checkout",
+      "fallback": "Se deduplican ambos correos",
+      "qaRecipient": "qa+pay-trial-conversion-active@example.invalid",
+      "sender": "SimpliaLeads <dirección verificada vigente>",
+      "replyTo": "soporte@simpliaconsulting.com",
+      "subject": "Tu plan está activo",
+      "preheader": "Pago aprobado y plan activado",
+      "title": "Pago aprobado y plan activado",
+      "body": "La prueba terminó y el período pagado comenzó en la fecha de aprobación.",
+      "variables": [
+        "businessName/organizationName",
+        "token",
+        "amount/comment"
+      ],
+      "cta": {
+        "label": "Ir al dashboard",
+        "url": "/"
+      },
+      "attachments": [],
+      "links": [
+        "/"
+      ],
+      "retries": "Best-effort salvo outboxes de facturación/operación; revisar la fuente indicada",
+      "idempotency": "Definida por el evento o por el outbox; no reenviar manualmente sin comprobar auditoría",
+      "failure": "El proceso de negocio continúa; el fallo se registra o queda reintentable según el módulo",
+      "source": "supabase/functions/payments-onboarding-api/index.ts",
+      "operationalStatus": "active",
+      "brandMode": "customer",
+      "evidence": {
+        "desktop": "docs/email/evidence/PAY-TRIAL-CONVERSION-ACTIVE-desktop.png",
+        "mobile": "docs/email/evidence/payments-mobile.png",
+        "deliveryReference": null,
+        "state": "rendered_qa_pending_received_capture"
+      }
+    },
+    {
+      "id": "RPT-SCHEDULED",
+      "family": "reports",
+      "process": "Reporte programado",
+      "moment": "Al completar una ejecución programada normal",
+      "trigger": "send-scheduled-reports · processReport",
+      "reason": "Entregar el reporte configurado",
+      "audience": "customer",
+      "recipient": "Lista de destinatarios del reporte",
+      "fallback": "Sin fallback; una lista vacía impide la ejecución",
+      "qaRecipient": "qa+rpt-scheduled@example.invalid",
+      "sender": "SimpliaLeads Reportes <dirección verificada vigente>",
+      "replyTo": "soporte@simpliaconsulting.com",
+      "subject": "{{reportName}} · {{rangeLabel}}",
+      "preheader": "{{reportName}}",
+      "title": "{{reportName}}",
+      "body": "Tu reporte del período está listo y va adjunto. Incluye el número de conversaciones procesadas.",
+      "variables": [
+        "reportName",
+        "rangeLabel",
+        "rows.length"
+      ],
+      "cta": null,
+      "attachments": [
+        "CSV y/o XLS según configuración"
+      ],
+      "links": [],
+      "retries": "La corrida registra success/error; el scheduler vuelve a evaluar según su cadencia",
+      "idempotency": "automated_report_runs por ejecución programada",
+      "failure": "La corrida queda error con error_message",
+      "source": "supabase/functions/send-scheduled-reports/index.ts",
+      "operationalStatus": "active",
+      "brandMode": "report",
+      "evidence": {
+        "desktop": "docs/email/evidence/RPT-SCHEDULED-desktop.png",
+        "mobile": "docs/email/evidence/reports-mobile.png",
+        "deliveryReference": null,
+        "state": "rendered_qa_pending_received_capture"
+      }
+    },
+    {
+      "id": "RPT-SCHEDULED-AI",
+      "family": "reports",
+      "process": "Reporte programado con IA",
+      "moment": "Cuando terminan todos los trabajos IA de la corrida",
+      "trigger": "send-scheduled-reports · finalizeAiScheduledRun",
+      "reason": "Entregar el análisis generado con el contexto del negocio",
+      "audience": "customer",
+      "recipient": "Lista de destinatarios del reporte",
+      "fallback": "Sin fallback",
+      "qaRecipient": "qa+rpt-scheduled-ai@example.invalid",
+      "sender": "SimpliaLeads Reportes <dirección verificada vigente>",
+      "replyTo": "soporte@simpliaconsulting.com",
+      "subject": "{{reportName}} · {{rangeLabel}}",
+      "preheader": "{{reportName}}",
+      "title": "{{reportName}}",
+      "body": "Tu reporte con IA está listo y va adjunto. El análisis usa el contexto empresarial configurado.",
+      "variables": [
+        "reportName",
+        "rangeLabel"
+      ],
+      "cta": null,
+      "attachments": [
+        "Archivos del reporte IA configurados"
+      ],
+      "links": [],
+      "retries": "La corrida permanece running mientras existan trabajos pendientes y registra error si falla",
+      "idempotency": "automated_report_runs y ai_jobs persistidos",
+      "failure": "La corrida queda error; no se pierde el estado de los trabajos",
+      "source": "supabase/functions/send-scheduled-reports/index.ts",
+      "operationalStatus": "active",
+      "brandMode": "report",
+      "evidence": {
+        "desktop": "docs/email/evidence/RPT-SCHEDULED-AI-desktop.png",
+        "mobile": "docs/email/evidence/reports-mobile.png",
+        "deliveryReference": null,
+        "state": "rendered_qa_pending_received_capture"
+      }
+    },
+    {
+      "id": "SUP-CUSTOMER-AUTO-CLOSED",
+      "family": "support",
+      "process": "Cierre automático",
+      "moment": "Tras 5 días hábiles sin respuesta",
+      "trigger": "support-api",
+      "reason": "Cerramos la solicitud; puedes responder desde el Centro de Ayuda para reabrirla.",
+      "audience": "customer",
+      "recipient": "contact_email; fallback al perfil del solicitante",
+      "fallback": "Sin envío si el ticket no puede resolver un correo",
+      "qaRecipient": "qa+sup-customer-auto-closed@example.invalid",
+      "sender": "SimpliaLeads Soporte <dirección verificada vigente>",
+      "replyTo": "soporte@simpliaconsulting.com",
+      "subject": "[{{ticketNumber}}] Cerramos tu solicitud por falta de respuesta",
+      "preheader": "Cerramos {{ticketNumber}}",
+      "title": "Cerramos {{ticketNumber}}",
+      "body": "Cerramos la solicitud; puedes responder desde el Centro de Ayuda para reabrirla.",
+      "variables": [
+        "ticketNumber",
+        "organizationName",
+        "module",
+        "message"
+      ],
+      "cta": {
+        "label": "Ver solicitud",
+        "url": "/ayuda"
+      },
+      "attachments": [],
+      "links": [
+        "/ayuda"
+      ],
+      "retries": "Best-effort; el fallo se registra como nota interna del ticket",
+      "idempotency": "El evento del ticket identifica la notificación; no se reenvía fuera de la acción",
+      "failure": "El proceso de negocio continúa; el fallo se registra o queda reintentable según el módulo",
+      "source": "supabase/functions/support-api/index.ts",
+      "operationalStatus": "active",
+      "brandMode": "support",
+      "evidence": {
+        "desktop": "docs/email/evidence/SUP-CUSTOMER-AUTO-CLOSED-desktop.png",
+        "mobile": "docs/email/evidence/support-mobile.png",
+        "deliveryReference": null,
+        "state": "rendered_qa_pending_received_capture"
+      }
+    },
+    {
+      "id": "SUP-CUSTOMER-CREATED",
+      "family": "support",
+      "process": "Registro por Simplia",
+      "moment": "Cuando Simplia registra un caso reportado por otro canal",
+      "trigger": "support-api",
+      "reason": "El caso quedó registrado y puede seguirse desde Mis solicitudes.",
+      "audience": "customer",
+      "recipient": "contact_email; fallback al perfil del solicitante",
+      "fallback": "Sin envío si el ticket no puede resolver un correo",
+      "qaRecipient": "qa+sup-customer-created@example.invalid",
+      "sender": "SimpliaLeads Soporte <dirección verificada vigente>",
+      "replyTo": "soporte@simpliaconsulting.com",
+      "subject": "[{{ticketNumber}}] Registramos tu solicitud de soporte",
+      "preheader": "Solicitud {{ticketNumber}} registrada",
+      "title": "Solicitud {{ticketNumber}} registrada",
+      "body": "El caso quedó registrado y puede seguirse desde Mis solicitudes.",
+      "variables": [
+        "ticketNumber",
+        "organizationName",
+        "module",
+        "message"
+      ],
+      "cta": {
+        "label": "Ver solicitud",
+        "url": "/ayuda"
+      },
+      "attachments": [],
+      "links": [
+        "/ayuda"
+      ],
+      "retries": "Best-effort; el fallo se registra como nota interna del ticket",
+      "idempotency": "El evento del ticket identifica la notificación; no se reenvía fuera de la acción",
+      "failure": "El proceso de negocio continúa; el fallo se registra o queda reintentable según el módulo",
+      "source": "supabase/functions/support-api/index.ts",
+      "operationalStatus": "active",
+      "brandMode": "support",
+      "evidence": {
+        "desktop": "docs/email/evidence/SUP-CUSTOMER-CREATED-desktop.png",
+        "mobile": "docs/email/evidence/support-mobile.png",
+        "deliveryReference": null,
+        "state": "rendered_qa_pending_received_capture"
+      }
+    },
+    {
+      "id": "SUP-CUSTOMER-REMINDER",
+      "family": "support",
+      "process": "Recordatorio",
+      "moment": "Tras 2 días hábiles esperando al cliente",
+      "trigger": "support-api",
+      "reason": "Necesitamos tu respuesta para continuar.",
+      "audience": "customer",
+      "recipient": "contact_email; fallback al perfil del solicitante",
+      "fallback": "Sin envío si el ticket no puede resolver un correo",
+      "qaRecipient": "qa+sup-customer-reminder@example.invalid",
+      "sender": "SimpliaLeads Soporte <dirección verificada vigente>",
+      "replyTo": "soporte@simpliaconsulting.com",
+      "subject": "[{{ticketNumber}}] Seguimos esperando tu respuesta",
+      "preheader": "Recordatorio de {{ticketNumber}}",
+      "title": "Recordatorio de {{ticketNumber}}",
+      "body": "Necesitamos tu respuesta para continuar.",
+      "variables": [
+        "ticketNumber",
+        "organizationName",
+        "module",
+        "message"
+      ],
+      "cta": {
+        "label": "Ver solicitud",
+        "url": "/ayuda"
+      },
+      "attachments": [],
+      "links": [
+        "/ayuda"
+      ],
+      "retries": "Best-effort; el fallo se registra como nota interna del ticket",
+      "idempotency": "El evento del ticket identifica la notificación; no se reenvía fuera de la acción",
+      "failure": "El proceso de negocio continúa; el fallo se registra o queda reintentable según el módulo",
+      "source": "supabase/functions/support-api/index.ts",
+      "operationalStatus": "active",
+      "brandMode": "support",
+      "evidence": {
+        "desktop": "docs/email/evidence/SUP-CUSTOMER-REMINDER-desktop.png",
+        "mobile": "docs/email/evidence/support-mobile.png",
+        "deliveryReference": null,
+        "state": "rendered_qa_pending_received_capture"
+      }
+    },
+    {
+      "id": "SUP-CUSTOMER-RESOLVED",
+      "family": "support",
+      "process": "Resolución",
+      "moment": "Cuando el equipo marca la solicitud como resuelta",
+      "trigger": "support-api",
+      "reason": "El equipo registró la resolución visible del caso.",
+      "audience": "customer",
+      "recipient": "contact_email; fallback al perfil del solicitante",
+      "fallback": "Sin envío si el ticket no puede resolver un correo",
+      "qaRecipient": "qa+sup-customer-resolved@example.invalid",
+      "sender": "SimpliaLeads Soporte <dirección verificada vigente>",
+      "replyTo": "soporte@simpliaconsulting.com",
+      "subject": "[{{ticketNumber}}] Tu solicitud fue marcada como resuelta",
+      "preheader": "Solicitud {{ticketNumber}} resuelta",
+      "title": "Solicitud {{ticketNumber}} resuelta",
+      "body": "El equipo registró la resolución visible del caso.",
+      "variables": [
+        "ticketNumber",
+        "organizationName",
+        "module",
+        "message"
+      ],
+      "cta": {
+        "label": "Ver solicitud",
+        "url": "/ayuda"
+      },
+      "attachments": [],
+      "links": [
+        "/ayuda"
+      ],
+      "retries": "Best-effort; el fallo se registra como nota interna del ticket",
+      "idempotency": "El evento del ticket identifica la notificación; no se reenvía fuera de la acción",
+      "failure": "El proceso de negocio continúa; el fallo se registra o queda reintentable según el módulo",
+      "source": "supabase/functions/support-api/index.ts",
+      "operationalStatus": "active",
+      "brandMode": "support",
+      "evidence": {
+        "desktop": "docs/email/evidence/SUP-CUSTOMER-RESOLVED-desktop.png",
+        "mobile": "docs/email/evidence/support-mobile.png",
+        "deliveryReference": null,
+        "state": "rendered_qa_pending_received_capture"
+      }
+    },
+    {
+      "id": "SUP-CUSTOMER-TEAM-REPLY",
+      "family": "support",
+      "process": "Respuesta del equipo",
+      "moment": "Cuando un agente responde desde /admin",
+      "trigger": "support-api",
+      "reason": "El equipo de Simplia respondió a tu solicitud.",
+      "audience": "customer",
+      "recipient": "contact_email; fallback al perfil del solicitante",
+      "fallback": "Sin envío si el ticket no puede resolver un correo",
+      "qaRecipient": "qa+sup-customer-team-reply@example.invalid",
+      "sender": "SimpliaLeads Soporte <dirección verificada vigente>",
+      "replyTo": "soporte@simpliaconsulting.com",
+      "subject": "[{{ticketNumber}}] Respuesta a tu solicitud de soporte",
+      "preheader": "Respuesta a {{ticketNumber}}",
+      "title": "Respuesta a {{ticketNumber}}",
+      "body": "El equipo de Simplia respondió a tu solicitud.",
+      "variables": [
+        "ticketNumber",
+        "organizationName",
+        "module",
+        "message"
+      ],
+      "cta": {
+        "label": "Ver solicitud",
+        "url": "/ayuda"
+      },
+      "attachments": [],
+      "links": [
+        "/ayuda"
+      ],
+      "retries": "Best-effort; el fallo se registra como nota interna del ticket",
+      "idempotency": "El evento del ticket identifica la notificación; no se reenvía fuera de la acción",
+      "failure": "El proceso de negocio continúa; el fallo se registra o queda reintentable según el módulo",
+      "source": "supabase/functions/support-api/index.ts",
+      "operationalStatus": "active",
+      "brandMode": "support",
+      "evidence": {
+        "desktop": "docs/email/evidence/SUP-CUSTOMER-TEAM-REPLY-desktop.png",
+        "mobile": "docs/email/evidence/support-mobile.png",
+        "deliveryReference": null,
+        "state": "rendered_qa_pending_received_capture"
+      }
+    },
+    {
+      "id": "SUP-INTERNAL-CUSTOMER-REPLY",
+      "family": "support",
+      "process": "Respuesta del cliente",
+      "moment": "Al responder un ticket abierto",
+      "trigger": "support-api",
+      "reason": "El cliente respondió. Revisa el mensaje desde el portal interno.",
+      "audience": "internal",
+      "recipient": "Canal de soporte activo",
+      "fallback": "soporte@simpliaconsulting.com",
+      "qaRecipient": "qa+sup-internal-customer-reply@example.invalid",
+      "sender": "SimpliaLeads Soporte <dirección verificada vigente>",
+      "replyTo": "soporte@simpliaconsulting.com",
+      "subject": "[SimpliaLeads][Soporte][Respuesta] {{ticketNumber}} · {{organizationName}}",
+      "preheader": "Seguimiento de {{ticketNumber}}",
+      "title": "Seguimiento de {{ticketNumber}}",
+      "body": "El cliente respondió. Revisa el mensaje desde el portal interno.",
+      "variables": [
+        "ticketNumber",
+        "organizationName",
+        "module",
+        "message"
+      ],
+      "cta": {
+        "label": "Abrir soporte",
+        "url": "/admin"
+      },
+      "attachments": [],
+      "links": [
+        "/admin"
+      ],
+      "retries": "Best-effort; el fallo se registra como nota interna del ticket",
+      "idempotency": "El evento del ticket identifica la notificación; no se reenvía fuera de la acción",
+      "failure": "El proceso de negocio continúa; el fallo se registra o queda reintentable según el módulo",
+      "source": "supabase/functions/support-api/index.ts",
+      "operationalStatus": "active",
+      "brandMode": "internal",
+      "evidence": {
+        "desktop": "docs/email/evidence/SUP-INTERNAL-CUSTOMER-REPLY-desktop.png",
+        "mobile": "docs/email/evidence/support-mobile.png",
+        "deliveryReference": null,
+        "state": "rendered_qa_pending_received_capture"
+      }
+    },
+    {
+      "id": "SUP-INTERNAL-NEW",
+      "family": "support",
+      "process": "Nueva solicitud",
+      "moment": "Al crear un ticket desde Centro de Ayuda",
+      "trigger": "support-api",
+      "reason": "El negocio envió una solicitud con módulo, urgencia y descripción.",
+      "audience": "internal",
+      "recipient": "Canal de soporte activo",
+      "fallback": "soporte@simpliaconsulting.com",
+      "qaRecipient": "qa+sup-internal-new@example.invalid",
+      "sender": "SimpliaLeads Soporte <dirección verificada vigente>",
+      "replyTo": "soporte@simpliaconsulting.com",
+      "subject": "[SimpliaLeads][Soporte][Nuevo] {{ticketNumber}} · {{organizationName}}",
+      "preheader": "Nueva solicitud {{ticketNumber}}",
+      "title": "Nueva solicitud {{ticketNumber}}",
+      "body": "El negocio envió una solicitud con módulo, urgencia y descripción.",
+      "variables": [
+        "ticketNumber",
+        "organizationName",
+        "module",
+        "message"
+      ],
+      "cta": {
+        "label": "Abrir soporte",
+        "url": "/admin"
+      },
+      "attachments": [],
+      "links": [
+        "/admin"
+      ],
+      "retries": "Best-effort; el fallo se registra como nota interna del ticket",
+      "idempotency": "El evento del ticket identifica la notificación; no se reenvía fuera de la acción",
+      "failure": "El proceso de negocio continúa; el fallo se registra o queda reintentable según el módulo",
+      "source": "supabase/functions/support-api/index.ts",
+      "operationalStatus": "active",
+      "brandMode": "internal",
+      "evidence": {
+        "desktop": "docs/email/evidence/SUP-INTERNAL-NEW-desktop.png",
+        "mobile": "docs/email/evidence/support-mobile.png",
+        "deliveryReference": null,
+        "state": "rendered_qa_pending_received_capture"
+      }
+    },
+    {
+      "id": "SUP-INTERNAL-REOPENED",
+      "family": "support",
+      "process": "Reapertura",
+      "moment": "Al responder un ticket resuelto/cerrado",
+      "trigger": "support-api",
+      "reason": "El cliente reabrió un caso cerrado. Revisa el mensaje desde el portal interno.",
+      "audience": "internal",
+      "recipient": "Canal de soporte activo",
+      "fallback": "soporte@simpliaconsulting.com",
+      "qaRecipient": "qa+sup-internal-reopened@example.invalid",
+      "sender": "SimpliaLeads Soporte <dirección verificada vigente>",
+      "replyTo": "soporte@simpliaconsulting.com",
+      "subject": "[SimpliaLeads][Soporte][Reabierto] {{ticketNumber}} · {{organizationName}}",
+      "preheader": "Reapertura de {{ticketNumber}}",
+      "title": "Reapertura de {{ticketNumber}}",
+      "body": "El cliente reabrió un caso cerrado. Revisa el mensaje desde el portal interno.",
+      "variables": [
+        "ticketNumber",
+        "organizationName",
+        "module",
+        "message"
+      ],
+      "cta": {
+        "label": "Abrir soporte",
+        "url": "/admin"
+      },
+      "attachments": [],
+      "links": [
+        "/admin"
+      ],
+      "retries": "Best-effort; el fallo se registra como nota interna del ticket",
+      "idempotency": "El evento del ticket identifica la notificación; no se reenvía fuera de la acción",
+      "failure": "El proceso de negocio continúa; el fallo se registra o queda reintentable según el módulo",
+      "source": "supabase/functions/support-api/index.ts",
+      "operationalStatus": "active",
+      "brandMode": "internal",
+      "evidence": {
+        "desktop": "docs/email/evidence/SUP-INTERNAL-REOPENED-desktop.png",
+        "mobile": "docs/email/evidence/support-mobile.png",
+        "deliveryReference": null,
+        "state": "rendered_qa_pending_received_capture"
+      }
+    },
+    {
+      "id": "TRL-ENDING",
+      "family": "trial",
+      "process": "Prueba gratuita",
+      "moment": "Antes de finalizar la prueba (umbrales configurables, por defecto 48 h y 24 h)",
+      "trigger": "cleanup-expired-trials · barrido de lifecycle",
+      "reason": "Elegir un plan para continuar",
+      "audience": "customer",
+      "recipient": "Correo operativo configurado para la organización",
+      "fallback": "Propietario activo; si no existe, el envío se suprime y queda auditado",
+      "qaRecipient": "qa+trl-ending@example.invalid",
+      "sender": "SimpliaLeads <dirección verificada vigente>",
+      "replyTo": "soporte@simpliaconsulting.com",
+      "subject": "Tu prueba está por finalizar",
+      "preheader": "Elige un plan para continuar",
+      "title": "Elige un plan para continuar",
+      "body": "Queda poco tiempo de prueba. Elige el plan que mantendrá activo el servicio.",
+      "variables": [
+        "organizationName",
+        "dueAt/trialEndsAt"
+      ],
+      "cta": {
+        "label": "Continuar en SimpliaLeads",
+        "url": "/ajustes/elegir-plan"
+      },
+      "attachments": [],
+      "links": [
+        "/ajustes/elegir-plan"
+      ],
+      "retries": "Best-effort salvo outboxes de facturación/operación; revisar la fuente indicada",
+      "idempotency": "Definida por el evento o por el outbox; no reenviar manualmente sin comprobar auditoría",
+      "failure": "El proceso de negocio continúa; el fallo se registra o queda reintentable según el módulo",
+      "source": "supabase/functions/cleanup-expired-trials/index.ts",
+      "operationalStatus": "active",
+      "brandMode": "customer",
+      "evidence": {
+        "desktop": "docs/email/evidence/TRL-ENDING-desktop.png",
+        "mobile": "docs/email/evidence/trial-mobile.png",
+        "deliveryReference": null,
+        "state": "rendered_qa_pending_received_capture"
+      }
+    },
+    {
+      "id": "TRL-PAYMENT-DUE",
+      "family": "trial",
+      "process": "Conversión de prueba",
+      "moment": "Durante la gracia de pago, antes de borrar/proteger la información (por defecto 6 h)",
+      "trigger": "cleanup-expired-trials · barrido de lifecycle",
+      "reason": "Completar el pago dentro de la protección",
+      "audience": "customer",
+      "recipient": "Correo operativo configurado para la organización",
+      "fallback": "Propietario activo; si no existe, el envío se suprime y queda auditado",
+      "qaRecipient": "qa+trl-payment-due@example.invalid",
+      "sender": "SimpliaLeads <dirección verificada vigente>",
+      "replyTo": "soporte@simpliaconsulting.com",
+      "subject": "Activa tu plan para conservar la información",
+      "preheader": "Completa el pago dentro del plazo de protección",
+      "title": "Completa el pago dentro del plazo de protección",
+      "body": "La ventana de protección está por terminar. Completa el pago y conserva la información del negocio.",
+      "variables": [
+        "organizationName",
+        "dueAt/trialEndsAt"
+      ],
+      "cta": {
+        "label": "Continuar en SimpliaLeads",
+        "url": "/ajustes/elegir-plan"
+      },
+      "attachments": [],
+      "links": [
+        "/ajustes/elegir-plan"
+      ],
+      "retries": "Best-effort salvo outboxes de facturación/operación; revisar la fuente indicada",
+      "idempotency": "Definida por el evento o por el outbox; no reenviar manualmente sin comprobar auditoría",
+      "failure": "El proceso de negocio continúa; el fallo se registra o queda reintentable según el módulo",
+      "source": "supabase/functions/cleanup-expired-trials/index.ts",
+      "operationalStatus": "active",
+      "brandMode": "customer",
+      "evidence": {
+        "desktop": "docs/email/evidence/TRL-PAYMENT-DUE-desktop.png",
+        "mobile": "docs/email/evidence/trial-mobile.png",
+        "deliveryReference": null,
+        "state": "rendered_qa_pending_received_capture"
+      }
+    },
+    {
+      "id": "TRL-STARTED",
+      "family": "activation",
+      "process": "Activación de prueba",
+      "moment": "Al finalizar correctamente la sincronización inicial y comenzar la prueba",
+      "trigger": "organization-integrations-api · admin_retry_trial_activation",
+      "reason": "Informar que el dashboard y la prueba están activos",
+      "audience": "customer",
+      "recipient": "Correo operativo configurado para la organización",
+      "fallback": "Propietario activo; si no existe, el envío se suprime y queda auditado",
+      "qaRecipient": "qa+trl-started@example.invalid",
+      "sender": "SimpliaLeads <dirección verificada vigente>",
+      "replyTo": "soporte@simpliaconsulting.com",
+      "subject": "Tu prueba ya comenzó — {{organizationName}}",
+      "preheader": "Tu dashboard está activo",
+      "title": "Tu dashboard está activo",
+      "body": "La sincronización inicial terminó. La fecha exacta de fin de prueba se incluye en el mensaje.",
+      "variables": [
+        "organizationName",
+        "dueAt/trialEndsAt"
+      ],
+      "cta": {
+        "label": "Continuar en SimpliaLeads",
+        "url": "/login"
+      },
+      "attachments": [],
+      "links": [
+        "/login"
+      ],
+      "retries": "Best-effort salvo outboxes de facturación/operación; revisar la fuente indicada",
+      "idempotency": "Definida por el evento o por el outbox; no reenviar manualmente sin comprobar auditoría",
+      "failure": "El proceso de negocio continúa; el fallo se registra o queda reintentable según el módulo",
+      "source": "supabase/functions/organization-integrations-api/index.ts",
+      "operationalStatus": "active",
+      "brandMode": "customer",
+      "evidence": {
+        "desktop": "docs/email/evidence/TRL-STARTED-desktop.png",
+        "mobile": "docs/email/evidence/activation-mobile.png",
+        "deliveryReference": null,
+        "state": "rendered_qa_pending_received_capture"
+      }
+    }
+  ]
+}

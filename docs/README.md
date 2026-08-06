@@ -39,6 +39,13 @@ Documentos de dirección/PMO. Códigos **SL-PMO**. Fuente canónica (antes viví
 | `README.md` | Índice y fuentes de verdad del módulo | 🟢 |
 | `FACTURACION_AL_CLIENTE.md` | Comprobante de cobro / factura: modelo de datos, numeración propia, regla de los dos títulos, IVA por país, renderizador de PDF server-side, cron y runbooks | 🟢 |
 
+## `email/` — Comunicaciones Brand V2 (🟢 vivo)
+
+| Documento | Qué es | Estado |
+|---|---|---|
+| `Manual_Integral_Correos_SimpliaLeads_Brand_V2.md` / `.docx` | Catálogo integral de 68 variantes y 11 familias: proceso, disparador, audiencia, asunto, contenido, CTA, código fuente, evidencia QA, mantenimiento y rollback | 🟢; entrega real pendiente de bandeja QA |
+| `email-catalog.json` / `email-evidence-manifest.json` | Fuentes estructuradas y reproducibles del manual y de sus 79 evidencias | 🟢 |
+
 ## `provider-status/` — Monitoreo de proveedores e incidentes (🟢 vivo)
 
 | Documento | Qué es | Estado |

@@ -158,3 +158,12 @@ where p.created_at < now() - interval '24 hours'
 4. `select public.close_due_billing_periods();` y luego invocar `generate_pending_invoices` dos veces
    seguidas → sin duplicados; la segunda corrida no encuentra nada pendiente.
 5. `\i supabase/scripts/whitebox_billing_invariants.sql` → cero filas.
+
+## 9. Correos de facturación Brand V2
+
+Las variantes de cobranza `COB-01`…`COB-14` y consumo `CON-01`…`CON-04` usan el renderer compartido
+Brand V2 y conservan sin cambios montos, vencimientos, gracia, suspensión, reactivación, documentos,
+outbox e idempotencia. La fuente editorial y operativa uno-a-uno es
+`docs/email/email-catalog.json`; el manual visual y sus evidencias están en
+`docs/email/Manual_Integral_Correos_SimpliaLeads_Brand_V2.md` y `.docx`. Cualquier cambio de texto o
+CTA exige regenerar catálogo, evidencias y manual, además de ejecutar las pruebas de Brand V2.

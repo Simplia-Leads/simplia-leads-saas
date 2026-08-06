@@ -70,6 +70,16 @@ const sha256 = async (value: string): Promise<string> => {
     return [...new Uint8Array(buffer)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
 };
 
+const providerTemplateId = (eventType: string) => ({
+    bootstrap_active: "OPS-INCIDENT-ACTIVE",
+    incident_new: "OPS-INCIDENT-NEW",
+    incident_update: "OPS-INCIDENT-UPDATE",
+    incident_resolved: "OPS-INCIDENT-RESOLVED",
+    monitor_failure: "OPS-MONITOR-FAILURE",
+    monitor_recovered: "OPS-MONITOR-RECOVERED",
+    test: "OPS-MONITOR-TEST",
+} as Record<string, string>)[eventType] || "OPS-PROVIDER-STATUS";
+
 const getAuthProfile = async (
     supabase: SupabaseClient,
     authHeader: string | null,
@@ -203,6 +213,7 @@ const processNotificationOutbox = async (supabase: SupabaseClient, sourceId: str
         try {
             if (!resend) throw new Error("RESEND_API_KEY no está configurada.");
             const payload = asRecord(delivery.payload);
+            const templateId = providerTemplateId(cleanText(delivery.event_type));
             const recipients = asArray(delivery.recipients).map((item) => cleanText(item)).filter(Boolean);
             if (recipients.length === 0) throw new Error("No hay destinatarios técnicos activos.");
             const bodyParagraphs = legacyEmailBodyToParagraphs(cleanText(payload.bodyHtml, 30000));
@@ -211,17 +222,22 @@ const processNotificationOutbox = async (supabase: SupabaseClient, sourceId: str
                 to: recipients,
                 subject: cleanText(payload.subject, 240),
                 html: renderSimpliaEmail({
+                    templateId,
+                    audience: "internal",
+                    preheader: `${cleanText(payload.eyebrow, 100) || "Estado de proveedores"}: ${cleanText(payload.title, 240)}`,
+                    eyebrow: cleanText(payload.eyebrow, 100) || "ESTADO DE PROVEEDORES",
+                    senderRole: "operations",
+                    brandMode: "internal",
                     title: cleanText(payload.title, 240),
-                    paragraphsHtml: [
-                        `<span style="font-size:12px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:#203885;">${
-                            escapeHtml(cleanText(payload.eyebrow, 100) || "Estado de proveedores")
-                        }</span>`,
-                        ...bodyParagraphs,
-                    ],
+                    paragraphsHtml: bodyParagraphs,
                     footnote: "Aviso interno del monitor de proveedores de SimpliaLeads.",
                 }),
+                templateId,
+                audience: "internal",
+                senderRole: "operations",
+                brandMode: "internal",
                 idempotencyKey: `provider-${(await sha256(cleanText(delivery.event_key))).slice(0, 40)}`,
-                tags: [{ name: "category", value: "provider-status" }],
+                tags: [{ name: "category", value: "provider-status" }, { name: "event", value: cleanText(delivery.event_type) }],
             });
             await supabase.from("provider_status_notification_deliveries").update({
                 status: "sent",
@@ -241,7 +257,7 @@ const processNotificationOutbox = async (supabase: SupabaseClient, sourceId: str
 const incidentEmailBody = (incident: ParsedProviderIncident, latestMessage?: string): string => `
     <p><strong>Estado:</strong> ${escapeHtml(statusLabel(incident.status))}</p>
     <p><strong>Servicios afectados:</strong> ${escapeHtml(incident.affectedComponents.join(", ") || "No especificados")}</p>
-    ${latestMessage ? `<div style="margin:16px 0;padding:14px;border-left:4px solid #f0b429;background:#f8fafc;white-space:pre-wrap">${escapeHtml(latestMessage)}</div>` : ""}
+    ${latestMessage ? `<div style="margin:16px 0;padding:14px;border-left:4px solid #773AFB;background:#FBFAFF;white-space:pre-wrap">${escapeHtml(latestMessage)}</div>` : ""}
     <p><a href="${escapeHtml(incident.sourceUrl)}">Abrir publicación oficial de Chatwoot</a></p>
 `;
 

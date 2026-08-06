@@ -153,11 +153,14 @@ export const sendAuditedBillingEmail = async (params: {
             replyTo: token ? `pago+${token}@${replyDomain}` : "facturacion@simpliaconsulting.com",
             subject: params.subject,
             html: params.html,
+            templateId: params.templateCode,
+            audience: "customer",
+            senderRole: "billing",
+            brandMode: "billing",
             idempotencyKey: params.idempotencyKey,
             tags: [
                 { name: "category", value: "billing" },
                 { name: "event", value: params.eventCode },
-                { name: "organization_id", value: params.organizationId },
             ],
         });
         const { data: updated } = await params.supabase

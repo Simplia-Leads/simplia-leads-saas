@@ -244,12 +244,15 @@ serve(async (req) => {
                     to: [cleanText(raw.recipient_email)],
                     subject: rendered.subject,
                     html: rendered.html,
+                    templateId: templateCode,
+                    audience: "customer",
+                    senderRole: "billing",
+                    brandMode: "billing",
                     replyTo,
                     idempotencyKey: cleanText(raw.idempotency_key),
                     tags: [
                         { name: "category", value: "billing" },
                         { name: "event", value: cleanText(raw.event_code) },
-                        { name: "organization_id", value: cleanText(raw.organization_id) },
                     ],
                     headers: { "X-Entity-Ref-ID": deliveryId },
                 });

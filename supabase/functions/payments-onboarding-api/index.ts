@@ -386,7 +386,18 @@ const requirePlatformAdmin = async (supabase: SupabaseClient, req: Request) => {
     return profile;
 };
 
-const sendBestEffortEmail = async (params: { to: string[]; subject: string; title: string; paragraphsHtml: string[]; cta?: { label: string; url: string } }) => {
+const sendBestEffortEmail = async (params: {
+    templateId: string;
+    to: string[];
+    subject: string;
+    title: string;
+    paragraphsHtml: string[];
+    cta?: { label: string; url: string };
+    audience?: "customer" | "internal";
+    senderRole?: "default" | "billing" | "operations";
+    brandMode?: "customer" | "internal" | "billing";
+    eyebrow?: string;
+}) => {
     try {
         const resendEnv = getResendEnv();
         if (!resendEnv || !params.to.length) return;
@@ -396,11 +407,21 @@ const sendBestEffortEmail = async (params: { to: string[]; subject: string; titl
             to: Array.from(new Set(params.to.filter(Boolean))),
             subject: params.subject,
             html: renderSimpliaEmail({
+                templateId: params.templateId,
+                audience: params.audience ?? "customer",
+                preheader: params.paragraphsHtml[0]?.replace(/<[^>]+>/g, "") || params.title,
+                eyebrow: params.eyebrow ?? (params.audience === "internal" ? "OPERACIÓN · ACCIÓN REQUERIDA" : "PAGOS Y ACTIVACIÓN"),
+                senderRole: params.senderRole ?? "default",
+                brandMode: params.brandMode ?? (params.audience === "internal" ? "internal" : "customer"),
                 title: params.title,
                 paragraphsHtml: params.paragraphsHtml,
                 cta: params.cta,
                 footnote: "Si tienes dudas, responde a este correo o contacta a tu asesor de Simplia.",
             }),
+            templateId: params.templateId,
+            audience: params.audience ?? "customer",
+            senderRole: params.senderRole ?? "default",
+            brandMode: params.brandMode ?? (params.audience === "internal" ? "internal" : "customer"),
         });
     } catch (error) {
         console.error("payments-onboarding-api email warning:", errorMessage(error));
@@ -487,6 +508,7 @@ const sendCheckoutAccessEmail = async (params: {
     paragraphsHtml: string[];
     ctaLabel: string;
     source: string;
+    templateId: string;
 }) => {
     const appBaseUrl = publicOrigin(params.req);
     const checkoutId = cleanText(params.checkout.id);
@@ -494,6 +516,7 @@ const sendCheckoutAccessEmail = async (params: {
     const path = params.purpose === "registration" ? `/register/${token}` : `/checkout/status/${token}`;
     const url = appBaseUrl ? `${appBaseUrl}${path}` : "";
     await sendBestEffortEmail({
+        templateId: params.templateId,
         to: checkoutEmailRecipients(params.checkout),
         subject: params.subject,
         title: params.title,
@@ -1006,7 +1029,7 @@ const requestCheckoutStatusLink = async (supabase: SupabaseClient, req: Request,
         req,
         checkout: checkout as UnknownRecord,
         purpose: "status",
-        subject: "Enlace de seguimiento de tu pago SimpliaLeads",
+        subject: "Consulta el estado de tu pago",
         title: "Consulta el estado de tu pago",
         paragraphsHtml: [
             `Encontramos una solicitud de contratación para <strong>${cleanText((checkout as UnknownRecord).business_name)}</strong>.`,
@@ -1014,6 +1037,7 @@ const requestCheckoutStatusLink = async (supabase: SupabaseClient, req: Request,
         ],
         ctaLabel: "Ver estado del pago",
         source: "status_link_request",
+        templateId: "PAY-STATUS-LINK",
     });
 
     return generic;
@@ -1226,8 +1250,13 @@ const submitPaymentForReview = async (supabase: SupabaseClient, req: Request, bo
     const adminEmail = cleanText((settings.get("admin_notification_email") as UnknownRecord | undefined)?.email);
     if (adminEmail) {
         await sendBestEffortEmail({
+            templateId: "PAY-INITIAL-INTERNAL-REVIEW",
             to: [adminEmail],
-            subject: `Nuevo pago pendiente — ${cleanText(checkout.business_name)}`,
+            subject: `[SimpliaLeads][Pagos][Revisión pendiente] ${cleanText(checkout.business_name)}`,
+            audience: "internal",
+            senderRole: "billing",
+            brandMode: "internal",
+            eyebrow: "PAGOS · REVISIÓN PENDIENTE",
             title: "Nuevo comprobante por revisar",
             paragraphsHtml: [
                 `<strong>${cleanText(checkout.business_name)}</strong> envió un comprobante para el pago inicial de SimpliaLeads.`,
@@ -1242,7 +1271,7 @@ const submitPaymentForReview = async (supabase: SupabaseClient, req: Request, bo
         req,
         checkout,
         purpose: "status",
-        subject: "Recibimos tu comprobante de SimpliaLeads",
+        subject: "Recibimos tu comprobante",
         title: "Comprobante recibido",
         paragraphsHtml: [
             `Recibimos el comprobante de <strong>${cleanText(checkout.business_name)}</strong> y quedó pendiente de revisión por el equipo de Simplia.`,
@@ -1250,6 +1279,7 @@ const submitPaymentForReview = async (supabase: SupabaseClient, req: Request, bo
         ],
         ctaLabel: "Ver estado del pago",
         source: "proof_submitted",
+        templateId: "PAY-INITIAL-PROOF-RECEIVED",
     });
 
     return { ok: true, checkout: await buildCheckoutDto(supabase, updated as UnknownRecord, token) };
@@ -1476,8 +1506,9 @@ const approveCheckoutPayment = async (
         const appBaseUrl = publicOrigin(req);
         const url = appBaseUrl ? `${appBaseUrl}/` : "";
         await sendBestEffortEmail({
+            templateId: "PAY-TRIAL-CONVERSION-ACTIVE",
             to: checkoutEmailRecipients(checkout),
-            subject: "Tu plan de SimpliaLeads está activo",
+            subject: "Tu plan está activo",
             title: "Pago aprobado y plan activado",
             paragraphsHtml: [
                 `Aprobamos el primer pago de <strong>${cleanText(checkout.business_name)}</strong>.`,
@@ -1542,7 +1573,7 @@ const approveCheckoutPayment = async (
         req,
         checkout,
         purpose: "registration",
-        subject: "Tu pago de SimpliaLeads fue aprobado",
+        subject: "Tu pago fue aprobado",
         title: "Pago aprobado",
         paragraphsHtml: [
             `Validamos el pago inicial de <strong>${cleanText(checkout.business_name)}</strong>.`,
@@ -1550,6 +1581,7 @@ const approveCheckoutPayment = async (
         ],
         ctaLabel: "Crear cuenta",
         source: opts.source,
+        templateId: "PAY-INITIAL-APPROVED",
     });
 };
 
@@ -1693,7 +1725,7 @@ const reviewPayment = async (
         req,
         checkout,
         purpose: "status",
-        subject: "Actualización sobre tu pago de SimpliaLeads",
+        subject: status === "rejected" ? "No pudimos validar tu comprobante" : "Necesitamos información para validar tu pago",
         title: status === "rejected" ? "No pudimos validar tu comprobante" : "Necesitamos información adicional",
         paragraphsHtml: [
             `Revisamos el comprobante de <strong>${cleanText(checkout.business_name)}</strong>.`,
@@ -1701,6 +1733,7 @@ const reviewPayment = async (
         ],
         ctaLabel: "Ver estado del pago",
         source: `admin_${status}`,
+        templateId: status === "rejected" ? "PAY-INITIAL-REJECTED" : "PAY-INITIAL-INFORMATION",
     });
 
     return { ok: true, registrationUrl: "", statusUrl: link.url, paymentIntentId, status };
@@ -2473,8 +2506,13 @@ const submitRecurringForReview = async (
     const appBaseUrl = publicOrigin(req);
     if (adminEmail) {
         await sendBestEffortEmail({
+            templateId: "PAY-RECURRING-INTERNAL-REVIEW",
             to: [adminEmail],
-            subject: `Pago recurrente por revisar — ${billingContact.organizationName}`,
+            subject: `[SimpliaLeads][Facturación][Revisión pendiente] ${billingContact.organizationName}`,
+            audience: "internal",
+            senderRole: "billing",
+            brandMode: "internal",
+            eyebrow: "FACTURACIÓN · REVISIÓN PENDIENTE",
             title: "Comprobante de mensualidad por revisar",
             paragraphsHtml: [
                 `<strong>${billingContact.organizationName}</strong> subió el comprobante de un período recurrente.`,

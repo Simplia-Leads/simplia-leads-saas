@@ -2,7 +2,7 @@
 
 ## Alcance
 
-Brand UI V2 es la fuente viva de presentación para toda la interfaz web: recorrido público, app del cliente, dashboard, onboarding BRE y portal interno. No modifica lógica, datos, permisos ni integraciones. Los correos de Resend, Supabase Auth y facturación conservan temporalmente su plantilla anterior y se migrarán en una iniciativa separada.
+Brand UI V2 es la fuente viva de presentación para toda la interfaz web: recorrido público, app del cliente, dashboard, onboarding BRE y portal interno. No modifica lógica, datos, permisos ni integraciones. Desde 2026-08-06 la misma paleta rige los correos Resend, facturación, Supabase Auth y n8n/Gmail; su contrato editorial y técnico detallado vive en `docs/email/Manual_Integral_Correos_SimpliaLeads_Brand_V2.md`.
 
 ## Tokens
 
@@ -59,4 +59,6 @@ El gradiente oficial es `#773AFB → #8F64F4` mediante `brand-gradient`. Verde, 
 - [ ] Verificar 1920×1080, 1440×900, 1024×768 y 390×844 sin overflow horizontal.
 - [ ] Cubrir normal, vacío, loading, error, disabled, hover, focus, diálogo y contenido largo.
 - [ ] Ejecutar `npm run check` y `npm run lint`.
-- [ ] Mantener correos fuera del alcance hasta su migración explícita.
+- [ ] En correos, reutilizar `renderBrandEmail`, asignar un `templateId` estable y conservar salida HTML + texto plano.
+- [ ] No introducir `#152252`, `#203885`, `#f8c630`, fuentes remotas ni CSS dependiente de un cliente de correo.
+- [ ] Actualizar `docs/email/email-catalog.json` y regenerar evidencias/DOCX cuando cambie un asunto, cuerpo, CTA o disparador.

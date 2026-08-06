@@ -316,8 +316,14 @@ const submitSupportRequest = async (
             apiKey: resendEnv.apiKey,
             from: resendEnv.from,
             to: [supportEmail],
-            subject: `[${ticket.ticket_number}] Soporte SimpliaLeads · ${organizationName} · ${module}`,
+            subject: `[SimpliaLeads][Soporte][Nuevo] ${ticket.ticket_number} · ${organizationName}`,
             html: renderSimpliaEmail({
+                templateId: "SUP-INTERNAL-NEW",
+                audience: "internal",
+                preheader: `${organizationName} creó la solicitud ${ticket.ticket_number}.`,
+                eyebrow: "SOPORTE · NUEVA SOLICITUD",
+                senderRole: "support",
+                brandMode: "internal",
                 title: `Nueva solicitud ${escapeHtml(ticket.ticket_number)}`,
                 paragraphsHtml: [
                     `<strong>Empresa:</strong> ${escapeHtml(organizationName)}`,
@@ -328,6 +334,10 @@ const submitSupportRequest = async (
                 footnote: "La solicitud también quedó registrada en el módulo interno de Soporte.",
                 supportEmail,
             }),
+            templateId: "SUP-INTERNAL-NEW",
+            audience: "internal",
+            senderRole: "support",
+            brandMode: "internal",
         });
         emailSent = true;
     } catch (error) {
@@ -353,7 +363,7 @@ const submitSupportRequest = async (
 const notifyTicketContact = async (
     supabase: SupabaseClient,
     ticket: UnknownRecord,
-    content: { subject: string; title: string; message: string },
+    content: { templateId: string; subject: string; title: string; message: string },
 ): Promise<boolean> => {
     let recipient = nullableText(ticket.contact_email, 240);
     if (!recipient && ticket.requester_user_id) {
@@ -374,11 +384,21 @@ const notifyTicketContact = async (
             to: [recipient],
             subject: content.subject,
             html: renderSimpliaEmail({
+                templateId: content.templateId,
+                audience: "customer",
+                preheader: content.message.replace(/<[^>]+>/g, ""),
+                eyebrow: "SOPORTE",
+                senderRole: "support",
+                brandMode: "support",
                 title: content.title,
                 paragraphsHtml: [content.message],
                 footnote: "Puedes revisar el detalle en el Centro de Ayuda de SimpliaLeads, en Mis solicitudes.",
                 supportEmail: SUPPORT_EMAIL_FALLBACK,
             }),
+            templateId: content.templateId,
+            audience: "customer",
+            senderRole: "support",
+            brandMode: "support",
         });
         return true;
     } catch {
@@ -520,8 +540,14 @@ const replyToTicket = async (supabase: SupabaseClient, profile: AuthProfile, bod
             apiKey: resendEnv.apiKey,
             from: resendEnv.from,
             to: [supportEmail],
-            subject: `[${cleanText(ticket.ticket_number)}] ${wasClosed ? "Cliente reabrió el ticket" : "Cliente respondió"} · ${organizationName}`,
+            subject: `[SimpliaLeads][Soporte][${wasClosed ? "Reabierto" : "Respuesta"}] ${cleanText(ticket.ticket_number)} · ${organizationName}`,
             html: renderSimpliaEmail({
+                templateId: wasClosed ? "SUP-INTERNAL-REOPENED" : "SUP-INTERNAL-CUSTOMER-REPLY",
+                audience: "internal",
+                preheader: `${organizationName} ${wasClosed ? "reabrió" : "respondió"} la solicitud ${cleanText(ticket.ticket_number)}.`,
+                eyebrow: `SOPORTE · ${wasClosed ? "CASO REABIERTO" : "RESPUESTA DEL CLIENTE"}`,
+                senderRole: "support",
+                brandMode: "internal",
                 title: `${wasClosed ? "Reapertura" : "Seguimiento"} de ${escapeHtml(cleanText(ticket.ticket_number))}`,
                 paragraphsHtml: [
                     `<strong>Negocio:</strong> ${escapeHtml(organizationName)}<br><strong>Módulo:</strong> ${escapeHtml(cleanText(ticket.module))}${wasClosed ? "<br>El cliente reabrió un caso que estaba resuelto/cerrado." : ""}<br><br><strong>Mensaje del cliente:</strong><br>${escapeHtml(message).replaceAll("\n", "<br>")}`,
@@ -529,6 +555,10 @@ const replyToTicket = async (supabase: SupabaseClient, profile: AuthProfile, bod
                 footnote: "Revisa y responde desde /admin > Soporte.",
                 supportEmail: SUPPORT_EMAIL_FALLBACK,
             }),
+            templateId: wasClosed ? "SUP-INTERNAL-REOPENED" : "SUP-INTERNAL-CUSTOMER-REPLY",
+            audience: "internal",
+            senderRole: "support",
+            brandMode: "internal",
         });
         emailSent = true;
     } catch {
@@ -696,6 +726,7 @@ const adminReplyTicket = async (supabase: SupabaseClient, admin: AuthProfile, bo
     if (insertError) throw new Error(insertError.message);
 
     const emailSent = await notifyTicketContact(supabase, updated as UnknownRecord, {
+        templateId: "SUP-CUSTOMER-TEAM-REPLY",
         subject: `[${cleanText((updated as UnknownRecord).ticket_number)}] Respuesta a tu solicitud de soporte`,
         title: `Respuesta a ${escapeHtml((updated as UnknownRecord).ticket_number)}`,
         message: `<strong>Módulo:</strong> ${escapeHtml((updated as UnknownRecord).module)}<br><br><strong>Mensaje del equipo de Simplia:</strong><br>${escapeHtml(message).replaceAll("\n", "<br>")}`,
@@ -762,6 +793,7 @@ const runSupportSlaSweep = async (supabase: SupabaseClient, body: UnknownRecord)
                 is_internal: false,
             });
             await notifyTicketContact(supabase, row, {
+                templateId: "SUP-CUSTOMER-AUTO-CLOSED",
                 subject: `[${cleanText(row.ticket_number)}] Cerramos tu solicitud por falta de respuesta`,
                 title: `Cerramos ${escapeHtml(row.ticket_number)}`,
                 message: "No recibimos respuesta durante 5 días hábiles, así que cerramos esta solicitud. Si el problema continúa, responde desde el Centro de Ayuda, en Mis solicitudes, para reabrirla.",
@@ -779,6 +811,7 @@ const runSupportSlaSweep = async (supabase: SupabaseClient, body: UnknownRecord)
                 is_internal: false,
             });
             await notifyTicketContact(supabase, row, {
+                templateId: "SUP-CUSTOMER-REMINDER",
                 subject: `[${cleanText(row.ticket_number)}] Seguimos esperando tu respuesta`,
                 title: `Recordatorio de ${escapeHtml(row.ticket_number)}`,
                 message: "Quedamos a la espera de tu respuesta para continuar con esta solicitud de soporte.",
@@ -1018,6 +1051,7 @@ const createTicket = async (supabase: SupabaseClient, profile: AuthProfile, body
 
     // Avisar al negocio de que su caso quedó registrado y dónde seguirlo.
     const emailSent = await notifyTicketContact(supabase, data as UnknownRecord, {
+        templateId: "SUP-CUSTOMER-CREATED",
         subject: `[${cleanText(data.ticket_number)}] Registramos tu solicitud de soporte`,
         title: `Solicitud ${escapeHtml(data.ticket_number)} registrada`,
         message: `${escapeHtml(originLabel)}<br><br><strong>Módulo:</strong> ${escapeHtml(moduleName)}<br><strong>Asunto:</strong> ${escapeHtml(title)}<br><br>${escapeHtml(description).replaceAll("\n", "<br>")}`,
@@ -1134,6 +1168,7 @@ const updateTicket = async (supabase: SupabaseClient, profile: AuthProfile, body
     }).select("id").single();
     if (isResolution) {
         const emailSent = await notifyTicketContact(supabase, data as UnknownRecord, {
+            templateId: "SUP-CUSTOMER-RESOLVED",
             subject: `[${cleanText((data as UnknownRecord).ticket_number)}] Tu solicitud fue marcada como resuelta`,
             title: `Solicitud ${escapeHtml((data as UnknownRecord).ticket_number)} resuelta`,
             message: `<strong>Módulo:</strong> ${escapeHtml((data as UnknownRecord).module)}<br><br>${escapeHtml(resolutionMessage || "El equipo de Simplia marcó tu solicitud como resuelta.").replaceAll("\n", "<br>")}`,
