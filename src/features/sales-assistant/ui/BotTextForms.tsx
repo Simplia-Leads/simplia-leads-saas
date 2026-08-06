@@ -144,7 +144,7 @@ export const FaqsForm = ({
                             const abierta = openIndex === index;
                             const completa = faqEntryIsComplete(entry);
                             return (
-                                <li key={index} className="overflow-hidden rounded-lg border bg-background">
+                                <li key={index} className="overflow-hidden rounded-2xl border border-border bg-white shadow-card">
                                     <div className="flex items-start gap-2 p-3">
                                         <button
                                             type="button"
@@ -425,7 +425,7 @@ export const TemplatesForm = ({
                     bienvenida, por ejemplo) y editar la equivocada parece un fallo
                     del sistema cuando en realidad el cambio sí se aplicó. */}
                 {current && TEMPLATE_USAGE_HINTS[current.name] && (
-                    <p className="flex items-start gap-2 rounded-md border border-blue-200 bg-blue-50 p-3 text-sm text-[#152252]">
+                    <p className="flex items-start gap-2 rounded-md border border-blue-200 bg-blue-50 p-3 text-sm text-[#071D4F]">
                         <Info className="mt-0.5 h-4 w-4 shrink-0" />
                         <span><strong>Cuándo la usa el asistente:</strong> {TEMPLATE_USAGE_HINTS[current.name]}</span>
                     </p>

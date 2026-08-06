@@ -80,7 +80,7 @@ export const TelegramChannelCard = ({ planTier, channels, onChanged }: TelegramC
             <CardHeader>
                 <div className="flex items-center justify-between gap-3">
                     <div className="flex items-center gap-2">
-                        <Send className="h-5 w-5 text-[#152252]" />
+                        <Send className="h-5 w-5 text-[#071D4F]" />
                         <CardTitle>Telegram</CardTitle>
                     </div>
                     <Button size="sm" onClick={openDialog} disabled={quotaReached}>

@@ -34,7 +34,7 @@ const MoneyMetricCard = ({ fieldKey, label, description, value, error, icon: Ico
     <Card className="h-full">
         <CardHeader className="space-y-2">
             <div className="flex items-center gap-2">
-                <span className="rounded-md bg-[#152252]/10 p-2 text-[#152252]"><Icon className="h-4 w-4" /></span>
+                <span className="rounded-md bg-[#071D4F]/10 p-2 text-[#071D4F]"><Icon className="h-4 w-4" /></span>
                 <div>
                     <CardTitle className="text-base">{label}</CardTitle>
                     <CardDescription>Obligatorio</CardDescription>
@@ -153,7 +153,7 @@ export const BusinessDataForm = ({
         <Card>
             <CardHeader>
                 <div className="flex items-center gap-2">
-                    <Building2 className="h-5 w-5 text-[#152252]" />
+                    <Building2 className="h-5 w-5 text-[#071D4F]" />
                     <CardTitle className="text-base">Datos del negocio</CardTitle>
                 </div>
                 <CardDescription>
@@ -161,7 +161,7 @@ export const BusinessDataForm = ({
                 </CardDescription>
             </CardHeader>
             <CardContent className="space-y-5">
-                <Alert className="border-blue-200 bg-blue-50 text-[#152252]">
+                <Alert className="border-blue-200 bg-blue-50 text-[#071D4F]">
                     <ShieldCheck className="h-4 w-4" />
                     <AlertTitle>Información privada</AlertTitle>
                     <AlertDescription>

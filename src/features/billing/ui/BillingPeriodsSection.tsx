@@ -121,15 +121,15 @@ export const BillingPeriodsSection = ({ periods, bank, subscriptionStatus, payme
     return (
         <section className="space-y-4">
             <div>
-                <h2 className="font-display text-xl font-bold text-[#152252]">Pagos e historial</h2>
-                <p className="mt-1 text-sm text-slate-600">
+                <h2 className="font-display text-xl font-bold text-[#071D4F]">Pagos e historial</h2>
+                <p className="mt-1 text-sm text-muted-foreground">
                     Paga por transferencia y carga hasta cinco comprobantes, o responde al correo de Facturación adjuntando PNG, JPG o PDF.
                 </p>
             </div>
 
             {bank && (
-                <div className="rounded-lg border bg-slate-50 p-4 text-sm">
-                    <p className="font-semibold text-slate-700">Datos para transferencia</p>
+                <div className="rounded-lg border bg-muted/40 p-4 text-sm">
+                    <p className="font-semibold text-foreground">Datos para transferencia</p>
                     <div className="mt-2 grid gap-x-6 gap-y-1 sm:grid-cols-2">
                         {[
                             ['Banco', bank.bank],
@@ -141,17 +141,17 @@ export const BillingPeriodsSection = ({ periods, bank, subscriptionStatus, payme
                             ['Celular', bank.phone],
                         ]
                             .filter(([, value]) => value)
-                            .map(([key, value]) => <div key={String(key)}><span className="text-slate-500">{String(key)}: </span><span className="font-medium">{String(value)}</span></div>)}
+                            .map(([key, value]) => <div key={String(key)}><span className="text-muted-foreground">{String(key)}: </span><span className="font-medium">{String(value)}</span></div>)}
                     </div>
                 </div>
             )}
 
             <div className="space-y-3">
-                {isLoading && <div className="flex items-center gap-2 py-8 text-sm text-slate-500"><Loader2 className="h-4 w-4 animate-spin" />Cargando períodos...</div>}
+                {isLoading && <div className="flex items-center gap-2 py-8 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" />Cargando períodos...</div>}
                 {error && <p className="text-sm text-destructive">{error.message}</p>}
                 {confirmPayphoneMutation.isPending && <div className="flex items-center gap-2 rounded-lg border p-4 text-sm"><Loader2 className="h-4 w-4 animate-spin" />Confirmando el pago directamente con PayPhone…</div>}
                 {!isLoading && periods.length === 0 && (
-                    <div className="flex items-center gap-3 rounded-lg border border-dashed bg-background p-6 text-sm text-slate-500">
+                    <div className="flex items-center gap-3 rounded-lg border border-dashed bg-background p-6 text-sm text-muted-foreground">
                         <FileText className="h-5 w-5" /> Aún no tienes períodos de facturación cerrados.
                     </div>
                 )}
@@ -163,15 +163,15 @@ export const BillingPeriodsSection = ({ periods, bank, subscriptionStatus, payme
                         </CardHeader>
                         <CardContent className="space-y-3">
                             <div>
-                                <p className="text-lg font-semibold text-[#152252]">{money.format(Number(period.total_amount_usd))}</p>
-                                <p className="text-xs text-slate-500">Plan {period.plan_code} · política de cobranza v{period.dunning_policy_version}</p>
-                                <div className="mt-2 grid gap-x-6 gap-y-0.5 text-xs text-slate-600 sm:grid-cols-2">
+                                <p className="text-lg font-semibold text-[#071D4F]">{money.format(Number(period.total_amount_usd))}</p>
+                                <p className="text-xs text-muted-foreground">Plan {period.plan_code} · política de cobranza v{period.dunning_policy_version}</p>
+                                <div className="mt-2 grid gap-x-6 gap-y-0.5 text-xs text-muted-foreground sm:grid-cols-2">
                                     <span>Base: {money.format(Number(period.base_price_usd))}</span>
                                     <span>SQLs: {period.qualified_leads_count}/{period.included_qualified_leads} ({period.extra_leads} adicionales, {money.format(Number(period.extras_amount_usd))})</span>
                                     <span>WhatsApp: {period.whatsapp_messages_count}/{period.included_whatsapp_messages} ({period.extra_whatsapp_messages} adicionales, {money.format(Number(period.whatsapp_extras_amount_usd))})</span>
                                     {period.paid_at && <span>Pagado el {fmtDate(period.paid_at)}</span>}
                                 </div>
-                                <p className="mt-1 text-xs font-medium text-slate-700">{nextActionLabel(period, subscriptionStatus)}</p>
+                                <p className="mt-1 text-xs font-medium text-foreground">{nextActionLabel(period, subscriptionStatus)}</p>
                             </div>
 
                             {period.activeHold && (
@@ -183,14 +183,14 @@ export const BillingPeriodsSection = ({ periods, bank, subscriptionStatus, payme
 
                             {period.notifications.length > 0 && (
                                 <div className="space-y-1">
-                                    <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Línea de tiempo</p>
+                                    <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Línea de tiempo</p>
                                     {period.notifications.slice(0, 4).map((notification) => (
-                                        <div key={notification.id} className="flex items-center justify-between rounded bg-slate-50 px-3 py-2 text-xs">
+                                        <div key={notification.id} className="flex items-center justify-between rounded bg-muted/40 px-3 py-2 text-xs">
                                             <span className="flex items-center gap-2">
                                                 <Mail className="h-3.5 w-3.5" />
                                                 {NOTIFICATION_LABELS[notification.template_code.replace('-', '')] ?? notification.template_code}
                                             </span>
-                                            <span className="text-slate-500">{notification.status} · {fmtDateTime(notification.scheduled_for)}</span>
+                                            <span className="text-muted-foreground">{notification.status} · {fmtDateTime(notification.scheduled_for)}</span>
                                         </div>
                                     ))}
                                 </div>
@@ -215,7 +215,7 @@ export const BillingPeriodsSection = ({ periods, bank, subscriptionStatus, payme
                                                 onChange={(event) => setFiles(Array.from(event.target.files ?? []))}
                                                 className="block w-full text-sm"
                                             />
-                                            <p className="text-xs text-slate-500">Máximo 5 archivos, 10 MB por archivo y 20 MB en total.</p>
+                                            <p className="text-xs text-muted-foreground">Máximo 5 archivos, 10 MB por archivo y 20 MB en total.</p>
                                             <div className="flex flex-wrap gap-2">
                                                 <Button size="sm" disabled={!files.length || payMutation.isPending} onClick={() => payMutation.mutate(period)}>
                                                     {payMutation.isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Upload className="mr-2 h-4 w-4" />}

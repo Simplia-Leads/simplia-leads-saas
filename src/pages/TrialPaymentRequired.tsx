@@ -4,6 +4,7 @@ import { Link } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import type { OrganizationAccessState } from "@/domain/billing/trialLifecycle";
+import { BrandPattern, BrandWordmark } from "@/shared/ui/brand";
 
 const remainingLabel = (until?: string | null) => {
     if (!until) return "00:00:00";
@@ -24,12 +25,11 @@ const TrialPaymentRequired = ({ accessState }: { accessState: OrganizationAccess
     const reviewing = accessState.status === "payment_review";
 
     return (
-        <main className="flex min-h-screen items-center justify-center bg-slate-50 px-5 py-12">
+        <main className="relative isolate flex min-h-screen items-center justify-center overflow-hidden bg-background px-5 py-12">
+            <BrandPattern className="right-8 top-8 -z-10" />
             <Card className="w-full max-w-xl overflow-hidden border-0 shadow-xl">
                 <div className="bg-[#071D4F] px-8 py-7 text-white">
-                    <p className="font-display text-xl font-bold">
-                        Simplia<span className="text-[hsl(45,93%,58%)]">Leads</span>
-                    </p>
+                    <BrandWordmark inverse compact />
                     <h1 className="mt-5 font-display text-3xl font-bold">
                         {reviewing ? "Tu pago está en revisión" : "Tu prueba gratuita finalizó"}
                     </h1>
@@ -49,7 +49,7 @@ const TrialPaymentRequired = ({ accessState }: { accessState: OrganizationAccess
                         </div>
                     ) : (
                         <>
-                            <p className="text-sm leading-relaxed text-slate-600">
+                            <p className="text-sm leading-relaxed text-muted-foreground">
                                 El dashboard operativo está bloqueado. Activa un plan antes de que termine la ventana de protección para conservar la configuración y los datos de <strong>{accessState.businessName}</strong>.
                             </p>
                             <div className="rounded-xl border border-amber-200 bg-amber-50 p-5 text-center">
@@ -67,7 +67,7 @@ const TrialPaymentRequired = ({ accessState }: { accessState: OrganizationAccess
                     <Button asChild variant="outline" className="w-full">
                         <Link to="/ayuda">Ir al centro de ayuda</Link>
                     </Button>
-                    <p className="text-center text-xs text-slate-500">
+                    <p className="text-center text-xs text-muted-foreground">
                         Puedes pagar por transferencia bancaria o tarjeta PayPhone cuando esté disponible.
                     </p>
                 </CardContent>

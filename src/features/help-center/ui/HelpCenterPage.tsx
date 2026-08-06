@@ -24,6 +24,7 @@ import {
 import type { HelpCategory, HelpFaqItem, HelpVideo, MySupportTicket, SupportAttachment, SupportTicketCategory, SupportTicketUpdate } from '@/domain/support/types';
 import { SupportAttachmentGallery } from '@/shared/ui/support/SupportAttachmentGallery';
 import { SupportFilePicker } from '@/shared/ui/support/SupportFilePicker';
+import { PageHeader } from '@/shared/ui/brand';
 
 const CATEGORY_ORDER: HelpCategory[] = ['start', 'onboarding', 'integrations', 'dashboard', 'zero_data', 'sql', 'billing', 'team', 'settings', 'support'];
 const SUPPORT_MODULES = ['Acceso', 'Dashboard', 'Seguimiento', 'Conversaciones', 'Reportes', 'Facturación', 'Equipo', 'Integraciones', 'Otro'];
@@ -138,16 +139,16 @@ const SupportContact = ({ whatsappUrl }: {
         <section id="soporte" className="space-y-6">
             <div className="grid gap-7 lg:grid-cols-[0.8fr_1.2fr]">
                 <div>
-                    <div className="mb-3 flex h-10 w-10 items-center justify-center rounded-lg bg-[#152252] text-white">
+                    <div className="mb-3 flex h-10 w-10 items-center justify-center rounded-lg bg-[#071D4F] text-white">
                         <LifeBuoy className="h-5 w-5" />
                     </div>
-                    <h2 className="font-display text-xl font-bold text-[#152252]">¿Cómo podemos ayudarte?</h2>
+                    <h2 className="font-display text-xl font-bold text-[#071D4F]">¿Cómo podemos ayudarte?</h2>
                     <p className="mt-2 max-w-md text-sm leading-6 text-muted-foreground">
                         Selecciona el tema relacionado y cuéntanos qué ocurrió para que nuestro equipo pueda ayudarte.
                     </p>
                     {whatsappUrl && <div className="mt-5 max-w-md"><WhatsAppButton url={whatsappUrl} /></div>}
                 </div>
-                <div className="rounded-lg border bg-background p-5 shadow-sm">
+                <div className="rounded-2xl border border-border bg-white shadow-card p-5 shadow-sm">
                     <div className="grid gap-4 sm:grid-cols-2">
                         <div className="space-y-2">
                             <Label>Módulo</Label>
@@ -241,8 +242,8 @@ const TicketThreadItem = ({ update, attachments }: {
     update: SupportTicketUpdate;
     attachments: SupportAttachment[];
 }) => (
-    <div className="rounded-lg border bg-background p-3">
-        <p className="text-xs font-semibold text-[#152252]">
+    <div className="rounded-2xl border border-border bg-white shadow-card p-3">
+        <p className="text-xs font-semibold text-[#071D4F]">
             {UPDATE_AUTHOR_LABEL[update.updateType] ?? 'Actualización'} · {formatTicketDate(update.createdAt)}
         </p>
         {update.body && <p className="mt-1.5 whitespace-pre-wrap text-sm leading-6 text-muted-foreground">{update.body}</p>}
@@ -370,13 +371,13 @@ const MyTicketsPanel = () => {
 
     return (
         <div className="space-y-3">
-            <h3 className="text-lg font-bold text-[#152252]">Mis solicitudes</h3>
+            <h3 className="text-lg font-bold text-[#071D4F]">Mis solicitudes</h3>
             {ticketsQuery.isLoading && <div className="flex justify-center py-6"><Loader2 className="h-5 w-5 animate-spin text-muted-foreground" /></div>}
             {ticketsQuery.data && ticketsQuery.data.length === 0 && (
                 <p className="rounded-lg border border-dashed py-8 text-center text-sm text-muted-foreground">Todavía no has enviado ninguna solicitud.</p>
             )}
             {ticketsQuery.data && ticketsQuery.data.length > 0 && (
-                <div className="divide-y rounded-lg border bg-background">
+                <div className="divide-y rounded-2xl border border-border bg-white shadow-card">
                     {ticketsQuery.data.map((ticket) => (
                         <button
                             key={ticket.id}
@@ -385,7 +386,7 @@ const MyTicketsPanel = () => {
                             className="flex w-full items-center justify-between gap-3 p-4 text-left transition hover:bg-muted/40"
                         >
                             <div className="min-w-0">
-                                <p className="flex items-center gap-2 text-sm font-semibold text-[#152252]">
+                                <p className="flex items-center gap-2 text-sm font-semibold text-[#071D4F]">
                                     <span className="font-mono text-xs text-muted-foreground">{ticket.ticketNumber}</span>
                                     {ticket.title}
                                 </p>
@@ -404,20 +405,20 @@ const MyTicketsPanel = () => {
 const VideoGuideMockup = () => (
     <div className="space-y-5">
         <Alert className="border-blue-200 bg-blue-50/70">
-            <BookOpen className="h-4 w-4 text-[#152252]" />
+            <BookOpen className="h-4 w-4 text-[#071D4F]" />
             <AlertTitle>Videos guía</AlertTitle>
             <AlertDescription>Muy pronto encontrarás tutoriales breves para conocer y utilizar cada sección de SimpliaLeads.</AlertDescription>
         </Alert>
         <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
             {MOCK_VIDEO_GROUPS.map((group) => (
-                <div key={group.title} className="rounded-lg border bg-background p-4">
+                <div key={group.title} className="rounded-2xl border border-border bg-white shadow-card p-4">
                     <div className="flex items-start justify-between gap-3">
-                        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md bg-[#eef2ff] text-[#203885]">
+                        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md bg-[#F1EDFF] text-[#071D4F]">
                             <Video className="h-4 w-4" />
                         </div>
                         <Badge variant="secondary">Próximamente</Badge>
                     </div>
-                    <h3 className="mt-4 font-semibold text-[#152252]">{group.title}</h3>
+                    <h3 className="mt-4 font-semibold text-[#071D4F]">{group.title}</h3>
                     <p className="mt-1 text-sm leading-5 text-muted-foreground">{group.description}</p>
                 </div>
             ))}
@@ -428,11 +429,11 @@ const VideoGuideMockup = () => (
 const FaqMockup = () => (
     <div className="space-y-5">
         <Alert className="border-blue-200 bg-blue-50/70">
-            <FileQuestion className="h-4 w-4 text-[#152252]" />
+            <FileQuestion className="h-4 w-4 text-[#071D4F]" />
             <AlertTitle>Preguntas frecuentes</AlertTitle>
             <AlertDescription>Muy pronto encontrarás respuestas rápidas a las dudas más comunes.</AlertDescription>
         </Alert>
-        <Accordion type="single" collapsible className="rounded-lg border bg-background px-4">
+        <Accordion type="single" collapsible className="rounded-2xl border border-border bg-white shadow-card px-4">
             {MOCK_FAQS.map((faq) => (
                 <AccordionItem key={faq.id} value={faq.id}>
                     <AccordionTrigger className="text-left">{faq.question}</AccordionTrigger>
@@ -447,7 +448,7 @@ const FaqMockup = () => (
 
 const VideoCard = ({ video, onOpen }: { video: HelpVideo; onOpen: (video: HelpVideo) => void }) => (
     <Card className="flex h-full flex-col overflow-hidden rounded-lg">
-        <div className="flex aspect-video items-center justify-center bg-[#152252] text-white">
+        <div className="flex aspect-video items-center justify-center bg-[#071D4F] text-white">
             {video.thumbnailUrl ? <img src={video.thumbnailUrl} alt="" className="h-full w-full object-cover" /> : <Play className="h-9 w-9" />}
         </div>
         <CardHeader className="space-y-3 pb-3">
@@ -518,12 +519,11 @@ const HelpCenterPage = () => {
 
     return (
         <div className="mx-auto max-w-6xl space-y-8">
-            <header>
-                <div>
-                    <h2 className="font-display text-2xl font-bold text-[#152252]">Centro de Ayuda</h2>
-                    <p className="mt-1 text-sm text-muted-foreground">Videos guía, preguntas frecuentes y soporte para trabajar con SimpliaLeads.</p>
-                </div>
-            </header>
+            <PageHeader
+                eyebrow="Aprende y resuelve"
+                title="Centro de Ayuda"
+                description="Videos guía, preguntas frecuentes y soporte para trabajar con SimpliaLeads."
+            />
 
             <Tabs defaultValue="videos" className="space-y-6">
                 <TabsList className="grid h-auto w-full max-w-2xl grid-cols-3 border bg-background p-1">
@@ -552,7 +552,7 @@ const HelpCenterPage = () => {
                             </div>
                             {startVideos.length > 0 && (
                                 <section className="space-y-4">
-                                    <div><h2 className="text-xl font-bold text-[#152252]">Empieza aquí</h2><p className="text-sm text-muted-foreground">Ruta recomendada para tu primer recorrido.</p></div>
+                                    <div><h2 className="text-xl font-bold text-[#071D4F]">Empieza aquí</h2><p className="text-sm text-muted-foreground">Ruta recomendada para tu primer recorrido.</p></div>
                                     <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">{startVideos.map((video) => <VideoCard key={video.id} video={video} onOpen={openVideo} />)}</div>
                                 </section>
                             )}
@@ -561,7 +561,7 @@ const HelpCenterPage = () => {
                                     <Button size="sm" variant={category === 'all' ? 'default' : 'outline'} onClick={() => changeCategory('all')}>Todo</Button>
                                     {CATEGORY_ORDER.map((item) => <Button key={item} size="sm" variant={category === item ? 'default' : 'outline'} onClick={() => changeCategory(item)}>{HELP_CATEGORY_LABELS[item]}</Button>)}
                                 </div>
-                                <div><h2 className="text-xl font-bold text-[#152252]">Videos guía</h2><p className="text-sm text-muted-foreground">Tutoriales breves organizados por módulo.</p></div>
+                                <div><h2 className="text-xl font-bold text-[#071D4F]">Videos guía</h2><p className="text-sm text-muted-foreground">Tutoriales breves organizados por módulo.</p></div>
                                 {videos.length ? <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">{videos.map((video) => <VideoCard key={video.id} video={video} onOpen={openVideo} />)}</div> : <div className="rounded-lg border border-dashed py-10 text-center text-sm text-muted-foreground">No encontramos videos con esos filtros.</div>}
                             </section>
                         </>
@@ -582,11 +582,11 @@ const HelpCenterPage = () => {
                                     <Button size="sm" variant={category === 'all' ? 'default' : 'outline'} onClick={() => changeCategory('all')}>Todo</Button>
                                     {CATEGORY_ORDER.map((item) => <Button key={item} size="sm" variant={category === item ? 'default' : 'outline'} onClick={() => changeCategory(item)}>{HELP_CATEGORY_LABELS[item]}</Button>)}
                                 </div>
-                                <div><h2 className="text-xl font-bold text-[#152252]">Preguntas frecuentes</h2><p className="text-sm text-muted-foreground">Respuestas directas a dudas comunes.</p></div>
+                                <div><h2 className="text-xl font-bold text-[#071D4F]">Preguntas frecuentes</h2><p className="text-sm text-muted-foreground">Respuestas directas a dudas comunes.</p></div>
                                 {faqGroups.length ? faqGroups.map((group) => (
                                     <div key={group.category} className="space-y-2">
-                                        <h3 className="text-sm font-semibold text-slate-700">{HELP_CATEGORY_LABELS[group.category]}</h3>
-                                        <Accordion type="single" collapsible onValueChange={openFaq} className="rounded-lg border bg-background px-4">
+                                        <h3 className="text-sm font-semibold text-foreground">{HELP_CATEGORY_LABELS[group.category]}</h3>
+                                        <Accordion type="single" collapsible onValueChange={openFaq} className="rounded-2xl border border-border bg-white shadow-card px-4">
                                             {group.items.map((faq: HelpFaqItem) => <AccordionItem key={faq.id} value={faq.id}><AccordionTrigger className="text-left">{faq.question}</AccordionTrigger><AccordionContent className="leading-6 text-muted-foreground">{faq.answer}</AccordionContent></AccordionItem>)}
                                         </Accordion>
                                     </div>

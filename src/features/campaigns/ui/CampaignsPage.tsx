@@ -5,6 +5,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { useAuth } from '@/context/useAuth';
 import { PlanLockedOverlay } from '@/shared/ui/PlanLockedOverlay';
+import { PageHeader } from '@/shared/ui/brand';
 import type { FollowUpCampaignSettings } from '@/domain/campaigns/followUpCampaign';
 import {
     fetchCampaignSettings,
@@ -54,7 +55,7 @@ const CampaignsPage = () => {
             <Card>
                 <CardHeader>
                     <div className="flex items-center gap-2">
-                        <Megaphone className="h-5 w-5 text-[#152252]" />
+                        <Megaphone className="h-5 w-5 text-[#071D4F]" />
                         <CardTitle>Campañas</CardTitle>
                     </div>
                     <CardDescription>
@@ -67,7 +68,7 @@ const CampaignsPage = () => {
 
     if (settingsQuery.isLoading) {
         return (
-            <div className="flex items-center gap-2 rounded-lg border bg-card p-6 text-sm text-muted-foreground">
+            <div className="flex items-center gap-2 rounded-2xl border border-border bg-card shadow-card p-6 text-sm text-muted-foreground">
                 <Loader2 className="h-4 w-4 animate-spin" />
                 Cargando campañas...
             </div>
@@ -101,8 +102,13 @@ const CampaignsPage = () => {
 
     return (
         <div className="space-y-6">
+            <PageHeader
+                eyebrow="Recuperación de oportunidades"
+                title="Campañas"
+                description="Automatiza el seguimiento de leads que dejaron la conversación a medias y revisa cada entrega."
+            />
             <Tabs defaultValue="seguimiento" className="space-y-6">
-                <TabsList>
+                <TabsList className="grid h-auto w-full grid-cols-1 gap-1 sm:grid-cols-2 lg:w-auto">
                     <TabsTrigger value="seguimiento" className="gap-2">
                         <span
                             aria-hidden
@@ -135,7 +141,7 @@ const CampaignsPage = () => {
                     <Card>
                         <CardHeader>
                             <div className="flex items-center gap-2">
-                                <Upload className="h-5 w-5 text-[#152252]" />
+                                <Upload className="h-5 w-5 text-[#071D4F]" />
                                 <CardTitle className="text-base">Campañas puntuales</CardTitle>
                                 <Badge variant="secondary" className="text-[10px]">Próximamente</Badge>
                             </div>

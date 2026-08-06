@@ -25,8 +25,8 @@ export const InvoicesSection = () => {
     return (
         <section className="space-y-4">
             <div>
-                <h2 className="font-display text-xl font-bold text-[#152252]">Facturas</h2>
-                <p className="mt-1 text-sm text-slate-600">
+                <h2 className="font-display text-xl font-bold text-[#071D4F]">Facturas</h2>
+                <p className="mt-1 text-sm text-muted-foreground">
                     Un comprobante por período, con desglose de líneas y descarga en PDF. Se titula "Comprobante de cobro" hasta que Simplia registra el número de la factura del SRI.
                 </p>
             </div>
@@ -34,7 +34,7 @@ export const InvoicesSection = () => {
             <Card>
                 <CardContent className="p-0">
                     {query.isLoading && (
-                        <div className="flex items-center gap-2 p-6 text-sm text-slate-500">
+                        <div className="flex items-center gap-2 p-6 text-sm text-muted-foreground">
                             <Loader2 className="h-4 w-4 animate-spin" /> Cargando facturas...
                         </div>
                     )}
@@ -42,7 +42,7 @@ export const InvoicesSection = () => {
                         <p className="p-6 text-sm text-destructive">{query.error instanceof Error ? query.error.message : String(query.error)}</p>
                     )}
                     {!query.isLoading && invoices.length === 0 && (
-                        <div className="flex items-center gap-3 p-6 text-sm text-slate-500">
+                        <div className="flex items-center gap-3 p-6 text-sm text-muted-foreground">
                             <FileText className="h-5 w-5" /> Todavía no hay facturas generadas.
                         </div>
                     )}
@@ -53,13 +53,13 @@ export const InvoicesSection = () => {
                                     key={invoice.id}
                                     type="button"
                                     onClick={() => setOpenInvoiceId(invoice.id)}
-                                    className="flex w-full flex-wrap items-center justify-between gap-3 px-5 py-4 text-left text-sm transition hover:bg-slate-50"
+                                    className="flex w-full flex-wrap items-center justify-between gap-3 px-5 py-4 text-left text-sm transition hover:bg-muted/40"
                                 >
                                     <div className="flex items-center gap-3">
-                                        <Receipt className="h-4 w-4 shrink-0 text-[#152252]" />
+                                        <Receipt className="h-4 w-4 shrink-0 text-[#071D4F]" />
                                         <div>
-                                            <p className="font-medium text-slate-900">{invoice.invoiceNumber} · {invoice.concept}</p>
-                                            <p className="text-xs text-slate-500">
+                                            <p className="font-medium text-[#071D4F]">{invoice.invoiceNumber} · {invoice.concept}</p>
+                                            <p className="text-xs text-muted-foreground">
                                                 {invoice.issueDate ? fmtDate(invoice.issueDate) : 'Sin fecha de emisión'}
                                                 {invoice.dueDate ? ` · Vence ${fmtDate(invoice.dueDate)}` : ''}
                                             </p>
@@ -67,7 +67,7 @@ export const InvoicesSection = () => {
                                     </div>
                                     <div className="flex items-center gap-3">
                                         <Badge variant={invoice.stage === 'invoice' ? 'secondary' : 'outline'}>{invoice.title}</Badge>
-                                        <span className="font-semibold text-[#152252]">{money.format(invoice.totalUsd)}</span>
+                                        <span className="font-semibold text-[#071D4F]">{money.format(invoice.totalUsd)}</span>
                                         <Button size="icon" variant="ghost" aria-label="Ver comprobante">
                                             <Eye className="h-4 w-4" />
                                         </Button>

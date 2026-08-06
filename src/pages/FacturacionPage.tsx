@@ -6,6 +6,7 @@ import { BillingProfileForm } from '@/features/billing/ui/BillingProfileForm';
 import { PlanUsageSection } from '@/features/billing/ui/PlanUsageSection';
 import { BillingPeriodsSection } from '@/features/billing/ui/BillingPeriodsSection';
 import { InvoicesSection } from '@/features/billing/ui/InvoicesSection';
+import { PageHeader } from '@/shared/ui/brand';
 import { money, fmtDate } from '@/features/billing/ui/billingFormat';
 import {
     paymentsOnboardingClient,
@@ -50,8 +51,13 @@ const FacturacionPage = () => {
 
     return (
         <div className="mx-auto max-w-5xl space-y-8">
+            <PageHeader
+                eyebrow="Suscripción"
+                title="Facturación"
+                description="Consulta tu plan, consumo, documentos y pagos; actualiza los datos que aparecerán en futuras facturas."
+            />
             {(subscriptionTone || estimate) && (
-                <Alert variant={subscriptionTone === 'destructive' ? 'destructive' : 'default'} className="border-amber-200 bg-amber-50/70 text-slate-800">
+                <Alert variant={subscriptionTone === 'destructive' ? 'destructive' : 'default'} className="border-amber-200 bg-amber-50/70 text-foreground">
                     {subscription?.status === 'suspended'
                         ? <ShieldAlert className="h-4 w-4" />
                         : <CalendarClock className="h-4 w-4" />}
@@ -77,9 +83,9 @@ const FacturacionPage = () => {
             <section className="space-y-4">
                 <div>
                     <h2 className="font-display text-2xl font-bold text-[#071D4F]">Datos de facturación</h2>
-                    <p className="mt-1 text-sm text-slate-600">Mantén actualizada la información que Simplia utilizará en tus próximos documentos.</p>
+                    <p className="mt-1 text-sm text-muted-foreground">Mantén actualizada la información que Simplia utilizará en tus próximos documentos.</p>
                 </div>
-                <div className="rounded-lg border bg-card p-5 shadow-sm sm:p-6">
+                <div className="brand-surface p-5 sm:p-6">
                     <BillingProfileForm />
                 </div>
             </section>

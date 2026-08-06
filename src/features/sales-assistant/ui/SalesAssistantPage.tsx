@@ -15,6 +15,7 @@ import { Switch } from '@/components/ui/switch';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { useAuth } from '@/context/useAuth';
 import { PlanLockedOverlay } from '@/shared/ui/PlanLockedOverlay';
+import { PageHeader } from '@/shared/ui/brand';
 import {
     BLOCK_CHANGE_LABELS,
     canRollbackToVersion,
@@ -176,7 +177,7 @@ export const SalesAssistantPage = () => {
 
     if (loading) {
         return (
-            <div className="flex items-center gap-2 rounded-lg border bg-card p-6 text-sm text-muted-foreground">
+            <div className="flex items-center gap-2 rounded-2xl border border-border bg-card shadow-card p-6 text-sm text-muted-foreground">
                 <Loader2 className="h-4 w-4 animate-spin" />
                 Cargando configuración del asistente...
             </div>
@@ -188,7 +189,7 @@ export const SalesAssistantPage = () => {
             <Card>
                 <CardHeader>
                     <div className="flex items-center gap-2">
-                        <Bot className="h-5 w-5 text-[#152252]" />
+                        <Bot className="h-5 w-5 text-[#071D4F]" />
                         <CardTitle>Asistente de Ventas</CardTitle>
                     </div>
                     <CardDescription>{blockedMessage}</CardDescription>
@@ -224,12 +225,11 @@ export const SalesAssistantPage = () => {
 
     return (
         <div className="space-y-6">
-            <div>
-                <h2 className="text-2xl font-bold text-[#152252]">Asistente de Ventas</h2>
-                <p className="mt-1 text-sm text-muted-foreground">
-                    Controla cuándo responde y publica el comportamiento que usará en las conversaciones.
-                </p>
-            </div>
+            <PageHeader
+                eyebrow="Automatización comercial"
+                title="Asistente de Ventas"
+                description="Controla cuándo responde y publica el comportamiento que usará en las conversaciones."
+            />
             {/* Dos pestañas porque son dos decisiones distintas y se confundían al estar
                 apiladas: "Disponibilidad" controla SI y CUÁNDO responde el motor
                 conversacional (infraestructura, efecto inmediato); "Configuración del
@@ -238,7 +238,7 @@ export const SalesAssistantPage = () => {
                 propia pestaña para que se vea si el asistente está apagado sin tener que
                 entrar. */}
             <Tabs defaultValue="disponibilidad" className="space-y-6">
-                <TabsList>
+                <TabsList className="grid h-auto w-full grid-cols-1 gap-1 sm:grid-cols-2 lg:w-auto">
                     <TabsTrigger value="disponibilidad" className="gap-2">
                         <span
                             aria-hidden

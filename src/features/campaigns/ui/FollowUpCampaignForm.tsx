@@ -220,7 +220,7 @@ export const FollowUpCampaignForm = ({ settings, saving, onSave }: FollowUpCampa
                     <StepFields
                         title="Primer recordatorio"
                         description="Para el lead que se quedó a medias en la conversación."
-                        icon={<MessageSquare className="h-4 w-4 text-[#152252]" />}
+                        icon={<MessageSquare className="h-4 w-4 text-[#071D4F]" />}
                         delayMinutes={draft.step1DelayMinutes}
                         delayError={errors.step1DelayMinutes}
                         onDelayChange={(value) => update({ step1DelayMinutes: value })}
@@ -233,7 +233,7 @@ export const FollowUpCampaignForm = ({ settings, saving, onSave }: FollowUpCampa
                     <StepFields
                         title="Segundo recordatorio"
                         description="El último intento antes de pasarlo a una persona."
-                        icon={<MessageSquare className="h-4 w-4 text-[#152252]" />}
+                        icon={<MessageSquare className="h-4 w-4 text-[#071D4F]" />}
                         delayMinutes={draft.step2DelayMinutes}
                         delayError={errors.step2DelayMinutes}
                         onDelayChange={(value) => update({ step2DelayMinutes: value })}
@@ -245,7 +245,7 @@ export const FollowUpCampaignForm = ({ settings, saving, onSave }: FollowUpCampa
 
                     <div className="space-y-3 rounded-lg border p-4">
                         <div className="flex items-center gap-2">
-                            <UserRoundCheck className="h-4 w-4 text-[#152252]" />
+                            <UserRoundCheck className="h-4 w-4 text-[#071D4F]" />
                             <div className="flex-1">
                                 <p className="text-sm font-semibold">Traspaso a seguimiento humano</p>
                                 <p className="text-xs text-muted-foreground">

@@ -160,7 +160,7 @@ export const providerStatusClasses = (status: ProviderAggregateStatus | Provider
     downtime: "border-red-200 bg-red-50 text-red-800",
     maintenance: "border-blue-200 bg-blue-50 text-blue-800",
     resolved: "border-emerald-200 bg-emerald-50 text-emerald-800",
-    unknown: "border-slate-200 bg-slate-100 text-slate-700",
+    unknown: "border-border bg-muted text-foreground",
 }[status]);
 
 const INCIDENT_SEVERITY: Record<ProviderIncidentStatus, number> = {

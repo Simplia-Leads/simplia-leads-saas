@@ -6,6 +6,7 @@ import { listChannels } from "@/infrastructure/supabase/OrganizationIntegrations
 import { telegramChannels, websiteChannels } from "../model/integrationsModel";
 import { TelegramChannelCard } from "./TelegramChannelCard";
 import { WebsiteChannelCard } from "./WebsiteChannelCard";
+import { PageHeader } from "@/shared/ui/brand";
 
 const CHANNELS_QUERY_KEY = ["integrations", "channels"];
 
@@ -26,7 +27,7 @@ const IntegrationsPage = () => {
 
     if (query.isLoading) {
         return (
-            <div className="flex items-center gap-2 rounded-lg border bg-card p-6 text-sm text-muted-foreground">
+            <div className="flex items-center gap-2 rounded-2xl border border-border bg-card shadow-card p-6 text-sm text-muted-foreground">
                 <Loader2 className="h-4 w-4 animate-spin" />
                 Cargando integraciones...
             </div>
@@ -48,7 +49,7 @@ const IntegrationsPage = () => {
             <Card>
                 <CardHeader>
                     <div className="flex items-center gap-2">
-                        <Plug className="h-5 w-5 text-[#152252]" />
+                        <Plug className="h-5 w-5 text-[#071D4F]" />
                         <CardTitle>Integraciones</CardTitle>
                     </div>
                     <CardDescription>
@@ -61,12 +62,11 @@ const IntegrationsPage = () => {
 
     return (
         <div className="space-y-6">
-            <div>
-                <h1 className="font-display text-xl font-semibold text-[#152252]">Integraciones</h1>
-                <p className="text-sm text-muted-foreground">
-                    Conecta a tu asistente los canales por donde tus clientes te escriben.
-                </p>
-            </div>
+            <PageHeader
+                eyebrow="Canales"
+                title="Integraciones"
+                description="Conecta a tu asistente los canales por donde tus clientes te escriben."
+            />
             <TelegramChannelCard planTier={planTier} channels={telegramChannels(channels)} onChanged={handleChanged} />
             <WebsiteChannelCard planTier={planTier} channels={websiteChannels(channels)} onChanged={handleChanged} />
         </div>

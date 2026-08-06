@@ -48,7 +48,7 @@ export const BotAssistantConfigSection = ({
         <Card>
             <CardContent className="flex flex-wrap items-center gap-3 pt-6">
                 <div className="flex items-center gap-2">
-                    <Bot className="h-5 w-5 text-[#152252]" />
+                    <Bot className="h-5 w-5 text-[#071D4F]" />
                     <span className="text-sm font-semibold">Versión del asistente</span>
                 </div>
                 {settings.publishedVersion ? (
@@ -93,7 +93,7 @@ export const BotAssistantConfigSection = ({
                   * hacía creer que editar una plantilla había tocado el prompt
                   * entero.
                   */}
-                <p className="font-medium text-[#152252]">
+                <p className="font-medium text-[#071D4F]">
                     {settings.publishedVersion ? (
                         <>
                             Cambio guardado como borrador. Al publicar cambiarán estos bloques respecto a la

@@ -115,7 +115,7 @@ export const SupportAttachmentGallery = ({
                     const url = urls[attachment.id];
                     const image = isImage(attachment.contentType);
                     return (
-                        <div key={attachment.id} className="overflow-hidden rounded-lg border bg-background">
+                        <div key={attachment.id} className="overflow-hidden rounded-2xl border border-border bg-white shadow-card">
                             {image ? (
                                 <button
                                     type="button"
@@ -130,7 +130,7 @@ export const SupportAttachmentGallery = ({
                                 </button>
                             ) : (
                                 <div className="flex h-36 w-full items-center justify-center bg-muted/40">
-                                    <FileText className="h-9 w-9 text-[#203885]" />
+                                    <FileText className="h-9 w-9 text-[#071D4F]" />
                                 </div>
                             )}
 

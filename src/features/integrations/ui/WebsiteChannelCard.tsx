@@ -84,7 +84,7 @@ const WebsiteChannelCardContent = ({ channels, onChanged }: Omit<WebsiteChannelC
                 <CardHeader>
                     <div className="flex items-center justify-between gap-3">
                         <div className="flex items-center gap-2">
-                            <Globe className="h-5 w-5 text-[#152252]" />
+                            <Globe className="h-5 w-5 text-[#071D4F]" />
                             <CardTitle>Sitio web</CardTitle>
                         </div>
                         <Button size="sm" onClick={openDialog}>
