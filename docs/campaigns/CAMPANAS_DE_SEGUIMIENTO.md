@@ -4,7 +4,7 @@
 |---|---|
 | Módulo | Campañas (`/campanas`) → pestaña «Seguimiento automático» |
 | Spec de origen | `docs/outbound/Documentacion_Modulo_Outbound_SimpliaLeads_v2.md` (submódulo «Campañas Activas de Seguimiento») |
-| Estado | Código completo y verificado. **El workflow de n8n está creado pero DESACTIVADO** — ver «Pendiente» al final |
+| Estado | 🟢 **En producción y verificado de extremo a extremo** el 2026-08-05 (ver §8) |
 | Fecha | 5 de agosto de 2026 |
 
 ## 1. Qué hace
@@ -284,21 +284,36 @@ Todo contra la base de producción, dentro de transacciones revertidas salvo don
 | `service_hours_open_at` vs `computeServiceHoursLiveStatus` | Coinciden en los 9 casos |
 | `npm run verify:n8n` | 15 comprobaciones en verde |
 
-## 8. Pendiente
+## 8. Prueba de extremo a extremo — SUPERADA (2026-08-05)
 
-**El workflow de campañas está DESACTIVADO a propósito.** Falta la prueba de extremo a extremo, que
-manda un mensaje real a una conversación real:
+Conversación real (`#80`, canal web, cuenta Chatwoot `160227`) con la campaña configurada a tiempos
+cortos (5 / 10 / 25 min) para poder ver el ciclo completo en media hora:
 
-1. Activar la campaña de un negocio de prueba desde `/campanas` con tiempos cortos.
-2. Escribir al bot desde el canal real y dejar de responder.
-3. Activar `Follow-up Campaigns` (o ejecutarlo a mano) y comprobar: el mensaje llega a Chatwoot, la
-   fila de `n8n_followups_sent` queda en `sent`, y una segunda ejecución no reenvía.
-4. Forzar el vencimiento del traspaso y comprobar la etiqueta `seguimiento_humano` en Chatwoot y el
-   `pipeline_stage` en Postgres.
-5. Provocar un error real en un workflow de prueba y comprobar la fila en `n8n_error_logs`, el correo
-   y el WhatsApp **con el nombre del flujo correcto** en el segundo parámetro.
+| Paso | Vencía | Enviado | Estado |
+|---|---|---|---|
+| Mensaje del lead | — | 21:43:56 | — |
+| Primer recordatorio (5 min) | 21:48:56 | **21:50:02** | `sent` |
+| Segundo recordatorio (10 min) | 21:53:56 | **21:55:02** | `sent` |
+| Traspaso (25 min) | 22:08:56 | **22:10:02** | `sent` |
 
-Hasta que eso esté hecho, ningún negocio recibe nada: `enabled` nace en `false` para todos.
+Cada uno salió en el primer tick posterior a su vencimiento, dentro de su ventana de gracia. Los dos
+mensajes llegaron a Chatwoot con el texto configurado; el traspaso cambió la etiqueta de `bienvenida`
+a `seguimiento_humano` y movió `pipeline_stage`. Ninguna ejecución falló, no hubo duplicados, y tras
+el traspaso la conversación **salió sola de la campaña** — comprobado: `claim_due_followups` deja de
+devolverla, porque `seguimiento_humano` no está en `eligible_stages`.
+
+También quedó probada la protección retroactiva en vivo: la conversación `#79`, de 8,5 h de
+antigüedad y con la campaña ya encendida, recibió su traspaso; las 4 conversaciones anteriores al
+encendido no se tocaron.
+
+### Lo que sigue pendiente
+
+Solo el **manejador de errores**: provocar un fallo real en un workflow y comprobar la fila en
+`public.n8n_error_logs`, el correo y el WhatsApp **con el nombre del flujo correcto** en el segundo
+parámetro de la plantilla. La parte de campañas está cerrada.
+
+Recordatorio: `enabled` nace en `false` para todo negocio, así que activar el workflow no hace que
+nadie empiece a recibir nada por sorpresa.
 
 ## 8.bis Post-mortem: 8 horas sin enviar nada por unas llaves que faltaban
 
