@@ -50,6 +50,8 @@ test("el tema público está encapsulado y conserva la paleta aprobada", () => {
     assert.match(styles, /\.public-access-theme/);
     assert.match(styles, /#fbfaff/i);
     assert.match(styles, /#8b5cf6/i);
+    assert.match(styles, /\.public-access-theme\s*\{[\s\S]*?isolation:\s*isolate/);
+    assert.match(styles, /\.public-access-theme::before\s*\{[\s\S]*?z-index:\s*-1/);
 });
 
 test("las superficies públicas usan el tema compartido", () => {

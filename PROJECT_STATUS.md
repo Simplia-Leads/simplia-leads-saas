@@ -1343,3 +1343,8 @@ sube al principio de la pestaña.
   identidad. Se conservaron rutas, handlers, validaciones, PayPhone, transferencia y el contrato legal.
 - `tests/features/publicAccessUi.test.mjs` fija CTAs, duración, único enlace legal, rutas públicas y uso
   del tema compartido. No requiere migración, Edge Function ni cambios de n8n.
+- **Corrección responsive/capas 2026-08-06:** el `::before` fixed del fondo se pintaba sobre todo
+  contenido no posicionado; por eso Registro dejaba ver casi solo inputs `relative` y Checkout solo el
+  resumen `sticky`. El root ahora crea un stacking context con `isolation: isolate` y el fondo usa
+  `z-index: -1`. Barrido en 390×844, 1024×768 y 1440×900: las nueve rutas públicas sin overflow
+  horizontal y con formularios largos accesibles mediante scroll vertical.

@@ -122,6 +122,10 @@
 
 @layer utilities {
   .public-access-theme {
+    /* Aísla el fondo decorativo detrás de toda la UI. Sin este stacking
+       context, el pseudo-elemento fixed se pintaba sobre contenido normal
+       de Registro/Checkout y solo dejaba visibles elementos positioned. */
+    isolation: isolate;
     --background: 270 100% 99%;
     --foreground: 240 29% 6%;
     --card: 0 0% 100%;
@@ -143,6 +147,7 @@
     content: "";
     position: fixed;
     inset: 0;
+    z-index: -1;
     pointer-events: none;
     background:
       radial-gradient(circle at 15% 22%, rgb(139 92 246 / 0.11), transparent 30rem),
