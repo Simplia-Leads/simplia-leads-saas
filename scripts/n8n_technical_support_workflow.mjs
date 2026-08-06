@@ -141,13 +141,22 @@ const phones = Array.isArray(targets.whatsapp_numbers) && targets.whatsapp_numbe
 
 const emails = String(targets.emails || '${FALLBACK_EMAIL}');
 
+// El correo va a TODOS los destinatarios (el nodo de Gmail acepta la lista
+// separada por comas), pero el WhatsApp solo tiene que decirte QUE BANDEJA
+// revisar. Con 4 correos, meterlos todos en la plantilla la vuelve ilegible, asi
+// que se nombra el primero y se cuenta el resto.
+const emailList = emails.split(',').map((item) => item.trim()).filter(Boolean);
+const emailsLabel = emailList.length > 1
+  ? emailList[0] + ' (y ' + (emailList.length - 1) + ' mas)'
+  : (emailList[0] || '${FALLBACK_EMAIL}');
+
 return phones
   .map((phone) => String(phone || '').trim())
   .filter(Boolean)
   .map((phone) => ({
     json: {
       phone,
-      emails,
+      emails: emailsLabel,
       workflow_name: report.workflow_name,
     },
   }));`;
