@@ -7,8 +7,8 @@ identificación de tu negocio" donde sí sigue haciendo falta.
 | Campo | Valor |
 | --- | --- |
 | Código | SL-PMO-012 |
-| Versión | 1.0 |
-| Estado | **Decidido e implementado** (PR-1 desplegado a producción; PR-2 pendiente de 24h de reposo) |
+| Versión | 1.1 |
+| Estado | **Decidido, implementado y cerrado** — PR-1 y PR-2 desplegados a producción. `ruc`/`ruc_fingerprint` ya no existen en ninguna tabla del proyecto. |
 | Fecha | 2026-08-06 |
 | Responsable | Simplia - Producto y Tecnología |
 | Audiencia | Dirección, Gerencia |
@@ -19,6 +19,7 @@ identificación de tu negocio" donde sí sigue haciendo falta.
 | Versión | Fecha | Cambio |
 | --- | --- | --- |
 | 1.0 | 2026-08-06 | Primera versión: decisión, las tres capas antiabuso, generalización del campo fiscal, migración expand/contract, hallazgos negativos. |
+| 1.1 | 2026-08-06 | PR-2 (contracción) aplicado a producción. Sección 4 actualizada con el resultado real y la auditoría de pre-vuelo que encontró 3 funciones con referencias a columnas eliminadas que el listado original de la migración no cubría — habrían roto producción de haberse aplicado tal cual. Sección 7 actualizada con la verificación post-PR-2. |
 
 ---
 
@@ -90,13 +91,48 @@ que crearía una cuenta de auth a medias.
 
 Por eso el cambio va en dos partes:
 
-- **PR-1 (aditiva, ya desplegada 2026-08-06)**: agrega `tax_id`/`tax_id_country`, un backfill desde
+- **PR-1 (aditiva, desplegada 2026-08-06)**: agrega `tax_id`/`tax_id_country`, un backfill desde
   `ruc`, y un trigger de sincronización bidireccional que mantiene ambas columnas iguales mientras
   conviven el código viejo y el nuevo. Incluye también el esquema de facturas
   (`docs/billing/FACTURACION_AL_CLIENTE.md`) y los datos de demostración para la organización de pago.
-- **PR-2 (de contracción, pendiente de 24h+ de observación)**: elimina `ruc`, `customer_ruc` y las
-  columnas `ruc`/`ruc_fingerprint` de las tablas de prueba, y redefine cada función que las usaba. Es
-  irreversible — requiere respaldo confirmado antes de aplicarse y no se ejecuta un viernes.
+- **PR-2 (de contracción, desplegada 2026-08-06, el mismo día)**: elimina `ruc`, `customer_ruc` y las
+  columnas `ruc`/`ruc_fingerprint` de las cuatro tablas de prueba, y redefine cada función que las usaba.
+  Es irreversible (borra columnas con datos reales) — se aplicó con menos de las 24h de reposo
+  originalmente diseñadas, por decisión explícita de negocio dado que solo Test 1, Test 2 y "Ef" están
+  en producción (ningún cliente real todavía), verificando primero contra estado de salud real desde el
+  despliegue de PR-1 (cero intentos de registro nuevos, cero filas huérfanas en `trial_identity_registry`).
+
+  **Auditoría de pre-vuelo — 3 huecos reales encontrados antes de aplicar.** El archivo de la migración
+  dejaba un único punto explícitamente pendiente de verificar contra la base de datos viva: la función de
+  anonimización de PII (`public.cleanup_stale_checkout_requests()`, el job de retención de 90 días),
+  cuyo nombre real y cuerpo se confirmaron con `pg_get_functiondef()` antes de escribir su redefinición.
+  Resolver ese punto llevó a auditar **todas** las funciones `public.*` en vivo buscando referencias
+  sueltas a `ruc`/`ruc_fingerprint` (`pg_get_functiondef(oid) ~ '\mruc\M'`, excluyendo agregados) —
+  y aparecieron dos funciones más que el listado original de redefiniciones de la migración **no
+  cubría**, ninguna de las dos llamada desde código de aplicación (por eso pasaron desapercibidas al
+  leer solo los call-sites de las Edge Functions):
+
+  - **`handle_new_user()`** — el trigger de `auth.users` que corre en **todo** registro nuevo, de prueba
+    gratuita o de pago. Seguía insertando `organization_trials.ruc`/`.ruc_fingerprint` (leídos desde
+    `trial_registration_requests.ruc`/`.ruc_fingerprint`) y `organization_billing_profiles.ruc`. De
+    haberse aplicado la migración tal cual, **todo registro nuevo en la plataforma habría empezado a
+    fallar en el instante en que la migración aterrizara** — el escenario exacto que el diseño
+    expand/contract de la sección 4 buscaba evitar, pero originado dentro de la propia migración de
+    contracción, no en la ventana de despliegue entre pasos.
+  - **`audit_organization_billing_profile_change()`** — trigger `AFTER UPDATE` sobre
+    `organization_billing_profiles` que comparaba `old.ruc`/`new.ruc`. PL/pgSQL no valida los campos de
+    `OLD`/`NEW` contra la forma real de la tabla hasta el momento de ejecutarse (no al crear la función),
+    así que habría empezado a fallar en silencio en la siguiente edición de un perfil de facturación —
+    incluida la que hace el propio `convert_trial_checkout_after_payment()` al convertir una prueba.
+
+  Los tres se corrigieron dentro de la misma migración antes de aplicarla (además de un ajuste técnico
+  necesario: `list_trial_cleanup_candidates()` cambia su tipo de fila de retorno, y Postgres exige un
+  `DROP FUNCTION` explícito antes del `CREATE OR REPLACE` en ese caso — error 42P13 en el primer intento
+  de aplicación, que además confirmó que la migración corre dentro de una transacción real: el intento
+  fallido no dejó nada a medias). `cleanup-expired-trials/index.ts` (la función de purga/recordatorios de
+  pruebas vencidas) también seguía leyendo/escribiendo `ruc_fingerprint` en tres tablas afectadas y se
+  corrigió en el mismo cambio, junto con dos fallbacks ya muertos (`?? checkout.ruc`) en
+  `payments-onboarding-api/index.ts` que databan de la ventana de coexistencia de PR-1.
 
 ## 5. Hallazgos negativos (qué se decidió NO hacer, y por qué)
 
@@ -127,9 +163,32 @@ Por eso el cambio va en dos partes:
 
 ## 7. Verificación
 
-`supabase/scripts/whitebox_billing_invariants.sql` (INV-5, INV-6, INV-20, INV-24, INV-25, INV-26) se
-ejecutó contra producción tras aplicar PR-1: cero violaciones nuevas (el único resultado devuelto,
-INV-22, es un hallazgo preexistente y ya documentado, no relacionado con este cambio). El pipeline
-completo (`npm run check`, el ratchet de `deno check`, y `npm run verify:n8n`) pasa en verde; los dos
-workflows de n8n en producción se confirmaron limpios de cualquier referencia a las columnas renombradas
-antes de desplegar.
+**Tras PR-1**: `supabase/scripts/whitebox_billing_invariants.sql` (INV-5, INV-6, INV-20, INV-24, INV-25,
+INV-26) se ejecutó contra producción: cero violaciones nuevas (el único resultado devuelto, INV-22, es un
+hallazgo preexistente y ya documentado, no relacionado con este cambio). El pipeline completo
+(`npm run check`, el ratchet de `deno check`, y `npm run verify:n8n`) pasó en verde; los dos workflows de
+n8n en producción se confirmaron limpios de cualquier referencia a las columnas renombradas antes de
+desplegar.
+
+**Tras PR-2**: las cuatro tablas (`organization_billing_profiles`, `checkout_intents`, `tax_documents`,
+`trial_registration_requests`/`organization_trials`/`trial_identity_registry`/`trial_cleanup_events`) se
+verificaron sin `ruc`/`ruc_fingerprint`/`customer_ruc` en `information_schema.columns`, con los datos de
+Test 2 (`tax_id`/`tax_id_country`/`razon_social`) intactos. Las dos funciones-trigger corregidas
+(`handle_new_user` indirectamente vía `list_trial_cleanup_candidates()` y directamente
+`audit_organization_billing_profile_change` con un `UPDATE` real dentro de una transacción revertida) se
+probaron en vivo sin error. Los 26 invariantes se re-ejecutaron completos contra producción: cero
+violaciones nuevas (mismo único resultado preexistente de INV-22 que en PR-1, un workflow de prueba
+desechable ya documentado en `CLAUDE.md`, sin relación con este cambio — INV-20 se ajustó para dejar de
+validar la columna `ruc_fingerprint` que esta misma migración elimina). `npm run check` completo
+(typecheck, `deno lint`, el ratchet de `deno check` sin regresión frente a su línea base documentada en
+`CLAUDE.md`, `test:unit`, `build`) pasó en verde después de regenerar
+`supabase/functions/_shared/database.types.ts` contra el esquema ya migrado. Se revisó el listado de
+`security advisors` de Supabase contra los nombres de las funciones/tablas tocadas por esta migración:
+ninguna aparece — los hallazgos existentes (`rls_enabled_no_policy`, permisos de funciones
+`security definer`) son preexistentes y no relacionados. `npm run verify:n8n` no se repitió tras PR-2 por
+falta del token de API a mano en esa sesión, pero es una comprobación redundante aquí: valida invariantes
+de los workflows de n8n (ausencia de `splitInBatches`, resolución de credenciales por ítem, sintaxis de
+expresiones) que no dependen de los nombres de columna que cambia esta migración, y ninguna de las tablas
+que PR-2 toca (`organization_trials`, `organization_billing_profiles`, `checkout_intents`,
+`tax_documents`) es leída por n8n — n8n solo lee `n8n_chat_histories`/`scheduled_appointments`/
+`n8n_followups_sent`/`n8n_error_logs`.
