@@ -1,5 +1,10 @@
 # Módulo Ajustes — Settings del negocio y del bot (regeneración controlada)
 
+> **Estado vigente desde 2026-08-05:** la sección Bot fue extraída a
+> `/asistente-de-ventas` como **Asistente de Ventas**. El contrato técnico
+> `bot_*` se conserva. “Configuración del asistente” tiene nueve módulos; el
+> primero es “Datos del negocio”.
+
 **Producto:** SimpliaLeads — Control Comercial
 **Módulo:** Ajustes (`/ajustes`, sidebar del dashboard cliente)
 **Versión:** 1.0 — 23 de julio de 2026
@@ -28,7 +33,7 @@ los bloques afectados y crea una nueva versión — nunca sobrescribe silenciosa
 | # | Decisión | Detalle |
 |---|---|---|
 | D1 | Alcance v1 | Shell con 3 secciones **funcionales** (Cuenta, Notificaciones, Bot) — Preferencias/Embudo se descartó, ver §4.2 |
-| D2 | Módulos del bot editables | Todos: comportamiento, filtros, datos del lead, FAQs, plantillas, ubicaciones/horarios, agenda, restricciones |
+| D2 | Módulos del asistente editables | Todos: datos del negocio, comportamiento, filtros, datos del lead, FAQs, plantillas, ubicaciones/horarios, agenda, restricciones |
 | D3 | **Objetivo inmutable** | El objetivo operativo (citas ↔ reuniones) **NUNCA se puede cambiar** — se eligió al crear el proyecto y define el workflow de n8n y las integraciones. Se muestra read-only con la nota "definido al crear el proyecto" |
 | D4 | Publicación | El negocio publica su propio borrador (preview del diff + botón Publicar) y puede hacer rollback a la versión anterior. Simplia NO aprueba cada cambio (escala); todo queda auditado en `bre.audit_logs` |
 | D5 | Gating de la sección Bot | Solo tras la **activación de Chatwoot** (bot operativo). Antes de eso, el camino de edición es el wizard de onboarding + revisión técnica de Simplia (`save_prompt_candidate`) — nunca dos flujos de edición simultáneos |
@@ -53,6 +58,7 @@ La arquitectura construida en `onboarding-bre` es exactamente la base que la Fas
 
 | Módulo de settings | Tabla(s) fuente | Bloques del prompt afectados |
 |---|---|---|
+| Datos del negocio (ticket, LTV, CAC, modelo) | `bre.section_answers` (`internal_data/payload`) | `business_context` |
 | Comportamiento (tono, emojis) | `bre.context_fields` (`communication_tone`) + `bre.style_preferences` | `business_context`, `templates_block` |
 | FAQs | `bre.context_fields` (`faqs`) | `faq_products_block` |
 | Plantillas | `bre.template_overrides` (nueva) sobre lo generado | `templates_block` |
@@ -161,7 +167,7 @@ activado (Chatwoot conectado). El objetivo NO es editable por ninguna acción.
 | Acción | Qué hace |
 |---|---|
 | `get_bot_settings` | Estado estructurado por módulo + versión publicada + candidate pendiente + historial de versiones |
-| `update_bot_settings_module` | Un módulo por request (`behavior`\|`faqs`\|`templates`\|`filters`\|`lead_fields`\|`locations`\|`agenda`\|`restrictions`): valida, persiste, regenera (ciclo §5, pasos 2-5), devuelve diff + advertencias IA |
+| `update_bot_settings_module` | Un módulo por request (`internal_data`\|`behavior`\|`faqs`\|`templates`\|`filters`\|`lead_fields`\|`locations`\|`agenda`\|`restrictions`): valida, persiste, regenera (ciclo §5, pasos 2-5), devuelve diff + advertencias IA |
 | `publish_prompt_version` | Candidate → `published`; anterior → `archived` (prompt + matcher); auditado |
 | `rollback_prompt_version` | Re-publica una versión archivada; auditado |
 
@@ -238,7 +244,7 @@ n8n: `N8N_WORKFLOW.md`, sección 9 (gate original) y sección 9.1 (upgrade a 7 d
 
 **UI (2026-07-30)**: dentro de la sección Bot de `/ajustes`, el kill switch y el horario de atención
 viven en un bloque propio, **"Disponibilidad del bot"**, separado visualmente y por texto de la
-**"Configuración del asistente"** (versión, objetivo y los 8 módulos del §3, incluida la pestaña
+**"Configuración del asistente"** (versión, objetivo y los 9 módulos del §3, incluida la pestaña
 "Agenda"). Es una separación deliberada: "Disponibilidad" decide **si/cuándo** el asistente contesta
 en absoluto (infraestructura, efecto inmediato, nunca pasa por `prompt_versions`); "Configuración"
 decide **qué dice y cómo se comporta** cuando sí contesta (contenido versionado). La pestaña "Agenda"

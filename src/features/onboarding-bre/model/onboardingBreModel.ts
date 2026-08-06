@@ -13,25 +13,15 @@ import {
     type DynamicQuestionV1,
     type InfoSealV1,
     type InternalBusinessDataV1,
-    type MoneyMetricV1,
     type OnboardingBreSourceV1,
 } from "../domain/types";
+import {
+    BUSINESS_MODEL_OPTIONS,
+    validateInternalBusinessData,
+    validateMoneyMetric,
+} from '../../../domain/business/internalBusinessData';
 
-export const BUSINESS_MODEL_OPTIONS = [
-    "Venta única",
-    "Venta recurrente",
-    "Suscripción",
-    "Membresía",
-    "Comisión",
-    "Financiamiento",
-    "SaaS",
-    "Marketplace",
-    "Servicios por proyecto",
-    "Servicios por cita",
-    "Servicios por contrato",
-    "Franquicia",
-    "Otro",
-] as const;
+export { BUSINESS_MODEL_OPTIONS, validateInternalBusinessData, validateMoneyMetric };
 
 export const OBJECTIVE_OPTIONS: Array<{
     value: BreOperationalObjective;
@@ -439,36 +429,6 @@ export const buildDynamicQuestions = (fields: ContextFieldV1[]): DynamicQuestion
                 infoSeal: FIELD_INFO[fieldKey],
             };
         });
-
-export const validateMoneyMetric = (metric: MoneyMetricV1 | null | undefined): string | null => {
-    if (!metric?.currency?.trim()) return "Selecciona una moneda.";
-    if (metric.mode === "single") {
-        return typeof metric.value === "number" && Number.isFinite(metric.value) && metric.value > 0
-            ? null
-            : "Ingresa un valor mayor que cero.";
-    }
-    const min = metric.min;
-    const max = metric.max;
-    if (typeof min !== "number" || !Number.isFinite(min) || min <= 0) return "Ingresa un mínimo mayor que cero.";
-    if (typeof max !== "number" || !Number.isFinite(max) || max <= 0) return "Ingresa un máximo mayor que cero.";
-    if (max < min) return "El máximo no puede ser menor que el mínimo.";
-    return null;
-};
-
-export const validateInternalBusinessData = (data: InternalBusinessDataV1 | null | undefined) => {
-    const errors: Record<string, string> = {};
-    const ticketError = validateMoneyMetric(data?.averageTicket);
-    const ltvError = validateMoneyMetric(data?.ltv);
-    const cacError = validateMoneyMetric(data?.cac);
-    if (ticketError) errors.averageTicket = ticketError;
-    if (ltvError) errors.ltv = ltvError;
-    if (cacError) errors.cac = cacError;
-    if (!data?.businessModels?.length) errors.businessModels = "Selecciona al menos un modelo de negocio.";
-    if (data?.businessModels?.includes("Otro") && !data.otherBusinessModel?.trim()) {
-        errors.otherBusinessModel = "Describe el otro modelo de negocio.";
-    }
-    return errors;
-};
 
 export const canFinalizeBaseContext = (
     fields: ContextFieldV1[],

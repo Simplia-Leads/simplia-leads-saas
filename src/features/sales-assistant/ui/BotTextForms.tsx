@@ -13,6 +13,7 @@ import {
     serializeFaqEntries,
     TEMPLATE_USAGE_HINTS,
     templateContentIsValid,
+    templateRuntimeToEditorText,
     type BotFaqEntry,
     type BotFilterRule,
     type BotSettings,
@@ -390,8 +391,9 @@ export const TemplatesForm = ({
     const [selected, setSelected] = useState<string>(templates[0]?.name ?? '');
     const [drafts, setDrafts] = useState<Record<string, string>>({});
     const current = templates.find((template) => template.name === selected);
-    const draft = current ? (drafts[current.name] ?? current.content) : '';
-    const isDirty = Boolean(current && draft !== current.content);
+    const currentEditorContent = current ? templateRuntimeToEditorText(current.content) : '';
+    const draft = current ? (drafts[current.name] ?? currentEditorContent) : '';
+    const isDirty = Boolean(current && draft !== currentEditorContent);
     const isValid = templateContentIsValid(draft);
 
     return (
@@ -443,8 +445,12 @@ export const TemplatesForm = ({
                             value={draft}
                             onChange={(e) => setDrafts((prev) => ({ ...prev, [current.name]: e.target.value }))}
                             rows={10}
-                            className="font-mono text-xs"
+                            className="text-sm leading-relaxed"
+                            placeholder="Escribe el mensaje tal como quieres que lo vea el cliente. Usa Enter para separar líneas."
                         />
+                        <p className="text-xs text-muted-foreground">
+                            Usa Enter normalmente para crear saltos de línea; el formato técnico se gestiona automáticamente.
+                        </p>
                         {!isValid && draft.trim().length > 0 && (
                             <p className="text-sm text-destructive">
                                 La plantilla debe tener al menos 10 caracteres y no puede contener expresiones {'{{ }}'}.

@@ -92,14 +92,14 @@ Todos tienen **fallback determinístico**: si la clave no está, el sistema no s
 
 ### 3.3 Asistente de Ventas — punto 6 (clave app)
 
-De los **8 módulos** que acepta `update_bot_settings_module` (`onboarding-bre-api/index.ts:6694`), **solo uno consume IA**:
+De los **9 módulos** que acepta `update_bot_settings_module`, **solo uno consume IA**:
 
 | Módulo | ¿IA? |
 | --- | --- |
-| `behavior`, `faqs`, `templates`, `filters`, `lead_fields`, `agenda`, `restrictions` | **No** |
+| `internal_data`, `behavior`, `faqs`, `templates`, `filters`, `lead_fields`, `agenda`, `restrictions` | **No** |
 | **`locations` (Sedes)** | **Sí** — Geo Enricher |
 
-En los 7 sin IA el flujo es: escribir en tablas → `createSettingsCandidate()` (`index.ts:6536`), una función **síncrona y sin ninguna llamada de red** que recompila el `compiled_prompt` de forma determinística reutilizando `filter_rules`, `lopdp_config` y las FAQs ya generadas en el onboarding. `publish_prompt_version` / `rollback_prompt_version` son cambios de estado en BD, sin IA.
+En los 8 sin IA el flujo es: escribir en tablas → `createSettingsCandidate()`, una función **síncrona y sin ninguna llamada de red** que recompila el `compiled_prompt` de forma determinística reutilizando `filter_rules`, `lopdp_config` y las FAQs ya generadas en el onboarding. `publish_prompt_version` / `rollback_prompt_version` son cambios de estado en BD, sin IA.
 
 ### 3.4 Bot conversacional en n8n — punto 9
 

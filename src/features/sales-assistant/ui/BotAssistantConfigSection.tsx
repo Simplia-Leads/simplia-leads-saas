@@ -11,6 +11,7 @@ import {
 } from '../domain/botSettings';
 import { BehaviorForm, FaqsForm, RestrictionsForm, TemplatesForm, FiltersForm } from './BotTextForms';
 import { AgendaForm, LeadFieldsForm, LocationsForm } from './BotStructuredForms';
+import { BusinessDataForm } from './BusinessDataForm';
 
 interface SaveFeedback {
     changedBlocks: string[];
@@ -28,7 +29,7 @@ interface BotAssistantConfigSectionProps {
     onOpenPublish: () => void;
 }
 
-// Version bar + objective + the 8 prompt module tabs — "Configuración del
+// Version bar + objective + the 9 prompt module tabs — "Configuración del
 // asistente" (Asistente de Ventas §2). Extracted out of SalesAssistantPage so it can be
 // rendered once for real and once inside PlanLockedOverlay for a free trial
 // (docs/business/SL-PMO-011) without duplicating this markup.
@@ -136,9 +137,10 @@ export const BotAssistantConfigSection = ({
         </Card>
 
         {/* Módulos editables */}
-        <Tabs defaultValue="behavior">
+        <Tabs defaultValue="internal_data">
             <div className="overflow-x-auto pb-1">
                 <TabsList className="inline-flex h-auto flex-wrap justify-start">
+                    <TabsTrigger value="internal_data">Datos del negocio</TabsTrigger>
                     <TabsTrigger value="behavior">Comportamiento</TabsTrigger>
                     <TabsTrigger value="faqs">FAQs</TabsTrigger>
                     <TabsTrigger value="templates">Plantillas</TabsTrigger>
@@ -149,6 +151,9 @@ export const BotAssistantConfigSection = ({
                     <TabsTrigger value="restrictions">Restricciones</TabsTrigger>
                 </TabsList>
             </div>
+            <TabsContent value="internal_data">
+                <BusinessDataForm internalData={settings.internalData} saving={saving} onSave={onModuleSave} />
+            </TabsContent>
             <TabsContent value="behavior">
                 <BehaviorForm behavior={settings.behavior} saving={saving} onSave={onModuleSave} />
             </TabsContent>

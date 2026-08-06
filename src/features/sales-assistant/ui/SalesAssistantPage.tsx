@@ -18,6 +18,7 @@ import { PlanLockedOverlay } from '@/shared/ui/PlanLockedOverlay';
 import {
     BLOCK_CHANGE_LABELS,
     canRollbackToVersion,
+    promptBlockContentForDisplay,
     PROMPT_BLOCK_LABELS,
     type BotSettings,
     type BotSettingsModuleKey,
@@ -310,8 +311,8 @@ export const SalesAssistantPage = () => {
             </TabsContent>
 
             {/* SECCIÓN 2: configuración del asistente — versión, objetivo y los módulos
-                que arman el prompt (comportamiento, FAQs, plantillas, filtros, datos del
-                lead, sedes, agenda, restricciones). Todo esto pasa por el ciclo
+                que arman el prompt (datos del negocio, comportamiento, FAQs, plantillas,
+                filtros, datos del lead, sedes, agenda, restricciones). Todo pasa por el ciclo
                 candidate → published → archived. Bloqueada en free trial
                 (docs/business/SL-PMO-011) — el gate real está en el backend
                 (onboarding-bre-api rechaza con 403); esto es solo la vista bloqueada. */}
@@ -440,7 +441,7 @@ export const SalesAssistantPage = () => {
                                                                 Versión publicada
                                                             </p>
                                                             <pre className="max-h-40 overflow-auto whitespace-pre-wrap rounded bg-muted/50 p-2 text-[11px] leading-relaxed">
-                                                                {block.before ?? '(no existía)'}
+                                                                {promptBlockContentForDisplay(block.blockKey, block.before) ?? '(no existía)'}
                                                             </pre>
                                                         </div>
                                                         <div>
@@ -448,7 +449,7 @@ export const SalesAssistantPage = () => {
                                                                 Esta versión
                                                             </p>
                                                             <pre className="max-h-40 overflow-auto whitespace-pre-wrap rounded bg-muted/50 p-2 text-[11px] leading-relaxed">
-                                                                {block.after ?? '(se elimina)'}
+                                                                {promptBlockContentForDisplay(block.blockKey, block.after) ?? '(se elimina)'}
                                                             </pre>
                                                         </div>
                                                     </div>

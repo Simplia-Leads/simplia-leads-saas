@@ -1,4 +1,5 @@
 import { invokeAuthenticatedFunction } from '@/infrastructure/supabase/EdgeFunctionClient';
+import type { InternalBusinessData } from '@/domain/business/internalBusinessData';
 import type {
     BotAgendaConfig,
     BotFilterRule,
@@ -25,6 +26,7 @@ export async function getBotSettings(): Promise<BotSettings> {
 }
 
 export type BotSettingsModulePayload =
+    | { module: 'internal_data'; payload: { data: InternalBusinessData } }
     | { module: 'behavior'; payload: { tone: string; emojiMode: string } }
     | { module: 'faqs'; payload: { faqs: string } }
     | { module: 'restrictions'; payload: { restrictions: string; lopdpText?: string } }

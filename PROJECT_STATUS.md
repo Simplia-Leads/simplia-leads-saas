@@ -1243,3 +1243,11 @@ Cambio exclusivamente de frontend/documentación: no añade migraciones, RLS, Ed
 - El antiguo módulo `Ajustes → Bot` se extrajo a `src/features/sales-assistant/` y a `/asistente-de-ventas`. La UX visible usa **Asistente de Ventas/asistente**; los contratos (`get_bot_settings`, Vault, n8n, BotFather/tokens y `Simplia Leads - Bot`) conservan nombres técnicos.
 - Portal `/admin`: `AdminPortalTab = companies | finance | support | operations`; Empresas contiene Suscripciones/Activaciones/Facturas, Finanzas contiene Planes/Métricas. Métricas es un placeholder “Próximamente” que no consulta ni inventa datos. Los tres enlaces cruzados del detalle de Suscripciones conservan el filtro de empresa.
 - Pruebas: `tests/features/navigationReorganization.test.mjs` fija orden, permisos/estados, view-as, redirects, PayPhone, jerarquía admin y rebranding visible.
+
+## 33. Datos del negocio y editor legible de plantillas (2026-08-05)
+
+- “Configuración del asistente” tiene nueve módulos. La primera pestaña, **Datos del negocio**, permite editar Ticket promedio, LTV, CAC y Modelo de negocio con el mismo contrato puro y validaciones del onboarding.
+- Fuente de verdad: `bre.section_answers` (`internal_data/payload`). Ajustes hace upsert directo, sin llamar `save_internal_data`, sin invalidar `completion_payload` y sin cambiar `status`/`current_step`. Guardar crea un candidate; n8n solo recibe el cambio después de Publicar.
+- Los valores comerciales no se duplican en `input_snapshot` ni `audit_logs`; el audit registra únicamente los nombres de campos actualizados.
+- El API entrega `templates[].content` con saltos reales. Al guardar canonicaliza a `\\n` + LF, admite overrides legacy/CRLF, conserva líneas vacías y evita doble codificación. El historial aplica el mismo formato solo a `templates_block`.
+- No requiere migración, RLS, Python ni cambios de workflow n8n.

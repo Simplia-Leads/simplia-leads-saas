@@ -1,3 +1,5 @@
+import type { InternalBusinessData, MoneyMetric } from '@/domain/business/internalBusinessData';
+
 export type OnboardingBreRole = "platform_admin" | "company_owner" | "company_admin" | "project_admin" | "marketing" | "operator" | "viewer";
 
 export interface OnboardingActor {
@@ -130,21 +132,8 @@ export interface ScrapeRunV1 {
     finishedAt?: string | null;
 }
 
-export interface MoneyMetricV1 {
-    currency: string;
-    mode: "single" | "range";
-    value?: number | null;
-    min?: number | null;
-    max?: number | null;
-}
-
-export interface InternalBusinessDataV1 {
-    averageTicket: MoneyMetricV1;
-    ltv: MoneyMetricV1;
-    cac: MoneyMetricV1;
-    businessModels: string[];
-    otherBusinessModel?: string | null;
-}
+export type MoneyMetricV1 = MoneyMetric;
+export type InternalBusinessDataV1 = InternalBusinessData;
 
 export type BreOperationalObjective = "appointments" | "meetings";
 export type BreMeetSetupStatus = "not_applicable" | "pending_technical_setup" | "configured";

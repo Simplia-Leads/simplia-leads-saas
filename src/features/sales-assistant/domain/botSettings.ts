@@ -5,7 +5,10 @@
  * types deliberately expose it read-only and no update payload exists for it.
  */
 
+import type { InternalBusinessData } from '@/domain/business/internalBusinessData';
+
 export type BotSettingsModuleKey =
+    | 'internal_data'
     | 'behavior'
     | 'faqs'
     | 'templates'
@@ -111,6 +114,8 @@ export interface BotSettings {
         locationTerm: string | null;
         calendarEmail: string | null;
     };
+    /** Private business metrics used only to compile the assistant's strategic context. */
+    internalData: InternalBusinessData | null;
     behavior: { tone: string; emojiMode: 'moderate' | 'none' | 'commercial_only' };
     faqs: string;
     restrictions: { general: string; lopdpText: string; lopdpStatus: string };
@@ -149,6 +154,36 @@ export const PROMPT_BLOCK_LABELS: Record<string, string> = {
 /** A template override must be literal text: n8n-evaluated {{ }} expressions are forbidden. */
 export const templateContentIsValid = (content: string): boolean =>
     content.trim().length >= 10 && !content.includes('{{');
+
+/** Normalize browser/OS line endings without changing intentional blank lines. */
+export const normalizeTemplateLineEndings = (content: string): string =>
+    String(content || '').replace(/\r\n?/g, '\n');
+
+/**
+ * Runtime/template storage -> human editor text.
+ *
+ * The existing prompt contract represents a user-visible line break as the
+ * two characters `\\n` followed by a real LF. Legacy overrides may contain
+ * only one of those representations, so both are accepted here.
+ */
+export const templateRuntimeToEditorText = (content: string): string =>
+    normalizeTemplateLineEndings(content)
+        .replace(/\\n\n/g, '\n')
+        .replace(/\\n/g, '\n');
+
+/**
+ * Human editor text -> canonical runtime representation used by the prompt.
+ * Decoding first makes the operation safe for pasted legacy `\\n` tokens and
+ * idempotent when a canonical value is submitted more than once.
+ */
+export const templateEditorToRuntimeText = (content: string): string =>
+    templateRuntimeToEditorText(content).replace(/\n/g, '\\n\n');
+
+/** Only template blocks need their runtime escape markers hidden in history. */
+export const promptBlockContentForDisplay = (blockKey: string, content: string | null): string | null =>
+    blockKey === 'templates_block' && content !== null
+        ? templateRuntimeToEditorText(content)
+        : content;
 
 const HHMM_PATTERN = /^([01]\d|2[0-3]):[0-5]\d$/;
 

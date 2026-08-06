@@ -218,8 +218,9 @@ const assertSourceUrlMatchesType = (sourceType: string, normalizedUrl: string) =
 };
 
 const validateMoney = (metric: any, label: string) => {
+    const allowedCurrencies = new Set(["USD", "EUR", "COP", "MXN", "PEN", "CLP", "ARS", "BRL"]);
     assert(metric && typeof metric === "object", `${label} es obligatorio.`);
-    assert(String(metric.currency || "").trim(), `${label} requiere moneda.`);
+    assert(allowedCurrencies.has(String(metric.currency || "").trim()), `${label} requiere una moneda válida.`);
     assert(metric.mode === "single" || metric.mode === "range", `${label} tiene un formato inválido.`);
     if (metric.mode === "single") {
         assert(Number.isFinite(metric.value) && metric.value > 0, `${label} debe ser mayor que cero.`);
@@ -231,12 +232,38 @@ const validateMoney = (metric: any, label: string) => {
 };
 
 const validateInternalData = (data: any) => {
+    const allowedModels = new Set([
+        "Venta única",
+        "Venta recurrente",
+        "Suscripción",
+        "Membresía",
+        "Comisión",
+        "Financiamiento",
+        "SaaS",
+        "Marketplace",
+        "Servicios por proyecto",
+        "Servicios por cita",
+        "Servicios por contrato",
+        "Franquicia",
+        "Otro",
+    ]);
     validateMoney(data?.averageTicket, "El ticket promedio");
     validateMoney(data?.ltv, "El LTV");
     validateMoney(data?.cac, "El CAC");
     assert(Array.isArray(data?.businessModels) && data.businessModels.length > 0, "Selecciona al menos un modelo de negocio.");
+    assert(new Set(data.businessModels).size === data.businessModels.length, "No repitas modelos de negocio.");
+    assert(data.businessModels.every((model: unknown) => allowedModels.has(String(model))), "Selecciona únicamente modelos de negocio válidos.");
     if (data.businessModels.includes("Otro")) assert(String(data.otherBusinessModel || "").trim(), "Describe el otro modelo de negocio.");
 };
+
+// Plantillas: la UI trabaja con saltos reales; prompt/n8n conserva el formato
+// canónico legado `\\n` + LF. Ambos codecs normalizan primero para admitir
+// overrides antiguos, texto pegado y guardados repetidos sin doble codificación.
+const normalizeTemplateLineEndings = (content: unknown) => String(content || "").replace(/\r\n?/g, "\n");
+const templateRuntimeToEditorText = (content: unknown) => normalizeTemplateLineEndings(content)
+    .replace(/\\n\n/g, "\n")
+    .replace(/\\n/g, "\n");
+const templateEditorToRuntimeText = (content: unknown) => templateRuntimeToEditorText(content).replace(/\n/g, "\\n\n");
 
 const isOptionalSourceRetryLimitReached = (source: any, retryCount: number) =>
     source?.source_type !== "website"
@@ -6687,7 +6714,7 @@ serve(async (req) => {
                     ...(assets.compilerInput?.faqTemplates || []).map((entry: any) => ({ ...entry, group: "faq" })),
                 ].map((entry: any) => ({
                     name: String(entry.name),
-                    content: String(entry.content || ""),
+                    content: templateRuntimeToEditorText(entry.content),
                     group: entry.group,
                     hasOverride: overridesByKey.has(String(entry.name)),
                 }));
@@ -6717,6 +6744,7 @@ serve(async (req) => {
                         locationTerm: data.objective.location_term,
                         calendarEmail: data.objective.calendar_email,
                     },
+                    internalData: data.internalData,
                     behavior: {
                         tone: getContextValue(data.fields, "communication_tone") || "",
                         emojiMode: data.style.emoji_mode,
@@ -6773,10 +6801,26 @@ serve(async (req) => {
 
             if (action === "update_bot_settings_module") {
                 const moduleKey = String(body.module || "");
-                const settingsModules = new Set(["behavior", "faqs", "templates", "filters", "lead_fields", "locations", "agenda", "restrictions"]);
+                const settingsModules = new Set(["internal_data", "behavior", "faqs", "templates", "filters", "lead_fields", "locations", "agenda", "restrictions"]);
                 assert(settingsModules.has(moduleKey), "Módulo de ajustes no soportado.");
                 const payload = body.payload && typeof body.payload === "object" ? body.payload : {};
                 const summary: Record<string, unknown> = {};
+
+                if (moduleKey === "internal_data") {
+                    const internalData = payload.data;
+                    validateInternalData(internalData);
+                    assertDb(await bre.from("section_answers").upsert({
+                        project_id: project.id,
+                        section_key: "internal_data",
+                        field_key: "payload",
+                        value: internalData,
+                        answer_status: "validated",
+                        answered_by: user.id,
+                    }, { onConflict: "project_id,section_key,field_key" }));
+                    // Los valores sensibles viven únicamente en section_answers.
+                    // El snapshot base y el avance del onboarding son inmutables aquí.
+                    summary.updatedFields = ["averageTicket", "ltv", "cac", "businessModels"];
+                }
 
                 if (moduleKey === "behavior") {
                     const tone = String(payload.tone || "").trim();
@@ -6969,20 +7013,20 @@ serve(async (req) => {
                     for (const override of overrides) {
                         const templateKey = String(override.templateKey || "").trim();
                         assert(templateKey, "Cada plantilla requiere su identificador.");
-                        const content = String(override.content || "");
-                        const reset = Boolean(override.reset) || !content.trim();
+                        const editorContent = templateRuntimeToEditorText(override.content);
+                        const reset = Boolean(override.reset) || !editorContent.trim();
                         if (reset) {
                             assertDb(await bre.from("template_overrides").delete().eq("project_id", project.id).eq("template_key", templateKey));
                             continue;
                         }
                         // Regla N8N_WORKFLOW.md §4.2: ninguna plantilla puede depender de
                         // expresiones {{ }} evaluadas por n8n — los placeholders válidos son [campo].
-                        assert(!content.includes("{{"), `La plantilla ${templateKey} no puede contener expresiones {{ }}.`);
-                        assert(content.trim().length >= 10, `La plantilla ${templateKey} es demasiado corta.`);
+                        assert(!editorContent.includes("{{"), `La plantilla ${templateKey} no puede contener expresiones {{ }}.`);
+                        assert(editorContent.trim().length >= 10, `La plantilla ${templateKey} es demasiado corta.`);
                         assertDb(await bre.from("template_overrides").upsert({
                             project_id: project.id,
                             template_key: templateKey,
-                            content,
+                            content: templateEditorToRuntimeText(editorContent),
                             is_active: true,
                             updated_by: user.id,
                         }, { onConflict: "project_id,template_key" }));
