@@ -21,16 +21,16 @@ const numberFormatter = new Intl.NumberFormat("es-EC");
 
 const TopBar = ({ trialConversion = false }: { trialConversion?: boolean }) => (
     <PublicAccessHeader>
-            <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm text-[#666174]">
-                <Link to="/checkout/status" className="font-semibold text-[#6D35F2] underline-offset-4 hover:underline">
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm text-[#5F6F8C]">
+                <Link to="/checkout/status" className="font-semibold text-[#773AFB] underline-offset-4 hover:underline">
                     Consultar estado de pago
                 </Link>
                 {trialConversion ? (
-                    <Link to="/" className="font-semibold text-[#0B0B14] underline-offset-4 hover:underline">Volver al dashboard</Link>
+                    <Link to="/" className="font-semibold text-[#071D4F] underline-offset-4 hover:underline">Volver al dashboard</Link>
                 ) : (
                     <span>
                         ¿Ya tienes cuenta?{" "}
-                        <Link to="/login" className="font-semibold text-[#0B0B14] underline-offset-4 hover:underline">
+                        <Link to="/login" className="font-semibold text-[#071D4F] underline-offset-4 hover:underline">
                             Iniciar sesión
                         </Link>
                     </span>
@@ -269,7 +269,7 @@ const CheckoutPage = ({ mode = "legacy", embedded = false }: { mode?: "legacy" |
 
     if (catalogQuery.isLoading) {
         return (
-            <div className={`flex items-center justify-center ${embedded ? 'min-h-64 rounded-xl bg-slate-50' : 'public-access-theme min-h-screen bg-[#FBFAFF]'}`}>
+            <div className={`flex items-center justify-center ${embedded ? 'min-h-64 rounded-xl bg-slate-50' : 'public-access-theme min-h-screen bg-[#F5F5F8]'}`}>
                 <Loader2 className="h-8 w-8 animate-spin text-primary" />
             </div>
         );
@@ -277,7 +277,7 @@ const CheckoutPage = ({ mode = "legacy", embedded = false }: { mode?: "legacy" |
 
     if (catalogQuery.error || !catalog) {
         return (
-            <div className={embedded ? 'rounded-xl bg-slate-50' : 'public-access-theme min-h-screen bg-[#FBFAFF]'}>
+            <div className={embedded ? 'rounded-xl bg-slate-50' : 'public-access-theme min-h-screen bg-[#F5F5F8]'}>
                 {!embedded && <TopBar trialConversion={isTrialConversion} />}
                 <div className={`mx-auto max-w-2xl px-5 ${embedded ? 'py-8' : 'py-16'}`}>
                     <Alert variant="destructive">
@@ -299,7 +299,7 @@ const CheckoutPage = ({ mode = "legacy", embedded = false }: { mode?: "legacy" |
             : [];
 
     return (
-        <div className={embedded ? 'bg-transparent' : 'public-access-theme min-h-screen bg-[#FBFAFF]'}>
+        <div className={embedded ? 'bg-transparent' : 'public-access-theme min-h-screen bg-[#F5F5F8]'}>
             {!embedded && <TopBar trialConversion={isTrialConversion} />}
             <main className={embedded ? "px-0 py-0" : `${publicWideContainerClass} py-10`}>
                 <div className="mb-8 text-center">
@@ -553,7 +553,7 @@ const CheckoutPage = ({ mode = "legacy", embedded = false }: { mode?: "legacy" |
 
                     <aside className="space-y-4 lg:sticky lg:top-6 lg:self-start">
                         <Card className="public-access-card border-[#D9CEF2] bg-white/90">
-                            <CardHeader className="rounded-t-[1.45rem] bg-gradient-to-r from-[#6D35F2] to-[#8B5CF6] text-white">
+                            <CardHeader className="rounded-t-[1.45rem] bg-gradient-to-r from-[#773AFB] to-[#8F64F4] text-white">
                                 <CardTitle>Resumen</CardTitle>
                             </CardHeader>
                             <CardContent className="space-y-4 pt-6">
@@ -568,7 +568,7 @@ const CheckoutPage = ({ mode = "legacy", embedded = false }: { mode?: "legacy" |
                                     )}
                                     <div className="border-t pt-3">
                                         <p className="text-xs uppercase tracking-wide text-slate-500">Total inicial estimado</p>
-                                        <p className="font-display text-3xl font-extrabold text-[#6D35F2]">{money.format(totalEstimate)}</p>
+                                        <p className="font-display text-3xl font-extrabold text-[#773AFB]">{money.format(totalEstimate)}</p>
                                     </div>
                                 </div>
                                 <Button className={`w-full font-display font-bold ${publicPrimaryButtonClass}`} disabled={isSubmitting || (paymentMethod === "payphone" && Boolean(cajitaConfig))}>

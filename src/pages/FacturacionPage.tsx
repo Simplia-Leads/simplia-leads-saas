@@ -76,7 +76,7 @@ const FacturacionPage = () => {
 
             <section className="space-y-4">
                 <div>
-                    <h2 className="font-display text-2xl font-bold text-[#152252]">Datos de facturación</h2>
+                    <h2 className="font-display text-2xl font-bold text-[#071D4F]">Datos de facturación</h2>
                     <p className="mt-1 text-sm text-slate-600">Mantén actualizada la información que Simplia utilizará en tus próximos documentos.</p>
                 </div>
                 <div className="rounded-lg border bg-card p-5 shadow-sm sm:p-6">

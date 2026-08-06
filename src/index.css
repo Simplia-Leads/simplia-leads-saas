@@ -1,4 +1,7 @@
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=DM+Sans:wght@400;500;600;700&display=swap');
+@import "@fontsource-variable/inter";
+@import "@fontsource-variable/montserrat";
+@import "@fontsource/barlow-condensed/700.css";
+@import "@fontsource/barlow-condensed/800.css";
 
 @tailwind base;
 @tailwind components;
@@ -6,30 +9,37 @@
 
 @layer base {
   :root {
-    /* Simplia Corporate Colors */
-    --background: 220 20% 97%;
-    --foreground: 222 47% 20%;
+    /* SimpliaLeads Brand V2 */
+    --brand-background: #f5f5f8;
+    --brand-surface: #ffffff;
+    --brand-navy: #071d4f;
+    --brand-navy-deep: #000b3a;
+    --brand-purple: #773afb;
+    --brand-purple-soft: #8f64f4;
+    --brand-border: #dfdded;
+    --brand-muted: #5f6f8c;
+    --brand-gradient: linear-gradient(115deg, #773afb 0%, #8f64f4 100%);
+
+    --background: 240 6% 97%;
+    --foreground: 221 84% 17%;
 
     --card: 0 0% 100%;
-    --card-foreground: 222 47% 20%;
+    --card-foreground: 221 84% 17%;
 
     --popover: 0 0% 100%;
-    --popover-foreground: 222 47% 20%;
+    --popover-foreground: 221 84% 17%;
 
-    /* Simplia Blue #203885 */
-    --primary: 224 62% 32%;
+    --primary: 259 96% 61%;
     --primary-foreground: 0 0% 100%;
 
-    /* Light blue for secondary */
-    --secondary: 220 30% 96%;
-    --secondary-foreground: 224 62% 32%;
+    --secondary: 255 45% 96%;
+    --secondary-foreground: 221 84% 17%;
 
-    --muted: 220 20% 94%;
-    --muted-foreground: 220 10% 50%;
+    --muted: 245 20% 95%;
+    --muted-foreground: 219 19% 46%;
 
-    /* Yellow accent */
-    --accent: 45 93% 58%;
-    --accent-foreground: 222 47% 15%;
+    --accent: 255 45% 96%;
+    --accent-foreground: 259 96% 52%;
 
     --destructive: 0 72% 51%;
     --destructive-foreground: 0 0% 100%;
@@ -40,34 +50,34 @@
     --warning: 38 92% 50%;
     --warning-foreground: 0 0% 100%;
 
-    --border: 220 20% 90%;
-    --input: 220 20% 90%;
-    --ring: 224 62% 32%;
+    --border: 246 25% 90%;
+    --input: 246 25% 88%;
+    --ring: 259 96% 61%;
 
-    --radius: 0.75rem;
+    --radius: 0.875rem;
 
     /* Funnel colors */
-    --funnel-1: 224 62% 32%;
-    --funnel-2: 224 55% 45%;
-    --funnel-3: 220 30% 65%;
-    --funnel-4: 142 60% 45%;
-    --funnel-5: 45 93% 58%;
+    --funnel-1: 221 84% 17%;
+    --funnel-2: 218 72% 36%;
+    --funnel-3: 259 96% 61%;
+    --funnel-4: 258 84% 68%;
+    --funnel-5: 250 58% 82%;
 
     /* Chart colors */
-    --chart-1: 224 62% 32%;
-    --chart-2: 45 93% 58%;
-    --chart-3: 142 71% 45%;
-    --chart-4: 220 30% 60%;
-    --chart-5: 0 72% 51%;
+    --chart-1: 221 84% 17%;
+    --chart-2: 259 96% 61%;
+    --chart-3: 258 84% 68%;
+    --chart-4: 216 53% 52%;
+    --chart-5: 250 58% 82%;
 
-    --sidebar-background: 0 0% 98%;
-    --sidebar-foreground: 240 5.3% 26.1%;
-    --sidebar-primary: 240 5.9% 10%;
-    --sidebar-primary-foreground: 0 0% 98%;
-    --sidebar-accent: 240 4.8% 95.9%;
-    --sidebar-accent-foreground: 240 5.9% 10%;
-    --sidebar-border: 220 13% 91%;
-    --sidebar-ring: 217.2 91.2% 59.8%;
+    --sidebar-background: 0 0% 100%;
+    --sidebar-foreground: 221 84% 17%;
+    --sidebar-primary: 259 96% 61%;
+    --sidebar-primary-foreground: 0 0% 100%;
+    --sidebar-accent: 255 45% 96%;
+    --sidebar-accent-foreground: 259 96% 52%;
+    --sidebar-border: 246 25% 90%;
+    --sidebar-ring: 259 96% 61%;
   }
 
   .dark {
@@ -117,6 +127,19 @@
 
   body {
     @apply bg-background text-foreground font-sans antialiased;
+    min-width: 320px;
+    font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+  }
+
+  h1,
+  h2,
+  h3,
+  h4 {
+    @apply font-display tracking-[-0.025em];
+  }
+
+  :focus-visible {
+    outline-color: var(--brand-purple);
   }
 }
 
@@ -126,21 +149,21 @@
        context, el pseudo-elemento fixed se pintaba sobre contenido normal
        de Registro/Checkout y solo dejaba visibles elementos positioned. */
     isolation: isolate;
-    --background: 270 100% 99%;
-    --foreground: 240 29% 6%;
+    --background: 240 6% 97%;
+    --foreground: 221 84% 17%;
     --card: 0 0% 100%;
-    --card-foreground: 240 29% 6%;
-    --primary: 258 88% 58%;
+    --card-foreground: 221 84% 17%;
+    --primary: 259 96% 61%;
     --primary-foreground: 0 0% 100%;
     --secondary: 260 60% 97%;
-    --secondary-foreground: 258 70% 42%;
+    --secondary-foreground: 221 84% 17%;
     --muted: 260 35% 96%;
-    --muted-foreground: 260 9% 42%;
+    --muted-foreground: 219 19% 46%;
     --accent: 260 60% 96%;
-    --accent-foreground: 258 70% 42%;
-    --border: 260 40% 91%;
-    --input: 260 40% 91%;
-    --ring: 258 88% 58%;
+    --accent-foreground: 259 96% 52%;
+    --border: 246 25% 90%;
+    --input: 246 25% 88%;
+    --ring: 259 96% 61%;
   }
 
   .public-access-theme::before {
@@ -150,9 +173,9 @@
     z-index: -1;
     pointer-events: none;
     background:
-      radial-gradient(circle at 15% 22%, rgb(139 92 246 / 0.11), transparent 30rem),
-      radial-gradient(circle at 84% 78%, rgb(109 53 242 / 0.09), transparent 32rem),
-      linear-gradient(145deg, #ffffff 0%, #fbfaff 48%, #f8f5ff 100%);
+      radial-gradient(circle at 15% 22%, rgb(143 100 244 / 0.1), transparent 30rem),
+      radial-gradient(circle at 84% 78%, rgb(119 58 251 / 0.08), transparent 32rem),
+      linear-gradient(145deg, #ffffff 0%, #f8f7fc 48%, #f3f1fa 100%);
   }
 
   .public-access-orb {
@@ -168,7 +191,7 @@
     top: 28%;
     height: 20rem;
     width: 20rem;
-    background: #d8c9ff;
+    background: #dcd2fb;
   }
 
   .public-access-orb-right {
@@ -176,33 +199,33 @@
     right: -5rem;
     height: 22rem;
     width: 22rem;
-    background: #e6ddff;
+    background: #e8e1fb;
   }
 
   .public-access-card {
     border-radius: 1.5rem;
-    box-shadow: 0 28px 80px -38px rgb(55 31 107 / 0.34), 0 10px 30px -18px rgb(55 31 107 / 0.16);
+    box-shadow: 0 28px 80px -38px rgb(7 29 79 / 0.3), 0 10px 30px -18px rgb(119 58 251 / 0.2);
     backdrop-filter: blur(18px);
   }
 
   .public-access-primary {
-    background: linear-gradient(110deg, #6d35f2 0%, #7b42f5 55%, #8b5cf6 100%);
-    box-shadow: 0 12px 28px -14px rgb(109 53 242 / 0.8);
+    background: var(--brand-gradient);
+    box-shadow: 0 12px 28px -14px rgb(119 58 251 / 0.8);
     transition: transform 160ms ease, box-shadow 160ms ease, filter 160ms ease;
   }
 
   .public-access-primary:hover {
     filter: saturate(1.08) brightness(0.98);
-    box-shadow: 0 16px 34px -14px rgb(109 53 242 / 0.9);
+    box-shadow: 0 16px 34px -14px rgb(119 58 251 / 0.9);
     transform: translateY(-1px);
   }
 
   .public-access-theme .bg-primary {
-    background: linear-gradient(110deg, #6d35f2 0%, #8b5cf6 100%);
+    background: var(--brand-gradient);
   }
 
   .public-access-gradient-text {
-    background: linear-gradient(110deg, #5c2ad7 0%, #8b5cf6 62%, #a78bfa 100%);
+    background: linear-gradient(110deg, #773afb 0%, #8f64f4 72%, #a889f8 100%);
     -webkit-background-clip: text;
     background-clip: text;
     color: transparent;
@@ -223,11 +246,11 @@
   }
 
   .gradient-primary {
-    background: linear-gradient(135deg, hsl(var(--primary)) 0%, hsl(224 55% 45%) 100%);
+    background: var(--brand-gradient);
   }
 
   .gradient-accent {
-    background: linear-gradient(135deg, hsl(var(--accent)) 0%, hsl(38 92% 50%) 100%);
+    background: linear-gradient(135deg, #071d4f 0%, #773afb 100%);
   }
 
   .shadow-card {
@@ -236,6 +259,21 @@
 
   .shadow-card-hover {
     box-shadow: 0 8px 30px -4px hsl(var(--primary) / 0.12), 0 4px 12px -2px hsl(var(--primary) / 0.06);
+  }
+
+  .brand-surface {
+    @apply rounded-2xl border border-border bg-card shadow-card;
+  }
+
+  .brand-gradient {
+    background: var(--brand-gradient);
+  }
+
+  .brand-gradient-text {
+    background: var(--brand-gradient);
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
   }
 
   .custom-scrollbar::-webkit-scrollbar {

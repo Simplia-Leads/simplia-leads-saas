@@ -21,8 +21,8 @@ const isChunkLoadError = (error: Error) =>
 
 // Inline styles on purpose: the boundary must render even if a stylesheet
 // chunk is the thing that failed to load.
-const NAVY = "#152252";
-const AMBER = "hsl(45, 93%, 58%)";
+const NAVY = "#071D4F";
+const PURPLE = "#773AFB";
 
 export class RootErrorBoundary extends Component<Props, State> {
     state: State = { error: null };
@@ -63,18 +63,18 @@ export class RootErrorBoundary extends Component<Props, State> {
                     gap: "1rem",
                     padding: "2rem",
                     textAlign: "center",
-                    background: NAVY,
-                    color: "#ffffff",
-                    fontFamily: "'DM Sans', system-ui, -apple-system, sans-serif",
+                    background: "#F5F5F8",
+                    color: NAVY,
+                    fontFamily: "Inter, system-ui, -apple-system, sans-serif",
                 }}
             >
                 <div style={{ fontSize: "1.35rem", fontWeight: 700 }}>
-                    Simplia<span style={{ color: AMBER }}>Leads</span>
+                    Simplia<span style={{ color: PURPLE }}>Leads</span>
                 </div>
                 <h1 style={{ fontSize: "1.5rem", fontWeight: 700, margin: 0 }}>
                     {chunk ? "La aplicación se actualizó" : "Algo salió mal"}
                 </h1>
-                <p style={{ maxWidth: "28rem", color: "#c9d2e8", lineHeight: 1.5, margin: 0 }}>
+                <p style={{ maxWidth: "28rem", color: "#5F6F8C", lineHeight: 1.5, margin: 0 }}>
                     {chunk
                         ? "Publicamos una versión nueva mientras tenías la app abierta. Recarga para cargar la versión más reciente."
                         : "Ocurrió un error inesperado. Recarga la página; si el problema persiste, contacta a soporte."}
@@ -85,10 +85,10 @@ export class RootErrorBoundary extends Component<Props, State> {
                     style={{
                         marginTop: "0.5rem",
                         padding: "0.65rem 1.5rem",
-                        borderRadius: "0.5rem",
+                        borderRadius: "0.7rem",
                         border: "none",
-                        background: AMBER,
-                        color: NAVY,
+                        background: "linear-gradient(115deg, #773AFB 0%, #8F64F4 100%)",
+                        color: "#ffffff",
                         fontWeight: 700,
                         fontSize: "0.95rem",
                         cursor: "pointer",

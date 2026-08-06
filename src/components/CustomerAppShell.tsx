@@ -25,6 +25,7 @@ import { CustomerServiceNoticeBanner } from '@/features/provider-status/ui/Custo
 import { UsageAlertsBanner } from '@/features/billing/ui/UsageAlertsBanner';
 import { getAdminViewTarget, setAdminViewTarget } from '@/lib/adminViewContext';
 import { setChatwootAccountId, setChatwootBaseUrl } from '@/lib/chatwootRuntimeConfig';
+import { BrandMonogram, BrandWordmark } from '@/shared/ui/brand';
 import {
     getCustomerNavItems,
     isCustomerNavItemActive,
@@ -85,12 +86,12 @@ export const CustomerAppShell = ({ children }: { children: ReactNode }) => {
     return (
         <SidebarProvider defaultOpen>
             <Sidebar collapsible="icon" variant="sidebar">
-                <SidebarHeader className="border-b p-3">
+                <SidebarHeader className="border-b border-sidebar-border p-3">
                     <Link to="/" className="flex min-h-12 items-center gap-3 overflow-hidden px-1">
-                        <img src="/logo_simplia.png" alt="Simplia" className="h-8 w-auto shrink-0 object-contain" />
+                        <BrandMonogram className="h-9 w-9 shrink-0" />
                         <div className="min-w-0 group-data-[collapsible=icon]:hidden">
-                            <p className="truncate text-sm font-semibold text-[#152252]">SimpliaLeads</p>
-                            <p className="truncate text-[10px] uppercase text-muted-foreground">Control comercial</p>
+                            <BrandWordmark compact />
+                            <p className="mt-1 truncate text-[10px] font-medium uppercase tracking-[0.12em] text-muted-foreground">Control comercial</p>
                         </div>
                     </Link>
                 </SidebarHeader>
@@ -136,11 +137,11 @@ export const CustomerAppShell = ({ children }: { children: ReactNode }) => {
                 <SidebarRail />
             </Sidebar>
 
-            <SidebarInset className="min-w-0 bg-slate-50/50">
-                <header className="sticky top-0 z-40 flex h-14 items-center gap-3 border-b bg-background/95 px-4 backdrop-blur">
+            <SidebarInset className="min-w-0 bg-background">
+                <header className="sticky top-0 z-40 flex h-16 items-center gap-3 border-b border-border bg-white/90 px-4 backdrop-blur-xl sm:px-6">
                     <SidebarTrigger className="shrink-0" />
                     <div className="h-5 w-px bg-border" />
-                    <h1 className="truncate text-base font-semibold text-[#152252]">{pageTitle}</h1>
+                    <h1 className="truncate text-base font-bold text-[#071D4F]">{pageTitle}</h1>
                 </header>
                 {isAdminViewingAs && (
                     <div className="flex flex-wrap items-center justify-between gap-3 border-b bg-amber-50 px-4 py-2 text-sm text-amber-900 sm:px-6">
@@ -163,7 +164,7 @@ export const CustomerAppShell = ({ children }: { children: ReactNode }) => {
                                     : <>Prueba gratuita activa hasta <strong>{new Intl.DateTimeFormat('es-EC', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(accessState.trialEndsAt))}</strong>.</>}
                             </span>
                         </p>
-                        <Button asChild size="sm" className="shrink-0 bg-[#152252] text-white hover:bg-[#152252]/90">
+                        <Button asChild size="sm" className="shrink-0">
                             <Link to="/ajustes/elegir-plan">
                                 {accessState.paymentUnderReview ? 'Ver estado del pago' : 'Elegir plan y activar'}
                             </Link>
@@ -172,7 +173,7 @@ export const CustomerAppShell = ({ children }: { children: ReactNode }) => {
                 )}
                 <CustomerServiceNoticeBanner />
                 <UsageAlertsBanner />
-                <main className="min-w-0 flex-1 px-4 py-6 sm:px-6 lg:px-8">
+                <main className="min-w-0 flex-1 px-4 py-6 sm:px-6 lg:px-8 xl:px-10">
                     {children}
                 </main>
             </SidebarInset>

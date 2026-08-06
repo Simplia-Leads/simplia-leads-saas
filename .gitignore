@@ -69,3 +69,6 @@ scripts/.n8n_backups/
 # ensucian `git status` con decenas de PNG.
 tmp/
 artifacts/
+
+# Capturas y snapshots locales de QA visual con Playwright CLI
+.playwright-cli/

@@ -29,9 +29,9 @@ const errorMessage = (error: unknown) => {
 
 const TopBar = () => (
     <PublicAccessHeader>
-            <p className="text-sm text-[#666174]">
+            <p className="text-sm text-[#5F6F8C]">
                 ¿Ya tienes cuenta?{" "}
-                <Link to="/login" className="font-semibold text-[#6D35F2] underline-offset-4 hover:underline">
+                <Link to="/login" className="font-semibold text-[#773AFB] underline-offset-4 hover:underline">
                     Iniciar sesión
                 </Link>
             </p>
@@ -151,7 +151,7 @@ const Register = () => {
     if (!token) {
         if (trialOfferQuery.isLoading) {
             return (
-                <div className="public-access-theme flex min-h-screen items-center justify-center bg-[#FBFAFF]">
+                <div className="public-access-theme flex min-h-screen items-center justify-center bg-[#F5F5F8]">
                     <Loader2 className="h-8 w-8 animate-spin text-primary" />
                 </div>
             );
@@ -159,7 +159,7 @@ const Register = () => {
         const offer = trialOfferQuery.data;
         if (submitted) {
             return (
-                <div className="public-access-theme min-h-screen bg-[#FBFAFF]">
+                <div className="public-access-theme min-h-screen bg-[#F5F5F8]">
                     <TopBar />
                     <div className="mx-auto flex max-w-md items-center justify-center px-5 py-20">
                         <Card className="w-full">
@@ -179,7 +179,7 @@ const Register = () => {
             );
         }
         return (
-            <div className="public-access-theme min-h-screen bg-[#FBFAFF]">
+            <div className="public-access-theme min-h-screen bg-[#F5F5F8]">
                 <TopBar />
                 <main className={`${publicContentContainerClass} grid gap-10 py-12 lg:grid-cols-[minmax(0,1fr)_380px] xl:grid-cols-[minmax(0,1fr)_420px]`}>
                     <section>
@@ -262,7 +262,7 @@ const Register = () => {
                                 ["4", "Elige cómo continuar", "Selecciona plan y paga por transferencia o PayPhone."],
                             ].map(([step, title, detail]) => (
                                 <div key={step} className="flex gap-3">
-                                    <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[#6D35F2] text-xs font-bold text-white">{step}</span>
+                                    <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[#773AFB] text-xs font-bold text-white">{step}</span>
                                     <div><p className="text-sm font-semibold text-slate-900">{title}</p><p className="text-xs leading-relaxed text-slate-500">{detail}</p></div>
                                 </div>
                             ))}
@@ -276,7 +276,7 @@ const Register = () => {
 
     if (checkoutQuery.isLoading) {
         return (
-            <div className="public-access-theme flex min-h-screen items-center justify-center bg-[#FBFAFF]">
+            <div className="public-access-theme flex min-h-screen items-center justify-center bg-[#F5F5F8]">
                 <Loader2 className="h-8 w-8 animate-spin text-primary" />
             </div>
         );
@@ -284,7 +284,7 @@ const Register = () => {
 
     if (checkoutQuery.error || !checkoutQuery.data) {
         return (
-            <div className="public-access-theme min-h-screen bg-[#FBFAFF]">
+            <div className="public-access-theme min-h-screen bg-[#F5F5F8]">
                 <TopBar />
                 <div className="mx-auto max-w-lg px-5 py-20">
                     <Alert variant="destructive">
@@ -303,7 +303,7 @@ const Register = () => {
 
     if (submitted) {
         return (
-            <div className="public-access-theme min-h-screen bg-[#FBFAFF]">
+            <div className="public-access-theme min-h-screen bg-[#F5F5F8]">
                 <TopBar />
                 <div className="mx-auto flex max-w-md items-center justify-center px-5 py-20">
                     <Card className="w-full">
@@ -328,7 +328,7 @@ const Register = () => {
 
     if (checkout.status !== "approved") {
         return (
-            <div className="public-access-theme min-h-screen bg-[#FBFAFF]">
+            <div className="public-access-theme min-h-screen bg-[#F5F5F8]">
                 <TopBar />
                 <div className="mx-auto max-w-lg px-5 py-20">
                     <Alert>
@@ -347,7 +347,7 @@ const Register = () => {
     }
 
     return (
-        <div className="public-access-theme min-h-screen bg-[#FBFAFF]">
+        <div className="public-access-theme min-h-screen bg-[#F5F5F8]">
             <TopBar />
             <main className={`${publicContentContainerClass} grid gap-8 py-12 lg:grid-cols-[minmax(0,1fr)_400px] xl:grid-cols-[minmax(0,1fr)_440px]`}>
                 <section>

@@ -110,7 +110,7 @@ const Team = () => {
     return (
         <div className="mx-auto max-w-4xl space-y-6">
                 <div>
-                    <h2 className="text-2xl font-bold text-[#152252]">Equipo</h2>
+                    <h2 className="text-2xl font-bold text-[#071D4F]">Equipo</h2>
                     <p className="mt-1 text-sm text-muted-foreground">Invita integrantes y asigna el acceso necesario para su trabajo.</p>
                 </div>
 

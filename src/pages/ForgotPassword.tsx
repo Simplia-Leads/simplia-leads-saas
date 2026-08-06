@@ -31,7 +31,7 @@ const ForgotPassword = () => {
     };
 
     return (
-        <PublicAccessPage header={<PublicAccessHeader><Link to="/login" className="font-semibold text-[#6D35F2] hover:underline">Iniciar sesión</Link></PublicAccessHeader>}>
+        <PublicAccessPage header={<PublicAccessHeader><Link to="/login" className="font-semibold text-[#773AFB] hover:underline">Iniciar sesión</Link></PublicAccessHeader>}>
                 <div className={`w-full max-w-md border p-8 sm:p-10 ${publicCardClass}`}>
                     {submitted ? (
                         <div className="text-center">

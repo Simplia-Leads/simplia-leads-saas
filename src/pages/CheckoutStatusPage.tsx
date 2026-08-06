@@ -185,7 +185,7 @@ const CheckoutStatusPage = () => {
 
     if (!token) {
         return (
-            <div className="public-access-theme flex min-h-screen items-center justify-center bg-[#FBFAFF] px-5">
+            <div className="public-access-theme flex min-h-screen items-center justify-center bg-[#F5F5F8] px-5">
                 <Alert variant="destructive" className="max-w-lg">
                     <AlertTitle>Enlace inválido</AlertTitle>
                     <AlertDescription>
@@ -201,7 +201,7 @@ const CheckoutStatusPage = () => {
 
     if (statusQuery.isLoading) {
         return (
-            <div className="public-access-theme flex min-h-screen items-center justify-center bg-[#FBFAFF]">
+            <div className="public-access-theme flex min-h-screen items-center justify-center bg-[#F5F5F8]">
                 <Loader2 className="h-8 w-8 animate-spin text-primary" />
             </div>
         );
@@ -209,7 +209,7 @@ const CheckoutStatusPage = () => {
 
     if (statusQuery.error || !statusQuery.data) {
         return (
-            <div className="public-access-theme flex min-h-screen items-center justify-center bg-[#FBFAFF] px-5">
+            <div className="public-access-theme flex min-h-screen items-center justify-center bg-[#F5F5F8] px-5">
                 <Alert variant="destructive" className="max-w-lg">
                     <AlertTitle>No se pudo cargar el estado</AlertTitle>
                     <AlertDescription>
@@ -246,11 +246,11 @@ const CheckoutStatusPage = () => {
             : [];
 
     return (
-        <div className="public-access-theme min-h-screen bg-[#FBFAFF]">
+        <div className="public-access-theme min-h-screen bg-[#F5F5F8]">
             <PublicAccessHeader>
                     <div className="flex items-center gap-4 text-sm">
-                        <Link to="/checkout/status" className="font-semibold text-[#6D35F2] hover:underline">Solicitar enlace</Link>
-                        <Link to="/login" className="font-semibold text-[#0B0B14] hover:underline">Login</Link>
+                        <Link to="/checkout/status" className="font-semibold text-[#773AFB] hover:underline">Solicitar enlace</Link>
+                        <Link to="/login" className="font-semibold text-[#071D4F] hover:underline">Login</Link>
                     </div>
             </PublicAccessHeader>
 
@@ -334,7 +334,7 @@ const CheckoutStatusPage = () => {
                             <div className="flex justify-between gap-4"><span className="text-slate-500">Referencia</span><strong>{checkout.payment?.providerReference ?? "—"}</strong></div>
                             <div className="border-t pt-3">
                                 <p className="text-xs uppercase tracking-wide text-slate-500">Total inicial</p>
-                                <p className="font-display text-3xl font-extrabold text-[#6D35F2]">{money.format(checkout.totalAmountUsd)}</p>
+                                <p className="font-display text-3xl font-extrabold text-[#773AFB]">{money.format(checkout.totalAmountUsd)}</p>
                             </div>
                         </CardContent>
                     </Card>

@@ -21,7 +21,7 @@ const TermsPage = () => {
         : "Fecha vigente";
 
     return (
-        <div className="public-access-theme min-h-screen bg-[#FBFAFF]">
+        <div className="public-access-theme min-h-screen bg-[#F5F5F8]">
             <PublicAccessHeader homeTo="/login" eyebrow="Documento legal de contratación" />
 
             {query.isLoading ? (
@@ -35,11 +35,11 @@ const TermsPage = () => {
             ) : (
                 <article className={`mx-auto my-8 max-w-4xl border px-6 py-8 text-slate-800 sm:px-12 sm:py-10 ${publicCardClass}`}>
                     <header className="mb-8 border-b border-slate-200 pb-6 text-center">
-                        <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-xl bg-gradient-to-br from-[#6D35F2] to-[#8B5CF6] text-white">
+                        <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-xl bg-gradient-to-br from-[#773AFB] to-[#8F64F4] text-white">
                             <FileText className="h-6 w-6" />
                         </div>
                         <h1 className="flex items-center justify-center gap-2 font-display text-2xl font-bold text-slate-950">
-                            <ShieldCheck className="h-5 w-5 text-[#6D35F2]" />
+                            <ShieldCheck className="h-5 w-5 text-[#773AFB]" />
                             {terms.title}
                         </h1>
                         <p className="mt-2 text-sm text-slate-500">
@@ -52,7 +52,7 @@ const TermsPage = () => {
                             if (block.type === "heading") {
                                 const Tag = block.level <= 1 ? "h2" : "h3";
                                 return (
-                                    <Tag key={`${block.text}-${index}`} className="pt-4 font-display text-lg font-bold uppercase tracking-wide text-[#5C2AD7]">
+                                    <Tag key={`${block.text}-${index}`} className="pt-4 font-display text-lg font-bold uppercase tracking-wide text-[#5D25DB]">
                                         {block.text}
                                     </Tag>
                                 );

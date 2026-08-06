@@ -69,8 +69,8 @@ const CheckoutLookupPage = () => {
     const sent = mutation.isSuccess;
 
     return (
-        <div className="public-access-theme min-h-screen bg-[#FBFAFF]">
-            <PublicAccessHeader><Link to="/login" className="text-sm font-semibold text-[#6D35F2] hover:underline">Iniciar sesión</Link></PublicAccessHeader>
+        <div className="public-access-theme min-h-screen bg-[#F5F5F8]">
+            <PublicAccessHeader><Link to="/login" className="text-sm font-semibold text-[#773AFB] hover:underline">Iniciar sesión</Link></PublicAccessHeader>
 
             {isPayphoneReturn && !returnError ? (
                 <main className={`${publicContentContainerClass} flex items-center justify-center py-24`}>

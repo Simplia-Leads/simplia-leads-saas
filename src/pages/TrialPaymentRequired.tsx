@@ -26,7 +26,7 @@ const TrialPaymentRequired = ({ accessState }: { accessState: OrganizationAccess
     return (
         <main className="flex min-h-screen items-center justify-center bg-slate-50 px-5 py-12">
             <Card className="w-full max-w-xl overflow-hidden border-0 shadow-xl">
-                <div className="bg-[#152252] px-8 py-7 text-white">
+                <div className="bg-[#071D4F] px-8 py-7 text-white">
                     <p className="font-display text-xl font-bold">
                         Simplia<span className="text-[hsl(45,93%,58%)]">Leads</span>
                     </p>

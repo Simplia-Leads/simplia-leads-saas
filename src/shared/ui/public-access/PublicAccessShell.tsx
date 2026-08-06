@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { Link } from "react-router-dom";
+import { BrandPattern, BrandWordmark } from "@/shared/ui/brand";
 
 type PublicAccessHeaderProps = {
     children?: ReactNode;
@@ -14,12 +15,7 @@ export const publicContentContainerClass =
     "mx-auto w-full max-w-[1500px] px-5 sm:px-8 lg:px-10 xl:px-12";
 
 export const PublicAccessBrand = ({ compact = false }: { compact?: boolean }) => (
-    <div>
-        <p className={`${compact ? "text-xl" : "text-2xl"} font-display font-bold tracking-[-0.04em] text-[#0B0B14]`}>
-            Simplia<span className="text-[#6D35F2]">Leads</span>
-        </p>
-        {!compact && <p className="mt-1 text-sm text-[#666174]">Agentes IA para empresas</p>}
-    </div>
+    <BrandWordmark compact={compact} showTagline={!compact} />
 );
 
 export const PublicAccessHeader = ({ children, eyebrow, homeTo = "/login" }: PublicAccessHeaderProps) => (
@@ -28,7 +24,7 @@ export const PublicAccessHeader = ({ children, eyebrow, homeTo = "/login" }: Pub
             <Link to={homeTo} aria-label="Ir al inicio de SimpliaLeads">
                 <PublicAccessBrand compact />
             </Link>
-            <div className="flex flex-wrap items-center gap-4 text-sm text-[#666174]">
+            <div className="flex flex-wrap items-center gap-4 text-sm text-muted-foreground">
                 {eyebrow && <span className="hidden uppercase tracking-[0.18em] sm:inline">{eyebrow}</span>}
                 {children}
             </div>
@@ -44,9 +40,10 @@ type PublicAccessPageProps = {
 };
 
 export const PublicAccessPage = ({ children, className = "", header, variant = "centered" }: PublicAccessPageProps) => (
-    <div className="public-access-theme relative min-h-screen overflow-hidden bg-[#FBFAFF] text-[#0B0B14]">
+    <div className="public-access-theme relative min-h-screen overflow-hidden bg-background text-foreground">
         <div aria-hidden className="public-access-orb public-access-orb-left" />
         <div aria-hidden className="public-access-orb public-access-orb-right" />
+        <BrandPattern className="right-4 top-24 hidden lg:block" />
         {header}
         <main
             className={`relative z-[1] ${
@@ -60,6 +57,6 @@ export const PublicAccessPage = ({ children, className = "", header, variant = "
     </div>
 );
 
-export const publicCardClass = "public-access-card border-[#E6E1F2] bg-white/85";
+export const publicCardClass = "public-access-card border-border bg-white/90";
 export const publicPrimaryButtonClass = "public-access-primary h-12 font-semibold text-white";
-export const publicInputClass = "h-12 border-[#E6E1F2] bg-white/80 focus-visible:ring-[#6D35F2]";
+export const publicInputClass = "h-12 border-border bg-white/90 focus-visible:ring-primary/25";

@@ -5,6 +5,7 @@ import { DashboardDataProvider } from "@/context/DashboardDataContext";
 import LegacyOnboardingRedirect from "@/app/LegacyOnboardingRedirect";
 import PreservingRedirect from "@/app/PreservingRedirect";
 import { LEGACY_ONBOARDING_PATH, ONBOARDING_PATH } from "@/app/routes";
+import { BrandMonogram } from "@/shared/ui/brand";
 
 const Login = lazy(() => import("@/pages/Login"));
 const Register = lazy(() => import("@/pages/Register"));
@@ -39,8 +40,9 @@ const AdminPortalPage = lazy(() => import("@/features/admin/ui/AdminPortalPage")
 const AdminOrgDashboardView = lazy(() => import("@/features/admin/ui/AdminOrgDashboardView"));
 
 const RouteFallback = () => (
-    <div className="flex min-h-screen items-center justify-center text-sm text-muted-foreground">
-        Cargando...
+    <div className="flex min-h-screen flex-col items-center justify-center gap-4 bg-background text-sm text-muted-foreground" role="status" aria-live="polite">
+        <BrandMonogram className="animate-pulse" />
+        <span>Cargando...</span>
     </div>
 );
 

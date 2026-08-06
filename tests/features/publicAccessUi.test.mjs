@@ -46,11 +46,11 @@ test("todas las rutas públicas conservan sus componentes y parámetros", () => 
 
 test("el tema público está encapsulado y conserva la paleta aprobada", () => {
     assert.match(shell, /public-access-theme/);
-    assert.match(shell, /#0B0B14/);
-    assert.match(shell, /#6D35F2/);
+    assert.match(shell, /BrandWordmark/);
+    assert.match(shell, /bg-background/);
     assert.match(styles, /\.public-access-theme/);
-    assert.match(styles, /#fbfaff/i);
-    assert.match(styles, /#8b5cf6/i);
+    assert.match(styles, /#f5f5f8/i);
+    assert.match(styles, /#8f64f4/i);
     assert.match(styles, /\.public-access-theme\s*\{[\s\S]*?isolation:\s*isolate/);
     assert.match(styles, /\.public-access-theme::before\s*\{[\s\S]*?z-index:\s*-1/);
 });
