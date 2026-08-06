@@ -5051,6 +5051,39 @@ export type Database = {
           },
         ]
       }
+      n8n_alert_recipients: {
+        Row: {
+          channel: string
+          created_at: string
+          created_by: string | null
+          destination: string
+          enabled: boolean
+          id: string
+          label: string | null
+          updated_at: string
+        }
+        Insert: {
+          channel: string
+          created_at?: string
+          created_by?: string | null
+          destination: string
+          enabled?: boolean
+          id?: string
+          label?: string | null
+          updated_at?: string
+        }
+        Update: {
+          channel?: string
+          created_at?: string
+          created_by?: string | null
+          destination?: string
+          enabled?: boolean
+          id?: string
+          label?: string | null
+          updated_at?: string
+        }
+        Relationships: []
+      }
       n8n_chat_histories: {
         Row: {
           bre_project_id: string | null
@@ -7772,6 +7805,14 @@ export type Database = {
       mark_trial_cleanup_pending: {
         Args: { p_organization_id: string; p_reason: string }
         Returns: boolean
+      }
+      n8n_alert_targets: {
+        Args: never
+        Returns: {
+          configured: boolean
+          emails: string
+          whatsapp_numbers: string[]
+        }[]
       }
       organization_has_operational_access: {
         Args: { p_organization_id: string }

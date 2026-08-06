@@ -16,6 +16,7 @@ import {
     X,
 } from "lucide-react";
 import { toast } from "sonner";
+import { N8nAlertRecipientsCard } from "./N8nAlertRecipientsCard";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -941,6 +942,11 @@ export const OperationsTab = () => {
                     </Card>
                 ))}
             </section>
+
+            {/* Avisos de errores de los workflows de n8n. Va aqui, junto a los
+                destinatarios del monitor de proveedores, porque responde la misma
+                pregunta: a quien se avisa cuando algo tecnico se rompe. */}
+            <N8nAlertRecipientsCard />
 
             <div className="grid gap-6 lg:grid-cols-2">
                 <TechnicalRecipientsCard dashboard={dashboard} />

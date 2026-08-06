@@ -215,6 +215,23 @@ tocar parámetros cuando se añade un flujo nuevo**: basta con apuntarlo en su
 > Tu deploy en el correo justin.gomezcoello@simpliaconsulting.com para «\<nombre del flujo\>» en n8n
 > acaba de tener un error. VERIFICA CORREO!
 
+### Quién recibe los avisos: se administra desde `/admin` → Operación
+
+Los destinatarios ya **no** están escritos dentro de los nodos. Viven en
+`public.n8n_alert_recipients` (canal `email` o `whatsapp`, destino, etiqueta, activo/pausado) y se
+administran desde la tarjeta «Avisos de errores de n8n» del portal. Es una lista de **Simplia**, no
+del negocio: el mensaje de un error lleva trazas, nombres de nodo y el payload de la ejecución, por
+eso la RLS de esa tabla es `check_is_platform_admin()` y nada más.
+
+El workflow los lee con `public.n8n_alert_targets()`, que devuelve los correos ya unidos por coma
+(lo que acepta el nodo de Gmail) y los teléfonos como array. El nodo `Fan Out WhatsApp Recipients`
+reparte esa lista en un item por número, porque el nodo de WhatsApp envía a uno por item.
+
+**Nunca se queda mudo**: si alguien vacía la lista o pausa a todo el mundo, tanto la función SQL como
+el propio workflow caen a los destinatarios por defecto. Un aviso de más es recuperable; uno que no
+llega, no. La interfaz avisa cuando un canal se queda sin nadie, porque quien vació la lista
+probablemente creía estar apagando los avisos.
+
 ### Lo que estaba roto y ya no
 
 1. **No registraba ni un error.** Escribía en `public."N8N_error_Logs"`, una tabla que **no existe**
@@ -233,6 +250,17 @@ tocar parámetros cuando se añade un flujo nuevo**: basta con apuntarlo en su
    `binaryMode` y `active` quedaron idénticos).
 6. El lienzo tenía una nota adhesiva con un **token de larga duración de WhatsApp en texto plano**.
    Retirada.
+7. **El correo nunca salía.** El nodo apuntaba a la credencial de Gmail `7Se3B6PKG2BmiMxM`, que es una
+   **referencia colgada**: n8n responde `Credential ... does not exist`. Como el nodo lleva
+   `onError: continueRegularOutput`, la ejecución terminaba en verde igual. Se cambió a
+   `cP4ocxbIzELoCphX`, la que usan los otros dos workflows de errores que sí funcionan.
+8. **`Log Error` tampoco escribía**, ahora por otro motivo: el CHECK
+   `n8n_error_logs_tenant_linkage_required` exigía `organization_id` Y `bre_project_id`. Se escribió
+   dando por hecho que todo error pertenece a un negocio, y no es así — un error de sintaxis en un
+   nodo o un cron que no arranca son fallos de plataforma. Ahora el CHECK admite las dos formas
+   (ambas columnas, o ninguna) y sigue prohibiendo la fila a medias. De paso se cerró una fuga: la
+   policy dejaba leer toda fila sin organización a **cualquier** usuario autenticado, y con este
+   cambio esas filas pasan a ser justo las internas de Simplia.
 
 `organization_id` y `bre_project_id` quedan `NULL` en `n8n_error_logs` a propósito: el aviso de error
 de n8n no dice a qué negocio pertenecía la ejecución. Es preferible un registro honesto a uno

@@ -34,11 +34,15 @@ export const WORKFLOW_ID = "lwvhKbhFCKEPXJth";
 export const WORKFLOW_NAME = "Technical Support Simplia Leads";
 
 /**
- * Bandeja de soporte de Simplia. Es a la vez el destinatario del correo y el
- * primer parámetro de la plantilla de WhatsApp ("...en el correo X ... VERIFICA
- * CORREO!"), justamente para que no puedan apuntar a sitios distintos.
+ * Los destinatarios ya NO se escriben aqui: salen de
+ * `public.n8n_alert_recipients`, administrable desde /admin -> Operacion. Antes
+ * sumar a alguien del equipo obligaba a entrar al workflow.
+ *
+ * `public.n8n_alert_targets()` nunca devuelve vacio: si la lista se queda sin
+ * nadie activo cae a los valores por defecto, porque un aviso de mas es
+ * recuperable y uno que nunca llega no.
  */
-const SUPPORT_INBOX = "justin.gomezcoello@simpliaconsulting.com";
+const TARGETS_NODE = "Load Alert Recipients";
 
 /** Plantilla de utilidad ya aprobada. 3 parámetros: correo, flujo, plataforma. */
 const WHATSAPP_TEMPLATE = "aviso_crash|es";
@@ -46,7 +50,11 @@ const WHATSAPP_PHONE_NUMBER_ID = "735363923004637";
 const WHATSAPP_RECIPIENT = "+593980267544";
 
 const POSTGRES_CREDENTIAL = { id: "0bbeSrwCut57D5Gb", name: "Simplia Leads SaaS Production" };
-const GMAIL_CREDENTIAL = { id: "7Se3B6PKG2BmiMxM", name: "justin.gomezcoello@simpliaconsulting.com" };
+// La credencial anterior (7Se3B6PKG2BmiMxM) es una REFERENCIA COLGADA: n8n
+// responde `Credential ... does not exist`, asi que el correo nunca salia y la
+// ejecucion igual terminaba en verde. Esta es la que usan los otros dos
+// workflows de errores que si funcionan.
+const GMAIL_CREDENTIAL = { id: "cP4ocxbIzELoCphX", name: "justin.gomezcoello@simpliaconsulting.com   Oauth" };
 const WHATSAPP_CREDENTIAL = { id: "fjbYosqmvz5gRehX", name: "chatwoot facturas POINT" };
 
 const BUILD_REPORT_CODE = `// Normaliza el aviso de error, venga de donde venga.
@@ -101,6 +109,48 @@ return [{
     error_payload: source,
   },
 }];`;
+
+/**
+ * Últimos recursos si la base no responde. Duplican la semilla de
+ * `n8n_alert_recipients` a propósito: son la red de seguridad de la red de
+ * seguridad, y tienen que sobrevivir a que Postgres esté caído.
+ */
+const FALLBACK_EMAIL = "justin.gomezcoello@simpliaconsulting.com";
+const FALLBACK_WHATSAPP = "+593980267544";
+
+/**
+ * Reparte la lista de teléfonos en un item por destinatario y le adjunta a cada
+ * uno lo que necesita la plantilla.
+ *
+ * Aquí `.first()` es correcto —al revés que en el workflow de campañas— porque
+ * este flujo procesa SIEMPRE un único error: no hay lote que confundir.
+ */
+const FAN_OUT_WHATSAPP_CODE = `const report = $('Build Error Report').first().json;
+
+let targets = {};
+try {
+  targets = $('${TARGETS_NODE}').first().json || {};
+} catch (error) {
+  // El nodo de destinatarios fallo por completo: se avisa igual.
+  targets = {};
+}
+
+const phones = Array.isArray(targets.whatsapp_numbers) && targets.whatsapp_numbers.length
+  ? targets.whatsapp_numbers
+  : ['${FALLBACK_WHATSAPP}'];
+
+const emails = String(targets.emails || '${FALLBACK_EMAIL}');
+
+return phones
+  .map((phone) => String(phone || '').trim())
+  .filter(Boolean)
+  .map((phone) => ({
+    json: {
+      phone,
+      emails,
+      workflow_name: report.workflow_name,
+    },
+  }));`;
 
 /** Los datos del informe, leídos por nombre de nodo: el `$json` que llega al
  *  correo es la salida del INSERT, no el informe. */
@@ -216,34 +266,62 @@ export const buildWorkflow = () => ({
         },
         {
             parameters: {
-                sendTo: SUPPORT_INBOX,
+                operation: "executeQuery",
+                query: "select * from public.n8n_alert_targets();",
+                options: {},
+            },
+            type: "n8n-nodes-base.postgres",
+            typeVersion: 2.6,
+            position: [840, 200],
+            name: TARGETS_NODE,
+            credentials: { postgres: POSTGRES_CREDENTIAL },
+            // Si ni siquiera se puede leer la lista, se avisa igual: los nodos de
+            // abajo caen a los destinatarios por defecto.
+            onError: "continueRegularOutput",
+            alwaysOutputData: true,
+        },
+        {
+            parameters: {
+                sendTo: `={{ $('${TARGETS_NODE}').item.json.emails || '${FALLBACK_EMAIL}' }}`,
                 subject: "=[SimpliaLeads] Error en {{ $('Build Error Report').item.json.workflow_name }}",
                 message: EMAIL_HTML,
                 options: { appendAttribution: false },
             },
             type: "n8n-nodes-base.gmail",
             typeVersion: 2.1,
-            position: [840, 200],
+            position: [1060, 200],
             name: "Notify by Email",
             credentials: { gmailOAuth2: GMAIL_CREDENTIAL },
             onError: "continueRegularOutput",
             alwaysOutputData: true,
         },
         {
+            parameters: { jsCode: FAN_OUT_WHATSAPP_CODE },
+            type: "n8n-nodes-base.code",
+            typeVersion: 2,
+            position: [1280, 200],
+            name: "Fan Out WhatsApp Recipients",
+        },
+        {
             parameters: {
                 phoneNumberId: WHATSAPP_PHONE_NUMBER_ID,
-                recipientPhoneNumber: WHATSAPP_RECIPIENT,
+                // Un item por destinatario: el nodo de WhatsApp envía a UN número
+                // por ejecución de item, así que la lista se reparte antes.
+                recipientPhoneNumber: "={{ $json.phone }}",
                 template: WHATSAPP_TEMPLATE,
                 components: {
                     component: [
                         {
                             bodyParameters: {
                                 parameter: [
-                                    // 1) correo — el mismo al que se acaba de enviar el detalle.
-                                    { text: SUPPORT_INBOX },
+                                    // 1) a qué correo(s) llegó el detalle — el mensaje dice
+                                    //    "VERIFICA CORREO", así que tiene que nombrar la bandeja
+                                    //    real. Sale de la misma consulta que el nodo de Gmail y
+                                    //    por eso no pueden apuntar a sitios distintos.
+                                    { text: "={{ $json.emails }}" },
                                     // 2) en qué flujo — dinámico: esto es lo que evita duplicar
                                     //    este workflow una vez por cada flujo vigilado.
-                                    { text: "={{ $('Build Error Report').item.json.workflow_name }}" },
+                                    { text: "={{ $json.workflow_name }}" },
                                     // 3) en qué plataforma.
                                     { text: "n8n" },
                                 ],
@@ -254,16 +332,21 @@ export const buildWorkflow = () => ({
             },
             type: "n8n-nodes-base.whatsApp",
             typeVersion: 1.1,
-            position: [1060, 200],
+            position: [1500, 200],
             name: "Notify by WhatsApp",
             credentials: { whatsAppApi: WHATSAPP_CREDENTIAL },
+            // Un número dado de baja en Meta no debe impedir avisar al resto.
+            onError: "continueRegularOutput",
+            alwaysOutputData: true,
         },
     ],
     connections: {
         "Error Trigger": { main: [[{ node: "Build Error Report", type: "main", index: 0 }]] },
         "Build Error Report": { main: [[{ node: "Log Error", type: "main", index: 0 }]] },
-        "Log Error": { main: [[{ node: "Notify by Email", type: "main", index: 0 }]] },
-        "Notify by Email": { main: [[{ node: "Notify by WhatsApp", type: "main", index: 0 }]] },
+        "Log Error": { main: [[{ node: TARGETS_NODE, type: "main", index: 0 }]] },
+        [TARGETS_NODE]: { main: [[{ node: "Notify by Email", type: "main", index: 0 }]] },
+        "Notify by Email": { main: [[{ node: "Fan Out WhatsApp Recipients", type: "main", index: 0 }]] },
+        "Fan Out WhatsApp Recipients": { main: [[{ node: "Notify by WhatsApp", type: "main", index: 0 }]] },
     },
     settings: { executionOrder: "v1", timezone: "America/Guayaquil" },
 });
