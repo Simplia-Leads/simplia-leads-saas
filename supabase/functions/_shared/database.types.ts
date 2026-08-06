@@ -4556,9 +4556,8 @@ export type Database = {
           plan_name_snapshot: string
           public_token_hash: string
           razon_social: string
-          ruc: string | null
           status: string
-          tax_id: string | null
+          tax_id: string
           tax_id_country: string
           tax_usd: number
           telefono: string | null
@@ -4592,9 +4591,8 @@ export type Database = {
           plan_name_snapshot: string
           public_token_hash: string
           razon_social: string
-          ruc?: string | null
           status?: string
-          tax_id?: string | null
+          tax_id: string
           tax_id_country?: string
           tax_usd?: number
           telefono?: string | null
@@ -4628,9 +4626,8 @@ export type Database = {
           plan_name_snapshot?: string
           public_token_hash?: string
           razon_social?: string
-          ruc?: string | null
           status?: string
-          tax_id?: string | null
+          tax_id?: string
           tax_id_country?: string
           tax_usd?: number
           telefono?: string | null
@@ -5392,8 +5389,7 @@ export type Database = {
           direccion: string | null
           organization_id: string
           razon_social: string
-          ruc: string | null
-          tax_id: string | null
+          tax_id: string
           tax_id_country: string
           telefono: string | null
           updated_at: string
@@ -5404,8 +5400,7 @@ export type Database = {
           direccion?: string | null
           organization_id: string
           razon_social: string
-          ruc?: string | null
-          tax_id?: string | null
+          tax_id: string
           tax_id_country?: string
           telefono?: string | null
           updated_at?: string
@@ -5416,8 +5411,7 @@ export type Database = {
           direccion?: string | null
           organization_id?: string
           razon_social?: string
-          ruc?: string | null
-          tax_id?: string | null
+          tax_id?: string
           tax_id_country?: string
           telefono?: string | null
           updated_at?: string
@@ -5866,8 +5860,6 @@ export type Database = {
           organization_id: string
           payment_grace_ends_at: string | null
           registration_request_id: string | null
-          ruc: string | null
-          ruc_fingerprint: string | null
           status: string
           trial_ends_at: string | null
           trial_started_at: string | null
@@ -5887,8 +5879,6 @@ export type Database = {
           organization_id: string
           payment_grace_ends_at?: string | null
           registration_request_id?: string | null
-          ruc?: string | null
-          ruc_fingerprint?: string | null
           status?: string
           trial_ends_at?: string | null
           trial_started_at?: string | null
@@ -5908,8 +5898,6 @@ export type Database = {
           organization_id?: string
           payment_grace_ends_at?: string | null
           registration_request_id?: string | null
-          ruc?: string | null
-          ruc_fingerprint?: string | null
           status?: string
           trial_ends_at?: string | null
           trial_started_at?: string | null
@@ -7159,7 +7147,6 @@ export type Database = {
           customer_address: string | null
           customer_email: string | null
           customer_name: string | null
-          customer_ruc: string | null
           customer_tax_id: string | null
           customer_tax_id_country: string
           document_number: string | null
@@ -7198,7 +7185,6 @@ export type Database = {
           customer_address?: string | null
           customer_email?: string | null
           customer_name?: string | null
-          customer_ruc?: string | null
           customer_tax_id?: string | null
           customer_tax_id_country?: string
           document_number?: string | null
@@ -7237,7 +7223,6 @@ export type Database = {
           customer_address?: string | null
           customer_email?: string | null
           customer_name?: string | null
-          customer_ruc?: string | null
           customer_tax_id?: string | null
           customer_tax_id_country?: string
           document_number?: string | null
@@ -7409,7 +7394,6 @@ export type Database = {
           id: string
           organization_id: string | null
           outcome: string
-          ruc_fingerprint: string | null
         }
         Insert: {
           created_at?: string
@@ -7418,7 +7402,6 @@ export type Database = {
           id?: string
           organization_id?: string | null
           outcome: string
-          ruc_fingerprint?: string | null
         }
         Update: {
           created_at?: string
@@ -7427,7 +7410,6 @@ export type Database = {
           id?: string
           organization_id?: string | null
           outcome?: string
-          ruc_fingerprint?: string | null
         }
         Relationships: []
       }
@@ -7442,7 +7424,6 @@ export type Database = {
           last_outcome: string | null
           metadata: Json
           organization_id: string | null
-          ruc_fingerprint: string | null
           state: string
           trial_started_at: string | null
           updated_at: string
@@ -7457,7 +7438,6 @@ export type Database = {
           last_outcome?: string | null
           metadata?: Json
           organization_id?: string | null
-          ruc_fingerprint?: string | null
           state?: string
           trial_started_at?: string | null
           updated_at?: string
@@ -7472,7 +7452,6 @@ export type Database = {
           last_outcome?: string | null
           metadata?: Json
           organization_id?: string | null
-          ruc_fingerprint?: string | null
           state?: string
           trial_started_at?: string | null
           updated_at?: string
@@ -7581,8 +7560,6 @@ export type Database = {
           id: string
           ip_address: string | null
           metadata: Json
-          ruc: string | null
-          ruc_fingerprint: string | null
           status: string
           terms_document_id: string | null
           token_hash: string
@@ -7601,8 +7578,6 @@ export type Database = {
           id?: string
           ip_address?: string | null
           metadata?: Json
-          ruc?: string | null
-          ruc_fingerprint?: string | null
           status?: string
           terms_document_id?: string | null
           token_hash: string
@@ -7621,8 +7596,6 @@ export type Database = {
           id?: string
           ip_address?: string | null
           metadata?: Json
-          ruc?: string | null
-          ruc_fingerprint?: string | null
           status?: string
           terms_document_id?: string | null
           token_hash?: string
@@ -7881,7 +7854,6 @@ export type Database = {
           email_fingerprint: string
           organization_id: string
           reason: string
-          ruc_fingerprint: string
         }[]
       }
       mark_trial_activation_requested: {

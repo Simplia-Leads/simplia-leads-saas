@@ -182,12 +182,11 @@ where exists (
 union all
 -- INV-20: el registro antifraude guarda solo HMAC SHA-256 hex, nunca datos legibles.
 -- email_fingerprint es LA llave desde 20260807130000 (docs/business/SL-PMO-012);
--- ruc_fingerprint queda nullable durante la coexistencia (columna eliminada en
--- 20260808120000_tax_id_contract.sql) — solo se exige el formato cuando existe.
+-- ruc_fingerprint fue eliminado por completo en 20260808120000_tax_id_contract.sql
+-- (PR-2, aplicado 2026-08-06) — ya no existe la columna, nada que validar sobre ella.
 select 'INV-20 fingerprint antifraude invalido/PII', id::text
 from public.trial_identity_registry
 where email_fingerprint !~ '^[0-9a-f]{64}$'
-   or (ruc_fingerprint is not null and ruc_fingerprint !~ '^[0-9a-f]{64}$')
    or metadata ?| array['ruc', 'email', 'admin_email', 'billing_email', 'tax_id']
 
 union all

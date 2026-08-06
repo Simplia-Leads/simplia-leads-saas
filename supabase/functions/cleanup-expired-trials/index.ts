@@ -235,7 +235,7 @@ serve(async (req) => {
         // su PII al vencer; el fingerprint reservado permanece bloqueado.
         const { data: staleRegistrations, error: staleError } = await supabase
             .from("trial_registration_requests")
-            .select("id,ruc_fingerprint,email_fingerprint")
+            .select("id,email_fingerprint")
             .eq("status", "pending")
             .lte("expires_at", new Date().toISOString());
         if (staleError) throw new Error(staleError.message);
@@ -244,19 +244,12 @@ serve(async (req) => {
             for (const request of staleRows) {
                 await supabase.from("trial_cleanup_events").insert({
                     organization_id: null,
-                    ruc_fingerprint: cleanText(request.ruc_fingerprint) || "missing",
                     email_fingerprint: cleanText(request.email_fingerprint) || "missing",
                     outcome: "registration_audit_candidate",
                     details: { reason: "registration_unconfirmed", pii_stored: false },
                 });
             }
         } else {
-            // Keyed on email_fingerprint, not ruc_fingerprint: since
-            // docs/business/SL-PMO-012, new registrations never set
-            // ruc_fingerprint (nullable, kept only for pre-existing rows —
-            // see 20260807130000_trial_email_identity.sql), so a lookup by
-            // ruc_fingerprint would silently miss every trial created after
-            // that migration shipped.
             for (const request of staleRows) {
                 const identityFingerprint = cleanText(request.email_fingerprint);
                 if (!identityFingerprint) continue;
@@ -283,7 +276,7 @@ serve(async (req) => {
         if (forcedOrganizationId && forceAdmin) {
             const { data: trial, error } = await supabase
                 .from("organization_trials")
-                .select("organization_id,ruc_fingerprint,email_fingerprint,status")
+                .select("organization_id,email_fingerprint,status")
                 .eq("organization_id", forcedOrganizationId)
                 .maybeSingle();
             if (error) throw new Error(error.message);
@@ -302,14 +295,12 @@ serve(async (req) => {
         for (const candidate of candidates) {
             const organizationId = cleanText(candidate.organization_id);
             const reason = cleanText(candidate.reason) || "trial_expired";
-            const rucFingerprint = cleanText(candidate.ruc_fingerprint);
             const emailFingerprint = cleanText(candidate.email_fingerprint);
 
             try {
                 if (auditOnly) {
                     await supabase.from("trial_cleanup_events").insert({
                         organization_id: organizationId || null,
-                        ruc_fingerprint: rucFingerprint || "missing",
                         email_fingerprint: emailFingerprint || "missing",
                         outcome: "audit_candidate",
                         details: { reason, pii_stored: false },
@@ -468,8 +459,6 @@ serve(async (req) => {
                     .eq("consumed_organization_id", organizationId);
                 if (registrationDeleteError) throw new Error(registrationDeleteError.message);
 
-                // email_fingerprint, not ruc_fingerprint — see the comment on
-                // the stale-registrations block above.
                 await supabase
                     .from("trial_identity_registry")
                     .update({
@@ -499,7 +488,6 @@ serve(async (req) => {
 
                 await supabase.from("trial_cleanup_events").insert({
                     organization_id: organizationId,
-                    ruc_fingerprint: rucFingerprint,
                     email_fingerprint: emailFingerprint,
                     outcome: "purged",
                     details: {
@@ -518,7 +506,6 @@ serve(async (req) => {
             } catch (candidateError) {
                 await supabase.from("trial_cleanup_events").insert({
                     organization_id: organizationId || null,
-                    ruc_fingerprint: rucFingerprint || "missing",
                     email_fingerprint: emailFingerprint || "missing",
                     outcome: "failed",
                     details: { reason, error_code: "cleanup_failed", pii_stored: false },
