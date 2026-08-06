@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useAuth } from "@/context/useAuth";
-import { PublicAccessBrand, publicInputClass, publicPrimaryButtonClass } from "@/shared/ui/public-access/PublicAccessShell";
+import { PublicAccessBrand, publicInputClass, publicPrimaryButtonClass, publicWideContainerClass } from "@/shared/ui/public-access/PublicAccessShell";
 
 const errorMessage = (error: unknown) => {
     const msg = error instanceof Error ? error.message : (error as { message?: string })?.message || "";
@@ -51,8 +51,8 @@ const Login = () => {
         <div className="public-access-theme relative min-h-screen overflow-hidden bg-[#FBFAFF] text-[#0B0B14]">
             <div aria-hidden className="public-access-orb public-access-orb-left" />
             <div aria-hidden className="public-access-orb public-access-orb-right" />
-            <main className="relative z-[1] mx-auto grid min-h-screen w-full max-w-[1480px] items-center gap-10 px-5 py-8 sm:px-10 lg:grid-cols-[0.98fr_1.02fr] lg:gap-16 lg:px-12 xl:gap-24">
-                <section className="mx-auto w-full max-w-[590px] lg:py-3" aria-labelledby="login-hero-title">
+            <main className={`relative z-[1] grid min-h-screen items-center gap-10 py-8 lg:grid-cols-[minmax(0,0.95fr)_minmax(0,1.05fr)] lg:gap-16 xl:gap-24 ${publicWideContainerClass}`}>
+                <section className="mx-auto w-full max-w-[720px] lg:py-3" aria-labelledby="login-hero-title">
                     <PublicAccessBrand />
                     <div className="mt-10 sm:mt-14 lg:mt-20">
                         <h1 id="login-hero-title" className="font-display text-[2.7rem] font-bold leading-[1.03] tracking-[-0.055em] sm:text-6xl xl:text-[4.15rem]">
@@ -60,12 +60,12 @@ const Login = () => {
                             <span className="public-access-gradient-text">más leads</span><br />
                             en citas.
                         </h1>
-                        <p className="mt-5 max-w-[490px] text-base leading-7 text-[#666174] sm:text-lg">
+                        <p className="mt-5 max-w-[610px] text-base leading-7 text-[#666174] sm:text-lg">
                             SimpliaLeads responde, califica y da seguimiento a tus prospectos para que tu equipo se enfoque en cerrar ventas.
                         </p>
                     </div>
 
-                    <ul className="mt-8 hidden max-w-[500px] space-y-5 sm:block" aria-label="Beneficios de SimpliaLeads">
+                    <ul className="mt-8 hidden max-w-[620px] space-y-5 sm:block" aria-label="Beneficios de SimpliaLeads">
                         {BENEFITS.map(({ icon: Icon, title, detail }) => (
                             <li key={title} className="flex items-center gap-5">
                                 <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-[#E6E1F2] bg-white/65 text-[#373142] shadow-sm">
@@ -84,7 +84,7 @@ const Login = () => {
                     </p>
                 </section>
 
-                <section className="public-access-card mx-auto w-full max-w-[650px] border border-white/85 bg-white/78 p-6 sm:p-10 lg:p-12" aria-labelledby="login-title">
+                <section className="public-access-card mx-auto w-full max-w-[780px] border border-white/85 bg-white/78 p-6 sm:p-10 lg:p-12 xl:p-14" aria-labelledby="login-title">
                     <p className="text-xs font-bold uppercase tracking-[0.18em] text-[#6D35F2]">SimpliaLeads</p>
                     <h2 id="login-title" className="mt-3 font-display text-3xl font-bold tracking-[-0.035em] sm:text-4xl">Bienvenido de vuelta</h2>
                     <p className="mt-2 text-sm text-[#666174] sm:text-base">Gestiona tus leads, conversaciones y resultados.</p>

@@ -5,6 +5,7 @@ import { test } from "node:test";
 const read = (path) => readFileSync(new URL(`../../${path}`, import.meta.url), "utf8");
 const login = read("src/pages/Login.tsx");
 const register = read("src/pages/Register.tsx");
+const checkout = read("src/pages/CheckoutPage.tsx");
 const router = read("src/app/AppRouter.tsx");
 const shell = read("src/shared/ui/public-access/PublicAccessShell.tsx");
 const styles = read("src/index.css");
@@ -66,4 +67,16 @@ test("las superficies públicas usan el tema compartido", () => {
     ]) {
         assert.match(read(page), /PublicAccess|public-access-theme/, `${page} debe usar el tema público`);
     }
+});
+
+test("las superficies públicas usan contenedores fluidos amplios", () => {
+    assert.match(shell, /publicWideContainerClass/);
+    assert.match(shell, /max-w-\[1680px\]/);
+    assert.match(shell, /publicContentContainerClass/);
+    assert.match(shell, /max-w-\[1500px\]/);
+    assert.match(login, /publicWideContainerClass/);
+    assert.doesNotMatch(login, /max-w-\[1480px\]/);
+    assert.match(checkout, /publicWideContainerClass/);
+    assert.doesNotMatch(checkout, /max-w-6xl/);
+    assert.doesNotMatch(register, /grid max-w-5xl/);
 });

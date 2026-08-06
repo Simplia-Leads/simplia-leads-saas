@@ -7,6 +7,12 @@ type PublicAccessHeaderProps = {
     homeTo?: string;
 };
 
+export const publicWideContainerClass =
+    "mx-auto w-full max-w-[1680px] px-5 sm:px-8 lg:px-10 xl:px-12 2xl:px-14";
+
+export const publicContentContainerClass =
+    "mx-auto w-full max-w-[1500px] px-5 sm:px-8 lg:px-10 xl:px-12";
+
 export const PublicAccessBrand = ({ compact = false }: { compact?: boolean }) => (
     <div>
         <p className={`${compact ? "text-xl" : "text-2xl"} font-display font-bold tracking-[-0.04em] text-[#0B0B14]`}>
@@ -18,7 +24,7 @@ export const PublicAccessBrand = ({ compact = false }: { compact?: boolean }) =>
 
 export const PublicAccessHeader = ({ children, eyebrow, homeTo = "/login" }: PublicAccessHeaderProps) => (
     <header className="relative z-10 border-b border-white/70 bg-white/65 backdrop-blur-xl">
-        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-5 py-4 sm:px-8">
+        <div className={`${publicWideContainerClass} flex flex-wrap items-center justify-between gap-3 py-4`}>
             <Link to={homeTo} aria-label="Ir al inicio de SimpliaLeads">
                 <PublicAccessBrand compact />
             </Link>
@@ -43,8 +49,10 @@ export const PublicAccessPage = ({ children, className = "", header, variant = "
         <div aria-hidden className="public-access-orb public-access-orb-right" />
         {header}
         <main
-            className={`relative z-[1] mx-auto w-full px-5 sm:px-8 ${
-                variant === "wide" ? "max-w-6xl py-10 sm:py-14" : "flex max-w-5xl items-center justify-center py-14 sm:py-20"
+            className={`relative z-[1] ${
+                variant === "wide"
+                    ? `${publicWideContainerClass} py-10 sm:py-14`
+                    : "mx-auto flex w-full max-w-[1280px] items-center justify-center px-5 py-14 sm:px-8 sm:py-20 lg:px-10"
             } ${className}`}
         >
             {children}

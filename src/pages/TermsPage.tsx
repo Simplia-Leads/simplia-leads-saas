@@ -29,11 +29,11 @@ const TermsPage = () => {
                     <Loader2 className="h-8 w-8 animate-spin text-primary" />
                 </div>
             ) : !terms ? (
-                <div className="mx-auto max-w-3xl px-5 py-16 text-center text-slate-600">
+                <div className="mx-auto max-w-4xl px-5 py-16 text-center text-slate-600">
                     No se pudo cargar el documento. Intenta de nuevo más tarde.
                 </div>
             ) : (
-                <article className={`mx-auto my-8 max-w-3xl border px-8 py-10 text-slate-800 sm:px-12 ${publicCardClass}`}>
+                <article className={`mx-auto my-8 max-w-4xl border px-6 py-8 text-slate-800 sm:px-12 sm:py-10 ${publicCardClass}`}>
                     <header className="mb-8 border-b border-slate-200 pb-6 text-center">
                         <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-xl bg-gradient-to-br from-[#6D35F2] to-[#8B5CF6] text-white">
                             <FileText className="h-6 w-6" />

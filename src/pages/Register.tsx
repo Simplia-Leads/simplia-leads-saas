@@ -11,7 +11,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { useAuth } from "@/context/useAuth";
 import { paymentsOnboardingClient } from "@/features/payments-onboarding/infrastructure/PaymentsOnboardingClient";
 import { validateEcuadorianRuc } from "@/domain/billing/ruc";
-import { PublicAccessHeader } from "@/shared/ui/public-access/PublicAccessShell";
+import { PublicAccessHeader, publicContentContainerClass } from "@/shared/ui/public-access/PublicAccessShell";
 
 const money = new Intl.NumberFormat("es-EC", { style: "currency", currency: "USD", minimumFractionDigits: 2 });
 
@@ -182,7 +182,7 @@ const Register = () => {
         return (
             <div className="public-access-theme min-h-screen bg-[#FBFAFF]">
                 <TopBar />
-                <main className="mx-auto grid max-w-5xl gap-10 px-5 py-12 lg:grid-cols-[minmax(0,1fr)_360px]">
+                <main className={`${publicContentContainerClass} grid gap-10 py-12 lg:grid-cols-[minmax(0,1fr)_380px] xl:grid-cols-[minmax(0,1fr)_420px]`}>
                     <section>
                         <p className="text-xs font-semibold uppercase tracking-[0.22em] text-primary">Prueba gratuita · sin tarjeta</p>
                         <h1 className="mt-2 font-display text-4xl font-bold tracking-tight text-slate-950">Crea tu cuenta y prueba SimpliaLeads 5 días</h1>
@@ -346,7 +346,7 @@ const Register = () => {
     return (
         <div className="public-access-theme min-h-screen bg-[#FBFAFF]">
             <TopBar />
-            <main className="mx-auto grid max-w-5xl gap-8 px-5 py-12 lg:grid-cols-[minmax(0,1fr)_380px]">
+            <main className={`${publicContentContainerClass} grid gap-8 py-12 lg:grid-cols-[minmax(0,1fr)_400px] xl:grid-cols-[minmax(0,1fr)_440px]`}>
                 <section>
                     <p className="text-xs font-semibold uppercase tracking-[0.22em] text-primary">Pago aprobado</p>
                     <h1 className="mt-2 font-display text-4xl font-bold tracking-tight text-slate-950">Crea tu cuenta administrativa</h1>

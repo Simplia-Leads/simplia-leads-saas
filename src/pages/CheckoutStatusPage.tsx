@@ -13,7 +13,7 @@ import { fileToBase64, paymentsOnboardingClient } from "@/features/payments-onbo
 import { runPayphoneCajitaConfirm } from "@/features/payments-onboarding/infrastructure/payphoneCajitaReturn";
 import type { CheckoutStatus } from "@/features/payments-onboarding/model/types";
 import { useAuth } from "@/context/useAuth";
-import { PublicAccessHeader, publicCardClass } from "@/shared/ui/public-access/PublicAccessShell";
+import { PublicAccessHeader, publicCardClass, publicContentContainerClass } from "@/shared/ui/public-access/PublicAccessShell";
 
 const money = new Intl.NumberFormat("es-EC", { style: "currency", currency: "USD", minimumFractionDigits: 2 });
 
@@ -254,7 +254,7 @@ const CheckoutStatusPage = () => {
                     </div>
             </PublicAccessHeader>
 
-            <main className="mx-auto grid max-w-5xl gap-6 px-5 py-10 lg:grid-cols-[minmax(0,1fr)_340px]">
+            <main className={`${publicContentContainerClass} grid gap-6 py-10 lg:grid-cols-[minmax(0,1fr)_360px] xl:grid-cols-[minmax(0,1fr)_400px] xl:gap-8`}>
                 <div className="space-y-6">
                     {confirmMutation.isPending && (
                         <Alert>

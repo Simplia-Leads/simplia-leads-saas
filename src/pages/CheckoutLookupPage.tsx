@@ -10,7 +10,7 @@ import { Label } from "@/components/ui/label";
 import { validateEcuadorianRuc } from "@/domain/billing/ruc";
 import { paymentsOnboardingClient } from "@/features/payments-onboarding/infrastructure/PaymentsOnboardingClient";
 import { runPayphoneCajitaConfirm } from "@/features/payments-onboarding/infrastructure/payphoneCajitaReturn";
-import { PublicAccessHeader, publicCardClass, publicInputClass, publicPrimaryButtonClass } from "@/shared/ui/public-access/PublicAccessShell";
+import { PublicAccessHeader, publicCardClass, publicContentContainerClass, publicInputClass, publicPrimaryButtonClass } from "@/shared/ui/public-access/PublicAccessShell";
 
 const GENERIC_SUCCESS_MESSAGE = "Si encontramos una solicitud vigente con esos datos, enviaremos el enlace al correo administrativo.";
 
@@ -71,7 +71,7 @@ const CheckoutLookupPage = () => {
             <PublicAccessHeader><Link to="/login" className="text-sm font-semibold text-[#6D35F2] hover:underline">Iniciar sesión</Link></PublicAccessHeader>
 
             {isPayphoneReturn && !returnError ? (
-                <main className="mx-auto flex max-w-5xl items-center justify-center px-5 py-24">
+                <main className={`${publicContentContainerClass} flex items-center justify-center py-24`}>
                     <div className="flex flex-col items-center gap-4 text-center">
                         <Loader2 className="h-10 w-10 animate-spin text-primary" />
                         <p className="font-display text-xl text-slate-950">Confirmando tu pago con tarjeta…</p>
@@ -79,7 +79,7 @@ const CheckoutLookupPage = () => {
                     </div>
                 </main>
             ) : (
-            <main className="mx-auto flex max-w-5xl items-center justify-center px-5 py-14">
+            <main className={`${publicContentContainerClass} flex items-center justify-center py-14`}>
                 <Card className={`w-full max-w-xl ${publicCardClass}`}>
                     <CardHeader className="space-y-3 text-center">
                         <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-primary/10">

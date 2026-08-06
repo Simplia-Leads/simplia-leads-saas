@@ -13,7 +13,7 @@ import { fileToBase64, paymentsOnboardingClient } from "@/features/payments-onbo
 import type { BillingCycle, CheckoutPlan, OnboardingFeeOption } from "@/features/payments-onboarding/model/types";
 import { TermsDocumentDialog } from "@/features/payments-onboarding/ui/TermsDocumentDialog";
 import { useAuth } from "@/context/useAuth";
-import { PublicAccessHeader, publicPrimaryButtonClass } from "@/shared/ui/public-access/PublicAccessShell";
+import { PublicAccessHeader, publicPrimaryButtonClass, publicWideContainerClass } from "@/shared/ui/public-access/PublicAccessShell";
 
 const money = new Intl.NumberFormat("es-EC", { style: "currency", currency: "USD", minimumFractionDigits: 2 });
 const numberFormatter = new Intl.NumberFormat("es-EC");
@@ -295,7 +295,7 @@ const CheckoutPage = ({ mode = "legacy", embedded = false }: { mode?: "legacy" |
     return (
         <div className={embedded ? 'bg-transparent' : 'public-access-theme min-h-screen bg-[#FBFAFF]'}>
             {!embedded && <TopBar trialConversion={isTrialConversion} />}
-            <main className={`mx-auto max-w-6xl ${embedded ? 'px-0 py-0' : 'px-5 py-10'}`}>
+            <main className={embedded ? "px-0 py-0" : `${publicWideContainerClass} py-10`}>
                 <div className="mb-8 text-center">
                     <p className="text-xs font-semibold uppercase tracking-[0.22em] text-primary">{isTrialConversion ? "Activación de plan" : "Pago inicial"}</p>
                     <h1 className="mt-2 font-display text-4xl font-bold tracking-tight text-slate-950">
@@ -309,7 +309,7 @@ const CheckoutPage = ({ mode = "legacy", embedded = false }: { mode?: "legacy" |
                 </div>
 
                 <form
-                    className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_360px]"
+                    className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_360px] xl:grid-cols-[minmax(0,1fr)_400px] xl:gap-8"
                     onSubmit={(event) => {
                         event.preventDefault();
                         if (paymentMethod === "payphone") payphoneMutation.mutate();
