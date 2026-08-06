@@ -30,6 +30,14 @@ Documentos de dirección/PMO. Códigos **SL-PMO**. Fuente canónica (antes viví
 | `SL-PMO-009_Revision_Funcional_Control_Cambios_Soporte_SimpliaLeads_v1.0.md` / `.docx` | SL-PMO-009 | Resolución de las 12 decisiones de jefatura (C01–C12) sobre Soporte, Facturación y Roles; registra dónde Dirección resolvió distinto a lo propuesto (roles, canal de soporte) | 🟢 |
 | `SL-PMO-010_Modelo_Responsabilidad_Costo_IA_SimpliaLeads_v1.0.md` | SL-PMO-010 | Reparto por superficie del costo de OpenAI (onboarding/app/bot) entre Simplia y el negocio | 🟢 |
 | `SL-PMO-011_Diferenciacion_Free_Trial_vs_Pagado_v1.0.md` | SL-PMO-011 | Qué distingue a un negocio en prueba gratuita de uno pagado: persistencia de agendamiento, Meta Ads/CAPI, canales en Integraciones, edición del prompt | 🟢 |
+| `SL-PMO-012_Antiabuso_Prueba_Gratuita_Sin_Identificacion_Fiscal_v1.0.md` | SL-PMO-012 | El free trial deja de pedir RUC/identificación fiscal; antifraude por correo normalizado + dominios desechables + límite por IP + Turnstile; identificación fiscal generalizada por país donde sí se pide | 🟢 |
+
+## `billing/` — Facturación al cliente (🟢 vivo)
+
+| Documento | Qué es | Estado |
+|---|---|---|
+| `README.md` | Índice y fuentes de verdad del módulo | 🟢 |
+| `FACTURACION_AL_CLIENTE.md` | Comprobante de cobro / factura: modelo de datos, numeración propia, regla de los dos títulos, IVA por país, renderizador de PDF server-side, cron y runbooks | 🟢 |
 
 ## `provider-status/` — Monitoreo de proveedores e incidentes (🟢 vivo)
 

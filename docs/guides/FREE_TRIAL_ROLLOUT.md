@@ -4,6 +4,16 @@ Este flujo es aditivo. Los checkouts prepagados existentes conservan
 `checkout_kind = legacy_prepaid_signup`; solamente `/register` crea nuevas
 altas de prueba.
 
+> **Actualizado 2026-08-06 (SL-PMO-012)**: desde esa fecha `/register` ya NO
+> pide RUC ni ningún identificador fiscal — la llave antifraude es el correo
+> normalizado (con canonización `googlemail.com` → `gmail.com`), reforzada
+> por una lista de dominios desechables, un límite por IP y Cloudflare
+> Turnstile opcional. Cualquier mención de "RUC" o `ruc_fingerprint` en las
+> secciones de abajo describe el diseño **anterior** a ese cambio; el diseño
+> vigente está en `docs/business/SL-PMO-012_Antiabuso_Prueba_Gratuita_Sin_Identificacion_Fiscal_v1.0.md`.
+> El resto de este runbook (orden de despliegue, banderas de seguridad,
+> pruebas de limpieza) sigue vigente sin cambios.
+
 ## Protecciones iniciales
 
 La migración deja estas dos protecciones activas:

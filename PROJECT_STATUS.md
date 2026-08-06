@@ -397,13 +397,19 @@ Onboarding fee (pago único, aparte): 1 pago de $800+IVA / 2 pagos de $450+IVA /
 - **Cierre de período**: `public.close_due_billing_periods()` (cron diario 05:10 UTC) — para cada suscripción con `next_renewal_at` vencido: cuenta SQLs+WhatsApp del período, calcula excedentes, escribe un snapshot inmutable en `public.organization_billing_periods` (incluye una copia congelada del plan — `plan_snapshot` — así un cambio de precio futuro no reescribe la historia), y avanza la fecha de renovación +1 mes. Espejo exacto de `src/domain/billing/pricing.ts::computePeriodCharges` (mismo cálculo en TS, testeado, y en SQL).
 - **Período de facturación**: aniversario de suscripción (parametrizable vía `billing_settings.billing_period`, hoy solo implementado el modo `subscription_anniversary`).
 
-### 13.3 RUC ecuatoriano
+### 13.3 Identificación fiscal (tax id) por país
 
-Validación completa (natural/pública/jurídica, mod10/mod11, dígito verificador, sufijos de establecimiento) implementada **dos veces intencionalmente** y mantenidas en sync:
-- `src/domain/billing/ruc.ts` (TypeScript, valida en el formulario de `/register` antes de enviar).
-- `public.is_valid_ec_ruc(text)` (plpgsql, `CHECK` constraint en `organization_billing_profiles.ruc` y re-validado dentro de `handle_new_user` — un RUC manipulado revierte el signup completo, no deja cuentas a medias).
+**Desde 2026-08-06 (SL-PMO-012)** el campo dejó de ser exclusivo de Ecuador: `organization_billing_profiles.tax_id` + `tax_id_country` (antes solo `ruc`) alimentan un único campo "Número de identificación de tu negocio" en el frontend, validado por `public.is_valid_tax_id(tax_id, tax_id_country)`. Ecuador **conserva exactamente el mismo validador de siempre**, sin tocar, implementado **dos veces intencionalmente** y mantenido en sync:
+- `src/domain/billing/ruc.ts` (TypeScript, la rama `EC` de `taxId.ts` delega aquí).
+- `public.is_valid_ec_ruc(text)` (plpgsql, la rama `EC` de `is_valid_tax_id` delega aquí).
 
-Verificado con 20 fixtures (generados con los propios coeficientes de verificación) contra ambas implementaciones: 100% de coincidencia.
+Verificado con 20 fixtures (generados con los propios coeficientes de verificación) contra ambas implementaciones: 100% de coincidencia — `tests/domain/rucValidation.test.mjs`, sin cambios en este trabajo.
+
+Cualquier otro país usa una validación genérica de forma (5-20 caracteres alfanuméricos con guiones,
+`src/domain/billing/taxId.ts` ↔ `supabase/functions/_shared/tax-id.ts`, paridad en
+`tests/features/taxIdParity.test.mjs`) — no se implementó el dígito verificador real de cada país porque
+hoy no hay clientes fuera de Ecuador que lo justifiquen. El free trial (`/register`) **ya no pide ningún
+identificador fiscal**; el antifraude pasa a basarse en el correo — ver `docs/business/SL-PMO-012_Antiabuso_Prueba_Gratuita_Sin_Identificacion_Fiscal_v1.0.md`. Detalle completo del renombrado `ruc`→`tax_id` (migración expand/contract) y del nuevo módulo de facturas al cliente: `docs/billing/FACTURACION_AL_CLIENTE.md`.
 
 ### 13.4 Registro y flujo de datos: dónde vive cada cosa
 
