@@ -753,16 +753,29 @@ export const OperationsTab = () => {
         return [...groups.entries()];
     }, [dashboard]);
 
+    // Los destinatarios de los avisos de n8n se renderizan SIEMPRE, tambien
+    // cuando el monitor de proveedores esta cargando o ha fallado. Son cosas
+    // independientes, y hacer que configurar "a quien avisamos cuando algo se
+    // rompe" dependiera de que otro servicio de monitoreo este en pie es
+    // exactamente la dependencia equivocada: se caeria justo cuando hace falta.
     if (query.isLoading) {
-        return <div className="flex justify-center gap-2 py-20 text-muted-foreground"><Loader2 className="h-5 w-5 animate-spin" /> Cargando operación...</div>;
+        return (
+            <div className="space-y-6">
+                <N8nAlertRecipientsCard />
+                <div className="flex justify-center gap-2 py-20 text-muted-foreground"><Loader2 className="h-5 w-5 animate-spin" /> Cargando monitoreo de proveedores...</div>
+            </div>
+        );
     }
     if (query.error || !dashboard) {
         return (
-            <Alert variant="destructive">
-                <AlertCircle className="h-4 w-4" />
-                <AlertTitle>No se pudo cargar Operación</AlertTitle>
-                <AlertDescription>{query.error instanceof Error ? query.error.message : "Sin datos."}</AlertDescription>
-            </Alert>
+            <div className="space-y-6">
+                <N8nAlertRecipientsCard />
+                <Alert variant="destructive">
+                    <AlertCircle className="h-4 w-4" />
+                    <AlertTitle>No se pudo cargar el monitoreo de proveedores</AlertTitle>
+                    <AlertDescription>{query.error instanceof Error ? query.error.message : "Sin datos."}</AlertDescription>
+                </Alert>
+            </div>
         );
     }
 
@@ -780,13 +793,15 @@ export const OperationsTab = () => {
             <div className="flex flex-wrap items-start justify-between gap-4">
                 <div>
                     <h2 className="text-2xl font-bold">Operación · Estado de servicios</h2>
-                    <p className="text-muted-foreground">Estado oficial de Chatwoot, alertas internas y comunicación operativa.</p>
+                    <p className="text-muted-foreground">Estado oficial de Chatwoot, avisos de errores de n8n y comunicación operativa.</p>
                 </div>
                 <Button onClick={() => manualSync.mutate()} disabled={manualSync.isPending}>
                     <RefreshCw className={`mr-2 h-4 w-4 ${manualSync.isPending ? "animate-spin" : ""}`} />
                     Actualizar ahora
                 </Button>
             </div>
+
+            <N8nAlertRecipientsCard />
 
             <MonitorExplainerCard />
 
@@ -942,11 +957,6 @@ export const OperationsTab = () => {
                     </Card>
                 ))}
             </section>
-
-            {/* Avisos de errores de los workflows de n8n. Va aqui, junto a los
-                destinatarios del monitor de proveedores, porque responde la misma
-                pregunta: a quien se avisa cuando algo tecnico se rompe. */}
-            <N8nAlertRecipientsCard />
 
             <div className="grid gap-6 lg:grid-cols-2">
                 <TechnicalRecipientsCard dashboard={dashboard} />
