@@ -615,7 +615,7 @@ Paquete documental canónico (actualizado 29-07-2026, ver sección 20):
 
 El Word y el Markdown del plan se generan desde `scripts/docs_generation/create_help_center_video_plan_docx.py`. La infraestructura permanece activa; FAQs publicadas, Videos guía sigue apagado.
 
-## 17. Módulo Ajustes (settings del negocio y del bot) + placeholders Campañas/Integraciones (2026-07-23)
+## 18. Módulo Ajustes (settings del negocio y del bot) + placeholders Campañas/Integraciones (2026-07-23)
 
 Estado vigente: **diseño aprobado; implementación por fases en curso**. Diseño canónico y estado real: `docs/ajustes/` (`PLAN_MODULO_AJUSTES_SETTINGS_BOT.md` + `ESTADO_Y_PENDIENTES_AJUSTES.md`).
 
@@ -1132,7 +1132,7 @@ Confirmado por SQL que nadie había llegado a guardar. Corregido con
    conversiones de producción, en silencio y para siempre. Ahora solo lo lleva un evento con
    `eventKind === "test"`.
 
-## 30. Puesta al día del repositorio: historial de migraciones reconciliado (2026-08-04)
+## 32. Puesta al día del repositorio: historial de migraciones reconciliado (2026-08-04)
 
 Cierre de la sesión: dejar el proyecto al día, sin trabajo colgando y sin trampas para el siguiente que toque
 producción.
@@ -1183,7 +1183,7 @@ mismo SQL. No bloquean `db push` y son el registro histórico de lo que realment
   valida en producción; se puede borrar cuando el matcher lleve un tiempo estable.
 
 
-## 31. Tipado real de las Edge Functions y trinquete en el gate (2026-08-04)
+## 33. Tipado real de las Edge Functions y trinquete en el gate (2026-08-04)
 
 `deno check` reportaba **420 errores** en las Edge Functions, así que nunca se pudo meter en el gate. El gate
 usaba solo `deno lint` con `no-undef`, que atrapa identificadores inexistentes pero no comprueba tipos.
@@ -1233,7 +1233,7 @@ Las 19 funciones se redesplegaron y responden correctamente en producción (401/
 > **Regenerar `database.types.ts`** cuando una migración cambie una tabla que toquen las funciones:
 > `npx supabase gen types typescript --linked --schema public --schema bre --schema cw > supabase/functions/_shared/database.types.ts`
 
-## 32. Reorganización de navegación cliente y portal interno (2026-08-05)
+## 34. Reorganización de navegación cliente y portal interno (2026-08-05)
 
 Cambio exclusivamente de frontend/documentación: no añade migraciones, RLS, Edge Functions ni cambios de n8n.
 
@@ -1244,10 +1244,89 @@ Cambio exclusivamente de frontend/documentación: no añade migraciones, RLS, Ed
 - Portal `/admin`: `AdminPortalTab = companies | finance | support | operations`; Empresas contiene Suscripciones/Activaciones/Facturas, Finanzas contiene Planes/Métricas. Métricas es un placeholder “Próximamente” que no consulta ni inventa datos. Los tres enlaces cruzados del detalle de Suscripciones conservan el filtro de empresa.
 - Pruebas: `tests/features/navigationReorganization.test.mjs` fija orden, permisos/estados, view-as, redirects, PayPhone, jerarquía admin y rebranding visible.
 
-## 33. Datos del negocio y editor legible de plantillas (2026-08-05)
+## 35. Datos del negocio y editor legible de plantillas (2026-08-05)
 
 - “Configuración del asistente” tiene nueve módulos. La primera pestaña, **Datos del negocio**, permite editar Ticket promedio, LTV, CAC y Modelo de negocio con el mismo contrato puro y validaciones del onboarding.
 - Fuente de verdad: `bre.section_answers` (`internal_data/payload`). Ajustes hace upsert directo, sin llamar `save_internal_data`, sin invalidar `completion_payload` y sin cambiar `status`/`current_step`. Guardar crea un candidate; n8n solo recibe el cambio después de Publicar.
 - Los valores comerciales no se duplican en `input_snapshot` ni `audit_logs`; el audit registra únicamente los nombres de campos actualizados.
 - El API entrega `templates[].content` con saltos reales. Al guardar canonicaliza a `\\n` + LF, admite overrides legacy/CRLF, conserva líneas vacías y evita doble codificación. El historial aplica el mismo formato solo a `templates_block`.
 - No requiere migración, RLS, Python ni cambios de workflow n8n.
+
+---
+
+## 36. Módulo Campañas de seguimiento + manejador de errores común de n8n (2026-08-05/06)
+
+Manual completo: [`docs/campaigns/CAMPANAS_DE_SEGUIMIENTO.md`](docs/campaigns/CAMPANAS_DE_SEGUIMIENTO.md). Detalle de n8n:
+`N8N_WORKFLOW.md` §19.
+
+### 36.1 Campañas Activas de Seguimiento (`/campanas`)
+
+Cuando un lead deja de responder: dos recordatorios configurables (20 min / 3 h por defecto) y luego un
+**traspaso** (16 h) que no manda nada — solo aplica la etiqueta `seguimiento_humano` y mueve
+`pipeline_stage`. El reloj corre desde el **último mensaje del lead**, nunca del bot.
+
+Regla de arquitectura que no debe revertirse: **Postgres decide a quién escribir, n8n solo envía.**
+`public.claim_due_followups(p_limit)` (migración `20260805120000`) devuelve solo lo que vence en ese tick,
+ya resuelto con la URL de Chatwoot del negocio, el token del vault y el texto del mensaje, y lo **reclama**
+en el mismo paso. El flujo legado recorría cada conversación viva una por una (`splitInBatches` de 1); a
+500 negocios eso son ~50k ítems por tick de 5 minutos, es decir ejecuciones solapándose para siempre. La
+entrega a-lo-sumo-una-vez no depende de que una ejecución sea única: es un `INSERT ... ON CONFLICT DO
+NOTHING` contra el índice único de `n8n_followups_sent`, así que el sistema escala corriendo *más*
+ejecuciones concurrentes, no menos.
+
+Plan gratuito bloqueado en tres sitios (`PlanLockedOverlay` en la UI, la RLS de escritura de
+`organization_campaign_settings`, y otra vez dentro de `claim_due_followups`) — la de RLS es la real, porque
+el negocio escribe esa tabla directo por PostgREST. Workflow `Follow-up Campaigns` (`ATNXwyxqaiQCwUWG`),
+generado desde `scripts/n8n_followup_campaigns_workflow.mjs`, **verificado en vivo el 2026-08-05**:
+recordatorios y traspaso dispararon en el primer tick tras su vencimiento, sin duplicados, y la conversación
+salió sola de la campaña al pasar a `seguimiento_humano`.
+
+Dos gotchas que costaron tiempo real, ambos ahora cubiertos por `npm run verify:n8n`: una expresión de n8n
+escrita `=$('Nodo').item.json.campo` **sin** `{{ }}` se guarda como texto literal sin error de despliegue —
+pasó con las URLs de Chatwoot, 8 horas en verde sin mandar nada porque el flujo liberaba cada reclamo como
+`failed`; y `claim_due_followups` **no es de solo lectura** — ejecutarla a mano "para ver" reclama de verdad
+y esa fila queda `claimed` para siempre si ningún workflow la cierra (inspeccionar dentro de
+`begin; … rollback;`).
+
+### 36.2 Manejador de errores común de n8n
+
+`Technical Support Simplia Leads` (`lwvhKbhFCKEPXJth`), generado desde
+`scripts/n8n_technical_support_workflow.mjs`, es el **único** workflow de errores para todo n8n. Escribía en
+`public."N8N_error_Logs"` — una tabla que no existe en el proyecto SaaS (pertenece a la instancia
+single-tenant vieja) — así que nunca había registrado un solo error; ahora escribe `public.n8n_error_logs`.
+`citas` y `reuniones` no tenían `settings.errorWorkflow` configurado hasta el 2026-08-05
+(`scripts/n8n_set_error_workflow.mjs`): cuando el bot fallaba, no se enteraba nadie.
+
+**La primera prueba real en producción (romper a propósito el nodo `activation schedule` de `reuniones`)
+destapó dos fallos que el "Succeeded" verde de la ejecución tapaba** (ambos nodos llevan
+`onError: continueRegularOutput`):
+
+1. `Notify by Email` apuntaba a la credencial de Gmail `7Se3B6PKG2BmiMxM`, **borrada en n8n**
+   (`Credential ... does not exist`) — el correo nunca salía. Corregido a `cP4ocxbIzELoCphX`, la misma que
+   usan los otros dos workflows de errores.
+2. `Log Error` chocaba con el CHECK `n8n_error_logs_tenant_linkage_required`, que exigía
+   `organization_id`/`bre_project_id` en toda fila — pero un error de sintaxis en un nodo o un cron que no
+   arranca es un fallo de **plataforma**, sin negocio asociado. El CHECK ahora acepta ambas columnas o
+   ninguna, nunca una sola. Corregirlo cerró de paso una fuga de RLS: la policy vieja dejaba leer cualquier
+   fila sin organización a cualquier usuario autenticado, y esas filas son justo las internas de Simplia
+   (trazas, nombres de nodo, payload de ejecución).
+
+Reverificado end-to-end el 2026-08-06 con un workflow desechable que falla a propósito (creado, activado,
+comprobado y borrado): fila registrada, correo real enviado, WhatsApp aceptado.
+
+### 36.3 Destinatarios de alertas administrables desde `/admin` (2026-08-06)
+
+Antes fijos dentro de los nodos del workflow. Ahora en `public.n8n_alert_recipients` (migración
+`20260806030000`), administrados desde `/admin` → Operación → "Avisos de errores de n8n"
+(`N8nAlertRecipientsCard`). RLS solo `platform_admin`: es una lista de Simplia, no del negocio, porque un
+error de plataforma trae trazas y payload de ejecución. El workflow los lee con
+`public.n8n_alert_targets()` (correos unidos por coma para el nodo de Gmail, teléfonos como array; el nodo
+`Fan Out WhatsApp Recipients` reparte los teléfonos en un ítem por número). Con la lista vacía o todos
+pausados, tanto la función SQL como el propio workflow caen a los destinatarios por defecto — nunca se queda
+mudo. El resumen de WhatsApp no repite los correos completos (ilegible con varios): nombra el primero y
+cuenta el resto, `correo@x.com (y 3 más)`; el correo con el detalle completo sigue llegando a todos.
+
+Gotcha en la propia UI: la tarjeta se insertó primero *después* de los `return` tempranos de
+`OperationsTab` para el monitor de proveedores (carga/error), así que si Chatwoot se caía no había forma de
+configurar a quién avisar — justo la dependencia al revés. Corregido: se renderiza en los tres caminos y
+sube al principio de la pestaña.
