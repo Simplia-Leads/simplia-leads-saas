@@ -50,8 +50,22 @@ const TERMINAL_LABELS = [
 
 const CLAIM_NODE = "Claim Due Follow-ups";
 
-/** Atajo: los datos del reclamo, tomados del item emparejado (NO `.first()`). */
+/**
+ * Los datos del reclamo, tomados del item emparejado (NO `.first()`, que
+ * devolvería siempre el primer lead del lote).
+ *
+ * Hay DOS formas y no son intercambiables:
+ *
+ *   claim(f)     -> `$('...').item.json.f`      solo DENTRO de unas `{{ }}`
+ *   claimExpr(f) -> `{{ $('...').item.json.f }}` para incrustar en una cadena
+ *
+ * Confundirlas no da error al desplegar: n8n guarda el valor tal cual y lo trata
+ * como TEXTO LITERAL. Fue exactamente el fallo de la primera versión — las URLs
+ * salían como `...url_chatwootconversations/...` y el nodo respondía
+ * "Invalid URL". `npm run verify:n8n` lo comprueba ahora.
+ */
 const claim = (field) => `$('${CLAIM_NODE}').item.json.${field}`;
+const claimExpr = (field) => `{{ ${claim(field)} }}`;
 
 /**
  * `replacements` se pasa como expresión que devuelve un ARRAY, no como lista
@@ -129,13 +143,13 @@ export const buildWorkflow = () => ({
         ),
         {
             parameters: {
-                url: `=${claim("url_chatwoot")}conversations/${claim("conversation_id")}?include_contact=1`,
+                url: `=${claimExpr("url_chatwoot")}conversations/${claimExpr("conversation_id")}?include_contact=1`,
                 sendHeaders: true,
                 headerParameters: {
                     // El token sale del item, no de una credencial compartida:
                     // es lo que hace que un mismo workflow sirva a todos los
                     // negocios, cada uno contra su propia instancia de Chatwoot.
-                    parameters: [{ name: "api_access_token", value: `=${claim("chatwoot_api_token")}` }],
+                    parameters: [{ name: "api_access_token", value: `=${claimExpr("chatwoot_api_token")}` }],
                 },
                 options: {},
             },
@@ -243,10 +257,10 @@ export const buildWorkflow = () => ({
         {
             parameters: {
                 method: "POST",
-                url: `=${claim("url_chatwoot")}conversations/${claim("conversation_id")}/messages`,
+                url: `=${claimExpr("url_chatwoot")}conversations/${claimExpr("conversation_id")}/messages`,
                 sendHeaders: true,
                 headerParameters: {
-                    parameters: [{ name: "api_access_token", value: `=${claim("chatwoot_api_token")}` }],
+                    parameters: [{ name: "api_access_token", value: `=${claimExpr("chatwoot_api_token")}` }],
                 },
                 sendBody: true,
                 specifyBody: "json",
@@ -267,10 +281,10 @@ export const buildWorkflow = () => ({
         {
             parameters: {
                 method: "POST",
-                url: `=${claim("url_chatwoot")}conversations/${claim("conversation_id")}/labels`,
+                url: `=${claimExpr("url_chatwoot")}conversations/${claimExpr("conversation_id")}/labels`,
                 sendHeaders: true,
                 headerParameters: {
-                    parameters: [{ name: "api_access_token", value: `=${claim("chatwoot_api_token")}` }],
+                    parameters: [{ name: "api_access_token", value: `=${claimExpr("chatwoot_api_token")}` }],
                 },
                 sendBody: true,
                 specifyBody: "json",

@@ -300,6 +300,45 @@ manda un mensaje real a una conversación real:
 
 Hasta que eso esté hecho, ningún negocio recibe nada: `enabled` nace en `false` para todos.
 
+## 8.bis Post-mortem: 8 horas sin enviar nada por unas llaves que faltaban
+
+**Síntoma** (2026-08-05, primera prueba en vivo): el workflow se ejecutaba cada 5 minutos, todas las
+ejecuciones en `success`, y no llegaba ningún mensaje ni cambiaba ninguna etiqueta.
+
+**Causa.** Las expresiones de las **URLs** y del **header del token** se generaron sin envolver en
+`{{ }}`:
+
+```
+mal:  =$('Claim Due Follow-ups').item.json.url_chatwootconversations/$('...').item.json.conversation_id
+bien: ={{ $('Claim Due Follow-ups').item.json.url_chatwoot }}conversations/{{ $('...').item.json.conversation_id }}
+```
+
+El prefijo `=` marca el campo como expresión, pero **dentro** de una expresión el JavaScript tiene que
+ir entre `{{ }}`. Sin ellas n8n lo guarda como texto literal — y **no da error al desplegar**. El nodo
+respondía `Invalid URL: ...url_chatwootconversations/...`.
+
+**Por qué las ejecuciones salían en verde.** Porque el diseño falló como debía: el nodo tiene
+`onError: continueRegularOutput`, el `IF` de "Conversation Reachable?" vio que no había `id` y mandó
+el item a `Release Failed Claim`, que **borra** el reclamo. Resultado: nada enviado, nada marcado como
+enviado, y reintento en el tick siguiente. La ejecución termina bien porque, desde el punto de vista
+de n8n, todo hizo lo que tenía que hacer.
+
+**Lo que sí funcionó desde el primer minuto**: `claim_due_followups` reclamó `step_1` a las 13:05:28
+sobre un mensaje de las 12:56:09 — puntual, con la ventana correcta.
+
+**Protección añadida.** `npm run verify:n8n` comprueba ahora que toda expresión (`=…`) que mencione
+`$(` la lleve dentro de `{{ }}`. Y el script distingue `claim(campo)` (para usar DENTRO de unas
+llaves) de `claimExpr(campo)` (que ya las trae), con la explicación al lado.
+
+**Verificación tras el arreglo** (ejecución 557): reclamo → lectura real de la conversación en
+Chatwoot → elegibilidad → etiqueta `seguimiento_humano` aplicada → `pipeline_stage` actualizado →
+fila en `sent`. Camino de traspaso completo, de punta a punta.
+
+> Aviso para quien diagnostique esto: **`claim_due_followups` NO es de solo lectura**. Ejecutarla a
+> mano "para ver qué saldría" reclama de verdad, y ese reclamo se queda en `claimed` para siempre
+> porque no hay ningún workflow que lo cierre, bloqueando ese paso para esa conversación. Si hace
+> falta mirar sin tocar, envolver en `begin; … rollback;`.
+
 ## 9. Dónde viven los workflows (y por qué hay que moverlos a mano)
 
 Los dos van en la carpeta **«Simplia Leads SaaS»** (`EfwBITjGggj1DR7f`) del proyecto

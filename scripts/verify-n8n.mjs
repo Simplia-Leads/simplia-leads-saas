@@ -105,6 +105,19 @@ const REGLAS_CAMPANAS = [
             .every((n) => JSON.stringify(n.parameters.headerParameters ?? {}).includes("chatwoot_api_token")),
     },
     {
+        id: "las expresiones estan entre {{ }} y no como texto plano",
+        porque: "Una expresion sin {{ }} NO da error al desplegar: n8n la guarda como texto literal. Paso el 2026-08-05 y las URLs salieron como '...url_chatwootconversations/...' -> 'Invalid URL', sin enviarse nada durante 8 horas.",
+        check: (w) => w.nodes
+            .filter((n) => n.type === "n8n-nodes-base.httpRequest")
+            .every((n) => {
+                // Todo valor que empiece por '=' es una expresion; si menciona
+                // un campo del reclamo, ese campo tiene que ir dentro de {{ }}.
+                const valores = [n.parameters.url, ...(n.parameters.headerParameters?.parameters ?? []).map((p) => p.value)];
+                return valores.filter((v) => typeof v === "string" && v.startsWith("="))
+                    .every((v) => !v.includes("$(") || /\{\{[^}]*\$\(/.test(v));
+            }),
+    },
+    {
         id: "los datos del reclamo se leen con .item, no con .first()",
         porque: ".first() devuelve SIEMPRE el primer lead del lote: sin bucle, todos los mensajes se mandarían a la misma persona con el texto de otra.",
         check: (w) => {
