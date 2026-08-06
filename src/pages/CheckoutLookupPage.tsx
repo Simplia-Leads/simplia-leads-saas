@@ -76,8 +76,8 @@ const CheckoutLookupPage = () => {
                 <main className={`${publicContentContainerClass} flex items-center justify-center py-24`}>
                     <div className="flex flex-col items-center gap-4 text-center">
                         <Loader2 className="h-10 w-10 animate-spin text-primary" />
-                        <p className="font-display text-xl text-slate-950">Confirmando tu pago con tarjeta…</p>
-                        <p className="text-sm text-slate-600">No cierres esta ventana. En un momento verás tu estado.</p>
+                        <p className="font-display text-xl text-foreground">Confirmando tu pago con tarjeta…</p>
+                        <p className="text-sm text-muted-foreground">No cierres esta ventana. En un momento verás tu estado.</p>
                     </div>
                 </main>
             ) : (
@@ -87,8 +87,8 @@ const CheckoutLookupPage = () => {
                         <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-primary/10">
                             <ShieldCheck className="h-7 w-7 text-primary" />
                         </div>
-                        <CardTitle className="font-display text-3xl text-slate-950">Consultar estado de pago</CardTitle>
-                        <p className="text-sm leading-6 text-slate-600">
+                        <CardTitle className="font-display text-3xl text-foreground">Consultar estado de pago</CardTitle>
+                        <p className="text-sm leading-6 text-muted-foreground">
                             Si ya enviaste un comprobante pero todavía no tienes cuenta, solicita un enlace seguro. Por seguridad, solo enviaremos el enlace al correo administrativo registrado.
                         </p>
                     </CardHeader>
@@ -123,7 +123,7 @@ const CheckoutLookupPage = () => {
                                 <div className="space-y-2">
                                     <Label htmlFor="adminEmail">Correo administrativo</Label>
                                     <div className="relative">
-                                        <Mail className="absolute left-3 top-3 h-4 w-4 text-slate-400" />
+                                        <Mail className="absolute left-3 top-3 h-4 w-4 text-muted-foreground" />
                                         <Input
                                             id="adminEmail"
                                             type="email"
@@ -156,7 +156,7 @@ const CheckoutLookupPage = () => {
                             <Link to="/checkout" className="inline-flex items-center font-semibold text-primary hover:underline">
                                 <ArrowLeft className="mr-1 h-4 w-4" /> Volver a checkout
                             </Link>
-                            <Link to="/login" className="font-semibold text-slate-600 hover:text-slate-900 hover:underline">
+                            <Link to="/login" className="font-semibold text-muted-foreground hover:text-foreground hover:underline">
                                 Ya tengo cuenta
                             </Link>
                         </div>

@@ -108,7 +108,7 @@ export const buildHistoricalFunnelMetrics = (
         sqlCount,
         data: [
             { label: "Llegaron a SQL", value: sqlCount, color: "hsl(200, 70%, 50%)" },
-            { label: "Alcanzaron Cita", value: appointmentCount, color: "hsl(45, 93%, 58%)" },
+            { label: "Alcanzaron Cita", value: appointmentCount, color: "#773AFB" },
             { label: "Cerraron Venta", value: saleCount, color: "hsl(262, 83%, 58%)" },
         ],
     };
@@ -120,7 +120,7 @@ export const buildCurrentFunnelData = (
     saleCount: number,
 ): DashboardValuePoint[] => [
     { label: "Interesado", value: sqlCount, color: "hsl(200, 70%, 50%)" },
-    { label: "Cita Agendada", value: appointmentCount, color: "hsl(45, 93%, 58%)" },
+    { label: "Cita Agendada", value: appointmentCount, color: "#773AFB" },
     { label: "Venta Exitosa", value: saleCount, color: "hsl(262, 83%, 58%)" },
 ];
 

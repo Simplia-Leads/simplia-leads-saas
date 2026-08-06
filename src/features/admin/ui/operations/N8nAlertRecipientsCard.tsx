@@ -119,7 +119,7 @@ export const N8nAlertRecipientsCard = () => {
         <Card>
             <CardHeader>
                 <div className="flex items-center gap-2">
-                    <Bell className="h-5 w-5 text-[#152252]" />
+                    <Bell className="h-5 w-5 text-[#071D4F]" />
                     <CardTitle className="text-lg">Avisos de errores de n8n</CardTitle>
                 </div>
                 <CardDescription>

@@ -38,9 +38,9 @@ export function WeeklyTrend({ data, className }: WeeklyTrendProps) {
           <Line
             type="monotone"
             dataKey="appointments"
-            stroke="hsl(45, 93%, 58%)"
+            stroke="#773AFB"
             strokeWidth={2}
-            dot={{ fill: 'hsl(45, 93%, 58%)', strokeWidth: 0, r: 4 }}
+            dot={{ fill: '#773AFB', strokeWidth: 0, r: 4 }}
             name="Citas"
           />
         </LineChart>

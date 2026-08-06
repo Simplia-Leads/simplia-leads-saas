@@ -23,8 +23,8 @@ export function TrendChart({ data, className }: TrendChartProps) {
                 <stop offset="95%" stopColor="hsl(224, 62%, 32%)" stopOpacity={0} />
               </linearGradient>
               <linearGradient id="colorSQLs" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="5%" stopColor="hsl(45, 93%, 58%)" stopOpacity={0.3} />
-                <stop offset="95%" stopColor="hsl(45, 93%, 58%)" stopOpacity={0} />
+                <stop offset="5%" stopColor="#773AFB" stopOpacity={0.3} />
+                <stop offset="95%" stopColor="#773AFB" stopOpacity={0} />
               </linearGradient>
               <linearGradient id="colorAppointments" x1="0" y1="0" x2="0" y2="1">
                 <stop offset="5%" stopColor="hsl(142, 71%, 45%)" stopOpacity={0.3} />
@@ -62,7 +62,7 @@ export function TrendChart({ data, className }: TrendChartProps) {
             <Area
               type="monotone"
               dataKey="sqls"
-              stroke="hsl(45, 93%, 58%)"
+              stroke="#773AFB"
               strokeWidth={2}
               fillOpacity={1}
               fill="url(#colorSQLs)"

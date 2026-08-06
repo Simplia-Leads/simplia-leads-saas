@@ -58,8 +58,8 @@ const ResetPassword = () => {
     return (
         <PublicAccessPage header={<PublicAccessHeader eyebrow="Acceso seguro" />}>
                 <div className={`w-full max-w-md border p-8 sm:p-10 ${publicCardClass}`}>
-                    <h1 className="font-display text-2xl font-bold text-slate-900">Nueva contraseña</h1>
-                    <p className="mt-2 text-sm text-slate-600">
+                    <h1 className="font-display text-2xl font-bold text-foreground">Nueva contraseña</h1>
+                    <p className="mt-2 text-sm text-muted-foreground">
                         Elige una nueva contraseña para tu cuenta.
                     </p>
 
@@ -71,9 +71,9 @@ const ResetPassword = () => {
 
                     <form onSubmit={handleSubmit} className="mt-6 space-y-5">
                         <div className="space-y-2">
-                            <Label htmlFor="password" className="text-slate-700">Nueva contraseña</Label>
+                            <Label htmlFor="password" className="text-foreground">Nueva contraseña</Label>
                             <div className="relative">
-                                <Lock className="absolute left-3 top-3 h-4 w-4 text-slate-400" />
+                                <Lock className="absolute left-3 top-3 h-4 w-4 text-muted-foreground" />
                                 <Input
                                     id="password"
                                     type="password"
@@ -88,9 +88,9 @@ const ResetPassword = () => {
                             </div>
                         </div>
                         <div className="space-y-2">
-                            <Label htmlFor="confirmPassword" className="text-slate-700">Confirmar contraseña</Label>
+                            <Label htmlFor="confirmPassword" className="text-foreground">Confirmar contraseña</Label>
                             <div className="relative">
-                                <Lock className="absolute left-3 top-3 h-4 w-4 text-slate-400" />
+                                <Lock className="absolute left-3 top-3 h-4 w-4 text-muted-foreground" />
                                 <Input
                                     id="confirmPassword"
                                     type="password"

@@ -26,6 +26,26 @@ import { SubscriptionsTab } from "./SubscriptionsTab";
 import { TrialsTab } from "./TrialsTab";
 import { SupportTab } from "./support/SupportTab";
 import { MetricsTab } from "./MetricsTab";
+import { BrandWordmark, PageHeader } from "@/shared/ui/brand";
+
+const ADMIN_TAB_META: Record<AdminPortalTab, { title: string; description: string }> = {
+    companies: {
+        title: "Empresas",
+        description: "Suscripciones, activaciones y facturación inicial de cada negocio.",
+    },
+    finance: {
+        title: "Finanzas",
+        description: "Configura planes y consulta las métricas financieras de la plataforma.",
+    },
+    support: {
+        title: "Soporte",
+        description: "Gestiona solicitudes, contenido y canales de atención al cliente.",
+    },
+    operations: {
+        title: "Operación",
+        description: "Supervisa proveedores, incidentes y avisos operativos de SimpliaLeads.",
+    },
+};
 
 export const AdminPortalPage = () => {
     const { role, user, signOut } = useAuth();
@@ -41,6 +61,7 @@ export const AdminPortalPage = () => {
         refetchInterval: 60_000,
     });
     const providerStatus = effectiveProviderStatus(providerStatusQuery.data?.source);
+    const activeMeta = ADMIN_TAB_META[activeTab];
 
     const navigateToOrg = (subTab: CompaniesSubTab, org: OrgFilter, activationSubTab?: ActivationsSubTab) => {
         setOrgFilter(org);
@@ -55,18 +76,19 @@ export const AdminPortalPage = () => {
 
     return (
         <div className="min-h-screen bg-background">
-            <header className="border-b bg-card">
-                <div className="mx-auto flex max-w-6xl items-center justify-between px-6 py-4">
-                    <div className="flex items-center gap-3">
+            <header className="sticky top-0 z-30 border-b border-border bg-card/95 shadow-sm backdrop-blur">
+                <div className="mx-auto flex w-full max-w-[1600px] items-center justify-between gap-4 px-4 py-4 sm:px-6 lg:px-10">
+                    <div className="flex min-w-0 items-center gap-4">
+                        <BrandWordmark compact className="hidden sm:inline-flex" />
                         <div className="rounded-lg bg-primary/10 p-2">
                             <ShieldCheck className="h-6 w-6 text-primary" />
                         </div>
-                        <div>
-                            <h1 className="text-lg font-bold">Portal interno de Simplia</h1>
-                            <p className="text-sm text-muted-foreground">Operación comercial, facturación y soporte de todos los negocios</p>
+                        <div className="min-w-0">
+                            <p className="truncate text-sm font-bold text-[#071D4F] sm:text-base">Portal interno</p>
+                            <p className="hidden truncate text-xs text-muted-foreground md:block">Operación comercial, financiera y de soporte</p>
                         </div>
                     </div>
-                    <div className="flex items-center gap-3">
+                    <div className="flex shrink-0 items-center gap-2 sm:gap-3">
                         <Button
                             type="button"
                             variant="outline"
@@ -78,22 +100,29 @@ export const AdminPortalPage = () => {
                             {PROVIDER_STATUS_LABELS[providerStatus]}
                         </Button>
                         <span className="hidden text-sm text-muted-foreground sm:inline">{user?.email}</span>
-                        <Button variant="outline" size="sm" onClick={() => void signOut()}>
+                        <Button variant="outline" size="sm" onClick={() => void signOut()} aria-label="Cerrar sesión">
                             <LogOut className="mr-2 h-4 w-4" />
-                            Salir
+                            <span className="hidden sm:inline">Salir</span>
                         </Button>
                     </div>
                 </div>
             </header>
 
-            <main className="mx-auto max-w-6xl px-6 py-8">
+            <main className="mx-auto w-full max-w-[1600px] space-y-6 px-4 py-6 sm:px-6 sm:py-8 lg:px-10">
+                <PageHeader
+                    eyebrow="Administración Simplia"
+                    title={activeMeta.title}
+                    description={activeMeta.description}
+                />
                 <Tabs value={activeTab} onValueChange={(value) => setActiveTab(value as AdminPortalTab)}>
-                    <TabsList className="mb-6 h-auto flex-wrap justify-start">
+                    <div className="-mx-1 overflow-x-auto px-1 pb-2">
+                    <TabsList className="mb-4 inline-flex h-auto min-w-max justify-start rounded-xl border border-border bg-card p-1 shadow-sm">
                         <TabsTrigger value="companies">Empresas</TabsTrigger>
                         <TabsTrigger value="finance">Finanzas</TabsTrigger>
                         <TabsTrigger value="support">Soporte</TabsTrigger>
                         <TabsTrigger value="operations">Operación</TabsTrigger>
                     </TabsList>
+                    </div>
                     <TabsContent value="companies">
                         <Tabs value={companiesSubTab} onValueChange={(value) => setCompaniesSubTab(value as CompaniesSubTab)}>
                             <TabsList className="mb-5 h-auto flex-wrap justify-start">

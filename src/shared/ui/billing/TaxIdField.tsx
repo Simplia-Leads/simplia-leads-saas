@@ -64,7 +64,7 @@ export const TaxIdField = ({
                     className="flex-1"
                 />
             </div>
-            <p className="text-xs text-slate-500">{taxIdHelperText(country)}</p>
+            <p className="text-xs text-muted-foreground">{taxIdHelperText(country)}</p>
         </div>
     );
 };

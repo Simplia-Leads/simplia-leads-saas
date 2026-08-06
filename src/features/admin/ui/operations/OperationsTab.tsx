@@ -250,7 +250,7 @@ const IncidentCard = ({
                     <p className="text-sm text-muted-foreground">El proveedor no publicó actualizaciones detalladas.</p>
                 )}
 
-                <div className="grid gap-3 rounded-lg border bg-slate-50 p-4 sm:grid-cols-3">
+                <div className="grid gap-3 rounded-xl border border-border bg-muted/35 p-4 sm:grid-cols-3">
                     <div>
                         <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Revisión interna</p>
                         <p className="mt-1 text-sm font-medium">
@@ -472,7 +472,7 @@ const NoticeDialog = ({
                             ))}
                         </div>
                     )}
-                    <Card className="bg-slate-50">
+                    <Card className="bg-muted/35">
                         <CardHeader className="pb-2">
                             <CardDescription>Vista previa de la franja que verá el cliente</CardDescription>
                             <CardTitle className="text-base">{title || "Título del aviso"}</CardTitle>

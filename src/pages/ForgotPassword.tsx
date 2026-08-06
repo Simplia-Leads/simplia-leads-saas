@@ -38,9 +38,9 @@ const ForgotPassword = () => {
                             <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-primary/10">
                                 <MailCheck className="h-8 w-8 text-primary" />
                             </div>
-                            <h1 className="mt-6 font-display text-2xl font-bold text-slate-900">Revisa tu correo</h1>
-                            <p className="mt-3 text-sm leading-relaxed text-slate-600">
-                                Si <span className="font-semibold text-slate-900">{email}</span> tiene una cuenta,
+                            <h1 className="mt-6 font-display text-2xl font-bold text-foreground">Revisa tu correo</h1>
+                            <p className="mt-3 text-sm leading-relaxed text-muted-foreground">
+                                Si <span className="font-semibold text-foreground">{email}</span> tiene una cuenta,
                                 te enviamos un enlace para restablecer tu contraseña.
                             </p>
                             <Link to="/login" className="mt-6 inline-block text-sm font-semibold text-primary hover:underline">
@@ -49,8 +49,8 @@ const ForgotPassword = () => {
                         </div>
                     ) : (
                         <>
-                            <h1 className="font-display text-2xl font-bold text-slate-900">Recuperar contraseña</h1>
-                            <p className="mt-2 text-sm text-slate-600">
+                            <h1 className="font-display text-2xl font-bold text-foreground">Recuperar contraseña</h1>
+                            <p className="mt-2 text-sm text-muted-foreground">
                                 Escribe tu correo administrativo y te enviaremos un enlace para restablecerla.
                             </p>
 
@@ -62,9 +62,9 @@ const ForgotPassword = () => {
 
                             <form onSubmit={handleSubmit} className="mt-6 space-y-5">
                                 <div className="space-y-2">
-                                    <Label htmlFor="email" className="text-slate-700">Correo electrónico</Label>
+                                    <Label htmlFor="email" className="text-foreground">Correo electrónico</Label>
                                     <div className="relative">
-                                        <Mail className="absolute left-3 top-3 h-4 w-4 text-slate-400" />
+                                        <Mail className="absolute left-3 top-3 h-4 w-4 text-muted-foreground" />
                                         <Input
                                             id="email"
                                             type="email"
@@ -84,7 +84,7 @@ const ForgotPassword = () => {
                                 </Button>
                             </form>
 
-                            <p className="mt-6 text-center text-sm text-slate-600">
+                            <p className="mt-6 text-center text-sm text-muted-foreground">
                                 <Link to="/login" className="font-semibold text-primary hover:underline">
                                     Volver a iniciar sesión
                                 </Link>

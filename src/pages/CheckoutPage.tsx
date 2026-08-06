@@ -269,7 +269,7 @@ const CheckoutPage = ({ mode = "legacy", embedded = false }: { mode?: "legacy" |
 
     if (catalogQuery.isLoading) {
         return (
-            <div className={`flex items-center justify-center ${embedded ? 'min-h-64 rounded-xl bg-slate-50' : 'public-access-theme min-h-screen bg-[#F5F5F8]'}`}>
+            <div className={`flex items-center justify-center ${embedded ? 'min-h-64 rounded-xl bg-muted/35' : 'public-access-theme min-h-screen bg-[#F5F5F8]'}`}>
                 <Loader2 className="h-8 w-8 animate-spin text-primary" />
             </div>
         );
@@ -277,7 +277,7 @@ const CheckoutPage = ({ mode = "legacy", embedded = false }: { mode?: "legacy" |
 
     if (catalogQuery.error || !catalog) {
         return (
-            <div className={embedded ? 'rounded-xl bg-slate-50' : 'public-access-theme min-h-screen bg-[#F5F5F8]'}>
+            <div className={embedded ? 'rounded-xl bg-muted/35' : 'public-access-theme min-h-screen bg-[#F5F5F8]'}>
                 {!embedded && <TopBar trialConversion={isTrialConversion} />}
                 <div className={`mx-auto max-w-2xl px-5 ${embedded ? 'py-8' : 'py-16'}`}>
                     <Alert variant="destructive">
@@ -304,10 +304,10 @@ const CheckoutPage = ({ mode = "legacy", embedded = false }: { mode?: "legacy" |
             <main className={embedded ? "px-0 py-0" : `${publicWideContainerClass} py-10`}>
                 <div className="mb-8 text-center">
                     <p className="text-xs font-semibold uppercase tracking-[0.22em] text-primary">{isTrialConversion ? "Activación de plan" : "Pago inicial"}</p>
-                    <h1 className="mt-2 font-display text-4xl font-bold tracking-tight text-slate-950">
+                    <h1 className="mt-2 font-display text-4xl font-bold tracking-tight text-foreground">
                         {isTrialConversion ? "Elige tu plan y conserva tu operación" : "Empieza con SimpliaLeads"}
                     </h1>
-                    <p className="mx-auto mt-3 max-w-2xl text-slate-600">
+                    <p className="mx-auto mt-3 max-w-2xl text-muted-foreground">
                         {isTrialConversion
                             ? "Tu negocio y tu correo ya están verificados. Completa los datos fiscales y elige transferencia o tarjeta para comenzar el período pagado."
                             : "Primero registramos tu pago y T&C. Cuando Simplia apruebe el comprobante podrás crear tu cuenta y continuar con la configuración inicial."}
@@ -336,15 +336,15 @@ const CheckoutPage = ({ mode = "legacy", embedded = false }: { mode?: "legacy" |
                                                 key={plan.code}
                                                 type="button"
                                                 onClick={() => setSelectedPlanCode(plan.code)}
-                                                className={`rounded-2xl border-2 bg-white p-5 text-left transition ${selected ? "border-primary shadow-lg shadow-primary/10" : "border-border hover:border-slate-300"}`}
+                                                className={`rounded-2xl border-2 bg-white p-5 text-left transition ${selected ? "border-primary shadow-lg shadow-primary/10" : "border-border hover:border-primary/40"}`}
                                             >
                                                 <div className="flex items-center justify-between">
                                                     <span className="font-display text-lg font-bold">{plan.name}</span>
                                                     {selected && <Check className="h-5 w-5 text-primary" />}
                                                 </div>
                                                 <p className="mt-2 font-display text-3xl font-extrabold">{money.format(plan.monthlyPriceUsd)}</p>
-                                                <p className="text-xs text-slate-500">mensual · IVA incluido</p>
-                                                <div className="mt-4 grid grid-cols-2 gap-2 text-xs text-slate-600">
+                                                <p className="text-xs text-muted-foreground">mensual · IVA incluido</p>
+                                                <div className="mt-4 grid grid-cols-2 gap-2 text-xs text-muted-foreground">
                                                     <span>{numberFormatter.format(plan.includedQualifiedLeads)} SQLs</span>
                                                     <span>{numberFormatter.format(plan.includedWhatsappMessages)} WhatsApp</span>
                                                 </div>
@@ -361,11 +361,11 @@ const CheckoutPage = ({ mode = "legacy", embedded = false }: { mode?: "legacy" |
                                     <div className="grid gap-3 sm:grid-cols-2">
                                         <button type="button" onClick={() => setBillingCycle("monthly")} className={`rounded-xl border p-4 text-left ${billingCycle === "monthly" ? "border-primary bg-primary/5" : "border-border bg-white"}`}>
                                             <p className="font-semibold">Mensual</p>
-                                            <p className="text-sm text-slate-500">Primer mes + onboarding inicial.</p>
+                                            <p className="text-sm text-muted-foreground">Primer mes + onboarding inicial.</p>
                                         </button>
                                         <button type="button" onClick={() => setBillingCycle("annual")} className={`rounded-xl border p-4 text-left ${billingCycle === "annual" ? "border-primary bg-primary/5" : "border-border bg-white"}`}>
                                             <p className="font-semibold">Anual</p>
-                                            <p className="text-sm text-slate-500">12 meses con descuento parametrizable.</p>
+                                            <p className="text-sm text-muted-foreground">12 meses con descuento parametrizable.</p>
                                         </button>
                                     </div>
                                 )}
@@ -389,7 +389,7 @@ const CheckoutPage = ({ mode = "legacy", embedded = false }: { mode?: "legacy" |
                         <Card>
                             <CardHeader>
                                 <CardTitle className="flex items-center gap-2"><Building2 className="h-5 w-5 text-primary" /> 2. Datos de facturación</CardTitle>
-                                <p className="text-xs text-slate-500">Los campos marcados con <RequiredMark /> son obligatorios para validar pago y factura.</p>
+                                <p className="text-xs text-muted-foreground">Los campos marcados con <RequiredMark /> son obligatorios para validar pago y factura.</p>
                             </CardHeader>
                             <CardContent className="grid gap-4 sm:grid-cols-2">
                                 <div className="space-y-2">
@@ -432,12 +432,12 @@ const CheckoutPage = ({ mode = "legacy", embedded = false }: { mode?: "legacy" |
                                 <CardTitle className="flex items-center gap-2"><ShieldCheck className="h-5 w-5 text-primary" /> 3. Términos y pago</CardTitle>
                             </CardHeader>
                             <CardContent className="space-y-5">
-                                <div className="rounded-xl border bg-slate-50 p-4">
+                                <div className="rounded-xl border bg-muted/35 p-4">
                                     <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
                                         <div>
                                             <p className="font-semibold">{catalog.terms.title}</p>
-                                            <p className="mt-1 text-xs text-slate-500">Versión {catalog.terms.version} · Documento controlado SL-LEGAL-001</p>
-                                            <p className="mt-2 max-w-2xl text-sm leading-6 text-slate-600">
+                                            <p className="mt-1 text-xs text-muted-foreground">Versión {catalog.terms.version} · Documento controlado SL-LEGAL-001</p>
+                                            <p className="mt-2 max-w-2xl text-sm leading-6 text-muted-foreground">
                                                 Revisa el documento completo antes de aceptar. La aceptación queda registrada con versión, fecha y evidencia del checkout.
                                             </p>
                                         </div>
@@ -454,7 +454,7 @@ const CheckoutPage = ({ mode = "legacy", embedded = false }: { mode?: "legacy" |
                                             onChange={(event) => setAcceptedTerms(event.target.checked)}
                                             required
                                         />
-                                        <span className="text-slate-700">
+                                        <span className="text-foreground">
                                             Acepto los Términos y Condiciones versionados para iniciar el proceso de pago. <RequiredMark />
                                             {termsRead && <span className="block text-xs text-emerald-700">Documento revisado en esta sesión.</span>}
                                         </span>
@@ -471,25 +471,25 @@ const CheckoutPage = ({ mode = "legacy", embedded = false }: { mode?: "legacy" |
                                     <button
                                         type="button"
                                         onClick={() => setPaymentMethod("manual_bank")}
-                                        className={`rounded-xl border-2 p-4 text-left transition ${paymentMethod === "manual_bank" ? "border-primary bg-primary/5" : "border-border bg-white hover:border-slate-300"}`}
+                                        className={`rounded-xl border-2 p-4 text-left transition ${paymentMethod === "manual_bank" ? "border-primary bg-primary/5" : "border-border bg-white hover:border-primary/40"}`}
                                     >
                                         <div className="flex items-center justify-between">
                                             <div className="flex items-center gap-2 font-semibold"><Receipt className="h-4 w-4" /> Transferencia bancaria</div>
                                             {paymentMethod === "manual_bank" && <Check className="h-4 w-4 text-primary" />}
                                         </div>
-                                        <p className="mt-1 text-sm text-slate-600">Sube el comprobante; Simplia lo valida manualmente.</p>
+                                        <p className="mt-1 text-sm text-muted-foreground">Sube el comprobante; Simplia lo valida manualmente.</p>
                                     </button>
                                     <button
                                         type="button"
                                         disabled={!payphoneEnabled}
                                         onClick={() => payphoneEnabled && setPaymentMethod("payphone")}
-                                        className={`rounded-xl border-2 p-4 text-left transition ${!payphoneEnabled ? "cursor-not-allowed border-dashed border-slate-300 bg-white opacity-70" : paymentMethod === "payphone" ? "border-primary bg-primary/5" : "border-border bg-white hover:border-slate-300"}`}
+                                        className={`rounded-xl border-2 p-4 text-left transition ${!payphoneEnabled ? "cursor-not-allowed border-dashed border-border bg-white opacity-70" : paymentMethod === "payphone" ? "border-primary bg-primary/5" : "border-border bg-white hover:border-primary/40"}`}
                                     >
                                         <div className="flex items-center justify-between">
                                             <div className="flex items-center gap-2 font-semibold"><CreditCard className="h-4 w-4" /> Tarjeta de crédito o débito</div>
                                             {payphoneEnabled && paymentMethod === "payphone" && <Check className="h-4 w-4 text-primary" />}
                                         </div>
-                                        <p className="mt-1 text-sm text-slate-600">
+                                        <p className="mt-1 text-sm text-muted-foreground">
                                             {payphoneEnabled ? "Paga con tarjeta al instante; se aprueba automáticamente." : "Próximamente, al tener Token, StoreID y webhook autorizado."}
                                         </p>
                                     </button>
@@ -500,22 +500,22 @@ const CheckoutPage = ({ mode = "legacy", embedded = false }: { mode?: "legacy" |
                                         <div className="rounded-xl border bg-white p-4 text-sm">
                                             <p className="font-semibold">Datos para transferencia</p>
                                             {bankAccounts.length === 0 ? (
-                                                <p className="mt-3 text-slate-600">La cuenta bancaria será confirmada por Simplia antes de recibir pagos.</p>
+                                                <p className="mt-3 text-muted-foreground">La cuenta bancaria será confirmada por Simplia antes de recibir pagos.</p>
                                             ) : (
                                                 <div className="mt-3 grid gap-3">
                                                     {bankAccounts.map((bank, index) => (
-                                                        <div key={bank.id ?? `${bank.bank}-${bank.account_number}-${index}`} className="rounded-lg border border-slate-200 bg-slate-50 p-3">
+                                                        <div key={bank.id ?? `${bank.bank}-${bank.account_number}-${index}`} className="rounded-lg border border-border bg-muted/35 p-3">
                                                             <dl className="grid gap-2 sm:grid-cols-2">
-                                                                <div><dt className="text-slate-500">Banco</dt><dd className="font-medium">{bank.bank ?? "Por confirmar"}</dd></div>
-                                                                <div><dt className="text-slate-500">Tipo</dt><dd>{bank.account_type ?? "Por confirmar"}</dd></div>
-                                                                <div><dt className="text-slate-500">Cuenta</dt><dd className="font-semibold">{bank.account_number ?? "Por confirmar"}</dd></div>
-                                                                <div><dt className="text-slate-500">Titular</dt><dd>{bank.holder ?? "Simplia"}</dd></div>
-                                                                {bank.holder_id && <div><dt className="text-slate-500">RUC / ID</dt><dd>{bank.holder_id}</dd></div>}
-                                                                {bank.email && <div><dt className="text-slate-500">Correo</dt><dd>{bank.email}</dd></div>}
-                                                                {bank.phone && <div><dt className="text-slate-500">Celular</dt><dd>{bank.phone}</dd></div>}
-                                                                {bank.region && <div><dt className="text-slate-500">Región</dt><dd>{bank.region}</dd></div>}
+                                                                <div><dt className="text-muted-foreground">Banco</dt><dd className="font-medium">{bank.bank ?? "Por confirmar"}</dd></div>
+                                                                <div><dt className="text-muted-foreground">Tipo</dt><dd>{bank.account_type ?? "Por confirmar"}</dd></div>
+                                                                <div><dt className="text-muted-foreground">Cuenta</dt><dd className="font-semibold">{bank.account_number ?? "Por confirmar"}</dd></div>
+                                                                <div><dt className="text-muted-foreground">Titular</dt><dd>{bank.holder ?? "Simplia"}</dd></div>
+                                                                {bank.holder_id && <div><dt className="text-muted-foreground">RUC / ID</dt><dd>{bank.holder_id}</dd></div>}
+                                                                {bank.email && <div><dt className="text-muted-foreground">Correo</dt><dd>{bank.email}</dd></div>}
+                                                                {bank.phone && <div><dt className="text-muted-foreground">Celular</dt><dd>{bank.phone}</dd></div>}
+                                                                {bank.region && <div><dt className="text-muted-foreground">Región</dt><dd>{bank.region}</dd></div>}
                                                             </dl>
-                                                            {bank.instructions && <p className="mt-3 text-slate-600">{bank.instructions}</p>}
+                                                            {bank.instructions && <p className="mt-3 text-muted-foreground">{bank.instructions}</p>}
                                                         </div>
                                                     ))}
                                                 </div>
@@ -567,7 +567,7 @@ const CheckoutPage = ({ mode = "legacy", embedded = false }: { mode?: "legacy" |
                                         </div>
                                     )}
                                     <div className="border-t pt-3">
-                                        <p className="text-xs uppercase tracking-wide text-slate-500">Total inicial estimado</p>
+                                        <p className="text-xs uppercase tracking-wide text-muted-foreground">Total inicial estimado</p>
                                         <p className="font-display text-3xl font-extrabold text-[#773AFB]">{money.format(totalEstimate)}</p>
                                     </div>
                                 </div>
@@ -581,14 +581,14 @@ const CheckoutPage = ({ mode = "legacy", embedded = false }: { mode?: "legacy" |
                                         ? (cajitaConfig ? "Paga en el recuadro de arriba" : "Pagar con tarjeta")
                                         : "Enviar pago a revisión"}
                                 </Button>
-                                <p className="text-xs leading-relaxed text-slate-500">
+                                <p className="text-xs leading-relaxed text-muted-foreground">
                                     {isTrialConversion
                                         ? "Al aprobarse el primer pago termina la prueba y el período contratado comienza de inmediato. El pago con tarjeta no autoriza cobros recurrentes."
                                         : "Crear este checkout no crea una cuenta operativa. El registro queda disponible solo cuando Simplia apruebe el pago."}
                                 </p>
                             </CardContent>
                         </Card>
-                        <div className="grid gap-2 text-xs text-slate-500">
+                        <div className="grid gap-2 text-xs text-muted-foreground">
                             <p className="flex items-center gap-2"><Mail className="h-3.5 w-3.5" /> Recibirás notificaciones en el correo administrativo.</p>
                             <p className="flex items-center gap-2"><FileText className="h-3.5 w-3.5" /> La factura se registra para emisión electrónica SRI.</p>
                             <p className="flex items-center gap-2"><MapPin className="h-3.5 w-3.5" /> Se usan los datos fiscales declarados.</p>

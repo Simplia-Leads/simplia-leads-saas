@@ -267,8 +267,8 @@ const CheckoutStatusPage = () => {
                         <CardContent className="flex flex-col items-center p-10 text-center">
                             <StatusIcon type={copy.icon} />
                             <Badge className="mt-4">{copy.label}</Badge>
-                            <h1 className="mt-4 font-display text-3xl font-bold text-slate-950">{copy.title}</h1>
-                            <p className="mt-2 max-w-xl text-slate-600">{copy.description}</p>
+                            <h1 className="mt-4 font-display text-3xl font-bold text-foreground">{copy.title}</h1>
+                            <p className="mt-2 max-w-xl text-muted-foreground">{copy.description}</p>
                             {checkout.latestReview?.visible_comment && (
                                 <Alert className="mt-6 text-left">
                                     <AlertCircle className="h-4 w-4" />
@@ -328,12 +328,12 @@ const CheckoutStatusPage = () => {
                             <CardTitle>Resumen del pago</CardTitle>
                         </CardHeader>
                         <CardContent className="space-y-3 text-sm">
-                            <div className="flex justify-between gap-4"><span className="text-slate-500">Negocio</span><strong className="text-right">{checkout.businessName}</strong></div>
-                            <div className="flex justify-between gap-4"><span className="text-slate-500">Plan</span><strong>{checkout.planName}</strong></div>
-                            <div className="flex justify-between gap-4"><span className="text-slate-500">Ciclo</span><strong>{checkout.billingCycle === "annual" ? "Anual" : "Mensual"}</strong></div>
-                            <div className="flex justify-between gap-4"><span className="text-slate-500">Referencia</span><strong>{checkout.payment?.providerReference ?? "—"}</strong></div>
+                            <div className="flex justify-between gap-4"><span className="text-muted-foreground">Negocio</span><strong className="text-right">{checkout.businessName}</strong></div>
+                            <div className="flex justify-between gap-4"><span className="text-muted-foreground">Plan</span><strong>{checkout.planName}</strong></div>
+                            <div className="flex justify-between gap-4"><span className="text-muted-foreground">Ciclo</span><strong>{checkout.billingCycle === "annual" ? "Anual" : "Mensual"}</strong></div>
+                            <div className="flex justify-between gap-4"><span className="text-muted-foreground">Referencia</span><strong>{checkout.payment?.providerReference ?? "—"}</strong></div>
                             <div className="border-t pt-3">
-                                <p className="text-xs uppercase tracking-wide text-slate-500">Total inicial</p>
+                                <p className="text-xs uppercase tracking-wide text-muted-foreground">Total inicial</p>
                                 <p className="font-display text-3xl font-extrabold text-[#773AFB]">{money.format(checkout.totalAmountUsd)}</p>
                             </div>
                         </CardContent>
@@ -345,17 +345,17 @@ const CheckoutStatusPage = () => {
                         </CardHeader>
                         <CardContent className="space-y-2 text-sm">
                             {bankAccounts.length === 0 ? (
-                                <p className="text-slate-500">La cuenta bancaria será confirmada por Simplia.</p>
+                                <p className="text-muted-foreground">La cuenta bancaria será confirmada por Simplia.</p>
                             ) : bankAccounts.map((bank, index) => (
-                                <div key={bank.id ?? `${bank.bank}-${bank.account_number}-${index}`} className="rounded-lg border border-slate-200 bg-slate-50 p-3">
-                                    <div><span className="text-slate-500">Banco: </span>{bank.bank ?? "Por confirmar"}</div>
-                                    <div><span className="text-slate-500">Tipo: </span>{bank.account_type ?? "Por confirmar"}</div>
-                                    <div><span className="text-slate-500">Cuenta: </span><strong>{bank.account_number ?? "Por confirmar"}</strong></div>
-                                    <div><span className="text-slate-500">Titular: </span>{bank.holder ?? "Simplia"}</div>
-                                    {bank.holder_id && <div><span className="text-slate-500">RUC / ID: </span>{bank.holder_id}</div>}
-                                    {bank.email && <div><span className="text-slate-500">Correo: </span>{bank.email}</div>}
-                                    {bank.phone && <div><span className="text-slate-500">Celular: </span>{bank.phone}</div>}
-                                    {bank.region && <div><span className="text-slate-500">Región: </span>{bank.region}</div>}
+                                <div key={bank.id ?? `${bank.bank}-${bank.account_number}-${index}`} className="rounded-lg border border-border bg-muted/35 p-3">
+                                    <div><span className="text-muted-foreground">Banco: </span>{bank.bank ?? "Por confirmar"}</div>
+                                    <div><span className="text-muted-foreground">Tipo: </span>{bank.account_type ?? "Por confirmar"}</div>
+                                    <div><span className="text-muted-foreground">Cuenta: </span><strong>{bank.account_number ?? "Por confirmar"}</strong></div>
+                                    <div><span className="text-muted-foreground">Titular: </span>{bank.holder ?? "Simplia"}</div>
+                                    {bank.holder_id && <div><span className="text-muted-foreground">RUC / ID: </span>{bank.holder_id}</div>}
+                                    {bank.email && <div><span className="text-muted-foreground">Correo: </span>{bank.email}</div>}
+                                    {bank.phone && <div><span className="text-muted-foreground">Celular: </span>{bank.phone}</div>}
+                                    {bank.region && <div><span className="text-muted-foreground">Región: </span>{bank.region}</div>}
                                 </div>
                             ))}
                         </CardContent>
@@ -367,11 +367,11 @@ const CheckoutStatusPage = () => {
                         </CardHeader>
                         <CardContent className="space-y-3">
                             {checkout.proofs.length === 0 ? (
-                                <p className="text-sm text-slate-500">Aún no hay comprobantes cargados.</p>
+                                <p className="text-sm text-muted-foreground">Aún no hay comprobantes cargados.</p>
                             ) : checkout.proofs.map((proof) => (
                                 <div key={proof.id} className="rounded-lg border bg-white p-3 text-sm">
                                     <p className="flex items-center gap-2 font-medium"><FileText className="h-4 w-4" /> {proof.original_file_name}</p>
-                                    <p className="text-xs text-slate-500">Estado: {proof.status}</p>
+                                    <p className="text-xs text-muted-foreground">Estado: {proof.status}</p>
                                 </div>
                             ))}
                         </CardContent>

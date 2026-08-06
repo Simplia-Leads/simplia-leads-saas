@@ -35,42 +35,42 @@ export const TermsDocumentDialog = ({ open, terms, onOpenChange, onRead }: Terms
             onOpenChange={onOpenChange}
         >
             <DialogContent className="max-h-[92vh] max-w-5xl overflow-hidden p-0">
-                <div className="border-b bg-[#152252] px-6 py-5 text-white">
+                <div className="brand-gradient border-b px-6 py-5 text-white">
                     <DialogHeader className="space-y-3 text-left">
                         <div className="flex flex-wrap items-start justify-between gap-4">
                             <div>
                                 <p className="font-display text-xl font-bold">
-                                    Simplia<span className="text-[hsl(45,93%,58%)]">Leads</span>
+                                    Simplia<span className="text-white/80">Leads</span>
                                 </p>
-                                <p className="mt-1 text-xs uppercase tracking-[0.2em] text-slate-300">
+                                <p className="mt-1 text-xs uppercase tracking-[0.2em] text-white/70">
                                     Documento legal de contratación
                                 </p>
                             </div>
-                            <div className="rounded-md border border-white/20 px-3 py-2 text-right text-xs text-slate-200">
+                            <div className="rounded-md border border-white/20 px-3 py-2 text-right text-xs text-white/80">
                                 <p>SL-LEGAL-001</p>
                                 <p>Versión {terms.version}</p>
                             </div>
                         </div>
                         <div>
                             <DialogTitle className="flex items-center gap-2 font-display text-2xl text-white">
-                                <ShieldCheck className="h-5 w-5 text-[hsl(45,93%,58%)]" />
+                                <ShieldCheck className="h-5 w-5 text-white/80" />
                                 {terms.title}
                             </DialogTitle>
-                            <DialogDescription className="mt-2 text-slate-200">
+                            <DialogDescription className="mt-2 text-white/80">
                                 Revisa el documento antes de aceptar. La aceptación quedará registrada con versión, fecha y evidencia del checkout.
                             </DialogDescription>
                         </div>
                     </DialogHeader>
                 </div>
 
-                <ScrollArea className="h-[64vh] bg-slate-100">
-                    <article className="mx-auto my-6 max-w-3xl bg-white px-8 py-10 text-slate-800 shadow-sm ring-1 ring-slate-200 sm:px-12">
-                        <header className="mb-8 border-b border-slate-200 pb-6 text-center">
-                            <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-md bg-[#152252] text-white">
+                <ScrollArea className="h-[64vh] bg-muted/50">
+                    <article className="mx-auto my-6 max-w-3xl bg-white px-8 py-10 text-foreground shadow-sm ring-1 ring-border sm:px-12">
+                        <header className="mb-8 border-b border-border pb-6 text-center">
+                            <div className="brand-gradient mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-xl text-white shadow-brand">
                                 <FileText className="h-6 w-6" />
                             </div>
-                            <h2 className="font-display text-2xl font-bold text-slate-950">{terms.title}</h2>
-                            <p className="mt-2 text-sm text-slate-500">
+                            <h2 className="font-display text-2xl font-bold text-foreground">{terms.title}</h2>
+                            <p className="mt-2 text-sm text-muted-foreground">
                                 Simplia Servicios S.A.S. · RUC 1793224254001 · Vigente desde {effectiveDate}
                             </p>
                         </header>
@@ -80,7 +80,7 @@ export const TermsDocumentDialog = ({ open, terms, onOpenChange, onRead }: Terms
                                 if (block.type === "heading") {
                                     const Tag = block.level <= 1 ? "h3" : "h4";
                                     return (
-                                        <Tag key={`${block.text}-${index}`} className="pt-4 font-display text-lg font-bold uppercase tracking-wide text-[#152252]">
+                                        <Tag key={`${block.text}-${index}`} className="pt-4 font-display text-lg font-bold uppercase tracking-wide text-[#071D4F]">
                                             {block.text}
                                         </Tag>
                                     );
@@ -102,7 +102,7 @@ export const TermsDocumentDialog = ({ open, terms, onOpenChange, onRead }: Terms
                             })}
                         </div>
 
-                        <footer className="mt-10 border-t border-slate-200 pt-5 text-xs leading-6 text-slate-500">
+                        <footer className="mt-10 border-t border-border pt-5 text-xs leading-6 text-muted-foreground">
                             <p>Documento controlado para el proceso de pago inicial SimpliaLeads MVP.</p>
                             <p>La versión aceptada se conserva como evidencia dentro del checkout.</p>
                         </footer>
@@ -110,7 +110,7 @@ export const TermsDocumentDialog = ({ open, terms, onOpenChange, onRead }: Terms
                 </ScrollArea>
 
                 <DialogFooter className="border-t bg-white px-6 py-4">
-                    <Button type="button" onClick={handleConfirmRead} className="bg-[#152252] hover:bg-[#101a40]">
+                    <Button type="button" onClick={handleConfirmRead}>
                         He leído el documento
                     </Button>
                 </DialogFooter>

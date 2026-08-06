@@ -167,8 +167,8 @@ const Register = () => {
                                 <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-primary/10">
                                     <Mail className="h-8 w-8 text-primary" />
                                 </div>
-                                <h1 className="mt-6 font-display text-2xl font-bold text-slate-900">Confirma tu correo</h1>
-                                <p className="mt-3 text-sm leading-relaxed text-slate-600">
+                                <h1 className="mt-6 font-display text-2xl font-bold text-foreground">Confirma tu correo</h1>
+                                <p className="mt-3 text-sm leading-relaxed text-muted-foreground">
                                     Enviamos el enlace a <strong>{email}</strong>. Al confirmarlo comienzan tus 7 días para completar el onboarding; los 5 días de prueba solo empiezan cuando tu dashboard esté activo.
                                 </p>
                                 <Button asChild className="mt-6"><Link to="/login">Ir a iniciar sesión</Link></Button>
@@ -184,8 +184,8 @@ const Register = () => {
                 <main className={`${publicContentContainerClass} grid gap-10 py-12 lg:grid-cols-[minmax(0,1fr)_380px] xl:grid-cols-[minmax(0,1fr)_420px]`}>
                     <section>
                         <p className="text-xs font-semibold uppercase tracking-[0.22em] text-primary">Prueba gratuita · sin tarjeta</p>
-                        <h1 className="mt-2 font-display text-4xl font-bold tracking-tight text-slate-950">Crea tu cuenta y prueba SimpliaLeads 5 días</h1>
-                        <p className="mt-3 max-w-2xl text-slate-600">
+                        <h1 className="mt-2 font-display text-4xl font-bold tracking-tight text-foreground">Crea tu cuenta y prueba SimpliaLeads 5 días</h1>
+                        <p className="mt-3 max-w-2xl text-muted-foreground">
                             Registra solo lo esencial. Tendrás 7 días para completar el onboarding; la prueba de 120 horas comienza cuando Simplia termina la activación y tu dashboard queda operativo.
                         </p>
 
@@ -208,14 +208,14 @@ const Register = () => {
                             <div className="space-y-2">
                                 <Label htmlFor="businessName">Nombre comercial</Label>
                                 <div className="relative">
-                                    <Building2 className="absolute left-3 top-3 h-4 w-4 text-slate-400" />
+                                    <Building2 className="absolute left-3 top-3 h-4 w-4 text-muted-foreground" />
                                     <Input id="businessName" value={businessName} onChange={(event) => setBusinessName(event.target.value)} className="h-11 pl-10" required minLength={2} disabled={loading || !offer?.enabled} />
                                 </div>
                             </div>
                             <div className="space-y-2">
                                 <Label htmlFor="trialEmail">Correo</Label>
                                 <Input id="trialEmail" type="email" value={email} onChange={(event) => setEmail(event.target.value)} required disabled={loading || !offer?.enabled} />
-                                <p className="text-xs text-slate-500">Este correo reserva una única prueba gratuita.</p>
+                                <p className="text-xs text-muted-foreground">Este correo reserva una única prueba gratuita.</p>
                             </div>
                             <div className="grid gap-4 sm:grid-cols-2">
                                 <div className="space-y-2">
@@ -228,8 +228,8 @@ const Register = () => {
                                 </div>
                             </div>
                             {offer?.terms && (
-                                <div className="rounded-xl border bg-slate-50 p-4">
-                                    <div className="max-h-32 overflow-y-auto whitespace-pre-wrap text-xs leading-relaxed text-slate-600">{offer.terms.contentMd}</div>
+                                <div className="rounded-xl border bg-muted/35 p-4">
+                                    <div className="max-h-32 overflow-y-auto whitespace-pre-wrap text-xs leading-relaxed text-muted-foreground">{offer.terms.contentMd}</div>
                                     <div className="mt-4 flex items-start gap-3">
                                         <Checkbox id="trialLegal" checked={acceptedLegal} onCheckedChange={(checked) => setAcceptedLegal(checked === true)} />
                                         <Label htmlFor="trialLegal" className="cursor-pointer text-sm font-normal leading-relaxed">
@@ -254,7 +254,7 @@ const Register = () => {
                     </section>
                     <aside className="space-y-4">
                         <Card><CardContent className="space-y-4 p-6">
-                            <h2 className="font-display text-xl font-bold text-slate-950">Cómo funciona</h2>
+                            <h2 className="font-display text-xl font-bold text-foreground">Cómo funciona</h2>
                             {[
                                 ["1", "Confirma tu correo", "Desde ahí tienes 7 días para completar el onboarding."],
                                 ["2", "Simplia activa tu operación", "La espera de configuración no consume tu tiempo."],
@@ -263,7 +263,7 @@ const Register = () => {
                             ].map(([step, title, detail]) => (
                                 <div key={step} className="flex gap-3">
                                     <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[#773AFB] text-xs font-bold text-white">{step}</span>
-                                    <div><p className="text-sm font-semibold text-slate-900">{title}</p><p className="text-xs leading-relaxed text-slate-500">{detail}</p></div>
+                                    <div><p className="text-sm font-semibold text-foreground">{title}</p><p className="text-xs leading-relaxed text-muted-foreground">{detail}</p></div>
                                 </div>
                             ))}
                         </CardContent></Card>
@@ -311,9 +311,9 @@ const Register = () => {
                             <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-primary/10">
                                 <Mail className="h-8 w-8 text-primary" />
                             </div>
-                            <h1 className="mt-6 font-display text-2xl font-bold text-slate-900">Revisa tu correo</h1>
-                            <p className="mt-3 text-sm leading-relaxed text-slate-600">
-                                Enviamos un enlace de verificación a <span className="font-semibold text-slate-900">{checkout.adminEmail}</span>.
+                            <h1 className="mt-6 font-display text-2xl font-bold text-foreground">Revisa tu correo</h1>
+                            <p className="mt-3 text-sm leading-relaxed text-muted-foreground">
+                                Enviamos un enlace de verificación a <span className="font-semibold text-foreground">{checkout.adminEmail}</span>.
                                 Confírmalo para iniciar sesión y continuar con el onboarding.
                             </p>
                             <Button asChild className="mt-6">
@@ -352,8 +352,8 @@ const Register = () => {
             <main className={`${publicContentContainerClass} grid gap-8 py-12 lg:grid-cols-[minmax(0,1fr)_400px] xl:grid-cols-[minmax(0,1fr)_440px]`}>
                 <section>
                     <p className="text-xs font-semibold uppercase tracking-[0.22em] text-primary">Pago aprobado</p>
-                    <h1 className="mt-2 font-display text-4xl font-bold tracking-tight text-slate-950">Crea tu cuenta administrativa</h1>
-                    <p className="mt-3 max-w-xl text-slate-600">
+                    <h1 className="mt-2 font-display text-4xl font-bold tracking-tight text-foreground">Crea tu cuenta administrativa</h1>
+                    <p className="mt-3 max-w-xl text-muted-foreground">
                         Usaremos el correo aprobado en el checkout. La organización, suscripción y perfil de facturación se crearán después de confirmar este registro.
                     </p>
 
@@ -372,7 +372,7 @@ const Register = () => {
                         <div className="space-y-2">
                             <Label htmlFor="password">Contraseña</Label>
                             <div className="relative">
-                                <Lock className="absolute left-3 top-3 h-4 w-4 text-slate-400" />
+                                <Lock className="absolute left-3 top-3 h-4 w-4 text-muted-foreground" />
                                 <Input
                                     id="password"
                                     type="password"
@@ -388,7 +388,7 @@ const Register = () => {
                         <div className="space-y-2">
                             <Label htmlFor="confirmPassword">Confirmar contraseña</Label>
                             <div className="relative">
-                                <Lock className="absolute left-3 top-3 h-4 w-4 text-slate-400" />
+                                <Lock className="absolute left-3 top-3 h-4 w-4 text-muted-foreground" />
                                 <Input
                                     id="confirmPassword"
                                     type="password"
@@ -412,14 +412,14 @@ const Register = () => {
                     <Card>
                         <CardContent className="space-y-4 p-6">
                             <div>
-                                <p className="text-xs uppercase tracking-wide text-slate-500">Negocio</p>
-                                <p className="font-display text-xl font-bold text-slate-950">{checkout.businessName}</p>
+                                <p className="text-xs uppercase tracking-wide text-muted-foreground">Negocio</p>
+                                <p className="font-display text-xl font-bold text-foreground">{checkout.businessName}</p>
                             </div>
                             <div className="grid grid-cols-2 gap-3 text-sm">
-                                <div><span className="text-slate-500">{taxIdLocalName(checkout.taxIdCountry)}</span><p className="font-medium">{checkout.taxId}</p></div>
-                                <div><span className="text-slate-500">Plan</span><p className="font-medium">{checkout.planName}</p></div>
-                                <div><span className="text-slate-500">Ciclo</span><p className="font-medium">{checkout.billingCycle === "annual" ? "Anual" : "Mensual"}</p></div>
-                                <div><span className="text-slate-500">Total inicial</span><p className="font-medium">{money.format(checkout.totalAmountUsd)}</p></div>
+                                <div><span className="text-muted-foreground">{taxIdLocalName(checkout.taxIdCountry)}</span><p className="font-medium">{checkout.taxId}</p></div>
+                                <div><span className="text-muted-foreground">Plan</span><p className="font-medium">{checkout.planName}</p></div>
+                                <div><span className="text-muted-foreground">Ciclo</span><p className="font-medium">{checkout.billingCycle === "annual" ? "Anual" : "Mensual"}</p></div>
+                                <div><span className="text-muted-foreground">Total inicial</span><p className="font-medium">{money.format(checkout.totalAmountUsd)}</p></div>
                             </div>
                             <Alert>
                                 <ShieldCheck className="h-4 w-4" />

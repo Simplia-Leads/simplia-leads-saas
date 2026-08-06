@@ -29,20 +29,20 @@ const TermsPage = () => {
                     <Loader2 className="h-8 w-8 animate-spin text-primary" />
                 </div>
             ) : !terms ? (
-                <div className="mx-auto max-w-4xl px-5 py-16 text-center text-slate-600">
+                <div className="mx-auto max-w-4xl px-5 py-16 text-center text-muted-foreground">
                     No se pudo cargar el documento. Intenta de nuevo más tarde.
                 </div>
             ) : (
-                <article className={`mx-auto my-8 max-w-4xl border px-6 py-8 text-slate-800 sm:px-12 sm:py-10 ${publicCardClass}`}>
-                    <header className="mb-8 border-b border-slate-200 pb-6 text-center">
+                <article className={`mx-auto my-8 max-w-4xl border px-6 py-8 text-foreground sm:px-12 sm:py-10 ${publicCardClass}`}>
+                    <header className="mb-8 border-b border-border pb-6 text-center">
                         <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-xl bg-gradient-to-br from-[#773AFB] to-[#8F64F4] text-white">
                             <FileText className="h-6 w-6" />
                         </div>
-                        <h1 className="flex items-center justify-center gap-2 font-display text-2xl font-bold text-slate-950">
+                        <h1 className="flex items-center justify-center gap-2 font-display text-2xl font-bold text-foreground">
                             <ShieldCheck className="h-5 w-5 text-[#773AFB]" />
                             {terms.title}
                         </h1>
-                        <p className="mt-2 text-sm text-slate-500">
+                        <p className="mt-2 text-sm text-muted-foreground">
                             Simplia Servicios S.A.S. · RUC 1793224254001 · Versión {terms.version} · Vigente desde {effectiveDate}
                         </p>
                     </header>
@@ -72,7 +72,7 @@ const TermsPage = () => {
                         })}
                     </div>
 
-                    <footer className="mt-10 border-t border-slate-200 pt-5 text-xs leading-6 text-slate-500">
+                    <footer className="mt-10 border-t border-border pt-5 text-xs leading-6 text-muted-foreground">
                         <p>Documento controlado para el proceso de pago inicial SimpliaLeads MVP.</p>
                         <p>La versión aceptada por cada cliente se conserva como evidencia dentro de su checkout.</p>
                     </footer>

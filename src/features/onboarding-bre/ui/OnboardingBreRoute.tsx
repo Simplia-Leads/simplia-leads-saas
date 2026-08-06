@@ -60,6 +60,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { SectionCard } from "@/shared/ui/dashboard/SectionCard";
+import { BrandPattern, BrandWordmark } from "@/shared/ui/brand";
 import { BUSINESS_DATA_CURRENCIES, emptyInternalBusinessData } from "@/domain/business/internalBusinessData";
 import type {
     BreAgendaConfigV1,
@@ -1065,13 +1066,14 @@ const AppShell = ({ children, projectName }: { children: React.ReactNode; projec
     const onboardingExpired = accessState?.status === "onboarding" && !accessState.accessAllowed;
     const activationPaused = accessState?.status === "activation_pending";
     return (
-        <div className="min-h-screen bg-slate-50">
-            <header className="border-b bg-white animate-fade-in">
+        <div className="min-h-screen bg-background">
+            <header className="sticky top-0 z-30 animate-fade-in border-b border-border bg-white/95 shadow-sm backdrop-blur">
                 <div className="mx-auto flex w-full max-w-[1800px] items-center justify-between gap-4 px-4 py-4 sm:px-6 lg:px-10">
                     <div className="flex min-w-0 items-center gap-3">
+                        <BrandWordmark compact className="hidden sm:inline-flex" />
                         <div className="rounded-xl bg-primary/10 p-2 text-primary shadow-card transition-shadow duration-300 hover:shadow-card-hover"><Sparkles className="h-5 w-5" /></div>
                         <div className="min-w-0">
-                            <p className="font-display font-semibold">Onboarding</p>
+                            <p className="font-display font-semibold text-[#071D4F]">Configuración inicial</p>
                             <p className="truncate text-sm text-muted-foreground">{projectName || "Contexto base del negocio"}</p>
                         </div>
                     </div>
@@ -1099,7 +1101,9 @@ const AppShell = ({ children, projectName }: { children: React.ReactNode; projec
                     </div>
                 </div>
             )}
-            <main className="mx-auto w-full max-w-[1800px] px-4 py-8 sm:px-6 lg:px-10">
+            <main className="relative mx-auto w-full max-w-[1800px] overflow-hidden px-4 py-8 sm:px-6 lg:px-10">
+                <BrandPattern variant="dots" className="right-4 top-4 -z-0 opacity-20" />
+                <div className="relative z-10">
                 {onboardingExpired ? (
                     <div className="mx-auto max-w-xl py-16">
                         <Alert variant="destructive">
@@ -1112,6 +1116,7 @@ const AppShell = ({ children, projectName }: { children: React.ReactNode; projec
                         <Button asChild className="mt-4 w-full"><Link to="/ayuda">Ir al Centro de Ayuda</Link></Button>
                     </div>
                 ) : children}
+                </div>
             </main>
         </div>
     );
@@ -1474,7 +1479,7 @@ const ContextFieldCard = ({ projectId, field }: { projectId: string; field: Cont
             </div>
             {editing ? (
                 <div className="mt-3 space-y-3"><Textarea rows={Math.min(10, Math.max(3, text.split("\n").length + 1))} value={text} onChange={(event) => setText(event.target.value)} /><Button size="sm" disabled={mutation.isPending || !text.trim()} onClick={() => mutation.mutate()}>{mutation.isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Save className="mr-2 h-4 w-4" />}Guardar corrección</Button></div>
-            ) : <div className="mt-3 whitespace-pre-wrap text-sm text-slate-700">{valueToText(field.value) || <span className="italic text-muted-foreground">No encontrado</span>}</div>}
+            ) : <div className="mt-3 whitespace-pre-wrap text-sm text-foreground">{valueToText(field.value) || <span className="italic text-muted-foreground">No encontrado</span>}</div>}
         </div>
     );
 };

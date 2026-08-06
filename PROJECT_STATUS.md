@@ -87,9 +87,9 @@ Las 3 quedan expuestas en PostgREST (`db_schema`), pero solo `public` y `cw` tie
 
 > Van 18 Edge Functions en total (más `_shared/`, que no es una función desplegable). `chatwoot-proxy` y `generate-ai-report` también honran `x-admin-view-organization` — ver sección 14.
 
-### 3.4 Identidad de marca (recorrido público + correo transaccional)
+### 3.4 Identidad de marca (Brand UI V2)
 
-Desde 2026-08-06, `/login`, recuperación/restablecimiento, `/register*`, `/checkout*` y `/terminos` comparten el tema encapsulado `public-access-theme` y `src/shared/ui/public-access/PublicAccessShell.tsx`: fondo blanco-lavanda `#FBFAFF`, texto `#0B0B14`, acentos `#6D35F2`/`#8B5CF6`, tarjetas translúcidas elevadas, títulos DM Sans y contenido Inter. El dashboard autenticado conserva su identidad azul. Login separa contratación (**Crear cuenta** → `/checkout`) y prueba (**Crear tu prueba gratuita** → `/register`); el teaser no muestra días, pero Registro conserva 5 días/120 horas y el inicio exacto del período. El único enlace legal público es `/terminos`. Los correos de Resend y Supabase Auth conservan deliberadamente el look navy/ámbar previo y siguen administrándose por separado; GoTrue se configuró vía Management API, sin migración SQL.
+Desde 2026-08-06 toda la interfaz web comparte Brand UI V2: fondo `#F5F5F8`, superficies blancas, navy `#071D4F`/`#000B3A`, violeta `#773AFB`/`#8F64F4`, borde `#DFDDED` y texto secundario `#5F6F8C`. Las fuentes son locales: Montserrat para títulos, Inter para contenido y Barlow Condensed exclusivamente para el wordmark. `src/shared/ui/brand` contiene la marca, patrones, encabezados y estados reutilizables; las primitivas shadcn usan los mismos tokens. La guía viva y el checklist de rutas están en `docs/brand/BRAND_UI_V2.md`. Login conserva contratación (**Crear cuenta** → `/checkout`) y prueba (**Crear tu prueba gratuita** → `/register`); solo Registro explica la duración. Los correos de Resend, facturación y Supabase Auth conservan temporalmente el look navy/ámbar anterior y siguen fuera de esta iniciativa; GoTrue se administra vía Management API, sin migración SQL.
 
 ---
 
@@ -1354,3 +1354,12 @@ sube al principio de la pestaña.
   resumen `sticky`. El root ahora crea un stacking context con `isolation: isolate` y el fondo usa
   `z-index: -1`. Barrido en 390×844, 1024×768 y 1440×900: las nueve rutas públicas sin overflow
   horizontal y con formularios largos accesibles mediante scroll vertical.
+
+## 38. Rediseño integral Brand UI V2 (2026-08-06)
+
+- Se unificaron recorrido público, app del cliente, dashboard, onboarding BRE y portal interno bajo un solo sistema semántico navy/violeta. Los shells comparten `BrandWordmark`, los encabezados usan `PageHeader` y los estados reutilizan `StatusBadge`/`EmptyState`.
+- Se empaquetaron Montserrat, Inter y Barlow Condensed con `@fontsource`; ya no hay dependencia de Google Fonts. El favicon y la marca compacta usan el monograma `SL`.
+- La navegación, formularios, tablas, tarjetas, diálogos, tabs y gráficos se migraron sin cambiar rutas, precios, permisos, validaciones, PayPhone, Supabase, n8n ni contratos de negocio.
+- Las nueve vistas del dashboard conservan densidad operativa y colores semánticos, con una paleta de series basada en navy, violeta y lavanda. Las pestañas y tablas contienen su propio overflow para móvil.
+- La guía canónica es `docs/brand/BRAND_UI_V2.md`. Las pruebas `brandUiV2`, `brandCustomerUi`, `brandDashboardUi` y `brandUiFinalAudit` fijan tokens, shells, rutas y ausencia de estilos antiguos.
+- Los correos transaccionales y de autenticación siguen deliberadamente en su identidad anterior hasta una iniciativa posterior de plantillas.
