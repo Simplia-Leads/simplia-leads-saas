@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Mail, MailCheck } from 'lucide-react';
+import { PublicAccessHeader, PublicAccessPage, publicCardClass, publicInputClass, publicPrimaryButtonClass } from '@/shared/ui/public-access/PublicAccessShell';
 
 const ForgotPassword = () => {
     const [email, setEmail] = useState('');
@@ -30,20 +31,8 @@ const ForgotPassword = () => {
     };
 
     return (
-        <div className="min-h-screen bg-background">
-            <header className="bg-[#152252]">
-                <div className="mx-auto flex max-w-6xl items-center justify-between px-5 py-4">
-                    <p className="font-display text-lg font-bold text-white">
-                        Simplia<span className="text-[hsl(45,93%,58%)]">Leads</span>
-                    </p>
-                    <Link to="/login" className="text-sm font-medium text-slate-300 hover:text-white">
-                        Iniciar sesión
-                    </Link>
-                </div>
-            </header>
-
-            <div className="flex items-center justify-center px-5 py-20">
-                <div className="w-full max-w-md rounded-2xl border border-border bg-white p-8 shadow-sm sm:p-10">
+        <PublicAccessPage header={<PublicAccessHeader><Link to="/login" className="font-semibold text-[#6D35F2] hover:underline">Iniciar sesión</Link></PublicAccessHeader>}>
+                <div className={`w-full max-w-md border p-8 sm:p-10 ${publicCardClass}`}>
                     {submitted ? (
                         <div className="text-center">
                             <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-primary/10">
@@ -85,12 +74,12 @@ const ForgotPassword = () => {
                                             disabled={loading}
                                             value={email}
                                             onChange={(e) => setEmail(e.target.value)}
-                                            className="h-11 pl-10"
+                                    className={`${publicInputClass} pl-10`}
                                             required
                                         />
                                     </div>
                                 </div>
-                                <Button className="h-11 w-full text-base" type="submit" disabled={loading}>
+                                <Button className={`w-full text-base ${publicPrimaryButtonClass}`} type="submit" disabled={loading}>
                                     {loading ? 'Enviando...' : 'Enviar enlace de recuperación'}
                                 </Button>
                             </form>
@@ -103,8 +92,7 @@ const ForgotPassword = () => {
                         </>
                     )}
                 </div>
-            </div>
-        </div>
+        </PublicAccessPage>
     );
 };
 

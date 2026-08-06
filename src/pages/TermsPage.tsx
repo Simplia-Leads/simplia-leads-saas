@@ -1,8 +1,8 @@
-import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { FileText, Loader2, ShieldCheck } from "lucide-react";
 import { paymentsOnboardingClient } from "@/features/payments-onboarding/infrastructure/PaymentsOnboardingClient";
 import { parseTermsBlocks } from "@/features/payments-onboarding/model/termsBlocks";
+import { PublicAccessHeader, publicCardClass } from "@/shared/ui/public-access/PublicAccessShell";
 
 // Página pública de Términos y Condiciones. Reusa el mismo contenido vigente (terms_documents)
 // que el modal del checkout (get_checkout_catalog, acción pública sin auth), pero como URL
@@ -21,15 +21,8 @@ const TermsPage = () => {
         : "Fecha vigente";
 
     return (
-        <div className="min-h-screen bg-slate-100">
-            <header className="bg-[#152252]">
-                <div className="mx-auto flex max-w-5xl items-center justify-between px-5 py-4">
-                    <Link to="/" className="font-display text-lg font-bold text-white">
-                        Simplia<span className="text-[hsl(45,93%,58%)]">Leads</span>
-                    </Link>
-                    <p className="text-xs uppercase tracking-[0.2em] text-slate-300">Documento legal de contratación</p>
-                </div>
-            </header>
+        <div className="public-access-theme min-h-screen bg-[#FBFAFF]">
+            <PublicAccessHeader homeTo="/login" eyebrow="Documento legal de contratación" />
 
             {query.isLoading ? (
                 <div className="flex min-h-[60vh] items-center justify-center">
@@ -40,13 +33,13 @@ const TermsPage = () => {
                     No se pudo cargar el documento. Intenta de nuevo más tarde.
                 </div>
             ) : (
-                <article className="mx-auto my-6 max-w-3xl bg-white px-8 py-10 text-slate-800 shadow-sm ring-1 ring-slate-200 sm:px-12">
+                <article className={`mx-auto my-8 max-w-3xl border px-8 py-10 text-slate-800 sm:px-12 ${publicCardClass}`}>
                     <header className="mb-8 border-b border-slate-200 pb-6 text-center">
-                        <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-md bg-[#152252] text-white">
+                        <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-xl bg-gradient-to-br from-[#6D35F2] to-[#8B5CF6] text-white">
                             <FileText className="h-6 w-6" />
                         </div>
                         <h1 className="flex items-center justify-center gap-2 font-display text-2xl font-bold text-slate-950">
-                            <ShieldCheck className="h-5 w-5 text-[#152252]" />
+                            <ShieldCheck className="h-5 w-5 text-[#6D35F2]" />
                             {terms.title}
                         </h1>
                         <p className="mt-2 text-sm text-slate-500">
@@ -59,7 +52,7 @@ const TermsPage = () => {
                             if (block.type === "heading") {
                                 const Tag = block.level <= 1 ? "h2" : "h3";
                                 return (
-                                    <Tag key={`${block.text}-${index}`} className="pt-4 font-display text-lg font-bold uppercase tracking-wide text-[#152252]">
+                                    <Tag key={`${block.text}-${index}`} className="pt-4 font-display text-lg font-bold uppercase tracking-wide text-[#5C2AD7]">
                                         {block.text}
                                     </Tag>
                                 );

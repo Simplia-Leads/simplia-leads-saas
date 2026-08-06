@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Lock } from 'lucide-react';
+import { PublicAccessHeader, PublicAccessPage, publicCardClass, publicInputClass, publicPrimaryButtonClass } from '@/shared/ui/public-access/PublicAccessShell';
 
 const ResetPassword = () => {
     const [password, setPassword] = useState('');
@@ -55,17 +56,8 @@ const ResetPassword = () => {
     };
 
     return (
-        <div className="min-h-screen bg-background">
-            <header className="bg-[#152252]">
-                <div className="mx-auto flex max-w-6xl items-center px-5 py-4">
-                    <p className="font-display text-lg font-bold text-white">
-                        Simplia<span className="text-[hsl(45,93%,58%)]">Leads</span>
-                    </p>
-                </div>
-            </header>
-
-            <div className="flex items-center justify-center px-5 py-20">
-                <div className="w-full max-w-md rounded-2xl border border-border bg-white p-8 shadow-sm sm:p-10">
+        <PublicAccessPage header={<PublicAccessHeader eyebrow="Acceso seguro" />}>
+                <div className={`w-full max-w-md border p-8 sm:p-10 ${publicCardClass}`}>
                     <h1 className="font-display text-2xl font-bold text-slate-900">Nueva contraseña</h1>
                     <p className="mt-2 text-sm text-slate-600">
                         Elige una nueva contraseña para tu cuenta.
@@ -89,7 +81,7 @@ const ResetPassword = () => {
                                     disabled={loading || !sessionReady}
                                     value={password}
                                     onChange={(e) => setPassword(e.target.value)}
-                                    className="h-11 pl-10"
+                                    className={`${publicInputClass} pl-10`}
                                     required
                                     minLength={8}
                                 />
@@ -106,19 +98,18 @@ const ResetPassword = () => {
                                     disabled={loading || !sessionReady}
                                     value={confirmPassword}
                                     onChange={(e) => setConfirmPassword(e.target.value)}
-                                    className="h-11 pl-10"
+                                    className={`${publicInputClass} pl-10`}
                                     required
                                     minLength={8}
                                 />
                             </div>
                         </div>
-                        <Button className="h-11 w-full text-base" type="submit" disabled={loading || !sessionReady}>
+                        <Button className={`w-full text-base ${publicPrimaryButtonClass}`} type="submit" disabled={loading || !sessionReady}>
                             {!sessionReady ? 'Validando enlace...' : loading ? 'Guardando...' : 'Guardar nueva contraseña'}
                         </Button>
                     </form>
                 </div>
-            </div>
-        </div>
+        </PublicAccessPage>
     );
 };
 

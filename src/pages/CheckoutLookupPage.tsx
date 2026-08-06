@@ -10,6 +10,7 @@ import { Label } from "@/components/ui/label";
 import { validateEcuadorianRuc } from "@/domain/billing/ruc";
 import { paymentsOnboardingClient } from "@/features/payments-onboarding/infrastructure/PaymentsOnboardingClient";
 import { runPayphoneCajitaConfirm } from "@/features/payments-onboarding/infrastructure/payphoneCajitaReturn";
+import { PublicAccessHeader, publicCardClass, publicInputClass, publicPrimaryButtonClass } from "@/shared/ui/public-access/PublicAccessShell";
 
 const GENERIC_SUCCESS_MESSAGE = "Si encontramos una solicitud vigente con esos datos, enviaremos el enlace al correo administrativo.";
 
@@ -66,17 +67,8 @@ const CheckoutLookupPage = () => {
     const sent = mutation.isSuccess;
 
     return (
-        <div className="min-h-screen bg-slate-50">
-            <header className="bg-[#152252]">
-                <div className="mx-auto flex max-w-5xl items-center justify-between px-5 py-4">
-                    <p className="font-display text-lg font-bold text-white">
-                        Simplia<span className="text-[hsl(45,93%,58%)]">Leads</span>
-                    </p>
-                    <Link to="/login" className="text-sm font-semibold text-white hover:underline">
-                        Iniciar sesión
-                    </Link>
-                </div>
-            </header>
+        <div className="public-access-theme min-h-screen bg-[#FBFAFF]">
+            <PublicAccessHeader><Link to="/login" className="text-sm font-semibold text-[#6D35F2] hover:underline">Iniciar sesión</Link></PublicAccessHeader>
 
             {isPayphoneReturn && !returnError ? (
                 <main className="mx-auto flex max-w-5xl items-center justify-center px-5 py-24">
@@ -88,7 +80,7 @@ const CheckoutLookupPage = () => {
                 </main>
             ) : (
             <main className="mx-auto flex max-w-5xl items-center justify-center px-5 py-14">
-                <Card className="w-full max-w-xl">
+                <Card className={`w-full max-w-xl ${publicCardClass}`}>
                     <CardHeader className="space-y-3 text-center">
                         <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-primary/10">
                             <ShieldCheck className="h-7 w-7 text-primary" />
@@ -135,7 +127,7 @@ const CheckoutLookupPage = () => {
                                             type="email"
                                             value={adminEmail}
                                             onChange={(event) => setAdminEmail(event.target.value)}
-                                            className="h-11 pl-10"
+                                            className={`${publicInputClass} pl-10`}
                                             placeholder="tu@negocio.com"
                                             required
                                         />
@@ -151,11 +143,12 @@ const CheckoutLookupPage = () => {
                                         value={ruc}
                                         onChange={(event) => setRuc(event.target.value.replace(/\D/g, ""))}
                                         placeholder="1793224254001"
+                                        className={publicInputClass}
                                         required
                                     />
                                 </div>
 
-                                <Button className="h-11 w-full" disabled={mutation.isPending}>
+                                <Button className={`w-full ${publicPrimaryButtonClass}`} disabled={mutation.isPending}>
                                     {mutation.isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Search className="mr-2 h-4 w-4" />}
                                     Enviarme enlace de estado
                                 </Button>

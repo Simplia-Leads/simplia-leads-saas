@@ -11,6 +11,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { useAuth } from "@/context/useAuth";
 import { paymentsOnboardingClient } from "@/features/payments-onboarding/infrastructure/PaymentsOnboardingClient";
 import { validateEcuadorianRuc } from "@/domain/billing/ruc";
+import { PublicAccessHeader } from "@/shared/ui/public-access/PublicAccessShell";
 
 const money = new Intl.NumberFormat("es-EC", { style: "currency", currency: "USD", minimumFractionDigits: 2 });
 
@@ -24,19 +25,14 @@ const errorMessage = (error: unknown) => {
 };
 
 const TopBar = () => (
-    <header className="bg-[#152252]">
-        <div className="mx-auto flex max-w-6xl items-center justify-between px-5 py-4">
-            <p className="font-display text-lg font-bold text-white">
-                Simplia<span className="text-[hsl(45,93%,58%)]">Leads</span>
-            </p>
-            <p className="text-sm text-slate-300">
+    <PublicAccessHeader>
+            <p className="text-sm text-[#666174]">
                 ¿Ya tienes cuenta?{" "}
-                <Link to="/login" className="font-semibold text-white underline-offset-4 hover:underline">
+                <Link to="/login" className="font-semibold text-[#6D35F2] underline-offset-4 hover:underline">
                     Iniciar sesión
                 </Link>
             </p>
-        </div>
-    </header>
+    </PublicAccessHeader>
 );
 
 const Register = () => {
@@ -156,7 +152,7 @@ const Register = () => {
     if (!token) {
         if (trialOfferQuery.isLoading) {
             return (
-                <div className="flex min-h-screen items-center justify-center bg-slate-50">
+                <div className="public-access-theme flex min-h-screen items-center justify-center bg-[#FBFAFF]">
                     <Loader2 className="h-8 w-8 animate-spin text-primary" />
                 </div>
             );
@@ -164,7 +160,7 @@ const Register = () => {
         const offer = trialOfferQuery.data;
         if (submitted) {
             return (
-                <div className="min-h-screen bg-slate-50">
+                <div className="public-access-theme min-h-screen bg-[#FBFAFF]">
                     <TopBar />
                     <div className="mx-auto flex max-w-md items-center justify-center px-5 py-20">
                         <Card className="w-full">
@@ -184,7 +180,7 @@ const Register = () => {
             );
         }
         return (
-            <div className="min-h-screen bg-slate-50">
+            <div className="public-access-theme min-h-screen bg-[#FBFAFF]">
                 <TopBar />
                 <main className="mx-auto grid max-w-5xl gap-10 px-5 py-12 lg:grid-cols-[minmax(0,1fr)_360px]">
                     <section>
@@ -263,7 +259,7 @@ const Register = () => {
                                 ["4", "Elige cómo continuar", "Selecciona plan y paga por transferencia o PayPhone."],
                             ].map(([step, title, detail]) => (
                                 <div key={step} className="flex gap-3">
-                                    <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[#152252] text-xs font-bold text-white">{step}</span>
+                                    <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[#6D35F2] text-xs font-bold text-white">{step}</span>
                                     <div><p className="text-sm font-semibold text-slate-900">{title}</p><p className="text-xs leading-relaxed text-slate-500">{detail}</p></div>
                                 </div>
                             ))}
@@ -277,7 +273,7 @@ const Register = () => {
 
     if (checkoutQuery.isLoading) {
         return (
-            <div className="flex min-h-screen items-center justify-center bg-slate-50">
+            <div className="public-access-theme flex min-h-screen items-center justify-center bg-[#FBFAFF]">
                 <Loader2 className="h-8 w-8 animate-spin text-primary" />
             </div>
         );
@@ -285,7 +281,7 @@ const Register = () => {
 
     if (checkoutQuery.error || !checkoutQuery.data) {
         return (
-            <div className="min-h-screen bg-slate-50">
+            <div className="public-access-theme min-h-screen bg-[#FBFAFF]">
                 <TopBar />
                 <div className="mx-auto max-w-lg px-5 py-20">
                     <Alert variant="destructive">
@@ -304,7 +300,7 @@ const Register = () => {
 
     if (submitted) {
         return (
-            <div className="min-h-screen bg-slate-50">
+            <div className="public-access-theme min-h-screen bg-[#FBFAFF]">
                 <TopBar />
                 <div className="mx-auto flex max-w-md items-center justify-center px-5 py-20">
                     <Card className="w-full">
@@ -329,7 +325,7 @@ const Register = () => {
 
     if (checkout.status !== "approved") {
         return (
-            <div className="min-h-screen bg-slate-50">
+            <div className="public-access-theme min-h-screen bg-[#FBFAFF]">
                 <TopBar />
                 <div className="mx-auto max-w-lg px-5 py-20">
                     <Alert>
@@ -348,7 +344,7 @@ const Register = () => {
     }
 
     return (
-        <div className="min-h-screen bg-slate-50">
+        <div className="public-access-theme min-h-screen bg-[#FBFAFF]">
             <TopBar />
             <main className="mx-auto grid max-w-5xl gap-8 px-5 py-12 lg:grid-cols-[minmax(0,1fr)_380px]">
                 <section>

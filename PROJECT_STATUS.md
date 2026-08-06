@@ -87,9 +87,9 @@ Las 3 quedan expuestas en PostgREST (`db_schema`), pero solo `public` y `cw` tie
 
 > Van 18 Edge Functions en total (más `_shared/`, que no es una función desplegable). `chatwoot-proxy` y `generate-ai-report` también honran `x-admin-view-organization` — ver sección 14.
 
-### 3.4 Identidad de marca (auth + correo transaccional)
+### 3.4 Identidad de marca (recorrido público + correo transaccional)
 
-`Login`/`Register`/`ForgotPassword`/`ResetPassword` (rediseñados julio 2026) comparten un lenguaje visual único: header/panel navy `#152252` con el wordmark "Simplia**Leads**" (el "Leads" en ámbar `hsl(45,93%,58%)`), área de contenido blanca, `font-display` (DM Sans) en títulos. Las cards de plan en `Register` muestran `included_qualified_leads`/`included_whatsapp_messages` como diferenciador principal, no solo el precio. Los correos de Resend comparten plantilla HTML (`renderSimpliaEmail`, `supabase/functions/_shared/resend.ts`); los propios correos de Supabase Auth (confirmación, recuperación, invitación, magic link, cambio de correo) tienen el mismo look — se configuraron una sola vez vía la Management API (`PATCH /v1/projects/{ref}/config/auth`, campos `mailer_templates_*_content`), **no existe registro en una migración SQL**; para cambiarlos hay que volver a llamar esa API.
+Desde 2026-08-06, `/login`, recuperación/restablecimiento, `/register*`, `/checkout*` y `/terminos` comparten el tema encapsulado `public-access-theme` y `src/shared/ui/public-access/PublicAccessShell.tsx`: fondo blanco-lavanda `#FBFAFF`, texto `#0B0B14`, acentos `#6D35F2`/`#8B5CF6`, tarjetas translúcidas elevadas, títulos DM Sans y contenido Inter. El dashboard autenticado conserva su identidad azul. Login separa contratación (**Crear cuenta** → `/checkout`) y prueba (**Crear tu prueba gratuita** → `/register`); el teaser no muestra días, pero Registro conserva 5 días/120 horas y el inicio exacto del período. El único enlace legal público es `/terminos`. Los correos de Resend y Supabase Auth conservan deliberadamente el look navy/ámbar previo y siguen administrándose por separado; GoTrue se configuró vía Management API, sin migración SQL.
 
 ---
 
@@ -1330,3 +1330,16 @@ Gotcha en la propia UI: la tarjeta se insertó primero *después* de los `return
 `OperationsTab` para el monitor de proveedores (carga/error), así que si Chatwoot se caía no había forma de
 configurar a quién avisar — justo la dependencia al revés. Corregido: se renderiza en los tres caminos y
 sube al principio de la pestaña.
+
+## 37. Rediseño del recorrido público (2026-08-06)
+
+- Nuevo sistema visual compartido en `src/shared/ui/public-access/PublicAccessShell.tsx` y estilos
+  `public-access-*` de `src/index.css`. Está encapsulado para no modificar dashboard ni correos.
+- `/login` replica la composición hero + tarjeta: beneficios comerciales, formulario actual, CTA pagado
+  **Crear cuenta** → `/checkout` y CTA separado **Crear tu prueba gratuita** → `/register`. El teaser se
+  llama “Prueba SimpliaLeads Gratis” y no contiene duración; la explicación de 5 días/120 horas permanece
+  en Registro.
+- Recuperación, nueva contraseña, checkout, consulta/estado de pago, registro y términos usan la misma
+  identidad. Se conservaron rutas, handlers, validaciones, PayPhone, transferencia y el contrato legal.
+- `tests/features/publicAccessUi.test.mjs` fija CTAs, duración, único enlace legal, rutas públicas y uso
+  del tema compartido. No requiere migración, Edge Function ni cambios de n8n.

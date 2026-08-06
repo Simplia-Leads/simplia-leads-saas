@@ -13,6 +13,7 @@ import { fileToBase64, paymentsOnboardingClient } from "@/features/payments-onbo
 import { runPayphoneCajitaConfirm } from "@/features/payments-onboarding/infrastructure/payphoneCajitaReturn";
 import type { CheckoutStatus } from "@/features/payments-onboarding/model/types";
 import { useAuth } from "@/context/useAuth";
+import { PublicAccessHeader, publicCardClass } from "@/shared/ui/public-access/PublicAccessShell";
 
 const money = new Intl.NumberFormat("es-EC", { style: "currency", currency: "USD", minimumFractionDigits: 2 });
 
@@ -184,7 +185,7 @@ const CheckoutStatusPage = () => {
 
     if (!token) {
         return (
-            <div className="flex min-h-screen items-center justify-center bg-slate-50 px-5">
+            <div className="public-access-theme flex min-h-screen items-center justify-center bg-[#FBFAFF] px-5">
                 <Alert variant="destructive" className="max-w-lg">
                     <AlertTitle>Enlace inválido</AlertTitle>
                     <AlertDescription>
@@ -200,7 +201,7 @@ const CheckoutStatusPage = () => {
 
     if (statusQuery.isLoading) {
         return (
-            <div className="flex min-h-screen items-center justify-center bg-slate-50">
+            <div className="public-access-theme flex min-h-screen items-center justify-center bg-[#FBFAFF]">
                 <Loader2 className="h-8 w-8 animate-spin text-primary" />
             </div>
         );
@@ -208,7 +209,7 @@ const CheckoutStatusPage = () => {
 
     if (statusQuery.error || !statusQuery.data) {
         return (
-            <div className="flex min-h-screen items-center justify-center bg-slate-50 px-5">
+            <div className="public-access-theme flex min-h-screen items-center justify-center bg-[#FBFAFF] px-5">
                 <Alert variant="destructive" className="max-w-lg">
                     <AlertTitle>No se pudo cargar el estado</AlertTitle>
                     <AlertDescription>
@@ -245,18 +246,13 @@ const CheckoutStatusPage = () => {
             : [];
 
     return (
-        <div className="min-h-screen bg-slate-50">
-            <header className="bg-[#152252]">
-                <div className="mx-auto flex max-w-5xl items-center justify-between px-5 py-4">
-                    <p className="font-display text-lg font-bold text-white">
-                        Simplia<span className="text-[hsl(45,93%,58%)]">Leads</span>
-                    </p>
+        <div className="public-access-theme min-h-screen bg-[#FBFAFF]">
+            <PublicAccessHeader>
                     <div className="flex items-center gap-4 text-sm">
-                        <Link to="/checkout/status" className="font-semibold text-white hover:underline">Solicitar enlace</Link>
-                        <Link to="/login" className="font-semibold text-white hover:underline">Login</Link>
+                        <Link to="/checkout/status" className="font-semibold text-[#6D35F2] hover:underline">Solicitar enlace</Link>
+                        <Link to="/login" className="font-semibold text-[#0B0B14] hover:underline">Login</Link>
                     </div>
-                </div>
-            </header>
+            </PublicAccessHeader>
 
             <main className="mx-auto grid max-w-5xl gap-6 px-5 py-10 lg:grid-cols-[minmax(0,1fr)_340px]">
                 <div className="space-y-6">
@@ -267,7 +263,7 @@ const CheckoutStatusPage = () => {
                             <AlertDescription>Estamos validando la transacción con PayPhone. Esto toma unos segundos.</AlertDescription>
                         </Alert>
                     )}
-                    <Card>
+                    <Card className={publicCardClass}>
                         <CardContent className="flex flex-col items-center p-10 text-center">
                             <StatusIcon type={copy.icon} />
                             <Badge className="mt-4">{copy.label}</Badge>
@@ -338,7 +334,7 @@ const CheckoutStatusPage = () => {
                             <div className="flex justify-between gap-4"><span className="text-slate-500">Referencia</span><strong>{checkout.payment?.providerReference ?? "—"}</strong></div>
                             <div className="border-t pt-3">
                                 <p className="text-xs uppercase tracking-wide text-slate-500">Total inicial</p>
-                                <p className="font-display text-3xl font-extrabold text-[#152252]">{money.format(checkout.totalAmountUsd)}</p>
+                                <p className="font-display text-3xl font-extrabold text-[#6D35F2]">{money.format(checkout.totalAmountUsd)}</p>
                             </div>
                         </CardContent>
                     </Card>

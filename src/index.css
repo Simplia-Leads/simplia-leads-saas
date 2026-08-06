@@ -121,6 +121,98 @@
 }
 
 @layer utilities {
+  .public-access-theme {
+    --background: 270 100% 99%;
+    --foreground: 240 29% 6%;
+    --card: 0 0% 100%;
+    --card-foreground: 240 29% 6%;
+    --primary: 258 88% 58%;
+    --primary-foreground: 0 0% 100%;
+    --secondary: 260 60% 97%;
+    --secondary-foreground: 258 70% 42%;
+    --muted: 260 35% 96%;
+    --muted-foreground: 260 9% 42%;
+    --accent: 260 60% 96%;
+    --accent-foreground: 258 70% 42%;
+    --border: 260 40% 91%;
+    --input: 260 40% 91%;
+    --ring: 258 88% 58%;
+  }
+
+  .public-access-theme::before {
+    content: "";
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    background:
+      radial-gradient(circle at 15% 22%, rgb(139 92 246 / 0.11), transparent 30rem),
+      radial-gradient(circle at 84% 78%, rgb(109 53 242 / 0.09), transparent 32rem),
+      linear-gradient(145deg, #ffffff 0%, #fbfaff 48%, #f8f5ff 100%);
+  }
+
+  .public-access-orb {
+    position: fixed;
+    pointer-events: none;
+    border-radius: 9999px;
+    filter: blur(70px);
+    opacity: 0.34;
+  }
+
+  .public-access-orb-left {
+    left: -8rem;
+    top: 28%;
+    height: 20rem;
+    width: 20rem;
+    background: #d8c9ff;
+  }
+
+  .public-access-orb-right {
+    bottom: -7rem;
+    right: -5rem;
+    height: 22rem;
+    width: 22rem;
+    background: #e6ddff;
+  }
+
+  .public-access-card {
+    border-radius: 1.5rem;
+    box-shadow: 0 28px 80px -38px rgb(55 31 107 / 0.34), 0 10px 30px -18px rgb(55 31 107 / 0.16);
+    backdrop-filter: blur(18px);
+  }
+
+  .public-access-primary {
+    background: linear-gradient(110deg, #6d35f2 0%, #7b42f5 55%, #8b5cf6 100%);
+    box-shadow: 0 12px 28px -14px rgb(109 53 242 / 0.8);
+    transition: transform 160ms ease, box-shadow 160ms ease, filter 160ms ease;
+  }
+
+  .public-access-primary:hover {
+    filter: saturate(1.08) brightness(0.98);
+    box-shadow: 0 16px 34px -14px rgb(109 53 242 / 0.9);
+    transform: translateY(-1px);
+  }
+
+  .public-access-theme .bg-primary {
+    background: linear-gradient(110deg, #6d35f2 0%, #8b5cf6 100%);
+  }
+
+  .public-access-gradient-text {
+    background: linear-gradient(110deg, #5c2ad7 0%, #8b5cf6 62%, #a78bfa 100%);
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .public-access-primary {
+      transition: none;
+    }
+
+    .public-access-primary:hover {
+      transform: none;
+    }
+  }
+
   .glass-card {
     @apply bg-card/80 backdrop-blur-sm border border-border/50 shadow-lg;
   }
