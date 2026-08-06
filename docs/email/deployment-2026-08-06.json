@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "deployedAt": "2026-08-06T23:04:00Z",
+  "source": {
+    "branch": "main",
+    "commit": "7369a3e"
+  },
+  "worker": {
+    "name": "simplia-leads-saas",
+    "url": "https://simplia-leads-saas.gerencia-49f.workers.dev",
+    "previousVersionId": "226c2e13-87ce-45e3-9a37-a2a879bd49cd",
+    "currentVersionId": "c169b3b8-4c22-4e9f-ac7c-0b20c543c964",
+    "dryRun": "passed",
+    "smoke": {
+      "/login": 200,
+      "/checkout": 200,
+      "/asistente-de-ventas": 200,
+      "/brand/simplialeads-email-wordmark.png": 200
+    }
+  },
+  "supabase": {
+    "projectRef": "imfgvtcqisknzuyzhsur",
+    "functions": [
+      { "name": "cleanup-expired-trials", "previousVersion": 11, "currentVersion": 12, "verifyJwt": true, "status": "ACTIVE" },
+      { "name": "organization-integrations-api", "previousVersion": 53, "currentVersion": 54, "verifyJwt": true, "status": "ACTIVE" },
+      { "name": "payments-onboarding-api", "previousVersion": 36, "currentVersion": 37, "verifyJwt": false, "status": "ACTIVE" },
+      { "name": "provider-status-api", "previousVersion": 9, "currentVersion": 10, "verifyJwt": true, "status": "ACTIVE" },
+      { "name": "send-billing-reminders", "previousVersion": 9, "currentVersion": 10, "verifyJwt": true, "status": "ACTIVE" },
+      { "name": "send-scheduled-reports", "previousVersion": 27, "currentVersion": 28, "verifyJwt": true, "status": "ACTIVE" },
+      { "name": "support-api", "previousVersion": 18, "currentVersion": 19, "verifyJwt": true, "status": "ACTIVE" },
+      { "name": "billing-email-webhook", "previousVersion": 4, "currentVersion": 6, "verifyJwt": false, "status": "ACTIVE" }
+    ],
+    "smoke": {
+      "corsOptions": "200 in seven HTTP/CORS functions",
+      "billingEmailWebhook": "POST without Svix signature returned 400 from the function validator, as expected"
+    }
+  },
+  "auth": {
+    "templatesApplied": 13,
+    "mailerKeysApplied": 26,
+    "desiredPayloadSha256": "c58ccabf409715457498f666ae7fd5459bbf8986c306609929c401853652981a",
+    "preDeploymentSnapshotSha256": "f2725c3bccf4701bd0b4819565ec32cfbf789fd3c37fbab319df351999dda2a0",
+    "snapshotStorage": "local ignored tmp/email-brand-v2; intentionally not committed",
+    "verification": "passed"
+  },
+  "quality": {
+    "npmRunCheck": "passed",
+    "npmRunLint": "passed with 0 errors and 43 pre-existing warnings",
+    "emailBrandTests": "7 passed",
+    "docx": "91 pages; 0 accessibility findings; 80 inline images",
+    "credentialScan": "0 findings in 119 changed or new files",
+    "strictFunctionTypecheck": "known baseline debt: 119 errors in billing-email-webhook (27) and payments-onboarding-api (92); 17 of 19 functions pass",
+    "liveN8nVerification": "not executed: N8N_API_TOKEN unavailable",
+    "qaMailboxDelivery": "not executed: dedicated QA recipient and Resend QA credentials unavailable"
+  },
+  "externalSystems": {
+    "n8n": {
+      "applied": false,
+      "reason": "N8N_API_TOKEN was not available through the environment; exposed chat credentials were not reused"
+    },
+    "resendQa": {
+      "sent": false,
+      "reason": "No dedicated EMAIL_EVIDENCE_RECIPIENT/RESEND_API_KEY was available; repository evidence remains explicitly synthetic"
+    }
+  }
+}
