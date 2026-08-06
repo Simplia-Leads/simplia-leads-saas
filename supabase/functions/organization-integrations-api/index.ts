@@ -3,7 +3,6 @@ import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import type { Database } from "../_shared/database.types.ts";
 import { PublicInsert, PublicUpdate, asInsert } from "../_shared/db-typing.ts";
-import { encodeUtf8 } from "../_shared/encoding.ts";
 import { ensureChatwootWebhook } from "../_shared/chatwoot-webhooks.ts";
 import { ensureChatwootLabels, ensureChatwootContactAttributes } from "../_shared/chatwoot-provisioning.ts";
 import {
@@ -21,6 +20,8 @@ import { requiresGoogleIntegration } from "../_shared/google-integration.ts";
 import { getResendEnv, renderSimpliaEmail, sendResendEmail } from "../_shared/resend.ts";
 import { renderBillingTransactionalEmail } from "../_shared/billing-emails.ts";
 import { sendAuditedBillingEmail } from "../_shared/audited-billing-email.ts";
+import { normalizeAntiAbuseEmail } from "../_shared/anti-abuse-email.ts";
+import { trialEmailFingerprint } from "../_shared/trial-identity.ts";
 
 const corsHeaders = {
     "Access-Control-Allow-Origin": "*",
@@ -48,26 +49,6 @@ const parseNotificationEmails = (value: unknown): string[] => {
     }
     const single = cleanText(record.email);
     return single ? [single] : [];
-};
-
-const trialIdentityFingerprint = async (kind: "ruc" | "email", value: string) => {
-    const pepper = cleanText(Deno.env.get("TRIAL_IDENTITY_PEPPER"));
-    if (!pepper) throw new Error("TRIAL_IDENTITY_PEPPER no está configurado.");
-    const key = await crypto.subtle.importKey(
-        "raw",
-        encodeUtf8(pepper),
-        { name: "HMAC", hash: "SHA-256" },
-        false,
-        ["sign"],
-    );
-    const signature = await crypto.subtle.sign(
-        "HMAC",
-        key,
-        encodeUtf8(`${kind}:${value}`),
-    );
-    return Array.from(new Uint8Array(signature))
-        .map((byte) => byte.toString(16).padStart(2, "0"))
-        .join("");
 };
 
 const errorMessage = (error: unknown) => {
@@ -1100,24 +1081,20 @@ serve(async (req) => {
 
         if (action === "admin_reactivate_trial") {
             const targetOrganizationId = cleanText(body.targetOrganizationId);
-            const rawRuc = cleanText(body.ruc).replace(/\D/g, "");
-            if (!targetOrganizationId && rawRuc) {
-                const { data: validRuc, error: validRucError } = await supabase.rpc(
-                    "is_valid_ec_ruc",
-                    { p_ruc: rawRuc },
-                );
-                if (validRucError) throw new Error(validRucError.message);
-                if (!validRuc) throw new Error("El RUC no es válido.");
-                const fingerprint = await trialIdentityFingerprint("ruc", rawRuc);
+            const rawEmail = cleanText(body.email).toLowerCase();
+            if (!targetOrganizationId && rawEmail) {
+                const normalizedEmail = normalizeAntiAbuseEmail(rawEmail);
+                if (!normalizedEmail) throw new Error("El correo no es válido.");
+                const fingerprint = await trialEmailFingerprint(normalizedEmail.normalized);
                 const { data: registry, error: registryError } = await supabase
                     .from("trial_identity_registry")
                     .select("id,organization_id,metadata")
-                    .eq("ruc_fingerprint", fingerprint)
+                    .eq("email_fingerprint", fingerprint)
                     .maybeSingle();
                 if (registryError) throw new Error(registryError.message);
-                if (!registry) throw new Error("No existe un historial de prueba para este RUC.");
+                if (!registry) throw new Error("No existe un historial de prueba para este correo.");
                 if (cleanText((registry as UnknownRecord).organization_id)) {
-                    throw new Error("Este RUC todavía tiene organización; reactívala desde su fila.");
+                    throw new Error("Este correo todavía tiene organización; reactívala desde su fila.");
                 }
                 const metadata = ((registry as UnknownRecord).metadata ?? {}) as UnknownRecord;
                 const { error: overrideError } = await supabase
@@ -1139,7 +1116,7 @@ serve(async (req) => {
                 return jsonResponse({ ok: true, registrationOverrideGranted: true });
             }
             if (!targetOrganizationId) {
-                return jsonResponse({ ok: false, error: "targetOrganizationId o ruc es obligatorio." }, { status: 400 });
+                return jsonResponse({ ok: false, error: "targetOrganizationId o email es obligatorio." }, { status: 400 });
             }
             const { data: setting } = await supabase
                 .from("billing_settings")
@@ -1164,7 +1141,7 @@ serve(async (req) => {
                 .eq("organization_id", targetOrganizationId)
                 .is("trial_started_at", null)
                 .not("status", "in", "(converted,cleanup_pending)")
-                .select("ruc_fingerprint,onboarding_due_at")
+                .select("email_fingerprint,onboarding_due_at")
                 .maybeSingle();
             if (error) throw new Error(error.message);
             if (!trial) throw new Error("La prueba no se puede reactivar.");
@@ -1176,7 +1153,7 @@ serve(async (req) => {
                     admin_override_by: profile.userId,
                     last_outcome: "onboarding_reactivated",
                 })
-                .eq("ruc_fingerprint", cleanText((trial as UnknownRecord).ruc_fingerprint));
+                .eq("email_fingerprint", cleanText((trial as UnknownRecord).email_fingerprint));
             return jsonResponse({ ok: true, onboardingDueAt: (trial as UnknownRecord).onboarding_due_at });
         }
 
@@ -1554,7 +1531,7 @@ serve(async (req) => {
                 { data: secretRows },
                 { data: latestProjects },
             ] = await Promise.all([
-                supabase.from("organization_billing_profiles").select("organization_id, ruc").in("organization_id", orgIds),
+                supabase.from("organization_billing_profiles").select("organization_id, tax_id, tax_id_country").in("organization_id", orgIds),
                 supabase.from("organization_members").select("organization_id, user_id").in("organization_id", orgIds).eq("role", "company_owner"),
                 supabase.from("billing_qualified_leads").select("organization_id, first_qualified_at").in("organization_id", orgIds),
                 supabase.rpc("count_whatsapp_messages_for_subscriptions"),
@@ -1574,8 +1551,11 @@ serve(async (req) => {
                 ((owners ?? []) as UnknownRecord[]).map((row) => [cleanText(row.organization_id), emailByUserId.get(cleanText(row.user_id)) ?? ""]),
             );
 
-            const rucByOrg = new Map(
-                ((billingProfiles ?? []) as UnknownRecord[]).map((row) => [cleanText(row.organization_id), cleanText(row.ruc)]),
+            const taxIdByOrg = new Map(
+                ((billingProfiles ?? []) as UnknownRecord[]).map((row) => [cleanText(row.organization_id), cleanText(row.tax_id)]),
+            );
+            const taxIdCountryByOrg = new Map(
+                ((billingProfiles ?? []) as UnknownRecord[]).map((row) => [cleanText(row.organization_id), cleanText(row.tax_id_country) || "EC"]),
             );
 
             // Same semantics as the old per-row `.gte("first_qualified_at",
@@ -1640,7 +1620,8 @@ serve(async (req) => {
                     chatwootConfigured: Boolean(secretKeys?.has("chatwoot_api_token")),
                     projectId: projectIdByOrg.get(organizationId) ?? null,
                     adminEmail: adminEmailByOrg.get(organizationId) ?? "",
-                    ruc: rucByOrg.get(organizationId) ?? "",
+                    taxId: taxIdByOrg.get(organizationId) ?? "",
+                    taxIdCountry: taxIdCountryByOrg.get(organizationId) ?? "EC",
                 };
             });
 

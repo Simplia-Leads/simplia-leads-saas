@@ -14,7 +14,9 @@ import type {
     TrialOffer,
     TrialRegistrationResult,
     UploadPaymentProofInput,
+    InvoiceListItem,
 } from "../model/types";
+import type { InvoiceViewModel } from "@/domain/billing/invoice";
 import type { OrganizationAccessState } from "@/domain/billing/trialLifecycle";
 
 const FUNCTION_NAME = "payments-onboarding-api";
@@ -158,7 +160,7 @@ export const paymentsOnboardingClient = {
     },
 
     async startTrialConversionCheckout(
-        input: Omit<CreateCheckoutInput, "businessName" | "ruc" | "adminEmail">,
+        input: Omit<CreateCheckoutInput, "businessName" | "adminEmail">,
     ): Promise<CheckoutState> {
         const response = await invokeAuthenticatedFunction<ApiBaseResponse & {
             checkout: CheckoutState;
@@ -282,11 +284,11 @@ export const paymentsOnboardingClient = {
         return { paymentStatus: response.paymentStatus, checkout: response.checkout };
     },
 
-    async requestCheckoutStatusLink(input: { adminEmail: string; ruc: string }): Promise<{ message: string }> {
+    async requestCheckoutStatusLink(input: { adminEmail: string; taxId: string }): Promise<{ message: string }> {
         const response = await invokePublic<ApiBaseResponse & { message: string }>({
             action: "request_checkout_status_link",
             adminEmail: input.adminEmail,
-            ruc: input.ruc,
+            taxId: input.taxId,
         });
         return { message: response.message };
     },
@@ -472,6 +474,31 @@ export const paymentsOnboardingClient = {
             action: "admin_update_collection_case",
             ...input,
         }).then(ensureOk);
+    },
+
+    // ===== Facturas / comprobantes de cobro (negocio autenticado) =====
+    async listMyInvoices(): Promise<InvoiceListItem[]> {
+        const response = await invokeAuthenticatedFunction<ApiBaseResponse & { invoices: InvoiceListItem[] }>(FUNCTION_NAME, {
+            action: "list_my_invoices",
+        });
+        return ensureOk(response).invoices ?? [];
+    },
+
+    async getMyInvoice(invoiceId: string): Promise<InvoiceViewModel> {
+        const response = await invokeAuthenticatedFunction<ApiBaseResponse & { invoice: InvoiceViewModel }>(FUNCTION_NAME, {
+            action: "get_my_invoice",
+            invoiceId,
+        });
+        return ensureOk(response).invoice;
+    },
+
+    async getMyInvoicePdf(invoiceId: string): Promise<{ url: string; fileName: string }> {
+        const response = await invokeAuthenticatedFunction<ApiBaseResponse & { url: string; fileName: string }>(FUNCTION_NAME, {
+            action: "get_my_invoice_pdf",
+            invoiceId,
+        });
+        const ok = ensureOk(response);
+        return { url: ok.url, fileName: ok.fileName };
     },
 };
 

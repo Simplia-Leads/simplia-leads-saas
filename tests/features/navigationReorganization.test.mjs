@@ -112,7 +112,9 @@ test("las rutas antiguas redirigen conservando query y hash y PayPhone usa la ru
     const router = read("src/app/AppRouter.tsx");
     const redirect = read("src/app/PreservingRedirect.tsx");
     const settingsPage = read("src/features/settings/ui/SettingsPage.tsx");
-    const billing = read("src/pages/FacturacionPage.tsx");
+    // El PayPhone-return cleanup vivía en FacturacionPage.tsx; se movió a
+    // BillingPeriodsSection.tsx en la extracción de facturas (2026-08-06).
+    const billing = read("src/features/billing/ui/BillingPeriodsSection.tsx");
     const paymentsApi = read("supabase/functions/payments-onboarding-api/index.ts");
     const billingEmails = read("supabase/functions/_shared/billing-emails.ts");
     const trialCleanup = read("supabase/functions/cleanup-expired-trials/index.ts");

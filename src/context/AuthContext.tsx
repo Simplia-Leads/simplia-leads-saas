@@ -224,7 +224,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
                     plan_code: billing.planCode,
                     onboarding_fee_option: billing.onboardingFeeOption ?? '',
                     checkout_token: billing.checkoutToken ?? '',
-                    ruc: billing.ruc,
+                    tax_id: billing.taxId,
+                    tax_id_country: billing.taxIdCountry,
                     razon_social: billing.razonSocial,
                     direccion: billing.direccion ?? '',
                     telefono: billing.telefono ?? '',
@@ -240,15 +241,15 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         email: string,
         password: string,
         businessName: string,
-        ruc: string,
         termsDocumentId: string,
+        turnstileToken: string,
     ) => {
         try {
             const registration = await paymentsOnboardingClient.createTrialRegistration({
                 businessName,
-                ruc,
                 adminEmail: email,
                 termsDocumentId,
+                turnstileToken,
             });
             const { error } = await supabase.auth.signUp({
                 email,

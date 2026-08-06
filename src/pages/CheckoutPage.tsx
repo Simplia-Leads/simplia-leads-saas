@@ -8,7 +8,8 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
-import { validateEcuadorianRuc } from "@/domain/billing/ruc";
+import { validateTaxId } from "@/domain/billing/taxId";
+import { TaxIdField } from "@/shared/ui/billing/TaxIdField";
 import { fileToBase64, paymentsOnboardingClient } from "@/features/payments-onboarding/infrastructure/PaymentsOnboardingClient";
 import type { BillingCycle, CheckoutPlan, OnboardingFeeOption } from "@/features/payments-onboarding/model/types";
 import { TermsDocumentDialog } from "@/features/payments-onboarding/ui/TermsDocumentDialog";
@@ -104,7 +105,8 @@ const CheckoutPage = ({ mode = "legacy", embedded = false }: { mode?: "legacy" |
     const [selectedFeeCode, setSelectedFeeCode] = useState("");
     const [billingCycle, setBillingCycle] = useState<BillingCycle>("monthly");
     const [businessName, setBusinessName] = useState("");
-    const [ruc, setRuc] = useState("");
+    const [taxId, setTaxId] = useState("");
+    const [taxIdCountry, setTaxIdCountry] = useState("EC");
     const [razonSocial, setRazonSocial] = useState("");
     const [direccion, setDireccion] = useState("");
     const [telefono, setTelefono] = useState("");
@@ -147,7 +149,10 @@ const CheckoutPage = ({ mode = "legacy", embedded = false }: { mode?: "legacy" |
     useEffect(() => {
         if (!isTrialConversion || !accessState) return;
         setBusinessName(accessState.businessName ?? "");
-        setRuc(accessState.ruc ?? "");
+        // No tax id prefill: the free trial no longer collects one
+        // (docs/business/SL-PMO-012), so a trial conversion is the FIRST time
+        // this business types it — unlike businessName/adminEmail below,
+        // which the trial DID verify and stay disabled in the form.
         setAdminEmail(accessState.adminEmail ?? "");
         setBillingEmail((current) => current || accessState.adminEmail || "");
     }, [accessState, isTrialConversion]);
@@ -161,6 +166,8 @@ const CheckoutPage = ({ mode = "legacy", embedded = false }: { mode?: "legacy" |
 
     const createInitialCheckout = async () => {
         const shared = {
+            taxId: taxId.trim(),
+            taxIdCountry,
             razonSocial: razonSocial.trim(),
             direccion: direccion.trim(),
             telefono: telefono.trim(),
@@ -176,7 +183,6 @@ const CheckoutPage = ({ mode = "legacy", embedded = false }: { mode?: "legacy" |
         return paymentsOnboardingClient.createCheckoutIntent({
             ...shared,
             businessName: businessName.trim(),
-            ruc: ruc.trim(),
             adminEmail: adminEmail.trim(),
         });
     };
@@ -184,8 +190,8 @@ const CheckoutPage = ({ mode = "legacy", embedded = false }: { mode?: "legacy" |
     const submitMutation = useMutation({
         mutationFn: async () => {
             if (!catalog || !currentPlan || !currentFee) throw new Error("Selecciona plan y onboarding.");
-            const rucValidation = validateEcuadorianRuc(ruc);
-            if (!rucValidation.valid) throw new Error(rucValidation.error ?? "RUC inválido.");
+            const taxIdValidation = validateTaxId(taxId, taxIdCountry);
+            if (!taxIdValidation.valid) throw new Error(taxIdValidation.error ?? "Número de identificación inválido.");
             if (!telefono.trim()) throw new Error("Ingresa un teléfono de contacto.");
             if (!direccion.trim()) throw new Error("Ingresa la dirección fiscal.");
             if (!acceptedTerms) throw new Error("Debes aceptar los Términos y Condiciones.");
@@ -221,8 +227,8 @@ const CheckoutPage = ({ mode = "legacy", embedded = false }: { mode?: "legacy" |
     const payphoneMutation = useMutation({
         mutationFn: async () => {
             if (!catalog || !currentPlan || !currentFee) throw new Error("Selecciona plan y onboarding.");
-            const rucValidation = validateEcuadorianRuc(ruc);
-            if (!rucValidation.valid) throw new Error(rucValidation.error ?? "RUC inválido.");
+            const taxIdValidation = validateTaxId(taxId, taxIdCountry);
+            if (!taxIdValidation.valid) throw new Error(taxIdValidation.error ?? "Número de identificación inválido.");
             if (!telefono.trim()) throw new Error("Ingresa un teléfono de contacto.");
             if (!direccion.trim()) throw new Error("Ingresa la dirección fiscal.");
             if (!acceptedTerms) throw new Error("Debes aceptar los Términos y Condiciones.");
@@ -303,7 +309,7 @@ const CheckoutPage = ({ mode = "legacy", embedded = false }: { mode?: "legacy" |
                     </h1>
                     <p className="mx-auto mt-3 max-w-2xl text-slate-600">
                         {isTrialConversion
-                            ? "Tu negocio, RUC y correo ya están verificados. Completa los datos fiscales y elige transferencia o tarjeta para comenzar el período pagado."
+                            ? "Tu negocio y tu correo ya están verificados. Completa los datos fiscales y elige transferencia o tarjeta para comenzar el período pagado."
                             : "Primero registramos tu pago y T&C. Cuando Simplia apruebe el comprobante podrás crear tu cuenta y continuar con la configuración inicial."}
                     </p>
                 </div>
@@ -390,10 +396,14 @@ const CheckoutPage = ({ mode = "legacy", embedded = false }: { mode?: "legacy" |
                                     <Label htmlFor="businessName">Nombre comercial <RequiredMark /></Label>
                                     <Input id="businessName" value={businessName} onChange={(event) => setBusinessName(event.target.value)} required disabled={isTrialConversion} />
                                 </div>
-                                <div className="space-y-2">
-                                    <Label htmlFor="ruc">RUC <RequiredMark /></Label>
-                                    <Input id="ruc" inputMode="numeric" maxLength={13} value={ruc} onChange={(event) => setRuc(event.target.value.replace(/\D/g, ""))} required disabled={isTrialConversion} />
-                                </div>
+                                <TaxIdField
+                                    idPrefix="checkout"
+                                    taxId={taxId}
+                                    taxIdCountry={taxIdCountry}
+                                    onTaxIdChange={setTaxId}
+                                    onCountryChange={setTaxIdCountry}
+                                    required
+                                />
                                 <div className="space-y-2">
                                     <Label htmlFor="razonSocial">Razón social <RequiredMark /></Label>
                                     <Input id="razonSocial" value={razonSocial} onChange={(event) => setRazonSocial(event.target.value)} required />

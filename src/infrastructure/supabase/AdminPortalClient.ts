@@ -229,12 +229,12 @@ export const adminReactivateTrial = async (targetOrganizationId: string): Promis
     if (!result.ok) throw new Error(result.error || "No se pudo reactivar la prueba.");
 };
 
-export const adminAuthorizeTrialRegistrationByRuc = async (ruc: string): Promise<void> => {
+export const adminAuthorizeTrialRegistrationByEmail = async (email: string): Promise<void> => {
     const result = await invokeAuthenticatedFunction<BaseResponse>(FUNCTION_NAME, {
         action: "admin_reactivate_trial",
-        ruc,
+        email,
     });
-    if (!result.ok) throw new Error(result.error || "No se pudo autorizar otra alta para el RUC.");
+    if (!result.ok) throw new Error(result.error || "No se pudo autorizar otra alta para el correo.");
 };
 
 export const adminPurgeTrial = async (

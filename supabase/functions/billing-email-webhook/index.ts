@@ -8,6 +8,7 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import type { Database } from "../_shared/database.types.ts";
 import { sendAuditedBillingEmail } from "../_shared/audited-billing-email.ts";
 import { renderBillingTransactionalEmail } from "../_shared/billing-emails.ts";
+import { splitIvaFromTotal } from "../_shared/billing-math.ts";
 
 type UnknownRecord = Record<string, unknown>;
 type SupabaseClient = ReturnType<typeof createClient<Database>>;
@@ -262,8 +263,7 @@ const findOrCreateRecurringIntent = async (
         .maybeSingle();
     const iva = Number((((ivaRow as UnknownRecord | null)?.value as UnknownRecord | undefined) ?? {}).rate ?? 0.15);
     const total = Number(period.total_amount_usd ?? 0);
-    const subtotal = Math.round((total / (1 + iva)) * 100) / 100;
-    const tax = Math.round((total - subtotal) * 100) / 100;
+    const { subtotalUsd: subtotal, taxUsd: tax } = splitIvaFromTotal(total, iva);
     const { data: created, error } = await supabase.from("payment_intents").insert({
         billing_period_id: period.id,
         organization_id: organizationId,

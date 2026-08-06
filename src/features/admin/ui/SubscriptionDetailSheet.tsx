@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
+import { taxIdLocalName } from "@/domain/billing/taxId";
 import { onboardingProjectPath } from "@/app/routes";
 import { useMutation } from "@tanstack/react-query";
 import { ExternalLink, LayoutDashboard, Loader2, ReceiptText, ShieldAlert, Trash2, Wallet } from "lucide-react";
@@ -167,7 +168,7 @@ export const SubscriptionDetailSheet = ({
                     <SheetHeader>
                         <SheetTitle>{row.organizationName}</SheetTitle>
                         <SheetDescription>
-                            {row.adminEmail || "Sin correo de administrador"} · RUC {row.ruc || "—"}
+                            {row.adminEmail || "Sin correo de administrador"} · {taxIdLocalName(row.taxIdCountry)} {row.taxId || "—"}
                         </SheetDescription>
                     </SheetHeader>
 

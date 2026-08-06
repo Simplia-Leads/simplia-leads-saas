@@ -12,7 +12,7 @@ import { Progress } from "@/components/ui/progress";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import {
     adminExtendOnboarding,
-    adminAuthorizeTrialRegistrationByRuc,
+    adminAuthorizeTrialRegistrationByEmail,
     adminPurgeTrial,
     adminReactivateTrial,
     adminRetryTrialActivation,
@@ -49,7 +49,7 @@ export const TrialsTab = () => {
     const queryKey = ["admin", "trials"];
     const query = useQuery({ queryKey, queryFn: listTrials, refetchInterval: 60_000 });
     const [search, setSearch] = useState("");
-    const [overrideRuc, setOverrideRuc] = useState("");
+    const [overrideEmail, setOverrideEmail] = useState("");
     const actionMutation = useMutation({
         mutationFn: async (input: { action: "extend" | "retry" | "reactivate" | "purge"; row: AdminTrialRow }) => {
             if (input.action === "extend") return adminExtendOnboarding(input.row.organizationId, 24);
@@ -67,12 +67,12 @@ export const TrialsTab = () => {
         onError: (error) => toast.error(error instanceof Error ? error.message : "No se pudo completar la acción."),
     });
     const overrideMutation = useMutation({
-        mutationFn: () => adminAuthorizeTrialRegistrationByRuc(overrideRuc),
+        mutationFn: () => adminAuthorizeTrialRegistrationByEmail(overrideEmail),
         onSuccess: () => {
-            toast.success("El RUC puede realizar una nueva alta una sola vez.");
-            setOverrideRuc("");
+            toast.success("El correo puede realizar una nueva alta una sola vez.");
+            setOverrideEmail("");
         },
-        onError: (error) => toast.error(error instanceof Error ? error.message : "No se pudo autorizar el RUC."),
+        onError: (error) => toast.error(error instanceof Error ? error.message : "No se pudo autorizar el correo."),
     });
 
     const rows = useMemo(() => {
@@ -104,21 +104,20 @@ export const TrialsTab = () => {
             <Card>
                 <CardContent className="flex flex-col gap-3 py-4 sm:flex-row sm:items-end">
                     <div className="flex-1">
-                        <p className="text-sm font-semibold">Excepción administrativa para un RUC ya purgado</p>
-                        <p className="text-xs text-muted-foreground">Autoriza una sola nueva solicitud; el RUC no se guarda otra vez en el registro antifraude.</p>
+                        <p className="text-sm font-semibold">Excepción administrativa para un correo ya purgado</p>
+                        <p className="text-xs text-muted-foreground">Autoriza una sola nueva solicitud; el correo no se guarda otra vez en el registro antifraude.</p>
                     </div>
                     <div className="w-full sm:w-56">
                         <Input
-                            inputMode="numeric"
-                            maxLength={13}
-                            placeholder="RUC de 13 dígitos"
-                            value={overrideRuc}
-                            onChange={(event) => setOverrideRuc(event.target.value.replace(/\D/g, "").slice(0, 13))}
+                            type="email"
+                            placeholder="Correo del negocio"
+                            value={overrideEmail}
+                            onChange={(event) => setOverrideEmail(event.target.value.trim())}
                         />
                     </div>
                     <Button
                         variant="outline"
-                        disabled={overrideRuc.length !== 13 || overrideMutation.isPending}
+                        disabled={!overrideEmail.includes("@") || overrideMutation.isPending}
                         onClick={() => overrideMutation.mutate()}
                     >
                         {overrideMutation.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}

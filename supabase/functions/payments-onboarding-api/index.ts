@@ -1,9 +1,19 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import type { Database } from "../_shared/database.types.ts";
-import { renderBillingTransactionalEmail } from "../_shared/billing-emails.ts";
+import { renderBillingTransactionalEmail, renderInvoiceAvailableEmail } from "../_shared/billing-emails.ts";
 import { sendAuditedBillingEmail } from "../_shared/audited-billing-email.ts";
 import { getResendEnv, renderSimpliaEmail, sendResendEmail } from "../_shared/resend.ts";
+import { normalizeAntiAbuseEmail, isDisposableEmailDomain } from "../_shared/anti-abuse-email.ts";
+import { trialEmailFingerprint } from "../_shared/trial-identity.ts";
+import { evaluateTrialRegistrationGate } from "../_shared/trial-registration-gate.ts";
+import { resolveClientIp } from "../_shared/client-ip.ts";
+import { verifyTurnstileToken } from "../_shared/turnstile.ts";
+import { splitIvaFromTotal as sharedSplitIvaFromTotal } from "../_shared/billing-math.ts";
+import { isValidTaxIdShape } from "../_shared/tax-id.ts";
+import { buildInvoiceViewModel } from "../_shared/invoice-model.ts";
+import { renderInvoicePdf } from "../_shared/pdf/invoicePdf.ts";
+import { hasExpectedServiceRoleClaims } from "../_shared/service-role-jwt.ts";
 
 const corsHeaders = {
     "Access-Control-Allow-Origin": "*",
@@ -59,7 +69,15 @@ const MEMBER_ACTIONS = new Set([
     "submit_recurring_for_review",
     "prepare_recurring_payphone_payment",
     "confirm_recurring_payphone_payment",
+    "list_my_invoices",
+    "get_my_invoice",
+    "get_my_invoice_pdf",
 ]);
+
+// Acción de pg_cron (billing-generate-invoices, 05:20 UTC), autenticada por su
+// propio bearer service_role — NUNCA por PUBLIC_ACTIONS/ADMIN_ACTIONS/
+// MEMBER_ACTIONS. Ver hasExpectedServiceRoleClaims más abajo.
+const CRON_ACTIONS = new Set(["generate_pending_invoices"]);
 
 const ALLOWED_PROOF_TYPES = new Set(["image/png", "image/jpeg", "application/pdf"]);
 const MAX_PROOF_BYTES = 10 * 1024 * 1024;
@@ -108,27 +126,6 @@ const serviceClient = (): SupabaseClient => {
 const sha256Hex = async (value: string) => {
     const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value));
     return Array.from(new Uint8Array(digest)).map((byte) => byte.toString(16).padStart(2, "0")).join("");
-};
-
-const hmacSha256Hex = async (value: string) => {
-    const pepper = cleanText(Deno.env.get("TRIAL_IDENTITY_PEPPER"));
-    if (!pepper) {
-        throw Object.assign(
-            new Error("La protección de identidad de pruebas no está configurada."),
-            { status: 503 },
-        );
-    }
-    const key = await crypto.subtle.importKey(
-        "raw",
-        new TextEncoder().encode(pepper),
-        { name: "HMAC", hash: "SHA-256" },
-        false,
-        ["sign"],
-    );
-    const signature = await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(value));
-    return Array.from(new Uint8Array(signature))
-        .map((byte) => byte.toString(16).padStart(2, "0"))
-        .join("");
 };
 
 const randomToken = () => {
@@ -543,7 +540,8 @@ const buildCheckoutDto = async (supabase: SupabaseClient, checkout: UnknownRecor
         checkoutKind: checkout.checkout_kind || "legacy_prepaid_signup",
         organizationId: checkout.organization_id || null,
         businessName: checkout.business_name,
-        ruc: checkout.ruc,
+        taxId: checkout.tax_id ?? checkout.ruc,
+        taxIdCountry: checkout.tax_id_country ?? "EC",
         razonSocial: checkout.razon_social,
         direccion: checkout.direccion,
         telefono: checkout.telefono,
@@ -604,45 +602,87 @@ const createTrialRegistration = async (
     body: UnknownRecord,
 ) => {
     const businessName = cleanText(body.businessName);
-    const ruc = cleanText(body.ruc).replace(/\D/g, "");
+    // The RAW typed address — this is what the person will actually log in
+    // with, and what handle_new_user matches auth.users.email against
+    // (lower(new.email) <> lower(trial_request.admin_email)). It must NEVER
+    // be the anti-abuse-normalized form, or a Gmail signup would silently get
+    // a different account email than what the person typed.
     const adminEmail = lowerText(body.adminEmail);
     const termsDocumentId = cleanText(body.termsDocumentId);
-    if (businessName.length < 2) throw new Error("Nombre del negocio obligatorio.");
-    if (!adminEmail.includes("@")) throw new Error("Correo administrativo inválido.");
-    if (!termsDocumentId) throw new Error("Debes aceptar los términos y la política de privacidad.");
+    const turnstileToken = cleanText(body.turnstileToken);
+    const clientIp = resolveClientIp(req);
+    const userAgent = req.headers.get("user-agent") || null;
 
-    const [offer, terms, registeredResult] = await Promise.all([
+    let emailFingerprint = "";
+    let emailDomain = "";
+
+    // Every attempt is logged — accepted or not — because the abuse pattern
+    // this defends against is "try 40 emails from one IP", and only a full
+    // attempt log (not the historically success-only trial_registration_
+    // requests table) can back an IP rate limit against that.
+    const recordAttempt = async (outcome: string, details: UnknownRecord = {}) => {
+        try {
+            await supabase.from("trial_registration_attempts").insert({
+                ip_address: clientIp,
+                email_fingerprint: emailFingerprint || null,
+                email_domain: emailDomain || null,
+                outcome,
+                user_agent: userAgent,
+                details,
+            });
+        } catch (logError) {
+            console.error("No se pudo registrar el intento de prueba gratuita:", logError);
+        }
+    };
+
+    if (businessName.length < 2) {
+        await recordAttempt("invalid_input", { reason: "business_name" });
+        throw new Error("Nombre del negocio obligatorio.");
+    }
+
+    const normalizedEmail = normalizeAntiAbuseEmail(adminEmail);
+    if (!normalizedEmail) {
+        await recordAttempt("invalid_input", { reason: "email" });
+        throw new Error("Correo inválido.");
+    }
+    emailDomain = normalizedEmail.originalDomain;
+
+    if (!termsDocumentId) {
+        await recordAttempt("invalid_input", { reason: "terms" });
+        throw new Error("Debes aceptar los términos y la política de privacidad.");
+    }
+
+    const [offer, terms, registeredResult, blocklistSettings, quotaResult] = await Promise.all([
         getSettings(supabase, ["free_trial"]),
         getActiveTerms(supabase, "SL-LEGAL-TRIAL"),
         supabase.rpc("is_registered_auth_email", { p_email: adminEmail }),
+        getSettings(supabase, ["trial_email_blocklist"]),
+        supabase.rpc("trial_registration_ip_quota", { p_ip: clientIp ?? "" }),
     ]);
     const config = (offer.get("free_trial") ?? {}) as UnknownRecord;
     if (config.enabled !== true || config.legal_version_approved !== true) {
+        await recordAttempt("disabled");
         throw Object.assign(new Error("Las nuevas pruebas gratuitas todavía no están habilitadas."), { status: 503 });
     }
     if (cleanText(terms.id) !== termsDocumentId) {
+        await recordAttempt("invalid_input", { reason: "terms_version" });
         throw new Error("La versión legal aceptada ya no está vigente. Recarga la página.");
     }
     if (registeredResult.error) throw new Error(registeredResult.error.message);
     if (registeredResult.data) {
+        await recordAttempt("email_exists");
         throw Object.assign(
             new Error("Este correo ya tiene una cuenta. Inicia sesión o recupera tu contraseña."),
             { status: 409, code: "email_exists" },
         );
     }
 
-    const { data: rucValid, error: rucError } = await supabase.rpc("is_valid_ec_ruc", { p_ruc: ruc });
-    if (rucError) throw new Error(rucError.message);
-    if (!rucValid) throw new Error("El RUC ingresado no es válido.");
+    emailFingerprint = await trialEmailFingerprint(normalizedEmail.normalized);
 
-    const [rucFingerprint, emailFingerprint] = await Promise.all([
-        hmacSha256Hex(`ruc:${ruc}`),
-        hmacSha256Hex(`email:${adminEmail}`),
-    ]);
     const { data: identity, error: identityError } = await supabase
         .from("trial_identity_registry")
-        .select("id,state,email_fingerprint,organization_id,metadata")
-        .eq("ruc_fingerprint", rucFingerprint)
+        .select("id,state,organization_id,metadata")
+        .eq("email_fingerprint", emailFingerprint)
         .maybeSingle();
     if (identityError) throw new Error(identityError.message);
     const existingIdentity = identity as UnknownRecord | null;
@@ -651,24 +691,52 @@ const createTrialRegistration = async (
         cleanText(existingIdentity?.state) === "admin_reactivated" &&
         existingMetadata.allow_next_registration === true &&
         !cleanText(existingIdentity?.organization_id);
-    if (
+    const alreadyReserved = Boolean(
         existingIdentity &&
         !adminOverrideAvailable &&
         (
             cleanText(existingIdentity.organization_id) ||
-            ["consumed", "blocked", "admin_reactivated"].includes(cleanText(existingIdentity.state)) ||
-            cleanText(existingIdentity.email_fingerprint) !== emailFingerprint
-        )
-    ) {
-        throw Object.assign(
-            new Error("Este RUC ya reservó o utilizó una prueba. Contacta a Simplia para reactivarlo."),
-            { status: 409, code: "trial_already_reserved" },
-        );
+            ["consumed", "blocked", "admin_reactivated"].includes(cleanText(existingIdentity.state))
+        ),
+    );
+
+    const blocklistConfig = (blocklistSettings.get("trial_email_blocklist") ?? {}) as UnknownRecord;
+    const domainBlocked = blocklistConfig.enabled === true && isDisposableEmailDomain(normalizedEmail.originalDomain, {
+        blocked: Array.isArray(blocklistConfig.blocked_domains) ? blocklistConfig.blocked_domains as string[] : [],
+        allowed: Array.isArray(blocklistConfig.allowed_domains) ? blocklistConfig.allowed_domains as string[] : [],
+        blockSubdomains: blocklistConfig.block_subdomains !== false,
+    });
+
+    if (quotaResult.error) throw new Error(quotaResult.error.message);
+    const quota = (quotaResult.data ?? {}) as UnknownRecord;
+
+    const turnstileRequired = config.turnstile_required === true;
+    const turnstileVerified = turnstileRequired
+        ? await verifyTurnstileToken({ token: turnstileToken, remoteIp: clientIp, action: "trial_signup" })
+        : Boolean(turnstileToken); // informational only while the flag is off — never blocks
+
+    const gate = evaluateTrialRegistrationGate(
+        {
+            alreadyReserved,
+            domainBlocked,
+            ipAttemptsLastHour: asNumber(quota.lastHour, 0),
+            ipAttemptsLastDay: asNumber(quota.lastDay, 0),
+            turnstileVerified,
+        },
+        {
+            turnstileRequired,
+            ipMaxPerHour: asNumber(config.ip_max_per_hour, 3),
+            ipMaxPerDay: asNumber(config.ip_max_per_day, 5),
+        },
+    );
+    if (!gate.allowed) {
+        await recordAttempt(gate.outcome);
+        const status = gate.outcome === "ip_rate_limited" ? 429 : gate.outcome === "turnstile_failed" ? 403 : 409;
+        throw Object.assign(new Error(gate.message), { status, code: gate.outcome });
     }
 
     if (!existingIdentity) {
         const { error: reserveError } = await supabase.from("trial_identity_registry").insert({
-            ruc_fingerprint: rucFingerprint,
             email_fingerprint: emailFingerprint,
             state: "reserved",
             last_outcome: "registration_requested",
@@ -676,31 +744,29 @@ const createTrialRegistration = async (
         });
         if (reserveError) {
             if (reserveError.code === "23505") {
+                await recordAttempt("already_reserved");
                 throw Object.assign(
-                    new Error("Este RUC ya reservó una prueba. Contacta a Simplia si necesitas ayuda."),
+                    new Error("Este correo ya reservó una prueba. Contacta a Simplia si necesitas ayuda."),
                     { status: 409, code: "trial_already_reserved" },
                 );
             }
             throw new Error(reserveError.message);
         }
-    } else {
-        if (adminOverrideAvailable) {
-            const { error: consumeOverrideError } = await supabase
-                .from("trial_identity_registry")
-                .update({
-                    state: "reserved",
-                    email_fingerprint: emailFingerprint,
-                    organization_id: null,
-                    last_outcome: "admin_override_registration_requested",
-                    metadata: { ...existingMetadata, allow_next_registration: false, pii_stored: false },
-                })
-                .eq("id", cleanText(existingIdentity.id));
-            if (consumeOverrideError) throw new Error(consumeOverrideError.message);
-        }
+    } else if (adminOverrideAvailable) {
+        const { error: consumeOverrideError } = await supabase
+            .from("trial_identity_registry")
+            .update({
+                state: "reserved",
+                organization_id: null,
+                last_outcome: "admin_override_registration_requested",
+                metadata: { ...existingMetadata, allow_next_registration: false, pii_stored: false },
+            })
+            .eq("id", cleanText(existingIdentity.id));
+        if (consumeOverrideError) throw new Error(consumeOverrideError.message);
         await supabase
             .from("trial_registration_requests")
             .update({ status: "revoked" })
-            .eq("ruc_fingerprint", rucFingerprint)
+            .eq("email_fingerprint", emailFingerprint)
             .eq("status", "pending");
     }
 
@@ -713,14 +779,12 @@ const createTrialRegistration = async (
         .insert({
             token_hash: tokenHash,
             business_name: businessName,
-            ruc,
             admin_email: adminEmail,
-            ruc_fingerprint: rucFingerprint,
             email_fingerprint: emailFingerprint,
             terms_document_id: termsDocumentId,
             expires_at: expiresAt,
-            ip_address: req.headers.get("x-forwarded-for") || req.headers.get("cf-connecting-ip") || null,
-            user_agent: req.headers.get("user-agent") || null,
+            ip_address: clientIp,
+            user_agent: userAgent,
             metadata: { source: "trial_signup" },
         })
         .select("id,expires_at")
@@ -728,11 +792,13 @@ const createTrialRegistration = async (
     if (registrationError) throw new Error(registrationError.message);
 
     const { error: eventError } = await supabase.from("trial_lifecycle_events").insert({
-        identity_fingerprint: rucFingerprint,
+        identity_fingerprint: emailFingerprint,
         event_name: "trial_registration_created",
         details: { expires_at: registration.expires_at, pii_stored: false },
     });
     if (eventError) console.error("No se pudo registrar trial_registration_created:", eventError.message);
+
+    await recordAttempt("accepted");
 
     return {
         ok: true,
@@ -740,7 +806,6 @@ const createTrialRegistration = async (
         registrationRequestId: registration.id,
         expiresAt: registration.expires_at,
         businessName,
-        ruc,
         adminEmail,
     };
 };
@@ -774,7 +839,8 @@ type CheckoutCreationContext = {
     checkoutKind?: "legacy_prepaid_signup" | "trial_conversion";
     organizationId?: string | null;
     businessName?: string;
-    ruc?: string;
+    taxId?: string;
+    taxIdCountry?: string;
     adminEmail?: string;
 };
 
@@ -783,12 +849,18 @@ const createCheckoutIntent = async (
     body: UnknownRecord,
     context: CheckoutCreationContext = {},
 ) => {
-    const businessName = cleanText(context.businessName ?? body.businessName);
-    const ruc = cleanText(context.ruc ?? body.ruc).replace(/\D/g, "");
+    const businessName = cleanText(context.businessName || body.businessName);
+    const taxIdCountry = (cleanText(context.taxIdCountry || body.taxIdCountry) || "EC").toUpperCase();
+    // Bug fixed here: this used to be `context.ruc ?? body.ruc` — `??` only
+    // falls through on undefined/null, so a trial-conversion caller passing
+    // `taxId: ""` (empty on purpose, before this field existed on trials)
+    // would silently store an empty tax id. `||` falls through on any falsy
+    // value, which is what every other field on this line already does.
+    const taxId = cleanText(context.taxId || body.taxId).toUpperCase().replace(taxIdCountry === "EC" ? /\D/g : /[^A-Z0-9-]/g, "");
     const razonSocial = cleanText(body.razonSocial) || businessName;
     const direccion = cleanText(body.direccion);
     const telefono = cleanText(body.telefono);
-    const adminEmail = lowerText(context.adminEmail ?? body.adminEmail);
+    const adminEmail = lowerText(context.adminEmail || body.adminEmail);
     const billingEmail = lowerText(body.billingEmail) || adminEmail;
     const planCode = cleanText(body.planCode) || "starter";
     const billingCycle = cleanText(body.billingCycle) === "annual" ? "annual" : "monthly";
@@ -798,9 +870,9 @@ const createCheckoutIntent = async (
     if (businessName.length < 2) throw new Error("Nombre del negocio obligatorio.");
     if (!adminEmail.includes("@")) throw new Error("Correo administrativo inválido.");
 
-    const { data: rucValid, error: rucError } = await supabase.rpc("is_valid_ec_ruc", { p_ruc: ruc });
-    if (rucError) throw new Error(rucError.message);
-    if (!rucValid) throw new Error("El RUC ingresado no es válido.");
+    const { data: taxIdValid, error: taxIdError } = await supabase.rpc("is_valid_tax_id", { p_tax_id: taxId, p_country: taxIdCountry });
+    if (taxIdError) throw new Error(taxIdError.message);
+    if (!taxIdValid) throw new Error("El número de identificación ingresado no es válido.");
 
     const { data: plan, error: planError } = await supabase
         .from("subscription_plans")
@@ -880,7 +952,8 @@ const createCheckoutIntent = async (
             discount_snapshot: discount ? { code: discount.code, label: discount.label, amount_usd: discountAmount, type: discount.discount_type, value: discount.value } : {},
             annual_discount_percent: annualDiscountPercent,
             business_name: businessName,
-            ruc,
+            tax_id: taxId,
+            tax_id_country: taxIdCountry,
             razon_social: razonSocial,
             direccion: direccion || null,
             telefono: telefono || null,
@@ -904,18 +977,22 @@ const createCheckoutIntent = async (
 
 const requestCheckoutStatusLink = async (supabase: SupabaseClient, req: Request, body: UnknownRecord) => {
     const adminEmail = lowerText(body.adminEmail);
-    const ruc = cleanText(body.ruc).replace(/\D/g, "");
+    // Deliberately the generic shape-only check (not is_valid_tax_id, which
+    // would need a DB round trip and — worse — would let an attacker probe
+    // which countries/formats are accepted by watching for a different
+    // rejection reason). This endpoint stays enumeration-resistant either way.
+    const taxId = cleanText(body.taxId).toUpperCase();
     const generic = {
         ok: true,
         message: "Si encontramos una solicitud vigente con esos datos, enviaremos el enlace al correo administrativo.",
     };
-    if (!adminEmail.includes("@") || !/^\d{13}$/.test(ruc)) return generic;
+    if (!adminEmail.includes("@") || !isValidTaxIdShape(taxId)) return generic;
 
     const { data: checkout, error } = await supabase
         .from("checkout_intents")
         .select("*")
         .eq("admin_email", adminEmail)
-        .eq("ruc", ruc)
+        .eq("tax_id", taxId)
         .gt("expires_at", new Date().toISOString())
         .in("status", ["checkout_created", "terms_accepted", "awaiting_payment", "proof_uploaded", "pending_review", "approved", "rejected", "requires_information", "expired"])
         .order("created_at", { ascending: false })
@@ -958,7 +1035,7 @@ const acceptTerms = async (supabase: SupabaseClient, req: Request, body: Unknown
     const { error: upsertError } = await supabase.from("terms_acceptances").upsert({
         checkout_intent_id: checkout.id,
         terms_document_id: termsDocumentId,
-        ip_address: req.headers.get("x-forwarded-for") || req.headers.get("cf-connecting-ip") || null,
+        ip_address: resolveClientIp(req),
         user_agent: req.headers.get("user-agent") || null,
         metadata: { source: "public_checkout" },
     }, { onConflict: "checkout_intent_id,terms_document_id" });
@@ -980,7 +1057,7 @@ const acceptTerms = async (supabase: SupabaseClient, req: Request, body: Unknown
             purpose: cleanText(checkout.checkout_kind) === "trial_conversion"
                 ? "trial_plan_conversion"
                 : "prepaid_signup",
-            ip_address: req.headers.get("x-forwarded-for") || req.headers.get("cf-connecting-ip") || null,
+            ip_address: resolveClientIp(req),
             user_agent: req.headers.get("user-agent") || null,
             metadata: { checkout_kind: cleanText(checkout.checkout_kind) || "legacy_prepaid_signup" },
         });
@@ -1214,7 +1291,7 @@ const listPayments = async (supabase: SupabaseClient, body: UnknownRecord) => {
     const origin = cleanText(body.origin);
     let query = supabase
         .from("payment_intents")
-        .select("id, checkout_intent_id, billing_period_id, organization_id, provider, status, provider_reference, total_amount_usd, created_at, updated_at, checkout_intents(id, status, business_name, razon_social, ruc, admin_email, billing_email, plan_code_snapshot, plan_name_snapshot, billing_cycle, total_amount_usd, created_at), organization_billing_periods(id, organization_id, period_start, period_end, plan_code, total_amount_usd, payment_status)")
+        .select("id, checkout_intent_id, billing_period_id, organization_id, provider, status, provider_reference, total_amount_usd, created_at, updated_at, checkout_intents(id, status, business_name, razon_social, tax_id, tax_id_country, admin_email, billing_email, plan_code_snapshot, plan_name_snapshot, billing_cycle, total_amount_usd, created_at), organization_billing_periods(id, organization_id, period_start, period_end, plan_code, total_amount_usd, payment_status)")
         .order("updated_at", { ascending: false });
     if (origin === "initial") query = query.not("checkout_intent_id", "is", null);
     if (origin === "recurring") query = query.not("billing_period_id", "is", null);
@@ -1230,7 +1307,7 @@ const listPayments = async (supabase: SupabaseClient, body: UnknownRecord) => {
     const [{ data: organizations }, { data: billingProfiles }] = organizationIds.length
         ? await Promise.all([
             supabase.from("organizations").select("id,name").in("id", organizationIds),
-            supabase.from("organization_billing_profiles").select("organization_id,razon_social,ruc,billing_email").in("organization_id", organizationIds),
+            supabase.from("organization_billing_profiles").select("organization_id,razon_social,tax_id,tax_id_country,billing_email").in("organization_id", organizationIds),
         ])
         : [{ data: [] as UnknownRecord[] }, { data: [] as UnknownRecord[] }];
     const organizationById = new Map(((organizations ?? []) as UnknownRecord[]).map((row) => [cleanText(row.id), row]));
@@ -1336,7 +1413,7 @@ const markTaxDocumentIssued = async (supabase: SupabaseClient, reviewerUserId: s
 
     const { data: existing, error: fetchError } = await supabase
         .from("tax_documents")
-        .select("id, status, metadata")
+        .select("id, status, metadata, invoice_number")
         .eq("id", taxDocumentId)
         .maybeSingle();
     if (fetchError) throw new Error(fetchError.message);
@@ -1352,11 +1429,18 @@ const markTaxDocumentIssued = async (supabase: SupabaseClient, reviewerUserId: s
             sri_access_key: accessKey || null,
             sri_authorization_number: authorizationNumber || null,
             issue_date: issueDate || new Date().toISOString().slice(0, 10),
+            issued_at: new Date().toISOString(),
+            // Clearing the stored PDF forces ensureInvoicePdf to re-render on
+            // the next fetch — the title flips "Comprobante de cobro" ->
+            // "Factura" (resolveInvoiceStage) now that document_number is
+            // set. Deliberately does NOT re-trigger the COB-14 email: the
+            // customer already has the comprobante, this only updates it.
+            pdf_storage_path: null,
             metadata,
         })
         .eq("id", taxDocumentId);
     if (error) throw new Error(error.message);
-    return { ok: true };
+    return { ok: true, invoiceNumber: cleanText((existing as UnknownRecord).invoice_number), stage: "invoice" };
 };
 
 // Efectos secundarios de un pago APROBADO, compartidos por la revisión manual del admin y la
@@ -1438,7 +1522,8 @@ const approveCheckoutPayment = async (
             payment_intent_id: paymentIntentId,
             organization_id: checkout.organization_id || null,
             status: "pending_issue",
-            customer_ruc: checkout.ruc,
+            customer_tax_id: cleanText(checkout.tax_id ?? checkout.ruc) || null,
+            customer_tax_id_country: cleanText(checkout.tax_id_country) || "EC",
             customer_name: checkout.razon_social,
             customer_email: checkout.billing_email || checkout.admin_email,
             customer_address: checkout.direccion,
@@ -1446,6 +1531,8 @@ const approveCheckoutPayment = async (
             subtotal_usd: typedPayment.amount_subtotal_usd,
             tax_usd: typedPayment.tax_usd,
             total_usd: typedPayment.total_amount_usd,
+            seller_snapshot: await invoiceSellerSnapshot(supabase),
+            due_date: new Date(Date.now() + 7 * 86_400_000).toISOString().slice(0, 10),
             metadata: { source: opts.source },
         });
     }
@@ -1975,12 +2062,6 @@ const handlePayphoneNotification = async (supabase: SupabaseClient, req: Request
 // ============================================================================================
 
 // IVA incluido en el precio del plan (Ecuador 15%): back-out del subtotal para el comprobante fiscal.
-const ivaSplit = (totalUsd: number, ivaRate: number) => {
-    const subtotal = Math.round((totalUsd / (1 + ivaRate)) * 100) / 100;
-    const tax = Math.round((totalUsd - subtotal) * 100) / 100;
-    return { subtotal, tax };
-};
-
 const resolveIvaRate = async (supabase: SupabaseClient) => {
     const settings = await getSettings(supabase, ["iva_rate"]);
     return asNumber((settings.get("iva_rate") as UnknownRecord | undefined)?.rate, 0.15);
@@ -2102,6 +2183,11 @@ const startTrialConversionCheckout = async (
     if (telefono.length < 7) throw new Error("Teléfono obligatorio.");
     if (!billingEmail.includes("@")) throw new Error("Correo de facturación inválido.");
 
+    // The free trial no longer collects a tax id (docs/business/SL-PMO-012),
+    // so — unlike the old `ruc: cleanText(typedTrial.ruc)` — it can't be
+    // inherited from organization_trials here. The business types it now,
+    // for the first time, on this same checkout screen (CheckoutPage.tsx no
+    // longer prefills+disables that field for a trial conversion).
     return await createCheckoutIntent(
         supabase,
         { ...body, razonSocial, direccion, telefono, billingEmail },
@@ -2109,7 +2195,6 @@ const startTrialConversionCheckout = async (
             checkoutKind: "trial_conversion",
             organizationId: member.organizationId,
             businessName: cleanText((organization as UnknownRecord).name),
-            ruc: cleanText(typedTrial.ruc),
             adminEmail: lowerText(member.email),
         },
     );
@@ -2247,7 +2332,7 @@ const startRecurringPayment = async (supabase: SupabaseClient, member: { organiz
     if (existing) return { ok: true, paymentIntentId: cleanText(existing.id), status: cleanText(existing.status) };
 
     const total = asNumber(typedPeriod.total_amount_usd);
-    const { subtotal, tax } = ivaSplit(total, await resolveIvaRate(supabase));
+    const { subtotalUsd: subtotal, taxUsd: tax } = sharedSplitIvaFromTotal(total, await resolveIvaRate(supabase));
     const { data: created, error } = await supabase.from("payment_intents").insert({
         billing_period_id: billingPeriodId,
         organization_id: member.organizationId,
@@ -2508,7 +2593,7 @@ const prepareRecurringPayphonePayment = async (
     const reference = paymentReference();
     const typedPeriod = period as UnknownRecord;
     const total = asNumber(typedPeriod.total_amount_usd);
-    const { subtotal, tax } = ivaSplit(total, await resolveIvaRate(supabase));
+    const { subtotalUsd: subtotal, taxUsd: tax } = sharedSplitIvaFromTotal(total, await resolveIvaRate(supabase));
     const { storeId } = payphoneEnv();
     const appBaseUrl = publicOrigin(req);
     if (!appBaseUrl) throw new Error("No se pudo determinar la URL de retorno.");
@@ -2758,6 +2843,271 @@ const adminUpdateCollectionCase = async (
     return { ok: true };
 };
 
+// ============================================================
+// Customer invoice / comprobante de cobro (WS3). See
+// docs/billing/FACTURACION_AL_CLIENTE.md. The tax_documents row is the same
+// one create_invoice_for_billing_period()/approve_recurring_billing_payment()
+// (20260807140000_customer_invoice_documents.sql) write — this layer only
+// assembles the view model (via buildInvoiceViewModel, the same function the
+// frontend dialog calls) and lazily renders/stores the PDF.
+// ============================================================
+
+const invoiceSellerSnapshot = async (supabase: SupabaseClient) => {
+    const settings = await getSettings(supabase, ["invoice_seller"]);
+    const seller = (settings.get("invoice_seller") ?? {}) as UnknownRecord;
+    return {
+        legalName: cleanText(seller.legal_name) || "SIMPLIA SERVICIOS S.A.S.",
+        taxId: cleanText(seller.tax_id) || "1793224254001",
+        taxIdCountry: cleanText(seller.tax_id_country) || "EC",
+        address: cleanText(seller.address) || null,
+        email: cleanText(seller.email) || null,
+        phone: cleanText(seller.phone) || null,
+    };
+};
+
+const invoiceViewModelFromDocRow = async (supabase: SupabaseClient, doc: UnknownRecord) => {
+    let period = {
+        planName: "SimpliaLeads",
+        basePriceUsd: asNumber(doc.total_usd),
+        extraLeads: 0,
+        extraLeadPriceUsd: 0,
+        extraLeadsAmountUsd: 0,
+        extraWhatsappMessages: 0,
+        extraWhatsappMessagePriceUsd: 0,
+        extraWhatsappAmountUsd: 0,
+    };
+    let paymentStatus: "pending" | "paid" | "waived" = "pending";
+
+    if (cleanText(doc.billing_period_id)) {
+        const { data: periodRow } = await supabase
+            .from("organization_billing_periods")
+            .select("plan_code, base_price_usd, extra_leads, extra_lead_price_usd, extras_amount_usd, extra_whatsapp_messages, extra_whatsapp_message_price_usd, whatsapp_extras_amount_usd, payment_status")
+            .eq("id", cleanText(doc.billing_period_id))
+            .maybeSingle();
+        if (periodRow) {
+            const p = periodRow as UnknownRecord;
+            period = {
+                planName: cleanText(p.plan_code) || "SimpliaLeads",
+                basePriceUsd: asNumber(p.base_price_usd),
+                extraLeads: asNumber(p.extra_leads),
+                extraLeadPriceUsd: asNumber(p.extra_lead_price_usd),
+                extraLeadsAmountUsd: asNumber(p.extras_amount_usd),
+                extraWhatsappMessages: asNumber(p.extra_whatsapp_messages),
+                extraWhatsappMessagePriceUsd: asNumber(p.extra_whatsapp_message_price_usd),
+                extraWhatsappAmountUsd: asNumber(p.whatsapp_extras_amount_usd),
+            };
+            const status = cleanText(p.payment_status);
+            paymentStatus = (status === "paid" || status === "waived" ? status : "pending") as typeof paymentStatus;
+        }
+    } else if (cleanText(doc.checkout_intent_id)) {
+        const { data: checkoutRow } = await supabase
+            .from("checkout_intents")
+            .select("plan_name_snapshot")
+            .eq("id", cleanText(doc.checkout_intent_id))
+            .maybeSingle();
+        if (checkoutRow) period.planName = cleanText((checkoutRow as UnknownRecord).plan_name_snapshot) || "SimpliaLeads";
+        if (cleanText(doc.payment_intent_id)) {
+            const { data: paymentRow } = await supabase
+                .from("payment_intents").select("status").eq("id", cleanText(doc.payment_intent_id)).maybeSingle();
+            paymentStatus = cleanText((paymentRow as UnknownRecord | null)?.status) === "approved" ? "paid" : "pending";
+        }
+    }
+
+    const sellerSnapshotRaw = (doc.seller_snapshot ?? {}) as UnknownRecord;
+    const sellerSnapshot = Object.keys(sellerSnapshotRaw).length > 0
+        ? {
+            legalName: cleanText(sellerSnapshotRaw.legal_name),
+            taxId: cleanText(sellerSnapshotRaw.tax_id),
+            taxIdCountry: cleanText(sellerSnapshotRaw.tax_id_country) || "EC",
+            address: cleanText(sellerSnapshotRaw.address) || null,
+            email: cleanText(sellerSnapshotRaw.email) || null,
+            phone: cleanText(sellerSnapshotRaw.phone) || null,
+        }
+        : await invoiceSellerSnapshot(supabase);
+
+    const ivaRate = await resolveIvaRate(supabase);
+
+    return buildInvoiceViewModel({
+        document: {
+            invoiceNumber: cleanText(doc.invoice_number),
+            issueDate: cleanText(doc.issue_date) || null,
+            dueDate: cleanText(doc.due_date) || null,
+            periodStart: cleanText(doc.period_start) || null,
+            periodEnd: cleanText(doc.period_end) || null,
+            concept: cleanText(doc.concept),
+            planCode: period.planName,
+            currency: cleanText(doc.currency) || "USD",
+            totalUsd: asNumber(doc.total_usd),
+            paymentStatus,
+            sriDocumentNumber: cleanText(doc.document_number) || null,
+            sriAuthorizationNumber: cleanText(doc.sri_authorization_number) || null,
+        },
+        seller: sellerSnapshot,
+        customer: {
+            legalName: cleanText(doc.customer_name),
+            taxId: cleanText(doc.customer_tax_id || doc.customer_ruc),
+            taxIdCountry: cleanText(doc.customer_tax_id_country) || "EC",
+            address: cleanText(doc.customer_address) || null,
+            email: cleanText(doc.customer_email) || null,
+        },
+        period,
+        ivaRate,
+    });
+};
+
+const listMyInvoices = async (supabase: SupabaseClient, member: { organizationId: string }) => {
+    const { data, error } = await supabase
+        .from("tax_documents")
+        .select("id, invoice_number, document_number, sri_authorization_number, issue_date, due_date, concept, total_usd, status, pdf_storage_path, billing_period_id, organization_billing_periods(payment_status)")
+        .eq("organization_id", member.organizationId)
+        .order("created_at", { ascending: false });
+    if (error) throw new Error(error.message);
+    return {
+        ok: true,
+        invoices: ((data ?? []) as UnknownRecord[]).map((row) => {
+            const stage = cleanText(row.document_number) || cleanText(row.sri_authorization_number) ? "invoice" : "receipt";
+            const period = row.organization_billing_periods as UnknownRecord | null;
+            return {
+                id: cleanText(row.id),
+                invoiceNumber: cleanText(row.invoice_number),
+                stage,
+                title: stage === "invoice" ? "Factura" : "Comprobante de cobro",
+                issueDate: row.issue_date ?? null,
+                dueDate: row.due_date ?? null,
+                concept: cleanText(row.concept),
+                totalUsd: asNumber(row.total_usd),
+                status: cleanText(row.status),
+                paymentStatus: cleanText(period?.payment_status) || null,
+                hasPdf: Boolean(cleanText(row.pdf_storage_path)),
+            };
+        }),
+    };
+};
+
+const findMyTaxDocument = async (supabase: SupabaseClient, organizationId: string, invoiceId: string) => {
+    const { data: doc, error } = await supabase
+        .from("tax_documents").select("*")
+        .eq("id", invoiceId).eq("organization_id", organizationId).maybeSingle();
+    if (error) throw new Error(error.message);
+    if (!doc) throw new Error("El comprobante no existe.");
+    return doc as UnknownRecord;
+};
+
+const getMyInvoice = async (supabase: SupabaseClient, member: { organizationId: string }, body: UnknownRecord) => {
+    const invoiceId = cleanText(body.invoiceId);
+    if (!invoiceId) throw new Error("invoiceId es obligatorio.");
+    const doc = await findMyTaxDocument(supabase, member.organizationId, invoiceId);
+    return { ok: true, invoice: await invoiceViewModelFromDocRow(supabase, doc) };
+};
+
+/** Renders (only if not already stored) and returns a short-lived signed URL for the PDF. */
+const ensureInvoicePdf = async (supabase: SupabaseClient, doc: UnknownRecord): Promise<string> => {
+    let storagePath = cleanText(doc.pdf_storage_path);
+    if (!storagePath) {
+        const viewModel = await invoiceViewModelFromDocRow(supabase, doc);
+        const bytes = renderInvoicePdf(viewModel);
+        storagePath = `${cleanText(doc.organization_id)}/${cleanText(doc.id)}.pdf`;
+        const { error: uploadError } = await supabase.storage.from("tax-documents").upload(storagePath, bytes, {
+            contentType: "application/pdf",
+            upsert: true,
+        });
+        if (uploadError) throw new Error(uploadError.message);
+        const { error: updateError } = await supabase
+            .from("tax_documents").update({ pdf_storage_path: storagePath }).eq("id", cleanText(doc.id));
+        if (updateError) throw new Error(updateError.message);
+        doc.pdf_storage_path = storagePath;
+    }
+    const { data: signed, error: signError } = await supabase.storage.from("tax-documents").createSignedUrl(storagePath, 60 * 10);
+    if (signError) throw new Error(signError.message);
+    return cleanText(signed?.signedUrl);
+};
+
+const getMyInvoicePdf = async (supabase: SupabaseClient, member: { organizationId: string }, body: UnknownRecord) => {
+    const invoiceId = cleanText(body.invoiceId);
+    if (!invoiceId) throw new Error("invoiceId es obligatorio.");
+    const doc = await findMyTaxDocument(supabase, member.organizationId, invoiceId);
+    const url = await ensureInvoicePdf(supabase, doc);
+    return { ok: true, url, fileName: `${cleanText(doc.invoice_number) || "comprobante"}.pdf`, expiresInSeconds: 600 };
+};
+
+// Cron (billing-generate-invoices, 05:20 UTC): renders/stores pending PDFs
+// and emails the ones tied to a billing period. Batched (default 25) so a
+// slow render never risks the function's wall clock; `remaining` tells the
+// caller whether another pass is still needed. A Resend outage here can
+// never block close_due_billing_periods() — invoice CREATION already
+// happened synchronously at period close; this only catches PDF/email
+// stragglers.
+const generatePendingInvoices = async (supabase: SupabaseClient, body: UnknownRecord) => {
+    const limit = Math.min(100, Math.max(1, asNumber(body.limit, 25)));
+    const dryRun = body.dryRun === true;
+    const appBaseUrl = cleanText(Deno.env.get("APP_BASE_URL"));
+
+    const { data: pendingDocs, error } = await supabase
+        .from("tax_documents")
+        .select("*, organizations(name)")
+        .is("pdf_storage_path", null)
+        .order("created_at", { ascending: true })
+        .limit(limit);
+    if (error) throw new Error(error.message);
+
+    let generated = 0;
+    let emailed = 0;
+    const errors: string[] = [];
+
+    for (const row of (pendingDocs ?? []) as UnknownRecord[]) {
+        try {
+            if (dryRun) {
+                generated += 1;
+                continue;
+            }
+            await ensureInvoicePdf(supabase, row);
+            generated += 1;
+
+            if (cleanText(row.billing_period_id) && !cleanText(row.emailed_at)) {
+                const { data: profile } = await supabase
+                    .from("organization_billing_profiles")
+                    .select("billing_email")
+                    .eq("organization_id", cleanText(row.organization_id))
+                    .maybeSingle();
+                const recipient = cleanText((profile as UnknownRecord | null)?.billing_email) || cleanText(row.customer_email);
+                if (recipient) {
+                    const rendered = renderInvoiceAvailableEmail({
+                        organizationName: cleanText((row.organizations as UnknownRecord | null)?.name),
+                        invoiceNumber: cleanText(row.invoice_number),
+                        amountDueUsd: asNumber(row.total_usd),
+                        dueDate: cleanText(row.due_date) || null,
+                        appBaseUrl,
+                    });
+                    await sendAuditedBillingEmail({
+                        supabase,
+                        organizationId: cleanText(row.organization_id),
+                        billingPeriodId: cleanText(row.billing_period_id),
+                        cycleDueAt: cleanText(row.due_date) || new Date().toISOString(),
+                        eventCode: "invoice_available",
+                        templateCode: "COB-14",
+                        recipientEmail: recipient,
+                        subject: rendered.subject,
+                        html: rendered.html,
+                        idempotencyKey: `invoice-available:${cleanText(row.id)}`,
+                    });
+                    await supabase
+                        .from("tax_documents").update({ emailed_at: new Date().toISOString() }).eq("id", cleanText(row.id));
+                    emailed += 1;
+                }
+            }
+        } catch (docError) {
+            errors.push(`${cleanText(row.id)}: ${errorMessage(docError)}`);
+        }
+    }
+
+    const { count: remaining } = await supabase
+        .from("tax_documents")
+        .select("id", { count: "exact", head: true })
+        .is("pdf_storage_path", null);
+
+    return { ok: true, generated, emailed, skipped: errors.length, remaining: remaining ?? 0, errors };
+};
+
 serve(async (req) => {
     if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
     if (req.method !== "POST") return jsonResponse({ ok: false, error: "Método no permitido." }, { status: 405 });
@@ -2772,11 +3122,31 @@ serve(async (req) => {
         );
         const action = cleanText(body.action) || queryAction || (inferredPayphoneWebhook ? "NotificacionPago" : "");
         if (!action) return jsonResponse({ ok: false, error: "action es obligatorio." }, { status: 400 });
-        if (!PUBLIC_ACTIONS.has(action) && !ADMIN_ACTIONS.has(action) && !MEMBER_ACTIONS.has(action)) {
+        if (!PUBLIC_ACTIONS.has(action) && !ADMIN_ACTIONS.has(action) && !MEMBER_ACTIONS.has(action) && !CRON_ACTIONS.has(action)) {
             return jsonResponse({ ok: false, error: `Acción desconocida: ${action}` }, { status: 400 });
         }
 
         const supabase = serviceClient();
+
+        if (CRON_ACTIONS.has(action)) {
+            const supabaseUrl = cleanText(Deno.env.get("SUPABASE_URL"));
+            const bearer = cleanText(req.headers.get("Authorization")).replace(/^Bearer\s+/i, "");
+            const projectRef = (() => {
+                try {
+                    return new URL(supabaseUrl).hostname.split(".")[0] || "";
+                } catch {
+                    return "";
+                }
+            })();
+            const isServiceRole = Boolean(bearer)
+                && hasExpectedServiceRoleClaims(bearer, `${supabaseUrl.replace(/\/+$/, "")}/auth/v1`, projectRef);
+            if (!isServiceRole) {
+                return jsonResponse({ ok: false, error: "El cron requiere el bearer de servicio dedicado." }, { status: 401 });
+            }
+            if (action === "generate_pending_invoices") {
+                return jsonResponse(await generatePendingInvoices(supabase, body));
+            }
+        }
 
         if (ADMIN_ACTIONS.has(action)) {
             const profile = await requirePlatformAdmin(supabase, req);
@@ -2815,6 +3185,9 @@ serve(async (req) => {
             if (action === "confirm_recurring_payphone_payment") {
                 return jsonResponse(await confirmRecurringPayphonePayment(supabase, member, body));
             }
+            if (action === "list_my_invoices") return jsonResponse(await listMyInvoices(supabase, member));
+            if (action === "get_my_invoice") return jsonResponse(await getMyInvoice(supabase, member, body));
+            if (action === "get_my_invoice_pdf") return jsonResponse(await getMyInvoicePdf(supabase, member, body));
         }
 
         if (action === "get_trial_offer") return jsonResponse(await getTrialOffer(supabase));

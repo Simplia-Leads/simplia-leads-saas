@@ -251,13 +251,21 @@ serve(async (req) => {
                 });
             }
         } else {
+            // Keyed on email_fingerprint, not ruc_fingerprint: since
+            // docs/business/SL-PMO-012, new registrations never set
+            // ruc_fingerprint (nullable, kept only for pre-existing rows —
+            // see 20260807130000_trial_email_identity.sql), so a lookup by
+            // ruc_fingerprint would silently miss every trial created after
+            // that migration shipped.
             for (const request of staleRows) {
+                const identityFingerprint = cleanText(request.email_fingerprint);
+                if (!identityFingerprint) continue;
                 await supabase
                     .from("trial_identity_registry")
                     .update({ state: "blocked", last_outcome: "registration_expired_without_account" })
-                    .eq("ruc_fingerprint", cleanText(request.ruc_fingerprint));
+                    .eq("email_fingerprint", identityFingerprint);
                 await supabase.from("trial_lifecycle_events").insert({
-                    identity_fingerprint: cleanText(request.ruc_fingerprint),
+                    identity_fingerprint: identityFingerprint,
                     event_name: "registration_abandoned",
                     details: { pii_stored: false },
                 });
@@ -460,6 +468,8 @@ serve(async (req) => {
                     .eq("consumed_organization_id", organizationId);
                 if (registrationDeleteError) throw new Error(registrationDeleteError.message);
 
+                // email_fingerprint, not ruc_fingerprint — see the comment on
+                // the stale-registrations block above.
                 await supabase
                     .from("trial_identity_registry")
                     .update({
@@ -467,11 +477,11 @@ serve(async (req) => {
                         last_outcome: reason,
                         metadata: { pii_stored: false, cleanup_completed_at: new Date().toISOString() },
                     })
-                    .eq("ruc_fingerprint", rucFingerprint);
+                    .eq("email_fingerprint", emailFingerprint);
 
                 await supabase.from("trial_lifecycle_events").insert({
                     organization_id: organizationId,
-                    identity_fingerprint: rucFingerprint,
+                    identity_fingerprint: emailFingerprint,
                     event_name: "trial_purged",
                     details: { reason, pii_stored: false },
                 });
@@ -516,6 +526,18 @@ serve(async (req) => {
                 results.push({ organizationId, purged: false, error: errorMessage(candidateError) });
             }
         }
+
+        // Anti-abuse attempt log retention (default 30d, billing_settings.
+        // free_trial.attempt_retention_days) — every create_trial_registration
+        // attempt is logged (accepted or not) to back the IP rate limit;
+        // without a purge that table grows forever.
+        const attemptRetentionDays = Math.max(1, Number(trialConfig.attempt_retention_days) || 30);
+        const attemptCutoff = new Date(Date.now() - attemptRetentionDays * 86_400_000).toISOString();
+        const { error: attemptPurgeError } = await supabase
+            .from("trial_registration_attempts")
+            .delete()
+            .lt("created_at", attemptCutoff);
+        if (attemptPurgeError) console.error("No se pudo purgar trial_registration_attempts:", attemptPurgeError.message);
 
         return jsonResponse({
             ok: true,

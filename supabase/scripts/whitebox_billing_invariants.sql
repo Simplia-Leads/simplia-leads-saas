@@ -36,20 +36,28 @@ from public.tax_documents
 where abs(total_usd - (subtotal_usd + tax_usd)) > 0.005
 
 union all
--- INV-5: RUC de todo billing_profile pasa el validador SRI de la BDD.
-select 'INV-5 RUC billing_profile invalido', organization_id::text
+-- INV-5: identificación fiscal de todo billing_profile pasa is_valid_tax_id
+-- (EC delega al validador SRI original; el resto usa el shape genérico).
+-- Ecuador sigue el mismo validador de siempre — is_valid_ec_ruc no cambió.
+select 'INV-5 tax_id billing_profile invalido', organization_id::text
 from public.organization_billing_profiles
-where not public.is_valid_ec_ruc(ruc)
+where tax_id is not null and not public.is_valid_tax_id(tax_id, tax_id_country)
 
 union all
--- INV-6: paridad is_valid_ec_ruc() con el dominio TS — muestras conocidas.
-select 'INV-6 is_valid_ec_ruc paridad', label
+-- INV-6: paridad is_valid_ec_ruc()/is_valid_tax_id() con el dominio TS — muestras conocidas.
+select 'INV-6 is_valid_ec_ruc/is_valid_tax_id paridad', label
 from (values
     ('valido-juridico-1790010937001', public.is_valid_ec_ruc('1790010937001'), true),
     ('valido-natural-1727033092001',  public.is_valid_ec_ruc('1727033092001'), true),
     ('invalido-provincia-8827033092001', public.is_valid_ec_ruc('8827033092001'), false),
     ('invalido-longitud-123',          public.is_valid_ec_ruc('123'), false),
-    ('invalido-sufijo-1727033092000',  public.is_valid_ec_ruc('1727033092000'), false)
+    ('invalido-sufijo-1727033092000',  public.is_valid_ec_ruc('1727033092000'), false),
+    ('tax_id-ec-valido',    public.is_valid_tax_id('1790010937001', 'EC'), true),
+    ('tax_id-ec-invalido',  public.is_valid_tax_id('1234567890123', 'EC'), false),
+    ('tax_id-co-valido',    public.is_valid_tax_id('900123456-7', 'CO'), true),
+    ('tax_id-co-invalido',  public.is_valid_tax_id('AB', 'CO'), false),
+    ('tax_id-mx-valido',    public.is_valid_tax_id('ABC010101AB1', 'MX'), true),
+    ('tax_id-vacio-rechazado', public.is_valid_tax_id('', 'EC'), false)
 ) as t(label, got, want)
 where got is distinct from want
 
@@ -114,7 +122,7 @@ where t.status = 'issued'
   and (coalesce(t.document_number, '') = '' or t.issue_date is null)
 
 union all
--- INV-15: toda suscripción activa tiene su perfil de facturación (RUC) — provisionado por handle_new_user.
+-- INV-15: toda suscripción activa tiene su perfil de facturación (identificación fiscal) — provisionado por handle_new_user.
 select 'INV-15 subscription active sin billing_profile', s.organization_id::text
 from public.organization_subscriptions s
 where s.status = 'active'
@@ -172,12 +180,15 @@ where exists (
 )
 
 union all
--- INV-20: el registro antifraude guarda solo HMAC SHA-256 hex, nunca RUC/correo legible.
+-- INV-20: el registro antifraude guarda solo HMAC SHA-256 hex, nunca datos legibles.
+-- email_fingerprint es LA llave desde 20260807130000 (docs/business/SL-PMO-012);
+-- ruc_fingerprint queda nullable durante la coexistencia (columna eliminada en
+-- 20260808120000_tax_id_contract.sql) — solo se exige el formato cuando existe.
 select 'INV-20 fingerprint antifraude invalido/PII', id::text
 from public.trial_identity_registry
-where ruc_fingerprint !~ '^[0-9a-f]{64}$'
-   or email_fingerprint !~ '^[0-9a-f]{64}$'
-   or metadata ?| array['ruc', 'email', 'admin_email', 'billing_email']
+where email_fingerprint !~ '^[0-9a-f]{64}$'
+   or (ruc_fingerprint is not null and ruc_fingerprint !~ '^[0-9a-f]{64}$')
+   or metadata ?| array['ruc', 'email', 'admin_email', 'billing_email', 'tax_id']
 
 union all
 -- INV-21: Produbanco es la única cuenta activa y tiene todos los datos aprobados.
@@ -246,4 +257,27 @@ from public.organization_trials t
 where t.status <> 'converted'
   and t.trial_started_at is not null
   and t.trial_ends_at <= now()
-  and public.organization_has_operational_access(t.organization_id);
+  and public.organization_has_operational_access(t.organization_id)
+
+union all
+-- INV-24: el número propio de comprobante (INV-000001...) siempre tiene el formato esperado.
+-- NO es el número de la factura del SRI (document_number, texto libre, sin formato fijo).
+select 'INV-24 invoice_number con formato invalido', id::text
+from public.tax_documents
+where invoice_number !~ '^INV-\d{6}$'
+
+union all
+-- INV-25: un comprobante de cliente fuera de Ecuador nunca lleva IVA (exportación de servicios).
+select 'INV-25 tax_document no-EC con IVA', id::text
+from public.tax_documents
+where upper(coalesce(customer_tax_id_country, 'EC')) <> 'EC'
+  and tax_usd <> 0
+
+union all
+-- INV-26: todo período cerrado hace más de 24h tiene su comprobante — generado sincrónicamente
+-- por create_invoice_for_billing_period() dentro de close_due_billing_periods(); si falta, algo
+-- rompió esa llamada (o generate_pending_invoices no ha corrido su barrido de las 05:20 UTC).
+select 'INV-26 billing_period sin tax_document', p.id::text
+from public.organization_billing_periods p
+where p.created_at < now() - interval '24 hours'
+  and not exists (select 1 from public.tax_documents t where t.billing_period_id = p.id);

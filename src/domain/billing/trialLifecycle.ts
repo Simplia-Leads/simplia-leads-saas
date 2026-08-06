@@ -14,7 +14,6 @@ export interface OrganizationAccessState {
     accessAllowed: boolean;
     organizationId: string | null;
     businessName?: string | null;
-    ruc?: string | null;
     adminEmail?: string | null;
     subscriptionStatus?: "active" | "past_due" | "suspended" | "canceled" | null;
     onboardingStartedAt?: string | null;

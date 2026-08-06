@@ -10,8 +10,11 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Checkbox } from "@/components/ui/checkbox";
 import { useAuth } from "@/context/useAuth";
 import { paymentsOnboardingClient } from "@/features/payments-onboarding/infrastructure/PaymentsOnboardingClient";
-import { validateEcuadorianRuc } from "@/domain/billing/ruc";
 import { PublicAccessHeader, publicContentContainerClass } from "@/shared/ui/public-access/PublicAccessShell";
+import { TurnstileWidget } from "@/shared/ui/security/TurnstileWidget";
+import { taxIdLocalName } from "@/domain/billing/taxId";
+
+const TURNSTILE_SITE_KEY = import.meta.env.VITE_TURNSTILE_SITE_KEY ?? "";
 
 const money = new Intl.NumberFormat("es-EC", { style: "currency", currency: "USD", minimumFractionDigits: 2 });
 
@@ -40,9 +43,9 @@ const Register = () => {
     const navigate = useNavigate();
     const { signUp, signUpTrial } = useAuth();
     const [businessName, setBusinessName] = useState("");
-    const [ruc, setRuc] = useState("");
     const [email, setEmail] = useState("");
     const [acceptedLegal, setAcceptedLegal] = useState(false);
+    const [turnstileToken, setTurnstileToken] = useState("");
     const [password, setPassword] = useState("");
     const [confirmPassword, setConfirmPassword] = useState("");
     const [loading, setLoading] = useState(false);
@@ -70,11 +73,6 @@ const Register = () => {
             setError("Las nuevas pruebas gratuitas todavía no están habilitadas.");
             return;
         }
-        const rucValidation = validateEcuadorianRuc(ruc);
-        if (!rucValidation.valid) {
-            setError(rucValidation.error ?? "El RUC no es válido.");
-            return;
-        }
         if (!acceptedLegal) {
             setError("Debes aceptar los términos y la política de privacidad.");
             return;
@@ -93,8 +91,8 @@ const Register = () => {
                 email.trim().toLowerCase(),
                 password,
                 businessName.trim(),
-                ruc,
                 offer.terms.id,
+                turnstileToken,
             );
             if (signUpError) throw signUpError;
             setSubmitted(true);
@@ -132,7 +130,8 @@ const Register = () => {
             const { error: signUpError } = await signUp(checkout.adminEmail, password, checkout.businessName, {
                 planCode: checkout.planCode,
                 onboardingFeeOption: checkout.onboardingFeeOptionCode,
-                ruc: checkout.ruc,
+                taxId: checkout.taxId,
+                taxIdCountry: checkout.taxIdCountry,
                 razonSocial: checkout.razonSocial,
                 direccion: checkout.direccion ?? undefined,
                 telefono: checkout.telefono ?? undefined,
@@ -214,13 +213,9 @@ const Register = () => {
                                 </div>
                             </div>
                             <div className="space-y-2">
-                                <Label htmlFor="trialRuc">RUC</Label>
-                                <Input id="trialRuc" inputMode="numeric" value={ruc} onChange={(event) => setRuc(event.target.value.replace(/\D/g, "").slice(0, 13))} required minLength={13} maxLength={13} disabled={loading || !offer?.enabled} />
-                                <p className="text-xs text-slate-500">El RUC reserva una única prueba gratuita.</p>
-                            </div>
-                            <div className="space-y-2">
-                                <Label htmlFor="trialEmail">Correo administrativo</Label>
+                                <Label htmlFor="trialEmail">Correo</Label>
                                 <Input id="trialEmail" type="email" value={email} onChange={(event) => setEmail(event.target.value)} required disabled={loading || !offer?.enabled} />
+                                <p className="text-xs text-slate-500">Este correo reserva una única prueba gratuita.</p>
                             </div>
                             <div className="grid gap-4 sm:grid-cols-2">
                                 <div className="space-y-2">
@@ -238,10 +233,18 @@ const Register = () => {
                                     <div className="mt-4 flex items-start gap-3">
                                         <Checkbox id="trialLegal" checked={acceptedLegal} onCheckedChange={(checked) => setAcceptedLegal(checked === true)} />
                                         <Label htmlFor="trialLegal" className="cursor-pointer text-sm font-normal leading-relaxed">
-                                            Acepto {offer.terms.title}, versión {offer.terms.version}, incluida la conservación limitada del fingerprint antifraude.
+                                            Acepto {offer.terms.title}, incluida la conservación limitada del fingerprint antifraude.
                                         </Label>
                                     </div>
                                 </div>
+                            )}
+                            {TURNSTILE_SITE_KEY && (
+                                <TurnstileWidget
+                                    siteKey={TURNSTILE_SITE_KEY}
+                                    action="trial_signup"
+                                    onToken={setTurnstileToken}
+                                    onExpire={() => setTurnstileToken("")}
+                                />
                             )}
                             <Button className="h-11 w-full" disabled={loading || !offer?.enabled}>
                                 {loading ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <ShieldCheck className="mr-2 h-4 w-4" />}
@@ -413,7 +416,7 @@ const Register = () => {
                                 <p className="font-display text-xl font-bold text-slate-950">{checkout.businessName}</p>
                             </div>
                             <div className="grid grid-cols-2 gap-3 text-sm">
-                                <div><span className="text-slate-500">RUC</span><p className="font-medium">{checkout.ruc}</p></div>
+                                <div><span className="text-slate-500">{taxIdLocalName(checkout.taxIdCountry)}</span><p className="font-medium">{checkout.taxId}</p></div>
                                 <div><span className="text-slate-500">Plan</span><p className="font-medium">{checkout.planName}</p></div>
                                 <div><span className="text-slate-500">Ciclo</span><p className="font-medium">{checkout.billingCycle === "annual" ? "Anual" : "Mensual"}</p></div>
                                 <div><span className="text-slate-500">Total inicial</span><p className="font-medium">{money.format(checkout.totalAmountUsd)}</p></div>

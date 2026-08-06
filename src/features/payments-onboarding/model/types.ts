@@ -88,9 +88,10 @@ export interface TrialOffer {
 
 export interface CreateTrialRegistrationInput {
     businessName: string;
-    ruc: string;
     adminEmail: string;
     termsDocumentId: string;
+    /** Cloudflare Turnstile token. Empty string while the widget hasn't verified yet — the backend only enforces it once billing_settings.free_trial.turnstile_required is true. */
+    turnstileToken: string;
 }
 
 export interface TrialRegistrationResult {
@@ -98,7 +99,6 @@ export interface TrialRegistrationResult {
     registrationRequestId: string;
     expiresAt: string;
     businessName: string;
-    ruc: string;
     adminEmail: string;
 }
 
@@ -155,7 +155,8 @@ export interface CheckoutState {
     checkoutKind?: "legacy_prepaid_signup" | "trial_conversion";
     organizationId?: string | null;
     businessName: string;
-    ruc: string;
+    taxId: string;
+    taxIdCountry: string;
     razonSocial: string;
     direccion: string | null;
     telefono: string | null;
@@ -187,7 +188,8 @@ export interface CheckoutState {
 
 export interface CreateCheckoutInput {
     businessName: string;
-    ruc: string;
+    taxId: string;
+    taxIdCountry: string;
     razonSocial: string;
     direccion?: string;
     telefono?: string;
@@ -226,7 +228,8 @@ export interface AdminPaymentListItem {
     organization?: { id?: string; name?: string } | null;
     billing_profile?: {
         razon_social?: string;
-        ruc?: string;
+        tax_id?: string;
+        tax_id_country?: string;
         billing_email?: string;
     } | null;
     organization_billing_periods?: {
@@ -241,7 +244,8 @@ export interface AdminPaymentListItem {
     checkout_intents?: {
         business_name?: string;
         razon_social?: string;
-        ruc?: string;
+        tax_id?: string;
+        tax_id_country?: string;
         admin_email?: string;
         billing_email?: string;
         plan_name_snapshot?: string;
@@ -267,4 +271,18 @@ export interface AdminPaymentDetail {
         holds?: Record<string, unknown>[];
         chargeAttempts?: Record<string, unknown>[];
     };
+}
+
+export interface InvoiceListItem {
+    id: string;
+    invoiceNumber: string;
+    stage: "receipt" | "invoice";
+    title: string;
+    issueDate: string | null;
+    dueDate: string | null;
+    concept: string;
+    totalUsd: number;
+    status: string;
+    paymentStatus: string | null;
+    hasPdf: boolean;
 }

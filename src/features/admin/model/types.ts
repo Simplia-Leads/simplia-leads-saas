@@ -43,7 +43,8 @@ export interface AdminSubscriptionRow {
     chatwootConfigured: boolean;
     projectId: string | null;
     adminEmail: string;
-    ruc: string;
+    taxId: string;
+    taxIdCountry: string;
 }
 
 export interface AdminTrialRow {

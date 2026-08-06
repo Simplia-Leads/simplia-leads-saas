@@ -62,7 +62,7 @@ export const SubscriptionsTab = ({
         const needle = searchText.trim().toLowerCase();
         return rows.filter((row) => {
             if (needle) {
-                const haystack = `${row.organizationName} ${row.adminEmail} ${row.ruc}`.toLowerCase();
+                const haystack = `${row.organizationName} ${row.adminEmail} ${row.taxId}`.toLowerCase();
                 if (!haystack.includes(needle)) return false;
             }
             if (statusFilter !== ALL_STATUSES && row.status !== statusFilter) return false;
@@ -107,7 +107,7 @@ export const SubscriptionsTab = ({
                     <Search className="absolute left-3 top-2.5 h-4 w-4 text-muted-foreground" />
                     <Input
                         className="h-10 pl-9"
-                        placeholder="Buscar por nombre, correo o RUC..."
+                        placeholder="Buscar por nombre, correo o identificación fiscal..."
                         value={searchText}
                         onChange={(event) => setSearchText(event.target.value)}
                     />

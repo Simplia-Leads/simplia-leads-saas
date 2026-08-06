@@ -7,7 +7,8 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { validateEcuadorianRuc } from "@/domain/billing/ruc";
+import { validateTaxId } from "@/domain/billing/taxId";
+import { TaxIdField } from "@/shared/ui/billing/TaxIdField";
 import { paymentsOnboardingClient } from "@/features/payments-onboarding/infrastructure/PaymentsOnboardingClient";
 import { runPayphoneCajitaConfirm } from "@/features/payments-onboarding/infrastructure/payphoneCajitaReturn";
 import { PublicAccessHeader, publicCardClass, publicContentContainerClass, publicInputClass, publicPrimaryButtonClass } from "@/shared/ui/public-access/PublicAccessShell";
@@ -18,7 +19,8 @@ const CheckoutLookupPage = () => {
     const navigate = useNavigate();
     const [searchParams] = useSearchParams();
     const [adminEmail, setAdminEmail] = useState("");
-    const [ruc, setRuc] = useState("");
+    const [taxId, setTaxId] = useState("");
+    const [taxIdCountry, setTaxIdCountry] = useState("EC");
     const [localError, setLocalError] = useState("");
 
     // Retorno de la Cajita de PayPhone cuando redirige a la "Url de respuesta" estática del panel
@@ -53,12 +55,12 @@ const CheckoutLookupPage = () => {
     const mutation = useMutation({
         mutationFn: async () => {
             setLocalError("");
-            const rucValidation = validateEcuadorianRuc(ruc);
+            const taxIdValidation = validateTaxId(taxId, taxIdCountry);
             if (!adminEmail.trim().includes("@")) throw new Error("Ingresa un correo administrativo válido.");
-            if (!rucValidation.valid) throw new Error(rucValidation.error ?? "RUC inválido.");
+            if (!taxIdValidation.valid) throw new Error(taxIdValidation.error ?? "Número de identificación inválido.");
             return paymentsOnboardingClient.requestCheckoutStatusLink({
                 adminEmail: adminEmail.trim(),
-                ruc: ruc.trim(),
+                taxId: taxId.trim(),
             });
         },
         onError: (error) => setLocalError(error instanceof Error ? error.message : "No se pudo solicitar el enlace."),
@@ -134,19 +136,14 @@ const CheckoutLookupPage = () => {
                                     </div>
                                 </div>
 
-                                <div className="space-y-2">
-                                    <Label htmlFor="ruc">RUC</Label>
-                                    <Input
-                                        id="ruc"
-                                        inputMode="numeric"
-                                        maxLength={13}
-                                        value={ruc}
-                                        onChange={(event) => setRuc(event.target.value.replace(/\D/g, ""))}
-                                        placeholder="1793224254001"
-                                        className={publicInputClass}
-                                        required
-                                    />
-                                </div>
+                                <TaxIdField
+                                    idPrefix="lookup"
+                                    taxId={taxId}
+                                    taxIdCountry={taxIdCountry}
+                                    onTaxIdChange={setTaxId}
+                                    onCountryChange={setTaxIdCountry}
+                                    required
+                                />
 
                                 <Button className={`w-full ${publicPrimaryButtonClass}`} disabled={mutation.isPending}>
                                     {mutation.isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Search className="mr-2 h-4 w-4" />}

@@ -1,6 +1,7 @@
 export interface BillingProfile {
     organizationId: string;
-    ruc: string;
+    taxId: string;
+    taxIdCountry: string;
     razonSocial: string;
     direccion: string;
     telefono: string;
@@ -8,5 +9,4 @@ export interface BillingProfile {
     updatedAt: string;
 }
 
-export type BillingProfileUpdate = Pick<BillingProfile, 'ruc' | 'razonSocial' | 'direccion' | 'telefono' | 'billingEmail'>;
-
+export type BillingProfileUpdate = Pick<BillingProfile, 'taxId' | 'taxIdCountry' | 'razonSocial' | 'direccion' | 'telefono' | 'billingEmail'>;

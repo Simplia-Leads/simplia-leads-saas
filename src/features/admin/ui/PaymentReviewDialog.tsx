@@ -18,6 +18,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { paymentsOnboardingClient } from "@/features/payments-onboarding/infrastructure/PaymentsOnboardingClient";
 import type { AdminPaymentDetail, AdminPaymentListItem, PaymentIntentStatus } from "@/features/payments-onboarding/model/types";
 import { PAYMENT_INTENT_STATUS_LABELS, paymentIntentStatusVariant } from "@/features/admin/model/statusLabels";
+import { taxIdLocalName } from "@/domain/billing/taxId";
 
 const money = new Intl.NumberFormat("es-EC", { style: "currency", currency: "USD", minimumFractionDigits: 2 });
 
@@ -217,7 +218,7 @@ export const PaymentReviewDialog = ({ payment, detail, open, onOpenChange, onSav
                     <div className="space-y-5">
                         <div className="grid gap-3 rounded-lg border bg-muted/30 p-4 text-sm sm:grid-cols-2">
                             <div><span className="text-muted-foreground">Negocio</span><p className="font-semibold">{isRecurring ? valueText(organization, "name") : valueText(checkout, "business_name")}</p></div>
-                            <div><span className="text-muted-foreground">RUC</span><p className="font-semibold">{isRecurring ? valueText(billingProfile, "ruc") : valueText(checkout, "ruc")}</p></div>
+                            <div><span className="text-muted-foreground">{taxIdLocalName(isRecurring ? valueText(billingProfile, "tax_id_country") : valueText(checkout, "tax_id_country"))}</span><p className="font-semibold">{isRecurring ? valueText(billingProfile, "tax_id") : valueText(checkout, "tax_id")}</p></div>
                             <div><span className="text-muted-foreground">Razón social</span><p className="font-semibold">{isRecurring ? valueText(billingProfile, "razon_social") : valueText(checkout, "razon_social")}</p></div>
                             <div><span className="text-muted-foreground">Dirección fiscal</span><p className="font-semibold">{(isRecurring ? valueText(billingProfile, "direccion") : valueText(checkout, "direccion")) || "—"}</p></div>
                             <div><span className="text-muted-foreground">Correo facturación</span><p className="font-semibold">{(isRecurring ? valueText(billingProfile, "billing_email") : valueText(checkout, "billing_email") || valueText(checkout, "admin_email")) || "—"}</p></div>

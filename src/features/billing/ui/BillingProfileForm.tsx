@@ -15,13 +15,15 @@ import {
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { validateEcuadorianRuc } from '@/domain/billing/ruc';
+import { validateTaxId } from '@/domain/billing/taxId';
+import { TaxIdField } from '@/shared/ui/billing/TaxIdField';
 import { useAuth } from '@/context/useAuth';
 import { useBillingProfile } from '@/features/billing/model/useBillingProfile';
 import type { BillingProfileUpdate } from '@/features/billing/domain/types';
 
 const EMPTY_FORM: BillingProfileUpdate = {
-    ruc: '',
+    taxId: '',
+    taxIdCountry: 'EC',
     razonSocial: '',
     direccion: '',
     telefono: '',
@@ -40,7 +42,8 @@ export const BillingProfileForm = () => {
     useEffect(() => {
         if (!query.data) return;
         setForm({
-            ruc: query.data.ruc,
+            taxId: query.data.taxId,
+            taxIdCountry: query.data.taxIdCountry,
             razonSocial: query.data.razonSocial,
             direccion: query.data.direccion,
             telefono: query.data.telefono,
@@ -49,17 +52,17 @@ export const BillingProfileForm = () => {
     }, [query.data]);
 
     const legalIdentityChanged = useMemo(() => Boolean(query.data && (
-        query.data.ruc !== form.ruc.trim()
+        query.data.taxId !== form.taxId.trim()
         || query.data.razonSocial !== form.razonSocial.trim().replace(/\s+/g, ' ')
-    )), [form.razonSocial, form.ruc, query.data]);
+    )), [form.razonSocial, form.taxId, query.data]);
 
     const updateField = (field: keyof BillingProfileUpdate, value: string) => {
         setForm((current) => ({ ...current, [field]: value }));
     };
 
     const validate = () => {
-        const rucValidation = validateEcuadorianRuc(form.ruc);
-        if (!rucValidation.valid) return rucValidation.error ?? 'El RUC no es válido.';
+        const taxIdValidation = validateTaxId(form.taxId, form.taxIdCountry);
+        if (!taxIdValidation.valid) return taxIdValidation.error ?? 'La identificación fiscal no es válida.';
         if (form.razonSocial.trim().length < 2) return 'Ingresa la razón social.';
         if (!form.direccion.trim()) return 'Ingresa la dirección fiscal.';
         if (!form.telefono.trim()) return 'Ingresa el teléfono de contacto.';
@@ -110,10 +113,13 @@ export const BillingProfileForm = () => {
             {error && <p role="alert" className="text-sm font-medium text-destructive">{error}</p>}
 
             <div className="grid gap-4 md:grid-cols-2">
-                <div className="space-y-2">
-                    <Label htmlFor="billing-ruc">RUC</Label>
-                    <Input id="billing-ruc" inputMode="numeric" maxLength={13} value={form.ruc} onChange={(event) => updateField('ruc', event.target.value.replace(/\D/g, ''))} />
-                </div>
+                <TaxIdField
+                    idPrefix="billing"
+                    taxId={form.taxId}
+                    taxIdCountry={form.taxIdCountry}
+                    onTaxIdChange={(value) => updateField('taxId', value)}
+                    onCountryChange={(value) => updateField('taxIdCountry', value)}
+                />
                 <div className="space-y-2">
                     <Label htmlFor="billing-name">Razón social</Label>
                     <Input id="billing-name" value={form.razonSocial} onChange={(event) => updateField('razonSocial', event.target.value)} />
@@ -144,7 +150,7 @@ export const BillingProfileForm = () => {
                     <AlertDialogHeader>
                         <AlertDialogTitle>Confirmar cambio de identidad fiscal</AlertDialogTitle>
                         <AlertDialogDescription>
-                            Estás cambiando el RUC o la razón social. Esta información se utilizará en documentos futuros y el cambio quedará registrado.
+                            Estás cambiando la identificación fiscal o la razón social. Esta información se utilizará en documentos futuros y el cambio quedará registrado.
                         </AlertDialogDescription>
                     </AlertDialogHeader>
                     <AlertDialogFooter>

@@ -264,3 +264,34 @@ export const renderBillingTransactionalEmail = (input: {
         }),
     };
 };
+
+// COB-14: se envía cuando close_due_billing_periods()/generate_pending_invoices
+// generan el comprobante de cobro de un período — ANTES del pago, para que el
+// cliente vea el monto a pagar con anticipación (como el "Amount due" del
+// modelo OpenAI en el que se basa este documento). No reemplaza COB-04 (que
+// avisa que "está lista para pagar" con el mismo tono de cobranza); este es
+// el aviso de que el documento fiscal ya existe y se puede descargar.
+export const renderInvoiceAvailableEmail = (input: {
+    organizationName?: string;
+    invoiceNumber: string;
+    amountDueUsd: number;
+    dueDate?: string | null;
+    appBaseUrl?: string;
+}): BillingEmailRenderResult => {
+    const name = input.organizationName ? ` <strong>${escapeHtml(input.organizationName)}</strong>` : "";
+    const dueDateLabel = input.dueDate ? date(input.dueDate) : null;
+    return {
+        subject: `Comprobante de cobro ${input.invoiceNumber} — SimpliaLeads`,
+        html: renderSimpliaEmail({
+            title: "Comprobante de cobro disponible",
+            paragraphsHtml: [
+                `Hola${name}, generamos el comprobante <strong>${escapeHtml(input.invoiceNumber)}</strong> por <strong>${money(input.amountDueUsd)}</strong>${dueDateLabel ? ` con vencimiento el <strong>${dueDateLabel}</strong>` : ""}.`,
+                "Puedes revisarlo y descargarlo en cualquier momento desde Facturación.",
+            ],
+            ...(input.appBaseUrl
+                ? { cta: { label: "Ver comprobante", url: `${input.appBaseUrl.replace(/\/$/, "")}/ajustes/facturacion` } }
+                : {}),
+            supportEmail: "facturacion@simpliaconsulting.com",
+        }),
+    };
+};

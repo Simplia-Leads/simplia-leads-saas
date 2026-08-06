@@ -11,7 +11,8 @@ export interface SignUpBillingData {
     planCode: string;
     onboardingFeeOption?: string;
     checkoutToken?: string;
-    ruc: string;
+    taxId: string;
+    taxIdCountry: string;
     razonSocial: string;
     direccion?: string;
     telefono?: string;
@@ -42,8 +43,8 @@ export interface AuthContextType {
         email: string,
         pass: string,
         businessName: string,
-        ruc: string,
         termsDocumentId: string,
+        turnstileToken: string,
     ) => Promise<{ error: Error | AuthError | null }>;
     signOut: () => Promise<void>;
     resetPassword: (email: string) => Promise<{ error: AuthError | null }>;
