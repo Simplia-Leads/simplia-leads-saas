@@ -5,7 +5,7 @@
 | Módulo | Campañas (`/campanas`) → pestaña «Seguimiento automático» |
 | Spec de origen | `docs/outbound/Documentacion_Modulo_Outbound_SimpliaLeads_v2.md` (submódulo «Campañas Activas de Seguimiento») |
 | Estado | 🟢 **En producción y verificado de extremo a extremo** el 2026-08-05 (ver §8) |
-| Fecha | 5 de agosto de 2026 |
+| Fecha | 5–6 de agosto de 2026 |
 
 ## 1. Qué hace
 
@@ -215,6 +215,11 @@ tocar parámetros cuando se añade un flujo nuevo**: basta con apuntarlo en su
 > Tu deploy en el correo justin.gomezcoello@simpliaconsulting.com para «\<nombre del flujo\>» en n8n
 > acaba de tener un error. VERIFICA CORREO!
 
+Con un solo correo configurado, el mensaje nombra ese correo tal cual. Con varios (ver más abajo), el
+WhatsApp **no los recita todos** — solo tiene que decir qué bandeja abrir, no repetir la lista — así
+que nombra el primero y cuenta el resto: `correo@simplia.com (y 3 más)`. El correo con el detalle
+completo SÍ le llega a todos; solo el resumen del WhatsApp se acorta.
+
 ### Quién recibe los avisos: se administra desde `/admin` → Operación
 
 Los destinatarios ya **no** están escritos dentro de los nodos. Viven en
@@ -232,6 +237,18 @@ el propio workflow caen a los destinatarios por defecto. Un aviso de más es rec
 llega, no. La interfaz avisa cuando un canal se queda sin nadie, porque quien vació la lista
 probablemente creía estar apagando los avisos.
 
+**Gotcha corregido al desplegar la tarjeta (2026-08-06)**: se insertó primero *después* de los
+`return` tempranos de `OperationsTab` (que cortan si el monitor de proveedores de Chatwoot está
+cargando o falla), así que si ese monitor se caía, no había forma de configurar a quién avisar cuando
+algo se rompe — justo la dependencia al revés, porque desaparecería precisamente cuando hace falta.
+La tarjeta se renderiza ahora en los tres caminos (cargando, error y normal) y está subida al
+principio de la pestaña.
+
+**Gotcha del resumen de correos en WhatsApp**: el `Fan Out WhatsApp Recipients` recorta la lista de
+correos a `primero (y N más)` para el parámetro de la plantilla — meter cuatro correos completos
+dentro de la frase la vuelve ilegible. El correo con el detalle sigue yendo a todos; solo el aviso de
+WhatsApp se resume.
+
 ### Lo que estaba roto y ya no
 
 1. **No registraba ni un error.** Escribía en `public."N8N_error_Logs"`, una tabla que **no existe**
@@ -240,7 +257,10 @@ probablemente creía estar apagando los avisos.
 2. **Los 3 parámetros de WhatsApp estaban fijos** (`Simplia Leads`), así que «en qué flujo falló»
    mentía en cuanto el fallo no era el de ese workflow.
 3. **El correo del primer parámetro no coincidía con el destinatario real** del correo: te decía que
-   revisaras una bandeja que no recibía nada. Ahora los dos salen de la misma constante.
+   revisaras una bandeja que no recibía nada. En el arreglo original (2026-08-05) los dos salían de
+   la misma constante fija; desde que los destinatarios se hicieron configurables (ver arriba) los dos
+   siguen saliendo de la misma consulta (`n8n_alert_targets()`), así que la garantía de "no pueden
+   apuntar a sitios distintos" se mantiene aunque ya no haya una constante de por medio.
 4. **Solo entendía el fallo de una ejecución.** Un fallo de *trigger* (un cron que no arranca) llega
    con otra forma (`$json.trigger.error`, sin `execution`) y habría guardado campos vacíos justo en
    el caso más grave.

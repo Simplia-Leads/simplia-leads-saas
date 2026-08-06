@@ -1497,33 +1497,47 @@ después de tocar un workflow a mano**, que es justo cuando esto se rompe.
 
 ---
 
-## 19. Campañas de seguimiento y manejador de errores común (2026-08-05)
+## 19. Campañas de seguimiento y manejador de errores común (2026-08-05/06)
 
-Dos workflows nuevos, **generados desde el repo** y no dibujados a mano:
+Dos workflows nuevos, **generados desde el repo** y no dibujados a mano, **los dos en producción y
+verificados de extremo a extremo**:
 
 | Workflow | ID | Script | Estado |
 |---|---|---|---|
-| `Follow-up Campaigns` | `ATNXwyxqaiQCwUWG` | `scripts/n8n_followup_campaigns_workflow.mjs` | **desactivado**, a la espera de la prueba end-to-end |
-| `Technical Support Simplia Leads` | `lwvhKbhFCKEPXJth` | `scripts/n8n_technical_support_workflow.mjs` | activo |
+| `Follow-up Campaigns` | `ATNXwyxqaiQCwUWG` | `scripts/n8n_followup_campaigns_workflow.mjs` | activo, verificado en vivo (recordatorios + traspaso) |
+| `Technical Support Simplia Leads` | `lwvhKbhFCKEPXJth` | `scripts/n8n_technical_support_workflow.mjs` | activo, verificado en vivo (registro + correo + WhatsApp) |
 
 **Manual completo: [`docs/campaigns/CAMPANAS_DE_SEGUIMIENTO.md`](docs/campaigns/CAMPANAS_DE_SEGUIMIENTO.md).**
 Aquí solo lo que hay que saber al tocar n8n:
 
 1. **La lógica de campañas NO está en el lienzo.** Vive entera en `public.claim_due_followups()`.
    El workflow solo recorre lo que esa función devuelve. Si alguien mueve la decisión a n8n se pierde
-   el reclamo atómico y dos ejecuciones solapadas mandarían el mismo mensaje dos veces.
+   el reclamo atómico y dos ejecuciones solapadas mandarían el mismo mensaje dos veces. **No es de
+   solo lectura**: ejecutarla a mano "para ver" reclama de verdad; envolver en `begin; … rollback;`.
 2. **Nunca meter un `splitInBatches`.** El flujo antiguo iba de uno en uno y por eso no escalaba. Los
    datos del reclamo se leen con `$('Claim Due Follow-ups').item`, **no** con `.first()`: `.first()`
    devuelve siempre el primer lead del lote, así que sin bucle mandaría todos los mensajes a la misma
    persona con el texto de otra.
 3. **El token de Chatwoot sale del item**, nunca de una credencial compartida. Es lo que lo hace
    multi-negocio.
-4. **Los parámetros de consulta van como array** (`={{ [a, b] }}`). n8n parte la cadena de
+4. **Toda expresión que use `$('Nodo').item...` va DENTRO de `{{ }}`.** Sin las llaves, n8n la guarda
+   como texto literal y **no da error al desplegar** — pasó con las URLs de Chatwoot: 8 horas de
+   ejecuciones en verde sin enviar nada, porque el `IF` de alcanzabilidad liberaba el reclamo como
+   `failed` en cada tick. `npm run verify:n8n` lo comprueba ahora.
+5. **Los parámetros de consulta van como array** (`={{ [a, b] }}`). n8n parte la cadena de
    `queryReplacement` por comas, y un mensaje de error o un motivo de omisión casi siempre lleva alguna.
-5. **`settings.errorWorkflow` de `citas` y `reuniones` apunta al manejador común** desde el
+6. **`settings.errorWorkflow` de `citas` y `reuniones` apunta al manejador común** desde el
    2026-08-05. Antes no apuntaba a ninguno: cuando el bot fallaba, no se enteraba nadie. Se aplicó con
    `scripts/n8n_set_error_workflow.mjs`, con respaldo previo y comprobando que nodos, conexiones,
    nodos deshabilitados, `binaryMode` y `active` quedaran idénticos (138 y 153 nodos, sin cambios).
-6. **Un solo workflow de soporte sirve para todos los flujos.** El segundo parámetro de la plantilla
+7. **Un solo workflow de soporte sirve para todos los flujos.** El segundo parámetro de la plantilla
    `aviso_crash` se rellena con `$json.workflow.name`. Para vigilar un workflow nuevo basta con
    ponerle este en `Settings → Error Workflow`; **no** hay que duplicar nada.
+8. **Los destinatarios del manejador de errores ya no están en el lienzo** — salen de
+   `public.n8n_alert_recipients`, administrable desde `/admin` → Operación → "Avisos de errores de
+   n8n" (RLS solo `platform_admin`; es lista de Simplia, no del negocio). Nunca se queda mudo: sin
+   nadie activo cae a los valores por defecto. Detalle completo en el manual de campañas, §5.
+9. **`Notify by Email` señaló una credencial de Gmail borrada** (`7Se3B6PKG2BmiMxM`, "does not
+   exist") y `Log Error` chocaba con un CHECK que exigía negocio en todo error — los dos con
+   `onError: continueRegularOutput`, así que la ejecución igual salía en verde. Corregidos el
+   2026-08-06; ver el manual de campañas para el detalle.
