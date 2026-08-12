@@ -126,7 +126,7 @@ Si no creaste esta cuenta, ignora el mensaje. El enlace es personal y vence auto
 
 **Fuente y estado.** `supabase/templates/email/auth-email-templates.mjs`; active.
 
-**Evidencia.** Escritorio: `docs/email/evidence/AUTH-CONFIRMATION-desktop.png`. Móvil familiar: `docs/email/evidence/auth-mobile.png`. Estado: rendered_qa_pending_received_capture.
+**Evidencia.** Escritorio: `docs/email/evidence/AUTH-CONFIRMATION-desktop.png`. Móvil familiar: `docs/email/evidence/auth-mobile.png`. Estado: provider_delivered_payload_captured.
 
 ### AUTH-EMAIL-CHANGE — Confirma el cambio de correo
 
@@ -164,7 +164,7 @@ Si no solicitaste este cambio, no abras el enlace y contacta a soporte de inmedi
 
 **Fuente y estado.** `supabase/templates/email/auth-email-templates.mjs`; active.
 
-**Evidencia.** Escritorio: `docs/email/evidence/AUTH-EMAIL-CHANGE-desktop.png`. Móvil familiar: `docs/email/evidence/auth-mobile.png`. Estado: rendered_qa_pending_received_capture.
+**Evidencia.** Escritorio: `docs/email/evidence/AUTH-EMAIL-CHANGE-desktop.png`. Móvil familiar: `docs/email/evidence/auth-mobile.png`. Estado: provider_delivered_payload_captured.
 
 ### AUTH-INVITE — Acepta la invitación a tu equipo
 
@@ -202,7 +202,7 @@ Si no reconoces al equipo que te invitó, no abras el enlace y comunícate con s
 
 **Fuente y estado.** `supabase/templates/email/auth-email-templates.mjs`; active.
 
-**Evidencia.** Escritorio: `docs/email/evidence/AUTH-INVITE-desktop.png`. Móvil familiar: `docs/email/evidence/auth-mobile.png`. Estado: rendered_qa_pending_received_capture.
+**Evidencia.** Escritorio: `docs/email/evidence/AUTH-INVITE-desktop.png`. Móvil familiar: `docs/email/evidence/auth-mobile.png`. Estado: provider_delivered_payload_captured.
 
 ### AUTH-MAGIC-LINK — Inicia sesión de forma segura
 
@@ -240,7 +240,7 @@ El enlace y el código son personales, de un solo uso y vencen automáticamente.
 
 **Fuente y estado.** `supabase/templates/email/auth-email-templates.mjs`; active.
 
-**Evidencia.** Escritorio: `docs/email/evidence/AUTH-MAGIC-LINK-desktop.png`. Móvil familiar: `docs/email/evidence/auth-mobile.png`. Estado: rendered_qa_pending_received_capture.
+**Evidencia.** Escritorio: `docs/email/evidence/AUTH-MAGIC-LINK-desktop.png`. Móvil familiar: `docs/email/evidence/auth-mobile.png`. Estado: provider_delivered_payload_captured.
 
 ### AUTH-REAUTHENTICATION — Verifica que eres tú
 
@@ -278,7 +278,7 @@ No compartas este código. Si no iniciaste la acción, cambia tu contraseña y c
 
 **Fuente y estado.** `supabase/templates/email/auth-email-templates.mjs`; active.
 
-**Evidencia.** Escritorio: `docs/email/evidence/AUTH-REAUTHENTICATION-desktop.png`. Móvil familiar: `docs/email/evidence/auth-mobile.png`. Estado: rendered_qa_pending_received_capture.
+**Evidencia.** Escritorio: `docs/email/evidence/AUTH-REAUTHENTICATION-desktop.png`. Móvil familiar: `docs/email/evidence/auth-mobile.png`. Estado: provider_delivered_payload_captured.
 
 ### AUTH-RECOVERY — Crea una nueva contraseña
 
@@ -316,7 +316,7 @@ Si no solicitaste este cambio, ignora el mensaje. Tu contraseña actual seguirá
 
 **Fuente y estado.** `supabase/templates/email/auth-email-templates.mjs`; active.
 
-**Evidencia.** Escritorio: `docs/email/evidence/AUTH-RECOVERY-desktop.png`. Móvil familiar: `docs/email/evidence/auth-mobile.png`. Estado: rendered_qa_pending_received_capture.
+**Evidencia.** Escritorio: `docs/email/evidence/AUTH-RECOVERY-desktop.png`. Móvil familiar: `docs/email/evidence/auth-mobile.png`. Estado: provider_delivered_payload_captured.
 
 ### AUTH-SEC-EMAIL-CHANGED — El correo de acceso cambió
 
@@ -352,7 +352,7 @@ Si no realizaste este cambio, contacta a soporte de inmediato.
 
 **Fuente y estado.** `supabase/templates/email/auth-email-templates.mjs`; conditional.
 
-**Evidencia.** Escritorio: `docs/email/evidence/AUTH-SEC-EMAIL-CHANGED-desktop.png`. Móvil familiar: `docs/email/evidence/auth-mobile.png`. Estado: rendered_qa_pending_received_capture.
+**Evidencia.** Escritorio: `docs/email/evidence/AUTH-SEC-EMAIL-CHANGED-desktop.png`. Móvil familiar: `docs/email/evidence/auth-mobile.png`. Estado: provider_delivered_payload_captured.
 
 ### AUTH-SEC-IDENTITY-LINKED — Nuevo método de acceso vinculado
 
@@ -388,7 +388,7 @@ Si no reconoces este cambio, contacta a soporte de inmediato.
 
 **Fuente y estado.** `supabase/templates/email/auth-email-templates.mjs`; conditional.
 
-**Evidencia.** Escritorio: `docs/email/evidence/AUTH-SEC-IDENTITY-LINKED-desktop.png`. Móvil familiar: `docs/email/evidence/auth-mobile.png`. Estado: rendered_qa_pending_received_capture.
+**Evidencia.** Escritorio: `docs/email/evidence/AUTH-SEC-IDENTITY-LINKED-desktop.png`. Móvil familiar: `docs/email/evidence/auth-mobile.png`. Estado: provider_delivered_payload_captured.
 
 ### AUTH-SEC-IDENTITY-UNLINKED — Método de acceso eliminado
 
@@ -424,7 +424,7 @@ Si no reconoces este cambio, contacta a soporte de inmediato.
 
 **Fuente y estado.** `supabase/templates/email/auth-email-templates.mjs`; conditional.
 
-**Evidencia.** Escritorio: `docs/email/evidence/AUTH-SEC-IDENTITY-UNLINKED-desktop.png`. Móvil familiar: `docs/email/evidence/auth-mobile.png`. Estado: rendered_qa_pending_received_capture.
+**Evidencia.** Escritorio: `docs/email/evidence/AUTH-SEC-IDENTITY-UNLINKED-desktop.png`. Móvil familiar: `docs/email/evidence/auth-mobile.png`. Estado: provider_delivered_payload_captured.
 
 ### AUTH-SEC-MFA-ENROLLED — Nuevo método de verificación añadido
 
@@ -460,7 +460,7 @@ Si no reconoces este cambio, contacta a soporte de inmediato.
 
 **Fuente y estado.** `supabase/templates/email/auth-email-templates.mjs`; conditional.
 
-**Evidencia.** Escritorio: `docs/email/evidence/AUTH-SEC-MFA-ENROLLED-desktop.png`. Móvil familiar: `docs/email/evidence/auth-mobile.png`. Estado: rendered_qa_pending_received_capture.
+**Evidencia.** Escritorio: `docs/email/evidence/AUTH-SEC-MFA-ENROLLED-desktop.png`. Móvil familiar: `docs/email/evidence/auth-mobile.png`. Estado: provider_delivered_payload_captured.
 
 ### AUTH-SEC-MFA-UNENROLLED — Método de verificación eliminado
 
@@ -496,7 +496,7 @@ Si no reconoces este cambio, contacta a soporte de inmediato.
 
 **Fuente y estado.** `supabase/templates/email/auth-email-templates.mjs`; conditional.
 
-**Evidencia.** Escritorio: `docs/email/evidence/AUTH-SEC-MFA-UNENROLLED-desktop.png`. Móvil familiar: `docs/email/evidence/auth-mobile.png`. Estado: rendered_qa_pending_received_capture.
+**Evidencia.** Escritorio: `docs/email/evidence/AUTH-SEC-MFA-UNENROLLED-desktop.png`. Móvil familiar: `docs/email/evidence/auth-mobile.png`. Estado: provider_delivered_payload_captured.
 
 ### AUTH-SEC-PASSWORD-CHANGED — La contraseña cambió correctamente
 
@@ -532,7 +532,7 @@ Si no realizaste este cambio, restablece tu contraseña y contacta a soporte de 
 
 **Fuente y estado.** `supabase/templates/email/auth-email-templates.mjs`; conditional.
 
-**Evidencia.** Escritorio: `docs/email/evidence/AUTH-SEC-PASSWORD-CHANGED-desktop.png`. Móvil familiar: `docs/email/evidence/auth-mobile.png`. Estado: rendered_qa_pending_received_capture.
+**Evidencia.** Escritorio: `docs/email/evidence/AUTH-SEC-PASSWORD-CHANGED-desktop.png`. Móvil familiar: `docs/email/evidence/auth-mobile.png`. Estado: provider_delivered_payload_captured.
 
 ### AUTH-SEC-PHONE-CHANGED — El teléfono de seguridad cambió
 
@@ -568,7 +568,7 @@ Si no realizaste este cambio, contacta a soporte de inmediato.
 
 **Fuente y estado.** `supabase/templates/email/auth-email-templates.mjs`; conditional.
 
-**Evidencia.** Escritorio: `docs/email/evidence/AUTH-SEC-PHONE-CHANGED-desktop.png`. Móvil familiar: `docs/email/evidence/auth-mobile.png`. Estado: rendered_qa_pending_received_capture.
+**Evidencia.** Escritorio: `docs/email/evidence/AUTH-SEC-PHONE-CHANGED-desktop.png`. Móvil familiar: `docs/email/evidence/auth-mobile.png`. Estado: provider_delivered_payload_captured.
 
 ## 4. Onboarding
 
@@ -604,7 +604,7 @@ Si no realizaste este cambio, contacta a soporte de inmediato.
 
 **Fuente y estado.** `supabase/functions/organization-integrations-api/index.ts`; active.
 
-**Evidencia.** Escritorio: `docs/email/evidence/ONB-REMINDER-desktop.png`. Móvil familiar: `docs/email/evidence/onboarding-mobile.png`. Estado: rendered_qa_pending_received_capture.
+**Evidencia.** Escritorio: `docs/email/evidence/ONB-REMINDER-desktop.png`. Móvil familiar: `docs/email/evidence/onboarding-mobile.png`. Estado: provider_delivered_payload_captured.
 
 ## 5. Prueba gratuita
 
@@ -640,7 +640,7 @@ Si no realizaste este cambio, contacta a soporte de inmediato.
 
 **Fuente y estado.** `supabase/functions/cleanup-expired-trials/index.ts`; active.
 
-**Evidencia.** Escritorio: `docs/email/evidence/TRL-ENDING-desktop.png`. Móvil familiar: `docs/email/evidence/trial-mobile.png`. Estado: rendered_qa_pending_received_capture.
+**Evidencia.** Escritorio: `docs/email/evidence/TRL-ENDING-desktop.png`. Móvil familiar: `docs/email/evidence/trial-mobile.png`. Estado: provider_delivered_payload_captured.
 
 ### TRL-PAYMENT-DUE — Completa el pago dentro del plazo de protección
 
@@ -674,7 +674,7 @@ Si no realizaste este cambio, contacta a soporte de inmediato.
 
 **Fuente y estado.** `supabase/functions/cleanup-expired-trials/index.ts`; active.
 
-**Evidencia.** Escritorio: `docs/email/evidence/TRL-PAYMENT-DUE-desktop.png`. Móvil familiar: `docs/email/evidence/trial-mobile.png`. Estado: rendered_qa_pending_received_capture.
+**Evidencia.** Escritorio: `docs/email/evidence/TRL-PAYMENT-DUE-desktop.png`. Móvil familiar: `docs/email/evidence/trial-mobile.png`. Estado: provider_delivered_payload_captured.
 
 ## 6. Alta y activación
 
@@ -710,7 +710,7 @@ Si no realizaste este cambio, contacta a soporte de inmediato.
 
 **Fuente y estado.** `supabase/functions/organization-integrations-api/index.ts`; active.
 
-**Evidencia.** Escritorio: `docs/email/evidence/ACT-DASHBOARD-ACTIVE-desktop.png`. Móvil familiar: `docs/email/evidence/activation-mobile.png`. Estado: rendered_qa_pending_received_capture.
+**Evidencia.** Escritorio: `docs/email/evidence/ACT-DASHBOARD-ACTIVE-desktop.png`. Móvil familiar: `docs/email/evidence/activation-mobile.png`. Estado: provider_delivered_payload_captured.
 
 ### ACT-INTERNAL-READY — Completa la activación del negocio
 
@@ -744,7 +744,7 @@ Si no realizaste este cambio, contacta a soporte de inmediato.
 
 **Fuente y estado.** `supabase/functions/organization-integrations-api/index.ts`; active.
 
-**Evidencia.** Escritorio: `docs/email/evidence/ACT-INTERNAL-READY-desktop.png`. Móvil familiar: `docs/email/evidence/activation-mobile.png`. Estado: rendered_qa_pending_received_capture.
+**Evidencia.** Escritorio: `docs/email/evidence/ACT-INTERNAL-READY-desktop.png`. Móvil familiar: `docs/email/evidence/activation-mobile.png`. Estado: provider_delivered_payload_captured.
 
 ### TRL-STARTED — Tu dashboard está activo
 
@@ -778,7 +778,7 @@ Si no realizaste este cambio, contacta a soporte de inmediato.
 
 **Fuente y estado.** `supabase/functions/organization-integrations-api/index.ts`; active.
 
-**Evidencia.** Escritorio: `docs/email/evidence/TRL-STARTED-desktop.png`. Móvil familiar: `docs/email/evidence/activation-mobile.png`. Estado: rendered_qa_pending_received_capture.
+**Evidencia.** Escritorio: `docs/email/evidence/TRL-STARTED-desktop.png`. Móvil familiar: `docs/email/evidence/activation-mobile.png`. Estado: provider_delivered_payload_captured.
 
 ## 7. Pagos iniciales y recurrentes
 
@@ -814,7 +814,7 @@ Si no realizaste este cambio, contacta a soporte de inmediato.
 
 **Fuente y estado.** `supabase/functions/payments-onboarding-api/index.ts`; active.
 
-**Evidencia.** Escritorio: `docs/email/evidence/PAY-INITIAL-APPROVED-desktop.png`. Móvil familiar: `docs/email/evidence/payments-mobile.png`. Estado: rendered_qa_pending_received_capture.
+**Evidencia.** Escritorio: `docs/email/evidence/PAY-INITIAL-APPROVED-desktop.png`. Móvil familiar: `docs/email/evidence/payments-mobile.png`. Estado: provider_delivered_payload_captured.
 
 ### PAY-INITIAL-INFORMATION — Necesitamos información adicional
 
@@ -848,7 +848,7 @@ Si no realizaste este cambio, contacta a soporte de inmediato.
 
 **Fuente y estado.** `supabase/functions/payments-onboarding-api/index.ts`; active.
 
-**Evidencia.** Escritorio: `docs/email/evidence/PAY-INITIAL-INFORMATION-desktop.png`. Móvil familiar: `docs/email/evidence/payments-mobile.png`. Estado: rendered_qa_pending_received_capture.
+**Evidencia.** Escritorio: `docs/email/evidence/PAY-INITIAL-INFORMATION-desktop.png`. Móvil familiar: `docs/email/evidence/payments-mobile.png`. Estado: provider_delivered_payload_captured.
 
 ### PAY-INITIAL-INTERNAL-REVIEW — Nuevo comprobante por revisar
 
@@ -882,7 +882,7 @@ Si no realizaste este cambio, contacta a soporte de inmediato.
 
 **Fuente y estado.** `supabase/functions/payments-onboarding-api/index.ts`; active.
 
-**Evidencia.** Escritorio: `docs/email/evidence/PAY-INITIAL-INTERNAL-REVIEW-desktop.png`. Móvil familiar: `docs/email/evidence/payments-mobile.png`. Estado: rendered_qa_pending_received_capture.
+**Evidencia.** Escritorio: `docs/email/evidence/PAY-INITIAL-INTERNAL-REVIEW-desktop.png`. Móvil familiar: `docs/email/evidence/payments-mobile.png`. Estado: provider_delivered_payload_captured.
 
 ### PAY-INITIAL-PROOF-RECEIVED — Comprobante recibido
 
@@ -916,7 +916,7 @@ Si no realizaste este cambio, contacta a soporte de inmediato.
 
 **Fuente y estado.** `supabase/functions/payments-onboarding-api/index.ts`; active.
 
-**Evidencia.** Escritorio: `docs/email/evidence/PAY-INITIAL-PROOF-RECEIVED-desktop.png`. Móvil familiar: `docs/email/evidence/payments-mobile.png`. Estado: rendered_qa_pending_received_capture.
+**Evidencia.** Escritorio: `docs/email/evidence/PAY-INITIAL-PROOF-RECEIVED-desktop.png`. Móvil familiar: `docs/email/evidence/payments-mobile.png`. Estado: provider_delivered_payload_captured.
 
 ### PAY-INITIAL-REJECTED — No pudimos validar tu comprobante
 
@@ -950,7 +950,7 @@ Si no realizaste este cambio, contacta a soporte de inmediato.
 
 **Fuente y estado.** `supabase/functions/payments-onboarding-api/index.ts`; active.
 
-**Evidencia.** Escritorio: `docs/email/evidence/PAY-INITIAL-REJECTED-desktop.png`. Móvil familiar: `docs/email/evidence/payments-mobile.png`. Estado: rendered_qa_pending_received_capture.
+**Evidencia.** Escritorio: `docs/email/evidence/PAY-INITIAL-REJECTED-desktop.png`. Móvil familiar: `docs/email/evidence/payments-mobile.png`. Estado: provider_delivered_payload_captured.
 
 ### PAY-RECURRING-INTERNAL-REVIEW — Comprobante de mensualidad por revisar
 
@@ -984,7 +984,7 @@ Si no realizaste este cambio, contacta a soporte de inmediato.
 
 **Fuente y estado.** `supabase/functions/payments-onboarding-api/index.ts`; active.
 
-**Evidencia.** Escritorio: `docs/email/evidence/PAY-RECURRING-INTERNAL-REVIEW-desktop.png`. Móvil familiar: `docs/email/evidence/payments-mobile.png`. Estado: rendered_qa_pending_received_capture.
+**Evidencia.** Escritorio: `docs/email/evidence/PAY-RECURRING-INTERNAL-REVIEW-desktop.png`. Móvil familiar: `docs/email/evidence/payments-mobile.png`. Estado: provider_delivered_payload_captured.
 
 ### PAY-STATUS-LINK — Consulta el estado de tu pago
 
@@ -1018,7 +1018,7 @@ Si no realizaste este cambio, contacta a soporte de inmediato.
 
 **Fuente y estado.** `supabase/functions/payments-onboarding-api/index.ts`; active.
 
-**Evidencia.** Escritorio: `docs/email/evidence/PAY-STATUS-LINK-desktop.png`. Móvil familiar: `docs/email/evidence/payments-mobile.png`. Estado: rendered_qa_pending_received_capture.
+**Evidencia.** Escritorio: `docs/email/evidence/PAY-STATUS-LINK-desktop.png`. Móvil familiar: `docs/email/evidence/payments-mobile.png`. Estado: provider_delivered_payload_captured.
 
 ### PAY-TRIAL-CONVERSION-ACTIVE — Pago aprobado y plan activado
 
@@ -1052,7 +1052,7 @@ Si no realizaste este cambio, contacta a soporte de inmediato.
 
 **Fuente y estado.** `supabase/functions/payments-onboarding-api/index.ts`; active.
 
-**Evidencia.** Escritorio: `docs/email/evidence/PAY-TRIAL-CONVERSION-ACTIVE-desktop.png`. Móvil familiar: `docs/email/evidence/payments-mobile.png`. Estado: rendered_qa_pending_received_capture.
+**Evidencia.** Escritorio: `docs/email/evidence/PAY-TRIAL-CONVERSION-ACTIVE-desktop.png`. Móvil familiar: `docs/email/evidence/payments-mobile.png`. Estado: provider_delivered_payload_captured.
 
 ## 8. Cobranza y facturación
 
@@ -1088,7 +1088,7 @@ Si no realizaste este cambio, contacta a soporte de inmediato.
 
 **Fuente y estado.** `supabase/functions/_shared/billing-emails.ts; supabase/functions/send-billing-reminders/index.ts`; active.
 
-**Evidencia.** Escritorio: `docs/email/evidence/COB-01-desktop.png`. Móvil familiar: `docs/email/evidence/billing-mobile.png`. Estado: rendered_qa_pending_received_capture.
+**Evidencia.** Escritorio: `docs/email/evidence/COB-01-desktop.png`. Móvil familiar: `docs/email/evidence/billing-mobile.png`. Estado: provider_delivered_payload_captured.
 
 ### COB-02 — Tu renovación se acerca
 
@@ -1122,7 +1122,7 @@ Si no realizaste este cambio, contacta a soporte de inmediato.
 
 **Fuente y estado.** `supabase/functions/_shared/billing-emails.ts; supabase/functions/send-billing-reminders/index.ts`; active.
 
-**Evidencia.** Escritorio: `docs/email/evidence/COB-02-desktop.png`. Móvil familiar: `docs/email/evidence/billing-mobile.png`. Estado: rendered_qa_pending_received_capture.
+**Evidencia.** Escritorio: `docs/email/evidence/COB-02-desktop.png`. Móvil familiar: `docs/email/evidence/billing-mobile.png`. Estado: provider_delivered_payload_captured.
 
 ### COB-03 — Prepara el pago de tu mensualidad
 
@@ -1156,7 +1156,7 @@ Si no realizaste este cambio, contacta a soporte de inmediato.
 
 **Fuente y estado.** `supabase/functions/_shared/billing-emails.ts; supabase/functions/send-billing-reminders/index.ts`; active.
 
-**Evidencia.** Escritorio: `docs/email/evidence/COB-03-desktop.png`. Móvil familiar: `docs/email/evidence/billing-mobile.png`. Estado: rendered_qa_pending_received_capture.
+**Evidencia.** Escritorio: `docs/email/evidence/COB-03-desktop.png`. Móvil familiar: `docs/email/evidence/billing-mobile.png`. Estado: provider_delivered_payload_captured.
 
 ### COB-04 — Realiza el pago de tu mensualidad
 
@@ -1190,7 +1190,7 @@ Si no realizaste este cambio, contacta a soporte de inmediato.
 
 **Fuente y estado.** `supabase/functions/_shared/billing-emails.ts; supabase/functions/send-billing-reminders/index.ts`; active.
 
-**Evidencia.** Escritorio: `docs/email/evidence/COB-04-desktop.png`. Móvil familiar: `docs/email/evidence/billing-mobile.png`. Estado: rendered_qa_pending_received_capture.
+**Evidencia.** Escritorio: `docs/email/evidence/COB-04-desktop.png`. Móvil familiar: `docs/email/evidence/billing-mobile.png`. Estado: provider_delivered_payload_captured.
 
 ### COB-05 — Regulariza tu mensualidad
 
@@ -1224,7 +1224,7 @@ Si no realizaste este cambio, contacta a soporte de inmediato.
 
 **Fuente y estado.** `supabase/functions/_shared/billing-emails.ts; supabase/functions/send-billing-reminders/index.ts`; active.
 
-**Evidencia.** Escritorio: `docs/email/evidence/COB-05-desktop.png`. Móvil familiar: `docs/email/evidence/billing-mobile.png`. Estado: rendered_qa_pending_received_capture.
+**Evidencia.** Escritorio: `docs/email/evidence/COB-05-desktop.png`. Móvil familiar: `docs/email/evidence/billing-mobile.png`. Estado: provider_delivered_payload_captured.
 
 ### COB-06 — Necesitamos regularizar tu mensualidad
 
@@ -1258,7 +1258,7 @@ Si no realizaste este cambio, contacta a soporte de inmediato.
 
 **Fuente y estado.** `supabase/functions/_shared/billing-emails.ts; supabase/functions/send-billing-reminders/index.ts`; active.
 
-**Evidencia.** Escritorio: `docs/email/evidence/COB-06-desktop.png`. Móvil familiar: `docs/email/evidence/billing-mobile.png`. Estado: rendered_qa_pending_received_capture.
+**Evidencia.** Escritorio: `docs/email/evidence/COB-06-desktop.png`. Móvil familiar: `docs/email/evidence/billing-mobile.png`. Estado: provider_delivered_payload_captured.
 
 ### COB-07 — Evita la suspensión temporal
 
@@ -1292,7 +1292,7 @@ Si no realizaste este cambio, contacta a soporte de inmediato.
 
 **Fuente y estado.** `supabase/functions/_shared/billing-emails.ts; supabase/functions/send-billing-reminders/index.ts`; active.
 
-**Evidencia.** Escritorio: `docs/email/evidence/COB-07-desktop.png`. Móvil familiar: `docs/email/evidence/billing-mobile.png`. Estado: rendered_qa_pending_received_capture.
+**Evidencia.** Escritorio: `docs/email/evidence/COB-07-desktop.png`. Móvil familiar: `docs/email/evidence/billing-mobile.png`. Estado: provider_delivered_payload_captured.
 
 ### COB-08 — Suscripción suspendida
 
@@ -1326,7 +1326,7 @@ Si no realizaste este cambio, contacta a soporte de inmediato.
 
 **Fuente y estado.** `supabase/functions/_shared/billing-emails.ts; supabase/functions/send-billing-reminders/index.ts`; active.
 
-**Evidencia.** Escritorio: `docs/email/evidence/COB-08-desktop.png`. Móvil familiar: `docs/email/evidence/billing-mobile.png`. Estado: rendered_qa_pending_received_capture.
+**Evidencia.** Escritorio: `docs/email/evidence/COB-08-desktop.png`. Móvil familiar: `docs/email/evidence/billing-mobile.png`. Estado: provider_delivered_payload_captured.
 
 ### COB-09 — Comprobante recibido
 
@@ -1360,7 +1360,7 @@ Si no realizaste este cambio, contacta a soporte de inmediato.
 
 **Fuente y estado.** `supabase/functions/_shared/billing-emails.ts; supabase/functions/send-billing-reminders/index.ts`; active.
 
-**Evidencia.** Escritorio: `docs/email/evidence/COB-09-desktop.png`. Móvil familiar: `docs/email/evidence/billing-mobile.png`. Estado: rendered_qa_pending_received_capture.
+**Evidencia.** Escritorio: `docs/email/evidence/COB-09-desktop.png`. Móvil familiar: `docs/email/evidence/billing-mobile.png`. Estado: provider_delivered_payload_captured.
 
 ### COB-10 — Información adicional requerida
 
@@ -1394,7 +1394,7 @@ Si no realizaste este cambio, contacta a soporte de inmediato.
 
 **Fuente y estado.** `supabase/functions/_shared/billing-emails.ts; supabase/functions/send-billing-reminders/index.ts`; active.
 
-**Evidencia.** Escritorio: `docs/email/evidence/COB-10-desktop.png`. Móvil familiar: `docs/email/evidence/billing-mobile.png`. Estado: rendered_qa_pending_received_capture.
+**Evidencia.** Escritorio: `docs/email/evidence/COB-10-desktop.png`. Móvil familiar: `docs/email/evidence/billing-mobile.png`. Estado: provider_delivered_payload_captured.
 
 ### COB-11 — Comprobante rechazado
 
@@ -1428,7 +1428,7 @@ Si no realizaste este cambio, contacta a soporte de inmediato.
 
 **Fuente y estado.** `supabase/functions/_shared/billing-emails.ts; supabase/functions/send-billing-reminders/index.ts`; active.
 
-**Evidencia.** Escritorio: `docs/email/evidence/COB-11-desktop.png`. Móvil familiar: `docs/email/evidence/billing-mobile.png`. Estado: rendered_qa_pending_received_capture.
+**Evidencia.** Escritorio: `docs/email/evidence/COB-11-desktop.png`. Móvil familiar: `docs/email/evidence/billing-mobile.png`. Estado: provider_delivered_payload_captured.
 
 ### COB-12 — Pago confirmado
 
@@ -1462,7 +1462,7 @@ Si no realizaste este cambio, contacta a soporte de inmediato.
 
 **Fuente y estado.** `supabase/functions/_shared/billing-emails.ts; supabase/functions/send-billing-reminders/index.ts`; active.
 
-**Evidencia.** Escritorio: `docs/email/evidence/COB-12-desktop.png`. Móvil familiar: `docs/email/evidence/billing-mobile.png`. Estado: rendered_qa_pending_received_capture.
+**Evidencia.** Escritorio: `docs/email/evidence/COB-12-desktop.png`. Móvil familiar: `docs/email/evidence/billing-mobile.png`. Estado: provider_delivered_payload_captured.
 
 ### COB-13 — Tu servicio está activo nuevamente
 
@@ -1496,7 +1496,7 @@ Si no realizaste este cambio, contacta a soporte de inmediato.
 
 **Fuente y estado.** `supabase/functions/_shared/billing-emails.ts; supabase/functions/send-billing-reminders/index.ts`; active.
 
-**Evidencia.** Escritorio: `docs/email/evidence/COB-13-desktop.png`. Móvil familiar: `docs/email/evidence/billing-mobile.png`. Estado: rendered_qa_pending_received_capture.
+**Evidencia.** Escritorio: `docs/email/evidence/COB-13-desktop.png`. Móvil familiar: `docs/email/evidence/billing-mobile.png`. Estado: provider_delivered_payload_captured.
 
 ### COB-14 — Comprobante de cobro disponible
 
@@ -1530,7 +1530,7 @@ Si no realizaste este cambio, contacta a soporte de inmediato.
 
 **Fuente y estado.** `supabase/functions/_shared/billing-emails.ts; supabase/functions/send-billing-reminders/index.ts`; active.
 
-**Evidencia.** Escritorio: `docs/email/evidence/COB-14-desktop.png`. Móvil familiar: `docs/email/evidence/billing-mobile.png`. Estado: rendered_qa_pending_received_capture.
+**Evidencia.** Escritorio: `docs/email/evidence/COB-14-desktop.png`. Móvil familiar: `docs/email/evidence/billing-mobile.png`. Estado: provider_delivered_payload_captured.
 
 ## 9. Consumo
 
@@ -1566,7 +1566,7 @@ Si no realizaste este cambio, contacta a soporte de inmediato.
 
 **Fuente y estado.** `supabase/functions/_shared/billing-emails.ts; supabase/functions/send-billing-reminders/index.ts`; active.
 
-**Evidencia.** Escritorio: `docs/email/evidence/CON-01-desktop.png`. Móvil familiar: `docs/email/evidence/consumption-mobile.png`. Estado: rendered_qa_pending_received_capture.
+**Evidencia.** Escritorio: `docs/email/evidence/CON-01-desktop.png`. Móvil familiar: `docs/email/evidence/consumption-mobile.png`. Estado: provider_delivered_payload_captured.
 
 ### CON-02 — Ya generaste excedentes
 
@@ -1600,7 +1600,7 @@ Si no realizaste este cambio, contacta a soporte de inmediato.
 
 **Fuente y estado.** `supabase/functions/_shared/billing-emails.ts; supabase/functions/send-billing-reminders/index.ts`; active.
 
-**Evidencia.** Escritorio: `docs/email/evidence/CON-02-desktop.png`. Móvil familiar: `docs/email/evidence/consumption-mobile.png`. Estado: rendered_qa_pending_received_capture.
+**Evidencia.** Escritorio: `docs/email/evidence/CON-02-desktop.png`. Móvil familiar: `docs/email/evidence/consumption-mobile.png`. Estado: provider_delivered_payload_captured.
 
 ### CON-03 — Aviso de consumo
 
@@ -1634,7 +1634,7 @@ Si no realizaste este cambio, contacta a soporte de inmediato.
 
 **Fuente y estado.** `supabase/functions/_shared/billing-emails.ts; supabase/functions/send-billing-reminders/index.ts`; active.
 
-**Evidencia.** Escritorio: `docs/email/evidence/CON-03-desktop.png`. Móvil familiar: `docs/email/evidence/consumption-mobile.png`. Estado: rendered_qa_pending_received_capture.
+**Evidencia.** Escritorio: `docs/email/evidence/CON-03-desktop.png`. Móvil familiar: `docs/email/evidence/consumption-mobile.png`. Estado: provider_delivered_payload_captured.
 
 ### CON-04 — Ya generaste excedentes
 
@@ -1668,7 +1668,7 @@ Si no realizaste este cambio, contacta a soporte de inmediato.
 
 **Fuente y estado.** `supabase/functions/_shared/billing-emails.ts; supabase/functions/send-billing-reminders/index.ts`; active.
 
-**Evidencia.** Escritorio: `docs/email/evidence/CON-04-desktop.png`. Móvil familiar: `docs/email/evidence/consumption-mobile.png`. Estado: rendered_qa_pending_received_capture.
+**Evidencia.** Escritorio: `docs/email/evidence/CON-04-desktop.png`. Móvil familiar: `docs/email/evidence/consumption-mobile.png`. Estado: provider_delivered_payload_captured.
 
 ## 10. Soporte
 
@@ -1704,7 +1704,7 @@ Si no realizaste este cambio, contacta a soporte de inmediato.
 
 **Fuente y estado.** `supabase/functions/support-api/index.ts`; active.
 
-**Evidencia.** Escritorio: `docs/email/evidence/SUP-CUSTOMER-AUTO-CLOSED-desktop.png`. Móvil familiar: `docs/email/evidence/support-mobile.png`. Estado: rendered_qa_pending_received_capture.
+**Evidencia.** Escritorio: `docs/email/evidence/SUP-CUSTOMER-AUTO-CLOSED-desktop.png`. Móvil familiar: `docs/email/evidence/support-mobile.png`. Estado: provider_delivered_payload_captured.
 
 ### SUP-CUSTOMER-CREATED — Solicitud {{ticketNumber}} registrada
 
@@ -1738,7 +1738,7 @@ Si no realizaste este cambio, contacta a soporte de inmediato.
 
 **Fuente y estado.** `supabase/functions/support-api/index.ts`; active.
 
-**Evidencia.** Escritorio: `docs/email/evidence/SUP-CUSTOMER-CREATED-desktop.png`. Móvil familiar: `docs/email/evidence/support-mobile.png`. Estado: rendered_qa_pending_received_capture.
+**Evidencia.** Escritorio: `docs/email/evidence/SUP-CUSTOMER-CREATED-desktop.png`. Móvil familiar: `docs/email/evidence/support-mobile.png`. Estado: provider_delivered_payload_captured.
 
 ### SUP-CUSTOMER-REMINDER — Recordatorio de {{ticketNumber}}
 
@@ -1772,7 +1772,7 @@ Si no realizaste este cambio, contacta a soporte de inmediato.
 
 **Fuente y estado.** `supabase/functions/support-api/index.ts`; active.
 
-**Evidencia.** Escritorio: `docs/email/evidence/SUP-CUSTOMER-REMINDER-desktop.png`. Móvil familiar: `docs/email/evidence/support-mobile.png`. Estado: rendered_qa_pending_received_capture.
+**Evidencia.** Escritorio: `docs/email/evidence/SUP-CUSTOMER-REMINDER-desktop.png`. Móvil familiar: `docs/email/evidence/support-mobile.png`. Estado: provider_delivered_payload_captured.
 
 ### SUP-CUSTOMER-RESOLVED — Solicitud {{ticketNumber}} resuelta
 
@@ -1806,7 +1806,7 @@ Si no realizaste este cambio, contacta a soporte de inmediato.
 
 **Fuente y estado.** `supabase/functions/support-api/index.ts`; active.
 
-**Evidencia.** Escritorio: `docs/email/evidence/SUP-CUSTOMER-RESOLVED-desktop.png`. Móvil familiar: `docs/email/evidence/support-mobile.png`. Estado: rendered_qa_pending_received_capture.
+**Evidencia.** Escritorio: `docs/email/evidence/SUP-CUSTOMER-RESOLVED-desktop.png`. Móvil familiar: `docs/email/evidence/support-mobile.png`. Estado: provider_delivered_payload_captured.
 
 ### SUP-CUSTOMER-TEAM-REPLY — Respuesta a {{ticketNumber}}
 
@@ -1840,7 +1840,7 @@ Si no realizaste este cambio, contacta a soporte de inmediato.
 
 **Fuente y estado.** `supabase/functions/support-api/index.ts`; active.
 
-**Evidencia.** Escritorio: `docs/email/evidence/SUP-CUSTOMER-TEAM-REPLY-desktop.png`. Móvil familiar: `docs/email/evidence/support-mobile.png`. Estado: rendered_qa_pending_received_capture.
+**Evidencia.** Escritorio: `docs/email/evidence/SUP-CUSTOMER-TEAM-REPLY-desktop.png`. Móvil familiar: `docs/email/evidence/support-mobile.png`. Estado: provider_delivered_payload_captured.
 
 ### SUP-INTERNAL-CUSTOMER-REPLY — Seguimiento de {{ticketNumber}}
 
@@ -1874,7 +1874,7 @@ Si no realizaste este cambio, contacta a soporte de inmediato.
 
 **Fuente y estado.** `supabase/functions/support-api/index.ts`; active.
 
-**Evidencia.** Escritorio: `docs/email/evidence/SUP-INTERNAL-CUSTOMER-REPLY-desktop.png`. Móvil familiar: `docs/email/evidence/support-mobile.png`. Estado: rendered_qa_pending_received_capture.
+**Evidencia.** Escritorio: `docs/email/evidence/SUP-INTERNAL-CUSTOMER-REPLY-desktop.png`. Móvil familiar: `docs/email/evidence/support-mobile.png`. Estado: provider_delivered_payload_captured.
 
 ### SUP-INTERNAL-NEW — Nueva solicitud {{ticketNumber}}
 
@@ -1908,7 +1908,7 @@ Si no realizaste este cambio, contacta a soporte de inmediato.
 
 **Fuente y estado.** `supabase/functions/support-api/index.ts`; active.
 
-**Evidencia.** Escritorio: `docs/email/evidence/SUP-INTERNAL-NEW-desktop.png`. Móvil familiar: `docs/email/evidence/support-mobile.png`. Estado: rendered_qa_pending_received_capture.
+**Evidencia.** Escritorio: `docs/email/evidence/SUP-INTERNAL-NEW-desktop.png`. Móvil familiar: `docs/email/evidence/support-mobile.png`. Estado: provider_delivered_payload_captured.
 
 ### SUP-INTERNAL-REOPENED — Reapertura de {{ticketNumber}}
 
@@ -1942,7 +1942,7 @@ Si no realizaste este cambio, contacta a soporte de inmediato.
 
 **Fuente y estado.** `supabase/functions/support-api/index.ts`; active.
 
-**Evidencia.** Escritorio: `docs/email/evidence/SUP-INTERNAL-REOPENED-desktop.png`. Móvil familiar: `docs/email/evidence/support-mobile.png`. Estado: rendered_qa_pending_received_capture.
+**Evidencia.** Escritorio: `docs/email/evidence/SUP-INTERNAL-REOPENED-desktop.png`. Móvil familiar: `docs/email/evidence/support-mobile.png`. Estado: provider_delivered_payload_captured.
 
 ## 11. Reportes
 
@@ -1978,7 +1978,7 @@ Si no realizaste este cambio, contacta a soporte de inmediato.
 
 **Fuente y estado.** `supabase/functions/send-scheduled-reports/index.ts`; active.
 
-**Evidencia.** Escritorio: `docs/email/evidence/RPT-SCHEDULED-desktop.png`. Móvil familiar: `docs/email/evidence/reports-mobile.png`. Estado: rendered_qa_pending_received_capture.
+**Evidencia.** Escritorio: `docs/email/evidence/RPT-SCHEDULED-desktop.png`. Móvil familiar: `docs/email/evidence/reports-mobile.png`. Estado: provider_delivered_payload_captured.
 
 ### RPT-SCHEDULED-AI — {{reportName}}
 
@@ -2012,7 +2012,7 @@ Si no realizaste este cambio, contacta a soporte de inmediato.
 
 **Fuente y estado.** `supabase/functions/send-scheduled-reports/index.ts`; active.
 
-**Evidencia.** Escritorio: `docs/email/evidence/RPT-SCHEDULED-AI-desktop.png`. Móvil familiar: `docs/email/evidence/reports-mobile.png`. Estado: rendered_qa_pending_received_capture.
+**Evidencia.** Escritorio: `docs/email/evidence/RPT-SCHEDULED-AI-desktop.png`. Móvil familiar: `docs/email/evidence/reports-mobile.png`. Estado: provider_delivered_payload_captured.
 
 ## 12. Operación y proveedores
 
@@ -2048,7 +2048,7 @@ Si no realizaste este cambio, contacta a soporte de inmediato.
 
 **Fuente y estado.** `supabase/functions/provider-status-api/index.ts`; active.
 
-**Evidencia.** Escritorio: `docs/email/evidence/OPS-INCIDENT-ACTIVE-desktop.png`. Móvil familiar: `docs/email/evidence/operations-mobile.png`. Estado: rendered_qa_pending_received_capture.
+**Evidencia.** Escritorio: `docs/email/evidence/OPS-INCIDENT-ACTIVE-desktop.png`. Móvil familiar: `docs/email/evidence/operations-mobile.png`. Estado: provider_delivered_payload_captured.
 
 ### OPS-INCIDENT-NEW — {{incidentTitle}}
 
@@ -2082,7 +2082,7 @@ Si no realizaste este cambio, contacta a soporte de inmediato.
 
 **Fuente y estado.** `supabase/functions/provider-status-api/index.ts`; active.
 
-**Evidencia.** Escritorio: `docs/email/evidence/OPS-INCIDENT-NEW-desktop.png`. Móvil familiar: `docs/email/evidence/operations-mobile.png`. Estado: rendered_qa_pending_received_capture.
+**Evidencia.** Escritorio: `docs/email/evidence/OPS-INCIDENT-NEW-desktop.png`. Móvil familiar: `docs/email/evidence/operations-mobile.png`. Estado: provider_delivered_payload_captured.
 
 ### OPS-INCIDENT-RESOLVED — {{incidentTitle}}
 
@@ -2116,7 +2116,7 @@ Si no realizaste este cambio, contacta a soporte de inmediato.
 
 **Fuente y estado.** `supabase/functions/provider-status-api/index.ts`; active.
 
-**Evidencia.** Escritorio: `docs/email/evidence/OPS-INCIDENT-RESOLVED-desktop.png`. Móvil familiar: `docs/email/evidence/operations-mobile.png`. Estado: rendered_qa_pending_received_capture.
+**Evidencia.** Escritorio: `docs/email/evidence/OPS-INCIDENT-RESOLVED-desktop.png`. Móvil familiar: `docs/email/evidence/operations-mobile.png`. Estado: provider_delivered_payload_captured.
 
 ### OPS-INCIDENT-UPDATE — {{incidentTitle}}
 
@@ -2150,7 +2150,7 @@ Si no realizaste este cambio, contacta a soporte de inmediato.
 
 **Fuente y estado.** `supabase/functions/provider-status-api/index.ts`; active.
 
-**Evidencia.** Escritorio: `docs/email/evidence/OPS-INCIDENT-UPDATE-desktop.png`. Móvil familiar: `docs/email/evidence/operations-mobile.png`. Estado: rendered_qa_pending_received_capture.
+**Evidencia.** Escritorio: `docs/email/evidence/OPS-INCIDENT-UPDATE-desktop.png`. Móvil familiar: `docs/email/evidence/operations-mobile.png`. Estado: provider_delivered_payload_captured.
 
 ### OPS-MONITOR-FAILURE — {{incidentTitle}}
 
@@ -2184,7 +2184,7 @@ Si no realizaste este cambio, contacta a soporte de inmediato.
 
 **Fuente y estado.** `supabase/functions/provider-status-api/index.ts`; active.
 
-**Evidencia.** Escritorio: `docs/email/evidence/OPS-MONITOR-FAILURE-desktop.png`. Móvil familiar: `docs/email/evidence/operations-mobile.png`. Estado: rendered_qa_pending_received_capture.
+**Evidencia.** Escritorio: `docs/email/evidence/OPS-MONITOR-FAILURE-desktop.png`. Móvil familiar: `docs/email/evidence/operations-mobile.png`. Estado: provider_delivered_payload_captured.
 
 ### OPS-MONITOR-RECOVERED — {{incidentTitle}}
 
@@ -2218,7 +2218,7 @@ Si no realizaste este cambio, contacta a soporte de inmediato.
 
 **Fuente y estado.** `supabase/functions/provider-status-api/index.ts`; active.
 
-**Evidencia.** Escritorio: `docs/email/evidence/OPS-MONITOR-RECOVERED-desktop.png`. Móvil familiar: `docs/email/evidence/operations-mobile.png`. Estado: rendered_qa_pending_received_capture.
+**Evidencia.** Escritorio: `docs/email/evidence/OPS-MONITOR-RECOVERED-desktop.png`. Móvil familiar: `docs/email/evidence/operations-mobile.png`. Estado: provider_delivered_payload_captured.
 
 ### OPS-MONITOR-TEST — {{incidentTitle}}
 
@@ -2252,7 +2252,7 @@ Si no realizaste este cambio, contacta a soporte de inmediato.
 
 **Fuente y estado.** `supabase/functions/provider-status-api/index.ts`; active.
 
-**Evidencia.** Escritorio: `docs/email/evidence/OPS-MONITOR-TEST-desktop.png`. Móvil familiar: `docs/email/evidence/operations-mobile.png`. Estado: rendered_qa_pending_received_capture.
+**Evidencia.** Escritorio: `docs/email/evidence/OPS-MONITOR-TEST-desktop.png`. Móvil familiar: `docs/email/evidence/operations-mobile.png`. Estado: provider_delivered_payload_captured.
 
 ## 13. Asistente y n8n
 
@@ -2288,7 +2288,7 @@ Si no realizaste este cambio, contacta a soporte de inmediato.
 
 **Fuente y estado.** `n8n workflows AxLLw9gXslVlv4Mn / wPpki2jnvFZNInw3; N8N_WORKFLOW.md`; active.
 
-**Evidencia.** Escritorio: `docs/email/evidence/N8N-CANCELLATION-INTERNAL-desktop.png`. Móvil familiar: `docs/email/evidence/n8n-mobile.png`. Estado: rendered_qa_pending_received_capture.
+**Evidencia.** Escritorio: `docs/email/evidence/N8N-CANCELLATION-INTERNAL-desktop.png`. Móvil familiar: `docs/email/evidence/n8n-mobile.png`. Estado: provider_delivered_payload_captured.
 
 ### N8N-DOUBT-INTERNAL — Revisa una duda del lead
 
@@ -2322,7 +2322,7 @@ Si no realizaste este cambio, contacta a soporte de inmediato.
 
 **Fuente y estado.** `n8n workflows AxLLw9gXslVlv4Mn / wPpki2jnvFZNInw3; N8N_WORKFLOW.md`; active.
 
-**Evidencia.** Escritorio: `docs/email/evidence/N8N-DOUBT-INTERNAL-desktop.png`. Móvil familiar: `docs/email/evidence/n8n-mobile.png`. Estado: rendered_qa_pending_received_capture.
+**Evidencia.** Escritorio: `docs/email/evidence/N8N-DOUBT-INTERNAL-desktop.png`. Móvil familiar: `docs/email/evidence/n8n-mobile.png`. Estado: provider_delivered_payload_captured.
 
 ### N8N-MEETING-BUSINESS — Nueva reunión confirmada
 
@@ -2356,7 +2356,7 @@ Si no realizaste este cambio, contacta a soporte de inmediato.
 
 **Fuente y estado.** `n8n workflows AxLLw9gXslVlv4Mn / wPpki2jnvFZNInw3; N8N_WORKFLOW.md`; active.
 
-**Evidencia.** Escritorio: `docs/email/evidence/N8N-MEETING-BUSINESS-desktop.png`. Móvil familiar: `docs/email/evidence/n8n-mobile.png`. Estado: rendered_qa_pending_received_capture.
+**Evidencia.** Escritorio: `docs/email/evidence/N8N-MEETING-BUSINESS-desktop.png`. Móvil familiar: `docs/email/evidence/n8n-mobile.png`. Estado: provider_delivered_payload_captured.
 
 ### N8N-MEETING-ERROR-INTERNAL — No se pudo completar la reunión
 
@@ -2390,7 +2390,7 @@ Si no realizaste este cambio, contacta a soporte de inmediato.
 
 **Fuente y estado.** `n8n workflows AxLLw9gXslVlv4Mn / wPpki2jnvFZNInw3; N8N_WORKFLOW.md`; active.
 
-**Evidencia.** Escritorio: `docs/email/evidence/N8N-MEETING-ERROR-INTERNAL-desktop.png`. Móvil familiar: `docs/email/evidence/n8n-mobile.png`. Estado: rendered_qa_pending_received_capture.
+**Evidencia.** Escritorio: `docs/email/evidence/N8N-MEETING-ERROR-INTERNAL-desktop.png`. Móvil familiar: `docs/email/evidence/n8n-mobile.png`. Estado: provider_delivered_payload_captured.
 
 ### N8N-MEETING-LEAD — Tu reunión está confirmada
 
@@ -2426,7 +2426,7 @@ Gestionado con SimpliaLeads.
 
 **Fuente y estado.** `n8n workflows AxLLw9gXslVlv4Mn / wPpki2jnvFZNInw3; N8N_WORKFLOW.md`; active.
 
-**Evidencia.** Escritorio: `docs/email/evidence/N8N-MEETING-LEAD-desktop.png`. Móvil familiar: `docs/email/evidence/n8n-mobile.png`. Estado: rendered_qa_pending_received_capture.
+**Evidencia.** Escritorio: `docs/email/evidence/N8N-MEETING-LEAD-desktop.png`. Móvil familiar: `docs/email/evidence/n8n-mobile.png`. Estado: provider_delivered_payload_captured.
 
 ### N8N-WORKFLOW-ERROR — Revisa el flujo {{workflowName}}
 
@@ -2460,7 +2460,7 @@ Gestionado con SimpliaLeads.
 
 **Fuente y estado.** `scripts/n8n_technical_support_workflow.mjs`; active.
 
-**Evidencia.** Escritorio: `docs/email/evidence/N8N-WORKFLOW-ERROR-desktop.png`. Móvil familiar: `docs/email/evidence/n8n-mobile.png`. Estado: rendered_qa_pending_received_capture.
+**Evidencia.** Escritorio: `docs/email/evidence/N8N-WORKFLOW-ERROR-desktop.png`. Móvil familiar: `docs/email/evidence/n8n-mobile.png`. Estado: provider_delivered_payload_captured.
 
 ## 14. Evidencias, mantenimiento y rollback
 
@@ -2470,6 +2470,14 @@ Gestionado con SimpliaLeads.
 2. Ejecutar el harness sin `send` para regenerar las capturas locales del payload real.
 3. Para una nueva campaña QA, usar una única bandeja dedicada, secretos efímeros y confirmación explícita; verificar `delivered` por variante.
 4. No guardar direcciones completas, ids de mensajes, tokens Auth, URLs firmadas activas ni encabezados completos.
+
+### Cierre operativo del webhook (12 de agosto de 2026)
+
+- El webhook Resend de `billing-email-webhook` está habilitado para los siete eventos que consume el código.
+- `RESEND_WEBHOOK_SECRET` y `BILLING_REPLY_TOKEN_SECRET` están configurados en Supabase producción; no se registran sus valores.
+- Una firma Svix válida fue aceptada, una petición sin firma fue rechazada con HTTP 400 y el envío QA restringido a `delivered@resend.dev` terminó en `delivered`.
+- La recepción personalizada `recepcion.simpliaconsulting.com` no se activó: el plan Resend admite un solo dominio y el dominio disponible sostiene Google Workspace. Añadir el MX de Resend en la raíz pondría en riesgo el correo corporativo.
+- Para habilitar respuestas entrantes sin conflicto debe configurarse el dominio administrado `*.resend.app` de la cuenta o ampliar el plan y registrar el subdominio aislado. Hasta entonces, la carga autenticada de comprobantes en la aplicación sigue siendo el canal operativo.
 
 ### Rollback
 

@@ -492,7 +492,15 @@ def evidence_and_rollback(doc: Document, manifest: dict, bookmark_id: int, figur
         "Evidencias: conservar el historial; una evidencia anterior no se edita para aparentar el contenido nuevo.",
     ):
         doc.add_paragraph(text, style="List Bullet")
-    heading(doc, "10.5 Cierre verificado de esta edición", 2)
+    heading(doc, "10.5 Webhook Resend y recepción de comprobantes", 2)
+    for text in (
+        "El webhook de billing-email-webhook está habilitado para los siete eventos que consume el código; RESEND_WEBHOOK_SECRET y BILLING_REPLY_TOKEN_SECRET están configurados sin exponer sus valores.",
+        "La prueba de seguridad aceptó una firma Svix válida y rechazó una petición sin firma con HTTP 400. Un envío QA restringido a delivered@resend.dev terminó en delivered.",
+        "La recepción personalizada recepcion.simpliaconsulting.com no se activó porque el plan Resend admite un solo dominio y el dominio disponible sostiene Google Workspace. No debe añadirse un MX de Resend en la raíz.",
+        "Para activar respuestas entrantes debe usarse el dominio administrado *.resend.app de la cuenta o ampliar el plan y registrar el subdominio aislado. Mientras tanto, la carga autenticada de comprobantes sigue operativa.",
+    ):
+        doc.add_paragraph(text, style="List Bullet")
+    heading(doc, "10.6 Cierre verificado de esta edición", 2)
     delivered = sum(item.get("state") in {"provider_delivered_payload_captured", "received_captured"} for item in manifest["entries"])
     doc.add_paragraph(f"La campaña cerró con {delivered}/{len(manifest['entries'])} variantes delivered. Los workflows n8n de citas y reuniones quedaron activos y verificados después de aplicar Brand V2. El puente QA temporal fue eliminado tras la comprobación; no permanece ninguna función pública de envío de evidencias.")
     return figure_number

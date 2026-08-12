@@ -1,7 +1,7 @@
 {
   "schemaVersion": 2,
   "initialDeploymentAt": "2026-08-06T23:04:00Z",
-  "closureVerifiedAt": "2026-08-12T07:40:02Z",
+  "closureVerifiedAt": "2026-08-12T13:47:30Z",
   "source": {
     "branch": "main",
     "commit": "f31ad9f"
@@ -39,7 +39,7 @@
     "smoke": {
       "paymentsOptions": 200,
       "onboardingOptions": 200,
-      "billingEmailWebhook": "400 because RESEND_WEBHOOK_SECRET is not configured; external configuration remains blocked pending explicit authorization"
+      "billingEmailWebhook": "signed callback accepted; unsigned callback rejected with HTTP 400"
     },
     "database": {
       "aiRunsConstraintValues": 7,
@@ -80,10 +80,16 @@
       "privacy": "recipient and provider message identifiers stored only as SHA-256"
     },
     "resendBillingWebhook": {
-      "configured": false,
-      "missingSecrets": ["RESEND_WEBHOOK_SECRET", "BILLING_REPLY_TOKEN_SECRET"],
-      "impact": "outbound sends work; provider delivery callbacks and inbound billing-proof replies cannot be processed",
-      "nextAction": "requires explicit authorization to create or retrieve the Resend webhook and write production secrets"
+      "configured": true,
+      "events": ["email.sent", "email.delivered", "email.delivery_delayed", "email.bounced", "email.complained", "email.failed", "email.received"],
+      "secretsConfigured": ["RESEND_WEBHOOK_SECRET", "BILLING_REPLY_TOKEN_SECRET"],
+      "signatureQa": { "valid": "accepted", "missing": "HTTP 400" },
+      "providerQa": { "recipient": "delivered@resend.dev", "lastEvent": "delivered" },
+      "customInbound": {
+        "configured": false,
+        "reason": "Resend plan allows one domain; the existing root domain is required for sending and its MX is Google Workspace",
+        "safeNextAction": "use the account managed *.resend.app receiving domain or upgrade the plan and register recepcion.simpliaconsulting.com"
+      }
     }
   }
 }

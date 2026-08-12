@@ -1488,17 +1488,19 @@ incluidas las 19 Edge Functions, pruebas de importación/exportación y build co
 chunks agrupa React y Radix para eliminar el ciclo artificial que el nuevo bundler detectaba, y la base
 Browserslist quedó actualizada sin cambios en los navegadores objetivo.
 
-### Configuración externa detectada en el smoke final
+### Webhook Resend cerrado y límite externo de recepción
 
-El código y despliegue de `billing-email-webhook` están sanos (v8, `verify_jwt: false`, firma Svix antes de
-procesar), pero el smoke devolvió `400 Missing RESEND_WEBHOOK_SECRET`. El inventario de secretos confirmó que
-producción tampoco tiene `BILLING_REPLY_TOKEN_SECRET`. El envío saliente con `RESEND_API_KEY` sigue
-funcionando; lo que no puede operar hasta configurar ambos valores es el callback de entregabilidad y la
-recepción de comprobantes por respuesta de correo.
+Con autorización explícita, el 12 de agosto de 2026 se creó el webhook Resend para
+`/functions/v1/billing-email-webhook`, habilitado para `email.sent`, `email.delivered`,
+`email.delivery_delayed`, `email.bounced`, `email.complained`, `email.failed` y `email.received`.
+`RESEND_WEBHOOK_SECRET` y `BILLING_REPLY_TOKEN_SECRET` quedaron configurados en Supabase producción sin
+registrar sus valores. Una firma Svix válida fue aceptada, una petición sin firma fue rechazada con HTTP 400
+y una entrega real restringida a `delivered@resend.dev` terminó en `delivered`.
 
-Cerrar esto exige una mutación externa explícita: crear o recuperar el webhook de Resend para el endpoint
-`/functions/v1/billing-email-webhook`, suscribir exactamente los eventos que procesa el código y escribir su
-signing secret junto con un secreto aleatorio de respuestas en Supabase. No se añadió una función puente ni
-se debilitó la verificación para sortearlo. El registro exacto queda en
-`docs/email/deployment-2026-08-06.json` y requiere autorización específica antes de modificar Resend o los
-secretos de producción.
+La recepción personalizada `recepcion.simpliaconsulting.com` no se activó: la cuenta Resend permite un solo
+dominio y el dominio disponible, `simpliaconsulting.com`, sostiene Google Workspace. Resend recomienda un
+subdominio cuando la raíz ya tiene MX; reemplazar o competir con esos MX pondría en riesgo el correo
+corporativo. Para habilitar respuestas entrantes queda una decisión externa: usar el dominio administrado
+`*.resend.app` visible en el panel de la cuenta o ampliar el plan para registrar el subdominio aislado.
+Mientras tanto, el canal autenticado de carga de comprobantes en la aplicación continúa operativo. El
+registro verificable queda en `docs/email/deployment-2026-08-06.json`.
