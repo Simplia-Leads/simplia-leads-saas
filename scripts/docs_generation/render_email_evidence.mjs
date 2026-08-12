@@ -15,8 +15,8 @@ const evidenceDir = path.join(repoRoot, "docs/email/evidence");
 const manifestPath = path.join(repoRoot, "docs/email/email-evidence-manifest.json");
 const command = process.argv[2] || "render";
 const now = new Date().toISOString();
-const wordmarkDataUrl = `data:image/png;base64,${(await readFile(path.join(repoRoot, "public/brand/simplialeads-email-wordmark.png"))).toString("base64")}`;
-const withLocalWordmark = (html) => html.replaceAll("https://simplia-leads-saas.gerencia-49f.workers.dev/brand/simplialeads-email-wordmark.png", wordmarkDataUrl);
+const wordmarkDataUrl = `data:image/png;base64,${(await readFile(path.join(repoRoot, "public/brand/simplia-email-wordmark.png"))).toString("base64")}`;
+const withLocalWordmark = (html) => html.replaceAll("https://simplia-leads-saas.gerencia-49f.workers.dev/brand/simplia-email-wordmark.png", wordmarkDataUrl);
 
 const fixtures = {
   "{{ .Email }}": "qa+usuario@empresa-aurora.example",
@@ -108,10 +108,17 @@ if (command === "send") {
     const html = htmlFor(entry);
     const subject = `[QA ${entry.id}] ${synthetic(entry.subject)}`;
     const textBody = synthetic(`${entry.title}\n\n${entry.body}`);
-    const response = directMode
-      ? await fetch("https://api.resend.com/emails", { method: "POST", headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json", "Idempotency-Key": `email-evidence/${entry.id}/brand-v2/${sha(recipient).slice(0, 12)}` }, body: JSON.stringify({ from, to: [recipient], subject, html, text: textBody, tags: [{ name: "template_id", value: entry.id }, { name: "audience", value: "qa" }] }) })
-      : await fetch(proxyUrl, { method: "POST", headers: { Authorization: `Bearer ${proxyToken}`, "Content-Type": "application/json", "x-qa-confirm": "EMAIL_BRAND_V2_QA_ONLY" }, body: JSON.stringify({ action: "send", recipient, templateId: entry.id, subject, html, text: textBody }) });
-    const payload = await response.json().catch(() => ({}));
+    let response;
+    let payload = {};
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+      response = directMode
+        ? await fetch("https://api.resend.com/emails", { method: "POST", headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json", "Idempotency-Key": `email-evidence/${entry.id}/brand-v2/${sha(recipient).slice(0, 12)}` }, body: JSON.stringify({ from, to: [recipient], subject, html, text: textBody, tags: [{ name: "template_id", value: entry.id }, { name: "audience", value: "qa" }] }) })
+        : await fetch(proxyUrl, { method: "POST", headers: { Authorization: `Bearer ${proxyToken}`, "Content-Type": "application/json", "x-qa-confirm": "EMAIL_BRAND_V2_QA_ONLY" }, body: JSON.stringify({ action: "send", recipient, templateId: entry.id, subject, html, text: textBody }) });
+      payload = await response.json().catch(() => ({}));
+      if (response.ok && payload.id) break;
+      if (attempt === 2 || (response.status !== 429 && response.status < 500)) break;
+      await new Promise((resolve) => setTimeout(resolve, 1000 * (attempt + 1)));
+    }
     if (!response.ok || !payload.id) throw new Error(`Resend QA falló para ${entry.id}: ${response.status}`);
     deliveryByTemplate.set(entry.id, { id: payload.id, state: "accepted" });
     console.log(`${entry.id}: accepted ${sha(payload.id).slice(0, 16)}`);
@@ -122,10 +129,22 @@ if (command === "send") {
     for (let attempt = 0; attempt < 6; attempt += 1) {
       const unresolved = [...deliveryByTemplate.values()].filter((delivery) => delivery.state !== "delivered");
       if (!unresolved.length) break;
-      const response = await fetch(proxyUrl, { method: "POST", headers: { Authorization: `Bearer ${proxyToken}`, "Content-Type": "application/json", "x-qa-confirm": "EMAIL_BRAND_V2_QA_ONLY" }, body: JSON.stringify({ action: "statuses", messageIds: unresolved.map((delivery) => delivery.id) }) });
-      const payload = await response.json().catch(() => ({}));
-      if (!response.ok || !Array.isArray(payload.statuses)) throw new Error(`Consulta de entrega QA falló: ${response.status}`);
-      const byId = new Map(payload.statuses.map((status) => [status.id, status]));
+      const statuses = [];
+      for (let offset = 0; offset < unresolved.length; offset += 10) {
+        const messageIds = unresolved.slice(offset, offset + 10).map((delivery) => delivery.id);
+        let response;
+        let payload = {};
+        for (let statusAttempt = 0; statusAttempt < 3; statusAttempt += 1) {
+          response = await fetch(proxyUrl, { method: "POST", headers: { Authorization: `Bearer ${proxyToken}`, "Content-Type": "application/json", "x-qa-confirm": "EMAIL_BRAND_V2_QA_ONLY" }, body: JSON.stringify({ action: "statuses", messageIds }) });
+          payload = await response.json().catch(() => ({}));
+          if (response.ok && Array.isArray(payload.statuses)) break;
+          if (statusAttempt === 2 || (response.status !== 429 && response.status < 500)) break;
+          await new Promise((resolve) => setTimeout(resolve, 1000 * (statusAttempt + 1)));
+        }
+        if (!response.ok || !Array.isArray(payload.statuses)) throw new Error(`Consulta de entrega QA falló: ${response.status}`);
+        statuses.push(...payload.statuses);
+      }
+      const byId = new Map(statuses.map((status) => [status.id, status]));
       for (const delivery of unresolved) {
         const status = byId.get(delivery.id) || {};
         delivery.state = status.lastEvent || "unknown";

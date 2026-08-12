@@ -174,7 +174,7 @@ export const EMAIL_HTML = `=<!DOCTYPE html>
       <tr><td align="center" style="padding:32px 16px;">
         <table role="presentation" width="600" cellpadding="0" cellspacing="0" style="width:100%;max-width:600px;background:#FFFFFF;border:1px solid #DFDDED;border-radius:20px;overflow:hidden;box-shadow:0 18px 50px rgba(7,29,79,.10);">
           <tr><td style="background:#FFFFFF;padding:24px 28px;border-bottom:1px solid #DFDDED;">
-            <img src="https://simplia-leads-saas.gerencia-49f.workers.dev/brand/simplialeads-email-wordmark.png" width="178" height="38" alt="SimpliaLeads" style="display:block;width:178px;max-width:100%;height:auto;border:0;color:#071D4F;font-size:20px;font-weight:bold;" />
+            <img src="https://simplia-leads-saas.gerencia-49f.workers.dev/brand/simplia-email-wordmark.png" width="156" height="50" alt="Simplia" style="display:block;width:156px;max-width:100%;height:auto;border:0;color:#071D4F;font-size:20px;font-weight:bold;" />
           </td></tr>
           <tr><td style="padding:30px 28px;">
             <p style="margin:0 0 10px;font-size:12px;line-height:1.3;font-weight:800;letter-spacing:1.4px;color:#773AFB;">OPERACIÓN · ERROR DE WORKFLOW</p>
@@ -372,23 +372,55 @@ const api = async (path, init = {}) => {
 };
 
 const main = async () => {
-    const workflow = buildWorkflow();
     if (!process.argv.includes("--apply")) {
-        console.log(`[dry-run] "${workflow.name}": ${workflow.nodes.length} nodos.`);
+        console.log(`[dry-run] "${WORKFLOW_NAME}": actualizar únicamente el logo del nodo Notify by Email.`);
         return;
     }
     if (!TOKEN) throw new Error("Falta N8N_API_TOKEN.");
 
     const before = await api(`/workflows/${WORKFLOW_ID}`);
+    const desired = structuredClone(before);
+    const notifyNode = desired.nodes.find((node) => node.name === "Notify by Email");
+    if (!notifyNode || notifyNode.type !== "n8n-nodes-base.gmail") {
+        throw new Error("El workflow vivo ya no contiene el nodo Gmail esperado.");
+    }
+    notifyNode.parameters.message = EMAIL_HTML;
+
+    const changedNodes = desired.nodes
+        .filter((node, index) => JSON.stringify(node.parameters) !== JSON.stringify(before.nodes[index]?.parameters))
+        .map((node) => node.name);
+    if (changedNodes.length !== 1 || changedNodes[0] !== "Notify by Email") {
+        throw new Error(`Cambio fuera de allowlist: ${changedNodes.join(", ") || "ninguno"}.`);
+    }
+
     const { writeFileSync, mkdirSync } = await import("node:fs");
     mkdirSync("scripts/.n8n_backups", { recursive: true });
     const backup = `scripts/.n8n_backups/technical_support_${Date.now()}.json`;
     writeFileSync(backup, JSON.stringify(before, null, 2));
     console.log(`Respaldo en ${backup} (${before.nodes.length} nodos, active=${before.active}).`);
 
-    await api(`/workflows/${WORKFLOW_ID}`, { method: "PUT", body: JSON.stringify(workflow) });
+    await api(`/workflows/${WORKFLOW_ID}`, {
+        method: "PUT",
+        body: JSON.stringify({
+            name: desired.name,
+            nodes: desired.nodes,
+            connections: desired.connections,
+            settings: {
+                executionOrder: desired.settings?.executionOrder || "v1",
+                timezone: desired.settings?.timezone || "America/Guayaquil",
+            },
+        }),
+    });
     const after = await api(`/workflows/${WORKFLOW_ID}`);
-    console.log(`Actualizado. Nodos ${before.nodes.length} -> ${after.nodes.length}, active=${after.active}.`);
+    if (after.nodes.length !== before.nodes.length) throw new Error("Cambió el número de nodos.");
+    if (JSON.stringify(after.connections) !== JSON.stringify(before.connections)) throw new Error("Cambió el grafo de conexiones.");
+    if (after.active !== before.active) throw new Error("Cambió el estado active.");
+    const beforeCredentials = before.nodes.map((node) => [node.id, node.credentials || null]);
+    const afterCredentials = after.nodes.map((node) => [node.id, node.credentials || null]);
+    if (JSON.stringify(afterCredentials) !== JSON.stringify(beforeCredentials)) throw new Error("Cambió una referencia de credencial.");
+    const liveNotifyNode = after.nodes.find((node) => node.name === "Notify by Email");
+    if (liveNotifyNode?.parameters?.message !== EMAIL_HTML) throw new Error("El GET de verificación no contiene el logo nuevo.");
+    console.log(`Actualizado y verificado. ${after.nodes.length} nodos, active=${after.active}; solo cambió Notify by Email.`);
 };
 
 if (process.argv[1]?.endsWith("n8n_technical_support_workflow.mjs")) {

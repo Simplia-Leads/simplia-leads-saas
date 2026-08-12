@@ -47,7 +47,10 @@ test("Brand V2 email renderer owns HTML, text, responsive CTA and non-sensitive 
   assert.match(resendSource, /text:\s*params\.text\s*\|\|\s*htmlToPlainText/);
   assert.match(resendSource, /min-height:44px/);
   assert.match(resendSource, /organization_id.*continue/);
+  assert.match(resendSource, /simplia-email-wordmark\.png/);
+  assert.match(resendSource, /alt="Simplia"/);
   assert.doesNotMatch(resendSource, /#152252|#203885|#f8c630/i);
+  assert.doesNotMatch(productionEmailSources, /simplialeads-email-wordmark\.png|alt="SimpliaLeads"/i);
 });
 
 test("Auth patch is limited to supported mailer subject/content keys and preserves placeholders", () => {
@@ -60,7 +63,8 @@ test("Auth patch is limited to supported mailer subject/content keys and preserv
   for (const template of AUTH_EMAIL_TEMPLATES) {
     const html = renderAuthEmail(template);
     assert.match(html, /<!doctype html>/i);
-    assert.match(html, /simplialeads-email-wordmark\.png/);
+    assert.match(html, /simplia-email-wordmark\.png/);
+    assert.match(html, /alt="Simplia"/);
     assert.match(html, /max-width:600px/);
     assert.doesNotMatch(html, /#152252|#203885|#f8c630/i);
   }
@@ -95,7 +99,10 @@ test("report emails preserve attachments and n8n technical email preserves safet
 });
 
 test("wordmark and all declared local QA evidence files exist", () => {
-  const wordmark = path.join(root, "public/brand/simplialeads-email-wordmark.png");
+  const officialSource = path.join(root, "assets/brand/simplia_logo_transparente_1024x1024.png");
+  const wordmark = path.join(root, "public/brand/simplia-email-wordmark.png");
+  assert.ok(existsSync(officialSource));
+  assert.ok(statSync(officialSource).size > 50_000);
   assert.ok(existsSync(wordmark));
   assert.ok(statSync(wordmark).size > 1_000);
   assert.equal(manifest.entries.length, catalog.entries.length);

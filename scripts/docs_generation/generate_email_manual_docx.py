@@ -29,7 +29,7 @@ ROOT = Path(__file__).resolve().parents[2]
 CATALOG_PATH = ROOT / "docs" / "email" / "email-catalog.json"
 MANIFEST_PATH = ROOT / "docs" / "email" / "email-evidence-manifest.json"
 OUTPUT = ROOT / "docs" / "email" / "Manual_Integral_Correos_SimpliaLeads_Brand_V2.docx"
-WORDMARK = ROOT / "public" / "brand" / "simplialeads-email-wordmark.png"
+WORDMARK = ROOT / "public" / "brand" / "simplia-email-wordmark.png"
 
 CONTENT_WIDTH_DXA = 9360
 TABLE_INDENT_DXA = 105
@@ -480,7 +480,7 @@ def evidence_and_rollback(doc: Document, manifest: dict, bookmark_id: int, figur
         ("Catálogo", "docs/email/email-catalog.json", "Generador", "scripts/docs_generation/build_email_catalog.mjs"),
         ("Renders", "scripts/docs_generation/render_email_evidence.mjs", "DOCX", "scripts/docs_generation/generate_email_manual_docx.py"),
         ("Auth", "scripts/deploy-auth-email-brand-v2.mjs", "n8n", "scripts/n8n_email_brand_v2.mjs"),
-        ("Renderer", "supabase/functions/_shared/resend.ts", "Wordmark", "public/brand/simplialeads-email-wordmark.png"),
+        ("Renderer", "supabase/functions/_shared/resend.ts", "Wordmark", "public/brand/simplia-email-wordmark.png"),
     ])
     heading(doc, "10.4 Rollback", 2)
     doc.add_paragraph("El rollback se ejecuta por sistema, no como una reversión indiscriminada del repositorio:")

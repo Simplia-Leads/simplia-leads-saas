@@ -118,7 +118,7 @@ export const getBillingResendEnv = (): ResendEnv | null => {
 
 const wordmarkUrl = () => {
     const configured = typeof Deno === "undefined" ? "" : Deno.env.get("EMAIL_ASSET_BASE_URL");
-    return `${(configured || DEFAULT_ASSET_BASE_URL).replace(/\/$/, "")}/brand/simplialeads-email-wordmark.png`;
+    return `${(configured || DEFAULT_ASSET_BASE_URL).replace(/\/$/, "")}/brand/simplia-email-wordmark.png`;
 };
 
 const familyFromTemplateId = (templateId: string) => cleanText(templateId).split("-")[0]?.toLowerCase() || "general";
@@ -156,7 +156,7 @@ export const renderSimpliaEmailV2 = (content: SimpliaEmailContent): RenderedSimp
         : "";
     const brandBlock = isCobrand
         ? `<p style="margin:0;font-family:Arial,Helvetica,sans-serif;font-size:20px;line-height:1.2;font-weight:800;color:#071D4F;">${escapeHtml(visibleBrand)}</p>`
-        : `<img src="${escapeHtml(wordmarkUrl())}" width="178" height="38" alt="SimpliaLeads" style="display:block;width:178px;max-width:100%;height:auto;border:0;color:#071D4F;font-family:Arial,Helvetica,sans-serif;font-size:20px;font-weight:800;">`;
+        : `<img src="${escapeHtml(wordmarkUrl())}" width="156" height="50" alt="Simplia" style="display:block;width:156px;max-width:100%;height:auto;border:0;color:#071D4F;font-family:Arial,Helvetica,sans-serif;font-size:20px;font-weight:800;">`;
     const footerBrand = isCobrand ? "Gestionado con SimpliaLeads" : "SimpliaLeads · Agentes IA para empresas";
     const html = `<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escapeHtml(title)}</title>`
         + `<style>@media only screen and (max-width:620px){.sl-shell{padding:16px 10px!important}.sl-card{border-radius:16px!important}.sl-pad{padding:26px 20px!important}.sl-head{padding:22px 20px!important}}@media (prefers-color-scheme:dark){.sl-bg{background:#F5F5F8!important}.sl-card{background:#FFFFFF!important}.sl-title{color:#071D4F!important}}</style></head>`
