@@ -6188,7 +6188,7 @@ export type Database = {
       }
       payment_reviews: {
         Row: {
-          checkout_intent_id: string
+          checkout_intent_id: string | null
           id: string
           internal_comment: string | null
           metadata: Json
@@ -6199,7 +6199,7 @@ export type Database = {
           visible_comment: string | null
         }
         Insert: {
-          checkout_intent_id: string
+          checkout_intent_id?: string | null
           id?: string
           internal_comment?: string | null
           metadata?: Json
@@ -6210,7 +6210,7 @@ export type Database = {
           visible_comment?: string | null
         }
         Update: {
-          checkout_intent_id?: string
+          checkout_intent_id?: string | null
           id?: string
           internal_comment?: string | null
           metadata?: Json
@@ -7890,20 +7890,20 @@ export type Database = {
       }
       register_payment_proof: {
         Args: {
-          p_amount_declared_usd?: number
-          p_checkout_intent_id: string
-          p_comment?: string
+          p_amount_declared_usd?: number | null
+          p_checkout_intent_id: string | null
+          p_comment?: string | null
           p_content_type: string
           p_file_size_bytes: number
           p_metadata?: Json
-          p_organization_id: string
+          p_organization_id: string | null
           p_original_file_name: string
           p_payment_intent_id: string
-          p_source_bank?: string
+          p_source_bank?: string | null
           p_status?: string
           p_storage_path: string
-          p_transfer_date?: string
-          p_transfer_reference?: string
+          p_transfer_date?: string | null
+          p_transfer_reference?: string | null
         }
         Returns: string
       }

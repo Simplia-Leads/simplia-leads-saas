@@ -1,6 +1,6 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
-import type { Database } from "../_shared/database.types.ts";
+import type { Database, Json } from "../_shared/database.types.ts";
 import { renderBillingTransactionalEmail, renderInvoiceAvailableEmail } from "../_shared/billing-emails.ts";
 import { sendAuditedBillingEmail } from "../_shared/audited-billing-email.ts";
 import { getResendEnv, renderSimpliaEmail, sendResendEmail } from "../_shared/resend.ts";
@@ -23,6 +23,9 @@ const corsHeaders = {
 
 type SupabaseClient = ReturnType<typeof createClient<Database>>;
 type UnknownRecord = Record<string, unknown>;
+type CheckoutRow = Database["public"]["Tables"]["checkout_intents"]["Row"];
+type PaymentIntentRow = Database["public"]["Tables"]["payment_intents"]["Row"];
+type CollectionCaseUpdate = Database["public"]["Tables"]["billing_collection_cases"]["Update"];
 
 const PUBLIC_ACTIONS = new Set([
     "get_trial_offer",
@@ -109,6 +112,7 @@ const errorMessage = (error: unknown) => {
 
 const cleanText = (value: unknown) => String(value ?? "").trim();
 const lowerText = (value: unknown) => cleanText(value).toLowerCase();
+const toJson = (value: unknown): Json => JSON.parse(JSON.stringify(value ?? null)) as Json;
 const asNumber = (value: unknown, fallback = 0) => {
     const numeric = Number(value);
     return Number.isFinite(numeric) ? numeric : fallback;
@@ -306,7 +310,7 @@ const createCheckoutAccessToken = async (
     supabase: SupabaseClient,
     checkoutId: string,
     purpose: "status" | "registration",
-    metadata: UnknownRecord = {},
+    metadata: Json = {},
 ) => {
     const token = randomToken();
     const tokenHash = await sha256Hex(token);
@@ -329,7 +333,7 @@ const findCheckoutByToken = async (supabase: SupabaseClient, token: string) => {
         .eq("public_token_hash", tokenHash)
         .maybeSingle();
     if (error) throw new Error(error.message);
-    if (data) return data as UnknownRecord;
+    if (data) return data;
 
     const { data: accessToken, error: accessError } = await supabase
         .from("checkout_access_tokens")
@@ -338,10 +342,10 @@ const findCheckoutByToken = async (supabase: SupabaseClient, token: string) => {
         .gt("expires_at", new Date().toISOString())
         .maybeSingle();
     if (accessError) throw new Error(accessError.message);
-    const checkout = (accessToken as UnknownRecord | null)?.checkout_intents as UnknownRecord | undefined;
+    const checkout = (accessToken as UnknownRecord | null)?.checkout_intents as CheckoutRow | undefined;
     if (!accessToken || !checkout) throw new Error("El checkout no existe o el enlace no es válido.");
     if (!(accessToken as UnknownRecord).used_at) {
-        await supabase.from("checkout_access_tokens").update({ used_at: new Date().toISOString() }).eq("id", (accessToken as UnknownRecord).id);
+        await supabase.from("checkout_access_tokens").update({ used_at: new Date().toISOString() }).eq("id", cleanText((accessToken as UnknownRecord).id));
     }
     return checkout;
 };
@@ -355,7 +359,7 @@ const latestPaymentForCheckout = async (supabase: SupabaseClient, checkoutId: st
         .limit(1)
         .maybeSingle();
     if (error) throw new Error(error.message);
-    return data as UnknownRecord | null;
+    return data;
 };
 
 const getAuthProfile = async (supabase: SupabaseClient, authHeader: string | null) => {
@@ -651,7 +655,7 @@ const createTrialRegistration = async (
                 email_domain: emailDomain || null,
                 outcome,
                 user_agent: userAgent,
-                details,
+                details: toJson(details),
             });
         } catch (logError) {
             console.error("No se pudo registrar el intento de prueba gratuita:", logError);
@@ -950,7 +954,7 @@ const createCheckoutIntent = async (
     }
 
     if (discount) {
-        const { error: redemptionError } = await supabase.rpc("increment_discount_redemption", { p_discount_id: discount.id });
+        const { error: redemptionError } = await supabase.rpc("increment_discount_redemption", { p_discount_id: cleanText(discount.id) });
         if (redemptionError) console.error("No se pudo incrementar redeemed_count:", redemptionError.message);
     }
 
@@ -965,14 +969,14 @@ const createCheckoutIntent = async (
             public_token_hash: tokenHash,
             checkout_kind: context.checkoutKind ?? "legacy_prepaid_signup",
             organization_id: context.organizationId ?? null,
-            plan_id: (plan as UnknownRecord).id,
+            plan_id: cleanText((plan as UnknownRecord).id),
             plan_code_snapshot: cleanText((plan as UnknownRecord).code),
             plan_name_snapshot: cleanText((plan as UnknownRecord).name),
             billing_cycle: billingCycle,
             onboarding_fee_option_code: cleanText(fee.code),
-            onboarding_fee_snapshot: fee,
-            discount_id: discount?.id ?? null,
-            discount_snapshot: discount ? { code: discount.code, label: discount.label, amount_usd: discountAmount, type: discount.discount_type, value: discount.value } : {},
+            onboarding_fee_snapshot: toJson(fee),
+            discount_id: discount ? cleanText(discount.id) || null : null,
+            discount_snapshot: toJson(discount ? { code: discount.code, label: discount.label, amount_usd: discountAmount, type: discount.discount_type, value: discount.value } : {}),
             annual_discount_percent: annualDiscountPercent,
             business_name: businessName,
             tax_id: taxId,
@@ -1496,10 +1500,10 @@ const approveCheckoutPayment = async (
             {
                 p_payment_intent_id: paymentIntentId,
                 p_source: opts.source,
-                p_reviewer_user_id: opts.reviewerUserId ?? null,
-                p_visible_comment: opts.visibleComment || null,
-                p_internal_comment: opts.internalComment || null,
-                p_provider_patch: opts.providerPatch ?? {},
+                p_reviewer_user_id: opts.reviewerUserId ?? undefined,
+                p_visible_comment: opts.visibleComment || undefined,
+                p_internal_comment: opts.internalComment || undefined,
+                p_provider_patch: toJson(opts.providerPatch ?? {}),
             },
         );
         if (conversionError) throw new Error(conversionError.message);
@@ -1519,7 +1523,7 @@ const approveCheckoutPayment = async (
         return { token: "", url, conversion };
     }
 
-    const paymentPatch: UnknownRecord = {
+    const paymentPatch: Database["public"]["Tables"]["payment_intents"]["Update"] = {
         status: "approved",
         approved_at: new Date().toISOString(),
         ...(opts.providerPatch ?? {}),
@@ -1527,10 +1531,10 @@ const approveCheckoutPayment = async (
 
     const [{ error: paymentUpdateError }, { error: checkoutUpdateError }, { error: reviewError }] = await Promise.all([
         supabase.from("payment_intents").update(paymentPatch).eq("id", paymentIntentId),
-        supabase.from("checkout_intents").update({ status: "approved" }).eq("id", typedPayment.checkout_intent_id),
+        supabase.from("checkout_intents").update({ status: "approved" }).eq("id", cleanText(typedPayment.checkout_intent_id)),
         supabase.from("payment_reviews").insert({
             payment_intent_id: paymentIntentId,
-            checkout_intent_id: typedPayment.checkout_intent_id,
+            checkout_intent_id: cleanText(typedPayment.checkout_intent_id),
             reviewed_by: opts.reviewerUserId ?? null,
             review_status: "approved",
             internal_comment: opts.internalComment || null,
@@ -1549,19 +1553,19 @@ const approveCheckoutPayment = async (
         .eq("payment_intent_id", paymentIntentId);
     if (!taxCount) {
         await supabase.from("tax_documents").insert({
-            checkout_intent_id: typedPayment.checkout_intent_id,
+            checkout_intent_id: cleanText(typedPayment.checkout_intent_id) || null,
             payment_intent_id: paymentIntentId,
-            organization_id: checkout.organization_id || null,
+            organization_id: cleanText(checkout.organization_id) || null,
             status: "pending_issue",
             customer_tax_id: cleanText(checkout.tax_id) || null,
             customer_tax_id_country: cleanText(checkout.tax_id_country) || "EC",
-            customer_name: checkout.razon_social,
-            customer_email: checkout.billing_email || checkout.admin_email,
-            customer_address: checkout.direccion,
+            customer_name: cleanText(checkout.razon_social),
+            customer_email: cleanText(checkout.billing_email || checkout.admin_email) || null,
+            customer_address: cleanText(checkout.direccion) || null,
             concept: `Pago inicial SimpliaLeads - Plan ${cleanText(checkout.plan_name_snapshot)}`,
-            subtotal_usd: typedPayment.amount_subtotal_usd,
-            tax_usd: typedPayment.tax_usd,
-            total_usd: typedPayment.total_amount_usd,
+            subtotal_usd: asNumber(typedPayment.amount_subtotal_usd),
+            tax_usd: asNumber(typedPayment.tax_usd),
+            total_usd: asNumber(typedPayment.total_amount_usd),
             seller_snapshot: await invoiceSellerSnapshot(supabase),
             due_date: new Date(Date.now() + 7 * 86_400_000).toISOString().slice(0, 10),
             metadata: { source: opts.source },
@@ -1693,10 +1697,10 @@ const reviewPayment = async (
 
     const [{ error: paymentUpdateError }, { error: checkoutUpdateError }, { error: reviewError }] = await Promise.all([
         supabase.from("payment_intents").update({ status, rejected_at: new Date().toISOString() }).eq("id", paymentIntentId),
-        supabase.from("checkout_intents").update({ status }).eq("id", typedPayment.checkout_intent_id),
+        supabase.from("checkout_intents").update({ status }).eq("id", cleanText(typedPayment.checkout_intent_id)),
         supabase.from("payment_reviews").insert({
             payment_intent_id: paymentIntentId,
-            checkout_intent_id: typedPayment.checkout_intent_id,
+            checkout_intent_id: cleanText(typedPayment.checkout_intent_id),
             reviewed_by: reviewerUserId,
             review_status: status,
             internal_comment: internalComment || null,
@@ -1780,13 +1784,13 @@ const reconcilePayphoneTransaction = async (
     }
     const approved = asNumber(confirm.statusCode) === 3 || lowerText(confirm.transactionStatus) === "approved";
     const externalId = cleanText(confirm.transactionId) || params.transactionId;
-    const mergedMetadata = { ...((typed.metadata as UnknownRecord) ?? {}), payphone_confirm: confirm };
+    const mergedMetadata = toJson({ ...((typed.metadata as UnknownRecord) ?? {}), payphone_confirm: confirm });
 
     if (!approved) {
         await supabase
             .from("payment_intents")
             .update({ status: "canceled", rejected_at: new Date().toISOString(), external_transaction_id: externalId, metadata: mergedMetadata })
-            .eq("id", typed.id);
+            .eq("id", cleanText(typed.id));
         return { status: "canceled", paymentIntentId: cleanText(typed.id) };
     }
 
@@ -1978,18 +1982,18 @@ const confirmPayphoneCajita = async (supabase: SupabaseClient, req: Request, bod
 
     const approved = verified || reportedApproved;
     const externalId = cleanText(serverConfirm?.transactionId) || transactionId;
-    const mergedMetadata = {
+    const mergedMetadata = toJson({
         ...((typed.metadata as UnknownRecord) ?? {}),
         payphone_confirm_client: { statusCode: body.statusCode, transactionStatus: body.transactionStatus, authorizationCode: body.authorizationCode },
         payphone_confirm_server: serverConfirm,
         verified_by: verified ? "server" : "client",
-    };
+    });
 
     if (!approved) {
         await supabase
             .from("payment_intents")
             .update({ status: "canceled", rejected_at: new Date().toISOString(), external_transaction_id: externalId, metadata: mergedMetadata })
-            .eq("id", typed.id);
+            .eq("id", cleanText(typed.id));
         const freshRejected = await findCheckoutByToken(supabase, token);
         return { ok: true, paymentStatus: "canceled", checkout: await buildCheckoutDto(supabase, freshRejected, token) };
     }
@@ -2038,7 +2042,7 @@ const receivePayphoneWebhook = async (supabase: SupabaseClient, req: Request, bo
             body.status ||
             "NotificacionPago",
         ),
-        payload: body,
+        payload: toJson(body),
         headers: Object.fromEntries(req.headers.entries()),
         status: "received",
         error_message: null,
@@ -2289,7 +2293,7 @@ const listMyBillingPeriods = async (supabase: SupabaseClient, member: { organiza
                 .lt("first_qualified_at", cleanText(typedSubscription.next_renewal_at)),
             supabase.rpc("count_whatsapp_messages", {
                 p_organization_id: member.organizationId,
-                p_from: typedSubscription.current_period_start,
+                p_from: cleanText(typedSubscription.current_period_start),
                 p_to: new Date().toISOString(),
             }),
         ]);
@@ -2550,8 +2554,8 @@ const approveRecurringPayment = async (
         "approve_recurring_billing_payment",
         {
             p_payment_intent_id: paymentIntentId,
-            p_reviewer_user_id: opts.reviewerUserId ?? null,
-            p_internal_comment: opts.internalComment || null,
+            p_reviewer_user_id: opts.reviewerUserId ?? undefined,
+            p_internal_comment: opts.internalComment || undefined,
             p_source: cleanText(typedPayment.provider) === "payphone"
                 ? "payphone_recurring_single"
                 : "recurring_manual",
@@ -2710,7 +2714,7 @@ const confirmRecurringPayphonePayment = async (
     const confirm = await payphoneConfirm(transactionId, clientTxId);
     const approved = asNumber(confirm.statusCode) === 3 || lowerText(confirm.transactionStatus) === "approved";
     const externalId = cleanText(confirm.transactionId) || transactionId;
-    const metadata = { ...((typed.metadata as UnknownRecord | undefined) ?? {}), payphone_confirm: confirm, verified_by: "server" };
+    const metadata = toJson({ ...((typed.metadata as UnknownRecord | undefined) ?? {}), payphone_confirm: confirm, verified_by: "server" });
     if (!approved) {
         await Promise.all([
             supabase.from("payment_intents").update({
@@ -2718,19 +2722,19 @@ const confirmRecurringPayphonePayment = async (
                 rejected_at: new Date().toISOString(),
                 external_transaction_id: externalId,
                 metadata,
-            }).eq("id", typed.id),
+            }).eq("id", cleanText(typed.id)),
             supabase.from("billing_charge_attempts").upsert({
                 organization_id: member.organizationId,
-                billing_period_id: period.id,
-                payment_intent_id: typed.id,
+                billing_period_id: cleanText(period.id),
+                payment_intent_id: cleanText(typed.id),
                 attempt_number: 0,
-                scheduled_for: typed.created_at ?? new Date().toISOString(),
+                scheduled_for: cleanText(typed.created_at) || new Date().toISOString(),
                 executed_at: new Date().toISOString(),
                 result: "declined",
                 failure_class: "unknown",
                 provider_code: cleanText(confirm.statusCode),
                 provider_reference: externalId,
-                metadata: { payphone_confirm: confirm, automatic_retry_enabled: false },
+                metadata: toJson({ payphone_confirm: confirm, automatic_retry_enabled: false }),
             }, { onConflict: "billing_period_id,attempt_number" }),
         ]);
         return { ok: true, paymentStatus: "rejected", billingPeriodId: period.id };
@@ -2740,17 +2744,17 @@ const confirmRecurringPayphonePayment = async (
         supabase.from("payment_intents").update({
             external_transaction_id: externalId,
             metadata,
-        }).eq("id", typed.id),
+        }).eq("id", cleanText(typed.id)),
         supabase.from("billing_charge_attempts").upsert({
             organization_id: member.organizationId,
-            billing_period_id: period.id,
-            payment_intent_id: typed.id,
+            billing_period_id: cleanText(period.id),
+            payment_intent_id: cleanText(typed.id),
             attempt_number: 0,
-            scheduled_for: typed.created_at ?? new Date().toISOString(),
+            scheduled_for: cleanText(typed.created_at) || new Date().toISOString(),
             executed_at: new Date().toISOString(),
             result: "succeeded",
             provider_reference: externalId,
-            metadata: { payphone_confirm: confirm, verified_by: "server" },
+            metadata: toJson({ payphone_confirm: confirm, verified_by: "server" }),
         }, { onConflict: "billing_period_id,attempt_number" }),
     ]);
     await approveRecurringPayment(supabase, { ...typed, external_transaction_id: externalId, metadata }, period, {
@@ -2792,7 +2796,7 @@ const adminPauseBillingDunning = async (
         .eq("status", "active");
     const startsAt = new Date();
     const { data: hold, error } = await supabase.from("billing_dunning_holds").insert({
-        organization_id: (period as UnknownRecord).organization_id,
+        organization_id: cleanText((period as UnknownRecord).organization_id),
         billing_period_id: billingPeriodId,
         hold_type: "manual_admin",
         reason,
@@ -2858,7 +2862,7 @@ const adminUpdateCollectionCase = async (
         throw new Error("La resolución o descarte exige una nota auditable.");
     }
 
-    const patch: UnknownRecord = {};
+    const patch: CollectionCaseUpdate = {};
     if (status) {
         patch.status = status;
         patch.resolved_at = ["resolved", "dismissed"].includes(status) ? new Date().toISOString() : null;

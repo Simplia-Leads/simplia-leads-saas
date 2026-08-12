@@ -84,29 +84,100 @@ const htmlFor = (entry) => {
 };
 
 const sha = (value) => createHash("sha256").update(value).digest("hex");
+const terminalEvidenceStates = new Set(["provider_delivered_payload_captured", "received_captured"]);
+const markRenderedWithoutDowngrade = (entry) => ({
+  ...entry,
+  renderedAt: now,
+  state: terminalEvidenceStates.has(entry.state) ? entry.state : "rendered_qa_pending_received_capture",
+});
 
 if (command === "send") {
   const recipient = process.env.EMAIL_EVIDENCE_RECIPIENT || "";
   const apiKey = process.env.RESEND_API_KEY || "";
   const from = process.env.EMAIL_EVIDENCE_FROM || "";
-  if (!recipient || !apiKey || !from || process.env.QA_SEND_CONFIRM !== "I_UNDERSTAND_QA_ONLY") {
-    throw new Error("Para enviar define EMAIL_EVIDENCE_RECIPIENT, RESEND_API_KEY, EMAIL_EVIDENCE_FROM y QA_SEND_CONFIRM=I_UNDERSTAND_QA_ONLY.");
+  const proxyUrl = process.env.EMAIL_EVIDENCE_PROXY_URL || "";
+  const proxyToken = process.env.EMAIL_EVIDENCE_PROXY_TOKEN || "";
+  const directMode = Boolean(apiKey && from);
+  const proxyMode = Boolean(proxyUrl && proxyToken);
+  if (!recipient || (!directMode && !proxyMode) || process.env.QA_SEND_CONFIRM !== "I_UNDERSTAND_QA_ONLY") {
+    throw new Error("Para enviar define la bandeja QA, confirmación y credenciales directas de Resend o del puente QA temporal.");
   }
   if (/example\.(com|invalid)$/i.test(recipient) || recipient.split(",").length !== 1) throw new Error("La evidencia exige una única bandeja QA real y explícita.");
+  const deliveryByTemplate = new Map();
   for (const entry of EMAIL_CATALOG_ENTRIES) {
     const html = htmlFor(entry);
-    const response = await fetch("https://api.resend.com/emails", { method: "POST", headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json", "Idempotency-Key": `email-evidence/${entry.id}/brand-v2` }, body: JSON.stringify({ from, to: [recipient], subject: `[QA ${entry.id}] ${synthetic(entry.subject)}`, html, text: synthetic(`${entry.title}\n\n${entry.body}`), tags: [{ name: "template_id", value: entry.id }, { name: "audience", value: "qa" }] }) });
+    const subject = `[QA ${entry.id}] ${synthetic(entry.subject)}`;
+    const textBody = synthetic(`${entry.title}\n\n${entry.body}`);
+    const response = directMode
+      ? await fetch("https://api.resend.com/emails", { method: "POST", headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json", "Idempotency-Key": `email-evidence/${entry.id}/brand-v2/${sha(recipient).slice(0, 12)}` }, body: JSON.stringify({ from, to: [recipient], subject, html, text: textBody, tags: [{ name: "template_id", value: entry.id }, { name: "audience", value: "qa" }] }) })
+      : await fetch(proxyUrl, { method: "POST", headers: { Authorization: `Bearer ${proxyToken}`, "Content-Type": "application/json", "x-qa-confirm": "EMAIL_BRAND_V2_QA_ONLY" }, body: JSON.stringify({ action: "send", recipient, templateId: entry.id, subject, html, text: textBody }) });
     const payload = await response.json().catch(() => ({}));
     if (!response.ok || !payload.id) throw new Error(`Resend QA falló para ${entry.id}: ${response.status}`);
+    deliveryByTemplate.set(entry.id, { id: payload.id, state: "accepted" });
     console.log(`${entry.id}: accepted ${sha(payload.id).slice(0, 16)}`);
+    await new Promise((resolve) => setTimeout(resolve, 550));
   }
+
+  if (proxyMode) {
+    for (let attempt = 0; attempt < 6; attempt += 1) {
+      const unresolved = [...deliveryByTemplate.values()].filter((delivery) => delivery.state !== "delivered");
+      if (!unresolved.length) break;
+      const response = await fetch(proxyUrl, { method: "POST", headers: { Authorization: `Bearer ${proxyToken}`, "Content-Type": "application/json", "x-qa-confirm": "EMAIL_BRAND_V2_QA_ONLY" }, body: JSON.stringify({ action: "statuses", messageIds: unresolved.map((delivery) => delivery.id) }) });
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok || !Array.isArray(payload.statuses)) throw new Error(`Consulta de entrega QA falló: ${response.status}`);
+      const byId = new Map(payload.statuses.map((status) => [status.id, status]));
+      for (const delivery of unresolved) {
+        const status = byId.get(delivery.id) || {};
+        delivery.state = status.lastEvent || "unknown";
+        delivery.createdAt = status.createdAt || null;
+      }
+      const pending = [...deliveryByTemplate.values()].filter((delivery) => delivery.state !== "delivered").length;
+      const stateCounts = [...deliveryByTemplate.values()].reduce((counts, delivery) => {
+        counts[delivery.state] = (counts[delivery.state] || 0) + 1;
+        return counts;
+      }, {});
+      console.log(`Entrega QA: ${deliveryByTemplate.size - pending}/${deliveryByTemplate.size} delivered · ${JSON.stringify(stateCounts)}.`);
+      const terminalFailures = ["bounced", "complained", "failed", "suppressed"]
+        .reduce((total, state) => total + (stateCounts[state] || 0), 0);
+      if (terminalFailures) {
+        throw new Error(`${terminalFailures} correos QA terminaron en un estado no entregable: ${JSON.stringify(stateCounts)}.`);
+      }
+      if (pending === 0) break;
+      if (attempt === 5) throw new Error(`${pending} correos QA no alcanzaron el estado delivered.`);
+      await new Promise((resolve) => setTimeout(resolve, 5000));
+    }
+  }
+
+  const deliveredAt = new Date().toISOString();
+  const manifest = JSON.parse(await readFile(manifestPath, "utf8"));
+  manifest.qaMailbox = `sha256:${sha(recipient)}`;
+  manifest.note = "Cada captura corresponde al HTML real enviado con datos QA. Resend confirmó delivered; no se almacenan el destinatario, el id del mensaje ni enlaces activos.";
+  manifest.entries = manifest.entries.map((entry) => {
+    const delivery = deliveryByTemplate.get(entry.templateId);
+    return {
+      ...entry,
+      deliveryProvider: "resend",
+      deliveryReferenceHash: sha(delivery.id),
+      deliveredAt,
+      receivedCapturedAt: null,
+      state: delivery.state === "delivered" ? "provider_delivered_payload_captured" : `provider_${delivery.state}`,
+    };
+  });
+  manifest.mobileFamilies = manifest.mobileFamilies.map((entry) => ({
+    ...entry,
+    deliveryProvider: "resend",
+    deliveredAt,
+    state: "provider_delivered_payload_captured",
+  }));
+  await writeFile(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`, "utf8");
+  console.log(`Entrega QA confirmada: ${deliveryByTemplate.size} variantes.`);
   process.exit(0);
 }
 
 if (command === "manifest") {
   const manifest = JSON.parse(await readFile(manifestPath, "utf8"));
-  manifest.entries = manifest.entries.map((entry) => ({ ...entry, renderedAt: now, state: "rendered_qa_pending_received_capture" }));
-  manifest.mobileFamilies = manifest.mobileFamilies.map((entry) => ({ ...entry, renderedAt: now, state: "rendered_qa_pending_received_capture" }));
+  manifest.entries = manifest.entries.map(markRenderedWithoutDowngrade);
+  manifest.mobileFamilies = manifest.mobileFamilies.map(markRenderedWithoutDowngrade);
   await writeFile(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`, "utf8");
   console.log("Manifest actualizado con evidencia QA local.");
   process.exit(0);
@@ -133,7 +204,7 @@ try {
 }
 
 const manifest = JSON.parse(await readFile(manifestPath, "utf8"));
-manifest.entries = manifest.entries.map((entry) => ({ ...entry, renderedAt: now, state: "rendered_qa_pending_received_capture" }));
-manifest.mobileFamilies = manifest.mobileFamilies.map((entry) => ({ ...entry, renderedAt: now, state: "rendered_qa_pending_received_capture" }));
+manifest.entries = manifest.entries.map(markRenderedWithoutDowngrade);
+manifest.mobileFamilies = manifest.mobileFamilies.map(markRenderedWithoutDowngrade);
 await writeFile(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`, "utf8");
 console.log(`Evidencia local: ${EMAIL_CATALOG_ENTRIES.length} escritorios y ${manifest.mobileFamilies.length} móviles familiares.`);

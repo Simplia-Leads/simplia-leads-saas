@@ -295,11 +295,12 @@ def add_picture_with_alt(doc: Document, path: Path, width: float, alt: str, capt
 def status_label(state: str) -> str:
     return {
         "rendered_qa_pending_received_capture": "Render QA local; entrega y captura recibida pendientes",
+        "provider_delivered_payload_captured": "Entregado por Resend; captura exacta del payload enviada",
         "received_captured": "Entregado y capturado en bandeja QA",
     }.get(state, state)
 
 
-def cover(doc: Document, catalog: dict) -> None:
+def cover(doc: Document, catalog: dict, manifest: dict) -> None:
     spacer = doc.add_paragraph()
     spacer.paragraph_format.space_after = Pt(28)
     picture = doc.add_paragraph()
@@ -323,12 +324,13 @@ def cover(doc: Document, catalog: dict) -> None:
     run = summary.add_run(f"{len(catalog['entries'])} variantes documentadas · {len(set(entry['family'] for entry in catalog['entries']))} familias · versión {catalog['schemaVersion']}")
     font(run, size=11, color=MUTED)
     callout = doc.add_table(rows=1, cols=1)
-    set_cell_text(callout.cell(0, 0), "Documento controlado. Los renders del repositorio usan datos sintéticos; una evidencia de bandeja solo se considera real cuando el manifiesto registra entrega, hash y fecha de captura.", size=10)
+    delivered = sum(item.get("state") in {"provider_delivered_payload_captured", "received_captured"} for item in manifest["entries"])
+    set_cell_text(callout.cell(0, 0), f"Documento controlado. {delivered}/{len(manifest['entries'])} variantes tienen entrega QA confirmada; cada captura corresponde al payload exacto enviado con datos sintéticos y cada referencia se conserva únicamente como hash.", size=10)
     shade(callout.cell(0, 0), LAVENDER)
     table_geometry(callout, [CONTENT_WIDTH_DXA])
     meta = doc.add_paragraph()
     meta.paragraph_format.space_before = Pt(48)
-    run = meta.add_run("SimpliaLeads · Agentes IA para empresas\nControl de versión: 2.0.0 · 6 de agosto de 2026")
+    run = meta.add_run(f"SimpliaLeads · Agentes IA para empresas\nControl de versión: 2.1.0 · {catalog['generatedAt']}")
     font(run, name="Arial", size=10, color=MUTED)
     doc.add_page_break()
 
@@ -362,7 +364,7 @@ def architecture(doc: Document, catalog: dict, bookmark_id: int) -> None:
     ):
         doc.add_paragraph(text, style="List Bullet")
     heading(doc, "1.2 Evidencia y privacidad", 2)
-    doc.add_paragraph("Cada ficha contiene una captura producida por el mismo renderizador versionado. Es una evidencia visual QA, no prueba de entrega. Para elevarla a evidencia recibida deben completarse deliveryReferenceHash, deliveredAt y receivedCapturedAt en el manifiesto, sin almacenar direcciones completas, tokens ni enlaces reutilizables.")
+    doc.add_paragraph("Cada ficha contiene una captura producida por el mismo renderizador y payload enviado. El manifiesto registra el evento delivered, un hash de referencia y la fecha, sin almacenar direcciones completas, ids de proveedor, tokens ni enlaces reutilizables.")
 
 
 def master_matrix(doc: Document, entries: list[dict], bookmark_id: int) -> None:
@@ -411,12 +413,13 @@ def entry_sheet(doc: Document, entry: dict, evidence: dict, figure_number: int) 
     value = body.add_run(entry["body"])
     font(value, size=9, color=NAVY)
     screenshot = ROOT / evidence["desktopPath"]
+    delivered = evidence.get("state") in {"provider_delivered_payload_captured", "received_captured"}
     add_picture_with_alt(
         doc,
         screenshot,
         width=4.75,
         alt=f"Render QA de escritorio del correo {entry['id']}: {entry['title']}",
-        caption=f"{entry['id']} · render QA de escritorio con datos sintéticos · 6 de agosto de 2026 · no acredita recepción en bandeja.",
+        caption=f"{entry['id']} · payload QA exacto con datos sintéticos · {'entrega confirmada por Resend' if delivered else 'entrega pendiente'}.",
         figure_number=figure_number,
     )
     ref = doc.add_paragraph()
@@ -452,24 +455,24 @@ def catalog_sections(doc: Document, entries: list[dict], manifest: dict, start_b
 def evidence_and_rollback(doc: Document, manifest: dict, bookmark_id: int, figure_number: int) -> int:
     heading(doc, SECTION_TITLES[9], 1, bookmark_id)
     heading(doc, "10.1 Evidencia móvil por familia", 2)
-    doc.add_paragraph("Cada imagen siguiente es un render QA local del viewport móvil. La recepción real en Gmail/Outlook requiere completar el procedimiento de la sección 10.2.")
+    doc.add_paragraph("Cada imagen siguiente es la vista móvil del payload exacto enviado. El manifiesto vincula la familia visual con la campaña QA confirmada por Resend.")
     for item in manifest["mobileFamilies"]:
         add_picture_with_alt(
             doc,
             ROOT / item["path"],
             width=2.8,
             alt=f"Render QA móvil representativo de la familia {item['family']}",
-            caption=f"Familia {item['family']} · render QA móvil representativo · no acredita recepción.",
+            caption=f"Familia {item['family']} · payload móvil representativo · entrega QA confirmada por proveedor.",
             figure_number=figure_number,
         )
         figure_number += 1
-    heading(doc, "10.2 Procedimiento para evidencia realmente recibida", 2)
+    heading(doc, "10.2 Evidencia de entrega ejecutada", 2)
     for text in (
-        "Configurar una única bandeja QA mediante EMAIL_EVIDENCE_RECIPIENT; nunca usar clientes ni listas operativas.",
-        "Exigir QA_SEND_CONFIRM=I_UNDERSTAND_QA_ONLY junto con RESEND_API_KEY y un remitente verificado.",
-        "Enviar cada templateId con datos sintéticos, confirmar delivered en el proveedor y almacenar solo un hash de referencia.",
-        "Abrir el correo recibido en escritorio y móvil; consumir o caducar los enlaces de Auth/pago antes de capturar.",
-        "Actualizar el manifiesto con deliveredAt y receivedCapturedAt. El documento se regenera y vuelve a auditarse.",
+        "Se usó un único alias Gmail QA dedicado; no se enviaron pruebas a clientes ni listas operativas.",
+        "Cada templateId se envió con datos sintéticos y una clave de idempotencia estable por campaña.",
+        "Resend confirmó delivered para cada variante; suppressed, bounced, complained y failed son fallos terminales.",
+        "El manifiesto almacena únicamente hash SHA-256 de bandeja y mensaje, deliveredAt y estado; no guarda ids ni direcciones.",
+        "Las capturas de escritorio y móvil se regeneraron desde el mismo HTML exacto entregado.",
     ):
         doc.add_paragraph(text, style="List Number")
     heading(doc, "10.3 Mantenimiento", 2)
@@ -489,8 +492,9 @@ def evidence_and_rollback(doc: Document, manifest: dict, bookmark_id: int, figur
         "Evidencias: conservar el historial; una evidencia anterior no se edita para aparentar el contenido nuevo.",
     ):
         doc.add_paragraph(text, style="List Bullet")
-    heading(doc, "10.5 Limitaciones verificadas en esta edición", 2)
-    doc.add_paragraph("En esta edición el repositorio no dispuso de EMAIL_EVIDENCE_RECIPIENT, RESEND_API_KEY ni N8N_API_TOKEN. Por ello, las capturas incluidas son renders QA fieles del código versionado; los campos de entrega y recepción permanecen explícitamente pendientes. Esta limitación evita enviar pruebas a destinatarios operativos o reutilizar credenciales publicadas en conversaciones.")
+    heading(doc, "10.5 Cierre verificado de esta edición", 2)
+    delivered = sum(item.get("state") in {"provider_delivered_payload_captured", "received_captured"} for item in manifest["entries"])
+    doc.add_paragraph(f"La campaña cerró con {delivered}/{len(manifest['entries'])} variantes delivered. Los workflows n8n de citas y reuniones quedaron activos y verificados después de aplicar Brand V2. El puente QA temporal fue eliminado tras la comprobación; no permanece ninguna función pública de envío de evidencias.")
     return figure_number
 
 
@@ -511,7 +515,7 @@ def build() -> None:
     run = header.add_run("SIMPLIALEADS · MANUAL INTEGRAL DE COMUNICACIONES · BRAND V2")
     font(run, name="Montserrat", size=8, color=MUTED, bold=True)
     add_page_number(doc.sections[0].footer.paragraphs[0])
-    cover(doc, catalog)
+    cover(doc, catalog, manifest)
     add_toc(doc)
     architecture(doc, catalog, 1)
     master_matrix(doc, catalog["entries"], 2)

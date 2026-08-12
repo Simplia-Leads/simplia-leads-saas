@@ -1,4 +1,7 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 import createJiti from "jiti";
 
 const jiti = createJiti(import.meta.url);
@@ -20,6 +23,8 @@ const test = (name, fn) => {
         process.exitCode = 1;
     }
 };
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 
 test("acepta correos con formato válido y rechaza los que no", () => {
     assert.equal(isValidAlertDestination("email", "soporte@simpliaconsulting.com"), true);
@@ -67,4 +72,23 @@ test("avisa de los canales que se quedaron sin nadie activo", () => {
 test("los dos canales tienen etiqueta para la interfaz", () => {
     assert.equal(ALERT_CHANNEL_LABELS.email, "Correo");
     assert.equal(ALERT_CHANNEL_LABELS.whatsapp, "WhatsApp");
+});
+
+test("las RPC internas revocan PostgREST y conservan solo conexión directa/service_role", () => {
+    const sql = readFileSync(
+        path.join(root, "supabase/migrations/20260812120000_secure_internal_rpc_boundaries.sql"),
+        "utf8",
+    );
+    for (const signature of [
+        "expire_stale_payphone_intents()",
+        "service_hours_open_at(uuid, timestamptz)",
+        "n8n_alert_targets()",
+        "claim_due_followups(integer)",
+        "release_followup_claim(uuid, text, text)",
+    ]) {
+        const escaped = signature.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+        assert.match(sql, new RegExp(`revoke all on function public\\.${escaped} from public, anon, authenticated`, "i"));
+        assert.match(sql, new RegExp(`grant execute on function public\\.${escaped} to service_role`, "i"));
+    }
+    assert.equal((sql.match(/auth\.role\(\) is null or auth\.role\(\) = 'service_role'/g) || []).length, 3);
 });

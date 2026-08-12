@@ -1,10 +1,9 @@
 // Trinquete de tipado para las Edge Functions.
 //
 // El problema que resuelve: `deno check` sobre TODAS las funciones reportaba
-// ~420 errores heredados, así que nunca se pudo meter en el gate — y un gate
-// siempre en rojo se ignora, con lo que no protege de nada. La alternativa que
-// se usaba (`deno lint` con no-undef) atrapa identificadores inexistentes pero
-// no comprueba tipos.
+// ~420 errores heredados, así que inicialmente no se pudo meter en el gate. La
+// deuda quedó saldada el 2026-08-12; se conserva el mecanismo como ratchet para
+// impedir que una función vuelva a salir del chequeo exhaustivo.
 //
 // Cómo funciona: `deno check` COMPLETO sobre todas las funciones que hoy están
 // limpias. Si alguna se ensucia, el gate falla. Las que siguen con deuda están
@@ -18,12 +17,8 @@ import { execFileSync } from "node:child_process";
 import { platform } from "node:process";
 import path from "node:path";
 
-// Funciones con errores de tipado heredados. NO añadir nada aquí: si tu cambio
-// rompe el tipado, arréglalo. Esta lista existe solo para lo que ya venía roto.
-const PENDIENTES = new Map([
-    ["payments-onboarding-api", 92],
-    ["billing-email-webhook", 27],
-]);
+// No añadir nada aquí: si un cambio rompe el tipado, hay que arreglarlo.
+const PENDIENTES = new Map();
 
 const DIR = "supabase/functions";
 const funciones = readdirSync(DIR, { withFileTypes: true })

@@ -62,6 +62,24 @@ const errorMessage = (error: unknown) => {
         return String(error);
     }
 };
+
+// Versión de errorMessage() para lo ÚNICO que cruza al navegador: el cuerpo de
+// la respuesta HTTP. errorMessage() se sigue usando tal cual para logs y para
+// las columnas `error_message` de la base, donde el detalle completo sí se
+// quiere.
+//
+// Los errores de assert() y los `new Error(...)` de este archivo llevan un
+// mensaje en español pensado para el negocio, así que se devuelven íntegros.
+// Cualquier otra cosa —un PostgrestError, típicamente— es un objeto plano que
+// errorMessage() serializaba con JSON.stringify: así fue como un fallo de CHECK
+// constraint terminó mostrando código 23514, UUIDs internos y el contenido de
+// la fila dentro de la pantalla de configuración inicial del cliente.
+const clientSafeErrorMessage = (error: unknown) => {
+    if (error instanceof Error) return error.message;
+    if (typeof error === "string") return error;
+    console.error("onboarding-bre-api: error no controlado devuelto al cliente:", error);
+    return "No pudimos completar la operación. Vuelve a intentarlo; si el problema persiste, contáctanos desde Ayuda → Soporte.";
+};
 // La anotación de tipo explícita es obligatoria: TypeScript exige que toda
 // función de aserción asignada a un `const` la lleve, o falla con TS2775
 // ("Assertions require every name in the call target to be declared with an
@@ -80,6 +98,21 @@ const assert: (condition: unknown, message: string, status?: number) => asserts 
 
 const assertDb = (result: { error?: unknown }) => {
     if (result.error) throw result.error;
+    return result;
+};
+
+// `bre.ai_runs` es telemetría de costos de IA: deja constancia de qué modelo
+// corrió, con qué resultado y en qué superficie. NO es parte del flujo de
+// negocio, así que un fallo escribiéndola nunca debe abortar la generación del
+// bot ni el guardado de sedes.
+//
+// Envolverla en assertDb() fue justo lo que convirtió un CHECK constraint
+// desalineado (ai_runs_purpose_check, ver migración 20260808130000) en un
+// bloqueo duro del paso "Generar" del onboarding: el INSERT reventaba con
+// 23514 y se llevaba por delante la compilación del prompt. El fix de fondo es
+// la migración; esto es la red de seguridad para el próximo purpose nuevo.
+const logAiRun = (result: { error?: unknown }) => {
+    if (result.error) console.error("bre.ai_runs insert falló (no bloqueante):", result.error);
     return result;
 };
 
@@ -4897,14 +4930,14 @@ const validateManualAnswer = async (
             output_payload: result,
             completed_at: new Date().toISOString(),
         }).eq("id", validationRun.id);
-        await bre.from("ai_runs").insert({
+        logAiRun(await bre.from("ai_runs").insert({
             project_id: projectId,
             purpose: "validate_answer",
             model,
             status: "completed",
             output_payload: result,
             completed_at: new Date().toISOString(),
-        });
+        }));
         assert(result.valid === true, result.reason || "La respuesta no parece corresponder al campo.");
     } catch (error) {
         await bre.from("validation_runs").update({
@@ -5242,7 +5275,7 @@ serve(async (req) => {
                 status: sourcesReady ? "review_context" : "sources_ready",
                 current_step: sourcesReady ? "context" : "processing",
             }).eq("id", projectId));
-            assertDb(await bre.from("ai_runs").insert({
+            logAiRun(await bre.from("ai_runs").insert({
                 project_id: projectId,
                 scrape_run_id: runId,
                 purpose: "normalize_context",
@@ -6016,7 +6049,7 @@ serve(async (req) => {
             if (referenceRows.length) assertDb(await bre.from("location_references").insert(referenceRows));
             assertDb(await bre.from("operational_objectives").update({ location_term: locationTerm, updated_by: user.id }).eq("project_id", project.id));
             assertDb(await bre.from("projects").update({ status: "locations_configured", current_step: "agenda" }).eq("id", project.id));
-            assertDb(await bre.from("ai_runs").insert({
+            logAiRun(await bre.from("ai_runs").insert({
                 project_id: project.id,
                 purpose: "geo_enricher",
                 model: geoEnricherResult.model,
@@ -6150,8 +6183,24 @@ serve(async (req) => {
                 const locationIds = enrichedLocations.map((location: any) => location.id);
                 const { data: existingReferences, error: existingReferencesError } = await bre.from("location_references").select("*").in("location_id", locationIds);
                 if (existingReferencesError) throw existingReferencesError;
-                const shouldRefreshReferences = !(existingReferences || []).some((reference: any) =>
-                    reference.reference_type === "phrase" && /Parroquia o barrio:|Intersección exacta:|Centro comercial o plaza:/i.test(String(reference.value || "")));
+                const { data: geoEnricherRuns, error: geoEnricherRunsError } = await bre
+                    .from("ai_runs")
+                    .select("id")
+                    .eq("project_id", project.id)
+                    .in("purpose", ["geo_enricher", "geo_enricher_refresh_on_generate", "geo_enricher_settings_update"])
+                    .limit(1);
+                if (geoEnricherRunsError) {
+                    console.error("[onboarding-bre] No se pudo consultar la evidencia del Geo Enricher.", geoEnricherRunsError);
+                }
+                // La decisión depende de si el enriquecedor ya corrió, no de si pudo
+                // inferir todos los campos opcionales. `Resumen geográfico:` cubre las
+                // ejecuciones antiguas cuyo ai_run no llegó a persistirse por el CHECK
+                // desalineado de purpose (incidente 2026-08-06).
+                const hasGeoEnricherEvidence = Boolean(geoEnricherRuns?.length)
+                    || (existingReferences || []).some((reference: any) =>
+                        reference.reference_type === "phrase"
+                        && /^Resumen geográfico:/i.test(String(reference.value || "").trim()));
+                const shouldRefreshReferences = !hasGeoEnricherEvidence;
                 let referenceRows = existingReferences || [];
                 if (shouldRefreshReferences) {
                     assertDb(await bre.from("location_references").delete().eq("project_id", project.id));
@@ -6177,7 +6226,7 @@ serve(async (req) => {
                     } else {
                         referenceRows = [];
                     }
-                    assertDb(await bre.from("ai_runs").insert({
+                    logAiRun(await bre.from("ai_runs").insert({
                         project_id: project.id,
                         purpose: "geo_enricher_refresh_on_generate",
                         model: geoEnricherResult.model,
@@ -6301,7 +6350,7 @@ serve(async (req) => {
                 promptVersionId: promptVersion.id,
                 matcherVersionId: matcherVersion.id,
             };
-            assertDb(await bre.from("ai_runs").insert({
+            logAiRun(await bre.from("ai_runs").insert({
                 project_id: project.id,
                 purpose: "ai_brain",
                 model: brainResult.model,
@@ -6315,7 +6364,7 @@ serve(async (req) => {
                 error_message: brainResult.errorMessage,
                 completed_at: completedAt,
             }));
-            assertDb(await bre.from("ai_runs").insert({
+            logAiRun(await bre.from("ai_runs").insert({
                 project_id: project.id,
                 purpose: "matcher_config_builder",
                 model: "deterministic-matcher-builder-v1",
@@ -6978,7 +7027,7 @@ serve(async (req) => {
                         confidence: reference.confidence,
                     }));
                     if (referenceRows.length) assertDb(await bre.from("location_references").insert(referenceRows));
-                    assertDb(await bre.from("ai_runs").insert({
+                    logAiRun(await bre.from("ai_runs").insert({
                         project_id: project.id,
                         purpose: "geo_enricher_settings_update",
                         model: geoEnricherResult.model,
@@ -7250,6 +7299,6 @@ serve(async (req) => {
         throw Object.assign(new Error("Acción no soportada."), { status: 404 });
     } catch (error) {
         const status = Number((error as any)?.status || 400);
-        return json({ success: false, error: errorMessage(error) }, status);
+        return json({ success: false, error: clientSafeErrorMessage(error) }, status);
     }
 });

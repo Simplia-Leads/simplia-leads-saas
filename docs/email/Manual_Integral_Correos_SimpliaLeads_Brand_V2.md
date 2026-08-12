@@ -1,6 +1,6 @@
 # Manual Integral de Correos SimpliaLeads — Brand V2
 
-**Versión:** 2.0 · **Fecha de corte:** 2026-08-06 · **Estado:** fuente viva
+**Versión:** 2.0 · **Fecha de corte:** 2026-08-12 · **Estado:** fuente viva
 
 > Este manual documenta las comunicaciones de producto, Auth, facturación, soporte, reportes, operación y asistente. Todos los ejemplos usan datos sintéticos de “Empresa Aurora”. No contiene tokens, enlaces firmados vigentes, RUC, conversaciones privadas ni correos reales.
 
@@ -9,7 +9,7 @@
 - **Resend / Edge Functions:** renderizador canónico `renderSimpliaEmailV2` produce HTML compatible y texto plano. `sendResendEmail` normaliza remitentes y añade etiquetas no sensibles.
 - **Supabase Auth/GoTrue:** plantillas versionadas en el repositorio y aplicadas con un PATCH limitado a claves `mailer_subjects_*` y `mailer_templates_*`.
 - **n8n/Gmail:** los workflows conservan credenciales, conexiones, `binaryMode`, `errorWorkflow`, Calendar y estado activo. Las comunicaciones al lead usan co-branding del negocio y el pie “Gestionado con SimpliaLeads”.
-- **Evidencia:** el harness local renderiza cada variante. La liberación de evidencia recibida exige una bandeja QA explícita y nunca reutiliza destinatarios operativos.
+- **Evidencia:** 68/68 variantes tienen entrega QA confirmada por el proveedor. Las capturas son del payload exacto enviado, con datos sintéticos; el manifiesto conserva solo hashes y fechas.
 
 ### Contrato visual Brand V2
 
@@ -2466,10 +2466,10 @@ Gestionado con SimpliaLeads.
 
 ### Evidencia reproducible
 
-1. Ejecutar `node scripts/docs_generation/build_email_catalog.mjs`.
-2. Ejecutar el harness de evidencia con datos sintéticos y sin `--send` para generar previews locales.
-3. Para evidencia recibida, definir `EMAIL_EVIDENCE_RECIPIENT` y `RESEND_API_KEY` mediante secretos, ejecutar en modo QA y comprobar `delivered` antes de capturar la bandeja.
-4. No guardar tokens Auth, URLs firmadas activas ni encabezados completos de mensajes.
+1. Ejecutar `node scripts/docs_generation/build_email_catalog.mjs`; el generador preserva estados terminales y hashes existentes.
+2. Ejecutar el harness sin `send` para regenerar las capturas locales del payload real.
+3. Para una nueva campaña QA, usar una única bandeja dedicada, secretos efímeros y confirmación explícita; verificar `delivered` por variante.
+4. No guardar direcciones completas, ids de mensajes, tokens Auth, URLs firmadas activas ni encabezados completos.
 
 ### Rollback
 
@@ -2480,5 +2480,5 @@ Gestionado con SimpliaLeads.
 
 ### Criterio de publicación
 
-No se considera cerrada la evidencia externa hasta que todas las variantes tengan entrega QA comprobada y captura recibida. La ausencia de credenciales QA nunca se sustituye por evidencia fabricada.
+La evidencia de esta edición queda cerrada con 68/68 variantes confirmadas como delivered y capturas del payload exacto. Un estado suppressed, bounced, complained o failed invalida la campaña y nunca cuenta como evidencia.
 

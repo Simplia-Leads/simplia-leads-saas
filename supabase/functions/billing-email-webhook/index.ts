@@ -5,13 +5,15 @@
 
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
-import type { Database } from "../_shared/database.types.ts";
+import type { Database, Json } from "../_shared/database.types.ts";
 import { sendAuditedBillingEmail } from "../_shared/audited-billing-email.ts";
 import { renderBillingTransactionalEmail } from "../_shared/billing-emails.ts";
 import { splitIvaFromTotal } from "../_shared/billing-math.ts";
 
 type UnknownRecord = Record<string, unknown>;
 type SupabaseClient = ReturnType<typeof createClient<Database>>;
+type BillingDeliveryUpdate = Database["public"]["Tables"]["billing_notification_deliveries"]["Update"];
+type BillingInboundRow = Database["public"]["Tables"]["billing_inbound_messages"]["Row"];
 
 const encoder = new TextEncoder();
 const ALLOWED_TYPES = new Set(["image/png", "image/jpeg", "application/pdf"]);
@@ -28,6 +30,7 @@ const json = (payload: UnknownRecord, status = 200) =>
 const cleanText = (value: unknown) => String(value ?? "").trim();
 const lowerText = (value: unknown) => cleanText(value).toLowerCase();
 const errorMessage = (error: unknown) => error instanceof Error ? error.message : String(error);
+const toJson = (value: unknown): Json => JSON.parse(JSON.stringify(value ?? null)) as Json;
 const extractEmail = (value: unknown) => {
     const text = lowerText(value);
     const angle = text.match(/<([^<>@\s]+@[^<>@\s]+)>/);
@@ -48,10 +51,12 @@ const decodeBase64 = (value: string) => {
     for (let index = 0; index < binary.length; index += 1) bytes[index] = binary.charCodeAt(index);
     return bytes;
 };
-const sha256HexBytes = async (value: Uint8Array) =>
-    Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", value)))
+const sha256HexBytes = async (value: Uint8Array) => {
+    const bytes = Uint8Array.from(value);
+    return Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", bytes.buffer)))
         .map((byte) => byte.toString(16).padStart(2, "0"))
         .join("");
+};
 const sha256Hex = async (value: string) => sha256HexBytes(encoder.encode(value));
 const hmacBase64Url = async (value: string, secret: string) => {
     const key = await crypto.subtle.importKey(
@@ -187,11 +192,12 @@ const handleDeliveryEvent = async (
     if (!delivery) return { ignored: "not_billing_email" };
     const typed = delivery;
     const now = new Date().toISOString();
-    const patch: UnknownRecord = { provider_event_id: eventId };
+    const patch: BillingDeliveryUpdate = { provider_event_id: eventId };
+    const bounce = data.bounce && typeof data.bounce === "object" ? data.bounce as UnknownRecord : {};
 
     if (eventType === "email.sent") Object.assign(patch, { status: "sent", sent_at: typed.sent_at || now });
     if (eventType === "email.delivered") Object.assign(patch, { status: "delivered", delivered_at: now });
-    if (eventType === "email.bounced") Object.assign(patch, { status: "bounced", bounced_at: now, last_error: cleanText(data.bounce?.message || data.reason) || "Rebote reportado por Resend." });
+    if (eventType === "email.bounced") Object.assign(patch, { status: "bounced", bounced_at: now, last_error: cleanText(bounce.message || data.reason) || "Rebote reportado por Resend." });
     if (eventType === "email.complained") Object.assign(patch, { status: "complained", complained_at: now, last_error: "Queja de spam reportada por Resend." });
     if (eventType === "email.failed") Object.assign(patch, { status: "failed", next_attempt_at: null, last_error: cleanText(data.reason) || "Entrega fallida reportada por Resend." });
     if (eventType === "email.delivery_delayed") Object.assign(patch, { last_error: "Entrega demorada reportada por Resend." });
@@ -215,12 +221,12 @@ const handleDeliveryEvent = async (
                 payment_rail: typed.payment_rail,
                 scheduled_for: now,
                 idempotency_key: `${cleanText(typed.idempotency_key)}/fallback`,
-                payload: { ...((typed.payload as UnknownRecord | undefined) ?? {}), fallback_for_delivery_id: typed.id },
+                payload: toJson({ ...((typed.payload as UnknownRecord | undefined) ?? {}), fallback_for_delivery_id: typed.id }),
             }).select("id").maybeSingle();
         } else if (cleanText(typed.billing_period_id)) {
             await supabase.from("billing_collection_cases").upsert({
                 organization_id: typed.organization_id,
-                billing_period_id: typed.billing_period_id,
+                billing_period_id: cleanText(typed.billing_period_id),
                 stage: "delivery_failed",
                 priority: "urgent",
                 metadata: { delivery_id: typed.id, resend_email_id: emailId, event_type: eventType },
@@ -265,7 +271,7 @@ const findOrCreateRecurringIntent = async (
     const total = Number(period.total_amount_usd ?? 0);
     const { subtotalUsd: subtotal, taxUsd: tax } = splitIvaFromTotal(total, iva);
     const { data: created, error } = await supabase.from("payment_intents").insert({
-        billing_period_id: period.id,
+        billing_period_id: cleanText(period.id),
         organization_id: organizationId,
         provider: "manual_bank",
         status: "awaiting_payment",
@@ -303,12 +309,12 @@ const handleInbound = async (
             recipient_email: reply?.recipient ?? null,
             subject: cleanText(data.subject) || null,
             status: inboundEnabled ? "received" : "quarantined",
-            metadata: { attachment_metadata: data.attachments ?? [] },
+            metadata: toJson({ attachment_metadata: data.attachments ?? [] }),
         })
         .select("*")
         .maybeSingle();
 
-    let inbound = inserted;
+    let inbound: BillingInboundRow | null = inserted;
     if (insertError) {
         if (insertError.code !== "23505") throw new Error(insertError.message);
         const { data: existingFromEvent, error: existingError } = await supabase
@@ -342,13 +348,13 @@ const handleInbound = async (
                 status: "received",
                 error_message: null,
                 processed_at: null,
-                metadata: { attachment_metadata: data.attachments ?? [], resumed_at: new Date().toISOString() },
+                metadata: toJson({ attachment_metadata: data.attachments ?? [], resumed_at: new Date().toISOString() }),
             })
-            .eq("id", (existing as UnknownRecord).id)
+            .eq("id", cleanText(existing.id))
             .select("*")
             .single();
         if (resumeError) throw new Error(resumeError.message);
-        inbound = resumed as UnknownRecord;
+        inbound = resumed;
     }
     if (!inbound) throw new Error("No se pudo registrar el correo recibido.");
     if (!inboundEnabled) return { quarantined: "feature_disabled" };
@@ -362,26 +368,27 @@ const handleInbound = async (
         .maybeSingle();
     if (claimError) throw new Error(claimError.message);
     if (!claimed) return { duplicate: true, status: "processing" };
-    inbound = claimed as UnknownRecord;
+    inbound = claimed;
+    const activeInbound = claimed;
 
     if (!reply || !emailId) {
         await supabase.from("billing_inbound_messages").update({
             status: "quarantined",
             error_message: "Dirección de respuesta no reconocida.",
             processed_at: new Date().toISOString(),
-        }).eq("id", inbound.id);
+        }).eq("id", activeInbound.id);
         return { quarantined: "invalid_recipient" };
     }
 
     const [deliveryId, suppliedSignature, extra] = reply.token.split(".");
     const replySecret = cleanText(Deno.env.get("BILLING_REPLY_TOKEN_SECRET"));
     if (!replySecret || !deliveryId || !suppliedSignature || extra) {
-        await supabase.from("billing_inbound_messages").update({ status: "quarantined", error_message: "Token de respuesta inválido." }).eq("id", inbound.id);
+        await supabase.from("billing_inbound_messages").update({ status: "quarantined", error_message: "Token de respuesta inválido." }).eq("id", activeInbound.id);
         return { quarantined: "invalid_token" };
     }
     const expectedSignature = await hmacBase64Url(deliveryId, replySecret);
     if (!timingSafeEqual(suppliedSignature, expectedSignature)) {
-        await supabase.from("billing_inbound_messages").update({ status: "quarantined", error_message: "Firma de respuesta inválida." }).eq("id", inbound.id);
+        await supabase.from("billing_inbound_messages").update({ status: "quarantined", error_message: "Firma de respuesta inválida." }).eq("id", activeInbound.id);
         return { quarantined: "invalid_signature" };
     }
 
@@ -394,7 +401,7 @@ const handleInbound = async (
         .gt("reply_token_expires_at", new Date().toISOString())
         .maybeSingle();
     if (!delivery || !cleanText((delivery as UnknownRecord).billing_period_id)) {
-        await supabase.from("billing_inbound_messages").update({ status: "quarantined", error_message: "Respuesta vencida o sin período asociado." }).eq("id", inbound.id);
+        await supabase.from("billing_inbound_messages").update({ status: "quarantined", error_message: "Respuesta vencida o sin período asociado." }).eq("id", activeInbound.id);
         return { quarantined: "expired_or_unmatched" };
     }
     const typedDelivery = delivery as UnknownRecord;
@@ -407,7 +414,7 @@ const handleInbound = async (
         .eq("organization_id", organizationId)
         .maybeSingle();
     if (!period || cleanText((period as UnknownRecord).payment_status) !== "pending") {
-        await supabase.from("billing_inbound_messages").update({ status: "rejected", error_message: "El período ya no está pendiente." }).eq("id", inbound.id);
+        await supabase.from("billing_inbound_messages").update({ status: "rejected", error_message: "El período ya no está pendiente." }).eq("id", activeInbound.id);
         return { rejected: "period_settled" };
     }
 
@@ -448,13 +455,13 @@ const handleInbound = async (
                 status: "quarantined",
                 error_message: "El remitente no coincide con el correo de facturación ni el company_owner.",
                 processed_at: new Date().toISOString(),
-            }).eq("id", inbound.id),
+            }).eq("id", activeInbound.id),
             supabase.from("billing_collection_cases").upsert({
                 organization_id: organizationId,
                 billing_period_id: periodId,
                 stage: "delivery_failed",
                 priority: "urgent",
-                metadata: { inbound_message_id: inbound.id, reason: "unauthorized_sender", sender },
+                metadata: { inbound_message_id: activeInbound.id, reason: "unauthorized_sender", sender },
             }, { onConflict: "billing_period_id,stage", ignoreDuplicates: true }),
         ]);
         return { quarantined: "unauthorized_sender" };
@@ -470,7 +477,7 @@ const handleInbound = async (
             notification_delivery_id: deliveryId,
             status: "no_attachment",
             processed_at: new Date().toISOString(),
-        }).eq("id", inbound.id);
+        }).eq("id", activeInbound.id);
         if (sender) {
             await sendTransactional({
                 supabase,
@@ -573,7 +580,7 @@ const handleInbound = async (
             content_hash: contentHash,
             status: "duplicate",
             processed_at: new Date().toISOString(),
-        }).eq("id", inbound.id);
+        }).eq("id", activeInbound.id);
         return { duplicate: true };
     }
 
@@ -640,7 +647,7 @@ const handleInbound = async (
             content_hash: contentHash,
             status: "processed",
             processed_at: new Date().toISOString(),
-        }).eq("id", inbound.id),
+        }).eq("id", activeInbound.id),
     ]);
 
     const { data: existingHold } = await supabase
@@ -656,7 +663,7 @@ const handleInbound = async (
             billing_period_id: periodId,
             hold_type: "proof_pending",
             reason: "Comprobante recibido por correo y pendiente de revisión.",
-            metadata: { payment_intent_id: payment.id, inbound_message_id: inbound.id },
+            metadata: { payment_intent_id: payment.id, inbound_message_id: activeInbound.id },
         });
     }
 

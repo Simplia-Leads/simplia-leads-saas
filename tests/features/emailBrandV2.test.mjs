@@ -99,9 +99,22 @@ test("wordmark and all declared local QA evidence files exist", () => {
   assert.ok(existsSync(wordmark));
   assert.ok(statSync(wordmark).size > 1_000);
   assert.equal(manifest.entries.length, catalog.entries.length);
+  const allowedStates = new Set([
+    "rendered_qa_pending_received_capture",
+    "provider_delivered_payload_captured",
+    "received_captured",
+  ]);
   for (const item of manifest.entries) {
     assert.ok(existsSync(path.join(root, item.desktopPath)), item.desktopPath);
-    assert.equal(item.state, "rendered_qa_pending_received_capture");
+    assert.ok(allowedStates.has(item.state), `${item.templateId}: estado de evidencia no válido (${item.state})`);
+    if (item.state !== "rendered_qa_pending_received_capture") {
+      assert.equal(item.deliveryProvider, "resend");
+      assert.match(item.deliveryReferenceHash, /^[a-f0-9]{64}$/);
+      assert.ok(!Number.isNaN(Date.parse(item.deliveredAt)));
+    }
   }
-  for (const item of manifest.mobileFamilies) assert.ok(existsSync(path.join(root, item.path)), item.path);
+  for (const item of manifest.mobileFamilies) {
+    assert.ok(existsSync(path.join(root, item.path)), item.path);
+    assert.ok(allowedStates.has(item.state), `${item.family}: estado móvil no válido (${item.state})`);
+  }
 });

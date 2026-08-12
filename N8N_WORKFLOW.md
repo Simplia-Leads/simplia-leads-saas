@@ -1555,3 +1555,15 @@ primero obtiene JSON fresco, crea snapshot y compara nodos; al aplicar, verifica
 credenciales, conexiones, cantidad de nodos, estado activo, `binaryMode` ni `errorWorkflow`. Requiere
 `N8N_API_TOKEN` por variable de entorno y confirmación explícita. Sin token, el repositorio puede
 generar y auditar el parche, pero no debe afirmar que el workflow vivo fue actualizado.
+
+**Aplicado y revalidado en producción el 2026-08-12.** `citas` (`AxLLw9gXslVlv4Mn`) permanece activo con
+138 nodos, snapshot verificado `2580bf1c08f0`; `reuniones` (`wPpki2jnvFZNInw3`) permanece activo con 153
+nodos, snapshot `e474932f8a77`. Ambos conservan `binaryMode=separate`, credenciales, conexiones y
+`errorWorkflow`. `npm run verify:n8n` pasa para los dos y para Campañas después de la actualización.
+
+La función `public.n8n_alert_targets()` ya no es ejecutable por `anon`/`authenticated`/`PUBLIC`
+(`20260812120000_secure_internal_rpc_boundaries.sql`). n8n no se rompe porque la conexión directa a
+Postgres llega con `auth.role() is null`, caso autorizado de forma explícita dentro del cuerpo; `service_role`
+conserva `EXECUTE`. La misma frontera protege `claim_due_followups`, `release_followup_claim`,
+`expire_stale_payphone_intents` y `service_hours_open_at`. Nunca reabrir grants públicos para solucionar un
+problema de conexión de n8n: verificar primero el usuario/rol de la credencial Postgres.

@@ -1362,4 +1362,115 @@ sube al principio de la pestaña.
 - La navegación, formularios, tablas, tarjetas, diálogos, tabs y gráficos se migraron sin cambiar rutas, precios, permisos, validaciones, PayPhone, Supabase, n8n ni contratos de negocio.
 - Las nueve vistas del dashboard conservan densidad operativa y colores semánticos, con una paleta de series basada en navy, violeta y lavanda. Las pestañas y tablas contienen su propio overflow para móvil.
 - La guía canónica es `docs/brand/BRAND_UI_V2.md`. Las pruebas `brandUiV2`, `brandCustomerUi`, `brandDashboardUi` y `brandUiFinalAudit` fijan tokens, shells, rutas y ausencia de estilos antiguos.
-- Los correos transaccionales y de autenticación siguen deliberadamente en su identidad anterior hasta una iniciativa posterior de plantillas.
+- Los correos transaccionales, de autenticación y de n8n usan Brand V2 desde el cierre descrito en §40. La UI y los correos comparten tokens de marca, pero el HTML de correo conserva su implementación compatible con Gmail/Outlook (tablas, estilos inline y fuentes seguras).
+
+## 39. Incidente: `ai_runs_purpose_check` bloqueaba el paso "Generar" del onboarding (2026-08-06)
+
+**Síntoma.** Un negocio en configuración inicial se quedaba clavado en el paso 10 · Generar, con el
+JSON crudo de Postgres en pantalla: `{"code":"23514", ... "violates check constraint
+"ai_runs_purpose_check"}`, incluyendo UUIDs internos y el contenido de la fila.
+
+### Causa raíz
+
+`bre.ai_runs_purpose_check` se definió **una sola vez**, en
+`20260616174635_onboarding_bre_operational_mvp.sql`, con 5 valores. `onboarding-bre-api` fue creciendo
+hasta escribir 7. Los dos huérfanos rompían dos caminos reales:
+
+| `purpose` | Flujo | Consecuencia |
+| --- | --- | --- |
+| `geo_enricher_refresh_on_generate` | Configuración inicial → **Generar** | Abortaba **antes** de compilar el prompt: no se generaba el bot |
+| `geo_enricher_settings_update` | Ajustes → Bot → **Sedes** | Abortaba **después** de guardar sedes y referencias pero **antes** de `createSettingsCandidate()`: las sedes cambiaban y el bot seguía con las viejas |
+
+Nada lo detectaba: `npm run typecheck` y `typecheck:functions` no leen SQL, y ambos INSERT solo corren
+en caminos condicionales, así que la prueba manual habitual no pasaba por ellos.
+
+### Por qué el fallo era permanente y no puntual
+
+El INSERT vive dentro de `if (shouldRefreshReferences)`, que es `true` mientras no exista una
+referencia `phrase` con los literales `Parroquia o barrio:` / `Intersección exacta:` /
+`Centro comercial o plaza:`. Pero `buildGeoProfilePhrases()` **solo emite cada frase si el dato no
+viene vacío**. El negocio afectado (`ef`) tenía una dirección ambigua ("sede arriba de la otra"), así
+que la IA respondió correctamente que no podía inferir la ubicación y devolvió únicamente
+`Resumen geográfico: …`. Sin esas tres frases, el heurístico se quedaba en `true` en todos los
+reintentos y "Generar" fallaba siempre. Quedó con **0 versiones de prompt**.
+
+### Corrección
+
+- `20260808130000_ai_runs_purpose_check.sql` — la constraint pasa a admitir los 7 valores. Los tres
+  `geo_enricher*` son deliberadamente distintos (identifican la superficie que consumió IA); no
+  colapsarlos.
+- `logAiRun()` en `onboarding-bre-api` — los 7 call sites de `ai_runs` pasan a registrar el error y
+  continuar. La telemetría de costos de IA nunca debe abortar un flujo de negocio. De paso se unifica
+  la política: 6 iban con `assertDb` (fatal) y 1 sin él.
+- `clientSafeErrorMessage()` — solo en el borde HTTP. `errorMessage()` sigue igual para logs y para las
+  columnas `error_message`, donde el detalle completo sí se quiere; lo que ya no viaja al navegador es
+  el `PostgrestError` serializado.
+- `tests/features/aiRunPurposeParity.test.mjs` — compara la lista del SQL contra los literales
+  `purpose:` del código y falla si divergen. Incluye guarda anti-vacío: si el anclaje deja de encontrar
+  los call sites, el test falla en vez de pasar trivialmente.
+
+### Verificación en producción
+
+Migración aplicada (`db push`, ledger 0 local-only / 0 remote-only) y `onboarding-bre-api` desplegada
+v58 → v59 conservando `verify_jwt: false`. Comprobado contra la base real: `pg_get_constraintdef`
+devuelve los 7 valores, y un INSERT de los dos `purpose` antes rechazados pasa dentro de un
+`begin … rollback` (sin residuo). Barrido de proyectos BRE: solo `ef` quedó afectado — `Test 2` había
+completado el onboarding antes de que el camino condicional se activara.
+
+### Deuda cerrada y prueba funcional
+
+El heurístico `shouldRefreshReferences` ya no depende de que la IA consiga inferir barrio, intersección o
+centro comercial. `generate_bot_version` considera que el enriquecedor ya corrió cuando existe un
+`ai_run` de cualquiera de los tres `purpose` de Geo Enricher; mantiene como compatibilidad la frase legacy
+`Resumen geográfico:`. Esto evita consumo repetido de OpenAI y el `delete` + `insert` innecesario cuando una
+dirección es legítimamente ambigua. La regresión está cubierta en
+`tests/features/aiRunPurposeParity.test.mjs`.
+
+El flujo pendiente se ejercitó completo en producción sobre el proyecto de prueba `ef`: la acción real
+`generate_bot_version` respondió 200, avanzó el proyecto a `ready_for_technical_review`/`review`, creó
+exactamente una versión de prompt, una versión de matcher y una revisión pendiente. Se registraron las
+corridas `geo_enricher`, `ai_brain` y `matcher_config_builder`; un segundo análisis confirmó que Geo
+Enricher no se repite. `onboarding-bre-api` quedó activo en v60 con `verify_jwt: false`.
+
+## 40. Correos Brand V2, seguridad de RPC y cierre técnico (2026-08-12)
+
+### Comunicaciones y evidencia real
+
+- Las 68 variantes activas del catálogo se renderizaron con las plantillas reales y fueron entregadas por
+  Resend a una bandeja QA dedicada. El manifiesto conserva únicamente hashes SHA-256 del destinatario y del
+  mensaje, fecha de entrega y estado terminal `provider_delivered_payload_captured`; no contiene correos,
+  tokens ni enlaces firmados.
+- Existen 79 capturas (68 escritorio + 11 móvil por familia). El manual MD/DOCX, catálogo y manifiesto se
+  regeneran con `npm run email:catalog`, `npm run email:evidence` y el generador de
+  `scripts/docs_generation/`.
+- Los workflows vivos `citas` (`AxLLw9gXslVlv4Mn`, 138 nodos) y `reuniones`
+  (`wPpki2jnvFZNInw3`, 153 nodos) usan Brand V2, permanecen activos y conservan
+  `settings.binaryMode = separate`, conexiones, credenciales y manejador de errores. Sus snapshots de
+  verificación son `2580bf1c08f0` y `e474932f8a77`; `npm run verify:n8n` pasa también para Campañas.
+- El puente QA temporal `email-evidence-qa` fue eliminado al terminar. Ningún envío de prueba fue dirigido
+  a clientes ni destinatarios operativos.
+
+### RPC internos cerrados a PostgREST anónimo
+
+La migración `20260812120000_secure_internal_rpc_boundaries.sql` cierra la fuga encontrada en
+`n8n_alert_targets()` y protege también `expire_stale_payphone_intents()` y
+`service_hours_open_at()`. Se revocó `EXECUTE` a `PUBLIC`, `anon` y `authenticated` en esas funciones y en
+`claim_due_followups()`/`release_followup_claim()`; `service_role` conserva acceso. Las tres primeras además
+validan dentro del cuerpo `auth.role() is null or auth.role() = 'service_role'`: n8n por conexión directa a
+Postgres (rol JWT nulo) sigue funcionando, pero la anon key pública ya no puede leer destinatarios, consultar
+horarios ni cancelar pagos. Probes reales por PostgREST quedaron en 401/404 y las llamadas directas usadas
+por n8n siguieron respondiendo.
+
+### Aprobación recurrente y deuda de tipos
+
+`approve_recurring_billing_payment()` registra revisiones recurrentes sin un checkout inicial. Producción
+mantenía `payment_reviews.checkout_intent_id NOT NULL`, por lo que la primera aprobación recurrente habría
+fallado. `20260812130000_recurring_payment_reviews_nullable_checkout.sql` alinea el esquema con el RPC y el
+tipo compartido: el identificador es nullable únicamente en ese flujo; las revisiones iniciales conservan su
+FK normal.
+
+Se pagó además todo el baseline de tipado de Edge Functions: `billing-email-webhook` pasó de 27 errores a 0
+y `payments-onboarding-api` de 92 a 0. `npm run typecheck:functions:all` y
+`npm run typecheck:functions:full` pasan 19/19; `scripts/typecheck-functions.mjs` ya no contiene excepciones
+`PENDIENTES`. El pipeline completo, la verificación de n8n y el render del manual forman el cierre de esta
+entrega.

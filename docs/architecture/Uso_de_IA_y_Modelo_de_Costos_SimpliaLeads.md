@@ -317,6 +317,17 @@ Con *Service account* la clave pertenece al Project, no a una persona: sobrevive
 
 Valores de `purpose` que escribe el código: `normalize_context`, `ai_brain`, `validate_answer`, `geo_enricher`, `geo_enricher_refresh_on_generate`, `geo_enricher_settings_update`, y `matcher_config_builder` (este último **no es IA**: es determinístico, `deterministic-matcher-builder-v1`).
 
+Los tres `geo_enricher*` son deliberadamente distintos: identifican **en qué superficie** corrió el enriquecedor (alta de sedes en el onboarding / refresco automático al generar el bot / edición desde Ajustes → Bot → Sedes). Es lo que permite atribuir el consumo por superficie. No colapsarlos en uno solo.
+
+> ⚠️ **Gotcha resuelto el 2026-08-06 — la columna `purpose` está bajo CHECK constraint, y llevaba desalineada desde el 2026-06-16.** `ai_runs_purpose_check` se definió una sola vez, en `20260616174635_onboarding_bre_operational_mvp.sql`, con **5** valores. El código creció hasta escribir **7**, y los dos que faltaban (`geo_enricher_refresh_on_generate`, `geo_enricher_settings_update`) reventaban el INSERT con **23514** en dos caminos reales:
+>
+> - **Configuración inicial → paso "Generar"**: abortaba la generación del bot antes de compilar el prompt. El negocio de prueba `ef` quedó bloqueado ahí, con 0 versiones de prompt.
+> - **Ajustes → Bot → Sedes**: abortaba después de guardar sedes y referencias pero **antes** de crear la versión candidata del prompt, así que las sedes cambiaban y el bot seguía con las viejas, sin señal de error útil.
+>
+> Corregido en `20260808130000_ai_runs_purpose_check.sql` (los 7 valores) y blindado por partida doble: `logAiRun()` en `onboarding-bre-api` hace que un fallo escribiendo telemetría **nunca** aborte el flujo de negocio, y `tests/features/aiRunPurposeParity.test.mjs` compara la lista del SQL contra los literales `purpose:` del código y falla si vuelven a divergir. **Añadir un `purpose` nuevo exige migración** — no basta con tocar el código.
+>
+> **Hallazgo negativo asociado, cerrado el 2026-08-12:** lo que convirtió el error puntual en un bloqueo *permanente* fue el heurístico `shouldRefreshReferences` de `generate_bot_version`, que decidía si había que re-enriquecer buscando los literales `Parroquia o barrio:` / `Intersección exacta:` / `Centro comercial o plaza:`. Cuando la dirección era ambigua, la IA respondía correctamente sin esos campos y el heurístico interpretaba que nunca había corrido. Ahora la decisión se basa en evidencia operativa: un `bre.ai_runs` con cualquiera de los tres `purpose` de Geo Enricher; la frase legacy `Resumen geográfico:` queda solo como compatibilidad. La prueba real del proyecto `ef` generó prompt, matcher y revisión técnica y confirmó que un reintento no repite Geo Enricher. La regla está fijada en `tests/features/aiRunPurposeParity.test.mjs`.
+
 **Lo que falta:**
 1. `bre.ai_runs` **no tiene columnas de tokens ni de costo**: se sabe qué modelo corrió y si funcionó, no cuánto consumió.
 2. Está scopeada a `project_id`, no a `organization_id`.
