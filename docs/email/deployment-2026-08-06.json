@@ -1,17 +1,17 @@
 {
   "schemaVersion": 2,
   "initialDeploymentAt": "2026-08-06T23:04:00Z",
-  "closureVerifiedAt": "2026-08-12T07:25:00Z",
+  "closureVerifiedAt": "2026-08-12T07:40:02Z",
   "source": {
     "branch": "main",
-    "commit": "5734b4a"
+    "commit": "f31ad9f"
   },
   "worker": {
     "name": "simplia-leads-saas",
     "url": "https://simplia-leads-saas.gerencia-49f.workers.dev",
-    "previousVersionId": "a97d3b5d-910e-42a8-a93f-155510ccc246",
-    "currentVersionId": "bab108c3-da0d-46d9-9782-3e8e5d96d286",
-    "dryRun": "passed with Wrangler 4.121.0; 116 assets",
+    "previousVersionId": "bab108c3-da0d-46d9-9782-3e8e5d96d286",
+    "currentVersionId": "58cd7ad4-0479-4edf-856b-baa8024dda8c",
+    "dryRun": "passed with Wrangler 4.121.0; 115 assets",
     "smoke": {
       "/login": 200,
       "/checkout": 200,
