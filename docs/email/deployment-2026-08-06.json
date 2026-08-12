@@ -1,38 +1,50 @@
 {
-  "schemaVersion": 1,
-  "deployedAt": "2026-08-06T23:04:00Z",
+  "schemaVersion": 2,
+  "initialDeploymentAt": "2026-08-06T23:04:00Z",
+  "closureVerifiedAt": "2026-08-12T07:25:00Z",
   "source": {
     "branch": "main",
-    "commit": "7369a3e"
+    "commit": "5734b4a"
   },
   "worker": {
     "name": "simplia-leads-saas",
     "url": "https://simplia-leads-saas.gerencia-49f.workers.dev",
-    "previousVersionId": "226c2e13-87ce-45e3-9a37-a2a879bd49cd",
-    "currentVersionId": "c169b3b8-4c22-4e9f-ac7c-0b20c543c964",
-    "dryRun": "passed",
+    "previousVersionId": "a97d3b5d-910e-42a8-a93f-155510ccc246",
+    "currentVersionId": "bab108c3-da0d-46d9-9782-3e8e5d96d286",
+    "dryRun": "passed with Wrangler 4.121.0; 116 assets",
     "smoke": {
       "/login": 200,
       "/checkout": 200,
+      "/register": 200,
+      "/forgot-password": 200,
+      "/reset-password": 200,
+      "/terminos": 200,
+      "/admin": 200,
       "/asistente-de-ventas": 200,
       "/brand/simplialeads-email-wordmark.png": 200
     }
   },
   "supabase": {
     "projectRef": "imfgvtcqisknzuyzhsur",
+    "migrationsVerified": [
+      "20260808130000",
+      "20260812120000",
+      "20260812130000"
+    ],
     "functions": [
-      { "name": "cleanup-expired-trials", "previousVersion": 11, "currentVersion": 12, "verifyJwt": true, "status": "ACTIVE" },
-      { "name": "organization-integrations-api", "previousVersion": 53, "currentVersion": 54, "verifyJwt": true, "status": "ACTIVE" },
-      { "name": "payments-onboarding-api", "previousVersion": 36, "currentVersion": 37, "verifyJwt": false, "status": "ACTIVE" },
-      { "name": "provider-status-api", "previousVersion": 9, "currentVersion": 10, "verifyJwt": true, "status": "ACTIVE" },
-      { "name": "send-billing-reminders", "previousVersion": 9, "currentVersion": 10, "verifyJwt": true, "status": "ACTIVE" },
-      { "name": "send-scheduled-reports", "previousVersion": 27, "currentVersion": 28, "verifyJwt": true, "status": "ACTIVE" },
-      { "name": "support-api", "previousVersion": 18, "currentVersion": 19, "verifyJwt": true, "status": "ACTIVE" },
-      { "name": "billing-email-webhook", "previousVersion": 4, "currentVersion": 6, "verifyJwt": false, "status": "ACTIVE" }
+      { "name": "onboarding-bre-api", "previousVersion": 60, "currentVersion": 61, "verifyJwt": false, "status": "ACTIVE" },
+      { "name": "payments-onboarding-api", "previousVersion": 38, "currentVersion": 39, "verifyJwt": false, "status": "ACTIVE" },
+      { "name": "billing-email-webhook", "previousVersion": 7, "currentVersion": 8, "verifyJwt": false, "status": "ACTIVE" }
     ],
     "smoke": {
-      "corsOptions": "200 in seven HTTP/CORS functions",
-      "billingEmailWebhook": "POST without Svix signature returned 400 from the function validator, as expected"
+      "paymentsOptions": 200,
+      "onboardingOptions": 200,
+      "billingEmailWebhook": "400 because RESEND_WEBHOOK_SECRET is not configured; external configuration remains blocked pending explicit authorization"
+    },
+    "database": {
+      "aiRunsConstraintValues": 7,
+      "paymentReviewsCheckoutIntentNullable": true,
+      "internalRpcAcl": "PUBLIC/anon/authenticated=false and service_role=true for five internal RPCs"
     }
   },
   "auth": {
@@ -45,22 +57,31 @@
   },
   "quality": {
     "npmRunCheck": "passed",
-    "npmRunLint": "passed with 0 errors and 43 pre-existing warnings",
+    "npmRunLint": "passed with 0 errors and 43 historical warnings",
     "emailBrandTests": "7 passed",
-    "docx": "91 pages; 0 accessibility findings; 80 inline images",
-    "credentialScan": "0 findings in 119 changed or new files",
-    "strictFunctionTypecheck": "known baseline debt: 119 errors in billing-email-webhook (27) and payments-onboarding-api (92); 17 of 19 functions pass",
-    "liveN8nVerification": "not executed: N8N_API_TOKEN unavailable",
-    "qaMailboxDelivery": "not executed: dedicated QA recipient and Resend QA credentials unavailable"
+    "strictFunctionTypecheck": "19 of 19 pass; no PENDIENTES exceptions",
+    "liveN8nVerification": "passed for citas, reuniones and campaigns",
+    "qaMailboxDelivery": "68 of 68 variants delivered; 79 evidence captures",
+    "docx": "91 pages; 79 figures; visual inspection of every page; 0 accessibility findings",
+    "credentialScan": "0 findings in changed or new source/document files"
   },
   "externalSystems": {
     "n8n": {
-      "applied": false,
-      "reason": "N8N_API_TOKEN was not available through the environment; exposed chat credentials were not reused"
+      "applied": true,
+      "citas": { "id": "AxLLw9gXslVlv4Mn", "nodes": 138, "active": true, "binaryMode": "separate", "snapshotSha256Prefix": "2580bf1c08f0" },
+      "reuniones": { "id": "wPpki2jnvFZNInw3", "nodes": 153, "active": true, "binaryMode": "separate", "snapshotSha256Prefix": "e474932f8a77" }
     },
     "resendQa": {
-      "sent": false,
-      "reason": "No dedicated EMAIL_EVIDENCE_RECIPIENT/RESEND_API_KEY was available; repository evidence remains explicitly synthetic"
+      "sent": true,
+      "delivered": 68,
+      "expected": 68,
+      "privacy": "recipient and provider message identifiers stored only as SHA-256"
+    },
+    "resendBillingWebhook": {
+      "configured": false,
+      "missingSecrets": ["RESEND_WEBHOOK_SECRET", "BILLING_REPLY_TOKEN_SECRET"],
+      "impact": "outbound sends work; provider delivery callbacks and inbound billing-proof replies cannot be processed",
+      "nextAction": "requires explicit authorization to create or retrieve the Resend webhook and write production secrets"
     }
   }
 }

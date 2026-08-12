@@ -1474,3 +1474,18 @@ y `payments-onboarding-api` de 92 a 0. `npm run typecheck:functions:all` y
 `npm run typecheck:functions:full` pasan 19/19; `scripts/typecheck-functions.mjs` ya no contiene excepciones
 `PENDIENTES`. El pipeline completo, la verificación de n8n y el render del manual forman el cierre de esta
 entrega.
+
+### Configuración externa detectada en el smoke final
+
+El código y despliegue de `billing-email-webhook` están sanos (v8, `verify_jwt: false`, firma Svix antes de
+procesar), pero el smoke devolvió `400 Missing RESEND_WEBHOOK_SECRET`. El inventario de secretos confirmó que
+producción tampoco tiene `BILLING_REPLY_TOKEN_SECRET`. El envío saliente con `RESEND_API_KEY` sigue
+funcionando; lo que no puede operar hasta configurar ambos valores es el callback de entregabilidad y la
+recepción de comprobantes por respuesta de correo.
+
+Cerrar esto exige una mutación externa explícita: crear o recuperar el webhook de Resend para el endpoint
+`/functions/v1/billing-email-webhook`, suscribir exactamente los eventos que procesa el código y escribir su
+signing secret junto con un secreto aleatorio de respuestas en Supabase. No se añadió una función puente ni
+se debilitó la verificación para sortearlo. El registro exacto queda en
+`docs/email/deployment-2026-08-06.json` y requiere autorización específica antes de modificar Resend o los
+secretos de producción.
