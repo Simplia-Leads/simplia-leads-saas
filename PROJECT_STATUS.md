@@ -1475,6 +1475,19 @@ y `payments-onboarding-api` de 92 a 0. `npm run typecheck:functions:all` y
 `PENDIENTES`. El pipeline completo, la verificación de n8n y el render del manual forman el cierre de esta
 entrega.
 
+### Dependencias y toolchain sin avisos de seguridad
+
+La auditoría posterior al despliegue detectó 16 vulnerabilidades de producción (14 altas y 2 moderadas),
+incluidas versiones obsoletas de React Router y el paquete `xlsx` abandonado en npm. Se actualizaron los
+parches transitivos compatibles, React Router a la línea 7.18 corregida, Vite a la línea soportada 7.3 y
+`@vitejs/plugin-react-swc` 4.3. SheetJS se instaló como 0.20.3 desde el CDN oficial del mantenedor, que es la
+fuente autoritativa y conserva el mismo contrato `xlsx` usado por importaciones y exportaciones.
+
+`npm audit` y `npm audit --omit=dev` terminan con 0 vulnerabilidades. `npm run check` vuelve a pasar completo,
+incluidas las 19 Edge Functions, pruebas de importación/exportación y build con Vite 7.3.6. El particionado de
+chunks agrupa React y Radix para eliminar el ciclo artificial que el nuevo bundler detectaba, y la base
+Browserslist quedó actualizada sin cambios en los navegadores objetivo.
+
 ### Configuración externa detectada en el smoke final
 
 El código y despliegue de `billing-email-webhook` están sanos (v8, `verify_jwt: false`, firma Svix antes de

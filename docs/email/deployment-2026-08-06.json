@@ -58,6 +58,8 @@
   "quality": {
     "npmRunCheck": "passed",
     "npmRunLint": "passed with 0 errors and 43 historical warnings",
+    "npmAudit": "0 vulnerabilities in full and production-only dependency trees",
+    "dependencySecurity": "React Router 7.18 patched line; Vite 7.3.6; official SheetJS 0.20.3 CDN tarball; Browserslist current",
     "emailBrandTests": "7 passed",
     "strictFunctionTypecheck": "19 of 19 pass; no PENDIENTES exceptions",
     "liveN8nVerification": "passed for citas, reuniones and campaigns",

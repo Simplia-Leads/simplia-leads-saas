@@ -20,9 +20,12 @@ export default defineConfig(({ mode }) => {
       rollupOptions: {
         output: {
           manualChunks: {
-            'react-vendor': ['react', 'react-dom', 'react-router-dom'],
-            'ui-vendor': ['lucide-react', 'recharts', 'date-fns'],
-            'radix-ui': [
+            // Radix primitives import React directly. Keeping both in the same
+            // chunk prevents a react-vendor <-> radix-ui cycle in Vite 7.
+            'react-ui-vendor': [
+              'react',
+              'react-dom',
+              'react-router-dom',
               '@radix-ui/react-accordion',
               '@radix-ui/react-dialog',
               '@radix-ui/react-dropdown-menu',
@@ -31,6 +34,7 @@ export default defineConfig(({ mode }) => {
               '@radix-ui/react-slot',
               '@radix-ui/react-tabs',
             ],
+            'ui-vendor': ['lucide-react', 'recharts', 'date-fns'],
           },
         },
       },
