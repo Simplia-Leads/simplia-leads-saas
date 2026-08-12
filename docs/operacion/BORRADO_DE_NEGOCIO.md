@@ -68,6 +68,12 @@ se quedaban en el bucket para siempre — datos personales de un negocio que ya 
 Evidencia en producción, tras eliminar dos negocios de prueba: 2 filas huérfanas en
 `trial_identity_registry`, 10 en `trial_lifecycle_events` y 5 en `legal_acceptances`.
 
+**Evidencia de que el arreglo funciona**, al eliminar el negocio de prueba más grande (2026-08-12):
+la respuesta devolvió `deletedStorageObjects: 13` repartidos en los cuatro buckets
+(`bre-raw` 3, `tax-documents` 3, `payment-proofs` 1, `support-attachments` 6). Con la versión
+anterior se habrían borrado únicamente los 3 de `bre-raw`, dejando **10 archivos huérfanos**.
+El barrido posterior sobre `public`/`cw`/`bre` devolvió cero filas huérfanas.
+
 **Por qué no lo detectaba nada:** `npm run typecheck` y `typecheck:functions` no leen SQL, y
 el camino sólo corre cuando alguien borra un negocio de verdad. Lo cubre ahora
 `tests/features/organizationPurgeCoverage.test.mjs`, un test de cobertura al estilo de
