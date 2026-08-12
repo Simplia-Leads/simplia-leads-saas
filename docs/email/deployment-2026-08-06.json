@@ -91,5 +91,53 @@
         "safeNextAction": "use the account managed *.resend.app receiving domain or upgrade the plan and register recepcion.simpliaconsulting.com"
       }
     }
+  },
+  "officialSimpliaLogoClosure2026_08_12": {
+    "verifiedAt": "2026-08-12T16:06:00Z",
+    "sourceCommit": "457b406",
+    "asset": {
+      "source": "assets/brand/simplia_logo_transparente_1024x1024.png",
+      "emailVariant": "public/brand/simplia-email-wordmark.png",
+      "publicUrl": "https://simplia-leads-saas.gerencia-49f.workers.dev/brand/simplia-email-wordmark.png",
+      "httpStatus": 200,
+      "contentType": "image/png",
+      "sha256": "8fc9c35c1298e991e4aebdf0c6185d5af98413d1c619b8f0db4edb4e242d6efa"
+    },
+    "worker": {
+      "versionId": "dc3345ca-c37c-470a-8f62-c1299e457258",
+      "wrangler": "4.122.0",
+      "dryRun": "passed; 116 assets",
+      "deepRouteSmoke": "8 of 8 HTTP 200"
+    },
+    "edgeFunctions": [
+      { "name": "cleanup-expired-trials", "version": 30, "verifyJwt": true },
+      { "name": "organization-integrations-api", "version": 72, "verifyJwt": true },
+      { "name": "payments-onboarding-api", "version": 57, "verifyJwt": false },
+      { "name": "provider-status-api", "version": 27, "verifyJwt": true },
+      { "name": "send-billing-reminders", "version": 28, "verifyJwt": true },
+      { "name": "send-scheduled-reports", "version": 46, "verifyJwt": true },
+      { "name": "support-api", "version": 36, "verifyJwt": true }
+    ],
+    "auth": {
+      "templatesApplied": 13,
+      "mailerKeysApplied": 26,
+      "desiredPayloadSha256": "51555e95e2e979416844b858e79b105af7689c51ead38ec5d6c24473adc769e5",
+      "preDeploymentSnapshotSha256": "1e8dc344eba323586cde01f176e4331418c72f8f0a9974d88012b2a89f75099f",
+      "verification": "passed"
+    },
+    "n8n": {
+      "citas": { "id": "AxLLw9gXslVlv4Mn", "nodes": 138, "active": true, "binaryMode": "separate" },
+      "reuniones": { "id": "wPpki2jnvFZNInw3", "nodes": 153, "active": true, "binaryMode": "separate" },
+      "technicalSupport": { "nodes": 8, "active": true, "changedNode": "Notify by Email" },
+      "postApplyDryRun": "Cambio fuera de allowlist: ninguno",
+      "verification": "passed for citas, reuniones and campaigns"
+    },
+    "qa": {
+      "resendDelivered": "68 of 68 variants",
+      "evidenceCaptures": 79,
+      "docx": "91 pages; 79 figures; every page visually inspected; 0 accessibility findings",
+      "temporaryQaFunctionRemoved": true,
+      "temporaryQaSecretRemoved": true
+    }
   }
 }
