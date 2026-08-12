@@ -47,6 +47,12 @@ Documentos de dirección/PMO. Códigos **SL-PMO**. Fuente canónica (antes viví
 | `email-catalog.json` / `email-evidence-manifest.json` | Fuentes estructuradas y reproducibles del manual y de sus 79 evidencias | 🟢 |
 | `deployment-2026-08-06.json` | Revisiones previas y actuales del Worker/Edge Functions, hashes Auth, smoke tests y límites externos verificados | 🟢; n8n y entrega de bandeja QA pendientes por credenciales dedicadas |
 
+## `operacion/` — Operación de la plataforma (🟢 vivo)
+
+| Documento | Qué es | Estado |
+|---|---|---|
+| `BORRADO_DE_NEGOCIO.md` | Purga de una organización: qué borra, qué conserva a propósito (memoria antiabuso), los dos llamadores (borrado manual desde `/admin` y cron de pruebas), runbook de verificación de huérfanos y el post-mortem del bug que dejaba residuos en 10 tablas y 3 buckets | 🟢 |
+
 ## `provider-status/` — Monitoreo de proveedores e incidentes (🟢 vivo)
 
 | Documento | Qué es | Estado |

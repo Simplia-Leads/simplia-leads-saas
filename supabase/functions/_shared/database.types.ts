@@ -7886,7 +7886,7 @@ export type Database = {
       }
       purge_organization_data: {
         Args: { p_organization_id: string }
-        Returns: string[]
+        Returns: Json
       }
       register_payment_proof: {
         Args: {

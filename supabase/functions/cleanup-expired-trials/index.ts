@@ -3,6 +3,7 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import type { Database, Json } from "../_shared/database.types.ts";
 import { getResendEnv, renderSimpliaEmail, sendResendEmail } from "../_shared/resend.ts";
 import { isServiceRoleRequest } from "../_shared/service-role-auth.ts";
+import { parsePurgeStorageTargets } from "../_shared/organization-purge.ts";
 
 type UnknownRecord = Record<string, unknown>;
 type SupabaseClient = ReturnType<typeof createClient<Database>>;
@@ -487,16 +488,18 @@ serve(async (req) => {
                     details: { reason, pii_stored: false },
                 });
 
-                const { data: remainingBrePaths, error: purgeError } = await supabase.rpc(
+                const { data: remainingStorage, error: purgeError } = await supabase.rpc(
                     "purge_organization_data",
                     { p_organization_id: organizationId },
                 );
                 if (purgeError) throw new Error(purgeError.message);
-                deletedStorageObjects += await removeStoragePaths(
-                    supabase,
-                    "bre-raw",
-                    (remainingBrePaths as string[] | null) ?? [],
-                );
+                // La pasada de arriba ya limpió lo que este cron conocía; el RPC
+                // devuelve lo que quedaba, por bucket. Antes se leía como un
+                // text[] de sólo `bre-raw`, así que cualquier comprobante o
+                // factura que el cron no hubiera enumerado se quedaba en Storage.
+                for (const [bucket, paths] of Object.entries(parsePurgeStorageTargets(remainingStorage))) {
+                    deletedStorageObjects += await removeStoragePaths(supabase, bucket, paths);
+                }
 
                 await supabase.from("trial_cleanup_events").insert({
                     organization_id: organizationId,

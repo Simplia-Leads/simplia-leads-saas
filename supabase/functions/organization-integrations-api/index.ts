@@ -22,6 +22,7 @@ import { renderBillingTransactionalEmail } from "../_shared/billing-emails.ts";
 import { sendAuditedBillingEmail } from "../_shared/audited-billing-email.ts";
 import { normalizeAntiAbuseEmail } from "../_shared/anti-abuse-email.ts";
 import { trialEmailFingerprint } from "../_shared/trial-identity.ts";
+import { parsePurgeStorageTargets } from "../_shared/organization-purge.ts";
 
 const corsHeaders = {
     "Access-Control-Allow-Origin": "*",
@@ -1675,26 +1676,38 @@ serve(async (req) => {
                 return jsonResponse({ ok: false, error: "El nombre de confirmación no coincide con el nombre del negocio." }, { status: 400 });
             }
 
-            // Full DB purge (cw + bre + vault + org-exclusive auth users +
-            // the org row). Returns the bre-raw paths SQL cannot delete.
-            const { data: storagePaths, error: purgeError } = await supabase.rpc("purge_organization_data", {
+            // Full DB purge (cw + bre + billing/legal + vault + org-exclusive
+            // auth users + the org row). Returns, per bucket, the Storage
+            // objects SQL cannot delete by itself.
+            const { data: purgeResult, error: purgeError } = await supabase.rpc("purge_organization_data", {
                 p_organization_id: targetOrganizationId,
             });
             if (purgeError) throw new Error(purgeError.message);
 
             const warnings: string[] = [];
-            const paths = (storagePaths as string[] | null ?? []).filter(Boolean);
-            for (let i = 0; i < paths.length; i += 100) {
-                const { error: storageError } = await supabase.storage.from("bre-raw").remove(paths.slice(i, i + 100));
-                if (storageError) {
-                    warnings.push(`Storage: ${storageError.message}`);
-                    break;
+            const storageTargets = parsePurgeStorageTargets(purgeResult);
+            let deletedStorageObjects = 0;
+            for (const [bucket, paths] of Object.entries(storageTargets)) {
+                for (let i = 0; i < paths.length; i += 100) {
+                    const chunk = paths.slice(i, i + 100);
+                    const { error: storageError } = await supabase.storage.from(bucket).remove(chunk);
+                    if (storageError) {
+                        // Un bucket que falla no debe impedir limpiar los otros:
+                        // la organización ya no existe en la base y estos objetos
+                        // son justamente los que no queremos dejar huérfanos.
+                        warnings.push(`Storage (${bucket}): ${storageError.message}`);
+                        break;
+                    }
+                    deletedStorageObjects += chunk.length;
                 }
             }
 
             return jsonResponse({
                 ok: true,
-                deletedStorageObjects: paths.length,
+                deletedStorageObjects,
+                deletedStorageByBucket: Object.fromEntries(
+                    Object.entries(storageTargets).map(([bucket, paths]) => [bucket, paths.length]),
+                ),
                 warning: warnings.length ? warnings.join(" ") : undefined,
             });
         }
