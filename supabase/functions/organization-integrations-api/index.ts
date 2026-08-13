@@ -9,10 +9,24 @@ import {
     listChatwootInboxes,
     createTelegramInbox,
     createWebWidgetInbox,
+    createWhatsappInbox,
+    updateChatwootInboxChannel,
     deleteChatwootInbox,
     listChatwootAgentIds,
     assignInboxAgents,
+    ChatwootChannelsError,
 } from "../_shared/chatwoot-channels.ts";
+import {
+    CHANNEL_CATALOG,
+    describeUnknownChannel,
+    findChannelEntry,
+    isChannelQuotaReached,
+    isSelfServiceChannel,
+    matchesChannelComponent,
+    resolveChannelSlug,
+    type ChannelSlug,
+    type PlanTier,
+} from "../_shared/channel-catalog.ts";
 import { resolveChatwootProfileAccess, resolveOrganizationChatwootBaseUrl } from "../_shared/chatwoot-instance.ts";
 import { N8N_BASE_URL, createOrUpdateN8nGoogleCalendarCredential } from "../_shared/n8n.ts";
 import { buildGoogleCalendarOAuthCallbackUrl, createGoogleOAuthState } from "../_shared/google-oauth-state.ts";
@@ -503,6 +517,182 @@ const resolveOrgChatwootAccess = async (supabase: SupabaseClient, organizationId
     };
 };
 
+// ----------------------------------------------------------------------
+// /integraciones — soporte para el catálogo de canales y su salud.
+// ----------------------------------------------------------------------
+
+/**
+ * Tier de plan de la organización. Por defecto "paid": una organización sin
+ * fila de prueba y sin suscripción no debe degradarse por accidente (misma
+ * política que public.organization_plan_tier).
+ */
+const resolveOrgPlanTier = async (supabase: SupabaseClient, organizationId: string): Promise<PlanTier> => {
+    const { data } = await supabase.rpc("organization_plan_tier", { p_organization_id: organizationId });
+    return cleanText(data) === "trial" ? "trial" : "paid";
+};
+
+const PROVIDER_SEVERITY_ORDER = ["downtime", "degraded", "maintenance", "unknown", "operational"];
+
+const worstProviderStatus = (statuses: string[]): string | null => {
+    for (const candidate of PROVIDER_SEVERITY_ORDER) {
+        if (statuses.includes(candidate)) return candidate;
+    }
+    return statuses[0] ?? null;
+};
+
+/**
+ * Estado que el proveedor publica para los componentes que afectan a cada
+ * canal, más la última sincronización correcta.
+ *
+ * Se resuelve aquí y no en el navegador porque provider_status_components
+ * tiene `revoke all from anon, authenticated`: el cliente no puede leerla. El
+ * `lastSuccessAt` viaja tal cual para que el frontend aplique su regla de
+ * frescura de 15 minutos y no convierta un dato viejo en una afirmación.
+ */
+const loadChannelProviderStatus = async (
+    supabase: SupabaseClient,
+): Promise<{ providerStatusBySlug: Record<string, string | null>; providerLastSuccessAt: string | null }> => {
+    const providerStatusBySlug: Record<string, string | null> = {};
+    const { data: sourceRow } = await supabase
+        .from("provider_status_sources")
+        .select("id, last_success_at")
+        .eq("provider_key", "chatwoot")
+        .maybeSingle();
+    const source = sourceRow as UnknownRecord | null;
+    if (!source?.id) return { providerStatusBySlug, providerLastSuccessAt: null };
+
+    const { data: componentRows, error: componentsError } = await supabase
+        .from("provider_status_components")
+        .select("public_name, section_name, current_status")
+        .eq("source_id", source.id);
+
+    if (componentsError) {
+        // Se registra en vez de tragarlo: la primera versión pedía una columna
+        // que no existe ("status" en vez de "current_status") y el resultado
+        // fue que TODOS los canales salían sin estado, en silencio.
+        console.error("[organization-integrations-api] provider_status_components", componentsError.message);
+        return { providerStatusBySlug, providerLastSuccessAt: null };
+    }
+
+    // Solo los componentes de la sección de canales. El "Website" de Core
+    // Platform es la web corporativa de Chatwoot, no el widget del negocio:
+    // sin este filtro contagiaría al canal de Sitio web.
+    const allRows = (componentRows ?? []) as UnknownRecord[];
+    const channelRows = allRows.filter((row) => /channel/i.test(cleanText(row.section_name)));
+    const rows = channelRows.length ? channelRows : allRows;
+
+    for (const entry of CHANNEL_CATALOG) {
+        const statuses = rows
+            .filter((row) => matchesChannelComponent(entry.slug, row.public_name))
+            .map((row) => cleanText(row.current_status))
+            .filter((status): status is string => status.length > 0);
+        // Sin componentes que apliquen se deja null: "no tengo dato" no es
+        // lo mismo que "está operativo".
+        providerStatusBySlug[entry.slug] = statuses.length ? worstProviderStatus(statuses) : null;
+    }
+
+    return { providerStatusBySlug, providerLastSuccessAt: cleanText(source.last_success_at) || null };
+};
+
+/**
+ * Último mensaje ENTRANTE por inbox. Es la única señal de salud que sale de
+ * datos propios en vez de los de Chatwoot: si entran mensajes, el canal
+ * funciona, digan lo que digan las páginas de estado.
+ */
+const loadLastInboundByInbox = async (
+    supabase: SupabaseClient,
+    chatwootAccountId: number,
+): Promise<Record<number, string>> => {
+    const lastInboundByInbox: Record<number, string> = {};
+    const { data: rows } = await supabase
+        .schema("cw")
+        .from("messages")
+        .select("chatwoot_inbox_id, created_at")
+        .eq("chatwoot_account_id", chatwootAccountId)
+        .eq("message_direction", "incoming")
+        .order("created_at", { ascending: false })
+        .limit(2000);
+
+    for (const row of ((rows ?? []) as UnknownRecord[])) {
+        const inboxId = Number(row.chatwoot_inbox_id);
+        const createdAt = cleanText(row.created_at) || null;
+        if (!Number.isFinite(inboxId) || !createdAt) continue;
+        // Vienen ordenados descendente: el primero de cada inbox es el último.
+        if (!lastInboundByInbox[inboxId]) lastInboundByInbox[inboxId] = createdAt;
+    }
+    return lastInboundByInbox;
+};
+
+/**
+ * Gate de plan por canal. Devuelve una respuesta 403 lista para retornar, o
+ * null si el negocio puede seguir.
+ *
+ * ESTE es el control real (SL-PMO-011 §4): el candado de la UI solo evita que
+ * se intente. Cuenta filas de organization_channels — es decir, canales que
+ * el negocio creó desde aquí — y no inboxes de Chatwoot, para que un inbox
+ * que Simplia provisionó a mano no consuma el cupo de la prueba.
+ */
+const enforceChannelPlanGate = async (
+    supabase: SupabaseClient,
+    organizationId: string,
+    slug: ChannelSlug,
+): Promise<Response | null> => {
+    const planTier = await resolveOrgPlanTier(supabase, organizationId);
+    if (planTier !== "trial") return null;
+
+    const entry = findChannelEntry(slug);
+    if (!entry.trial.allowed) {
+        return jsonResponse({
+            ok: false,
+            error: `El canal de ${entry.label} se habilita en el plan completo.`,
+        }, { status: 403 });
+    }
+
+    const { count } = await supabase
+        .from("organization_channels")
+        .select("id", { count: "exact", head: true })
+        .eq("organization_id", organizationId)
+        .eq("channel_type", slug);
+
+    if (isChannelQuotaReached(planTier, slug, count ?? 0)) {
+        return jsonResponse({
+            ok: false,
+            error: `La prueba gratuita permite ${entry.trial.maxChannels} canal de ${entry.label}. Pasa al plan completo para agregar más.`,
+        }, { status: 403 });
+    }
+    return null;
+};
+
+/** Prefijo con el que se marca un ticket de soporte de conexión asistida. */
+const CHANNEL_REQUEST_MODULE_PREFIX = "integraciones:";
+const OPEN_TICKET_STATUSES = ["new", "in_review", "waiting_customer", "escalated_technical", "escalated_commercial"];
+
+/**
+ * Solicitudes de conexión asistida todavía abiertas. Se leen de los tickets
+ * de soporte existentes (module = "integraciones:<slug>") en vez de crear una
+ * tabla nueva: el ticket ya da número, SLA, correo a Simplia y seguimiento en
+ * Ayuda -> Mis solicitudes.
+ */
+const loadOpenChannelRequests = async (
+    supabase: SupabaseClient,
+    organizationId: string,
+): Promise<Array<{ slug: string; ticketNumber: string; status: string; createdAt: string | null }>> => {
+    const { data: rows } = await supabase
+        .from("support_tickets")
+        .select("ticket_number, status, module, created_at")
+        .eq("organization_id", organizationId)
+        .like("module", `${CHANNEL_REQUEST_MODULE_PREFIX}%`)
+        .in("status", OPEN_TICKET_STATUSES)
+        .order("created_at", { ascending: false });
+
+    return ((rows ?? []) as UnknownRecord[]).map((row) => ({
+        slug: cleanText(row.module).slice(CHANNEL_REQUEST_MODULE_PREFIX.length),
+        ticketNumber: cleanText(row.ticket_number),
+        status: cleanText(row.status),
+        createdAt: cleanText(row.created_at) || null,
+    })).filter((request) => request.slug.length > 0);
+};
+
 const getOrganizationOwnerEmail = async (supabase: SupabaseClient, organizationId: string): Promise<string> => {
     const { data: ownerRow } = await supabase
         .from("organization_members")
@@ -854,11 +1044,16 @@ serve(async (req) => {
         }
 
         // ------------------------------------------------------------------
-        // /integraciones (self-service Chatwoot channels: Telegram y Sitio web).
-        // Free trial vs pagado (docs/business/SL-PMO-011): Telegram siempre
-        // disponible (tope de 1 en trial), Sitio web solo en plan pagado. Solo
-        // operan tras la activación de Chatwoot por Simplia — antes de eso no
-        // hay account_id ni token con los que llamar a la API de Chatwoot.
+        // /integraciones — canales de Chatwoot (SL-PMO-013).
+        //
+        // Seis canales en el catálogo. Tres son autoservicio porque Chatwoot
+        // los crea por API (WhatsApp, Telegram, Sitio web); Facebook,
+        // Instagram y TikTok son de conexión asistida porque POST /inboxes NO
+        // los acepta — usan el handshake OAuth de Chatwoot con su propia Meta
+        // App. Free trial vs pagado (SL-PMO-011): solo Telegram, tope de 1.
+        //
+        // Todo opera únicamente tras la activación de Chatwoot por Simplia:
+        // antes no hay account_id ni token con los que llamar a la API.
         // ------------------------------------------------------------------
         if (action === "list_channels") {
             if (!requireOrgAdmin(profile)) {
@@ -866,25 +1061,76 @@ serve(async (req) => {
             }
             const access = await resolveOrgChatwootAccess(supabase, profile.organizationId);
             if (!access) {
-                return jsonResponse({ ok: true, channels: [], chatwootConfigured: false });
+                return jsonResponse({ ok: true, channels: [], chatwootConfigured: false, planTier: "paid", requests: [] });
             }
-            const inboxes = await listChatwootInboxes(access.baseUrl, access.accountId, access.apiToken);
+
+            let inboxes;
+            try {
+                inboxes = await listChatwootInboxes(access.baseUrl, access.accountId, access.apiToken);
+            } catch (error) {
+                // Antes esto salía al navegador como texto técnico dentro de un
+                // 500 y no dejaba rastro en los logs: nueve fallos seguidos en
+                // producción pasaron inadvertidos. Ahora se registra y se
+                // devuelve un motivo que la UI sabe explicar.
+                const failure = error instanceof ChatwootChannelsError ? error.failure : "provider_error";
+                console.error("[organization-integrations-api] list_channels", {
+                    organizationId: profile.organizationId,
+                    chatwootAccountId: access.accountId,
+                    failure,
+                    status: error instanceof ChatwootChannelsError ? error.status : null,
+                    message: errorMessage(error),
+                });
+                return jsonResponse({
+                    ok: false,
+                    chatwootConfigured: true,
+                    failure,
+                    error: errorMessage(error),
+                }, { status: 200 });
+            }
+
             const { data: provenanceRows } = await supabase
                 .from("organization_channels")
                 .select("chatwoot_inbox_id")
                 .eq("organization_id", profile.organizationId)
                 .eq("chatwoot_account_id", access.accountId);
             const provenanceInboxIds = new Set(((provenanceRows ?? []) as UnknownRecord[]).map((row) => Number(row.chatwoot_inbox_id)));
-            const channels = inboxes
-                .filter((inbox) => inbox.channelType === "Channel::Telegram" || inbox.channelType === "Channel::WebWidget")
-                .map((inbox) => ({
+
+            const [{ providerStatusBySlug, providerLastSuccessAt }, lastInboundByInbox, requests, planTier] = await Promise.all([
+                loadChannelProviderStatus(supabase),
+                loadLastInboundByInbox(supabase, access.accountId),
+                loadOpenChannelRequests(supabase, profile.organizationId),
+                resolveOrgPlanTier(supabase, profile.organizationId),
+            ]);
+
+            // Se devuelven TODOS los inboxes, no solo los tipos conocidos: el
+            // de WhatsApp que Simplia provisiona a mano era invisible, y un
+            // canal nuevo de Chatwoot debe aparecer sin esperar un despliegue.
+            const channels = inboxes.map((inbox) => {
+                const slug = resolveChannelSlug(inbox.channelType);
+                return {
                     id: inbox.id,
                     name: inbox.name,
-                    channelType: inbox.channelType === "Channel::Telegram" ? "telegram" : "web_widget",
+                    channelType: slug,
+                    chatwootChannelType: inbox.channelType,
+                    unknownChannelLabel: slug === "otro" ? describeUnknownChannel(inbox.channelType) : null,
                     websiteUrl: inbox.websiteUrl,
+                    phoneNumber: inbox.phoneNumber,
+                    provider: inbox.provider,
+                    reauthorizationRequired: inbox.reauthorizationRequired,
                     createdBySimpliaLeads: provenanceInboxIds.has(inbox.id),
-                }));
-            return jsonResponse({ ok: true, channels, chatwootConfigured: true });
+                    lastInboundAt: lastInboundByInbox[inbox.id] ?? null,
+                };
+            });
+
+            return jsonResponse({
+                ok: true,
+                chatwootConfigured: true,
+                channels,
+                planTier,
+                providerStatusBySlug,
+                providerLastSuccessAt,
+                requests,
+            });
         }
 
         if (action === "create_telegram_channel") {
@@ -899,17 +1145,8 @@ serve(async (req) => {
             if (!access) {
                 return jsonResponse({ ok: false, error: "Tu cuenta de Chatwoot todavía no está activada." }, { status: 409 });
             }
-            const { data: planTier } = await supabase.rpc("organization_plan_tier", { p_organization_id: profile.organizationId });
-            if (planTier === "trial") {
-                const { count } = await supabase
-                    .from("organization_channels")
-                    .select("id", { count: "exact", head: true })
-                    .eq("organization_id", profile.organizationId)
-                    .eq("channel_type", "telegram");
-                if ((count ?? 0) >= 1) {
-                    return jsonResponse({ ok: false, error: "La prueba gratuita permite un solo canal de Telegram. Pasa al plan completo para agregar más." }, { status: 403 });
-                }
-            }
+            const telegramGate = await enforceChannelPlanGate(supabase, profile.organizationId, "telegram");
+            if (telegramGate) return telegramGate;
             const inbox = await createTelegramInbox(access.baseUrl, access.accountId, access.apiToken, cleanText(body.name) || "Telegram", botToken);
             const { error: insertError } = await supabase.from("organization_channels").insert({
                 organization_id: profile.organizationId,
@@ -930,10 +1167,8 @@ serve(async (req) => {
             }
             // 403 aquí es la aplicación real de la regla — el candado de la UI
             // solo evita que se llegue a intentarlo.
-            const { data: planTier } = await supabase.rpc("organization_plan_tier", { p_organization_id: profile.organizationId });
-            if (planTier === "trial") {
-                return jsonResponse({ ok: false, error: "El canal de Sitio web se habilita en el plan completo." }, { status: 403 });
-            }
+            const websiteGate = await enforceChannelPlanGate(supabase, profile.organizationId, "web_widget");
+            if (websiteGate) return websiteGate;
             const websiteUrl = cleanText(body.websiteUrl);
             if (!websiteUrl) {
                 return jsonResponse({ ok: false, error: "La URL del sitio web es obligatoria." }, { status: 400 });
@@ -969,6 +1204,134 @@ serve(async (req) => {
                     baseUrl: access.baseUrl,
                 },
             });
+        }
+
+        if (action === "create_whatsapp_channel") {
+            if (!requireOrgAdmin(profile)) {
+                return jsonResponse({ ok: false, error: "Solo el administrador del negocio puede conectar canales." }, { status: 403 });
+            }
+            const whatsappGate = await enforceChannelPlanGate(supabase, profile.organizationId, "whatsapp");
+            if (whatsappGate) return whatsappGate;
+
+            const phoneNumber = cleanText(body.phoneNumber);
+            const phoneNumberId = cleanText(body.phoneNumberId);
+            const businessAccountId = cleanText(body.businessAccountId);
+            const apiKey = cleanText(body.apiKey);
+            if (!phoneNumber || !phoneNumberId || !businessAccountId || !apiKey) {
+                return jsonResponse({
+                    ok: false,
+                    error: "Faltan datos de Meta Cloud API: número, Phone Number ID, Business Account ID y token permanente son obligatorios.",
+                }, { status: 400 });
+            }
+            // Chatwoot exige el número en formato internacional con "+".
+            if (!/^\+[1-9]\d{6,17}$/.test(phoneNumber)) {
+                return jsonResponse({
+                    ok: false,
+                    error: "El número debe ir en formato internacional, empezando por + (por ejemplo +593987654321).",
+                }, { status: 400 });
+            }
+
+            const access = await resolveOrgChatwootAccess(supabase, profile.organizationId);
+            if (!access) {
+                return jsonResponse({ ok: false, error: "Tu cuenta de Chatwoot todavía no está activada." }, { status: 409 });
+            }
+            // Chatwoot valida provider_config contra Meta antes de crear nada,
+            // así que unas credenciales malas fallan aquí sin dejar un inbox
+            // a medias.
+            const inbox = await createWhatsappInbox(
+                access.baseUrl,
+                access.accountId,
+                access.apiToken,
+                cleanText(body.name) || "WhatsApp",
+                { phoneNumber, phoneNumberId, businessAccountId, apiKey },
+            );
+            const { error: insertError } = await supabase.from("organization_channels").insert({
+                organization_id: profile.organizationId,
+                chatwoot_account_id: access.accountId,
+                chatwoot_inbox_id: inbox.id,
+                channel_type: "whatsapp",
+                created_by: profile.userId,
+            });
+            if (insertError) throw new Error(insertError.message);
+            const agentIds = await listChatwootAgentIds(access.baseUrl, access.accountId, access.apiToken);
+            await assignInboxAgents(access.baseUrl, access.accountId, access.apiToken, inbox.id, agentIds);
+            return jsonResponse({ ok: true, channel: { id: inbox.id, name: inbox.name, channelType: "whatsapp" } });
+        }
+
+        if (action === "reconnect_channel") {
+            if (!requireOrgAdmin(profile)) {
+                return jsonResponse({ ok: false, error: "Solo el administrador del negocio puede reconectar canales." }, { status: 403 });
+            }
+            const inboxId = normalizeAccountId(body.inboxId);
+            if (!inboxId) {
+                return jsonResponse({ ok: false, error: "inboxId es obligatorio." }, { status: 400 });
+            }
+            const slug = cleanText(body.channelType) as ChannelSlug;
+            if (!isSelfServiceChannel(slug)) {
+                return jsonResponse({
+                    ok: false,
+                    error: "Ese canal lo reconecta Simplia por ti. Solicítalo desde la tarjeta del canal.",
+                }, { status: 400 });
+            }
+            const reconnectGate = await enforceChannelPlanGate(supabase, profile.organizationId, slug);
+            if (reconnectGate) return reconnectGate;
+
+            const access = await resolveOrgChatwootAccess(supabase, profile.organizationId);
+            if (!access) {
+                return jsonResponse({ ok: false, error: "Tu cuenta de Chatwoot todavía no está activada." }, { status: 409 });
+            }
+            // Misma regla que delete_channel: solo canales con procedencia
+            // propia. El inbox que Simplia provisionó a mano no se toca desde
+            // aquí ni para reconectarlo.
+            const { data: provenance } = await supabase
+                .from("organization_channels")
+                .select("id")
+                .eq("organization_id", profile.organizationId)
+                .eq("chatwoot_account_id", access.accountId)
+                .eq("chatwoot_inbox_id", inboxId)
+                .maybeSingle();
+            if (!provenance) {
+                return jsonResponse({
+                    ok: false,
+                    error: "Ese canal no fue creado desde SimpliaLeads. Escríbenos y lo reconectamos por ti.",
+                }, { status: 403 });
+            }
+
+            let channelPayload: UnknownRecord;
+            if (slug === "telegram") {
+                const botToken = cleanText(body.botToken);
+                if (!botToken) {
+                    return jsonResponse({ ok: false, error: "El token del bot de Telegram es obligatorio." }, { status: 400 });
+                }
+                channelPayload = { bot_token: botToken };
+            } else if (slug === "whatsapp") {
+                const phoneNumberId = cleanText(body.phoneNumberId);
+                const businessAccountId = cleanText(body.businessAccountId);
+                const apiKey = cleanText(body.apiKey);
+                if (!phoneNumberId || !businessAccountId || !apiKey) {
+                    return jsonResponse({
+                        ok: false,
+                        error: "Faltan datos de Meta Cloud API: Phone Number ID, Business Account ID y token permanente son obligatorios.",
+                    }, { status: 400 });
+                }
+                // El número no se cambia al reconectar: Chatwoot lo usa como
+                // clave única del inbox. Solo se renuevan las credenciales.
+                channelPayload = {
+                    provider_config: {
+                        api_key: apiKey,
+                        phone_number_id: phoneNumberId,
+                        business_account_id: businessAccountId,
+                    },
+                };
+            } else {
+                return jsonResponse({
+                    ok: false,
+                    error: "El canal de Sitio web no necesita credenciales: si dejó de funcionar, revisa que el fragmento siga instalado en tu página.",
+                }, { status: 400 });
+            }
+
+            const inbox = await updateChatwootInboxChannel(access.baseUrl, access.accountId, access.apiToken, inboxId, channelPayload);
+            return jsonResponse({ ok: true, channel: { id: inbox.id, name: inbox.name, channelType: slug } });
         }
 
         if (action === "delete_channel") {

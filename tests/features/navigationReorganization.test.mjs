@@ -163,7 +163,10 @@ test("la UX del módulo y superficies relacionadas usa Asistente de Ventas", () 
     for (const oldVisibleLabel of ["Disponibilidad del bot", "Bot activo", "Bot apagado", "Publicar versión del bot", "Apagar bot"]) {
         assert.ok(!sources.includes(oldVisibleLabel), oldVisibleLabel);
     }
-    const telegram = read("src/features/integrations/ui/TelegramChannelCard.tsx");
-    assert.match(telegram, /BotFather/);
-    assert.match(telegram, /Token del bot/);
+    // El formulario de Telegram vive ahora en el diálogo genérico de conexión
+    // (una sola tarjeta para los 6 canales), pero el vocabulario del bot de
+    // Telegram sigue siendo el de BotFather y no el del Asistente de Ventas.
+    const connectDialog = read("src/features/integrations/ui/ChannelConnectDialog.tsx");
+    assert.match(connectDialog, /BotFather/);
+    assert.match(connectDialog, /Token del bot/);
 });

@@ -13,17 +13,17 @@ import { Textarea } from "@/components/ui/textarea";
 import { buildWebsiteWidgetSnippet } from "../model/integrationsModel";
 
 interface WidgetSnippetDialogProps {
-    open: boolean;
+    /** null cuando no hay nada que mostrar; el diálogo se abre al recibirlo. */
+    snippet: { baseUrl: string; websiteToken: string } | null;
     onOpenChange: (open: boolean) => void;
-    baseUrl: string;
-    websiteToken: string;
 }
 
 // Muestra el snippet de instalación tras conectar el canal de Sitio web. El
 // negocio lo pega antes de </body> en su propia página — Chatwoot ya sabe
 // aceptar mensajes de ese inbox apenas el widget carga, sin pasos adicionales.
-export const WidgetSnippetDialog = ({ open, onOpenChange, baseUrl, websiteToken }: WidgetSnippetDialogProps) => {
-    const snippet = buildWebsiteWidgetSnippet(baseUrl, websiteToken);
+export const WidgetSnippetDialog = ({ snippet: source, onOpenChange }: WidgetSnippetDialogProps) => {
+    const open = Boolean(source);
+    const snippet = source ? buildWebsiteWidgetSnippet(source.baseUrl, source.websiteToken) : "";
 
     const handleCopy = async () => {
         try {

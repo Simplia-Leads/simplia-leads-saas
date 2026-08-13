@@ -172,7 +172,7 @@ organizations`):
   vivo, no queda cacheado.
 
 Ver `docs/business/SL-PMO-011_...md` para la matriz completa,
-`docs/integraciones/CANALES_TELEGRAM_Y_SITIO_WEB.md` para el runbook de
+`docs/integraciones/CANALES_DE_CHATWOOT.md` para el runbook de
 canales y `docs/conversaciones/PANEL_DE_CONVERSACION.md` para el panel de
 atención.
 

@@ -119,41 +119,108 @@ export const requestActivation = async (): Promise<void> => {
 };
 
 // ---------------------------------------------------------------------------
-// /integraciones — canales self-service de Chatwoot (Telegram, Sitio web).
-// Free trial vs pagado: docs/business/SL-PMO-011. El gate real vive en el
-// backend (403 en create_website_channel/cupo de Telegram); estos tipos solo
-// reflejan lo que la Edge Function ya decidió.
+// /integraciones — canales de Chatwoot (SL-PMO-013).
+//
+// El backend devuelve TODOS los inboxes de la cuenta (no una lista blanca de
+// tipos) más las señales de salud en crudo; quien las clasifica es
+// src/domain/channels/channelHealth.ts. El gate de plan real vive en la Edge
+// Function; estos tipos solo reflejan lo que ya decidió.
 // ---------------------------------------------------------------------------
 
-export type ChatwootChannelType = "telegram" | "web_widget";
+import type { ChannelSlug } from "@/domain/channels/channelCatalog";
+import type { ChannelProviderStatus } from "@/domain/channels/channelHealth";
+
+export type ChatwootChannelType = ChannelSlug;
 
 export interface ChatwootChannel {
     id: number;
     name: string;
-    channelType: ChatwootChannelType;
+    channelType: ChannelSlug;
+    /** Valor original de Chatwoot, p. ej. "Channel::Telegram". */
+    chatwootChannelType: string;
+    /** Nombre legible cuando el tipo no está en el catálogo; null si sí lo está. */
+    unknownChannelLabel: string | null;
     websiteUrl: string | null;
+    phoneNumber: string | null;
+    provider: string | null;
+    reauthorizationRequired: boolean;
     createdBySimpliaLeads: boolean;
+    lastInboundAt: string | null;
+}
+
+/** Solicitud de conexión asistida abierta (ticket de soporte). */
+export interface ChannelConnectionRequest {
+    slug: string;
+    ticketNumber: string;
+    status: string;
+    createdAt: string | null;
+}
+
+/** Por qué no se pudieron leer los canales, cuando el fallo es de Chatwoot. */
+export type ChannelsFailure = "credentials_rejected" | "unreachable" | "provider_error";
+
+export interface ChannelsSnapshot {
+    channels: ChatwootChannel[];
+    chatwootConfigured: boolean;
+    planTier: "trial" | "paid" | null;
+    providerStatusBySlug: Partial<Record<ChannelSlug, ChannelProviderStatus | null>>;
+    providerLastSuccessAt: string | null;
+    requests: ChannelConnectionRequest[];
+    /** Presente solo si Chatwoot rechazó o no respondió la petición. */
+    failure: ChannelsFailure | null;
+    failureMessage: string | null;
 }
 
 interface ListChannelsResponse {
     ok: boolean;
     error?: string;
-    channels: ChatwootChannel[];
-    chatwootConfigured: boolean;
+    failure?: ChannelsFailure;
+    channels?: ChatwootChannel[];
+    chatwootConfigured?: boolean;
+    planTier?: "trial" | "paid";
+    providerStatusBySlug?: Partial<Record<ChannelSlug, ChannelProviderStatus | null>>;
+    providerLastSuccessAt?: string | null;
+    requests?: ChannelConnectionRequest[];
 }
 
-export const listChannels = async (): Promise<{ channels: ChatwootChannel[]; chatwootConfigured: boolean }> => {
+export const listChannels = async (): Promise<ChannelsSnapshot> => {
     const result = await invokeAuthenticatedFunction<ListChannelsResponse>(FUNCTION_NAME, {
         action: "list_channels",
     });
+
+    // Un fallo de Chatwoot NO es una excepción de la página: llega como estado
+    // para que /integraciones pueda explicar qué pasa y qué hacer, en vez de
+    // mostrar un texto técnico rojo.
+    if (!result.ok && result.failure) {
+        return {
+            channels: [],
+            chatwootConfigured: true,
+            planTier: null,
+            providerStatusBySlug: {},
+            providerLastSuccessAt: null,
+            requests: [],
+            failure: result.failure,
+            failureMessage: result.error ?? null,
+        };
+    }
     if (!result.ok) throw new Error(result.error || "No se pudieron listar los canales.");
-    return { channels: result.channels, chatwootConfigured: result.chatwootConfigured };
+
+    return {
+        channels: result.channels ?? [],
+        chatwootConfigured: result.chatwootConfigured ?? false,
+        planTier: result.planTier ?? null,
+        providerStatusBySlug: result.providerStatusBySlug ?? {},
+        providerLastSuccessAt: result.providerLastSuccessAt ?? null,
+        requests: result.requests ?? [],
+        failure: null,
+        failureMessage: null,
+    };
 };
 
 interface CreateChannelResponse {
     ok: boolean;
     error?: string;
-    channel: { id: number; name: string; channelType: ChatwootChannelType; websiteToken?: string; baseUrl?: string };
+    channel: { id: number; name: string; channelType: ChannelSlug; websiteToken?: string; baseUrl?: string };
 }
 
 export const createTelegramChannel = async (name: string, botToken: string) => {
@@ -180,6 +247,43 @@ export const createWebsiteChannel = async (params: CreateWebsiteChannelParams) =
         ...params,
     });
     if (!result.ok) throw new Error(result.error || "No se pudo conectar el canal de Sitio web.");
+    return result.channel;
+};
+
+export interface CreateWhatsappChannelParams {
+    name: string;
+    /** Formato internacional con "+". */
+    phoneNumber: string;
+    phoneNumberId: string;
+    businessAccountId: string;
+    apiKey: string;
+}
+
+export const createWhatsappChannel = async (params: CreateWhatsappChannelParams) => {
+    const result = await invokeAuthenticatedFunction<CreateChannelResponse>(FUNCTION_NAME, {
+        action: "create_whatsapp_channel",
+        ...params,
+    });
+    if (!result.ok) throw new Error(result.error || "No se pudo conectar el canal de WhatsApp.");
+    return result.channel;
+};
+
+export interface ReconnectChannelParams {
+    inboxId: number;
+    channelType: ChannelSlug;
+    botToken?: string;
+    phoneNumberId?: string;
+    businessAccountId?: string;
+    apiKey?: string;
+}
+
+/** Renueva las credenciales sin borrar el inbox: conserva el historial. */
+export const reconnectChannel = async (params: ReconnectChannelParams) => {
+    const result = await invokeAuthenticatedFunction<CreateChannelResponse>(FUNCTION_NAME, {
+        action: "reconnect_channel",
+        ...params,
+    });
+    if (!result.ok) throw new Error(result.error || "No se pudo reconectar el canal.");
     return result.channel;
 };
 

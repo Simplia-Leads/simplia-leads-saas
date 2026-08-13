@@ -630,6 +630,7 @@ Estado vigente: **diseño aprobado; implementación por fases en curso**. Diseñ
 - **Base técnica que lo hace viable** (ya existente): el AI Brain devuelve solo decisiones estructuradas y el Prompt Compiler determinístico (`buildOperationalAssets`) arma los bloques — recompilar con los mismos datos estructurados produce bloques byte-idénticos, así que "regenerar solo lo afectado" se cumple recompilando y reutilizando las decisiones IA almacenadas (`filter_rules`, `lopdp_config`).
 - **Gap que cierra — resuelto el 29-07-2026** (ver sección 20): hasta esa fecha, nada marcaba jamás `bre.prompt_versions.status = 'published'` en producción — todas las versiones quedaban `candidate` y el nodo "Bring BRE bot version" de n8n tomaba la última por `version_number`, así que "Publicar"/"Rollback" no tenían ningún efecto real. Se cambió la query en ambos workflows (a mano en la UI de n8n; en esa fecha se creía que la API era un callejón sin salida — corregido el 2026-08-03, ver sección 24) a `order by (status = 'published') desc, version_number desc`, con degradación segura para proyectos sin backfill. Verificado por lectura tras el cambio. Falta la verificación end-to-end real (publicar → el bot responde con esa versión → rollback → vuelve a la anterior).
 - **Sidebar**: se agregan «Campañas» (módulo Outbound futuro — spec en `docs/outbound/`) e «Integraciones» (conexión de canales: WhatsApp, Instagram, TikTok, Facebook, Telegram, página web) como ítems deshabilitados `Próximamente`, visibles solo para admins.
+  > **Nota (2026-08-12): este punto quedó superado.** Ambos ítems dejaron de ser placeholders: «Campañas» está vivo desde 2026-08-05 e «Integraciones» desde 2026-08-04, con los 6 canales operativos desde 2026-08-12 (SL-PMO-013, ver §30.2 y `docs/integraciones/CANALES_DE_CHATWOOT.md`). Se conserva la línea como registro cronológico.
 - **Docs centralizados** (antes en la carpeta externa de PMO): `docs/onboarding-break/` (spec + roadmap originales con mapa doc→realidad), `docs/outbound/` (spec v0.2 auditada), `docs/ajustes/` (diseño canónico). Ver Plan Maestro §3.3 (actualización v1.5, INI-09/INI-10/INI-11).
 
 ## 19. Monitoreo global de proveedores e incidentes (2026-07-29)
@@ -1022,7 +1023,7 @@ Detalle técnico completo en `N8N_WORKFLOW.md` §12–§16.
 
 Tres bloques de trabajo del mismo día. El detalle de producto está en
 `docs/business/SL-PMO-011_Diferenciacion_Free_Trial_vs_Pagado_v1.0.md`; el técnico, en
-`docs/integraciones/CANALES_TELEGRAM_Y_SITIO_WEB.md` y `docs/conversaciones/PANEL_DE_CONVERSACION.md`.
+`docs/integraciones/CANALES_DE_CHATWOOT.md` y `docs/conversaciones/PANEL_DE_CONVERSACION.md`.
 
 ### 30.1 Fuente de verdad única del tier
 
@@ -1038,19 +1039,44 @@ idénticos en ambos** — decisión deliberada para no tocar `onboarding-bre-api
 
 ### 30.2 Módulo Integraciones (`/integraciones`)
 
-Canales self-service de Chatwoot: **Telegram** (ambos tiers, tope de 1 en prueba) y **Sitio web**
-(solo pagado). Backend en `organization-integrations-api` (reusa `requireOrgAdmin` y ya estaba en
-`ADMIN_VIEW_EDGE_FUNCTIONS`), con `supabase/functions/_shared/chatwoot-channels.ts`.
+**Actualizado 2026-08-12 (SL-PMO-013): seis canales.** Manual completo en
+`docs/integraciones/CANALES_DE_CHATWOOT.md`.
+
+| Canal | Conexión | Plan |
+|---|---|---|
+| WhatsApp | Autoservicio (credenciales Meta Cloud API del negocio) | Solo pago |
+| Telegram | Autoservicio (token de BotFather) | Prueba (tope 1) y pago |
+| Sitio web | Autoservicio (URL → snippet) | Solo pago |
+| Facebook / Instagram / TikTok | **Asistida**: el negocio la solicita, Simplia la conecta | Solo pago |
+
+**Por qué tres son asistidos.** Verificado contra el código fuente de Chatwoot
+(`Api::V1::Accounts::InboxesController` + `routes.rb`): `POST /inboxes` solo acepta `web_widget`, `api`,
+`email`, `line`, `telegram`, `whatsapp` y `sms`. Facebook, Instagram y TikTok se dan de alta con un
+handshake OAuth que ejecuta **el propio Chatwoot con su App de Meta**, y el login de Facebook solo
+funciona desde los dominios de esa app. Se descartó una Meta App propia: además del App Review de Meta,
+`SL-PMO-008` ya advierte que una sola app compartida es un **punto único de falla regulatorio para todos
+los clientes**. La solicitud es un ticket de soporte de los que ya existen (`module = "integraciones:<slug>"`).
+
+**Se listan TODOS los inboxes, no una lista blanca.** Arregla que el inbox de WhatsApp que Simplia
+provisiona a mano fuera **invisible** para el negocio, y hace que un canal nuevo de Chatwoot aparezca sin
+esperar un despliegue (un `Channel::X` desconocido cae en «Otros canales»).
+
+**Salud por canal sin infraestructura nueva**: proveedor (`provider_status_components`, ya sincronizado),
+inbox (`reauthorization_required`) y actividad real (último mensaje entrante de `cw.messages`). La regla
+de frescura de 15 min solo descarta la señal del proveedor; sin evidencia, «Sin verificar», nunca
+«Operativo» por defecto. Dos trampas encontradas verificando en vivo: el componente `Website` de Chatwoot
+es su web corporativa y **no** el widget del negocio (el bueno es `Live-Chat Widget`), y TikTok no tiene
+componente, así que su estado es honestamente nulo.
 
 `DELETE /api/v1/accounts/{id}/inboxes/{id}` **no** está en la documentación pública de Chatwoot pero sí
-existe (verificado contra su `routes.rb`/`InboxesController`): encola un `DeleteObjectJob`.
-`public.organization_channels` registra solo **qué inbox creó el negocio desde aquí** — nada de nombre,
-URL ni token, porque Chatwoot es la fuente de verdad y se lista en vivo. Eso es lo que impide que
-`delete_channel` pueda apuntar al inbox de WhatsApp que Simplia provisiona a mano.
+existe (misma verificación): encola un `DeleteObjectJob`. `public.organization_channels` registra solo
+**qué inbox creó el negocio desde aquí** — nada de nombre, URL ni token, porque Chatwoot es la fuente de
+verdad y se lista en vivo. Eso es lo que impide que `delete_channel`/`reconnect_channel` apunten al inbox
+de WhatsApp que Simplia provisiona a mano, y hace que el cupo de la prueba no lo consuma.
 
-Hallazgo que ahorró trabajo: `src/domain/lead/channel.ts` **ya** mapeaba `telegram` y `web_widget`, y las
-4 Edge Functions de sync tienen la misma tabla — cero trabajo de mapeo para que las conversaciones nuevas
-aparezcan con su canal correcto.
+Hallazgo que ahorró trabajo: `src/domain/lead/channel.ts` **ya** mapeaba `telegram`, `web_widget`,
+`whatsapp`, `instagram`, `facebook` y `tiktok`, y las 4 Edge Functions de sync tienen la misma tabla —
+cero trabajo de mapeo para que las conversaciones nuevas aparezcan con su canal correcto.
 
 ### 30.3 Panel de conversación
 

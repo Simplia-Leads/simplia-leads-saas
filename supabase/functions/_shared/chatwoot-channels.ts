@@ -1,11 +1,21 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
-// Self-service Chatwoot inbox management for /integraciones (Telegram y Sitio
-// web). Verified against Chatwoot's actual Rails source (routes.rb +
-// Api::V1::Accounts::InboxesController), not just the public API docs, which
-// do NOT document DELETE /inboxes/{id} even though it exists (queues
-// DeleteObjectJob — async, not instant). Mirrors the style of
-// chatwoot-provisioning.ts: timedFetch with a hard timeout, api_access_token
-// header, Spanish error messages, no `any` beyond the Chatwoot payload shape.
+// Gestión de inboxes de Chatwoot para /integraciones.
+//
+// Verificado contra el código fuente real de Chatwoot (routes.rb +
+// Api::V1::Accounts::InboxesController), no solo contra la referencia pública
+// de la API. Dos hallazgos que importan:
+//
+//   1. DELETE /inboxes/{id} EXISTE aunque no esté documentado (encola
+//      DeleteObjectJob — el borrado es asíncrono, no instantáneo).
+//   2. POST /inboxes solo acepta web_widget, api, email, line, telegram,
+//      whatsapp y sms. Facebook, Instagram y TikTok NO son creables por API:
+//      pasan por el handshake OAuth de Chatwoot con SU Meta App. Por eso este
+//      módulo crea Telegram, Sitio web y WhatsApp, y nada más — el resto son
+//      canales de conexión asistida (los conecta Simplia).
+//
+// Mismo estilo que chatwoot-provisioning.ts: timedFetch con timeout duro,
+// header api_access_token, mensajes en español, sin `any` más allá del payload
+// de Chatwoot.
 type UnknownRecord = Record<string, any>;
 
 const jsonHeaders = (apiToken: string) => ({ api_access_token: apiToken, "Content-Type": "application/json" });
@@ -33,6 +43,15 @@ export interface ChatwootInboxSummary {
     channelType: string;
     websiteUrl?: string | null;
     websiteToken?: string | null;
+    /** Proveedor del canal (WhatsApp: "whatsapp_cloud" | "default"). */
+    provider?: string | null;
+    phoneNumber?: string | null;
+    /**
+     * Chatwoot pide reconectar: token caducado o permisos revocados. Solo lo
+     * expone para algunos canales (WhatsApp embedded signup); en el resto
+     * llega undefined, que NO significa "está bien" sino "no hay dato".
+     */
+    reauthorizationRequired: boolean;
 }
 
 const toInboxSummary = (raw: UnknownRecord): ChatwootInboxSummary => ({
@@ -41,18 +60,66 @@ const toInboxSummary = (raw: UnknownRecord): ChatwootInboxSummary => ({
     channelType: String(raw.channel_type ?? ""),
     websiteUrl: raw.website_url != null ? String(raw.website_url) : null,
     websiteToken: raw.website_token != null ? String(raw.website_token) : null,
+    provider: raw.provider != null ? String(raw.provider) : null,
+    phoneNumber: raw.phone_number != null ? String(raw.phone_number) : null,
+    reauthorizationRequired: raw.reauthorization_required === true,
 });
+
+/**
+ * Falla identificable al hablar con la instancia de Chatwoot del negocio.
+ *
+ * Existe porque durante meses un 401/403 de Chatwoot llegaba al navegador del
+ * cliente como el texto crudo "No se pudieron listar los canales de Chatwoot
+ * (HTTP 403)" dentro de un HTTP 500, sin ninguna pista de qué hacer y sin
+ * dejar rastro en los logs. Distinguir el motivo permite que /integraciones
+ * diga algo accionable y que Simplia lo vea en los logs.
+ */
+export type ChatwootAccessFailure = "credentials_rejected" | "unreachable" | "provider_error";
+
+export class ChatwootChannelsError extends Error {
+    readonly failure: ChatwootAccessFailure;
+    readonly status: number | null;
+
+    constructor(failure: ChatwootAccessFailure, message: string, status: number | null = null) {
+        super(message);
+        this.name = "ChatwootChannelsError";
+        this.failure = failure;
+        this.status = status;
+    }
+}
+
+const classifyStatus = (status: number): ChatwootAccessFailure =>
+    status === 401 || status === 403 ? "credentials_rejected" : "provider_error";
+
+const failureMessage = (failure: ChatwootAccessFailure, status: number | null): string => {
+    if (failure === "credentials_rejected") {
+        return "Chatwoot rechazó las credenciales de tu cuenta. Simplia debe reconectarla para que vuelvas a ver tus canales.";
+    }
+    if (failure === "unreachable") {
+        return "No se pudo contactar con Chatwoot. Vuelve a intentarlo en unos minutos.";
+    }
+    return `Chatwoot respondió con un error al listar tus canales${status ? ` (HTTP ${status})` : ""}.`;
+};
 
 export const listChatwootInboxes = async (
     baseUrl: string,
     accountId: number,
     apiToken: string,
 ): Promise<ChatwootInboxSummary[]> => {
-    const response = await timedFetch(`${baseUrl}/api/v1/accounts/${accountId}/inboxes`, {
-        headers: { api_access_token: apiToken },
-    });
+    let response: Response;
+    try {
+        response = await timedFetch(`${baseUrl}/api/v1/accounts/${accountId}/inboxes`, {
+            headers: { api_access_token: apiToken },
+        });
+    } catch (error) {
+        throw new ChatwootChannelsError(
+            "unreachable",
+            `${failureMessage("unreachable", null)} (${describeError(error)})`,
+        );
+    }
     if (!response.ok) {
-        throw new Error(`No se pudieron listar los canales de Chatwoot (HTTP ${response.status}).`);
+        const failure = classifyStatus(response.status);
+        throw new ChatwootChannelsError(failure, failureMessage(failure, response.status), response.status);
     }
     return extractArray(await response.json().catch(() => [])).map(toInboxSummary);
 };
@@ -113,6 +180,105 @@ export const createWebWidgetInbox = async (
     if (!response.ok) {
         const body = await response.json().catch(() => ({} as UnknownRecord));
         throw new Error(`Chatwoot rechazó la creación del canal de Sitio web: ${cleanFirstMessage(body) || `HTTP ${response.status}`}.`);
+    }
+    return toInboxSummary(asRecord(await response.json().catch(() => ({}))));
+};
+
+export interface WhatsappCloudCredentials {
+    /** En formato internacional, con "+" (Chatwoot lo exige y valida unicidad). */
+    phoneNumber: string;
+    phoneNumberId: string;
+    businessAccountId: string;
+    /** Token permanente del usuario de sistema de Meta. */
+    apiKey: string;
+}
+
+// WhatsApp SÍ es creable por API — es el único de los canales de Meta que lo
+// es. Chatwoot valida provider_config contra la Graph API de Meta ANTES de
+// crear el inbox, así que unas credenciales incorrectas fallan aquí y nunca
+// dejan un inbox a medias (mismo comportamiento que el getMe de Telegram).
+//
+// Facebook, Instagram y TikTok NO tienen equivalente: su alta pasa por el
+// handshake OAuth de Chatwoot (callbacks#register_facebook_page,
+// instagram/authorization, tiktok/authorization) con la Meta App de Chatwoot,
+// que no se puede conducir desde aquí. Por eso son de conexión asistida.
+export const createWhatsappInbox = async (
+    baseUrl: string,
+    accountId: number,
+    apiToken: string,
+    name: string,
+    credentials: WhatsappCloudCredentials,
+): Promise<ChatwootInboxSummary> => {
+    let response: Response;
+    try {
+        response = await timedFetch(`${baseUrl}/api/v1/accounts/${accountId}/inboxes`, {
+            method: "POST",
+            headers: jsonHeaders(apiToken),
+            body: JSON.stringify({
+                name,
+                channel: {
+                    type: "whatsapp",
+                    phone_number: credentials.phoneNumber,
+                    provider: "whatsapp_cloud",
+                    provider_config: {
+                        api_key: credentials.apiKey,
+                        phone_number_id: credentials.phoneNumberId,
+                        business_account_id: credentials.businessAccountId,
+                    },
+                },
+            }),
+        });
+    } catch (error) {
+        throw new ChatwootChannelsError(
+            "unreachable",
+            `No se pudo contactar a Chatwoot para crear el canal de WhatsApp (${describeError(error)}).`,
+        );
+    }
+    if (!response.ok) {
+        const body = await response.json().catch(() => ({} as UnknownRecord));
+        const detail = cleanFirstMessage(body) || `HTTP ${response.status}`;
+        throw new ChatwootChannelsError(
+            classifyStatus(response.status),
+            `Chatwoot rechazó las credenciales de WhatsApp: ${detail}. Revisa el número, el Phone Number ID, el Business Account ID y que el token permanente siga vigente.`,
+            response.status,
+        );
+    }
+    return toInboxSummary(asRecord(await response.json().catch(() => ({}))));
+};
+
+/**
+ * Reconecta un canal reemplazando sus credenciales, sin borrar el inbox: se
+ * conservan las conversaciones y el historial. Es un PATCH sobre el mismo
+ * endpoint de inboxes, con la sección `channel` que corresponda al tipo.
+ */
+export const updateChatwootInboxChannel = async (
+    baseUrl: string,
+    accountId: number,
+    apiToken: string,
+    inboxId: number,
+    channel: UnknownRecord,
+): Promise<ChatwootInboxSummary> => {
+    let response: Response;
+    try {
+        response = await timedFetch(`${baseUrl}/api/v1/accounts/${accountId}/inboxes/${inboxId}`, {
+            method: "PATCH",
+            headers: jsonHeaders(apiToken),
+            body: JSON.stringify({ channel }),
+        });
+    } catch (error) {
+        throw new ChatwootChannelsError(
+            "unreachable",
+            `No se pudo contactar a Chatwoot para reconectar el canal (${describeError(error)}).`,
+        );
+    }
+    if (!response.ok) {
+        const body = await response.json().catch(() => ({} as UnknownRecord));
+        const detail = cleanFirstMessage(body) || `HTTP ${response.status}`;
+        throw new ChatwootChannelsError(
+            classifyStatus(response.status),
+            `Chatwoot rechazó las credenciales nuevas: ${detail}.`,
+            response.status,
+        );
     }
     return toInboxSummary(asRecord(await response.json().catch(() => ({}))));
 };

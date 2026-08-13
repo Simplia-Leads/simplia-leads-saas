@@ -11,7 +11,7 @@ pago, y del estado de su implementación.
 | Fecha | 2026-08-04 |
 | Responsable | Simplia - Producto y Tecnología |
 | Audiencia | Dirección, Gerencia |
-| Detalle técnico | `CLAUDE.md` (secciones de free trial e Integraciones), `N8N_WORKFLOW.md §17` y `§18`, `docs/integraciones/CANALES_TELEGRAM_Y_SITIO_WEB.md`, `docs/conversaciones/PANEL_DE_CONVERSACION.md` |
+| Detalle técnico | `CLAUDE.md` (secciones de free trial e Integraciones), `N8N_WORKFLOW.md §17` y `§18`, `docs/integraciones/CANALES_DE_CHATWOOT.md`, `docs/conversaciones/PANEL_DE_CONVERSACION.md` |
 
 ## Control documental
 
