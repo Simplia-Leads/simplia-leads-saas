@@ -143,6 +143,28 @@ const REGLAS = [
         },
     },
     {
+        id: "§22 citas captura el producto",
+        soloEn: "citas",
+        porque: "Hasta 2026-08-13 se agendaba una cita sin saber para que: el parser devolvia `product: null` cableado y `save data1` no escribia el atributo. Si vuelve a perderse, el atributo `producto` del contacto y scheduled_appointments.product quedan vacios en TODOS los negocios de citas, en silencio.",
+        check: (w) => {
+            const parser = nodo(w, "EXTRACT_CONFIRMATION_TEMPLATE").parameters.jsCode ?? "";
+            const cuerpo = nodo(w, "save data1").parameters.jsonBody ?? "";
+            const campos = nodo(w, "create new appointment").parameters?.fieldsUi?.fieldValues ?? [];
+            return /product:\s*productoInteres/.test(parser)
+                && /"producto"/.test(cuerpo)
+                // Plano: en citas el extractor emite plano y en reuniones anidado
+                // bajo .output. Confundirlos deja el atributo vacio sin avisar.
+                && !/output\.product/.test(cuerpo)
+                && campos.some((campo) => campo.fieldId === "product");
+        },
+    },
+    {
+        id: "§22 reuniones sigue capturando el producto",
+        soloEn: "reuniones",
+        porque: "Reuniones ya lo hacia, con la forma anidada bajo .output. Se comprueba para que un cambio pensado para citas no lo rompa de rebote.",
+        check: (w) => /output\.producto|output\.product/.test(nodo(w, "save data1").parameters.jsonBody ?? ""),
+    },
+    {
         id: "settings intactos (binaryMode)",
         ambos: true,
         porque: "binaryMode:'separate' es crítico para los audios; un PUT que lo incluya en el body lo rompe.",
