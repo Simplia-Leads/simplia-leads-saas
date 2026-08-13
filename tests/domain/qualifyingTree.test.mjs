@@ -1,0 +1,268 @@
+/**
+ * Árbol de preguntas filtro: validación y render del bloque de prompt.
+ *
+ * Lo que se protege aquí es sobre todo el CONTRATO DEL PROMPT, porque es lo que
+ * un modelo tiene que recorrer sin equivocarse:
+ * - desactivado ⇒ el bloque NO existe (es lo que hace posible "sin preguntas
+ *   filtro" en los dos objetivos; un bloque que diga "no hay filtros" gastaría
+ *   tokens y ensuciaría el diff de publicación),
+ * - todo nodo con opciones tiene salida SIN COINCIDENCIA (sin escape explícito
+ *   los modelos entran en bucle repitiendo la pregunta),
+ * - las capturas se escriben como literales cerrados, para que el extractor de
+ *   n8n tenga una cadena exacta que buscar.
+ */
+import assert from "node:assert/strict";
+import createJiti from "jiti";
+
+const jiti = createJiti(import.meta.url);
+const {
+    buildQualifyingTreeBlock,
+    validateQualifyingTree,
+    orderQualifyingQuestions,
+    qualifyingTreeDepth,
+    findQualifyingCycles,
+    emptyQualifyingTree,
+    slugifyNodeKey,
+} = jiti("../../src/domain/bre/qualifyingTree.ts");
+
+const test = (name, fn) => {
+    try {
+        fn();
+        console.log(`ok - ${name}`);
+    } catch (error) {
+        console.error(`not ok - ${name}`);
+        console.error(error);
+        process.exitCode = 1;
+    }
+};
+
+const option = (overrides = {}) => ({
+    optionKey: "op",
+    label: "Opción",
+    outcome: "end_branch",
+    ...overrides,
+});
+
+/** Árbol realista: concesionaria con dos ramas y una descalificación. */
+const arbolConcesionaria = () => ({
+    config: { enabled: true, maxQuestionsPerConversation: 3 },
+    questions: [
+        {
+            nodeKey: "tipo_vehiculo",
+            question: "¿Qué tipo de vehículo estás buscando?",
+            isRoot: true,
+            isRequired: true,
+            answerKind: "single_choice",
+            displayOrder: 0,
+            options: [
+                option({
+                    optionKey: "suv", label: "SUV", outcome: "continue", nextQuestionKey: "presupuesto",
+                    captureVariable: "producto_interes", captureValue: "SUV",
+                }),
+                option({
+                    optionKey: "sedan", label: "Sedán", outcome: "continue", nextQuestionKey: "presupuesto",
+                    captureVariable: "producto_interes", captureValue: "Sedán",
+                }),
+            ],
+        },
+        {
+            nodeKey: "presupuesto",
+            question: "¿Cuál es tu presupuesto aproximado?",
+            isRoot: false,
+            isRequired: false,
+            answerKind: "single_choice",
+            displayOrder: 1,
+            options: [
+                option({ optionKey: "alto", label: "Más de 30.000", outcome: "end_branch" }),
+                option({ optionKey: "bajo", label: "Menos de 5.000", outcome: "disqualify" }),
+            ],
+        },
+    ],
+});
+
+test("desactivado no produce bloque de prompt", () => {
+    assert.equal(buildQualifyingTreeBlock(emptyQualifyingTree()), null);
+});
+
+test("activado pero sin preguntas tampoco produce bloque", () => {
+    const tree = { config: { enabled: true, maxQuestionsPerConversation: 3 }, questions: [] };
+    assert.equal(buildQualifyingTreeBlock(tree), null);
+});
+
+test("activado sin preguntas es un error de configuración", () => {
+    const tree = { config: { enabled: true, maxQuestionsPerConversation: 3 }, questions: [] };
+    const errors = validateQualifyingTree(tree);
+    assert.equal(errors.length, 1);
+    assert.match(errors[0], /al menos una pregunta/);
+});
+
+test("desactivado no valida el árbol: es una respuesta completa", () => {
+    const tree = arbolConcesionaria();
+    tree.config.enabled = false;
+    tree.questions = [];
+    assert.deepEqual(validateQualifyingTree(tree), []);
+});
+
+test("un árbol válido no reporta errores", () => {
+    assert.deepEqual(validateQualifyingTree(arbolConcesionaria()), []);
+});
+
+test("el bloque numera en anchura desde la raíz", () => {
+    const block = buildQualifyingTreeBlock(arbolConcesionaria());
+    assert.match(block, /P1\. ¿Qué tipo de vehículo/);
+    assert.match(block, /P2\. ¿Cuál es tu presupuesto/);
+    assert.match(block, /-> ir a P2/);
+});
+
+test("toda pregunta con opciones ofrece salida SIN COINCIDENCIA", () => {
+    const block = buildQualifyingTreeBlock(arbolConcesionaria());
+    const preguntas = (block.match(/^P\d+\./gm) || []).length;
+    // Solo los brazos de cada nodo: el preámbulo también nombra SIN COINCIDENCIA
+    // al explicar cómo se usa el árbol, y eso no es una salida.
+    const salidas = (block.match(/^ {4}- SIN COINCIDENCIA/gm) || []).length;
+    assert.equal(preguntas, 2);
+    assert.equal(salidas, 2, "sin escape explícito el modelo repite la pregunta en bucle");
+});
+
+test("la captura se escribe como literal exacto y se resume al final", () => {
+    const block = buildQualifyingTreeBlock(arbolConcesionaria());
+    assert.match(block, /producto_interes = "SUV"/);
+    assert.match(block, /producto_interes = "Sedán"/);
+    assert.match(block, /VARIABLES QUE CAPTURA ESTE ÁRBOL/);
+    assert.match(block, /Solo puede tomar uno de estos valores: "SUV", "Sedán"/);
+    assert.match(block, /viajar en la confirmación como \[producto\]/);
+});
+
+test("la descalificación se explica, no solo se nombra", () => {
+    const block = buildQualifyingTreeBlock(arbolConcesionaria());
+    assert.match(block, /DESCALIFICA: explica con amabilidad que no aplica y no ofrezcas agenda\./);
+});
+
+test("obligatoria bloquea solo si la conversación llegó al nodo", () => {
+    // Si bloqueara siempre, un nodo obligatorio en una rama muerta dejaría
+    // colgada a toda conversación que tomó la otra rama.
+    const block = buildQualifyingTreeBlock(arbolConcesionaria());
+    assert.match(block, /bloquean la confirmación SOLO si llegaste a ellas/);
+});
+
+test("el tope de preguntas por conversación viaja al prompt", () => {
+    const tree = arbolConcesionaria();
+    tree.config.maxQuestionsPerConversation = 1;
+    assert.match(buildQualifyingTreeBlock(tree), /Máximo 1 pregunta de este árbol/);
+});
+
+test("detecta ciclos", () => {
+    const tree = arbolConcesionaria();
+    tree.questions[1].options[0] = option({
+        optionKey: "alto", label: "Más de 30.000", outcome: "continue", nextQuestionKey: "tipo_vehiculo",
+    });
+    assert.deepEqual(findQualifyingCycles(tree.questions), ["tipo_vehiculo"]);
+    assert.ok(validateQualifyingTree(tree).some((error) => /ciclo/.test(error)));
+});
+
+test("detecta preguntas huérfanas", () => {
+    const tree = arbolConcesionaria();
+    tree.questions.push({
+        nodeKey: "suelta", question: "¿Pregunta sin conectar?", isRoot: false, isRequired: false,
+        answerKind: "single_choice", displayOrder: 9,
+        options: [option({ optionKey: "a", label: "A" }), option({ optionKey: "b", label: "B" })],
+    });
+    assert.ok(validateQualifyingTree(tree).some((error) => /no se alcanzan/.test(error)));
+});
+
+test("detecta referencias a preguntas inexistentes", () => {
+    const tree = arbolConcesionaria();
+    tree.questions[0].options[0].nextQuestionKey = "no_existe";
+    assert.ok(validateQualifyingTree(tree).some((error) => /"no_existe", que no existe/.test(error)));
+});
+
+test("exige una sola raíz", () => {
+    const sinRaiz = arbolConcesionaria();
+    sinRaiz.questions[0].isRoot = false;
+    assert.ok(validateQualifyingTree(sinRaiz).some((error) => /Marca cuál es la primera/.test(error)));
+
+    const dosRaices = arbolConcesionaria();
+    dosRaices.questions[1].isRoot = true;
+    assert.ok(validateQualifyingTree(dosRaices).some((error) => /una primera pregunta/.test(error)));
+});
+
+test("exige entre 2 y 8 opciones en preguntas de opción", () => {
+    const tree = arbolConcesionaria();
+    tree.questions[1].options = [option({ optionKey: "solo", label: "Única" })];
+    assert.ok(validateQualifyingTree(tree).some((error) => /entre 2 y 8 opciones/.test(error)));
+});
+
+test("una opción que continúa necesita destino", () => {
+    const tree = arbolConcesionaria();
+    tree.questions[0].options[0] = option({ optionKey: "suv", label: "SUV", outcome: "continue" });
+    assert.ok(validateQualifyingTree(tree).some((error) => /elige a qué pregunta continúa/.test(error)));
+});
+
+test("capturar exige un valor concreto", () => {
+    const tree = arbolConcesionaria();
+    tree.questions[0].options[0].captureValue = "";
+    assert.ok(validateQualifyingTree(tree).some((error) => /indica qué valor se guarda/.test(error)));
+});
+
+test("rechaza árboles más profundos de 5 niveles", () => {
+    const questions = [];
+    for (let i = 0; i < 7; i += 1) {
+        questions.push({
+            nodeKey: `n${i}`, question: `¿Pregunta número ${i}?`, isRoot: i === 0, isRequired: false,
+            answerKind: "free_text", displayOrder: i,
+            nextQuestionKey: i < 6 ? `n${i + 1}` : null,
+            options: [],
+        });
+    }
+    assert.equal(qualifyingTreeDepth(questions), 7);
+    const errors = validateQualifyingTree({ config: { enabled: true, maxQuestionsPerConversation: 3 }, questions });
+    assert.ok(errors.some((error) => /demasiado profundo/.test(error)));
+});
+
+test("una pregunta abierta puede encadenar con la siguiente", () => {
+    // Al escribir el dominio se vio que sin esto un nodo abierto era siempre una
+    // hoja: se podía preguntar y guardar, pero no seguir. Lo arregla la
+    // migración 20260813190000.
+    const tree = {
+        config: { enabled: true, maxQuestionsPerConversation: 3 },
+        questions: [
+            {
+                nodeKey: "necesidad", question: "¿Qué necesitas resolver?", isRoot: true, isRequired: true,
+                answerKind: "free_text", captureVariable: "necesidad_principal", nextQuestionKey: "urgencia",
+                displayOrder: 0, options: [],
+            },
+            {
+                nodeKey: "urgencia", question: "¿Para cuándo lo necesitas?", isRoot: false, isRequired: false,
+                answerKind: "single_choice", displayOrder: 1,
+                options: [
+                    option({ optionKey: "ya", label: "Cuanto antes" }),
+                    option({ optionKey: "mes", label: "Este mes" }),
+                ],
+            },
+        ],
+    };
+    assert.deepEqual(validateQualifyingTree(tree), []);
+    const block = buildQualifyingTreeBlock(tree);
+    assert.match(block, /Guarda la respuesta del usuario en: necesidad_principal/);
+    assert.match(block, /continúa en P2/);
+});
+
+test("una pregunta abierta no admite opciones", () => {
+    const tree = arbolConcesionaria();
+    tree.questions[1].answerKind = "free_text";
+    assert.ok(validateQualifyingTree(tree).some((error) => /no lleva opciones/.test(error)));
+});
+
+test("orderQualifyingQuestions no pierde nodos inalcanzables", () => {
+    const tree = arbolConcesionaria();
+    tree.questions.push({
+        nodeKey: "suelta", question: "¿Pregunta sin conectar?", isRoot: false, isRequired: false,
+        answerKind: "free_text", displayOrder: 9, options: [],
+    });
+    assert.equal(orderQualifyingQuestions(tree.questions).length, 3);
+});
+
+test("slugifyNodeKey produce claves válidas", () => {
+    assert.equal(slugifyNodeKey("¿Qué tipo de crédito le interesa?"), "que_tipo_de_credito_le_interesa");
+    assert.equal(slugifyNodeKey("   "), "pregunta");
+});
