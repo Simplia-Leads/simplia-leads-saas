@@ -148,9 +148,13 @@ organizations`):
   bre_project_id = '<project>'` **no aumenta** y no sale ningún evento a Meta
   CAPI. Ver `N8N_WORKFLOW.md §17` para el detalle del corte
   (`TRIAL_PERSIST_GATE`).
-- Tendencias → tabla de Meta Ads Insights bloqueada con candado. Seguimiento
-  → acordeón "Configurar API CAPI" bloqueado. Mover un lead a mano no dispara
-  eventos CAPI.
+- Tendencias → tabla de Meta Ads Insights bloqueada con candado.
+  `/integraciones` → pestaña "Meta Ads y CAPI" bloqueada con candado, **y el
+  403 real del backend**: `save_config` de `meta-campaign-insights` y
+  `save_config`/`test_event` de `meta-capi` deben rechazarse aunque se llamen
+  desde devtools (SL-PMO-014). `get_config` y `revoke_token` siguen abiertos a
+  propósito. Mover un lead a mano no dispara eventos CAPI.
+  (El acordeón "Configurar API CAPI" de Seguimiento ya no existe.)
 - `/integraciones`: Telegram conectable (tope de 1 — un segundo intento debe
   rechazarse con 403 desde el backend, no solo desde la UI); Sitio web
   bloqueado con candado + CTA a `/ajustes/elegir-plan`.

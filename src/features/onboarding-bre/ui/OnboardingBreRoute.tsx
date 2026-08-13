@@ -11,6 +11,7 @@ import {
     CalendarDays,
     Check,
     CheckCircle2,
+    CirclePlus,
     ChevronRight,
     CircleHelp,
     ExternalLink,
@@ -91,6 +92,7 @@ import {
     WEEKDAY_LABELS,
     areProvidedSourcesReady,
     buildConnectStepRequirements,
+    connectStepProgress,
     buildGoogleCalendarAuthUrl,
     buildSuggestedLocationsFromContext,
     emptyAgendaConfig,
@@ -2666,9 +2668,13 @@ const MetaAdsCard = ({
             {saving && <LoadingOverlay label="Guardando Meta Ads Insights..." />}
             <Card className="shadow-card animate-fade-in">
                 <CardHeader>
-                    <CardTitle className="text-lg">Meta Ads Insights</CardTitle>
+                    <CardTitle className="flex flex-wrap items-center gap-2 text-lg">
+                        Meta Ads Insights
+                        <Badge variant="outline" className="text-[10px] font-normal">Opcional</Badge>
+                    </CardTitle>
                     <CardDescription>
-                        ID de cuenta publicitaria y token de larga duración de Meta.{" "}
+                        Solo si anuncias en Meta: trae el rendimiento de tus campañas al dashboard. Necesitas el ID de
+                        cuenta publicitaria y un token de larga duración.{" "}
                         <a href="https://www.loom.com/share/6f4e3e48acad444b86f8cb24f644701b" target="_blank" rel="noreferrer" className="underline">Ver video guía</a>
                     </CardDescription>
                 </CardHeader>
@@ -2732,9 +2738,13 @@ const MetaCapiCard = ({
             {saving && <LoadingOverlay label="Guardando Meta CAPI..." />}
             <Card className="shadow-card animate-fade-in">
                 <CardHeader>
-                    <CardTitle className="text-lg">Meta CAPI</CardTitle>
+                    <CardTitle className="flex flex-wrap items-center gap-2 text-lg">
+                        Meta CAPI
+                        <Badge variant="outline" className="text-[10px] font-normal">Opcional</Badge>
+                    </CardTitle>
                     <CardDescription>
-                        Dataset ID de Meta Conversions API — usa el mismo token de arriba.{" "}
+                        Solo si anuncias en Meta: avisa a Meta cuando un lead agenda o compra. Necesitas el Dataset ID
+                        de Conversions API — reutiliza el mismo token de arriba.{" "}
                         <a href="https://www.loom.com/share/84096970899c429e84343a47f8c67c7a" target="_blank" rel="noreferrer" className="underline">Ver video guía</a>
                         {!adsConfigured && " · Guarda primero Meta Ads Insights (el token)."}
                         {!websiteUrl && " · Este proyecto no tiene sitio web registrado en Fuentes."}
@@ -2939,32 +2949,41 @@ const AccordionStepCard = ({
     label,
     isDone,
     isActive,
+    isOptional = false,
     onReopen,
     children,
 }: {
     label: string;
     isDone: boolean;
     isActive: boolean;
+    /** Opcional: se lista siempre plegada, nunca se abre sola ni bloquea el paso. */
+    isOptional?: boolean;
     onReopen: () => void;
     children: ReactNode;
 }) => {
-    if (isDone && !isActive) {
-        return (
-            <button
-                type="button"
-                onClick={onReopen}
-                className="flex w-full items-center justify-between rounded-lg border bg-muted/30 px-4 py-3 text-sm transition-colors hover:bg-muted/50"
-            >
-                <span className="flex items-center gap-2 font-medium">
-                    <CheckCircle2 className="h-4 w-4 text-primary" />
-                    {label}
-                </span>
-                <span className="text-muted-foreground">Configurado</span>
-            </button>
-        );
-    }
-    if (!isDone && !isActive) return null;
-    return <>{children}</>;
+    if (isActive) return <>{children}</>;
+    // Una obligatoria pendiente no se lista: el acordeón ya la abrió arriba.
+    // Una opcional pendiente SÍ, para que el negocio sepa que existe y pueda
+    // configurarla ahora si quiere, sin que le estorbe si no anuncia en Meta.
+    if (!isDone && !isOptional) return null;
+    return (
+        <button
+            type="button"
+            onClick={onReopen}
+            className="flex w-full items-center justify-between rounded-lg border bg-muted/30 px-4 py-3 text-sm transition-colors hover:bg-muted/50"
+        >
+            <span className="flex items-center gap-2 font-medium">
+                {isDone
+                    ? <CheckCircle2 className="h-4 w-4 text-primary" />
+                    : <CirclePlus className="h-4 w-4 text-muted-foreground" />}
+                {label}
+                {isOptional && !isDone ? (
+                    <Badge variant="outline" className="text-[10px] font-normal">Opcional</Badge>
+                ) : null}
+            </span>
+            <span className="text-muted-foreground">{isDone ? "Configurado" : "Configurar"}</span>
+        </button>
+    );
 };
 
 const ConnectStep = ({ project }: { project: OnboardingBreProjectV1 }) => {
@@ -3041,9 +3060,17 @@ const ConnectStep = ({ project }: { project: OnboardingBreProjectV1 }) => {
         { metaAdsConfigured, metaCapiConfigured, googleCalendarConfigured, notificationsConfigured, openaiBotConfigured },
         objective,
     );
-    const clientIntegrationsDone = requirements.every((item) => item.done);
+    // Solo las obligatorias deciden si el paso está completo: Meta Ads y Meta
+    // CAPI son opcionales (SL-PMO-014) y se configuran, si el negocio anuncia
+    // en Meta, desde /integraciones cuando quiera.
+    const progress = connectStepProgress(requirements);
+    const clientIntegrationsDone = progress.complete;
     const [manualActiveKey, setManualActiveKey] = useState<string | null>(null);
-    const activeKey = manualActiveKey ?? requirements.find((item) => !item.done)?.key ?? null;
+    // El acordeón avanza solo por las obligatorias; una opcional únicamente se
+    // abre si el negocio la pulsa a propósito.
+    const activeKey = manualActiveKey
+        ?? requirements.find((item) => !item.optional && !item.done)?.key
+        ?? null;
     const handleStepSaved = () => {
         invalidateStatus();
         setManualActiveKey(null);
@@ -3146,9 +3173,13 @@ const ConnectStep = ({ project }: { project: OnboardingBreProjectV1 }) => {
                         ) : (
                             <>
                                 <p className="text-sm text-muted-foreground">
-                                    Completaste tus {requirements.length} integraciones ({requirements.map((item) => item.label).join(", ")}) y ya avisamos a nuestro equipo.
+                                    Completaste tus {progress.total} integraciones obligatorias
+                                    ({requirements.filter((item) => !item.optional).map((item) => item.label).join(", ")})
+                                    y ya avisamos a nuestro equipo.
                                     Estamos creando la cuenta de mensajería de tu negocio y conectándola con tu asistente —
                                     te avisaremos por correo cuando tu dashboard esté activo (normalmente en unas horas).
+                                    Si anuncias en Meta, podrás conectar Meta Ads y Meta CAPI desde <strong>Integraciones</strong>
+                                    {" "}en cuanto tu dashboard esté listo.
                                 </p>
                                 <div className="flex flex-wrap items-center justify-between gap-3">
                                     <span className="flex items-center gap-2 text-sm text-muted-foreground">
@@ -3169,9 +3200,9 @@ const ConnectStep = ({ project }: { project: OnboardingBreProjectV1 }) => {
         );
     }
 
-    const missingItems = requirements.filter((item) => !item.done).map((item) => item.label);
-    const missingLabel = missingItems.length ? `Falta completar: ${missingItems.join(", ")}.` : "";
-    const connectedCount = requirements.length - missingItems.length;
+    const missingLabel = progress.missingLabels.length
+        ? `Falta completar: ${progress.missingLabels.join(", ")}.`
+        : "";
     const stepBodies: Record<string, ReactNode> = {
         metaAds: <MetaAdsCard configured={metaAdsConfigured} onSaved={handleStepSaved} />,
         metaCapi: <MetaCapiCard project={project} adsConfigured={metaAdsConfigured} configured={metaCapiConfigured} onSaved={handleStepSaved} />,
@@ -3204,12 +3235,12 @@ const ConnectStep = ({ project }: { project: OnboardingBreProjectV1 }) => {
             <div>
                 <h2 className="text-2xl font-bold">Activa tu dashboard</h2>
                 <p className="mt-1 text-muted-foreground">
-                    Completa tus {requirements.length} integraciones obligatorias. Al terminar, nuestro equipo hace la configuración
+                    Completa tus {progress.total} integraciones obligatorias. Al terminar, nuestro equipo hace la configuración
                     final de tu plataforma y te avisamos por correo cuando el dashboard esté activo.
                 </p>
                 <div className="mt-3 flex items-center gap-3">
-                    <div className="h-2 flex-1 overflow-hidden rounded-full bg-muted"><div className="h-full rounded-full gradient-primary transition-all duration-500" style={{ width: `${(connectedCount / requirements.length) * 100}%` }} /></div>
-                    <span className="whitespace-nowrap text-sm font-medium text-muted-foreground">{connectedCount}/{requirements.length}</span>
+                    <div className="h-2 flex-1 overflow-hidden rounded-full bg-muted"><div className="h-full rounded-full gradient-primary transition-all duration-500" style={{ width: `${(progress.done / progress.total) * 100}%` }} /></div>
+                    <span className="whitespace-nowrap text-sm font-medium text-muted-foreground">{progress.done}/{progress.total}</span>
                 </div>
             </div>
 
@@ -3221,11 +3252,17 @@ const ConnectStep = ({ project }: { project: OnboardingBreProjectV1 }) => {
                     label={item.label}
                     isDone={item.done}
                     isActive={activeKey === item.key}
+                    isOptional={item.optional}
                     onReopen={() => setManualActiveKey(item.key)}
                 >
                     {stepBodies[item.key]}
                 </AccordionStepCard>
             ))}
+
+            <p className="text-sm text-muted-foreground">
+                Meta Ads Insights y Meta CAPI son opcionales: solo sirven si anuncias en Meta, y puedes configurarlos
+                cuando quieras desde <strong>Integraciones</strong> una vez tengas tu dashboard activo.
+            </p>
 
             <div className="flex justify-end">
                 <p className="text-sm text-muted-foreground">{missingLabel}</p>

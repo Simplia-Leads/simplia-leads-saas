@@ -936,6 +936,11 @@ export interface ConnectStepRequirement {
     key: string;
     label: string;
     done: boolean;
+    /**
+     * Opcional = el negocio puede pedir la activación sin completarlo y hacerlo
+     * después desde /integraciones. No cuenta para el contador del paso.
+     */
+    optional: boolean;
 }
 
 export interface ConnectStepIntegrationsStatus {
@@ -957,20 +962,54 @@ export interface ConnectStepIntegrationsStatus {
 // envía los correos desde el Gmail del negocio y agenda citas o reuniones en su
 // Google Calendar. Una sola credencial OAuth cubre ambos usos (ver
 // buildGoogleCalendarAuthUrl).
+// Meta Ads Insights y Meta CAPI son OPCIONALES desde SL-PMO-014: un negocio que
+// no hace publicidad en Meta quedaba bloqueado sin poder entrar nunca al
+// dashboard. Se configuran cuando el negocio quiera desde /integraciones, que
+// pasó a ser el único lugar donde se cambian.
+// Las obligatorias van primero a propósito: el acordeón del paso abre por la
+// primera pendiente, y no debe mandar al negocio a una tarjeta que puede saltarse.
 export const buildConnectStepRequirements = (
     status: ConnectStepIntegrationsStatus,
     _objective: BreOperationalObjective | null | undefined,
 ): ConnectStepRequirement[] => [
-    { key: "metaAds", label: "Meta Ads Insights", done: status.metaAdsConfigured },
-    { key: "metaCapi", label: "Meta CAPI", done: status.metaCapiConfigured },
     {
         key: "googleCalendar",
         label: "Google Calendar y Gmail",
         done: status.googleCalendarConfigured,
+        optional: false,
     },
-    { key: "openaiBot", label: "API key de OpenAI", done: status.openaiBotConfigured },
-    { key: "notifications", label: "Correos de notificación", done: status.notificationsConfigured },
+    { key: "openaiBot", label: "API key de OpenAI", done: status.openaiBotConfigured, optional: false },
+    {
+        key: "notifications",
+        label: "Correos de notificación",
+        done: status.notificationsConfigured,
+        optional: false,
+    },
+    { key: "metaAds", label: "Meta Ads Insights", done: status.metaAdsConfigured, optional: true },
+    { key: "metaCapi", label: "Meta CAPI", done: status.metaCapiConfigured, optional: true },
 ];
+
+export interface ConnectStepProgress {
+    done: number;
+    total: number;
+    complete: boolean;
+    missingLabels: string[];
+}
+
+/**
+ * El avance del paso cuenta SOLO las integraciones obligatorias. Meta puede
+ * quedarse pendiente (o a medias, solo Ads) sin bloquear la activación.
+ */
+export const connectStepProgress = (requirements: ConnectStepRequirement[]): ConnectStepProgress => {
+    const required = requirements.filter((item) => !item.optional);
+    const missing = required.filter((item) => !item.done);
+    return {
+        done: required.length - missing.length,
+        total: required.length,
+        complete: missing.length === 0,
+        missingLabels: missing.map((item) => item.label),
+    };
+};
 
 const GOOGLE_GMAIL_SEND_SCOPE = "https://www.googleapis.com/auth/gmail.send";
 const GOOGLE_CALENDAR_OAUTH_SCOPE = "https://www.googleapis.com/auth/calendar";

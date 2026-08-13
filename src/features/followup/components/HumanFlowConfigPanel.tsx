@@ -1,6 +1,4 @@
 import { ChevronDown, ChevronUp, Loader2, Settings2 } from "lucide-react";
-import { useAuth } from "@/context/useAuth";
-import { PlanLockedOverlay } from "@/shared/ui/PlanLockedOverlay";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -26,7 +24,6 @@ import {
     type AttributeDefinition,
     type HumanFlowConfigState,
 } from "../model/leadActionQueueModel";
-import { MetaCapiConfigSection } from "./MetaCapiConfigSection";
 
 type HumanFlowListKey = keyof Pick<
     HumanFlowConfigState,
@@ -60,7 +57,6 @@ export const HumanFlowConfigPanel = ({
     updateHumanConfigLabel,
     saveHumanConfig,
 }: HumanFlowConfigPanelProps) => {
-    const { planTier } = useAuth();
     return (
     <Collapsible open={isOpen} onOpenChange={onOpenChange}>
         <Card className="border-primary/20 shadow-sm">
@@ -323,24 +319,12 @@ export const HumanFlowConfigPanel = ({
                                 )}
                             </AccordionContent>
                         </AccordionItem>
-
-                        <AccordionItem value="meta-capi">
-                            <AccordionTrigger className="text-sm">
-                                Configurar API CAPI
-                            </AccordionTrigger>
-                            <AccordionContent>
-                                {planTier === "trial" ? (
-                                    <PlanLockedOverlay
-                                        title="Meta CAPI"
-                                        description="El envío de eventos de conversión a Meta se habilita en el plan completo."
-                                    >
-                                        <MetaCapiConfigSection />
-                                    </PlanLockedOverlay>
-                                ) : (
-                                    <MetaCapiConfigSection />
-                                )}
-                            </AccordionContent>
-                        </AccordionItem>
+                        {/*
+                          "Configurar API CAPI" vivía aquí, visible solo en modo
+                          "Entrar como administrador" — es decir, el negocio no
+                          tenía forma de tocarlo. Desde SL-PMO-014 se configura
+                          en /integraciones → pestaña "Meta Ads y CAPI".
+                        */}
                     </Accordion>
 
                     <div className="flex flex-col gap-3 rounded-xl border bg-amber-50/60 px-4 py-3 text-sm text-amber-900 sm:flex-row sm:items-center sm:justify-between">

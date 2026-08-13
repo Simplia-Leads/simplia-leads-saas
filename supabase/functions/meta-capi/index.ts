@@ -9,6 +9,7 @@ import {
     resolveOrganizationIdForAccount,
     setMetaAccessToken,
 } from "../_shared/meta-secrets.ts";
+import { isTrialOrganization } from "../_shared/plan-tier.ts";
 
 const corsHeaders = {
     "Access-Control-Allow-Origin": "*",
@@ -557,6 +558,22 @@ serve(async (req) => {
         // Se resuelve para TODO rol (incluido platform_admin) porque el Vault
         // está keyed por organización, no por cuenta de Chatwoot.
         const organizationId = await resolveOrganizationIdForAccount(supabase, accountId);
+
+        // Gate de plan REAL (SL-PMO-011 §4): el candado de /integraciones solo
+        // evita que se intente. Bloquea escribir configuración y probar, nunca:
+        //  - get_config, porque la UI bloqueada necesita pintar su estado,
+        //  - revoke_token, porque retirar una credencial jamás debe impedirse,
+        //  - send_event, cuyo corte en prueba es responsabilidad del
+        //    TRIAL_PERSIST_GATE de n8n y del frontend; duplicarlo aquí rompería
+        //    a un negocio que pasa de prueba a pagado a mitad de conversación.
+        if (action === "save_config" || action === "test_event") {
+            if (organizationId && await isTrialOrganization(supabase, organizationId)) {
+                return jsonResponse(
+                    { ok: false, error: "Meta CAPI se habilita en el plan completo." },
+                    { status: 403 },
+                );
+            }
+        }
 
         if (action === "get_config") {
             if (!canConfigureMetaCapi(authProfile.role)) {

@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { metaAdsInsightsClient } from "@/infrastructure/supabase/MetaAdsInsightsClient";
-import type { SaveMetaAdsCampaignConfigParams } from "../model/metaAdsInsightsModel";
+import type { SaveMetaAdsCampaignConfigParams } from "@/domain/meta/metaAdsConfig";
 
 const META_ADS_CONFIG_QUERY_KEY = ["meta-ads-campaign-config"];
 const META_ADS_INSIGHTS_QUERY_KEY = ["meta-campaign-insights"];

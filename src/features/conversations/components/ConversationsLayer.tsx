@@ -32,7 +32,7 @@ import {
 } from "@/components/ui/select";
 import { getGuayaquilDateString, getGuayaquilTimeString } from "@/lib/guayaquilTime";
 import { metaCapiClient } from "@/infrastructure/supabase/MetaCapiClient";
-import type { MetaCapiEventKind, MetaCapiLeadPayload } from "@/features/followup/model/metaCapiModel";
+import type { MetaCapiEventKind, MetaCapiLeadPayload } from "@/domain/meta/metaCapiConfig";
 import { friendlyErrorMessage } from "@/lib/displayCopy";
 import { ManualSaleDialog } from "@/features/manual-sale/components/ManualSaleDialog";
 

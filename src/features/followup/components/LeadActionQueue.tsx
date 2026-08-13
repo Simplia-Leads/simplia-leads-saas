@@ -86,7 +86,7 @@ import { FollowupQueueTable } from "./FollowupQueueTable";
 import { SalesReportPanel } from "./SalesReportPanel";
 import { HumanFlowConfigPanel } from "./HumanFlowConfigPanel";
 import { LeadMessageHistoryDialog } from "./LeadMessageHistoryDialog";
-import type { MetaCapiEventKind, MetaCapiLeadPayload } from "../model/metaCapiModel";
+import type { MetaCapiEventKind, MetaCapiLeadPayload } from "@/domain/meta/metaCapiConfig";
 
 type QueueLead = Omit<DashboardQueueLead, "id" | "labels" | "meta" | "source"> &
     Partial<ResolvedConversation> & {

@@ -46,8 +46,11 @@ export function canConfigureMetaAds(role: string | null): boolean {
   return role === 'platform_admin' || role === 'company_owner' || role === 'company_admin';
 }
 
+// Mismos roles que Meta Ads: ambos formularios viven juntos en la pestaña Meta
+// de /integraciones (SL-PMO-014). El backend ya admitía company_admin, así que
+// esta era la mitad desalineada del par.
 export function canConfigureMetaCapi(role: string | null): boolean {
-  return role === 'platform_admin' || role === 'company_owner';
+  return role === 'platform_admin' || role === 'company_owner' || role === 'company_admin';
 }
 
 export function canAccessCriticalReportProfile(

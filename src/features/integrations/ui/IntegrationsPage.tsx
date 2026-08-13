@@ -1,26 +1,36 @@
 import { useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Loader2, Plug, ShieldAlert } from "lucide-react";
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
-import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Loader2, Plug } from "lucide-react";
+import { Card, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useAuth } from "@/context/useAuth";
 import { listChannels } from "@/infrastructure/supabase/OrganizationIntegrationsClient";
 import { PageHeader } from "@/shared/ui/brand";
-import { buildChannelCardModels, resolveEffectiveTier, unknownChannels } from "../model/integrationsModel";
-import { ChannelCard } from "./ChannelCard";
+import { resolveEffectiveTier } from "../model/integrationsModel";
+import {
+    INTEGRATIONS_TAB_PARAM,
+    integrationsTabLabel,
+    parseIntegrationsTab,
+    type IntegrationsTab,
+} from "../model/integrationsTabs";
+import { ChannelsTab } from "./ChannelsTab";
+import { MetaIntegrationsTab } from "./MetaIntegrationsTab";
 import { WidgetSnippetDialog } from "./WidgetSnippetDialog";
 
 const CHANNELS_QUERY_KEY = ["integrations", "channels"];
 
-// /integraciones — canales de Chatwoot (SL-PMO-013). Seis canales en el
-// catálogo: WhatsApp, Telegram y Sitio web son autoservicio; Facebook,
-// Instagram y TikTok son de conexión asistida porque Chatwoot no permite
-// crearlos por API. Free trial: solo Telegram, tope de 1 (SL-PMO-011).
+// /integraciones tiene dos pestañas:
+//  - "Canales": los inboxes de Chatwoot (SL-PMO-013). Seis en el catálogo:
+//    WhatsApp, Telegram y Sitio web son autoservicio; Facebook, Instagram y
+//    TikTok son de conexión asistida porque Chatwoot no permite crearlos por
+//    API. Free trial: solo Telegram, tope de 1 (SL-PMO-011).
+//  - "Meta Ads y CAPI": publicidad y eventos de conversión (SL-PMO-014), que
+//    NO son canales de conversación y son completamente opcionales.
 const IntegrationsPage = () => {
     const { planTier } = useAuth();
     const queryClient = useQueryClient();
+    const [searchParams, setSearchParams] = useSearchParams();
     const [snippet, setSnippet] = useState<{ websiteToken: string; baseUrl: string } | null>(null);
 
     const query = useQuery({
@@ -30,6 +40,16 @@ const IntegrationsPage = () => {
 
     const handleChanged = () => {
         void queryClient.invalidateQueries({ queryKey: CHANNELS_QUERY_KEY });
+    };
+
+    // La pestaña vive en la URL para que "Configurar en Integraciones" desde
+    // Tendencias pueda enlazar directo a /integraciones?tab=meta.
+    const activeTab = parseIntegrationsTab(searchParams.get(INTEGRATIONS_TAB_PARAM));
+    const handleTabChange = (value: string) => {
+        const next = parseIntegrationsTab(value);
+        const params = new URLSearchParams(searchParams);
+        params.set(INTEGRATIONS_TAB_PARAM, next);
+        setSearchParams(params, { replace: true });
     };
 
     if (query.isLoading) {
@@ -52,6 +72,8 @@ const IntegrationsPage = () => {
     const snapshot = query.data;
     if (!snapshot) return null;
 
+    // Sin cuenta de Chatwoot no hay account_id, y tanto los canales como la
+    // configuración de Meta se guardan contra él: no hay nada usable todavía.
     if (!snapshot.chatwootConfigured) {
         return (
             <Card>
@@ -69,81 +91,39 @@ const IntegrationsPage = () => {
         );
     }
 
-    // Chatwoot rechazó o no respondió: antes esto salía como un texto técnico
-    // en rojo ("HTTP 403"). Ahora se explica y se ofrece qué hacer.
-    if (snapshot.failure) {
-        const credentialsRejected = snapshot.failure === "credentials_rejected";
-        return (
-            <div className="space-y-6">
-                <PageHeader eyebrow="Canales" title="Integraciones" description="Conecta a tu asistente los canales por donde tus clientes te escriben." />
-                <Alert variant="destructive">
-                    <ShieldAlert className="h-4 w-4" />
-                    <AlertTitle>
-                        {credentialsRejected ? "No podemos leer tus canales" : "Chatwoot no responde ahora mismo"}
-                    </AlertTitle>
-                    <AlertDescription className="space-y-3">
-                        <p>{snapshot.failureMessage}</p>
-                        <p className="text-sm">
-                            {credentialsRejected
-                                ? "Tus conversaciones no se pierden: solo hay que volver a conectar la cuenta. Escríbenos desde Ayuda y lo resolvemos."
-                                : "Suele ser temporal. Si sigue igual en unos minutos, avísanos desde Ayuda."}
-                        </p>
-                        <Button variant="outline" size="sm" onClick={() => void query.refetch()}>
-                            Reintentar
-                        </Button>
-                    </AlertDescription>
-                </Alert>
-            </div>
-        );
-    }
-
     const tier = resolveEffectiveTier(snapshot, planTier);
-    const cards = buildChannelCardModels(snapshot, tier);
-    const others = unknownChannels(snapshot.channels);
 
     return (
         <div className="space-y-6">
             <PageHeader
-                eyebrow="Canales"
+                eyebrow="Canales e integraciones"
                 title="Integraciones"
-                description="Conecta a tu asistente los canales por donde tus clientes te escriben."
+                description="Conecta a tu asistente los canales por donde tus clientes te escriben y, si anuncias en Meta, tu publicidad."
             />
 
-            {cards.map((model) => (
-                <ChannelCard
-                    key={model.entry.slug}
-                    model={model}
-                    onChanged={handleChanged}
-                    onWidgetSnippet={setSnippet}
-                />
-            ))}
+            <Tabs value={activeTab} onValueChange={handleTabChange} className="space-y-6">
+                <TabsList className="grid h-auto w-full grid-cols-1 gap-1 sm:grid-cols-2 lg:w-auto">
+                    {(["canales", "meta"] as IntegrationsTab[]).map((tab) => (
+                        <TabsTrigger key={tab} value={tab}>
+                            {integrationsTabLabel(tab)}
+                        </TabsTrigger>
+                    ))}
+                </TabsList>
 
-            {/*
-              Cualquier inbox cuyo tipo el catálogo no conoce todavía. Se
-              muestra en vez de ocultarse: si Chatwoot añade un canal nuevo,
-              el negocio lo ve aquí sin esperar a un despliegue nuestro.
-            */}
-            {others.length > 0 && (
-                <Card>
-                    <CardHeader>
-                        <CardTitle>Otros canales</CardTitle>
-                        <CardDescription>
-                            Canales activos en tu cuenta que todavía no se configuran desde SimpliaLeads. Funcionan con
-                            normalidad; para cambiarlos, escríbenos desde Ayuda.
-                        </CardDescription>
-                    </CardHeader>
-                    <CardContent className="space-y-2">
-                        {others.map((channel) => (
-                            <div key={channel.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border p-3 text-sm">
-                                <span className="font-medium">{channel.name}</span>
-                                <Badge variant="outline" className="text-[10px]">
-                                    {channel.unknownChannelLabel ?? channel.chatwootChannelType}
-                                </Badge>
-                            </div>
-                        ))}
-                    </CardContent>
-                </Card>
-            )}
+                <TabsContent value="canales" className="space-y-6">
+                    <ChannelsTab
+                        snapshot={snapshot}
+                        tier={tier}
+                        onChanged={handleChanged}
+                        onWidgetSnippet={setSnippet}
+                        onRetry={() => void query.refetch()}
+                    />
+                </TabsContent>
+
+                <TabsContent value="meta" className="space-y-6">
+                    <MetaIntegrationsTab tier={tier} />
+                </TabsContent>
+            </Tabs>
 
             <WidgetSnippetDialog
                 snippet={snippet}

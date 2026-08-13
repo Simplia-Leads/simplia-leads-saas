@@ -3,7 +3,7 @@ import { metaCapiClient } from "@/infrastructure/supabase/MetaCapiClient";
 import type {
     SaveMetaCapiConfigParams,
     TestMetaCapiEventParams,
-} from "../model/metaCapiModel";
+} from "@/domain/meta/metaCapiConfig";
 
 export const META_CAPI_CONFIG_QUERY_KEY = ["meta-capi-config"];
 
