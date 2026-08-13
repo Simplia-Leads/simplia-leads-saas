@@ -1,8 +1,10 @@
 # Operación de Soporte: SLA, canales y ciclo de vida del ticket
 
-**Corte:** 30 de julio de 2026
+**Corte:** 12 de agosto de 2026 (antes: 30 de julio de 2026)
 **Estado:** vigente y desplegado en producción, incluida la automatización de SLA (recordatorio/cierre)
-**Relacionado:** `docs/business/SL-PMO-009_Revision_Funcional_Control_Cambios_Soporte_SimpliaLeads_v1.0.md` (registro de decisión), `IMPLEMENTACION_TECNICA_CENTRO_AYUDA_SOPORTE.md` (arquitectura), `OPERACION_APROBACION_PUBLICACION_CONTENIDO.md` (contenido editorial)
+**Relacionado:** `docs/business/SL-PMO-009_Revision_Funcional_Control_Cambios_Soporte_SimpliaLeads_v1.0.md` (registro de decisión), `IMPLEMENTACION_TECNICA_CENTRO_AYUDA_SOPORTE.md` (arquitectura), `OPERACION_APROBACION_PUBLICACION_CONTENIDO.md` (contenido editorial), `docs/integraciones/CANALES_DE_CHATWOOT.md` §4 (runbook de los tickets `integraciones:*`)
+
+**Cambio del 2026-08-12:** se añade §5.4, el tipo de ticket `integraciones:*` para la conexión asistida de Facebook/Instagram/TikTok (SL-PMO-013).
 
 ## 1. Modelo de soporte: híbrido
 
@@ -159,6 +161,16 @@ Los adjuntos se muestran en una galería (`SupportAttachmentGallery`, compartida
 
 **Gotcha resuelto el 2026-08-01**: antes el adjunto era un botón que hacía `window.open(await resolveUrl(id))`. El `await` rompe la cadena del gesto del usuario, así que el navegador lo trata como ventana emergente y **lo bloquea en silencio** — el clic no hacía absolutamente nada, en ambos lados. Ahora las URLs firmadas se resuelven al abrir el ticket y se renderizan como enlaces `<a>` reales (que nunca se bloquean y permiten copiar/abrir en pestaña nueva). Por eso la vigencia de la URL firmada subió de 5 minutos a 1 hora: con 5 minutos, un panel abierto un rato dejaba de servir las vistas previas sin ninguna señal.
 
+### 5.4 Tickets de conexión de canales (`integraciones:*`)
+
+Desde 2026-08-12 hay un tipo de ticket que **no es una incidencia sino una tarea operativa**: la conexión asistida de Facebook, Instagram y TikTok (SL-PMO-013).
+
+- Se reconocen porque el campo **`module` empieza por `integraciones:`** (`integraciones:facebook`, `integraciones:instagram`, `integraciones:tiktok`). Categoría `configuration`, prioridad `p3`.
+- Los genera el propio negocio desde `/integraciones` con el botón «Solicitar conexión». No hay cola aparte ni tabla nueva: entran por el mismo flujo que cualquier otro ticket, con su número `SUP-…`, su SLA y su aviso por correo.
+- **Por qué existen**: la API de Chatwoot no permite crear esos tres canales; requieren un OAuth que solo puede ejecutar Chatwoot con su propia app de Meta. Los conecta un agente de Simplia dentro de la cuenta de Chatwoot del negocio.
+- **Runbook paso a paso: `docs/integraciones/CANALES_DE_CHATWOOT.md` §4.** Incluye los requisitos previos que conviene confirmar con el negocio antes de agendar el trabajo (una cuenta de Instagram no profesional o una página sin administrador bloquean el alta a mitad del proceso).
+- Mientras el ticket siga abierto, el negocio ve «Solicitud SUP-… en curso» en su tarjeta y no puede volver a pedirlo. **Al resolverlo se le notifica y el botón se rehabilita**, así que conviene resolverlo solo cuando el canal esté realmente conectado y verificado.
+
 ## 6. Escalamiento y responsables
 
 | Situación | Responsable | Acción |
@@ -169,6 +181,7 @@ Los adjuntos se muestran en una galería (`SupportAttachmentGallery`, compartida
 | P0/P1 sin responsable pasado el 50% del plazo de primera respuesta | Responsable de Soporte | Reasignar de inmediato |
 | Caso cerrado automáticamente por falta de respuesta | Agente original | Confirmar que el cierre fue correcto; si el cliente reabre, retomar con el contexto ya guardado |
 | Tres dudas repetidas sobre el mismo tema | Producto / Contenido | Evaluar como candidato a FAQ o video nuevo |
+| Ticket `integraciones:*` (conexión de canal) | Agente de turno | Tarea operativa, no incidencia: seguir `docs/integraciones/CANALES_DE_CHATWOOT.md` §4 y resolver solo con el canal ya verificado |
 
 ## 7. Aislamiento multi-tenant
 
