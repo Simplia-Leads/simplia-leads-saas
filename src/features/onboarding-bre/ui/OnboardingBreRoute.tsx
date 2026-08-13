@@ -2584,7 +2584,8 @@ const OpenAiBotKeyCard = ({
                     <CardTitle className="text-lg">API key de OpenAI</CardTitle>
                     <CardDescription>
                         Tu asistente conversacional funciona con tu propia cuenta de OpenAI. Necesitas crear una cuenta,
-                        un proyecto y una clave, y pegarla aquí.
+                        un proyecto y una clave, y pegarla aquí.{" "}
+                        <a href="https://www.loom.com/share/095af5878e1a45de9d501a3b3dfeac5f" target="_blank" rel="noreferrer" className="underline">Ver video guía</a>
                     </CardDescription>
                 </CardHeader>
                 <CardContent className="space-y-3">
