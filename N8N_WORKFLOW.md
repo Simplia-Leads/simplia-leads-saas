@@ -1488,8 +1488,27 @@ N8N_API_TOKEN=... npm run verify:n8n
 ```
 
 Cubre §9.1, §12, §13, §14, §15, que `settings.binaryMode` siga en `separate`, que los dos workflows sigan
-apuntando al manejador de errores (§19) y las 4 reglas propias del workflow de campañas. **Ejecutarlo siempre
-después de tocar un workflow a mano**, que es justo cuando esto se rompe.
+apuntando al manejador de errores (§19), **que todo nodo Code compile** (§17.3) y las 4 reglas propias del
+workflow de campañas. **Ejecutarlo siempre después de tocar un workflow a mano**, que es justo cuando esto se
+rompe.
+
+### 17.3 Un nodo Code con la sintaxis rota no se detecta al guardar
+
+**n8n NO valida el JavaScript al guardar.** Un pegado accidental dentro del editor se guarda tal cual y solo
+revienta cuando ese nodo se ejecuta — en producción, contra un cliente real.
+
+Pasó el **2026-08-06**: la ejecución `575` de `reuniones` murió con
+`SyntaxError: Unexpected identifier 'TZ_FALLBACK'` porque en `activation schedule` había quedado
+`constTESTTTTTTT TZ_FALLBACK = 'America/Guayaquil';` en lugar de `const TZ_FALLBACK = ...`. Alguien escribió
+"TESTTTTTTT" dentro de la palabra `const` sin darse cuenta. Ese nodo es el que decide si el bot contesta, así
+que corta el flujo **en cada mensaje**: el bot se quedó completamente mudo, no en un caso raro.
+
+Lo cubre ahora la regla `todos los nodos Code compilan` de `verify-n8n.mjs`, que nombra el nodo roto y su error.
+
+**Detalle de implementación que importa:** n8n evalúa los nodos Code como cuerpo de una función **async**, así
+que hay que compilarlos con el constructor `AsyncFunction`. Hacerlo con `new Function` a secas marca como
+rotos todos los nodos que usan `await` de nivel superior — que son la mayoría de los que llaman a Gmail,
+Calendar o Chatwoot — y la regla se vuelve inútil por ruido.
 
 > **Recomendación operativa**: editar por API con la receta de la sección 0 en vez de a mano. La interfaz de
 > n8n guarda el workflow **entero** tal como lo tenga cargado esa pestaña, así que una pestaña abierta desde

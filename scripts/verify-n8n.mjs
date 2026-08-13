@@ -83,7 +83,33 @@ const REGLAS = [
         porque: "Sin errorWorkflow, cuando el bot falla no se entera nadie: ni correo, ni WhatsApp, ni fila en n8n_error_logs. Estuvo así hasta el 2026-08-05.",
         check: (w) => w.settings?.errorWorkflow === TECHNICAL_SUPPORT_ID,
     },
+    {
+        id: "todos los nodos Code compilan",
+        ambos: true,
+        porque: "n8n NO valida la sintaxis al guardar: un pegado accidental dentro del editor se guarda tal cual y solo revienta cuando ese nodo se ejecuta. El 2026-08-06 la ejecución 575 de reuniones murió con \"Unexpected identifier 'TZ_FALLBACK'\" porque en 'activation schedule' había quedado \"constTESTTTTTTT TZ_FALLBACK\" en lugar de \"const TZ_FALLBACK\" — y ese nodo corta el flujo en cada mensaje, así que el bot dejó de responder por completo.",
+        check: (w) => nodosCodeRotos(w).length === 0,
+        detalle: (w) => nodosCodeRotos(w).map(({ nombre, error }) => `${nombre}: ${error}`).join(" | "),
+    },
 ];
+
+/**
+ * Nodos Code cuyo JavaScript no compila. n8n los evalúa como cuerpo de una
+ * función ASYNC, así que hay que compilarlos igual: con `new Function` a secas,
+ * todo nodo que use `await` de nivel superior daría un falso positivo.
+ */
+const nodosCodeRotos = (w) => {
+    const AsyncFunction = Object.getPrototypeOf(async function () {}).constructor;
+    return (w.nodes ?? [])
+        .filter((n) => typeof n.parameters?.jsCode === "string" && n.parameters.jsCode.trim())
+        .flatMap((n) => {
+            try {
+                new AsyncFunction(n.parameters.jsCode);
+                return [];
+            } catch (error) {
+                return [{ nombre: n.name, error: error.message }];
+            }
+        });
+};
 
 /** Reglas del módulo Campañas, que es un workflow aparte y con otra forma. */
 const REGLAS_CAMPANAS = [
@@ -155,6 +181,11 @@ for (const [etiqueta, id] of Object.entries(WORKFLOWS)) {
             console.log(`  OK     ${regla.id}`);
         } else {
             fallos += 1;
+            // Una regla puede aportar QUÉ falló (por ejemplo, en qué nodo). Sin
+            // eso, un fallo obliga a buscarlo a mano por todo el workflow.
+            if (!detalle && regla.detalle) {
+                try { detalle = ` (${regla.detalle(w)})`; } catch { /* el detalle nunca debe tapar el fallo */ }
+            }
             console.error(`  FALLA  ${regla.id}${detalle}`);
             console.error(`         ${regla.porque}`);
         }
@@ -182,6 +213,11 @@ for (const [etiqueta, id] of Object.entries(WORKFLOWS)) {
             console.log(`  OK     ${regla.id}`);
         } else {
             fallos += 1;
+            // Una regla puede aportar QUÉ falló (por ejemplo, en qué nodo). Sin
+            // eso, un fallo obliga a buscarlo a mano por todo el workflow.
+            if (!detalle && regla.detalle) {
+                try { detalle = ` (${regla.detalle(w)})`; } catch { /* el detalle nunca debe tapar el fallo */ }
+            }
             console.error(`  FALLA  ${regla.id}${detalle}`);
             console.error(`         ${regla.porque}`);
         }
