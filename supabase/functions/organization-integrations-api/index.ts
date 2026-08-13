@@ -27,6 +27,7 @@ import {
     type ChannelSlug,
     type PlanTier,
 } from "../_shared/channel-catalog.ts";
+import { resolveOrgPlanTier } from "../_shared/plan-tier.ts";
 import { resolveChatwootProfileAccess, resolveOrganizationChatwootBaseUrl } from "../_shared/chatwoot-instance.ts";
 import { N8N_BASE_URL, createOrUpdateN8nGoogleCalendarCredential } from "../_shared/n8n.ts";
 import { buildGoogleCalendarOAuthCallbackUrl, createGoogleOAuthState } from "../_shared/google-oauth-state.ts";
@@ -521,16 +522,6 @@ const resolveOrgChatwootAccess = async (supabase: SupabaseClient, organizationId
 // /integraciones — soporte para el catálogo de canales y su salud.
 // ----------------------------------------------------------------------
 
-/**
- * Tier de plan de la organización. Por defecto "paid": una organización sin
- * fila de prueba y sin suscripción no debe degradarse por accidente (misma
- * política que public.organization_plan_tier).
- */
-const resolveOrgPlanTier = async (supabase: SupabaseClient, organizationId: string): Promise<PlanTier> => {
-    const { data } = await supabase.rpc("organization_plan_tier", { p_organization_id: organizationId });
-    return cleanText(data) === "trial" ? "trial" : "paid";
-};
-
 const PROVIDER_SEVERITY_ORDER = ["downtime", "degraded", "maintenance", "unknown", "operational"];
 
 const worstProviderStatus = (statuses: string[]): string | null => {
@@ -767,27 +758,25 @@ const assertTrialActivationReady = async (
     const status = await getStatusForOrg(supabase, supabaseUrl, organizationId);
     const accountId = normalizeAccountId(status.chatwootAccountId);
     const googleRequired = requiresGoogleIntegration(status.operationalObjective);
+    // Meta ya no entra aquí (SL-PMO-014): es opcional, así que su ausencia no
+    // puede impedir que arranque la prueba de un negocio que no anuncia en Meta.
+    // Si el negocio SÍ dejó configuración Meta en staging, la copia a cw.* ya
+    // ocurrió antes de llegar aquí y sus fallos se reportan como warning.
     if (
         !accountId ||
         !status.chatwootConfigured ||
         !status.webhookConfigured ||
-        !status.metaAdsConfigured ||
-        !status.metaCapiConfigured ||
         (googleRequired && !status.googleCalendarConfigured)
     ) {
         throw new Error("La activación técnica sigue incompleta; vuelve a guardar las credenciales después de corregir las integraciones.");
     }
 
-    const cw = supabase.schema("cw");
-    const [{ data: metaAds }, { data: metaCapi }, { data: projects, error: projectsError }] = await Promise.all([
-        cw.from("meta_ads_configs").select("account_id").eq("account_id", accountId).eq("enabled", true).maybeSingle(),
-        cw.from("meta_capi_configs").select("account_id").eq("account_id", accountId).eq("enabled", true).maybeSingle(),
-        supabase.schema("bre").from("projects").select("id").eq("organization_id", organizationId),
-    ]);
+    const { data: projects, error: projectsError } = await supabase
+        .schema("bre")
+        .from("projects")
+        .select("id")
+        .eq("organization_id", organizationId);
     if (projectsError) throw new Error(projectsError.message);
-    if (!metaAds || !metaCapi) {
-        throw new Error("La configuración Meta todavía no fue copiada a la cuenta de Chatwoot.");
-    }
 
     const projectIds = ((projects ?? []) as UnknownRecord[]).map((project) => cleanText(project.id)).filter(Boolean);
     if (!projectIds.length) throw new Error("La organización no tiene una configuración inicial lista para activar.");
@@ -958,10 +947,14 @@ serve(async (req) => {
             return jsonResponse({ ok: true, status: { openaiBotConfigured: true } });
         }
 
-        // El negocio terminó sus integraciones (Meta Ads Insights + Meta CAPI,
-        // Google Calendar + Gmail, y su propia API key de OpenAI para el bot):
-        // avisar a Simplia que falta solo la configuración manual de Chatwoot y
-        // la carga de la clave de la app.
+        // El negocio terminó sus integraciones OBLIGATORIAS (Google Calendar +
+        // Gmail y su propia API key de OpenAI para el bot): avisar a Simplia que
+        // falta solo la configuración manual de Chatwoot y la carga de la clave
+        // de la app.
+        //
+        // Meta Ads Insights y Meta CAPI ya NO se exigen (SL-PMO-014): un negocio
+        // que no anuncia en Meta quedaba bloqueado sin poder entrar nunca al
+        // dashboard. Se configuran cuando quiera desde /integraciones.
         // Idempotente vía organizations.metadata.activation_requested_at.
         if (action === "request_activation") {
             if (!requireOrgAdmin(profile)) {
@@ -970,12 +963,11 @@ serve(async (req) => {
             const orgStatus = await getStatusForOrg(supabase, supabaseUrl, profile.organizationId);
             const requiresGoogleCalendar = requiresGoogleIntegration(orgStatus.operationalObjective);
             if (
-                !orgStatus.metaAdsConfigured || !orgStatus.metaCapiConfigured
-                || (requiresGoogleCalendar && !orgStatus.googleCalendarConfigured)
+                (requiresGoogleCalendar && !orgStatus.googleCalendarConfigured)
                 || !orgStatus.openaiBotConfigured
             ) {
-                const missingGoogleCalendar = requiresGoogleCalendar ? ", Google Calendar + Gmail" : "";
-                return jsonResponse({ ok: false, error: `Completa Meta Ads Insights, Meta CAPI${missingGoogleCalendar} y tu API key de OpenAI antes de solicitar la activación.` }, { status: 400 });
+                const missingGoogleCalendar = requiresGoogleCalendar ? "Google Calendar + Gmail y " : "";
+                return jsonResponse({ ok: false, error: `Completa ${missingGoogleCalendar}tu API key de OpenAI antes de solicitar la activación.` }, { status: 400 });
             }
 
             const { data: trialActivation, error: trialActivationError } = await supabase.rpc(
@@ -1677,14 +1669,18 @@ serve(async (req) => {
                     adminEmail: ownerEmail,
                     completedAt: project.operational_completed_at ?? null,
                     reviewStatus: cleanText((reviewRow as UnknownRecord | null)?.review_status) || "pending_review",
-                    // El cliente ya completó sus integraciones obligatorias
-                    // (Meta Ads + Meta CAPI, Google Calendar + Gmail, y su
-                    // propia API key de OpenAI para el bot)
+                    // El cliente ya completó sus integraciones OBLIGATORIAS
+                    // (Google Calendar + Gmail y su propia API key de OpenAI
+                    // para el bot). Meta salió de esta condición en SL-PMO-014:
+                    // es opcional y no puede retener una activación.
                     clientIntegrationsReady: Boolean(
-                        orgStatus.metaAdsConfigured && orgStatus.metaCapiConfigured
-                        && (!requiresGoogleIntegration(orgStatus.operationalObjective) || orgStatus.googleCalendarConfigured)
+                        (!requiresGoogleIntegration(orgStatus.operationalObjective) || orgStatus.googleCalendarConfigured)
                         && orgStatus.openaiBotConfigured,
                     ),
+                    // Informativo para Simplia: si el negocio dejó Meta listo en
+                    // el onboarding, se copiará a cw.* al guardar Chatwoot.
+                    metaAdsConfigured: orgStatus.metaAdsConfigured,
+                    metaCapiConfigured: orgStatus.metaCapiConfigured,
                     chatwootCredentialSaved: orgStatus.chatwootConfigured,
                     // Clave del bot: la puso el negocio. Clave de la app: la
                     // pone Simplia en este mismo formulario de activación.
@@ -1746,18 +1742,27 @@ serve(async (req) => {
                 supabase, supabaseUrl, targetOrganizationId, chatwootBaseUrl, apiToken, accountId,
             );
 
-            // El cliente guardó su Meta durante el onboarding en staging (la
-            // cuenta de Chatwoot no existía). Ahora que existe, copiar a las
-            // tablas reales keyed por account_id.
+            // El cliente PUDO guardar su Meta durante el onboarding en staging
+            // (la cuenta de Chatwoot no existía todavía). Ahora que existe, se
+            // copia a las tablas reales keyed por account_id.
+            //
+            // Meta es opcional (SL-PMO-014): que no haya nada en staging es un
+            // caso normal y no genera ni advertencia ni error. Lo que sí se
+            // avisa es una configuración A MEDIAS, porque suele significar que
+            // el negocio empezó y se quedó a mitad, y desde /integraciones
+            // puede terminarla.
             let metaCopySucceeded = true;
-            let pendingMetaComplete = false;
             try {
                 const pendingMeta = await getPendingMetaConfig(supabase, targetOrganizationId);
-                pendingMetaComplete = Boolean(
-                    cleanText(pendingMeta?.ad_account_id)
-                    && cleanText(pendingMeta?.dataset_id)
-                    && cleanText(pendingMeta?.access_token),
-                );
+                const hasStagedToken = Boolean(cleanText(pendingMeta?.access_token));
+                const hasStagedAds = Boolean(cleanText(pendingMeta?.ad_account_id));
+                const hasStagedCapi = Boolean(cleanText(pendingMeta?.dataset_id));
+                if (hasStagedToken && hasStagedAds !== hasStagedCapi) {
+                    warnings.push(
+                        `Configuración Meta parcial en el onboarding: solo ${hasStagedAds ? "Meta Ads Insights" : "Meta CAPI"}. `
+                        + "El negocio puede completarla desde Integraciones cuando quiera.",
+                    );
+                }
                 const cw = supabase.schema("cw");
                 if (cleanText(pendingMeta?.ad_account_id) && cleanText(pendingMeta?.access_token)) {
                     const { error: adsError } = await cw.from("meta_ads_configs").upsert({
@@ -1822,9 +1827,14 @@ serve(async (req) => {
 
             let trialActivation: UnknownRecord | null = null;
             if (trialRow) {
-                if (!webhookConfigured || !pendingMetaComplete || !metaCopySucceeded || !technicalReviewSucceeded) {
+                // pendingMetaComplete salió de esta condición en SL-PMO-014:
+                // Meta es opcional y su ausencia no puede impedir que arranque
+                // la prueba. metaCopySucceeded SÍ sigue: si el negocio dejó
+                // configuración Meta y la copia falló, hay que corregirlo antes
+                // de dar por buena la activación.
+                if (!webhookConfigured || !metaCopySucceeded || !technicalReviewSucceeded) {
                     throw new Error(
-                        "Las credenciales se guardaron, pero no se completaron el webhook, la configuración Meta o la revisión técnica. La prueba no comenzó; corrige la advertencia y reintenta.",
+                        "Las credenciales se guardaron, pero no se completaron el webhook, la copia de la configuración Meta o la revisión técnica. La prueba no comenzó; corrige la advertencia y reintenta.",
                     );
                 }
                 await assertTrialActivationReady(supabase, supabaseUrl, targetOrganizationId);

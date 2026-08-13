@@ -9,6 +9,7 @@ import {
     resolveOrganizationIdForAccount,
     setMetaAccessToken,
 } from "../_shared/meta-secrets.ts";
+import { isTrialOrganization } from "../_shared/plan-tier.ts";
 
 const corsHeaders = {
     "Access-Control-Allow-Origin": "*",
@@ -704,6 +705,21 @@ serve(async (req) => {
         // Se resuelve para TODO rol (incluido platform_admin) porque el Vault
         // está keyed por organización, no por cuenta de Chatwoot.
         const organizationId = await resolveOrganizationIdForAccount(supabase, accountId);
+
+        // Gate de plan REAL (SL-PMO-011 §4): el candado de /integraciones solo
+        // evita que se intente. Solo bloquea GUARDAR configuración; get_config,
+        // revoke_token y fetch_insights siguen abiertos — el primero para que
+        // la UI bloqueada pinte su estado, el segundo porque retirar una
+        // credencial nunca debe impedirse, y el tercero porque una prueba sin
+        // configuración ya devuelve su propio error explicativo.
+        if (action === "save_config") {
+            if (organizationId && await isTrialOrganization(supabase, organizationId)) {
+                return jsonResponse(
+                    { ok: false, error: "Meta Ads Insights se habilita en el plan completo." },
+                    { status: 403 },
+                );
+            }
+        }
 
         if (action === "get_config") {
             const config = await resolveMetaAdsConfig(supabase, accountId, organizationId);

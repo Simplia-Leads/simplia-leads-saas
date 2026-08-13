@@ -6,8 +6,15 @@ export interface PendingActivationRow {
     adminEmail: string;
     completedAt: string | null;
     reviewStatus: string;
-    /** El cliente ya completó Meta Ads + Meta CAPI + Google + su API key de OpenAI del bot. */
+    /** El cliente ya completó Google + su API key de OpenAI del bot (las obligatorias). */
     clientIntegrationsReady: boolean;
+    /**
+     * Meta es OPCIONAL desde SL-PMO-014: informativo para Simplia, nunca
+     * retiene una activación. Si viene en true, esa configuración se copia a
+     * cw.meta_*_configs al guardar las credenciales de Chatwoot.
+     */
+    metaAdsConfigured: boolean;
+    metaCapiConfigured: boolean;
     /** Las credenciales se guardaron, pero esto no implica que la sincronización inicial haya terminado. */
     chatwootCredentialSaved: boolean;
     /** Clave de OpenAI del bot: la carga el propio negocio en su configuración inicial. */

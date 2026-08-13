@@ -6,7 +6,7 @@ import type {
     SaveMetaCapiConfigParams,
     SendMetaCapiEventParams,
     TestMetaCapiEventParams,
-} from "@/features/followup/model/metaCapiModel";
+} from "@/domain/meta/metaCapiConfig";
 
 const errorMessage = (error: unknown) => {
     if (error instanceof Error) return error.message;

@@ -73,9 +73,15 @@ test("company and platform admins can configure Meta Ads", () => {
     assert.equal(canConfigureMetaAds("marketing"), false);
 });
 
-test("only platform admins can configure Meta CAPI", () => {
+// Mismos roles que Meta Ads: los dos formularios viven juntos en la pestaña
+// Meta de /integraciones (SL-PMO-014), abierta a company_owner/company_admin, y
+// el backend (supabase/functions/meta-capi/index.ts) ya admitía company_admin.
+// El dominio decía otra cosa y era la parte desalineada.
+test("company and platform admins can configure Meta CAPI", () => {
     assert.equal(canConfigureMetaCapi("platform_admin"), true);
-    assert.equal(canConfigureMetaCapi("company_admin"), false);
+    assert.equal(canConfigureMetaCapi("company_owner"), true);
+    assert.equal(canConfigureMetaCapi("company_admin"), true);
+    assert.equal(canConfigureMetaCapi("project_admin"), false);
     assert.equal(canConfigureMetaCapi("operator"), false);
     assert.equal(canConfigureMetaCapi("marketing"), false);
 });

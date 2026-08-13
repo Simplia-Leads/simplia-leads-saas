@@ -108,28 +108,14 @@ export interface MetaCampaignInsightsResponse {
     rows: MetaCampaignInsightRow[];
 }
 
-export interface MetaAdsCampaignConfig {
-    configured: boolean;
-    source?: "database" | "secrets";
-    accountId: number;
-    adAccountId: string;
-    tokenLast4: string;
-    graphApiVersion: string;
-    configuredAt?: string;
-    updatedAt?: string;
-}
-
-export interface MetaAdsCampaignConfigResponse {
-    ok: boolean;
-    config: MetaAdsCampaignConfig;
-}
-
-export interface SaveMetaAdsCampaignConfigParams {
-    adAccountId: string;
-    accessToken?: string;
-    graphApiVersion?: string;
-    accountId?: number;
-}
+// Los tipos de la CONFIGURACIÓN viven en domain/ porque los comparten el
+// formulario de /integraciones, esta tabla y el cliente de infraestructura. Se
+// reexportan aquí para no romper a quien ya los importaba de este modelo.
+export type {
+    MetaAdsCampaignConfig,
+    MetaAdsCampaignConfigResponse,
+    SaveMetaAdsCampaignConfigParams,
+} from "@/domain/meta/metaAdsConfig";
 
 const cleanText = (value: unknown) => String(value ?? "").trim();
 

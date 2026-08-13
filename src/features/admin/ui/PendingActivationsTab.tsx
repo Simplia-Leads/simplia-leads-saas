@@ -450,9 +450,26 @@ export const PendingActivationsTab = ({ orgFilter, onClearOrgFilter }: PendingAc
                                         <TableCell>{row.adminEmail || "—"}</TableCell>
                                         <TableCell>{formatDate(row.completedAt)}</TableCell>
                                         <TableCell>
-                                            <Badge variant={row.clientIntegrationsReady ? "default" : "secondary"}>
-                                                {row.clientIntegrationsReady ? "Completas" : "Pendientes"}
-                                            </Badge>
+                                            <div className="flex flex-wrap items-center gap-1.5">
+                                                <Badge variant={row.clientIntegrationsReady ? "default" : "secondary"}>
+                                                    {row.clientIntegrationsReady ? "Completas" : "Pendientes"}
+                                                </Badge>
+                                                {/*
+                                                  Meta es opcional (SL-PMO-014): informativo,
+                                                  nunca bloquea la activación. Si está, se copia
+                                                  a cw.meta_*_configs al guardar Chatwoot.
+                                                */}
+                                                <Badge variant="outline" className="text-[10px] font-normal">
+                                                    Meta:{" "}
+                                                    {row.metaAdsConfigured && row.metaCapiConfigured
+                                                        ? "Ads + CAPI"
+                                                        : row.metaAdsConfigured
+                                                            ? "solo Ads"
+                                                            : row.metaCapiConfigured
+                                                                ? "solo CAPI"
+                                                                : "sin configurar"}
+                                                </Badge>
+                                            </div>
                                         </TableCell>
                                         <TableCell>
                                             <Badge variant="outline" className={reviewStatusBadgeClassName(row.reviewStatus)}>

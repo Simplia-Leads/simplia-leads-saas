@@ -11,7 +11,7 @@ import {
     Search,
     Settings2,
 } from "lucide-react";
-import { toast } from "sonner";
+import { Link } from "react-router-dom";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -30,14 +30,12 @@ import { canConfigureMetaAds } from "@/domain/auth/permissions";
 import { useAuth } from "@/context/useAuth";
 import { useChatwootAccountId } from "@/hooks/useChatwootAccountId";
 import { formatBusinessLabel } from "@/lib/displayCopy";
-import { useMetaAdsCampaignConfig } from "../hooks/useMetaAdsCampaignConfig";
+import { useMetaAdsCampaignConfig } from "@/hooks/useMetaAdsCampaignConfig";
 import { useMetaCampaignInsights } from "../hooks/useMetaCampaignInsights";
-import { MetaCampaignConfigDialog } from "./MetaCampaignConfigDialog";
 import {
     metaRowMatchesSearch,
     type MetaActionMetric,
     type MetaCampaignInsightRow,
-    type SaveMetaAdsCampaignConfigParams,
 } from "../model/metaAdsInsightsModel";
 
 const PAGE_SIZE = 10;
@@ -151,22 +149,13 @@ export const MetaCampaignInsightsTable = ({ filters }: { filters: DashboardFilte
     const { data, isLoading, isFetching, error, refetch } = useMetaCampaignInsights(filters, {
         enabled: hasChatwootAccountId,
     });
-    const {
-        config,
-        configLoading,
-        configError,
-        refetchConfig,
-        saveConfig,
-        saveConfigError,
-        resetSaveConfig,
-        savingConfig,
-        revokeToken,
-        revokingToken,
-    } = useMetaAdsCampaignConfig(canConfigureCampaigns && hasChatwootAccountId);
+    // Aquí solo se LEE la configuración, para mostrar de qué cuenta salen los
+    // datos. Guardarla y revocar el token vive en /integraciones desde
+    // SL-PMO-014: un único lugar donde cambiar Meta, en vez de tres.
+    const { config, configLoading } = useMetaAdsCampaignConfig(canConfigureCampaigns && hasChatwootAccountId);
     const [search, setSearch] = useState("");
     const [page, setPage] = useState(1);
     const [expandedKey, setExpandedKey] = useState<string | null>(null);
-    const [configOpen, setConfigOpen] = useState(false);
 
     const rows = data?.rows || [];
     const filteredRows = useMemo(
@@ -189,26 +178,6 @@ export const MetaCampaignInsightsTable = ({ filters }: { filters: DashboardFilte
     const isWaitingForAccountId = !hasChatwootAccountId && !data;
     const showEmpty = !isLoading && !isWaitingForAccountId && rows.length === 0 && !error;
 
-    const handleConfigOpenChange = (open: boolean) => {
-        if (open) resetSaveConfig();
-        setConfigOpen(open);
-    };
-
-    const handleSaveConfig = async (params: SaveMetaAdsCampaignConfigParams) => {
-        await saveConfig(params);
-        toast.success("Configuración de Meta Ads actualizada");
-        setConfigOpen(false);
-        await refetchConfig();
-        refetch();
-    };
-
-    const handleRevokeToken = async () => {
-        await revokeToken();
-        toast.success("Token de Meta Ads revocado. Meta Ads queda desactivado hasta que guardes uno nuevo.");
-        await refetchConfig();
-        refetch();
-    };
-
     return (
         <Card>
             <CardHeader className="space-y-4">
@@ -229,15 +198,11 @@ export const MetaCampaignInsightsTable = ({ filters }: { filters: DashboardFilte
                         )}
                         {data?.fetchedAt && <Badge variant="secondary">Actualizado {formatLocalDateTime(data.fetchedAt)}</Badge>}
                         {canConfigureCampaigns && (
-                            <Button
-                                variant="outline"
-                                size="sm"
-                                onClick={() => handleConfigOpenChange(true)}
-                                disabled={configLoading || isWaitingForAccountId}
-                                className="gap-2"
-                            >
-                                {configLoading || isWaitingForAccountId ? <Loader2 className="h-4 w-4 animate-spin" /> : <Settings2 className="h-4 w-4" />}
-                                Configurar campañas
+                            <Button variant="outline" size="sm" asChild className="gap-2">
+                                <Link to="/integraciones?tab=meta">
+                                    {configLoading || isWaitingForAccountId ? <Loader2 className="h-4 w-4 animate-spin" /> : <Settings2 className="h-4 w-4" />}
+                                    Configurar en Integraciones
+                                </Link>
                             </Button>
                         )}
                         <Button variant="outline" size="sm" onClick={() => refetch()} disabled={isFetching} className="gap-2">
@@ -257,7 +222,19 @@ export const MetaCampaignInsightsTable = ({ filters }: { filters: DashboardFilte
                 {error && (
                     <Alert variant="destructive">
                         <AlertTriangle className="h-4 w-4" />
-                        <AlertDescription>{error instanceof Error ? error.message : "No se pudo cargar Meta Ads."}</AlertDescription>
+                        <AlertDescription className="space-y-2">
+                            <p>{error instanceof Error ? error.message : "No se pudo cargar Meta Ads."}</p>
+                            {/*
+                              El caso más común aquí es que Meta Ads no esté
+                              configurado (es OPCIONAL desde SL-PMO-014), así que
+                              el mensaje lleva a donde se arregla.
+                            */}
+                            {canConfigureCampaigns && (
+                                <Link to="/integraciones?tab=meta" className="inline-flex font-medium underline underline-offset-4">
+                                    Configurar Meta Ads en Integraciones
+                                </Link>
+                            )}
+                        </AlertDescription>
                     </Alert>
                 )}
 
@@ -415,19 +392,6 @@ export const MetaCampaignInsightsTable = ({ filters }: { filters: DashboardFilte
                 )}
             </CardContent>
 
-            {canConfigureCampaigns && (
-                <MetaCampaignConfigDialog
-                    open={configOpen}
-                    onOpenChange={handleConfigOpenChange}
-                    config={config}
-                    loading={configLoading}
-                    saving={savingConfig}
-                    error={saveConfigError || configError}
-                    onSave={handleSaveConfig}
-                    onRevoke={handleRevokeToken}
-                    revoking={revokingToken}
-                />
-            )}
         </Card>
     );
 };

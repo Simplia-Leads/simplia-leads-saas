@@ -72,6 +72,34 @@ const REGLAS = [
         check: (w) => /localIsoFromParts/.test(nodo(w, "EXTRACT_CONFIRMATION_TEMPLATE").parameters.jsCode),
     },
     {
+        id: "§19 Meta CAPI solo se llama si está configurado",
+        ambos: true,
+        porque: "Meta CAPI es OPCIONAL (SL-PMO-014). Sin este IF, 'CAPI meta' se dispara igual para un negocio sin configurar: la URL sale '.../v20.0/null/events', Meta responde 400, el nodo revienta y salta una alerta falsa de soporte en CADA cita.",
+        check: (w) => {
+            const gate = nodo(w, "META_CAPI_GATE");
+            const expresiones = JSON.stringify(gate.parameters?.conditions?.conditions ?? []);
+            // El gate mira los dos campos, y es el único que alimenta al payload.
+            return /meta_capi_dataset_id/.test(expresiones)
+                && /meta_capi_access_token/.test(expresiones)
+                && w.connections?.META_CAPI_GATE?.main?.[0]?.[0]?.node === "payload Meta CAPI"
+                && (w.connections?.META_CAPI_GATE?.main?.[1] ?? []).length === 0
+                && alimentadores(w, "payload Meta CAPI").every((origen) => origen === "META_CAPI_GATE");
+        },
+        detalle: (w) => `alimentan a payload Meta CAPI: ${alimentadores(w, "payload Meta CAPI").join(", ") || "nadie"}`,
+    },
+    {
+        id: "§5 el evento Meta sale de Variables, no de literales",
+        ambos: true,
+        porque: "Si el dataset o el token vuelven a quedar escritos a mano en el nodo, TODOS los negocios mandarían sus conversiones a la cuenta de Meta de uno solo.",
+        check: (w) => {
+            const url = nodo(w, "CAPI meta").parameters.url ?? "";
+            const payload = nodo(w, "payload Meta CAPI").parameters.jsCode ?? "";
+            return /meta_capi_dataset_id/.test(url)
+                && /meta_event_source_url/.test(payload)
+                && /meta_system_name/.test(payload);
+        },
+    },
+    {
         id: "settings intactos (binaryMode)",
         ambos: true,
         porque: "binaryMode:'separate' es crítico para los audios; un PUT que lo incluya en el body lo rompe.",
@@ -157,6 +185,23 @@ const nodo = (w, nombre) => {
     const n = w.nodes.find((x) => x.name === nombre);
     if (!n) throw new Error(`falta el nodo "${nombre}"`);
     return n;
+};
+
+/**
+ * Nombres de los nodos que conectan hacia `destino`. Se recorre `connections` y
+ * NUNCA se busca por nombre de nodo vecino: varios llevan espacios de ancho cero
+ * (U+200B) en su nombre y no se pueden emparejar por texto (N8N_WORKFLOW.md §17.4).
+ */
+const alimentadores = (w, destino) => {
+    const origenes = [];
+    for (const [origen, conn] of Object.entries(w.connections ?? {})) {
+        for (const rama of conn.main ?? []) {
+            for (const enlace of rama ?? []) {
+                if (enlace.node === destino) origenes.push(origen);
+            }
+        }
+    }
+    return origenes;
 };
 
 let fallos = 0;
