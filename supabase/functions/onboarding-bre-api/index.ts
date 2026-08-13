@@ -1887,14 +1887,6 @@ if (showsMeetingAvailability) {
 
 return returnEmptyOutput();`;
 
-const rebuildCompiledPrompt = (blocks: Array<{ blockKey: string; content: string }>) => [
-    ...blocks
-        .filter((block) => block.blockKey !== "compiled_prompt")
-        .filter((block) => block.blockKey !== "objective_config")
-        .map((block) => block.content.trim())
-        .filter(Boolean),
-].join("\n\n");
-
 const renderNamedItems = (items: Array<{ name: string; content: string }>) => items
     .map((item) => `${item.name}\n${item.content.trim()}`)
     .join("\n\n");
@@ -4630,14 +4622,31 @@ const applyAiBrainOverrides = (baseline: any, aiOutput: any) => {
             };
         }
     }
-    if (assets.compilerInput?.isAppointments) {
-        assets.compiledPrompt = buildAppointmentCompiledPrompt(assets.compilerInput);
+    // Ambos objetivos recompilan con SU compilador escrito a mano y refrescan
+    // matcher/plantillas con la misma lógica.
+    //
+    // Antes, la rama de reuniones descartaba buildMeetingCompiledPrompt() y
+    // devolvía rebuildCompiledPrompt(): un concat de los bloques persistidos,
+    // filtrando objective_config. Como applyAiBrainOverrides corre en CADA
+    // generación y en CADA guardado de Ajustes (buildSettingsAssets), el prompt
+    // de reuniones que llegaba a producción no era el que escribe este archivo.
+    //
+    // Lo que se perdía en ese concat: el bloque objective_config entero, y sobre
+    // todo las ~190 líneas literales del compilador de reuniones (misión, modelo
+    // de husos horarios, ORDEN FINAL OBLIGATORIO DEL FLUJO, marco de decisión de
+    // filtros), que no viven en ningún bloque persistido. El matcher tampoco se
+    // refrescaba nunca: solo la rama de citas lo recalculaba.
+    if (assets.compilerInput) {
+        const isAppointmentsObjective = Boolean(assets.compilerInput.isAppointments);
+        assets.compiledPrompt = isAppointmentsObjective
+            ? buildAppointmentCompiledPrompt(assets.compilerInput)
+            : buildMeetingCompiledPrompt(assets.compilerInput);
         const allTemplates = [
             ...(assets.compilerInput.universalTemplateEntries || []),
             ...(assets.compilerInput.objectiveTemplateEntries || []),
             ...(assets.compilerInput.faqTemplates || []),
         ];
-        assets.matcherConfig = buildMatcherConfigFromTemplates(allTemplates, true);
+        assets.matcherConfig = buildMatcherConfigFromTemplates(allTemplates, isAppointmentsObjective);
         assets.matcherCode = buildMatcherCode(assets.matcherConfig);
         assets.matcherLabels = Object.keys(assets.matcherConfig);
         const matcherTemplateCount = countUniqueTemplateNames(Object.values(assets.matcherConfig).flatMap((entries: any) =>
@@ -4666,8 +4675,6 @@ const applyAiBrainOverrides = (baseline: any, aiOutput: any) => {
                 },
             };
         }
-    } else {
-        assets.compiledPrompt = rebuildCompiledPrompt(assets.blocks);
     }
     assets.blocks = [...assets.blocks, { blockKey: "compiled_prompt", content: assets.compiledPrompt }];
     return assets;
