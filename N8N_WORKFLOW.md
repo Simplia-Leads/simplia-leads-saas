@@ -1682,3 +1682,83 @@ independiente posterior. Respaldos en `scripts/.n8n_backups/{citas,reuniones}_pr
 confirmar que la ejecución termina en `success`, que no hay llamada a `graph.facebook.com` y que
 `public.n8n_error_logs` no crece. En el momento del despliegue los seis negocios de producción son de
 prueba y **los cinco activados tienen Meta configurado**, así que ese camino no pudo ejercitarse.
+
+---
+
+## §21 — Consulta del catálogo (RAG) en cada mensaje · 2026-08-13
+
+Tres nodos nuevos en **los dos** workflows, entre `BOT_LOAD_MEMORY` y
+`BOT_BUILD_REQUEST` (citas 139→142 nodos, reuniones 154→157):
+
+| Nodo | Tipo | Qué hace |
+|---|---|---|
+| `RAG_GATE` | IF | `Variables.has_catalog === true` |
+| `RAG_EMBED_QUERY` | HTTP | `POST /v1/embeddings`, modelo `text-embedding-3-small`, con `openai_api_key_bot` |
+| `RAG_SEARCH` | Postgres | `public.bre_search_catalog($1::uuid, $2::text, 6, 0.25)` |
+
+`Resolve Business` gana `exists (select 1 from bre.catalog_chunks cc where
+cc.project_id = p.id) as has_catalog` (`exists` cortocircuita; un `count(*)` por
+mensaje entrante no) y `Variables` lo propaga. `BOT_BUILD_REQUEST` antepone el
+bloque `CATALOGO_RELEVANTE` al mensaje de sistema.
+
+**Degradación por tres caminos, deliberada.** La consulta está en el camino de
+CADA mensaje, así que un fallo no puede cortar el flujo:
+
+1. sin catálogo → el gate va por la rama falsa: cero llamadas, cero coste;
+2. fallo de embedding → `onError: continueErrorOutput` lleva directo a `BOT_BUILD_REQUEST`;
+3. cero coincidencias → `alwaysOutputData: true` deja un agregado nulo y el
+   `try/catch` del Code lo trata como "sin catálogo".
+
+Se **rechaza** `continueRegularOutput`: es el antipatrón ya vetado para
+`CAPI meta`, porque enmascara una clave rota. Contrapartida asumida:
+`continueErrorOutput` tampoco dispara el workflow de errores, así que una clave
+sistemáticamente mala degrada en silencio.
+
+### §21.1 Trampa: `queryReplacement` se parte por comas
+
+Escribir el reemplazo como lista separada por comas **rompe** con un embedding:
+1536 dimensiones **son** una lista de comas, así que n8n lo interpretaría como
+1536 parámetros. Hay que usar la forma de **array**, la misma que ya usa
+`Bring BRE bot version`:
+
+```
+={{ [ $('Variables').first().json.project_id, JSON.stringify($json.data[0].embedding) ] }}
+```
+
+### §21.2 Aislamiento entre inquilinos
+
+n8n se conecta por Postgres directo (sin JWT de PostgREST, `auth.role()` NULL) y
+**no tiene ningún grant sobre el esquema `bre`**. `bre_search_catalog` es
+`security definer`, y el `where c.project_id = p_project_id` **dentro** de su
+cuerpo es la frontera: n8n sólo puede preguntar por el `project_id` que le
+entregó `Resolve Business`. El SQL del nodo no lleva `{{ }}`: todo va por
+parámetros.
+
+## §22 — `producto` también en citas · 2026-08-13
+
+Hasta esta fecha el flujo de **citas** agendaba sin saber para qué: su
+`EXTRACT_CONFIRMATION_TEMPLATE` devolvía `product: null` **cableado**, `save data1`
+no escribía el atributo y el insert no guardaba la columna. Reuniones sí lo hacía.
+
+Ahora, cuando el árbol de preguntas filtro captura `producto_interes`, el
+compilador añade `Producto de interés: [producto]` a `PLANTILLA_CONFIRMACION` y
+los tres puntos del flujo de citas lo recogen: el parser lo lee por etiqueta,
+`save data1` escribe el atributo `producto` y `create new appointment` guarda
+`product`.
+
+**No se comparte una sola transformación entre workflows**, y es a propósito:
+`EXTRACT_CONFIRMATION_TEMPLATE` emite **plano** en citas (`json.product`) y
+**anidado** en reuniones (`json.output.product`). Confundirlos deja el atributo
+vacío sin ningún error. `verify:n8n` §22 lo comprueba en las dos direcciones.
+
+### Scripts
+
+- `scripts/n8n_add_rag_nodes.mjs` — `--dry-run` / `--apply citas|reuniones`.
+- `scripts/n8n_add_product_citas.mjs` — `--dry-run` / `--apply` (sólo citas).
+
+Ambos: backup previo a `scripts/.n8n_backups/`, asserts que abortan **antes** del
+PUT, cuerpo limitado a `{name, nodes, connections, settings:{executionOrder}}` y
+verificación posterior de conteo de nodos, `active`, `binaryMode` y
+`errorWorkflow`. Los nodos nuevos se **clonan de nodos vivos** para heredar
+credenciales y `typeVersion` en vez de inventar JSON, y el predecesor se localiza
+recorriendo `connections`, nunca por nombre (U+200B).

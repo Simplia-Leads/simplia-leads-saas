@@ -117,6 +117,14 @@ variaciones, y que la Fase 5 "Settings" es el módulo Ajustes). Los `.docx` son 
 | `Documento_Onboarding_Break_SimpliaLeads.md` / `.docx` | Spec funcional/técnica/operativa v2.0 del módulo | 📄 (implementado con variaciones) |
 | `Roadmap_Onboarding_Break_SimpliaLeads.md` / `.docx` | Roadmap de implementación por días/fases | 📄 (ejecutado con variaciones; Fase 5 → `ajustes/`) |
 
+## `catalogo/` — Catálogo de productos/servicios con RAG y preguntas filtro (🟢 vivo)
+
+- `CATALOGO_RAG_Y_PREGUNTAS_FILTRO.md` — los dos pasos nuevos del onboarding y sus
+  módulos en Ajustes. Explica el reparto prompt/RAG (índice corto en el prompt,
+  detalle por búsqueda vectorial), **por qué NO hay índice vectorial** aunque
+  pgvector esté instalado, el árbol condicional de preguntas filtro y el contrato
+  con n8n (§21 RAG, §22 captura de producto).
+
 ## `campaigns/` — Módulo Campañas: seguimiento automático (🟢 vivo)
 Recupera al lead que dejó de responder: dos recordatorios configurables y traspaso a seguimiento
 humano. Es el submódulo «Campañas Activas de Seguimiento» de la spec de `outbound/`, ya construido.
