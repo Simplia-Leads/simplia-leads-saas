@@ -202,10 +202,22 @@ Bug real que esto causó (encontrado 2026-07-09, ver `ONBOARDING_BRE_MIGRATION.m
 
 ## 5. Meta CAPI: flujo de eventos de conversión
 
+- `META_CAPI_GATE` (nodo IF): decide si hay algo que enviar. Ver **§20**.
 - `payload Meta CAPI` (nodo Code): construye el body del evento para la Conversions API.
 - `CAPI meta` (nodo HTTP Request): hace el POST a `https://graph.facebook.com/v{version}/{dataset_id}/events`.
 
-**Estado a la última auditoría (2026-07-03)**: la resolución automática por negocio (Resolve Business + Variables) ya está construida, pero estos dos nodos consumidores **todavía no la usan** — siguen con el dataset id, el access token y el `event_source_url`/`system_name` de Simplia hardcodeados en el código/URL. Mientras no se corrija, **todos los negocios envían sus eventos de conversión con las credenciales de Simplia**, no las suyas. La corrección exacta (qué reemplazar por qué expresión) quedó especificada en la última revisión — ver el punch list abajo.
+Cadena completa en ambos workflows:
+
+```
+create new appointment
+      → META_CAPI_GATE
+          ├─ true  → payload Meta CAPI → CAPI meta
+          └─ false → (sin conectar: fin limpio)
+```
+
+**Estado (verificado 2026-08-13)**: los tres nodos leen de `Variables`, es decir, cada negocio envía con SUS credenciales. `npm run verify:n8n` lo comprueba con la regla «§5 el evento Meta sale de Variables, no de literales», puesta precisamente porque un literal ahí haría que todos los negocios mandaran sus conversiones a la cuenta de Meta de uno solo.
+
+> El párrafo que ocupaba este lugar decía que `payload Meta CAPI`/`CAPI meta` seguían con las credenciales de Simplia hardcodeadas. Eso se resolvió el 2026-07-08 (§6 punto 2) y la nota había quedado desactualizada.
 
 ---
 
@@ -215,7 +227,7 @@ Bug real que esto causó (encontrado 2026-07-09, ver `ONBOARDING_BRE_MIGRATION.m
 2. ~~`payload Meta CAPI`/`CAPI meta` no leían de `Variables`~~ — **Resuelto** (verificado 2026-07-08): ambos ya leen `meta_capi_dataset_id`/`meta_capi_access_token`/`meta_event_source_url`/`meta_system_name` desde `Variables`.
 3. ~~`Variables` sin `meta_ads_account_id`/`meta_ads_access_token`~~ — **Resuelto** (verificado 2026-07-08): ya están presentes.
 4. ~~Confirmar si las dos credenciales de Postgres apuntan al mismo proyecto Supabase~~ — **Resuelto** (verificado 2026-07-08): todos los nodos Postgres del workflow usan ya una sola credencial (`USjqlUaoL4zXCXFl`), confirmada contra `imfgvtcqisknzuyzhsur` vía MCP.
-5. **Sticky Notes 11/36/37** — describen el flujo manual viejo ("cambiar url_chatwoot/project_id a mano") o dicen que Meta CAPI está "fuera de alcance", ya no es cierto — limpieza cosmética, no bloqueante.
+5. **Sticky Notes 11/36/37** — describen el flujo manual viejo ("cambiar url_chatwoot/project_id a mano") o dicen que Meta CAPI está "fuera de alcance", ya no es cierto — limpieza cosmética, no bloqueante. **Desde 2026-08-13 desinforman por partida doble**: Meta CAPI no solo está dentro de alcance, además tiene su propio gate (§20).
 6. ~~Contenido hardcodeado por negocio en Gmail ("Send a message"/"Send a message2": "Justin Clinic"/"Monte Midas")~~ — **Resuelto** (2026-07-08): `Resolve Business` ahora hace join con `public.organizations` y trae `organization_name`; `Variables` lo copia; ambos nodos Gmail (asunto y, en `Send a message2`, también la firma del HTML) usan `{{ $('Variables').first().json.organization_name }}`. **Nota 2026-07-10**: quedaban 2 "Monte Midas" residuales dentro del HTML de `Send a message2` (el `<title>` y la firma) que la corrección de 2026-07-08 no cubrió; se limpiaron manualmente y se verificó contra el workflow vivo — hoy el cuerpo usa `organization_name` en ambos puntos.
 7. **Nodo deshabilitado `ai last messagges equals to second-to-last?1`** — tiene una query sin scope por negocio (`session_id` sin el prefijo `project_id::`). Como está `disabled` no urge, pero es una trampa si alguien lo reactiva sin corregirlo primero.
 8. ~~**OpenAI key del razonamiento del bot** — sigue siendo global~~ → **RESUELTO el 2026-07-31**: efectivamente hubo que reemplazar los nodos LangChain por HTTP Request, y se hizo. Chat y transcripción de voz usan ya la clave del propio negocio. Ver sección 11.
@@ -1586,3 +1598,87 @@ Postgres llega con `auth.role() is null`, caso autorizado de forma explícita de
 conserva `EXECUTE`. La misma frontera protege `claim_due_followups`, `release_followup_claim`,
 `expire_stale_payphone_intents` y `service_hours_open_at`. Nunca reabrir grants públicos para solucionar un
 problema de conexión de n8n: verificar primero el usuario/rol de la credencial Postgres.
+
+---
+
+## 20. `META_CAPI_GATE`: Meta CAPI solo se llama si está configurado (2026-08-13)
+
+**Contexto: SL-PMO-014.** Meta Ads Insights y Meta CAPI dejaron de ser obligatorios en la
+configuración inicial y pasaron a configurarse desde `/integraciones` → pestaña «Meta Ads y CAPI».
+Ver `docs/integraciones/META_ADS_Y_CAPI.md`.
+
+### 20.1 El defecto que esto destapó
+
+El nodo `CAPI meta` se disparaba **siempre** después de `create new appointment`, construyendo su URL
+con `meta_capi_dataset_id`. Los `LEFT JOIN` de `Resolve Business` son intencionales (§2), así que un
+negocio **sin** configuración Meta hace que ese campo llegue `null` y la URL salga:
+
+```
+https://graph.facebook.com/v20.0/null/events
+```
+
+Meta responde **400**, el nodo revienta y —desde que ambos workflows tienen `errorWorkflow`
+(§19)— salta una alerta al manejador de soporte técnico. Con Meta obligatoria era un caso raro;
+**con Meta opcional habría sido una alerta falsa por cada cita de cada negocio que no anuncia en Meta.**
+
+### 20.2 El arreglo
+
+Nodo IF `META_CAPI_GATE` insertado entre `create new appointment` y `payload Meta CAPI`, mismo patrón
+que `TRIAL_PERSIST_GATE` (§17): la rama `false` **no conecta con nada**, así que la ejecución termina
+limpia y sin error.
+
+```
+create new appointment
+      → META_CAPI_GATE
+          ├─ true  → payload Meta CAPI → CAPI meta
+          └─ false → []
+```
+
+Condiciones (`combinator: and`, ambas `notEmpty`):
+
+```
+{{ String($('Variables').first().json.meta_capi_dataset_id ?? '').trim() }}
+{{ String($('Variables').first().json.meta_capi_access_token ?? '').trim() }}
+```
+
+**El `String(... ?? '').trim()` no es adorno.** El nodo usa `typeValidation: "strict"`, que exige que
+el valor SEA una cadena — y aquí puede llegar `null`, que es justo el caso a detectar. Normalizar
+dentro de la expresión es preferible a relajar la validación del nodo entero.
+
+Se descartó `onError: continueRegularOutput` en `CAPI meta`: silencia el error, sí, pero también
+enmascara los fallos **reales** de Meta (token vencido, dataset mal escrito), que es exactamente lo
+que la alerta debe cazar.
+
+### 20.3 Cómo se aplicó y qué se verificó
+
+`scripts/n8n_add_meta_capi_gate.mjs`, siguiendo la receta de §0
+(`GET` → respaldo a disco → *asserts* sobre una copia → `PUT` de 4 claves → `GET` y comparar).
+El punto de inserción se localiza **recorriendo `connections`**, nunca por nombre de nodo vecino: el
+nodo `retrieve values​​from custom attributes` lleva dos U+200B y no se puede emparejar por texto (§17.4).
+
+Aplicado el 2026-08-13, primero en `citas`, verificado, y solo entonces en `reuniones`:
+
+| | `citas` | `reuniones` |
+|---|---|---|
+| Nodos antes → después | **138 → 139** | **153 → 154** |
+| `active` | `true` (sin cambios) | `true` (sin cambios) |
+| `settings.binaryMode` | `separate` (sin cambios) | `separate` (sin cambios) |
+| `availableInMCP` / `errorWorkflow` | preservados | preservados |
+| Cableado | `(true) -> payload Meta CAPI`, `(false) -> []` | igual |
+
+Verificado dos veces: por el propio script tras el `PUT`, y por `npm run verify:n8n` en una lectura
+independiente posterior. Respaldos en `scripts/.n8n_backups/{citas,reuniones}_pre_meta_capi_gate_*.json`.
+
+### 20.4 Protección permanente
+
+`npm run verify:n8n` gana dos reglas:
+
+- **§20 Meta CAPI solo se llama si está configurado** — el gate existe, mira los dos campos, su rama
+  `false` está vacía y es el **único** que alimenta a `payload Meta CAPI`.
+- **§5 el evento Meta sale de Variables, no de literales** — protege lo arreglado el 2026-07-08: un
+  literal ahí haría que todos los negocios mandaran sus conversiones a la cuenta de Meta de uno solo.
+
+**Pendiente de verificación en vivo**: agendar una cita real desde un negocio SIN configuración Meta y
+confirmar que la ejecución termina en `success`, que no hay llamada a `graph.facebook.com` y que
+`public.n8n_error_logs` no crece. En el momento del despliegue los seis negocios de producción son de
+prueba y **los cinco activados tienen Meta configurado**, así que ese camino no pudo ejercitarse.

@@ -72,7 +72,7 @@ const REGLAS = [
         check: (w) => /localIsoFromParts/.test(nodo(w, "EXTRACT_CONFIRMATION_TEMPLATE").parameters.jsCode),
     },
     {
-        id: "§19 Meta CAPI solo se llama si está configurado",
+        id: "§20 Meta CAPI solo se llama si está configurado",
         ambos: true,
         porque: "Meta CAPI es OPCIONAL (SL-PMO-014). Sin este IF, 'CAPI meta' se dispara igual para un negocio sin configurar: la URL sale '.../v20.0/null/events', Meta responde 400, el nodo revienta y salta una alerta falsa de soporte en CADA cita.",
         check: (w) => {

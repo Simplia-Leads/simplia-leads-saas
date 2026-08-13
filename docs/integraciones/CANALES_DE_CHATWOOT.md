@@ -8,6 +8,7 @@
 | Responsable | Simplia — Producto y Tecnología |
 | Audiencia | Producto, Soporte/Operaciones, Desarrollo |
 | Decisión de producto | `docs/business/SL-PMO-013_Conexion_Asistida_Canales_Meta_v1.0.md` |
+| No confundir con | `docs/integraciones/META_ADS_Y_CAPI.md` — la **otra** pestaña de `/integraciones`. Aquí «Meta» es Facebook/Instagram como canal de *conversación*; allí es *publicidad* (rendimiento de campañas) y *eventos de conversión*. Son productos distintos y viven en pestañas separadas justamente para no mezclarlos. |
 | Diferenciación por plan | `docs/business/SL-PMO-011_Diferenciacion_Free_Trial_vs_Pagado_v1.0.md` |
 
 Módulo cliente en `/integraciones` (sidebar, solo `company_owner` / `company_admin`). Deja al negocio ver y gestionar los canales por los que le escriben sus clientes, **sin abrir nunca Chatwoot**.

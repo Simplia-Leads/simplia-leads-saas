@@ -29,9 +29,10 @@ Documentos de dirección/PMO. Códigos **SL-PMO**. Fuente canónica (antes viví
 | `SL-PMO-008_Arquitectura_Chatwoot_Cloud_vs_SelfHosted_v1.0.md` / `.docx` | SL-PMO-008 | Decisión Cloud vs self-hosted, costos, dashboard propio, asistente IA y control operativo del estado oficial de Chatwoot | 🟢 |
 | `SL-PMO-009_Revision_Funcional_Control_Cambios_Soporte_SimpliaLeads_v1.0.md` / `.docx` | SL-PMO-009 | Resolución de las 12 decisiones de jefatura (C01–C12) sobre Soporte, Facturación y Roles; registra dónde Dirección resolvió distinto a lo propuesto (roles, canal de soporte) | 🟢 |
 | `SL-PMO-010_Modelo_Responsabilidad_Costo_IA_SimpliaLeads_v1.0.md` | SL-PMO-010 | Reparto por superficie del costo de OpenAI (onboarding/app/bot) entre Simplia y el negocio | 🟢 |
-| `SL-PMO-011_Diferenciacion_Free_Trial_vs_Pagado_v1.0.md` | SL-PMO-011 | Qué distingue a un negocio en prueba gratuita de uno pagado: persistencia de agendamiento, Meta Ads/CAPI, canales en Integraciones, edición del prompt, panel de conversación | 🟢 |
+| `SL-PMO-011_Diferenciacion_Free_Trial_vs_Pagado_v1.0.md` | SL-PMO-011 | Qué distingue a un negocio en prueba gratuita de uno pagado: persistencia de agendamiento, Meta Ads/CAPI, canales en Integraciones, edición del prompt, panel de conversación. v1.2 corrige la premisa de «5 integraciones obligatorias» tras SL-PMO-014 | 🟢 |
 | `SL-PMO-012_Antiabuso_Prueba_Gratuita_Sin_Identificacion_Fiscal_v1.0.md` | SL-PMO-012 | El free trial deja de pedir RUC/identificación fiscal; antifraude por correo normalizado + dominios desechables + límite por IP + Turnstile; identificación fiscal generalizada por país donde sí se pide | 🟢 |
 | `SL-PMO-013_Conexion_Asistida_Canales_Meta_v1.0.md` | SL-PMO-013 | Facebook/Instagram/TikTok no son creables por la API de Chatwoot: los conecta Simplia a petición (ticket de soporte). WhatsApp sí es autoservicio. Por qué se descartó una Meta App propia | 🟢 |
+| `SL-PMO-014_Meta_Ads_y_CAPI_Opcionales_v1.0.md` | SL-PMO-014 | Meta Ads Insights y Meta CAPI dejan de ser obligatorias en el onboarding (de 5 integraciones a 3) y se configuran desde `/integraciones`. Incluye el defecto de n8n que obligó a arreglar y por qué se descartó `onError: continue` | 🟢 |
 
 ## `billing/` — Facturación al cliente (🟢 vivo)
 
@@ -88,12 +89,13 @@ versionado/publicación/rollback del prompt.
 | `PLAN_MODULO_AJUSTES_SETTINGS_BOT.md` | Diseño completo: secciones, módulos del bot, ciclo de regeneración, modelo de datos, API, integración n8n | 🟢 |
 | `ESTADO_Y_PENDIENTES_AJUSTES.md` | Estado real por fase, checklists y siguiente hito | 🟢 |
 
-## `integraciones/` — Canales de Chatwoot (🟢 vivo)
-Los 6 canales del negocio en `/integraciones`: WhatsApp, Telegram y Sitio web se conectan solos; Facebook, Instagram y TikTok los conecta Simplia a petición (SL-PMO-013). Incluye salud por canal y reconexión.
+## `integraciones/` — El módulo `/integraciones` (🟢 vivo)
+Dos pestañas. **Canales**: los 6 canales del negocio — WhatsApp, Telegram y Sitio web se conectan solos; Facebook, Instagram y TikTok los conecta Simplia a petición (SL-PMO-013); incluye salud por canal y reconexión. **Meta Ads y CAPI**: publicidad y eventos de conversión, ambos opcionales (SL-PMO-014). Son cosas distintas: Facebook/Instagram como canal de *conversación* está en la primera pestaña.
 
 | Documento | Qué es | Estado |
 |---|---|---|
 | `CANALES_DE_CHATWOOT.md` | Runbook: catálogo de canales, qué es autoservicio y qué asistido (con la evidencia del código fuente de Chatwoot), modelo de salud, reconexión y límites por tier | 🟢 |
+| `META_ADS_Y_CAPI.md` | Manual del módulo: qué es cada uno, dónde se configura, qué pasa si no se configura, gate de plan y el contrato con n8n (`META_CAPI_GATE`) | 🟢 |
 
 ## `conversaciones/` — Atención al lead desde el dashboard (🟢 vivos)
 Panel que permite responder, etiquetar y pausar el bot sin salir de SimpliaLeads, y el estándar fijo de
