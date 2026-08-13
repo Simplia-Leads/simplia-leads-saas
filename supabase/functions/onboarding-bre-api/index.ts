@@ -7560,6 +7560,8 @@ serve(async (req) => {
                         placement: row.placement,
                         reason: row.reason,
                     })),
+                    catalog: await getCatalogDto(project.id),
+                    qualifying: data.qualifying,
                     leadFields: data.leadFieldRows.map((field: any) => ({
                         fieldKey: field.field_key,
                         label: normalizeLeadFieldLabel(field.field_key, field.label),

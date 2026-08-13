@@ -1,3 +1,5 @@
+import type { BreCatalogV1 } from "@/features/onboarding-bre/domain/types";
+import type { QualifyingTree } from "@/domain/bre/qualifyingTree";
 /**
  * Domain types + pure rules for the customer-facing sales assistant settings.
  * Mirrors the payloads served by onboarding-bre-api's settings actions.
@@ -13,6 +15,8 @@ export type BotSettingsModuleKey =
     | 'faqs'
     | 'templates'
     | 'filters'
+    | 'qualifying'
+    | 'catalog'
     | 'lead_fields'
     | 'locations'
     | 'agenda'
@@ -120,6 +124,10 @@ export interface BotSettings {
     faqs: string;
     restrictions: { general: string; lopdpText: string; lopdpStatus: string };
     filters: BotFilterRule[];
+    /** Catálogo que alimenta el índice del prompt y la búsqueda RAG. */
+    catalog: BreCatalogV1;
+    /** Árbol de preguntas filtro; `null` si el negocio nunca lo configuró. */
+    qualifying: QualifyingTree | null;
     leadFields: BotLeadField[];
     locations: BotLocation[];
     agenda: BotAgendaConfig;
@@ -142,7 +150,9 @@ export const PROMPT_BLOCK_LABELS: Record<string, string> = {
     locations_block: 'Ubicaciones',
     agenda_block: 'Agenda',
     lead_fields_block: 'Datos del lead',
+    catalog_block: 'Productos y servicios',
     filters_block: 'Filtros',
+    qualifying_tree_block: 'Preguntas filtro',
     lopdp_block: 'Protección de datos',
     templates_block: 'Plantillas',
     variables_block: 'Variables',

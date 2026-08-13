@@ -1,3 +1,5 @@
+import type { CatalogItem } from "@/domain/bre/catalog";
+import type { QualifyingTree } from "@/domain/bre/qualifyingTree";
 import { invokeAuthenticatedFunction } from '@/infrastructure/supabase/EdgeFunctionClient';
 import type { InternalBusinessData } from '@/domain/business/internalBusinessData';
 import type {
@@ -31,6 +33,8 @@ export type BotSettingsModulePayload =
     | { module: 'faqs'; payload: { faqs: string } }
     | { module: 'restrictions'; payload: { restrictions: string; lopdpText?: string } }
     | { module: 'filters'; payload: { filters: BotFilterRule[] } }
+    | { module: 'catalog'; payload: { items: CatalogItem[] } }
+    | { module: 'qualifying'; payload: { qualifying: QualifyingTree } }
     | { module: 'lead_fields'; payload: { fields: BotLeadField[] } }
     | { module: 'locations'; payload: { locations: Array<Omit<BotLocation, 'id'>> } }
     | { module: 'agenda'; payload: { agenda: BotAgendaConfig } }
