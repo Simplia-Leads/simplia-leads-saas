@@ -1,0 +1,450 @@
+import { ArrowRight, Plus, Trash2 } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent } from "@/components/ui/card";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Switch } from "@/components/ui/switch";
+import { Badge } from "@/components/ui/badge";
+
+/**
+ * Editor del árbol de preguntas filtro.
+ *
+ * Deliberadamente aburrido: una lista de tarjetas-pregunta y, en cada opción, un
+ * desplegable "¿y después?". Sin lienzo ni arrastrar-y-soltar — un editor de
+ * grafos es mucho más caro de construir y de usar, y el árbol tiene un tope de
+ * 5 niveles y 20 nodos justamente para que no haga falta.
+ *
+ * Presentacional (vive en `shared/ui`): recibe el árbol, los errores ya
+ * calculados por el dominio y los intents. Lo comparten el paso del onboarding y
+ * el módulo de Ajustes.
+ */
+
+/**
+ * Las únicas variables que el árbol puede llenar. Es la misma lista cerrada que
+ * declara el dominio: el editor vive en `shared/ui` y no puede importar de
+ * `domain/`, así que se deriva el tipo de aquí y TypeScript comprueba que
+ * encajen donde se conectan.
+ */
+const CAPTURE_VARIABLES = [
+    { value: "producto_interes", label: "Producto de interés" },
+    { value: "necesidad_principal", label: "Necesidad principal" },
+    { value: "volumen_o_frecuencia", label: "Volumen o frecuencia" },
+    { value: "rango_inversion", label: "Rango de inversión" },
+    { value: "lead_clasificacion", label: "Clasificación del lead" },
+] as const;
+
+export type QualifyingCaptureKey = (typeof CAPTURE_VARIABLES)[number]["value"];
+
+export interface QualifyingEditorOption {
+    optionKey: string;
+    label: string;
+    nextQuestionKey?: string | null;
+    outcome: "continue" | "end_branch" | "disqualify";
+    captureVariable?: QualifyingCaptureKey | null;
+    captureValue?: string | null;
+}
+
+export interface QualifyingEditorQuestion {
+    nodeKey: string;
+    question: string;
+    isRoot: boolean;
+    isRequired: boolean;
+    answerKind: "single_choice" | "multi_choice" | "free_text";
+    captureVariable?: QualifyingCaptureKey | null;
+    nextQuestionKey?: string | null;
+    options: QualifyingEditorOption[];
+}
+
+export interface QualifyingEditorValue {
+    config: { enabled: boolean; maxQuestionsPerConversation: number };
+    questions: QualifyingEditorQuestion[];
+}
+
+interface QualifyingTreeEditorProps {
+    value: QualifyingEditorValue;
+    onChange: (value: QualifyingEditorValue) => void;
+    /** Nombres del catálogo, para sugerir valores de `producto_interes`. */
+    catalogItemNames?: string[];
+    disabled?: boolean;
+}
+
+const NO_CAPTURE = "__sin_captura__";
+const END_BRANCH = "__fin_de_rama__";
+const DISQUALIFY = "__descalifica__";
+
+const slugify = (value: string): string =>
+    value
+        .normalize("NFD")
+        .replace(/[̀-ͯ]/g, "")
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, "_")
+        .replace(/^_+|_+$/g, "")
+        .slice(0, 40) || "pregunta";
+
+/** Clave única dentro del árbol; el sufijo evita chocar con una existente. */
+const uniqueKey = (base: string, taken: Set<string>): string => {
+    let candidate = base;
+    let suffix = 2;
+    while (taken.has(candidate)) {
+        candidate = `${base}_${suffix}`.slice(0, 40);
+        suffix += 1;
+    }
+    return candidate;
+};
+
+export const QualifyingTreeEditor = ({ value, onChange, catalogItemNames = [], disabled }: QualifyingTreeEditorProps) => {
+    const { config, questions } = value;
+
+    const update = (patch: Partial<QualifyingEditorValue>) => onChange({ ...value, ...patch });
+
+    const updateQuestion = (index: number, patch: Partial<QualifyingEditorQuestion>) => {
+        update({ questions: questions.map((question, position) => (position === index ? { ...question, ...patch } : question)) });
+    };
+
+    const updateOption = (questionIndex: number, optionIndex: number, patch: Partial<QualifyingEditorOption>) => {
+        updateQuestion(questionIndex, {
+            options: questions[questionIndex].options.map((option, position) =>
+                position === optionIndex ? { ...option, ...patch } : option),
+        });
+    };
+
+    const addQuestion = () => {
+        const taken = new Set(questions.map((question) => question.nodeKey));
+        const nodeKey = uniqueKey(`pregunta_${questions.length + 1}`, taken);
+        update({
+            questions: [...questions, {
+                nodeKey,
+                question: "",
+                // La primera pregunta que se crea es la raíz: sin raíz el árbol
+                // no valida, y pedirlo como un paso aparte sobra.
+                isRoot: questions.length === 0,
+                isRequired: false,
+                answerKind: "single_choice",
+                options: [
+                    { optionKey: "opcion_1", label: "", outcome: "end_branch" },
+                    { optionKey: "opcion_2", label: "", outcome: "end_branch" },
+                ],
+            }],
+        });
+    };
+
+    const removeQuestion = (index: number) => {
+        const removed = questions[index];
+        const remaining = questions.filter((_, position) => position !== index)
+            // Las aristas que apuntaban a la pregunta borrada pasan a fin de rama,
+            // en vez de quedar apuntando a la nada.
+            .map((question) => ({
+                ...question,
+                nextQuestionKey: question.nextQuestionKey === removed.nodeKey ? null : question.nextQuestionKey,
+                options: question.options.map((option) => option.nextQuestionKey === removed.nodeKey
+                    ? { ...option, nextQuestionKey: null, outcome: "end_branch" as const }
+                    : option),
+            }));
+        // Si se borró la raíz, la primera que quede toma el relevo.
+        if (removed.isRoot && remaining.length && !remaining.some((question) => question.isRoot)) {
+            remaining[0] = { ...remaining[0], isRoot: true };
+        }
+        update({ questions: remaining });
+    };
+
+    const setRoot = (index: number) => {
+        update({ questions: questions.map((question, position) => ({ ...question, isRoot: position === index })) });
+    };
+
+    const destinationValue = (option: QualifyingEditorOption): string => {
+        if (option.outcome === "disqualify") return DISQUALIFY;
+        if (option.outcome === "continue" && option.nextQuestionKey) return option.nextQuestionKey;
+        return END_BRANCH;
+    };
+
+    const applyDestination = (questionIndex: number, optionIndex: number, selected: string) => {
+        if (selected === END_BRANCH) {
+            updateOption(questionIndex, optionIndex, { outcome: "end_branch", nextQuestionKey: null });
+            return;
+        }
+        if (selected === DISQUALIFY) {
+            updateOption(questionIndex, optionIndex, { outcome: "disqualify", nextQuestionKey: null });
+            return;
+        }
+        updateOption(questionIndex, optionIndex, { outcome: "continue", nextQuestionKey: selected });
+    };
+
+    return (
+        <div className="space-y-6">
+            <div className="flex items-start justify-between gap-4 rounded-lg border border-[#DFDDED] bg-white p-4">
+                <div>
+                    <Label className="text-base font-semibold text-[#071D4F]">¿Quieres que el asistente haga preguntas filtro?</Label>
+                    <p className="mt-1 text-sm text-[#5F6F8C]">
+                        Son preguntas de calificación antes de agendar: sirven para saber qué busca el cliente y
+                        guardar esa intención. Si no las activas, el asistente agenda directamente.
+                    </p>
+                </div>
+                <Switch
+                    checked={config.enabled}
+                    disabled={disabled}
+                    onCheckedChange={(enabled) => update({ config: { ...config, enabled } })}
+                />
+            </div>
+
+            {config.enabled ? (
+                <>
+                    <div className="flex items-center gap-3">
+                        <Label className="text-sm">Máximo de preguntas por conversación</Label>
+                        <Select
+                            value={String(config.maxQuestionsPerConversation)}
+                            disabled={disabled}
+                            onValueChange={(selected) => update({ config: { ...config, maxQuestionsPerConversation: Number(selected) } })}
+                        >
+                            <SelectTrigger className="w-20"><SelectValue /></SelectTrigger>
+                            <SelectContent>
+                                {[1, 2, 3, 4, 5].map((option) => (
+                                    <SelectItem key={option} value={String(option)}>{option}</SelectItem>
+                                ))}
+                            </SelectContent>
+                        </Select>
+                        <p className="text-xs text-[#5F6F8C]">Evita que la conversación se convierta en un interrogatorio.</p>
+                    </div>
+
+                    <div className="space-y-4">
+                        {questions.map((question, questionIndex) => (
+                            <Card key={question.nodeKey} className="border-[#DFDDED]">
+                                <CardContent className="space-y-4 pt-6">
+                                    <div className="flex items-center gap-2">
+                                        <Badge variant={question.isRoot ? "default" : "outline"}>
+                                            {question.isRoot ? "Primera pregunta" : `Pregunta ${questionIndex + 1}`}
+                                        </Badge>
+                                        {!question.isRoot ? (
+                                            <Button type="button" variant="ghost" size="sm" disabled={disabled} onClick={() => setRoot(questionIndex)}>
+                                                Hacer que sea la primera
+                                            </Button>
+                                        ) : null}
+                                        <div className="ml-auto">
+                                            <Button
+                                                type="button" variant="ghost" size="sm" disabled={disabled}
+                                                className="text-destructive hover:text-destructive"
+                                                onClick={() => removeQuestion(questionIndex)}
+                                            >
+                                                <Trash2 className="h-4 w-4" />
+                                            </Button>
+                                        </div>
+                                    </div>
+
+                                    <div className="space-y-2">
+                                        <Label>Pregunta</Label>
+                                        <Input
+                                            value={question.question}
+                                            disabled={disabled}
+                                            placeholder="Ej. ¿Qué tipo de vehículo estás buscando?"
+                                            onChange={(event) => {
+                                                const taken = new Set(questions.filter((_, position) => position !== questionIndex).map((item) => item.nodeKey));
+                                                updateQuestion(questionIndex, {
+                                                    question: event.target.value,
+                                                    // La clave sigue al texto sólo mientras la pregunta
+                                                    // está vacía de contenido real; luego se congela para
+                                                    // que el diff de publicación muestre la edición y no
+                                                    // un renombrado.
+                                                    nodeKey: question.question.trim().length < 5
+                                                        ? uniqueKey(slugify(event.target.value), taken)
+                                                        : question.nodeKey,
+                                                });
+                                            }}
+                                        />
+                                    </div>
+
+                                    <div className="flex flex-wrap items-center gap-6">
+                                        <div className="flex items-center gap-2">
+                                            <Checkbox
+                                                id={`required-${question.nodeKey}`}
+                                                checked={question.isRequired}
+                                                disabled={disabled}
+                                                onCheckedChange={(checked) => updateQuestion(questionIndex, { isRequired: checked === true })}
+                                            />
+                                            <Label htmlFor={`required-${question.nodeKey}`} className="text-sm font-normal">
+                                                Obligatoria antes de agendar
+                                            </Label>
+                                        </div>
+                                        <div className="flex items-center gap-2">
+                                            <Label className="text-sm font-normal">Tipo de respuesta</Label>
+                                            <Select
+                                                value={question.answerKind}
+                                                disabled={disabled}
+                                                onValueChange={(selected) => updateQuestion(questionIndex, {
+                                                    answerKind: selected as QualifyingEditorQuestion["answerKind"],
+                                                    // Cambiar de tipo reubica dónde vive la captura y la
+                                                    // continuación, así que se limpia lo que ya no aplica.
+                                                    options: selected === "free_text" ? [] : (question.options.length ? question.options : [
+                                                        { optionKey: "opcion_1", label: "", outcome: "end_branch" },
+                                                        { optionKey: "opcion_2", label: "", outcome: "end_branch" },
+                                                    ]),
+                                                    captureVariable: selected === "free_text" ? question.captureVariable : null,
+                                                    nextQuestionKey: selected === "free_text" ? question.nextQuestionKey : null,
+                                                })}
+                                            >
+                                                <SelectTrigger className="w-48"><SelectValue /></SelectTrigger>
+                                                <SelectContent>
+                                                    <SelectItem value="single_choice">Opciones</SelectItem>
+                                                    <SelectItem value="multi_choice">Opciones (varias)</SelectItem>
+                                                    <SelectItem value="free_text">Respuesta abierta</SelectItem>
+                                                </SelectContent>
+                                            </Select>
+                                        </div>
+                                    </div>
+
+                                    {question.answerKind === "free_text" ? (
+                                        <div className="grid gap-4 md:grid-cols-2">
+                                            <div className="space-y-2">
+                                                <Label>Guardar la respuesta en</Label>
+                                                <Select
+                                                    value={question.captureVariable || NO_CAPTURE}
+                                                    disabled={disabled}
+                                                    onValueChange={(selected) => updateQuestion(questionIndex, {
+                                                        captureVariable: selected === NO_CAPTURE ? null : (selected as QualifyingCaptureKey),
+                                                    })}
+                                                >
+                                                    <SelectTrigger><SelectValue /></SelectTrigger>
+                                                    <SelectContent>
+                                                        <SelectItem value={NO_CAPTURE}>No guardar</SelectItem>
+                                                        {CAPTURE_VARIABLES.map((variable) => (
+                                                            <SelectItem key={variable.value} value={variable.value}>{variable.label}</SelectItem>
+                                                        ))}
+                                                    </SelectContent>
+                                                </Select>
+                                            </div>
+                                            <div className="space-y-2">
+                                                <Label>¿Y después?</Label>
+                                                <Select
+                                                    value={question.nextQuestionKey || END_BRANCH}
+                                                    disabled={disabled}
+                                                    onValueChange={(selected) => updateQuestion(questionIndex, {
+                                                        nextQuestionKey: selected === END_BRANCH ? null : selected,
+                                                    })}
+                                                >
+                                                    <SelectTrigger><SelectValue /></SelectTrigger>
+                                                    <SelectContent>
+                                                        <SelectItem value={END_BRANCH}>Continuar con el agendamiento</SelectItem>
+                                                        {questions.filter((_, position) => position !== questionIndex).map((target) => (
+                                                            <SelectItem key={target.nodeKey} value={target.nodeKey}>
+                                                                Ir a: {target.question || target.nodeKey}
+                                                            </SelectItem>
+                                                        ))}
+                                                    </SelectContent>
+                                                </Select>
+                                            </div>
+                                        </div>
+                                    ) : (
+                                        <div className="space-y-3">
+                                            <Label>Opciones de respuesta</Label>
+                                            {question.options.map((option, optionIndex) => (
+                                                <div key={optionIndex} className="rounded-lg border border-[#DFDDED] p-3">
+                                                    <div className="grid gap-3 md:grid-cols-[1fr,auto,1fr]">
+                                                        <Input
+                                                            value={option.label}
+                                                            disabled={disabled}
+                                                            placeholder="Ej. SUV"
+                                                            onChange={(event) => updateOption(questionIndex, optionIndex, {
+                                                                label: event.target.value,
+                                                                optionKey: slugify(event.target.value) || `opcion_${optionIndex + 1}`,
+                                                            })}
+                                                        />
+                                                        <ArrowRight className="hidden h-4 w-4 self-center text-[#5F6F8C] md:block" />
+                                                        <Select
+                                                            value={destinationValue(option)}
+                                                            disabled={disabled}
+                                                            onValueChange={(selected) => applyDestination(questionIndex, optionIndex, selected)}
+                                                        >
+                                                            <SelectTrigger><SelectValue /></SelectTrigger>
+                                                            <SelectContent>
+                                                                <SelectItem value={END_BRANCH}>Continuar con el agendamiento</SelectItem>
+                                                                <SelectItem value={DISQUALIFY}>No aplica: no ofrecer agenda</SelectItem>
+                                                                {questions.filter((_, position) => position !== questionIndex).map((target) => (
+                                                                    <SelectItem key={target.nodeKey} value={target.nodeKey}>
+                                                                        Ir a: {target.question || target.nodeKey}
+                                                                    </SelectItem>
+                                                                ))}
+                                                            </SelectContent>
+                                                        </Select>
+                                                    </div>
+
+                                                    <div className="mt-3 grid gap-3 md:grid-cols-2">
+                                                        <Select
+                                                            value={option.captureVariable || NO_CAPTURE}
+                                                            disabled={disabled}
+                                                            onValueChange={(selected) => updateOption(questionIndex, optionIndex, {
+                                                                captureVariable: selected === NO_CAPTURE ? null : (selected as QualifyingCaptureKey),
+                                                                captureValue: selected === NO_CAPTURE ? null : (option.captureValue || option.label),
+                                                            })}
+                                                        >
+                                                            <SelectTrigger><SelectValue placeholder="Guardar en…" /></SelectTrigger>
+                                                            <SelectContent>
+                                                                <SelectItem value={NO_CAPTURE}>No guardar</SelectItem>
+                                                                {CAPTURE_VARIABLES.map((variable) => (
+                                                                    <SelectItem key={variable.value} value={variable.value}>{variable.label}</SelectItem>
+                                                                ))}
+                                                            </SelectContent>
+                                                        </Select>
+                                                        {option.captureVariable ? (
+                                                            <Input
+                                                                value={option.captureValue || ""}
+                                                                disabled={disabled}
+                                                                list={`catalogo-${questionIndex}-${optionIndex}`}
+                                                                placeholder="Valor exacto a guardar"
+                                                                onChange={(event) => updateOption(questionIndex, optionIndex, { captureValue: event.target.value })}
+                                                            />
+                                                        ) : null}
+                                                        {/* Los nombres del catálogo se ofrecen como sugerencia para
+                                                            que el valor guardado coincida con lo que el negocio
+                                                            realmente vende. */}
+                                                        <datalist id={`catalogo-${questionIndex}-${optionIndex}`}>
+                                                            {catalogItemNames.map((name) => <option key={name} value={name} />)}
+                                                        </datalist>
+                                                    </div>
+
+                                                    {question.options.length > 2 ? (
+                                                        <div className="mt-2 flex justify-end">
+                                                            <Button
+                                                                type="button" variant="ghost" size="sm" disabled={disabled}
+                                                                className="text-destructive hover:text-destructive"
+                                                                onClick={() => updateQuestion(questionIndex, {
+                                                                    options: question.options.filter((_, position) => position !== optionIndex),
+                                                                })}
+                                                            >
+                                                                <Trash2 className="mr-2 h-4 w-4" /> Quitar opción
+                                                            </Button>
+                                                        </div>
+                                                    ) : null}
+                                                </div>
+                                            ))}
+
+                                            {question.options.length < 8 ? (
+                                                <Button
+                                                    type="button" variant="outline" size="sm" disabled={disabled}
+                                                    onClick={() => updateQuestion(questionIndex, {
+                                                        options: [...question.options, {
+                                                            optionKey: `opcion_${question.options.length + 1}`,
+                                                            label: "",
+                                                            outcome: "end_branch",
+                                                        }],
+                                                    })}
+                                                >
+                                                    <Plus className="mr-2 h-4 w-4" /> Agregar opción
+                                                </Button>
+                                            ) : null}
+                                        </div>
+                                    )}
+                                </CardContent>
+                            </Card>
+                        ))}
+                    </div>
+
+                    {questions.length < 20 ? (
+                        <Button type="button" variant="outline" disabled={disabled} onClick={addQuestion}>
+                            <Plus className="mr-2 h-4 w-4" /> Agregar pregunta
+                        </Button>
+                    ) : null}
+                </>
+            ) : null}
+        </div>
+    );
+};

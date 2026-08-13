@@ -15,8 +15,27 @@ import type {
 } from "../domain/types";
 import { buildDynamicQuestions } from "../model/onboardingBreModel";
 import { invokeAuthenticatedFunction } from "@/infrastructure/supabase/EdgeFunctionClient";
+import type { CatalogItem } from "@/domain/bre/catalog";
+import type { QualifyingTree } from "@/domain/bre/qualifyingTree";
 
 type ApiResponse<T> = T & { error?: string; success?: boolean };
+
+/**
+ * Los navegadores reportan `.md` (y a veces `.csv`) con `type` vacío, y el
+ * bucket sólo admite una lista cerrada de mime types: sin esto la subida se
+ * rechazaría por un dato que el navegador simplemente no rellenó.
+ */
+const CATALOG_CONTENT_TYPES: Record<string, string> = {
+    pdf: "application/pdf",
+    docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    xlsx: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    csv: "text/csv",
+    txt: "text/plain",
+    md: "text/markdown",
+};
+
+export const inferCatalogContentType = (fileName: string): string =>
+    CATALOG_CONTENT_TYPES[fileName.split(".").pop()?.toLowerCase() || ""] || "text/plain";
 
 export class OnboardingBreApiClient {
     constructor(private readonly client: SupabaseClient = supabase) {}
@@ -87,6 +106,70 @@ export class OnboardingBreApiClient {
             action: "save_internal_data",
             projectId,
             data,
+        });
+        return { ...project, dynamicQuestions: buildDynamicQuestions(project.contextFields) };
+    }
+
+    async saveCatalogItems(projectId: string, items: CatalogItem[]) {
+        const { project } = await this.invoke<{ project: OnboardingBreProjectV1 }>({
+            action: "save_catalog_items",
+            projectId,
+            items,
+        });
+        return { ...project, dynamicQuestions: buildDynamicQuestions(project.contextFields) };
+    }
+
+    /**
+     * Sube un documento del catálogo en tres pasos: el servidor valida límites y
+     * emite una URL firmada para UN objeto, el navegador sube directo a Storage
+     * y luego se registra la fila (que encola la indexación).
+     *
+     * El navegador nunca recibe credenciales de Storage, y el registro comprueba
+     * que la ruta pertenezca al proyecto, así que una ruta ajena no se cuela.
+     */
+    async uploadCatalogDocument(projectId: string, file: File) {
+        const upload = await this.invoke<{ storagePath: string; token: string }>({
+            action: "create_catalog_upload",
+            projectId,
+            fileName: file.name,
+            sizeBytes: file.size,
+            contentType: file.type,
+        });
+
+        const { error } = await this.client.storage
+            .from("bre-catalog")
+            .uploadToSignedUrl(upload.storagePath, upload.token, file, {
+                // Explícito a propósito: el navegador reporta `.md` con tipo
+                // vacío y la lista de mime types del bucket lo rechazaría.
+                contentType: file.type || inferCatalogContentType(file.name),
+            });
+        if (error) throw error;
+
+        const { project } = await this.invoke<{ project: OnboardingBreProjectV1 }>({
+            action: "register_catalog_document",
+            projectId,
+            storagePath: upload.storagePath,
+            fileName: file.name,
+            sizeBytes: file.size,
+            contentType: file.type || inferCatalogContentType(file.name),
+        });
+        return { ...project, dynamicQuestions: buildDynamicQuestions(project.contextFields) };
+    }
+
+    async deleteCatalogDocument(projectId: string, documentId: string) {
+        const { project } = await this.invoke<{ project: OnboardingBreProjectV1 }>({
+            action: "delete_catalog_document",
+            projectId,
+            documentId,
+        });
+        return { ...project, dynamicQuestions: buildDynamicQuestions(project.contextFields) };
+    }
+
+    async saveQualifyingTree(projectId: string, qualifying: QualifyingTree) {
+        const { project } = await this.invoke<{ project: OnboardingBreProjectV1 }>({
+            action: "save_qualifying_tree",
+            projectId,
+            qualifying,
         });
         return { ...project, dynamicQuestions: buildDynamicQuestions(project.contextFields) };
     }

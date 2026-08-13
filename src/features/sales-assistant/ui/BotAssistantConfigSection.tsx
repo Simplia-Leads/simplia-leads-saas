@@ -12,6 +12,7 @@ import {
 import { BehaviorForm, FaqsForm, RestrictionsForm, TemplatesForm, FiltersForm } from './BotTextForms';
 import { AgendaForm, LeadFieldsForm, LocationsForm } from './BotStructuredForms';
 import { BusinessDataForm } from './BusinessDataForm';
+import { CatalogForm, QualifyingForm } from './BotCatalogForms';
 
 interface SaveFeedback {
     changedBlocks: string[];
@@ -144,7 +145,9 @@ export const BotAssistantConfigSection = ({
                     <TabsTrigger value="behavior">Comportamiento</TabsTrigger>
                     <TabsTrigger value="faqs">FAQs</TabsTrigger>
                     <TabsTrigger value="templates">Plantillas</TabsTrigger>
+                    <TabsTrigger value="catalog">Productos</TabsTrigger>
                     <TabsTrigger value="filters">Filtros</TabsTrigger>
+                    <TabsTrigger value="qualifying">Preguntas filtro</TabsTrigger>
                     <TabsTrigger value="lead_fields">Datos del lead</TabsTrigger>
                     {isAppointments && <TabsTrigger value="locations">Sedes y horarios</TabsTrigger>}
                     <TabsTrigger value="agenda">Agenda</TabsTrigger>
@@ -163,8 +166,14 @@ export const BotAssistantConfigSection = ({
             <TabsContent value="templates">
                 <TemplatesForm templates={settings.templates} saving={saving} onSave={onModuleSave} />
             </TabsContent>
+            <TabsContent value="catalog">
+                <CatalogForm settings={settings} saving={saving} onSave={onModuleSave} />
+            </TabsContent>
             <TabsContent value="filters">
                 <FiltersForm filters={settings.filters} saving={saving} onSave={onModuleSave} />
+            </TabsContent>
+            <TabsContent value="qualifying">
+                <QualifyingForm settings={settings} saving={saving} onSave={onModuleSave} />
             </TabsContent>
             <TabsContent value="lead_fields">
                 <LeadFieldsForm leadFields={settings.leadFields} saving={saving} onSave={onModuleSave} />

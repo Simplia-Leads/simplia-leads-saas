@@ -1,0 +1,112 @@
+/**
+ * El prompt de REUNIONES debe salir de su compilador escrito a mano, igual que
+ * el de citas.
+ *
+ * Por qué existe: `applyAiBrainOverrides` recompilaba el prompt solo en la rama
+ * de `appointments`. Para `meetings` descartaba `buildMeetingCompiledPrompt()`
+ * (~200 líneas escritas a mano) y devolvía `rebuildCompiledPrompt()`, un concat
+ * de bloques que además filtraba `objective_config`. Como esa función corre en
+ * CADA generación y en CADA guardado de Ajustes → Bot (`buildSettingsAssets`),
+ * el prompt de reuniones que llegaba a producción no era el que escribe
+ * `onboarding-bre-api`: le faltaban la REGLA SUPREMA DE PRIORIDAD, el orden
+ * final obligatorio y todo el relato de reuniones. Su matcher tampoco se
+ * refrescaba nunca.
+ *
+ * No se detectó antes porque nada compara el prompt compilado contra su
+ * compilador: `typecheck`/`typecheck:functions` solo miran tipos, y el prompt
+ * resultante solo se ve publicando una versión.
+ *
+ * La invariante que se protege: los dos objetivos recompilan con SU compilador
+ * y refrescan matcher/plantillas con la misma lógica; no queda ningún camino
+ * que arme el prompt concatenando bloques.
+ */
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import path from "node:path";
+import test from "node:test";
+import { fileURLToPath } from "node:url";
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
+const apiSourcePath = path.join(root, "supabase", "functions", "onboarding-bre-api", "index.ts");
+const source = readFileSync(apiSourcePath, "utf8");
+
+/** El cuerpo de applyAiBrainOverrides, que es donde vivía el defecto. */
+const readOverridesBody = () => {
+    const start = source.indexOf("const applyAiBrainOverrides = (");
+    assert.notEqual(
+        start,
+        -1,
+        "No se encontró applyAiBrainOverrides; si se renombró, actualiza el anclaje de este test.",
+    );
+    const end = source.indexOf("const buildOperationalAssetsWithAi = ", start);
+    assert.ok(end > start, "No se pudo delimitar el cuerpo de applyAiBrainOverrides.");
+    return source.slice(start, end);
+};
+
+test("ningún camino arma el prompt concatenando bloques", () => {
+    // `rebuildCompiledPrompt` era la única función que hacía eso. Se comprueba
+    // sobre declaraciones/llamadas reales, no sobre el texto suelto, para que el
+    // comentario que documenta el bug no haga fallar el test.
+    assert.doesNotMatch(
+        source,
+        /(?:const|function)\s+rebuildCompiledPrompt\b/,
+        "Volvió a declararse rebuildCompiledPrompt: el prompt de reuniones dejaría de ser el escrito a mano.",
+    );
+    assert.doesNotMatch(
+        source,
+        /=\s*rebuildCompiledPrompt\s*\(/,
+        "Algo volvió a asignar el prompt compilado desde un concat de bloques.",
+    );
+});
+
+test("applyAiBrainOverrides recompila los dos objetivos con su propio compilador", () => {
+    const body = readOverridesBody();
+
+    // Guarda anti-vacío: si el anclaje se rompe y el cuerpo sale minúsculo, el
+    // resto de asserts pasaría trivialmente.
+    assert.ok(
+        body.length > 2000,
+        `El cuerpo de applyAiBrainOverrides salió de ${body.length} caracteres; el anclaje de este test se rompió.`,
+    );
+
+    assert.match(
+        body,
+        /buildAppointmentCompiledPrompt\(/,
+        "La rama de citas debe seguir recompilando con buildAppointmentCompiledPrompt.",
+    );
+    assert.match(
+        body,
+        /buildMeetingCompiledPrompt\(/,
+        "La rama de reuniones debe recompilar con buildMeetingCompiledPrompt, no con un concat de bloques.",
+    );
+});
+
+test("el matcher se refresca según el objetivo real, no siempre como citas", () => {
+    const body = readOverridesBody();
+
+    assert.match(
+        body,
+        /buildMatcherConfigFromTemplates\(\s*allTemplates\s*,\s*isAppointmentsObjective\s*\)/,
+        "buildMatcherConfigFromTemplates debe recibir el objetivo real: con `true` fijo, "
+        + "un negocio de reuniones obtendría el matcher de citas.",
+    );
+});
+
+test("el compilador de reuniones sigue emitiendo sus secciones literales", () => {
+    // Estas líneas viven SOLO dentro del compilador: no están en ningún bloque
+    // persistido, así que eran exactamente lo que el concat se comía. Si
+    // desaparecen de aquí, arreglar la rama no sirve de nada.
+    const start = source.indexOf("const buildMeetingCompiledPrompt = (");
+    assert.notEqual(start, -1, "No se encontró buildMeetingCompiledPrompt.");
+    const end = source.indexOf("const buildOperationalAssets = ", start);
+    assert.ok(end > start, "No se pudo delimitar buildMeetingCompiledPrompt.");
+    const body = source.slice(start, end);
+
+    assert.ok(
+        body.length > 5000,
+        `El compilador de reuniones salió de ${body.length} caracteres; el anclaje de este test se rompió.`,
+    );
+    assert.match(body, /ORDEN FINAL OBLIGATORIO DEL FLUJO/, "Falta el orden final obligatorio del flujo de reuniones.");
+    assert.match(body, /buildNoHallucinationBlock\(/, "Falta la regla anti-alucinación en el prompt de reuniones.");
+    assert.match(body, /business_timezone/, "Falta el modelo de husos horarios propio de reuniones.");
+});
