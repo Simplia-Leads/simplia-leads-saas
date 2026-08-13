@@ -162,6 +162,278 @@ export type Database = {
           },
         ]
       }
+      catalog_chunks: {
+        Row: {
+          catalog_item_id: string | null
+          char_count: number
+          chunk_index: number
+          content: string
+          content_hash: string
+          created_at: string
+          document_id: string | null
+          embedding: string | null
+          embedding_model: string
+          heading: string | null
+          id: string
+          page_from: number | null
+          page_to: number | null
+          project_id: string
+          source_kind: string
+        }
+        Insert: {
+          catalog_item_id?: string | null
+          char_count?: number
+          chunk_index?: number
+          content: string
+          content_hash: string
+          created_at?: string
+          document_id?: string | null
+          embedding?: string | null
+          embedding_model?: string
+          heading?: string | null
+          id?: string
+          page_from?: number | null
+          page_to?: number | null
+          project_id: string
+          source_kind: string
+        }
+        Update: {
+          catalog_item_id?: string | null
+          char_count?: number
+          chunk_index?: number
+          content?: string
+          content_hash?: string
+          created_at?: string
+          document_id?: string | null
+          embedding?: string | null
+          embedding_model?: string
+          heading?: string | null
+          id?: string
+          page_from?: number | null
+          page_to?: number | null
+          project_id?: string
+          source_kind?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "catalog_chunks_catalog_item_id_fkey"
+            columns: ["catalog_item_id"]
+            isOneToOne: false
+            referencedRelation: "catalog_items"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "catalog_chunks_document_id_fkey"
+            columns: ["document_id"]
+            isOneToOne: false
+            referencedRelation: "catalog_documents"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "catalog_chunks_project_id_fkey"
+            columns: ["project_id"]
+            isOneToOne: false
+            referencedRelation: "projects"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      catalog_documents: {
+        Row: {
+          checksum: string | null
+          chunk_count: number
+          content_type: string
+          created_at: string
+          error_code: string | null
+          error_message: string | null
+          file_name: string
+          id: string
+          indexed_at: string | null
+          ingestion_run_id: string | null
+          page_count: number | null
+          project_id: string
+          size_bytes: number
+          status: string
+          storage_bucket: string
+          storage_path: string
+          updated_at: string
+          uploaded_by: string | null
+        }
+        Insert: {
+          checksum?: string | null
+          chunk_count?: number
+          content_type: string
+          created_at?: string
+          error_code?: string | null
+          error_message?: string | null
+          file_name: string
+          id?: string
+          indexed_at?: string | null
+          ingestion_run_id?: string | null
+          page_count?: number | null
+          project_id: string
+          size_bytes: number
+          status?: string
+          storage_bucket?: string
+          storage_path: string
+          updated_at?: string
+          uploaded_by?: string | null
+        }
+        Update: {
+          checksum?: string | null
+          chunk_count?: number
+          content_type?: string
+          created_at?: string
+          error_code?: string | null
+          error_message?: string | null
+          file_name?: string
+          id?: string
+          indexed_at?: string | null
+          ingestion_run_id?: string | null
+          page_count?: number | null
+          project_id?: string
+          size_bytes?: number
+          status?: string
+          storage_bucket?: string
+          storage_path?: string
+          updated_at?: string
+          uploaded_by?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "catalog_documents_ingestion_run_id_fkey"
+            columns: ["ingestion_run_id"]
+            isOneToOne: false
+            referencedRelation: "catalog_ingestion_runs"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "catalog_documents_project_id_fkey"
+            columns: ["project_id"]
+            isOneToOne: false
+            referencedRelation: "projects"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      catalog_ingestion_runs: {
+        Row: {
+          chunks_indexed: number
+          created_at: string
+          documents_completed: number
+          documents_total: number
+          error_summary: Json
+          finished_at: string | null
+          id: string
+          idempotency_key: string | null
+          project_id: string
+          started_at: string | null
+          status: string
+          trigger_source: string
+        }
+        Insert: {
+          chunks_indexed?: number
+          created_at?: string
+          documents_completed?: number
+          documents_total?: number
+          error_summary?: Json
+          finished_at?: string | null
+          id?: string
+          idempotency_key?: string | null
+          project_id: string
+          started_at?: string | null
+          status?: string
+          trigger_source: string
+        }
+        Update: {
+          chunks_indexed?: number
+          created_at?: string
+          documents_completed?: number
+          documents_total?: number
+          error_summary?: Json
+          finished_at?: string | null
+          id?: string
+          idempotency_key?: string | null
+          project_id?: string
+          started_at?: string | null
+          status?: string
+          trigger_source?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "catalog_ingestion_runs_project_id_fkey"
+            columns: ["project_id"]
+            isOneToOne: false
+            referencedRelation: "projects"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      catalog_items: {
+        Row: {
+          attributes: Json
+          category: string | null
+          created_at: string
+          description: string | null
+          display_order: number
+          id: string
+          is_active: boolean
+          kind: string
+          name: string
+          price_amount: number | null
+          price_amount_max: number | null
+          price_currency: string | null
+          price_note: string | null
+          project_id: string
+          updated_at: string
+          updated_by: string | null
+        }
+        Insert: {
+          attributes?: Json
+          category?: string | null
+          created_at?: string
+          description?: string | null
+          display_order?: number
+          id?: string
+          is_active?: boolean
+          kind: string
+          name: string
+          price_amount?: number | null
+          price_amount_max?: number | null
+          price_currency?: string | null
+          price_note?: string | null
+          project_id: string
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Update: {
+          attributes?: Json
+          category?: string | null
+          created_at?: string
+          description?: string | null
+          display_order?: number
+          id?: string
+          is_active?: boolean
+          kind?: string
+          name?: string
+          price_amount?: number | null
+          price_amount_max?: number | null
+          price_currency?: string | null
+          price_note?: string | null
+          project_id?: string
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "catalog_items_project_id_fkey"
+            columns: ["project_id"]
+            isOneToOne: false
+            referencedRelation: "projects"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       context_fields: {
         Row: {
           alternatives: Json
@@ -773,6 +1045,171 @@ export type Database = {
         Relationships: [
           {
             foreignKeyName: "prompt_versions_project_id_fkey"
+            columns: ["project_id"]
+            isOneToOne: false
+            referencedRelation: "projects"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      qualifying_config: {
+        Row: {
+          created_at: string
+          enabled: boolean
+          max_questions_per_conversation: number
+          project_id: string
+          updated_at: string
+          updated_by: string | null
+        }
+        Insert: {
+          created_at?: string
+          enabled?: boolean
+          max_questions_per_conversation?: number
+          project_id: string
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Update: {
+          created_at?: string
+          enabled?: boolean
+          max_questions_per_conversation?: number
+          project_id?: string
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "qualifying_config_project_id_fkey"
+            columns: ["project_id"]
+            isOneToOne: true
+            referencedRelation: "projects"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      qualifying_options: {
+        Row: {
+          capture_value: string | null
+          capture_variable: string | null
+          catalog_item_id: string | null
+          created_at: string
+          display_order: number
+          id: string
+          label: string
+          next_question_id: string | null
+          option_key: string
+          outcome: string
+          project_id: string
+          question_id: string
+          updated_at: string
+        }
+        Insert: {
+          capture_value?: string | null
+          capture_variable?: string | null
+          catalog_item_id?: string | null
+          created_at?: string
+          display_order?: number
+          id?: string
+          label: string
+          next_question_id?: string | null
+          option_key: string
+          outcome?: string
+          project_id: string
+          question_id: string
+          updated_at?: string
+        }
+        Update: {
+          capture_value?: string | null
+          capture_variable?: string | null
+          catalog_item_id?: string | null
+          created_at?: string
+          display_order?: number
+          id?: string
+          label?: string
+          next_question_id?: string | null
+          option_key?: string
+          outcome?: string
+          project_id?: string
+          question_id?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "qualifying_options_catalog_item_id_fkey"
+            columns: ["catalog_item_id"]
+            isOneToOne: false
+            referencedRelation: "catalog_items"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "qualifying_options_next_question_id_fkey"
+            columns: ["next_question_id"]
+            isOneToOne: false
+            referencedRelation: "qualifying_questions"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "qualifying_options_project_id_fkey"
+            columns: ["project_id"]
+            isOneToOne: false
+            referencedRelation: "projects"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "qualifying_options_question_id_fkey"
+            columns: ["question_id"]
+            isOneToOne: false
+            referencedRelation: "qualifying_questions"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      qualifying_questions: {
+        Row: {
+          answer_kind: string
+          capture_variable: string | null
+          created_at: string
+          display_order: number
+          help_text: string | null
+          id: string
+          is_required: boolean
+          is_root: boolean
+          node_key: string
+          project_id: string
+          question: string
+          updated_at: string
+        }
+        Insert: {
+          answer_kind?: string
+          capture_variable?: string | null
+          created_at?: string
+          display_order?: number
+          help_text?: string | null
+          id?: string
+          is_required?: boolean
+          is_root?: boolean
+          node_key: string
+          project_id: string
+          question: string
+          updated_at?: string
+        }
+        Update: {
+          answer_kind?: string
+          capture_variable?: string | null
+          created_at?: string
+          display_order?: number
+          help_text?: string | null
+          id?: string
+          is_required?: boolean
+          is_root?: boolean
+          node_key?: string
+          project_id?: string
+          question?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "qualifying_questions_project_id_fkey"
             columns: ["project_id"]
             isOneToOne: false
             referencedRelation: "projects"
@@ -7705,6 +8142,21 @@ export type Database = {
           vt: string
         }[]
       }
+      bre_search_catalog: {
+        Args: {
+          p_embedding: string
+          p_match_count?: number
+          p_min_similarity?: number
+          p_project_id: string
+        }
+        Returns: {
+          chunk_id: string
+          content: string
+          heading: string
+          similarity: number
+          source_label: string
+        }[]
+      }
       can_run_organization_automation: {
         Args: { p_organization_id: string }
         Returns: boolean
@@ -7889,6 +8341,19 @@ export type Database = {
         Returns: Json
       }
       register_payment_proof: {
+        // PARCHE A MANO — CONSERVAR AL REGENERAR ESTE ARCHIVO.
+        //
+        // `supabase gen types` NO modela la nulabilidad de los ARGUMENTOS de una
+        // función: deduce required/optional del DEFAULT de la firma SQL y nunca
+        // emite `| null`. Pero estos parámetros aceptan NULL de verdad
+        // (register_payment_proof se llama con checkout_intent_id nulo en el
+        // cobro recurrente, ver 20260812130000), y billing-email-webhook y
+        // payments-onboarding-api los pasan como null.
+        //
+        // Sin estos `| null` esas dos funciones vuelven a fallar el chequeo de
+        // tipos (18 errores) y el ratchet cae de 19/19 a 17/19. Ya pasó una vez,
+        // silenciosamente, al regenerar el archivo.
+        // Lo vigila tests/features/databaseTypesRpcNullability.test.mjs.
         Args: {
           p_amount_declared_usd?: number | null
           p_checkout_intent_id: string | null

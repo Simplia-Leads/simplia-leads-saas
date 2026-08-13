@@ -94,7 +94,7 @@ test("el purge resuelve toda tabla que referencia organizations con set null", (
     );
 });
 
-test("el purge recoge las rutas de Storage de los cuatro buckets", () => {
+test("el purge recoge las rutas de Storage de los cinco buckets", () => {
     const { file, sql } = readPurgeMigration();
 
     // Guarda anti-vacío: si desaparece el bloque que arma el jsonb, los asserts
@@ -105,7 +105,7 @@ test("el purge recoge las rutas de Storage de los cuatro buckets", () => {
         `${file} ya no agrupa las rutas de Storage por bucket; revisa el anclaje de este test.`,
     );
 
-    for (const bucket of ["bre-raw", "payment-proofs", "tax-documents", "support-attachments"]) {
+    for (const bucket of ["bre-raw", "bre-catalog", "payment-proofs", "tax-documents", "support-attachments"]) {
         assert.ok(
             sql.includes(`'${bucket}'`),
             `${file} no recoge rutas del bucket "${bucket}". Los objetos de un negocio borrado `
