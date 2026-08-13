@@ -1174,6 +1174,7 @@ export type Database = {
           id: string
           is_required: boolean
           is_root: boolean
+          next_question_id: string | null
           node_key: string
           project_id: string
           question: string
@@ -1188,6 +1189,7 @@ export type Database = {
           id?: string
           is_required?: boolean
           is_root?: boolean
+          next_question_id?: string | null
           node_key: string
           project_id: string
           question: string
@@ -1202,12 +1204,20 @@ export type Database = {
           id?: string
           is_required?: boolean
           is_root?: boolean
+          next_question_id?: string | null
           node_key?: string
           project_id?: string
           question?: string
           updated_at?: string
         }
         Relationships: [
+          {
+            foreignKeyName: "qualifying_questions_next_question_id_fkey"
+            columns: ["next_question_id"]
+            isOneToOne: false
+            referencedRelation: "qualifying_questions"
+            referencedColumns: ["id"]
+          },
           {
             foreignKeyName: "qualifying_questions_project_id_fkey"
             columns: ["project_id"]
@@ -8129,8 +8139,24 @@ export type Database = {
         Args: { p_billing_period_id: string; p_now?: string }
         Returns: boolean
       }
+      bre_archive_catalog_job: {
+        Args: { message_id: number }
+        Returns: boolean
+      }
       bre_archive_scrape_job: { Args: { message_id: number }; Returns: boolean }
+      bre_enqueue_catalog_job: { Args: { message: Json }; Returns: number }
       bre_enqueue_scrape_job: { Args: { message: Json }; Returns: number }
+      bre_read_catalog_jobs: {
+        Args: { quantity?: number; visibility_timeout?: number }
+        Returns: {
+          enqueued_at: string
+          headers: Json
+          message: Json
+          msg_id: number
+          read_ct: number
+          vt: string
+        }[]
+      }
       bre_read_scrape_jobs: {
         Args: { quantity?: number; visibility_timeout?: number }
         Returns: {
@@ -8351,9 +8377,9 @@ export type Database = {
         // payments-onboarding-api los pasan como null.
         //
         // Sin estos `| null` esas dos funciones vuelven a fallar el chequeo de
-        // tipos (18 errores) y el ratchet cae de 19/19 a 17/19. Ya pasó una vez,
-        // silenciosamente, al regenerar el archivo.
-        // Lo vigila tests/features/databaseTypesRpcNullability.test.mjs.
+        // tipos (18 errores) y el ratchet cae de 19/19 a 17/19.
+        // Lo aplica scripts/gen-database-types.mjs y lo vigila
+        // tests/features/databaseTypesRpcNullability.test.mjs.
         Args: {
           p_amount_declared_usd?: number | null
           p_checkout_intent_id: string | null

@@ -8,6 +8,18 @@ import { resolveOrganizationChatwootBaseUrl } from "../_shared/chatwoot-instance
 import { canCreateBreProject, type BreProjectTrialAccess } from "../_shared/onboarding-access.ts";
 import { isValidIanaTimezone, resolveAppointmentTimezone } from "../_shared/timezone.ts";
 import { buildMatcherConfigFromTemplates } from "../_shared/bre-matcher.ts";
+import {
+    buildCatalogSummaryBlock,
+    validateCatalogItems,
+    type CatalogItem,
+} from "../_shared/catalog-summary.ts";
+import {
+    buildQualifyingTreeBlock,
+    validateQualifyingTree,
+    type QualifyingOption,
+    type QualifyingQuestion,
+    type QualifyingTree,
+} from "../_shared/qualifying-tree.ts";
 
 const corsHeaders = {
     "Access-Control-Allow-Origin": "*",
@@ -2950,6 +2962,8 @@ const buildAppointmentTemplates = (
         emojiMode?: string;
         locationListingLines?: string;
         locationStrategy?: ReturnType<typeof buildAppointmentLocationStrategy>;
+        /** El árbol de preguntas filtro captura `producto_interes`. */
+        capturesProduct?: boolean;
     },
 ) => {
     const enabledFields = leadFields.filter((field: any) => field.enabled);
@@ -2969,7 +2983,12 @@ const buildAppointmentTemplates = (
     const confirmationExtraLines = enabledFields
         .filter((field: any) => !["full_name", "phone"].includes(field.fieldKey))
         .map((field: any) => `• ${leadFieldConfirmationLabel(field)}: [${leadFieldConfirmationPlaceholder(field)}] \\n`)
-        .join("");
+        .join("")
+        // Sin esta línea, el nodo EXTRACT_CONFIRMATION_TEMPLATE de n8n no tiene
+        // de dónde leer el producto en el flujo de CITAS, y el atributo
+        // `producto` del contacto de Chatwoot se quedaría siempre vacío. Solo se
+        // añade cuando el árbol captura de verdad `producto_interes`.
+        + (options?.capturesProduct ? "• Producto de interés: [producto] \\n" : "");
     const phoneConfirmationLine = phoneField ? (phoneField.required ? "• Número celular: [celular] \\n" : [
         "{{",
         "  (function () {",
@@ -3229,6 +3248,13 @@ const buildFilterConsequence = (filter: { rule_key?: string; gate_type?: string 
         if (/consent|lopdp|data/.test(ruleKey)) {
             return "Sí. Si falta autorización o aviso legal aplicable, no pidas datos personales ni confirmes hasta cumplir la regla legal.";
         }
+        // El árbol tiene su propia semántica de bloqueo, más fina que la del
+        // resto de gates: solo detiene la confirmación por los nodos OBLIGATORIA
+        // a los que la conversación llegó de verdad. Un mensaje genérico aquí
+        // haría que el modelo bloquease por ramas que ni siquiera recorrió.
+        if (ruleKey === "qualifying_tree") {
+            return "Sí, pero solo por las preguntas OBLIGATORIA del árbol que ya alcanzaste en esta conversación. Consulta el bloque PREGUNTAS FILTRO y no bloquees por nodos de ramas que no recorriste.";
+        }
         if (/qualification|filters|product_or_need/.test(ruleKey)) {
             return "Sí. Si falta contexto mínimo de calificación, no avances a agenda. Haz la pregunta pendiente y retoma el flujo cuando responda.";
         }
@@ -3254,6 +3280,8 @@ const renderFilterDecision = (filter: any, index?: number) => [
 ].join("\n");
 
 const buildAppointmentCompiledPrompt = (input: {
+    catalogSummaryBlock?: string;
+    qualifyingTreeBlock?: string;
     businessName: string;
     country: string;
     industry: string;
@@ -3385,10 +3413,12 @@ const buildAppointmentCompiledPrompt = (input: {
         "* No resumas las plantillas.",
         "* No cambies el orden de sus líneas.",
         "",
+        ...(input.catalogSummaryBlock ? [input.catalogSummaryBlock, ""] : []),
         "FILTROS Y GATES DECIDIDOS POR AI BRAIN",
         "",
         visibleFilters,
         "",
+        ...(input.qualifyingTreeBlock ? [input.qualifyingTreeBlock, ""] : []),
         "REGLA CRÍTICA SOBRE FILTROS NO BLOQUEANTES",
         "Los filtros con Bloquea avance: No NO detienen el agendamiento. Sirven para entender intención, responder una duda o clasificar fit comercial. Después de responder, retoma el siguiente paso útil del flujo.",
         "Solo los gates marcados como gate bloqueante pueden impedir confirmar la cita. Si un filtro orientativo no se cumple, no lo conviertas en bloqueo salvo que el usuario salga completamente del servicio y corresponda una plantilla de cierre.",
@@ -3665,6 +3695,7 @@ const buildMeetingCompiledPrompt = (input: any) => {
         "",
         buildMeetingsVariableBlock(businessTimezone),
         "",
+        ...(input.catalogSummaryBlock ? [input.catalogSummaryBlock, ""] : []),
         "FILTROS, GATES Y REGLAS BLOQUEANTES DECIDIDOS POR AI BRAIN",
         "",
         "Marco de decisión:",
@@ -3676,6 +3707,7 @@ const buildMeetingCompiledPrompt = (input: any) => {
         "",
         visibleFilters,
         "",
+        ...(input.qualifyingTreeBlock ? [input.qualifyingTreeBlock, ""] : []),
         "PROTECCIÓN DE DATOS PERSONALES",
         "",
         "No pidas datos personales antes de consentimiento o aviso legal cuando aplique. No dupliques el aviso si lopdp_enviado = true.",
@@ -3809,6 +3841,9 @@ const buildOperationalAssets = (params: {
     style: any;
     legalTextOverride?: string | null;
     templateOverrides?: Record<string, string> | null;
+    catalogItems?: CatalogItem[];
+    catalogDocuments?: { documentCount: number; chunkCount: number };
+    qualifying?: QualifyingTree | null;
 }) => {
     const businessName = getContextValue(params.fields, "commercial_name") || params.project.name;
     const country = getContextValue(params.fields, "country");
@@ -3821,6 +3856,28 @@ const buildOperationalAssets = (params: {
     const services = getContextValue(params.fields, "primary_offers") || getContextValue(params.fields, "services");
     const tone = getContextValue(params.fields, "communication_tone") || "profesional y claro";
     const isAppointments = params.objective.objective === "appointments";
+
+    // Catálogo (índice para el prompt) y árbol de preguntas filtro. Los dos son
+    // opcionales: si el negocio no cargó catálogo o desactivó las preguntas, el
+    // bloque correspondiente NO se emite — no se emite un bloque diciendo que no
+    // hay nada, que solo gastaría tokens y ensuciaría el diff de publicación.
+    const catalogSummary = buildCatalogSummaryBlock(
+        params.catalogItems || [],
+        params.catalogDocuments || { documentCount: 0, chunkCount: 0 },
+    );
+    const qualifyingTree = params.qualifying || null;
+    const qualifyingBlockContent = qualifyingTree ? buildQualifyingTreeBlock(qualifyingTree) : null;
+    const qualifyingEnabled = Boolean(qualifyingBlockContent);
+    const qualifyingHasRequired = Boolean(
+        qualifyingEnabled && qualifyingTree?.questions.some((question) => question.isRequired),
+    );
+    // ¿El árbol llena `producto_interes`? Decide si la plantilla de confirmación
+    // lleva la línea de producto (y, por tanto, si n8n puede extraerlo).
+    const qualifyingCapturesProduct = Boolean(qualifyingEnabled && qualifyingTree?.questions.some((question) =>
+        question.captureVariable === "producto_interes"
+        || question.options.some((option) => option.captureVariable === "producto_interes"),
+    ));
+
     const leadFieldsForObjective = isAppointments
         ? (params.leadFields || [])
         : (params.leadFields || []).map(forceMeetingLeadFieldEnabled);
@@ -3945,21 +4002,25 @@ const buildOperationalAssets = (params: {
             reason: "La disponibilidad debe respetar cupos y reglas comunes de agenda.",
         },
     ];
-    const filters = isAppointments ? appointmentFilters : [
-        {
-            rule_key: "product_or_need",
-            question: "Detectar producto, necesidad o motivo de reunion antes de pedir datos personales.",
-            gate_type: "non_blocking",
-            placement: "welcome",
-            reason: "La reunion debe llegar con contexto comercial util.",
-        },
-        {
-            rule_key: "qualification_filters",
-            question: "Completar necesidad principal, volumen o frecuencia y rango de inversion antes del consentimiento.",
-            gate_type: "blocking",
+    // Puntero al árbol de preguntas filtro. Sustituye a los antiguos
+    // `product_or_need` y `qualification_filters`, que estaban CABLEADOS en la
+    // rama de reuniones y no se podían quitar — por eso "reuniones sin preguntas
+    // filtro" era imposible. Ahora la calificación tiene una sola fuente (el
+    // árbol) y vale para los dos objetivos.
+    const qualifyingTreeFilter = qualifyingEnabled
+        ? [{
+            rule_key: "qualifying_tree",
+            question: "Aplicar el árbol de PREGUNTAS FILTRO antes de pedir fecha y hora. Solo bloquean las preguntas marcadas OBLIGATORIA que ya se hayan alcanzado.",
+            gate_type: qualifyingHasRequired ? "blocking" : "non_blocking",
             placement: "after_welcome",
-            reason: "Evita agendar reuniones sin contexto minimo para el equipo comercial.",
-        },
+            reason: "El negocio configuró un árbol de calificación propio.",
+        }]
+        : [];
+
+    const filters = isAppointments
+        ? [...appointmentFilters.slice(0, 1), ...qualifyingTreeFilter, ...appointmentFilters.slice(1)]
+        : [
+        ...qualifyingTreeFilter,
         {
             rule_key: "data_consent_required",
             question: "Solicitar consentimiento antes de pedir nombre, correo o telefono.",
@@ -4026,6 +4087,7 @@ const buildOperationalAssets = (params: {
             emojiMode: params.style.emoji_mode,
             locationListingLines,
             locationStrategy,
+            capturesProduct: qualifyingCapturesProduct,
         })
         : buildMeetingTemplates(businessName, params.agenda, leadFieldsForObjective, lopdpText, { emojiMode: params.style.emoji_mode }), params.style.emoji_mode).map(applyTemplateOverride);
     const faqTemplateEntries = applyEmojiPolicyToTemplates(normalizeFaqEntries(faqPromptText, businessName), params.style.emoji_mode).map(applyTemplateOverride);
@@ -4052,7 +4114,16 @@ const buildOperationalAssets = (params: {
     ];
     const appointmentVariables = ["sede_confirmada", "ciudad_o_zona", "referencia_ubicacion", "appointment_timezone", "time_zone", "fecha_cita", "hora_cita", "fecha_cita_normalizada", "hora_cita_normalizada", "fecha_base_oficial", "hora_base_oficial", "CONDICION_CANAL_NO_WHATSAPP", "ORDEN_DATOS_POR_CANAL", "dia_semana", "horario_sede_texto", "CITAS_AGENDADAS", "LISTA_MIS_CITAS"];
     const meetingVariables = ["business_timezone", "requester_timezone", "requester_city", "requester_region", "requester_country", "producto_interes", "necesidad_principal", "volumen_o_frecuencia", "rango_inversion", "lead_clasificacion", "fecha_reunion", "hora_reunion", "fecha_reunion_normalizada_usuario", "hora_reunion_normalizada_usuario", "fecha_reunion_normalizada", "hora_reunion_normalizada", "fecha_usuario", "hora_usuario", "fecha_negocio", "hora_negocio", "inicio_evento", "fin_evento", "descripcion_evento", "REUNIONES_AGENDADAS", "LISTA_MIS_REUNIONES_CONSULTA"];
-    const variables = [...universalVariables, ...(isAppointments ? appointmentVariables : meetingVariables)];
+    // `producto_interes` dejó de ser exclusivo de reuniones: si el árbol de
+    // preguntas filtro lo captura, también existe en citas y tiene que estar
+    // declarado, o el prompt pediría rellenar `[producto]` con una variable que
+    // no describe en ninguna parte.
+    const qualifyingVariables = qualifyingCapturesProduct && isAppointments ? ["producto_interes"] : [];
+    const variables = [
+        ...universalVariables,
+        ...(isAppointments ? appointmentVariables : meetingVariables),
+        ...qualifyingVariables,
+    ];
     const decisionSummary = {
         objective: isAppointments ? "Citas presenciales" : "Reuniones comerciales",
         filterDecision: isAppointments
@@ -4214,6 +4285,15 @@ const buildOperationalAssets = (params: {
                     : "Fecha, hora, inicio_evento, fin_evento y descripcion_evento son variables operativas de reunión.",
             ].join("\n"),
         },
+        // El catálogo va ANTES de los filtros: el bot debe saber QUÉ vende antes
+        // de ponerse a filtrar, y el árbol de preguntas se apoya en ese índice.
+        ...(catalogSummary
+            ? [{
+                blockKey: "catalog_block",
+                content: catalogSummary.content,
+                metadata: catalogSummary.metadata,
+            }]
+            : []),
         {
             blockKey: "filters_block",
             content: [
@@ -4233,6 +4313,20 @@ const buildOperationalAssets = (params: {
             ].join("\n\n"),
             metadata: { filters, gates: filters.filter((filter) => filter.gate_type === "blocking"), decisionSummary },
         },
+        // El árbol se recorre DENTRO del marco de gates anterior, por eso va
+        // justo después. Si el negocio no quiere preguntas filtro, no hay bloque.
+        ...(qualifyingBlockContent
+            ? [{
+                blockKey: "qualifying_tree_block",
+                content: qualifyingBlockContent,
+                metadata: {
+                    enabled: true,
+                    questionCount: qualifyingTree?.questions.length || 0,
+                    hasRequired: qualifyingHasRequired,
+                    maxQuestionsPerConversation: qualifyingTree?.config.maxQuestionsPerConversation || 3,
+                },
+            }]
+            : []),
         {
             blockKey: "lopdp_block",
             content: [
@@ -4361,6 +4455,11 @@ const buildOperationalAssets = (params: {
     ];
     const compilerInput = {
         isAppointments,
+        // Cadena vacía ⇒ el compilador lo omite con el `.filter(Boolean)` que ya
+        // usa para las secciones opcionales.
+        catalogSummaryBlock: catalogSummary?.content || "",
+        qualifyingTreeBlock: qualifyingBlockContent || "",
+        qualifyingEnabled,
         businessName,
         country,
         industry,
@@ -4458,6 +4557,18 @@ const attachAiBrainRuntimeMetadata = (assets: any, runtime: Record<string, unkno
     return assets;
 };
 
+/**
+ * Filtros de calificación que ya NO se declaran a mano: los sustituye el árbol
+ * de preguntas filtro (`qualifying_tree`), que es configurable y vale para los
+ * dos objetivos. `qualifying_tree` también está en la lista porque lo inyecta el
+ * compilador determinista, no el modelo.
+ */
+const RETIRED_QUALIFYING_FILTER_KEYS = new Set([
+    "product_or_need",
+    "qualification_filters",
+    "qualifying_tree",
+]);
+
 const applyAiBrainOverrides = (baseline: any, aiOutput: any) => {
     const assets = {
         ...baseline,
@@ -4480,6 +4591,12 @@ const applyAiBrainOverrides = (baseline: any, aiOutput: any) => {
                 reason: String(filter.reason || "").trim(),
             }))
             .filter((filter: any) => filter.rule_key && filter.question)
+            // El AI Brain acepta filtros de texto libre y con gusto vuelve a
+            // emitir los antiguos `product_or_need`/`qualification_filters`, que
+            // ahora los sustituye el árbol de preguntas filtro. Sin este filtro,
+            // un negocio que desactivó las preguntas se las encontraría de vuelta
+            // por la puerta de atrás, y uno que las activó las tendría duplicadas.
+            .filter((filter: any) => !RETIRED_QUALIFYING_FILTER_KEYS.has(filter.rule_key))
             .filter((filter: any) => !(isAppointments && filter.rule_key === "lead_required_fields" && !hasRequiredLeadFields))
             .filter((filter: any) => !(filter.rule_key === "early_required_fields" && !hasEarlyRequiredLeadFields))
             .map((filter: any) => filter.rule_key === "early_required_fields" && !hasEarlyBlockingLeadFields
@@ -4492,6 +4609,10 @@ const applyAiBrainOverrides = (baseline: any, aiOutput: any) => {
             };
             if (hasEarlyRequiredLeadFields) ensureBaselineFilter("early_required_fields");
             if (hasRequiredLeadFields) ensureBaselineFilter(isAppointments ? "lead_required_fields" : "meeting_required_fields");
+            // El puntero al árbol lo decide el compilador determinista a partir
+            // de bre.qualifying_config, no el modelo: se reinyecta siempre que el
+            // negocio tenga preguntas filtro activas.
+            if (assets.compilerInput?.qualifyingEnabled) ensureBaselineFilter("qualifying_tree");
             return normalizedFilters;
         })()
         : [];
@@ -4966,6 +5087,310 @@ serve(async (req) => {
         assert(supabaseUrl && serviceRoleKey, "Configuración de Supabase incompleta.", 500);
         const admin = createClient<Database>(supabaseUrl, serviceRoleKey, { auth: { persistSession: false } });
         const bre = admin.schema("bre");
+
+        /**
+         * Catálogo y árbol de preguntas filtro de un proyecto, en la forma que
+         * espera el compilador. Lo usan por igual el "Generar" del onboarding y
+         * el recompilado de Ajustes → Bot, para que un mismo proyecto produzca
+         * el mismo prompt por los dos caminos.
+         *
+         * `catalog_chunks` se cuenta con `head: true` (solo COUNT, sin traer
+         * filas): pueden ser miles y aquí únicamente se necesita el número que
+         * va en el índice del prompt.
+         */
+        const loadCatalogAndQualifying = async (projectId: string): Promise<{
+            catalogItems: CatalogItem[];
+            catalogDocuments: { documentCount: number; chunkCount: number };
+            qualifying: QualifyingTree | null;
+        }> => {
+            const [itemsResult, documentsResult, chunksResult, configResult, questionsResult, optionsResult] =
+                await Promise.all([
+                    bre.from("catalog_items").select("*").eq("project_id", projectId).order("display_order"),
+                    bre.from("catalog_documents").select("id", { count: "exact", head: true })
+                        .eq("project_id", projectId).eq("status", "indexed"),
+                    bre.from("catalog_chunks").select("id", { count: "exact", head: true }).eq("project_id", projectId),
+                    bre.from("qualifying_config").select("*").eq("project_id", projectId).maybeSingle(),
+                    bre.from("qualifying_questions").select("*").eq("project_id", projectId).order("display_order"),
+                    bre.from("qualifying_options").select("*").eq("project_id", projectId).order("display_order"),
+                ]);
+
+            const catalogItems: CatalogItem[] = (itemsResult.data || []).map((row) => ({
+                id: row.id,
+                name: row.name,
+                kind: row.kind as CatalogItem["kind"],
+                category: row.category,
+                description: row.description,
+                priceAmount: row.price_amount === null ? null : Number(row.price_amount),
+                priceAmountMax: row.price_amount_max === null ? null : Number(row.price_amount_max),
+                priceCurrency: row.price_currency,
+                priceNote: row.price_note,
+                displayOrder: row.display_order,
+                isActive: row.is_active,
+            }));
+
+            const config = configResult.data;
+            let qualifying: QualifyingTree | null = null;
+            if (config) {
+                // El árbol se identifica por `node_key` (slug estable) y no por
+                // uuid: así el prompt no cambia cuando se reescriben las filas en
+                // el delete-then-insert de cada guardado.
+                const keyById = new Map((questionsResult.data || []).map((row) => [row.id, row.node_key]));
+                const optionsByQuestion = new Map<string, QualifyingOption[]>();
+                for (const row of optionsResult.data || []) {
+                    const list = optionsByQuestion.get(row.question_id) || [];
+                    list.push({
+                        id: row.id,
+                        optionKey: row.option_key,
+                        label: row.label,
+                        displayOrder: row.display_order,
+                        nextQuestionKey: row.next_question_id ? keyById.get(row.next_question_id) ?? null : null,
+                        outcome: row.outcome as QualifyingOption["outcome"],
+                        captureVariable: row.capture_variable as QualifyingOption["captureVariable"],
+                        captureValue: row.capture_value,
+                        catalogItemId: row.catalog_item_id,
+                    });
+                    optionsByQuestion.set(row.question_id, list);
+                }
+                const questions: QualifyingQuestion[] = (questionsResult.data || []).map((row) => ({
+                    id: row.id,
+                    nodeKey: row.node_key,
+                    question: row.question,
+                    helpText: row.help_text,
+                    isRoot: row.is_root,
+                    isRequired: row.is_required,
+                    answerKind: row.answer_kind as QualifyingQuestion["answerKind"],
+                    captureVariable: row.capture_variable as QualifyingQuestion["captureVariable"],
+                    nextQuestionKey: row.next_question_id ? keyById.get(row.next_question_id) ?? null : null,
+                    displayOrder: row.display_order,
+                    options: optionsByQuestion.get(row.id) || [],
+                }));
+                qualifying = {
+                    config: {
+                        enabled: config.enabled,
+                        maxQuestionsPerConversation: config.max_questions_per_conversation,
+                    },
+                    questions,
+                };
+            }
+
+            return {
+                catalogItems,
+                catalogDocuments: {
+                    documentCount: documentsResult.count || 0,
+                    chunkCount: chunksResult.count || 0,
+                },
+                qualifying,
+            };
+        };
+
+        /**
+         * Límites de carga ya resueltos para ESTE negocio (globales + recorte por
+         * plan). La UI nunca lee `billing_settings`: recibe los números finales,
+         * y el servidor sigue siendo la autoridad que valida cada subida.
+         */
+        const resolveCatalogLimits = async (organizationId: string | null) => {
+            const { data: setting } = await admin.from("billing_settings").select("value")
+                .eq("key", "bre_catalog_limits").maybeSingle();
+            const raw = (setting?.value || {}) as Record<string, any>;
+            const limits = {
+                maxFileBytes: Number(raw.maxFileBytes ?? 20971520),
+                maxFiles: Number(raw.maxFiles ?? 20),
+                maxTotalBytes: Number(raw.maxTotalBytes ?? 52428800),
+                maxCatalogItems: Number(raw.maxCatalogItems ?? 60),
+                maxChunksPerProject: Number(raw.maxChunksPerProject ?? 6000),
+                allowedExtensions: Array.isArray(raw.allowedExtensions)
+                    ? raw.allowedExtensions.map(String)
+                    : ["pdf", "docx", "xlsx", "csv", "txt", "md"],
+            };
+            if (!organizationId) return limits;
+            const { data: tier } = await admin.rpc("organization_plan_tier", { p_organization_id: organizationId });
+            const perTier = raw.byPlanTier?.[String(tier || "paid")];
+            if (perTier && typeof perTier === "object") {
+                // Recorte por plan: una prueba gratuita que acabará purgada no
+                // debe poder indexar 50 MB de embeddings.
+                for (const key of ["maxFiles", "maxTotalBytes", "maxFileBytes", "maxCatalogItems"] as const) {
+                    if (typeof perTier[key] === "number") limits[key] = Math.min(limits[key], Number(perTier[key]));
+                }
+            }
+            return limits;
+        };
+
+        const getCatalogDto = async (projectId: string) => {
+            const [project, itemsResult, documentsResult, chunksResult] = await Promise.all([
+                bre.from("projects").select("organization_id").eq("id", projectId).single(),
+                bre.from("catalog_items").select("*").eq("project_id", projectId).order("display_order"),
+                bre.from("catalog_documents").select("*").eq("project_id", projectId).order("created_at"),
+                bre.from("catalog_chunks").select("id", { count: "exact", head: true }).eq("project_id", projectId),
+            ]);
+            const documents = documentsResult.data || [];
+            const limits = await resolveCatalogLimits(project.data?.organization_id ?? null);
+            return {
+                items: (itemsResult.data || []).map((row) => ({
+                    id: row.id,
+                    name: row.name,
+                    kind: row.kind,
+                    category: row.category,
+                    description: row.description,
+                    priceAmount: row.price_amount === null ? null : Number(row.price_amount),
+                    priceAmountMax: row.price_amount_max === null ? null : Number(row.price_amount_max),
+                    priceCurrency: row.price_currency,
+                    priceNote: row.price_note,
+                    displayOrder: row.display_order,
+                    isActive: row.is_active,
+                })),
+                documents: documents.map((row) => ({
+                    id: row.id,
+                    fileName: row.file_name,
+                    contentType: row.content_type,
+                    sizeBytes: Number(row.size_bytes),
+                    status: row.status,
+                    chunkCount: row.chunk_count,
+                    pageCount: row.page_count,
+                    errorMessage: row.error_message,
+                    indexedAt: row.indexed_at,
+                    createdAt: row.created_at,
+                })),
+                limits,
+                usage: {
+                    files: documents.length,
+                    totalBytes: documents.reduce((total, row) => total + Number(row.size_bytes || 0), 0),
+                    chunks: chunksResult.count || 0,
+                },
+            };
+        };
+
+        /**
+         * Abre (o reutiliza) una corrida de ingesta y encola el trabajo para el
+         * worker de Python.
+         *
+         * `trigger_source` viaja en la FILA, no en el mensaje de la cola: es lo
+         * que decide qué clave de OpenAI paga la ingesta, y esa decisión no puede
+         * depender de un payload que el worker podría reenviar.
+         *
+         * Idempotente por proyecto: si ya hay una corrida en curso se reutiliza,
+         * para que subir cinco archivos seguidos no lance cinco ingestas del
+         * mismo catálogo.
+         */
+        const enqueueCatalogIngestion = async (projectId: string, triggerSource: "onboarding" | "settings") => {
+            const { data: pending, error: pendingError } = await bre.from("catalog_ingestion_runs")
+                .select("id").eq("project_id", projectId).in("status", ["queued", "processing"]).maybeSingle();
+            if (pendingError) throw pendingError;
+            if (pending) return pending.id;
+
+            const { data: run, error: runError } = await bre.from("catalog_ingestion_runs").insert({
+                project_id: projectId,
+                trigger_source: triggerSource,
+                status: "queued",
+                idempotency_key: crypto.randomUUID(),
+            }).select("id").single();
+            if (runError) throw runError;
+
+            const { error: queueError } = await admin.rpc("bre_enqueue_catalog_job", {
+                message: { projectId, runId: run.id },
+            });
+            if (queueError) throw queueError;
+            return run.id;
+        };
+
+        /** Normaliza el payload del árbol que llega del navegador. */
+        const normalizeQualifyingPayload = (raw: any): QualifyingTree => {
+            const config = raw?.config || {};
+            const questions = Array.isArray(raw?.questions) ? raw.questions : [];
+            return {
+                config: {
+                    enabled: Boolean(config.enabled),
+                    maxQuestionsPerConversation: Math.min(Math.max(Number(config.maxQuestionsPerConversation || 3), 1), 5),
+                },
+                questions: questions.map((question: any): QualifyingQuestion => ({
+                    nodeKey: String(question?.nodeKey || "").trim(),
+                    question: String(question?.question || "").trim(),
+                    helpText: question?.helpText ? String(question.helpText) : null,
+                    isRoot: Boolean(question?.isRoot),
+                    isRequired: Boolean(question?.isRequired),
+                    answerKind: ["single_choice", "multi_choice", "free_text"].includes(question?.answerKind)
+                        ? question.answerKind
+                        : "single_choice",
+                    captureVariable: question?.captureVariable || null,
+                    nextQuestionKey: question?.nextQuestionKey || null,
+                    displayOrder: Number(question?.displayOrder || 0),
+                    options: Array.isArray(question?.options)
+                        ? question.options.map((option: any): QualifyingOption => ({
+                            optionKey: String(option?.optionKey || "").trim(),
+                            label: String(option?.label || "").trim(),
+                            displayOrder: Number(option?.displayOrder || 0),
+                            nextQuestionKey: option?.nextQuestionKey || null,
+                            outcome: ["continue", "end_branch", "disqualify"].includes(option?.outcome)
+                                ? option.outcome
+                                : "end_branch",
+                            captureVariable: option?.captureVariable || null,
+                            captureValue: option?.captureValue ? String(option.captureValue).trim() : null,
+                            catalogItemId: option?.catalogItemId || null,
+                        }))
+                        : [],
+                })),
+            };
+        };
+
+        /**
+         * Guarda el árbol completo (delete-then-insert). Lo comparten el paso del
+         * onboarding y el módulo de Ajustes para que no puedan divergir.
+         *
+         * Va en dos pasadas porque las aristas se resuelven por `node_key` y solo
+         * pueden apuntar a filas que ya existen: primero las preguntas, luego los
+         * encadenamientos y las opciones.
+         */
+        const saveQualifyingTree = async (projectId: string, tree: QualifyingTree, updatedBy: string) => {
+            assertDb(await bre.from("qualifying_config").upsert({
+                project_id: projectId,
+                enabled: tree.config.enabled,
+                max_questions_per_conversation: tree.config.maxQuestionsPerConversation,
+                updated_by: updatedBy,
+                updated_at: new Date().toISOString(),
+            }, { onConflict: "project_id" }));
+
+            // Las opciones caen por CASCADE con sus preguntas.
+            assertDb(await bre.from("qualifying_questions").delete().eq("project_id", projectId));
+            if (!tree.config.enabled || !tree.questions.length) return;
+
+            const { data: insertedQuestions, error: questionsError } = await bre.from("qualifying_questions")
+                .insert(tree.questions.map((question, index) => ({
+                    project_id: projectId,
+                    node_key: question.nodeKey,
+                    question: question.question.trim(),
+                    help_text: question.helpText || null,
+                    is_root: question.isRoot,
+                    is_required: question.isRequired,
+                    answer_kind: question.answerKind,
+                    capture_variable: question.answerKind === "free_text" ? question.captureVariable || null : null,
+                    display_order: index,
+                })))
+                .select("id,node_key");
+            if (questionsError) throw questionsError;
+
+            const idByKey = new Map((insertedQuestions || []).map((row) => [row.node_key, row.id]));
+
+            for (const question of tree.questions) {
+                if (question.answerKind !== "free_text" || !question.nextQuestionKey) continue;
+                assertDb(await bre.from("qualifying_questions")
+                    .update({ next_question_id: idByKey.get(question.nextQuestionKey) ?? null })
+                    .eq("project_id", projectId).eq("node_key", question.nodeKey));
+            }
+
+            const optionRows = tree.questions.flatMap((question) => question.options.map((option, index) => ({
+                project_id: projectId,
+                question_id: idByKey.get(question.nodeKey) as string,
+                option_key: option.optionKey,
+                label: option.label.trim(),
+                display_order: index,
+                next_question_id: option.nextQuestionKey ? idByKey.get(option.nextQuestionKey) ?? null : null,
+                outcome: option.outcome,
+                capture_variable: option.captureVariable || null,
+                capture_value: option.captureValue || null,
+                catalog_item_id: option.catalogItemId || null,
+            })));
+            if (optionRows.length) assertDb(await bre.from("qualifying_options").insert(optionRows));
+        };
+
         const body = await req.json();
         const action = String(body?.action || "");
         const workerActions = new Set(["claim_worker_job", "get_worker_normalization_documents", "register_discovered_sources", "update_worker_progress", "complete_worker_job", "fail_worker_job"]);
@@ -5476,6 +5901,8 @@ serve(async (req) => {
                 contextFields,
                 dynamicQuestions: dynamicQuestionRequirements(contextFields),
                 internalData: internalAnswer?.value || null,
+                catalog: await getCatalogDto(projectId),
+                qualifyingTree: (await loadCatalogAndQualifying(projectId)).qualifying,
                 completionEvent: project.completion_payload || null,
                 operationalObjective: objectiveResult.data ? {
                     objective: objectiveResult.data.objective,
@@ -6094,6 +6521,154 @@ serve(async (req) => {
             return json({ project: await getProjectDto(project.id) });
         }
 
+        // --- Productos y servicios (catálogo + RAG) -------------------------------
+
+        if (action === "save_catalog_items") {
+            const project = await assertProjectAccess(String(body.projectId || ""));
+            assertBaseCompleted(project);
+            const incoming = Array.isArray(body.items) ? body.items : [];
+            const items: CatalogItem[] = incoming.map((item: any) => ({
+                name: String(item?.name || "").trim(),
+                kind: item?.kind === "servicio" ? "servicio" : "producto",
+                category: item?.category ? String(item.category).trim() : null,
+                description: item?.description ? String(item.description) : null,
+                priceAmount: typeof item?.priceAmount === "number" ? item.priceAmount : null,
+                priceAmountMax: typeof item?.priceAmountMax === "number" ? item.priceAmountMax : null,
+                priceCurrency: item?.priceCurrency ? String(item.priceCurrency).trim().toUpperCase() : null,
+                priceNote: item?.priceNote ? String(item.priceNote).trim() : null,
+                isActive: item?.isActive !== false,
+            }));
+
+            const limits = await resolveCatalogLimits(project.organization_id ?? null);
+            const errors = validateCatalogItems(items, limits);
+            assert(errors.length === 0, errors.join(" "), 400);
+
+            // delete-then-insert sobre el payload completo, igual que save_locations.
+            assertDb(await bre.from("catalog_items").delete().eq("project_id", project.id));
+            if (items.length) {
+                assertDb(await bre.from("catalog_items").insert(items.map((item, index) => ({
+                    project_id: project.id,
+                    display_order: index,
+                    name: item.name,
+                    kind: item.kind,
+                    category: item.category,
+                    description: item.description,
+                    price_amount: item.priceAmount,
+                    price_amount_max: item.priceAmountMax,
+                    price_currency: item.priceCurrency,
+                    price_note: item.priceNote,
+                    is_active: item.isActive !== false,
+                    updated_by: user.id,
+                }))));
+            }
+            return json({ project: await getProjectDto(project.id) });
+        }
+
+        if (action === "create_catalog_upload") {
+            const project = await assertProjectAccess(String(body.projectId || ""));
+            assertBaseCompleted(project);
+            const fileName = String(body.fileName || "").trim();
+            const sizeBytes = Number(body.sizeBytes || 0);
+            const contentType = String(body.contentType || "").trim();
+            assert(fileName.length > 0 && fileName.length <= 200, "Nombre de archivo inválido.", 400);
+            assert(Number.isFinite(sizeBytes) && sizeBytes > 0, "Tamaño de archivo inválido.", 400);
+
+            const limits = await resolveCatalogLimits(project.organization_id ?? null);
+            const extension = fileName.split(".").pop()?.toLowerCase() || "";
+            assert(
+                limits.allowedExtensions.includes(extension),
+                `Formato no admitido. Se aceptan: ${limits.allowedExtensions.join(", ")}.`,
+                400,
+            );
+            assert(
+                sizeBytes <= limits.maxFileBytes,
+                `El archivo supera el máximo de ${Math.round(limits.maxFileBytes / 1048576)} MB.`,
+                400,
+            );
+
+            const { data: existing, error: existingError } = await bre.from("catalog_documents")
+                .select("size_bytes").eq("project_id", project.id);
+            if (existingError) throw existingError;
+            const usedFiles = (existing || []).length;
+            const usedBytes = (existing || []).reduce((total, row) => total + Number(row.size_bytes || 0), 0);
+            assert(usedFiles < limits.maxFiles, `Ya alcanzaste el máximo de ${limits.maxFiles} archivos.`, 400);
+            assert(
+                usedBytes + sizeBytes <= limits.maxTotalBytes,
+                `Superas el espacio total disponible (${Math.round(limits.maxTotalBytes / 1048576)} MB).`,
+                400,
+            );
+
+            // Ruta con prefijo de organización y proyecto: el registro posterior
+            // comprueba ese prefijo, así que una ruta ajena no se puede colar.
+            const safeName = fileName.replace(/[^\w.\-]+/g, "_").slice(-120);
+            const storagePath = `${project.organization_id || "sin-organizacion"}/${project.id}/${crypto.randomUUID()}-${safeName}`;
+            const { data: signed, error: signedError } = await admin.storage.from("bre-catalog")
+                .createSignedUploadUrl(storagePath);
+            if (signedError) throw signedError;
+
+            return json({ storagePath, token: signed.token, signedUrl: signed.signedUrl, contentType });
+        }
+
+        if (action === "register_catalog_document") {
+            const project = await assertProjectAccess(String(body.projectId || ""));
+            assertBaseCompleted(project);
+            const storagePath = String(body.storagePath || "");
+            const expectedPrefix = `${project.organization_id || "sin-organizacion"}/${project.id}/`;
+            assert(storagePath.startsWith(expectedPrefix), "Ruta de archivo no válida para este proyecto.", 400);
+
+            const { data: inserted, error: insertError } = await bre.from("catalog_documents").insert({
+                project_id: project.id,
+                storage_bucket: "bre-catalog",
+                storage_path: storagePath,
+                file_name: String(body.fileName || "documento"),
+                content_type: String(body.contentType || "application/octet-stream"),
+                size_bytes: Number(body.sizeBytes || 0),
+                checksum: body.checksum ? String(body.checksum) : null,
+                status: "queued",
+                uploaded_by: user.id,
+            }).select("id").single();
+            if (insertError) throw insertError;
+
+            await enqueueCatalogIngestion(project.id, "onboarding");
+            return json({ documentId: inserted.id, project: await getProjectDto(project.id) });
+        }
+
+        if (action === "delete_catalog_document") {
+            const project = await assertProjectAccess(String(body.projectId || ""));
+            const documentId = String(body.documentId || "");
+            const { data: document, error: documentError } = await bre.from("catalog_documents")
+                .select("id,storage_path,storage_bucket").eq("id", documentId).eq("project_id", project.id).maybeSingle();
+            if (documentError) throw documentError;
+            assert(document, "El documento no existe en este proyecto.", 404);
+
+            // Los fragmentos se van solos por CASCADE; el objeto de Storage no.
+            await admin.storage.from(document.storage_bucket || "bre-catalog").remove([document.storage_path]);
+            assertDb(await bre.from("catalog_documents").delete().eq("id", document.id));
+            return json({ project: await getProjectDto(project.id) });
+        }
+
+        if (action === "reindex_catalog") {
+            const project = await assertProjectAccess(String(body.projectId || ""));
+            assertDb(await bre.from("catalog_documents")
+                .update({ status: "queued", error_code: null, error_message: null })
+                .eq("project_id", project.id).in("status", ["failed", "partial", "indexed"]));
+            await enqueueCatalogIngestion(project.id, "settings");
+            return json({ project: await getProjectDto(project.id) });
+        }
+
+        // --- Preguntas filtro (árbol de calificación) -----------------------------
+
+        if (action === "save_qualifying_tree") {
+            const project = await assertProjectAccess(String(body.projectId || ""));
+            assertBaseCompleted(project);
+            const tree = normalizeQualifyingPayload(body.qualifying);
+            const errors = validateQualifyingTree(tree);
+            assert(errors.length === 0, errors.join(" "), 400);
+
+            await saveQualifyingTree(project.id, tree, user.id);
+            return json({ project: await getProjectDto(project.id) });
+        }
+
         if (action === "save_lead_capture_fields") {
             const project = await assertProjectAccess(String(body.projectId || ""));
             assertBaseCompleted(project);
@@ -6245,6 +6820,7 @@ serve(async (req) => {
                 }
                 enrichedLocations = mergeLocationReferencesIntoRows(enrichedLocations, referenceRows);
             }
+            const catalogAndQualifying = await loadCatalogAndQualifying(project.id);
             const brainResult = await buildOperationalAssetsWithAi({
                 project,
                 fields: fieldsResult.data || [],
@@ -6255,6 +6831,7 @@ serve(async (req) => {
                 leadFields: normalizedLeadFields,
                 style: styleResult.data,
                 legalTextOverride: legalTextOverride || null,
+                ...catalogAndQualifying,
             });
             const assets = brainResult.assets;
             assertDb(await bre.from("projects").update({ status: "generating_bot", current_step: "generate" }).eq("id", project.id));
@@ -6558,7 +7135,9 @@ serve(async (req) => {
                 assert(objectiveResult.data, "No se encontró el objetivo del proyecto.");
                 assert(agendaResult.data, "No se encontró la configuración de agenda del proyecto.");
                 assert(styleResult.data, "No se encontraron las preferencias de estilo del proyecto.");
+                const catalogAndQualifying = await loadCatalogAndQualifying(project.id);
                 return {
+                    ...catalogAndQualifying,
                     objective: objectiveResult.data,
                     locations: mergeLocationReferencesIntoRows(locationsResult.data || [], referenceRows || []),
                     agenda: agendaResult.data,
@@ -6596,6 +7175,9 @@ serve(async (req) => {
                     style: data.style,
                     legalTextOverride: null,
                     templateOverrides,
+                    catalogItems: data.catalogItems,
+                    catalogDocuments: data.catalogDocuments,
+                    qualifying: data.qualifying,
                 });
                 // Regeneración controlada: recompilado determinístico + decisiones YA almacenadas
                 // (filter_rules/lopdp_config y las FAQs curadas de la última versión) en lugar de
@@ -6857,7 +7439,7 @@ serve(async (req) => {
 
             if (action === "update_bot_settings_module") {
                 const moduleKey = String(body.module || "");
-                const settingsModules = new Set(["internal_data", "behavior", "faqs", "templates", "filters", "lead_fields", "locations", "agenda", "restrictions"]);
+                const settingsModules = new Set(["internal_data", "behavior", "faqs", "templates", "filters", "qualifying", "catalog", "lead_fields", "locations", "agenda", "restrictions"]);
                 assert(settingsModules.has(moduleKey), "Módulo de ajustes no soportado.");
                 const payload = body.payload && typeof body.payload === "object" ? body.payload : {};
                 const summary: Record<string, unknown> = {};
@@ -6968,6 +7550,54 @@ serve(async (req) => {
                     assertDb(await bre.from("filter_rules").delete().eq("project_id", project.id));
                     assertDb(await bre.from("filter_rules").insert(normalizedFilters));
                     summary.filterCount = normalizedFilters.length;
+                }
+
+                // Catálogo y árbol reutilizan exactamente la misma validación y el
+                // mismo guardado que el onboarding, para que un proyecto compile
+                // igual venga por donde venga. Lo único propio de Ajustes es que
+                // esto crea una versión `candidate` que un humano publica.
+                if (moduleKey === "catalog") {
+                    const limits = await resolveCatalogLimits(project.organization_id ?? null);
+                    const items: CatalogItem[] = (Array.isArray(payload.items) ? payload.items : []).map((item: any) => ({
+                        name: String(item?.name || "").trim(),
+                        kind: item?.kind === "servicio" ? "servicio" : "producto",
+                        category: item?.category ? String(item.category).trim() : null,
+                        description: item?.description ? String(item.description) : null,
+                        priceAmount: typeof item?.priceAmount === "number" ? item.priceAmount : null,
+                        priceAmountMax: typeof item?.priceAmountMax === "number" ? item.priceAmountMax : null,
+                        priceCurrency: item?.priceCurrency ? String(item.priceCurrency).trim().toUpperCase() : null,
+                        priceNote: item?.priceNote ? String(item.priceNote).trim() : null,
+                        isActive: item?.isActive !== false,
+                    }));
+                    const catalogErrors = validateCatalogItems(items, limits);
+                    assert(catalogErrors.length === 0, catalogErrors.join(" "));
+                    assertDb(await bre.from("catalog_items").delete().eq("project_id", project.id));
+                    if (items.length) {
+                        assertDb(await bre.from("catalog_items").insert(items.map((item, index) => ({
+                            project_id: project.id,
+                            display_order: index,
+                            name: item.name,
+                            kind: item.kind,
+                            category: item.category,
+                            description: item.description,
+                            price_amount: item.priceAmount,
+                            price_amount_max: item.priceAmountMax,
+                            price_currency: item.priceCurrency,
+                            price_note: item.priceNote,
+                            is_active: item.isActive !== false,
+                            updated_by: user.id,
+                        }))));
+                    }
+                    summary.catalogItemCount = items.length;
+                }
+
+                if (moduleKey === "qualifying") {
+                    const tree = normalizeQualifyingPayload(payload.qualifying);
+                    const treeErrors = validateQualifyingTree(tree);
+                    assert(treeErrors.length === 0, treeErrors.join(" "));
+                    await saveQualifyingTree(project.id, tree, user.id);
+                    summary.qualifyingEnabled = tree.config.enabled;
+                    summary.qualifyingQuestionCount = tree.questions.length;
                 }
 
                 if (moduleKey === "lead_fields") {
