@@ -100,6 +100,49 @@ const REGLAS = [
         },
     },
     {
+        id: "§21 el RAG degrada en vez de dejar mudo al bot",
+        ambos: true,
+        porque: "La consulta del catálogo está en el camino de CADA mensaje. Si un fallo de embeddings o cero resultados cortaran el flujo, el bot dejaría de responder a todo el mundo. Por eso el gate salta el RAG sin catálogo, la rama de error del embedding va directa a BOT_BUILD_REQUEST y RAG_SEARCH tiene alwaysOutputData.",
+        check: (w) => {
+            const embed = nodo(w, "RAG_EMBED_QUERY");
+            const search = nodo(w, "RAG_SEARCH");
+            const gate = w.connections?.RAG_GATE?.main ?? [];
+            return gate?.[0]?.[0]?.node === "RAG_EMBED_QUERY"
+                && gate?.[1]?.[0]?.node === "BOT_BUILD_REQUEST"
+                && embed.onError === "continueErrorOutput"
+                && w.connections?.RAG_EMBED_QUERY?.main?.[1]?.[0]?.node === "BOT_BUILD_REQUEST"
+                && search.alwaysOutputData === true
+                && alimentadores(w, "BOT_BUILD_REQUEST").every((origen) =>
+                    ["RAG_GATE", "RAG_EMBED_QUERY", "RAG_SEARCH"].includes(origen));
+        },
+        detalle: (w) => `alimentan a BOT_BUILD_REQUEST: ${alimentadores(w, "BOT_BUILD_REQUEST").join(", ") || "nadie"}`,
+    },
+    {
+        id: "§21 el embedding lo paga el negocio, no Simplia",
+        ambos: true,
+        porque: "El embedding de consulta corre en cada mensaje entrante y va con la clave del propio negocio (openai_api_key_bot). Una clave escrita a mano le cargaría el consumo de todos los clientes a una sola cuenta.",
+        check: (w) => {
+            const parametros = JSON.stringify(nodo(w, "RAG_EMBED_QUERY").parameters ?? {});
+            return /openai_api_key_bot/.test(parametros) && !/sk-[A-Za-z0-9]/.test(parametros);
+        },
+    },
+    {
+        id: "§21 la búsqueda va por la función y filtrada por proyecto",
+        ambos: true,
+        porque: "bre_search_catalog filtra por project_id DENTRO del cuerpo security definer: es la frontera entre inquilinos. Interpolar la consulta con {{ }} en vez de usar parámetros abriría la puerta a leer el catálogo de otro negocio.",
+        check: (w) => {
+            const search = nodo(w, "RAG_SEARCH").parameters ?? {};
+            const sql = search.query ?? "";
+            const reemplazo = search.options?.queryReplacement ?? "";
+            return /bre_search_catalog/.test(sql)
+                && !/\{\{/.test(sql)
+                && /project_id/.test(reemplazo)
+                // Forma de array: n8n parte queryReplacement por comas y un
+                // embedding de 1536 dimensiones ES una lista de comas.
+                && /^=\{\{\s*\[/.test(reemplazo);
+        },
+    },
+    {
         id: "settings intactos (binaryMode)",
         ambos: true,
         porque: "binaryMode:'separate' es crítico para los audios; un PUT que lo incluya en el body lo rompe.",
