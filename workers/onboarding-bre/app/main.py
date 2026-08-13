@@ -9,6 +9,7 @@ from dataclasses import dataclass
 
 import httpx
 
+from .catalog import UnsupportedDocumentError, build_chunks, embed_chunks
 from .normalizer import normalize_context
 from .security import UnsafeUrlError, normalize_public_url
 from .social import PartialExtractionError, PlatformBlockedError, fetch_public_html, fetch_public_markdown_proxy, scrape_social
@@ -249,6 +250,96 @@ def _fail_job(api: BreApi, job: dict, exc: Exception) -> None:
     )
 
 
+def process_catalog_job(api: BreApi, job: dict) -> None:
+    """Indexa los documentos del catálogo de un negocio (RAG).
+
+    Un documento que falla marca SOLO ese documento y la corrida queda `partial`:
+    un PDF escaneado no puede impedir que se indexe la lista de precios que sí se
+    pudo leer.
+    """
+    from openai import OpenAI
+
+    project_id = job["projectId"]
+    run_id = job["runId"]
+    documents = job.get("documents") or []
+    model = job.get("embeddingModel") or "text-embedding-3-small"
+    max_chunks = int(job.get("maxChunksPerProject") or 6000)
+
+    client = OpenAI(api_key=job["openAiKey"])
+    http = httpx.Client(timeout=120, follow_redirects=True)
+
+    completed = 0
+    errors: list[dict] = []
+    indexed_total = 0
+
+    for document in documents:
+        document_id = document["documentId"]
+        file_name = document.get("fileName") or "documento"
+        try:
+            response = http.get(document["downloadUrl"])
+            response.raise_for_status()
+            chunks = build_chunks(file_name, response.content)
+            if not chunks:
+                raise UnsupportedDocumentError("No se pudo extraer texto del documento.")
+
+            remaining = max_chunks - indexed_total
+            truncated = False
+            if remaining <= 0:
+                raise UnsupportedDocumentError(
+                    "Se alcanzó el máximo de fragmentos indexables para este negocio."
+                )
+            if len(chunks) > remaining:
+                # Se corta en vez de rechazar: es preferible indexar parte del
+                # catálogo a dejar el documento entero fuera.
+                chunks = chunks[:remaining]
+                truncated = True
+
+            embedded = embed_chunks(client, chunks, model)
+            indexed_total += len(embedded)
+
+            api.call(
+                "submit_catalog_chunks",
+                projectId=project_id,
+                documentId=document_id,
+                embeddingModel=model,
+                status="partial" if truncated else "indexed",
+                chunks=[chunk.to_payload() for chunk in embedded],
+            )
+            completed += 1
+        except Exception as exc:  # noqa: BLE001 — un documento roto no aborta la corrida
+            message = str(exc)[:1000]
+            print(f"catalog: fallo en {file_name}: {message}", file=sys.stderr, flush=True)
+            errors.append({"documentId": document_id, "fileName": file_name, "error": message})
+            try:
+                api.call(
+                    "fail_catalog_document",
+                    documentId=document_id,
+                    errorCode="unsupported_document" if isinstance(exc, UnsupportedDocumentError) else "ingestion_failed",
+                    errorMessage=message,
+                )
+            except Exception as report_error:  # noqa: BLE001
+                print(f"catalog: no se pudo reportar el fallo: {report_error}", file=sys.stderr, flush=True)
+
+    http.close()
+    api.call(
+        "complete_catalog_job",
+        runId=run_id,
+        projectId=project_id,
+        messageId=job.get("messageId"),
+        documentsCompleted=completed,
+        errors=errors,
+    )
+
+
+def claim_and_process_catalog(api: BreApi) -> bool:
+    """Atiende una ingesta de catálogo si la hay. Devuelve si procesó algo."""
+    job = api.call("claim_catalog_job", visibilityTimeout=1800).get("job")
+    if not job:
+        return False
+    process_catalog_job(api, job)
+    return True
+
+
 def run_loop(api: BreApi, config: WorkerConfig) -> int:
     """Poll forever and process jobs as they arrive. Used for local/on-premise
     runs (docker run, no orchestrator) where nothing else wakes the worker up."""
@@ -256,7 +347,10 @@ def run_loop(api: BreApi, config: WorkerConfig) -> int:
         try:
             job = api.call("claim_worker_job", visibilityTimeout=1800).get("job")
             if not job:
-                time.sleep(config.poll_seconds)
+                # Las dos colas están separadas a propósito (una ingesta de 50 MB
+                # no debe competir con un scrape), así que se atienden ambas.
+                if not claim_and_process_catalog(api):
+                    time.sleep(config.poll_seconds)
                 continue
             try:
                 process_job(api, job)
@@ -280,6 +374,11 @@ def run_once(api: BreApi, config: WorkerConfig) -> int:
         job = api.call("claim_worker_job", visibilityTimeout=1800).get("job")
         if job:
             break
+        # Una ejecución también sirve para indexar catálogo: onboarding-bre-api
+        # dispara el Job igual para las dos colas, y así un contenedor que
+        # despertó por una ingesta no se va de vacío.
+        if claim_and_process_catalog(api):
+            return 0
         time.sleep(config.poll_seconds)
 
     if not job:
