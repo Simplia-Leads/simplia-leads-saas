@@ -49,6 +49,10 @@ import {
     savePendingMetaCapi,
     type OrganizationIntegrationsStatus,
 } from "@/infrastructure/supabase/OrganizationIntegrationsClient";
+import { CATALOG_DEFAULT_LIMITS, validateCatalogItems, type CatalogItem } from "@/domain/bre/catalog";
+import { emptyQualifyingTree, validateQualifyingTree, type QualifyingTree } from "@/domain/bre/qualifyingTree";
+import { CatalogEditor } from "@/shared/ui/catalog/CatalogEditor";
+import { QualifyingTreeEditor } from "@/shared/ui/qualifying/QualifyingTreeEditor";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
 import { Badge } from "@/components/ui/badge";
@@ -1180,6 +1184,8 @@ type WizardStage =
     | "processing"
     | "gaps"
     | "internal"
+    | "catalog"
+    | "qualifying"
     | "objective"
     | "locations"
     | "agenda"
@@ -1193,6 +1199,8 @@ const STAGES: Array<{ key: WizardStage; label: string }> = [
     { key: "processing", label: "Análisis" },
     { key: "gaps", label: "Confirmar información" },
     { key: "internal", label: "Datos internos" },
+    { key: "catalog", label: "Productos y servicios" },
+    { key: "qualifying", label: "Preguntas filtro" },
     { key: "objective", label: "Objetivo" },
     { key: "locations", label: "Sedes" },
     { key: "agenda", label: "Agenda" },
@@ -1597,7 +1605,7 @@ const InternalStep = ({ project, onSaved }: { project: OnboardingBreProjectV1; o
         onSuccess: (updated) => {
             queryClient.setQueryData(projectKey(project.id), updated);
             queryClient.invalidateQueries({ queryKey: ["onboarding-bre", "projects"] });
-            toast.success("Datos internos guardados. Continuamos al objetivo operativo.");
+            toast.success("Datos internos guardados. Continuamos con tus productos y servicios.");
             onSaved();
         },
         onError: (error) => toast.error(toSpanishError(error.message)),
@@ -1618,6 +1626,173 @@ const InternalStep = ({ project, onSaved }: { project: OnboardingBreProjectV1; o
                 <Card className="shadow-card animate-fade-in" style={staggerDelay(3)}><CardHeader><div className="flex items-start justify-between"><div><CardTitle className="text-lg">Modelo de negocio</CardTitle><CardDescription>Obligatorio, selección múltiple</CardDescription></div><InfoSeal info={INTERNAL_INFO_SEALS.businessModels} /></div></CardHeader><CardContent className="space-y-3"><div className="grid grid-cols-2 gap-2">{BUSINESS_MODEL_OPTIONS.map((model) => <label key={model} className="flex cursor-pointer items-center gap-2 rounded-lg border p-2 text-sm transition-colors duration-200 hover:bg-muted/40"><Checkbox checked={data.businessModels.includes(model)} onCheckedChange={(checked) => setData((current) => ({ ...current, businessModels: checked ? [...current.businessModels, model] : current.businessModels.filter((item) => item !== model) }))} /><span>{model}</span></label>)}</div>{data.businessModels.includes("Otro") && <Input placeholder="Describe el otro modelo" value={data.otherBusinessModel || ""} onChange={(event) => setData((current) => ({ ...current, otherBusinessModel: event.target.value }))} />}{(errors.businessModels || errors.otherBusinessModel) && <p className="text-sm text-destructive">{errors.businessModels || errors.otherBusinessModel}</p>}</CardContent></Card>
             </div>
             <div className="flex justify-end"><Button size="lg" disabled={mutation.isPending} onClick={submit}>{mutation.isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Save className="mr-2 h-4 w-4" />}Guardar y continuar a objetivo</Button></div>
+        </div>
+    );
+};
+
+const CatalogStep = ({ project, onSaved }: { project: OnboardingBreProjectV1; onSaved: () => void }) => {
+    const queryClient = useQueryClient();
+    const [items, setItems] = useState<CatalogItem[]>(project.catalog?.items || []);
+    const [errors, setErrors] = useState<string[]>([]);
+    const [uploadingFileName, setUploadingFileName] = useState<string | null>(null);
+    const [deletingDocumentId, setDeletingDocumentId] = useState<string | null>(null);
+
+    const applyProject = (updated: OnboardingBreProjectV1) => {
+        queryClient.setQueryData(projectKey(project.id), updated);
+    };
+
+    // Mientras haya documentos indexándose se refresca solo: la ingesta corre en
+    // un worker aparte y el negocio no debería tener que recargar para verlo.
+    const hasPendingDocuments = (project.catalog?.documents || []).some(
+        (document) => document.status === "queued" || document.status === "processing" || document.status === "uploaded",
+    );
+    useEffect(() => {
+        if (!hasPendingDocuments) return;
+        const timer = window.setInterval(() => {
+            queryClient.invalidateQueries({ queryKey: projectKey(project.id) });
+        }, 5000);
+        return () => window.clearInterval(timer);
+    }, [hasPendingDocuments, project.id, queryClient]);
+
+    const uploadMutation = useMutation({
+        mutationFn: (file: File) => onboardingBreApiClient.uploadCatalogDocument(project.id, file),
+        onMutate: (file: File) => setUploadingFileName(file.name),
+        onSuccess: (updated) => {
+            applyProject(updated);
+            toast.success("Documento subido. Lo estamos indexando.");
+        },
+        onError: (error) => toast.error(toSpanishError(error.message)),
+        onSettled: () => setUploadingFileName(null),
+    });
+
+    const deleteMutation = useMutation({
+        mutationFn: (documentId: string) => onboardingBreApiClient.deleteCatalogDocument(project.id, documentId),
+        onMutate: (documentId: string) => setDeletingDocumentId(documentId),
+        onSuccess: (updated) => {
+            applyProject(updated);
+            toast.success("Documento eliminado.");
+        },
+        onError: (error) => toast.error(toSpanishError(error.message)),
+        onSettled: () => setDeletingDocumentId(null),
+    });
+
+    const saveMutation = useMutation({
+        mutationFn: () => onboardingBreApiClient.saveCatalogItems(project.id, items),
+        onSuccess: (updated) => {
+            applyProject(updated);
+            toast.success("Catálogo guardado. Continuamos con las preguntas filtro.");
+            onSaved();
+        },
+        onError: (error) => toast.error(toSpanishError(error.message)),
+    });
+
+    const submit = () => {
+        const nextErrors = validateCatalogItems(items, project.catalog?.limits);
+        setErrors(nextErrors);
+        if (nextErrors.length === 0) saveMutation.mutate();
+    };
+
+    return (
+        <div className="space-y-6">
+            {saveMutation.isPending && <LoadingOverlay />}
+            <div>
+                <h2 className="text-2xl font-bold">Productos y servicios</h2>
+                <p className="mt-1 text-muted-foreground">
+                    Aquí le dices al asistente qué vendes. Con esto responde preguntas concretas sobre precios y
+                    características, y sabe decir cuándo algo no lo ofreces. Es opcional, pero mejora mucho las respuestas.
+                </p>
+            </div>
+
+            {errors.length > 0 && (
+                <Alert variant="destructive">
+                    <AlertDescription>
+                        <ul className="list-disc space-y-1 pl-4">
+                            {errors.map((error) => <li key={error}>{error}</li>)}
+                        </ul>
+                    </AlertDescription>
+                </Alert>
+            )}
+
+            <CatalogEditor
+                items={items}
+                onItemsChange={setItems}
+                documents={project.catalog?.documents || []}
+                limits={project.catalog?.limits || CATALOG_DEFAULT_LIMITS}
+                usage={project.catalog?.usage || { files: 0, totalBytes: 0, chunks: 0 }}
+                onUpload={(file) => uploadMutation.mutate(file)}
+                onDeleteDocument={(documentId) => deleteMutation.mutate(documentId)}
+                uploadingFileName={uploadingFileName}
+                deletingDocumentId={deletingDocumentId}
+                disabled={saveMutation.isPending}
+            />
+
+            <div className="flex justify-end">
+                <Button size="lg" disabled={saveMutation.isPending} onClick={submit}>
+                    {saveMutation.isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Save className="mr-2 h-4 w-4" />}
+                    Guardar y continuar a preguntas filtro
+                </Button>
+            </div>
+        </div>
+    );
+};
+
+const QualifyingStep = ({ project, onSaved }: { project: OnboardingBreProjectV1; onSaved: () => void }) => {
+    const queryClient = useQueryClient();
+    const [tree, setTree] = useState<QualifyingTree>(project.qualifyingTree || emptyQualifyingTree());
+    const [errors, setErrors] = useState<string[]>([]);
+
+    const mutation = useMutation({
+        mutationFn: () => onboardingBreApiClient.saveQualifyingTree(project.id, tree),
+        onSuccess: (updated) => {
+            queryClient.setQueryData(projectKey(project.id), updated);
+            toast.success(tree.config.enabled
+                ? "Preguntas filtro guardadas. Continuamos al objetivo operativo."
+                : "Continuamos al objetivo operativo sin preguntas filtro.");
+            onSaved();
+        },
+        onError: (error) => toast.error(toSpanishError(error.message)),
+    });
+
+    const submit = () => {
+        const nextErrors = validateQualifyingTree(tree);
+        setErrors(nextErrors);
+        if (nextErrors.length === 0) mutation.mutate();
+    };
+
+    return (
+        <div className="space-y-6">
+            {mutation.isPending && <LoadingOverlay />}
+            <div>
+                <h2 className="text-2xl font-bold">Preguntas filtro</h2>
+                <p className="mt-1 text-muted-foreground">
+                    Preguntas que el asistente hace antes de agendar para entender qué busca el cliente. La respuesta
+                    se guarda y viaja contigo hasta la ficha del lead, así sabes para qué se agendó cada cita.
+                </p>
+            </div>
+
+            {errors.length > 0 && (
+                <Alert variant="destructive">
+                    <AlertDescription>
+                        <ul className="list-disc space-y-1 pl-4">
+                            {errors.map((error) => <li key={error}>{error}</li>)}
+                        </ul>
+                    </AlertDescription>
+                </Alert>
+            )}
+
+            <QualifyingTreeEditor
+                value={tree}
+                onChange={setTree}
+                catalogItemNames={(project.catalog?.items || []).map((item) => item.name).filter(Boolean)}
+                disabled={mutation.isPending}
+            />
+
+            <div className="flex justify-end">
+                <Button size="lg" disabled={mutation.isPending} onClick={submit}>
+                    {mutation.isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Save className="mr-2 h-4 w-4" />}
+                    Guardar y continuar a objetivo
+                </Button>
+            </div>
         </div>
     );
 };
@@ -3323,6 +3498,9 @@ const ProjectWizard = ({ projectId }: { projectId: string }) => {
         if (target === "processing") return project.sources.length > 0;
         if (target === "gaps") return project.contextFields.length > 0 && project.status !== "scraping";
         if (target === "internal") return project.dynamicQuestions.length === 0 || project.currentStep === "internal" || Boolean(project.internalData) || baseDone;
+        // Catálogo y preguntas filtro son opcionales, así que se abren en cuanto
+        // el contexto base está cerrado y nunca bloquean el avance.
+        if (target === "catalog" || target === "qualifying") return baseDone;
         if (target === "objective") return baseDone;
         if (target === "locations") return project.operationalObjective?.objective === "appointments";
         if (target === "agenda") return Boolean(project.operationalObjective);
@@ -3341,7 +3519,9 @@ const ProjectWizard = ({ projectId }: { projectId: string }) => {
             {stage === "sources" && <SourcesStep project={project} onStarted={() => setStage("processing")} />}
             {stage === "processing" && <ProcessingStep project={project} onBack={() => setStage("sources")} onContinue={() => setStage("gaps")} />}
             {stage === "gaps" && <GapsStep project={project} onContinue={() => setStage("internal")} />}
-            {stage === "internal" && <InternalStep project={project} onSaved={() => setStage("objective")} />}
+            {stage === "internal" && <InternalStep project={project} onSaved={() => setStage("catalog")} />}
+            {stage === "catalog" && <CatalogStep project={project} onSaved={() => setStage("qualifying")} />}
+            {stage === "qualifying" && <QualifyingStep project={project} onSaved={() => setStage("objective")} />}
             {stage === "objective" && <ObjectiveStep project={project} onSaved={(savedObjective) => setStage(savedObjective === "meetings" ? "agenda" : "locations")} />}
             {stage === "locations" && (project.operationalObjective?.objective === "appointments" ? <LocationsStep project={project} onSaved={() => setStage("agenda")} /> : <AgendaStep project={project} onSaved={() => setStage("lead_fields")} />)}
             {stage === "agenda" && <AgendaStep project={project} onSaved={() => setStage("lead_fields")} />}

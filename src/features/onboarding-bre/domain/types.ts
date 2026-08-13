@@ -1,3 +1,6 @@
+import type { CatalogItem, CatalogLimits } from "@/domain/bre/catalog";
+import type { QualifyingTree } from "@/domain/bre/qualifyingTree";
+
 import type { InternalBusinessData, MoneyMetric } from '@/domain/business/internalBusinessData';
 
 export type OnboardingBreRole = "platform_admin" | "company_owner" | "company_admin" | "project_admin" | "marketing" | "operator" | "viewer";
@@ -219,7 +222,9 @@ export type BrePromptBlockKey =
     | "locations_block"
     | "agenda_block"
     | "lead_fields_block"
+    | "catalog_block"
     | "filters_block"
+    | "qualifying_tree_block"
     | "lopdp_block"
     | "templates_block"
     | "variables_block"
@@ -306,6 +311,8 @@ export interface OnboardingBreProjectV1 extends OnboardingBreProjectSummaryV1 {
     contextFields: ContextFieldV1[];
     dynamicQuestions: DynamicQuestionV1[];
     internalData: InternalBusinessDataV1 | null;
+    catalog: BreCatalogV1;
+    qualifyingTree: QualifyingTree | null;
     completionEvent: BaseBusinessContextCompletedV1 | null;
     operationalObjective: OperationalObjectiveConfigV1 | null;
     locations: BreLocationV1[];
@@ -316,6 +323,31 @@ export interface OnboardingBreProjectV1 extends OnboardingBreProjectSummaryV1 {
     matcherVersion: BreMatcherVersionV1 | null;
     operationalCompletionEvent: OperationalOnboardingCompletedV1 | null;
     n8nBotWebhook: N8nBotWebhookV1 | null;
+}
+
+/** Catálogo de productos/servicios tal como lo devuelve onboarding-bre-api. */
+export interface BreCatalogV1 {
+    items: CatalogItem[];
+    documents: BreCatalogDocumentV1[];
+    /** Límites ya resueltos por el servidor (globales recortados por plan). */
+    limits: CatalogLimits;
+    usage: { files: number; totalBytes: number; chunks: number };
+}
+
+export type BreCatalogDocumentStatus =
+    | "uploaded" | "queued" | "processing" | "indexed" | "partial" | "failed" | "skipped";
+
+export interface BreCatalogDocumentV1 {
+    id: string;
+    fileName: string;
+    contentType: string;
+    sizeBytes: number;
+    status: BreCatalogDocumentStatus;
+    chunkCount: number;
+    pageCount: number | null;
+    errorMessage: string | null;
+    indexedAt: string | null;
+    createdAt: string;
 }
 
 export interface N8nBotWebhookV1 {
