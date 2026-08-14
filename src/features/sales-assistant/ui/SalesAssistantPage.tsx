@@ -220,6 +220,7 @@ export const SalesAssistantPage = () => {
             onModuleSave={handleModuleSave}
             onOpenHistory={() => setHistoryOpen(true)}
             onOpenPublish={() => setPublishOpen(true)}
+            onReloadSettings={load}
         />
     );
 

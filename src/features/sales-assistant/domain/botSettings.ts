@@ -124,6 +124,8 @@ export interface BotSettings {
     faqs: string;
     restrictions: { general: string; lopdpText: string; lopdpStatus: string };
     filters: BotFilterRule[];
+    /** Proyecto BRE del negocio; lo necesita la carga de documentos. */
+    projectId: string;
     /** Catálogo que alimenta el índice del prompt y la búsqueda RAG. */
     catalog: BreCatalogV1;
     /** Árbol de preguntas filtro; `null` si el negocio nunca lo configuró. */

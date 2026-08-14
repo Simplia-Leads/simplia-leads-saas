@@ -2,9 +2,9 @@
 
 | | |
 |---|---|
-| **Versión** | 1.0 |
-| **Fecha** | 2026-08-13 |
-| **Estado** | Implantado. Ingesta de documentos pendiente del redespliegue del worker (ver §8). |
+| **Versión** | 1.1 |
+| **Fecha** | 2026-08-14 |
+| **Estado** | Implantado y verificado en producción, ingesta de documentos incluida. |
 | **Alcance** | Onboarding, Ajustes → Asistente de Ventas, compilador de prompt, los dos workflows de n8n |
 
 ## 1. Qué problema resuelve
@@ -215,37 +215,55 @@ La UI **nunca** lee `billing_settings`: recibe los números ya resueltos en
 `catalogLimits` dentro del DTO del proyecto, y el servidor sigue siendo la
 autoridad que valida cada subida.
 
-## 8. Estado y pendiente
+## 8. Estado verificado en producción
 
-Implantado y verificado en producción:
-
-- 11 migraciones aplicadas; `bre_search_catalog` probada en vivo, incluida la
-  **prueba de cruce**: el mismo vector de consulta devuelve el fragmento de un
-  negocio con similitud 1.0 y sólo el fragmento propio (0.0255) del otro. Un rol
-  `authenticated` recibe `42501`.
+- 11 migraciones aplicadas. `bre_search_catalog` probada en vivo con la **prueba
+  de cruce**: el mismo vector devuelve el fragmento del negocio correcto y nunca
+  el del otro. Un rol `authenticated` recibe `42501`.
 - `onboarding-bre-api` desplegada; el DTO expone `catalog` y `qualifyingTree`.
 - Los dos workflows de n8n parcheados (citas 139→142 nodos, reuniones 154→157),
-  activos, con `binaryMode` y `errorWorkflow` preservados y `verify:n8n` en verde.
-- Cadena completa probada sobre **Test 1 · Dentalgreen**: guardar catálogo →
-  guardar árbol → regenerar produce una versión `candidate` con los 13 bloques,
-  el índice del catálogo, el árbol renderizado y la línea de producto en la
-  plantilla de confirmación.
+  activos, con `binaryMode`/`errorWorkflow` preservados y `verify:n8n` en verde.
+- Worker de ingesta desplegado en Cloud Run. Formatos probados **en vivo**:
+  XLSX, DOCX y MD, todos con estado `indexed` y embedding.
+- Prueba de UI real con Playwright (`scripts/qa/ui-smoke-catalogo.mjs`): 12/12
+  como platform_admin sobre el wizard y 7/7 como usuario del negocio sobre
+  Ajustes, sin errores de JavaScript.
 
-**Pendiente — la ingesta de documentos.** El worker con `app/catalog.py` **no
-está desplegado**: la cuenta de servicio `bre-worker-deployer` puede desplegar
-Cloud Run Jobs pero no tiene `serviceusage.services.use` para Cloud Build, y no
-hay Docker local. Hasta que se despliegue:
+### 8.1 El umbral de similitud: 0.30, medido
 
-- las **fichas** del catálogo funcionan por completo (van al índice del prompt),
-- el **árbol** funciona por completo,
-- subir un documento lo deja en `queued` y nunca se indexa,
-- y como no hay fragmentos, `has_catalog` es falso, el `RAG_GATE` salta el RAG y
-  **el bot se comporta exactamente como antes**. El estado parcial es seguro.
+Se desplegó con 0.25 y **era demasiado permisivo**. Medido el 2026-08-14 sobre
+los tres negocios con catálogo indexado, con preguntas escritas como las
+escribiría un cliente:
 
-Para desbloquearlo: conceder `roles/serviceusage.serviceUsageConsumer` (y acceso
-al bucket `simplia-leads-bre-worker_cloudbuild`) a la cuenta de despliegue, o
-ejecutar `workers/onboarding-bre/deploy_cloud_run_job.sh` desde una máquina con
-Docker.
+| | rango observado |
+|---|---|
+| aciertos legítimos | 0.345 – 0.669 |
+| preguntas fuera de tema | 0.190 – 0.292 |
+
+Con 0.25 pasaban las de fuera de tema: preguntarle a una tienda de muebles
+"¿venden departamentos en Lima?" devolvía su propio catálogo con 0.292 y el bot
+recibía un `CATALOGO_RELEVANTE` que no venía a cuento. 0.30 queda por encima del
+ruido máximo observado y por debajo del acierto mínimo real.
+
+**El margen es estrecho a propósito y conviene revisarlo con catálogos grandes**:
+los rangos se separan más cuando un documento se trocea en muchos fragmentos,
+porque el pertinente sube y el resto baja. Con corpus pequeños (un documento = un
+fragmento) toda pregunta se parece un poco "al documento entero", que es
+justamente lo que estrecha la separación. Se ajusta con
+`scripts/n8n_tune_rag_threshold.mjs`.
+
+### 8.2 Estado de los cinco negocios de prueba
+
+| # | Negocio | Objetivo | Catálogo | Preguntas filtro |
+|---|---|---|---|---|
+| 1 | Dentalgreen | citas | 4 fichas + 2 documentos | sí, captura producto |
+| 2 | Hela Spa | citas | — | — |
+| 3 | Coriesgos | citas | — | — |
+| 4 | Muebles Valencia | reuniones | 5 fichas + 2 documentos | **no** |
+| 5 | Ciudaris | reuniones | 4 fichas + 2 documentos | sí, producto + inversión |
+
+Test 4 es el caso que **antes era imposible**: reuniones sin preguntas filtro.
+Los documentos de prueba están versionados en `docs/qa/catalogo-rag/`.
 
 ## 9. Pruebas
 
@@ -258,3 +276,4 @@ Docker.
 | Purga del negocio incluye `bre-catalog` | `tests/features/organizationPurgeCoverage.test.mjs` |
 | Parsing, troceo y deduplicación | `workers/onboarding-bre/tests/test_catalog.py` |
 | Contrato con n8n (§21, §22) | `npm run verify:n8n` |
+| UI real de los dos pasos y de Ajustes | `scripts/qa/ui-smoke-catalogo.mjs` (Playwright, sobre la app desplegada) |

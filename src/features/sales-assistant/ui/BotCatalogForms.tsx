@@ -8,6 +8,7 @@ import { emptyQualifyingTree, validateQualifyingTree, type QualifyingTree } from
 import { CatalogEditor } from '@/shared/ui/catalog/CatalogEditor';
 import { QualifyingTreeEditor } from '@/shared/ui/qualifying/QualifyingTreeEditor';
 import type { BotSettings, BotSettingsModuleKey } from '../domain/botSettings';
+import { deleteCatalogDocumentFromSettings, uploadCatalogDocumentFromSettings } from '../infrastructure/BotSettingsClient';
 
 /**
  * Los dos módulos nuevos de Ajustes → Asistente de Ventas.
@@ -17,26 +18,60 @@ import type { BotSettings, BotSettingsModuleKey } from '../domain/botSettings';
  * por donde venga. Lo único propio de Ajustes es que guardar aquí crea una
  * versión `candidate` que después alguien publica.
  *
- * La carga de documentos no se ofrece aquí: la subida necesita el `projectId`
- * del onboarding y su flujo de URL firmada. Desde Ajustes se editan las fichas,
- * que es lo que cambia a diario.
+ * La carga de documentos funciona igual que en el onboarding: el mismo flujo de
+ * URL firmada, resolviendo el `projectId` del propio negocio que devuelve
+ * `get_bot_settings`. Dejar los botones visibles pero inertes era peor que no
+ * tenerlos.
  */
 
 interface ModuleFormProps {
     settings: BotSettings;
     saving: boolean;
     onSave: (moduleKey: BotSettingsModuleKey, payload: Record<string, unknown>) => void;
+    /** Recarga los ajustes tras subir o borrar un documento. */
+    onDocumentsChanged?: () => Promise<void> | void;
 }
 
-export const CatalogForm = ({ settings, saving, onSave }: ModuleFormProps) => {
+export const CatalogForm = ({ settings, saving, onSave, onDocumentsChanged }: ModuleFormProps) => {
     const [items, setItems] = useState<CatalogItem[]>(settings.catalog?.items || []);
     const [errors, setErrors] = useState<string[]>([]);
+    const [uploadingFileName, setUploadingFileName] = useState<string | null>(null);
+    const [deletingDocumentId, setDeletingDocumentId] = useState<string | null>(null);
 
     const submit = () => {
         const nextErrors = validateCatalogItems(items, settings.catalog?.limits || CATALOG_DEFAULT_LIMITS);
         setErrors(nextErrors);
         if (nextErrors.length === 0) onSave('catalog', { items });
     };
+
+    /** Los errores de carga se muestran junto a los de validación, no en un toast que se va. */
+    const conError = async (accion: () => Promise<void>) => {
+        try {
+            setErrors([]);
+            await accion();
+            await onDocumentsChanged?.();
+        } catch (error) {
+            setErrors([error instanceof Error ? error.message : String(error)]);
+        }
+    };
+
+    const subir = (file: File) => conError(async () => {
+        setUploadingFileName(file.name);
+        try {
+            await uploadCatalogDocumentFromSettings(settings.projectId, file);
+        } finally {
+            setUploadingFileName(null);
+        }
+    });
+
+    const borrar = (documentId: string) => conError(async () => {
+        setDeletingDocumentId(documentId);
+        try {
+            await deleteCatalogDocumentFromSettings(settings.projectId, documentId);
+        } finally {
+            setDeletingDocumentId(null);
+        }
+    });
 
     return (
         <Card>
@@ -64,10 +99,10 @@ export const CatalogForm = ({ settings, saving, onSave }: ModuleFormProps) => {
                     documents={settings.catalog?.documents || []}
                     limits={settings.catalog?.limits || CATALOG_DEFAULT_LIMITS}
                     usage={settings.catalog?.usage || { files: 0, totalBytes: 0, chunks: 0 }}
-                    // Desde Ajustes los documentos son de solo lectura: subirlos
-                    // exige el flujo de URL firmada del onboarding.
-                    onUpload={() => undefined}
-                    onDeleteDocument={() => undefined}
+                    onUpload={subir}
+                    onDeleteDocument={borrar}
+                    uploadingFileName={uploadingFileName}
+                    deletingDocumentId={deletingDocumentId}
                     disabled={saving}
                 />
 

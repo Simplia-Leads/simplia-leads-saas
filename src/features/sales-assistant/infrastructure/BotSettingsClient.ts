@@ -1,6 +1,7 @@
 import type { CatalogItem } from "@/domain/bre/catalog";
 import type { QualifyingTree } from "@/domain/bre/qualifyingTree";
 import { invokeAuthenticatedFunction } from '@/infrastructure/supabase/EdgeFunctionClient';
+import { supabase } from '@/lib/supabase';
 import type { InternalBusinessData } from '@/domain/business/internalBusinessData';
 import type {
     BotAgendaConfig,
@@ -22,6 +23,19 @@ const invoke = async <T>(body: Record<string, unknown>): Promise<T> => {
     return data as T;
 };
 
+const CATALOG_CONTENT_TYPES: Record<string, string> = {
+    pdf: 'application/pdf',
+    docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+    xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    csv: 'text/csv',
+    txt: 'text/plain',
+    md: 'text/markdown',
+};
+
+/** El navegador deja `type` vacío en .md (y a veces .csv) y el bucket lo rechazaría. */
+const inferCatalogContentType = (fileName: string): string =>
+    CATALOG_CONTENT_TYPES[fileName.split('.').pop()?.toLowerCase() || ''] || 'text/plain';
+
 export async function getBotSettings(): Promise<BotSettings> {
     const { settings } = await invoke<{ settings: BotSettings }>({ action: 'get_bot_settings' });
     return settings;
@@ -39,6 +53,46 @@ export type BotSettingsModulePayload =
     | { module: 'locations'; payload: { locations: Array<Omit<BotLocation, 'id'>> } }
     | { module: 'agenda'; payload: { agenda: BotAgendaConfig } }
     | { module: 'templates'; payload: { overrides: Array<{ templateKey: string; content: string; reset?: boolean }> } };
+
+/**
+ * Sube un documento del catálogo desde Ajustes.
+ *
+ * Reproduce el mismo flujo de tres pasos del onboarding (validar límites y
+ * emitir URL firmada → subir directo a Storage → registrar la fila, que encola
+ * la indexación) llamando a las mismas acciones de `onboarding-bre-api`.
+ *
+ * Se declara aquí y no se importa del cliente de onboarding porque una feature
+ * no debe depender de otra: lo compartido es la Edge Function, no el módulo.
+ */
+export async function uploadCatalogDocumentFromSettings(projectId: string, file: File): Promise<void> {
+    const contentType = file.type || inferCatalogContentType(file.name);
+
+    const upload = await invoke<{ storagePath: string; token: string }>({
+        action: 'create_catalog_upload',
+        projectId,
+        fileName: file.name,
+        sizeBytes: file.size,
+        contentType,
+    });
+
+    const { error } = await supabase.storage
+        .from('bre-catalog')
+        .uploadToSignedUrl(upload.storagePath, upload.token, file, { contentType });
+    if (error) throw error;
+
+    await invoke({
+        action: 'register_catalog_document',
+        projectId,
+        storagePath: upload.storagePath,
+        fileName: file.name,
+        sizeBytes: file.size,
+        contentType,
+    });
+}
+
+export async function deleteCatalogDocumentFromSettings(projectId: string, documentId: string): Promise<void> {
+    await invoke({ action: 'delete_catalog_document', projectId, documentId });
+}
 
 export async function updateBotSettingsModule(
     moduleKey: BotSettingsModuleKey,

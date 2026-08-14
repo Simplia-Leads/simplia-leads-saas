@@ -7598,6 +7598,9 @@ serve(async (req) => {
                         placement: row.placement,
                         reason: row.reason,
                     })),
+                    // Necesario para subir/borrar documentos desde Ajustes: es el
+                    // proyecto del propio negocio, resuelto en servidor.
+                    projectId: project.id,
                     catalog: await getCatalogDto(project.id),
                     qualifying: data.qualifying,
                     leadFields: data.leadFieldRows.map((field: any) => ({

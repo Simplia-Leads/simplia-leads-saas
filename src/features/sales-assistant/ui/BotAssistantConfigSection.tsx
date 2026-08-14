@@ -28,6 +28,8 @@ interface BotAssistantConfigSectionProps {
     onModuleSave: (moduleKey: BotSettingsModuleKey, payload: Record<string, unknown>) => Promise<void>;
     onOpenHistory: () => void;
     onOpenPublish: () => void;
+    /** Recarga los ajustes tras subir o borrar un documento del catálogo. */
+    onReloadSettings?: () => Promise<void> | void;
 }
 
 // Version bar + objective + the 9 prompt module tabs — "Configuración del
@@ -43,6 +45,7 @@ export const BotAssistantConfigSection = ({
     onModuleSave,
     onOpenHistory,
     onOpenPublish,
+    onReloadSettings,
 }: BotAssistantConfigSectionProps) => (
     <>
         {/* Barra de versión */}
@@ -167,7 +170,7 @@ export const BotAssistantConfigSection = ({
                 <TemplatesForm templates={settings.templates} saving={saving} onSave={onModuleSave} />
             </TabsContent>
             <TabsContent value="catalog">
-                <CatalogForm settings={settings} saving={saving} onSave={onModuleSave} />
+                <CatalogForm settings={settings} saving={saving} onSave={onModuleSave} onDocumentsChanged={onReloadSettings} />
             </TabsContent>
             <TabsContent value="filters">
                 <FiltersForm filters={settings.filters} saving={saving} onSave={onModuleSave} />
