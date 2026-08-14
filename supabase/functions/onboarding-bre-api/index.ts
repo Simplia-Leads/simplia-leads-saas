@@ -6576,7 +6576,19 @@ serve(async (req) => {
             const currentObjective = await bre.from("operational_objectives").select("objective").eq("project_id", project.id).maybeSingle();
             if (currentObjective.error) throw currentObjective.error;
             const changedObjective = currentObjective.data?.objective && currentObjective.data.objective !== objective;
-            await invalidateFromObjective(bre, project.id);
+            // Solo se invalida si el objetivo CAMBIA de verdad.
+            //
+            // Antes se invalidaba siempre, aunque se volviera a guardar el mismo
+            // objetivo: eso borra sedes, agenda, campos del lead, estilo y las
+            // versiones de prompt generadas. Un negocio que retrocediera al paso
+            // "Objetivo" y pulsara Guardar sin tocar nada perdía toda su
+            // configuración posterior — incluido un prompt ya publicado — sin
+            // ningún aviso. `changedObjective` ya se calculaba, pero solo se usaba
+            // para etiquetar el log de auditoría.
+            //
+            // En el primer guardado no hay objetivo previo, así que tampoco hay
+            // nada aguas abajo que invalidar.
+            if (changedObjective) await invalidateFromObjective(bre, project.id);
             // El correo de calendario ya no se pide aquí: la cuenta de Google
             // (Calendar + Gmail) se conecta después, en "Activación"
             // (ConnectStep -> GoogleCalendarIntegrationCard), vía OAuth propio
