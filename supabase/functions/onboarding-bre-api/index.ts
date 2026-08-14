@@ -5393,17 +5393,184 @@ serve(async (req) => {
 
         const body = await req.json();
         const action = String(body?.action || "");
-        const workerActions = new Set([
+        const scrapeWorkerActions = new Set([
             "claim_worker_job", "get_worker_normalization_documents", "register_discovered_sources",
             "update_worker_progress", "complete_worker_job", "fail_worker_job",
-            // Ingesta del catálogo (RAG): mismo worker, misma autenticación por
-            // `x-bre-worker-secret`, cola distinta.
+        ]);
+        // Ingesta del catálogo (RAG): mismo worker y misma autenticación por
+        // `x-bre-worker-secret`, pero COLA DISTINTA y payload distinto.
+        const catalogWorkerActions = new Set([
             "claim_catalog_job", "submit_catalog_chunks", "fail_catalog_document", "complete_catalog_job",
         ]);
+        const workerActions = new Set([...scrapeWorkerActions, ...catalogWorkerActions]);
 
+        // La autenticación es común a las dos familias...
         if (workerActions.has(action)) {
             const expectedSecret = Deno.env.get("BRE_WORKER_SECRET") || "";
             assert(expectedSecret && req.headers.get("x-bre-worker-secret") === expectedSecret, "Worker no autorizado.", 401);
+        }
+
+        // --- Ingesta del catálogo: acciones del worker ----------------------------
+
+        if (action === "claim_catalog_job") {
+            const { data: messages, error: readError } = await admin.rpc("bre_read_catalog_jobs", {
+                visibility_timeout: Number(body.visibilityTimeout || 1800),
+                quantity: 1,
+            });
+            if (readError) throw readError;
+            const message = (messages || [])[0];
+            if (!message) return json({ job: null });
+
+            const payload = (message.message || {}) as { projectId?: string; runId?: string };
+            const runId = String(payload.runId || "");
+            const projectId = String(payload.projectId || "");
+            if (!runId || !projectId) {
+                // Mensaje ilegible: se archiva en vez de dejarlo rebotar para siempre.
+                await admin.rpc("bre_archive_catalog_job", { message_id: message.msg_id });
+                return json({ job: null });
+            }
+
+            const { data: run } = await bre.from("catalog_ingestion_runs").select("*").eq("id", runId).maybeSingle();
+            if (!run || run.status === "completed" || run.status === "failed") {
+                await admin.rpc("bre_archive_catalog_job", { message_id: message.msg_id });
+                return json({ job: null });
+            }
+
+            const { data: documents, error: documentsError } = await bre.from("catalog_documents")
+                .select("*").eq("project_id", projectId).in("status", ["queued", "uploaded", "processing"]);
+            if (documentsError) throw documentsError;
+
+            // La clave la decide el SERVIDOR a partir de trigger_source; nunca
+            // viaja en el mensaje de la cola ni la elige el worker.
+            const { data: project } = await bre.from("projects").select("organization_id").eq("id", projectId).single();
+            let openAiKey = Deno.env.get("OPENAI_API_KEY") || "";
+            if (run.trigger_source === "settings" && project?.organization_id) {
+                const { data: orgKey } = await admin.rpc("get_organization_secret", {
+                    p_organization_id: project.organization_id,
+                    p_secret_key: "openai_api_key_app",
+                });
+                if (orgKey) openAiKey = String(orgKey);
+            }
+            assert(openAiKey, "No hay clave de OpenAI disponible para indexar el catálogo.", 500);
+
+            // URLs firmadas de descarga: el worker nunca recibe credenciales de
+            // Storage, solo un enlace temporal por objeto.
+            const downloads: Array<Record<string, unknown>> = [];
+            for (const document of documents || []) {
+                const { data: signed } = await admin.storage.from(document.storage_bucket || "bre-catalog")
+                    .createSignedUrl(document.storage_path, 3600);
+                if (!signed?.signedUrl) continue;
+                downloads.push({
+                    documentId: document.id,
+                    fileName: document.file_name,
+                    contentType: document.content_type,
+                    sizeBytes: Number(document.size_bytes),
+                    downloadUrl: signed.signedUrl,
+                });
+            }
+
+            assertDb(await bre.from("catalog_ingestion_runs").update({
+                status: "processing",
+                documents_total: downloads.length,
+                started_at: run.started_at || new Date().toISOString(),
+            }).eq("id", runId));
+            assertDb(await bre.from("catalog_documents").update({ status: "processing" })
+                .eq("project_id", projectId).in("status", ["queued", "uploaded"]));
+
+            return json({
+                job: {
+                    messageId: message.msg_id,
+                    runId,
+                    projectId,
+                    documents: downloads,
+                    openAiKey,
+                    embeddingModel: "text-embedding-3-small",
+                    // El worker respeta este techo: es lo que sostiene la decisión
+                    // de no poner índice vectorial (ver 20260813120000).
+                    maxChunksPerProject: (await resolveCatalogLimits(project?.organization_id ?? null)).maxChunksPerProject,
+                },
+            });
+        }
+
+        if (action === "submit_catalog_chunks") {
+            const projectId = String(body.projectId || "");
+            const documentId = String(body.documentId || "");
+            const chunks = Array.isArray(body.chunks) ? body.chunks : [];
+            assert(projectId && documentId, "Faltan projectId o documentId.", 400);
+
+            if (chunks.length) {
+                // `onConflict` sobre (project_id, content_hash): reintentar un
+                // documento no duplica fragmentos ni revienta la corrida.
+                assertDb(await bre.from("catalog_chunks").upsert(chunks.map((chunk: any, index: number) => ({
+                    project_id: projectId,
+                    document_id: documentId,
+                    source_kind: "document",
+                    chunk_index: Number(chunk?.index ?? index),
+                    heading: chunk?.heading ? String(chunk.heading).slice(0, 300) : null,
+                    content: String(chunk?.content || ""),
+                    content_hash: String(chunk?.contentHash || ""),
+                    char_count: Number(chunk?.charCount || String(chunk?.content || "").length),
+                    page_from: chunk?.pageFrom ?? null,
+                    page_to: chunk?.pageTo ?? null,
+                    embedding: chunk?.embedding ? `[${(chunk.embedding as number[]).join(",")}]` : null,
+                    embedding_model: String(body.embeddingModel || "text-embedding-3-small"),
+                })), { onConflict: "project_id,content_hash", ignoreDuplicates: true }));
+            }
+
+            const { count } = await bre.from("catalog_chunks")
+                .select("id", { count: "exact", head: true }).eq("document_id", documentId);
+
+            assertDb(await bre.from("catalog_documents").update({
+                status: body.status === "partial" ? "partial" : "indexed",
+                chunk_count: count || 0,
+                page_count: body.pageCount ?? null,
+                indexed_at: new Date().toISOString(),
+                error_code: null,
+                error_message: null,
+            }).eq("id", documentId));
+
+            return json({ ok: true, chunkCount: count || 0 });
+        }
+
+        if (action === "fail_catalog_document") {
+            const documentId = String(body.documentId || "");
+            assertDb(await bre.from("catalog_documents").update({
+                status: "failed",
+                error_code: String(body.errorCode || "ingestion_failed").slice(0, 80),
+                error_message: String(body.errorMessage || "").slice(0, 1000),
+            }).eq("id", documentId));
+            return json({ ok: true });
+        }
+
+        if (action === "complete_catalog_job") {
+            const runId = String(body.runId || "");
+            const projectId = String(body.projectId || "");
+            const { count: indexedChunks } = await bre.from("catalog_chunks")
+                .select("id", { count: "exact", head: true }).eq("project_id", projectId);
+            const { data: failed } = await bre.from("catalog_documents")
+                .select("id").eq("project_id", projectId).eq("status", "failed");
+
+            assertDb(await bre.from("catalog_ingestion_runs").update({
+                // `partial` y no `failed` cuando algo falló: un documento roto no
+                // invalida los demás, que ya están indexados y son utilizables.
+                status: (failed || []).length ? "partial" : "completed",
+                documents_completed: Number(body.documentsCompleted || 0),
+                chunks_indexed: indexedChunks || 0,
+                error_summary: Array.isArray(body.errors) ? body.errors : [],
+                finished_at: new Date().toISOString(),
+            }).eq("id", runId));
+
+            if (body.messageId) await admin.rpc("bre_archive_catalog_job", { message_id: body.messageId });
+            return json({ ok: true });
+        }
+
+
+        // ...pero el cuerpo de abajo es SOLO del scrape: su tramo final exige
+        // `projectId` y `runId` en el body, que las acciones del catálogo no
+        // mandan (su `claim` no recibe nada y las demás llevan `documentId`).
+        // Meterlas en este mismo `if` hacía que el worker muriera con
+        // "projectId y runId son obligatorios." antes de llegar a su handler.
+        if (scrapeWorkerActions.has(action)) {
 
             if (action === "claim_worker_job") {
                 const { data: expiredRaw } = await bre.from("source_documents")
@@ -6525,160 +6692,6 @@ serve(async (req) => {
             }, { onConflict: "project_id" }));
             assertDb(await bre.from("projects").update({ status: "agenda_configured", current_step: "lead_fields" }).eq("id", project.id));
             return json({ project: await getProjectDto(project.id) });
-        }
-
-        // --- Ingesta del catálogo: acciones del worker ----------------------------
-
-        if (action === "claim_catalog_job") {
-            const { data: messages, error: readError } = await admin.rpc("bre_read_catalog_jobs", {
-                visibility_timeout: Number(body.visibilityTimeout || 1800),
-                quantity: 1,
-            });
-            if (readError) throw readError;
-            const message = (messages || [])[0];
-            if (!message) return json({ job: null });
-
-            const payload = (message.message || {}) as { projectId?: string; runId?: string };
-            const runId = String(payload.runId || "");
-            const projectId = String(payload.projectId || "");
-            if (!runId || !projectId) {
-                // Mensaje ilegible: se archiva en vez de dejarlo rebotar para siempre.
-                await admin.rpc("bre_archive_catalog_job", { message_id: message.msg_id });
-                return json({ job: null });
-            }
-
-            const { data: run } = await bre.from("catalog_ingestion_runs").select("*").eq("id", runId).maybeSingle();
-            if (!run || run.status === "completed" || run.status === "failed") {
-                await admin.rpc("bre_archive_catalog_job", { message_id: message.msg_id });
-                return json({ job: null });
-            }
-
-            const { data: documents, error: documentsError } = await bre.from("catalog_documents")
-                .select("*").eq("project_id", projectId).in("status", ["queued", "uploaded", "processing"]);
-            if (documentsError) throw documentsError;
-
-            // La clave la decide el SERVIDOR a partir de trigger_source; nunca
-            // viaja en el mensaje de la cola ni la elige el worker.
-            const { data: project } = await bre.from("projects").select("organization_id").eq("id", projectId).single();
-            let openAiKey = Deno.env.get("OPENAI_API_KEY") || "";
-            if (run.trigger_source === "settings" && project?.organization_id) {
-                const { data: orgKey } = await admin.rpc("get_organization_secret", {
-                    p_organization_id: project.organization_id,
-                    p_secret_key: "openai_api_key_app",
-                });
-                if (orgKey) openAiKey = String(orgKey);
-            }
-            assert(openAiKey, "No hay clave de OpenAI disponible para indexar el catálogo.", 500);
-
-            // URLs firmadas de descarga: el worker nunca recibe credenciales de
-            // Storage, solo un enlace temporal por objeto.
-            const downloads: Array<Record<string, unknown>> = [];
-            for (const document of documents || []) {
-                const { data: signed } = await admin.storage.from(document.storage_bucket || "bre-catalog")
-                    .createSignedUrl(document.storage_path, 3600);
-                if (!signed?.signedUrl) continue;
-                downloads.push({
-                    documentId: document.id,
-                    fileName: document.file_name,
-                    contentType: document.content_type,
-                    sizeBytes: Number(document.size_bytes),
-                    downloadUrl: signed.signedUrl,
-                });
-            }
-
-            assertDb(await bre.from("catalog_ingestion_runs").update({
-                status: "processing",
-                documents_total: downloads.length,
-                started_at: run.started_at || new Date().toISOString(),
-            }).eq("id", runId));
-            assertDb(await bre.from("catalog_documents").update({ status: "processing" })
-                .eq("project_id", projectId).in("status", ["queued", "uploaded"]));
-
-            return json({
-                job: {
-                    messageId: message.msg_id,
-                    runId,
-                    projectId,
-                    documents: downloads,
-                    openAiKey,
-                    embeddingModel: "text-embedding-3-small",
-                    // El worker respeta este techo: es lo que sostiene la decisión
-                    // de no poner índice vectorial (ver 20260813120000).
-                    maxChunksPerProject: (await resolveCatalogLimits(project?.organization_id ?? null)).maxChunksPerProject,
-                },
-            });
-        }
-
-        if (action === "submit_catalog_chunks") {
-            const projectId = String(body.projectId || "");
-            const documentId = String(body.documentId || "");
-            const chunks = Array.isArray(body.chunks) ? body.chunks : [];
-            assert(projectId && documentId, "Faltan projectId o documentId.", 400);
-
-            if (chunks.length) {
-                // `onConflict` sobre (project_id, content_hash): reintentar un
-                // documento no duplica fragmentos ni revienta la corrida.
-                assertDb(await bre.from("catalog_chunks").upsert(chunks.map((chunk: any, index: number) => ({
-                    project_id: projectId,
-                    document_id: documentId,
-                    source_kind: "document",
-                    chunk_index: Number(chunk?.index ?? index),
-                    heading: chunk?.heading ? String(chunk.heading).slice(0, 300) : null,
-                    content: String(chunk?.content || ""),
-                    content_hash: String(chunk?.contentHash || ""),
-                    char_count: Number(chunk?.charCount || String(chunk?.content || "").length),
-                    page_from: chunk?.pageFrom ?? null,
-                    page_to: chunk?.pageTo ?? null,
-                    embedding: chunk?.embedding ? `[${(chunk.embedding as number[]).join(",")}]` : null,
-                    embedding_model: String(body.embeddingModel || "text-embedding-3-small"),
-                })), { onConflict: "project_id,content_hash", ignoreDuplicates: true }));
-            }
-
-            const { count } = await bre.from("catalog_chunks")
-                .select("id", { count: "exact", head: true }).eq("document_id", documentId);
-
-            assertDb(await bre.from("catalog_documents").update({
-                status: body.status === "partial" ? "partial" : "indexed",
-                chunk_count: count || 0,
-                page_count: body.pageCount ?? null,
-                indexed_at: new Date().toISOString(),
-                error_code: null,
-                error_message: null,
-            }).eq("id", documentId));
-
-            return json({ ok: true, chunkCount: count || 0 });
-        }
-
-        if (action === "fail_catalog_document") {
-            const documentId = String(body.documentId || "");
-            assertDb(await bre.from("catalog_documents").update({
-                status: "failed",
-                error_code: String(body.errorCode || "ingestion_failed").slice(0, 80),
-                error_message: String(body.errorMessage || "").slice(0, 1000),
-            }).eq("id", documentId));
-            return json({ ok: true });
-        }
-
-        if (action === "complete_catalog_job") {
-            const runId = String(body.runId || "");
-            const projectId = String(body.projectId || "");
-            const { count: indexedChunks } = await bre.from("catalog_chunks")
-                .select("id", { count: "exact", head: true }).eq("project_id", projectId);
-            const { data: failed } = await bre.from("catalog_documents")
-                .select("id").eq("project_id", projectId).eq("status", "failed");
-
-            assertDb(await bre.from("catalog_ingestion_runs").update({
-                // `partial` y no `failed` cuando algo falló: un documento roto no
-                // invalida los demás, que ya están indexados y son utilizables.
-                status: (failed || []).length ? "partial" : "completed",
-                documents_completed: Number(body.documentsCompleted || 0),
-                chunks_indexed: indexedChunks || 0,
-                error_summary: Array.isArray(body.errors) ? body.errors : [],
-                finished_at: new Date().toISOString(),
-            }).eq("id", runId));
-
-            if (body.messageId) await admin.rpc("bre_archive_catalog_job", { message_id: body.messageId });
-            return json({ ok: true });
         }
 
         // --- Productos y servicios (catálogo + RAG) -------------------------------
