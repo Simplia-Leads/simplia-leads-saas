@@ -23,6 +23,49 @@ const findWebhookSecretByUrl = async (baseUrl: string, accountId: number, apiTok
     return existing?.secret ? String(existing.secret).trim() : "";
 };
 
+/**
+ * Borra los webhooks de Chatwoot cuya URL esté en `staleUrls`.
+ *
+ * Por qué existe: `ensureChatwootWebhook` es idempotente por URL, así que
+ * cambiar el objetivo de un proyecto (citas ↔ reuniones) CREA el webhook del
+ * objetivo nuevo pero deja vivo el del anterior. Los dos quedan suscritos a
+ * `message_created`, así que cada mensaje entrante dispara LOS DOS workflows y
+ * el lead recibe dos respuestas distintas — una pidiéndole sede y otra
+ * ofreciéndole una videollamada.
+ *
+ * Best-effort a propósito: no poder limpiar un webhook viejo no debe abortar el
+ * cambio de objetivo. Devuelve cuántos borró para poder registrarlo.
+ */
+export const deleteChatwootWebhooksByUrl = async (
+    baseUrl: string,
+    accountId: number,
+    apiToken: string,
+    staleUrls: string[],
+): Promise<number> => {
+    if (!staleUrls.length) return 0;
+    const listResponse = await fetch(`${baseUrl}/api/v1/accounts/${accountId}/webhooks`, {
+        headers: { api_access_token: apiToken },
+        signal: AbortSignal.timeout(WEBHOOK_TIMEOUT_MS),
+    });
+    if (!listResponse.ok) return 0;
+
+    const listPayload = await listResponse.json().catch(() => ({} as UnknownRecord));
+    const webhooks = (listPayload?.payload?.webhooks as UnknownRecord[] | undefined) || [];
+    const stale = new Set(staleUrls);
+    let deleted = 0;
+
+    for (const webhook of webhooks) {
+        if (!stale.has(String(webhook.url || ""))) continue;
+        const response = await fetch(`${baseUrl}/api/v1/accounts/${accountId}/webhooks/${webhook.id}`, {
+            method: "DELETE",
+            headers: { api_access_token: apiToken },
+            signal: AbortSignal.timeout(WEBHOOK_TIMEOUT_MS),
+        });
+        if (response.ok) deleted += 1;
+    }
+    return deleted;
+};
+
 export const ensureChatwootWebhook = async (
     baseUrl: string,
     accountId: number,

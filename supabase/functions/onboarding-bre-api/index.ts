@@ -3,7 +3,7 @@ import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import type { Database } from "../_shared/database.types.ts";
 import { asInsert, BreInsert } from "../_shared/db-typing.ts";
-import { ensureChatwootWebhook } from "../_shared/chatwoot-webhooks.ts";
+import { deleteChatwootWebhooksByUrl, ensureChatwootWebhook } from "../_shared/chatwoot-webhooks.ts";
 import { resolveOrganizationChatwootBaseUrl } from "../_shared/chatwoot-instance.ts";
 import { canCreateBreProject, type BreProjectTrialAccess } from "../_shared/onboarding-access.ts";
 import { isValidIanaTimezone, resolveAppointmentTimezone } from "../_shared/timezone.ts";
@@ -6185,6 +6185,19 @@ serve(async (req) => {
                         Deno.env.get("CHATWOOT_BASE_URL"),
                     );
                     await ensureChatwootWebhook(chatwootBaseUrl, chatwootAccountId, String(chatwootApiToken), webhookUrl, "SimpliaLeads Bot", ["message_created"]);
+                    // Y se retira el del objetivo anterior. `ensureChatwootWebhook`
+                    // es idempotente POR URL, así que al cambiar de objetivo crea
+                    // el nuevo pero deja vivo el viejo: los dos quedan suscritos a
+                    // `message_created` y cada mensaje dispara LOS DOS workflows,
+                    // con el lead recibiendo dos respuestas contradictorias (una
+                    // pidiéndole sede y otra ofreciéndole videollamada).
+                    const obsoletos = Object.entries(N8N_BOT_WEBHOOK_URLS)
+                        .filter(([clave]) => clave !== objective)
+                        .map(([, url]) => url);
+                    const borrados = await deleteChatwootWebhooksByUrl(
+                        chatwootBaseUrl, chatwootAccountId, String(chatwootApiToken), obsoletos,
+                    );
+                    if (borrados) console.log(`ensureN8nBotWebhook: retirados ${borrados} webhook(s) del objetivo anterior.`);
                 }
             } catch (error) {
                 console.error("ensureN8nBotWebhook: failed to create Chatwoot webhook:", errorMessage(error));
