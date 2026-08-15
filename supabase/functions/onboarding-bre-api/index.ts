@@ -8,6 +8,7 @@ import { resolveOrganizationChatwootBaseUrl } from "../_shared/chatwoot-instance
 import { canCreateBreProject, type BreProjectTrialAccess } from "../_shared/onboarding-access.ts";
 import { isValidIanaTimezone, resolveAppointmentTimezone } from "../_shared/timezone.ts";
 import { buildMatcherConfigFromTemplates } from "../_shared/bre-matcher.ts";
+import { locationTermSingular } from "../_shared/location-term.ts";
 import {
     buildCatalogSummaryBlock,
     validateCatalogItems,
@@ -2899,13 +2900,14 @@ const buildUniversalTemplates = (
 ) => {
     const isAppointments = Boolean(options?.isAppointments);
     const locationTerm = options?.locationTerm || "sedes";
+    const locationTermOne = locationTermSingular(locationTerm);
     const valueText = sourceText(valueProposition, "Podemos ayudarle con información y agendamiento según su necesidad.").replace(/\n/g, " ");
     const locationQuestion = options?.appointmentLocationQuestion || `¿En cuál de nuestras ${locationTerm} le gustaría agendar su cita?`;
     const personalizedLopdp = lopdpText.includes("[nombre]")
         ? lopdpText
         : lopdpText.replace("¡Recuerde!", "¡Recuerde [nombre]!");
     const interestedContent = isAppointments
-        ? `${withTemplateEmoji(options?.emojiMode, "ok", "¡Qué bueno saber que le interesa [nombre]!")}\\n\n${valueText}\\n\n${options?.appointmentLocationInstruction || `Para ayudarle a agendar correctamente, necesito confirmar la ${locationTerm} donde desea atenderse.`}\\n\n${locationQuestion}\\n`
+        ? `${withTemplateEmoji(options?.emojiMode, "ok", "¡Qué bueno saber que le interesa [nombre]!")}\\n\n${valueText}\\n\n${options?.appointmentLocationInstruction || `Para ayudarle a agendar correctamente, necesito confirmar la ${locationTermOne} donde desea atenderse.`}\\n\n${locationQuestion}\\n`
         : `${withTemplateEmoji(options?.emojiMode, "ok", "¡Qué bueno saber que le interesa [nombre]!")}\\n\nPara orientarle mejor, puedo hacerle unas preguntas rápidas y luego ayudarle a agendar una reunión comercial.\\n`;
 
     return [
@@ -2966,6 +2968,7 @@ const buildAppointmentTemplates = (
         capturesProduct?: boolean;
     },
 ) => {
+    const locationTermOne = locationTermSingular(locationTerm);
     const enabledFields = leadFields.filter((field: any) => field.enabled);
     const phoneField = enabledFields.find((field: any) => field.fieldKey === "phone");
     const welcomeFields = enabledFields.filter((field: any) => field.captureTiming === "conversation_start");
@@ -3016,43 +3019,43 @@ const buildAppointmentTemplates = (
     const incompleteDataLines = `${requiredMissingLines}• La fecha en que desea visitarnos\\n• La hora en que desea visitarnos\\n`;
     const welcomeContent = welcomeFields.length
         ? `${withTemplateEmoji(options?.emojiMode, "welcome", `Bienvenido a ${businessName}.`)}\\n\nPara brindarle información detallada y una atención personalizada, necesitamos los siguientes datos:\\n\n${welcomeFieldLines}`
-        : `${withTemplateEmoji(options?.emojiMode, "welcome", `Bienvenido a ${businessName}.`)}\\n\nPuedo ayudarle a elegir la ${locationTerm} más conveniente y dejar encaminada su cita de forma rápida y ordenada.\\n\n${locationQuestion}\\n`;
+        : `${withTemplateEmoji(options?.emojiMode, "welcome", `Bienvenido a ${businessName}.`)}\\n\nPuedo ayudarle a elegir la ${locationTermOne} más conveniente y dejar encaminada su cita de forma rápida y ordenada.\\n\n${locationQuestion}\\n`;
     const welcomeMissingContent = welcomeBlockingFields.length
         ? `¡Gracias por compartir su información!\\n\nPara dejar todo listo, aún necesito:\\n\n${welcomeBlockingMissingLines}\\nCuando tenga esa información, compártala por aquí.\\n`
         : `¡Gracias por compartir su información!\\n\nNo existen datos bloqueantes pendientes al inicio. Puedo continuar con información del negocio y volver a pedir los datos obligatorios antes de confirmar la cita.\\n`;
     return [
         { name: "PLANTILLA_BIENVENIDA", content: welcomeContent },
         { name: "PLANTILLA_BIENVENIDA_FALTAN_DATOS", content: welcomeMissingContent },
-        { name: "PLANTILLA_BIENVENIDA_CON_DATOS", content: `${lopdpText}\\n\n${withTemplateEmoji(options?.emojiMode, "ok", "Perfecto [nombre], ya tengo sus datos iniciales.")}\\n\nAhora puedo ayudarle a elegir la ${locationTerm} y revisar una fecha y hora disponible para su cita.\\n\n${locationQuestion}\\n` },
+        { name: "PLANTILLA_BIENVENIDA_CON_DATOS", content: `${lopdpText}\\n\n${withTemplateEmoji(options?.emojiMode, "ok", "Perfecto [nombre], ya tengo sus datos iniciales.")}\\n\nAhora puedo ayudarle a elegir la ${locationTermOne} y revisar una fecha y hora disponible para su cita.\\n\n${locationQuestion}\\n` },
         { name: "PLANTILLA_BIENVENIDA_SIN_DATOS", content: `${withTemplateEmoji(options?.emojiMode, "welcome", `¡Qué gusto saludarle! Muchas gracias por ponerse en contacto con ${businessName}.`)}\\n\nPuedo ayudarle con información del negocio y guiarle hacia el agendamiento de su cita.\\n\n${locationQuestion}\\n` },
         { name: "PLANTILLA_INTERES_CON_CIUDAD", content: `¡Excelente! Me alegra que le interese [nombre].\\n\nComo ya tenemos su ciudad o zona, puedo mostrarle las ${locationTerm} disponibles para que elija la que le quede mejor.\\n\n¿Desea que le muestre las ${locationTerm} ahora?\\n` },
-        { name: "PLANTILLA_INTERES_CON_AGENCIA", content: `¡Perfecto! Me alegra que le interese [nombre] y que ya tengamos su ${locationTerm}.\\n\nSi está listo, puedo tomar sus datos para agendar su cita de inmediato.\\n\n¿Desea que avancemos con el agendamiento?\\n` },
+        { name: "PLANTILLA_INTERES_CON_AGENCIA", content: `¡Perfecto! Me alegra que le interese [nombre] y que ya tengamos su ${locationTermOne}.\\n\nSi está listo, puedo tomar sus datos para agendar su cita de inmediato.\\n\n¿Desea que avancemos con el agendamiento?\\n` },
         { name: "PLANTILLA_CIUDADES", content: cityTemplateContent },
-        { name: "PLANTILLA_SECTOR_MATCH_CIUDAD_DEDUCIDA", content: `Gracias por compartir su ubicación [nombre].\\n\nPor la referencia indicada, su zona corresponde a {zona_deducida}.\\n\nEstas son nuestras ${locationTerm} en esa zona:\\n\n{listado_agencias_con_formato}\\n\n¿En cuál ${locationTerm} prefiere agendar?\\n` },
-        { name: "PLANTILLA_UBICACION_DESCONOCIDA", content: `Gracias por compartir su ubicación [nombre].\\n\nActualmente no identifico una ${locationTerm} exacta para esa referencia.\\n\n{listado_agencias_con_formato}\\n\n¿En cuál de estas ${locationTerm} le gustaría agendar su cita?\\n` },
-        { name: "PLANTILLA_CIUDADAGENCIA_NO_REGISTRADA", content: `Gracias por compartir su ubicación [nombre].\\n\nPor ahora no contamos con una ${locationTerm} registrada directamente en esa ciudad o sector.\\n\n{listado_agencias_con_formato}\\n\n¿En cuál de estas ${locationTerm} le gustaría agendar su cita?\\n` },
-        { name: "PLANTILLA_CIUDAD_SIN_AGENCIA", content: `Gracias por compartir su ubicación [nombre].\\n\nActualmente no tenemos una ${locationTerm} registrada directamente en {ciudad_no_cubierta}.\\n\n{listado_agencias_con_formato}\\n\n¿En cuál de estas ${locationTerm} le gustaría agendar su cita?\\n` },
-        { name: "PLANTILLA_CIUDAD_SIN_AGENCIA_INSISTE", content: `Gracias por confirmar que se encuentra en {ciudad_no_cubierta} [nombre].\\n\nPor ahora no contamos con una ${locationTerm} registrada directamente en esa ciudad.\\n\n{listado_agencias_con_formato}\\n\nEsperamos pronto poder estar en su ciudad.\\n\n${businessName} siempre a su disposición.\\n` },
+        { name: "PLANTILLA_SECTOR_MATCH_CIUDAD_DEDUCIDA", content: `Gracias por compartir su ubicación [nombre].\\n\nPor la referencia indicada, su zona corresponde a {zona_deducida}.\\n\nEstas son nuestras ${locationTerm} en esa zona:\\n\n{listado_agencias_con_formato}\\n\n¿En cuál ${locationTermOne} prefiere agendar?\\n` },
+        { name: "PLANTILLA_UBICACION_DESCONOCIDA", content: `Gracias por compartir su ubicación [nombre].\\n\nActualmente no identifico una ${locationTermOne} exacta para esa referencia.\\n\n{listado_agencias_con_formato}\\n\n¿En cuál de estas ${locationTerm} le gustaría agendar su cita?\\n` },
+        { name: "PLANTILLA_CIUDADAGENCIA_NO_REGISTRADA", content: `Gracias por compartir su ubicación [nombre].\\n\nPor ahora no contamos con una ${locationTermOne} registrada directamente en esa ciudad o sector.\\n\n{listado_agencias_con_formato}\\n\n¿En cuál de estas ${locationTerm} le gustaría agendar su cita?\\n` },
+        { name: "PLANTILLA_CIUDAD_SIN_AGENCIA", content: `Gracias por compartir su ubicación [nombre].\\n\nActualmente no tenemos una ${locationTermOne} registrada directamente en {ciudad_no_cubierta}.\\n\n{listado_agencias_con_formato}\\n\n¿En cuál de estas ${locationTerm} le gustaría agendar su cita?\\n` },
+        { name: "PLANTILLA_CIUDAD_SIN_AGENCIA_INSISTE", content: `Gracias por confirmar que se encuentra en {ciudad_no_cubierta} [nombre].\\n\nPor ahora no contamos con una ${locationTermOne} registrada directamente en esa ciudad.\\n\n{listado_agencias_con_formato}\\n\nEsperamos pronto poder estar en su ciudad.\\n\n${businessName} siempre a su disposición.\\n` },
         { name: "PLANTILLA_UBICACIONES_SIN_CIUDAD", content: locationsWithoutCityContent },
         { name: "PLANTILLA_UBICACIONES_CON_CIUDAD", content: `Con mucho gusto [nombre]. Estas son nuestras ${locationTerm} en {zona_o_ciudad}:\\n\n{listado_agencias_con_formato}\\n\n¿En qué ${locationTerm} desea agendar su cita?\\n` },
         { name: "PLANTILLA_REFERENCIA_CERCANA_SIN_CIUDAD", content: `¡Gracias por compartir su ubicación de referencia [nombre]!\\n\nPara ayudarle mejor, ¿podría confirmarme desde qué ciudad nos escribe?\\n\nAsí podré mostrarle todas las ${locationTerm} disponibles en su zona.\\n` },
-        { name: "PLANTILLA_REFERENCIA_MATCH", content: `¡Gracias por compartir su ubicación [nombre]!\\n\nPor la referencia que nos da, la ${locationTerm} más cercana sería:\\n\n• [Nombre de la sede]\\nDirección: [dirección completa]\\nHorario: [horario de atención]\\nGoogle Maps: [Google maps link]\\n\n¿Desea agendar su cita en esta ${locationTerm}?\\n` },
+        { name: "PLANTILLA_REFERENCIA_MATCH", content: `¡Gracias por compartir su ubicación [nombre]!\\n\nPor la referencia que nos da, la ${locationTermOne} más cercana sería:\\n\n• [Nombre de la sede]\\nDirección: [dirección completa]\\nHorario: [horario de atención]\\nGoogle Maps: [Google maps link]\\n\n¿Desea agendar su cita en esta ${locationTermOne}?\\n` },
         { name: "PLANTILLA_DATOS_CITA", content: `${withTemplateEmoji(options?.emojiMode, "calendar", `¡${businessName}! Encantados de atenderle [nombre]`)}\\n\nPara agendar su cita y brindarle una atención segura y personalizada, necesitamos los siguientes datos:\\n\n${appointmentDataLines}\\n¡Compártanos esta información y le agendamos su cita hoy mismo!\\n` },
         { name: "PLANTILLA_DATOS_INCOMPLETOS", content: `¡Gracias por compartir su información [nombre]!\\n\nPara dejar todo listo, aún necesito:\\n\n${incompleteDataLines}\\n\nCuando tenga esa información, compártala por aquí y dejamos su cita confirmada.\\n` },
         { name: "PLANTILLA_FECHA_PASADA", content: `Entiendo, con gusto le ayudo [nombre].\\n\nSolo un detalle: no puedo agendar en una fecha pasada.\\n\nHoy es [fecha_base_oficial] en la zona horaria [time_zone] de la sede seleccionada.\\n\n¿Para qué fecha desea agendar su cita? Puede ser desde mañana o un día posterior.\\n` },
         { name: "PLANTILLA_NO_AGENDAR_HOY", content: `Gracias por su interés [nombre].\\n\nPor organización de agenda, las citas de ${businessName} no se agendan para el mismo día.\\n\nPuedo ayudarle a revisar disponibilidad desde mañana o desde el siguiente día hábil disponible.\\n\n¿Le gustaría que revisemos una fecha disponible desde [siguiente_dia_habil]?\\n` },
         { name: "PLANTILLA_DIA_NO_HABIL", content: `Gracias por indicarlo [nombre].\\n\nLa ${locationTerm} [agencia] no atiende el día seleccionado según su horario confirmado.\\n\nLe puedo ayudar a revisar disponibilidad desde [siguiente_dia_habil].\\n` },
         { name: "PLANTILLA_HORA_INTERVALO", content: `Gracias, [nombre].\\n\nEn ${businessName} las citas se agendan únicamente respetando intervalos de ${interval} minutos.\\n\nLa hora que indicó, [hora_indicada], no está disponible porque no coincide con el intervalo configurado.\\n\nPara ayudarle, puede elegir una de estas opciones:\\n\n• [opcion_1]\\n• [opcion_2]\\n• [opcion_3]\\n\n¿Cuál le funciona?\\n` },
-        { name: "PLANTILLA_HORA_FUERA_DE_ATENCION", content: `Gracias por compartir su interés [nombre] en agendar a las [hora_indicada].\\n\nSin embargo, la ${locationTerm} [agencia] atiende únicamente en el horario de [horario_agencia].\\n\nPara ayudarle, le sugiero [sugerencia_cercana]. ¿Le funciona esa hora?\\n` },
-        { name: "PLANTILLA_HORA_OCUPADA", content: `¡Gracias, [nombre]!\\n\nPara la ${locationTerm} [agencia], ya tenemos una cita agendada el [día] a las [hora].\\n\nPara evitar conflictos, por favor elija una de estas horas disponibles para ese mismo día:\\n\n[opciones_horarias]\\n\nSi prefiere, también puedo ayudarle a agendar en otro horario o en el siguiente día hábil.\\n` },
+        { name: "PLANTILLA_HORA_FUERA_DE_ATENCION", content: `Gracias por compartir su interés [nombre] en agendar a las [hora_indicada].\\n\nSin embargo, la ${locationTermOne} [agencia] atiende únicamente en el horario de [horario_agencia].\\n\nPara ayudarle, le sugiero [sugerencia_cercana]. ¿Le funciona esa hora?\\n` },
+        { name: "PLANTILLA_HORA_OCUPADA", content: `¡Gracias, [nombre]!\\n\nPara la ${locationTermOne} [agencia], ya tenemos una cita agendada el [día] a las [hora].\\n\nPara evitar conflictos, por favor elija una de estas horas disponibles para ese mismo día:\\n\n[opciones_horarias]\\n\nSi prefiere, también puedo ayudarle a agendar en otro horario o en el siguiente día hábil.\\n` },
         { name: "PLANTILLA_MIS_CITAS", content: `${withTemplateEmoji(options?.emojiMode, "calendar", "¡Claro, [nombre]!")}\\n\nEstas son las citas que tiene agendadas actualmente:\\n\n[lista_mis_citas]\\n\nSi necesita algo adicional, estoy aquí para ayudarle.\\n` },
         { name: "PLANTILLA_LISTADO_CITAS_PARA_ELIMINAR", content: `Estas son sus citas agendadas:\\n\n[lista_mis_citas]\\n\n¿Cuál desea eliminar o cancelar?\\n\nResponda únicamente con el número de la cita, por ejemplo: 1.\\n\nNo escriba nada más, solo el número.\\n` },
         { name: "PLANTILLA_SIN_CITAS", content: `¡Gracias, [nombre]!\\n\nPor el momento no veo citas agendadas a su nombre.\\n\nSi desea, puedo ayudarle a agendar una nueva cita. ${locationQuestion}\\n` },
         { name: "PLANTILLA_NUMERO_OBLIGATORIO", content: `Para poder continuar, responda únicamente con el número de la cita que desea eliminar.\\n\nEjemplo: 1\\n\nNo escriba nada más, solo el número.\\n` },
         { name: "PLANTILLA_CANCELACION_CITA_ABORTADA", content: `Perfecto [nombre]. No se realizará ningún cambio sobre su cita.\\n\nSu cita se mantiene como estaba agendada.\\n` },
-        { name: "PLANTILLA_CITA_CANCELADA", content: `Listo [nombre]. La cita seleccionada quedó marcada para cancelación.\\n\nSi desea agendar una nueva cita, puedo ayudarle a elegir la ${locationTerm} y revisar disponibilidad.\\n` },
+        { name: "PLANTILLA_CITA_CANCELADA", content: `Listo [nombre]. La cita seleccionada quedó marcada para cancelación.\\n\nSi desea agendar una nueva cita, puedo ayudarle a elegir la ${locationTermOne} y revisar disponibilidad.\\n` },
         { name: "PLANTILLA_VISITA_SIN_CITA", content: `Comprendo perfectamente [nombre].\\n\nPuede acercarse directamente a cualquiera de nuestras ${locationTerm} en el horario de atención, si el negocio permite atención sin cita previa.\\n\nSin embargo, le recomiendo agendar su cita para asegurar una atención más rápida y organizada.\\n` },
-        { name: "PLANTILLA_CONFIRMACION", content: `${lopdpText}\\n\n${withTemplateEmoji(options?.emojiMode, "ok", "Hemos recibido todos sus datos, le agradecemos mucho [nombre].")}\\n\n¡Su cita ha sido agendada con éxito!\\n\nLe esperamos el [fecha] a las [hora] en la ${locationTerm} [agencia].\\nZona horaria: [time_zone]\\n${phoneConfirmationLine}${confirmationExtraLines ? `${confirmationExtraLines}\\n` : ""}Por favor, no olvide llevar los requisitos o documentos indicados para su cita.\\n\nSerá un placer recibirle y brindarle la atención que corresponde.\\n` },
+        { name: "PLANTILLA_CONFIRMACION", content: `${lopdpText}\\n\n${withTemplateEmoji(options?.emojiMode, "ok", "Hemos recibido todos sus datos, le agradecemos mucho [nombre].")}\\n\n¡Su cita ha sido agendada con éxito!\\n\nLe esperamos el [fecha] a las [hora] en la ${locationTermOne} [agencia].\\nZona horaria: [time_zone]\\n${phoneConfirmationLine}${confirmationExtraLines ? `${confirmationExtraLines}\\n` : ""}Por favor, no olvide llevar los requisitos o documentos indicados para su cita.\\n\nSerá un placer recibirle y brindarle la atención que corresponde.\\n` },
     ];
 };
 
@@ -3061,7 +3064,11 @@ const buildMeetingTemplates = (
     agenda: any,
     leadFields: any[] = [],
     lopdpText = "",
-    options?: { emojiMode?: string },
+    options?: {
+        emojiMode?: string;
+        /** El árbol de preguntas filtro captura `producto_interes`. */
+        capturesProduct?: boolean;
+    },
 ) => {
     const enabledFields = leadFields.filter((field: any) => field.enabled);
     const phoneField = enabledFields.find((field: any) => field.fieldKey === "phone");
@@ -3097,7 +3104,11 @@ const buildMeetingTemplates = (
     const confirmationExtraLines = enabledFields
         .filter((field: any) => !["full_name", "phone", "email"].includes(field.fieldKey))
         .map((field: any) => `• ${leadFieldConfirmationLabel(field)}: [${leadFieldConfirmationPlaceholder(field)}]\\n`)
-        .join("");
+        .join("")
+        // Igual que en citas: sin esta línea EXTRACT_CONFIRMATION_TEMPLATE no
+        // tiene de dónde leer el producto y `scheduled_appointments.product` se
+        // queda vacío aunque el árbol lo haya capturado.
+        + (options?.capturesProduct ? "• Producto de interés: [producto]\\n" : "");
     const welcomeContent = welcomeFields.length
         ? `${withTemplateEmoji(options?.emojiMode, "welcome", `Bienvenido a ${businessName}.`)}\\n\nPara brindarle información detallada y coordinar una reunión útil, necesitamos estos datos iniciales:\\n\n${welcomeFieldLines}`
         : `${withTemplateEmoji(options?.emojiMode, "welcome", `¡Qué gusto saludarle! Muchas gracias por ponerse en contacto con ${businessName}.`)}\\n\nPuedo ayudarle a entender qué solución se adapta mejor a su empresa y, si tiene sentido, agendar una reunión con nuestro equipo comercial.\\n\n¿Desea revisar la solución que mejor encaja con su empresa?\\n`;
@@ -4089,7 +4100,7 @@ const buildOperationalAssets = (params: {
             locationStrategy,
             capturesProduct: qualifyingCapturesProduct,
         })
-        : buildMeetingTemplates(businessName, params.agenda, leadFieldsForObjective, lopdpText, { emojiMode: params.style.emoji_mode }), params.style.emoji_mode).map(applyTemplateOverride);
+        : buildMeetingTemplates(businessName, params.agenda, leadFieldsForObjective, lopdpText, { emojiMode: params.style.emoji_mode, capturesProduct: qualifyingCapturesProduct }), params.style.emoji_mode).map(applyTemplateOverride);
     const faqTemplateEntries = applyEmojiPolicyToTemplates(normalizeFaqEntries(faqPromptText, businessName), params.style.emoji_mode).map(applyTemplateOverride);
     const universalTemplates = universalTemplateEntries.map((template) => template.name);
     const objectiveTemplates = objectiveTemplateEntries.map((template) => template.name);
