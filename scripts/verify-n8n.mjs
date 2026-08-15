@@ -165,6 +165,16 @@ const REGLAS = [
         check: (w) => /output\.producto|output\.product/.test(nodo(w, "save data1").parameters.jsonBody ?? ""),
     },
     {
+        id: "§21 la memoria se lee por nombre de nodo, no de $input",
+        ambos: true,
+        porque: "BOT_BUILD_REQUEST reconstruye la conversacion desde las filas que recibe. Cuando lo hacia con $input.all(), insertar los nodos del RAG entre BOT_LOAD_MEMORY y el dejo al bot SIN MEMORIA: reenviaba la bienvenida a mitad de conversacion, repetia preguntas ya respondidas y reenviaba el aviso legal en cada turno. Solo afectaba a los negocios CON catalogo, porque sin el el gate va por la rama falsa y los items llegan intactos.",
+        check: (w) => {
+            const codigo = nodo(w, "BOT_BUILD_REQUEST").parameters.jsCode ?? "";
+            return /\$\('BOT_LOAD_MEMORY'\)\.all\(\)/.test(codigo)
+                && !/const rows = \$input\.all\(\)/.test(codigo);
+        },
+    },
+    {
         id: "settings intactos (binaryMode)",
         ambos: true,
         porque: "binaryMode:'separate' es crítico para los audios; un PUT que lo incluya en el body lo rompe.",
