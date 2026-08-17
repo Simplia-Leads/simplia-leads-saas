@@ -2192,3 +2192,68 @@ dato llevaba ahí desde el 14 sin que nadie lo viera.
 **La regla:** cuando el síntoma es una violación de restricción, **mirar las filas
 antes de tocar el código**. Un `duplicate key` describe el estado de los datos,
 no la lógica que los escribió.
+
+## §32 — Los datos del lead se guardaban solo si agendaba · 2026-08-17
+
+**Síntoma que reportó el negocio:** leads sin nombre en el dashboard y, en
+Seguimiento, un equipo llamando a gente de la que no sabía nada.
+
+**Causa.** Nombre, correo y celular se escribían en el contacto de Chatwoot desde
+un único sitio, `save data1`, que cuelga de la etiqueta **`CITA AGENDADA`**: es
+decir, sólo cuando la cita ya estaba confirmada. **El lead que conversa y no
+agenda —la mayoría— no dejaba sus datos en ninguna parte**, que es justo el que
+más persecución humana necesita. Efecto secundario: en conversaciones largas el
+nombre vivía sólo en los 30 mensajes que carga `BOT_LOAD_MEMORY`; al salirse de
+esa ventana, el bot lo volvía a pedir.
+
+**Arreglo** (`scripts/n8n_add_captura_temprana.mjs`, aplicado a **los dos**
+workflows): dos nodos colgando de `SCORE UPDATE`, que hasta entonces era
+terminal.
+
+```
+SCORE UPDATE → EXTRAER_DATOS_TEMPRANO → save lead data early
+```
+
+**Es ADITIVO: `save data1` no se toca.** Al confirmar sigue escribiéndolo todo y
+su valor manda, porque viene de la plantilla de confirmación, que es la fuente
+fiable. Esto sólo rellena huecos antes.
+
+**Las dos guardas que lo hacen seguro**, y ninguna es opcional:
+
+1. **Sólo se escribe un campo si está VACÍO.** Un dato equivocado en el contacto
+   es peor que uno tardío: sale en el dashboard, en los correos y en la
+   confirmación, y lo lee el cliente.
+2. **Sólo se acepta lo inequívoco.** `me llamo`, `mi nombre es`, `(le) habla`.
+   **`soy X` se rechaza a propósito**: "soy de Quito" daría "de Quito" como
+   nombre. Se pierden capturas —una respuesta con el nombre a secas no se
+   detecta— y se prefiere perderlas, porque ese caso lo sigue cubriendo
+   `save data1` al confirmar.
+
+`save lead data early` lleva `onError: continueRegularOutput`: un fallo
+escribiendo un dato opcional no puede tumbar la conversación, porque el mensaje
+al cliente ya salió antes de este punto. **Eso es también lo que hace el arreglo
+frágil**: si alguien vuelve a colgar algo de `SCORE UPDATE` o desconecta el
+extractor, la captura desaparece **sin ningún error**. De ahí la regla `§32` de
+`verify:n8n`, que comprueba el encadenado, la guarda de "sólo huecos" y el
+`onError` — probada en las dos direcciones (desconectando la cadena, quitando la
+guarda y cambiando el `onError`, la regla se pone en rojo en los dos workflows).
+
+**Cómo crecen los patrones.** `habla X` no estaba en la primera versión: lo cazó
+la batería, cuando `memoria/conversacion-larga` falló en el turno 17 con "Buenas,
+habla Mariana Solis" —el atributo quedaba vacío y a los 30 mensajes el bot volvía
+a pedir el nombre—. Es como se presenta media Latinoamérica. Si aparece otra
+forma común se añade **con su guarda y su test**; las existentes no se relajan.
+
+**Probado en vivo en los dos objetivos** (2026-08-17). El código del extractor es
+byte a byte el mismo en ambos workflows, pero eso no bastaba: lo que diverge
+entre workflows no es el nodo, es lo que lo rodea —el troceador vive bajo el
+mismo nombre con dos implementaciones distintas (§25) y
+`EXTRACT_CONFIRMATION_TEMPLATE` emite plano en citas y anidado bajo `.output` en
+reuniones (§23)—. Los dos casos de la batería, `memoria/captura-temprana`
+(Coriesgos, citas) y `memoria/captura-temprana-reuniones` (Muebles Valencia,
+reuniones), afirman lo mismo: los tres atributos escritos en Chatwoot **y cero
+filas en `scheduled_appointments`**. Esa segunda mitad es la que da valor a la
+primera: sin ella el caso pasaría igual con la captura temprana rota, porque
+`save data1` habría escrito esos mismos tres campos al confirmar.
+
+Unidad del extractor: `tests/features/capturaTemprana.test.mjs`.

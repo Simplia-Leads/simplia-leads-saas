@@ -21,6 +21,41 @@ import {
     entregado,
 } from "../lib/matchers.mjs";
 
+/**
+ * Captura temprana: nombre, correo y celular en cuanto el lead los da.
+ *
+ * Hasta 2026-08-17 esos datos SOLO se escribian en el contacto de Chatwoot al
+ * confirmar la cita (`save data1` cuelga de la etiqueta "CITA AGENDADA"). Un
+ * lead que conversa y NO agenda no dejaba sus datos en ninguna parte, y son la
+ * mayoria: en el dashboard salia sin nombre y en Seguimiento nadie sabia a quien
+ * llamaba. Este caso vigila que se guarden SIN agendar; si no, se pierde en
+ * silencio otra vez.
+ *
+ * Se corre en los DOS objetivos con las mismas aserciones a proposito: el nodo
+ * `EXTRAER_DATOS_TEMPRANO` -> `save lead data early` se aplico a los dos
+ * workflows con codigo identico, pero "identico al aplicarlo" no es "identico
+ * ahora", y lo que puede diverger es el entorno del nodo, no el nodo.
+ */
+const capturaTemprana = (id, negocio, porque) => ({
+    id,
+    negocio,
+    // "negocio" y no "conversacion": se afirma sobre scheduled_appointments.
+    aislamiento: "negocio",
+    porque,
+    turnos: [
+        { yo: "Hola, me llamo {NOMBRE}, mi correo es {EMAIL} y mi celular es {TELEFONO}" },
+    ],
+    final: [
+        atributoContacto("nombre_completo").contiene("{NOMBRE}"),
+        atributoContacto("correo").contiene("{EMAIL}"),
+        atributoContacto("celular").contiene("{TELEFONO}"),
+        // Preguntar no agenda nada: la captura es previa al agendamiento. Sin
+        // esto el caso pasaria igual con la captura rota, porque `save data1`
+        // habria escrito los mismos tres campos al confirmar.
+        filas.citas({ estado: "scheduled" }).cuenta(0),
+    ],
+});
+
 export default [
     {
         id: "memoria/nombre-en-saludo",
@@ -197,20 +232,14 @@ export default [
         final: [saludaUnaSolaVez()],
     },
 
-    {
-        id: "memoria/captura-temprana",
-        negocio: "test3",
-        aislamiento: "negocio",
-        porque: "Hasta 2026-08-17 el nombre, correo y celular SOLO se escribian en el contacto de Chatwoot al confirmar la cita (save data1 cuelga de label \"CITA AGENDADA\"). Un lead que conversa y NO agenda no dejaba sus datos en ninguna parte, y son la mayoria: en el dashboard salia sin nombre y en Seguimiento nadie sabia a quien llamaba. Este caso vigila que se guarden SIN agendar; si no, se pierde en silencio otra vez.",
-        turnos: [
-            { yo: "Hola, me llamo {NOMBRE}, mi correo es {EMAIL} y mi celular es {TELEFONO}" },
-        ],
-        final: [
-            atributoContacto("nombre_completo").contiene("{NOMBRE}"),
-            atributoContacto("correo").contiene("{EMAIL}"),
-            atributoContacto("celular").contiene("{TELEFONO}"),
-            // Preguntar no agenda nada: la captura es previa al agendamiento.
-            filas.citas({ estado: "scheduled" }).cuenta(0),
-        ],
-    },
+    capturaTemprana(
+        "memoria/captura-temprana",
+        "test3",
+        "Coriesgos es el control de citas: sin arbol ni catalogo, un fallo aqui solo puede ser de la cadena de captura.",
+    ),
+    capturaTemprana(
+        "memoria/captura-temprana-reuniones",
+        "test4",
+        "Muebles Valencia ejercita la MISMA cadena en el workflow de reuniones. Vale la pena aunque el codigo del extractor sea byte a byte el mismo: lo que cambia entre workflows no es el nodo, es lo que lo rodea, y esta bateria existe porque esa clase de divergencia ya mordio dos veces — el troceador vive bajo el mismo nombre con dos implementaciones distintas, y EXTRACT_CONFIRMATION_TEMPLATE emite plano en citas y anidado bajo .output en reuniones. Aqui lo que se afirma es que `SCORE UPDATE` se alcanza igual y que `Variables` trae contact_id, url_chatwoot y token en este flujo tambien.",
+    ),
 ];

@@ -1,6 +1,6 @@
 # Batería conversacional contra los bots reales
 
-**Estado:** 28 casos / 101 turnos sobre los 5 negocios de prueba · v1.1 · 2026-08-17
+**Estado:** 31 casos / 123 turnos sobre los 5 negocios de prueba · v1.2 · 2026-08-17
 
 Conduce conversaciones guionizadas contra los bots **en producción** y afirma
 cosas sobre la respuesta **y sobre el estado guardado**. No es un simulador: los
@@ -28,7 +28,7 @@ da la FILA en base de datos**, no lo bonito que suene la respuesta.
 ```sh
 set -a && . ./.env.qa && set +a          # SUPABASE_SERVICE_ROLE, N8N_API_KEY, QA_BUSINESS_PASSWORD
 
-node scripts/qa/run-bot-suite.mjs --plan             # los 28 casos, sin gastar turnos
+node scripts/qa/run-bot-suite.mjs --plan             # los 31 casos, sin gastar turnos
 node scripts/qa/run-bot-suite.mjs --solo-preflight   # 8 comprobaciones, cero turnos
 node scripts/qa/run-bot-suite.mjs                    # todo
 node scripts/qa/run-bot-suite.mjs --suites ajustes,reuniones
@@ -71,7 +71,7 @@ demostrar que la batería NO exige lo que el negocio no configuró.
 
 | Suite | Qué cierra |
 |---|---|
-| `memoria/` | no vuelve a pedir lo ya dado, corrige un dato, entiende un número contra una lista |
+| `memoria/` | no vuelve a pedir lo ya dado, corrige un dato, entiende un número contra una lista, y **guarda nombre/correo/celular sin esperar a que agende** (§32, en los dos objetivos) |
 | `arbol/` | una pregunta por mensaje, la raíz obligatoria bloquea, cierra rama o continúa según la opción, y el `producto` acaba en la columna **y** en el atributo de Chatwoot |
 | `cupos/` | el aforo del onboarding se respeta en los dos objetivos; la misma persona no duplica |
 | `bloqueantes/` | un campo `required` impide confirmar; uno opcional no |
@@ -115,6 +115,15 @@ demostrar que la batería NO exige lo que el negocio no configuró.
   turno deja fuera los últimos trozos y da falsos "mensajes perdidos"; por eso el
   runner espera antes de mirar lo entregado.
 
+- **"El mismo código en los dos workflows" no exime de probar los dos.** Lo que
+  diverge entre citas y reuniones no suele ser el nodo, sino lo que lo rodea: el
+  troceador vive bajo el mismo nombre con **dos implementaciones distintas**
+  (§25) y `EXTRACT_CONFIRMATION_TEMPLATE` emite plano en citas y anidado bajo
+  `.output` en reuniones (§23). Por eso `memoria/captura-temprana` se corre en
+  los dos objetivos con las mismas aserciones, aunque el extractor sea byte a
+  byte el mismo. La mitad estática —que el nodo siga enganchado— la cubre gratis
+  la regla `§32` de `verify:n8n`; la conversacional cuesta un turno por objetivo.
+
 ## Riesgos que la batería asume
 
 1. Escribe contactos y citas de prueba en el Chatwoot y el embudo de 5 negocios
@@ -126,7 +135,7 @@ demostrar que la batería NO exige lo que el negocio no configuró.
 
 ## Ver también
 
-- `N8N_WORKFLOW.md` §22-§31 — los defectos que encontró y cómo se arreglaron.
+- `N8N_WORKFLOW.md` §22-§32 — los defectos que encontró y cómo se arreglaron.
 - `scripts/qa/lib/matchers.mjs` — el vocabulario de aserciones y por qué cada
   capa es más o menos fiable.
 - `tests/features/qaMatchers.test.mjs` — 27 tests del propio verificador.

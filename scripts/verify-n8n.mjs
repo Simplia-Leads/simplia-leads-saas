@@ -186,6 +186,29 @@ const REGLAS = [
         },
     },
     {
+        id: "§32 la captura temprana sigue enganchada en los dos flujos",
+        ambos: true,
+        porque: "Nombre, correo y celular solo se escribian en el contacto al CONFIRMAR (save data1 cuelga de la etiqueta 'CITA AGENDADA'), asi que el lead que conversa y no agenda —la mayoria— llegaba a Seguimiento sin nombre. La cadena cuelga de SCORE UPDATE, que era terminal: si alguien vuelve a colgar algo ahi o desconecta el extractor, la captura desaparece SIN error, porque el nodo de guardado lleva onError continueRegularOutput a proposito (un dato opcional no puede tumbar la conversacion). Probado en vivo en los dos objetivos: memoria/captura-temprana (citas) y memoria/captura-temprana-reuniones (reuniones).",
+        check: (w) => {
+            const extractor = w.nodes.find((n) => n.name === "EXTRAER_DATOS_TEMPRANO");
+            const guardar = w.nodes.find((n) => n.name === "save lead data early");
+            if (!extractor || !guardar) return false;
+            const desdeScore = (w.connections["SCORE UPDATE"]?.main?.[0] ?? []).map((s) => s.node);
+            const desdeExtractor = (w.connections.EXTRAER_DATOS_TEMPRANO?.main?.[0] ?? []).map((s) => s.node);
+            const codigo = extractor.parameters?.jsCode ?? "";
+            return desdeScore.includes("EXTRAER_DATOS_TEMPRANO")
+                && desdeExtractor.includes("save lead data early")
+                // Solo rellena huecos: pisar lo que escribio save data1 al
+                // confirmar seria cambiar un dato fiable por uno inferido.
+                && /vacio\(actuales\[clave\]\)/.test(codigo)
+                // "soy X" nunca se acepta ("soy de Quito" daria "de Quito").
+                && !/\bsoy\b/.test(codigo.split("function extraerNombre")[1]?.split("function extraerCorreo")[0] ?? "")
+                && guardar.onError === "continueRegularOutput"
+                // save data1 manda al confirmar; esto es aditivo, no lo sustituye.
+                && w.nodes.some((n) => n.name === "save data1");
+        },
+    },
+    {
         id: "§25 el troceo tiene tope de longitud en los dos flujos",
         ambos: true,
         porque: "Ninguno de los dos tenia tope: el troceo era puramente semantico (linea, viñeta, interrogacion), asi que un parrafo largo sin viñetas ni '?' salia como UN mensaje — medidos 659 caracteres en 7 lineas. El tope es un OBJETIVO, no una garantia: la salida solo tiene part_1..part_5 y truncar esta prohibido. La logica esta probada en tests/features/chunkerLongitud.test.mjs.",
