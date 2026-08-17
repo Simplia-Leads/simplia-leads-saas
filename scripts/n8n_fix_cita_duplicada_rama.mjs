@@ -74,21 +74,32 @@ const NODO_AVISO = "Answer cita duplicada";
  */
 const COLUMNA_YA_TIENE = `,
   -- D11. Replica EXACTA de la clave del indice unico
-  -- scheduled_appointments_activa_unica, leida de pg_indexes:
+  -- scheduled_appointments_activa_unica (ver migracion 20260817060000):
   --   (bre_project_id, appointment_date, appointment_time,
-  --    coalesce(contact_id, conversation_id))
+  --    case when contact_id is not null then 'c:'||contact_id
+  --         else 'v:'||conversation_id end)
   --   where status in ('scheduled','rescheduled')
-  -- Es decir: impide que el MISMO contacto reserve el MISMO hueco dos veces (no
-  -- que tenga dos citas distintas). Sin comprobarlo aqui, ese duplicado pasaba
-  -- el gate de cupo, reventaba en el insert y disparaba una alerta de soporte.
-  -- contact_id es TEXT, no bigint: no lleva cast.
+  --
+  -- Impide que la MISMA identidad reserve el MISMO hueco dos veces. Sin
+  -- comprobarlo aqui, ese duplicado pasaba el gate de cupo, reventaba en el
+  -- insert y disparaba una alerta de soporte.
+  --
+  -- Se compara contra 'v:' + conversation_id porque \`create new appointment\`
+  -- escribe UNICAMENTE conversation_id: en produccion contact_id es siempre
+  -- NULL. Dos versiones anteriores de esta condicion fallaron por no mirar eso
+  -- — una cruzaba contact_id con el conversation_id de otra fila (y bloqueaba
+  -- reservas legitimas), y la siguiente comparaba por contact_id, que al ser
+  -- NULL no casaba nunca.
   (select count(*) > 0
      from public.scheduled_appointments sa2
     where sa2.bre_project_id = '{{ $("Variables").first().json.project_id }}'::uuid
       and sa2.status in ('scheduled', 'rescheduled')
       and sa2.appointment_date = nullif('{{ $("EXTRACT_CONFIRMATION_TEMPLATE").first().json.appointment_date }}', '')::date
       and sa2.appointment_time = nullif('{{ $("EXTRACT_CONFIRMATION_TEMPLATE").first().json.appointment_time }}', '')::time
-      and coalesce(sa2.contact_id, sa2.conversation_id) = nullif('{{ $("Variables").first().json.contact_id }}', '')
+      and (case when sa2.contact_id is not null
+                then 'c:' || sa2.contact_id
+                else 'v:' || sa2.conversation_id end)
+          = 'v:' || nullif('{{ $("Variables").first().json.conversation_id }}', '')
   ) as ya_tiene_cita`;
 
 const run = async () => {
