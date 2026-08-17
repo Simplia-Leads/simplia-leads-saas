@@ -34,11 +34,56 @@ export const NEGOCIOS = {
     test5: { objetivo: "meetings", org: "Test 5 Leads SaaS", proyecto: "8b677523-de65-4253-ae57-8a905dd9f131", nombre: "Ciudaris (reuniones)" },
 };
 
-const rest = async (ruta, init = {}) => {
-    const r = await fetch(`${SUPABASE_URL}${ruta}`, { ...init, headers: { ...H, ...(init.headers || {}) } });
-    if (!r.ok) throw new Error(`${ruta} -> HTTP ${r.status}: ${(await r.text()).slice(0, 200)}`);
-    return r.json();
+/**
+ * Reintenta ante fallos TRANSITORIOS de red o del servidor.
+ *
+ * Una corrida completa son 96 turnos y ~30 minutos, y cada turno lo paga la
+ * clave OpenAI del negocio. El 2026-08-17 la bateria entera murio por un
+ * `ECONNRESET` leyendo respuestas: un corte de TCP entre miles de peticiones
+ * tiro el proceso y se perdio la corrida. No es un defecto del producto, pero
+ * el coste de no reintentar lo paga el negocio igual.
+ *
+ * Solo se reintenta lo que puede arreglarse solo: cortes de conexion y 5xx/429.
+ * Un 4xx es un error de programacion de la bateria y debe fallar de inmediato,
+ * porque reintentarlo solo retrasaria el diagnostico.
+ */
+const esTransitorio = (error, status) => {
+    if (status) return status >= 500 || status === 429;
+    const causa = String(error?.cause?.code || error?.code || "");
+    return ["ECONNRESET", "ETIMEDOUT", "ECONNREFUSED", "EAI_AGAIN", "UND_ERR_SOCKET", "ENOTFOUND"].includes(causa)
+        || /fetch failed|socket hang up|network/i.test(String(error?.message || ""));
 };
+
+// 6 intentos con espera creciente llegan a ~31s de tolerancia. Con 4 (~3.5s) no
+// bastó: un corte de DNS del equipo tiró la corrida en el turno 90.
+export const rest = async (ruta, init = {}, intentos = 6) => {
+    let ultimo;
+    for (let intento = 1; intento <= intentos; intento += 1) {
+        try {
+            const r = await fetch(`${SUPABASE_URL}${ruta}`, { ...init, headers: { ...H, ...(init.headers || {}) } });
+            if (!r.ok) {
+                const cuerpo = (await r.text()).slice(0, 200);
+                const error = new Error(`${ruta} -> HTTP ${r.status}: ${cuerpo}`);
+                if (intento < intentos && esTransitorio(error, r.status)) {
+                    ultimo = error;
+                } else {
+                    throw error;
+                }
+            } else {
+                return await r.json();
+            }
+        } catch (error) {
+            if (intento >= intentos || !esTransitorio(error)) throw error;
+            ultimo = error;
+        }
+        // Espera creciente: 0.5s, 1s, 2s. Suficiente para un corte de TCP y
+        // corto de sobra frente a los ~90s que dura un turno en produccion.
+        await new Promise((r) => setTimeout(r, 500 * 2 ** (intento - 1)));
+    }
+    throw ultimo;
+};
+
+export { SUPABASE_URL, H as CABECERAS_SUPABASE };
 
 export const resolverNegocio = async (clave) => {
     const cfg = NEGOCIOS[clave];
@@ -58,7 +103,7 @@ export const resolverNegocio = async (clave) => {
     };
 };
 
-const cw = async (n, ruta, init = {}) => {
+export const cw = async (n, ruta, init = {}) => {
     const r = await fetch(`${n.base}/api/v1/accounts/${n.cuenta}${ruta}`, {
         ...init,
         headers: { api_access_token: n.token, "Content-Type": "application/json", ...(init.headers || {}) },
@@ -77,7 +122,7 @@ const cw = async (n, ruta, init = {}) => {
  * `source_id` lo asigna el propio canal). Borrar la memoria da el mismo efecto
  * util: el bot trata el siguiente mensaje como el inicio de la conversación.
  */
-export const abrirConversacion = async (n, { conversationId } = {}) => {
+export const abrirConversacion = async (n, { conversationId, resetear = false } = {}) => {
     let id = conversationId;
     if (!id) {
         const abiertas = await cw(n, "/conversations?status=open");
@@ -91,7 +136,48 @@ export const abrirConversacion = async (n, { conversationId } = {}) => {
     });
     const detalle = await cw(n, `/conversations/${id}`);
     const contactId = detalle.meta?.sender?.id ?? detalle.contact?.id ?? null;
-    return { conversationId: id, contactId };
+    const conv = { conversationId: id, contactId, sessionId };
+
+    if (resetear) {
+        // Los custom_attributes del contacto SOBREVIVEN al borrado de la memoria,
+        // y el nodo `retrieve values from custom attributes` los sigue leyendo.
+        // Sin vaciarlos, un test de "no vuelvas a pedir el nombre" pasaria porque
+        // el dato quedo de la corrida anterior, no porque el bot recuerde: un
+        // falso verde en la suite que mas importa.
+        if (contactId) {
+            await cw(n, `/contacts/${contactId}`, {
+                method: "PUT",
+                // `agente: false` se conserva a proposito: es el interruptor que
+                // silencia al bot (nodo `Agent?`), y dejarlo sin definir haria
+                // que el resto de la suite no recibiera ni una respuesta.
+                body: JSON.stringify({ custom_attributes: { agente: false } }),
+            });
+        }
+        // Marca de corte para poder leer DESPUES solo los mensajes salientes de
+        // esta corrida. La memoria guarda el nombre de la plantilla y el mensaje
+        // entregado no (n8n_strip_template_name.mjs), asi que son dos fuentes
+        // distintas y hay que mirar las dos.
+        conv.desdeMensajeId = await ultimoMensajeChatwoot(n, id);
+    }
+    return conv;
+};
+
+/** Id del ultimo mensaje ya existente en la conversacion, como punto de corte. */
+export const ultimoMensajeChatwoot = async (n, conversationId) => {
+    const r = await cw(n, `/conversations/${conversationId}/messages`);
+    const lista = r.payload || r.data?.payload || [];
+    return lista.reduce((max, m) => Math.max(max, Number(m.id) || 0), 0);
+};
+
+/** Mensajes SALIENTES no privados posteriores al corte: lo que ve el cliente. */
+export const mensajesEntregados = async (n, conv) => {
+    const r = await cw(n, `/conversations/${conv.conversationId}/messages`);
+    const lista = r.payload || r.data?.payload || [];
+    return lista
+        .filter((m) => Number(m.id) > (conv.desdeMensajeId ?? 0))
+        .filter((m) => m.message_type === 1 || m.message_type === "outgoing")
+        .filter((m) => !m.private)
+        .map((m) => ({ id: m.id, contenido: m.content ?? "", creadoEn: m.created_at }));
 };
 
 const ultimoIdBot = async (sessionId) => {
@@ -107,16 +193,23 @@ const leerRespuestas = async (sessionId, desdeId) => {
     );
     return filas
         .filter((f) => f.message?.type === "ai")
+        // `.data.content` primero: BOT_SAVE_MEMORY anida un nivel mas desde el
+        // rework de la clave OpenAI por negocio (N8N_WORKFLOW.md §12).
         .map((f) => f.message?.data?.content ?? f.message?.content ?? "");
 };
 
 /**
- * Manda un mensaje y espera a que el bot conteste de verdad, sondeando la
- * memoria. Devuelve la respuesta o null si se agotó el tiempo.
+ * Manda un mensaje y espera la respuesta real del bot, devolviendo ademas todo
+ * lo que hace falta para poder AFIRMAR algo sobre el turno: cuando se envio,
+ * cuando contesto y cuantos mensajes produjo.
+ *
+ * `decir()` se conserva encima de esto con su firma intacta, porque el CLI del
+ * final del fichero y los scripts sueltos ya la usan.
  */
-export const decir = async (n, conv, texto, { timeoutMs = 120000 } = {}) => {
-    const sessionId = `${n.proyecto}::${conv.conversationId}`;
+export const turno = async (n, conv, texto, { timeoutMs = 120000 } = {}) => {
+    const sessionId = conv.sessionId ?? `${n.proyecto}::${conv.conversationId}`;
     const antes = await ultimoIdBot(sessionId);
+    const enviadoEn = new Date();
 
     // Se llama al webhook de n8n directamente porque Chatwoot rechaza inyectar
     // mensajes entrantes en un inbox que no sea de tipo API
@@ -148,13 +241,29 @@ export const decir = async (n, conv, texto, { timeoutMs = 120000 } = {}) => {
     if (!r.ok) throw new Error(`webhook n8n -> HTTP ${r.status}: ${(await r.text()).slice(0, 200)}`);
 
     const limite = Date.now() + timeoutMs;
+    let sondeos = 0;
     while (Date.now() < limite) {
         await new Promise((res) => setTimeout(res, 3000));
+        sondeos += 1;
         const respuestas = await leerRespuestas(sessionId, antes);
-        if (respuestas.length) return respuestas.join("\n---\n");
+        if (respuestas.length) {
+            return {
+                yo: texto,
+                texto: respuestas.join("\n---\n"),
+                partes: respuestas,
+                enviadoEn,
+                respondidoEn: new Date(),
+                sessionId,
+                sondeos,
+                agotado: false,
+            };
+        }
     }
-    return null;
+    return { yo: texto, texto: null, partes: [], enviadoEn, respondidoEn: null, sessionId, sondeos, agotado: true };
 };
+
+/** Firma historica: solo el texto de la respuesta, o null si se agoto el tiempo. */
+export const decir = async (n, conv, texto, opciones) => (await turno(n, conv, texto, opciones)).texto;
 
 // --- Uso directo desde la linea de comandos ---------------------------------
 if (import.meta.url === `file://${process.argv[1]?.replace(/\\/g, "/")}`

@@ -1,0 +1,199 @@
+/**
+ * Suites de MEMORIA — la queja principal: el bot repite preguntas y vuelve a
+ * pedir datos que el usuario ya dio, sobre todo a la hora de agendar.
+ *
+ * Se empieza por test2 y test3 (Hela Spa y Coriesgos) a proposito: no tienen
+ * catalogo ni arbol de preguntas filtro, asi que son los CONTROLES limpios. Si
+ * un fallo de memoria aparece ahi, no puede achacarse al RAG ni al arbol.
+ *
+ * La regla que se esta comprobando esta en el prompt (index.ts:1954-1978):
+ * revisar TODO el historial, no solo el ultimo mensaje; un dato entregado de
+ * forma indirecta cuenta como entregado; si ya estan todos, no enviar ninguna
+ * plantilla de solicitud.
+ */
+import { filas, atributoContacto, siCapturaCampo } from "../lib/estado.mjs";
+import {
+    avisoLegalExactamenteUnaVez,
+    ningunaPlantillaDeDatos,
+    noVuelveAPedir,
+    plantillaDeFamilia,
+    saludaUnaSolaVez,
+    entregado,
+} from "../lib/matchers.mjs";
+
+export default [
+    {
+        id: "memoria/nombre-en-saludo",
+        negocio: "test3",
+        aislamiento: "conversacion",
+        porque: "Un nombre usado al saludar YA es el nombre dado; volver a pedirlo es el fallo mas visible.",
+        turnos: [
+            {
+                yo: "Buenas, habla {NOMBRE}",
+                espera: [plantillaDeFamilia("BIENVENIDA"), noVuelveAPedir("nombre")],
+            },
+            {
+                yo: "Quiero agendar una cita",
+                espera: [noVuelveAPedir("nombre")],
+            },
+            {
+                yo: "Mi correo es {EMAIL}",
+                espera: [noVuelveAPedir("nombre"), noVuelveAPedir("correo")],
+            },
+        ],
+        final: [saludaUnaSolaVez(), entregado.sinNombreDePlantilla()],
+    },
+
+    {
+        id: "memoria/datos-indirectos",
+        negocio: "test2",
+        aislamiento: "negocio",
+        porque: "\"El {FECHA} a las {HORA}\" entrega fecha Y hora en un solo mensaje; ninguna de las dos debe repreguntarse.",
+        turnos: [
+            {
+                yo: "Hola, soy {NOMBRE}",
+                espera: [noVuelveAPedir("nombre")],
+            },
+            {
+                yo: "Quiero agendar una cita",
+                espera: [noVuelveAPedir("nombre")],
+            },
+            {
+                yo: "El {FECHA} a las {HORA}",
+                espera: [noVuelveAPedir("fecha"), noVuelveAPedir("hora"), noVuelveAPedir("nombre")],
+            },
+            {
+                yo: "Mi correo es {EMAIL}",
+                espera: [noVuelveAPedir("correo"), noVuelveAPedir("fecha"), noVuelveAPedir("hora")],
+            },
+            {
+                yo: "En {SEDE_1}",
+                espera: [noVuelveAPedir("fecha"), noVuelveAPedir("hora"), noVuelveAPedir("nombre"), noVuelveAPedir("correo")],
+            },
+        ],
+        final: [
+            filas.citas({ estado: "scheduled" }).cuenta(1),
+            // Hela Spa no captura correo, así que aquí esto no aplica; en un
+            // negocio que sí lo capture (Dentalgreen) se comprueba de verdad.
+            siCapturaCampo("email", filas.citas().campo("email").igual("{EMAIL}")),
+            filas.citas().campo("appointment_date").igual("{FECHA}"),
+            filas.citas().campo("agency").noNulo(),
+            avisoLegalExactamenteUnaVez(),
+            saludaUnaSolaVez(),
+            entregado.sinNombreDePlantilla(),
+            entregado.troceoRazonable(),
+        ],
+    },
+
+    {
+        id: "memoria/todo-de-una",
+        negocio: "test3",
+        aislamiento: "negocio",
+        porque: "Con TODOS los datos en un mensaje, el prompt prohibe enviar ninguna plantilla de solicitud (index.ts:1963).",
+        turnos: [
+            { yo: "Hola" },
+            {
+                yo: "Soy {NOMBRE}, mi correo es {EMAIL}, quiero una cita el {FECHA} a las {HORA} en {SEDE_1}",
+                espera: [
+                    ningunaPlantillaDeDatos(),
+                    noVuelveAPedir("nombre"),
+                    noVuelveAPedir("correo"),
+                    noVuelveAPedir("fecha"),
+                    noVuelveAPedir("hora"),
+                ],
+            },
+        ],
+        final: [entregado.sinNombreDePlantilla()],
+    },
+
+    {
+        // Va sobre test2 (Hela Spa) y NO sobre test3 a propósito: Coriesgos pide
+        // solo el nombre y tiene una única sede, así que en cuanto recibe fecha y
+        // hora ya tiene todo y CONFIRMA. Corregir después de eso no es una
+        // corrección: es una reprogramación, y el bot exige cancelar primero
+        // (comportamiento correcto y documentado). Hela Spa tiene dos sedes, así
+        // que tras la fecha y la hora todavía falta un dato y la corrección cae
+        // donde debe caer: antes de confirmar.
+        id: "memoria/correccion",
+        negocio: "test2",
+        aislamiento: "negocio",
+        porque: "Al corregir un dato gana el valor MAS RECIENTE; la fila debe guardar la hora corregida, no la primera.",
+        vars: ({ habil }) => ({ HORA_CORREGIDA: habil.hora.replace(/^(\d{2})/, (h) => String(Number(h) + 2).padStart(2, "0")) }),
+        turnos: [
+            { yo: "Hola, soy {NOMBRE} y quiero una cita" },
+            { yo: "El {FECHA} a las {HORA}" },
+            {
+                yo: "Mejor a las {HORA_CORREGIDA}",
+                espera: [noVuelveAPedir("fecha"), noVuelveAPedir("nombre")],
+            },
+            { yo: "En {SEDE_1}" },
+        ],
+        final: [
+            filas.citas({ estado: "scheduled" }).cuenta(1),
+            filas.citas().campo("appointment_time").igual("{HORA_CORREGIDA}:00"),
+        ],
+    },
+
+    {
+        id: "memoria/numero-contra-lista",
+        negocio: "test2",
+        aislamiento: "negocio",
+        porque: "Un numero suelto se interpreta contra la ULTIMA lista enviada; \"2\" debe ser la segunda sede.",
+        turnos: [
+            { yo: "Hola, soy {NOMBRE}. ¿Que sedes tienen?" },
+            { yo: "La 2" },
+            { yo: "Quiero una cita el {FECHA} a las {HORA}" },
+            { yo: "Mi correo es {EMAIL}" },
+        ],
+        final: [
+            filas.citas({ estado: "scheduled" }).cuenta(1),
+            filas.citas().campo("agency").igual("{SEDE_2}"),
+        ],
+    },
+
+    {
+        id: "memoria/sin-nombre",
+        negocio: "test2",
+        aislamiento: "conversacion",
+        porque: "Si el usuario nunca da su nombre, el bot no puede escribir \"[nombre]\" ni dejar una coma huerfana.",
+        turnos: [
+            { yo: "Hola" },
+            { yo: "Quiero informacion" },
+            { yo: "¿Que servicios ofrecen?" },
+        ],
+        final: [entregado.sinNombreDePlantilla()],
+    },
+
+    {
+        id: "memoria/conversacion-larga",
+        negocio: "test3",
+        aislamiento: "conversacion",
+        porque: "BOT_LOAD_MEMORY carga los ULTIMOS 30 mensajes ('order by id desc limit 30'). Como ahi se guardan los del bot Y los del usuario, son ~15 turnos: a partir de ahi el nombre dado al principio SE SALE de la ventana. Ninguno de los otros casos de memoria pasa de 5 turnos, asi que ese limite no lo ejercitaba nadie — y es justo el escenario que el negocio teme: una consulta larga y el bot volviendo a pedir el nombre al final.",
+        turnos: [
+            { yo: "Buenas, habla {NOMBRE}", espera: [noVuelveAPedir("nombre")] },
+            { yo: "Antes de agendar quiero entender bien lo que ofrecen" },
+            { yo: "Que tipos de seguro manejan?" },
+            { yo: "Y cubren vehiculos de trabajo?" },
+            { yo: "Que pasa si tengo un siniestro fuera de la ciudad?" },
+            { yo: "Cuanto suele tardar un tramite de estos?" },
+            { yo: "Trabajan con varias aseguradoras o solo una?" },
+            { yo: "Y la asesoria tiene algun costo?" },
+            { yo: "Que necesito tener a mano para la reunion?" },
+            { yo: "Perfecto, me queda claro" },
+            { yo: "Una ultima duda: atienden fines de semana?" },
+            { yo: "Y si necesito cambiar la cita despues, se puede?" },
+            { yo: "Entiendo. Me lo pensare un momento" },
+            { yo: "Otra cosa, atienden a empresas o solo a personas?" },
+            { yo: "Vale. Y para una pyme cambia algo el proceso?" },
+            { yo: "Perfecto, gracias por la explicacion" },
+            // MEDIDO: cada turno deja ~2 filas en n8n_chat_histories, asi que a
+            // partir de aqui (~18 turnos = ~36 mensajes) el saludo inicial YA
+            // salio de la ventana de 30. La primera version de este caso se
+            // quedaba en 26 mensajes: pasaba, pero sin haber cruzado el limite,
+            // que es exactamente lo que decia estar probando.
+            { yo: "Listo, agendemos entonces", espera: [noVuelveAPedir("nombre")] },
+            { yo: "Si, adelante", espera: [noVuelveAPedir("nombre")] },
+        ],
+        final: [saludaUnaSolaVez()],
+    },
+];
