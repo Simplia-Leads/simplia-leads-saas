@@ -110,3 +110,44 @@ test("el compilador de reuniones sigue emitiendo sus secciones literales", () =>
     assert.match(body, /buildNoHallucinationBlock\(/, "Falta la regla anti-alucinación en el prompt de reuniones.");
     assert.match(body, /business_timezone/, "Falta el modelo de husos horarios propio de reuniones.");
 });
+
+/**
+ * MEDIDO EN PRODUCCION (2026-08-16, Muebles Valencia). Su agenda es
+ * 08:00-18:00 de lunes a viernes, y el bot rechazo una reunion a las 08:30
+ * diciendo que "la agenda comercial atiende unicamente dentro del horario
+ * configurado", ofreciendo 09:00 — una hora que no sale de ninguna
+ * configuracion. En otra corrida acepto esa misma hora.
+ *
+ * La causa no era el modelo: `08:00` aparecia CERO veces en el
+ * `compiled_prompt`. El bloque `agenda_block` (con intervalo, cupos y horario
+ * semanal) se construye y se guarda en `bre.prompt_blocks`, pero el prompt
+ * compilado se arma aparte, en `buildMeetingCompiledPrompt`, y ese bloque nunca
+ * se incorporo. n8n solo lee `compiled_prompt`, asi que el bot de reuniones
+ * validaba "horario permitido" contra un dato que no tenia y se lo inventaba.
+ *
+ * Citas no lo sufria porque sus horarios viajan en el bloque de SEDES.
+ */
+test("el prompt de reuniones lleva el horario semanal de la agenda", () => {
+    const fuente = readFileSync(apiSourcePath, "utf8");
+    const inicio = fuente.indexOf("const buildMeetingCompiledPrompt");
+    assert.ok(inicio > 0, "no se encontro buildMeetingCompiledPrompt");
+    const fin = fuente.indexOf("\nconst ", inicio + 10);
+    const compilador = fuente.slice(inicio, fin > 0 ? fin : undefined);
+
+    assert.match(
+        compilador,
+        /buildAgendaHoursBlock\(/,
+        "El compilador de reuniones no inyecta el horario de la agenda, asi que el bot "
+        + "no sabe a que hora atiende y se lo inventa (Muebles Valencia rechazo un 08:30 valido).",
+    );
+});
+
+test("el bloque de horario de agenda se construye desde weekly_hours", () => {
+    const fuente = readFileSync(apiSourcePath, "utf8");
+    const inicio = fuente.indexOf("const buildAgendaHoursBlock");
+    assert.ok(inicio > 0, "falta buildAgendaHoursBlock");
+    const bloque = fuente.slice(inicio, inicio + 1400);
+    assert.match(bloque, /weekly_hours/, "debe leer weekly_hours de la agenda");
+    assert.match(bloque, /startTime/, "debe emitir la hora de inicio");
+    assert.match(bloque, /endTime/, "debe emitir la hora de fin");
+});

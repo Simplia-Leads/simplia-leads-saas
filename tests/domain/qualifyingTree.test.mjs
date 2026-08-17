@@ -124,13 +124,31 @@ test("toda pregunta con opciones ofrece salida SIN COINCIDENCIA", () => {
     assert.equal(salidas, 2, "sin escape explícito el modelo repite la pregunta en bucle");
 });
 
+test("el arbol tiene prioridad explicita sobre pedir datos", () => {
+    // MEDIDO (2026-08-16, Dentalgreen): con la MISMA entrada, en una corrida el
+    // bot pregunto "¿Que tratamiento le interesa?" y en otra se salto el arbol y
+    // pidio correo, fecha y hora. El `ORDEN FINAL OBLIGATORIO DEL FLUJO` ya
+    // ponia el arbol antes de los datos, pero este bloque —el que explica como
+    // usarlo— no decia nada sobre precedencia, asi que la plantilla de "faltan
+    // datos" competia de tu a tu con la pregunta filtro.
+    const block = buildQualifyingTreeBlock(arbolConcesionaria());
+    assert.match(block, /PRIORIDAD/);
+    assert.match(block, /antes que pedir datos/i);
+});
+
 test("la captura se escribe como literal exacto y se resume al final", () => {
     const block = buildQualifyingTreeBlock(arbolConcesionaria());
     assert.match(block, /producto_interes = "SUV"/);
     assert.match(block, /producto_interes = "Sedán"/);
     assert.match(block, /VARIABLES QUE CAPTURA ESTE ÁRBOL/);
     assert.match(block, /Solo puede tomar uno de estos valores: "SUV", "Sedán"/);
-    assert.match(block, /viajar en la confirmación como \[producto\]/);
+    // La redacción anterior ("el valor debe viajar en la confirmación como
+    // [producto]") era ambigua y el modelo la cumplía adornando: en Ciudaris
+    // guardó "Reunión virtual para conocer detalles sobre el proyecto Proyecto
+    // Vista Alameda - Surco" en vez del valor canónico, dejando la columna
+    // inservible para filtrar. Ahora se le exige copiarlo tal cual.
+    assert.match(block, /\[producto\] debe ser EXACTAMENTE el valor de producto_interes/);
+    assert.match(block, /copiado tal cual/);
 });
 
 test("la descalificación se explica, no solo se nombra", () => {

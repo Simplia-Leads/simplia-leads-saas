@@ -1,0 +1,475 @@
+/**
+ * Bateria conversacional: conduce conversaciones guionizadas contra los
+ * negocios reales y AFIRMA cosas sobre la respuesta y sobre el estado guardado.
+ *
+ *   node scripts/qa/run-bot-suite.mjs --solo-preflight
+ *   node scripts/qa/run-bot-suite.mjs --plan
+ *   node scripts/qa/run-bot-suite.mjs --suites memoria --negocios test2
+ *   node scripts/qa/run-bot-suite.mjs --suites memoria,cupos
+ *   node scripts/qa/run-bot-suite.mjs --limpiar          (borra las citas de prueba)
+ *
+ * Por que existe: este pipeline degrada EN SILENCIO y n8n sigue reportando
+ * `success`. El arnes que habia (bot-conversation.mjs) imprime la transcripcion
+ * y no afirma nada, asi que un fallo solo se veia si alguien leia el texto con
+ * atencion. Aqui cada turno lleva expectativas, y el veredicto de agendamiento
+ * lo da la FILA en base de datos, no lo bonito que sonara la respuesta.
+ *
+ * Requiere SUPABASE_SERVICE_ROLE (ver .env.qa, ignorado por git).
+ */
+import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import path from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
+
+const aqui = path.dirname(fileURLToPath(import.meta.url));
+const raiz = path.resolve(aqui, "../..");
+
+// Carga .env.qa antes de importar nada que lea process.env al evaluarse.
+const envQa = path.join(raiz, ".env.qa");
+if (existsSync(envQa)) {
+    for (const linea of readFileSync(envQa, "utf8").split(/\r?\n/)) {
+        const m = linea.match(/^\s*([A-Z0-9_]+)\s*=\s*(.*)$/);
+        if (m && !process.env[m[1]]) process.env[m[1]] = m[2].trim();
+    }
+}
+
+const { NEGOCIOS, resolverNegocio, abrirConversacion, turno, mensajesEntregados, rest } =
+    await import("./bot-conversation.mjs");
+const { cargarContexto, proximaFechaHabil, proximoDiaNoHabil, sinErroresN8n } = await import("./lib/estado.mjs");
+const { INVARIANTES } = await import("./lib/matchers.mjs");
+const { tomarCerrojo } = await import("./lib/cerrojos.mjs");
+
+// --- CLI ---------------------------------------------------------------------
+
+const arg = (nombre, porDefecto = null) => {
+    const i = process.argv.indexOf(`--${nombre}`);
+    return i >= 0 ? (process.argv[i + 1] ?? true) : porDefecto;
+};
+const bandera = (nombre) => process.argv.includes(`--${nombre}`);
+const lista = (v) => (typeof v === "string" ? v.split(",").map((s) => s.trim()).filter(Boolean) : null);
+
+const RUN_ID = arg("run") || `qa${Date.now().toString(36)}`;
+const SOLO_PREFLIGHT = bandera("solo-preflight");
+const SOLO_PLAN = bandera("plan");
+
+const C = process.stdout.isTTY
+    ? { ok: "\x1b[32m", mal: "\x1b[31m", av: "\x1b[33m", dim: "\x1b[2m", off: "\x1b[0m" }
+    : { ok: "", mal: "", av: "", dim: "", off: "" };
+
+// --- Preflight ---------------------------------------------------------------
+
+/**
+ * Ocho comprobaciones, todas nacidas de un fallo real de este repo. Si alguna
+ * falla NO se gasta un solo turno: cada turno cuesta tiempo y tokens de la
+ * clave OpenAI del propio negocio.
+ */
+const preflight = async (claves) => {
+    const problemas = [];
+    const info = [];
+
+    for (const clave of claves) {
+        const n = await resolverNegocio(clave);
+        const ctx = await cargarContexto(n);
+
+        // `trial` apaga el INSERT (TRIAL_PERSIST_GATE, N8N_WORKFLOW.md §17): toda
+        // asercion sobre scheduled_appointments seria VERDE EN FALSO.
+        if (ctx.planTier !== "paid") {
+            problemas.push(`${clave}: plan_tier = ${ctx.planTier}; el bot no escribira citas y las aserciones darian verde en falso`);
+        }
+        if (!ctx.agenda) problemas.push(`${clave}: sin bre.agenda_configs`);
+        if (!ctx.sedes?.length && n.objetivo === "appointments") {
+            problemas.push(`${clave}: sin sedes configuradas`);
+        }
+
+        const [proyecto] = await rest(
+            `/rest/v1/projects?select=id,bot_enabled&id=eq.${n.proyecto}`,
+            { headers: { "Accept-Profile": "bre" } },
+        );
+        if (proyecto && proyecto.bot_enabled === false) {
+            problemas.push(`${clave}: bot_enabled = false; el bot no respondera`);
+        }
+
+        const publicadas = await rest(
+            `/rest/v1/prompt_versions?select=version_number&project_id=eq.${n.proyecto}&status=eq.published`,
+            { headers: { "Accept-Profile": "bre" } },
+        );
+        if (!publicadas.length) problemas.push(`${clave}: no tiene ninguna version de prompt publicada`);
+
+        info.push(`  ${clave.padEnd(6)} ${String(n.nombre).padEnd(30)} tier=${ctx.planTier} cupo=${ctx.agenda?.capacity_per_slot} `
+            + `int=${ctx.agenda?.start_interval_minutes}min sedes=${ctx.sedes?.length ?? 0} `
+            + `catalogo=${ctx.catalogo?.length ?? 0} v${publicadas[0]?.version_number ?? "?"}`);
+    }
+
+    // Citas AJENAS a la bateria que ocupan huecos futuros.
+    //
+    // `limpiarProyecto` solo borra las filas de la persona QA, asi que una cita
+    // dejada por una prueba MANUAL se queda para siempre. El 2026-08-17 una fila
+    // de "Luis gomez" del 14 de agosto (misma conversacion, mismo hueco que
+    // pide `cupos/citas-limite`) hizo fallar la suite contra el indice unico, y
+    // costo cuatro diagnosticos equivocados porque el sintoma —"duplicate key"—
+    // apuntaba al codigo y no a los datos. Avisar aqui es barato; volver a
+    // perseguirlo, no.
+    try {
+        const ajenas = await rest(
+            "/rest/v1/scheduled_appointments"
+            + "?select=full_name,appointment_date,appointment_time,bre_project_id"
+            + `&status=in.(scheduled,rescheduled)&appointment_date=gte.${new Date().toISOString().slice(0, 10)}`
+            + `&full_name=neq.${encodeURIComponent(PERSONA_QA)}`,
+        );
+        const mias = ajenas.filter((f) => claves.some((c) => NEGOCIOS[c]?.proyecto === f.bre_project_id));
+        if (mias.length) {
+            info.push(`  ${C.av}aviso${C.off}  ${mias.length} cita(s) ajena(s) a la bateria ocupan huecos futuros`
+                + ` (${mias.slice(0, 3).map((f) => `${f.full_name} ${f.appointment_date} ${f.appointment_time}`).join(" | ")}).`
+                + " Si una suite de cupos falla con 'duplicate key', empieza por aqui.");
+        }
+    } catch { /* el aviso nunca puede tumbar el preflight */ }
+
+    console.log(`${C.dim}--- preflight ---${C.off}`);
+    info.forEach((l) => console.log(l));
+    if (problemas.length) {
+        console.log(`\n${C.mal}Preflight NO pasa:${C.off}`);
+        problemas.forEach((p) => console.log(`  - ${p}`));
+        return false;
+    }
+    console.log(`${C.ok}preflight OK${C.off}\n`);
+    return true;
+};
+
+// --- Ejecucion de una suite --------------------------------------------------
+
+const sustituir = (texto, vars) =>
+    String(texto).replace(/\{([A-Z_0-9]+)\}/g, (m, k) => (k in vars ? String(vars[k]) : m));
+
+const evaluar = async (expectativa, ctx) => {
+    try {
+        return { ...(await expectativa(ctx)), descripcion: expectativa.descripcion, porque: expectativa.porque };
+    } catch (error) {
+        return { ok: false, evidencia: `la expectativa reviento: ${error.message}`, confianza: "alta", descripcion: expectativa.descripcion };
+    }
+};
+
+/**
+ * Desplazamiento de dia propio de cada suite.
+ *
+ * Las suites de un mismo negocio reutilizan la MISMA conversacion, asi que si
+ * todas piden el mismo hueco chocan entre si: el indice unico
+ * `scheduled_appointments_activa_unica` las rechaza con un 23505 (misma persona,
+ * mismo bloque) y la suite reporta "0 citas" culpando al bot de un choque que
+ * causo la propia bateria. Dando a cada una su dia, el problema desaparece sin
+ * necesidad de un pool de conversaciones.
+ */
+const desplazamientoDe = (id) => {
+    let h = 0;
+    for (const c of id) h = (h * 31 + c.charCodeAt(0)) >>> 0;
+    return 3 + (h % 10);
+};
+
+/**
+ * Ciudad del SOLICITANTE para las suites de reuniones.
+ *
+ * Se elige una con el MISMO desfase horario que el negocio pero DISTINTO nombre
+ * IANA. Las dos condiciones son necesarias:
+ *
+ *  - Distinto nombre, para que `business_timezone` y `requester_timezone` no
+ *    coincidan y la aserción sobre las tres zonas signifique algo.
+ *  - Mismo desfase, porque el bot interpreta la hora que teclea el usuario como
+ *    hora DEL USUARIO y la convierte a hora del negocio. Con Ciudaris (Lima) y
+ *    un solicitante en Madrid, "las 10:00" se convertían en las 03:00 del
+ *    negocio y el bot las rechazaba, con toda la razón, por estar fuera del
+ *    horario de atención. El test parecía un fallo del bot y era del guion.
+ *
+ * Derivarla de las sedes no servía: un negocio de reuniones no tiene sedes, así
+ * que quedaba vacía y el bot se pasaba la conversación entera pidiendo la
+ * ubicación — también con razón.
+ */
+const CIUDADES_MISMO_HUSO = {
+    "America/Lima": "Quito, Ecuador",            // ambas UTC-5
+    "America/Guayaquil": "Lima, Perú",           // ambas UTC-5
+    "America/Bogota": "Quito, Ecuador",          // ambas UTC-5
+    "Europe/Madrid": "París, Francia",           // ambas UTC+2 en verano
+    "America/Mexico_City": "San José, Costa Rica", // ambas UTC-6
+};
+const ciudadSolicitante = (tz) => CIUDADES_MISMO_HUSO[String(tz || "")] ?? "Quito, Ecuador";
+
+const correrSuite = async (suite, negocioClave) => {
+    const n = await resolverNegocio(negocioClave);
+    const datos = await cargarContexto(n);
+    const arranque = new Date();
+
+    // Estado limpio antes de empezar: una cita dejada por la suite anterior en
+    // el mismo negocio bloquearia el bloque (Dentalgreen tiene cupo 1).
+    await limpiarProyecto(n.proyecto);
+
+    const conv = await abrirConversacion(n, {
+        conversationId: suite.conversacion ?? process.env[`CONV_${negocioClave.toUpperCase()}`] ?? undefined,
+        resetear: true,
+    });
+
+    const habil = proximaFechaHabil(datos, { desdeDias: suite.desdeDias ?? desplazamientoDe(suite.id) });
+    const vars = {
+        RUN: RUN_ID,
+        // Un nombre PLAUSIBLE, y ademas la marca de limpieza (ver `limpiar`).
+        // La primera version usaba "QA qamsu0le70" y el bot no lo reconocia como
+        // nombre — con razon: no lo es. Eso convertia la suite de memoria en un
+        // test injusto que culpaba al bot de un fallo del dato de prueba.
+        NOMBRE: PERSONA_QA,
+        EMAIL: `qa+${RUN_ID}@simplia.test`,
+        TELEFONO: "0991234567",
+        FECHA: habil.fecha,
+        HORA: habil.hora,
+        FECHA_NO_HABIL: proximoDiaNoHabil(datos) ?? "",
+        SEDE_1: datos.sedes?.[0]?.name ?? "",
+        SEDE_2: datos.sedes?.[1]?.name ?? datos.sedes?.[0]?.name ?? "",
+        // Ciudad de la SEDE (solo tiene sentido en citas).
+        CIUDAD: datos.sedes?.[0]?.address?.split(",").pop()?.trim() ?? "",
+        CIUDAD_SOLICITANTE: ciudadSolicitante(datos.agenda?.timezone),
+        ...(suite.vars ? suite.vars({ datos, habil }) : {}),
+    };
+
+    const resultado = {
+        id: suite.id, negocio: negocioClave, negocioNombre: n.nombre,
+        conversacion: conv.conversationId, porque: suite.porque,
+        turnos: [], finales: [], transcripcion: [],
+    };
+    const historial = [];
+
+    // Gancho de preparacion: hay casos que no empiezan hablando. La suite de
+    // ajustes tiene que guardar y PUBLICAR una version por API antes de que el
+    // bot pueda usarla, y luego dejar el negocio como estaba. Lo que devuelva
+    // viaja en `ctx.preparado` para que las aserciones lo miren.
+    let preparado = null;
+    if (suite.preparar) {
+        try {
+            preparado = await suite.preparar({ negocio: n, datos, vars, conv });
+        } catch (error) {
+            resultado.finales.push({
+                ok: false,
+                descripcion: "preparacion del caso",
+                detalle: error.message,
+            });
+            return resultado;
+        }
+    }
+
+    for (const [i, paso] of suite.turnos.entries()) {
+        const texto = sustituir(paso.yo, vars);
+        const t = await turno(n, conv, texto);
+        historial.push(t);
+        resultado.transcripcion.push({ yo: texto, bot: t.texto });
+
+        const ctx = { turno: t, historial, negocio: n, conv, datos, arranque, vars, preparado, entregados: [] };
+        const comprobaciones = [...INVARIANTES, ...(paso.espera ?? [])];
+        const rs = [];
+        for (const e of comprobaciones) rs.push(await evaluar(e, ctx));
+        resultado.turnos.push({ n: i + 1, yo: texto, bot: t.texto, agotado: t.agotado, comprobaciones: rs });
+
+        // Si el bot no contesta, seguir gastando turnos no informa de nada nuevo.
+        if (t.agotado) break;
+    }
+
+    // El troceador entrega los mensajes a Chatwoot uno a uno y con pausas, asi
+    // que leer inmediatamente despues del ultimo turno deja fuera los ultimos
+    // trozos y da falsos "mensajes perdidos". Se le da margen antes de mirar.
+    await new Promise((r) => setTimeout(r, 8000));
+    const entregados = await mensajesEntregados(n, conv).catch(() => []);
+    const ctxFinal = { turno: historial.at(-1) ?? { texto: "" }, historial, negocio: n, conv, datos, arranque, vars, preparado, entregados };
+    for (const e of [...(suite.final ?? []), sinErroresN8n({ salvo: suite.erroresEsperados })]) {
+        resultado.finales.push(await evaluar(e, ctxFinal));
+    }
+    resultado.entregados = entregados;
+
+    // La restauracion corre SIEMPRE, tambien si el caso fallo: dejar a un
+    // negocio real con una restriccion de prueba publicada seria peor que el
+    // fallo que se estaba investigando.
+    if (suite.limpiar) {
+        try {
+            await suite.limpiar({ negocio: n, datos, vars, conv, preparado });
+        } catch (error) {
+            resultado.finales.push({
+                ok: false,
+                descripcion: "restauracion del caso (el negocio pudo quedar tocado)",
+                detalle: error.message,
+            });
+        }
+    }
+    return resultado;
+};
+
+// --- Reporte -----------------------------------------------------------------
+
+const pintar = (r) => {
+    const fallos = [];
+    console.log(`\n${C.dim}===${C.off} ${r.id} · ${r.negocioNombre} · conversacion ${r.conversacion}`);
+    if (r.porque) console.log(`${C.dim}    ${r.porque}${C.off}`);
+
+    for (const t of r.turnos) {
+        console.log(`${C.dim}  T${t.n} YO:  ${t.yo}${C.off}`);
+        console.log(`${C.dim}     BOT: ${String(t.bot ?? "(sin respuesta)").split("\n")[0].slice(0, 100)}${C.off}`);
+        for (const c of t.comprobaciones) {
+            if (c.ok) continue;
+            fallos.push({ ...c, turno: t.n });
+            console.log(`  ${C.mal}FALLA${C.off}  T${t.n} ${c.descripcion}`);
+            console.log(`         ${c.evidencia}`);
+            if (c.porque) console.log(`${C.dim}         ${c.porque}${C.off}`);
+        }
+        const okN = t.comprobaciones.filter((c) => c.ok).length;
+        console.log(`  ${C.ok}OK${C.off}     T${t.n} ${okN}/${t.comprobaciones.length} comprobaciones`);
+    }
+    for (const c of r.finales) {
+        if (c.ok) { console.log(`  ${C.ok}OK${C.off}     ${c.descripcion} ${C.dim}(${c.evidencia})${C.off}`); continue; }
+        fallos.push(c);
+        console.log(`  ${C.mal}FALLA${C.off}  ${c.descripcion}`);
+        console.log(`         ${c.evidencia}`);
+        if (c.porque) console.log(`${C.dim}         ${c.porque}${C.off}`);
+    }
+    return fallos;
+};
+
+const guardarArtefactos = (resultados) => {
+    const dir = path.join(raiz, "artifacts", "qa-bot", RUN_ID);
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(path.join(dir, "resultado.json"), JSON.stringify({ runId: RUN_ID, fecha: new Date().toISOString(), resultados }, null, 2));
+
+    // La transcripcion se guarda SIEMPRE, pase o falle: para un bot en espanol
+    // es el artefacto mas util que existe.
+    const md = resultados.map((r) => [
+        `## ${r.id} · ${r.negocioNombre} · conversacion ${r.conversacion}`,
+        r.porque ? `\n_${r.porque}_\n` : "",
+        ...r.transcripcion.flatMap((t) => [`**YO:** ${t.yo}`, "", `**BOT:** ${t.bot ?? "_(sin respuesta)_"}`, ""]),
+        r.entregados?.length ? `### Lo que vio el cliente (Chatwoot)\n${r.entregados.map((m) => `- ${m.contenido}`).join("\n")}\n` : "",
+    ].join("\n")).join("\n---\n\n");
+    writeFileSync(path.join(dir, "transcripciones.md"), md);
+    return dir;
+};
+
+// --- Limpieza ----------------------------------------------------------------
+
+/**
+ * Barrido por MARCA: el arnes no controla lo que escribe n8n, asi que no puede
+ * recordar que filas borrar; las identifica por el nombre que se tecleo.
+ *
+ * La marca es el NOMBRE, no el correo. La primera version limpiaba por
+ * `email = qa+<runId>@simplia.test` y no borraba nada, porque `email` solo se
+ * guarda si ESE negocio lo tiene como campo de captura — Hela Spa y Coriesgos
+ * no lo tienen. Las citas de prueba se fueron acumulando y acabaron chocando
+ * contra el indice unico, haciendo fallar suites por un choque que causaba la
+ * propia bateria. `full_name` en cambio es obligatorio en los cinco negocios.
+ *
+ * Se borra por nombre COMPLETO y exacto, nunca por prefijo: en estas mismas
+ * tablas hay citas creadas a mano durante pruebas manuales, y no son nuestras.
+ */
+export const PERSONA_QA = "Mariana Solis";
+
+/**
+ * Limpieza acotada a UN proyecto, para correr entre suites.
+ *
+ * Sin esto, la cita que deja una suite bloquea a la siguiente del mismo
+ * negocio: `arbol/cierra-rama` agendaba en Dentalgreen (cupo 1) y
+ * `arbol/continua` se encontraba el bloque ocupado, reportando "0 citas" y
+ * culpando al bot de un choque que causaba la propia batería. Cada suite debe
+ * partir de un estado limpio.
+ */
+const limpiarProyecto = async (proyecto) => {
+    const filtro = `full_name=eq.${encodeURIComponent(PERSONA_QA)}&bre_project_id=eq.${proyecto}`;
+    await fetch(`https://imfgvtcqisknzuyzhsur.supabase.co/rest/v1/scheduled_appointments?${filtro}`, {
+        method: "DELETE",
+        headers: {
+            apikey: process.env.SUPABASE_SERVICE_ROLE,
+            Authorization: `Bearer ${process.env.SUPABASE_SERVICE_ROLE}`,
+        },
+    });
+};
+
+const limpiar = async () => {
+    const filtro = `full_name=eq.${encodeURIComponent(PERSONA_QA)}`;
+    const filas = await rest(`/rest/v1/scheduled_appointments?select=id,appointment_date,appointment_time&${filtro}`);
+    if (!filas.length) { console.log("nada que limpiar"); return; }
+    await fetch(`https://imfgvtcqisknzuyzhsur.supabase.co/rest/v1/scheduled_appointments?${filtro}`, {
+        method: "DELETE",
+        headers: {
+            apikey: process.env.SUPABASE_SERVICE_ROLE,
+            Authorization: `Bearer ${process.env.SUPABASE_SERVICE_ROLE}`,
+        },
+    });
+    console.log(`limpiadas ${filas.length} cita(s) de prueba`);
+};
+
+// --- Main --------------------------------------------------------------------
+
+const cargarSuites = async () => {
+    const dir = path.join(aqui, "suites");
+    if (!existsSync(dir)) return [];
+    const out = [];
+    for (const f of readdirSync(dir).filter((x) => x.endsWith(".mjs")).sort()) {
+        // pathToFileURL, no la ruta a secas: en Windows `import("d:\\...")` falla
+        // con ERR_UNSUPPORTED_ESM_URL_SCHEME porque toma "d:" como protocolo.
+        const mod = await import(pathToFileURL(path.join(dir, f)).href);
+        for (const s of (mod.default ?? [])) out.push(s);
+    }
+    return out;
+};
+
+const main = async () => {
+    if (!process.env.SUPABASE_SERVICE_ROLE) {
+        console.error("Falta SUPABASE_SERVICE_ROLE (ponlo en .env.qa).");
+        process.exit(2);
+    }
+    if (arg("limpiar")) { await limpiar(); return; }
+
+    const filtroSuites = lista(arg("suites"));
+    const filtroNegocios = lista(arg("negocios"));
+
+    let suites = await cargarSuites();
+    if (filtroSuites) suites = suites.filter((s) => filtroSuites.some((f) => s.id.startsWith(f)));
+    if (filtroNegocios) suites = suites.filter((s) => filtroNegocios.includes(s.negocio));
+
+    const negocios = [...new Set(suites.map((s) => s.negocio))];
+    if (!negocios.length) { console.error("Ningun caso coincide con los filtros."); process.exit(2); }
+
+    if (SOLO_PLAN) {
+        console.log(`corrida ${RUN_ID} — ${suites.length} caso(s), ${suites.reduce((a, s) => a + s.turnos.length, 0)} turnos`);
+        for (const s of suites) console.log(`  ${s.negocio.padEnd(6)} ${s.id.padEnd(34)} ${s.turnos.length} turnos  [${s.aislamiento ?? "conversacion"}]`);
+        return;
+    }
+
+    if (!(await preflight(negocios))) process.exit(2);
+    if (SOLO_PREFLIGHT) return;
+
+    console.log(`corrida ${RUN_ID} — ${suites.length} caso(s) sobre ${negocios.join(", ")}`);
+    const resultados = [];
+    let fallos = 0;
+    try {
+        for (const s of suites) {
+            const soltar = await tomarCerrojo(s, aqui);
+            try {
+                const r = await correrSuite(s, s.negocio);
+                resultados.push(r);
+                fallos += pintar(r).length;
+            } catch (error) {
+                // Un caso que revienta NO puede tirar la corrida entera. El
+                // 2026-08-17 pasó dos veces seguidas por cortes de red del
+                // equipo (ECONNRESET y luego ENOTFOUND): se perdieron ~30 min y
+                // el gasto de OpenAI de 90 turnos ya consumidos, y encima sin
+                // artefactos que mirar. Se registra como fallo del caso y se
+                // sigue con el resto; los artefactos se escriben igual.
+                const r = {
+                    id: s.id, negocio: s.negocio, negocioNombre: s.negocio, porque: s.porque,
+                    turnos: [], transcripcion: [], entregados: [],
+                    finales: [{ ok: false, descripcion: "el caso reventó", evidencia: String(error?.message || error).slice(0, 300) }],
+                };
+                resultados.push(r);
+                fallos += pintar(r).length;
+            } finally { soltar(); }
+        }
+    } finally {
+        if (resultados.length) {
+            const dir = guardarArtefactos(resultados);
+            console.log(`\n${C.dim}artefactos: ${path.relative(raiz, dir)}${C.off}`);
+        }
+        await limpiar().catch((e) => console.error(`limpieza: ${e.message}`));
+    }
+
+    console.log(fallos ? `\n${C.mal}${fallos} comprobacion(es) fallaron${C.off}` : `\n${C.ok}todo en verde${C.off}`);
+    process.exit(fallos ? 1 : 0);
+};
+
+await main();

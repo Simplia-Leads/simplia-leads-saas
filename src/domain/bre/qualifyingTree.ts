@@ -344,6 +344,14 @@ export const buildQualifyingTreeBlock = (tree: QualifyingTree): string | null =>
         "",
         "Cómo se usa este árbol:",
         "- Es una conversación, no un formulario: haz UNA pregunta por mensaje y espera la respuesta.",
+        // MEDIDO (2026-08-16, Dentalgreen): con la MISMA entrada, una corrida
+        // pregunto "¿Que tratamiento le interesa?" y otra se salto el arbol y
+        // pidio correo, fecha y hora. El ORDEN FINAL DEL FLUJO ya ponia el arbol
+        // antes de los datos, pero este bloque no decia nada de precedencia, asi
+        // que la plantilla de "aun necesito..." competia de tu a tu con la
+        // pregunta filtro. Sin esta linea el negocio pierde su calificacion y
+        // `producto` se queda vacio, en silencio.
+        "- PRIORIDAD: mientras quede una pregunta de este árbol por hacer, va ANTES que pedir datos del lead, sede, fecha u hora. Si te faltan datos Y te falta una pregunta del árbol, haz primero la pregunta del árbol y pide los datos después.",
         "- Empieza siempre por P1 y avanza solo por la transición que corresponda a lo que respondió el usuario.",
         "- Interpreta con criterio: si responde con otras palabras, elige la opción más cercana. Si ninguna encaja, usa la transición SIN COINCIDENCIA de esa pregunta.",
         "- No repitas una pregunta ya respondida en esta conversación. No adelantes preguntas de otra rama.",
@@ -415,7 +423,7 @@ export const buildQualifyingTreeBlock = (tree: QualifyingTree): string | null =>
             lines.push(`- ${variable}: se llena en ${where}.${values}`);
         }
         if (captures.has("producto_interes")) {
-            lines.push("- Cuando confirmes, el valor de producto_interes debe viajar en la confirmación como [producto].");
+            lines.push("- Cuando confirmes, [producto] debe ser EXACTAMENTE el valor de producto_interes, copiado tal cual: sin envolverlo en una frase, sin describir la cita o la reunion a su alrededor y sin repetirlo dentro de una oracion. Si el valor es Proyecto X, la linea dice Proyecto X y nada mas.");
         }
         parts.push(lines.join("\n"));
     }

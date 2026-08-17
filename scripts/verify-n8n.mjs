@@ -165,6 +165,118 @@ const REGLAS = [
         check: (w) => /output\.producto|output\.product/.test(nodo(w, "save data1").parameters.jsonBody ?? ""),
     },
     {
+        id: "§30 save data1 escapa lo que mete en el JSON",
+        ambos: true,
+        porque: "Los 11 campos se interpolaban CRUDOS dentro de una cadena JSON, asi que una comilla en cualquier valor rompia el cuerpo entero y tiraba el nodo: ningun atributo escrito en Chatwoot y alerta de soporte. Paso de verdad (n8n_error_logs 2026-08-16, 'not valid JSON at position 412' = el campo producto). `nombre_completo` lo escribe el cliente, asi que no es un caso de laboratorio.",
+        check: (w) => {
+            const cuerpo = nodo(w, "save data1").parameters.jsonBody ?? "";
+            return !/"[a-z_]+":\s*"\{\{/.test(cuerpo) && /JSON\.stringify/.test(cuerpo);
+        },
+    },
+    {
+        id: "§30 la rama de cita ya existente responde al cliente",
+        soloEn: "citas",
+        porque: "La rama 'si existe' del IF estaba conectada a NADA: con el cupo lleno la conversacion se cortaba en silencio. Y el gate no miraba el duplicado del propio contacto, asi que ese caso llegaba al insert y reventaba contra el indice unico (9 de los 15 errores registrados). Ahora el gate lo detecta y la rama responde.",
+        check: (w) => {
+            const consulta = nodo(w, "Does that appointment already exist?").parameters.query ?? "";
+            const salida = (w.connections["That appointment already exists?"]?.main?.[0] ?? []).map((s) => s.node);
+            return /ya_tiene_cita/.test(consulta)
+                && salida.length > 0
+                && Boolean(w.nodes.find((n) => n.name === "Answer cita duplicada"));
+        },
+    },
+    {
+        id: "§25 el troceo tiene tope de longitud en los dos flujos",
+        ambos: true,
+        porque: "Ninguno de los dos tenia tope: el troceo era puramente semantico (linea, viñeta, interrogacion), asi que un parrafo largo sin viñetas ni '?' salia como UN mensaje — medidos 659 caracteres en 7 lineas. El tope es un OBJETIVO, no una garantia: la salida solo tiene part_1..part_5 y truncar esta prohibido. La logica esta probada en tests/features/chunkerLongitud.test.mjs.",
+        check: (w) => {
+            const nodoChunker = w.nodes.find((n) => /CHUNKER/i.test(n.name));
+            const codigo = nodoChunker?.parameters?.jsCode ?? "";
+            return /repartirHastaElTope/.test(codigo) && /cortarEnFrontera/.test(codigo);
+        },
+    },
+    {
+        id: "§25 la confirmacion de reuniones sigue siendo un solo mensaje",
+        soloEn: "reuniones",
+        porque: "El tope entra SOLO en el camino general. La confirmacion tiene un return temprano (isConfirmationMeeting) y su contrato es que sea exactamente UN mensaje, sin las lineas internas; si el tope la alcanzara, la partiria en varios.",
+        check: (w) => {
+            const codigo = w.nodes.find((n) => /CHUNKER/i.test(n.name))?.parameters?.jsCode ?? "";
+            const early = codigo.indexOf("if (isConfirmationMeeting(text)) {");
+            const reparto = codigo.indexOf("repartirHastaElTope(finalBlocks");
+            // El reparto tiene que venir DESPUES del return temprano.
+            return early !== -1 && reparto !== -1 && reparto > early;
+        },
+    },
+    {
+        id: "§25 citas agrupa las viñetas, como reuniones",
+        soloEn: "citas",
+        porque: "Citas mandaba cada viñeta como mensaje suelto ('• Nombre y Apellido' solo) porque `groupContiguousByCount` devolvia los bloques sin agrupar cuando cabian en los huecos. Reuniones agrupaba la tanda en uno. Eran dos implementaciones distintas bajo el MISMO nombre de nodo.",
+        check: (w) => /groupContiguousByCount\(itemBlocks,\s*1\)/.test(
+            w.nodes.find((n) => /CHUNKER/i.test(n.name))?.parameters?.jsCode ?? ""),
+    },
+    {
+        id: "§24 citas avisa por correo al cliente y al negocio",
+        soloEn: "citas",
+        porque: "Citas no enviaba NINGUN correo al agendar, aunque N8N_WORKFLOW.md afirmaba lo contrario. Los 4 nodos se calcan de reuniones. La condicion vive en el constructor (`to` vacio => el emisor devuelve sent:false sin reventar), asi que no hay ningun IF que comprobar: lo critico es que los 4 sigan existiendo, encadenados, y con la forma PLANA del extractor.",
+        check: (w) => {
+            const nombres = [
+                "Appointment Email",
+                "Send appointment confirmation",
+                "Business Appointment Email",
+                "Send business appointment notification",
+            ];
+            const existen = nombres.every((n) => w.nodes.some((x) => x.name === n));
+            if (!existen) return false;
+            const encadenados = nombres.slice(0, 3).every((n, i) =>
+                (w.connections[n]?.main?.[0] ?? [])[0]?.node === nombres[i + 1]);
+            const desdeElInsert = (w.connections["create new appointment"]?.main?.[0] ?? []).map((s) => s.node);
+            // La rama de CAPI va PRIMERA a proposito: el orden de ejecucion v1
+            // respeta el array, asi que un fallo de Gmail no puede abortar la
+            // ejecucion antes de que salga el evento de conversion.
+            const ordenCorrecto = desdeElInsert[0] === "META_CAPI_GATE" && desdeElInsert.includes(nombres[0]);
+            // Citas emite plano; copiar `.output.` de reuniones dejaria todos
+            // los campos del correo vacios sin ningun error.
+            const plano = nombres.slice(0, 3).every((n) =>
+                !JSON.stringify(nodo(w, n).parameters).includes(".output."));
+            const interruptor = (nodo(w, "Variables").parameters?.assignments?.assignments ?? [])
+                .some((a) => a.name === "notify_appointments");
+            return encadenados && ordenCorrecto && plano && interruptor;
+        },
+    },
+    {
+        id: "§23 reuniones guarda el producto canonico, no la descripcion",
+        soloEn: "reuniones",
+        porque: "El extractor tenia cableado `product: descripcion`: aliasaba el campo Descripcion/Resumen de la plantilla, que es prosa. Ciudaris guardo 'Reunion virtual para conocer detalles sobre el proyecto Proyecto Vista Alameda - Surco' en una columna que existe para filtrar. Nunca llego a leer la linea 'Producto de interes' que el compilador si emite, y por eso endurecer el prompt no podia arreglarlo. La logica esta probada en tests/features/productoCanonicoReuniones.test.mjs.",
+        check: (w) => {
+            const parser = nodo(w, "EXTRACT_CONFIRMATION_TEMPLATE").parameters.jsCode ?? "";
+            const consulta = nodo(w, "Resolve Business").parameters.query ?? "";
+            const variables = nodo(w, "Variables").parameters?.assignments?.assignments ?? [];
+            return /canonicalizeProducto/.test(parser)
+                // Lo que no puede volver: cualquier campo de producto leyendo la prosa.
+                && !/product(_interest)?:\s*descripcion/.test(parser)
+                && !/producto_interes:\s*descripcion/.test(parser)
+                && /producto_valores/.test(consulta)
+                && variables.some((v) => v.name === "producto_valores");
+        },
+    },
+    {
+        id: "el cupo del onboarding se cuenta, no se asume",
+        ambos: true,
+        porque: "Reuniones tenia un EXISTS pelado por fecha+hora, sin mirar capacity_per_slot, asi que se comportaba SIEMPRE como cupo 1: Muebles Valencia, con cupo 3, rechazaba al segundo solicitante teniendo dos huecos libres. Ciudaris no lo notaba porque su cupo es 1 — que es justo lo que el nodo asumia. Citas ya contaba bien.",
+        check: (w) => {
+            const q = nodo(w, "Does that appointment already exist?").parameters.query ?? "";
+            return /slot_capacity/.test(q)
+                && /count\(\*\)/.test(q)
+                && /capacity_per_slot/.test(q);
+        },
+    },
+    {
+        id: "reuniones no filtra por sede, que no tiene",
+        soloEn: "reuniones",
+        porque: "La consulta del cupo se calco de citas, que si filtra por `agency`. En reuniones no hay sedes fisicas: filtrar por una columna siempre nula haria que el conteo diera 0 y el cupo no aplicara nunca.",
+        check: (w) => !/sa\.agency/.test(nodo(w, "Does that appointment already exist?").parameters.query ?? ""),
+    },
+    {
         id: "§21 la memoria se lee por nombre de nodo, no de $input",
         ambos: true,
         porque: "BOT_BUILD_REQUEST reconstruye la conversacion desde las filas que recibe. Cuando lo hacia con $input.all(), insertar los nodos del RAG entre BOT_LOAD_MEMORY y el dejo al bot SIN MEMORIA: reenviaba la bienvenida a mitad de conversacion, repetia preguntas ya respondidas y reenviaba el aviso legal en cada turno. Solo afectaba a los negocios CON catalogo, porque sin el el gate va por la rama falsa y los items llegan intactos.",

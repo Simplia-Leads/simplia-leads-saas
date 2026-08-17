@@ -50,7 +50,7 @@ Workflow de n8n (nombre de referencia: **"TESTS Onboarding Appointment schedulin
 3. Extrae y guarda datos del lead (nombre, teléfono, email, ciudad, edad, identificación) a medida que la conversación los revela.
 4. Agenda, reprograma o cancela citas (`scheduled_appointments`).
 5. Envía eventos de conversión a **Meta Conversions API (CAPI)** cuando corresponde (ej. cita agendada).
-6. Notifica por Gmail cuando se agenda una cita.
+6. Notifica por Gmail cuando se agenda, al cliente y al negocio, desde el Gmail del propio negocio (§24). **Ojo con el historial de este documento:** esta línea afirmaba lo mismo desde el principio y era **falsa para `citas`** — sólo `reuniones` enviaba correos; `citas` no enviaba ninguno hasta 2026-08-15.
 7. Registra errores (`n8n_error_logs`) y follow-ups enviados (`n8n_followups_sent`).
 
 Se dispara por **webhook entrante de Chatwoot** — el payload trae `body.account.id`, el identificador de cuenta de Chatwoot de ese negocio específico. Esa suscripción de webhook (evento `message_created`, apuntando a una de las dos URLs fijas según objetivo operativo — **citas** presenciales, este workflow, o **reuniones** virtuales, el workflow hermano de la sección 8) ya no se configura a mano en Chatwoot: el dashboard la crea sola durante el onboarding del negocio (ver [PROJECT_STATUS.md, sección 6.3](PROJECT_STATUS.md#63-webhooks-automáticos-hacia-chatwoot-sincronización-y-bot-de-n8n)).
@@ -1762,3 +1762,433 @@ verificación posterior de conteo de nodos, `active`, `binaryMode` y
 `errorWorkflow`. Los nodos nuevos se **clonan de nodos vivos** para heredar
 credenciales y `typeVersion` en vez de inventar JSON, y el predecesor se localiza
 recorriendo `connections`, nunca por nombre (U+200B).
+
+## §23 — El `producto` de reuniones era la descripción · 2026-08-15
+
+**Síntoma.** En Ciudaris, `scheduled_appointments.product` guardaba
+`"Reunión virtual para conocer detalles sobre el proyecto Proyecto Vista Alameda
+- Surco"` en vez del valor canónico `"Proyecto Vista Alameda - Surco"`. En citas
+salía exacto.
+
+**Diagnóstico equivocado que costó dos rondas.** Se asumió que el modelo
+"adornaba" el valor y se endureció dos veces la instrucción del compilador
+(`buildQualifyingTreeBlock`). Mejoró sin cerrarlo, porque **la causa no estaba en
+el prompt**: `EXTRACT_CONFIRMATION_TEMPLATE` de reuniones nunca leyó la línea
+`• Producto de interés: [producto]` que el compilador sí emite. Tenía cableado
+`product: descripcion` — aliasaba el campo *Descripción/Resumen*, que es prosa
+por definición. Por bien redactada que estuviera la instrucción, el valor que el
+modelo escribía en esa línea **no se estaba leyendo**.
+
+Citas nunca lo tuvo porque su extractor sí lee la etiqueta (§22).
+
+**Arreglo (`scripts/n8n_fix_reuniones_producto_canonico.mjs`).** Tres saltos:
+
+1. `Resolve Business` expone `producto_valores`: los valores canónicos que
+   `bre.qualifying_options` puede escribir en `producto_interes`, resueltos como
+   `coalesce(capture_value, catalog_items.name)`. Se sirve como **texto**
+   (`json_agg(...)::text`), no como array: una lista con comas dentro de una
+   expresión de n8n ya nos mordió con `queryReplacement` (§21).
+2. `Variables` lo propaga — el extractor lee de `Variables`, no de
+   `Resolve Business`.
+3. El extractor lee la etiqueta real y **normaliza** contra esa lista, en tres
+   intentos: igualdad tolerante (sin tildes, mayúsculas ni puntuación); el
+   canónico contenido dentro de lo extraído (el caso real de arriba); y, sólo si
+   el modelo se saltó la línea entera, el canónico presente en toda la
+   confirmación — **y sólo si es exactamente uno**, porque con dos sería adivinar
+   cuál quería el cliente y para eso es mejor `null`.
+
+`descripcion` no se toca: sigue alimentando la descripción del evento de
+Calendar, que es su sitio.
+
+**Sin lista canónica** (texto libre, o negocio sin árbol) se respeta lo que diga
+la etiqueta. Lo que no puede volver a pasar es que llegue `descripcion`: prosa en
+una columna que existe para filtrar no sirve para nada.
+
+La lógica está probada fuera de n8n en
+`tests/features/productoCanonicoReuniones.test.mjs` (7 casos, incluido el string
+exacto que se guardó mal en producción) — el script exporta los helpers para que
+el test los compile. `verify:n8n` §23 comprueba que siga aplicado y que ningún
+campo de producto vuelva a leer `descripcion`.
+
+## §24 — Correos de confirmación en citas · 2026-08-15
+
+`citas` no enviaba **ningún** correo al agendar; sólo `reuniones` lo hacía. Se
+añaden 4 nodos calcados de allí:
+
+    create new appointment ─┬─> META_CAPI_GATE -> ... (rama existente)
+                            └─> Appointment Email -> Send appointment confirmation
+                                -> Business Appointment Email -> Send business appointment notification
+
+**La condición vive en el constructor, no en un IF.** El emisor devuelve
+`{sent:false, reason:'sin destinatario configurado'}` sin reventar, así que basta
+con dejar `to` vacío:
+
+- al cliente, `to` = el correo extraído. Se cumplen solas las dos condiciones del
+  diseño (*`email` habilitado en `bre.lead_capture_fields` **y** el usuario lo
+  dio*): si el campo no está activo la plantilla no imprime la línea y el
+  extractor devuelve `null`.
+- al negocio, `to` = `''` si `notify_appointments === false`, si no
+  `notification_email`.
+
+`Variables` no propagaba `notify_appointments` aunque la consulta de
+`Resolve Business` ya la traía — sin eso el interruptor del negocio no se podía
+respetar.
+
+**Dos diferencias deliberadas con reuniones, las dos a mejor:**
+
+1. Los correos cuelgan de `create new appointment` (el INSERT) como **segunda
+   rama, detrás de la de CAPI**. En reuniones cuelgan de `Create an event`, que
+   corre *antes* del INSERT — por eso allí un duplicado crea 2 eventos y 4
+   correos. Aquí la fila ya existe cuando se envía, y como el orden de ejecución
+   v1 respeta el orden del array, un fallo de Gmail no puede comerse el evento de
+   conversión. Tampoco se cuelgan al final de la cadena: con Meta opcional
+   `META_CAPI_GATE` va a falso a menudo y los correos no saldrían nunca.
+2. Las expresiones usan la forma **plana** (`json.email`), no `.output.` — la
+   misma trampa de §22.
+
+Contenido: al cliente, sede/fecha/hora/motivo y una recomendación genérica de
+llegar con antelación; al negocio, además cliente, teléfono, correo y producto.
+Cada fila se omite entera si no hay valor. **No se inventa ningún "qué llevar"
+por negocio**: no tenemos ese dato y ponerle a un cliente real una instrucción
+que su negocio no aprobó sería peor que omitirla.
+
+`verify:n8n` §24 comprueba que los 4 existan, sigan encadenados, que la rama de
+CAPI siga siendo la primera, que usen la forma plana y que `notify_appointments`
+se propague.
+
+## §25 — Troceo: tope de longitud y un solo criterio de viñetas · 2026-08-15
+
+**Medido** sobre 95 mensajes reales: viñetas huérfanas (`"• Nombre y Apellido"`
+como mensaje propio) y bloques de **659 caracteres en 7 líneas**.
+
+**El problema de fondo: los dos workflows ejecutaban CÓDIGO DISTINTO bajo el
+mismo nombre de nodo** (`RESPONSE_CHUNKER_FINAL`). Citas era la variante "SMART"
+(*Run Once for All Items*) y reuniones otra implementación (*Run Once for Each
+Item*). No eran variantes de lo mismo: divergían justo en esto.
+
+- La viñeta huérfana de citas era **deliberada**:
+  `if (cleanTexts.length <= slots) return cleanTexts;` ⇒ con ≤4 viñetas cada una
+  salía suelta. Reuniones agrupaba la tanda en un bloque.
+- **Ninguno tenía tope de longitud.** El troceo era puramente semántico (línea,
+  viñeta, interrogación), así que un párrafo largo sin viñetas ni `?` salía como
+  UN mensaje. El "párrafo feo" era por **omisión**, no por un empaquetado roto.
+
+**Arreglo (`scripts/n8n_fix_chunker.mjs`), el mismo código en los dos:**
+
+1. Citas pasa a agrupar la tanda de viñetas en un solo mensaje. Se cambia la
+   **llamada** (`groupContiguousByCount(itemBlocks, 1)`), no la función: pedir un
+   solo hueco ya significa "todo junto" en esa función.
+2. Tope de longitud con corte por frontera, de más limpia a menos: párrafo,
+   línea, fin de frase, espacio. Nunca parte una palabra y `cabeza + resto`
+   reconstruyen el original.
+
+**El tope es un OBJETIVO, no una garantía — y es una decisión, no un descuido.**
+La salida sólo tiene `part_1..part_5`, así que más de 5 mensajes es
+estructuralmente imposible sin tocar los nodos de envío de aguas abajo, y
+truncar perdería texto del negocio. Se reparte hasta agotar los huecos libres
+atacando siempre la pieza más larga y, si aun así algo se pasa, **se deja
+pasar**. Con el tope en 350 y 5 huecos caben 1750 caracteres: los bloques de 659
+que motivaron esto entran de sobra.
+
+Por eso el matcher `troceoRazonable` de la batería usa **700** (el doble del
+tope) y no 350: exigir el tope exacto haría fallar la batería por un
+comportamiento correcto.
+
+**La confirmación de reuniones NO se toca.** Tiene un `return` temprano
+(`isConfirmationMeeting`) antes del empaquetado general y su contrato es ser
+**exactamente un mensaje**, sin las líneas internas. El tope entra sólo en el
+camino general, después de ese return — `verify:n8n` §25 comprueba precisamente
+ese orden.
+
+Lógica probada fuera de n8n en `tests/features/chunkerLongitud.test.mjs` (10
+casos: no se pierde texto, no se superan las 5 partes, se corta en frontera de
+línea con listas de viñetas, y el bloque de 659 caracteres medido en producción).
+Demostrado en vivo: la suite `entrega/` en verde antes y después del cambio.
+
+## §26 — El día de la semana lo calcula n8n, no el modelo · 2026-08-16
+
+**Síntoma (D5).** Dentalgreen rechazó una cita el **lunes** 2026-08-24 a las
+08:30 con *"La sede no atiende el día seleccionado según su horario
+confirmado"*, teniendo la sede horario **"Lunes a viernes 08:00-18:00"**. Es
+decir, rechazaba clientes en días laborables válidos.
+
+**Lo que NO era.** El prompt compilado llevaba el horario correcto, así que no
+era un problema de datos ni del bloque SEDES. Tampoco venía de los correos de
+§24: Hela Spa, mismo workflow y mismos cambios, agendó sin problema, y esta
+decisión ocurre en el prompt, aguas arriba del INSERT.
+
+**Causa raíz.** El prompt entregaba la fecha de hoy como
+`{{ $now.setZone(...).toFormat('yyyy-MM-dd') }}` — **una fecha ISO pelada, sin
+día de la semana** — y a la vez exigía *"valida día hábil de la sede"* contra un
+horario escrito en texto libre. O sea, el modelo tenía que deducir por
+aritmética que el 2026-08-24 era lunes. **Se equivocó en un día**: ofreció
+disponibilidad "desde 2026-08-25", que es exactamente el siguiente día hábil si
+crees que el 24 fue domingo.
+
+Calcular el día de la semana de una fecha es determinista y no tiene por qué
+pasar por un modelo de lenguaje. Misma política que §15 con las fechas del
+evento de Calendar.
+
+**Arreglo.** `buildOfficialCalendarBlock()` inyecta un bloque
+`CALENDARIO_OFICIAL` con la tabla `fecha = día de la semana` de los próximos 45
+días, resuelta por Luxon en n8n antes de llegar al AI Agent, más una regla dura:
+*"nunca deduzcas ni calcules el día de la semana por tu cuenta"* y *"si la fecha
+no aparece en la tabla, no confirmes"*. Se inyecta en **los dos objetivos** —
+reuniones valida "día hábil" igual que citas, así que corría el mismo riesgo
+aunque el fallo se observara en un negocio de citas. Una tabla por zona horaria
+distinta, no por sede.
+
+45 días cubre la ventana real de agendamiento y son ~1 KB de prompt.
+
+Guardado por `tests/features/calendarioOficial.test.mjs`.
+
+**De paso, tercera instancia de la concordancia del término de ubicación.**
+`PLANTILLA_DIA_NO_HABIL` decía *"La sedes [agencia] no atiende…"* — precisamente
+el mensaje con el que se rechaza una cita. El test que debía cazarlo daba verde
+por un detalle que merece recordarse: **los saltos de línea de las plantillas
+viajan escapados en el fuente** (`\n` son dos caracteres), así que en
+`...\nLa ${locationTerm}` el determinante viene precedido por una `n` literal y
+`\b` no ve frontera de palabra. El test ahora normaliza el escape antes de
+buscar, y mira el texto como lo lee el cliente y no como está escrito.
+
+**Recordatorio operativo:** ninguno de estos arreglos llega a un negocio hasta
+`supabase functions deploy onboarding-bre-api` **y**
+`node scripts/qa/republicar-prompts.mjs --apply`. La versión publicada quedó
+compilada con las reglas viejas y ahí se queda.
+
+## §27 — La bienvenida de citas se comía las preguntas filtro · 2026-08-16
+
+**Síntoma.** Dentalgreen, con árbol de preguntas filtro configurado, unas veces
+preguntaba «¿Qué tratamiento le interesa?» y otras se saltaba el árbol y pedía
+directamente correo, fecha y hora — **con la misma entrada palabra por palabra**.
+Cuando lo saltaba, el negocio perdía su calificación y `producto` se quedaba
+vacío, sin ningún error.
+
+**Dos diagnósticos que NO lo cerraron**, y merecen quedar escritos:
+
+1. *"Falta el paso del árbol en el ORDEN FINAL OBLIGATORIO DEL FLUJO"*. Se añadió
+   (la rama de reuniones sí lo listaba). Siguió fallando.
+2. *"El bloque del árbol no declara precedencia sobre pedir datos"*. Se añadió la
+   regla `PRIORIDAD`. Los fallos **se intercambiaron**: el caso que fallaba pasó
+   y el otro empezó a fallar, y en una corrida el bot metió las dos preguntas en
+   un solo mensaje.
+
+Que un arreglo mueva el fallo de sitio en vez de eliminarlo es la señal de que se
+está tratando el síntoma.
+
+**Causa raíz.** `PLANTILLA_BIENVENIDA_CON_DATOS` de **citas** decía *"Ahora puedo
+ayudarle a elegir la sede y revisar una fecha y hora disponible para su cita"* y
+cerraba preguntando por la sede — **aunque el negocio tuviera árbol**. La de
+reuniones dice *"Ahora puedo hacerle unas preguntas rápidas"*. Esa frase es lo
+ÚLTIMO que el bot dice antes del turno siguiente, así que pesa más que una regla
+enterrada a 26.000 caracteres dentro de un prompt de 70.000. De ahí la
+apariencia de no-determinismo: el modelo unas veces obedecía la regla y otras
+seguía su propia frase anterior.
+
+**Por eso reuniones nunca lo tuvo.** No era que el objetivo fuera más robusto:
+era que su bienvenida ya anunciaba las preguntas.
+
+**Arreglo.** `buildAppointmentTemplates` recibe `hasQualifyingTree` (deliberadamente
+distinto de `capturesProduct`: un árbol puede calificar sin llenar
+`producto_interes` y aun así va primero) y, cuando hay árbol, la bienvenida
+anuncia las preguntas antes que la sede y la fecha.
+
+**La prueba de que se tocó lo justo:** al republicar, de los 5 negocios sólo
+Dentalgreen cambió `templates_block` — el único de citas con árbol. Los otros
+cuatro salieron byte a byte iguales.
+
+**Lección general.** Cuando una instrucción del prompt compite con una frase que
+el propio bot acaba de decir, gana la frase. Antes de endurecer una regla,
+comprobar si alguna plantilla la está contradiciendo.
+
+## §28 — El bot de reuniones nunca supo a qué hora atiende · 2026-08-16
+
+**Síntoma.** Muebles Valencia tiene la agenda en **08:00-18:00 de lunes a
+viernes**. El bot rechazó una reunión a las **08:30** con *"la agenda comercial
+atiende únicamente dentro del horario configurado"* y ofreció 09:00 — una hora
+que no sale de ninguna configuración. En otra corrida aceptó esa misma hora.
+
+**Parecía no-determinismo del modelo. No lo era:** `08:00` aparecía **CERO
+veces** en el `compiled_prompt`.
+
+**Causa raíz.** El bloque `agenda_block` —zona horaria, intervalo, duración,
+cupos y horario semanal— **sí se construye y sí se guarda** en
+`bre.prompt_blocks` (498 caracteres, datos correctos). Pero el prompt compilado
+se arma **aparte**, en `buildMeetingCompiledPrompt`, a partir de `compilerInput`
+y no del array de bloques. Ese bloque nunca se incorporó. Como n8n sólo lee
+`compiled_prompt`, el bot validaba "horario permitido" contra un dato que no
+tenía y se lo inventaba en cada conversación.
+
+**Citas no lo sufría** porque sus horarios viajan por sede dentro de SEDES Y
+UBICACIONES. Otra vez la asimetría entre objetivos, como en §27.
+
+**Cómo se encontró.** La batería falló 10 comprobaciones, todas en el mismo
+negocio y todas del tipo "no hay ninguna fila que comprobar". Al leer la
+transcripción se veía al bot rechazando una hora válida; al contar apariciones
+de `08:00` en el prompt publicado, cero. Sin ese último paso el diagnóstico se
+habría quedado otra vez en "el modelo es inconsistente".
+
+**Arreglo.** `buildAgendaHoursBlock(agenda)` inyecta zona horaria, duración,
+intervalo, cupos y los días habilitados con sus rangos, más una regla explícita:
+*una hora dentro de estos rangos es VÁLIDA, no la rechaces ni ofrezcas otra*.
+Sin esa frase el modelo trata la tabla como sugerencia y sigue inventando
+franjas. Si no hay ningún día habilitado, el bloque lo dice y prohíbe confirmar.
+
+Guardado por dos tests en `tests/features/meetingPromptCompilation.test.mjs`.
+
+**Al republicar sólo cambiaron test4 y test5** — los dos de reuniones. Test 4
+pasó de 0 a 5 apariciones de su horario.
+
+**Lección, hermana de §27.** Un bloque puede existir en `prompt_blocks`, salir
+correcto en la UI de Ajustes y en los diffs de publicación, y aun así **no estar
+en el prompt que recibe el bot**, porque el compilado se arma por su cuenta.
+Cuando el bot ignore un dato configurado, contar ese dato dentro de
+`compiled_prompt` es más rápido y más concluyente que cualquier teoría sobre el
+modelo.
+
+## §29 — Instrucciones recitadas, horarios inventados y la viñeta sola · 2026-08-16
+
+Tres defectos que sacó la pasada completa de la batería, cerrados juntos.
+
+**D9 · El bot recitaba sus instrucciones internas.** Dentalgreen le dijo al
+cliente, palabra por palabra: *"No preguntes ciudad ni sector para iniciar el
+agendamiento. Invita directamente a agendar en esa sede. Si el usuario pregunta
+si hay otras sedes, explica que…"*. Es el bloque "Estrategia de sedes" que
+produce el AI Brain, insertado en CONTEXTO GENERAL. Está escrito **en imperativo
+y en segunda persona**, así que era indistinguible de un mensaje a enviar. La
+regla genérica *"no menciones al usuario términos internos"* NO lo cubría: ahí no
+aparece ningún término técnico, solo una orden. Ahora va precedido de
+`INSTRUCCIÓN INTERNA (no la copies, no la resumas y no la menciones al usuario;
+solo cámbiala por comportamiento)`.
+
+**D5-bis · Citas seguía rechazando días válidos.** Con `CALENDARIO_OFICIAL` (§26)
+puesto y el horario de la sede presente, el bot rechazó igualmente un **lunes** a
+las 08:30 con horario *"Lunes a viernes 08:00-18:00"*. Le faltaba exactamente lo
+que sí cerró el mismo fallo en reuniones (§28): decir que **lo que cae dentro del
+horario es VÁLIDO**. Tener el dato no basta; hay que prohibir explícitamente
+inventar restricciones. Añadida `REGLA DURA DEL HORARIO DE SEDE`.
+
+**D10 · Una viñeta sola separada de su frase.** Muebles Valencia envió
+*"…necesitamos estos datos iniciales:"* y *"• Nombre y Apellido"* como dos
+mensajes. Se escapó a §25 porque aquel unificó el criterio para que una **tanda**
+de viñetas viajara junta, y aquí la tanda es **una sola viñeta**: no había nada
+que agrupar. Agrupar no bastaba — hacía falta decidir si el bloque se sostiene
+solo. `pegarVinietasHuerfanas` pega al bloque anterior todo bloque que sea
+enteramente viñetas y quepa en 120 caracteres; una lista larga sigue separada,
+que es lo que §25 buscaba.
+
+**Código muerto eliminado, y no era inocuo.** El compilador tenía una rama que
+leía un horario semanal de la sede para emitir "Horario semanal confirmado". Esa
+columna **no existe** en `bre.locations`: el `Array.isArray(undefined)` daba
+false en silencio. El coste real no era el rendimiento sino la lectura — hacía
+creer que las sedes tienen horario estructurado cuando lo único que hay es el
+texto libre de `hours`, y eso desvió el diagnóstico de D5-bis. Un test impide que
+vuelva.
+
+**Resultado tras estos tres arreglos: la batería completa en verde — 25 casos,
+96 turnos, 702 comprobaciones, 0 fallos.**
+
+## §30 — Los errores que sí registraba n8n · 2026-08-17
+
+Hasta aquí la batería probaba **comportamiento**. Faltaba mirar
+`public.n8n_error_logs`, donde había 15 filas acumuladas. Dos defectos reales
+salieron de ahí, y ninguna prueba conversacional los habría encontrado.
+
+**D12 · `save data1` se rompía con cualquier comilla.**
+
+    The value in the "JSON Body" field is not valid JSON
+    Expected ',' or '}' after property value at position 412   ← el campo `producto`
+
+Los 11 campos del cuerpo se interpolaban **crudos** dentro de una cadena JSON
+(`"producto": "{{ …json.output.product }}"`), así que una comilla doble o un
+salto de línea en CUALQUIER valor rompía el cuerpo entero y tiraba el nodo: no se
+escribía ni un atributo en Chatwoot y saltaba alerta de soporte. No es un caso de
+laboratorio — `nombre_completo` lo escribe el propio cliente, y `producto` llevó
+hasta §23 la descripción en prosa que redacta el modelo.
+
+Arreglo: `{{ JSON.stringify(valor ?? '') }}` **sin comillas alrededor**; la
+expresión ya emite la cadena entrecomillada y escapada. Aplicado a los dos
+workflows, 11 campos cada uno, conservando la forma plana de citas y la anidada
+de reuniones (§22). El `?? ''` importa: sin él un valor nulo dejaría el texto
+`"null"` en el atributo.
+
+**D11 + D13 · La cita duplicada reventaba, y la rama de "ya existe" no llevaba a
+ningún sitio.** 9 de los 15 errores eran
+`duplicate key value violates unique constraint "scheduled_appointments_activa_unica"`.
+Dos causas encadenadas:
+
+- El gate `Does that appointment already exist?` sólo contaba ocupación por
+  fecha+hora+sede. **No** miraba si ese contacto ya tenía ese hueco, que es justo
+  lo que protege el índice. El duplicado pasaba el gate y reventaba en el insert.
+- El IF `That appointment already exists?` tenía la rama "sí existe" **conectada
+  a nada**: con el cupo lleno, la conversación se cortaba en silencio. Llevaba
+  así desde siempre, invisible porque la batería afirmaba el número de filas, no
+  que se hubiera respondido.
+
+Arreglo: el gate añade `ya_tiene_cita` (réplica exacta de la clave del índice,
+leída de `pg_indexes`) y la rama pasa a responder por Chatwoot, distinguiendo los
+dos motivos — *"ya tenía registrada esa misma cita"* vs *"ese horario acaba de
+completarse"*, que para el cliente no son lo mismo.
+
+**Dos trampas del camino, las dos verificadas contra la base antes de desplegar:**
+
+1. La clave del índice es `(bre_project_id, appointment_date, appointment_time,
+   coalesce(contact_id, conversation_id))` — impide que la misma persona reserve
+   **el mismo hueco** dos veces, **no** que tenga dos citas distintas. El primer
+   borrador comprobaba lo segundo, que es otra cosa.
+2. `scheduled_appointments.contact_id` es **text**, no bigint. Un `::bigint`
+   habría fallado en producción y no en ningún gate local.
+
+**Por qué `onError` en el insert no era la respuesta:** el bot ya le dijo al
+cliente "su cita ha sido agendada" antes de llegar aquí — el extractor lee la
+confirmación que el modelo acaba de emitir. Tragarse el error dejaría al cliente
+creyendo que tiene una cita que no existe. Había que responderle.
+
+**Nota sobre la batería:** ese error del índice ya estaba contemplado a propósito
+en `cupos/misma-persona` vía `salvo` — la sesión anterior lo tomó como prueba de
+que el índice funciona, y como tal está bien. Lo que no se veía es que el dato se
+protegía mientras la conversación se rompía.
+
+## §31 — El día que el síntoma apuntaba al código y el fallo estaba en los datos · 2026-08-17
+
+Vale la pena dejar escrito el proceso, no sólo el resultado: **cuatro diagnósticos,
+los tres primeros equivocados**, sobre el mismo síntoma
+`duplicate key value violates unique constraint`.
+
+**Intento 1.** El nodo nuevo `Answer cita duplicada` fallaba con `invalid syntax`.
+Causa: anidé `{{ }}` dentro de `{{ }}`. Corregido… y el error siguió.
+
+**Intento 2.** Verifiqué "una sola expresión" y di por bueno. Al volcar el nodo
+**en vivo** apareció lo real: los `\n` se habían convertido en **saltos de línea
+reales dentro del literal de cadena JS**, y un literal JS no puede abarcar varias
+líneas. Se resolvió generando el salto con `String.fromCharCode(10)` DENTRO de la
+expresión, que no depende de cuántas capas de escapado atraviese el texto — y
+esta vez **ejecutando** la expresión con los dos valores posibles, no leyéndola.
+
+**Intento 3.** La condición `ya_tiene_cita` comparaba
+`coalesce(contact_id, conversation_id)` contra un `contact_id`. En el índice ese
+`coalesce` es un respaldo DENTRO de la misma fila; usarlo para comparar ENTRE
+filas cruza dos espacios de identificadores distintos. Una fila con
+`contact_id = NULL, conversation_id = '1'` casaba contra el contacto 1. **Eso sí
+bloqueaba reservas legítimas** y estuvo en producción unas horas. Corregido a
+contacto contra contacto, verificado contra la base con las dos versiones en la
+misma consulta (`version_rota_casaba = true`, `corregida_casa = false`).
+
+**Intento 4 — la causa real, y no era código.** Una cita de una prueba MANUAL del
+14 de agosto ("Luis gomez", conversación 1 de Hela Spa, 2026-08-20 10:00) ocupaba
+exactamente el hueco y la identidad que pide `cupos/citas-limite`. El índice hacía
+lo correcto. `limpiarProyecto` sólo borra las filas de la persona QA, así que ese
+dato llevaba ahí desde el 14 sin que nadie lo viera.
+
+**Lo que queda de valor pese al rodeo:**
+
+- El arreglo del gate (contacto contra contacto) era necesario por sí solo.
+- La migración `20260817060000` separa los espacios de ids en la clave del índice
+  (`c:` contacto, `v:` conversación). No era la causa de ese día, pero la colisión
+  entre un contacto 1 y una conversación 1 es probable, no teórica.
+- El preflight avisa ahora de las citas ajenas a la batería que ocupan huecos
+  futuros. Convierte una hora de diagnóstico en una línea leída.
+
+**La regla:** cuando el síntoma es una violación de restricción, **mirar las filas
+antes de tocar el código**. Un `duplicate key` describe el estado de los datos,
+no la lógica que los escribió.
