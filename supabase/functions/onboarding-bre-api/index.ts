@@ -2038,6 +2038,7 @@ const buildAppointmentFlowBlock = (params: { businessName: string; locationTerm:
     "",
     "5. VALIDACIÓN DE DISPONIBILIDAD",
     "Antes de confirmar, valida día hábil de la sede, horario semanal confirmado, intervalo, cupos y conflictos contra CITAS_AGENDADAS.",
+    "Para saber qué día de la semana es la fecha pedida, léelo en CALENDARIO_OFICIAL. No lo deduzcas: rechazar un día laborable válido cuesta una cita real.",
     "Si la fecha cae en un día no atendido por esa sede, ofrece el siguiente día hábil válido.",
     "Si la hora está fuera del horario de la sede, usa PLANTILLA_HORA_FUERA_DE_ATENCION.",
     "Si el cupo está lleno, usa PLANTILLA_HORA_OCUPADA y ofrece alternativas.",
@@ -2115,6 +2116,12 @@ const buildNoHallucinationBlock = () => [
     "- Confirmar una cita o reunión sin validar los gates definidos.",
     "- Escribir en la respuesta final expresiones de n8n o código como {{ ... }}, $now, setZone, plus, toFormat, JavaScript, funciones o variables sin resolver.",
     "- Confirmar usando fechas relativas o fórmulas. En confirmaciones, [fecha] siempre debe ser una fecha concreta YYYY-MM-DD y [hora] siempre debe ser HH:mm.",
+    // El bot respondía "he registrado su correo" en un negocio que NO tiene el
+    // correo entre sus campos de captura, así que ese dato no se guardaba en
+    // ningún sitio (ni en la ficha del contacto, ni en la cita). El dato no se
+    // perdía por un fallo: sencillamente ese negocio no lo pide. Lo que estaba
+    // mal era afirmarle al cliente que quedaba registrado.
+    "- Decir que un dato quedó registrado, guardado o actualizado cuando no es uno de los campos de captura activos de este negocio. Si el usuario comparte algo que no se pide, agradécelo con naturalidad y sigue, pero no afirmes que se guardó.",
     "",
     "Respuestas correctas cuando no sabes:",
     "- Puedo revisarlo con el equipo.",
@@ -2391,6 +2398,47 @@ const buildUniversalVariableBlock = (timezone: string, includeTime = true) => [
     buildChannelConditionSnippet("• Número celular\\n"),
 ].join("\n");
 
+/**
+ * Calendario ya resuelto: fecha -> día de la semana, calculado por n8n.
+ *
+ * Existe por D5 (2026-08-15). El prompt entregaba la fecha de hoy como
+ * `yyyy-MM-dd` pelado y a la vez exigía "valida día hábil de la sede", así que
+ * el modelo tenía que deducir por aritmética qué día de la semana era la fecha
+ * pedida. Se equivocó en UN día y Dentalgreen rechazó una cita un lunes válido
+ * diciendo que la sede no atendía, ofreciendo el martes — que es justo el
+ * siguiente día hábil si crees que el lunes fue domingo.
+ *
+ * Calcular un día de la semana es determinista y no tiene por qué pasar por un
+ * modelo de lenguaje. Misma política que §15 de N8N_WORKFLOW.md con las fechas
+ * del evento de Calendar.
+ *
+ * 45 días cubre de sobra la ventana real de agendamiento y son ~1 KB de prompt.
+ * n8n evalúa la expresión (Luxon) antes de que llegue al AI Agent.
+ */
+const buildOfficialCalendarBlock = (timezone = "America/Guayaquil", days = 45) => [
+    "CALENDARIO_OFICIAL",
+    "",
+    "Tabla fecha -> día de la semana, ya calculada. Es la ÚNICA fuente para saber",
+    "qué día de la semana es una fecha.",
+    "Regla dura: nunca deduzcas ni calcules el día de la semana por tu cuenta, ni",
+    "siquiera para una fecha que parezca obvia. Búscala aquí.",
+    "Si la fecha que pide el usuario no aparece en esta tabla, no confirmes: pide",
+    "una fecha dentro del rango listado.",
+    "",
+    "{{",
+    "  (() => {",
+    `    const zona = '${timezone}';`,
+    "    const filas = [];",
+    `    for (let i = 0; i < ${days}; i += 1) {`,
+    "      const d = $now.setZone(zona).plus({ days: i });",
+    "      filas.push(d.toFormat('yyyy-MM-dd') + ' = ' + d.setLocale('es').toFormat('cccc'));",
+    "    }",
+    "    return filas.join('\\n');",
+    "  })()",
+    "}}",
+    "",
+].join("\n");
+
 const buildLocationTimezoneBlock = (locations: any[] = [], fallbackTimezone = "America/Guayaquil") => {
     const rows = locations.length
         ? locations.map((location: any) => ({
@@ -2417,7 +2465,13 @@ const buildLocationTimezoneBlock = (locations: any[] = [], fallbackTimezone = "A
             "Con el fin de evaluar disponibilidad, fecha pasada, no agendar hoy, horario local de sede, cupos y confirmación.",
             "",
         ]),
-    ].join("\n");
+        // Una tabla por zona horaria distinta, no por sede: dos sedes en la
+        // misma zona comparten calendario y duplicarlo solo gastaría prompt.
+        ...[...new Set(rows.map((row) => row.timezone))].flatMap((zona) => [
+            rows.length > 1 ? `Calendario para la zona ${zona}:` : "",
+            buildOfficialCalendarBlock(zona),
+        ]),
+    ].filter(Boolean).join("\n");
 };
 
 const buildAppointmentsVariableBlock = (timezone = "America/Guayaquil", locations: any[] = []) => [
@@ -2638,6 +2692,53 @@ const buildAppointmentsVariableBlock = (timezone = "America/Guayaquil", location
     "}}",
 ].join("\n");
 
+/**
+ * Horario semanal, intervalo y cupo de la agenda, para el prompt de REUNIONES.
+ *
+ * MEDIDO (2026-08-16, Muebles Valencia): su agenda es 08:00-18:00 de lunes a
+ * viernes y el bot rechazó una reunión a las 08:30 —"la agenda comercial atiende
+ * únicamente dentro del horario configurado"— ofreciendo 09:00, una hora que no
+ * sale de ninguna configuración. En otra corrida aceptó esa misma hora.
+ *
+ * No era el modelo: `08:00` aparecía CERO veces en el `compiled_prompt`. El
+ * bloque `agenda_block` se construye y se guarda en `bre.prompt_blocks`, pero el
+ * prompt compilado se arma aparte (`buildMeetingCompiledPrompt`) y ese bloque
+ * nunca se incorporó. Como n8n solo lee `compiled_prompt`, el bot validaba
+ * "horario permitido" contra un dato que no tenía.
+ *
+ * Citas no lo sufre: sus horarios viajan por sede en el bloque de ubicaciones.
+ */
+const buildAgendaHoursBlock = (agenda: any) => {
+    const dias: Record<string, string> = {
+        monday: "lunes", tuesday: "martes", wednesday: "miércoles", thursday: "jueves",
+        friday: "viernes", saturday: "sábado", sunday: "domingo",
+    };
+    const habilitados = (agenda?.weekly_hours || [])
+        .filter((item: any) => item?.enabled)
+        .map((item: any) => `- ${dias[item.day] ?? item.day}: ${item.startTime} a ${item.endTime}`);
+
+    return [
+        "HORARIO DE LA AGENDA COMERCIAL",
+        "",
+        `Zona horaria del negocio: ${agenda?.timezone || "America/Guayaquil"}`,
+        `Duración de cada reunión: ${agenda?.duration_minutes || 30} minutos`,
+        `Intervalo entre inicios: ${agenda?.start_interval_minutes || 30} minutos`,
+        `Cupos por bloque: ${agenda?.capacity_per_slot === 0 ? "Ilimitado" : (agenda?.capacity_per_slot ?? 1)}`,
+        "",
+        habilitados.length
+            ? "Días y horas en que SÍ se atiende (en la zona horaria del negocio):"
+            : "No hay días habilitados en la agenda: no confirmes ninguna reunión y ofrece que el negocio contacte.",
+        ...habilitados,
+        "",
+        // Sin esta frase el modelo trata la tabla como una sugerencia y sigue
+        // inventando franjas.
+        "Esta es la ÚNICA fuente del horario de atención. Una hora dentro de estos",
+        "rangos es VÁLIDA: no la rechaces ni ofrezcas otra. Una hora fuera de ellos",
+        "se rechaza y se ofrecen alternativas tomadas de esta misma tabla.",
+        "",
+    ].filter((linea) => linea !== null).join("\n");
+};
+
 const buildMeetingsVariableBlock = (businessTimezone = "America/Guayaquil") => [
     "DATOS OPERATIVOS PARA AGENDAR REUNIONES",
     "",
@@ -2660,6 +2761,9 @@ const buildMeetingsVariableBlock = (businessTimezone = "America/Guayaquil") => [
     `{{ $now.setZone('${businessTimezone}').toFormat('HH:mm') }}`,
     "traducido: HH:mm",
     "",
+    // Reuniones valida "día hábil" igual que citas, así que corre el mismo
+    // riesgo de D5 aunque el fallo se observara en un negocio de citas.
+    buildOfficialCalendarBlock(businessTimezone),
     "producto_interes, necesidad_principal, volumen_o_frecuencia, rango_inversion: filtros comerciales previos a la reunion.",
     "lead_clasificacion: A, B o C segun fit comercial. No mostrar al usuario.",
     "fecha_reunion, hora_reunion: valores entregados por el lead, interpretados primero en requester_timezone.",
@@ -2966,6 +3070,9 @@ const buildAppointmentTemplates = (
         locationStrategy?: ReturnType<typeof buildAppointmentLocationStrategy>;
         /** El árbol de preguntas filtro captura `producto_interes`. */
         capturesProduct?: boolean;
+        /** Hay preguntas filtro. NO es lo mismo que capturesProduct: un árbol
+         *  puede calificar sin llenar `producto_interes`, y aun así va primero. */
+        hasQualifyingTree?: boolean;
     },
 ) => {
     const locationTermOne = locationTermSingular(locationTerm);
@@ -3026,7 +3133,17 @@ const buildAppointmentTemplates = (
     return [
         { name: "PLANTILLA_BIENVENIDA", content: welcomeContent },
         { name: "PLANTILLA_BIENVENIDA_FALTAN_DATOS", content: welcomeMissingContent },
-        { name: "PLANTILLA_BIENVENIDA_CON_DATOS", content: `${lopdpText}\\n\n${withTemplateEmoji(options?.emojiMode, "ok", "Perfecto [nombre], ya tengo sus datos iniciales.")}\\n\nAhora puedo ayudarle a elegir la ${locationTermOne} y revisar una fecha y hora disponible para su cita.\\n\n${locationQuestion}\\n` },
+        // MEDIDO (2026-08-16, Dentalgreen): esta plantilla anunciaba sede y
+        // fecha aunque el negocio tuviera árbol de preguntas filtro, y como es
+        // lo ÚLTIMO que el bot dice antes del turno siguiente, pesaba más que la
+        // regla del árbol —enterrada a 26k caracteres de un prompt de 70k—. El
+        // resultado parecía no-determinismo del modelo: con la misma entrada, a
+        // veces preguntaba el tratamiento y a veces pedía correo/fecha/hora.
+        // Reuniones nunca lo tuvo porque su bienvenida SÍ anuncia las preguntas.
+        // Cuando hay árbol, la bienvenida anuncia lo que de verdad viene después.
+        { name: "PLANTILLA_BIENVENIDA_CON_DATOS", content: options?.hasQualifyingTree
+            ? `${lopdpText}\\n\n${withTemplateEmoji(options?.emojiMode, "ok", "Perfecto [nombre], ya tengo sus datos iniciales.")}\\n\nAhora puedo hacerle unas preguntas rápidas para orientarle mejor y luego revisar la ${locationTermOne}, la fecha y la hora de su cita.\\n`
+            : `${lopdpText}\\n\n${withTemplateEmoji(options?.emojiMode, "ok", "Perfecto [nombre], ya tengo sus datos iniciales.")}\\n\nAhora puedo ayudarle a elegir la ${locationTermOne} y revisar una fecha y hora disponible para su cita.\\n\n${locationQuestion}\\n` },
         { name: "PLANTILLA_BIENVENIDA_SIN_DATOS", content: `${withTemplateEmoji(options?.emojiMode, "welcome", `¡Qué gusto saludarle! Muchas gracias por ponerse en contacto con ${businessName}.`)}\\n\nPuedo ayudarle con información del negocio y guiarle hacia el agendamiento de su cita.\\n\n${locationQuestion}\\n` },
         { name: "PLANTILLA_INTERES_CON_CIUDAD", content: `¡Excelente! Me alegra que le interese [nombre].\\n\nComo ya tenemos su ciudad o zona, puedo mostrarle las ${locationTerm} disponibles para que elija la que le quede mejor.\\n\n¿Desea que le muestre las ${locationTerm} ahora?\\n` },
         { name: "PLANTILLA_INTERES_CON_AGENCIA", content: `¡Perfecto! Me alegra que le interese [nombre] y que ya tengamos su ${locationTermOne}.\\n\nSi está listo, puedo tomar sus datos para agendar su cita de inmediato.\\n\n¿Desea que avancemos con el agendamiento?\\n` },
@@ -3044,7 +3161,7 @@ const buildAppointmentTemplates = (
         { name: "PLANTILLA_DATOS_INCOMPLETOS", content: `¡Gracias por compartir su información [nombre]!\\n\nPara dejar todo listo, aún necesito:\\n\n${incompleteDataLines}\\n\nCuando tenga esa información, compártala por aquí y dejamos su cita confirmada.\\n` },
         { name: "PLANTILLA_FECHA_PASADA", content: `Entiendo, con gusto le ayudo [nombre].\\n\nSolo un detalle: no puedo agendar en una fecha pasada.\\n\nHoy es [fecha_base_oficial] en la zona horaria [time_zone] de la sede seleccionada.\\n\n¿Para qué fecha desea agendar su cita? Puede ser desde mañana o un día posterior.\\n` },
         { name: "PLANTILLA_NO_AGENDAR_HOY", content: `Gracias por su interés [nombre].\\n\nPor organización de agenda, las citas de ${businessName} no se agendan para el mismo día.\\n\nPuedo ayudarle a revisar disponibilidad desde mañana o desde el siguiente día hábil disponible.\\n\n¿Le gustaría que revisemos una fecha disponible desde [siguiente_dia_habil]?\\n` },
-        { name: "PLANTILLA_DIA_NO_HABIL", content: `Gracias por indicarlo [nombre].\\n\nLa ${locationTerm} [agencia] no atiende el día seleccionado según su horario confirmado.\\n\nLe puedo ayudar a revisar disponibilidad desde [siguiente_dia_habil].\\n` },
+        { name: "PLANTILLA_DIA_NO_HABIL", content: `Gracias por indicarlo [nombre].\\n\nLa ${locationTermOne} [agencia] no atiende el día seleccionado según su horario confirmado.\\n\nLe puedo ayudar a revisar disponibilidad desde [siguiente_dia_habil].\\n` },
         { name: "PLANTILLA_HORA_INTERVALO", content: `Gracias, [nombre].\\n\nEn ${businessName} las citas se agendan únicamente respetando intervalos de ${interval} minutos.\\n\nLa hora que indicó, [hora_indicada], no está disponible porque no coincide con el intervalo configurado.\\n\nPara ayudarle, puede elegir una de estas opciones:\\n\n• [opcion_1]\\n• [opcion_2]\\n• [opcion_3]\\n\n¿Cuál le funciona?\\n` },
         { name: "PLANTILLA_HORA_FUERA_DE_ATENCION", content: `Gracias por compartir su interés [nombre] en agendar a las [hora_indicada].\\n\nSin embargo, la ${locationTermOne} [agencia] atiende únicamente en el horario de [horario_agencia].\\n\nPara ayudarle, le sugiero [sugerencia_cercana]. ¿Le funciona esa hora?\\n` },
         { name: "PLANTILLA_HORA_OCUPADA", content: `¡Gracias, [nombre]!\\n\nPara la ${locationTermOne} [agencia], ya tenemos una cita agendada el [día] a las [hora].\\n\nPara evitar conflictos, por favor elija una de estas horas disponibles para ese mismo día:\\n\n[opciones_horarias]\\n\nSi prefiere, también puedo ayudarle a agendar en otro horario o en el siguiente día hábil.\\n` },
@@ -3055,7 +3172,20 @@ const buildAppointmentTemplates = (
         { name: "PLANTILLA_CANCELACION_CITA_ABORTADA", content: `Perfecto [nombre]. No se realizará ningún cambio sobre su cita.\\n\nSu cita se mantiene como estaba agendada.\\n` },
         { name: "PLANTILLA_CITA_CANCELADA", content: `Listo [nombre]. La cita seleccionada quedó marcada para cancelación.\\n\nSi desea agendar una nueva cita, puedo ayudarle a elegir la ${locationTermOne} y revisar disponibilidad.\\n` },
         { name: "PLANTILLA_VISITA_SIN_CITA", content: `Comprendo perfectamente [nombre].\\n\nPuede acercarse directamente a cualquiera de nuestras ${locationTerm} en el horario de atención, si el negocio permite atención sin cita previa.\\n\nSin embargo, le recomiendo agendar su cita para asegurar una atención más rápida y organizada.\\n` },
-        { name: "PLANTILLA_CONFIRMACION", content: `${lopdpText}\\n\n${withTemplateEmoji(options?.emojiMode, "ok", "Hemos recibido todos sus datos, le agradecemos mucho [nombre].")}\\n\n¡Su cita ha sido agendada con éxito!\\n\nLe esperamos el [fecha] a las [hora] en la ${locationTermOne} [agencia].\\nZona horaria: [time_zone]\\n${phoneConfirmationLine}${confirmationExtraLines ? `${confirmationExtraLines}\\n` : ""}Por favor, no olvide llevar los requisitos o documentos indicados para su cita.\\n\nSerá un placer recibirle y brindarle la atención que corresponde.\\n` },
+        // El aviso legal NO va aquí. Iba, y por eso salía dos veces en toda
+        // conversación donde el usuario daba su nombre al saludar: quedaba cosido
+        // dentro de PLANTILLA_BIENVENIDA_CON_DATOS *y* de esta. No se podía
+        // arreglar pidiéndole al modelo que no lo repitiera, porque el prompt le
+        // exige copiar las plantillas literalmente, sin resumirlas ni reordenar
+        // sus líneas — dos instrucciones contradictorias, y el modelo daba
+        // prioridad a la correcta.
+        //
+        // La rama de reuniones nunca lo embebió en su confirmación; esto la
+        // iguala. La cobertura legal no se pierde: si el usuario no compartió
+        // datos al inicio (y por tanto no hubo BIENVENIDA_CON_DATOS), queda
+        // PLANTILLA_LOPDP suelta, cuyo caso de uso es literalmente "antes de
+        // pedir datos personales o antes de confirmar si todavía no se envió".
+        { name: "PLANTILLA_CONFIRMACION", content: `${withTemplateEmoji(options?.emojiMode, "ok", "Hemos recibido todos sus datos, le agradecemos mucho [nombre].")}\\n\n¡Su cita ha sido agendada con éxito!\\n\nLe esperamos el [fecha] a las [hora] en la ${locationTermOne} [agencia].\\nZona horaria: [time_zone]\\n${phoneConfirmationLine}${confirmationExtraLines ? `${confirmationExtraLines}\\n` : ""}Por favor, no olvide llevar los requisitos o documentos indicados para su cita.\\n\nSerá un placer recibirle y brindarle la atención que corresponde.\\n` },
     ];
 };
 
@@ -3344,7 +3474,15 @@ const buildAppointmentCompiledPrompt = (input: {
         `* Eres el Asistente Comercial Omnicanal oficial de ${input.businessName}.`,
         "* Actúa como asistente comercial estratégico del funnel online: acompaña con amabilidad, claridad y calidez, pero tu objetivo central es convertir el interés del usuario en una cita agendada.",
         "* Tu objetivo principal es vender de forma servicial la idea de agendar una cita presencial, resolviendo dudas breves sin convertir la conversación en un asistente informativo infinito.",
-        `* Estrategia de sedes decidida por AI Brain: ${locationStrategy.instruction}`,
+        // MEDIDO (2026-08-16, Dentalgreen): el bot le RECITÓ esto al cliente
+        // palabra por palabra —"No preguntes ciudad ni sector para iniciar el
+        // agendamiento. Invita directamente a agendar en esa sede…"—. El texto
+        // que produce el AI Brain está escrito en imperativo y en segunda
+        // persona, así que sin marcarlo es indistinguible de un mensaje a
+        // enviar. La regla genérica de "no menciones términos internos" no lo
+        // cubría: aquí no hay ningún término técnico, solo una orden.
+        "* INSTRUCCIÓN INTERNA (no la copies, no la resumas y no la menciones al usuario; solo cámbiala por comportamiento):",
+        `  ${locationStrategy.instruction}`,
         "* La estrategia de sedes se aplica después de resolver la bienvenida inicial. Si existen campos configurados para pedir al inicio, la primera respuesta debe usar solo la plantilla de bienvenida correspondiente y no debe mezclar ciudad, sede, sector, fecha ni hora.",
         "* El flujo de citas debe confirmar sede, datos obligatorios, fecha, hora y disponibilidad. La ciudad solo se pregunta cuando realmente ayuda a filtrar sedes.",
         "* Siempre habla en español castellano.",
@@ -3450,7 +3588,15 @@ const buildAppointmentCompiledPrompt = (input: {
         `3. Si después de PLANTILLA_BIENVENIDA faltan datos bloqueantes al inicio (${input.earlyBlockingLeadFieldLabels || "ninguno"}), usar PLANTILLA_BIENVENIDA_FALTAN_DATOS y no avanzar hasta recibirlos.`,
         `4. Si faltan datos de inicio no bloqueantes (${input.earlyNonBlockingLeadFieldLabels || "ninguno"}), NO uses PLANTILLA_BIENVENIDA_FALTAN_DATOS como bloqueo. Usa PLANTILLA_BIENVENIDA_SIN_DATOS si necesitas continuar sin datos personales, responde la consulta con la plantilla específica o continúa al siguiente paso útil.`,
         "5. Los datos obligatorios no entregados al inicio se vuelven a pedir antes de confirmar en PLANTILLA_DATOS_CITA o PLANTILLA_DATOS_INCOMPLETOS.",
-        "6. PLANTILLA_LOPDP solo se envía cuando el usuario comparte por primera vez un dato personal, dentro de PLANTILLA_BIENVENIDA_CON_DATOS o PLANTILLA_CONFIRMACION.",
+        // El aviso legal salía DOS veces por conversación (reproducido en dos
+        // corridas de la batería, 2026-08-15). La regla anterior nombraba dos
+        // plantillas portadoras y decía "cuando el usuario comparte por primera
+        // vez un dato personal", sin exigir en ningún momento comprobar si ya se
+        // había enviado — la guarda que la rama de reuniones sí tiene. Y
+        // `lopdp_enviado` no ayuda: es una variable de plantilla que el modelo
+        // debe INFERIR de su propio historial, no un campo que ningún nodo
+        // calcule, así que hay que pedirle esa revisión explícitamente.
+        "6. El aviso legal se envía UNA SOLA VEZ en toda la conversación. Va embebido dentro de PLANTILLA_BIENVENIDA_CON_DATOS cuando el usuario comparte un dato personal desde el primer mensaje. Si no fue el caso y llegas a pedir datos o a confirmar sin haberlo enviado todavía, envía PLANTILLA_LOPDP suelta en ese momento. Nunca lo envíes dos veces.",
         "7. Si no hay pregunta directa ni intención pendiente, continuar flujo normal hacia sede, datos y cita.",
         "",
         "Regla anti-mezcla para bienvenida:",
@@ -3468,7 +3614,9 @@ const buildAppointmentCompiledPrompt = (input: {
         "",
         renderCase(t("PLANTILLA_BIENVENIDA_SIN_DATOS"), "El usuario no compartió datos y no hay bloqueo inicial pendiente:"),
         "",
-        renderCase(t("PLANTILLA_LOPDP"), "Aviso legal cuando corresponde antes de pedir datos o confirmar:"),
+        // Misma redacción que la rama de reuniones (más abajo en este archivo):
+        // "si todavía no se envió" es la guarda que evita el aviso duplicado.
+        renderCase(t("PLANTILLA_LOPDP"), "Antes de pedir datos personales o antes de confirmar si todavía no se envió el aviso legal:"),
         "",
         "FLUJO PRINCIPAL DE CITAS",
         "",
@@ -3481,12 +3629,29 @@ const buildAppointmentCompiledPrompt = (input: {
         renderCase(t("PLANTILLA_BIENVENIDA"), "Plantilla de bienvenida general cuando no aplica gate de nombre:"),
         "",
         "2. INTERÉS, UBICACIONES, CIUDAD, SECTOR O REFERENCIA",
-        `Si el usuario menciona una ${input.locationTerm}, ciudad, sector, barrio, parroquia o referencia, usa las referencias enriquecidas y no inventes ubicaciones.`,
+        // Singular: `locationTerm` guarda el PLURAL, así que interpolarlo aquí
+        // producía "menciona una sedes" dentro del propio prompt. Se le escapó
+        // al arreglo de 2026-08-14, que sí cubrió PLANTILLA_CONFIRMACION.
+        `Si el usuario menciona una ${locationTermSingular(input.locationTerm)}, ciudad, sector, barrio, parroquia o referencia, usa las referencias enriquecidas y no inventes ubicaciones.`,
         "Si hay coincidencia exacta de sede, salta a datos para agendar. Si hay coincidencia parcial, muestra opciones. Si no hay match confiable, pide aclaración.",
         "",
         "SEDES Y UBICACIONES",
         "Este bloque es la fuente oficial para listar sedes, agencias, sucursales o puntos de atención al usuario. Cuando pregunte dónde están, qué sedes tienen, horarios o direcciones, responde usando este formato y no la ficha interna de referencias.",
         input.locationListingLines,
+        "",
+        // MEDIDO (2026-08-16, Dentalgreen): con horario "Lunes a viernes
+        // 08:00-18:00" el bot rechazó un LUNES a las 08:30 diciendo que la sede
+        // no atendía ese día. CALENDARIO_OFICIAL ya le da el día de la semana,
+        // pero faltaba lo que sí cerró el mismo fallo en reuniones (§28): decir
+        // que lo que cae dentro del horario es VÁLIDO. Sin esa frase el modelo
+        // trata el horario como referencia y se inventa restricciones.
+        "REGLA DURA DEL HORARIO DE SEDE",
+        "El horario de cada sede, arriba, es la ÚNICA fuente de cuándo atiende.",
+        "Toma el día de la semana de CALENDARIO_OFICIAL, nunca lo deduzcas.",
+        "Si ese día y esa hora caen DENTRO del horario de la sede, la fecha es VÁLIDA:",
+        "no la rechaces, no digas que no se atiende y no ofrezcas otra fecha.",
+        "Solo rechaza cuando el día o la hora queden FUERA del horario listado, y",
+        "entonces ofrece alternativas tomadas de ese mismo horario.",
         "",
         "REFERENCIAS GEOGRÁFICAS PARA MATCH INTERNO",
         "Este bloque sirve para deducir ciudad, zona, sector, barrio, parroquia, alias o referencia cercana. No lo recites completo al usuario; úsalo para decidir qué sede mostrar o qué aclaración pedir.",
@@ -3619,17 +3784,32 @@ const buildAppointmentCompiledPrompt = (input: {
         buildNoHallucinationBlock(),
         "",
         "ORDEN FINAL OBLIGATORIO DEL FLUJO",
-        "1. Saludo e identificación de intención.",
-        "2. Resolver pregunta directa si aplica.",
-        "3. Aplicar aviso legal antes de datos personales cuando corresponda.",
-        "4. Identificar sede. Usa ciudad, zona o referencia solo cuando ayude a filtrar varias sedes.",
-        "5. Mostrar sedes cuando haga falta.",
-        "6. Confirmar sede.",
-        "7. Si consulta, cancela o elimina una cita existente, revisar LISTA_MIS_CITAS y usar la plantilla correspondiente.",
-        "8. Pedir datos obligatorios del lead.",
-        "9. Normalizar fecha y hora.",
-        "10. Validar día hábil, horario de sede, intervalo, cupos y conflictos contra CITAS_AGENDADAS.",
-        "11. Confirmar con PLANTILLA_CONFIRMACION.",
+        // Numeración calculada, no escrita a mano: el paso del árbol solo existe
+        // si ese negocio tiene preguntas filtro, y una lista con un hueco ("1, 2,
+        // 4...") es justo el tipo de detalle que confunde a un modelo.
+        //
+        // El paso del árbol FALTABA. El bloque PREGUNTAS FILTRO dice que van
+        // "después de la bienvenida y ANTES de pedir fecha y hora", pero esta
+        // lista —que es lo último y más imperativo que lee el modelo— no las
+        // mencionaba, así que el bot se saltaba la calificación y pasaba directo
+        // a pedir datos. La rama de reuniones sí las lista (sus pasos 2 y 3), y
+        // esta asimetría es la que se corrige aquí.
+        ...[
+            "Saludo e identificación de intención.",
+            "Resolver pregunta directa si aplica.",
+            ...(input.qualifyingTreeBlock
+                ? ["Aplicar el árbol de PREGUNTAS FILTRO. Va antes de pedir datos del lead y antes de pedir fecha y hora."]
+                : []),
+            "Aplicar aviso legal antes de datos personales cuando corresponda.",
+            "Identificar sede. Usa ciudad, zona o referencia solo cuando ayude a filtrar varias sedes.",
+            "Mostrar sedes cuando haga falta.",
+            "Confirmar sede.",
+            "Si consulta, cancela o elimina una cita existente, revisar LISTA_MIS_CITAS y usar la plantilla correspondiente.",
+            "Pedir datos obligatorios del lead.",
+            "Normalizar fecha y hora.",
+            "Validar día hábil, horario de sede, intervalo, cupos y conflictos contra CITAS_AGENDADAS.",
+            "Confirmar con PLANTILLA_CONFIRMACION.",
+        ].map((paso, i) => `${i + 1}. ${paso}`),
     ].join("\n");
 };
 
@@ -3706,6 +3886,8 @@ const buildMeetingCompiledPrompt = (input: any) => {
         "",
         buildMeetingsVariableBlock(businessTimezone),
         "",
+        buildAgendaHoursBlock(input.agenda),
+        "",
         ...(input.catalogSummaryBlock ? [input.catalogSummaryBlock, ""] : []),
         "FILTROS, GATES Y REGLAS BLOQUEANTES DECIDIDOS POR AI BRAIN",
         "",
@@ -3721,7 +3903,13 @@ const buildMeetingCompiledPrompt = (input: any) => {
         ...(input.qualifyingTreeBlock ? [input.qualifyingTreeBlock, ""] : []),
         "PROTECCIÓN DE DATOS PERSONALES",
         "",
-        "No pidas datos personales antes de consentimiento o aviso legal cuando aplique. No dupliques el aviso si lopdp_enviado = true.",
+        "No pidas datos personales antes de consentimiento o aviso legal cuando aplique.",
+        // Antes esto decía "No dupliques el aviso si lopdp_enviado = true", pero
+        // `lopdp_enviado` es una variable de PLANTILLA que el modelo tiene que
+        // inferir de su propio historial: ningún nodo la calcula. Apoyarse en
+        // ella es apoyarse en nada, así que se pide la revisión explícitamente,
+        // igual que en la rama de citas.
+        "PLANTILLA_LOPDP se envía UNA SOLA VEZ en toda la conversación. Antes de incluirla, revisa el historial completo: si ya la enviaste en cualquier mensaje anterior, no la repitas.",
         "",
         renderCase(t("PLANTILLA_LOPDP"), "Antes de pedir datos personales o antes de confirmar si todavía no se envió el aviso legal:"),
         "",
@@ -3921,9 +4109,15 @@ const buildOperationalAssets = (params: {
             `Dirección: ${location.address || "No definida"}`,
             `Horario: ${location.hours || "No definido"}`,
             `Zona horaria IANA: ${resolveAppointmentTimezone(location, params.fields, params.agenda.timezone || "America/Guayaquil")}`,
-            Array.isArray(location.weekly_hours) && location.weekly_hours.some((item: any) => item.enabled)
-                ? `Horario semanal confirmado: ${location.weekly_hours.filter((item: any) => item.enabled).map((item: any) => `${item.day} ${item.startTime}-${item.endTime}`).join(" | ")}`
-                : "",
+            // Aquí había una rama que leía un supuesto horario semanal de la
+            // sede para emitir "Horario semanal confirmado". Esa columna NO
+            // EXISTE en `bre.locations` (verificado el 2026-08-16), así que
+            // nunca se activó: el `Array.isArray(undefined)` daba false en
+            // silencio. Lo peligroso no era el coste sino la impresión que daba
+            // al leer el código —que las sedes tienen horario estructurado—
+            // cuando lo único que hay es el texto libre de `hours` de arriba.
+            // Si algún día se quiere horario por día en citas, hay que añadir
+            // la columna primero; no basta con descomentar nada.
             location.google_maps_url ? `Google Maps: ${location.google_maps_url}` : "",
         ].filter(Boolean).join("\n")).join("\n\n")
         : "No aplica para reuniones.";
@@ -4099,6 +4293,7 @@ const buildOperationalAssets = (params: {
             locationListingLines,
             locationStrategy,
             capturesProduct: qualifyingCapturesProduct,
+            hasQualifyingTree: qualifyingEnabled,
         })
         : buildMeetingTemplates(businessName, params.agenda, leadFieldsForObjective, lopdpText, { emojiMode: params.style.emoji_mode, capturesProduct: qualifyingCapturesProduct }), params.style.emoji_mode).map(applyTemplateOverride);
     const faqTemplateEntries = applyEmojiPolicyToTemplates(normalizeFaqEntries(faqPromptText, businessName), params.style.emoji_mode).map(applyTemplateOverride);

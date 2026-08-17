@@ -21,14 +21,31 @@ import test from "node:test";
 import { fileURLToPath } from "node:url";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
-const source = readFileSync(path.join(root, "supabase/functions/onboarding-bre-api/index.ts"), "utf8");
+const sourceRaw = readFileSync(path.join(root, "supabase/functions/onboarding-bre-api/index.ts"), "utf8");
+
+/**
+ * Los saltos de línea de las plantillas viajan ESCAPADOS en el fuente (`\n` son
+ * dos caracteres), así que en `...\nLa ${locationTerm}` el determinante viene
+ * precedido por una `n` literal y `\b` no ve frontera de palabra ahí.
+ *
+ * Por eso la primera versión de este test daba verde teniendo delante
+ * `PLANTILLA_DIA_NO_HABIL`, que decía "La sedes [agencia] no atiende…" — el
+ * mensaje con el que el bot rechaza una cita. Se normaliza el escape a espacio
+ * para mirar el texto como lo lee el cliente, no como está escrito.
+ */
+const source = sourceRaw.replace(/\\n/g, " ");
 
 /** Determinantes singulares en español que exigen sustantivo en singular. */
 const DETERMINANTES_SINGULARES = ["la", "una", "esta", "esa", "cada", "su", "cuál", "nuestra"];
 
 test("ningún determinante singular precede al término en plural", () => {
+    // Cubre `${locationTerm}` Y `${input.locationTerm}` (o cualquier objeto que
+    // lo lleve). La primera versión solo miraba la forma pelada, y por eso se
+    // le escapó "menciona una ${input.locationTerm}" en el bloque del flujo de
+    // citas, que salió al prompt como "menciona una sedes" el 2026-08-15.
+    // La forma envuelta `${locationTermSingular(...)}` no casa: termina en ")}".
     const patron = new RegExp(
-        `\\b(${DETERMINANTES_SINGULARES.join("|")})\\s+\\$\\{locationTerm\\}`,
+        `\\b(${DETERMINANTES_SINGULARES.join("|")})\\s+\\$\\{\\s*(?:[A-Za-z_$][\\w$]*\\.)*locationTerm\\s*\\}`,
         "gi",
     );
     const hallazgos = [...source.matchAll(patron)].map((m) => {
