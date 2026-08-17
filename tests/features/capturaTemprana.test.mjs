@@ -77,3 +77,25 @@ test("NO confunde un importe con un telefono", () => {
     assert.equal(extraerCelular("mi presupuesto es 120000"), null, "6 digitos: demasiado corto para movil");
     assert.equal(extraerCelular("cuesta 45"), null);
 });
+
+/**
+ * MEDIDO (2026-08-17, memoria/conversacion-larga turno 17): el bot volvio a
+ * pedir el nombre. El caso empieza con "Buenas, habla Mariana Solis" y el
+ * extractor solo aceptaba "me llamo" / "mi nombre es", asi que nunca lo
+ * capturo, el atributo quedo vacio y a los 30 mensajes el nombre se salio de la
+ * ventana de memoria.
+ *
+ * "habla X" es como se presenta media Latinoamerica por telefono. Los patrones
+ * eran demasiado estrechos para el uso real.
+ */
+test("captura el nombre con 'habla X', que es como se presenta mucha gente", () => {
+    assert.equal(extraerNombre("Buenas, habla Mariana Solis"), "Mariana Solis");
+    assert.equal(extraerNombre("Hola, le habla Juan Perez"), "Juan Perez");
+});
+
+test("'habla' seguido de un idioma NO es un nombre", () => {
+    // El riesgo obvio de aceptar "habla X".
+    assert.equal(extraerNombre("habla espanol?"), null);
+    assert.equal(extraerNombre("alguien habla ingles"), null);
+    assert.equal(extraerNombre("se habla castellano aqui"), null);
+});

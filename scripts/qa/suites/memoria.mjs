@@ -196,4 +196,21 @@ export default [
         ],
         final: [saludaUnaSolaVez()],
     },
+
+    {
+        id: "memoria/captura-temprana",
+        negocio: "test3",
+        aislamiento: "negocio",
+        porque: "Hasta 2026-08-17 el nombre, correo y celular SOLO se escribian en el contacto de Chatwoot al confirmar la cita (save data1 cuelga de label \"CITA AGENDADA\"). Un lead que conversa y NO agenda no dejaba sus datos en ninguna parte, y son la mayoria: en el dashboard salia sin nombre y en Seguimiento nadie sabia a quien llamaba. Este caso vigila que se guarden SIN agendar; si no, se pierde en silencio otra vez.",
+        turnos: [
+            { yo: "Hola, me llamo {NOMBRE}, mi correo es {EMAIL} y mi celular es {TELEFONO}" },
+        ],
+        final: [
+            atributoContacto("nombre_completo").contiene("{NOMBRE}"),
+            atributoContacto("correo").contiene("{EMAIL}"),
+            atributoContacto("celular").contiene("{TELEFONO}"),
+            // Preguntar no agenda nada: la captura es previa al agendamiento.
+            filas.citas({ estado: "scheduled" }).cuenta(0),
+        ],
+    },
 ];

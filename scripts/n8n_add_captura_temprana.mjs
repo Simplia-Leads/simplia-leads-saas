@@ -27,9 +27,14 @@
  * en los correos y en la confirmación, y el cliente lo lee.
  *
  * Por eso NO se acepta "soy X": "soy de Quito" daría "de Quito" como nombre. Se
- * exige "me llamo" o "mi nombre es". Se pierden capturas —una respuesta con el
- * nombre a secas no se detecta— y se prefiere perderlas: ese caso lo sigue
- * cubriendo `save data1` al confirmar, exactamente como hasta ahora.
+ * exigen fórmulas inequívocas: "me llamo", "mi nombre es", "(le) habla". Se
+ * pierden capturas —una respuesta con el nombre a secas no se detecta— y se
+ * prefiere perderlas: ese caso lo sigue cubriendo `save data1` al confirmar.
+ *
+ * Los patrones han crecido a base de que la BATERÍA cace formas reales: "habla
+ * X" se añadió cuando `memoria/conversacion-larga` fallo en el turno 17 con
+ * "Buenas, habla Mariana Solis". Si aparece otra forma comun, se añade con su
+ * guarda y su test — no se relajan las existentes.
  */
 import { mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
@@ -64,14 +69,20 @@ export const EXTRACTOR_JS = `
 // Se acepta "me llamo" / "mi nombre es". NO se acepta "soy X": "soy de Quito"
 // daria "de Quito" como nombre. La respuesta con el nombre a secas tampoco se
 // detecta — ese caso lo sigue cubriendo save data1 al confirmar.
+// "habla X" / "le habla X" se anadio despues de que la bateria lo cazara: el
+// caso memoria/conversacion-larga empieza con "Buenas, habla Mariana Solis", el
+// extractor no lo reconocia, el atributo quedaba vacio y a los 30 mensajes el
+// bot volvia a pedir el nombre. Es como se presenta media Latinoamerica.
 function extraerNombre(texto) {
-  const m = String(texto || "").match(/\\b(?:me llamo|mi nombre es)\\s+([^\\n,.;:!?]{2,60})/i);
+  const m = String(texto || "").match(/\\b(?:me llamo|mi nombre es|(?:le )?habla)\\s+([^\\n,.;:!?]{2,60})/i);
   if (!m) return null;
   const bruto = m[1].trim().replace(/\\s+/g, " ");
   // Entre 1 y 4 palabras, solo letras (con tildes) y espacios.
   if (!/^[a-zA-ZáéíóúñüÁÉÍÓÚÑÜ]+(?: [a-zA-ZáéíóúñüÁÉÍÓÚÑÜ]+){0,3}$/.test(bruto)) return null;
   // Descarta arranques que no son un nombre.
   if (/^(de|del|la|el|los|las|un|una|para|por|con|sin)\\b/i.test(bruto)) return null;
+  // El riesgo de aceptar "habla X": "habla espanol", "alguien habla ingles".
+  if (/^(espa[nñ]ol|castellano|ingl[eé]s|english|portugu[eé]s|franc[eé]s|italiano|alem[aá]n)\\b/i.test(bruto)) return null;
   return bruto;
 }
 
@@ -138,7 +149,22 @@ const run = async () => {
         const wf = await api("GET", `/workflows/${id}`);
         writeFileSync(path.join(backupDir, `${objetivo}_pre_captura_${stamp}Z.json`), JSON.stringify(wf, null, 2), "utf8");
 
-        if (wf.nodes.some((n) => n.name === NODO_EXTRAER)) { console.log("  ya aplicado"); continue; }
+        const existente = wf.nodes.find((n) => n.name === NODO_EXTRAER);
+        if (existente) {
+            // Reaplicar SOLO actualiza el codigo del extractor. Los patrones han
+            // crecido a base de que la bateria cace formas reales de presentarse
+            // ("habla X"), asi que hace falta poder refrescarlo sin recablear.
+            existente.parameters.jsCode = EXTRACTOR_JS;
+            if (apply) {
+                await api("PUT", `/workflows/${id}`, { name: wf.name, nodes: wf.nodes, connections: wf.connections, settings: { executionOrder: "v1" } });
+                const tras = await api("GET", `/workflows/${id}`);
+                const c = tras.nodes.find((n) => n.name === NODO_EXTRAER).parameters.jsCode || "";
+                console.log(c.includes("le )?habla") ? "  OK  extractor actualizado" : "  MAL no se actualizo");
+            } else {
+                console.log("  (dry-run: actualizaria el extractor)");
+            }
+            continue;
+        }
         const score = wf.nodes.find((n) => n.name === "SCORE UPDATE");
         if (!score) { console.error(`  ABORTA: no existe SCORE UPDATE en ${objetivo}`); process.exit(1); }
         const salida = wf.connections["SCORE UPDATE"]?.main?.[0] ?? [];
