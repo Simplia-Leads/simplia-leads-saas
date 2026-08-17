@@ -62,6 +62,11 @@ Documentos de dirección/PMO. Códigos **SL-PMO**. Fuente canónica (antes viví
 | `README.md` | Índice, fuentes de verdad y mapa documental del módulo | 🟢 |
 | `MONITOREO_PROVEEDORES_E_INCIDENTES_SIMPLIALEADS.md` / `.docx` | Manual funcional, técnico y operativo de inicio a fin: estados, arquitectura, datos, seguridad, correo, avisos, despliegue, runbook, rollback, pruebas y evidencia productiva | 🟢 |
 
+## `qa/` — Batería conversacional contra los bots reales (🟢 vivo)
+| Documento | Qué es | Estado |
+|---|---|---|
+| `BATERIA_CONVERSACIONAL.md` | Cómo correr los 25 casos contra los 5 negocios en producción, qué cierra cada suite, y las trampas que cuestan tiempo si se redescubren (perfil Wait, republicar prompts, restaurar `restrictions`) | 🟢 |
+
 ## `payments-qa/` — Pruebas de pagos y facturación (🟢 vivos)
 | Documento | Qué es | Estado |
 |---|---|---|

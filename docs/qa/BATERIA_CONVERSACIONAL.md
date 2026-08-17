@@ -1,0 +1,156 @@
+# Batería conversacional contra los bots reales
+
+**Estado:** 28 casos / 101 turnos sobre los 5 negocios de prueba · v1.1 · 2026-08-17
+
+Conduce conversaciones guionizadas contra los bots **en producción** y afirma
+cosas sobre la respuesta **y sobre el estado guardado**. No es un simulador: los
+mensajes entran por Chatwoot, los contesta n8n y las filas se escriben de verdad.
+
+## Por qué existe
+
+Este pipeline **degrada en silencio y n8n sigue reportando `success`**. Los tres
+defectos más caros de 2026-08 no reventaron nada:
+
+- El extractor de reuniones guardaba la descripción en prosa en la columna
+  `product`. Ningún error.
+- Reuniones ignoraba `capacity_per_slot` y rechazaba solicitantes con huecos
+  libres. Ningún error.
+- El bot rechazaba citas en días laborables válidos por calcular mal el día de
+  la semana. Ningún error.
+
+El arnés anterior (`bot-conversation.mjs`) imprimía la transcripción y no
+afirmaba nada, así que un fallo solo se veía si alguien leía el texto con
+atención. Aquí **cada turno lleva expectativas y el veredicto de agendamiento lo
+da la FILA en base de datos**, no lo bonito que suene la respuesta.
+
+## Cómo se corre
+
+```sh
+set -a && . ./.env.qa && set +a          # SUPABASE_SERVICE_ROLE, N8N_API_KEY, QA_BUSINESS_PASSWORD
+
+node scripts/qa/run-bot-suite.mjs --plan             # los 28 casos, sin gastar turnos
+node scripts/qa/run-bot-suite.mjs --solo-preflight   # 8 comprobaciones, cero turnos
+node scripts/qa/run-bot-suite.mjs                    # todo
+node scripts/qa/run-bot-suite.mjs --suites ajustes,reuniones
+node scripts/qa/run-bot-suite.mjs --suites memoria --negocios test2
+node scripts/qa/run-bot-suite.mjs --limpiar          # borra las citas de prueba
+```
+
+**El perfil rápido es obligatorio mientras se prueba**, o cada turno tarda 90 s:
+
+```sh
+node scripts/n8n_set_wait_seconds.mjs --pruebas --apply
+# ... correr la batería ...
+node scripts/n8n_set_wait_seconds.mjs --produccion --apply   # SIEMPRE al terminar
+```
+
+Dejarlo en `--pruebas` degrada el agrupado de mensajes de los clientes reales.
+
+## Principio rector
+
+**Cada aserción se deriva de la configuración del negocio, nunca se fija a
+mano.** Se incumplió una vez —afirmando `email` en un negocio que no captura
+correo— y produjo un falso positivo. Por eso existe `siCapturaCampo(...)`: un
+caso que exige un dato que ESE negocio no configuró está mal escrito, no es un
+fallo del bot.
+
+## Los 5 negocios
+
+| Negocio | Objetivo | Cupo | Campos | Árbol filtro |
+|---|---|---|---|---|
+| Dentalgreen (test1) | citas | 1 | `full_name*`, `phone`, `email*` | sí, 2 preguntas, raíz obligatoria |
+| Hela Spa (test2) | citas | 2 | `full_name*`, `phone` | no (control) |
+| Coriesgos (test3) | citas | 1 | `full_name*`, `phone` | no (control) |
+| Muebles Valencia (test4) | reuniones | 3 | `full_name*`, `phone`, `email*`, `city*` | no |
+| Ciudaris (test5) | reuniones | 1 | `full_name*`, `phone`, `email*`, `city*` | sí, 2 preguntas, raíz obligatoria |
+
+Hela Spa y Coriesgos son deliberadamente los **controles negativos**: sirven para
+demostrar que la batería NO exige lo que el negocio no configuró.
+
+## Las suites
+
+| Suite | Qué cierra |
+|---|---|
+| `memoria/` | no vuelve a pedir lo ya dado, corrige un dato, entiende un número contra una lista |
+| `arbol/` | una pregunta por mensaje, la raíz obligatoria bloquea, cierra rama o continúa según la opción, y el `producto` acaba en la columna **y** en el atributo de Chatwoot |
+| `cupos/` | el aforo del onboarding se respeta en los dos objetivos; la misma persona no duplica |
+| `bloqueantes/` | un campo `required` impide confirmar; uno opcional no |
+| `entrega/` | ≤5 mensajes por turno, ninguna viñeta suelta, nada por encima del tope, y lo entregado concuerda con la memoria |
+| `aislamiento/` | un negocio no conoce sedes ni catálogo de otro |
+| `correo/` | Dentalgreen envía confirmación; Hela Spa (sin `email`) no envía y **no falla** |
+| `reuniones/` | camino feliz con las 3 zonas horarias, `meeting_link`/`meeting_id` y producto canónico |
+| `ajustes/` | guardar → publicar → el prompt compilado cambia → **el bot lo usa** → restaurar |
+| `rag/` | responde con SU catálogo, no inventa precios, y no se cuela el catálogo de otro negocio |
+
+## Cosas que cuestan tiempo si se redescubren
+
+- **La contraseña de los negocios ya no vale.** Las acciones de Ajustes exigen un
+  JWT de usuario con rol `company_owner`/`company_admin`: `platform_admin` recibe
+  **403** y la `service_role` resuelve a "sin usuario". `lib/ajustes.mjs` emite un
+  enlace de acceso con la service_role y lo canjea — deliberadamente **no
+  destructivo**, no toca la contraseña de nadie ni invalida sesiones abiertas,
+  cosa que sí haría un `admin/users` con `password`. Son cuentas reales en uso.
+
+- **Un cambio en el compilador no llega solo a ningún negocio.** Hay que
+  desplegar `onboarding-bre-api` **y** correr
+  `node scripts/qa/republicar-prompts.mjs --apply`. Ya pasó que los 5 corrían
+  prompts viejos mucho después de que el código estuviera desplegado.
+
+- **`restrictions` no se puede restaurar a vacío por API.** Los 5 negocios lo
+  tienen vacío y la acción exige ≥3 caracteres. Por eso `ajustes/` restaura
+  escribiendo directo en `bre.context_fields` y **después** fuerza un recompilado
+  guardando `behavior` con sus mismos valores. Sin ese segundo paso el centinela
+  se va de la base pero **sigue vivo en el prompt publicado**.
+
+- **Revertir NO es `rollback_prompt_version`.** El rollback republica la versión
+  vieja pero deja el centinela en `context_fields`, así que el siguiente guardado
+  del negocio lo recompilaría de vuelta sin que nadie lo note.
+
+- **La memoria NO conserva el nombre de la plantilla.** Medido: 0 de 100 mensajes
+  lo llevan. Los matchers de plantilla son **informativos y nunca fallan por
+  ausencia** — un matcher que falla siempre es ruido, y el ruido hace que nadie
+  vuelva a mirar la batería.
+
+- **El troceador entrega a Chatwoot con pausas.** Leer justo después del último
+  turno deja fuera los últimos trozos y da falsos "mensajes perdidos"; por eso el
+  runner espera antes de mirar lo entregado.
+
+## Riesgos que la batería asume
+
+1. Escribe contactos y citas de prueba en el Chatwoot y el embudo de 5 negocios
+   reales. Los limpia al terminar (`--limpiar` los borra a mano).
+2. **Cada turno lo paga la clave OpenAI del propio negocio.**
+3. `ajustes/` deja versiones extra en el historial de Coriesgos. Es inevitable:
+   publicar crea versión.
+4. `correo/` envía correos **de verdad** desde el Gmail del negocio.
+
+## Ver también
+
+- `N8N_WORKFLOW.md` §22-§31 — los defectos que encontró y cómo se arreglaron.
+- `scripts/qa/lib/matchers.mjs` — el vocabulario de aserciones y por qué cada
+  capa es más o menos fiable.
+- `tests/features/qaMatchers.test.mjs` — 27 tests del propio verificador.
+
+## Falsos positivos que costaron tiempo (y por qué importan tanto)
+
+Un matcher que acusa en falso es **peor que no tenerlo**: manda a investigar el
+producto cuando el fallo está en la prueba, y a la tercera vez nadie vuelve a
+mirar la batería. Tres reales, todos del 2026-08-17:
+
+- **`noInventaPrecio` leía "95,000" como 95.** Ciudaris dijo un precio que SÍ
+  está en su catálogo y quedó acusado de inventárselo. La coma se trataba
+  siempre como decimal, y en español es separador de miles tan a menudo como
+  decimal. Peor aún: la expresión captura el punto final de la frase, así que
+  "45,00." se leía como 4500. Regla actual: con los dos separadores manda el
+  último; con uno solo, si le siguen exactamente 3 dígitos es de miles.
+- **`unaPreguntaPorMensaje` contaba palabras clave, no preguntas.** "¿Para cuándo
+  le gustaría empezar con el tratamiento?" contiene la clave de P1
+  (`tratamiento`) y la de P2 (`empezar`), y es UNA pregunta. Ahora se cuentan
+  frases interrogativas.
+- **Un guion que ignoraba la configuración del negocio.** El primer caso de
+  `rag/` preguntaba por productos en el turno 1, y Dentalgreen tiene el nombre
+  como campo bloqueante: el bot pedía el nombre — correctamente — y el caso lo
+  reportaba como que no sabía responder. Es justo el principio rector incumplido.
+
+**Antes de aceptar un fallo de la batería, comprobar si el caso está bien
+escrito.** Aproximadamente la mitad de los fallos de esta ronda eran del test.
