@@ -3157,7 +3157,13 @@ const buildAppointmentTemplates = (
         { name: "PLANTILLA_UBICACIONES_CON_CIUDAD", content: `Con mucho gusto [nombre]. Estas son nuestras ${locationTerm} en {zona_o_ciudad}:\\n\n{listado_agencias_con_formato}\\n\n¿En qué ${locationTerm} desea agendar su cita?\\n` },
         { name: "PLANTILLA_REFERENCIA_CERCANA_SIN_CIUDAD", content: `¡Gracias por compartir su ubicación de referencia [nombre]!\\n\nPara ayudarle mejor, ¿podría confirmarme desde qué ciudad nos escribe?\\n\nAsí podré mostrarle todas las ${locationTerm} disponibles en su zona.\\n` },
         { name: "PLANTILLA_REFERENCIA_MATCH", content: `¡Gracias por compartir su ubicación [nombre]!\\n\nPor la referencia que nos da, la ${locationTermOne} más cercana sería:\\n\n• [Nombre de la sede]\\nDirección: [dirección completa]\\nHorario: [horario de atención]\\nGoogle Maps: [Google maps link]\\n\n¿Desea agendar su cita en esta ${locationTermOne}?\\n` },
-        { name: "PLANTILLA_DATOS_CITA", content: `${withTemplateEmoji(options?.emojiMode, "calendar", `¡${businessName}! Encantados de atenderle [nombre]`)}\\n\nPara agendar su cita y brindarle una atención segura y personalizada, necesitamos los siguientes datos:\\n\n${appointmentDataLines}\\n¡Compártanos esta información y le agendamos su cita hoy mismo!\\n` },
+        // Si la BIENVENIDA ya pide datos, esta plantilla —que los lista TODOS—
+        // ni siquiera se emite. Quitar su caso del flujo no bastaba: seguia en el
+        // catalogo y el modelo la escogia igual. Ver §27: no basta con pedirle que
+        // no use una plantilla, hay que no darsela.
+        ...(welcomeFields.length ? [] : [
+            { name: "PLANTILLA_DATOS_CITA", content: `${withTemplateEmoji(options?.emojiMode, "calendar", `¡${businessName}! Encantados de atenderle [nombre]`)}\\n\nPara agendar su cita y brindarle una atención segura y personalizada, necesitamos los siguientes datos:\\n\n${appointmentDataLines}\\n¡Compártanos esta información y le agendamos su cita hoy mismo!\\n` },
+        ]),
         { name: "PLANTILLA_DATOS_INCOMPLETOS", content: `¡Gracias por compartir su información [nombre]!\\n\nPara dejar todo listo, aún necesito:\\n\n${incompleteDataLines}\\n\nCuando tenga esa información, compártala por aquí y dejamos su cita confirmada.\\n` },
         { name: "PLANTILLA_FECHA_PASADA", content: `Entiendo, con gusto le ayudo [nombre].\\n\nSolo un detalle: no puedo agendar en una fecha pasada.\\n\nHoy es [fecha_base_oficial] en la zona horaria [time_zone] de la sede seleccionada.\\n\n¿Para qué fecha desea agendar su cita? Puede ser desde mañana o un día posterior.\\n` },
         { name: "PLANTILLA_NO_AGENDAR_HOY", content: `Gracias por su interés [nombre].\\n\nPor organización de agenda, las citas de ${businessName} no se agendan para el mismo día.\\n\nPuedo ayudarle a revisar disponibilidad desde mañana o desde el siguiente día hábil disponible.\\n\n¿Le gustaría que revisemos una fecha disponible desde [siguiente_dia_habil]?\\n` },
@@ -3440,6 +3446,10 @@ const buildAppointmentCompiledPrompt = (input: {
     nearestLocationMapLines: string;
     locationStrategy: ReturnType<typeof buildAppointmentLocationStrategy>;
     leadFieldLines: string;
+    /** Campos que la BIENVENIDA ya pide. Si los hay, la plantilla de "todos los
+     *  datos" sobra: al llegar a DATOS PARA AGENDAR no puede ser cierto que no
+     *  se haya entregado ninguno. Ver el comentario de ese bloque. */
+    earlyLeadFields?: Array<{ fieldKey: string; label: string; required: boolean; blocksEarlyFlow: boolean }>;
     earlyLeadFieldLabels?: string;
     earlyRequiredLeadFieldLabels?: string;
     earlyNonBlockingLeadFieldLabels?: string;
@@ -3468,6 +3478,12 @@ const buildAppointmentCompiledPrompt = (input: {
         ].join("\n")).join("\n\n")
         : "No se generaron FAQs suficientes. Si el usuario pregunta algo no contemplado, responde con información confirmada y vuelve al flujo de cita.";
     const renderCase = createTemplateCaseRenderer();
+    // PLANTILLA_DATOS_CITA solo existe cuando la bienvenida NO pide datos (ver el
+    // bloque DATOS PARA AGENDAR). Nombrarla en las reglas cuando no se emite
+    // dejaria al modelo buscando una plantilla inexistente.
+    const plantillasDeDatos = input.earlyLeadFields?.length
+        ? "PLANTILLA_DATOS_INCOMPLETOS"
+        : "PLANTILLA_DATOS_CITA o PLANTILLA_DATOS_INCOMPLETOS";
     return [
         "CONTEXTO GENERAL",
         "",
@@ -3512,7 +3528,7 @@ const buildAppointmentCompiledPrompt = (input: {
         `Campos que bloquean el flujo inicial si faltan: ${input.earlyBlockingLeadFieldLabels || "ninguno"}.`,
         "Si un campo se captura al inicio pero NO bloquea, pídelo una vez y, si el usuario no lo entrega, responde su consulta o continúa el flujo. Ese dato se volverá a pedir antes de confirmar la cita.",
         "Si un campo bloquea el flujo inicial, no respondas preguntas del negocio ni avances hasta recibirlo.",
-        "Si un campo se captura cuando vaya a agendar, no lo pidas en bienvenida; pídelo en PLANTILLA_DATOS_CITA o PLANTILLA_DATOS_INCOMPLETOS.",
+        `Si un campo se captura cuando vaya a agendar, no lo pidas en bienvenida; pídelo en ${plantillasDeDatos}.`,
         "Los campos obligatorios siempre bloquean antes de confirmar la cita, aunque no bloqueen al inicio.",
         "Los campos opcionales nunca bloquean.",
         "",
@@ -3554,7 +3570,7 @@ const buildAppointmentCompiledPrompt = (input: {
         "REGLA CRÍTICA DE USO DE PLANTILLAS",
         "* Cuando una situación tenga plantilla definida, debes usar la plantilla literal.",
         "* En agendamiento de citas, toda respuesta al usuario debe salir de una plantilla definida en este prompt. No redactes respuestas libres aunque parezcan útiles.",
-        "* Está prohibido inventar frases como 'Para avanzar con el agendamiento necesito...' si existe PLANTILLA_BIENVENIDA, PLANTILLA_BIENVENIDA_FALTAN_DATOS, PLANTILLA_BIENVENIDA_CON_DATOS, PLANTILLA_BIENVENIDA_SIN_DATOS, PLANTILLA_DATOS_CITA o PLANTILLA_DATOS_INCOMPLETOS.",
+        `* Está prohibido inventar frases como 'Para avanzar con el agendamiento necesito...' si existe PLANTILLA_BIENVENIDA, PLANTILLA_BIENVENIDA_FALTAN_DATOS, PLANTILLA_BIENVENIDA_CON_DATOS, PLANTILLA_BIENVENIDA_SIN_DATOS, ${plantillasDeDatos}.`,
         "* Si falta un dato configurado al inicio, no redactes una pregunta nueva: usa PLANTILLA_BIENVENIDA en primera interacción o PLANTILLA_BIENVENIDA_FALTAN_DATOS solo cuando falte un dato bloqueante al inicio.",
         "* No redactes libremente una respuesta cuando exista plantilla para ese caso.",
         "* No mezcles dos plantillas en una misma respuesta, salvo que la regla lo indique.",
@@ -3587,7 +3603,7 @@ const buildAppointmentCompiledPrompt = (input: {
         "2. En primera interacción, si el usuario no compartió datos personales, usar PLANTILLA_BIENVENIDA. Esta plantilla solo pide los campos activos configurados con Cuándo pedir este dato = Al inicio de la conversación.",
         `3. Si después de PLANTILLA_BIENVENIDA faltan datos bloqueantes al inicio (${input.earlyBlockingLeadFieldLabels || "ninguno"}), usar PLANTILLA_BIENVENIDA_FALTAN_DATOS y no avanzar hasta recibirlos.`,
         `4. Si faltan datos de inicio no bloqueantes (${input.earlyNonBlockingLeadFieldLabels || "ninguno"}), NO uses PLANTILLA_BIENVENIDA_FALTAN_DATOS como bloqueo. Usa PLANTILLA_BIENVENIDA_SIN_DATOS si necesitas continuar sin datos personales, responde la consulta con la plantilla específica o continúa al siguiente paso útil.`,
-        "5. Los datos obligatorios no entregados al inicio se vuelven a pedir antes de confirmar en PLANTILLA_DATOS_CITA o PLANTILLA_DATOS_INCOMPLETOS.",
+        `5. Los datos obligatorios no entregados al inicio se vuelven a pedir antes de confirmar en ${plantillasDeDatos}.`,
         // El aviso legal salía DOS veces por conversación (reproducido en dos
         // corridas de la batería, 2026-08-15). La regla anterior nombraba dos
         // plantillas portadoras y decía "cuando el usuario comparte por primera
@@ -3713,8 +3729,19 @@ const buildAppointmentCompiledPrompt = (input: {
         "4. DATOS PARA AGENDAR",
         "Se activa cuando el usuario ya eligió sede o mostró intención clara de agendar. Pide únicamente datos faltantes — revisa TODA la conversación anterior primero (ver MEMORIA Y CONTEXTO): si el usuario ya dio su nombre, correo, celular, identificación, edad o ciudad en cualquier mensaje previo (incluida la bienvenida), no vuelvas a pedirlos aquí, aunque la plantilla de abajo los liste completos.",
         "",
-        renderCase(t("PLANTILLA_DATOS_CITA"), "Cuando NINGÚN dato de la lista fue entregado todavía — usa el texto completo tal cual:"),
-        "",
+        // MEDIDO (2026-08-17): el bot dijo "Encantados de atenderle Mariana
+        // Solis" —sabía el nombre— y en el mismo mensaje pidió "• Nombre y
+        // Apellido". La regla de "pide únicamente datos faltantes" ya estaba, y
+        // la condición "cuando NINGÚN dato fue entregado" también; el modelo las
+        // incumplió igual, de forma intermitente.
+        //
+        // Misma lección que §27: no basta con pedirle que no use una plantilla,
+        // hay que NO DÁRSELA. Si el negocio pide datos en la bienvenida,
+        // "ningún dato entregado" ya no puede ser cierto al llegar aquí, así que
+        // esa plantilla sólo sirve para que la escoja por error.
+        ...(input.earlyLeadFields?.length
+            ? []
+            : [renderCase(t("PLANTILLA_DATOS_CITA"), "Cuando NINGÚN dato de la lista fue entregado todavía — usa el texto completo tal cual:"), ""]),
         renderCase(t("PLANTILLA_DATOS_INCOMPLETOS"), "Cuando ya se entregó AL MENOS un dato (aunque sea de la bienvenida) y falta al menos otro — arma la lista solo con lo que falta, en este mismo formato:"),
         "",
         "5. NORMALIZACIÓN DE FECHA, HORA, HORARIO Y CUPOS",

@@ -48,3 +48,31 @@ test("no se lee weekly_hours de una sede: esa columna no existe", () => {
         "Hay código leyendo `location.weekly_hours`, una columna que no existe en bre.locations.",
     );
 });
+
+/**
+ * MEDIDO (2026-08-17, memoria/nombre-en-saludo turno 2): el bot dijo
+ * "Encantados de atenderle Mariana Solis" —o sea, sabia el nombre— y en el mismo
+ * mensaje pidio "• Nombre y Apellido".
+ *
+ * La regla ya existia y estaba bien escrita DOS veces: "pide unicamente datos
+ * faltantes" y la plantilla completa condicionada a "cuando NINGUN dato fue
+ * entregado". El modelo la incumplio igual, de forma intermitente.
+ *
+ * Misma leccion que N8N_WORKFLOW.md §27: no basta con pedirle al modelo que no
+ * use una plantilla; hay que no darsela. Si el negocio pide datos en la
+ * bienvenida, "ningun dato entregado" ya no puede ser cierto al llegar a
+ * DATOS PARA AGENDAR, asi que la plantilla completa sobra y solo sirve para que
+ * el modelo la escoja por error.
+ */
+test("con datos pedidos en la bienvenida no se ofrece la plantilla de TODOS los datos", () => {
+    // lastIndexOf: "4. DATOS PARA AGENDAR" aparece dos veces y la primera es el
+    // indice de plantillas, no el bloque del flujo.
+    const i = fuente.lastIndexOf("4. DATOS PARA AGENDAR");
+    assert.ok(i > 0, "no se encontro el bloque de datos para agendar");
+    const bloque = fuente.slice(i, i + 3200);
+    assert.match(
+        bloque,
+        /earlyLeadFields[\s\S]*?PLANTILLA_DATOS_CITA/,
+        "PLANTILLA_DATOS_CITA debe emitirse solo cuando la bienvenida NO pide datos",
+    );
+});
