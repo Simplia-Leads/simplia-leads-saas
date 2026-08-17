@@ -5,7 +5,7 @@
 | Código documental | SL-PMO-006 |
 | Versión | 1.0 |
 | Fecha | 2026-07-21 |
-| Estado | Diseño + runbook de activación (funcionalidad **dormida** hasta cumplir las compuertas). Solicitud de habilitación de tokenización **enviada a PayPhone 2026-07-31** (canal oficial, Anexo A) — esperando aprobación. |
+| Estado | **Compuerta #1 (habilitación de PayPhone) APROBADA 2026-08-07** (ticket DOC-923, Anexo A). Funcionalidad sigue **dormida**: falta la compuerta #2 (proxy/VPS, SL-PMO-003 §9, aún sin decisión de Dirección) + construir §4 (consentimiento, vault, cron). |
 | Propietario | Tecnología |
 | Documentos relacionados | SL-PMO-002 §30.3 · SL-PMO-003 (proxy) · SL-PMO-004 (paso a prod) · SL-PMO-005 (operativa) |
 | Confidencialidad | Uso interno Simplia |
@@ -17,10 +17,10 @@ Dejar documentado —y con el "medio código" ya en su lugar— el **cobro recur
 
 ## 2. Factibilidad (confirmada) y compuertas
 PayPhone **sí ofrece tokenización**: en un pago inicial con tarjeta aprobado se obtiene un `cardToken`, y luego se cobra con ese token vía API sin re-pedir la tarjeta. **Dos compuertas externas que NO se resuelven con código:**
-1. **Habilitación de PayPhone**: enviar el formulario de autorización de tokenización. Revisión **3–5 días hábiles**. Solo **Visa/Mastercard**. El comercio debe mantener **10% del saldo tokenizado por 6 meses**.
-2. **El proxy/VPS es OBLIGATORIO** (SL-PMO-003): el cobro recurrente corre en un **cron sin navegador**, así que la llamada sale del servidor → geo-bloqueo → debe pasar por el proxy de Ecuador. La concesión Cajita client-side NO aplica aquí.
+1. **Habilitación de PayPhone** — ✅ **APROBADA 2026-08-07** (ticket DOC-923, ver Anexo A). Solo **Visa/Mastercard**. El comercio debe mantener **10% del saldo tokenizado por 6 meses**.
+2. **El proxy/VPS es OBLIGATORIO** (SL-PMO-003) — ⏳ **pendiente**: el cobro recurrente corre en un **cron sin navegador**, así que la llamada sale del servidor → geo-bloqueo → debe pasar por el proxy de Ecuador. La concesión Cajita client-side NO aplica aquí.
 
-> Mientras falte cualquiera de las dos, el cobro tokenizado queda **dormido**. El recurrente sigue manual.
+> Con la compuerta #1 cerrada, solo falta la #2 (proxy) para poder construir y activar el cobro tokenizado. El recurrente sigue manual mientras tanto.
 
 ## 3. API de PayPhone (referencia)
 - **Obtener `cardToken`**: el pago inicial (Cajita/botón) debe pedir tokenización y ser **aprobado por el emisor**; el Confirm devuelve `ctoken` (+ `ID`, `ClientTransactionID`, datos del tarjetahabiente). Requiere **consentimiento explícito** del cliente.
@@ -38,8 +38,8 @@ Falta (construir cuando se abran las compuertas):
 3. **Cron de cobro** `charge_due_tokenized_periods` (edge function invocada por cron): para períodos vencidos con token + `PAYPHONE_PROXY_URL` + flag por-org `tokenization_enabled` → `POST /api/transaction/web` **vía proxy** → aprobado: marca período `paid` + `tax_document` (reusa la ruta de aprobación recurrente); fallo: reintentos/dunning → `past_due` → `suspended`. **Gating triple** (proxy + flag + token) ⇒ no-op si falta cualquiera.
 
 ## 5. Checklist de activación
-1. Solicitar y obtener la **habilitación de tokenización** de PayPhone (formulario oficial `docs.payphone.app/tokenizacion`; 3–5 días). **Solicitud enviada 2026-07-31 — ver Anexo A. Esperando aprobación.**
-2. Levantar el **proxy/VPS de Ecuador** (SL-PMO-003 Opción A/B): `deno run infra/payphone-proxy/server.ts` con `PAYPHONE_PROXY_SECRET`.
+1. ✅ **Habilitación de tokenización de PayPhone — APROBADA 2026-08-07** (DOC-923, ver Anexo A).
+2. ⏳ **Siguiente paso.** Levantar el **proxy/VPS de Ecuador** (SL-PMO-003 Opción A/B): `deno run infra/payphone-proxy/server.ts` con `PAYPHONE_PROXY_SECRET`.
 3. `supabase secrets set PAYPHONE_PROXY_URL=... PAYPHONE_PROXY_SECRET=... --project-ref imfgvtcqisknzuyzhsur`.
 4. Smoke: un pago inicial con consentimiento → verificar que se guarda el `ctoken`.
 5. Construir/activar el cron `charge_due_tokenized_periods` + flag `tokenization_enabled` por-org.
@@ -52,13 +52,26 @@ Quitar `PAYPHONE_PROXY_URL` (el cobro tokenizado deja de correr; sin proxy es no
 
 ## Anexo A — Solicitud de habilitación de tokenización
 
-**✅ SOLICITUD FORMAL ENVIADA 2026-07-31** por el **canal oficial** — formulario `https://docs.payphone.app/tokenizacion` ("Proceso de Autorización para Tokenización"), confirmación en pantalla: *"Formulario enviado correctamente! Pronto nos pondremos en contacto."* Esperando respuesta de PayPhone (plazo estimado 3–5 días hábiles desde el 31-jul, ver §2 — el propio formulario indica el mismo plazo). Cuando respondan, registrar aquí la resolución y retomar §4-5 (consentimiento + vault + cron) en paralelo con el VPS.
+**✅ APROBADA por PayPhone — 2026-08-07** (ticket **DOC-923**, asunto "Activación de la funcionalidad: Tokenización"). Comentario textual de PayPhone: *"Se procedió con la habilitación del permiso de tokenización de tarjetas para el comercio indicado, permitiendo el uso de esta funcionalidad dentro de su integración de pagos."* Queda autorizado para: generar tokens de tarjetas, utilizar flujos de pago tokenizados, y procesar transacciones con tarjetas previamente tokenizadas.
 
-**Historial de intentos previos (por qué se llegó al formulario oficial):**
+**Configuración aplicada (según PayPhone):**
+- RUC: `1793224254001` — Simplia S.A.S.
+- Aplicación: `Simplia Leads Web`
+- Permiso: *Permitir generar token de tarjeta*
+- Descripción: *Tokenización de tarjeta por botón de pago (webcardtoken)*
+- Estado: **Habilitado**
+- Contacto para dudas adicionales: `comercial@business.payphone.app`
+
+**Cómo llegó el aviso:** PayPhone respondió el 2026-08-07 al correo de contacto puesto en el formulario (Paolo Bertini, `4paolobertini@gmail.com` — ver datos del formulario abajo); Paolo lo reenvió a Justin el 2026-08-14.
+
+**Historial completo del trámite (por qué costó 4 intentos llegar al canal correcto):**
 1. **2026-07-22** — enviado a `support@help.payphone.app` (correo, formato Zendesk). Angie (soporte) respondió indicando reenviar a `requests.docs@payphone.app`.
 2. **2026-07-27** — reenviado a `requests.docs@payphone.app` (mismo mensaje, sin editar). Generó el ticket **DOC-909**.
 3. **2026-07-30** — PayPhone resolvió el ticket DOC-909 indicando que **ese medio tampoco es válido**: "no es posible procesar su solicitud actual por este medio... es indispensable enviar el requerimiento a través del nuevo formulario oficial" → `https://docs.payphone.app/tokenizacion`.
-4. **2026-07-31** — completado y enviado el formulario oficial (ver datos abajo). ✅ Este es el canal correcto y definitivo.
+4. **2026-07-31** — completado y enviado el formulario oficial (ver datos abajo).
+5. **2026-08-07** — ✅ **Aprobado** (DOC-923). ~1 semana desde el envío del formulario.
+
+**Siguiente paso:** retomar §4-5 de este documento (consentimiento + vault + cron `charge_due_tokenized_periods`) **en paralelo con** resolver la compuerta #2 (proxy/VPS, SL-PMO-003) — construir el código no depende de tener el VPS ya, pero el cron no podrá cobrar de verdad hasta que el proxy esté levantado (mismo geo-bloqueo que bloqueaba el pago inicial).
 
 **Datos enviados en el formulario oficial (2026-07-31):**
 - Razón Social: `Simplia S.A.S.` · RUC: `1793224254001` · Nombre Comercial: `SimpliaLeads`
