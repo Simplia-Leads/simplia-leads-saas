@@ -555,4 +555,57 @@ export const entregado = {
         },
         { descripcion: "el mensaje llega troceado y legible", final: true },
     ),
+
+    /**
+     * El bot AVISO de que el hueco ya no esta disponible.
+     *
+     * Se mira lo ENTREGADO en Chatwoot y no la memoria, y no es un detalle: el
+     * nodo que responde el duplicado (`Answer cita duplicada`) publica el
+     * mensaje por HTTP directamente contra Chatwoot, asi que **nunca pasa por
+     * BOT_SAVE_MEMORY**. Un matcher que buscara esto en `n8n_chat_histories`
+     * daria rojo con el producto funcionando.
+     *
+     * Es la aserción que faltaba: sin ella, "el hueco esta lleno" se veia igual
+     * que "todo fue bien" — cero filas nuevas y ninguna queja. En reuniones la
+     * rama del IF no llevaba a ningun sitio y la conversacion se cortaba en
+     * seco despues de haber mandado el correo con el enlace.
+     */
+    avisaDeCupoLleno: () => Object.assign(
+        (ctx) => {
+            const textos = (ctx.entregados ?? []).map((m) => norm(m.contenido));
+            const avisa = textos.some((t) =>
+                t.includes("ya no queda cupo")
+                || t.includes("acaba de completarse")
+                || t.includes("ya tenia registrada")
+                || (t.includes("no queda") && t.includes("disponib")));
+            return avisa
+                ? ok("el cliente fue avisado de que ese horario ya no esta disponible")
+                : mal("el cliente NO recibio ningun aviso: pidio un hueco ocupado y la conversacion se corto en silencio");
+        },
+        {
+            descripcion: "avisa al cliente de que el horario ya no esta disponible",
+            porque: "Sin este aviso el cliente se queda esperando una confirmacion que nunca llega, y en reuniones ya habia recibido el correo con el enlace.",
+            final: true,
+        },
+    ),
+
+    /**
+     * Un mensaje que el cliente solo puede recibir UNA vez.
+     *
+     * Existe por el enlace de la reunion: en reuniones el evento de Calendar y
+     * los correos van ANTES de comprobar el aforo, asi que un segundo intento
+     * sobre un hueco ocupado enviaba un segundo enlace —y un segundo evento, y
+     * dos correos mas— para una reunion que nunca se llego a guardar. Contar el
+     * enlace en lo entregado es la forma barata de demostrarlo sin acceso a la
+     * API de Calendar.
+     */
+    cuantos: (fragmento, esperados, etiqueta = fragmento) => Object.assign(
+        (ctx) => {
+            const n = (ctx.entregados ?? []).filter((m) => norm(m.contenido).includes(norm(fragmento))).length;
+            return n === esperados
+                ? ok(`${n} mensaje(s) con "${etiqueta}"`)
+                : mal(`se esperaban ${esperados} mensaje(s) con "${etiqueta}" y hubo ${n}`);
+        },
+        { descripcion: `el cliente recibe "${etiqueta}" ${esperados} vez/veces`, final: true },
+    ),
 };

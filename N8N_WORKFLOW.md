@@ -2257,3 +2257,148 @@ primera: sin ella el caso pasaría igual con la captura temprana rota, porque
 `save data1` habría escrito esos mismos tres campos al confirmar.
 
 Unidad del extractor: `tests/features/capturaTemprana.test.mjs`.
+
+## §33 — En reuniones se enviaba todo antes de comprobar el hueco · 2026-08-17
+
+El 2026-08-17 se arregló en citas que la rama *"ese hueco ya está ocupado"* del
+IF no llevaba a ningún sitio (§30). **Reuniones se quedó fuera del arreglo**, y
+allí el mismo defecto era mucho peor, porque su orden es el contrario:
+
+```
+If6 → Create an event → Meeting Email → Send meeting link →
+Business Meeting Email → Send business notification → send link meeting id →
+appointment scheduled1 → label "CITA AGENDADA" → save data1 →
+[recién aquí] Does that appointment already exist? → IF → [ocupado] ✗ nada
+```
+
+Es decir, cuando el hueco ya era de otra persona el cliente **recibía el enlace y
+el correo de una reunión que no existía**, el negocio recibía su aviso, el evento
+quedaba en el Calendar del negocio y el lead quedaba etiquetado como agendado. Y
+después, silencio: la rama del IF no estaba conectada.
+
+**Reproducido en vivo**, no deducido — `cupos/reuniones-hueco-de-otro`: el bot
+dijo *"Su reunión ha sido registrada correctamente"*, se entregó el mensaje con
+el enlace, y en `scheduled_appointments` había **cero filas**. Sin ningún error
+en n8n.
+
+Además su consulta no calculaba `ya_tiene_cita`, así que el duplicado del propio
+solicitante no se detectaba: pasaba el control de aforo y reventaba contra el
+índice único en el insert.
+
+**El arreglo** (`scripts/n8n_fix_reuniones_gate_duplicado.mjs`) mueve el gate al
+principio, detrás de `If6`, y conecta la rama ocupada a `Answer reunion
+duplicada`:
+
+```
+If6 → Does that appointment already exist? → That appointment already exists?
+         ├─[ocupado] → Answer reunion duplicada
+         └─[libre]   → Create an event → … → create new appointment
+```
+
+Adelantar el gate no le quita ningún dato: sólo lee `$('Variables')` y
+`$('EXTRACT_CONFIRMATION_TEMPLATE')`, los dos aguas arriba de `If6`.
+
+**Lo que NO se tocó, y es la decisión importante.** Es tentador mover los correos
+y el evento *detrás* del insert, como en citas, para que no pueda salir un correo
+sin fila. **Sería un error**: `TRIAL_PERSIST_GATE` corta el insert en las cuentas
+de prueba gratuita, así que colgarlos del insert dejaría a esos negocios sin
+evento y sin correos — y la diferencia documentada del trial (SL-PMO-011) es no
+persistir y no disparar CAPI, nada más. Que en reuniones vayan por delante **no
+era un descuido, era lo que hacía que el trial funcionase**. Con el gate delante,
+el único resto teórico es que dos conversaciones simultáneas pasen el control a
+la vez; eso lo para el índice único, y es exactamente el mismo resto que tiene
+citas.
+
+**Tres trampas del recableado**, las tres reales:
+
+1. `That appointment already exists?` tenía `combinator: "and"` con una sola
+   condición. Al añadir `ya_tiene_cita` hay que pasarlo a **`or`**: con `and`, un
+   hueco lleno de *otra* persona no dispararía la rama y acabaría en el insert.
+2. El extractor de reuniones emite **anidado bajo `.output`** (§23). Copiar la
+   expresión plana de citas deja las fechas vacías y el gate diría "libre"
+   siempre.
+3. **Hay CUATRO nodos cuyo nombre empieza por `retrieve values`** (`…1`, `…3`,
+   `…4` y el bueno), y además el nombre lleva dos caracteres de ancho cero
+   (U+200B) incrustados. Buscarlo por prefijo devuelve el primero del array, que
+   alimenta el scoring y no el insert: el primer intento dejó la cadena cortada.
+   Lo cazó la verificación del propio script, que revirtió sola desde el
+   respaldo. Ahora se resuelve por su **papel** — es el único que entra a
+   `TRIAL_PERSIST_GATE`—, no por su nombre.
+
+## §34 — El negocio en prueba gratuita no recibía ningún correo · 2026-08-17
+
+Los 4 nodos de correo de citas (§24) cuelgan de `create new appointment`, y
+`TRIAL_PERSIST_GATE` corta el insert cuando la organización está en prueba
+gratuita (§17). Consecuencia no buscada: **en trial no salía ningún correo de
+confirmación**, ni al cliente ni al negocio — justo en el periodo en el que el
+negocio está evaluando el producto y comprobando si funciona.
+
+La diferencia documentada del trial es no persistir la cita y no disparar Meta
+CAPI. Nada más. Reuniones ya lo cumplía por accidente, porque allí los correos
+van por delante del insert (§33).
+
+**Arreglo** (`scripts/n8n_fix_trial_appointment_emails.mjs`): la rama *false* de
+`TRIAL_PERSIST_GATE`, hasta ahora vacía, se conecta a `Appointment Email`. La
+rama de pago no se toca, así que en un negocio de pago el correo se sigue
+enviando **después** de que la fila exista, que es la razón por la que §24 los
+puso ahí. Es seguro porque `Appointment Email` y `Business Appointment Email`
+sólo referencian `EXTRACT_CONFIRMATION_TEMPLATE` y `Variables` — verificado, no
+leen nada del nodo del insert—, así que funcionan igual por los dos caminos.
+
+## §35 — La llamada al modelo no reintentaba · 2026-08-17
+
+`BOT_OPENAI_CHAT` no tenía reintento. Cuando OpenAI devuelve un 5xx con una
+página HTML en lugar de JSON, el nodo muere con *"Response body is not valid
+JSON"*, **el cliente se queda sin respuesta** y salta una alerta de soporte.
+Ocurrió en producción (ejecución 11382 de citas, 2026-08-17).
+
+Es la única llamada del flujo cuyo fallo nota el cliente de inmediato: todo lo
+demás (CAPI, correos, atributos) puede degradar sin que se entere.
+
+`retryOnFail: true`, 3 intentos, 2 s entre ellos
+(`scripts/n8n_add_openai_retry.mjs`). **`onError: continueRegularOutput` se
+rechazó**: dejaría pasar un item vacío y el bot contestaría con la nada, que es
+peor que no contestar — el cliente ve un mensaje en blanco y cree que le han
+respondido. Mismo criterio con el que se rechazó para `CAPI meta` (§20). Aquí
+hace falta volver a intentarlo, no seguir adelante.
+
+## §36 — La confirmación de reuniones dependía de una línea decorativa · 2026-08-17
+
+`EXTRACT_CONFIRMATION_TEMPLATE` decidía `has_confirmation_block` exigiendo **tres
+marcas a la vez**: el ancla (*"su reunión ha sido registrada correctamente"*),
+`"google meet"` y `"invitación enviada a"`. El comentario del propio nodo
+justificaba el AND así: *"las tres señales son texto fijo de la plantilla, así
+que exigirlas juntas es robusto"*.
+
+**En producción no lo son.** Ejecución 11742, Muebles Valencia: el modelo emitió
+la confirmación entera **sin la línea `Plataforma: Google Meet`**. Con eso
+`has_confirmation_block` quedó en `false`, `If6` en falso y el flujo se detuvo
+ahí mismo — sin evento de Calendar, sin correos, sin fila y **sin error**. El
+cliente acababa de leer que su reunión estaba confirmada.
+
+Es **intermitente**, que es lo que lo hace peligroso: depende de lo que decida
+escribir el modelo en ese turno, así que pasa la mayoría de las veces. Se
+comprobó primero lo que manda la regla — **contar el dato dentro del
+`compiled_prompt`**—: los dos negocios de reuniones llevan la línea en su
+plantilla publicada, exactamente una vez. El prompt estaba bien; lo que falla es
+depender de que el modelo lo copie entero.
+
+**Arreglo:** ancla **y al menos una** de las otras dos marcas
+(`scripts/n8n_fix_deteccion_confirmacion.mjs`, con el bloque exportado y
+ejecutado por `tests/features/deteccionConfirmacionReuniones.test.mjs`, cuyas
+transcripciones son las reales de esas ejecuciones).
+
+Dos cosas que se descartaron, y por qué:
+
+- **Endurecer el prompt** ("acuérdate de poner la línea de la plataforma") es la
+  lección de D7 otra vez: una instrucción enterrada en un prompt de 50k pierde
+  contra lo que el modelo decide escribir. Se arregla el lado que sí
+  controlamos, la detección.
+- **Dejar el ancla sola** no vale: es una frase, y se puede hablar *de* la
+  confirmación sin estar confirmando. La segunda marca cierra esa puerta, y hay
+  dos tests dedicados a ese falso positivo.
+
+**Citas se deja como está, a propósito.** Su segunda marca es la línea
+`le esperamos el … a las … en …`, que **sí lleva los datos** que hay que
+extraer: sin ella no habría fecha, hora ni sede que sacar, así que exigirla no
+es decorativo. Aflojarla sin evidencia sólo añadiría falsos positivos.

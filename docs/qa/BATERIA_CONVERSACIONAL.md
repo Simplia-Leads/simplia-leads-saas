@@ -1,6 +1,6 @@
 # Batería conversacional contra los bots reales
 
-**Estado:** 31 casos / 123 turnos sobre los 5 negocios de prueba · v1.2 · 2026-08-17
+**Estado:** 32 casos / 129 turnos sobre los 5 negocios de prueba · v1.3 · 2026-08-17
 
 Conduce conversaciones guionizadas contra los bots **en producción** y afirma
 cosas sobre la respuesta **y sobre el estado guardado**. No es un simulador: los
@@ -28,7 +28,7 @@ da la FILA en base de datos**, no lo bonito que suene la respuesta.
 ```sh
 set -a && . ./.env.qa && set +a          # SUPABASE_SERVICE_ROLE, N8N_API_KEY, QA_BUSINESS_PASSWORD
 
-node scripts/qa/run-bot-suite.mjs --plan             # los 31 casos, sin gastar turnos
+node scripts/qa/run-bot-suite.mjs --plan             # los 32 casos, sin gastar turnos
 node scripts/qa/run-bot-suite.mjs --solo-preflight   # 8 comprobaciones, cero turnos
 node scripts/qa/run-bot-suite.mjs                    # todo
 node scripts/qa/run-bot-suite.mjs --suites ajustes,reuniones
@@ -73,7 +73,7 @@ demostrar que la batería NO exige lo que el negocio no configuró.
 |---|---|
 | `memoria/` | no vuelve a pedir lo ya dado, corrige un dato, entiende un número contra una lista, y **guarda nombre/correo/celular sin esperar a que agende** (§32, en los dos objetivos) |
 | `arbol/` | una pregunta por mensaje, la raíz obligatoria bloquea, cierra rama o continúa según la opción, y el `producto` acaba en la columna **y** en el atributo de Chatwoot |
-| `cupos/` | el aforo del onboarding se respeta en los dos objetivos; la misma persona no duplica |
+| `cupos/` | el aforo del onboarding se respeta en los dos objetivos; la misma persona no duplica; y un hueco **ya ocupado por otro** se rechaza **diciéndolo**, sin llegar a crear el evento ni mandar los correos (§33) |
 | `bloqueantes/` | un campo `required` impide confirmar; uno opcional no |
 | `entrega/` | ≤5 mensajes por turno, ninguna viñeta suelta, nada por encima del tope, y lo entregado concuerda con la memoria |
 | `aislamiento/` | un negocio no conoce sedes ni catálogo de otro |
@@ -115,6 +115,31 @@ demostrar que la batería NO exige lo que el negocio no configuró.
   turno deja fuera los últimos trozos y da falsos "mensajes perdidos"; por eso el
   runner espera antes de mirar lo entregado.
 
+- **La limpieza borra por nombre exacto, y el bot no siempre guarda el nombre
+  entero.** El 2026-08-17 una fila quedó con `full_name = "Mariana"` — el modelo
+  escribió sólo el nombre de pila en la plantilla— y `--limpiar`, que compara con
+  `"Mariana Solis"`, no la vio. Se quedó ocupando 2026-08-28 12:00 en Hela Spa
+  Polanco, que es exactamente el hueco que pide `memoria/correccion`, y **tres
+  horas después hizo fallar ese caso**: el bot se negó a agendar, con toda la
+  razón, y el informe acusaba al bot de un choque causado por la propia batería.
+  Segunda vez que pasa lo mismo (la primera fue "Luis gomez", §31). Ahora se
+  borra por el nombre completo **y por cada una de sus palabras** — valores
+  exactos, nunca un prefijo, porque un prefijo arrasaría con las citas de pruebas
+  manuales, que no son nuestras. **Cuando un caso de agendamiento falle con "0
+  filas" o con el bot rechazando un hueco, mirar `scheduled_appointments` ANTES de tocar
+  nada**: el preflight ya lista las citas ajenas que ocupan huecos futuros.
+
+- **Un caso puede "fallar" y estar probando otra cosa.** El primer intento de
+  probar el hueco lleno pedía el mismo bloque dos veces desde la MISMA
+  conversación. No servía: el modelo se acuerda de que acaba de reservarlo y
+  contesta bien él solo, sin que el flujo llegue a consultar el aforo — medido,
+  con el bot diciendo *"ese horario ya no se encuentra disponible"*. El caso que
+  de verdad duele es **otra persona en otra conversación**, y el arnés no puede
+  montarlo hablando, porque sólo dispone de una conversación por negocio. Se
+  **siembra la fila rival en la base** desde el gancho `preparar` y se borra en
+  `limpiar`. Regla: si un caso pasa, comprobar *quién* lo hizo pasar antes de
+  darlo por bueno.
+
 - **"El mismo código en los dos workflows" no exime de probar los dos.** Lo que
   diverge entre citas y reuniones no suele ser el nodo, sino lo que lo rodea: el
   troceador vive bajo el mismo nombre con **dos implementaciones distintas**
@@ -135,7 +160,7 @@ demostrar que la batería NO exige lo que el negocio no configuró.
 
 ## Ver también
 
-- `N8N_WORKFLOW.md` §22-§32 — los defectos que encontró y cómo se arreglaron.
+- `N8N_WORKFLOW.md` §22-§36 — los defectos que encontró y cómo se arreglaron.
 - `scripts/qa/lib/matchers.mjs` — el vocabulario de aserciones y por qué cada
   capa es más o menos fiable.
 - `tests/features/qaMatchers.test.mjs` — 27 tests del propio verificador.

@@ -174,15 +174,65 @@ const REGLAS = [
         },
     },
     {
-        id: "§30 la rama de cita ya existente responde al cliente",
-        soloEn: "citas",
-        porque: "La rama 'si existe' del IF estaba conectada a NADA: con el cupo lleno la conversacion se cortaba en silencio. Y el gate no miraba el duplicado del propio contacto, asi que ese caso llegaba al insert y reventaba contra el indice unico (9 de los 15 errores registrados). Ahora el gate lo detecta y la rama responde.",
+        id: "§30 la rama de hueco ocupado responde al cliente",
+        ambos: true,
+        porque: "La rama 'si existe' del IF estaba conectada a NADA: con el hueco ocupado la conversacion se cortaba en silencio. Y el gate no miraba el duplicado del propio solicitante, asi que ese caso llegaba al insert y reventaba contra el indice unico (9 de los 15 errores registrados). Se arreglo en citas el 2026-08-17 y reuniones se quedo fuera; alli ademas es peor, porque los correos van por delante. El combinator tiene que ser OR: con AND, un hueco lleno de OTRA persona no dispararia la rama y acabaria en el insert.",
         check: (w) => {
             const consulta = nodo(w, "Does that appointment already exist?").parameters.query ?? "";
+            const cond = nodo(w, "That appointment already exists?").parameters?.conditions ?? {};
             const salida = (w.connections["That appointment already exists?"]?.main?.[0] ?? []).map((s) => s.node);
+            const izquierdas = (cond.conditions ?? []).map((c) => String(c.leftValue ?? ""));
             return /ya_tiene_cita/.test(consulta)
-                && salida.length > 0
-                && Boolean(w.nodes.find((n) => n.name === "Answer cita duplicada"));
+                && izquierdas.some((v) => v.includes("exists"))
+                && izquierdas.some((v) => v.includes("ya_tiene_cita"))
+                && cond.combinator === "or"
+                && salida.some((n) => /^Answer .*duplicad/i.test(n));
+        },
+    },
+    {
+        id: "§33 en reuniones nada se envia antes de comprobar el hueco",
+        soloEn: "reuniones",
+        porque: "Reuniones crea el evento de Calendar y manda los DOS correos ANTES de mirar el aforo, asi que un hueco ya ocupado por otro producia: enlace enviado al cliente, aviso al negocio, evento en el calendario, el lead etiquetado 'CITA AGENDADA'... y ninguna fila. Reproducido en vivo (cupos/reuniones-hueco-de-otro): el bot dijo 'su reunion ha sido registrada correctamente' y no existia. El gate tiene que ir DELANTE de 'Create an event'. Citas no necesita esta regla porque alli los correos cuelgan del insert (§24).",
+        check: (w) => {
+            const alcanza = (desde, hasta, vistos = new Set()) => {
+                if (desde === hasta) return true;
+                if (vistos.has(desde)) return false;
+                vistos.add(desde);
+                return (w.connections[desde]?.main ?? []).flat()
+                    .some((s) => alcanza(s.node, hasta, vistos));
+            };
+            return alcanza("Does that appointment already exist?", "Create an event")
+                && !alcanza("Create an event", "Does that appointment already exist?");
+        },
+    },
+    {
+        id: "§34 el negocio en prueba gratuita tambien recibe los correos",
+        soloEn: "citas",
+        porque: "Los 4 nodos de correo cuelgan de `create new appointment`, y TRIAL_PERSIST_GATE corta el insert en trial: resultado, un negocio en prueba gratuita no recibia NINGUN correo de confirmacion — ni el cliente ni el negocio—, que es justo la funcion que esta evaluando. La diferencia documentada del trial (SL-PMO-011) es no persistir y no disparar CAPI, nada mas. Los nodos de correo solo referencian EXTRACT_CONFIRMATION_TEMPLATE y Variables, asi que la rama de trial puede alcanzarlos sin tocar su contenido.",
+        check: (w) => {
+            const ramas = w.connections.TRIAL_PERSIST_GATE?.main ?? [];
+            const trial = (ramas[1] ?? []).map((s) => s.node);
+            const pagado = (ramas[0] ?? []).map((s) => s.node);
+            return trial.includes("Appointment Email") && pagado.includes("create new appointment");
+        },
+    },
+    {
+        id: "§36 la confirmacion de reuniones no depende de una linea decorativa",
+        soloEn: "reuniones",
+        porque: "La deteccion exigia el ancla Y 'google meet' Y 'invitacion enviada a', con un comentario que afirmaba que las tres son texto fijo de la plantilla. No lo son: el 2026-08-17 el modelo omitio 'Plataforma: Google Meet' (ejecucion 11742) y la reunion se perdio ENTERA en silencio — sin evento, sin correos, sin fila, sin error— despues de haberle dicho al cliente que estaba confirmada. Ahora es ancla Y (una de las dos). Citas se deja como esta a proposito: su segunda marca es la linea 'le esperamos el ... a las ... en ...', que SI lleva los datos que hay que extraer, asi que exigirla no es decorativo. La logica esta probada en tests/features/deteccionConfirmacionReuniones.test.mjs.",
+        check: (w) => {
+            const c = nodo(w, "EXTRACT_CONFIRMATION_TEMPLATE").parameters.jsCode ?? "";
+            return /hasMeetingAnchor && \(hasMeetPlatform \|\| hasInvitationLabel\)/.test(c)
+                && !/hasMeetingAnchor && hasMeetPlatform && hasInvitationLabel/.test(c);
+        },
+    },
+    {
+        id: "§35 la llamada al modelo reintenta",
+        ambos: true,
+        porque: "BOT_OPENAI_CHAT no tenia reintento: un 5xx de OpenAI devolviendo HTML ('Response body is not valid JSON') deja al cliente SIN respuesta y dispara una alerta de soporte. Paso en produccion el 2026-08-17 (ejecucion 11382). Es la unica llamada del flujo cuyo fallo el cliente nota de inmediato.",
+        check: (w) => {
+            const n = nodo(w, "BOT_OPENAI_CHAT");
+            return n.retryOnFail === true && Number(n.maxTries) >= 2;
         },
     },
     {

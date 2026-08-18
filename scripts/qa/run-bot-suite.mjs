@@ -113,7 +113,9 @@ const preflight = async (claves) => {
             "/rest/v1/scheduled_appointments"
             + "?select=full_name,appointment_date,appointment_time,bre_project_id"
             + `&status=in.(scheduled,rescheduled)&appointment_date=gte.${new Date().toISOString().slice(0, 10)}`
-            + `&full_name=neq.${encodeURIComponent(PERSONA_QA)}`,
+            // "ajena" = de cualquiera menos de la persona QA, en cualquiera de
+            // las formas en que el bot puede haber guardado su nombre.
+            + `&${filtroNombresQA().replace("full_name=in.", "full_name=not.in.")}`,
         );
         const mias = ajenas.filter((f) => claves.some((c) => NEGOCIOS[c]?.proyecto === f.bre_project_id));
         if (mias.length) {
@@ -360,6 +362,28 @@ const guardarArtefactos = (resultados) => {
 export const PERSONA_QA = "Mariana Solis";
 
 /**
+ * Los nombres que puede haber guardado el bot para ESTA persona.
+ *
+ * Borrar solo por el nombre completo no basta, y costo una corrida: el
+ * 2026-08-17 una fila quedo con `full_name = "Mariana"` —el modelo escribio solo
+ * el nombre de pila en la plantilla de confirmacion— y la limpieza, que compara
+ * el nombre exacto, no la vio. Se quedo ocupando 2026-08-28 12:00 en Hela Spa
+ * Polanco, que es justo el hueco que pide `memoria/correccion`, y tres horas
+ * despues hizo fallar ese caso: el bot se nego a agendar, con razon, y el
+ * informe acusaba al bot de un choque que habia causado la propia bateria.
+ *
+ * Se borra por el nombre completo Y por cada una de sus palabras. Sigue sin ser
+ * un borrado por prefijo —eso arrasaria con las citas de pruebas MANUALES, que
+ * no son nuestras ("Luis gomez", "Ana Perez")—: son valores exactos, y los tres
+ * pertenecen a una identidad elegida para QA.
+ */
+const NOMBRES_QA = [PERSONA_QA, ...PERSONA_QA.split(" ")];
+
+/** `full_name=in.("Mariana Solis","Mariana","Solis")` */
+const filtroNombresQA = () =>
+    `full_name=in.(${NOMBRES_QA.map((n) => `"${encodeURIComponent(n)}"`).join(",")})`;
+
+/**
  * Limpieza acotada a UN proyecto, para correr entre suites.
  *
  * Sin esto, la cita que deja una suite bloquea a la siguiente del mismo
@@ -369,7 +393,7 @@ export const PERSONA_QA = "Mariana Solis";
  * partir de un estado limpio.
  */
 const limpiarProyecto = async (proyecto) => {
-    const filtro = `full_name=eq.${encodeURIComponent(PERSONA_QA)}&bre_project_id=eq.${proyecto}`;
+    const filtro = `${filtroNombresQA()}&bre_project_id=eq.${proyecto}`;
     await fetch(`https://imfgvtcqisknzuyzhsur.supabase.co/rest/v1/scheduled_appointments?${filtro}`, {
         method: "DELETE",
         headers: {
@@ -380,7 +404,7 @@ const limpiarProyecto = async (proyecto) => {
 };
 
 const limpiar = async () => {
-    const filtro = `full_name=eq.${encodeURIComponent(PERSONA_QA)}`;
+    const filtro = filtroNombresQA();
     const filas = await rest(`/rest/v1/scheduled_appointments?select=id,appointment_date,appointment_time&${filtro}`);
     if (!filas.length) { console.log("nada que limpiar"); return; }
     await fetch(`https://imfgvtcqisknzuyzhsur.supabase.co/rest/v1/scheduled_appointments?${filtro}`, {
