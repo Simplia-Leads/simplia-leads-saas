@@ -146,8 +146,71 @@ test("el bloque de horario de agenda se construye desde weekly_hours", () => {
     const fuente = readFileSync(apiSourcePath, "utf8");
     const inicio = fuente.indexOf("const buildAgendaHoursBlock");
     assert.ok(inicio > 0, "falta buildAgendaHoursBlock");
-    const bloque = fuente.slice(inicio, inicio + 1400);
+    // Se extrae la funcion ENTERA y no un corte de N caracteres: el corte fijo
+    // de 1400 se rompio en cuanto la funcion crecio, reportando en rojo un
+    // compilador correcto (2026-08-18).
+    const bloque = fuente.slice(inicio, fuente.indexOf("\n};", inicio) + 3);
     assert.match(bloque, /weekly_hours/, "debe leer weekly_hours de la agenda");
     assert.match(bloque, /startTime/, "debe emitir la hora de inicio");
     assert.match(bloque, /endTime/, "debe emitir la hora de fin");
+});
+
+/**
+ * El ULTIMO INICIO VALIDO de cada dia.
+ *
+ * MEDIDO EN VIVO (2026-08-18, Muebles Valencia): un cliente en Quito pidio las
+ * 15:00 —22:00 en Madrid, fuera de horario—, el bot lo rechazo correctamente y
+ * entre las alternativas ofrecio "11:00 (equivale a las 18:00 en Madrid)".
+ * Las 18:00 son la hora de CIERRE: una reunion de 30 minutos que empieza ahi
+ * termina a las 18:30, fuera del horario. El ultimo inicio valido son las 17:30.
+ *
+ * El bloque decia "08:00 a 18:00" sin distinguir cierre de ultimo inicio, asi
+ * que el modelo trataba las 18:00 como hora de comienzo. Se le da el dato ya
+ * calculado en vez de pedirle que lo reste: es la misma leccion de §26 con el
+ * dia de la semana.
+ *
+ * El test EJECUTA el compilador, no busca una cadena en el fuente: lo que
+ * importa es el numero que sale, no que la funcion mencione la resta.
+ */
+const compilarBloqueAgenda = () => {
+    const fuente = readFileSync(apiSourcePath, "utf8");
+    const inicio = fuente.indexOf("const buildAgendaHoursBlock");
+    assert.ok(inicio > 0, "falta buildAgendaHoursBlock");
+    const fin = fuente.indexOf("\n};", inicio);
+    const cuerpo = fuente.slice(inicio, fin + 3)
+        // Se le quitan las anotaciones de tipo para poder ejecutarlo como JS.
+        // La lista es explicita a proposito: un regex generico de ":" se comeria
+        // los dos puntos de los literales de objeto y de las horas ("08:00").
+        .replace(/: Record<string, string>/g, "")
+        .replace(/: any/g, "")
+        .replace(/\(([a-zA-Z]+): string\)/g, "($1)");
+    return new Function(`${cuerpo}\nreturn buildAgendaHoursBlock;`)();
+};
+
+const AGENDA_VALENCIA = {
+    timezone: "Europe/Madrid",
+    duration_minutes: 30,
+    start_interval_minutes: 30,
+    capacity_per_slot: 3,
+    weekly_hours: [
+        { day: "monday", enabled: true, startTime: "08:00", endTime: "18:00" },
+        { day: "saturday", enabled: false, startTime: "08:00", endTime: "18:00" },
+    ],
+};
+
+test("el horario dice cual es el ultimo inicio valido, ya calculado", () => {
+    const bloque = compilarBloqueAgenda()(AGENDA_VALENCIA);
+    assert.match(bloque, /17:30/, "con cierre 18:00 y reuniones de 30 min, el ultimo inicio son las 17:30");
+    assert.match(bloque, /lunes: 08:00 a 18:00/, "el rango sigue estando");
+});
+
+test("el ultimo inicio se calcula con la duracion real, no con 30 fijos", () => {
+    const larga = { ...AGENDA_VALENCIA, duration_minutes: 60 };
+    const bloque = compilarBloqueAgenda()(larga);
+    assert.match(bloque, /17:00/, "con reuniones de 60 min el ultimo inicio son las 17:00");
+});
+
+test("un dia deshabilitado no aparece", () => {
+    const bloque = compilarBloqueAgenda()(AGENDA_VALENCIA);
+    assert.ok(!/sábado/.test(bloque), "el sabado esta deshabilitado y no debe listarse");
 });

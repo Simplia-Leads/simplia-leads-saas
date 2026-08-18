@@ -2486,3 +2486,60 @@ Tres detalles que importan:
 Vigilado por la regla `§37` de `verify:n8n` (ambos flujos) y por
 `tests/features/vinietaSinValor.test.mjs` (5 tests, vistos fallar con el filtro
 roto a propósito).
+
+## §38 — El cliente ahora entra como invitado, y el último inicio válido · 2026-08-18
+
+Dos cambios pedidos por el negocio tras verificar reuniones reales a mano.
+
+### El evento no llegaba al calendario del cliente
+
+`Create an event` creaba el evento con `attendees` vacío: quedaba en el Calendar
+**del negocio** y al cliente le llegaba sólo el enlace de Meet **por correo**.
+Comprobado en vivo (evento `6unafsdk3s6aaj4e361jrf764k`, `attendees: null`): el
+correo llegaba, el evento no.
+
+Ahora se añade `attendees: [{ email, displayName }]` con el correo del
+solicitante, y **`sendUpdates=all`** en la URL — sin ese parámetro Google añade
+al invitado pero no le avisa, y el evento puede no aparecerle.
+
+Consecuencias aceptadas: el cliente recibe **dos** avisos (el correo del bot y la
+invitación de Google) y puede rechazar el evento desde su calendario; eso **no**
+cancela la fila de `scheduled_appointments`, que la manda el bot.
+
+**La guarda del correo no lleva ni una barra invertida, y ese es el punto.** La
+primera versión validaba con `/^[^@\s]+@[^@\s]+\.[^@\s]+$/` y llegó al nodo como
+`/^[^@s]+@[^@s]+.[^@s]+$/`: las barras se degradaron por el camino, la clase
+pasó a excluir **la letra "s"**, y `justingomezcoello@gmail.com` dejó de casar.
+Resultado: el evento se creaba sin invitado **y la verificación del script daba
+verde**, porque sólo comprobaba que la línea existiera. Segunda vez que ocurre lo
+mismo (§37). Ahora se valida con `indexOf`, la regla `§38` comprueba
+explícitamente que el patrón degradado **no** esté, y hay tests con ese correo
+exacto — el que lleva una ese.
+
+### El último inicio válido de cada día
+
+Con el rango "08:00 a 18:00" a secas, el bot ofrecía **las 18:00 como hora de
+comienzo**: una reunión de 30 minutos que empieza al cierre termina a las 18:30,
+fuera de horario. Medido en vivo, entre las alternativas que propuso a un cliente
+en Quito.
+
+`buildAgendaHoursBlock` emite ahora el dato **ya calculado** por día —
+`- lunes: 08:00 a 18:00 (último inicio 17:30)` — más la regla de que la reunión
+debe terminar dentro del rango. Es la misma lección que §26 con el día de la
+semana: darle el número hecho en vez de pedirle que reste.
+
+Se calcula con `duration_minutes` real, no con 30 fijos.
+`tests/features/meetingPromptCompilation.test.mjs` **ejecuta** el compilador en
+vez de buscar cadenas en el fuente. De paso se arregló un test vecino que cortaba
+el fuente a 1400 caracteres fijos y se puso en rojo en cuanto la función creció.
+
+**Requiere desplegar `onboarding-bre-api` y republicar** (`republicar-prompts.mjs
+--apply`). Al republicar cambiaron sólo test4 y test5, los dos de reuniones, que
+es la precisión esperada.
+
+### Verificado en vivo
+
+- Quito 09:00 → Madrid 16:00, reunión creada, evento con invitado
+  (`responseStatus: needsAction`), correo al cliente y al negocio.
+- Quito 15:00 → Madrid 22:00: rechazada, con el motivo explicado en las dos
+  horas y alternativas ofrecidas en la hora del cliente. Cero filas.

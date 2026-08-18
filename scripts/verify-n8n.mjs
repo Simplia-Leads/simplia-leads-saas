@@ -281,6 +281,19 @@ const REGLAS = [
         },
     },
     {
+        id: "§38 el cliente entra como invitado del evento",
+        soloEn: "reuniones",
+        porque: "El evento se creaba con attendees vacio: se guardaba en el Calendar DEL NEGOCIO y al cliente le llegaba solo el enlace por correo, sin que la reunion apareciera en su calendario. Ademas hace falta sendUpdates=all, o Google anade al invitado pero no le avisa. Y la guarda del correo NO puede llevar barras invertidas: la primera version uso un patron que llego degradado ([^@s] en vez de [^@\\s]) y excluia la letra ese, asi que justingomezcoello@gmail.com no casaba y el evento salia sin invitado con la verificacion en verde. La logica esta probada en tests/features/invitadoCalendar.test.mjs.",
+        check: (w) => {
+            const c = nodo(w, "Create an event").parameters.jsCode ?? "";
+            return /attendees: invitados/.test(c)
+                && /sendUpdates=all/.test(c)
+                && /correoValido/.test(c)
+                // El patron degradado no puede volver.
+                && !c.includes("[^@s]");
+        },
+    },
+    {
         id: "§37 una viñeta sin valor no llega al cliente",
         ambos: true,
         porque: "El prompt YA lo prohibe ('nunca escribas • Campo: seguido de nada') y el modelo lo incumple igual: medido el 2026-08-18, Ciudaris emitio '• Número celular:' en la confirmacion de un negocio donde el telefono es campo activo y el cliente nunca lo dio. Ahi no se vio porque el camino de la confirmacion de reuniones limpia lineas internas, pero en cualquier OTRA plantilla habria llegado tal cual. Se filtra en el troceador, que es determinista. La logica esta probada en tests/features/vinietaSinValor.test.mjs.",

@@ -2713,9 +2713,32 @@ const buildAgendaHoursBlock = (agenda: any) => {
         monday: "lunes", tuesday: "martes", wednesday: "miércoles", thursday: "jueves",
         friday: "viernes", saturday: "sábado", sunday: "domingo",
     };
+    const duracion = Number(agenda?.duration_minutes) || 30;
+
+    /**
+     * Ultimo inicio valido del dia = cierre - duracion.
+     *
+     * Se le da CALCULADO al modelo en vez de pedirle que lo reste. Medido en
+     * vivo el 2026-08-18: con el rango "08:00 a 18:00" a secas, el bot ofrecio
+     * las 18:00 como hora de comienzo, y una reunion de 30 minutos que empieza
+     * al cierre termina fuera del horario. Misma leccion que el dia de la
+     * semana (§26): el dato calculado, no la operacion.
+     */
+    const ultimoInicio = (cierre: string) => {
+        const [h, m] = String(cierre ?? "").split(":").map(Number);
+        if (!Number.isFinite(h) || !Number.isFinite(m)) return null;
+        const total = h * 60 + m - duracion;
+        if (total < 0) return null;
+        return `${String(Math.floor(total / 60)).padStart(2, "0")}:${String(total % 60).padStart(2, "0")}`;
+    };
+
     const habilitados = (agenda?.weekly_hours || [])
         .filter((item: any) => item?.enabled)
-        .map((item: any) => `- ${dias[item.day] ?? item.day}: ${item.startTime} a ${item.endTime}`);
+        .map((item: any) => {
+            const tope = ultimoInicio(item.endTime);
+            const cola = tope ? ` (último inicio ${tope})` : "";
+            return `- ${dias[item.day] ?? item.day}: ${item.startTime} a ${item.endTime}${cola}`;
+        });
 
     return [
         "HORARIO DE LA AGENDA COMERCIAL",
@@ -2735,6 +2758,9 @@ const buildAgendaHoursBlock = (agenda: any) => {
         "Esta es la ÚNICA fuente del horario de atención. Una hora dentro de estos",
         "rangos es VÁLIDA: no la rechaces ni ofrezcas otra. Una hora fuera de ellos",
         "se rechaza y se ofrecen alternativas tomadas de esta misma tabla.",
+        "La reunión debe TERMINAR dentro del rango, así que el último inicio válido",
+        "de cada día es el que aparece entre paréntesis. Nunca ofrezcas ni aceptes",
+        "un inicio posterior a ese, aunque caiga dentro del rango.",
         "",
     ].filter((linea) => linea !== null).join("\n");
 };
