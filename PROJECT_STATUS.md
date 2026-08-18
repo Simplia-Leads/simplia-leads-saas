@@ -1534,3 +1534,74 @@ corporativo. Para habilitar respuestas entrantes queda una decisión externa: us
 `*.resend.app` visible en el panel de la cuenta o ampliar el plan para registrar el subdominio aislado.
 Mientras tanto, el canal autenticado de carga de comprobantes en la aplicación continúa operativo. El
 registro verificable queda en `docs/email/deployment-2026-08-06.json`.
+
+## 41. Batería conversacional y cierre del bot de n8n (2026-08-17/18)
+
+**Estado: cerrado.** 33 casos · 131 turnos · 854 comprobaciones · 0 fallos en una
+sola corrida. `verify:n8n` con 56 comprobaciones verdes. `npm run check` verde.
+Perfil Wait en `--produccion` en los dos flujos, comprobado leyendo los nodos.
+
+### Qué se construyó
+
+`scripts/qa/run-bot-suite.mjs` conduce conversaciones guionizadas contra los bots
+**en producción** y afirma sobre la respuesta **y sobre el estado guardado**.
+Existe porque este pipeline degrada en silencio y n8n sigue reportando `success`:
+los defectos más caros de agosto no levantaron un solo error. Manual y tabla de
+trazabilidad requisito→caso en `docs/qa/BATERIA_CONVERSACIONAL.md`.
+
+Cubre memoria, citas, reuniones, cupos, entrega de mensajes, campos bloqueantes,
+aislamiento entre negocios, RAG de catálogo, preguntas filtro con el `producto`
+en atributos de Chatwoot, correos, y el ciclo de Ajustes (guardar → publicar →
+el bot lo usa → rollback → el bot lo deja de usar).
+
+### Los 18 defectos de producción que encontró, todos silenciosos
+
+`product` guardaba prosa · días laborables rechazados en citas y en reuniones ·
+se saltaba las preguntas filtro · el horario de la agenda no llegaba al prompt ·
+recitaba instrucciones internas al cliente · viñeta suelta · `save data1`
+reventaba con una comilla · la rama "ya existe" no llevaba a nada · el gate
+comparaba por un campo siempre NULL · el índice confundía `contact_id` con
+`conversation_id` · el extractor no reconocía "habla X" · el bot pedía datos que
+ya tenía · los correos de citas no existían · los datos del lead solo se
+guardaban al agendar · **reuniones confirmaba sin crear nada** · **el trial se
+quedaba sin correos** · **la llamada al modelo no reintentaba** · **la
+confirmación dependía de una línea decorativa** · **viñeta sin valor** · **el
+evento no llegaba al calendario del cliente**.
+
+Detalle con causa raíz y callejones sin salida: `N8N_WORKFLOW.md` §22-§38.
+
+### Las reglas que salieron, que valen más que los arreglos
+
+1. **Contar el dato dentro de `compiled_prompt`** antes de teorizar sobre el
+   modelo. Cuatro defectos parecían no-determinismo y ninguno lo era.
+2. **Ante una violación de restricción, mirar las filas antes que el código.**
+3. **No basta con pedirle al modelo que no haga algo: hay que quitárselo.**
+4. **Verificar el efecto, no la intención.** Aproximadamente la mitad de los
+   fallos eran del test o de la propia verificación, no del producto.
+5. **Un arreglo aplicado a un solo workflow es medio arreglo.**
+6. **Antes de "ordenar" un flujo, preguntar por qué está desordenado**: en
+   reuniones los correos van delante del insert porque así los recibe el trial.
+7. **Un comentario que justifica una decisión puede ser la decisión equivocada.**
+8. **Un caso que pasa no siempre prueba lo que dice.**
+9. **Al aflojar un matcher, escribir la aserción contraria en el mismo test.**
+10. **Afirmar sobre lo que es contrato** (lo entregado al cliente), no sobre lo
+    interno.
+11. **Las barras invertidas se degradan en silencio** al viajar hacia n8n. Pasó
+    dos veces (§37, §38) y la segunda dejó un filtro inerte con la verificación
+    en verde. El código que viaja a un nodo no debe llevar ninguna.
+
+### Lo que queda fuera, y por qué
+
+- **Los correos en prueba gratuita** no se pueden probar en vivo: el esquema
+  prohíbe el estado que haría falta — el trigger
+  `organization_subscriptions_require_trial_conversion` revienta cualquier
+  update de la suscripción con una prueba no convertida, así que poner un
+  negocio activo en trial significaría borrarle la suscripción. Cubierto
+  estáticamente (rama cableada, los 4 nodos de correo sin dependencia del
+  insert, regla `verify:n8n §34`) y con el punto de control escrito en
+  `N8N_WORKFLOW.md §34` para cuando entre un negocio real en trial.
+- **Pruebas de extremo a extremo de la aplicación** (dashboard, facturación,
+  pagos): fuera del alcance "bot + n8n". Hoy tienen unitarios, typecheck y build.
+- **Rotar los tokens pegados en conversación.** La `service_role` vive en
+  `provider_status_cron_jwt`: actualizarla ANTES de revocar la vieja o se rompen
+  los crons de monitoreo.

@@ -1,6 +1,6 @@
 # Batería conversacional contra los bots reales
 
-**Estado:** 33 casos / 131 turnos sobre los 5 negocios de prueba · v1.4 · 2026-08-18
+**Estado:** 33 casos / 131 turnos · 854 comprobaciones · última corrida completa **sin fallos** · v1.5 · 2026-08-18
 
 Conduce conversaciones guionizadas contra los bots **en producción** y afirma
 cosas sobre la respuesta **y sobre el estado guardado**. No es un simulador: los
@@ -161,6 +161,17 @@ tiene caso, no está probado — por eso está aquí y no en un chat.
   diagnóstico), y el `AbortSignal` se crea **dentro** del callback — uno creado
   fuera ya está disparado en el segundo intento y aborta al instante, con lo que
   el reintento no serviría de nada.
+
+- **Las barras invertidas se degradan por el camino, y en silencio.** Pasó dos
+  veces el 2026-08-18. Un filtro escrito `/^\s*[•\-]\s+/` llegó al nodo como
+  `/^s*[•-]s+/` y dejó de reconocer nada; una guarda de correo escrita
+  `/^[^@\s]+@.../` llegó como `[^@s]`, que excluye **la letra "s"**, y con eso
+  `justingomezcoello@gmail.com` dejó de casar — el evento salía sin invitado
+  **con la verificación en verde**, porque solo comprobaba que la línea
+  existiera. Regla: **el código que viaja hacia n8n no lleva ninguna barra
+  invertida** (se usa `indexOf`, `startsWith`, `String.fromCharCode`), y la regla
+  de `verify:n8n` comprueba que el patrón degradado NO esté, no solo que el
+  bueno sí.
 
 - **Un caso puede "fallar" y estar probando otra cosa.** El primer intento de
   probar el hueco lleno pedía el mismo bloque dos veces desde la MISMA

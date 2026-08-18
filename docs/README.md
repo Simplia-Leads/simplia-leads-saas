@@ -65,7 +65,7 @@ Documentos de dirección/PMO. Códigos **SL-PMO**. Fuente canónica (antes viví
 ## `qa/` — Batería conversacional contra los bots reales (🟢 vivo)
 | Documento | Qué es | Estado |
 |---|---|---|
-| `BATERIA_CONVERSACIONAL.md` | Cómo correr los 25 casos contra los 5 negocios en producción, qué cierra cada suite, y las trampas que cuestan tiempo si se redescubren (perfil Wait, republicar prompts, restaurar `restrictions`) | 🟢 |
+| `BATERIA_CONVERSACIONAL.md` | Cómo correr los **33 casos** contra los 5 negocios en producción, la tabla de trazabilidad requisito→caso, qué cierra cada suite, y las trampas que cuestan tiempo si se redescubren (perfil Wait, republicar prompts, restaurar `restrictions`, la limpieza por nombre) | 🟢 |
 
 ## `payments-qa/` — Pruebas de pagos y facturación (🟢 vivos)
 | Documento | Qué es | Estado |
