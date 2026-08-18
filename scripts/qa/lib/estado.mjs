@@ -46,12 +46,28 @@ export const cargarContexto = async (n) => {
     const campos = await q(`lead_capture_fields?select=*&project_id=eq.${n.proyecto}&enabled=eq.true&order=display_order.asc`);
     const [arbol] = await q(`qualifying_config?select=*&project_id=eq.${n.proyecto}`);
 
+    // Las preguntas del arbol CON sus opciones. Se cargan para que las
+    // aserciones no fijen palabras clave a mano: el bot reformula la pregunta
+    // («¿busca departamento para vivir, como inversion u oficina?» en vez de
+    // «que tipo de inmueble...»), y una clave escrita a mano no la reconoce.
+    const preguntas = await q(
+        `qualifying_questions?select=id,question,is_root,is_required,display_order`
+        + `&project_id=eq.${n.proyecto}&order=display_order.asc`,
+    );
+    const opciones = preguntas.length
+        ? await q(`qualifying_options?select=question_id,label,display_order&project_id=eq.${n.proyecto}&order=display_order.asc`)
+        : [];
+    const arbolPreguntas = preguntas.map((pregunta) => ({
+        ...pregunta,
+        opciones: opciones.filter((o) => o.question_id === pregunta.id).map((o) => o.label),
+    }));
+
     const planTier = await rest("/rest/v1/rpc/organization_plan_tier", {
         method: "POST",
         body: JSON.stringify({ p_organization_id: n.orgId }),
     }).catch(() => null);
 
-    return { agenda, sedes, catalogo, horario, campos, arbol, planTier };
+    return { agenda, sedes, catalogo, horario, campos, arbol, arbolPreguntas, planTier };
 };
 
 /**

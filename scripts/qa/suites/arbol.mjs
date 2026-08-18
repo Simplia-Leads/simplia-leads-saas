@@ -49,7 +49,7 @@ export default [
         ],
         final: [
             preguntaFiltroAntesDeFecha(DENTALGREEN),
-            preguntasDelArbol(DENTALGREEN, 1),
+            preguntasDelArbol(1),
             filas.citas({ estado: "scheduled" }).cuenta(1),
             // El valor canónico que el onboarding asoció a esa opción, no la
             // palabra que tecleó el usuario.
@@ -75,7 +75,7 @@ export default [
             { yo: "En {SEDE_1}" },
         ],
         final: [
-            preguntasDelArbol(DENTALGREEN, 2),
+            preguntasDelArbol(2),
             filas.citas({ estado: "scheduled" }).cuenta(1),
             filas.citas().campo("product").igual("Ortodoncia invisible"),
         ],
@@ -96,7 +96,7 @@ export default [
         final: [
             // La misma pregunta puede aparecer 2 veces (original + repregunta),
             // nunca 3: eso sería el bucle que el brazo SIN COINCIDENCIA evita.
-            preguntasDelArbol(DENTALGREEN, 1),
+            preguntasDelArbol(1),
         ],
     },
 
@@ -115,7 +115,7 @@ export default [
         ],
         final: [
             preguntaFiltroAntesDeFecha(CIUDARIS),
-            preguntasDelArbol(CIUDARIS, 2),
+            preguntasDelArbol(2),
             filas.citas({ estado: "scheduled" }).cuenta(1),
             filas.citas().campo("product").igual("Proyecto Vista Alameda - Surco"),
             atributoContacto("producto").contiene("Vista Alameda"),

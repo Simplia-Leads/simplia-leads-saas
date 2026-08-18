@@ -35,7 +35,7 @@ if (existsSync(envQa)) {
 const { NEGOCIOS, resolverNegocio, abrirConversacion, turno, mensajesEntregados, rest } =
     await import("./bot-conversation.mjs");
 const { cargarContexto, proximaFechaHabil, proximoDiaNoHabil, sinErroresN8n } = await import("./lib/estado.mjs");
-const { INVARIANTES } = await import("./lib/matchers.mjs");
+const { INVARIANTES, entregado } = await import("./lib/matchers.mjs");
 const { tomarCerrojo } = await import("./lib/cerrojos.mjs");
 
 // --- CLI ---------------------------------------------------------------------
@@ -274,7 +274,9 @@ const correrSuite = async (suite, negocioClave) => {
     await new Promise((r) => setTimeout(r, 8000));
     const entregados = await mensajesEntregados(n, conv).catch(() => []);
     const ctxFinal = { turno: historial.at(-1) ?? { texto: "" }, historial, negocio: n, conv, datos, arranque, vars, preparado, entregados };
-    for (const e of [...(suite.final ?? []), sinErroresN8n({ salvo: suite.erroresEsperados })]) {
+    // `entregado.sinVinietasVacias()` va aqui y no en cada suite: una viñeta sin
+    // valor puede salir en CUALQUIER plantilla, no solo en las de entrega.
+    for (const e of [...(suite.final ?? []), entregado.sinVinietasVacias(), sinErroresN8n({ salvo: suite.erroresEsperados })]) {
         resultado.finales.push(await evaluar(e, ctxFinal));
     }
     resultado.entregados = entregados;

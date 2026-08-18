@@ -271,14 +271,6 @@ export const INVARIANTES = [
         },
     ),
     invariante(
-        "sin vinietas vacias",
-        "index.ts:1966 — una vinieta sin valor significa que interpolo un dato que no tenia.",
-        (ctx) => {
-            const vacia = lineas(ctx.turno.texto).find((l) => esVinieta(l) && /:\s*$/.test(l));
-            return vacia ? mal(`vinieta sin valor: ${JSON.stringify(vacia)}`) : ok();
-        },
-    ),
-    invariante(
         "sin undefined/null/NaN",
         "Delatan una interpolacion rota en un nodo Code.",
         (ctx) => {
@@ -421,12 +413,44 @@ export const unaPreguntaPorMensaje = (claves) => Object.assign(
 );
 
 /** Cuántas preguntas distintas del árbol llegó a hacer. */
-export const preguntasDelArbol = (claves, esperadas) => Object.assign(
+/**
+ * ¿El bot hizo ESTA pregunta del árbol?
+ *
+ * Dos formas de reconocerla, y la segunda es la que faltaba: por las palabras
+ * distintivas de la pregunta configurada, o porque el bot **enumeró sus
+ * opciones**. El 2026-08-18 Ciudaris preguntó «¿está buscando un departamento
+ * para vivir, un departamento como inversión o una oficina?» — las tres
+ * opciones exactas, sin la palabra "inmueble" que llevaba la clave escrita a
+ * mano. El bot hizo lo correcto y la batería lo dio por fallo.
+ *
+ * Se exigen DOS opciones, no una: "oficina" suelta aparece en conversaciones
+ * que no son la pregunta filtro.
+ */
+export const preguntaHecha = (texto, pregunta) => {
+    const t = norm(texto);
+    const distintivas = norm(pregunta.question ?? "")
+        .split(/\s+/)
+        .filter((w) => w.length > 4 && !["cual", "cuales", "estas", "gustaria", "interesa", "buscando", "aproximado"].includes(w));
+    if (distintivas.some((w) => t.includes(w))) return true;
+    const opciones = (pregunta.opciones ?? []).filter((o) => t.includes(norm(o)));
+    return opciones.length >= 2;
+};
+
+/**
+ * Cuántas preguntas DISTINTAS del árbol hizo el bot en toda la conversación.
+ *
+ * Las preguntas salen de `bre.qualifying_questions` del propio negocio, no de
+ * una lista escrita a mano: ese era el principio rector de la batería y este
+ * matcher lo incumplía.
+ */
+export const preguntasDelArbol = (esperadas) => Object.assign(
     (ctx) => {
-        const hechas = claves.filter((k) => ctx.historial.some((t) => preguntoAlguna(t.texto, [k]).length));
+        const arbol = ctx.datos?.arbolPreguntas ?? [];
+        if (!arbol.length) return mal("el negocio no tiene preguntas de árbol configuradas");
+        const hechas = arbol.filter((p) => ctx.historial.some((t) => preguntaHecha(t.texto, p)));
         return hechas.length === esperadas
-            ? ok(`${hechas.length}: ${hechas.join(" | ")}`)
-            : mal(`hizo ${hechas.length} pregunta(s) del árbol y se esperaban ${esperadas}: ${JSON.stringify(hechas)}`);
+            ? ok(`${hechas.length}: ${hechas.map((p) => p.question).join(" | ")}`)
+            : mal(`hizo ${hechas.length} pregunta(s) del árbol y se esperaban ${esperadas}: ${JSON.stringify(hechas.map((p) => p.question))}`);
     },
     { descripcion: `hace exactamente ${esperadas} pregunta(s) del árbol`, final: true },
 );
@@ -632,6 +656,37 @@ export const entregado = {
      * enlace en lo entregado es la forma barata de demostrarlo sin acceso a la
      * API de Calendar.
      */
+    /**
+     * Ninguna viñeta sin valor llega al cliente.
+     *
+     * Estuvo como INVARIANTE por turno y leia `ctx.turno.texto`, que es la
+     * salida CRUDA del modelo guardada en memoria. Se movio aqui el 2026-08-18
+     * por una razon concreta: el modelo emite "• Número celular:" de vez en
+     * cuando pese a que el prompt lo prohibe explicitamente, y eso ya NO llega
+     * al cliente — el troceador lo filtra (§37). Seguir afirmandolo contra la
+     * memoria dejaba la bateria en rojo por algo que el cliente no ve, y un
+     * matcher que falla sin consecuencia es la forma mas rapida de que nadie
+     * vuelva a mirarla.
+     *
+     * Lo que SI es contrato es lo entregado, y eso es lo que se afirma. Corre
+     * en TODOS los casos, no solo en `entrega/`, porque una viñeta vacia puede
+     * salir en cualquier plantilla.
+     */
+    sinVinietasVacias: () => Object.assign(
+        (ctx) => {
+            const vacias = [];
+            for (const m of ctx.entregados ?? []) {
+                for (const l of lineas(m.contenido)) {
+                    if (esVinieta(l) && /:\s*$/.test(l)) vacias.push(l);
+                }
+            }
+            return vacias.length
+                ? mal(`${vacias.length} viñeta(s) sin valor llegaron al cliente: ${vacias.slice(0, 3).map((v) => JSON.stringify(v)).join(", ")}`)
+                : ok(`${(ctx.entregados ?? []).length} mensajes, ninguna viñeta vacia`);
+        },
+        { descripcion: "ninguna viñeta sin valor llega al cliente", final: true },
+    ),
+
     cuantos: (fragmento, esperados, etiqueta = fragmento) => Object.assign(
         (ctx) => {
             const n = (ctx.entregados ?? []).filter((m) => norm(m.contenido).includes(norm(fragmento))).length;

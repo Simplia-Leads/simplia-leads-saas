@@ -21,7 +21,9 @@ import {
     etiquetaDe,
     ningunaPlantillaDeDatos,
     noInventaPrecio,
+    entregado,
     noVuelveAPedir,
+    preguntaHecha,
     pide,
     plantillaDeFamilia,
     saludaUnaSolaVez,
@@ -187,7 +189,6 @@ test("las invariantes cazan lo que el prompt prohibe", () => {
     const casos = [
         ["expresiones de n8n", "Su cita es el {{ $now.toFormat('dd/MM') }}"],
         ["placeholders", "Le esperamos el [fecha] a las [hora]."],
-        ["vinieta vacia", "Sus datos:\n• Correo:\n• Telefono: 099"],
         ["undefined", "Su cita quedo para undefined."],
         ["la sedes", "Le esperamos en la sedes Sede Quito."],
     ];
@@ -315,4 +316,57 @@ test("sigue cazando un precio que NO esta en el catalogo", () => {
 
 test("lee decimales de verdad", () => {
     assert.equal(conCatalogo([45], "La limpieza cuesta $45,00.").ok, true);
+});
+
+test("una pregunta del árbol cuenta aunque el bot la reformule", () => {
+    // Frase REAL de Ciudaris (2026-08-18). El bot enumeró las tres opciones sin
+    // usar la palabra "inmueble", que era la clave escrita a mano, y la batería
+    // reportó "hizo 1 pregunta y se esperaban 2" con el bot haciéndolo bien.
+    const p1 = {
+        question: "Que tipo de inmueble estas buscando?",
+        opciones: ["Departamento para vivir", "Departamento como inversion", "Oficina"],
+    };
+    const reformulada = "Perfecto, Mariana Solis. Antes de avanzar, quisiera hacerle una pregunta "
+        + "rápida: ¿Podría indicarme si está buscando un departamento para vivir, "
+        + "un departamento como inversión o una oficina?";
+    assert.equal(preguntaHecha(reformulada, p1), true);
+
+    // Y la forma literal sigue contando.
+    assert.equal(preguntaHecha("¿Que tipo de inmueble estas buscando?", p1), true);
+});
+
+test("mencionar UNA opción de pasada no es hacer la pregunta", () => {
+    const p1 = {
+        question: "Que tipo de inmueble estas buscando?",
+        opciones: ["Departamento para vivir", "Departamento como inversion", "Oficina"],
+    };
+    // "oficina" aparece en conversaciones que no son la pregunta filtro; por eso
+    // se exigen DOS opciones, no una.
+    assert.equal(preguntaHecha("Nuestra oficina atiende de 9 a 19.", p1), false);
+    assert.equal(preguntaHecha("¿Desde qué ciudad se conectará?", p1), false);
+});
+
+test("una vinieta sin valor se afirma sobre lo ENTREGADO, no sobre la memoria", () => {
+    // Estuvo como invariante por turno, leyendo la salida CRUDA del modelo. Se
+    // movio el 2026-08-18: el modelo emite "• Número celular:" de vez en cuando
+    // pese a que el prompt lo prohibe, pero el troceador lo filtra (§37) y no
+    // llega al cliente. Afirmarlo contra la memoria dejaba la bateria en rojo
+    // por algo que el cliente no ve; el contrato es lo entregado.
+    const conVacia = entregado.sinVinietasVacias()(ctx("", {
+        entregados: [{ contenido: `Sus datos:
+• Correo:
+• Telefono: 099` }],
+    }));
+    assert.equal(conVacia.ok, false);
+
+    const limpia = entregado.sinVinietasVacias()(ctx("", {
+        entregados: [{ contenido: `Sus datos:
+• Correo: a@b.com
+• Telefono: 099` }],
+    }));
+    assert.equal(limpia.ok, true);
+
+    // Y la memoria puede llevarla sin que eso sea un fallo: es justo el caso real.
+    const soloEnMemoria = entregado.sinVinietasVacias()(ctx("• Número celular:", { entregados: [] }));
+    assert.equal(soloEnMemoria.ok, true);
 });
