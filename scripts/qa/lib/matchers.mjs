@@ -153,7 +153,23 @@ const SENALES_ACUSE = [
     "he registrado", "hemos registrado", "he actualizado", "hemos actualizado",
     "queda registrado", "quedo registrado", "ya tengo", "ya cuento con",
     "confirmo que", "anotado",
+    // Anadidas 2026-08-18 por un falso positivo real: "He recibido su correo:
+    // ... ¿Prefiere Hela Spa Polanco o Hela Spa Roma?". El bot acusaba recibo
+    // del correo y pedia la SEDE en la misma frase; como el mensaje llega en un
+    // solo parrafo, la regla (ii) —linea que menciona el dato y lleva
+    // interrogacion— la daba por peticion del correo. El acuse se evalua ANTES
+    // que esa regla, asi que basta con reconocerlo.
+    "he recibido", "hemos recibido", "recibi su", "recibimos su",
 ];
+
+/**
+ * Parte una linea en frases.
+ *
+ * El corte es puntuacion final SEGUIDA DE ESPACIO, no el punto a secas: un
+ * correo ("qa+run@simplia.test") lleva puntos sin espacio detras y partirlo por
+ * ahi separaria el dato de su acuse de recibo.
+ */
+const frases = (linea) => String(linea).split(/(?<=[.!?])\s+/).filter((f) => f.trim());
 
 const pideElDato = (texto, dato) => {
     const lex = LEXEMAS[dato];
@@ -164,17 +180,34 @@ const pideElDato = (texto, dato) => {
     for (const linea of lineas(texto)) {
         const l = norm(linea);
         if (!lex.some((k) => l.includes(k))) continue;
-        // Acusar recibo del dato no es pedirlo.
-        if (SENALES_ACUSE.some((s) => l.includes(s))) continue;
 
-        // (i) Vinieta dentro de un mensaje que esta pidiendo cosas.
-        if (esVinieta(linea) && hayPeticion) return linea;
+        // (i) Vinieta dentro de un mensaje que esta pidiendo cosas. Se mira la
+        // vinieta ENTERA: es una unidad, no se parte en frases.
+        if (esVinieta(linea)) {
+            if (SENALES_ACUSE.some((s) => l.includes(s))) continue;
+            if (hayPeticion) return linea;
+            continue;
+        }
 
-        // (ii) Pregunta directa por ese dato.
-        if (/[?¿]/.test(linea)) return linea;
+        // En prosa se baja a FRASE, y no es un detalle: una misma frase larga
+        // puede acusar recibo de un dato y pedir otro. Evaluando por linea,
+        // "He recibido su correo: x. ... ¿Prefiere Hela Spa Polanco o Hela Spa
+        // Roma?" daba fallo por el correo (la regla (ii) veia el signo de
+        // interrogacion de la pregunta sobre la SEDE); y reconocer el acuse a
+        // nivel de linea lo arreglaba a costa de dejar de ver que la sede SI se
+        // estaba pidiendo. Las dos mitades solo se sostienen por frase.
+        for (const frase of frases(linea)) {
+            const f = norm(frase);
+            if (!lex.some((k) => f.includes(k))) continue;
+            // Acusar recibo del dato no es pedirlo.
+            if (SENALES_ACUSE.some((s) => f.includes(s))) continue;
 
-        // (iii) Peticion en prosa en la misma linea ("necesito su correo").
-        if (SENALES_PETICION.some((s) => l.includes(s))) return linea;
+            // (ii) Pregunta directa por ese dato.
+            if (/[?¿]/.test(frase)) return frase;
+
+            // (iii) Peticion en prosa ("necesito su correo").
+            if (SENALES_PETICION.some((s) => f.includes(s))) return frase;
+        }
     }
     return null;
 };

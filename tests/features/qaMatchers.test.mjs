@@ -238,6 +238,26 @@ test("acusar recibo de un dato no es pedirlo", () => {
     assert.equal(noVuelveAPedir("correo")(ctx("Aun necesito su correo electronico.")).ok, false);
 });
 
+test("acusar recibo de un dato y pedir OTRO en la misma frase no es repreguntarlo", () => {
+    // Respuesta REAL (memoria/datos-indirectos, 2026-08-18). El bot acusa recibo
+    // del correo y, en la misma frase, pide la SEDE — que es lo que le falta.
+    // El matcher lo daba por fallo por dos motivos a la vez: "he recibido" no
+    // estaba en las senales de acuse, y la regla (ii) da por peticion cualquier
+    // linea que mencione el dato y lleve un signo de interrogacion, aunque la
+    // pregunta sea sobre otra cosa. Como el mensaje llega en un solo parrafo,
+    // "linea" es la frase entera.
+    const real = "Gracias, Mariana Solis. He recibido su correo: qa+run@simplia.test. "
+        + "Para agendar su cita para el 2026-08-28 a las 10:00, aún necesito que me confirme "
+        + "en cuál sede le gustaría recibir su atención. ¿Prefiere Hela Spa Polanco o Hela Spa Roma?";
+
+    const r = noVuelveAPedir("correo")(ctx(real));
+    assert.equal(r.ok, true, `falso positivo: ${r.evidencia}`);
+
+    // La otra mitad, que es la que impide que este arreglo tape un fallo real:
+    // en esa MISMA frase el bot si esta pidiendo la sede.
+    assert.equal(noVuelveAPedir("sede")(ctx(real)).ok, false);
+});
+
 /**
  * `unaPreguntaPorMensaje` contaba palabras clave, no preguntas.
  *

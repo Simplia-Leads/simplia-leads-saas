@@ -186,5 +186,18 @@ mirar la batería. Tres reales, todos del 2026-08-17:
   como campo bloqueante: el bot pedía el nombre — correctamente — y el caso lo
   reportaba como que no sabía responder. Es justo el principio rector incumplido.
 
+- **`noVuelveAPedir` evaluaba por LÍNEA, y una frase puede acusar recibo de un
+  dato y pedir otro.** Real: *"He recibido su correo: … ¿Prefiere Hela Spa
+  Polanco o Hela Spa Roma?"*. El bot acusaba recibo del correo y pedía la
+  **sede**, y el matcher lo daba por repreguntar el correo, porque veía el signo
+  de interrogación de la otra pregunta en la misma línea. El primer arreglo
+  —añadir "he recibido" a las señales de acuse— hacía pasar el correo **y de
+  paso dejaba de ver que la sede sí se estaba pidiendo**: cambiaba un falso
+  positivo por un falso negativo, que es peor. Lo cazó la segunda aserción del
+  test, escrita a propósito con las dos mitades. Ahora la prosa se evalúa por
+  **frase** (la viñeta sigue siendo una unidad, no se parte).
+
 **Antes de aceptar un fallo de la batería, comprobar si el caso está bien
 escrito.** Aproximadamente la mitad de los fallos de esta ronda eran del test.
+Y al arreglar un matcher, **escribir siempre la aserción contraria en el mismo
+test**: aflojar un matcher es la forma más fácil de dejar de ver un fallo real.
