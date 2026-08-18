@@ -2441,3 +2441,48 @@ Dos cosas que se descartaron, y por qué:
 `le esperamos el … a las … en …`, que **sí lleva los datos** que hay que
 extraer: sin ella no habría fecha, hora ni sede que sacar, así que exigirla no
 es decorativo. Aflojarla sin evidencia sólo añadiría falsos positivos.
+
+## §37 — Una viñeta sin valor, y el prompt ya lo prohibía · 2026-08-18
+
+La batería lo cazó en `reuniones/camino-feliz-con-arbol`: Ciudaris emitió
+
+```
+• Ciudad: Quito
+• Producto de interés: Proyecto Vista Alameda - Surco
+• Número celular:
+```
+
+en un negocio donde el teléfono **es campo activo** y el cliente nunca lo dio.
+El compilador ya emite la regla, y es explícita: *"nunca escribas '• Campo:'
+seguido de nada, de un espacio vacío o de un placeholder sin resolver"*. El
+modelo la incumplió igual.
+
+**Por qué no se había visto.** El camino de la confirmación de reuniones limpia
+las líneas internas antes de entregar (§25), así que esa viñeta **no llegó al
+cliente**. Pero esa limpieza es de *ese* camino: en cualquier otra plantilla —una
+bienvenida con datos, un resumen a media conversación— habría llegado tal cual.
+La batería lo vio porque la invariante mira la salida cruda del modelo, no lo
+entregado.
+
+**Arreglo:** filtro determinista en el troceador
+(`scripts/n8n_fix_vinietas_sin_valor.mjs`), encadenado donde el texto se parte en
+líneas, así que vale para **todas** las plantillas y en los dos objetivos. Es la
+regla de esta ronda aplicada tal cual: **no basta con pedírselo al modelo, hay
+que quitárselo** — endurecer una regla que ya existe y ya es explícita no habría
+cambiado nada.
+
+Tres detalles que importan:
+
+- **Sin dos puntos no se toca.** `• Nombre y Apellido` o `• Hela Spa Polanco` son
+  elementos de lista, no campos; filtrarlos dejaría al cliente sin saber qué le
+  están pidiendo. Hay dos tests dedicados a eso.
+- **Los placeholders cuentan como vacío**: `N/A`, `null`, `no registrado`, `-`.
+- **El filtro no lleva ni una barra invertida, a propósito.** La primera versión
+  usaba `/^\s*[•\-]\s+/` y el patrón llegó al fichero como `/^s*[•-]s+/` — las
+  barras se degradaron por el camino y el filtro dejó de reconocer viñetas, sin
+  que nada avisara. Lo cazó el test; si se hubiera aplicado a ciegas, la regla de
+  `verify:n8n` habría dado verde sobre un filtro que no filtraba nada.
+
+Vigilado por la regla `§37` de `verify:n8n` (ambos flujos) y por
+`tests/features/vinietaSinValor.test.mjs` (5 tests, vistos fallar con el filtro
+roto a propósito).

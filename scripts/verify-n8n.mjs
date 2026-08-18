@@ -281,6 +281,16 @@ const REGLAS = [
         },
     },
     {
+        id: "§37 una viñeta sin valor no llega al cliente",
+        ambos: true,
+        porque: "El prompt YA lo prohibe ('nunca escribas • Campo: seguido de nada') y el modelo lo incumple igual: medido el 2026-08-18, Ciudaris emitio '• Número celular:' en la confirmacion de un negocio donde el telefono es campo activo y el cliente nunca lo dio. Ahi no se vio porque el camino de la confirmacion de reuniones limpia lineas internas, pero en cualquier OTRA plantilla habria llegado tal cual. Se filtra en el troceador, que es determinista. La logica esta probada en tests/features/vinietaSinValor.test.mjs.",
+        check: (w) => {
+            const c = w.nodes.find((n) => /CHUNKER/i.test(n.name))?.parameters?.jsCode ?? "";
+            return /function esVinietaSinValor/.test(c)
+                && /\.filter\(l => !esVinietaSinValor\(l\)\)/.test(c);
+        },
+    },
+    {
         id: "§29 una viñeta que no se sostiene sola viaja pegada",
         ambos: true,
         porque: "Muebles Valencia mando '...necesitamos estos datos iniciales:' y '• Nombre y Apellido' como DOS mensajes. Se escapo a §25 porque aquel unifico el criterio para que una TANDA de viñetas viajara junta, y aqui la tanda es UNA sola: no habia nada que agrupar. `pegarVinietasHuerfanas` pega al bloque anterior todo bloque que sea enteramente viñetas y quepa en 120 caracteres; una lista larga sigue separada, que es lo que §25 buscaba. Sin esta regla, reaplicar el script del troceador lo tumba en silencio. Lo exige tambien la bateria: `sinVinietaHuerfana()` en entrega/citas y entrega/reuniones.",
