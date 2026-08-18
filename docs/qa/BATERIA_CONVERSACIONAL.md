@@ -1,6 +1,6 @@
 # Batería conversacional contra los bots reales
 
-**Estado:** 32 casos / 129 turnos sobre los 5 negocios de prueba · v1.3 · 2026-08-17
+**Estado:** 33 casos / 131 turnos sobre los 5 negocios de prueba · v1.4 · 2026-08-18
 
 Conduce conversaciones guionizadas contra los bots **en producción** y afirma
 cosas sobre la respuesta **y sobre el estado guardado**. No es un simulador: los
@@ -28,7 +28,7 @@ da la FILA en base de datos**, no lo bonito que suene la respuesta.
 ```sh
 set -a && . ./.env.qa && set +a          # SUPABASE_SERVICE_ROLE, N8N_API_KEY, QA_BUSINESS_PASSWORD
 
-node scripts/qa/run-bot-suite.mjs --plan             # los 32 casos, sin gastar turnos
+node scripts/qa/run-bot-suite.mjs --plan             # los 33 casos, sin gastar turnos
 node scripts/qa/run-bot-suite.mjs --solo-preflight   # 8 comprobaciones, cero turnos
 node scripts/qa/run-bot-suite.mjs                    # todo
 node scripts/qa/run-bot-suite.mjs --suites ajustes,reuniones
@@ -79,7 +79,7 @@ demostrar que la batería NO exige lo que el negocio no configuró.
 | `aislamiento/` | un negocio no conoce sedes ni catálogo de otro |
 | `correo/` | Dentalgreen envía confirmación; Hela Spa (sin `email`) no envía y **no falla** |
 | `reuniones/` | camino feliz con las 3 zonas horarias, `meeting_link`/`meeting_id` y producto canónico |
-| `ajustes/` | guardar → publicar → el prompt compilado cambia → **el bot lo usa** → restaurar |
+| `ajustes/` | guardar → publicar → el prompt compilado cambia → **el bot lo usa** → restaurar; y el **rollback**: republica la archivada y **el bot deja de aplicarla** |
 | `rag/` | responde con SU catálogo, no inventa precios, y no se cuela el catálogo de otro negocio |
 
 ## Cosas que cuestan tiempo si se redescubren

@@ -95,3 +95,15 @@ export const publicarVersion = (token, promptVersionId) =>
 
 export const compararVersiones = (token, promptVersionId) =>
     llamar(token, { action: "compare_prompt_versions", promptVersionId });
+
+/**
+ * Restaura una versión ARCHIVADA. El backend lo exige (`assert(target.status
+ * === "archived")`), así que no se puede "restaurar" la publicada ni una
+ * candidate: hay que publicar otra cosa primero para que la vieja se archive.
+ *
+ * Deja el texto en `bre.context_fields` tal como estaba antes del rollback —
+ * ese es el motivo por el que restaurar de verdad es un SEGUNDO guardar +
+ * publicar, y no esto. Ver la cabecera de `suites/ajustes.mjs`.
+ */
+export const restaurarVersion = (token, promptVersionId) =>
+    llamar(token, { action: "rollback_prompt_version", promptVersionId });

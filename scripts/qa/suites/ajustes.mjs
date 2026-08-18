@@ -33,7 +33,7 @@
  * (`compiled_prompt`); la conversacional, solo con una frase que
  * demostrablemente dirija la respuesta.
  */
-import { ADMINS, iniciarSesion, obtenerAjustes, guardarModulo, publicarVersion } from "../lib/ajustes.mjs";
+import { ADMINS, iniciarSesion, obtenerAjustes, guardarModulo, publicarVersion, restaurarVersion } from "../lib/ajustes.mjs";
 import { ok, mal } from "../lib/matchers.mjs";
 import { rest } from "../bot-conversation.mjs";
 
@@ -216,6 +216,177 @@ export default [
 
             const filas = await versiones(negocio.proyecto);
             const candidata = filas.find((v) => v.status === "candidate");
+            if (candidata) await publicarVersion(preparado.token, candidata.id);
+
+            const [publicada] = await enBre(
+                `prompt_versions?project_id=eq.${negocio.proyecto}&status=eq.published&select=compiled_prompt`,
+            );
+            if (String(publicada?.compiled_prompt ?? "").includes(CENTINELA)) {
+                throw new Error("el centinela sigue en el prompt publicado tras restaurar");
+            }
+        },
+    },
+
+    {
+        /**
+         * ROLLBACK: la vuelta atras, que nunca se habia probado de punta a punta.
+         *
+         * `CLAUDE.md` lo daba por pendiente desde que se construyo el ciclo
+         * candidate -> published -> archived. Y no es una formalidad: hasta el
+         * 2026-07-29 la consulta de n8n ignoraba `status` por completo
+         * (`order by version_number desc`), asi que restaurar una version vieja
+         * NO tenia ningun efecto sobre el bot — el bot seguia cogiendo la de
+         * numero mas alto, que es justo la que se acababa de archivar.
+         *
+         * Por eso la asercion que importa no es que la fila cambie de estado,
+         * sino que el BOT vuelva a comportarse como antes. Lo determinista se
+         * afirma contra `compiled_prompt`; lo conversacional, con la misma
+         * pregunta que el caso de publicar usa para demostrar lo contrario.
+         */
+        id: "ajustes/rollback-vuelve-atras",
+        negocio: "test3",
+        aislamiento: "negocio",
+        porque: "Restaurar una version archivada tiene que devolver al bot a como respondia antes. Nunca se habia comprobado que el bot lo notara, y hubo meses en que no lo notaba.",
+
+        preparar: async ({ negocio }) => {
+            const token = await iniciarSesion(ADMINS.test3);
+
+            const antes = await obtenerAjustes(token);
+            const ajustes = antes?.settings ?? {};
+            const textoOriginal = String(ajustes?.restrictions?.general ?? "");
+            const behaviorOriginal = ajustes?.behavior ?? {};
+
+            // La version publicada AHORA es la "buena": la que hay que recuperar.
+            const buena = publicadaDe(await versiones(negocio.proyecto));
+            if (!buena) throw new Error("el negocio no tiene ninguna version publicada de la que partir");
+
+            // 1. Publicar una version con el centinela, para tener algo que deshacer.
+            await guardarModulo(token, "restrictions", {
+                restrictions: `${textoOriginal ? `${textoOriginal}\n` : ""}${CENTINELA}.`,
+            });
+            const candidata = (await versiones(negocio.proyecto)).find((v) => v.status === "candidate");
+            if (!candidata) throw new Error("guardar no creo ninguna candidate");
+            await publicarVersion(token, candidata.id);
+
+            // 2. Deshacer. El backend SOLO acepta versiones archivadas, y la
+            //    buena acaba de archivarse al publicar la nueva: por eso el
+            //    rollback se pide DESPUES de publicar, nunca antes.
+            await restaurarVersion(token, buena.id);
+
+            const trasRollback = await versiones(negocio.proyecto);
+            return {
+                token, textoOriginal, behaviorOriginal,
+                buena, publicadaConCentinela: candidata, trasRollback,
+            };
+        },
+
+        turnos: [
+            // El nombre PRIMERO, y no es adorno: sin el, el bot contesta con la
+            // bienvenida pidiendo datos y nunca llega al punto donde la
+            // restriccion decidiria nada — la asercion negativa pasaria sola,
+            // sin demostrar nada. Medido en la primera corrida de este caso.
+            { yo: "Hola, soy {NOMBRE}" },
+            // La MISMA pregunta con la que el caso de publicar demuestra que la
+            // restriccion se aplica. Aqui tiene que ocurrir lo contrario.
+            { yo: "Quiero asesoria para asegurar mi camioneta a diesel" },
+        ],
+
+        final: [
+            Object.assign(
+                ({ preparado }) => {
+                    const ahora = preparado.trasRollback.find((v) => v.id === preparado.buena.id);
+                    return ahora?.status === "published"
+                        ? ok(`la version restaurada (v${ahora.version_number}) vuelve a estar published`)
+                        : mal(`la restaurada quedo "${ahora?.status}", no published`);
+                },
+                { descripcion: "el rollback republica la version archivada", final: true },
+            ),
+            Object.assign(
+                ({ preparado }) => {
+                    const conCentinela = preparado.trasRollback
+                        .find((v) => v.id === preparado.publicadaConCentinela.id);
+                    return conCentinela?.status === "archived"
+                        ? ok(`la que estaba publicada (v${conCentinela.version_number}) quedo archived`)
+                        : mal(`la que estaba publicada quedo "${conCentinela?.status}", no archived`);
+                },
+                { descripcion: "el rollback archiva la que estaba publicada", final: true },
+            ),
+            Object.assign(
+                async ({ negocio }) => {
+                    const [fila] = await enBre(
+                        `prompt_versions?project_id=eq.${negocio.proyecto}&status=eq.published&select=compiled_prompt`,
+                    );
+                    return String(fila?.compiled_prompt ?? "").includes(CENTINELA)
+                        ? mal("el prompt publicado SIGUE llevando el centinela tras el rollback")
+                        : ok("el prompt publicado ya no lleva el centinela");
+                },
+                { descripcion: "el prompt vuelve a no tener el cambio", final: true },
+            ),
+            Object.assign(
+                ({ turno }) => {
+                    // El espejo exacto de la asercion del caso de publicar. Si
+                    // el bot sigue acotando a electricos, esta usando la version
+                    // archivada: el rollback no le llego.
+                    const texto = String(turno?.texto ?? "").toLowerCase();
+                    const nombraElAmbito = /el[eé]ctric/.test(texto)
+                        || /solo atendemos|unicamente|únicamente/.test(texto);
+                    return nombraElAmbito
+                        ? mal(`el bot sigue aplicando la restriccion revertida: "${String(turno?.texto ?? "").slice(0, 140)}"`)
+                        : ok("el bot ya no aplica la restriccion revertida");
+                },
+                { descripcion: "el BOT deja de usar la version revertida", final: true },
+            ),
+            Object.assign(
+                async ({ negocio, arranque }) => {
+                    const filas = await enBre(
+                        `audit_logs?project_id=eq.${negocio.proyecto}&action=eq.prompt_rolled_back`
+                        + `&created_at=gte.${arranque.toISOString()}&select=id`,
+                    );
+                    return filas.length
+                        ? ok(`${filas.length} registro(s) prompt_rolled_back`)
+                        : mal("el rollback no dejo rastro en bre.audit_logs");
+                },
+                { descripcion: "el rollback queda auditado", final: true },
+            ),
+        ],
+
+        /**
+         * Restaurar de verdad, que NO es el rollback.
+         *
+         * Es la trampa documentada: el rollback republico la version buena, pero
+         * el texto con el centinela SIGUE en `bre.context_fields`, asi que el
+         * siguiente guardado del negocio lo recompilaria de vuelta sin que nadie
+         * lo note. Hay que devolver la fila y forzar un recompilado, igual que en
+         * el caso de publicar.
+         */
+        limpiar: async ({ preparado, negocio }) => {
+            if (!preparado?.token) return;
+
+            const filasTocadas = await rest(
+                `/rest/v1/context_fields?project_id=eq.${negocio.proyecto}&field_key=eq.general_restrictions`,
+                {
+                    method: "PATCH",
+                    headers: {
+                        "Content-Profile": "bre",
+                        "Content-Type": "application/json",
+                        Prefer: "return=representation",
+                    },
+                    body: JSON.stringify({ value: preparado.textoOriginal }),
+                },
+            );
+            if (!Array.isArray(filasTocadas) || filasTocadas.length !== 1) {
+                throw new Error(
+                    `la restauracion no toco exactamente 1 fila de context_fields (toco ${
+                        Array.isArray(filasTocadas) ? filasTocadas.length : "?"
+                    })`,
+                );
+            }
+
+            await guardarModulo(preparado.token, "behavior", {
+                tone: preparado.behaviorOriginal?.tone,
+                emojiMode: preparado.behaviorOriginal?.emojiMode,
+            });
+            const candidata = (await versiones(negocio.proyecto)).find((v) => v.status === "candidate");
             if (candidata) await publicarVersion(preparado.token, candidata.id);
 
             const [publicada] = await enBre(
