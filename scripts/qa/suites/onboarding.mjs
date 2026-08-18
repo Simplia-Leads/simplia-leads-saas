@@ -79,11 +79,13 @@ export default [
             maxCincoMensajesPorTurno(),
             entregado.sinNombreDePlantilla(),
             entregado.troceoRazonable(),
-            // NOTA: `sinVinietaHuerfana` NO se exige aquí todavía. El troceador de
-            // citas devuelve las viñetas sin agrupar cuando hay 4 o menos, a
-            // propósito; el de reuniones sí las agrupa. Son dos implementaciones
-            // distintas bajo el mismo nombre de nodo. Pasará a exigirse cuando se
-            // unifique el criterio.
+            // Se exige DESDE 2026-08-18. La nota anterior decía que no aplicaba
+            // porque el troceador de citas devolvía las viñetas sin agrupar
+            // cuando había 4 o menos; eso lo cerró §25 (mismo criterio en los
+            // dos) y lo remató §29 con `pegarVinietasHuerfanas`, que pega al
+            // bloque anterior una viñeta que no se sostiene sola. Comprobado en
+            // el workflow en vivo: los DOS troceadores lo llevan.
+            sinVinietaHuerfana(),
         ],
     },
 

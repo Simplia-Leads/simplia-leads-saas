@@ -281,6 +281,13 @@ const REGLAS = [
         },
     },
     {
+        id: "§29 una viñeta que no se sostiene sola viaja pegada",
+        ambos: true,
+        porque: "Muebles Valencia mando '...necesitamos estos datos iniciales:' y '• Nombre y Apellido' como DOS mensajes. Se escapo a §25 porque aquel unifico el criterio para que una TANDA de viñetas viajara junta, y aqui la tanda es UNA sola: no habia nada que agrupar. `pegarVinietasHuerfanas` pega al bloque anterior todo bloque que sea enteramente viñetas y quepa en 120 caracteres; una lista larga sigue separada, que es lo que §25 buscaba. Sin esta regla, reaplicar el script del troceador lo tumba en silencio. Lo exige tambien la bateria: `sinVinietaHuerfana()` en entrega/citas y entrega/reuniones.",
+        check: (w) => /pegarVinietasHuerfanas/.test(
+            w.nodes.find((n) => /CHUNKER/i.test(n.name))?.parameters?.jsCode ?? ""),
+    },
+    {
         id: "§25 citas agrupa las viñetas, como reuniones",
         soloEn: "citas",
         porque: "Citas mandaba cada viñeta como mensaje suelto ('• Nombre y Apellido' solo) porque `groupContiguousByCount` devolvia los bloques sin agrupar cuando cabian en los huecos. Reuniones agrupaba la tanda en uno. Eran dos implementaciones distintas bajo el MISMO nombre de nodo.",
