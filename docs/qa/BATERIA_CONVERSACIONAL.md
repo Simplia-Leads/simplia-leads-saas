@@ -129,6 +129,18 @@ demostrar que la batería NO exige lo que el negocio no configuró.
   filas" o con el bot rechazando un hueco, mirar `scheduled_appointments` ANTES de tocar
   nada**: el preflight ya lista las citas ajenas que ocupan huecos futuros.
 
+- **Un corte de red del equipo cuesta turnos pagados.** La corrida del
+  2026-08-18 perdió CUATRO casos con `el caso reventó: fetch failed`, y ninguno
+  era de Supabase: `rest()` reintentaba, pero las llamadas a **Chatwoot** y al
+  **webhook de n8n** iban con `fetch` pelado, y el arnés llama a Chatwoot en cada
+  turno. El runner aísla el caso y la corrida sigue —eso funcionó—, pero los
+  turnos ya consumidos los paga la clave OpenAI del negocio igual. Ahora las tres
+  rutas comparten `conReintentos()`. Dos detalles que importan: un **4xx no se
+  reintenta** (es un error de la batería, y reintentarlo sólo retrasa el
+  diagnóstico), y el `AbortSignal` se crea **dentro** del callback — uno creado
+  fuera ya está disparado en el segundo intento y aborta al instante, con lo que
+  el reintento no serviría de nada.
+
 - **Un caso puede "fallar" y estar probando otra cosa.** El primer intento de
   probar el hueco lleno pedía el mismo bloque dos veces desde la MISMA
   conversación. No servía: el modelo se acuerda de que acaba de reservarlo y

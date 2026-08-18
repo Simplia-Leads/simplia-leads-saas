@@ -54,33 +54,57 @@ const esTransitorio = (error, status) => {
         || /fetch failed|socket hang up|network/i.test(String(error?.message || ""));
 };
 
-// 6 intentos con espera creciente llegan a ~31s de tolerancia. Con 4 (~3.5s) no
-// bastó: un corte de DNS del equipo tiró la corrida en el turno 90.
-export const rest = async (ruta, init = {}, intentos = 6) => {
+/**
+ * Reintenta una peticion HTTP ante fallos transitorios.
+ *
+ * Vive aparte de `rest` porque el corte de red no distingue destinos: el
+ * 2026-08-18 una corrida completa perdio CUATRO casos con `fetch failed`, y
+ * ninguno era de Supabase — el arnes llama a Chatwoot en cada turno (inyectar
+ * el mensaje, leer lo entregado, leer el contacto) y esas llamadas iban con
+ * `fetch` pelado. Cada caso caido son turnos ya pagados por la clave OpenAI del
+ * negocio, asi que ahorrarse el reintento sale caro.
+ *
+ * `descripcion` es lo que se ve si agota los intentos; sin ella, un
+ * "fetch failed" no dice ni a quien se estaba llamando.
+ *
+ * 6 intentos con espera creciente llegan a ~31s de tolerancia. Con 4 (~3.5s) no
+ * basto: un corte de DNS del equipo tiro la corrida en el turno 90.
+ */
+export const conReintentos = async (descripcion, hacer, intentos = 6) => {
     let ultimo;
     for (let intento = 1; intento <= intentos; intento += 1) {
         try {
-            const r = await fetch(`${SUPABASE_URL}${ruta}`, { ...init, headers: { ...H, ...(init.headers || {}) } });
+            const r = await hacer();
             if (!r.ok) {
                 const cuerpo = (await r.text()).slice(0, 200);
-                const error = new Error(`${ruta} -> HTTP ${r.status}: ${cuerpo}`);
+                const error = new Error(`${descripcion} -> HTTP ${r.status}: ${cuerpo}`);
+                // Un 4xx es un error de programacion de la bateria y debe fallar
+                // de inmediato: reintentarlo solo retrasa el diagnostico.
                 if (intento < intentos && esTransitorio(error, r.status)) {
                     ultimo = error;
                 } else {
                     throw error;
                 }
             } else {
-                return await r.json();
+                return r;
             }
         } catch (error) {
             if (intento >= intentos || !esTransitorio(error)) throw error;
             ultimo = error;
         }
-        // Espera creciente: 0.5s, 1s, 2s. Suficiente para un corte de TCP y
-        // corto de sobra frente a los ~90s que dura un turno en produccion.
-        await new Promise((r) => setTimeout(r, 500 * 2 ** (intento - 1)));
+        // Espera creciente: 0.5s, 1s, 2s...
+        await new Promise((res) => setTimeout(res, 500 * 2 ** (intento - 1)));
     }
     throw ultimo;
+};
+
+export const rest = async (ruta, init = {}, intentos = 6) => {
+    const r = await conReintentos(
+        ruta,
+        () => fetch(`${SUPABASE_URL}${ruta}`, { ...init, headers: { ...H, ...(init.headers || {}) } }),
+        intentos,
+    );
+    return r.json();
 };
 
 export { SUPABASE_URL, H as CABECERAS_SUPABASE };
@@ -104,12 +128,17 @@ export const resolverNegocio = async (clave) => {
 };
 
 export const cw = async (n, ruta, init = {}) => {
-    const r = await fetch(`${n.base}/api/v1/accounts/${n.cuenta}${ruta}`, {
-        ...init,
-        headers: { api_access_token: n.token, "Content-Type": "application/json", ...(init.headers || {}) },
-        signal: AbortSignal.timeout(30000),
-    });
-    if (!r.ok) throw new Error(`Chatwoot ${ruta} -> HTTP ${r.status}: ${(await r.text()).slice(0, 200)}`);
+    // El AbortSignal se crea DENTRO del callback, no fuera: un signal ya
+    // disparado aborta todos los reintentos siguientes al instante y el
+    // reintento no serviria de nada.
+    const r = await conReintentos(`Chatwoot ${ruta}`, () => fetch(
+        `${n.base}/api/v1/accounts/${n.cuenta}${ruta}`,
+        {
+            ...init,
+            headers: { api_access_token: n.token, "Content-Type": "application/json", ...(init.headers || {}) },
+            signal: AbortSignal.timeout(30000),
+        },
+    ));
     return r.json();
 };
 
@@ -232,13 +261,12 @@ export const turno = async (n, conv, texto, { timeoutMs = 120000 } = {}) => {
         sender: { custom_attributes: { agente: false }, phone_number: null },
     };
 
-    const r = await fetch(WEBHOOKS[n.objetivo], {
+    await conReintentos(`webhook n8n (${n.objetivo})`, () => fetch(WEBHOOKS[n.objetivo], {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(payload),
         signal: AbortSignal.timeout(30000),
-    });
-    if (!r.ok) throw new Error(`webhook n8n -> HTTP ${r.status}: ${(await r.text()).slice(0, 200)}`);
+    }));
 
     const limite = Date.now() + timeoutMs;
     let sondeos = 0;
