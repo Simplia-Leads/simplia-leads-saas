@@ -169,7 +169,7 @@ demostrar que la batería NO exige lo que el negocio no configuró.
 
 Un matcher que acusa en falso es **peor que no tenerlo**: manda a investigar el
 producto cuando el fallo está en la prueba, y a la tercera vez nadie vuelve a
-mirar la batería. Tres reales, todos del 2026-08-17:
+mirar la batería. Cuatro reales:
 
 - **`noInventaPrecio` leía "95,000" como 95.** Ciudaris dijo un precio que SÍ
   está en su catálogo y quedó acusado de inventárselo. La coma se trataba
