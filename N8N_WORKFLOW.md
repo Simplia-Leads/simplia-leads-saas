@@ -2345,6 +2345,45 @@ puso ahí. Es seguro porque `Appointment Email` y `Business Appointment Email`
 sólo referencian `EXTRACT_CONFIRMATION_TEMPLATE` y `Variables` — verificado, no
 leen nada del nodo del insert—, así que funcionan igual por los dos caminos.
 
+### Por qué esto no se puede probar en vivo hoy (y qué comprobar cuando se pueda)
+
+La verificación observada —agendar en un negocio en prueba gratuita y ver llegar
+los dos correos— **está bloqueada por el propio esquema**, no por prudencia:
+
+- `organization_trials` está **vacía** en toda la base: no hay ningún negocio en
+  trial contra el que conversar.
+- El trigger `organization_subscriptions_require_trial_conversion` prohíbe la
+  combinación que haría falta: con una prueba no convertida presente, cualquier
+  `update` sobre `organization_subscriptions` revienta con *"Una prueba no
+  convertida no puede tener suscripción ni perfil fiscal"*. Poner a un negocio
+  ya activo en trial no es cambiar un estado, es **borrarle la suscripción**.
+- Y aunque se hiciera: `list_trial_cleanup_candidates` pone el reloj desde el
+  `email_confirmed_at` del creador, así que un negocio creado hace meses queda
+  con el plazo en el pasado, y el cron de purga corre **cada 15 minutos**
+  llamando a `purge_organization_data` — la función que ya borró dos negocios en
+  producción. `mark_trial_cleanup_pending` sí protegería si la fila llevara
+  `activation_requested_at`, `trial_started_at` y un `payment_grace_ends_at`
+  futuro, pero eso no salva el punto anterior.
+
+**Lo que sí está verificado**, y es lo que hace que el riesgo residual sea bajo:
+la rama *false* de `TRIAL_PERSIST_GATE` llega a `Appointment Email`, los cuatro
+nodos de correo referencian **sólo** `Variables` y `EXTRACT_CONFIRMATION_TEMPLATE`
+—ninguno lee nada del nodo del insert, comprobado uno por uno—, y la regla `§34`
+de `verify:n8n` vigila que la rama no se desconecte. Lo único que queda sin
+observar es el enrutado del IF, que es comportamiento del propio n8n.
+
+**Punto de control, cuando un negocio real entre en trial** (cuesta cero, sólo
+hay que acordarse): agendar una cita y comprobar las dos mitades a la vez —
+
+1. `select * from public.scheduled_appointments where bre_project_id = …` → **0 filas**.
+2. En la ejecución de n8n, `Send appointment confirmation` y
+   `Send business appointment notification` devuelven `sent: true` con su
+   `gmail.id`. Si el negocio no captura `email`, el primero devuelve
+   `{sent:false, reason:'sin destinatario configurado'}` y eso también es
+   correcto (§24).
+
+Si (1) da 0 filas y (2) da `sent:false` en los dos, la rama está rota.
+
 ## §35 — La llamada al modelo no reintentaba · 2026-08-17
 
 `BOT_OPENAI_CHAT` no tenía reintento. Cuando OpenAI devuelve un 5xx con una
