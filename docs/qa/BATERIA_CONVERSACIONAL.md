@@ -82,6 +82,27 @@ demostrar que la batería NO exige lo que el negocio no configuró.
 | `ajustes/` | guardar → publicar → el prompt compilado cambia → **el bot lo usa** → restaurar; y el **rollback**: republica la archivada y **el bot deja de aplicarla** |
 | `rag/` | responde con SU catálogo, no inventa precios, y no se cuela el catálogo de otro negocio |
 
+## Cobertura: qué caso prueba cada requisito
+
+Tabla de trazabilidad contra la lista que pidió el negocio. Si un requisito no
+tiene caso, no está probado — por eso está aquí y no en un chat.
+
+| Requisito | Casos |
+|---|---|
+| **Memoria**: no olvida lo ya dado | `memoria/nombre-en-saludo`, `datos-indirectos`, `todo-de-una`, `correccion`, `numero-contra-lista`, `sin-nombre`, `conversacion-larga` (18 turnos: cruza a propósito la ventana de 30 mensajes de `BOT_LOAD_MEMORY`) |
+| **Citas agendadas** | `arbol/cierra-rama`, `arbol/continua`, `cupos/citas-limite`, `cupos/misma-persona`, `correo/con-campo-habilitado`, `correo/sin-campo-habilitado`, `entrega/citas` |
+| **Reuniones agendadas** | `reuniones/camino-feliz-sin-arbol`, `reuniones/camino-feliz-con-arbol` (3 zonas horarias, `meeting_link`/`meeting_id`, producto canónico), `arbol/reuniones-captura` |
+| **Cupos** | `cupos/citas-limite`, `cupos/misma-persona`, `cupos/reuniones-cupo-tres`, `cupos/reuniones-cupo-uno`, `cupos/reuniones-hueco-de-otro` (el hueco ya ocupado por **otra persona en otra conversación**, sembrado en la base porque el arnés no puede montarlo hablando) |
+| **Mensaje de entrega** | `entrega/citas`, `entrega/reuniones`: ≤5 mensajes por turno, tope de longitud (§25), ninguna viñeta suelta (§29) y ninguna viñeta sin valor (§37) |
+| **Campos bloqueantes** | `bloqueantes/obligatorio-bloquea` (un `required` sin entregar impide confirmar), `bloqueantes/opcional-no-bloquea` |
+| **Condiciones del onboarding de cada negocio** | Principio rector de TODA la batería: fechas, horas, sedes y campos se derivan de `agenda_configs`, `locations`, `lead_capture_fields` y `qualifying_*`. `siCapturaCampo(...)` salta lo que ese negocio no configuró, declarándolo |
+| **No confundirse entre negocios** | `aislamiento/no-conoce-a-otros`, `rag/no-responde-con-catalogo-ajeno` |
+| **Responder según lo que pregunta** | `rag/pregunta-por-productos`, `rag/pregunta-por-servicios-reuniones` (responde con SU catálogo y no inventa precios) |
+| **Preguntas filtro justo antes de agendar** | `arbol/cierra-rama` (*Implante* cierra rama: 1 pregunta), `arbol/continua` (*Ortodoncia* sigue: 2 preguntas), `arbol/sin-coincidencia` (repregunta **una** vez y cierra rama, no descalifica ni entra en bucle), `arbol/desactivado-no-pregunta` (el control: sin árbol, el bloque **no se emite**) |
+| **Bloqueante o no, según el onboarding** | La raíz obligatoria **bloquea la confirmación** en `arbol/*`; el orden se afirma por comportamiento (`preguntaFiltroAntesDeFecha`), no por posición en una lista |
+| **`producto` en los atributos de contacto** | `arbol/cierra-rama` y `arbol/reuniones-captura` lo afirman **dos veces**: la línea literal `Producto de interés:` en la confirmación **y** `atributoContacto("producto")` en Chatwoot. Mirar solo la columna escondía la trampa plano-vs-`.output` entre workflows (§23) |
+| **Ajustes: guardar → publicar → el prompt cambia** | `ajustes/publicar-cambia-el-prompt` (la candidate pasa a published, la anterior se archiva, el centinela llega al `compiled_prompt` y **el bot lo usa**) y `ajustes/rollback-vuelve-atras` (la archivada vuelve a published y **el bot deja de aplicarla**, con rastro en `bre.audit_logs`) |
+
 ## Cosas que cuestan tiempo si se redescubren
 
 - **La contraseña de los negocios ya no vale.** Las acciones de Ajustes exigen un
