@@ -3102,12 +3102,15 @@ const invoiceViewModelFromDocRow = async (supabase: SupabaseClient, doc: Unknown
     // vacío ({}). Un snapshot con claves presentes pero valores vacíos (p. ej. un documento creado
     // antes de que billing_settings.invoice_seller tuviera datos completos) nunca hacía fallback —
     // mostraba RUC/dirección en blanco en pantalla y en el PDF. Ahora se completa campo por campo.
+    // El snapshot guardado es el JSON tal cual devuelve invoiceSellerSnapshot() (línea ~1656:
+    // `seller_snapshot: await invoiceSellerSnapshot(supabase)`), o sea con claves camelCase
+    // (legalName/taxId/taxIdCountry) — NO snake_case como una fila de tabla.
     const sellerSnapshotRaw = (doc.seller_snapshot ?? {}) as UnknownRecord;
     const sellerDefaults = await invoiceSellerSnapshot(supabase);
     const sellerSnapshot = {
-        legalName: cleanText(sellerSnapshotRaw.legal_name) || sellerDefaults.legalName,
-        taxId: cleanText(sellerSnapshotRaw.tax_id) || sellerDefaults.taxId,
-        taxIdCountry: cleanText(sellerSnapshotRaw.tax_id_country) || sellerDefaults.taxIdCountry,
+        legalName: cleanText(sellerSnapshotRaw.legalName) || sellerDefaults.legalName,
+        taxId: cleanText(sellerSnapshotRaw.taxId) || sellerDefaults.taxId,
+        taxIdCountry: cleanText(sellerSnapshotRaw.taxIdCountry) || sellerDefaults.taxIdCountry,
         address: cleanText(sellerSnapshotRaw.address) || sellerDefaults.address,
         email: cleanText(sellerSnapshotRaw.email) || sellerDefaults.email,
         phone: cleanText(sellerSnapshotRaw.phone) || sellerDefaults.phone,
