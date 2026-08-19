@@ -9,7 +9,7 @@
 // De/Para two-column blocks → amount headline → line items table → totals
 // ladder → footer (period + SRI numbers once issued) → receipt-stage legal
 // notice.
-import { PdfDocument, PDF_PAGE, PDF_COLORS, wrapText, charsForWidth } from "./pdfPrimitives.ts";
+import { PdfDocument, PDF_PAGE, PDF_COLORS, wrapText, charsForWidth, textWidth } from "./pdfPrimitives.ts";
 import type { InvoiceViewModel } from "../invoice-model.ts";
 
 const money = (value: number): string =>
@@ -30,8 +30,12 @@ export function renderInvoicePdf(invoice: InvoiceViewModel): Uint8Array {
     // Wordmark only — the legal seller name/RUC belong in the "De" block below (invoice.seller),
     // never hardcoded here. A hardcoded literal here previously drifted from the real seller.
     doc.rect(0, PDF_PAGE.height - 64, PDF_PAGE.width, 64, PDF_COLORS.navyDark);
-    doc.text("Simplia", PDF_PAGE.margin, PDF_PAGE.height - 40, 20, true, PDF_COLORS.white);
-    doc.text("Leads", PDF_PAGE.margin + 62, PDF_PAGE.height - 40, 20, true, PDF_COLORS.violet);
+    const wordmarkSize = 20;
+    const wordmarkY = PDF_PAGE.height - 40;
+    doc.text("Simplia", PDF_PAGE.margin, wordmarkY, wordmarkSize, true, PDF_COLORS.white);
+    // Positioned right after "Simplia"'s measured width (not a fixed offset) — a hardcoded gap
+    // drifts out of sync with the font size/weight and the two words visibly collide.
+    doc.text("Leads", PDF_PAGE.margin + textWidth("Simplia", wordmarkSize), wordmarkY, wordmarkSize, true, PDF_COLORS.violet);
 
     const rightX = PDF_PAGE.width - PDF_PAGE.margin;
     doc.textRight(invoice.title, rightX, PDF_PAGE.height - 30, 16, true, PDF_COLORS.white);

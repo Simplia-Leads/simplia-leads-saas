@@ -75,6 +75,12 @@ const pdfTextLiteral = (value: unknown): string => {
 export const charsForWidth = (width: number, size: number): number =>
     Math.max(12, Math.floor(width / (size * 0.52)));
 
+/** Same rough per-character width heuristic `textRight` uses to right-align text — exposed so
+ * callers that need to place text AFTER a preceding run (e.g. the two-color "Simplia"+"Leads"
+ * wordmark) can compute where it ends instead of hardcoding a fixed offset that drifts out of
+ * sync with the font size and collides with the next run. */
+export const textWidth = (value: unknown, size: number): number => toWinAnsiText(value).length * size * 0.52;
+
 export function wrapText(value: unknown, maxChars: number): string[] {
     const text = toWinAnsiText(value);
     if (text.length <= maxChars) return [text];
@@ -155,8 +161,7 @@ export class PdfDocument {
 
     /** Right-aligned text at `rightX` — used for the totals ladder. */
     textRight(value: unknown, rightX: number, baseline: number, size = 9, bold = false, color: PdfColor = PDF_COLORS.text): void {
-        const width = toWinAnsiText(value).length * size * 0.52;
-        this.text(value, rightX - width, baseline, size, bold, color);
+        this.text(value, rightX - textWidth(value, size), baseline, size, bold, color);
     }
 
     /** Wraps and writes a text block at `x`, advancing the cursor. Returns the ending y. */
