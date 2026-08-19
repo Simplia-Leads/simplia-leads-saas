@@ -1570,7 +1570,14 @@ const approveCheckoutPayment = async (
         .select("id", { count: "exact", head: true })
         .eq("payment_intent_id", paymentIntentId);
     if (!taxCount) {
-        await supabase.from("tax_documents").insert({
+        // No-bloqueante a propósito (igual que redemptionError arriba): un fallo aquí NO debe
+        // impedir que el pago quede aprobado. Pero antes este error se ignoraba en silencio —
+        // un descuento cuyo "clamp" deja subtotal=0 y total>0 (ver la asimetría documentada en
+        // src/domain/billing/checkoutPricing.ts) viola tax_documents_total_identity_check
+        // (total = subtotal + tax) y el insert fallaba sin dejar rastro: el pago quedaba
+        // aprobado pero SIN factura, y nadie se enteraba. Ahora queda logueado para poder
+        // detectarlo y generar la factura manualmente si hace falta.
+        const { error: taxDocumentError } = await supabase.from("tax_documents").insert({
             checkout_intent_id: cleanText(typedPayment.checkout_intent_id) || null,
             payment_intent_id: paymentIntentId,
             organization_id: cleanText(checkout.organization_id) || null,
@@ -1588,6 +1595,9 @@ const approveCheckoutPayment = async (
             due_date: new Date(Date.now() + 7 * 86_400_000).toISOString().slice(0, 10),
             metadata: { source: opts.source },
         });
+        if (taxDocumentError) {
+            console.error(`No se pudo crear tax_document para payment_intent ${paymentIntentId}:`, taxDocumentError.message);
+        }
     }
 
     return await sendCheckoutAccessEmail({
