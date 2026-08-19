@@ -60,6 +60,8 @@ Qué significa esto en concreto:
 
 La sección **§7-bis** propone los disparadores de "cuándo conviene dar el paso"; las secciones **§5–§6** y el **Anexo B** detallan las herramientas y costos para elegir **cuál**.
 
+> **Observación puntual (2026-08-19, primer pago con TARJETA REAL en producción):** el smoke test con dinero real ($1.00, tarjeta propia, Anexo A de SL-PMO-004) quedó con `metadata.verified_by = "server"` — es decir, el Confirm server-side **sí funcionó** esta vez, sin proxy. Posible explicación no confirmada: el geo-bloqueo documentado en §3 se probó contra `pay.payphonetodoesposible.com/api/button/Prepare` (flujo Botón); el Confirm de la Cajita pega a un dominio distinto, `paymentbox.payphonetodoesposible.com/api/confirm`, que podría no estar sujeto al mismo bloqueo — o pudo ser simple casualidad de qué IP de salida le tocó a Supabase Edge Functions esa llamada (no hay IP fija, CLAUDE.md). **Es una sola observación (n=1), no un patrón confirmado** — no cambia la recomendación de este documento. Seguir registrando `verified_by` de cada pago real con tarjeta; si se repite en `server` de forma consistente, revisar si sigue siendo necesario el proxy para la re-verificación del pago inicial (el proxy seguiría siendo obligatorio para el cobro recurrente tokenizado igual, SL-PMO-006 §2).
+
 ---
 
 ## 2. El problema, en una frase
