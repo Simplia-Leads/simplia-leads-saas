@@ -120,6 +120,16 @@ export interface CheckoutCatalog {
     bankAccount: BankAccountPublic | null;
     bankAccounts: BankAccountPublic[];
     terms: TermsDocument;
+    /** Descuento resuelto server-side cuando el checkout se abre con ?discount=CODIGO; null si el
+     * código no existe/no está activo/expiró — el catálogo igual carga, sólo sin descuento en el preview. */
+    discount: CheckoutDiscountTerms | null;
+}
+
+export interface CheckoutDiscountTerms {
+    code: string;
+    discountType: "percent" | "fixed_amount";
+    value: number;
+    appliesTo: "onboarding" | "subscription" | "annual" | "initial_total";
 }
 
 export interface PaymentProofSummary {

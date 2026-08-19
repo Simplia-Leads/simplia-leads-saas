@@ -11,7 +11,7 @@ import { PublicAccessHeader, publicCardClass } from "@/shared/ui/public-access/P
 const TermsPage = () => {
     const query = useQuery({
         queryKey: ["payments-onboarding", "catalog", "terms-page"],
-        queryFn: paymentsOnboardingClient.getCheckoutCatalog,
+        queryFn: () => paymentsOnboardingClient.getCheckoutCatalog(),
     });
 
     const terms = query.data?.terms;

@@ -837,8 +837,27 @@ const createTrialRegistration = async (
     };
 };
 
-const getCheckoutCatalog = async (supabase: SupabaseClient) => {
-    const [{ data: plans, error: plansError }, terms, settings, bankAccounts] = await Promise.all([
+// Resuelve un código de descuento activo (is_active + dentro de starts_at/ends_at), sin efectos
+// secundarios (NO incrementa redeemed_count — eso sólo ocurre al crear el checkout de verdad en
+// createCheckoutIntent). Devuelve null si el código no existe/no está activo/expiró; nunca lanza,
+// para que el catálogo (usado también sólo para pintar el preview) siga cargando igual.
+const resolveActiveDiscount = async (supabase: SupabaseClient, discountCode: string): Promise<UnknownRecord | null> => {
+    if (!discountCode) return null;
+    const nowIso = new Date().toISOString();
+    const { data: discountRow, error: discountError } = await supabase
+        .from("billing_discounts")
+        .select("*")
+        .eq("code", discountCode)
+        .eq("is_active", true)
+        .or(`starts_at.is.null,starts_at.lte.${nowIso}`)
+        .or(`ends_at.is.null,ends_at.gte.${nowIso}`)
+        .maybeSingle();
+    if (discountError) throw new Error(discountError.message);
+    return (discountRow as UnknownRecord | null) ?? null;
+};
+
+const getCheckoutCatalog = async (supabase: SupabaseClient, discountCode = "") => {
+    const [{ data: plans, error: plansError }, terms, settings, bankAccounts, discountRow] = await Promise.all([
         supabase.from("subscription_plans")
             .select("id, code, name, monthly_price_usd, iva_included, included_qualified_leads, extra_lead_price_usd, included_whatsapp_messages, extra_whatsapp_message_price_usd, support_level, features, is_popular, display_order, annual_discount_percent, annual_price_usd")
             .eq("is_active", true)
@@ -846,6 +865,7 @@ const getCheckoutCatalog = async (supabase: SupabaseClient) => {
         getActiveTerms(supabase, "simplialeads-mvp"),
         getSettings(supabase, ["onboarding_fee_options", "iva_rate", "annual_plan_settings", "active_payment_provider", "payment_bank_account_public"]),
         getActiveBankAccounts(supabase),
+        resolveActiveDiscount(supabase, discountCode),
     ]);
     if (plansError) throw new Error(plansError.message);
     const fallbackBankAccount = settings.get("payment_bank_account_public") ?? null;
@@ -859,6 +879,14 @@ const getCheckoutCatalog = async (supabase: SupabaseClient) => {
         bankAccount: bankAccounts[0] ?? fallbackBankAccount,
         bankAccounts,
         terms,
+        discount: discountRow
+            ? {
+                code: cleanText(discountRow.code),
+                discountType: cleanText(discountRow.discount_type),
+                value: asNumber(discountRow.value),
+                appliesTo: cleanText(discountRow.applies_to) || "initial_total",
+            }
+            : null,
     };
 };
 
@@ -931,18 +959,8 @@ const createCheckoutIntent = async (
     let discount: UnknownRecord | null = null;
     let discountAmount = 0;
     if (discountCode) {
-        const nowIso = new Date().toISOString();
-        const { data: discountRow, error: discountError } = await supabase
-            .from("billing_discounts")
-            .select("*")
-            .eq("code", discountCode)
-            .eq("is_active", true)
-            .or(`starts_at.is.null,starts_at.lte.${nowIso}`)
-            .or(`ends_at.is.null,ends_at.gte.${nowIso}`)
-            .maybeSingle();
-        if (discountError) throw new Error(discountError.message);
-        if (!discountRow) throw new Error("El descuento no existe o no está activo.");
-        discount = discountRow as UnknownRecord;
+        discount = await resolveActiveDiscount(supabase, discountCode);
+        if (!discount) throw new Error("El descuento no existe o no está activo.");
         const base = cleanText(discount.applies_to) === "onboarding"
             ? onboardingAmount
             : cleanText(discount.applies_to) === "subscription" || cleanText(discount.applies_to) === "annual"
@@ -3236,7 +3254,7 @@ serve(async (req) => {
         if (action === "create_trial_registration") {
             return jsonResponse(await createTrialRegistration(supabase, req, body));
         }
-        if (action === "get_checkout_catalog") return jsonResponse(await getCheckoutCatalog(supabase));
+        if (action === "get_checkout_catalog") return jsonResponse(await getCheckoutCatalog(supabase, cleanText(body.discountCode)));
         if (action === "create_checkout_intent") return jsonResponse(await createCheckoutIntent(supabase, body));
         if (action === "request_checkout_status_link") return jsonResponse(await requestCheckoutStatusLink(supabase, req, body));
         if (action === "accept_terms") return jsonResponse(await acceptTerms(supabase, req, body));

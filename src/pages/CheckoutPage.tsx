@@ -9,9 +9,10 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { validateTaxId } from "@/domain/billing/taxId";
+import { computeCheckoutCharges } from "@/domain/billing/checkoutPricing";
 import { TaxIdField } from "@/shared/ui/billing/TaxIdField";
 import { fileToBase64, paymentsOnboardingClient } from "@/features/payments-onboarding/infrastructure/PaymentsOnboardingClient";
-import type { BillingCycle, CheckoutPlan, OnboardingFeeOption } from "@/features/payments-onboarding/model/types";
+import type { BillingCycle } from "@/features/payments-onboarding/model/types";
 import { TermsDocumentDialog } from "@/features/payments-onboarding/ui/TermsDocumentDialog";
 import { useAuth } from "@/context/useAuth";
 import { PublicAccessHeader, publicPrimaryButtonClass, publicWideContainerClass } from "@/shared/ui/public-access/PublicAccessShell";
@@ -38,16 +39,6 @@ const TopBar = ({ trialConversion = false }: { trialConversion?: boolean }) => (
             </div>
     </PublicAccessHeader>
 );
-
-const annualPrice = (plan: CheckoutPlan) =>
-    plan.annualPriceUsd ?? Math.round(plan.monthlyPriceUsd * 12 * (1 - plan.annualDiscountPercent / 100) * 100) / 100;
-
-const estimateTotal = (plan: CheckoutPlan | null, fee: OnboardingFeeOption | null, cycle: BillingCycle, ivaRate: number) => {
-    if (!plan || !fee) return 0;
-    const subscription = cycle === "annual" ? annualPrice(plan) : plan.monthlyPriceUsd;
-    const onboardingTax = fee.plusIva ? fee.amountUsd * ivaRate : 0;
-    return Math.round((subscription + fee.amountUsd + onboardingTax) * 100) / 100;
-};
 
 const fileList = (files: FileList | null) => Array.from(files ?? []).slice(0, 3);
 
@@ -96,8 +87,8 @@ const CheckoutPage = ({ mode = "legacy", embedded = false }: { mode?: "legacy" |
     const [searchParams] = useSearchParams();
     const discountCode = searchParams.get("discount")?.trim() || "";
     const catalogQuery = useQuery({
-        queryKey: ["payments-onboarding", "catalog"],
-        queryFn: paymentsOnboardingClient.getCheckoutCatalog,
+        queryKey: ["payments-onboarding", "catalog", discountCode],
+        queryFn: () => paymentsOnboardingClient.getCheckoutCatalog(discountCode),
     });
 
     const catalog = catalogQuery.data;
@@ -159,10 +150,24 @@ const CheckoutPage = ({ mode = "legacy", embedded = false }: { mode?: "legacy" |
 
     const currentPlan = catalog?.plans.find((plan) => plan.code === selectedPlanCode) ?? null;
     const currentFee = catalog?.onboardingFeeOptions.find((fee) => fee.code === selectedFeeCode) ?? null;
-    const totalEstimate = useMemo(
-        () => estimateTotal(currentPlan, currentFee, billingCycle, catalog?.ivaRate ?? 0.15),
-        [catalog?.ivaRate, billingCycle, currentFee, currentPlan],
-    );
+    // Espejo exacto de la math que el backend usa en createCheckoutIntent (computeCheckoutCharges,
+    // src/domain/billing/checkoutPricing.ts), incluido el descuento resuelto server-side cuando el
+    // checkout se abre con ?discount=CODIGO — así el preview coincide con lo que de verdad se cobra.
+    const charges = useMemo(() => {
+        if (!currentPlan || !currentFee) return null;
+        return computeCheckoutCharges({
+            billingCycle,
+            monthlyPriceUsd: currentPlan.monthlyPriceUsd,
+            annualPriceUsd: currentPlan.annualPriceUsd ?? undefined,
+            annualDiscountPercent: currentPlan.annualDiscountPercent,
+            onboardingFee: { amountUsd: currentFee.amountUsd, plusIva: currentFee.plusIva },
+            ivaRate: catalog?.ivaRate ?? 0.15,
+            discount: catalog?.discount
+                ? { discountType: catalog.discount.discountType, value: catalog.discount.value, appliesTo: catalog.discount.appliesTo }
+                : null,
+        });
+    }, [currentPlan, currentFee, billingCycle, catalog?.ivaRate, catalog?.discount]);
+    const totalEstimate = charges?.totalUsd ?? 0;
 
     const createInitialCheckout = async () => {
         const shared = {
@@ -561,10 +566,17 @@ const CheckoutPage = ({ mode = "legacy", embedded = false }: { mode?: "legacy" |
                                     <div className="flex items-center justify-between"><span>Plan</span><strong>{currentPlan?.name ?? "—"}</strong></div>
                                     <div className="flex items-center justify-between"><span>Ciclo</span><strong>{billingCycle === "annual" ? "Anual" : "Mensual"}</strong></div>
                                     <div className="flex items-center justify-between"><span>Onboarding</span><strong>{currentFee?.label ?? "—"}</strong></div>
-                                    {discountCode && (
-                                        <div className="flex items-center justify-between text-emerald-700">
-                                            <span>Descuento interno</span><strong>{discountCode}</strong>
-                                        </div>
+                                    {discountCode && catalog && (
+                                        catalog.discount ? (
+                                            <div className="flex items-center justify-between text-emerald-700">
+                                                <span>Descuento ({discountCode})</span>
+                                                <strong>-{money.format(charges?.discountAmountUsd ?? 0)}</strong>
+                                            </div>
+                                        ) : (
+                                            <p className="text-xs font-semibold text-red-600">
+                                                El código &quot;{discountCode}&quot; no existe o no está activo.
+                                            </p>
+                                        )
                                     )}
                                     <div className="border-t pt-3">
                                         <p className="text-xs uppercase tracking-wide text-muted-foreground">Total inicial estimado</p>
