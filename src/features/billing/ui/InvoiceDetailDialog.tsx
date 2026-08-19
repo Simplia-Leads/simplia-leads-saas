@@ -4,6 +4,7 @@ import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { paymentsOnboardingClient } from '@/features/payments-onboarding/infrastructure/PaymentsOnboardingClient';
+import { BrandWordmark } from '@/shared/ui/brand';
 import { fmtDate, money } from './billingFormat';
 
 /**
@@ -71,9 +72,7 @@ export const InvoiceDetailDialog = ({ invoiceId, open, onOpenChange }: {
                                 previously drifted from the real seller. */}
                             <div className="flex flex-wrap items-start justify-between gap-4 rounded-lg bg-[#000B3A] p-5 text-white">
                                 <div>
-                                    <p className="font-display text-xl font-bold">
-                                        Simplia<span className="text-[#773AFB]">Leads</span>
-                                    </p>
+                                    <BrandWordmark inverse />
                                 </div>
                                 <div className="text-right">
                                     <p className="text-lg font-bold">{invoice.title}</p>
