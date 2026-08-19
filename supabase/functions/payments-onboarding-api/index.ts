@@ -2001,20 +2001,39 @@ const confirmPayphoneCajita = async (supabase: SupabaseClient, req: Request, bod
 
     let serverConfirm: UnknownRecord | null = null;
     let verified = false;
+    let amountMismatch = false;
     try {
         serverConfirm = await payphoneCajitaConfirm(transactionId, clientTxId);
         verified = asNumber(serverConfirm.statusCode) === 3 || lowerText(serverConfirm.transactionStatus) === "approved";
+        if (verified) {
+            // El monto de la Cajita se le pasa al widget por config JS en el navegador
+            // (preparePayphoneCajita -> cajitaConfig.amount); un cliente que manipule esa config
+            // ANTES de instanciar PPaymentButtonBox podría hacer que PayPhone le cobre menos de
+            // lo que el checkout espera, mientras statusCode sigue en 3/"Approved". Por eso, cuando
+            // SÍ pudimos re-confirmar server-side, comparamos el monto que PayPhone dice haber
+            // cobrado (serverConfirm.amount, centavos) contra lo que el servidor calculó para este
+            // checkout (nunca lo que reporta el navegador) — tolerancia de 1 centavo por redondeo.
+            const expectedCents = toCents(typed.total_amount_usd);
+            const confirmedCents = asNumber(serverConfirm.amount);
+            if (Math.abs(confirmedCents - expectedCents) > 1) {
+                amountMismatch = true;
+                console.error(`PayPhone confirm amount mismatch en payment_intent ${cleanText(typed.id)}: esperado ${expectedCents}c, PayPhone confirmó ${confirmedCents}c.`);
+            }
+        }
     } catch (verifyError) {
         serverConfirm = { serverConfirmError: errorMessage(verifyError) };
     }
 
-    const approved = verified || reportedApproved;
+    // amountMismatch nunca cae al fallback "client-reported" (reportedApproved): ese dato viene
+    // del mismo navegador bajo sospecha, así que confiar en él anularía la protección de arriba.
+    const approved = !amountMismatch && (verified || reportedApproved);
     const externalId = cleanText(serverConfirm?.transactionId) || transactionId;
     const mergedMetadata = toJson({
         ...((typed.metadata as UnknownRecord) ?? {}),
         payphone_confirm_client: { statusCode: body.statusCode, transactionStatus: body.transactionStatus, authorizationCode: body.authorizationCode },
         payphone_confirm_server: serverConfirm,
         verified_by: verified ? "server" : "client",
+        ...(amountMismatch ? { amount_mismatch: true } : {}),
     });
 
     if (!approved) {
