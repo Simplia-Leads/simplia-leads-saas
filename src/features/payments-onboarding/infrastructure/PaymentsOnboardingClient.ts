@@ -358,6 +358,17 @@ export const paymentsOnboardingClient = {
         }).then(ensureOk);
     },
 
+    // Mismo helper server-side que get_my_invoice_pdf (ensureInvoicePdf), sin filtrar por
+    // organización — un platform_admin puede ver el PDF de cualquier negocio.
+    async adminGetInvoicePdf(taxDocumentId: string): Promise<{ url: string; fileName: string }> {
+        const response = await invokeAuthenticatedFunction<ApiBaseResponse & { url: string; fileName: string }>(FUNCTION_NAME, {
+            action: "admin_get_invoice_pdf",
+            taxDocumentId,
+        });
+        const ok = ensureOk(response);
+        return { url: ok.url, fileName: ok.fileName };
+    },
+
     // ===== Cobro recurrente (negocio autenticado) =====
     async listMyBillingPeriods(): Promise<MyBillingOverview> {
         const response = await invokeAuthenticatedFunction<ApiBaseResponse & MyBillingOverview>(FUNCTION_NAME, {

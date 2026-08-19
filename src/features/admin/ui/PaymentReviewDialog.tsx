@@ -1,6 +1,6 @@
 import { useState } from "react";
-import { useMutation } from "@tanstack/react-query";
-import { AlertCircle, CheckCircle2, Eye, FileText, Loader2, XCircle } from "lucide-react";
+import { useMutation, useQuery } from "@tanstack/react-query";
+import { AlertCircle, CheckCircle2, Download, Eye, FileText, Loader2, XCircle } from "lucide-react";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -47,6 +47,16 @@ const TaxDocumentRow = ({ document, onSaved }: { document: Record<string, unknow
     const [issueDate, setIssueDate] = useState(valueText(document, "issue_date") || new Date().toISOString().slice(0, 10));
     const isIssued = localStatus === "issued";
 
+    // Resuelta al montar (el diálogo padre ya está abierto), no dentro del click handler —
+    // `window.open(await …)` rompe la cadena de gesto del usuario y el navegador bloquea el
+    // popup en silencio (mismo gotcha ya documentado para InvoiceDetailDialog.tsx y los adjuntos
+    // de soporte). El botón se activa recién cuando la URL firmada ya está en mano.
+    const pdfQuery = useQuery({
+        queryKey: ["admin-invoice-pdf", id],
+        queryFn: () => paymentsOnboardingClient.adminGetInvoicePdf(id),
+        staleTime: 5 * 60_000,
+    });
+
     // Alcance manual actual: sólo se registra número de factura + fecha. La clave de acceso y el
     // N° de autorización del SRI (campos deshabilitados en el formulario) se llenarán cuando se
     // integre la emisión electrónica automática (Dátil/Contífico) — ver SL-PMO-002 §16.
@@ -74,11 +84,25 @@ const TaxDocumentRow = ({ document, onSaved }: { document: Record<string, unknow
                         {TAX_STATUS_LABELS[localStatus] ?? localStatus} · Total {money.format(valueNumber(document, "total_usd"))}
                     </p>
                 </div>
-                {!isIssued && !editing && (
-                    <Button size="sm" variant="outline" onClick={() => setEditing(true)}>
-                        <FileText className="mr-2 h-4 w-4" /> Marcar factura emitida
+                <div className="flex flex-wrap items-center gap-2">
+                    <Button asChild size="sm" variant="outline" disabled={!pdfQuery.data}>
+                        {pdfQuery.data ? (
+                            <a href={pdfQuery.data.url} download={pdfQuery.data.fileName} target="_blank" rel="noopener noreferrer">
+                                <Download className="mr-2 h-4 w-4" /> Ver PDF
+                            </a>
+                        ) : (
+                            <span>
+                                {pdfQuery.isFetching ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Download className="mr-2 h-4 w-4" />}
+                                Ver PDF
+                            </span>
+                        )}
                     </Button>
-                )}
+                    {!isIssued && !editing && (
+                        <Button size="sm" variant="outline" onClick={() => setEditing(true)}>
+                            <FileText className="mr-2 h-4 w-4" /> Marcar factura emitida
+                        </Button>
+                    )}
+                </div>
             </div>
 
             {isIssued && !editing && (

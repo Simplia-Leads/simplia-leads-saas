@@ -27,10 +27,11 @@ export function renderInvoicePdf(invoice: InvoiceViewModel): Uint8Array {
     const contentWidth = PDF_PAGE.width - PDF_PAGE.margin * 2;
 
     // --- Header band ---
-    doc.rect(0, PDF_PAGE.height - 64, PDF_PAGE.width, 64, PDF_COLORS.navyBand);
-    doc.text("Simplia", PDF_PAGE.margin, PDF_PAGE.height - 34, 20, true, PDF_COLORS.white);
-    doc.text("Leads", PDF_PAGE.margin + 62, PDF_PAGE.height - 34, 20, true, PDF_COLORS.amber);
-    doc.text("Simplia Consulting", PDF_PAGE.margin, PDF_PAGE.height - 50, 8, false, PDF_COLORS.white);
+    // Wordmark only — the legal seller name/RUC belong in the "De" block below (invoice.seller),
+    // never hardcoded here. A hardcoded literal here previously drifted from the real seller.
+    doc.rect(0, PDF_PAGE.height - 64, PDF_PAGE.width, 64, PDF_COLORS.navyDark);
+    doc.text("Simplia", PDF_PAGE.margin, PDF_PAGE.height - 40, 20, true, PDF_COLORS.white);
+    doc.text("Leads", PDF_PAGE.margin + 62, PDF_PAGE.height - 40, 20, true, PDF_COLORS.violet);
 
     const rightX = PDF_PAGE.width - PDF_PAGE.margin;
     doc.textRight(invoice.title, rightX, PDF_PAGE.height - 30, 16, true, PDF_COLORS.white);
@@ -66,10 +67,12 @@ export function renderInvoicePdf(invoice: InvoiceViewModel): Uint8Array {
 
     doc.moveTo(Math.min(sellerBottom, customerBottom) - 16);
 
-    // --- Amount headline ---
-    doc.rect(PDF_PAGE.margin, doc.cursorY - 46, contentWidth, 46, PDF_COLORS.lightNavy);
-    doc.text(invoice.amountLabel, PDF_PAGE.margin + 14, doc.cursorY - 18, 8, false, PDF_COLORS.muted);
-    doc.text(money(invoice.amountDueUsd), PDF_PAGE.margin + 14, doc.cursorY - 36, 20, true, PDF_COLORS.navyBand);
+    // --- Amount headline --- headlineLabel/headlineAmountUsd (not amountLabel/amountDueUsd):
+    // once the document is paid, this shows "Monto pagado" + the total instead of a confusing
+    // "$0.00" — the totals-ladder row below still correctly shows amountDueUsd=0.
+    doc.rect(PDF_PAGE.margin, doc.cursorY - 46, contentWidth, 46, PDF_COLORS.background);
+    doc.text(invoice.headlineLabel, PDF_PAGE.margin + 14, doc.cursorY - 18, 8, false, PDF_COLORS.muted);
+    doc.text(money(invoice.headlineAmountUsd), PDF_PAGE.margin + 14, doc.cursorY - 36, 20, true, PDF_COLORS.navy);
     if (invoice.dueDate && invoice.amountDueUsd > 0) {
         doc.textRight(`Vence el ${formatDate(invoice.dueDate)}`, rightX - 14, doc.cursorY - 26, 8, false, PDF_COLORS.muted);
     }
@@ -84,7 +87,7 @@ export function renderInvoicePdf(invoice: InvoiceViewModel): Uint8Array {
     ];
     doc.ensure(28);
     const headerHeight = 20;
-    doc.rect(PDF_PAGE.margin, doc.cursorY - headerHeight + 4, contentWidth, headerHeight, PDF_COLORS.navyBand);
+    doc.rect(PDF_PAGE.margin, doc.cursorY - headerHeight + 4, contentWidth, headerHeight, PDF_COLORS.navyDark);
     let colX = PDF_PAGE.margin;
     columns.forEach((column) => {
         const colW = column.width * contentWidth;
@@ -100,7 +103,7 @@ export function renderInvoicePdf(invoice: InvoiceViewModel): Uint8Array {
     invoice.lineItems.forEach((item, index) => {
         const rowHeight = 20;
         doc.ensure(rowHeight + 4);
-        if (index % 2 === 0) doc.rect(PDF_PAGE.margin, doc.cursorY - rowHeight + 4, contentWidth, rowHeight, PDF_COLORS.row);
+        if (index % 2 === 0) doc.rect(PDF_PAGE.margin, doc.cursorY - rowHeight + 4, contentWidth, rowHeight, PDF_COLORS.background);
         doc.rect(PDF_PAGE.margin, doc.cursorY - rowHeight + 4, contentWidth, rowHeight, undefined, PDF_COLORS.border);
         colX = PDF_PAGE.margin;
         const descWidth = columns[0].width * contentWidth;
@@ -134,7 +137,7 @@ export function renderInvoicePdf(invoice: InvoiceViewModel): Uint8Array {
     doc.rect(totalsLabelX - 10, doc.cursorY + 4, rightX - totalsLabelX + 10, 0.75, PDF_COLORS.border);
     doc.moveBy(-6);
     doc.textRight("Total", totalsLabelX, doc.cursorY, 10, true, PDF_COLORS.text);
-    doc.textRight(money(invoice.totalUsd), rightX, doc.cursorY, 10, true, PDF_COLORS.navyBand);
+    doc.textRight(money(invoice.totalUsd), rightX, doc.cursorY, 10, true, PDF_COLORS.navy);
     doc.moveBy(-18);
     doc.textRight("Monto adeudado", totalsLabelX, doc.cursorY, 9, false, PDF_COLORS.muted);
     doc.textRight(money(invoice.amountDueUsd), rightX, doc.cursorY, 9, true, PDF_COLORS.text);

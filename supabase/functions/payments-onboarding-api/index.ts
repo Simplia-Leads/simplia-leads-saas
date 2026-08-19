@@ -1,7 +1,7 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import type { Database, Json } from "../_shared/database.types.ts";
-import { renderBillingTransactionalEmail, renderInvoiceAvailableEmail } from "../_shared/billing-emails.ts";
+import { renderBillingTransactionalEmail, renderInitialPaymentReceiptEmail, renderInvoiceAvailableEmail } from "../_shared/billing-emails.ts";
 import { sendAuditedBillingEmail } from "../_shared/audited-billing-email.ts";
 import { getResendEnv, renderSimpliaEmail, sendResendEmail } from "../_shared/resend.ts";
 import { normalizeAntiAbuseEmail, isDisposableEmailDomain } from "../_shared/anti-abuse-email.ts";
@@ -55,6 +55,7 @@ const ADMIN_ACTIONS = new Set([
     "admin_request_information",
     "admin_convert_checkout_to_registration",
     "admin_mark_tax_document_issued",
+    "admin_get_invoice_pdf",
     "reconcile_payphone_payment",
     "admin_pause_billing_dunning",
     "admin_resume_billing_dunning",
@@ -426,6 +427,37 @@ const sendBestEffortEmail = async (params: {
             audience: params.audience ?? "customer",
             senderRole: params.senderRole ?? "default",
             brandMode: params.brandMode ?? (params.audience === "internal" ? "internal" : "customer"),
+        });
+    } catch (error) {
+        console.error("payments-onboarding-api email warning:", errorMessage(error));
+    }
+};
+
+// Mismo patrón que sendBestEffortEmail (fire-and-forget, sin outbox/auditoría) pero recibe el
+// html YA renderizado — necesario para el comprobante del pago inicial, que usa su propio
+// render (renderInitialPaymentReceiptEmail) en vez de construir el cuerpo desde paragraphsHtml.
+const sendBestEffortRenderedEmail = async (params: {
+    to: string[];
+    subject: string;
+    html: string;
+    templateId: string;
+    audience?: "customer" | "internal";
+    senderRole?: "default" | "billing" | "operations";
+    brandMode?: "customer" | "internal" | "billing";
+}) => {
+    try {
+        const resendEnv = getResendEnv();
+        if (!resendEnv || !params.to.length) return;
+        await sendResendEmail({
+            apiKey: resendEnv.apiKey,
+            from: resendEnv.from,
+            to: Array.from(new Set(params.to.filter(Boolean))),
+            subject: params.subject,
+            html: params.html,
+            templateId: params.templateId,
+            audience: params.audience ?? "customer",
+            senderRole: params.senderRole ?? "billing",
+            brandMode: params.brandMode ?? "billing",
         });
     } catch (error) {
         console.error("payments-onboarding-api email warning:", errorMessage(error));
@@ -1538,6 +1570,36 @@ const approveCheckoutPayment = async (
             ],
             ...(url ? { cta: { label: "Ir al dashboard", url } } : {}),
         });
+
+        // Mismo comprobante separado que el pago inicial (ver más abajo): aquí la organización
+        // SÍ existe ya (viene de un trial en curso), pero se mantiene el mismo envío best-effort
+        // sin outbox por consistencia con el correo anterior de esta misma rama.
+        try {
+            const { data: taxDoc } = await supabase
+                .from("tax_documents")
+                .select("id, invoice_number, total_usd")
+                .eq("payment_intent_id", paymentIntentId)
+                .maybeSingle();
+            if (taxDoc) {
+                const typedTaxDoc = taxDoc as UnknownRecord;
+                const pdfUrl = await ensureInvoicePdf(supabase, typedTaxDoc, 60 * 60 * 48);
+                const rendered = renderInitialPaymentReceiptEmail({
+                    organizationName: cleanText(checkout.business_name),
+                    invoiceNumber: cleanText(typedTaxDoc.invoice_number),
+                    totalUsd: asNumber(typedTaxDoc.total_usd),
+                    pdfUrl,
+                });
+                await sendBestEffortRenderedEmail({
+                    to: checkoutEmailRecipients(checkout),
+                    subject: rendered.subject,
+                    html: rendered.html,
+                    templateId: "PAY-INITIAL-RECEIPT",
+                });
+            }
+        } catch (error) {
+            console.error(`No se pudo enviar el comprobante por correo para payment_intent ${paymentIntentId}:`, errorMessage(error));
+        }
+
         return { token: "", url, conversion };
     }
 
@@ -1600,7 +1662,7 @@ const approveCheckoutPayment = async (
         }
     }
 
-    return await sendCheckoutAccessEmail({
+    const link = await sendCheckoutAccessEmail({
         supabase,
         req,
         checkout,
@@ -1615,6 +1677,40 @@ const approveCheckoutPayment = async (
         source: opts.source,
         templateId: "PAY-INITIAL-APPROVED",
     });
+
+    // Correo SEPARADO del anterior (decisión de producto explícita, 2026-08-19: "Dos correos
+    // separados") con el comprobante de cobro. No usa sendAuditedBillingEmail/el outbox de
+    // cobranza porque, en este punto del flujo, la organización normalmente NO existe todavía
+    // (checkout.organization_id suele venir vacío — el cliente recién va a crear su cuenta) y
+    // billing_notification_deliveries.organization_id es NOT NULL. Mismo best-effort sin
+    // auditoría que el correo de "crea tu cuenta" de arriba.
+    try {
+        const { data: taxDoc } = await supabase
+            .from("tax_documents")
+            .select("id, invoice_number, total_usd")
+            .eq("payment_intent_id", paymentIntentId)
+            .maybeSingle();
+        if (taxDoc) {
+            const typedTaxDoc = taxDoc as UnknownRecord;
+            const pdfUrl = await ensureInvoicePdf(supabase, typedTaxDoc, 60 * 60 * 48);
+            const rendered = renderInitialPaymentReceiptEmail({
+                organizationName: cleanText(checkout.business_name),
+                invoiceNumber: cleanText(typedTaxDoc.invoice_number),
+                totalUsd: asNumber(typedTaxDoc.total_usd),
+                pdfUrl,
+            });
+            await sendBestEffortRenderedEmail({
+                to: checkoutEmailRecipients(checkout),
+                subject: rendered.subject,
+                html: rendered.html,
+                templateId: "PAY-INITIAL-RECEIPT",
+            });
+        }
+    } catch (error) {
+        console.error(`No se pudo enviar el comprobante por correo para payment_intent ${paymentIntentId}:`, errorMessage(error));
+    }
+
+    return link;
 };
 
 const reviewPayment = async (
@@ -3002,17 +3098,20 @@ const invoiceViewModelFromDocRow = async (supabase: SupabaseClient, doc: Unknown
         }
     }
 
+    // Antes: sólo caía a los defaults de invoiceSellerSnapshot() cuando el objeto entero estaba
+    // vacío ({}). Un snapshot con claves presentes pero valores vacíos (p. ej. un documento creado
+    // antes de que billing_settings.invoice_seller tuviera datos completos) nunca hacía fallback —
+    // mostraba RUC/dirección en blanco en pantalla y en el PDF. Ahora se completa campo por campo.
     const sellerSnapshotRaw = (doc.seller_snapshot ?? {}) as UnknownRecord;
-    const sellerSnapshot = Object.keys(sellerSnapshotRaw).length > 0
-        ? {
-            legalName: cleanText(sellerSnapshotRaw.legal_name),
-            taxId: cleanText(sellerSnapshotRaw.tax_id),
-            taxIdCountry: cleanText(sellerSnapshotRaw.tax_id_country) || "EC",
-            address: cleanText(sellerSnapshotRaw.address) || null,
-            email: cleanText(sellerSnapshotRaw.email) || null,
-            phone: cleanText(sellerSnapshotRaw.phone) || null,
-        }
-        : await invoiceSellerSnapshot(supabase);
+    const sellerDefaults = await invoiceSellerSnapshot(supabase);
+    const sellerSnapshot = {
+        legalName: cleanText(sellerSnapshotRaw.legal_name) || sellerDefaults.legalName,
+        taxId: cleanText(sellerSnapshotRaw.tax_id) || sellerDefaults.taxId,
+        taxIdCountry: cleanText(sellerSnapshotRaw.tax_id_country) || sellerDefaults.taxIdCountry,
+        address: cleanText(sellerSnapshotRaw.address) || sellerDefaults.address,
+        email: cleanText(sellerSnapshotRaw.email) || sellerDefaults.email,
+        phone: cleanText(sellerSnapshotRaw.phone) || sellerDefaults.phone,
+    };
 
     const ivaRate = await resolveIvaRate(supabase);
 
@@ -3089,8 +3188,14 @@ const getMyInvoice = async (supabase: SupabaseClient, member: { organizationId: 
     return { ok: true, invoice: await invoiceViewModelFromDocRow(supabase, doc) };
 };
 
-/** Renders (only if not already stored) and returns a short-lived signed URL for the PDF. */
-const ensureInvoicePdf = async (supabase: SupabaseClient, doc: UnknownRecord): Promise<string> => {
+/**
+ * Renders (only if not already stored) and returns a signed URL for the PDF.
+ * `expiresInSeconds` defaults to 10 min (the portal/dashboard case, where the
+ * caller reopens the link on demand); the initial-payment receipt email uses
+ * a much longer window since the customer may not open the email right away
+ * and has no account yet to re-request the link from.
+ */
+const ensureInvoicePdf = async (supabase: SupabaseClient, doc: UnknownRecord, expiresInSeconds = 60 * 10): Promise<string> => {
     let storagePath = cleanText(doc.pdf_storage_path);
     if (!storagePath) {
         const viewModel = await invoiceViewModelFromDocRow(supabase, doc);
@@ -3106,7 +3211,7 @@ const ensureInvoicePdf = async (supabase: SupabaseClient, doc: UnknownRecord): P
         if (updateError) throw new Error(updateError.message);
         doc.pdf_storage_path = storagePath;
     }
-    const { data: signed, error: signError } = await supabase.storage.from("tax-documents").createSignedUrl(storagePath, 60 * 10);
+    const { data: signed, error: signError } = await supabase.storage.from("tax-documents").createSignedUrl(storagePath, expiresInSeconds);
     if (signError) throw new Error(signError.message);
     return cleanText(signed?.signedUrl);
 };
@@ -3117,6 +3222,21 @@ const getMyInvoicePdf = async (supabase: SupabaseClient, member: { organizationI
     const doc = await findMyTaxDocument(supabase, member.organizationId, invoiceId);
     const url = await ensureInvoicePdf(supabase, doc);
     return { ok: true, url, fileName: `${cleanText(doc.invoice_number) || "comprobante"}.pdf`, expiresInSeconds: 600 };
+};
+
+// Portal /admin (platform_admin): mismo helper ensureInvoicePdf que ya usa el cliente vía
+// get_my_invoice_pdf, sin el filtro por organization_id — un platform_admin puede ver el PDF
+// de cualquier negocio. Hasta ahora /admin sólo veía datos tabulares (concepto/estado/total)
+// de tax_documents, nunca el PDF en sí.
+const adminGetInvoicePdf = async (supabase: SupabaseClient, body: UnknownRecord) => {
+    const taxDocumentId = cleanText(body.taxDocumentId);
+    if (!taxDocumentId) throw new Error("taxDocumentId es obligatorio.");
+    const { data: doc, error } = await supabase.from("tax_documents").select("*").eq("id", taxDocumentId).maybeSingle();
+    if (error) throw new Error(error.message);
+    if (!doc) throw new Error("El comprobante no existe.");
+    const typedDoc = doc as UnknownRecord;
+    const url = await ensureInvoicePdf(supabase, typedDoc);
+    return { ok: true, url, fileName: `${cleanText(typedDoc.invoice_number) || "comprobante"}.pdf`, expiresInSeconds: 600 };
 };
 
 // Cron (billing-generate-invoices, 05:20 UTC): renders/stores pending PDFs
@@ -3246,6 +3366,7 @@ serve(async (req) => {
             if (action === "admin_request_information") return jsonResponse(await reviewPayment(supabase, profile.userId, req, body, "requires_information"));
             if (action === "admin_convert_checkout_to_registration") return jsonResponse(await convertCheckoutToRegistration(supabase, body));
             if (action === "admin_mark_tax_document_issued") return jsonResponse(await markTaxDocumentIssued(supabase, profile.userId, body));
+            if (action === "admin_get_invoice_pdf") return jsonResponse(await adminGetInvoicePdf(supabase, body));
             if (action === "admin_pause_billing_dunning") return jsonResponse(await adminPauseBillingDunning(supabase, profile.userId, body));
             if (action === "admin_resume_billing_dunning") return jsonResponse(await adminResumeBillingDunning(supabase, profile.userId, body));
             if (action === "admin_list_collection_cases") return jsonResponse(await adminListCollectionCases(supabase));

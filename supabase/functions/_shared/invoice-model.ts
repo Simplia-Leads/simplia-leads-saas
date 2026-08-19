@@ -127,6 +127,12 @@ export interface InvoiceViewModel {
     stage: InvoiceStage;
     title: string;
     amountLabel: string;
+    /** Label for the large headline amount block — "Monto pagado" once paymentStatus is no
+     * longer "pending", so a settled document never shows a confusing "$0.00" as its most
+     * prominent number. Distinct from amountLabel/amountDueUsd (the totals-ladder row, which
+     * correctly keeps meaning "balance still owed" and stays 0 once paid). */
+    headlineLabel: string;
+    headlineAmountUsd: number;
     invoiceNumber: string;
     issueDate: string | null;
     dueDate: string | null;
@@ -160,12 +166,17 @@ export function buildInvoiceViewModel(input: {
     const stage = resolveInvoiceStage(input.document);
     const treatment = resolveTaxTreatment(input.customer.taxIdCountry, input.document.totalUsd, input.ivaRate);
     const lineItems = buildInvoiceLineItems(input.period, treatment.totalUsd);
-    const amountDueUsd = input.document.paymentStatus === "pending" ? treatment.totalUsd : 0;
+    const isPending = input.document.paymentStatus === "pending";
+    const amountDueUsd = isPending ? treatment.totalUsd : 0;
+    const headlineLabel = isPending ? INVOICE_AMOUNT_LABELS[stage] : "Monto pagado";
+    const headlineAmountUsd = isPending ? amountDueUsd : treatment.totalUsd;
 
     return {
         stage,
         title: INVOICE_TITLES[stage],
         amountLabel: INVOICE_AMOUNT_LABELS[stage],
+        headlineLabel,
+        headlineAmountUsd,
         invoiceNumber: input.document.invoiceNumber,
         issueDate: input.document.issueDate,
         dueDate: input.document.dueDate,
