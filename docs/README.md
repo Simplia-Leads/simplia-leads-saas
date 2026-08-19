@@ -72,6 +72,7 @@ Documentos de dirección/PMO. Códigos **SL-PMO**. Fuente canónica (antes viví
 |---|---|---|
 | `BILLING_PAYMENTS_TEST_PLAN.md` / `.docx` | Plan de pruebas (caja negra/blanca) + matriz de ejecución §8 con resultados | 🟢 |
 | `QA_CHECKLIST_MANUAL_PAGOS.md` / `.docx` | Checklist manual (navegador) previo a producción | 🟢 |
+| `CHECKOUT_UI_4_PASOS.md` | UI del checkout público: acordeón de 4 pasos, T&C separados del pago, y las trampas (`required` + paso plegado, la Cajita que no se puede desmontar) | 🟢 |
 
 ## `help-center/` — Centro de Ayuda, soporte y videos (🟢 vivos)
 | Documento | Qué es | Estado |

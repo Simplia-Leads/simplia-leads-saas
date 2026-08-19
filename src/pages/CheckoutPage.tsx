@@ -10,9 +10,18 @@ import { Label } from "@/components/ui/label";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { validateTaxId } from "@/domain/billing/taxId";
 import { computeCheckoutCharges } from "@/domain/billing/checkoutPricing";
+import {
+    firstIncompleteCheckoutStep,
+    isCheckoutStepComplete,
+    missingCheckoutRequirements,
+    nextCheckoutStep,
+    type CheckoutStepId,
+    type CheckoutStepState,
+} from "@/domain/billing/checkoutSteps";
 import { TaxIdField } from "@/shared/ui/billing/TaxIdField";
 import { fileToBase64, paymentsOnboardingClient } from "@/features/payments-onboarding/infrastructure/PaymentsOnboardingClient";
 import type { BillingCycle } from "@/features/payments-onboarding/model/types";
+import { CheckoutSection } from "@/features/payments-onboarding/ui/CheckoutSection";
 import { TermsDocumentDialog } from "@/features/payments-onboarding/ui/TermsDocumentDialog";
 import { useAuth } from "@/context/useAuth";
 import { PublicAccessHeader, publicPrimaryButtonClass, publicWideContainerClass } from "@/shared/ui/public-access/PublicAccessShell";
@@ -43,6 +52,8 @@ const TopBar = ({ trialConversion = false }: { trialConversion?: boolean }) => (
 const fileList = (files: FileList | null) => Array.from(files ?? []).slice(0, 3);
 
 const RequiredMark = () => <span className="ml-0.5 text-red-600" aria-hidden="true">*</span>;
+
+const stepDomId = (step: CheckoutStepId) => `checkout-step-${step}`;
 
 // --- PayPhone Cajita (pago con tarjeta client-side, puente ante el geo-bloqueo) ---------------
 // La Cajita renderiza el formulario de pago en el navegador del cliente (IP de Ecuador), así el
@@ -110,6 +121,9 @@ const CheckoutPage = ({ mode = "legacy", embedded = false }: { mode?: "legacy" |
     const [comment, setComment] = useState("");
     const [paymentMethod, setPaymentMethod] = useState<"manual_bank" | "payphone">("manual_bank");
     const [cajitaConfig, setCajitaConfig] = useState<Record<string, unknown> | null>(null);
+    // Acordeón: un solo paso abierto a la vez. `null` = todos cerrados (el cliente
+    // puede plegar el que está viendo para ver el resumen completo del formulario).
+    const [openStep, setOpenStep] = useState<CheckoutStepId | null>("plan");
 
     // Cuando ya tenemos la config de la Cajita, cargamos el SDK y renderizamos el widget en #pp-button.
     useEffect(() => {
@@ -128,6 +142,12 @@ const CheckoutPage = ({ mode = "legacy", embedded = false }: { mode?: "legacy" |
         return () => {
             cancelled = true;
         };
+    }, [cajitaConfig]);
+
+    // La Cajita se inyecta por id dentro del paso 4: si el acordeón lo cerrara, el
+    // cliente se quedaría a medio pago sin formulario visible.
+    useEffect(() => {
+        if (cajitaConfig) setOpenStep("payment");
     }, [cajitaConfig]);
 
     useEffect(() => {
@@ -168,6 +188,39 @@ const CheckoutPage = ({ mode = "legacy", embedded = false }: { mode?: "legacy" |
         });
     }, [currentPlan, currentFee, billingCycle, catalog?.ivaRate, catalog?.discount]);
     const totalEstimate = charges?.totalUsd ?? 0;
+
+    // Modelo de pasos (puro, `src/domain/billing/checkoutSteps.ts`). Sustituye a la
+    // validación nativa del navegador: un input `required` dentro de un paso plegado
+    // (display:none) bloquea el submit sin mostrar mensaje alguno, así que el <form>
+    // va `noValidate` y aquí decidimos qué falta y a qué paso hay que volver.
+    const stepState: CheckoutStepState = useMemo(() => ({
+        planCode: selectedPlanCode,
+        onboardingFeeCode: selectedFeeCode,
+        businessName,
+        taxIdValid: validateTaxId(taxId, taxIdCountry).valid,
+        razonSocial,
+        telefono,
+        direccion,
+        adminEmail,
+        acceptedTerms,
+        paymentMethod,
+        proofFileCount: proofFiles.length,
+    }), [
+        selectedPlanCode,
+        selectedFeeCode,
+        businessName,
+        taxId,
+        taxIdCountry,
+        razonSocial,
+        telefono,
+        direccion,
+        adminEmail,
+        acceptedTerms,
+        paymentMethod,
+        proofFiles.length,
+    ]);
+    const missingRequirements = useMemo(() => missingCheckoutRequirements(stepState), [stepState]);
+    const isStepComplete = (step: CheckoutStepId) => isCheckoutStepComplete(step, stepState);
 
     const createInitialCheckout = async () => {
         const shared = {
@@ -303,6 +356,64 @@ const CheckoutPage = ({ mode = "legacy", embedded = false }: { mode?: "legacy" |
             ? [catalog.bankAccount]
             : [];
 
+    const openStepAndScroll = (step: CheckoutStepId) => {
+        setOpenStep(step);
+        // El scroll va en el siguiente frame: el paso todavía está plegado cuando se
+        // llama, así que su altura final aún no existe.
+        requestAnimationFrame(() => {
+            document.getElementById(stepDomId(step))?.scrollIntoView({ behavior: "smooth", block: "start" });
+        });
+    };
+
+    const toggleStep = (step: CheckoutStepId) => {
+        if (openStep === step) {
+            setOpenStep(null);
+            return;
+        }
+        openStepAndScroll(step);
+    };
+
+    /** "Continuar": valida sólo ese paso y abre el siguiente. */
+    const continueFromStep = (step: CheckoutStepId) => {
+        const pending = missingRequirements.find((requirement) => requirement.step === step);
+        if (pending) {
+            toast.error(`Falta completar: ${pending.label}`);
+            return;
+        }
+        const next = nextCheckoutStep(step);
+        if (next) openStepAndScroll(next);
+    };
+
+    const handleSubmit = (event: React.FormEvent<HTMLFormElement>) => {
+        event.preventDefault();
+        if (isSubmitting) return;
+        const blocking = firstIncompleteCheckoutStep(stepState);
+        if (blocking) {
+            const pending = missingRequirements.find((requirement) => requirement.step === blocking);
+            openStepAndScroll(blocking);
+            toast.error(pending ? `Falta completar: ${pending.label}` : "Completa los datos pendientes.");
+            return;
+        }
+        if (paymentMethod === "payphone") payphoneMutation.mutate();
+        else submitMutation.mutate();
+    };
+
+    const cycleLabel = billingCycle === "annual" ? "Anual" : "Mensual";
+    const planSummary = currentPlan
+        ? `${currentPlan.name} · ${cycleLabel}${currentFee ? ` · ${currentFee.label}` : ""} · ${money.format(totalEstimate)}`
+        : "Elige tu plan";
+    const billingSummary = isStepComplete("billing")
+        ? `${razonSocial.trim() || businessName.trim()}${taxId.trim() ? ` · ${taxId.trim()}` : ""}`
+        : "Nombre, identificación fiscal, teléfono, dirección y correo";
+    const termsSummary = acceptedTerms
+        ? `Aceptados · versión ${catalog.terms.version}`
+        : "Pendiente: sin aceptarlos no puedes pagar";
+    const paymentSummary = paymentMethod === "payphone"
+        ? (cajitaConfig ? "Tarjeta · completa el pago en el recuadro seguro" : "Tarjeta de crédito o débito")
+        : proofFiles.length > 0
+            ? `Transferencia bancaria · ${proofFiles.length} ${proofFiles.length === 1 ? "comprobante" : "comprobantes"}`
+            : "Transferencia bancaria · falta el comprobante";
+
     return (
         <div className={embedded ? 'bg-transparent' : 'public-access-theme min-h-screen bg-[#F5F5F8]'}>
             {!embedded && <TopBar trialConversion={isTrialConversion} />}
@@ -320,86 +431,112 @@ const CheckoutPage = ({ mode = "legacy", embedded = false }: { mode?: "legacy" |
                 </div>
 
                 <form
+                    noValidate
                     className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_360px] xl:grid-cols-[minmax(0,1fr)_400px] xl:gap-8"
-                    onSubmit={(event) => {
-                        event.preventDefault();
-                        if (paymentMethod === "payphone") payphoneMutation.mutate();
-                        else submitMutation.mutate();
-                    }}
+                    onSubmit={handleSubmit}
                 >
-                    <div className="space-y-6">
-                        <Card>
-                            <CardHeader>
-                                <CardTitle className="flex items-center gap-2"><Target className="h-5 w-5 text-primary" /> 1. Plan <RequiredMark /></CardTitle>
-                            </CardHeader>
-                            <CardContent className="space-y-5">
-                                <div className="grid gap-4 md:grid-cols-3">
-                                    {catalog.plans.map((plan) => {
-                                        const selected = plan.code === selectedPlanCode;
-                                        return (
-                                            <button
-                                                key={plan.code}
-                                                type="button"
-                                                onClick={() => setSelectedPlanCode(plan.code)}
-                                                className={`rounded-2xl border-2 bg-white p-5 text-left transition ${selected ? "border-primary shadow-lg shadow-primary/10" : "border-border hover:border-primary/40"}`}
-                                            >
-                                                <div className="flex items-center justify-between">
-                                                    <span className="font-display text-lg font-bold">{plan.name}</span>
-                                                    {selected && <Check className="h-5 w-5 text-primary" />}
-                                                </div>
-                                                <p className="mt-2 font-display text-3xl font-extrabold">{money.format(plan.monthlyPriceUsd)}</p>
-                                                <p className="text-xs text-muted-foreground">mensual · IVA incluido</p>
-                                                <div className="mt-4 grid grid-cols-2 gap-2 text-xs text-muted-foreground">
-                                                    <span>{numberFormatter.format(plan.includedQualifiedLeads)} SQLs</span>
-                                                    <span>{numberFormatter.format(plan.includedWhatsappMessages)} WhatsApp</span>
-                                                </div>
-                                                {plan.annualDiscountPercent > 0 && (
-                                                    <p className="mt-3 rounded-full bg-emerald-50 px-3 py-1 text-xs font-semibold text-emerald-700">
-                                                        Anual -{plan.annualDiscountPercent}%
-                                                    </p>
-                                                )}
-                                            </button>
-                                        );
-                                    })}
+                    <div className="space-y-4">
+                        <CheckoutSection
+                            id={stepDomId("plan")}
+                            stepNumber={1}
+                            title="Plan y onboarding"
+                            icon={<Target className="h-5 w-5 text-primary" />}
+                            open={openStep === "plan"}
+                            complete={isStepComplete("plan")}
+                            description={<>Elige el plan mensual o anual y la modalidad del onboarding inicial. <RequiredMark /></>}
+                            summary={planSummary}
+                            onToggle={() => toggleStep("plan")}
+                            footer={
+                                <div className="flex flex-wrap items-center justify-between gap-3 border-t pt-4">
+                                    <p className="text-sm text-muted-foreground">
+                                        Total inicial estimado <strong className="text-foreground">{money.format(totalEstimate)}</strong>
+                                    </p>
+                                    <Button type="button" onClick={() => continueFromStep("plan")}>
+                                        Continuar
+                                        <ArrowRight className="ml-2 h-4 w-4" />
+                                    </Button>
                                 </div>
-                                {annualEnabled && (
-                                    <div className="grid gap-3 sm:grid-cols-2">
-                                        <button type="button" onClick={() => setBillingCycle("monthly")} className={`rounded-xl border p-4 text-left ${billingCycle === "monthly" ? "border-primary bg-primary/5" : "border-border bg-white"}`}>
-                                            <p className="font-semibold">Mensual</p>
-                                            <p className="text-sm text-muted-foreground">Primer mes + onboarding inicial.</p>
+                            }
+                        >
+                            <div className="grid gap-4 md:grid-cols-3">
+                                {catalog.plans.map((plan) => {
+                                    const selected = plan.code === selectedPlanCode;
+                                    return (
+                                        <button
+                                            key={plan.code}
+                                            type="button"
+                                            onClick={() => setSelectedPlanCode(plan.code)}
+                                            className={`rounded-2xl border-2 bg-white p-5 text-left transition ${selected ? "border-primary shadow-lg shadow-primary/10" : "border-border hover:border-primary/40"}`}
+                                        >
+                                            <div className="flex items-center justify-between">
+                                                <span className="font-display text-lg font-bold">{plan.name}</span>
+                                                {selected && <Check className="h-5 w-5 text-primary" />}
+                                            </div>
+                                            <p className="mt-2 font-display text-3xl font-extrabold">{money.format(plan.monthlyPriceUsd)}</p>
+                                            <p className="text-xs text-muted-foreground">mensual · IVA incluido</p>
+                                            <div className="mt-4 grid grid-cols-2 gap-2 text-xs text-muted-foreground">
+                                                <span>{numberFormatter.format(plan.includedQualifiedLeads)} SQLs</span>
+                                                <span>{numberFormatter.format(plan.includedWhatsappMessages)} WhatsApp</span>
+                                            </div>
+                                            {plan.annualDiscountPercent > 0 && (
+                                                <p className="mt-3 rounded-full bg-emerald-50 px-3 py-1 text-xs font-semibold text-emerald-700">
+                                                    Anual -{plan.annualDiscountPercent}%
+                                                </p>
+                                            )}
                                         </button>
-                                        <button type="button" onClick={() => setBillingCycle("annual")} className={`rounded-xl border p-4 text-left ${billingCycle === "annual" ? "border-primary bg-primary/5" : "border-border bg-white"}`}>
-                                            <p className="font-semibold">Anual</p>
-                                            <p className="text-sm text-muted-foreground">12 meses con descuento parametrizable.</p>
-                                        </button>
-                                    </div>
-                                )}
-                                <div className="space-y-2">
-                                    <Label htmlFor="onboardingFee">Onboarding inicial <RequiredMark /></Label>
-                                    <select
-                                        id="onboardingFee"
-                                        value={selectedFeeCode}
-                                        onChange={(event) => setSelectedFeeCode(event.target.value)}
-                                        className="h-11 w-full rounded-md border border-input bg-white px-3 text-sm"
-                                        required
-                                    >
-                                        {catalog.onboardingFeeOptions.map((fee) => (
-                                            <option key={fee.code} value={fee.code}>{fee.label}</option>
-                                        ))}
-                                    </select>
+                                    );
+                                })}
+                            </div>
+                            {annualEnabled && (
+                                <div className="grid gap-3 sm:grid-cols-2">
+                                    <button type="button" onClick={() => setBillingCycle("monthly")} className={`rounded-xl border p-4 text-left ${billingCycle === "monthly" ? "border-primary bg-primary/5" : "border-border bg-white"}`}>
+                                        <p className="font-semibold">Mensual</p>
+                                        <p className="text-sm text-muted-foreground">Primer mes + onboarding inicial.</p>
+                                    </button>
+                                    <button type="button" onClick={() => setBillingCycle("annual")} className={`rounded-xl border p-4 text-left ${billingCycle === "annual" ? "border-primary bg-primary/5" : "border-border bg-white"}`}>
+                                        <p className="font-semibold">Anual</p>
+                                        <p className="text-sm text-muted-foreground">12 meses con descuento parametrizable.</p>
+                                    </button>
                                 </div>
-                            </CardContent>
-                        </Card>
+                            )}
+                            <div className="space-y-2">
+                                <Label htmlFor="onboardingFee">Onboarding inicial <RequiredMark /></Label>
+                                <select
+                                    id="onboardingFee"
+                                    value={selectedFeeCode}
+                                    onChange={(event) => setSelectedFeeCode(event.target.value)}
+                                    className="h-11 w-full rounded-md border border-input bg-white px-3 text-sm"
+                                >
+                                    {catalog.onboardingFeeOptions.map((fee) => (
+                                        <option key={fee.code} value={fee.code}>{fee.label}</option>
+                                    ))}
+                                </select>
+                            </div>
+                        </CheckoutSection>
 
-                        <Card>
-                            <CardHeader>
-                                <CardTitle className="flex items-center gap-2"><Building2 className="h-5 w-5 text-primary" /> 2. Datos de facturación</CardTitle>
-                                <p className="text-xs text-muted-foreground">Los campos marcados con <RequiredMark /> son obligatorios para validar pago y factura.</p>
-                            </CardHeader>
-                            <CardContent className="grid gap-4 sm:grid-cols-2">
+                        <CheckoutSection
+                            id={stepDomId("billing")}
+                            stepNumber={2}
+                            title="Datos de facturación"
+                            icon={<Building2 className="h-5 w-5 text-primary" />}
+                            open={openStep === "billing"}
+                            complete={isStepComplete("billing")}
+                            description={<>Los campos marcados con <RequiredMark /> son obligatorios para validar el pago y emitir la factura.</>}
+                            summary={billingSummary}
+                            onToggle={() => toggleStep("billing")}
+                            footer={
+                                <div className="flex justify-end border-t pt-4">
+                                    <Button type="button" onClick={() => continueFromStep("billing")}>
+                                        Continuar
+                                        <ArrowRight className="ml-2 h-4 w-4" />
+                                    </Button>
+                                </div>
+                            }
+                        >
+                            <div className="grid gap-4 sm:grid-cols-2">
                                 <div className="space-y-2">
                                     <Label htmlFor="businessName">Nombre comercial <RequiredMark /></Label>
-                                    <Input id="businessName" value={businessName} onChange={(event) => setBusinessName(event.target.value)} required disabled={isTrialConversion} />
+                                    <Input id="businessName" value={businessName} onChange={(event) => setBusinessName(event.target.value)} disabled={isTrialConversion} />
                                 </div>
                                 <TaxIdField
                                     idPrefix="checkout"
@@ -411,149 +548,228 @@ const CheckoutPage = ({ mode = "legacy", embedded = false }: { mode?: "legacy" |
                                 />
                                 <div className="space-y-2">
                                     <Label htmlFor="razonSocial">Razón social <RequiredMark /></Label>
-                                    <Input id="razonSocial" value={razonSocial} onChange={(event) => setRazonSocial(event.target.value)} required />
+                                    <Input id="razonSocial" value={razonSocial} onChange={(event) => setRazonSocial(event.target.value)} />
                                 </div>
                                 <div className="space-y-2">
                                     <Label htmlFor="telefono">Teléfono <RequiredMark /></Label>
-                                    <Input id="telefono" type="tel" value={telefono} onChange={(event) => setTelefono(event.target.value)} required />
+                                    <Input id="telefono" type="tel" value={telefono} onChange={(event) => setTelefono(event.target.value)} />
                                 </div>
                                 <div className="space-y-2 sm:col-span-2">
                                     <Label htmlFor="direccion">Dirección fiscal <RequiredMark /></Label>
-                                    <Input id="direccion" value={direccion} onChange={(event) => setDireccion(event.target.value)} required />
+                                    <Input id="direccion" value={direccion} onChange={(event) => setDireccion(event.target.value)} />
                                 </div>
                                 <div className="space-y-2">
                                     <Label htmlFor="adminEmail">Correo administrativo <RequiredMark /></Label>
-                                    <Input id="adminEmail" type="email" value={adminEmail} onChange={(event) => setAdminEmail(event.target.value)} required disabled={isTrialConversion} />
+                                    <Input id="adminEmail" type="email" value={adminEmail} onChange={(event) => setAdminEmail(event.target.value)} disabled={isTrialConversion} />
                                 </div>
                                 <div className="space-y-2">
                                     <Label htmlFor="billingEmail">Correo de facturación</Label>
                                     <Input id="billingEmail" type="email" value={billingEmail} onChange={(event) => setBillingEmail(event.target.value)} placeholder="Opcional" />
                                 </div>
-                            </CardContent>
-                        </Card>
+                            </div>
+                        </CheckoutSection>
 
-                        <Card>
-                            <CardHeader>
-                                <CardTitle className="flex items-center gap-2"><ShieldCheck className="h-5 w-5 text-primary" /> 3. Términos y pago</CardTitle>
-                            </CardHeader>
-                            <CardContent className="space-y-5">
-                                <div className="rounded-xl border bg-muted/35 p-4">
-                                    <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
-                                        <div>
-                                            <p className="font-semibold">{catalog.terms.title}</p>
-                                            <p className="mt-1 text-xs text-muted-foreground">Versión {catalog.terms.version} · Documento controlado SL-LEGAL-001</p>
-                                            <p className="mt-2 max-w-2xl text-sm leading-6 text-muted-foreground">
-                                                Revisa el documento completo antes de aceptar. La aceptación queda registrada con versión, fecha y evidencia del checkout.
-                                            </p>
-                                        </div>
-                                        <Button type="button" variant="outline" className="shrink-0" onClick={() => setTermsDialogOpen(true)}>
-                                            <FileText className="mr-2 h-4 w-4" />
-                                            Leer términos
-                                        </Button>
-                                    </div>
-                                    <label className="mt-4 flex items-start gap-2 rounded-lg border bg-white p-3 text-sm">
-                                        <input
-                                            type="checkbox"
-                                            className="mt-1"
-                                            checked={acceptedTerms}
-                                            onChange={(event) => setAcceptedTerms(event.target.checked)}
-                                            required
-                                        />
-                                        <span className="text-foreground">
-                                            Acepto los Términos y Condiciones versionados para iniciar el proceso de pago. <RequiredMark />
-                                            {termsRead && <span className="block text-xs text-emerald-700">Documento revisado en esta sesión.</span>}
-                                        </span>
-                                    </label>
-                                    <TermsDocumentDialog
-                                        open={termsDialogOpen}
-                                        terms={catalog.terms}
-                                        onOpenChange={setTermsDialogOpen}
-                                        onRead={() => setTermsRead(true)}
-                                    />
+                        <CheckoutSection
+                            id={stepDomId("terms")}
+                            stepNumber={3}
+                            title="Términos y condiciones"
+                            icon={<ShieldCheck className="h-5 w-5 text-primary" />}
+                            open={openStep === "terms"}
+                            complete={isStepComplete("terms")}
+                            description="Acéptalos aquí; sin esta aceptación el paso 4 no puede cobrarte."
+                            summary={termsSummary}
+                            onToggle={() => toggleStep("terms")}
+                            footer={
+                                <div className="flex justify-end border-t pt-4">
+                                    <Button type="button" onClick={() => continueFromStep("terms")}>
+                                        Continuar al pago
+                                        <ArrowRight className="ml-2 h-4 w-4" />
+                                    </Button>
                                 </div>
-
-                                <div className="grid gap-4 sm:grid-cols-2">
-                                    <button
-                                        type="button"
-                                        onClick={() => setPaymentMethod("manual_bank")}
-                                        className={`rounded-xl border-2 p-4 text-left transition ${paymentMethod === "manual_bank" ? "border-primary bg-primary/5" : "border-border bg-white hover:border-primary/40"}`}
-                                    >
-                                        <div className="flex items-center justify-between">
-                                            <div className="flex items-center gap-2 font-semibold"><Receipt className="h-4 w-4" /> Transferencia bancaria</div>
-                                            {paymentMethod === "manual_bank" && <Check className="h-4 w-4 text-primary" />}
-                                        </div>
-                                        <p className="mt-1 text-sm text-muted-foreground">Sube el comprobante; Simplia lo valida manualmente.</p>
-                                    </button>
-                                    <button
-                                        type="button"
-                                        disabled={!payphoneEnabled}
-                                        onClick={() => payphoneEnabled && setPaymentMethod("payphone")}
-                                        className={`rounded-xl border-2 p-4 text-left transition ${!payphoneEnabled ? "cursor-not-allowed border-dashed border-border bg-white opacity-70" : paymentMethod === "payphone" ? "border-primary bg-primary/5" : "border-border bg-white hover:border-primary/40"}`}
-                                    >
-                                        <div className="flex items-center justify-between">
-                                            <div className="flex items-center gap-2 font-semibold"><CreditCard className="h-4 w-4" /> Tarjeta de crédito o débito</div>
-                                            {payphoneEnabled && paymentMethod === "payphone" && <Check className="h-4 w-4 text-primary" />}
-                                        </div>
-                                        <p className="mt-1 text-sm text-muted-foreground">
-                                            {payphoneEnabled ? "Paga con tarjeta al instante; se aprueba automáticamente." : "Próximamente, al tener Token, StoreID y webhook autorizado."}
+                            }
+                        >
+                            <div className="rounded-xl border bg-muted/35 p-4">
+                                <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+                                    <div>
+                                        <p className="font-semibold">{catalog.terms.title}</p>
+                                        <p className="mt-1 text-xs text-muted-foreground">Versión {catalog.terms.version} · Documento controlado SL-LEGAL-001</p>
+                                        <p className="mt-2 max-w-2xl text-sm leading-6 text-muted-foreground">
+                                            Revisa el documento completo antes de aceptar. La aceptación queda registrada con versión, fecha y evidencia del checkout.
                                         </p>
-                                    </button>
+                                    </div>
+                                    <Button type="button" variant="outline" className="shrink-0" onClick={() => setTermsDialogOpen(true)}>
+                                        <FileText className="mr-2 h-4 w-4" />
+                                        Leer términos
+                                    </Button>
                                 </div>
+                                <label className="mt-4 flex items-start gap-2 rounded-lg border bg-white p-3 text-sm">
+                                    <input
+                                        type="checkbox"
+                                        className="mt-1"
+                                        checked={acceptedTerms}
+                                        onChange={(event) => setAcceptedTerms(event.target.checked)}
+                                    />
+                                    <span className="text-foreground">
+                                        Acepto los Términos y Condiciones versionados para iniciar el proceso de pago. <RequiredMark />
+                                        {termsRead && <span className="block text-xs text-emerald-700">Documento revisado en esta sesión.</span>}
+                                    </span>
+                                </label>
+                                <TermsDocumentDialog
+                                    open={termsDialogOpen}
+                                    terms={catalog.terms}
+                                    onOpenChange={setTermsDialogOpen}
+                                    onRead={() => setTermsRead(true)}
+                                />
+                            </div>
+                            {!acceptedTerms && (
+                                <p className="text-sm text-amber-700">
+                                    Sin esta aceptación no se habilita ningún método de pago.
+                                </p>
+                            )}
+                        </CheckoutSection>
 
-                                {paymentMethod === "manual_bank" ? (
-                                    <>
-                                        <div className="rounded-xl border bg-white p-4 text-sm">
-                                            <p className="font-semibold">Datos para transferencia</p>
-                                            {bankAccounts.length === 0 ? (
-                                                <p className="mt-3 text-muted-foreground">La cuenta bancaria será confirmada por Simplia antes de recibir pagos.</p>
-                                            ) : (
-                                                <div className="mt-3 grid gap-3">
-                                                    {bankAccounts.map((bank, index) => (
-                                                        <div key={bank.id ?? `${bank.bank}-${bank.account_number}-${index}`} className="rounded-lg border border-border bg-muted/35 p-3">
-                                                            <dl className="grid gap-2 sm:grid-cols-2">
-                                                                <div><dt className="text-muted-foreground">Banco</dt><dd className="font-medium">{bank.bank ?? "Por confirmar"}</dd></div>
-                                                                <div><dt className="text-muted-foreground">Tipo</dt><dd>{bank.account_type ?? "Por confirmar"}</dd></div>
-                                                                <div><dt className="text-muted-foreground">Cuenta</dt><dd className="font-semibold">{bank.account_number ?? "Por confirmar"}</dd></div>
-                                                                <div><dt className="text-muted-foreground">Titular</dt><dd>{bank.holder ?? "Simplia"}</dd></div>
-                                                                {bank.holder_id && <div><dt className="text-muted-foreground">RUC / ID</dt><dd>{bank.holder_id}</dd></div>}
-                                                                {bank.email && <div><dt className="text-muted-foreground">Correo</dt><dd>{bank.email}</dd></div>}
-                                                                {bank.phone && <div><dt className="text-muted-foreground">Celular</dt><dd>{bank.phone}</dd></div>}
-                                                                {bank.region && <div><dt className="text-muted-foreground">Región</dt><dd>{bank.region}</dd></div>}
-                                                            </dl>
-                                                            {bank.instructions && <p className="mt-3 text-muted-foreground">{bank.instructions}</p>}
-                                                        </div>
-                                                    ))}
-                                                </div>
-                                            )}
-                                        </div>
+                        <CheckoutSection
+                            id={stepDomId("payment")}
+                            stepNumber={4}
+                            title="Pago"
+                            icon={<CreditCard className="h-5 w-5 text-primary" />}
+                            open={openStep === "payment"}
+                            complete={isStepComplete("payment")}
+                            description="Elige cómo pagar y confirma con el botón que está al final de este paso."
+                            summary={paymentSummary}
+                            locked={Boolean(cajitaConfig)}
+                            onToggle={() => toggleStep("payment")}
+                        >
+                            <div className="grid gap-4 sm:grid-cols-2">
+                                <button
+                                    type="button"
+                                    onClick={() => setPaymentMethod("manual_bank")}
+                                    className={`rounded-xl border-2 p-4 text-left transition ${paymentMethod === "manual_bank" ? "border-primary bg-primary/5" : "border-border bg-white hover:border-primary/40"}`}
+                                >
+                                    <div className="flex items-center justify-between">
+                                        <div className="flex items-center gap-2 font-semibold"><Receipt className="h-4 w-4" /> Transferencia bancaria</div>
+                                        {paymentMethod === "manual_bank" && <Check className="h-4 w-4 text-primary" />}
+                                    </div>
+                                    <p className="mt-1 text-sm text-muted-foreground">Sube el comprobante; Simplia lo valida manualmente.</p>
+                                </button>
+                                <button
+                                    type="button"
+                                    disabled={!payphoneEnabled}
+                                    onClick={() => payphoneEnabled && setPaymentMethod("payphone")}
+                                    className={`rounded-xl border-2 p-4 text-left transition ${!payphoneEnabled ? "cursor-not-allowed border-dashed border-border bg-white opacity-70" : paymentMethod === "payphone" ? "border-primary bg-primary/5" : "border-border bg-white hover:border-primary/40"}`}
+                                >
+                                    <div className="flex items-center justify-between">
+                                        <div className="flex items-center gap-2 font-semibold"><CreditCard className="h-4 w-4" /> Tarjeta de crédito o débito</div>
+                                        {payphoneEnabled && paymentMethod === "payphone" && <Check className="h-4 w-4 text-primary" />}
+                                    </div>
+                                    <p className="mt-1 text-sm text-muted-foreground">
+                                        {payphoneEnabled ? "Paga con tarjeta al instante; se aprueba automáticamente." : "Próximamente, al tener Token, StoreID y webhook autorizado."}
+                                    </p>
+                                </button>
+                            </div>
 
-                                        <div className="grid gap-4 sm:grid-cols-2">
-                                            <div className="space-y-2 sm:col-span-2">
-                                                <Label htmlFor="proofFiles">Comprobantes (1 a 3) <RequiredMark /></Label>
-                                                <Input id="proofFiles" type="file" multiple accept="image/png,image/jpeg,application/pdf" onChange={(event) => setProofFiles(fileList(event.target.files))} required />
+                            {paymentMethod === "manual_bank" ? (
+                                <>
+                                    <div className="rounded-xl border bg-white p-4 text-sm">
+                                        <p className="font-semibold">Datos para transferencia</p>
+                                        {bankAccounts.length === 0 ? (
+                                            <p className="mt-3 text-muted-foreground">La cuenta bancaria será confirmada por Simplia antes de recibir pagos.</p>
+                                        ) : (
+                                            <div className="mt-3 grid gap-3">
+                                                {bankAccounts.map((bank, index) => (
+                                                    <div key={bank.id ?? `${bank.bank}-${bank.account_number}-${index}`} className="rounded-lg border border-border bg-muted/35 p-3">
+                                                        <dl className="grid gap-2 sm:grid-cols-2">
+                                                            <div><dt className="text-muted-foreground">Banco</dt><dd className="font-medium">{bank.bank ?? "Por confirmar"}</dd></div>
+                                                            <div><dt className="text-muted-foreground">Tipo</dt><dd>{bank.account_type ?? "Por confirmar"}</dd></div>
+                                                            <div><dt className="text-muted-foreground">Cuenta</dt><dd className="font-semibold">{bank.account_number ?? "Por confirmar"}</dd></div>
+                                                            <div><dt className="text-muted-foreground">Titular</dt><dd>{bank.holder ?? "Simplia"}</dd></div>
+                                                            {bank.holder_id && <div><dt className="text-muted-foreground">RUC / ID</dt><dd>{bank.holder_id}</dd></div>}
+                                                            {bank.email && <div><dt className="text-muted-foreground">Correo</dt><dd>{bank.email}</dd></div>}
+                                                            {bank.phone && <div><dt className="text-muted-foreground">Celular</dt><dd>{bank.phone}</dd></div>}
+                                                            {bank.region && <div><dt className="text-muted-foreground">Región</dt><dd>{bank.region}</dd></div>}
+                                                        </dl>
+                                                        {bank.instructions && <p className="mt-3 text-muted-foreground">{bank.instructions}</p>}
+                                                    </div>
+                                                ))}
                                             </div>
-                                            <div className="space-y-2 sm:col-span-2">
-                                                <Label htmlFor="comment">Nota opcional</Label>
-                                                <Input id="comment" value={comment} onChange={(event) => setComment(event.target.value)} />
-                                            </div>
+                                        )}
+                                    </div>
+
+                                    <div className="grid gap-4 sm:grid-cols-2">
+                                        <div className="space-y-2 sm:col-span-2">
+                                            <Label htmlFor="proofFiles">Comprobantes (1 a 3) <RequiredMark /></Label>
+                                            <Input id="proofFiles" type="file" multiple accept="image/png,image/jpeg,application/pdf" onChange={(event) => setProofFiles(fileList(event.target.files))} />
                                         </div>
-                                    </>
-                                ) : (
-                                    <div className="space-y-3">
-                                        <Alert>
-                                            <CreditCard className="h-4 w-4" />
-                                            <AlertTitle>Pago con tarjeta</AlertTitle>
-                                            <AlertDescription>
-                                                {cajitaConfig
-                                                    ? "Completa el pago con tu tarjeta de crédito o débito en el recuadro seguro de abajo. Cuando el pago se apruebe, tu cuenta se habilita automáticamente."
-                                                    : "Al presionar “Pagar con tarjeta” aparecerá aquí un recuadro seguro para pagar con tu tarjeta de crédito o débito, sin salir de esta página."}
-                                            </AlertDescription>
-                                        </Alert>
-                                        <div id="pp-button" className={cajitaConfig ? "rounded-xl border bg-white p-4" : "hidden"} />
+                                        <div className="space-y-2 sm:col-span-2">
+                                            <Label htmlFor="comment">Nota opcional</Label>
+                                            <Input id="comment" value={comment} onChange={(event) => setComment(event.target.value)} />
+                                        </div>
+                                    </div>
+                                </>
+                            ) : (
+                                <div className="space-y-3">
+                                    <Alert>
+                                        <CreditCard className="h-4 w-4" />
+                                        <AlertTitle>Pago con tarjeta</AlertTitle>
+                                        <AlertDescription>
+                                            {cajitaConfig
+                                                ? "Completa el pago con tu tarjeta de crédito o débito en el recuadro seguro de abajo. Cuando el pago se apruebe, tu cuenta se habilita automáticamente."
+                                                : "Al presionar “Pagar con tarjeta” aparecerá aquí un recuadro seguro para pagar con tu tarjeta de crédito o débito, sin salir de esta página."}
+                                        </AlertDescription>
+                                    </Alert>
+                                    <div id="pp-button" className={cajitaConfig ? "rounded-xl border bg-white p-4" : "hidden"} />
+                                </div>
+                            )}
+
+                            {/*
+                              El botón de confirmación vive AQUÍ, junto al método elegido, y ya no en la
+                              tarjeta de resumen de la derecha: el resumen sólo informa el total.
+                            */}
+                            <div className="space-y-3 rounded-xl border border-[#D9CEF2] bg-[#F5F5F8] p-4">
+                                {missingRequirements.length > 0 && (
+                                    <div className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm">
+                                        <p className="font-semibold text-amber-900">Falta completar antes de pagar</p>
+                                        <ul className="mt-2 space-y-1">
+                                            {missingRequirements.map((requirement) => (
+                                                <li key={`${requirement.step}-${requirement.label}`}>
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => openStepAndScroll(requirement.step)}
+                                                        className="text-left text-amber-900 underline-offset-4 hover:underline"
+                                                    >
+                                                        {requirement.label}
+                                                    </button>
+                                                </li>
+                                            ))}
+                                        </ul>
                                     </div>
                                 )}
-                            </CardContent>
-                        </Card>
+                                <div className="flex flex-wrap items-center justify-between gap-3">
+                                    <div>
+                                        <p className="text-xs uppercase tracking-wide text-muted-foreground">Total inicial estimado</p>
+                                        <p className="font-display text-2xl font-extrabold text-[#773AFB]">{money.format(totalEstimate)}</p>
+                                    </div>
+                                    <Button
+                                        className={`font-display font-bold ${publicPrimaryButtonClass}`}
+                                        disabled={isSubmitting || (paymentMethod === "payphone" && Boolean(cajitaConfig))}
+                                    >
+                                        {isSubmitting
+                                            ? <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                                            : paymentMethod === "payphone"
+                                                ? <CreditCard className="mr-2 h-4 w-4" />
+                                                : <Upload className="mr-2 h-4 w-4" />}
+                                        {paymentMethod === "payphone"
+                                            ? (cajitaConfig ? "Paga en el recuadro de arriba" : "Pagar con tarjeta")
+                                            : "Enviar pago a revisión"}
+                                    </Button>
+                                </div>
+                                <p className="text-xs leading-relaxed text-muted-foreground">
+                                    {isTrialConversion
+                                        ? "Al aprobarse el primer pago termina la prueba y el período contratado comienza de inmediato. El pago con tarjeta no autoriza cobros recurrentes."
+                                        : "Crear este checkout no crea una cuenta operativa. El registro queda disponible solo cuando Simplia apruebe el pago."}
+                                </p>
+                            </div>
+                        </CheckoutSection>
                     </div>
 
                     <aside className="space-y-4 lg:sticky lg:top-6 lg:self-start">
@@ -583,21 +799,19 @@ const CheckoutPage = ({ mode = "legacy", embedded = false }: { mode?: "legacy" |
                                         <p className="font-display text-3xl font-extrabold text-[#773AFB]">{money.format(totalEstimate)}</p>
                                     </div>
                                 </div>
-                                <Button className={`w-full font-display font-bold ${publicPrimaryButtonClass}`} disabled={isSubmitting || (paymentMethod === "payphone" && Boolean(cajitaConfig))}>
-                                    {isSubmitting
-                                        ? <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                                        : paymentMethod === "payphone"
-                                            ? <CreditCard className="mr-2 h-4 w-4" />
-                                            : <Upload className="mr-2 h-4 w-4" />}
-                                    {paymentMethod === "payphone"
-                                        ? (cajitaConfig ? "Paga en el recuadro de arriba" : "Pagar con tarjeta")
-                                        : "Enviar pago a revisión"}
-                                </Button>
-                                <p className="text-xs leading-relaxed text-muted-foreground">
-                                    {isTrialConversion
-                                        ? "Al aprobarse el primer pago termina la prueba y el período contratado comienza de inmediato. El pago con tarjeta no autoriza cobros recurrentes."
-                                        : "Crear este checkout no crea una cuenta operativa. El registro queda disponible solo cuando Simplia apruebe el pago."}
-                                </p>
+                                <div className="rounded-lg border border-dashed border-[#D9CEF2] bg-[#F5F5F8] p-3 text-xs text-muted-foreground">
+                                    {missingRequirements.length === 0
+                                        ? "Todo listo: confirma tu pago en el paso 4."
+                                        : `${missingRequirements.length === 1 ? "Te falta 1 dato" : `Te faltan ${missingRequirements.length} datos`} por completar.`}
+                                    {" "}
+                                    <button
+                                        type="button"
+                                        onClick={() => openStepAndScroll(firstIncompleteCheckoutStep(stepState) ?? "payment")}
+                                        className="font-semibold text-[#773AFB] underline-offset-4 hover:underline"
+                                    >
+                                        {missingRequirements.length === 0 ? "Ir al pago" : "Ir a lo que falta"}
+                                    </button>
+                                </div>
                             </CardContent>
                         </Card>
                         <div className="grid gap-2 text-xs text-muted-foreground">
