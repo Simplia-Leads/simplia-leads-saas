@@ -171,7 +171,7 @@ export const paymentsOnboardingClient = {
         return ensureOk(response).checkout;
     },
 
-    async getCheckoutCatalog(): Promise<CheckoutCatalog> {
+    async getCheckoutCatalog(discountCode?: string): Promise<CheckoutCatalog> {
         const response = await invokePublic<ApiBaseResponse & {
             plans: RawPlan[];
             onboardingFeeOptions: RawOnboardingFeeOption[];
@@ -181,7 +181,8 @@ export const paymentsOnboardingClient = {
             bankAccount: CheckoutCatalog["bankAccount"];
             bankAccounts?: CheckoutCatalog["bankAccounts"];
             terms: RawTerms;
-        }>({ action: "get_checkout_catalog" });
+            discount: CheckoutCatalog["discount"];
+        }>({ action: "get_checkout_catalog", discountCode: discountCode ?? "" });
         return {
             plans: response.plans.map(mapPlan),
             onboardingFeeOptions: response.onboardingFeeOptions.map(mapFeeOption),
@@ -191,6 +192,7 @@ export const paymentsOnboardingClient = {
             bankAccount: response.bankAccount,
             bankAccounts: response.bankAccounts ?? (response.bankAccount ? [response.bankAccount] : []),
             terms: mapTerms(response.terms),
+            discount: response.discount ?? null,
         };
     },
 
