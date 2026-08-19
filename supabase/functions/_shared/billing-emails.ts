@@ -326,3 +326,35 @@ export const renderInvoiceAvailableEmail = (input: {
         }),
     };
 };
+
+// Comprobante del PAGO INICIAL (checkout, antes de que exista la cuenta): mismo copy/estilo que
+// COB-14, pero el cliente todavía no puede loguearse, así que el CTA no puede apuntar al portal
+// (/ajustes/facturacion) como en renderInvoiceAvailableEmail — apunta directo al PDF (signed URL
+// de vida más larga que los 10 min estándar, ver ensureInvoicePdf). Enviado SEPARADO del correo
+// "Pago aprobado, crea tu cuenta" (PAY-INITIAL-APPROVED) — decisión de producto del 2026-08-19.
+export const renderInitialPaymentReceiptEmail = (input: {
+    organizationName?: string;
+    invoiceNumber: string;
+    totalUsd: number;
+    pdfUrl: string;
+}): BillingEmailRenderResult => {
+    const name = input.organizationName ? ` <strong>${escapeHtml(input.organizationName)}</strong>` : "";
+    return {
+        subject: `Comprobante de cobro ${input.invoiceNumber} disponible`,
+        html: renderSimpliaEmail({
+            templateId: "PAY-INITIAL-RECEIPT",
+            audience: "customer",
+            preheader: `Tu comprobante ${input.invoiceNumber} ya está disponible.`,
+            eyebrow: "DOCUMENTO DE COBRO",
+            senderRole: "billing",
+            brandMode: "billing",
+            title: "Comprobante de cobro disponible",
+            paragraphsHtml: [
+                `Hola${name}, este es el comprobante de tu pago inicial <strong>${escapeHtml(input.invoiceNumber)}</strong> por <strong>${money(input.totalUsd)}</strong>.`,
+                "Puedes descargarlo desde el botón de abajo. Una vez que crees tu cuenta administrativa, también quedará disponible en Facturación.",
+            ],
+            cta: { label: "Descargar comprobante", url: input.pdfUrl },
+            supportEmail: "facturacion@simpliaconsulting.com",
+        }),
+    };
+};

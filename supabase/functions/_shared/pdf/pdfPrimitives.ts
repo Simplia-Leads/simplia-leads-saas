@@ -23,16 +23,19 @@ export const PDF_PAGE = { width: 595, height: 842, margin: 42 } as const;
 
 export type PdfColor = readonly [number, number, number];
 
+// Brand V2 palette — same hex values as supabase/functions/_shared/resend.ts (the email
+// renderer), converted to the 0-1 RGB fractions the raw PDF `rg`/`RG` operators expect
+// (component / 255). Old colors #152252/#203885/#f8c630 are prohibited (CLAUDE.md) — do not
+// reintroduce them here.
 export const PDF_COLORS = {
-    navy: [0.055, 0.157, 0.322] as PdfColor, // #152252-ish in PDF color space
-    navyBand: [0.055, 0.098, 0.259] as PdfColor,
-    amber: [0.973, 0.776, 0.188] as PdfColor, // "Leads" wordmark accent
-    text: [0.06, 0.09, 0.16] as PdfColor,
-    muted: [0.36, 0.42, 0.52] as PdfColor,
+    background: [0.961, 0.961, 0.973] as PdfColor, // #F5F5F8 — soft surface (alt rows, amount box)
     white: [1, 1, 1] as PdfColor,
-    border: [0.82, 0.86, 0.92] as PdfColor,
-    row: [0.965, 0.975, 0.99] as PdfColor,
-    lightNavy: [0.925, 0.94, 0.965] as PdfColor,
+    navyDark: [0, 0.043, 0.227] as PdfColor, // #000B3A — header/table-header band
+    navy: [0.027, 0.114, 0.31] as PdfColor, // #071D4F — brand headings/emphasis
+    violet: [0.467, 0.227, 0.984] as PdfColor, // #773AFB — "Leads" wordmark accent
+    text: [0.06, 0.09, 0.16] as PdfColor, // neutral body text (not a brand-restricted color)
+    muted: [0.373, 0.435, 0.549] as PdfColor, // #5F6F8C
+    border: [0.875, 0.867, 0.929] as PdfColor, // #DFDDED
 };
 
 const colorOp = (color: PdfColor) => `${color[0]} ${color[1]} ${color[2]}`;

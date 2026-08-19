@@ -66,13 +66,14 @@ export const InvoiceDetailDialog = ({ invoiceId, open, onOpenChange }: {
 
                     {invoice && (
                         <div className="space-y-6 text-sm">
-                            {/* Header band */}
+                            {/* Header band — wordmark only. The legal seller name/RUC belong in
+                                the "De" block below (invoice.seller); a hardcoded literal here
+                                previously drifted from the real seller. */}
                             <div className="flex flex-wrap items-start justify-between gap-4 rounded-lg bg-[#000B3A] p-5 text-white">
                                 <div>
                                     <p className="font-display text-xl font-bold">
-                                        Simplia<span className="text-amber-400">Leads</span>
+                                        Simplia<span className="text-[#773AFB]">Leads</span>
                                     </p>
-                                    <p className="text-xs text-white/70">Simplia Consulting</p>
                                 </div>
                                 <div className="text-right">
                                     <p className="text-lg font-bold">{invoice.title}</p>
@@ -100,10 +101,13 @@ export const InvoiceDetailDialog = ({ invoiceId, open, onOpenChange }: {
                                 </div>
                             </div>
 
-                            {/* Amount headline */}
+                            {/* Amount headline — headlineLabel/headlineAmountUsd (not
+                                amountLabel/amountDueUsd): once paid, shows "Monto pagado" + the
+                                total instead of a confusing "$0.00". The totals ladder below still
+                                correctly shows "Monto adeudado" = 0 once paid. */}
                             <div className="rounded-lg bg-muted/40 p-4">
-                                <p className="text-xs text-muted-foreground">{invoice.amountLabel}</p>
-                                <p className="font-display text-2xl font-bold text-[#000B3A]">{money.format(invoice.amountDueUsd)}</p>
+                                <p className="text-xs text-muted-foreground">{invoice.headlineLabel}</p>
+                                <p className="font-display text-2xl font-bold text-[#071D4F]">{money.format(invoice.headlineAmountUsd)}</p>
                                 {invoice.dueDate && invoice.amountDueUsd > 0 && (
                                     <p className="mt-1 text-xs text-muted-foreground">Vence el {fmtDate(invoice.dueDate)}</p>
                                 )}

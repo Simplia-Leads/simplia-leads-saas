@@ -2,8 +2,8 @@
 
 | Campo | Valor |
 | --- | --- |
-| Módulo | `/ajustes/facturacion` → "Facturas" |
-| Estado | Desplegado a producción 2026-08-06 |
+| Módulo | `/ajustes/facturacion` → "Facturas", `/admin` → Facturas |
+| Estado | Desplegado a producción 2026-08-06; rediseño Brand V2 + acceso admin + correo del pago inicial 2026-08-19 |
 | Decisión de producto | `docs/business/SL-PMO-012_Antiabuso_Prueba_Gratuita_Sin_Identificacion_Fiscal_v1.0.md` |
 | Migración | `supabase/migrations/20260807140000_customer_invoice_documents.sql` |
 
@@ -99,11 +99,48 @@ UTF-8 rompería el renderizado en vez de mejorarlo. `tests/features/invoicePdf.t
 explícitamente el viaje de ida y vuelta de "Razón · ñ · ¿".
 
 El PDF se guarda en el bucket privado `tax-documents` (no se reutiliza `payment-proofs`, cuyo job de
-limpieza borra objetos de ahí) y se entrega solo por URL firmada de 10 minutos, minteada bajo demanda por
-`get_my_invoice_pdf`. **Nunca `window.open(await …)`** — rompe la cadena de gesto del usuario y el
-navegador bloquea el popup en silencio (el mismo gotcha ya documentado para adjuntos de soporte en
-`PANEL_DE_CONVERSACION.md`); el frontend resuelve la URL con antelación (`InvoiceDetailDialog.tsx`) y
-renderiza un `<a href>` real.
+limpieza borra objetos de ahí) y se entrega solo por URL firmada, minteada bajo demanda por
+`ensureInvoicePdf` (`payments-onboarding-api/index.ts`). La expiración es parametrizable — 10 minutos por
+defecto (`get_my_invoice_pdf`, `admin_get_invoice_pdf`, el caso normal de "ver/descargar"), 48 horas para
+el correo del pago inicial (§11), porque ahí el cliente puede no abrir el correo de inmediato y todavía no
+tiene cuenta desde la cual volver a pedir el link. **Nunca `window.open(await …)`** — rompe la cadena de
+gesto del usuario y el navegador bloquea el popup en silencio (el mismo gotcha ya documentado para
+adjuntos de soporte en `PANEL_DE_CONVERSACION.md`); el frontend resuelve la URL con antelación
+(`InvoiceDetailDialog.tsx`, `PaymentReviewDialog.tsx`) y renderiza un `<a href>` real.
+
+### 5.1 Rediseño Brand V2 y corrección de 3 bugs de branding (2026-08-19)
+
+Un comprobante real (Coriesgos, plan Scale) mostró tres problemas simultáneos, todos corregidos en la
+misma sesión:
+
+1. **Paleta vieja**: `PDF_COLORS` (`pdfPrimitives.ts`) usaba los colores prohibidos por `CLAUDE.md`
+   (`#152252`/`#203885`/`#f8c630`). Reemplazada por la paleta Brand V2 real (`#F5F5F8`, `#071D4F`,
+   `#000B3A`, `#773AFB`, `#DFDDED`, `#5F6F8C`) — mismos valores que `resend.ts`, convertidos a fracciones
+   0–1 para los operadores `rg`/`RG` del PDF crudo. Espejo aplicado en `InvoiceDetailDialog.tsx` (el
+   `text-amber-400` de "Leads" pasó a `#773AFB`).
+2. **Nombre del vendedor hardcodeado**: tanto el PDF (`invoicePdf.ts`) como el diálogo React
+   (`InvoiceDetailDialog.tsx`) tenían el string literal `"Simplia Consulting"` en la banda del header,
+   desconectado del `seller_snapshot` real y capaz de divergir de él. Eliminado — el header queda solo
+   con el wordmark "SimpliaLeads"; el nombre legal fiscal sigue intacto en el bloque "De".
+3. **RUC/dirección en blanco pese a estar configurados**: `invoiceViewModelFromDocRow` solo caía a los
+   defaults de `invoiceSellerSnapshot()` cuando el objeto `seller_snapshot` completo estaba vacío
+   (`{}`) — un snapshot con claves presentes pero valores vacíos (documentos creados antes de que
+   `billing_settings.invoice_seller` tuviera datos completos) nunca activaba el fallback. Ahora se
+   completa **campo por campo**.
+4. **Monto destacado en `USD 0.00` para un documento ya pagado**: `INVOICE_AMOUNT_LABELS.receipt` era
+   siempre "Monto a pagar", y cuando `paymentStatus !== "pending"` el monto destacado se forzaba a `0`
+   — un comprobante ya cobrado se veía como una factura de $0. `InvoiceViewModel` ganó dos campos nuevos,
+   `headlineLabel`/`headlineAmountUsd` (deliberadamente **no** se reinterpretó `amountLabel`/
+   `amountDueUsd`, que siguen significando "saldo pendiente" — `tests/features/invoiceModelParity.test.mjs`
+   ya tenía un caso que depende de eso, "waived payment — amountDueUsd is zero"): con el documento pagado,
+   el label pasa a "Monto pagado" y el monto destacado muestra el total, igual al patrón "Amount paid" vs
+   "Amount due" de OpenAI que el propio código dice imitar.
+
+Documentos ya generados quedan con el PDF viejo cacheado (`pdf_storage_path` no se re-renderiza solo) —
+tras desplegar, se corrió una vez:
+```sql
+update public.tax_documents set pdf_storage_path = null where pdf_storage_path is not null;
+```
 
 ## 6. El cron de las 05:20 UTC
 
@@ -167,3 +204,45 @@ outbox e idempotencia. La fuente editorial y operativa uno-a-uno es
 `docs/email/email-catalog.json`; el manual visual y sus evidencias están en
 `docs/email/Manual_Integral_Correos_SimpliaLeads_Brand_V2.md` y `.docx`. Cualquier cambio de texto o
 CTA exige regenerar catálogo, evidencias y manual, además de ejecutar las pruebas de Brand V2.
+
+## 10. Acceso del portal `/admin` al PDF (2026-08-19)
+
+Hasta el 2026-08-19, `/admin` solo veía datos tabulares de `tax_documents` (concepto, estado, total) —
+nunca el PDF en sí, a diferencia de `payment_proofs`, que ya traía URL firmada. Se agregó la acción admin
+`admin_get_invoice_pdf` (`ADMIN_ACTIONS`, gateada `platform_admin`), que reutiliza el mismo
+`ensureInvoicePdf` que ya usa el cliente vía `get_my_invoice_pdf` — sin el filtro por
+`organization_id`, porque un `platform_admin` puede ver el comprobante de cualquier negocio. Frontend:
+`PaymentsOnboardingClient.adminGetInvoicePdf(taxDocumentId)`, consumido desde
+`PaymentReviewDialog.tsx` → `TaxDocumentRow` con un botón "Ver PDF" resuelto por `useQuery` de antemano
+(mismo patrón anti-popup-bloqueado que el resto del módulo, ver §5).
+
+## 11. Correo del comprobante en el pago inicial (2026-08-19)
+
+Antes de esta fecha, aprobar el pago inicial (checkout, antes de que exista la cuenta) solo enviaba el
+correo `PAY-INITIAL-APPROVED` ("Pago aprobado, crea tu cuenta") — sin mencionar el comprobante en
+absoluto. El correo `COB-14` ("Comprobante de cobro disponible") no cubre este caso porque está
+gateado a documentos con `billing_period_id`, y el pago inicial nunca tiene uno.
+
+**Decisión de producto explícita (2026-08-19): correo separado, no combinado con "crea tu cuenta".**
+
+Se agregó `renderInitialPaymentReceiptEmail` (`_shared/billing-emails.ts`), mismo copy/estilo que
+`COB-14` pero con el CTA apuntando **directo al PDF** (signed URL de 48h vía `ensureInvoicePdf`, ver §5)
+en vez de a `/ajustes/facturacion` — el cliente todavía no puede loguearse en este punto del flujo.
+Enviado con `sendBestEffortRenderedEmail` (fire-and-forget, sin outbox/auditoría), **no** con
+`sendAuditedBillingEmail`: en el pago inicial `checkout.organization_id` suele venir vacío (la
+organización todavía no existe — el cliente recién va a crear su cuenta), y
+`billing_notification_deliveries.organization_id` es `NOT NULL`, así que el flujo auditado de cobranza
+no aplica aquí. Mismo patrón (best-effort, sin outbox) que el propio `PAY-INITIAL-APPROVED` al que
+acompaña.
+
+Cableado en dos puntos de `approveCheckoutPayment` (`payments-onboarding-api/index.ts`), inmediatamente
+después de cada correo existente:
+- Flujo normal (checkout inicial): después de `PAY-INITIAL-APPROVED`.
+- Flujo de conversión de trial (`checkout.checkout_kind === "trial_conversion"`, que llama al RPC
+  `approve_trial_conversion_payment` — ese RPC **sí** crea su propio `tax_documents`): después de
+  `PAY-TRIAL-CONVERSION-ACTIVE`. Aquí la organización ya existe (viene de un trial en curso), pero se
+  mantuvo el mismo envío best-effort por consistencia con el correo anterior de esa misma rama.
+
+Ambos puntos son no bloqueantes (`try/catch` con `console.error`, igual que el resto de correos
+best-effort de este archivo): un fallo al generar/enviar el comprobante nunca debe revertir la
+aprobación del pago ya confirmada.
