@@ -1,7 +1,7 @@
 import type { Dispatch, SetStateAction } from 'react';
 import type { MinifiedConversation } from '../services/StorageService';
 import type { CommercialAuditEvent } from '../lib/commercialFacts';
-import type { ContactAttributeDefinition, DashboardFilters, TagConfig } from '@/domain/dashboard';
+import type { ContactAttributeDefinition, DashboardFilters, SyncRunEvidence, TagConfig } from '@/domain/dashboard';
 import type { UnknownRecord } from '@/domain/common/types';
 import type { ConversationLabelEvent } from '@/domain/conversation';
 import type { Inbox, LeadStage } from '@/domain/lead';
@@ -28,6 +28,7 @@ export type DashboardDataContextType = {
     lastLiveFetchAt: Date | null;
     liveError: string | null;
     historicalError: string | null;
+    syncEvidence: SyncRunEvidence;
     updateTagSettings: (config: TagConfig) => Promise<void>;
     globalFilters: DashboardFilters;
     setGlobalFilters: Dispatch<SetStateAction<DashboardFilters>>;

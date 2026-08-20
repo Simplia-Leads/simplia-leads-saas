@@ -38,8 +38,8 @@ export interface CatalogRepository {
 }
 
 export interface DashboardSettingsRepository {
-    loadTagSettings(accountId?: number): Promise<TagConfig | null>;
-    saveTagSettings(config: TagConfig, accountId?: number): Promise<void>;
+    loadTagSettings(organizationId: string, accountId: number): Promise<TagConfig | null>;
+    saveTagSettings(config: TagConfig, organizationId: string, accountId: number): Promise<void>;
 }
 
 export interface DashboardQuery {

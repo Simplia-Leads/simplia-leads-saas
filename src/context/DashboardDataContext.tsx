@@ -5,6 +5,7 @@ import { dedupeContactAttributeDefinitions } from '@/infrastructure/chatwoot/Con
 import { hybridConversationRepository, mergeConversationsPreferApi } from '@/infrastructure/conversation/HybridConversationRepository';
 import { labelEventClient } from '@/infrastructure/supabase/LabelEventClient';
 import { commercialAuditClient } from '@/infrastructure/supabase/CommercialAuditClient';
+import { CW_DATA_PLANE } from '@/infrastructure/supabase/cwDataPlane';
 import { dashboardSettingsRepository } from '@/infrastructure/settings/DashboardSettingsRepository';
 import { indexedConversationRepository } from '@/infrastructure/storage/IndexedConversationRepository';
 import { getChatwootAccountId, requireChatwootAccountId } from '@/lib/chatwootRuntimeConfig';
@@ -17,6 +18,9 @@ import type { ConversationLabelEvent } from '@/domain/conversation';
 import type { Inbox } from '@/domain/lead';
 import { DashboardDataContext } from './dashboardDataContextValue';
 import type { DashboardDataSource, ResolvedConversation } from './dashboardDataTypes';
+import { useAuth } from './useAuth';
+import { getAdminViewTarget } from '@/lib/adminViewContext';
+import type { SyncRunEvidence } from '@/domain/dashboard';
 
 const POLL_INTERVAL_MS = 30000;
 const HISTORICAL_DETAIL_REFRESH_INTERVAL_MS = 2 * 60 * 1000;
@@ -47,13 +51,6 @@ type ConversationLabelsRow = {
 
 type CatalogLabelRow = {
     title?: unknown;
-};
-
-type AttributeKeyCatalogRow = {
-    attribute_key?: unknown;
-    attribute_scope?: unknown;
-    source_names?: unknown;
-    raw_payload?: unknown;
 };
 
 const isErrorLike = (error: unknown): error is ErrorLike =>
@@ -104,6 +101,7 @@ const normalizeSupabaseInbox = (inbox: SupabaseInboxRow): Inbox | null => {
 };
 
 export const DashboardDataProvider = ({ children }: { children: ReactNode }) => {
+    const { organizationId } = useAuth();
     const [conversations, setConversations] = useState<MinifiedConversation[]>([]);
     const [labelEvents, setLabelEvents] = useState<ConversationLabelEvent[]>([]);
     const [commercialAuditEvents, setCommercialAuditEvents] = useState<CommercialAuditEvent[]>([]);
@@ -118,6 +116,14 @@ export const DashboardDataProvider = ({ children }: { children: ReactNode }) => 
     const [lastLiveFetchAt, setLastLiveFetchAt] = useState<Date | null>(null);
     const [liveError, setLiveError] = useState<string | null>(null);
     const [historicalError, setHistoricalError] = useState<string | null>(null);
+    const [syncEvidence, setSyncEvidence] = useState<SyncRunEvidence>({
+        organizationId: '',
+        syncStatus: 'unknown',
+        lastSyncAt: null,
+        webhookStatus: 'unknown',
+        lastWebhookAt: null,
+        freshnessSeconds: null,
+    });
     const [globalFilters, setGlobalFilters] = useState<DashboardFilters>({});
 
     const conversationsRef = useRef<MinifiedConversation[]>([]);
@@ -200,29 +206,24 @@ export const DashboardDataProvider = ({ children }: { children: ReactNode }) => 
         });
     }, [activeLabelsReady, labels, tagSettings.availableLabels, tagSettings.discoveredLabels, resolvedConversations, labelEvents]);
 
-    // Both calls MUST pass the real per-organization Chatwoot account id.
-    // dashboardSettingsRepository defaults to account_id=0 when omitted, which
-    // used to mean every organization silently shared (and could overwrite)
-    // the SAME funnel config row — exactly the account_id=0 corruption class
-    // already fixed for Meta Ads/CAPI (see requireChatwootAccountId's own
-    // comment). Now that "Configurar embudo" is admin-view-as only (see
-    // DashboardLayout.tsx), requireChatwootAccountId() throwing loudly here is
-    // correct: view-as always has the target account id resolved by the time
-    // this dashboard renders.
+    // Settings identity is the effective organization (view-as aware). The
+    // numeric Chatwoot account id is retained only as source metadata because
+    // separate Chatwoot installations routinely reuse it.
     const updateTagSettings = useCallback(async (newConfig: TagConfig) => {
         const normalizedConfig = activeLabelsReady
             ? pruneTagConfigToAvailableLabels(newConfig, labels)
             : normalizeTagConfig(newConfig);
         setTagSettings(normalizedConfig);
-        await dashboardSettingsRepository.saveTagSettings(normalizedConfig, requireChatwootAccountId());
-    }, [activeLabelsReady, labels]);
+        if (!organizationId) throw new Error('organizationId is required to save dashboard settings');
+        await dashboardSettingsRepository.saveTagSettings(normalizedConfig, organizationId, requireChatwootAccountId());
+    }, [activeLabelsReady, labels, organizationId]);
 
     const loadTagSettings = useCallback(async () => {
         const accountId = getChatwootAccountId();
-        if (accountId === null) return;
-        const saved = await dashboardSettingsRepository.loadTagSettings(accountId);
+        if (accountId === null || !organizationId) return;
+        const saved = await dashboardSettingsRepository.loadTagSettings(organizationId, accountId);
         if (saved) setTagSettings(saved);
-    }, []);
+    }, [organizationId]);
 
     const fetchInboxes = useCallback(async (signal: AbortSignal) => {
         try {
@@ -246,7 +247,7 @@ export const DashboardDataProvider = ({ children }: { children: ReactNode }) => 
         try {
             const { data, error: dbError } = await supabase
                 .schema('cw')
-                .from('inboxes')
+                .from(CW_DATA_PLANE.inboxes)
                 .select('*')
                 .order('name', { ascending: true });
 
@@ -277,9 +278,8 @@ export const DashboardDataProvider = ({ children }: { children: ReactNode }) => 
         try {
             const { data, error: catalogError } = await supabase
                 .schema('cw')
-                .from('label_catalog')
+                .from(CW_DATA_PLANE.labels)
                 .select('title')
-                .eq('account_id', 0)
                 .order('title', { ascending: true });
 
             if (catalogError) throw catalogError;
@@ -302,7 +302,7 @@ export const DashboardDataProvider = ({ children }: { children: ReactNode }) => 
         try {
             const { data, error: dbError } = await supabase
                 .schema('cw')
-                .from('conversations_current')
+                .from(CW_DATA_PLANE.conversations)
                 .select('labels');
 
             if (dbError) throw dbError;
@@ -342,7 +342,7 @@ export const DashboardDataProvider = ({ children }: { children: ReactNode }) => 
         try {
             const { data, error: dbError } = await supabase
                 .schema('cw')
-                .from('attribute_definitions')
+                .from(CW_DATA_PLANE.attributeDefinitions)
                 .select('*')
                 .eq('attribute_scope', 'contact')
                 .order('attribute_display_name', { ascending: true });
@@ -357,33 +357,10 @@ export const DashboardDataProvider = ({ children }: { children: ReactNode }) => 
             console.error('Failed to fetch contact attribute definitions from Supabase:', dbError);
         }
 
-        try {
-            const { data, error: catalogError } = await supabase
-                .schema('cw')
-                .from('attribute_key_catalog')
-                .select('attribute_key, attribute_scope, source_names, raw_payload')
-                .eq('account_id', 0)
-                .in('attribute_scope', ['contact', 'resolved'])
-                .order('attribute_key', { ascending: true });
-
-            if (catalogError) throw catalogError;
-
-            setContactAttributeDefinitions(dedupeContactAttributeDefinitions(
-                ((data || []) as AttributeKeyCatalogRow[]).map((row) => ({
-                    attribute_key: row.attribute_key,
-                    attribute_display_name: row.attribute_key,
-                    attribute_display_type: 'text',
-                    attribute_scope: row.attribute_scope === 'resolved' ? 'contact' : row.attribute_scope,
-                    raw_payload: {
-                        source_names: row.source_names,
-                        ...(typeof row.raw_payload === 'object' && row.raw_payload !== null ? row.raw_payload : {}),
-                    },
-                }))
-            ));
-        } catch (catalogError) {
-            console.error('Failed to fetch contact attribute catalog from Supabase:', catalogError);
-            setContactAttributeDefinitions([]);
-        }
+        // Do not fall back to the legacy account_id=0 attribute catalog: it is
+        // cross-tenant by construction. A subsequent full sync repopulates the
+        // organization-scoped v2 definitions.
+        setContactAttributeDefinitions([]);
     }, []);
 
     const fetchLabelEvents = useCallback(async () => {
@@ -405,6 +382,36 @@ export const DashboardDataProvider = ({ children }: { children: ReactNode }) => 
             setCommercialAuditEvents([]);
         }
     }, []);
+
+    const fetchSyncEvidence = useCallback(async () => {
+        const targetOrganizationId = organizationId || getAdminViewTarget()?.organizationId || '';
+        if (!targetOrganizationId) return;
+        try {
+            const { data, error: evidenceError } = await (supabase.schema('cw') as unknown as {
+                rpc: (name: string, params: Record<string, unknown>) => Promise<{ data: unknown; error: { message?: string } | null }>;
+            }).rpc('get_dashboard_freshness_evidence', { p_organization_id: targetOrganizationId });
+            if (evidenceError) throw new Error(evidenceError.message || 'No se pudo leer la evidencia de sincronización.');
+            const record = asRecord(data);
+            const syncStatus = ['running', 'success', 'partial', 'error'].includes(String(record.syncStatus))
+                ? String(record.syncStatus) as SyncRunEvidence['syncStatus']
+                : 'unknown';
+            const webhookStatus = ['healthy', 'stale'].includes(String(record.webhookStatus))
+                ? String(record.webhookStatus) as SyncRunEvidence['webhookStatus']
+                : 'unknown';
+            setSyncEvidence({
+                organizationId: targetOrganizationId,
+                syncStatus,
+                lastSyncAt: record.lastSyncAt ? String(record.lastSyncAt) : null,
+                webhookStatus,
+                lastWebhookAt: record.lastWebhookAt ? String(record.lastWebhookAt) : null,
+                freshnessSeconds: Number.isFinite(Number(record.freshnessSeconds))
+                    ? Number(record.freshnessSeconds)
+                    : null,
+            });
+        } catch (evidenceError) {
+            console.warn('[Dashboard] Could not load sync evidence:', evidenceError);
+        }
+    }, [organizationId]);
 
     const previousLiveFallback = useCallback(() => {
         const liveWindow = hybridConversationRepository.getLiveWindow();
@@ -490,7 +497,8 @@ export const DashboardDataProvider = ({ children }: { children: ReactNode }) => 
 
             await Promise.all([
                 fetchLabelEvents(),
-                fetchCommercialAuditEvents()
+                fetchCommercialAuditEvents(),
+                fetchSyncEvidence(),
             ]);
             await updateVisualState(merged);
 
@@ -507,7 +515,7 @@ export const DashboardDataProvider = ({ children }: { children: ReactNode }) => 
             isFetchingRef.current = false;
             setLoading(false);
         }
-    }, [fetchCommercialAuditEvents, fetchLabelEvents, previousLiveFallback, updateVisualState]);
+    }, [fetchCommercialAuditEvents, fetchLabelEvents, fetchSyncEvidence, previousLiveFallback, updateVisualState]);
 
     const initData = useCallback(async () => {
         if (abortControllerRef.current) {
@@ -539,6 +547,7 @@ export const DashboardDataProvider = ({ children }: { children: ReactNode }) => 
                 fetchContactAttributeDefinitions(signal),
                 fetchLabelEvents(),
                 fetchCommercialAuditEvents(),
+                fetchSyncEvidence(),
                 refreshHybridData(signal, conversationsRef.current.length === 0)
             ]);
         } catch (initError: unknown) {
@@ -553,6 +562,7 @@ export const DashboardDataProvider = ({ children }: { children: ReactNode }) => 
         fetchInboxes,
         fetchLabelEvents,
         fetchLabels,
+        fetchSyncEvidence,
         loadTagSettings,
         refreshHybridData,
         updateVisualState
@@ -561,20 +571,47 @@ export const DashboardDataProvider = ({ children }: { children: ReactNode }) => 
     useEffect(() => {
         initData();
 
+        let realtimeRefreshId: number | null = null;
+        const scheduleRealtimeRefresh = () => {
+            if (realtimeRefreshId !== null) window.clearTimeout(realtimeRefreshId);
+            realtimeRefreshId = window.setTimeout(() => {
+                const signal = abortControllerRef.current?.signal;
+                if (signal && !signal.aborted) {
+                    void Promise.all([refreshHybridData(signal), fetchLabelEvents(), fetchSyncEvidence()]);
+                }
+            }, 300);
+        };
+
+        const realtimeChannel = supabase
+            .channel(`cw-dashboard-v2-${getChatwootAccountId() || 'current'}`)
+            .on('postgres_changes', {
+                event: '*',
+                schema: 'cw',
+                table: 'conversations_current_v2',
+            }, scheduleRealtimeRefresh)
+            .on('postgres_changes', {
+                event: '*',
+                schema: 'cw',
+                table: 'conversation_label_events_v2',
+            }, scheduleRealtimeRefresh)
+            .subscribe();
+
         const intervalId = window.setInterval(() => {
             const signal = abortControllerRef.current?.signal;
             if (signal && !signal.aborted) {
-                refreshHybridData(signal);
+                void Promise.all([refreshHybridData(signal), fetchSyncEvidence()]);
             }
         }, POLL_INTERVAL_MS);
 
         return () => {
             window.clearInterval(intervalId);
+            if (realtimeRefreshId !== null) window.clearTimeout(realtimeRefreshId);
+            void supabase.removeChannel(realtimeChannel);
             if (abortControllerRef.current) {
                 abortControllerRef.current.abort();
             }
         };
-    }, [initData, refreshHybridData]);
+    }, [fetchLabelEvents, fetchSyncEvidence, initData, refreshHybridData]);
 
     return (
         <DashboardDataContext.Provider value={{
@@ -591,6 +628,7 @@ export const DashboardDataProvider = ({ children }: { children: ReactNode }) => 
             lastLiveFetchAt,
             liveError,
             historicalError,
+            syncEvidence,
             updateTagSettings,
             globalFilters,
             setGlobalFilters,

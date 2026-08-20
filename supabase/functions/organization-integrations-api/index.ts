@@ -3,7 +3,8 @@ import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import type { Database } from "../_shared/database.types.ts";
 import { PublicInsert, PublicUpdate, asInsert } from "../_shared/db-typing.ts";
-import { ensureChatwootWebhook } from "../_shared/chatwoot-webhooks.ts";
+import { deleteChatwootWebhooksByUrl, ensureChatwootWebhook } from "../_shared/chatwoot-webhooks.ts";
+import { tenantTableName } from "../_shared/tenant-safe-cw.ts";
 import { ensureChatwootLabels, ensureChatwootContactAttributes } from "../_shared/chatwoot-provisioning.ts";
 import {
     listChatwootInboxes,
@@ -186,8 +187,10 @@ const validateChatwootCredentials = async (baseUrl: string, accountId: number, a
     return profile;
 };
 
-const buildWebhookUrl = (supabaseUrl: string) =>
-    `${supabaseUrl.replace(/\/$/, "")}/functions/v1/chatwoot-label-webhook`;
+const buildWebhookUrl = (supabaseUrl: string, routeToken?: string | null) => {
+    const base = `${supabaseUrl.replace(/\/$/, "")}/functions/v1/chatwoot-label-webhook`;
+    return routeToken ? `${base}?integration=${encodeURIComponent(routeToken)}` : base;
+};
 
 const WEBHOOK_SUBSCRIPTIONS = [
     "conversation_created",
@@ -263,7 +266,7 @@ const getStatusForOrg = async (supabase: SupabaseClient, supabaseUrl: string, or
     const [{ data: mapping }, { data: dashboardActive }] = await Promise.all([
         supabase
             .from("organization_chatwoot_accounts")
-            .select("chatwoot_account_id, chatwoot_base_url")
+            .select("chatwoot_account_id, chatwoot_base_url, webhook_route_token")
             .eq("organization_id", organizationId)
             .maybeSingle(),
         supabase.rpc("organization_has_operational_access", {
@@ -299,7 +302,9 @@ const getStatusForOrg = async (supabase: SupabaseClient, supabaseUrl: string, or
         chatwootBaseUrl: cleanText((mapping as UnknownRecord | null)?.chatwoot_base_url) || null,
         dashboardActive: Boolean(dashboardActive) && chatwootAccountMapped,
         webhookConfigured: Boolean(webhookSecretSet.data),
-        webhookUrl: webhookSecretSet.data ? buildWebhookUrl(supabaseUrl) : null,
+        webhookUrl: webhookSecretSet.data
+            ? buildWebhookUrl(supabaseUrl, cleanText((mapping as UnknownRecord | null)?.webhook_route_token))
+            : null,
         // Clave del bot: la ingresa el negocio en su configuración inicial.
         openaiBotConfigured: Boolean(openaiBotKeySet.data),
         // Clave de la app: la carga Simplia en /admin junto con Chatwoot.
@@ -401,7 +406,7 @@ const saveChatwootCredentialsForOrg = async (
 ) => {
     await validateChatwootCredentials(chatwootBaseUrl, accountId, apiToken);
 
-    const { error: mappingError } = await supabase
+    const { data: mapping, error: mappingError } = await supabase
         .from("organization_chatwoot_accounts")
         // Persist the instance base URL so the n8n bot (Resolve Business) and the
         // edge functions talk to the business's OWN Chatwoot (self-hosted) instead
@@ -409,7 +414,9 @@ const saveChatwootCredentialsForOrg = async (
         .upsert(
             { organization_id: organizationId, chatwoot_account_id: accountId, chatwoot_base_url: chatwootBaseUrl },
             { onConflict: "organization_id" },
-        );
+        )
+        .select("webhook_route_token")
+        .single();
     if (mappingError) throw new Error(mappingError.message);
 
     const { error: tokenError } = await supabase.rpc("set_organization_secret", {
@@ -422,7 +429,9 @@ const saveChatwootCredentialsForOrg = async (
     // Auto-create the webhook in the business's Chatwoot account (or reuse
     // it if it already exists) and capture Chatwoot's own signing secret —
     // no manual copy/paste into Chatwoot required.
-    const webhookUrl = buildWebhookUrl(supabaseUrl);
+    const webhookRouteToken = cleanText((mapping as UnknownRecord | null)?.webhook_route_token);
+    if (!webhookRouteToken) throw new Error("No se pudo crear la ruta tenant-safe del webhook de Chatwoot.");
+    const webhookUrl = buildWebhookUrl(supabaseUrl, webhookRouteToken);
     let webhookConfigured = false;
     const warnings: string[] = [];
     try {
@@ -434,6 +443,20 @@ const saveChatwootCredentialsForOrg = async (
         });
         if (webhookSecretError) throw new Error(webhookSecretError.message);
         webhookConfigured = true;
+        // Remove the pre-v2 unscoped URL only after the signed tenant-safe
+        // webhook exists. This prevents duplicate sync events while retaining
+        // a safe failure path if provisioning the new webhook fails.
+        await deleteChatwootWebhooksByUrl(
+            chatwootBaseUrl,
+            accountId,
+            apiToken,
+            [buildWebhookUrl(supabaseUrl)],
+        );
+        const { error: routedAtError } = await supabase
+            .from("organization_chatwoot_accounts")
+            .update({ webhook_routed_at: new Date().toISOString() } as never)
+            .eq("organization_id", organizationId);
+        if (routedAtError) throw new Error(routedAtError.message);
     } catch (webhookError) {
         // Credentials themselves are valid and saved; the webhook is what
         // feeds leads in automatically, so surface this as a warning rather
@@ -597,7 +620,7 @@ const loadLastInboundByInbox = async (
     const lastInboundByInbox: Record<number, string> = {};
     const { data: rows } = await supabase
         .schema("cw")
-        .from("messages")
+        .from(tenantTableName("messages") as never)
         .select("chatwoot_inbox_id, created_at")
         .eq("chatwoot_account_id", chatwootAccountId)
         .eq("message_direction", "incoming")

@@ -1,6 +1,7 @@
 export * from "./metrics/channelMetrics";
 export * from "./metrics/dateRange";
 export * from "./metrics/funnelMetrics";
+export * from "./metrics/kpiMetrics";
 export * from "./metrics/operationalMetrics";
 export * from "./metrics/recentAppointments";
 export * from "./metrics/responseMetrics";

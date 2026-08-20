@@ -1,5 +1,6 @@
 import { supabase } from "@/lib/supabase";
 import { getChatwootAccountId } from "@/lib/chatwootRuntimeConfig";
+import { CW_DATA_PLANE } from "@/infrastructure/supabase/cwDataPlane";
 import {
     ExistingImportRow,
     LeadImportCommitPlan, 
@@ -227,13 +228,14 @@ const buildAttributeHistoryRows = (
         }));
 });
 
-export const selectExistingRows = async (conversationIds: number[]) => {
+export const selectExistingRows = async (organizationId: string, conversationIds: number[]) => {
     const existingRowsById = new Map<number, ExistingImportRow>();
     for (const ids of chunk(conversationIds, 500)) {
         const { data, error } = await supabase
             .schema("cw")
-            .from("conversations_current")
+            .from(CW_DATA_PLANE.conversations)
             .select("chatwoot_conversation_id, labels, custom_attributes, conversation_custom_attributes, contact_custom_attributes")
+            .eq("organization_id", organizationId)
             .in("chatwoot_conversation_id", ids);
 
         if (error) throw error;
@@ -246,6 +248,7 @@ export const selectExistingRows = async (conversationIds: number[]) => {
 };
 
 export const saveLeadImport = async (params: {
+    organizationId: string;
     parsed: ParsedLeadImportFile;
     mapping: LeadImportMapping;
     preview: LeadImportPreview;
@@ -255,11 +258,16 @@ export const saveLeadImport = async (params: {
 }): Promise<LeadImportSaveResult> => {
     let batchId = "";
     const startedAt = new Date().toISOString();
+    const chatwootAccountId = getChatwootAccountId();
+    if (!params.organizationId) throw new Error("No se pudo resolver la organización para la importación.");
+    if (!chatwootAccountId) throw new Error("No se pudo resolver la cuenta de Chatwoot para la importación.");
     try {
         const { data: batch, error: batchError } = await supabase
             .schema("cw")
             .from("import_batches")
             .insert({
+                organization_id: params.organizationId,
+                chatwoot_account_id: chatwootAccountId,
                 file_name: params.parsed.fileName,
                 file_type: params.parsed.fileType,
                 source_system: params.sourceSystem,
@@ -281,11 +289,26 @@ export const saveLeadImport = async (params: {
         if (batchError) throw batchError;
         batchId = batch.id;
 
-        const contacts = buildContactRows(params.commit.rows, params.sourceSystem, batchId);
-        const conversations = buildConversationRows(params.commit.rows, params.sourceSystem, batchId, params.user?.id);
-        const labelEvents = buildLabelEventRows(params.commit.rows, params.commit.existingRowsById, batchId);
-        const attributeEvents = buildAttributeHistoryRows(params.commit.rows, params.commit.existingRowsById, params.sourceSystem, batchId);
+        const contacts = buildContactRows(params.commit.rows, params.sourceSystem, batchId)
+            .map((row) => ({ ...row, organization_id: params.organizationId, chatwoot_account_id: chatwootAccountId }));
+        const conversations = buildConversationRows(params.commit.rows, params.sourceSystem, batchId, params.user?.id)
+            .map((row) => ({ ...row, organization_id: params.organizationId, chatwoot_account_id: chatwootAccountId }));
+        const labelEvents = buildLabelEventRows(params.commit.rows, params.commit.existingRowsById, batchId)
+            .filter((row): row is NonNullable<typeof row> => Boolean(row))
+            .map((row) => ({
+                ...row,
+                organization_id: params.organizationId,
+                event_key: `${params.organizationId}:${row.event_key}`,
+            }));
+        const attributeEvents = buildAttributeHistoryRows(params.commit.rows, params.commit.existingRowsById, params.sourceSystem, batchId)
+            .map((row) => ({
+                ...row,
+                organization_id: params.organizationId,
+                event_key: `${params.organizationId}:${row.event_key}`,
+            }));
         const errorRows = params.preview.issues.map((issue) => ({
+            organization_id: params.organizationId,
+            chatwoot_account_id: chatwootAccountId,
             import_batch_id: batchId,
             row_number: issue.rowNumber,
             severity: issue.severity,
@@ -295,24 +318,24 @@ export const saveLeadImport = async (params: {
         }));
 
         for (const rows of chunk(contacts, 500)) {
-            const { error } = await supabase.schema("cw").from("contacts_current").upsert(rows, { onConflict: "chatwoot_contact_id" });
+            const { error } = await supabase.schema("cw").from(CW_DATA_PLANE.contacts).upsert(rows as never, { onConflict: "organization_id,chatwoot_contact_id" });
             if (error) throw error;
         }
 
         for (const rows of chunk(conversations, 500)) {
-            const { error } = await supabase.schema("cw").from("conversations_current").upsert(rows, { onConflict: "chatwoot_conversation_id" });
+            const { error } = await supabase.schema("cw").from(CW_DATA_PLANE.conversations).upsert(rows as never, { onConflict: "organization_id,chatwoot_conversation_id" });
             if (error) throw error;
         }
 
         for (const rows of chunk(labelEvents, 500)) {
             if (rows.length === 0) continue;
-            const { error } = await supabase.schema("cw").from("conversation_label_events").upsert(rows, { onConflict: "event_key", ignoreDuplicates: true });
+            const { error } = await supabase.schema("cw").from(CW_DATA_PLANE.labelEvents).upsert(rows as never, { onConflict: "organization_id,event_key", ignoreDuplicates: true });
             if (error) throw error;
         }
 
         for (const rows of chunk(attributeEvents, 500)) {
             if (rows.length === 0) continue;
-            const { error } = await supabase.schema("cw").from("conversation_attribute_history").upsert(rows, { onConflict: "event_key", ignoreDuplicates: true });
+            const { error } = await supabase.schema("cw").from(CW_DATA_PLANE.attributeHistory).upsert(rows as never, { onConflict: "organization_id,event_key", ignoreDuplicates: true });
             if (error) throw error;
         }
 

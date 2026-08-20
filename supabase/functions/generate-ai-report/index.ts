@@ -1,6 +1,7 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import type { Database } from "../_shared/database.types.ts";
+import { tenantTableName } from "../_shared/tenant-safe-cw.ts";
 import {
     AI_REPORT_PROFILES,
     createAiReportOpenAiResponse,
@@ -72,6 +73,7 @@ const fetchConversationRows = async (
     payload: GenerateAiReportPayload,
     range: { sinceIso: string; untilIso: string },
     accountId: number,
+    organizationId: string,
 ) => {
     const selectedInboxes = Array.isArray(payload.filters?.selectedInboxes)
         ? payload.filters.selectedInboxes.map(Number).filter((value) => Number.isFinite(value))
@@ -85,8 +87,9 @@ const fetchConversationRows = async (
         const to = from + pageSize - 1;
         let query = supabase
             .schema("cw")
-            .from("conversations_current")
+            .from(tenantTableName("conversations_current") as never)
             .select("*")
+            .eq("organization_id", organizationId)
             .eq("chatwoot_account_id", accountId)
             .gte("created_at_chatwoot", range.sinceIso)
             .lte("created_at_chatwoot", range.untilIso)
@@ -291,7 +294,7 @@ serve(async (req) => {
                     pollAfterMs: 0,
                 });
             }
-            const rows = await fetchConversationRows(supabase, payload, range, accountId);
+            const rows = await fetchConversationRows(supabase, payload, range, accountId, organizationId);
             const [auditEvents, settings] = await Promise.all([
                 fetchCommercialAuditEvents(
                     supabase,
@@ -316,7 +319,7 @@ serve(async (req) => {
 
         if (action !== "start") throw new Error(`Acción de reporte IA no soportada: ${action}.`);
 
-        const rows = await fetchConversationRows(supabase, payload, range, accountId);
+        const rows = await fetchConversationRows(supabase, payload, range, accountId, organizationId);
         const [auditEvents, settings] = await Promise.all([
             fetchCommercialAuditEvents(
                 supabase,

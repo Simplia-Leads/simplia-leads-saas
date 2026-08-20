@@ -5,6 +5,7 @@ import type { TagConfig } from "@/domain/dashboard";
 export type ScheduledReportFrequency = "daily" | "weekly" | "monthly";
 
 export type CreateScheduledReportPayload = {
+    organizationId: string;
     name: string;
     frequency: ScheduledReportFrequency;
     weekday: string;
@@ -29,6 +30,7 @@ export const createScheduledReport = async (payload: CreateScheduledReportPayloa
         .schema("cw")
         .from("automated_reports")
         .insert({
+            organization_id: payload.organizationId,
             name: payload.name,
             frequency: payload.frequency,
             schedule_days: payload.frequency === "weekly" ? [payload.weekday] : [],

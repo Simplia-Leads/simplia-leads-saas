@@ -1,9 +1,9 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
-import { CwInsert, asInsert } from "../_shared/db-typing.ts";
 import type { Database } from "../_shared/database.types.ts";
 import { resolveOrganizationChatwootBaseUrl } from "../_shared/chatwoot-instance.ts";
+import { dualUpsertCw, tenantTableName } from "../_shared/tenant-safe-cw.ts";
 
 const corsHeaders = {
     "Access-Control-Allow-Origin": "*",
@@ -182,6 +182,7 @@ const upsertLabelTitles = async (
     labels: string[],
     dashboardAccountId: number,
     chatwootAccountId: unknown,
+    organizationId: string,
 ) => {
     const rows = normalizeLabels(labels)
         .map((title) => ({
@@ -195,24 +196,10 @@ const upsertLabelTitles = async (
 
     if (rows.length === 0) return;
 
-    const { error } = await supabase
-        .schema("cw")
-        .from("label_catalog")
-        .upsert(rows, { onConflict: "account_id,normalized_title" });
-
-    if (error) throw error;
-};
-
-const refreshDashboardDiscovery = async (
-    supabase: ReturnType<typeof createClient<Database>>,
-    dashboardAccountId: number,
-) => {
-    const { data, error } = await supabase
-        .schema("cw")
-        .rpc("refresh_dashboard_discovery", { target_account_id: dashboardAccountId });
-
-    if (error) throw error;
-    return data;
+    await dualUpsertCw(supabase, "label_catalog", rows, organizationId, {
+        legacyConflict: "account_id,normalized_title",
+        v2Conflict: "organization_id,normalized_title",
+    });
 };
 
 const uniqueIds = (values: unknown[]) =>
@@ -339,6 +326,7 @@ serve(async (req) => {
         }
 
         const supabase = createClient<Database>(supabaseUrl, serviceRoleKey);
+        const cwV2 = supabase.schema("cw") as any;
         const body = await req.json().catch(() => ({}));
         const requestedIds = uniqueIds(Array.isArray(body.ids) ? body.ids : []);
         const limit = Math.max(1, Number(body.limit) || DEFAULT_LIMIT);
@@ -359,27 +347,15 @@ serve(async (req) => {
         if (callerUserId) {
             const { data: profile } = await supabase
                 .from("user_profiles")
-                .select("current_organization_id")
+                .select("current_organization_id, role")
                 .eq("id", callerUserId)
                 .maybeSingle();
             organizationId = profile?.current_organization_id ?? null;
-        }
-
-        if (!organizationId && requestedIds.length > 0) {
-            const { data: knownRow } = await supabase
-                .schema("cw")
-                .from("conversations_current")
-                .select("chatwoot_account_id")
-                .in("chatwoot_conversation_id", requestedIds)
-                .not("chatwoot_account_id", "is", null)
-                .limit(1)
-                .maybeSingle();
-
-            if (knownRow?.chatwoot_account_id) {
-                const { data: orgId } = await supabase.rpc("organization_id_for_chatwoot_account", {
-                    p_chatwoot_account_id: knownRow.chatwoot_account_id,
-                });
-                organizationId = orgId ?? null;
+            if (!organizationId && profile?.role === "platform_admin") {
+                const viewOrganization = req.headers.get("x-admin-view-organization");
+                if (viewOrganization && /^[0-9a-f-]{36}$/i.test(viewOrganization)) {
+                    organizationId = viewOrganization;
+                }
             }
         }
 
@@ -422,10 +398,10 @@ serve(async (req) => {
             : [];
 
         if (requestedIds.length === 0) {
-            const { data, error } = await supabase
-                .schema("cw")
-                .from("conversations_current")
+            const { data, error } = await cwV2
+                .from(tenantTableName("conversations_current"))
                 .select("chatwoot_conversation_id")
+                .eq("organization_id", organizationId)
                 .order("chatwoot_conversation_id", { ascending: true })
                 .limit(limit);
 
@@ -440,10 +416,10 @@ serve(async (req) => {
             });
         }
 
-        const { data: existingRows, error: existingError } = await supabase
-            .schema("cw")
-            .from("conversations_current")
+        const { data: existingRows, error: existingError } = await cwV2
+            .from(tenantTableName("conversations_current"))
             .select("chatwoot_conversation_id, labels")
+            .eq("organization_id", organizationId)
             .in("chatwoot_conversation_id", idsToRepair);
 
         if (existingError) throw existingError;
@@ -472,6 +448,7 @@ serve(async (req) => {
         const conversationRows: Record<string, any>[] = [];
         const contactRows: Record<string, any>[] = [];
         const labelEventRows: Record<string, any>[] = [];
+        const confirmedDeletedIds: number[] = [];
 
         for (const idBatch of chunk(idsToRepair, batchSize)) {
             const batchResults = await Promise.all(idBatch.map(async (conversationId) => {
@@ -486,10 +463,10 @@ serve(async (req) => {
             const inboxIds = uniqueIds(batchResults.map(({ conversation }) => conversation?.inbox_id));
             const inboxById = new Map<number, Record<string, any>>();
             if (inboxIds.length > 0) {
-                const { data: inboxRows, error: inboxError } = await supabase
-                    .schema("cw")
-                    .from("inboxes")
+                const { data: inboxRows, error: inboxError } = await cwV2
+                    .from(tenantTableName("inboxes"))
                     .select("*")
+                    .eq("organization_id", organizationId)
                     .in("chatwoot_inbox_id", inboxIds);
 
                 if (inboxError) {
@@ -502,18 +479,33 @@ serve(async (req) => {
             }
 
             batchResults.forEach(({ conversationId, conversation, error }) => {
-                if (error || !conversation) return;
+                if (error || !conversation) {
+                    if (errorMessage(error).includes("failed: 404")) confirmedDeletedIds.push(conversationId);
+                    return;
+                }
+
+                const payloadAccountId = optionalNumber(conversation.account_id);
+                if (payloadAccountId !== null && payloadAccountId !== chatwootAccountId) {
+                    throw new Error(
+                        `Chatwoot account mismatch for organization ${organizationId}: expected ${chatwootAccountId}, received ${payloadAccountId}`,
+                    );
+                }
 
                 const conversationRow = buildConversationUpsertRow(
                     conversation,
                     inboxById.get(Number(conversation.inbox_id)),
                 );
                 if (conversationRow) {
+                    conversationRow.chatwoot_account_id = chatwootAccountId;
                     conversationRows.push(conversationRow);
 
-                    const contactRow = buildContactUpsertRow(conversation.meta?.sender || conversation.contact || {});
+                    const contactRow = buildContactUpsertRow(
+                        conversation.meta?.sender
+                        || conversation.contact
+                        || (conversation.contact_id ? { id: conversation.contact_id } : {}),
+                    );
                     if (contactRow) {
-                        contactRows.push(contactRow);
+                        contactRows.push({ ...contactRow, chatwoot_account_id: chatwootAccountId });
                     }
                 }
 
@@ -534,39 +526,44 @@ serve(async (req) => {
                         source: "chatwoot-repair-conversations",
                         conversation,
                     },
-                    event_key: ["repair", conversationId, occurredAt, delta.previous.join("|"), delta.next.join("|")].join(":"),
+                    event_key: ["repair", organizationId, conversationId, occurredAt, delta.previous.join("|"), delta.next.join("|")].join(":"),
                 });
             });
+        }
+
+        for (const deletedId of confirmedDeletedIds) {
+            const { error: tombstoneError } = await cwV2.rpc("mark_conversation_source_deleted", {
+                p_organization_id: organizationId,
+                p_chatwoot_account_id: chatwootAccountId,
+                p_chatwoot_conversation_id: deletedId,
+                p_reason: "confirmed_404_repair",
+            });
+            if (tombstoneError) throw tombstoneError;
         }
 
         if (contactRows.length > 0) {
             const uniqueContacts = Array.from(
                 new Map(contactRows.map((row) => [row.chatwoot_contact_id, row])).values(),
             );
-            const { error } = await supabase
-                .schema("cw")
-                .from("contacts_current")
-                .upsert(asInsert<CwInsert<"contacts_current">[]>(uniqueContacts), { onConflict: "chatwoot_contact_id" });
-
-            if (error) throw error;
+            await dualUpsertCw(supabase, "contacts_current", uniqueContacts, organizationId, {
+                legacyConflict: "chatwoot_contact_id",
+                v2Conflict: "organization_id,chatwoot_contact_id",
+            });
         }
 
         if (conversationRows.length > 0) {
-            const { error } = await supabase
-                .schema("cw")
-                .from("conversations_current")
-                .upsert(asInsert<CwInsert<"conversations_current">[]>(conversationRows), { onConflict: "chatwoot_conversation_id" });
-
-            if (error) throw error;
+            await dualUpsertCw(supabase, "conversations_current", conversationRows, organizationId, {
+                legacyConflict: "chatwoot_conversation_id",
+                v2Conflict: "organization_id,chatwoot_conversation_id",
+            });
         }
 
         if (labelEventRows.length > 0) {
-            const { error } = await supabase
-                .schema("cw")
-                .from("conversation_label_events")
-                .upsert(asInsert<CwInsert<"conversation_label_events">[]>(labelEventRows), { onConflict: "event_key", ignoreDuplicates: true });
-
-            if (error) throw error;
+            await dualUpsertCw(supabase, "conversation_label_events", labelEventRows, organizationId, {
+                legacyConflict: "event_key",
+                v2Conflict: "organization_id,event_key",
+                ignoreDuplicates: true,
+            });
         }
 
         let dashboardDiscovery: unknown = null;
@@ -576,8 +573,12 @@ serve(async (req) => {
                 conversationRows.flatMap((row) => Array.isArray(row.labels) ? row.labels : []),
                 dashboardAccountId,
                 conversationRows.find((row) => row.chatwoot_account_id)?.chatwoot_account_id,
+                organizationId,
             );
-            dashboardDiscovery = await refreshDashboardDiscovery(supabase, dashboardAccountId);
+            dashboardDiscovery = {
+                source: "tenant_safe_catalog_v2",
+                organization_id: organizationId,
+            };
         } catch (discoveryError) {
             console.warn("Dashboard discovery refresh failed after repair:", discoveryError);
         }
@@ -587,6 +588,7 @@ serve(async (req) => {
             stats: {
                 requested: idsToRepair.length,
                 repaired: conversationRows.length,
+                tombstoned: confirmedDeletedIds.length,
                 label_events: labelEventRows.length,
                 dashboard_discovery: dashboardDiscovery,
             },

@@ -19,16 +19,16 @@ const corsHeaders = {
 const SOURCE_TABLES = ["n8n_error_logs", "n8n_chat_histories", "n8n_followups_sent", "scheduled_appointments"] as const;
 type SourceTable = typeof SOURCE_TABLES[number];
 
-// n8n_followups_sent has no created_at — sent_at is its only timestamp.
 const WATERMARK_COLUMN: Record<SourceTable, string> = {
-    n8n_error_logs: "created_at",
-    n8n_chat_histories: "created_at",
-    n8n_followups_sent: "sent_at",
-    scheduled_appointments: "created_at",
+    n8n_error_logs: "archive_changed_at",
+    n8n_chat_histories: "archive_changed_at",
+    n8n_followups_sent: "archive_changed_at",
+    scheduled_appointments: "archive_changed_at",
 };
 
 const EPOCH = "1970-01-01T00:00:00.000Z";
 const OVERDUE_HOURS = 26;
+const ARCHIVE_PAGE_SIZE = 1000;
 
 const jsonResponse = (payload: Record<string, unknown>, init?: ResponseInit) =>
     new Response(JSON.stringify(payload), {
@@ -44,6 +44,14 @@ const errorMessage = (error: unknown) => {
     } catch {
         return String(error);
     }
+};
+
+const sha256 = async (value: unknown) => {
+    const bytes = new TextEncoder().encode(JSON.stringify(value));
+    const digest = await crypto.subtle.digest("SHA-256", bytes);
+    return Array.from(new Uint8Array(digest))
+        .map((byte) => byte.toString(16).padStart(2, "0"))
+        .join("");
 };
 
 const localDateAndHour = (date: Date, timezone: string) => {
@@ -70,6 +78,7 @@ serve(async (req) => {
         const admin = createClient<Database>(supabaseUrl, serviceRoleKey, { auth: { persistSession: false } });
         const bre = admin.schema("bre");
         const cw = admin.schema("cw");
+        const cwUnsafe = cw as any;
         const now = new Date();
 
         const { data: projects, error: projectsError } = await bre
@@ -85,6 +94,28 @@ serve(async (req) => {
             const orgId = String((row as any).organization_id);
             if (!watermarkMap.has(orgId)) watermarkMap.set(orgId, new Map());
             watermarkMap.get(orgId)!.set(String((row as any).source_table), String((row as any).last_archived_at));
+        }
+
+        // A successful empty run is still scheduling evidence, but it must not
+        // move a data watermark. Track both concepts independently so an empty
+        // business does not archive every hour while a partial table still
+        // keeps the organization due.
+        const { data: successfulRuns, error: successfulRunsError } = await cwUnsafe
+            .from("archive_runs")
+            .select("organization_id, source_table, finished_at")
+            .eq("status", "success")
+            .not("finished_at", "is", null)
+            .order("finished_at", { ascending: false })
+            .limit(10000);
+        if (successfulRunsError) throw successfulRunsError;
+        const lastSuccessfulRunMap = new Map<string, Map<string, string>>();
+        for (const row of successfulRuns || []) {
+            const orgId = String(row.organization_id || "");
+            const sourceTable = String(row.source_table || "");
+            if (!orgId || !sourceTable) continue;
+            if (!lastSuccessfulRunMap.has(orgId)) lastSuccessfulRunMap.set(orgId, new Map());
+            const perTable = lastSuccessfulRunMap.get(orgId)!;
+            if (!perTable.has(sourceTable)) perTable.set(sourceTable, String(row.finished_at));
         }
 
         const results: Array<{ organizationId: string; status: string; tables?: Record<string, number>; error?: string }> = [];
@@ -111,8 +142,14 @@ serve(async (req) => {
                 // catch up too — using the newest would hide that gap and
                 // silently skip it for a full day.
                 const orgWatermarks = watermarkMap.get(organizationId) || new Map<string, string>();
-                const tableWatermarks = SOURCE_TABLES.map((table) => orgWatermarks.get(table) || EPOCH);
-                const referenceWatermark = tableWatermarks.reduce((min, ts) => (ts < min ? ts : min), tableWatermarks[0]);
+                const orgRunEvidence = lastSuccessfulRunMap.get(organizationId) || new Map<string, string>();
+                const tableRunReferences = SOURCE_TABLES.map((table) =>
+                    orgRunEvidence.get(table) || orgWatermarks.get(table) || EPOCH
+                );
+                const referenceWatermark = tableRunReferences.reduce(
+                    (min, ts) => (ts < min ? ts : min),
+                    tableRunReferences[0],
+                );
 
                 const { dateKey: localDateKey, hour: localHour } = localDateAndHour(now, timezone);
                 const { dateKey: lastRunDateKey } = localDateAndHour(new Date(referenceWatermark), timezone);
@@ -129,28 +166,104 @@ serve(async (req) => {
                 const copiedCounts: Record<string, number> = {};
                 for (const table of SOURCE_TABLES as readonly SourceTable[]) {
                     const cutoff = orgWatermarks.get(table) || EPOCH;
-                    const { data: rows, error: readError } = await admin
-                        .from(table)
-                        .select("*")
-                        .eq("organization_id", organizationId)
-                        .gt(WATERMARK_COLUMN[table], cutoff)
-                        .order(WATERMARK_COLUMN[table], { ascending: true })
-                        .limit(5000);
-                    if (readError) throw readError;
+                    const upperBound = now.toISOString();
+                    const { data: runRow, error: runInsertError } = await cwUnsafe
+                        .from("archive_runs")
+                        .insert({
+                            organization_id: organizationId,
+                            source_table: table,
+                            status: "running",
+                            watermark_before: cutoff,
+                            metadata: { upper_bound: upperBound, page_size: ARCHIVE_PAGE_SIZE },
+                        })
+                        .select("id")
+                        .single();
+                    if (runInsertError) throw runInsertError;
 
-                    copiedCounts[table] = rows?.length || 0;
-                    if (rows && rows.length) {
-                        const { error: writeError } = await cw.from(table).upsert(rows, { onConflict: "id", ignoreDuplicates: true });
-                        if (writeError) throw writeError;
+                    let rowsRead = 0;
+                    let rowsWritten = 0;
+                    let pagesProcessed = 0;
+                    let newWatermark = cutoff;
+                    const archivedIds: string[] = [];
+
+                    try {
+                        let offset = 0;
+                        while (true) {
+                            const { data: rows, error: readError } = await admin
+                                .from(table)
+                                .select("*")
+                                .eq("organization_id", organizationId)
+                                .gt(WATERMARK_COLUMN[table], cutoff)
+                                .lte(WATERMARK_COLUMN[table], upperBound)
+                                .order(WATERMARK_COLUMN[table], { ascending: true })
+                                .order("id", { ascending: true })
+                                .range(offset, offset + ARCHIVE_PAGE_SIZE - 1);
+                            if (readError) throw readError;
+
+                            const pageRows = rows || [];
+                            if (pageRows.length === 0) break;
+                            rowsRead += pageRows.length;
+                            pagesProcessed += 1;
+
+                            const { error: writeError } = await cw
+                                .from(table)
+                                .upsert(pageRows, { onConflict: "organization_id,id", ignoreDuplicates: false });
+                            if (writeError) throw writeError;
+
+                            rowsWritten += pageRows.length;
+                            newWatermark = String((pageRows[pageRows.length - 1] as any)[WATERMARK_COLUMN[table]]);
+                            archivedIds.push(...pageRows.map((row: any) => String(row.id)));
+
+                            if (pageRows.length < ARCHIVE_PAGE_SIZE) break;
+                            offset += pageRows.length;
+                        }
+
+                        copiedCounts[table] = rowsWritten;
+                        if (rowsRead > 0) {
+                            const { error: watermarkUpsertError } = await cw.from("archive_watermarks").upsert({
+                                organization_id: organizationId,
+                                source_table: table,
+                                last_archived_at: newWatermark,
+                            }, { onConflict: "organization_id,source_table" });
+                            if (watermarkUpsertError) throw watermarkUpsertError;
+                            orgWatermarks.set(table, newWatermark);
+                        }
+
+                        const checksum = await sha256({
+                            organizationId,
+                            table,
+                            cutoff,
+                            newWatermark,
+                            archivedIds,
+                        });
+                        const { error: runUpdateError } = await cwUnsafe
+                            .from("archive_runs")
+                            .update({
+                                status: "success",
+                                finished_at: new Date().toISOString(),
+                                watermark_after: newWatermark,
+                                rows_read: rowsRead,
+                                rows_written: rowsWritten,
+                                pages_processed: pagesProcessed,
+                                checksum,
+                            })
+                            .eq("id", runRow.id);
+                        if (runUpdateError) throw runUpdateError;
+                    } catch (tableError) {
+                        await cwUnsafe
+                            .from("archive_runs")
+                            .update({
+                                status: rowsWritten > 0 ? "partial" : "error",
+                                finished_at: new Date().toISOString(),
+                                watermark_after: newWatermark,
+                                rows_read: rowsRead,
+                                rows_written: rowsWritten,
+                                pages_processed: pagesProcessed,
+                                error_message: errorMessage(tableError),
+                            })
+                            .eq("id", runRow.id);
+                        throw tableError;
                     }
-
-                    const newWatermark = rows && rows.length ? String((rows[rows.length - 1] as any)[WATERMARK_COLUMN[table]]) : now.toISOString();
-                    const { error: watermarkUpsertError } = await cw.from("archive_watermarks").upsert({
-                        organization_id: organizationId,
-                        source_table: table,
-                        last_archived_at: newWatermark,
-                    }, { onConflict: "organization_id,source_table" });
-                    if (watermarkUpsertError) throw watermarkUpsertError;
                 }
 
                 results.push({ organizationId, status: "archived", tables: copiedCounts });

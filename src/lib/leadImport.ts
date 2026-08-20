@@ -14,13 +14,13 @@ export * from "@/features/import/infrastructure/importPersistence";
 /**
  * High-level orchestration for preparing the final commit plan.
  */
-export const prepareLeadImportCommit = async (preview: LeadImportPreview): Promise<LeadImportCommitPlan> => {
+export const prepareLeadImportCommit = async (organizationId: string, preview: LeadImportPreview): Promise<LeadImportCommitPlan> => {
     // Ensure we only process unique conversations
     const map = new Map<number, typeof preview.rows[0]>();
     preview.rows.forEach((row) => map.set(row.conversationId, row));
     const uniqueRows = Array.from(map.values());
 
-    const existingRowsById = await selectExistingRows(uniqueRows.map((row) => row.conversationId));
+    const existingRowsById = await selectExistingRows(organizationId, uniqueRows.map((row) => row.conversationId));
 
     return {
         rows: uniqueRows,

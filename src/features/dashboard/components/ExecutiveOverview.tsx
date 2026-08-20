@@ -1,17 +1,20 @@
-import { Users, Target, Calendar as CalendarIcon, CheckSquare, TrendingUp, Percent, DollarSign, Layers, Loader2 } from "lucide-react";
-import { useMemo } from "react";
+import { Users, Target, Calendar as CalendarIcon, CheckSquare, TrendingUp, Percent, DollarSign, Layers, Loader2, AlertTriangle } from "lucide-react";
+import { useMemo, useState } from "react";
 import { format } from "date-fns";
 import { es } from "date-fns/locale";
 import { KPICard } from "@/shared/ui/dashboard/KPICard";
 import { useDashboardData } from "@/features/dashboard/hooks/useDashboardData";
 import { useDashboardContext } from "@/context/useDashboardContext";
+import type { DashboardMetricMode } from "@/domain/dashboard";
 
 const ExecutiveOverview = () => {
     const { globalFilters, tagSettings } = useDashboardContext();
+    const [metricMode, setMetricMode] = useState<DashboardMetricMode>('cumulative');
     const filters = useMemo(() => ({
         ...globalFilters,
-        ...tagSettings
-    }), [globalFilters, tagSettings]);
+        ...tagSettings,
+        metricMode,
+    }), [globalFilters, tagSettings, metricMode]);
 
     const { loading, error, data, refetch } = useDashboardData(filters);
 
@@ -31,7 +34,7 @@ const ExecutiveOverview = () => {
         );
     }
 
-    const { kpis, allLabels = [] } = data;
+    const { kpis, metadata } = data;
 
     const winRate = kpis.interestedLeads > 0
         ? Math.round((kpis.scheduledAppointments / kpis.interestedLeads) * 100)
@@ -40,6 +43,8 @@ const ExecutiveOverview = () => {
     const periodLabel = globalFilters.startDate && globalFilters.endDate
         ? `${format(globalFilters.startDate, "dd/MM/yy")} - ${format(globalFilters.endDate, "dd/MM/yy")}`
         : "Todo el historial";
+    const synchronizationNeedsAttention = ['partial', 'error'].includes(metadata.sync.syncStatus)
+        || metadata.sync.webhookStatus === 'stale';
 
     return (
         <div className="space-y-6">
@@ -54,7 +59,43 @@ const ExecutiveOverview = () => {
                         <p className="text-xs text-muted-foreground uppercase">{periodLabel}</p>
                     </div>
                 </div>
+                <div className="flex flex-col items-start gap-1 md:items-end">
+                    <div className="inline-flex rounded-xl border border-border bg-muted/40 p-1" role="group" aria-label="Modo de métricas">
+                        <button
+                            type="button"
+                            onClick={() => setMetricMode('cumulative')}
+                            aria-pressed={metricMode === 'cumulative'}
+                            className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors ${metricMode === 'cumulative' ? 'bg-primary text-primary-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground'}`}
+                        >
+                            Hitos acumulados
+                        </button>
+                        <button
+                            type="button"
+                            onClick={() => setMetricMode('current_stage')}
+                            aria-pressed={metricMode === 'current_stage'}
+                            className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors ${metricMode === 'current_stage' ? 'bg-primary text-primary-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground'}`}
+                        >
+                            Etapa actual
+                        </button>
+                    </div>
+                    <p className="text-[11px] text-muted-foreground">
+                        {metricMode === 'cumulative'
+                            ? 'Cada lead cuenta en todos los hitos alcanzados.'
+                            : 'Cada lead cuenta únicamente en su etapa vigente.'}
+                        {metadata.freshnessSeconds !== null ? ` Actualizado hace ${metadata.freshnessSeconds}s.` : ''}
+                    </p>
+                </div>
             </div>
+
+            {synchronizationNeedsAttention && (
+                <div className="flex items-start gap-2 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-950" role="status">
+                    <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+                    <p>
+                        La última evidencia de sincronización necesita atención. Los datos se mantienen visibles,
+                        pero deben validarse antes de usarlos como cierre operativo.
+                    </p>
+                </div>
+            )}
 
             {/* Matrix of Strategic KPIs */}
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">

@@ -136,7 +136,7 @@ export function TabExportMenu({
         commercialAuditEvents,
     } = useDashboardContext();
     const { data: dashboardData } = useDashboardData({ ...globalFilters, ...tagSettings });
-    const { user, role } = useAuth();
+    const { user, role, organizationId } = useAuth();
     const { invokeAiReportFunction, downloadBase64File } = useAiReportActions();
     const { createScheduledReport } = useScheduledReportActions();
     const { downloadDashboardReport } = useDashboardReportActions();
@@ -362,8 +362,13 @@ export function TabExportMenu({
         }
 
         try {
+            if (!organizationId) {
+                toast.error("No hay una organización activa para programar el reporte");
+                return;
+            }
             setSavingSchedule(true);
             await createScheduledReport({
+                organizationId,
                 name: cleanName,
                 frequency: frequency as ScheduledReportFrequency,
                 weekday,

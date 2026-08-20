@@ -343,7 +343,7 @@ serve(async (req) => {
                     { data: supportTickets },
                 ] = await Promise.all([
                     supabase.from("organization_chatwoot_accounts")
-                        .select("chatwoot_account_id,chatwoot_base_url")
+                        .select("chatwoot_account_id,chatwoot_base_url,webhook_route_token")
                         .eq("organization_id", organizationId)
                         .maybeSingle(),
                     supabase.from("integration_project_ids")
@@ -420,6 +420,9 @@ serve(async (req) => {
                         || "https://app.chatwoot.com";
                     const targetUrls = [
                         `${supabaseUrl}/functions/v1/chatwoot-label-webhook`,
+                        cleanText((chatwootMapping as UnknownRecord | null)?.webhook_route_token)
+                            ? `${supabaseUrl}/functions/v1/chatwoot-label-webhook?integration=${encodeURIComponent(cleanText((chatwootMapping as unknown as UnknownRecord).webhook_route_token))}`
+                            : "",
                         cleanText(((n8nMapping as UnknownRecord | null)?.metadata as UnknownRecord | undefined)?.webhookUrl),
                     ];
                     try {

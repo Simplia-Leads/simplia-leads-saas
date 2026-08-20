@@ -112,7 +112,12 @@ class RunOnceTests(unittest.TestCase):
 
         self.assertEqual(result, 0)
         self.assertTrue(api.calls)
-        self.assertTrue(all(action == "claim_worker_job" for action, _ in api.calls))
+        # run_once atiende las dos colas separadas (scraping y catálogo). Si
+        # ambas están vacías solo debe consultar claims; nunca debe ejecutar ni
+        # completar un trabajo fantasma.
+        self.assertTrue(all(action in {"claim_worker_job", "claim_catalog_job"} for action, _ in api.calls))
+        self.assertEqual([action for action, _ in api.calls].count("claim_worker_job"), 2)
+        self.assertEqual([action for action, _ in api.calls].count("claim_catalog_job"), 2)
 
 
 if __name__ == "__main__":

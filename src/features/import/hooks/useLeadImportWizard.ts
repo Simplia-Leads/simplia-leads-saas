@@ -20,7 +20,7 @@ const visibleTargets = LEAD_IMPORT_TARGETS.filter((target) => !["stage", "score"
 const requiredTargets = visibleTargets.filter((target) => target.required);
 
 export function useLeadImportWizard(onImported?: () => void | Promise<void>) {
-    const { user } = useAuth();
+    const { user, organizationId } = useAuth();
     const [wizardStep, setWizardStep] = useState(0);
     const [activeFieldIndex, setActiveFieldIndex] = useState(0);
     const [parsed, setParsed] = useState<ParsedLeadImportFile | null>(null);
@@ -122,7 +122,8 @@ export function useLeadImportWizard(onImported?: () => void | Promise<void>) {
 
         try {
             setPreparing(true);
-            const nextCommit = await prepareLeadImportCommit(preview);
+            if (!organizationId) throw new Error("No se pudo resolver la organización actual.");
+            const nextCommit = await prepareLeadImportCommit(organizationId, preview);
             setCommit(nextCommit);
             setWizardStep(4);
             toast.success("Importación preparada");
@@ -140,6 +141,7 @@ export function useLeadImportWizard(onImported?: () => void | Promise<void>) {
         try {
             setImporting(true);
             const saveResult = await saveLeadImport({
+                organizationId: organizationId || '',
                 parsed,
                 mapping,
                 preview,

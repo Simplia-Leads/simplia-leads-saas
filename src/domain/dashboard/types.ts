@@ -5,6 +5,32 @@ export interface DashboardFilters {
     startDate?: Date;
     endDate?: Date;
     selectedInboxes?: number[];
+    metricMode?: DashboardMetricMode;
+}
+
+export type DashboardMetricMode = 'cumulative' | 'current_stage';
+
+export interface OrganizationConversationKey {
+    organizationId: string;
+    chatwootConversationId: number;
+}
+
+export interface SourceDeletionTombstone {
+    organizationId: string;
+    chatwootAccountId: number;
+    chatwootConversationId: number;
+    sourceDeletedAt: string;
+    detectedAt: string;
+    deletionReason: string;
+}
+
+export interface SyncRunEvidence {
+    organizationId: string;
+    syncStatus: 'running' | 'success' | 'partial' | 'error' | 'unknown';
+    lastSyncAt: string | null;
+    webhookStatus: 'healthy' | 'stale' | 'unknown';
+    lastWebhookAt: string | null;
+    freshnessSeconds: number | null;
 }
 
 export interface DashboardKpis {

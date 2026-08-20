@@ -16,6 +16,8 @@ const {
     resolveConversationOwner,
     resolveDashboardDateRange,
     resolveDashboardFiltersInput,
+    buildDashboardMonthlyTrend,
+    buildDashboardStageCounts,
 } = jiti("../../src/application/dashboard/index.ts");
 
 const test = (name, fn) => {
@@ -55,6 +57,120 @@ test("createEmptyDashboardData preserves expected nested defaults", () => {
     assert.equal(data.operationalMetrics.firstResponseGraceSeconds, 60);
     assert.equal(data.humanMetrics.humanAppointmentMode, "estimated_legacy");
     assert.deepEqual(data.recentAppointments, []);
+});
+
+test("cumulative KPIs preserve SQL after the lead reaches an appointment", () => {
+    const conversation = { id: 1, resolvedStage: "appointment", labels: ["cita_agendada"] };
+    const counts = buildDashboardStageCounts({
+        mode: "cumulative",
+        periodConversations: [conversation],
+        allConversations: [conversation],
+        labelEvents: [
+            { chatwoot_conversation_id: 1, added_labels: ["interesado"], occurred_at: "2026-08-10T10:00:00Z" },
+            { chatwoot_conversation_id: 1, added_labels: ["cita_agendada"], occurred_at: "2026-08-11T10:00:00Z" },
+        ],
+        start: new Date("2026-08-01T00:00:00Z"),
+        end: new Date("2026-08-31T23:59:59Z"),
+        sqlTags: ["interesado"],
+        appointmentTags: ["cita_agendada"],
+        saleTags: ["venta_exitosa"],
+        unqualifiedTags: ["descalificado"],
+    });
+
+    assert.equal(counts.interestedLeads, 1);
+    assert.equal(counts.scheduledAppointments, 1);
+    assert.equal(counts.evidence, "exact");
+});
+
+test("cumulative KPIs count only the first entry into a milestone", () => {
+    const conversation = { id: 1, resolvedStage: "sql", labels: ["interesado"] };
+    const counts = buildDashboardStageCounts({
+        mode: "cumulative",
+        periodConversations: [conversation],
+        allConversations: [conversation],
+        labelEvents: [
+            { chatwoot_conversation_id: 1, added_labels: ["interesado"], occurred_at: "2026-07-30T10:00:00Z" },
+            { chatwoot_conversation_id: 1, added_labels: ["interesado"], occurred_at: "2026-08-10T10:00:00Z" },
+        ],
+        start: new Date("2026-08-01T00:00:00Z"),
+        end: new Date("2026-08-31T23:59:59Z"),
+        sqlTags: ["interesado"],
+        appointmentTags: ["cita_agendada"],
+        saleTags: ["venta_exitosa"],
+        unqualifiedTags: ["descalificado"],
+    });
+
+    assert.equal(counts.interestedLeads, 0);
+});
+
+test("cumulative monthly trend uses milestone time instead of lead creation time", () => {
+    const conversation = {
+        id: 1,
+        resolvedStage: "appointment",
+        labels: ["cita_agendada"],
+        createdAt: "2026-07-05T10:00:00Z",
+    };
+    const trend = buildDashboardMonthlyTrend({
+        mode: "cumulative",
+        periodConversations: [],
+        allConversations: [conversation],
+        labelEvents: [
+            { chatwoot_conversation_id: 1, added_labels: ["interesado"], occurred_at: "2026-08-10T10:00:00Z" },
+            { chatwoot_conversation_id: 1, added_labels: ["cita_agendada"], occurred_at: "2026-08-11T10:00:00Z" },
+        ],
+        start: new Date("2026-08-01T00:00:00Z"),
+        end: new Date("2026-08-31T23:59:59Z"),
+        sqlTags: ["interesado"],
+        appointmentTags: ["cita_agendada"],
+        saleTags: ["venta_exitosa"],
+        unqualifiedTags: ["descalificado"],
+        getCreatedDate: (item) => new Date(item.createdAt),
+    });
+
+    assert.equal(trend.length, 1);
+    assert.equal(trend[0].leads, 0);
+    assert.equal(trend[0].sqls, 1);
+    assert.equal(trend[0].appointments, 1);
+});
+
+test("current-stage KPIs move a lead from SQL to appointment", () => {
+    const counts = buildDashboardStageCounts({
+        mode: "current_stage",
+        periodConversations: [{ id: 1, resolvedStage: "appointment" }],
+        allConversations: [{ id: 1, resolvedStage: "appointment" }],
+        labelEvents: [],
+        start: new Date("2026-08-01T00:00:00Z"),
+        end: new Date("2026-08-31T23:59:59Z"),
+        sqlTags: ["interesado"],
+        appointmentTags: ["cita_agendada"],
+        saleTags: ["venta_exitosa"],
+        unqualifiedTags: ["descalificado"],
+    });
+
+    assert.equal(counts.interestedLeads, 0);
+    assert.equal(counts.scheduledAppointments, 1);
+    assert.equal(counts.evidence, "current_state");
+});
+
+test("cumulative KPIs use the milestone timestamp, not conversation creation", () => {
+    const oldConversation = { id: 7, resolvedStage: "appointment", labels: ["cita_agendada"] };
+    const counts = buildDashboardStageCounts({
+        mode: "cumulative",
+        periodConversations: [],
+        allConversations: [oldConversation],
+        labelEvents: [
+            { chatwoot_conversation_id: 7, added_labels: ["cita_agendada"], occurred_at: "2026-08-12T10:00:00Z" },
+        ],
+        start: new Date("2026-08-01T00:00:00Z"),
+        end: new Date("2026-08-31T23:59:59Z"),
+        sqlTags: ["interesado"],
+        appointmentTags: ["cita_agendada"],
+        saleTags: ["venta_exitosa"],
+        unqualifiedTags: ["descalificado"],
+    });
+
+    assert.equal(counts.interestedLeads, 0);
+    assert.equal(counts.scheduledAppointments, 1);
 });
 
 test("buildRecentAppointments maps appointment and sale conversations", () => {

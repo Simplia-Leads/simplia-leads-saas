@@ -2,12 +2,13 @@ import type { ConversationLabelEvent, LabelEventSource } from "../../domain/conv
 import type { UnknownRecord } from "../../domain/common/types";
 import { getLabelDelta } from "../../domain/lead";
 import { supabase } from "../../lib/supabase";
+import { CW_DATA_PLANE } from "./cwDataPlane";
 
 export const labelEventClient = {
     async fetchLabelEvents(): Promise<ConversationLabelEvent[]> {
         const { data, error } = await supabase
             .schema("cw")
-            .from("conversation_label_events")
+            .from(CW_DATA_PLANE.labelEvents)
             .select("*")
             .order("occurred_at", { ascending: true });
 
@@ -16,6 +17,7 @@ export const labelEventClient = {
     },
 
     async recordConversationLabelChange(params: {
+        organizationId: string;
         conversationId: number;
         previousLabels: unknown;
         nextLabels: unknown;
@@ -30,6 +32,7 @@ export const labelEventClient = {
         const eventSource = params.eventSource || "dashboard";
         const eventKey = [
             eventSource,
+            params.organizationId,
             params.conversationId,
             occurredAt,
             delta.previous.join("|"),
@@ -37,6 +40,7 @@ export const labelEventClient = {
         ].join(":");
 
         const row = {
+            organization_id: params.organizationId,
             chatwoot_conversation_id: params.conversationId,
             previous_labels: delta.previous,
             next_labels: delta.next,
@@ -51,8 +55,8 @@ export const labelEventClient = {
 
         const { data, error } = await supabase
             .schema("cw")
-            .from("conversation_label_events")
-            .upsert(row, { onConflict: "event_key", ignoreDuplicates: true })
+            .from(CW_DATA_PLANE.labelEvents)
+            .upsert(row as never, { onConflict: "organization_id,event_key", ignoreDuplicates: true })
             .select()
             .maybeSingle();
 

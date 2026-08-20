@@ -70,6 +70,10 @@ scripts/.n8n_backups/
 tmp/
 artifacts/
 
+# Volcados locales de recuperación; pueden contener datos operativos/PII.
+.local-backups/
+.wrangler/
+
 # Capturas y snapshots locales de QA visual con Playwright CLI
 .playwright-cli/
 

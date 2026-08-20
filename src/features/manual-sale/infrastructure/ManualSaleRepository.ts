@@ -1,6 +1,7 @@
 import { supabase } from "@/lib/supabase";
 import { getChatwootAccountId } from "@/lib/chatwootRuntimeConfig";
 import { deterministicNegativeId } from "@/features/import/model/importRowBuilders";
+import { CW_DATA_PLANE } from "@/infrastructure/supabase/cwDataPlane";
 import type { ManualSaleSavePayload, ManualSaleSaveResult } from "../domain/manualSaleTypes";
 
 const stableJson = (value: unknown) => {
@@ -14,6 +15,7 @@ const stableJson = (value: unknown) => {
 export const manualSaleRepository = {
     async saveManualSale(
         payload: ManualSaleSavePayload,
+        organizationId: string,
         userId?: string | null,
     ): Promise<ManualSaleSaveResult> {
         const nowIso = new Date().toISOString();
@@ -21,6 +23,9 @@ export const manualSaleRepository = {
         const cleanPhone = payload.celular.trim();
         const cleanCedula = payload.cedula.trim();
         const sourceSystem = "dashboard_manual";
+        const chatwootAccountId = getChatwootAccountId();
+        if (!organizationId) throw new Error("No se pudo resolver la organización para la venta manual.");
+        if (!chatwootAccountId) throw new Error("No se pudo resolver la cuenta de Chatwoot para la venta manual.");
 
         // Clave de identidad determinista
         const identityToken = cleanCedula || cleanPhone || `${cleanName}:${payload.fecha_monto_operacion}`;
@@ -56,6 +61,8 @@ export const manualSaleRepository = {
         };
 
         const contactRow = {
+            organization_id: organizationId,
+            chatwoot_account_id: chatwootAccountId,
             chatwoot_contact_id: contactId,
             lead_identity_key: identityKey,
             identifier: externalLeadId,
@@ -83,9 +90,10 @@ export const manualSaleRepository = {
         };
 
         const conversationRow = {
+            organization_id: organizationId,
             chatwoot_conversation_id: conversationId,
             chatwoot_contact_id: contactId,
-            chatwoot_account_id: getChatwootAccountId(),
+            chatwoot_account_id: chatwootAccountId,
             status: "open",
             labels: [payload.target_label],
             business_stage_current: payload.target_label,
@@ -143,6 +151,7 @@ export const manualSaleRepository = {
         };
 
         const labelEventRow = {
+            organization_id: organizationId,
             chatwoot_conversation_id: conversationId,
             previous_labels: [],
             next_labels: [payload.target_label],
@@ -155,42 +164,43 @@ export const manualSaleRepository = {
                 source: "manual_sale",
                 entered_by: userId || null,
             },
-            event_key: `manual_sale:${conversationId}:${nowIso}:${payload.target_label}`,
+            event_key: `manual_sale:${organizationId}:${conversationId}:${nowIso}:${payload.target_label}`,
         };
 
         const amountHistoryRow = {
+            organization_id: organizationId,
             chatwoot_conversation_id: conversationId,
             attribute_key: "monto_operacion",
             old_value: null,
             new_value: payload.monto_operacion_raw,
             changed_at: nowIso,
             change_source: "manual",
-            event_key: `manual_sale:${conversationId}:${nowIso}:monto_operacion`,
+            event_key: `manual_sale:${organizationId}:${conversationId}:${nowIso}:monto_operacion`,
         };
 
         // Guardado transaccional
         const { error: contactErr } = await supabase
             .schema("cw")
-            .from("contacts_current")
-            .upsert([contactRow], { onConflict: "chatwoot_contact_id" });
+            .from(CW_DATA_PLANE.contacts)
+            .upsert([contactRow] as never, { onConflict: "organization_id,chatwoot_contact_id" });
         if (contactErr) throw contactErr;
 
         const { error: convErr } = await supabase
             .schema("cw")
-            .from("conversations_current")
-            .upsert([conversationRow], { onConflict: "chatwoot_conversation_id" });
+            .from(CW_DATA_PLANE.conversations)
+            .upsert([conversationRow] as never, { onConflict: "organization_id,chatwoot_conversation_id" });
         if (convErr) throw convErr;
 
         const { error: labelErr } = await supabase
             .schema("cw")
-            .from("conversation_label_events")
-            .upsert([labelEventRow], { onConflict: "event_key", ignoreDuplicates: true });
+            .from(CW_DATA_PLANE.labelEvents)
+            .upsert([labelEventRow] as never, { onConflict: "organization_id,event_key", ignoreDuplicates: true });
         if (labelErr) throw labelErr;
 
         const { error: attrErr } = await supabase
             .schema("cw")
-            .from("conversation_attribute_history")
-            .upsert([amountHistoryRow], { onConflict: "event_key", ignoreDuplicates: true });
+            .from(CW_DATA_PLANE.attributeHistory)
+            .upsert([amountHistoryRow] as never, { onConflict: "organization_id,event_key", ignoreDuplicates: true });
         if (attrErr) throw attrErr;
 
         return {

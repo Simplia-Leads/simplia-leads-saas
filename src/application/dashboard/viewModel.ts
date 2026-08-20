@@ -1,5 +1,6 @@
 import { cleanText } from "../../domain/common/types";
 import type { DashboardFilters as DomainDashboardFilters } from "../../domain/dashboard";
+import type { DashboardMetricMode, SyncRunEvidence } from "../../domain/dashboard";
 
 export interface DashboardDataFilters extends DomainDashboardFilters {
     sqlTags?: string[];
@@ -179,6 +180,14 @@ export interface DashboardDataViewModel {
     operationalMetrics: DashboardOperationalMetrics;
     humanMetrics: DashboardHumanMetrics;
     trendMetrics: DashboardTrendMetrics;
+    metadata: {
+        metricMode: DashboardMetricMode;
+        evidence: "exact" | "mixed" | "current_state";
+        generatedAt: string;
+        source: "cache" | "live" | "historical" | "hybrid";
+        freshnessSeconds: number | null;
+        sync: SyncRunEvidence;
+    };
 }
 
 export const FIRST_RESPONSE_GRACE_SECONDS = 60;
@@ -261,5 +270,20 @@ export const createEmptyDashboardData = (): DashboardDataViewModel => ({
         disqualificationStats: [],
         campaignList: [],
         revenuePeaks: [],
+    },
+    metadata: {
+        metricMode: "cumulative",
+        evidence: "current_state",
+        generatedAt: new Date(0).toISOString(),
+        source: "cache",
+        freshnessSeconds: null,
+        sync: {
+            organizationId: '',
+            syncStatus: 'unknown',
+            lastSyncAt: null,
+            webhookStatus: 'unknown',
+            lastWebhookAt: null,
+            freshnessSeconds: null,
+        },
     },
 });

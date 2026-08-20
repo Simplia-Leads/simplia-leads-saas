@@ -3,30 +3,31 @@ import { normalizeTagConfig, type TagConfig } from "@/domain/dashboard";
 import { supabase } from "@/lib/supabase";
 
 const TAG_SETTINGS_STORAGE_KEY = "dashboard_tag_settings";
-const DEFAULT_ACCOUNT_ID = 0;
 
 type DashboardTagSettingsRow = {
     settings?: Partial<TagConfig> | null;
 };
 
-const persistTagSettingsLocally = (config: TagConfig) => {
+const localStorageKey = (organizationId: string) => `${TAG_SETTINGS_STORAGE_KEY}:${organizationId}`;
+
+const persistTagSettingsLocally = (organizationId: string, config: TagConfig) => {
     const serialized = JSON.stringify(normalizeTagConfig(config));
 
     try {
-        localStorage.setItem(TAG_SETTINGS_STORAGE_KEY, serialized);
+        localStorage.setItem(localStorageKey(organizationId), serialized);
     } catch (storageError) {
         try {
-            localStorage.removeItem(TAG_SETTINGS_STORAGE_KEY);
-            localStorage.setItem(TAG_SETTINGS_STORAGE_KEY, serialized);
+            localStorage.removeItem(localStorageKey(organizationId));
+            localStorage.setItem(localStorageKey(organizationId), serialized);
         } catch (retryError) {
             console.warn("[Dashboard] Could not persist tag settings in localStorage:", retryError);
         }
     }
 };
 
-const readLocalTagSettings = (): TagConfig | null => {
+const readLocalTagSettings = (organizationId: string): TagConfig | null => {
     try {
-        const saved = localStorage.getItem(TAG_SETTINGS_STORAGE_KEY);
+        const saved = localStorage.getItem(localStorageKey(organizationId));
         if (!saved) return null;
         return normalizeTagConfig(JSON.parse(saved));
     } catch (storageError) {
@@ -41,12 +42,14 @@ const normalizeRemoteSettings = (row: DashboardTagSettingsRow | null) => {
 };
 
 class SupabaseDashboardSettingsRepository implements DashboardSettingsPort {
-    async loadTagSettings(accountId = DEFAULT_ACCOUNT_ID): Promise<TagConfig | null> {
+    async loadTagSettings(organizationId: string, accountId: number): Promise<TagConfig | null> {
+        if (!organizationId) throw new Error("organizationId is required to load dashboard settings");
         try {
             const { data, error: cwError } = await supabase
                 .schema("cw")
                 .from("dashboard_tag_settings")
                 .select("settings")
+                .eq("organization_id", organizationId)
                 .eq("account_id", accountId)
                 .maybeSingle();
 
@@ -54,27 +57,28 @@ class SupabaseDashboardSettingsRepository implements DashboardSettingsPort {
 
             const normalizedConfig = normalizeRemoteSettings(data as DashboardTagSettingsRow | null);
             if (normalizedConfig) {
-                persistTagSettingsLocally(normalizedConfig);
+                persistTagSettingsLocally(organizationId, normalizedConfig);
                 return normalizedConfig;
             }
         } catch (cwError) {
             console.warn("[Dashboard] Could not load settings from cw schema:", cwError);
         }
 
-        return readLocalTagSettings();
+        return readLocalTagSettings(organizationId);
     }
 
-    async saveTagSettings(config: TagConfig, accountId = DEFAULT_ACCOUNT_ID): Promise<void> {
+    async saveTagSettings(config: TagConfig, organizationId: string, accountId: number): Promise<void> {
+        if (!organizationId) throw new Error("organizationId is required to save dashboard settings");
         const normalizedConfig = normalizeTagConfig(config);
-        persistTagSettingsLocally(normalizedConfig);
+        persistTagSettingsLocally(organizationId, normalizedConfig);
 
         try {
             const { error: cwError } = await supabase
                 .schema("cw")
                 .from("dashboard_tag_settings")
                 .upsert(
-                    { account_id: accountId, settings: normalizedConfig, updated_at: new Date().toISOString() },
-                    { onConflict: "account_id" },
+                    { organization_id: organizationId, account_id: accountId, settings: normalizedConfig, updated_at: new Date().toISOString() },
+                    { onConflict: "organization_id" },
                 );
 
             if (cwError) throw cwError;

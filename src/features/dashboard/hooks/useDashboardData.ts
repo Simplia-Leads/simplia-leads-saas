@@ -16,6 +16,8 @@ import {
     calculateFirstResponseMetrics,
     createEmptyDashboardData,
     buildOperationalMetrics,
+    buildDashboardMonthlyTrend,
+    buildDashboardStageCounts,
     hasUnansweredCustomerMessage,
     resolveDashboardDateRange,
     resolveDashboardFiltersInput,
@@ -28,6 +30,12 @@ import { cleanText } from '@/domain/common/types';
 import type { Inbox } from '@/domain/lead';
 import { parseTimestampToDate } from '@/shared/time/timestamps';
 
+const resolveViewModelSource = (source: 'HYBRID' | 'API_ONLY' | 'SUPABASE_ONLY') => {
+    if (source === 'HYBRID') return 'hybrid' as const;
+    if (source === 'API_ONLY') return 'live' as const;
+    return 'historical' as const;
+};
+
 export type DashboardFilters = DashboardDataFilters;
 
 export const useDashboardData = (filtersOrMonth: DashboardFilters | Date | null = {}) => {
@@ -36,13 +44,22 @@ export const useDashboardData = (filtersOrMonth: DashboardFilters | Date | null 
         [filtersOrMonth],
     );
 
-    const { conversations: allConversations = [], labelEvents = [], commercialAuditEvents = [], inboxes, labels: configuredLabels, tagSettings: globalTagSettings, loading, error, refetch: contextRefetch } = useDashboardContext();
+    const { conversations: allConversations = [], labelEvents = [], commercialAuditEvents = [], inboxes, labels: configuredLabels, tagSettings: globalTagSettings, loading, error, dataSource, lastLiveFetchAt, syncEvidence, refetch: contextRefetch } = useDashboardContext();
 
     const emptyData = useMemo(() => createEmptyDashboardData(), []);
 
     const data = useMemo<DashboardDataViewModel>(() => {
         if (!allConversations || allConversations.length === 0) {
-            return emptyData;
+            return {
+                ...emptyData,
+                metadata: {
+                    ...emptyData.metadata,
+                    metricMode: filters.metricMode || 'cumulative',
+                    generatedAt: new Date().toISOString(),
+                    source: resolveViewModelSource(dataSource),
+                    sync: syncEvidence,
+                },
+            };
         }
 
         // Helper to parsing Chatwoot timestamps (seconds vs ms)
@@ -61,6 +78,9 @@ export const useDashboardData = (filtersOrMonth: DashboardFilters | Date | null 
             // 1. Determine Global Filter Range
             const { start: globalStart, end: globalEnd } = resolveDashboardDateRange(filters);
             const { selectedInboxes = [], ...overrideTags } = filters;
+            const metricMode = filters.metricMode || 'cumulative';
+            const sqlTags = overrideTags.sqlTags || globalTagSettings.sqlTags;
+            const appointmentTags = overrideTags.appointmentTags || globalTagSettings.appointmentTags;
             const saleTags = overrideTags.saleTags || globalTagSettings.saleTags;
             const unqualifiedTags = overrideTags.unqualifiedTags || globalTagSettings.unqualifiedTags;
             const humanFollowupQueueTags = overrideTags.humanFollowupQueueTags || globalTagSettings.humanFollowupQueueTags || ['seguimiento_humano'];
@@ -129,8 +149,6 @@ export const useDashboardData = (filtersOrMonth: DashboardFilters | Date | null 
             const countByPrimaryStage = (stage: string) =>
                 kpiConversations.filter((conv) => conv.resolvedStage === stage).length;
 
-            const interestedLeadsCount = countByPrimaryStage('sql');
-
             const allLabelSet = collectConversationLabelSet(allConversations);
             const labelDistribution = buildLabelDistribution(allLabelSet, kpiConversations);
             const historicalFunnelMetrics = buildHistoricalFunnelMetrics(
@@ -140,10 +158,40 @@ export const useDashboardData = (filtersOrMonth: DashboardFilters | Date | null 
             );
 
             // Core KPI Mappings (Strict to Current Tags)
-            const interesadoCount = countByPrimaryStage('sql');
-            const citaAgendadaCount = countByPrimaryStage('appointment');
-            const ventaExitosaCount = kpiConversations.filter(isCurrentSaleLead).length;
-            const desinteresadoCount = countByPrimaryStage('unqualified');
+            const isConversationAllowed = (conversation: { id: number | string }) => {
+                const resolved = allConversations.find((candidate) => Number(candidate.id) === Number(conversation.id));
+                return Boolean(resolved) && (
+                    selectedInboxes.length === 0 || selectedInboxes.includes(Number(resolved?.inbox_id))
+                );
+            };
+            const saleDates = new Map<number, Date>();
+            allConversations.forEach((conversation) => {
+                if (!isConversationAllowed(conversation) || !isCurrentSaleLead(conversation)) return;
+                const saleDate = getCommercialSaleDate(conversation, parseTs);
+                if (!Number.isNaN(saleDate.getTime())) saleDates.set(Number(conversation.id), saleDate);
+            });
+            const saleIdsInPeriod = new Set(Array.from(saleDates.entries())
+                .filter(([, saleDate]) => saleDate >= globalStart && saleDate <= globalEnd)
+                .map(([conversationId]) => conversationId));
+            const stageCounts = buildDashboardStageCounts({
+                mode: metricMode,
+                periodConversations: kpiConversations,
+                allConversations,
+                labelEvents,
+                start: globalStart,
+                end: globalEnd,
+                sqlTags,
+                appointmentTags,
+                saleTags,
+                unqualifiedTags,
+                isConversationAllowed,
+                saleIdsInPeriod: metricMode === 'cumulative' ? saleIdsInPeriod : undefined,
+            });
+            const interesadoCount = stageCounts.interestedLeads;
+            const citaAgendadaCount = stageCounts.scheduledAppointments;
+            const ventaExitosaCount = stageCounts.closedSales;
+            const desinteresadoCount = stageCounts.unqualified;
+            const interestedLeadsCount = interesadoCount;
 
             const schedulingRateVar = totalLeads > 0 ? Math.round((citaAgendadaCount / totalLeads) * 100) : 0;
             const discardRateVar = totalLeads > 0 ? Math.round((desinteresadoCount / totalLeads) * 100) : 0;
@@ -196,35 +244,21 @@ export const useDashboardData = (filtersOrMonth: DashboardFilters | Date | null 
                 rate: c.leads > 0 ? Math.round((c.interacted / c.leads) * 100) : 0
             })).sort((a, b) => b.leads - a.leads);
 
-            // Trends grouping (monthly)
-            interface MonthlyTrendItem {
-                date: string;
-                leads: number;
-                sqls: number;
-                appointments: number;
-                closedSales: number;
-                timestamp: number;
-            }
-            const monthlyTrendMap = new Map<string, MonthlyTrendItem>();
-            kpiConversations.forEach(conv => {
-                const d = getCreatedDate(conv);
-                const monthKey = d.toLocaleString('es-ES', { month: 'short', year: '2-digit' });
-                // We use timestamp to sort them chronologically later
-                const monthTs = new Date(d.getFullYear(), d.getMonth(), 1).getTime();
-
-                if (!monthlyTrendMap.has(monthKey)) {
-                    monthlyTrendMap.set(monthKey, { date: monthKey, leads: 0, sqls: 0, appointments: 0, closedSales: 0, timestamp: monthTs });
-                }
-                const stat = monthlyTrendMap.get(monthKey)!;
-                stat.leads++;
-                const stage = conv.resolvedStage;
-                if (stage === 'sql') stat.sqls++;
-                if (stage === 'appointment') stat.appointments++;
-                if (isCurrentSaleLead(conv)) {
-                    stat.closedSales = (stat.closedSales || 0) + 1;
-                }
+            const monthlyTrend = buildDashboardMonthlyTrend({
+                mode: metricMode,
+                periodConversations: kpiConversations,
+                allConversations,
+                labelEvents,
+                start: globalStart,
+                end: globalEnd,
+                sqlTags,
+                appointmentTags,
+                saleTags,
+                unqualifiedTags,
+                getCreatedDate: (conversation) => getCreatedDate(conversation as ResolvedConversation),
+                isConversationAllowed,
+                saleDates,
             });
-            const monthlyTrend = Array.from(monthlyTrendMap.values()).sort((a, b) => a.timestamp - b.timestamp);
 
             // 7. Human Performance Metrics
             const conversationById = new Map(allConversations.map(conv => [Number(conv.id), conv]));
@@ -403,7 +437,17 @@ export const useDashboardData = (filtersOrMonth: DashboardFilters | Date | null 
                 ownerPerformance,
                 operationalMetrics,
                 humanMetrics,
-                trendMetrics
+                trendMetrics,
+                metadata: {
+                    metricMode,
+                    evidence: stageCounts.evidence,
+                    generatedAt: new Date().toISOString(),
+                    source: resolveViewModelSource(dataSource),
+                    freshnessSeconds: lastLiveFetchAt
+                        ? Math.max(0, Math.round((Date.now() - lastLiveFetchAt.getTime()) / 1000))
+                        : null,
+                    sync: syncEvidence,
+                }
             };
         } catch (e) {
             console.error("Error calculating dashboard data:", e);
@@ -414,7 +458,7 @@ export const useDashboardData = (filtersOrMonth: DashboardFilters | Date | null 
                 humanMetrics: emptyData.humanMetrics
             };
         }
-    }, [allConversations, inboxes, configuredLabels, globalTagSettings, filters, commercialAuditEvents, labelEvents, emptyData]);
+    }, [allConversations, inboxes, configuredLabels, globalTagSettings, filters, commercialAuditEvents, labelEvents, emptyData, dataSource, lastLiveFetchAt, syncEvidence]);
 
     return { loading, error, data, refetch: contextRefetch };
 };

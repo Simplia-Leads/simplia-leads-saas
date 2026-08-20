@@ -3,6 +3,7 @@ import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import type { Database } from "../_shared/database.types.ts";
 import { toJson } from "../_shared/db-typing.ts";
+import { tenantTableName } from "../_shared/tenant-safe-cw.ts";
 import {
     AI_REPORT_PROFILES,
     createAiReportOpenAiResponse,
@@ -333,8 +334,10 @@ const fetchConversationRows = async (supabase: any, report: any, range: { sinceI
         const to = from + pageSize - 1;
         let query = supabase
             .schema("cw")
-            .from("conversations_current")
+            .from(tenantTableName("conversations_current"))
             .select("*")
+            .eq("organization_id", report.organization_id)
+            .eq("chatwoot_account_id", report.chatwoot_account_id)
             .gte("created_at_chatwoot", range.sinceIso)
             .lte("created_at_chatwoot", range.untilIso)
             .order("created_at_chatwoot", { ascending: false })
@@ -1690,6 +1693,7 @@ const processReport = async (supabase: any, report: any, env: { resendKey: strin
             .from("automated_report_runs")
             .insert({
                 automated_report_id: report.id,
+                organization_id: report.organization_id,
                 status: "running",
                 recipients: recipients.join(", "),
                 file_formats: formats,

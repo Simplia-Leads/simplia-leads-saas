@@ -1,6 +1,7 @@
 import { useState, useEffect, useMemo } from "react";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { supabase } from "@/lib/supabase";
+import { CW_DATA_PLANE } from "@/infrastructure/supabase/cwDataPlane";
 import {
     Loader2,
     Database,
@@ -77,7 +78,7 @@ const HistoricalTrendLayer = () => {
                 // Fetch all raw conversations from Supabase
                 const { data, error } = await supabase
                     .schema('cw')
-                    .from('conversations_current')
+                    .from(CW_DATA_PLANE.conversations)
                     .select('*');
 
                 if (error) throw error;

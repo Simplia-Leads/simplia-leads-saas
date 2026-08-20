@@ -9,4 +9,3 @@ export * from "./supabase/CommercialAuditClient";
 export * from "./supabase/LabelEventClient";
 export * from "./supabase/SupabaseDashboardReadClient";
 export * from "./supabase/SupabaseHistoricalClient";
-export * from "./supabase/SupabaseSyncClient";

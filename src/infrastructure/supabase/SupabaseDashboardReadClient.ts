@@ -4,6 +4,7 @@ import { uniqueConversationsById } from "../../domain/conversation";
 import type { ConversationMessage } from "../../domain/lead";
 import { mapIncomingMessageEvent } from "../../shared/conversation/messageTraffic";
 import { mapSupabaseConversationRowToMinified } from "../conversation/ConversationMapper";
+import { CW_DATA_PLANE } from "./cwDataPlane";
 
 const SUPABASE_PAGE_SIZE = 1000;
 
@@ -41,7 +42,7 @@ export const supabaseDashboardReadClient = {
 
             let query = supabase
                 .schema("cw")
-                .from("conversations_current")
+                .from(CW_DATA_PLANE.conversations)
                 .select("*", { count: "exact" });
 
             if (params.beforeIso) query = query.lt("created_at_chatwoot", params.beforeIso);
@@ -79,7 +80,7 @@ export const supabaseDashboardReadClient = {
 
             let query = supabase
                 .schema("cw")
-                .from("messages")
+                .from(CW_DATA_PLANE.messages)
                 .select("chatwoot_message_id, chatwoot_conversation_id, chatwoot_inbox_id, message_direction, message_type, sender_type, is_private, created_at_chatwoot")
                 .eq("message_direction", "incoming")
                 .eq("is_private", false)

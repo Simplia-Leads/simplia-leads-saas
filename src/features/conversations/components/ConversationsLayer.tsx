@@ -108,7 +108,7 @@ const dayEndUnix = (date?: Date) => {
 };
 
 const ConversationsLayer = () => {
-    const { planTier, role } = useAuth();
+    const { planTier, role, organizationId } = useAuth();
     // Escribir se habilita exactamente para los roles a los que ya se les
     // despliega esta pestaña — así el permiso no se puede desincronizar de la
     // navegación (hoy: platform_admin, company_owner, company_admin, project_admin).
@@ -553,7 +553,8 @@ const ConversationsLayer = () => {
         };
         const fetchSupabaseMessages = async (): Promise<ConversationMessage[]> => {
             try {
-                return await supabaseHistoricalClient.getHistoricalMessages(lead.id);
+                if (!organizationId) return [];
+                return await supabaseHistoricalClient.getHistoricalMessages(organizationId, lead.id);
             } catch (dbError) {
                 console.warn('[ChatwootPage] Supabase history failed:', dbError);
                 return [];
@@ -573,7 +574,7 @@ const ConversationsLayer = () => {
         }
 
         return getDisplayMessages(history || []);
-    }, []);
+    }, [organizationId]);
 
     const {
         sendingMessage,

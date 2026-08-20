@@ -36,7 +36,7 @@ interface ManualSaleDialogProps {
 }
 
 export function ManualSaleDialog({ onSuccess, trigger }: ManualSaleDialogProps) {
-    const { user } = useAuth();
+    const { user, organizationId } = useAuth();
     const [open, setOpen] = useState(false);
     const [step, setStep] = useState<"form" | "confirm" | "saving">("form");
     const [values, setValues] = useState<ManualSaleFormValues>(() => ({
@@ -104,7 +104,7 @@ export function ManualSaleDialog({ onSuccess, trigger }: ManualSaleDialogProps) 
                 agencia: values.agencia?.trim() || "",
                 responsable: values.responsable?.trim() || "",
                 target_label: "venta_exitosa",
-            }, user?.id);
+            }, organizationId || '', user?.id);
 
             toast.success("¡Venta manual guardada exitosamente!");
             setOpen(false);

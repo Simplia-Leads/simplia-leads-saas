@@ -7,8 +7,10 @@ import {
     mapSupabaseConversationRowToChatwoot,
     parseDateToUnix,
 } from "../conversation/ConversationMapper";
+import { CW_DATA_PLANE } from "./cwDataPlane";
 
 export interface HistoricalFilters {
+    organizationId: string;
     page?: number;
     q?: string;
     since?: string;
@@ -62,7 +64,8 @@ const mapHistoricalMessages = (rows: unknown): ConversationMessage[] =>
     Array.isArray(rows) ? rows.filter(isRecord).map(mapSupabaseMessageRow) : [];
 
 export const supabaseHistoricalClient = {
-    async getHistoricalConversations(params: HistoricalFilters = {}): Promise<HistoricalConversationResult> {
+    async getHistoricalConversations(params: HistoricalFilters): Promise<HistoricalConversationResult> {
+        if (!params.organizationId) throw new Error("organizationId is required to load historical conversations");
         try {
             const page = params.page || 1;
             const from = (page - 1) * DEFAULT_PAGE_SIZE;
@@ -70,8 +73,9 @@ export const supabaseHistoricalClient = {
 
             let query = supabase
                 .schema("cw")
-                .from("conversations_current")
-                .select("*", { count: "exact" });
+                .from(CW_DATA_PLANE.conversations)
+                .select("*", { count: "exact" })
+                .eq("organization_id", params.organizationId);
 
             if (params.q) {
                 query = query.or(`nombre_completo.ilike.%${params.q}%,celular.ilike.%${params.q}%,meta->sender->>name.ilike.%${params.q}%`);
@@ -106,12 +110,14 @@ export const supabaseHistoricalClient = {
         }
     },
 
-    async getHistoricalMessages(conversationId: number): Promise<ConversationMessage[]> {
+    async getHistoricalMessages(organizationId: string, conversationId: number): Promise<ConversationMessage[]> {
+        if (!organizationId) throw new Error("organizationId is required to load historical messages");
         try {
             const { data, error } = await supabase
                 .schema("cw")
-                .from("messages")
+                .from(CW_DATA_PLANE.messages)
                 .select("*")
+                .eq("organization_id", organizationId)
                 .eq("chatwoot_conversation_id", conversationId)
                 .order("created_at_chatwoot", { ascending: true });
 

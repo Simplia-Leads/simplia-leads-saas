@@ -6,6 +6,7 @@ import { hybridConversationRepository } from "@/infrastructure/conversation/Hybr
 import { labelEventClient } from "@/infrastructure/supabase/LabelEventClient";
 import { supabase } from "@/lib/supabase";
 import type { UnknownRecord } from "@/domain/common/types";
+import { useAuth } from "@/context/useAuth";
 import {
     buildLeadWorkflowAttributeState,
     type LeadWorkflowLead,
@@ -52,6 +53,7 @@ export const useLeadWorkflowUpdate = ({
     refetchContext,
     refetchDashboard,
 }: UseLeadWorkflowUpdateParams) => {
+    const { organizationId } = useAuth();
     const applyLeadWorkflowUpdate = useCallback(async <TLead extends LeadWorkflowLead>({
         lead,
         nextLabels,
@@ -82,7 +84,9 @@ export const useLeadWorkflowUpdate = ({
         await chatwootService.updateConversationLabels(lead.id, nextLabels);
 
         try {
+            if (!organizationId) throw new Error("No se pudo resolver la organización del lead.");
             await labelEventClient.recordConversationLabelChange({
+                organizationId,
                 conversationId: lead.id,
                 previousLabels: lead.labels || [],
                 nextLabels,
@@ -107,7 +111,7 @@ export const useLeadWorkflowUpdate = ({
 
         void reconcileConversationSnapshot(lead.id);
         void Promise.allSettled([refetchContext(), refetchDashboard?.()]);
-    }, [replaceConversation, refetchContext, refetchDashboard]);
+    }, [organizationId, replaceConversation, refetchContext, refetchDashboard]);
 
     return { applyLeadWorkflowUpdate };
 };

@@ -4,7 +4,7 @@
   // invoca el plugin de Cloudflare para Vite (que exigiría Vite >= 6.0.0).
   // El nombre debe coincidir con el Worker ya existente en Cloudflare.
   "name": "simplia-leads-saas",
-  "compatibility_date": "2026-07-16",
+  "compatibility_date": "2026-08-20",
   "assets": {
     "directory": "./dist",
     // Sirve index.html (200) para cualquier ruta que no sea un archivo real,

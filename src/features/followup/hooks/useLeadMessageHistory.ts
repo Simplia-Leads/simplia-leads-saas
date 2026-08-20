@@ -2,6 +2,7 @@ import { useCallback, useState } from "react";
 import { toast } from "sonner";
 import { chatwootService } from "@/services/ChatwootService";
 import { supabaseHistoricalClient } from "@/infrastructure/supabase/SupabaseHistoricalClient";
+import { useAuth } from "@/context/useAuth";
 import type { ConversationMessage, LeadLike } from "@/domain/lead";
 import {
     getDisplayMessages,
@@ -20,6 +21,7 @@ export type LeadMessageHistoryLead = Partial<LeadLike> & {
 };
 
 export const useLeadMessageHistory = <TLead extends LeadMessageHistoryLead>() => {
+    const { organizationId } = useAuth();
     const [historyLead, setHistoryLead] = useState<TLead | null>(null);
     const [isHistoryOpen, setIsHistoryOpen] = useState(false);
     const [historyMessages, setHistoryMessages] = useState<ConversationMessage[]>([]);
@@ -29,8 +31,8 @@ export const useLeadMessageHistory = <TLead extends LeadMessageHistoryLead>() =>
     // mensaje sin reabrir el diálogo ni volver a mostrar el spinner.
     const loadMessages = useCallback(async (lead: Pick<TLead, "id"> & Partial<TLead>) => {
         let messages: ConversationMessage[] = await chatwootService.getMessages(lead.id);
-        if (!messages || messages.length === 0) {
-            messages = await supabaseHistoricalClient.getHistoricalMessages(lead.id);
+        if ((!messages || messages.length === 0) && organizationId) {
+            messages = await supabaseHistoricalClient.getHistoricalMessages(organizationId, lead.id);
         }
 
         const lastMessage = getLastMessage(lead);
@@ -39,7 +41,7 @@ export const useLeadMessageHistory = <TLead extends LeadMessageHistoryLead>() =>
         }
 
         return getDisplayMessages(messages || []);
-    }, []);
+    }, [organizationId]);
 
     const openHistory = useCallback(async (lead: TLead) => {
         setHistoryLead(lead);

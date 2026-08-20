@@ -5,8 +5,10 @@ import { supabaseHistoricalClient } from "@/infrastructure/supabase/SupabaseHist
 import { getChatwootUrl, getDisplayMessages, getLastMessage } from "@/lib/leadDisplay";
 import type { ResolvedConversation } from "@/context/dashboardDataTypes";
 import type { ConversationMessage } from "@/domain/lead";
+import { useAuth } from "@/context/useAuth";
 
 export const useScoringHistory = () => {
+    const { organizationId } = useAuth();
     const [viewingLead, setViewingLead] = useState<ResolvedConversation | null>(null);
     const [historyMessages, setHistoryMessages] = useState<ConversationMessage[]>([]);
     const [loadingHistory, setLoadingHistory] = useState(false);
@@ -30,7 +32,8 @@ export const useScoringHistory = () => {
 
         const fetchSupabaseMessages = async (): Promise<ConversationMessage[]> => {
             try {
-                return await supabaseHistoricalClient.getHistoricalMessages(lead.id);
+                if (!organizationId) return [];
+                return await supabaseHistoricalClient.getHistoricalMessages(organizationId, lead.id);
             } catch (dbError) {
                 console.warn("[ScoringHistory] Supabase history failed:", dbError);
                 return [];

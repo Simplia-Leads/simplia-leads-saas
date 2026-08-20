@@ -2,15 +2,77 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import type { Database } from "../_shared/database.types.ts";
-import { asInsert, CwInsert, toJson } from "../_shared/db-typing.ts";
+import { toJson } from "../_shared/db-typing.ts";
 import { resolveOrganizationChatwootBaseUrl } from "../_shared/chatwoot-instance.ts";
+import { dualUpsertCw, tenantTableName } from "../_shared/tenant-safe-cw.ts";
+import { isServiceRoleRequest } from "../_shared/service-role-auth.ts";
+import { deleteChatwootWebhooksByUrl, ensureChatwootWebhook } from "../_shared/chatwoot-webhooks.ts";
 
 const corsHeaders = {
     "Access-Control-Allow-Origin": "*",
-    "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+    "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type, x-admin-view-organization",
 };
 
 const MAX_CHATWOOT_PAGES = 200;
+const WEBHOOK_SUBSCRIPTIONS = [
+    "conversation_created",
+    "conversation_status_changed",
+    "conversation_updated",
+    "message_created",
+    "message_updated",
+    "contact_created",
+    "contact_updated",
+];
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+const resolveAuthorizedOrganizationFilter = async (
+    req: Request,
+    supabase: ReturnType<typeof createClient<Database>>,
+    serviceRoleKey: string,
+    requestedOrganizationId?: string,
+) => {
+    const authorization = req.headers.get("authorization");
+    if (!authorization) throw new Error("Authorization header is required.");
+
+    if (isServiceRoleRequest(authorization, serviceRoleKey)) {
+        return requestedOrganizationId;
+    }
+
+    const jwt = authorization.replace(/^Bearer\s+/i, "").trim();
+    const { data: userData, error: userError } = await supabase.auth.getUser(jwt);
+    if (userError || !userData.user) throw new Error("Invalid authenticated user.");
+
+    const { data: profile, error: profileError } = await supabase
+        .from("user_profiles")
+        .select("current_organization_id, role")
+        .eq("id", userData.user.id)
+        .maybeSingle();
+    if (profileError || !profile) throw new Error("User profile not found.");
+
+    const currentOrganizationId = profile.current_organization_id
+        ? String(profile.current_organization_id)
+        : "";
+    if (profile.role !== "platform_admin") {
+        if (!UUID_PATTERN.test(currentOrganizationId)) {
+            throw new Error("The user has no active organization.");
+        }
+        if (requestedOrganizationId && requestedOrganizationId !== currentOrganizationId) {
+            throw new Error("Cross-organization synchronization is not allowed.");
+        }
+        return currentOrganizationId;
+    }
+
+    const viewAsOrganizationId = String(
+        req.headers.get("x-admin-view-organization") || requestedOrganizationId || "",
+    );
+    if (!UUID_PATTERN.test(viewAsOrganizationId)) {
+        throw new Error("Platform administrators must select one organization through view-as.");
+    }
+    if (requestedOrganizationId && requestedOrganizationId !== viewAsOrganizationId) {
+        throw new Error("The requested organization does not match the active view-as target.");
+    }
+    return viewAsOrganizationId;
+};
 
 const toIso = (value: unknown) => {
     if (!value) return null;
@@ -226,6 +288,7 @@ const upsertLabelCatalog = async (
     labels: unknown[],
     dashboardAccountId: number,
     chatwootAccountId: string,
+    organizationId: string,
 ) => {
     const rows = labels
         .map((label) => {
@@ -251,9 +314,9 @@ const upsertLabelCatalog = async (
     const activeNormalizedTitles = new Set(rows.map((row) => catalogTextKey(row.title)).filter(Boolean));
     const { data: existingLabels, error: existingError } = await supabase
         .schema("cw")
-        .from("label_catalog")
+        .from(tenantTableName("label_catalog") as never)
         .select("normalized_title")
-        .eq("account_id", dashboardAccountId);
+        .eq("organization_id", organizationId);
 
     if (existingError) throw existingError;
 
@@ -262,24 +325,29 @@ const upsertLabelCatalog = async (
         .filter((normalizedTitle: string) => normalizedTitle && !activeNormalizedTitles.has(normalizedTitle));
 
     if (staleNormalizedTitles.length > 0) {
-        const { error: deleteError } = await supabase
+        const { error: v2DeleteError } = await supabase
+            .schema("cw")
+            .from(tenantTableName("label_catalog") as never)
+            .delete()
+            .eq("organization_id", organizationId)
+            .in("normalized_title", staleNormalizedTitles);
+        if (v2DeleteError) throw v2DeleteError;
+
+        const { error: legacyDeleteError } = await supabase
             .schema("cw")
             .from("label_catalog")
             .delete()
             .eq("account_id", dashboardAccountId)
             .in("normalized_title", staleNormalizedTitles);
-
-        if (deleteError) throw deleteError;
+        if (legacyDeleteError) throw legacyDeleteError;
     }
 
     if (rows.length === 0) return 0;
 
-    const { error } = await supabase
-        .schema("cw")
-        .from("label_catalog")
-        .upsert(asInsert<CwInsert<"label_catalog">[]>(rows), { onConflict: "account_id,normalized_title" });
-
-    if (error) throw error;
+    await dualUpsertCw(supabase, "label_catalog", rows, organizationId, {
+        legacyConflict: "account_id,normalized_title",
+        v2Conflict: "organization_id,normalized_title",
+    });
     return rows.length;
 };
 
@@ -333,6 +401,8 @@ const fetchAttributeDefinitions = async (
 const upsertAttributeDefinitions = async (
     supabase: ReturnType<typeof createClient<Database>>,
     definitions: Record<string, any>[],
+    organizationId: string,
+    chatwootAccountId: number,
 ) => {
     const rows = definitions.map((definition) => ({
         chatwoot_attribute_id: Number(definition.id),
@@ -348,6 +418,7 @@ const upsertAttributeDefinitions = async (
         default_value: definition.default_value ?? null,
         created_at_chatwoot: toIso(definition.created_at),
         updated_at_chatwoot: toIso(definition.updated_at),
+        chatwoot_account_id: chatwootAccountId,
         raw_payload: definition,
         updated_at: new Date().toISOString(),
     })).filter((row) => row.chatwoot_attribute_id && row.attribute_key);
@@ -358,49 +429,11 @@ const upsertAttributeDefinitions = async (
     // chatwoot_attribute_id (attribute_scope,attribute_key is not unique
     // there), confirmed against pg_constraint -- not (attribute_scope,
     // attribute_key) as an older reference schema doc suggested.
-    const { error } = await supabase
-        .schema("cw")
-        .from("attribute_definitions")
-        .upsert(asInsert<CwInsert<"attribute_definitions">[]>(rows), { onConflict: "chatwoot_attribute_id" });
-
-    if (error) throw error;
+    await dualUpsertCw(supabase, "attribute_definitions", rows, organizationId, {
+        legacyConflict: "chatwoot_attribute_id",
+        v2Conflict: "organization_id,chatwoot_attribute_id",
+    });
     return rows.length;
-};
-
-const refreshDashboardDiscovery = async (
-    supabase: ReturnType<typeof createClient<Database>>,
-    dashboardAccountId: number,
-) => {
-    const { data, error } = await supabase
-        .schema("cw")
-        .rpc("refresh_dashboard_discovery", { target_account_id: dashboardAccountId });
-
-    if (error) throw error;
-    return data;
-};
-
-const pruneDashboardLabelSettings = async (
-    supabase: ReturnType<typeof createClient<Database>>,
-    dashboardAccountId: number,
-) => {
-    const { data, error } = await supabase
-        .schema("cw")
-        .rpc("prune_dashboard_settings_labels", { target_account_id: dashboardAccountId });
-
-    if (error) throw error;
-    return data;
-};
-
-const pruneDeletedLabelReferences = async (
-    supabase: ReturnType<typeof createClient<Database>>,
-    dashboardAccountId: number,
-) => {
-    const { data, error } = await supabase
-        .schema("cw")
-        .rpc("prune_deleted_label_references", { target_account_id: dashboardAccountId });
-
-    if (error) throw error;
-    return data;
 };
 
 const buildAttributeHistoryRows = (
@@ -432,13 +465,15 @@ const buildAttributeHistoryRows = (
             ].join(":"),
         };
     })
-    .filter(Boolean);
+    .filter((row): row is NonNullable<typeof row> => Boolean(row));
 
 type AccountTarget = {
     organizationId: string;
     chatwootAccountId: number;
     chatwootBaseUrl: string;
     apiToken: string;
+    webhookRouteToken: string;
+    webhookRoutedAt: string | null;
 };
 
 type SkippedAccount = {
@@ -461,7 +496,7 @@ const resolveAccountTargets = async (
 ): Promise<{ targets: AccountTarget[]; skipped: SkippedAccount[] }> => {
     let query = supabase
         .from("organization_chatwoot_accounts")
-        .select("organization_id, chatwoot_account_id, chatwoot_base_url");
+        .select("organization_id, chatwoot_account_id, chatwoot_base_url, webhook_route_token, webhook_routed_at");
 
     if (organizationIdFilter) {
         query = query.eq("organization_id", organizationIdFilter);
@@ -499,6 +534,8 @@ const resolveAccountTargets = async (
                 fallbackChatwootBaseUrl,
             ),
             apiToken: apiToken as string,
+            webhookRouteToken: String(account.webhook_route_token || ""),
+            webhookRoutedAt: account.webhook_routed_at ? String(account.webhook_routed_at) : null,
         });
     }
 
@@ -527,6 +564,7 @@ const syncAccount = async (params: {
         syncMessages,
         maxPages,
     } = params;
+    const cwV2 = supabase.schema("cw") as any;
 
     // The dashboard keys label_catalog/dashboard_tag_settings/attribute_key_catalog
     // by this account id (see cw.refresh_dashboard_discovery) -- it must be the
@@ -554,10 +592,10 @@ const syncAccount = async (params: {
         return Array.isArray(rawBody) ? rawBody : (rawBody.payload || rawBody);
     };
 
-    const { data: run, error: runError } = await supabase
-        .schema("cw")
-        .from("sync_runs")
+    const { data: run, error: runError } = await cwV2
+        .from(tenantTableName("sync_runs"))
         .insert({
+            organization_id: organizationId,
             sync_type: mode === "full" ? "daily_full" : "daily_delta",
             status: "running",
             chatwoot_account_id: dashboardAccountId,
@@ -595,6 +633,9 @@ const syncAccount = async (params: {
         dashboard_discovery: null as unknown,
         dashboard_settings_prune: null as unknown,
         deleted_label_references_prune: null as unknown,
+        inventory_complete: false,
+        inventory_seen: 0,
+        reconciliation: null as unknown,
     };
 
         try {
@@ -608,6 +649,7 @@ const syncAccount = async (params: {
 
                 const inboxRows = inboxes.map((inbox: any) => ({
                     chatwoot_inbox_id: inbox.id,
+                    chatwoot_account_id: chatwootAccountId,
                     name: inbox.name,
                     website_url: inbox.website_url,
                     channel_type: inbox.channel_type,
@@ -623,36 +665,62 @@ const syncAccount = async (params: {
                     updated_at: new Date().toISOString(),
                 }));
 
-                const { error } = await supabase
-                    .schema("cw")
-                    .from("inboxes")
-                    .upsert(inboxRows, { onConflict: "chatwoot_inbox_id" });
-                if (error) throw error;
+                await dualUpsertCw(supabase, "inboxes", inboxRows, organizationId, {
+                    legacyConflict: "chatwoot_inbox_id",
+                    v2Conflict: "organization_id,chatwoot_inbox_id",
+                });
                 stats.inboxes = inboxRows.length;
             }
 
             const labels = await apiGet("/labels");
             if (Array.isArray(labels)) {
-                stats.labels = await upsertLabelCatalog(supabase, labels, dashboardAccountId, String(chatwootAccountId));
+                stats.labels = await upsertLabelCatalog(
+                    supabase,
+                    labels,
+                    dashboardAccountId,
+                    String(chatwootAccountId),
+                    organizationId,
+                );
             }
 
             const attributeDefinitions = await fetchAttributeDefinitions(apiGet);
-            stats.attribute_definitions = await upsertAttributeDefinitions(supabase, attributeDefinitions);
+            stats.attribute_definitions = await upsertAttributeDefinitions(
+                supabase,
+                attributeDefinitions,
+                organizationId,
+                chatwootAccountId,
+            );
 
             let page = 1;
             const seenConversationIds = new Set<number>();
+            let inventoryComplete = false;
             while (page <= maxPages) {
-                const conversations = await apiGet("/conversations", {
+                const conversationParams: Record<string, string | number> = {
                     page,
                     status: "all",
                     assignee_type: "all",
                     sort_by: "last_activity_at_desc",
-                    since: sinceUnix,
-                    until: untilUnix,
-                });
+                };
+                if (mode !== "full") {
+                    conversationParams.since = sinceUnix;
+                    conversationParams.until = untilUnix;
+                }
+                const conversations = await apiGet("/conversations", conversationParams);
 
-                if (!Array.isArray(conversations) || conversations.length === 0) break;
+                if (!Array.isArray(conversations) || conversations.length === 0) {
+                    inventoryComplete = mode === "full";
+                    break;
+                }
                 stats.pages += 1;
+
+                for (const conversation of conversations) {
+                    const payloadAccountId = optionalNumber(conversation?.account_id);
+                    if (payloadAccountId !== null && payloadAccountId !== chatwootAccountId) {
+                        throw new Error(
+                            `Chatwoot account mismatch for organization ${organizationId}: expected ${chatwootAccountId}, received ${payloadAccountId}`,
+                        );
+                    }
+                }
 
                 const conversationIds = conversations.map((conv: any) => Number(conv.id)).filter(Boolean);
                 const newConversationIds = conversationIds.filter((conversationId: number) => !seenConversationIds.has(conversationId));
@@ -660,10 +728,10 @@ const syncAccount = async (params: {
                 const existingLabels = new Map<number, string[]>();
                 const existingRowsById = new Map<number, Record<string, any>>();
                 if (conversationIds.length > 0) {
-                    const { data: existingRows, error: existingError } = await supabase
-                        .schema("cw")
-                        .from("conversations_current")
+                    const { data: existingRows, error: existingError } = await cwV2
+                        .from(tenantTableName("conversations_current"))
                         .select("chatwoot_conversation_id, labels, custom_attributes, conversation_custom_attributes, contact_custom_attributes")
+                        .eq("organization_id", organizationId)
                         .in("chatwoot_conversation_id", conversationIds);
 
                     if (existingError) throw existingError;
@@ -683,6 +751,7 @@ const syncAccount = async (params: {
                         const occurredAt = toIso(conv.updated_at || conv.last_activity_at || conv.timestamp || Date.now()) || new Date().toISOString();
                         const eventKey = [
                             "sync_diff",
+                            organizationId,
                             conversationId,
                             occurredAt,
                             delta.previous.join("|"),
@@ -709,24 +778,16 @@ const syncAccount = async (params: {
                     })
                     .filter(Boolean);
 
-                if (labelEventRows.length > 0) {
-                    const { error: labelEventError } = await supabase
-                        .schema("cw")
-                        .from("conversation_label_events")
-                        .upsert(asInsert<CwInsert<"conversation_label_events">[]>(labelEventRows), { onConflict: "event_key", ignoreDuplicates: true });
-
-                    if (labelEventError) throw labelEventError;
-                    stats.label_events += labelEventRows.length;
-                }
-
                 const contactRows = conversations
-                    .filter((conv: any) => conv.meta?.sender?.id)
+                    .filter((conv: any) => conv.meta?.sender?.id || conv.contact_id)
                     .map((conv: any) => {
-                        const sender = conv.meta.sender;
-                        const identityKey = sender.phone_number || sender.email || sender.identifier || `cw_${sender.id}`;
+                        const sender = conv.meta?.sender || {};
+                        const contactId = sender.id || conv.contact_id;
+                        const identityKey = sender.phone_number || sender.email || sender.identifier || `cw_${contactId}`;
 
                         return {
-                            chatwoot_contact_id: sender.id,
+                            chatwoot_contact_id: contactId,
+                            chatwoot_account_id: chatwootAccountId,
                             lead_identity_key: identityKey,
                             identifier: sender.identifier,
                             name: sender.name,
@@ -746,11 +807,10 @@ const syncAccount = async (params: {
 
                 const uniqueContacts = uniqueBy(contactRows, "chatwoot_contact_id");
                 if (uniqueContacts.length > 0) {
-                    const { error } = await supabase
-                        .schema("cw")
-                        .from("contacts_current")
-                        .upsert(uniqueContacts, { onConflict: "chatwoot_contact_id" });
-                    if (error) throw error;
+                    await dualUpsertCw(supabase, "contacts_current", uniqueContacts, organizationId, {
+                        legacyConflict: "chatwoot_contact_id",
+                        v2Conflict: "organization_id,chatwoot_contact_id",
+                    });
                     stats.contacts += uniqueContacts.length;
                 }
 
@@ -767,7 +827,7 @@ const syncAccount = async (params: {
                     return {
                         chatwoot_conversation_id: conv.id,
                         chatwoot_contact_id: conv.meta?.sender?.id || conv.contact_id,
-                        chatwoot_account_id: conv.account_id,
+                        chatwoot_account_id: chatwootAccountId,
                         chatwoot_inbox_id: conv.inbox_id,
                         chatwoot_team_id: conv.team_id,
                         assignee_id: conv.assignee_id,
@@ -828,25 +888,37 @@ const syncAccount = async (params: {
                         ...asObject(existingRow.custom_attributes),
                     };
                     const changedAt = toIso(conv.updated_at || conv.last_activity_at || conv.timestamp || Date.now()) || new Date().toISOString();
-                    return buildAttributeHistoryRows(conversationId, previousAttrs, nextAttrs, changedAt, "sync");
+                    return buildAttributeHistoryRows(conversationId, previousAttrs, nextAttrs, changedAt, "sync")
+                        .map((row) => ({ ...row, event_key: `${organizationId}:${row.event_key}` }));
                 });
 
-                if (attributeHistoryRows.length > 0) {
-                    const { error: attributeHistoryError } = await supabase
-                        .schema("cw")
-                        .from("conversation_attribute_history")
-                        .upsert(asInsert<CwInsert<"conversation_attribute_history">[]>(attributeHistoryRows), { onConflict: "event_key", ignoreDuplicates: true });
+                await dualUpsertCw(supabase, "conversations_current", conversationRows, organizationId, {
+                    legacyConflict: "chatwoot_conversation_id",
+                    v2Conflict: "organization_id,chatwoot_conversation_id",
+                });
+                stats.conversations += conversationRows.length;
 
-                    if (attributeHistoryError) throw attributeHistoryError;
-                    stats.attribute_events += attributeHistoryRows.length;
+                // Tenant-safe event tables have a composite FK to the v2
+                // conversation. Persist contacts/conversations first so a
+                // brand-new Chatwoot conversation can emit its initial label
+                // and attribute transitions in the same sync page.
+                if (labelEventRows.length > 0) {
+                    await dualUpsertCw(supabase, "conversation_label_events", labelEventRows as Record<string, unknown>[], organizationId, {
+                        legacyConflict: "event_key",
+                        v2Conflict: "organization_id,event_key",
+                        ignoreDuplicates: true,
+                    });
+                    stats.label_events += labelEventRows.length;
                 }
 
-                const { error: conversationError } = await supabase
-                    .schema("cw")
-                    .from("conversations_current")
-                    .upsert(asInsert<CwInsert<"conversations_current">[]>(conversationRows), { onConflict: "chatwoot_conversation_id" });
-                if (conversationError) throw conversationError;
-                stats.conversations += conversationRows.length;
+                if (attributeHistoryRows.length > 0) {
+                    await dualUpsertCw(supabase, "conversation_attribute_history", attributeHistoryRows, organizationId, {
+                        legacyConflict: "event_key",
+                        v2Conflict: "organization_id,event_key",
+                        ignoreDuplicates: true,
+                    });
+                    stats.attribute_events += attributeHistoryRows.length;
+                }
 
                 for (const conv of conversations) {
                     if (syncMessages === "none") continue;
@@ -889,11 +961,10 @@ const syncAccount = async (params: {
                         };
                     });
 
-                    const { error: messageError } = await supabase
-                        .schema("cw")
-                        .from("messages")
-                        .upsert(messageRows, { onConflict: "chatwoot_message_id" });
-                    if (messageError) throw messageError;
+                    await dualUpsertCw(supabase, "messages", messageRows, organizationId, {
+                        legacyConflict: "chatwoot_message_id",
+                        v2Conflict: "organization_id,chatwoot_message_id",
+                    });
                     stats.messages += messageRows.length;
                 }
 
@@ -904,35 +975,65 @@ const syncAccount = async (params: {
                 );
 
                 if (mode !== "full" && oldestActivity && oldestActivity < sinceUnix) break;
-                if (newConversationIds.length === 0) break;
+                if (newConversationIds.length === 0) {
+                    if (mode === "full") {
+                        throw new Error(`Chatwoot pagination repeated page ${page}; inventory is incomplete`);
+                    }
+                    break;
+                }
                 page += 1;
+            }
+
+            stats.inventory_complete = inventoryComplete;
+            stats.inventory_seen = seenConversationIds.size;
+            if (mode === "full") {
+                if (!inventoryComplete) {
+                    throw new Error(`Complete inventory exceeded max_pages=${maxPages}`);
+                }
+                const { data: reconciliation, error: reconciliationError } = await cwV2.rpc(
+                    "reconcile_conversation_inventory",
+                    {
+                        p_organization_id: organizationId,
+                        p_chatwoot_account_id: chatwootAccountId,
+                        p_seen_conversation_ids: Array.from(seenConversationIds),
+                        p_scan_complete: true,
+                        p_run_id: runId,
+                    },
+                );
+                if (reconciliationError) throw reconciliationError;
+                stats.reconciliation = reconciliation;
             }
 
             // cursor_name carries the chatwoot_account_id so concurrent/looped
             // syncs for different businesses don't overwrite each other's cursor.
-            await supabase
-                .schema("cw")
-                .from("sync_cursor")
-                .upsert({
+            await dualUpsertCw(supabase, "sync_cursor", {
                     cursor_name: `${mode === "full" ? "daily_full" : "daily_delta"}:${chatwootAccountId}`,
+                    chatwoot_account_id: chatwootAccountId,
                     last_since_ts: toIso(sinceUnix),
                     last_until_ts: toIso(untilUnix),
                     cursor_payload: { mode, window_hours: windowHours, sync_messages: syncMessages, max_pages: maxPages },
                     updated_at: new Date().toISOString(),
-                }, { onConflict: "cursor_name" });
+                }, organizationId, {
+                    legacyConflict: "cursor_name",
+                    v2Conflict: "organization_id,cursor_name",
+                });
 
-            stats.dashboard_discovery = await refreshDashboardDiscovery(supabase, dashboardAccountId);
-            stats.dashboard_settings_prune = await pruneDashboardLabelSettings(supabase, dashboardAccountId);
-            stats.deleted_label_references_prune = await pruneDeletedLabelReferences(supabase, dashboardAccountId);
+            stats.dashboard_discovery = {
+                source: "tenant_safe_catalog_v2",
+                labels: stats.labels,
+                attribute_definitions: stats.attribute_definitions,
+            };
+            stats.dashboard_settings_prune = { skipped: "settings_are_organization_scoped" };
+            stats.deleted_label_references_prune = { skipped: "webhook_history_is_immutable" };
 
-            await supabase
-                .schema("cw")
-                .from("sync_runs")
+            await cwV2
+                .from(tenantTableName("sync_runs"))
                 .update({
                     status: "success",
                     finished_at: new Date().toISOString(),
                     stats: toJson(stats),
                 })
+                .eq("organization_id", organizationId)
                 .eq("id", runId);
 
             return {
@@ -944,15 +1045,15 @@ const syncAccount = async (params: {
                 stats,
             };
         } catch (syncError) {
-            await supabase
-                .schema("cw")
-                .from("sync_runs")
+            await cwV2
+                .from(tenantTableName("sync_runs"))
                 .update({
                     status: "error",
                     finished_at: new Date().toISOString(),
                     stats: toJson(stats),
                     error_message: errorMessage(syncError),
                 })
+                .eq("organization_id", organizationId)
                 .eq("id", runId);
 
             throw syncError;
@@ -983,7 +1084,13 @@ serve(async (req) => {
             ? body.sync_messages
             : "recent";
         const maxPages = Math.max(1, Math.min(Number(body.max_pages || MAX_CHATWOOT_PAGES), MAX_CHATWOOT_PAGES));
-        const organizationIdFilter = typeof body.organization_id === "string" ? body.organization_id : undefined;
+        const requestedOrganizationId = typeof body.organization_id === "string" ? body.organization_id : undefined;
+        const organizationIdFilter = await resolveAuthorizedOrganizationFilter(
+            req,
+            supabase,
+            serviceRoleKey,
+            requestedOrganizationId,
+        );
 
         const { targets, skipped } = await resolveAccountTargets(
             supabase,
@@ -994,6 +1101,41 @@ serve(async (req) => {
         const results = [];
         for (const target of targets) {
             try {
+                let webhookRouting: { migrated: boolean; warning?: string } = { migrated: false };
+                if (mode === "full" && target.webhookRouteToken && !target.webhookRoutedAt) {
+                    try {
+                        const legacyUrl = `${supabaseUrl.replace(/\/$/, "")}/functions/v1/chatwoot-label-webhook`;
+                        const routedUrl = `${legacyUrl}?integration=${encodeURIComponent(target.webhookRouteToken)}`;
+                        const { secret } = await ensureChatwootWebhook(
+                            target.chatwootBaseUrl,
+                            target.chatwootAccountId,
+                            target.apiToken,
+                            routedUrl,
+                            "SimpliaLeads Sync",
+                            WEBHOOK_SUBSCRIPTIONS,
+                        );
+                        const { error: secretError } = await supabase.rpc("set_organization_secret", {
+                            p_organization_id: target.organizationId,
+                            p_secret_key: "chatwoot_webhook_secret",
+                            p_secret_value: secret,
+                        });
+                        if (secretError) throw secretError;
+                        await deleteChatwootWebhooksByUrl(
+                            target.chatwootBaseUrl,
+                            target.chatwootAccountId,
+                            target.apiToken,
+                            [legacyUrl],
+                        );
+                        const { error: routedError } = await supabase
+                            .from("organization_chatwoot_accounts")
+                            .update({ webhook_routed_at: new Date().toISOString() } as never)
+                            .eq("organization_id", target.organizationId);
+                        if (routedError) throw routedError;
+                        webhookRouting = { migrated: true };
+                    } catch (webhookError) {
+                        webhookRouting = { migrated: false, warning: errorMessage(webhookError) };
+                    }
+                }
                 const result = await syncAccount({
                     supabase,
                     chatwootBase: target.chatwootBaseUrl,
@@ -1005,7 +1147,7 @@ serve(async (req) => {
                     syncMessages,
                     maxPages,
                 });
-                results.push(result);
+                results.push({ ...result, webhookRouting });
             } catch (accountError) {
                 results.push({
                     success: false,
