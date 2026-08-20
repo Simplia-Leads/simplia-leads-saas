@@ -5,16 +5,34 @@ la llena. Cubre el tramo que va desde *pago aprobado* hasta *asistente generado 
 
 | Documento | Audiencia | Qué es | Estado |
 |---|---|---|---|
-| `KIT_DATOS_PREVIOS_ONBOARDING_v1.0.md` / `.docx` | **Cliente** | SL-ONB-001. Todo lo que el negocio debe tener listo antes de la sesión, bloque por bloque, con las ramas citas/reuniones separadas, la guía de cálculo de ticket/LTV/CAC y los checklists de credenciales | 🟢 |
-| `GUION_Y_ACTA_REUNION_CONFIGURACION_INICIAL_v1.0.md` / `.docx` | **Interna** | SL-ONB-002. Gate de entrada, agenda de los 120 minutos, guion de conducción con plan B por bloque, acta a llenar en vivo, métricas de mejora continua y los guiones de los 5 videos guía | 🟢 |
-| `plantillas/Plantilla_Catalogo_SimpliaLeads_v1.0.xlsx` | **Cliente** | Catálogo, preguntas filtro, sedes, datos internos y checklist de accesos, en el formato exacto que consume el producto | 🟢 |
+| `KIT_DATOS_PREVIOS_ONBOARDING_v1.0.md` / `.docx` | **Cliente** | SL-ONB-001 v1.1. **El paquete completo que recibe el negocio**: qué preparar bloque por bloque, las ramas citas/reuniones, la guía de cálculo de ticket/LTV/CAC, los requisitos reales de Meta para WhatsApp/Facebook/Instagram, los checklists de credenciales y —en el Anexo B— los guiones de los 5 videos guía | 🟢 |
+| `GUION_Y_ACTA_REUNION_CONFIGURACION_INICIAL_v1.0.md` / `.docx` | **Interna** | SL-ONB-002 v1.1. Gate de entrada, agenda de los 120 minutos, guion de conducción con plan B por bloque, acta que se llena en vivo (con el registro de preguntas **y respuestas** del cliente) y métricas de mejora continua | 🟢 |
+| `../../public/plantillas/Plantilla_Catalogo_SimpliaLeads.xlsx` | **Cliente** | Solo productos y servicios, en el formato exacto que consume el producto | 🟢 |
+
+## Por qué la plantilla vive en `public/` y no aquí
+
+Porque tiene **dos consumidores y debe ser un solo archivo**: la app la sirve para que el editor de
+catálogo ofrezca "Descarga la plantilla de Excel"
+(`src/shared/ui/catalog/CatalogEditor.tsx`, constante `CATALOG_TEMPLATE_URL`), e Implementación adjunta
+ese mismo archivo al correo de T-7. **El nombre no lleva versión a propósito**: la URL de descarga tiene
+que ser estable, o los correos ya enviados quedan apuntando a un enlace roto. La versión va dentro del
+archivo, en la hoja «Instrucciones».
+
+## Alcance de la plantilla: solo catálogo
+
+La plantilla es **el archivo que el negocio sube en el paso "Productos y servicios"**, en la sección
+"Documentos". Por eso tiene dos hojas y nada más. Sedes, preguntas filtro y datos internos **no van
+ahí**: se tipean en otros pasos del wizard, así que se recogen en el kit (§4, §6.5 y §7.1) como tablas
+para llenar. Meter esos datos en un archivo que se sube al catálogo los volvería fragmentos de búsqueda
+del asistente, que es exactamente lo que no se quiere.
 
 ## Reglas de mantenimiento
 
 1. **Los `.md` son la fuente canónica.** Los `.docx` se regeneran con
    `python scripts/docs_generation/generate_onboarding_cliente_docs.py` y el `.xlsx` con
    `python scripts/docs_generation/build_catalog_template_xlsx.py`. **Nunca editar el Word ni el Excel a mano**:
-   el siguiente que regenere pisa el cambio.
+   el siguiente que regenere pisa el cambio. (Si el script falla con `PermissionError`, es que el archivo
+   está abierto en Word o Excel: ciérralo y vuelve a correrlo.)
 2. **El kit y el guion se editan juntos.** Si cambia lo que se le pide al cliente, cambia lo que se
    conduce en la sesión.
 3. **Los límites numéricos se verifican antes de reenviar el kit a un cliente nuevo.** Los del catálogo
@@ -22,9 +40,18 @@ la llena. Cubre el tramo que va desde *pago aprobado* hasta *asistente generado 
    `billing_settings.bre_catalog_limits`; los valores por defecto viven en `src/domain/bre/catalog.ts`
    (`CATALOG_DEFAULT_LIMITS`). Los del árbol de preguntas filtro están en
    `src/domain/bre/qualifyingTree.ts` y los de datos internos en `src/domain/business/internalBusinessData.ts`.
-4. **Los guiones de video de este anexo no están en el catálogo del Centro de Ayuda.** Si alguno se
+4. **Los guiones de video del Anexo B no están en el catálogo del Centro de Ayuda.** Si alguno se
    publica ahí, se registra regenerando `docs/help-center/Plan_Centro_Ayuda_Soporte_Videos_SimpliaLeads_v2.md`
    con su script, nunca copiando la ficha.
+
+## Pendientes conocidos
+
+- **Grabar los 5 videos guía.** Los guiones están listos (kit, Anexo B); la tabla de enlaces dice
+  "pendiente" hasta que existan las URLs de Loom.
+- **Capturas propias de los flujos de Meta.** Hoy el kit enlaza a las guías oficiales de Chatwoot y Meta,
+  que traen sus propias imágenes. Capturas de Simplia envejecen rápido (Meta rediseña esas pantallas
+  varias veces al año), así que la decisión por ahora es enlazar y apoyarse en el Video 5.
+- **Ensayo cronometrado de los 120 minutos** y contraste campo por campo del kit contra el wizard en vivo.
 
 ## Relación con otros documentos
 
@@ -34,12 +61,29 @@ la llena. Cubre el tramo que va desde *pago aprobado* hasta *asistente generado 
   Para el alta de un negocio nuevo manda esta carpeta.
 - `docs/catalogo/CATALOGO_RAG_Y_PREGUNTAS_FILTRO.md` — el detalle técnico de por qué el índice del
   catálogo va en el prompt y el detalle por búsqueda, y el modelo del árbol condicional.
-- `docs/help-center/` — los videos del producto y la operación de soporte posterior al alta.
 - `docs/integraciones/CANALES_DE_CHATWOOT.md` §4 — el runbook de Simplia para conectar Facebook,
-  Instagram y TikTok cuando el cliente los pide en la sesión.
-- `docs/integraciones/META_ADS_Y_CAPI.md` — configuración de Meta después del alta.
-- `docs/business/SL-PMO-014_Meta_Ads_y_CAPI_Opcionales_v1.0.md` — por qué Meta es opcional y las
-  integraciones obligatorias son 3.
+  Instagram y TikTok cuando el cliente los pide en la sesión, y la explicación de por qué esos tres no
+  se pueden crear por API.
+- `docs/integraciones/META_ADS_Y_CAPI.md` — configuración de Meta Ads y CAPI después del alta.
+- `docs/help-center/` — los videos del producto y la operación de soporte posterior al alta.
+- `docs/business/SL-PMO-013` y `SL-PMO-014` — por qué los canales de Meta son asistidos y por qué Meta
+  Ads/CAPI son opcionales.
+
+## Fuentes externas citadas en el kit
+
+Los requisitos de canales no los pone Simplia, así que el kit enlaza a la fuente oficial y esta carpeta
+guarda de dónde salieron (revisadas el 2026-08-20):
+
+- [Chatwoot — WhatsApp channel](https://www.chatwoot.com/hc/user-guide/articles/1677832735-how-to-setup-a-whats_app-channel)
+  y [flujo manual](https://www.chatwoot.com/hc/user-guide/articles/1756799850-how-to-setup-a-whats_app-channel-manual-flow):
+  un número no puede estar atado a otro flujo de alta salvo migración.
+- [Meta — Phone numbers](https://developers.facebook.com/docs/whatsapp/phone-numbers): *"Numbers already
+  in use with WhatsApp cannot be registered unless they are deleted first"*, deben poder recibir SMS o
+  llamada, no se admiten códigos cortos, y los 1-800 deben aceptar llamadas internacionales.
+- [Chatwoot — Facebook channel](https://www.chatwoot.com/hc/user-guide/articles/1677778588-how-to-setup-a-facebook-channel):
+  *"Enable all permissions shown in the list"*.
+- [Chatwoot — Instagram channel](https://www.chatwoot.com/hc/user-guide/articles/1744361165-how-to-setup-an-instagram-channel-via-instagram-login):
+  cuenta profesional y permiso de acceso a mensajes.
 
 ## Hallazgos de producto abiertos que este proceso expone
 

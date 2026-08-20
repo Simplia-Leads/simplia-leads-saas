@@ -430,18 +430,19 @@ SPECS = [
             "Todo lo que tu negocio debe tener listo antes de la sesión de configuración inicial, "
             "para que en dos horas tu asistente quede funcionando"
         ),
-        header="SL-ONB-001  |  Kit de datos previos  |  v1.0",
+        header="SL-ONB-001  |  Kit de datos previos  |  v1.1",
         footer="SimpliaLeads · Documento para el cliente · Agosto 2026",
         meta=[
-            ("Código / versión", "SL-ONB-001 · v1.0"),
+            ("Código / versión", "SL-ONB-001 · v1.1"),
             ("Fecha", "20 de agosto de 2026"),
             ("Estado", "Vigente"),
             ("Audiencia", "Negocio que acaba de contratar SimpliaLeads"),
-            ("Documento adjunto", "Plantilla_Catalogo_SimpliaLeads_v1.0.xlsx"),
+            ("Archivo adjunto", "Plantilla_Catalogo_SimpliaLeads.xlsx"),
         ],
         callout=(
-            "Devuelve este kit lleno 3 días antes de tu sesión. Lo que más se atrasa son las cuentas de "
-            "Google y de OpenAI (sección 11): créalas primero, el resto se llena en una tarde."
+            "Devuelve este kit lleno 3 días antes de tu sesión. Lo que más se atrasa no son los datos de "
+            "tu negocio, sino las cuentas: Google, OpenAI y tus canales de Meta (sección 11). Empieza por "
+            "ahí y por los videos 2, 3 y 5 del Anexo B; el resto se llena en una tarde."
         ),
         control=[
             ["Fuente canónica", "KIT_DATOS_PREVIOS_ONBOARDING_v1.0.md"],
@@ -460,10 +461,10 @@ SPECS = [
             "Cómo se conducen los 120 minutos en los que el negocio configura su asistente, "
             "qué se registra en cada sesión y cómo eso corrige el proceso"
         ),
-        header="SL-ONB-002  |  Guion y acta de configuración inicial  |  v1.0",
+        header="SL-ONB-002  |  Guion y acta de configuración inicial  |  v1.1",
         footer="SimpliaLeads · Documento interno controlado · Agosto 2026",
         meta=[
-            ("Código / versión", "SL-ONB-002 · v1.0"),
+            ("Código / versión", "SL-ONB-002 · v1.1"),
             ("Fecha", "20 de agosto de 2026"),
             ("Estado", "Vigente"),
             ("Audiencia", "Implementación, Account Management, Soporte"),

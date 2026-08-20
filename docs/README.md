@@ -125,9 +125,9 @@ que era de 45-60 min y anterior al wizard actual.
 
 | Documento | Código | Qué es | Estado |
 |---|---|---|---|
-| `KIT_DATOS_PREVIOS_ONBOARDING_v1.0.md` / `.docx` | SL-ONB-001 | Entregable al **cliente**: todo lo que debe tener listo antes de la sesión, con las ramas citas/reuniones separadas, la guía de cálculo de ticket/LTV/CAC, los límites reales del catálogo y los checklists de credenciales | 🟢 |
-| `GUION_Y_ACTA_REUNION_CONFIGURACION_INICIAL_v1.0.md` / `.docx` | SL-ONB-002 | **Interno**: gate de entrada, agenda de los 120 minutos, guion de conducción con plan B por bloque, acta que se llena en vivo, métricas de mejora continua y los guiones de los 5 videos guía | 🟢 |
-| `plantillas/Plantilla_Catalogo_SimpliaLeads_v1.0.xlsx` | — | Catálogo, preguntas filtro, sedes, datos internos y checklist de accesos, en el formato exacto que consume el producto | 🟢 |
+| `KIT_DATOS_PREVIOS_ONBOARDING_v1.0.md` / `.docx` | SL-ONB-001 | Entregable al **cliente** y paquete completo: qué preparar bloque por bloque, ramas citas/reuniones, guía de cálculo de ticket/LTV/CAC, los requisitos reales de Meta para WhatsApp/Facebook/Instagram, los checklists de credenciales y los guiones de los 5 videos guía (Anexo B) | 🟢 |
+| `GUION_Y_ACTA_REUNION_CONFIGURACION_INICIAL_v1.0.md` / `.docx` | SL-ONB-002 | **Interno**: gate de entrada, agenda de los 120 minutos, guion de conducción con plan B por bloque, acta que se llena en vivo (preguntas **y respuestas** del cliente) y métricas de mejora continua | 🟢 |
+| `public/plantillas/Plantilla_Catalogo_SimpliaLeads.xlsx` | — | **Solo productos y servicios**: es el archivo que el negocio sube en ese paso del wizard. Vive en `public/` porque la app lo ofrece como descarga desde el editor de catálogo | 🟢 |
 
 Los `.md` son la fuente: los `.docx` se regeneran con `scripts/docs_generation/generate_onboarding_cliente_docs.py`
 y el `.xlsx` con `scripts/docs_generation/build_catalog_template_xlsx.py`. Ver el `README.md` de la carpeta.

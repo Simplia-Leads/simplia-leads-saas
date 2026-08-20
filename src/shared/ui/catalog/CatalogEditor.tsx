@@ -43,7 +43,13 @@ interface CatalogEditorProps {
     items: CatalogEditorItem[];
     onItemsChange: (items: CatalogEditorItem[]) => void;
     documents: CatalogEditorDocument[];
-    limits: { maxFiles: number; maxFileBytes: number; maxTotalBytes: number; allowedExtensions: string[] };
+    limits: {
+        maxFiles: number;
+        maxFileBytes: number;
+        maxTotalBytes: number;
+        maxCatalogItems: number;
+        allowedExtensions: string[];
+    };
     usage: { files: number; totalBytes: number };
     onUpload: (file: File) => void;
     onDeleteDocument: (documentId: string) => void;
@@ -53,6 +59,14 @@ interface CatalogEditorProps {
 }
 
 const CURRENCIES = ["USD", "EUR", "COP", "MXN", "PEN", "CLP", "ARS", "BRL"];
+
+/**
+ * Se sirve desde `public/`, así que la ruta es absoluta y estable. El nombre del
+ * fichero NO lleva versión a propósito: los correos de implantación y este
+ * enlace apuntan al mismo sitio, y versionarlo rompería los enlaces ya enviados.
+ * Lo genera `scripts/docs_generation/build_catalog_template_xlsx.py`.
+ */
+const CATALOG_TEMPLATE_URL = "/plantillas/Plantilla_Catalogo_SimpliaLeads.xlsx";
 
 const formatBytes = (bytes: number): string => {
     if (bytes < 1024) return `${bytes} B`;
@@ -106,6 +120,7 @@ export const CatalogEditor = ({
     const filesLeft = Math.max(limits.maxFiles - usage.files, 0);
     const bytesLeft = Math.max(limits.maxTotalBytes - usage.totalBytes, 0);
     const accept = limits.allowedExtensions.map((extension) => `.${extension}`).join(",");
+    const itemsLeft = Math.max(limits.maxCatalogItems - items.length, 0);
 
     return (
         <div className="space-y-8">
@@ -115,6 +130,11 @@ export const CatalogEditor = ({
                     <p className="text-sm text-[#5F6F8C]">
                         Lo que el asistente debe saber que vendes. Con esto responde qué ofreces y orienta al cliente
                         antes de agendar.
+                    </p>
+                    <p className="mt-1 text-xs text-[#5F6F8C]">
+                        Puedes cargar hasta {limits.maxCatalogItems} fichas ({items.length} cargadas, te quedan {itemsLeft}).
+                        ¿Tienes más productos? Carga aquí los principales y sube el resto como documento en la sección de
+                        abajo: el asistente igual los consulta.
                     </p>
                 </div>
 
@@ -250,8 +270,20 @@ export const CatalogEditor = ({
                         con datos exactos, sin que tengas que escribirlos uno por uno.
                     </p>
                     <p className="mt-1 text-xs text-[#5F6F8C]">
-                        {limits.allowedExtensions.join(", ").toUpperCase()} · hasta {formatBytes(limits.maxFileBytes)} por archivo ·
+                        Solo se aceptan {limits.allowedExtensions.join(", ").toUpperCase()} · hasta {formatBytes(limits.maxFileBytes)} por archivo ·
                         te quedan {filesLeft} de {limits.maxFiles} archivos y {formatBytes(bytesLeft)} de espacio.
+                        Un PDF escaneado no sirve: el texto tiene que poder seleccionarse.
+                    </p>
+                    <p className="mt-2 text-xs text-[#5F6F8C]">
+                        ¿No sabes con qué formato subirlo?{" "}
+                        <a
+                            href={CATALOG_TEMPLATE_URL}
+                            download
+                            className="font-medium text-[#773AFB] underline underline-offset-2"
+                        >
+                            Descarga la plantilla de Excel
+                        </a>{" "}
+                        y súbela llena. También sirve tu propio catálogo o lista de precios tal como los tengas hoy.
                     </p>
                 </div>
 

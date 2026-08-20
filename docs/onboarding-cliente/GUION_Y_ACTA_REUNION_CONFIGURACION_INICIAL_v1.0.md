@@ -3,12 +3,12 @@
 | Campo | Valor |
 |-------|-------|
 | Código | SL-ONB-002 |
-| Versión | 1.0 |
+| Versión | 1.1 |
 | Estado | **Vigente** |
 | Fecha | 20 de agosto de 2026 |
 | Responsable | Simplia — Implementación |
 | Audiencia | **Uso interno.** Implementación, Account Management, Soporte |
-| Documento hermano | `KIT_DATOS_PREVIOS_ONBOARDING_v1.0.md` (se entrega al cliente) |
+| Documento hermano | `KIT_DATOS_PREVIOS_ONBOARDING_v1.0.md` (se entrega al cliente; incluye los videos guía) |
 | Modalidad | Una sesión de **120 minutos**. **El cliente comparte pantalla y llena**; Simplia guía |
 
 ## Control documental
@@ -16,6 +16,7 @@
 | Versión | Fecha | Cambio |
 |---------|-------|--------|
 | 1.0 | 2026-08-20 | Primera edición. Reemplaza operativamente la "reunión de alta" de `docs/journey/SIMPLIALEADS CUSTOMER EXPERIENCE ALTA CLIENTE.md` §7, que era de 45-60 min y anterior al wizard actual. |
+| 1.1 | 2026-08-20 | Los guiones de video salen de aquí y pasan al Anexo B del kit, que es el paquete que recibe el cliente. Sedes y preguntas filtro dejan de pedirse en el Excel (que queda reducido a productos y servicios) y se llenan en el kit. Se añaden los requisitos de canales de Meta al gate y el registro de **respuestas** en el acta, no solo de preguntas. |
 
 ---
 
@@ -56,6 +57,9 @@ Decisión de producto, no de conveniencia: el negocio va a seguir editando su ca
 - Preguntas filtro sin diseñar → se dejan desactivadas y se retoman después desde Asistente de Ventas.
 - Meta Ads y CAPI → opcionales, se configuran después desde Integraciones.
 - Canales asistidos (Facebook, Instagram, TikTok) → se abre el ticket al cierre.
+- Canales de Meta sin preparar → no bloquea la sesión (el asistente se genera igual), pero **sí bloquea que el negocio reciba mensajes**, que es lo que él percibe como "estar funcionando". Si el número de WhatsApp no está liberado o falta el portafolio comercial, dilo en la apertura y deja fecha comprometida en el acta: es lo que más se subestima.
+
+> **Lo que el cliente cree que es rápido y no lo es.** Liberar un número que hoy tiene WhatsApp Business implica borrar esa cuenta y perder el historial de esos chats — es una decisión de negocio, no un trámite, y conviene que la tome antes de la sesión, no en caliente. La verificación del negocio en Meta puede tardar días. Si el kit llega con la sección 11.6 vacía, llama por teléfono: no se resuelve por correo.
 
 ### 2.3 Guion para reprogramar sin fricción
 
@@ -69,9 +73,9 @@ Nunca se reprograma por correo seco. Siempre con una fecha alternativa concreta 
 
 ### 3.1 T-7 · Envío
 
-- Enviar el kit (`.docx`), la plantilla (`.xlsx`) y los 5 videos guía.
+- Enviar **dos archivos**: el kit (`.docx`, que ya trae dentro los 5 videos guía en su Anexo B) y la plantilla de productos y servicios (`.xlsx`). Nada más — un tercer adjunto hace que no se abra ninguno.
 - Agendar la sesión de 120 minutos con los 3 roles presentes.
-- Confirmar quién será el dueño de la cuenta de Google. Es la decisión que más se atrasa.
+- Señalar en el correo las **tres decisiones que más se atrasan**, para que empiecen esa misma semana: qué cuenta de Google se conecta, qué número se usará para WhatsApp, y quién administra el portafolio comercial de Meta.
 
 ### 3.2 T-3 · Revisión del kit devuelto
 
@@ -157,7 +161,7 @@ Es el bloque más largo y donde más se desborda el tiempo.
 
 > *"Vamos a cargar lo que vendes en dos capas. Los nombres y precios los va a tener siempre presentes, así que ponlos como los dice tu cliente, no como los tienes en tu sistema. El detalle largo va en los documentos, que consulta cuando hace falta."*
 
-- **Pedir:** la hoja "Productos y servicios" del Excel, abierta al lado.
+- **Pedir:** la plantilla `Plantilla_Catalogo_SimpliaLeads.xlsx` llena, abierta al lado. Es el único archivo que se sube dentro de la configuración; si el cliente prefirió mandar su propio catálogo o lista de precios, sirve igual.
 - **Regla de tiempo:** máximo **10 fichas tecleadas en vivo**. El resto se sube como documento o se completa después.
 - **Vigilar:** el PDF escaneado. Verificar en vivo que el documento pasa a estado "Listo" y no a "Con error".
 - **Plan B:** subir el Excel del cliente tal cual como documento y cargar solo las 5 fichas más vendidas. Deuda en el acta.
@@ -166,7 +170,7 @@ Es el bloque más largo y donde más se desborda el tiempo.
 
 > *"Esto es opcional y es válido no usarlo. Sirve si vendes cosas muy distintas y necesitas saber cuál le interesa al cliente antes de agendar, o si prefieres no agendar a quien no califica."*
 
-- **Pedir:** el árbol del kit §6 ya diseñado en papel.
+- **Pedir:** la tabla §6.5 del kit, ya diseñada.
 - **Regla:** **no se diseña el árbol en vivo.** Si el cliente llega sin él, se dejan desactivadas y se agenda una llamada de 20 minutos aparte. Diseñar un árbol condicional improvisando consume los 15 minutos y sale mal.
 - **Vigilar:** que los valores guardados en "Producto de interés" coincidan con nombres reales del catálogo.
 - **Plan B:** desactivadas. No bloquea nada.
@@ -182,7 +186,7 @@ Es el bloque más largo y donde más se desborda el tiempo.
 
 > *"Escribe la dirección lo más completa posible, con ciudad y una referencia. Con eso el asistente aprende solo a reconocer cómo la llaman tus clientes: 'la del norte', 'la que está junto al centro comercial'."*
 
-- **Pedir:** la hoja "Sedes" del Excel.
+- **Pedir:** la sección 7.1 del kit, una tabla por sede.
 - **Vigilar:** los horarios por día. Es donde aparece que el sábado abre distinto y nadie lo recordaba. Preguntarlo explícitamente: *"¿los sábados atienden? ¿en qué horario?"*
 - **Plan B:** cargar la sede principal completa y las demás con horario provisional, marcado como deuda con fecha.
 
@@ -291,15 +295,33 @@ Los 15 minutos más delicados. El cliente pega sus propias credenciales.
 |---|---|---|---|
 | | | | |
 
-### 6.6 Preguntas que hizo el cliente
+### 6.6 Preguntas del cliente y qué se le respondió
 
-Insumo directo para nuevas preguntas frecuentes del Centro de Ayuda y para el guion de los videos. **Transcribir textual, no interpretar.**
+**Esta es la sección que más vale del acta.** Es el único registro de qué no se entiende del producto, y es el insumo directo de las preguntas frecuentes del Centro de Ayuda, de los videos guía y de la siguiente versión del kit.
 
-| # | Pregunta textual | ¿Está cubierta en el kit o en un video? |
+**Cómo llenarla bien:**
+
+- **Transcribir la pregunta textual**, con las palabras del cliente. Si preguntó "¿y esto me cobra por cada mensaje que mande el robot?", eso se escribe, no "consulta sobre facturación": las palabras del cliente son las que después hay que usar en la respuesta.
+- **Anotar la respuesta que se le dio**, aunque haya sido improvisada. Si dos implementadores responden distinto a la misma pregunta, eso es un problema que solo se detecta comparando actas.
+- Marcar si la respuesta **ya estaba** en el kit o en un video. Si estaba y el cliente igual preguntó, el problema no es que falte información: es que está mal ubicada o mal redactada, y eso se arregla distinto.
+- Registrar también las preguntas que **no se supieron responder**. Son las más valiosas y las que más tienden a no escribirse.
+
+| # | Pregunta textual del cliente | Qué se le respondió | ¿Ya estaba en el kit o un video? | ¿Dónde? | Acción |
+|---|---|---|---|---|---|
+| 1 | | | ☐ Sí ☐ No ☐ No se supo responder | | ☐ FAQ ☐ Video ☐ Kit ☐ Ninguna |
+| 2 | | | ☐ Sí ☐ No ☐ No se supo responder | | ☐ FAQ ☐ Video ☐ Kit ☐ Ninguna |
+| 3 | | | ☐ Sí ☐ No ☐ No se supo responder | | ☐ FAQ ☐ Video ☐ Kit ☐ Ninguna |
+| 4 | | | ☐ Sí ☐ No ☐ No se supo responder | | ☐ FAQ ☐ Video ☐ Kit ☐ Ninguna |
+| 5 | | | ☐ Sí ☐ No ☐ No se supo responder | | ☐ FAQ ☐ Video ☐ Kit ☐ Ninguna |
+
+### 6.6.1 Momentos de confusión (aunque no haya habido pregunta)
+
+Un cliente que se queda callado, que duda antes de hacer clic o que llena un campo mal y hay que corregirlo **no siempre pregunta**, y sin embargo acaba de señalar un problema. Anótalos: valen tanto como las preguntas.
+
+| Dónde pasó | Qué se observó | Qué se hizo |
 |---|---|---|
-| 1 | | ☐ Sí ☐ No |
-| 2 | | ☐ Sí ☐ No |
-| 3 | | ☐ Sí ☐ No |
+| | | |
+| | | |
 
 ### 6.7 Deuda pendiente
 
@@ -372,9 +394,11 @@ El acta no es un trámite: es el instrumento con el que este proceso se corrige 
 Una hora al mes, con las actas del período sobre la mesa:
 
 1. **Si un bloque se pasa de tiempo en 3 de cada 5 sesiones**, el problema no es el cliente: es el kit o el guion. Se corrige el documento, no se le pide al implementador que "vaya más rápido".
-2. **Las preguntas de 6.6 que se repiten** se convierten en preguntas frecuentes del Centro de Ayuda o en un video nuevo.
-3. **Los hallazgos de 6.8 que se repiten** se elevan como pedido de producto con la evidencia de cuántas sesiones los reportaron.
-4. **Cada cambio acordado se refleja en el kit y en este guion**, y se sube la versión de ambos. Un aprendizaje que vive solo en la cabeza del implementador se pierde en la siguiente rotación.
+2. **Las preguntas de 6.6 que se repiten** se convierten en preguntas frecuentes del Centro de Ayuda o en un video nuevo. Se agrupan por tema y se ordenan por frecuencia: las 3 más repetidas del mes se resuelven sí o sí.
+3. **Las preguntas que ya estaban cubiertas y aun así se hicieron** se tratan aparte: ahí no falta contenido, sobra o está mal ubicado. La acción correcta suele ser mover la información antes en el kit, no escribir más.
+4. **Las respuestas distintas a la misma pregunta** (comparando actas de distintos implementadores) se cierran acordando una respuesta única y escribiéndola en el guion.
+5. **Los hallazgos de 6.8 que se repiten** se elevan como pedido de producto con la evidencia de cuántas sesiones los reportaron.
+6. **Cada cambio acordado se refleja en el kit y en este guion**, y se sube la versión de ambos. Un aprendizaje que vive solo en la cabeza del implementador se pierde en la siguiente rotación.
 
 ### 9.3 Regla de paridad
 
@@ -382,97 +406,18 @@ Estos dos documentos se editan **siempre juntos**: si cambia lo que se le pide a
 
 ---
 
-## Anexo A · Guiones de los videos guía
+## Anexo A · Los videos guía
 
-Cinco videos de preparación que se envían con el kit en T-7. Formato alineado con `docs/help-center/Plan_Centro_Ayuda_Soporte_Videos_SimpliaLeads_v2.md`.
+**Los guiones completos viven en el Anexo B del kit** (`KIT_DATOS_PREVIOS_ONBOARDING_v1.0.md`), no aquí. La razón es simple: el kit es el paquete que recibe el cliente, y un video cuyo guion está en un documento interno es un video que el cliente no sabe que existe.
 
-**Reglas de contenido, heredadas del plan del Centro de Ayuda:** máximo 5 minutos; nunca decir "BRE" (se dice "configuración inicial"); nunca mostrar Chatwoot como algo que el cliente configura; grabación en Loom privado, sin datos sensibles en pantalla.
+| # | Video | Cubre | Duración |
+|---|---|---|---|
+| 1 | Cómo llenar el kit y la plantilla | Todo el kit | 5 min |
+| 2 | Crear tu cliente OAuth de Google | §11.1 | 5 min |
+| 3 | Crear tu cuenta y clave de OpenAI con saldo | §11.2 | 4 min |
+| 4 | Diseñar tus preguntas filtro | §6 | 5 min |
+| 5 | Preparar tus canales de Meta | §11.6 | 6 min |
 
-> Si alguno de estos videos se publica en el Centro de Ayuda del producto, se registra en el plan de videos **regenerándolo** con `scripts/docs_generation/create_help_center_video_plan_docx.py`, nunca copiando la ficha a mano.
+**Reglas de grabación**, heredadas del plan del Centro de Ayuda: máximo 5 minutos (el 5 es la excepción, 6); nunca decir "BRE" — se dice "configuración inicial"; nunca mostrar Chatwoot como algo que el cliente configura; Loom privado, sin datos sensibles en pantalla.
 
-### Video guía 1. Cómo llenar tu kit de datos previos
-
-- **Sección:** Onboarding · **Duración objetivo:** 5 min · **Audiencia:** dueño, gerente, jefe comercial
-- **Objetivo:** que el cliente sepa qué se le pide, por qué, y en qué orden llenarlo.
-- **Pantalla o flujo:** el `.docx` del kit y el `.xlsx` de la plantilla, lado a lado.
-
-| Tiempo | Voz en off | Pantalla / acción |
-|---|---|---|
-| 0:00-0:30 | "En una sesión de dos horas vamos a dejar a tu asistente listo para atender a tus clientes. Para que esas dos horas alcancen, hay información que solo tú tienes y que conviene preparar antes. Este video te muestra exactamente qué es." | Portada del kit |
-| 0:30-1:10 | "Lo primero, y lo que más pesa: decidir si tu asistente agenda citas o reuniones. Citas es cuando tu cliente tiene que ir a un lugar. Reuniones es cuando la conversación es virtual y quieres un enlace de Google Meet automático. Esta decisión cambia todo lo demás, así que tómala con calma." | Sección 1, tabla comparativa |
-| 1:10-1:50 | "Casi toda la información de tu negocio la vamos a sacar de tu sitio web y tus redes. No tienes que escribirla. Lo que sí necesitamos que prepares son cuatro números que no están en internet: tu ticket promedio, tu LTV, tu CAC y tu modelo de negocio." | Sección 0.2 y luego sección 4 |
-| 1:50-2:40 | "Si no los tienes calculados, no te preocupes: en la sección cuatro está la fórmula de cada uno con un ejemplo. Toma los últimos tres meses y quédate con un número redondo. No buscamos precisión contable." | Sección 4.1, recorrer las tres fórmulas |
-| 2:40-3:40 | "Lo segundo que más ayuda es tu catálogo. Se llena en esta plantilla de Excel. Fíjate en algo importante: el nombre y el precio los tiene siempre presentes tu asistente, así que escríbelos como los dice tu cliente, no como los tienes en tu sistema interno. El detalle largo va en la columna de detalle." | Abrir el Excel, hoja "Productos y servicios" |
-| 3:40-4:20 | "Y lo tercero, lo que más se atrasa: las cuentas de Google y de OpenAI. Tienen que estar creadas antes de la sesión. Hay un video para cada una y toman menos de diez minutos si sigues los pasos." | Sección 11, checklists |
-| 4:20-5:00 | "Devuélvenos el kit y la plantilla tres días antes de la sesión. Dos días antes entra a la plataforma y registra tu sitio web: el análisis corre solo y así llegamos a la reunión con todo listo. Nos vemos ahí." | Sección 0.1, calendario |
-
-**Dudas que cubre:** por qué se piden datos financieros; si hay que escribir toda la información del negocio a mano; qué pasa si no se tienen los números.
-
-### Video guía 2. Cómo crear tu cliente OAuth de Google
-
-- **Sección:** Integraciones · **Duración objetivo:** 5 min · **Audiencia:** perfil con acceso técnico
-- **Objetivo:** dejar creado el cliente OAuth con Gmail y Calendar habilitados, sin errores de redirección.
-- **Pantalla o flujo:** Google Cloud Console + la pantalla de Activación de SimpliaLeads.
-
-| Tiempo | Voz en off | Pantalla / acción |
-|---|---|---|
-| 0:00-0:30 | "Tu asistente va a enviar correos desde tu propio Gmail y a crear los eventos en tu propio Google Calendar. Para eso Google necesita que tú lo autorices, y eso se hace creando lo que se llama un cliente OAuth. Suena técnico, pero son seis pasos." | Pantalla de Activación, tarjeta de Google |
-| 0:30-1:00 | "Antes de empezar, decide con qué cuenta de Google vas a trabajar. Usa una cuenta de la empresa, no la personal de alguien del equipo: si esa persona se va y se cierra su cuenta, tu asistente deja de agendar." | Diapositiva simple |
-| 1:00-1:40 | "Entra a Google Cloud Console con esa cuenta y crea un proyecto nuevo. Ponle el nombre de tu empresa para reconocerlo después." | Crear proyecto |
-| 1:40-2:30 | "Ahora habilita dos APIs, y presta atención a esto: las dos tienen que estar en el mismo proyecto. Primero Gmail API, buscarla y activarla. Después Google Calendar API, lo mismo." | Habilitar ambas APIs |
-| 2:30-3:10 | "Configura la pantalla de consentimiento con los datos de tu empresa. Es lo que verás tú cuando autorices; no lo ve tu cliente final." | Pantalla de consentimiento |
-| 3:10-4:10 | "Crea las credenciales de tipo ID de cliente de OAuth, para aplicación web. Aquí está el paso donde más gente se traba: en URIs de redireccionamiento autorizados tienes que pegar exactamente la dirección que te muestra SimpliaLeads en la pantalla de Activación. Cópiala desde ahí, y fíjate en que no le quede una barra al final. Si le sobra esa barra, Google va a rechazar la conexión con un error que dice redirect uri mismatch." | Copiar la URL de SimpliaLeads, pegarla, hacer zoom en el final de la URL |
-| 4:10-4:45 | "Guarda y Google te muestra el Client ID y el Client Secret. Guárdalos en un lugar seguro. No nos los envíes por correo: los vas a pegar tú mismo durante la sesión." | Pantalla de credenciales, con los valores tapados |
-| 4:45-5:00 | "Con eso terminaste. En la sesión solo vas a pegarlos y darle a Conectar con Google." | Tarjeta de Google completa |
-
-**Dudas que cubre:** por qué Simplia no usa su propia cuenta de Google; qué significa `redirect_uri_mismatch`; qué cuenta conviene usar.
-
-### Video guía 3. Cómo crear tu cuenta y tu clave de OpenAI
-
-- **Sección:** Integraciones · **Duración objetivo:** 4 min · **Audiencia:** perfil con acceso técnico, dueño
-- **Objetivo:** cuenta creada, con saldo, proyecto nombrado y secret key guardada.
-- **Pantalla o flujo:** `platform.openai.com`.
-
-| Tiempo | Voz en off | Pantalla / acción |
-|---|---|---|
-| 0:00-0:40 | "Tu asistente conversacional funciona con inteligencia artificial de OpenAI, y esa parte va con una cuenta tuya. Lo hacemos así para que veas exactamente cuánto consume y tengas el control. Todo lo demás de la plataforma, el análisis y los reportes, lo cubrimos nosotros." | Diapositiva |
-| 0:40-1:20 | "Entra a platform.openai.com y crea tu cuenta. Es la cuenta de desarrollador, distinta de la de ChatGPT que quizás ya uses." | Registro |
-| 1:20-2:20 | "Ve a Billing y agrega un método de pago. Y muy importante: carga saldo. Este es el error más común. Si la cuenta no tiene saldo, la clave se crea igual, se conecta igual, pero tu asistente no va a poder responder." | Billing, agregar método, cargar saldo |
-| 2:20-3:00 | "Crea un proyecto y ponle exactamente este nombre: Simplia Leads - Bot. Sirve para que puedas ver el consumo separado de cualquier otra cosa que hagas con OpenAI." | Crear proyecto |
-| 3:00-3:40 | "Dentro de ese proyecto, ve a API keys y crea una secret key. Cópiala y guárdala apenas la veas: OpenAI solo te la muestra una vez, después ya no se puede recuperar y hay que crear otra." | Crear la key, con el valor tapado |
-| 3:40-4:00 | "Listo. En la sesión la pegas tú en la pantalla de Activación y quedamos." | Tarjeta de OpenAI |
-
-**Dudas que cubre:** por qué el negocio paga esta parte; diferencia entre la cuenta de ChatGPT y la de la plataforma; por qué hace falta saldo.
-
-### Video guía 4. Cómo diseñar tus preguntas filtro
-
-- **Sección:** Onboarding · **Duración objetivo:** 5 min · **Audiencia:** dueño, jefe comercial
-- **Objetivo:** que llegue a la sesión con el árbol dibujado, o con la decisión consciente de no usarlo.
-- **Pantalla o flujo:** hoja "Preguntas filtro" del Excel y ejemplo del kit §6.4.
-
-| Tiempo | Voz en off | Pantalla / acción |
-|---|---|---|
-| 0:00-0:40 | "Las preguntas filtro son las que tu asistente hace antes de agendar, para entender qué busca tu cliente. La respuesta se guarda y llega hasta la ficha del lead, así tu equipo sabe de qué se trata antes de atender." | Ejemplo de ficha de lead |
-| 0:40-1:20 | "Lo primero: decide si las necesitas. Si vendes cosas muy distintas y necesitas saber cuál interesa, sí. Si tienes clientes que no calificas y prefieres no agendarlos, sí. Si no, déjalas desactivadas: es una respuesta perfectamente válida y tu asistente funciona igual." | Sección 6.1 del kit |
-| 1:20-2:20 | "Si decides usarlas, dibújalas en papel primero. Empieza por una sola pregunta, la más importante. Por ejemplo, una clínica dental: ¿qué tratamiento te interesa? Y de ahí, cada respuesta lleva a algún lado." | Dibujar el árbol a mano |
-| 2:20-3:20 | "Cada opción de respuesta hace una de tres cosas: lleva a otra pregunta, pasa directo a agendar, o marca 'no aplica', que significa que a esa persona no se le ofrece agenda. Ese último es el que te ahorra citas que no van a ningún lado." | Recorrer el ejemplo del kit |
-| 3:20-4:20 | "La respuesta se puede guardar en uno de cinco campos: producto de interés, necesidad principal, volumen o frecuencia, rango de inversión, y clasificación del lead. Son esos cinco, no se pueden inventar otros. El más usado con diferencia es producto de interés." | Tabla de las cinco variables |
-| 4:20-5:00 | "Empieza con dos o tres preguntas, no más. Siempre puedes ampliarlo después desde tu panel, en Asistente de Ventas. Un árbol demasiado largo hace que la conversación se sienta como un interrogatorio." | Hoja del Excel llena con el ejemplo |
-
-**Dudas que cubre:** si son obligatorias; cuántas poner; dónde queda la respuesta; si se pueden cambiar después.
-
-### Video guía 5. Cómo obtener tu token de Meta Ads y tu Dataset de CAPI
-
-- **Sección:** Integraciones · **Duración objetivo:** 4 min · **Audiencia:** responsable de marketing
-- **Objetivo:** traer el ID de cuenta publicitaria, el token de larga duración y el Dataset ID.
-- **Pantalla o flujo:** Meta Business Manager y Events Manager.
-
-| Tiempo | Voz en off | Pantalla / acción |
-|---|---|---|
-| 0:00-0:30 | "Esto es opcional y solo aplica si haces publicidad en Facebook o Instagram. Si no anuncias en Meta, sáltate este video: no bloquea nada y lo puedes hacer más adelante." | Diapositiva |
-| 0:30-1:20 | "Lo primero es el ID de tu cuenta publicitaria. Está en tu Business Manager y empieza siempre con act_ seguido de números. Cópialo completo, con el act_ incluido." | Business Manager, señalar el id |
-| 1:20-2:20 | "Después el token de larga duración. Es el permiso que le das a la plataforma para leer el rendimiento de tus campañas. Se genera desde tu Business Manager y es importante que sea de larga duración: uno temporal deja de servir a los pocos días y hay que rehacerlo." | Generar el token, con el valor tapado |
-| 2:20-3:20 | "Y si además quieres que las citas que agenda tu asistente vuelvan a Meta para optimizar tus campañas, necesitas el Dataset ID. Está en Events Manager, en el conjunto de datos de tu negocio. Esto es lo que hace que Meta aprenda a buscarte clientes parecidos a los que sí agendan." | Events Manager, señalar el dataset id |
-| 3:20-4:00 | "Guarda los tres datos. Los puedes cargar en la sesión, o después por tu cuenta desde el módulo Integraciones de tu panel, en la pestaña Meta Ads y CAPI." | Módulo Integraciones, pestaña Meta |
-
-**Dudas que cubre:** si es obligatorio; para qué sirve enviar conversiones a Meta; por qué el token debe ser de larga duración.
+Cuando estén grabados, sus enlaces se pegan en la tabla del Anexo B del kit y se regenera el `.docx`. Si además se publican en el Centro de Ayuda del producto, se registran en `docs/help-center/Plan_Centro_Ayuda_Soporte_Videos_SimpliaLeads_v2.md` **regenerándolo** con `scripts/docs_generation/create_help_center_video_plan_docx.py`, nunca copiando la ficha a mano.
