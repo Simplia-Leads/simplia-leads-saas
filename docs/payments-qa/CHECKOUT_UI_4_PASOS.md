@@ -30,7 +30,7 @@ Solución:
 - **4 pasos** en lugar de 3 — `Términos y condiciones` (3) se separa de `Pago` (4).
 - **Acordeón**: un solo paso abierto a la vez, con número, check verde al completarse y un
   **resumen de una línea** cuando está plegado (`Growth · Mensual · 1 pago único de $800 + IVA ·
-  $1.469,00`, `Muebles Quito S.A. · 1790010937001`, `Aceptados · versión 2026-07-p2`).
+  $1.469,00`, `Muebles Quito S.A. · 1790010937001`, `Aceptados · versión 1.0`).
 - **El botón de confirmación vive dentro del paso 4**, junto al método elegido, con el total y la
   lista de lo que falta. El resumen de la derecha queda como lo que es: información.
 

@@ -67,6 +67,12 @@ Documentos de dirección/PMO. Códigos **SL-PMO**. Fuente canónica (antes viví
 |---|---|---|
 | `BATERIA_CONVERSACIONAL.md` | Cómo correr los **33 casos** contra los 5 negocios en producción, la tabla de trazabilidad requisito→caso, qué cierra cada suite, y las trampas que cuestan tiempo si se redescubren (perfil Wait, republicar prompts, restaurar `restrictions`, la limpieza por nombre) | 🟢 |
 
+## `legal/` — Documentos legales que el cliente acepta (🟢 vivo)
+| Documento | Qué es | Estado |
+|---|---|---|
+| `README.md` | Cómo se publica un documento legal (`.md` → migración → `terms_documents` → checkout/`/terminos`), dónde se ve cada uno, qué evidencia de aceptación se guarda y las trampas del renderizador | 🟢 |
+| `SL-LEGAL-001_Terminos_Condiciones_SimpliaLeads_v1.0.md` | Términos y Condiciones de Uso y Contratación (49 secciones), documento controlado y fuente de la migración | 🟢 vigente 2026-08-20 |
+
 ## `payments-qa/` — Pruebas de pagos y facturación (🟢 vivos)
 | Documento | Qué es | Estado |
 |---|---|---|

@@ -1,13 +1,24 @@
 import { useQuery } from "@tanstack/react-query";
 import { FileText, Loader2, ShieldCheck } from "lucide-react";
 import { paymentsOnboardingClient } from "@/features/payments-onboarding/infrastructure/PaymentsOnboardingClient";
-import { parseTermsBlocks } from "@/features/payments-onboarding/model/termsBlocks";
+import { parseTermsBlocks, parseTermsInline } from "@/features/payments-onboarding/model/termsBlocks";
 import { PublicAccessHeader, publicCardClass } from "@/shared/ui/public-access/PublicAccessShell";
 
 // Página pública de Términos y Condiciones. Reusa el mismo contenido vigente (terms_documents)
 // que el modal del checkout (get_checkout_catalog, acción pública sin auth), pero como URL
 // standalone — necesaria para trámites externos que exigen un enlace directo (p. ej. la solicitud
 // de habilitación de tokenización de PayPhone pide "URL pública de tus Términos y Condiciones").
+// Mismo criterio que el modal del checkout: la negrita del contrato se conserva.
+const TermsInlineText = ({ text }: { text: string }) => (
+    <>
+        {parseTermsInline(text).map((segment, index) =>
+            segment.bold
+                ? <strong key={`${segment.text}-${index}`} className="font-semibold text-foreground">{segment.text}</strong>
+                : <span key={`${segment.text}-${index}`}>{segment.text}</span>,
+        )}
+    </>
+);
+
 const TermsPage = () => {
     const query = useQuery({
         queryKey: ["payments-onboarding", "catalog", "terms-page"],
@@ -62,18 +73,18 @@ const TermsPage = () => {
                                     <ol key={`list-${index}`} className="space-y-3 pl-5">
                                         {block.items.map((item, itemIndex) => (
                                             <li key={`${item}-${itemIndex}`} className="list-decimal pl-2">
-                                                {item}
+                                                <TermsInlineText text={item} />
                                             </li>
                                         ))}
                                     </ol>
                                 );
                             }
-                            return <p key={`${block.text}-${index}`}>{block.text}</p>;
+                            return <p key={`${block.text}-${index}`}><TermsInlineText text={block.text} /></p>;
                         })}
                     </div>
 
                     <footer className="mt-10 border-t border-border pt-5 text-xs leading-6 text-muted-foreground">
-                        <p>Documento controlado para el proceso de pago inicial SimpliaLeads MVP.</p>
+                        <p>Documento controlado SL-LEGAL-001 · Simplia Servicios S.A.S. · Quito, Ecuador.</p>
                         <p>La versión aceptada por cada cliente se conserva como evidencia dentro de su checkout.</p>
                     </footer>
                 </article>

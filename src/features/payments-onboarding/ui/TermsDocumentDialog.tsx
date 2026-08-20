@@ -10,7 +10,19 @@ import {
 } from "@/components/ui/dialog";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import type { TermsDocument } from "../model/types";
-import { parseTermsBlocks } from "../model/termsBlocks";
+import { parseTermsBlocks, parseTermsInline } from "../model/termsBlocks";
+
+// Los segmentos en negrita del contrato (las definiciones de la sección 1) se pintan
+// como <strong>; el parser los deja marcados en vez de borrarlos.
+const TermsInlineText = ({ text }: { text: string }) => (
+    <>
+        {parseTermsInline(text).map((segment, index) =>
+            segment.bold
+                ? <strong key={`${segment.text}-${index}`} className="font-semibold text-foreground">{segment.text}</strong>
+                : <span key={`${segment.text}-${index}`}>{segment.text}</span>,
+        )}
+    </>
+);
 
 interface TermsDocumentDialogProps {
     open: boolean;
@@ -91,19 +103,19 @@ export const TermsDocumentDialog = ({ open, terms, onOpenChange, onRead }: Terms
                                         <ol key={`list-${index}`} className="space-y-3 pl-5">
                                             {block.items.map((item, itemIndex) => (
                                                 <li key={`${item}-${itemIndex}`} className="list-decimal pl-2">
-                                                    {item}
+                                                    <TermsInlineText text={item} />
                                                 </li>
                                             ))}
                                         </ol>
                                     );
                                 }
 
-                                return <p key={`${block.text}-${index}`}>{block.text}</p>;
+                                return <p key={`${block.text}-${index}`}><TermsInlineText text={block.text} /></p>;
                             })}
                         </div>
 
                         <footer className="mt-10 border-t border-border pt-5 text-xs leading-6 text-muted-foreground">
-                            <p>Documento controlado para el proceso de pago inicial SimpliaLeads MVP.</p>
+                            <p>Documento controlado SL-LEGAL-001 · Simplia Servicios S.A.S. · Quito, Ecuador.</p>
                             <p>La versión aceptada se conserva como evidencia dentro del checkout.</p>
                         </footer>
                     </article>

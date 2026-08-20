@@ -233,7 +233,11 @@ const Register = () => {
                                     <div className="mt-4 flex items-start gap-3">
                                         <Checkbox id="trialLegal" checked={acceptedLegal} onCheckedChange={(checked) => setAcceptedLegal(checked === true)} />
                                         <Label htmlFor="trialLegal" className="cursor-pointer text-sm font-normal leading-relaxed">
-                                            Acepto {offer.terms.title}, incluida la conservación limitada del fingerprint antifraude.
+                                            Acepto {offer.terms.title}, incluida la conservación limitada del fingerprint antifraude, y los{" "}
+                                            <Link to="/terminos" target="_blank" rel="noreferrer" className="font-medium text-[#773AFB] hover:underline">
+                                                Términos y Condiciones de Uso y Contratación
+                                            </Link>{" "}
+                                            que rigen el uso de la plataforma durante la prueba.
                                         </Label>
                                     </div>
                                 </div>

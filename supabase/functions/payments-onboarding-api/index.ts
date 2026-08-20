@@ -14,6 +14,7 @@ import { isValidTaxIdShape } from "../_shared/tax-id.ts";
 import { buildInvoiceViewModel } from "../_shared/invoice-model.ts";
 import { renderInvoicePdf } from "../_shared/pdf/invoicePdf.ts";
 import { hasExpectedServiceRoleClaims } from "../_shared/service-role-jwt.ts";
+import { TERMS_ACCEPTANCE_CHECKBOX_TEXT } from "../_shared/terms-acceptance.ts";
 
 const corsHeaders = {
     "Access-Control-Allow-Origin": "*",
@@ -1115,7 +1116,14 @@ const acceptTerms = async (supabase: SupabaseClient, req: Request, body: Unknown
         terms_document_id: termsDocumentId,
         ip_address: resolveClientIp(req),
         user_agent: req.headers.get("user-agent") || null,
-        metadata: { source: "public_checkout" },
+        // El registro mínimo de aceptación (SL-LEGAL-001 §49) exige conservar la
+        // versión leída y el texto exacto de la casilla, no sólo el id del documento.
+        metadata: {
+            source: "public_checkout",
+            document_code: cleanText(activeTerms.code),
+            document_version: cleanText(activeTerms.version),
+            acceptance_text: TERMS_ACCEPTANCE_CHECKBOX_TEXT,
+        },
     }, { onConflict: "checkout_intent_id,terms_document_id" });
     if (upsertError) throw new Error(upsertError.message);
 
@@ -1137,7 +1145,12 @@ const acceptTerms = async (supabase: SupabaseClient, req: Request, body: Unknown
                 : "prepaid_signup",
             ip_address: resolveClientIp(req),
             user_agent: req.headers.get("user-agent") || null,
-            metadata: { checkout_kind: cleanText(checkout.checkout_kind) || "legacy_prepaid_signup" },
+            metadata: {
+                checkout_kind: cleanText(checkout.checkout_kind) || "legacy_prepaid_signup",
+                document_code: cleanText(activeTerms.code),
+                document_version: cleanText(activeTerms.version),
+                acceptance_text: TERMS_ACCEPTANCE_CHECKBOX_TEXT,
+            },
         });
         if (legalError) throw new Error(legalError.message);
     }

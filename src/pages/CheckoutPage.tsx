@@ -10,6 +10,7 @@ import { Label } from "@/components/ui/label";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { validateTaxId } from "@/domain/billing/taxId";
 import { computeCheckoutCharges } from "@/domain/billing/checkoutPricing";
+import { TERMS_ACCEPTANCE_CHECKBOX_TEXT } from "@/domain/billing/termsAcceptance";
 import {
     firstIncompleteCheckoutStep,
     isCheckoutStepComplete,
@@ -594,7 +595,7 @@ const CheckoutPage = ({ mode = "legacy", embedded = false }: { mode?: "legacy" |
                                         <p className="font-semibold">{catalog.terms.title}</p>
                                         <p className="mt-1 text-xs text-muted-foreground">Versión {catalog.terms.version} · Documento controlado SL-LEGAL-001</p>
                                         <p className="mt-2 max-w-2xl text-sm leading-6 text-muted-foreground">
-                                            Revisa el documento completo antes de aceptar. La aceptación queda registrada con versión, fecha y evidencia del checkout.
+                                            Revisa el documento completo antes de aceptar. La aceptación queda registrada con la versión leída, la fecha, el texto aceptado y la evidencia técnica del checkout.
                                         </p>
                                     </div>
                                     <Button type="button" variant="outline" className="shrink-0" onClick={() => setTermsDialogOpen(true)}>
@@ -610,7 +611,7 @@ const CheckoutPage = ({ mode = "legacy", embedded = false }: { mode?: "legacy" |
                                         onChange={(event) => setAcceptedTerms(event.target.checked)}
                                     />
                                     <span className="text-foreground">
-                                        Acepto los Términos y Condiciones versionados para iniciar el proceso de pago. <RequiredMark />
+                                        {TERMS_ACCEPTANCE_CHECKBOX_TEXT} <RequiredMark />
                                         {termsRead && <span className="block text-xs text-emerald-700">Documento revisado en esta sesión.</span>}
                                     </span>
                                 </label>
