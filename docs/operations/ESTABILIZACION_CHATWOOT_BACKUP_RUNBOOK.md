@@ -21,10 +21,12 @@
 
 ## Respaldo
 
-El workflow `supabase-offsite-backup.yml` ejecuta un dump nocturno, espejo de todos los objetos de Storage, manifiesto SHA-256 y cifrado `age`. El destino debe ser una cuenta/proyecto distinto, con object lock o lifecycle. Retención automatizada: 30 días, 12 semanas y 12 meses.
+El workflow `supabase-offsite-backup.yml` prepara esquema y datos de `public`/`cw`/`bre`, espejo de todos los objetos de Storage, ledger de borrados y manifiesto SHA-256. Comprime y cifra el paquete con AES-256-GCM antes de enviarlo al Worker `simplia-leads-backup-ingest`, que solo acepta nombres canónicos, transmite el cuerpo directamente a un binding R2 privado y aplica retención 30 diarios/12 semanales/12 mensuales.
 
-Secretos requeridos: conexión directa de Postgres, dos remotos `rclone` (Storage fuente y destino), configuración de rclone y únicamente la clave pública de `age`. La identidad privada de restauración no vive en GitHub.
+El calendario queda deliberadamente deshabilitado hasta instalar credenciales dedicadas y completar primero un `workflow_dispatch` con restore de prueba. No usar en GitHub el PAT o service-role expuestos en conversaciones. Secretos requeridos: credencial Supabase de backup, clave AES-256 guardada también fuera de GitHub, URL/token dedicado del Worker. El Worker debe responder `401` sin token y nunca ofrece descarga ni listado público.
+
+El script `backup-supabase.sh` conserva el procedimiento alternativo `pg_dump` + Storage S3 + `age`/`rclone` para ejecución desde un runner controlado. Ambos formatos son aceptados por `restore-supabase-drill.sh`.
 
 PITR se habilita desde Supabase con compute Small, siete días de retención y el add-on correspondiente. Es una acción con coste y no puede quedar aplicada por una migración SQL.
 
-Cada trimestre, restaurar con `restore-supabase-drill.sh` en un proyecto aislado, ejecutar checksums, paridad, RLS negativa y E2E, adjuntar tiempos/RPO/RTO y destruir el proyecto de prueba. El ledger de tombstones se reaplica al final.
+Cada trimestre, restaurar con `restore-supabase-drill.sh` en un proyecto aislado, ejecutar checksums, paridad, RLS negativa y E2E, adjuntar tiempos/RPO/RTO y destruir el proyecto de prueba. El ledger de tombstones se reaplica al final. La identidad AES/age nunca se pasa al proyecto de producción.

@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 
 import { createCipheriv, randomBytes } from "node:crypto";
-import { readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 
 const [inputPath, outputPath, keyPath] = process.argv.slice(2);
 
@@ -11,7 +11,10 @@ if (!inputPath || !outputPath || !keyPath) {
 }
 
 const magic = Buffer.from("SLBK1", "ascii");
-const key = randomBytes(32);
+const key = existsSync(keyPath)
+  ? Buffer.from(readFileSync(keyPath, "utf8").trim(), "base64")
+  : randomBytes(32);
+if (key.length !== 32) throw new Error("The backup key must decode to 32 bytes.");
 const nonce = randomBytes(12);
 const plaintext = readFileSync(inputPath);
 const cipher = createCipheriv("aes-256-gcm", key, nonce);
@@ -20,7 +23,9 @@ const tag = cipher.getAuthTag();
 
 // Wire format: magic(5) | nonce(12) | tag(16) | ciphertext(N).
 writeFileSync(outputPath, Buffer.concat([magic, nonce, tag, ciphertext]));
-writeFileSync(keyPath, `${key.toString("base64")}\n`, { mode: 0o600 });
+if (!existsSync(keyPath)) {
+  writeFileSync(keyPath, `${key.toString("base64")}\n`, { mode: 0o600 });
+}
 
 console.log(JSON.stringify({
   algorithm: "AES-256-GCM",

@@ -2,7 +2,7 @@
 set -euo pipefail
 
 # Restores only into an explicitly isolated target. Never pass production.
-for name in RESTORE_ARCHIVE RESTORE_AGE_IDENTITY RESTORE_DB_URL RESTORE_STORAGE_S3_REMOTE; do
+for name in RESTORE_ARCHIVE RESTORE_DB_URL RESTORE_STORAGE_S3_REMOTE; do
   if [[ -z "${!name:-}" ]]; then
     echo "Missing required environment variable: ${name}" >&2
     exit 2
@@ -18,15 +18,30 @@ run_dir="${work_root}/$(date -u +%Y%m%dT%H%M%SZ)"
 mkdir -p "${run_dir}"
 trap 'rm -rf -- "${run_dir}"' EXIT
 
-age --decrypt --identity "${RESTORE_AGE_IDENTITY}" --output "${run_dir}/backup.tar.gz" "${RESTORE_ARCHIVE}"
+if [[ -n "${RESTORE_AES256_KEY_FILE:-}" ]]; then
+  node scripts/ops/decrypt-backup-aes256gcm.mjs "${RESTORE_ARCHIVE}" "${run_dir}/backup.tar.gz" "${RESTORE_AES256_KEY_FILE}"
+elif [[ -n "${RESTORE_AGE_IDENTITY:-}" ]]; then
+  age --decrypt --identity "${RESTORE_AGE_IDENTITY}" --output "${run_dir}/backup.tar.gz" "${RESTORE_ARCHIVE}"
+else
+  echo "Set RESTORE_AES256_KEY_FILE or RESTORE_AGE_IDENTITY." >&2
+  exit 4
+fi
 tar -C "${run_dir}" -xzf "${run_dir}/backup.tar.gz"
 (
   cd "${run_dir}"
   sha256sum --check manifest.sha256
 )
 
-pg_restore --dbname="${RESTORE_DB_URL}" --clean --if-exists --no-owner --no-privileges \
-  "${run_dir}/database.dump"
+if [[ -f "${run_dir}/database.dump" ]]; then
+  pg_restore --dbname="${RESTORE_DB_URL}" --clean --if-exists --no-owner --no-privileges \
+    "${run_dir}/database.dump"
+elif [[ -f "${run_dir}/schema.sql" && -f "${run_dir}/data.sql" ]]; then
+  psql "${RESTORE_DB_URL}" --set=ON_ERROR_STOP=1 --file="${run_dir}/schema.sql"
+  psql "${RESTORE_DB_URL}" --set=ON_ERROR_STOP=1 --file="${run_dir}/data.sql"
+else
+  echo "Backup has neither database.dump nor schema.sql + data.sql." >&2
+  exit 5
+fi
 
 # Idempotent tombstones are reapplied last, after the main snapshot.
 psql "${RESTORE_DB_URL}" --set=ON_ERROR_STOP=1 --set=ledger="${run_dir}/deletion-ledger.csv" <<'SQL'
