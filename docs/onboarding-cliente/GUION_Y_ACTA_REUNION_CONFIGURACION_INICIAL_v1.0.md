@@ -16,7 +16,7 @@
 | Versión | Fecha | Cambio |
 |---------|-------|--------|
 | 1.0 | 2026-08-20 | Primera edición. Reemplaza operativamente la "reunión de alta" de `docs/journey/SIMPLIALEADS CUSTOMER EXPERIENCE ALTA CLIENTE.md` §7, que era de 45-60 min y anterior al wizard actual. |
-| 1.1 | 2026-08-20 | Los guiones de video salen de aquí y pasan al Anexo B del kit, que es el paquete que recibe el cliente. Sedes y preguntas filtro dejan de pedirse en el Excel (que queda reducido a productos y servicios) y se llenan en el kit. Se añaden los requisitos de canales de Meta al gate y el registro de **respuestas** en el acta, no solo de preguntas. |
+| 1.1 | 2026-08-20 | Se descartan los guiones de videos nuevos: se usan los 4 que **ya existen** en el paso "Activación", enlazados desde su sección del kit. Sedes y preguntas filtro dejan de pedirse en el Excel (que queda reducido a productos y servicios) y se llenan en el kit. Se añaden los requisitos de canales de Meta al gate y el registro de **respuestas** en el acta, no solo de preguntas. |
 
 ---
 
@@ -73,7 +73,7 @@ Nunca se reprograma por correo seco. Siempre con una fecha alternativa concreta 
 
 ### 3.1 T-7 · Envío
 
-- Enviar **dos archivos**: el kit (`.docx`, que ya trae dentro los 5 videos guía en su Anexo B) y la plantilla de productos y servicios (`.xlsx`). Nada más — un tercer adjunto hace que no se abra ninguno.
+- Enviar **dos archivos**: el kit (`.docx`, que ya trae enlazados los videos guía de Google y OpenAI) y la plantilla de productos y servicios (`.xlsx`). Nada más — un tercer adjunto hace que no se abra ninguno.
 - Agendar la sesión de 120 minutos con los 3 roles presentes.
 - Señalar en el correo las **tres decisiones que más se atrasan**, para que empiecen esa misma semana: qué cuenta de Google se conecta, qué número se usará para WhatsApp, y quién administra el portafolio comercial de Meta.
 
@@ -408,16 +408,28 @@ Estos dos documentos se editan **siempre juntos**: si cambia lo que se le pide a
 
 ## Anexo A · Los videos guía
 
-**Los guiones completos viven en el Anexo B del kit** (`KIT_DATOS_PREVIOS_ONBOARDING_v1.0.md`), no aquí. La razón es simple: el kit es el paquete que recibe el cliente, y un video cuyo guion está en un documento interno es un video que el cliente no sabe que existe.
+**No se graban videos nuevos para este proceso.** Los que existen ya viven dentro del producto, en el paso "Activación", y el kit los enlaza desde la sección que corresponde a cada uno (§11.1, §11.2, §11.4 y §11.5) y los lista en su Anexo B. La única diferencia es que el cliente ahora los ve **antes** de la sesión y no cuando ya está atascado en la pantalla.
 
-| # | Video | Cubre | Duración |
-|---|---|---|---|
-| 1 | Cómo llenar el kit y la plantilla | Todo el kit | 5 min |
-| 2 | Crear tu cliente OAuth de Google | §11.1 | 5 min |
-| 3 | Crear tu cuenta y clave de OpenAI con saldo | §11.2 | 4 min |
-| 4 | Diseñar tus preguntas filtro | §6 | 5 min |
-| 5 | Preparar tus canales de Meta | §11.6 | 6 min |
+| Video | Tarjeta del paso "Activación" | Sección del kit |
+|---|---|---|
+| Conectar Google Calendar y Gmail | *Google Calendar y Gmail* | §11.1 |
+| Crear tu API key de OpenAI | *API key de OpenAI* | §11.2 |
+| Meta Ads Insights | *Meta Ads Insights* | §11.4 |
+| Meta CAPI | *Meta CAPI* | §11.5 |
 
-**Reglas de grabación**, heredadas del plan del Centro de Ayuda: máximo 5 minutos (el 5 es la excepción, 6); nunca decir "BRE" — se dice "configuración inicial"; nunca mostrar Chatwoot como algo que el cliente configura; Loom privado, sin datos sensibles en pantalla.
+Las URLs son las que están codificadas en `src/features/onboarding-bre/ui/OnboardingBreRoute.tsx`. **Si se cambia un video en la app, hay que cambiarlo también en el kit**: hoy están duplicadas en los dos sitios y nada lo verifica automáticamente.
 
-Cuando estén grabados, sus enlaces se pegan en la tabla del Anexo B del kit y se regenera el `.docx`. Si además se publican en el Centro de Ayuda del producto, se registran en `docs/help-center/Plan_Centro_Ayuda_Soporte_Videos_SimpliaLeads_v2.md` **regenerándolo** con `scripts/docs_generation/create_help_center_video_plan_docx.py`, nunca copiando la ficha a mano.
+### Dónde NO hay video
+
+Cuatro áreas del kit no tienen video y se cubren solo con el documento y con la sesión:
+
+| Área | Por qué duele que no lo tenga |
+|---|---|
+| **Canales de Meta** (§11.6) | Es donde más se atasca un negocio: liberar el número de WhatsApp, el portafolio comercial, los roles. Hoy se resuelve por teléfono, caso por caso |
+| **Cómo llenar el kit y la plantilla** (§0, §5) | Un video de 5 minutos aquí sube la tasa de kits completos en T-3, que es la métrica que decide si la sesión se mantiene |
+| **Preguntas filtro** (§6) | Se diseñan mal o no se diseñan; es el bloque que más se sacrifica por reloj |
+| **Datos internos** (§4) | La causa número uno de sesiones atrasadas es no traer ticket, LTV y CAC |
+
+**Cómo se prioriza cuál grabar primero:** con las actas, no con intuición. El área que más aparezca en la sección 6.6 (preguntas del cliente) y en 6.2 (bloques que se pasan de tiempo) durante el primer trimestre es la que se graba. Si al grabarlo se decide publicarlo también en el Centro de Ayuda, se registra en `docs/help-center/Plan_Centro_Ayuda_Soporte_Videos_SimpliaLeads_v2.md` **regenerándolo** con `scripts/docs_generation/create_help_center_video_plan_docx.py`, nunca copiando la ficha a mano.
+
+**Reglas de grabación**, heredadas del plan del Centro de Ayuda: máximo 5 minutos; nunca decir "BRE" — se dice "configuración inicial"; nunca mostrar Chatwoot como algo que el cliente configura; Loom privado, sin datos sensibles en pantalla.

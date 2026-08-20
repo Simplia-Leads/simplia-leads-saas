@@ -44,13 +44,26 @@ del asistente, que es exactamente lo que no se quiere.
    publica ahí, se registra regenerando `docs/help-center/Plan_Centro_Ayuda_Soporte_Videos_SimpliaLeads_v2.md`
    con su script, nunca copiando la ficha.
 
+## Videos: se reutilizan los del producto, no se graban nuevos
+
+El kit enlaza los **4 videos que ya están dentro del onboarding**, en el paso "Activación", cada uno
+desde la sección que le corresponde (§11.1 Google, §11.2 OpenAI, §11.4 Meta Ads, §11.5 Meta CAPI) y
+listados en su Anexo B. Lo único que cambia es *cuándo* los ve el cliente: antes de la sesión, no
+cuando ya está atascado en la pantalla.
+
+**Las URLs están duplicadas**: en `src/features/onboarding-bre/ui/OnboardingBreRoute.tsx` y en el
+`.md` del kit, y **nada verifica que coincidan**. Si se cambia un video en la app, hay que cambiarlo
+también en el kit y regenerar el `.docx`.
+
+Las áreas sin video (canales de Meta, cómo llenar el kit, preguntas filtro, datos internos) están
+listadas en el Anexo A del guion interno, con el criterio para decidir cuál grabar primero: el que más
+aparezca en las actas, no el que parezca más obvio.
+
 ## Pendientes conocidos
 
-- **Grabar los 5 videos guía.** Los guiones están listos (kit, Anexo B); la tabla de enlaces dice
-  "pendiente" hasta que existan las URLs de Loom.
 - **Capturas propias de los flujos de Meta.** Hoy el kit enlaza a las guías oficiales de Chatwoot y Meta,
   que traen sus propias imágenes. Capturas de Simplia envejecen rápido (Meta rediseña esas pantallas
-  varias veces al año), así que la decisión por ahora es enlazar y apoyarse en el Video 5.
+  varias veces al año), así que por ahora se enlaza en vez de duplicar.
 - **Ensayo cronometrado de los 120 minutos** y contraste campo por campo del kit contra el wizard en vivo.
 
 ## Relación con otros documentos

@@ -36,9 +36,13 @@ const ExecutiveOverview = () => {
 
     const { kpis, metadata } = data;
 
-    const winRate = kpis.interestedLeads > 0
-        ? Math.round((kpis.scheduledAppointments / kpis.interestedLeads) * 100)
-        : 0;
+    // Citas sobre el TOTAL de leads, no sobre los calificados. Las etiquetas no son
+    // excluyentes ni secuenciales: un lead puede llegar a cita_agendada sin haber
+    // pasado nunca por interesado, y entonces citas/calificados supera el 100%
+    // (visto en produccion: 2 citas / 1 calificado = 200%).
+    // kpis.schedulingRate ya es citaAgendadaCount / totalLeads, la misma definicion
+    // que usa conversionRate en HistoricalTrendLayer.
+    const winRate = kpis.schedulingRate;
 
     const periodLabel = globalFilters.startDate && globalFilters.endDate
         ? `${format(globalFilters.startDate, "dd/MM/yy")} - ${format(globalFilters.endDate, "dd/MM/yy")}`

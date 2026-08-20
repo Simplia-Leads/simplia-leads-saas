@@ -9,14 +9,14 @@
 | Responsable | Simplia — Implementación |
 | Audiencia | Cliente (negocio que acaba de contratar SimpliaLeads) |
 | Archivo adjunto | `Plantilla_Catalogo_SimpliaLeads.xlsx` — solo productos y servicios |
-| Videos guía | Anexo B de este mismo documento |
+| Videos guía | Anexo B — los 4 videos que ya existen dentro de la plataforma |
 
 ## Control documental
 
 | Versión | Fecha | Cambio |
 |---------|-------|--------|
 | 1.0 | 2026-08-20 | Primera edición. Cubre el asistente de agendamiento de citas y el de reuniones. |
-| 1.1 | 2026-08-20 | Los videos guía pasan a ser parte de este documento (Anexo B). La plantilla de Excel se reduce a productos y servicios, que es el único archivo que se sube dentro de la configuración; sedes, preguntas filtro y datos internos se llenan aquí. Se detallan los requisitos reales de Meta y Chatwoot para conectar WhatsApp, Facebook e Instagram. |
+| 1.1 | 2026-08-20 | Se incorporan los 4 videos guía que ya existen en el paso "Activación", cada uno enlazado desde su propia sección y listados en el Anexo B. La plantilla de Excel se reduce a productos y servicios, que es el único archivo que se sube dentro de la configuración; sedes, preguntas filtro y datos internos se llenan aquí. Se detallan los requisitos reales de Meta y Chatwoot para conectar WhatsApp, Facebook e Instagram. |
 
 ---
 
@@ -70,7 +70,7 @@ Si el sistema no encuentra alguno de estos datos, o encuentra dos versiones que 
 - Los campos marcados **(Solo citas)** o **(Solo reuniones)** dependen de la decisión de la sección 1.
 - Cuando no tengas un dato, escríbelo igual con tu mejor estimación y márcalo como "estimado". Es mucho mejor que dejarlo en blanco.
 - **Nunca escribas contraseñas ni claves de API en este documento ni en el Excel.** Esas se pegan directamente en la plataforma, por ti, durante la sesión.
-- En el **Anexo B** tienes los videos guía. Los de las secciones 11.1 y 11.2 conviene verlos apenas recibas este kit: son los que más tiempo toman.
+- En el **Anexo B** están los videos guía que ya existen dentro de la plataforma. Los de las secciones 11.1 (Google) y 11.2 (OpenAI) conviene verlos apenas recibas este kit: son las cuentas que más tiempo toman.
 
 ---
 
@@ -350,7 +350,7 @@ Una fila por **opción de respuesta**. Repite el ID de la pregunta en todas sus 
 
 **En "Qué pasa después"** escribe una de estas tres: `Continuar con el agendamiento` · `Ir a otra pregunta` · `No aplica: no ofrecer agenda`.
 
-**Empieza con 2 o 3 preguntas**, no más. Siempre puedes ampliarlo después desde tu panel. Un árbol demasiado largo hace que la conversación se sienta como un interrogatorio. Ve el **Video guía 4** antes de diseñarlo.
+**Empieza con 2 o 3 preguntas**, no más. Siempre puedes ampliarlo después desde tu panel. Un árbol demasiado largo hace que la conversación se sienta como un interrogatorio.
 
 ---
 
@@ -488,7 +488,9 @@ Tu asistente envía los correos **desde tu propio Gmail** y crea los eventos **e
 
 > Recomendación: usa una cuenta **de la empresa** (por ejemplo `agenda@tuempresa.com`), no la cuenta personal de alguien del equipo. Si esa persona sale de la empresa y se cierra su cuenta, tu asistente deja de agendar y de enviar correos.
 
-**Pasos a completar antes de la sesión** *(Video guía 2)*:
+> **▶ Ver video guía:** [Conectar Google Calendar y Gmail](https://www.loom.com/share/55209fcdd3624b5ebe2bd6494ae81747) — el mismo que verás dentro de la plataforma, en la tarjeta "Google Calendar y Gmail".
+
+**Pasos a completar antes de la sesión:**
 
 1. Entra a Google Cloud Console con la cuenta elegida y crea un proyecto.
 2. Habilita **Gmail API**.
@@ -510,7 +512,9 @@ Tu asistente envía los correos **desde tu propio Gmail** y crea los eventos **e
 
 Tu asistente conversacional funciona con una cuenta de OpenAI **propia de tu negocio**, para que su consumo se facture a tu nombre y tú tengas control y visibilidad sobre él. El resto de la inteligencia de la plataforma (análisis, reportes, configuración) la cubre Simplia.
 
-**Pasos antes de la sesión** *(Video guía 3)*:
+> **▶ Ver video guía:** [Crear tu API key de OpenAI](https://www.loom.com/share/095af5878e1a45de9d501a3b3dfeac5f) — el mismo que verás dentro de la plataforma, en la tarjeta "API key de OpenAI".
+
+**Pasos antes de la sesión:**
 
 1. Crea una cuenta en `platform.openai.com`.
 2. En **Billing**, agrega un método de pago **y carga saldo**. Sin saldo, tu asistente no responde.
@@ -541,6 +545,8 @@ A estos correos llegan los avisos de tu asistente. **Pueden ser el mismo correo 
 
 Solo si haces publicidad en Facebook o Instagram. Sirve para ver el rendimiento de tus campañas dentro de tu panel.
 
+> **▶ Ver video guía:** [Meta Ads Insights](https://www.loom.com/share/6f4e3e48acad444b86f8cb24f644701b) — el mismo que verás dentro de la plataforma, en la tarjeta "Meta Ads Insights".
+
 | Dato | Formato | Tu valor |
 |---|---|---|
 | ID de cuenta publicitaria | `act_1234567890` | |
@@ -550,11 +556,13 @@ Solo si haces publicidad en Facebook o Instagram. Sirve para ver el rendimiento 
 
 Solo si haces publicidad en Meta y quieres que las conversiones reales (citas agendadas) vuelvan a Meta para optimizar tus campañas. Requiere tener el token del punto anterior y un sitio web registrado.
 
+> **▶ Ver video guía:** [Meta CAPI](https://www.loom.com/share/84096970899c429e84343a47f8c67c7a) — el mismo que verás dentro de la plataforma, en la tarjeta "Meta CAPI".
+
 | Dato | Formato | Tu valor |
 |---|---|---|
 | Dataset ID | El identificador del conjunto de datos de Conversions API | |
 
-*Meta Ads y Meta CAPI son opcionales: si no anuncias en Meta, no bloquean nada. Se pueden configurar después desde el módulo Integraciones de tu panel.* Ve el **Video guía 5**.
+*Meta Ads y Meta CAPI son opcionales: si no anuncias en Meta, no bloquean nada. Se pueden configurar después desde el módulo Integraciones de tu panel.*
 
 ---
 
@@ -741,105 +749,20 @@ Revísala antes de T-3. Es la misma lista que usa tu ejecutivo para confirmar o 
 
 ## Anexo B · Videos guía
 
-Cinco videos cortos. Cada uno resuelve un bloque de este kit. **Los dos primeros conviene verlos apenas recibas el documento**: son los que más tiempo toman.
+Estos son los videos que **ya están dentro de la plataforma**, en el paso "Activación": cada uno aparece en su propia tarjeta cuando llegas ahí. Los ponemos también aquí para que puedas verlos **antes** de la sesión y llegar con esas cuentas creadas, que es justamente lo que hace que las dos horas alcancen.
 
-| # | Video | Para qué sección | Duración | Enlace |
-|---|---|---|---|---|
-| 1 | Cómo llenar este kit y la plantilla | Todo el kit | 5 min | *(pendiente)* |
-| 2 | Crear tu cliente OAuth de Google paso a paso | §11.1 | 5 min | *(pendiente)* |
-| 3 | Crear tu cuenta y tu clave de OpenAI con saldo | §11.2 | 4 min | *(pendiente)* |
-| 4 | Diseñar tus preguntas filtro | §6 | 5 min | *(pendiente)* |
-| 5 | Preparar tus canales de Meta: WhatsApp, Facebook e Instagram | §11.6 | 6 min | *(pendiente)* |
+| Video | Sección de este kit | Dónde aparece en la plataforma | Enlace |
+|---|---|---|---|
+| **Conectar Google Calendar y Gmail** | §11.1 | Paso "Activación" → tarjeta *Google Calendar y Gmail* | [Ver video](https://www.loom.com/share/55209fcdd3624b5ebe2bd6494ae81747) |
+| **Crear tu API key de OpenAI** | §11.2 | Paso "Activación" → tarjeta *API key de OpenAI* | [Ver video](https://www.loom.com/share/095af5878e1a45de9d501a3b3dfeac5f) |
+| **Meta Ads Insights** *(opcional)* | §11.4 | Paso "Activación" → tarjeta *Meta Ads Insights* | [Ver video](https://www.loom.com/share/6f4e3e48acad444b86f8cb24f644701b) |
+| **Meta CAPI** *(opcional)* | §11.5 | Paso "Activación" → tarjeta *Meta CAPI* | [Ver video](https://www.loom.com/share/84096970899c429e84343a47f8c67c7a) |
 
-### Video 1. Cómo llenar tu kit de datos previos
+**Los dos primeros son los importantes.** Míralos apenas recibas este kit: son las dos cuentas que tienen que estar creadas antes de la sesión, y las que más tiempo toman.
 
-- **Duración objetivo:** 5 min · **Audiencia:** dueño, gerente, jefe comercial
-- **Objetivo:** que sepas qué se te pide, por qué, y en qué orden llenarlo.
-- **Pantalla:** este documento y la plantilla de Excel, lado a lado.
+Los otros dos solo aplican si haces publicidad en Meta. Si no anuncias, sáltatelos: no bloquean nada y se pueden configurar después desde el módulo Integraciones.
 
-| Tiempo | Voz en off | Pantalla / acción |
-|---|---|---|
-| 0:00-0:30 | "En una sesión de dos horas vamos a dejar a tu asistente listo para atender a tus clientes. Para que esas dos horas alcancen, hay información que solo tú tienes y que conviene preparar antes. Este video te muestra exactamente qué es." | Portada del kit |
-| 0:30-1:10 | "Lo primero, y lo que más pesa: decidir si tu asistente agenda citas o reuniones. Citas es cuando tu cliente tiene que ir a un lugar. Reuniones es cuando la conversación es virtual y quieres un enlace de Google Meet automático. Esta decisión cambia todo lo demás, así que tómala con calma." | Sección 1, tabla comparativa |
-| 1:10-1:50 | "Casi toda la información de tu negocio la vamos a sacar de tu sitio web y tus redes. No tienes que escribirla. Lo que sí necesitamos que prepares son cuatro números que no están en internet: tu ticket promedio, tu LTV, tu CAC y tu modelo de negocio." | Sección 0.3 y luego sección 4 |
-| 1:50-2:40 | "Si no los tienes calculados, no te preocupes: en la sección cuatro está la fórmula de cada uno con un ejemplo. Toma los últimos tres meses y quédate con un número redondo. No buscamos precisión contable." | Sección 4.1, recorrer las tres fórmulas |
-| 2:40-3:30 | "El único archivo que vas a subir dentro de la configuración es la plantilla de productos y servicios. Tiene dos hojas y nada más. Fíjate en algo importante: el nombre y el precio los tiene siempre presentes tu asistente, así que escríbelos como los dice tu cliente, no como los tienes en tu sistema interno." | Abrir el Excel, mostrar las dos hojas |
-| 3:30-4:00 | "Tus sedes, tus preguntas filtro y tus datos internos no van en ese Excel: se escriben aquí, en el documento, en las secciones cuatro, seis y siete. De ahí las copiamos juntos en la sesión." | Secciones 6.5 y 7.1 del kit |
-| 4:00-4:30 | "Y lo que más se atrasa: las cuentas de Google, de OpenAI y tus canales de Meta. Tienen que estar creadas antes de la sesión. Hay un video para cada una." | Sección 11, checklists |
-| 4:30-5:00 | "Devuélvenos el kit y la plantilla tres días antes. Dos días antes entra a la plataforma y registra tu sitio web: el análisis corre solo y así llegamos a la reunión con todo listo. Nos vemos ahí." | Sección 0.1, calendario |
-
-**Dudas que cubre:** por qué se piden datos financieros; si hay que escribir toda la información del negocio a mano; qué va en el Excel y qué no.
-
-### Video 2. Cómo crear tu cliente OAuth de Google
-
-- **Duración objetivo:** 5 min · **Audiencia:** perfil con acceso técnico
-- **Objetivo:** dejar creado el cliente OAuth con Gmail y Calendar habilitados, sin errores de redirección.
-- **Pantalla:** Google Cloud Console + la pantalla de Activación de SimpliaLeads.
-
-| Tiempo | Voz en off | Pantalla / acción |
-|---|---|---|
-| 0:00-0:30 | "Tu asistente va a enviar correos desde tu propio Gmail y a crear los eventos en tu propio Google Calendar. Para eso Google necesita que tú lo autorices, y eso se hace creando lo que se llama un cliente OAuth. Suena técnico, pero son seis pasos." | Pantalla de Activación, tarjeta de Google |
-| 0:30-1:00 | "Antes de empezar, decide con qué cuenta de Google vas a trabajar. Usa una cuenta de la empresa, no la personal de alguien del equipo: si esa persona se va y se cierra su cuenta, tu asistente deja de agendar." | Diapositiva simple |
-| 1:00-1:40 | "Entra a Google Cloud Console con esa cuenta y crea un proyecto. Ponle el nombre de tu empresa para reconocerlo después." | Crear proyecto |
-| 1:40-2:30 | "Ahora habilita dos APIs, y presta atención a esto: las dos tienen que estar en el mismo proyecto. Primero Gmail API, buscarla y activarla. Después Google Calendar API, lo mismo." | Habilitar ambas APIs |
-| 2:30-3:10 | "Configura la pantalla de consentimiento con los datos de tu empresa. Es lo que verás tú cuando autorices; no lo ve tu cliente final." | Pantalla de consentimiento |
-| 3:10-4:10 | "Crea las credenciales de tipo ID de cliente de OAuth, para aplicación web. Aquí está el paso donde más gente se traba: en URIs de redireccionamiento autorizados tienes que pegar exactamente la dirección que te muestra SimpliaLeads en la pantalla de Activación. Cópiala desde ahí, y fíjate en que no le quede una barra al final. Si le sobra esa barra, Google va a rechazar la conexión con un error que dice redirect uri mismatch." | Copiar la URL de SimpliaLeads, pegarla, hacer zoom en el final de la URL |
-| 4:10-4:45 | "Guarda y Google te muestra el Client ID y el Client Secret. Guárdalos en un lugar seguro. No nos los envíes por correo: los vas a pegar tú mismo durante la sesión." | Pantalla de credenciales, con los valores tapados |
-| 4:45-5:00 | "Con eso terminaste. En la sesión solo vas a pegarlos y darle a Conectar con Google." | Tarjeta de Google completa |
-
-**Dudas que cubre:** por qué Simplia no usa su propia cuenta de Google; qué significa `redirect_uri_mismatch`; qué cuenta conviene usar.
-
-### Video 3. Cómo crear tu cuenta y tu clave de OpenAI
-
-- **Duración objetivo:** 4 min · **Audiencia:** perfil con acceso técnico, dueño
-- **Objetivo:** cuenta creada, con saldo, proyecto nombrado y secret key guardada.
-- **Pantalla:** `platform.openai.com`.
-
-| Tiempo | Voz en off | Pantalla / acción |
-|---|---|---|
-| 0:00-0:40 | "Tu asistente conversacional funciona con inteligencia artificial de OpenAI, y esa parte va con una cuenta tuya. Lo hacemos así para que veas exactamente cuánto consume y tengas el control. Todo lo demás de la plataforma, el análisis y los reportes, lo cubrimos nosotros." | Diapositiva |
-| 0:40-1:20 | "Entra a platform.openai.com y crea tu cuenta. Es la cuenta de desarrollador, distinta de la de ChatGPT que quizás ya uses." | Registro |
-| 1:20-2:20 | "Ve a Billing y agrega un método de pago. Y muy importante: carga saldo. Este es el error más común. Si la cuenta no tiene saldo, la clave se crea igual, se conecta igual, pero tu asistente no va a poder responder." | Billing, agregar método, cargar saldo |
-| 2:20-3:00 | "Crea un proyecto y ponle exactamente este nombre: Simplia Leads - Bot. Sirve para que puedas ver el consumo separado de cualquier otra cosa que hagas con OpenAI." | Crear proyecto |
-| 3:00-3:40 | "Dentro de ese proyecto, ve a API keys y crea una secret key. Cópiala y guárdala apenas la veas: OpenAI solo te la muestra una vez, después ya no se puede recuperar y hay que crear otra." | Crear la key, con el valor tapado |
-| 3:40-4:00 | "Listo. En la sesión la pegas tú en la pantalla de Activación y quedamos." | Tarjeta de OpenAI |
-
-**Dudas que cubre:** por qué el negocio paga esta parte; diferencia entre la cuenta de ChatGPT y la de la plataforma; por qué hace falta saldo.
-
-### Video 4. Cómo diseñar tus preguntas filtro
-
-- **Duración objetivo:** 5 min · **Audiencia:** dueño, jefe comercial
-- **Objetivo:** que llegues a la sesión con el árbol dibujado, o con la decisión consciente de no usarlo.
-- **Pantalla:** la sección 6 del kit.
-
-| Tiempo | Voz en off | Pantalla / acción |
-|---|---|---|
-| 0:00-0:40 | "Las preguntas filtro son las que tu asistente hace antes de agendar, para entender qué busca tu cliente. La respuesta se guarda y llega hasta la ficha del lead, así tu equipo sabe de qué se trata antes de atender." | Ejemplo de ficha de lead |
-| 0:40-1:20 | "Lo primero: decide si las necesitas. Si vendes cosas muy distintas y necesitas saber cuál interesa, sí. Si tienes clientes que no calificas y prefieres no agendarlos, sí. Si no, déjalas desactivadas: es una respuesta perfectamente válida y tu asistente funciona igual." | Sección 6.1 del kit |
-| 1:20-2:20 | "Si decides usarlas, dibújalas en papel primero. Empieza por una sola pregunta, la más importante. Por ejemplo, una clínica dental: ¿qué tratamiento te interesa? Y de ahí, cada respuesta lleva a algún lado." | Dibujar el árbol a mano |
-| 2:20-3:20 | "Cada opción de respuesta hace una de tres cosas: lleva a otra pregunta, pasa directo a agendar, o marca 'no aplica', que significa que a esa persona no se le ofrece agenda. Ese último es el que te ahorra citas que no van a ningún lado." | Recorrer el ejemplo de la sección 6.4 |
-| 3:20-4:20 | "La respuesta se puede guardar en uno de cinco campos: producto de interés, necesidad principal, volumen o frecuencia, rango de inversión, y clasificación del lead. Son esos cinco, no se pueden inventar otros. El más usado con diferencia es producto de interés." | Tabla de la sección 6.3 |
-| 4:20-5:00 | "Pásalo a la tabla de la sección seis punto cinco del kit. Empieza con dos o tres preguntas, no más: siempre puedes ampliarlo después desde tu panel. Un árbol demasiado largo hace que la conversación se sienta como un interrogatorio." | Tabla 6.5 llena con el ejemplo |
-
-**Dudas que cubre:** si son obligatorias; cuántas poner; dónde queda la respuesta; si se pueden cambiar después.
-
-### Video 5. Cómo preparar tus canales de Meta
-
-- **Duración objetivo:** 6 min · **Audiencia:** responsable de marketing, perfil con acceso técnico
-- **Objetivo:** que llegues con el portafolio comercial listo, el número de WhatsApp liberado y las cuentas vinculadas.
-- **Pantalla:** `business.facebook.com`, la app de Instagram y el módulo Integraciones.
-
-| Tiempo | Voz en off | Pantalla / acción |
-|---|---|---|
-| 0:00-0:40 | "Este video es el que más problemas evita. Los requisitos para conectar WhatsApp, Facebook e Instagram no los pone Simplia: los pone Meta, y algunos toman días. Por eso conviene empezar apenas recibas el kit." | Diapositiva |
-| 0:40-1:40 | "Lo primero de todo es tu portafolio comercial, lo que antes se llamaba Business Manager. Es la cuenta donde Meta agrupa tu página, tu Instagram y tu WhatsApp. Se crea gratis en business punto facebook punto com. Y ojo con algo: ser administrador de tu página de Facebook no es lo mismo que ser administrador del portafolio. Necesitas los dos." | Crear portafolio, mostrar la sección de personas y roles |
-| 1:40-2:20 | "Dentro del portafolio, asegúrate de que tu página de Facebook esté agregada y de que tu cuenta de Instagram esté vinculada a esa página. Si la página está suelta, no va a aparecer cuando la conectemos." | Agregar página, vincular Instagram |
-| 2:20-3:00 | "Empieza también la verificación del negocio. Meta la pide para levantar los límites de envío de WhatsApp y puede tardar varios días, así que no la dejes para el final." | Sección de verificación |
-| 3:00-4:30 | "Ahora WhatsApp, que es el que tiene la regla más dura: el número que vayas a usar no puede estar en uso en WhatsApp. Ni en WhatsApp normal ni en WhatsApp Business. Si tu número comercial hoy tiene WhatsApp Business en un celular, hay que borrar esa cuenta primero, y con eso se pierde el historial de esos chats. Por eso casi siempre conviene usar un número nuevo, dedicado al asistente, y dejar el que tu equipo usa a diario como está. Tampoco puede estar conectado a otro CRM: si lo está, hay que liberarlo antes. Y tiene que poder recibir un SMS o una llamada, porque Meta manda un código de verificación." | Mostrar el borrado de la cuenta de WhatsApp Business, y la pantalla de verificación |
-| 4:30-5:20 | "Cuando el número esté listo, necesitas tres datos: el Phone Number ID, el Business Account ID y un token permanente. El token tiene que ser de un usuario de sistema, no el de prueba que Meta te muestra por defecto: ese caduca a las veinticuatro horas y tu WhatsApp dejaría de funcionar al día siguiente." | Configuración del portafolio, usuarios de sistema, generar token |
-| 5:20-6:00 | "Facebook, Instagram y TikTok los conectamos nosotros: tú solo nos avisas desde el módulo Integraciones y coordinamos diez minutos con la persona que administra la página. Un detalle de Instagram que hace perder mucho tiempo: en la app tienes que activar el permiso de acceso a los mensajes. Si no, la conexión se hace pero no llega ningún mensaje." | Módulo Integraciones, y Configuración → Privacidad → Mensajes en Instagram |
-
-**Dudas que cubre:** por qué Simplia conecta Facebook e Instagram y no el negocio; si se puede usar el número de WhatsApp que ya se usa; por qué el token caduca; por qué Instagram no recibe mensajes.
+**Para el resto de las secciones no hay video todavía.** Lo que necesitas saber está escrito en este documento, y en la sesión te guiamos paso a paso. Si al leer alguna sección te queda una duda, anótala y la resolvemos ahí: esas dudas son las que nos dicen qué video grabar después.
 
 ---
 
