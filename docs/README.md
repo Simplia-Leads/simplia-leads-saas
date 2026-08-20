@@ -118,6 +118,20 @@ configuración comercial que lo sostiene.
 | `PANEL_DE_CONVERSACION.md` | Manual funcional y técnico: responder al lead, cambiar estado, checkbox `agente` (pausa del bot), ventana de 24 h de WhatsApp, gating por plan y arquitectura compartida entre las 3 pestañas | 🟢 |
 | `ESTANDAR_EMBUDO_Y_FLUJO_HUMANO.md` | Decisión de convertir embudo/flujo humano/scoring en estándar no editable + post-mortem del bug que dejó esa configuración vacía para todos los negocios | 🟢 |
 
+## `onboarding-cliente/` — Alta de un negocio nuevo después del pago (🟢 vivos)
+Qué se le pide al cliente **antes** de su configuración inicial y cómo se conduce la sesión de 120
+minutos en la que la llena. Supersede operativamente el §7 "Reunión de alta" de `journey/` (histórico),
+que era de 45-60 min y anterior al wizard actual.
+
+| Documento | Código | Qué es | Estado |
+|---|---|---|---|
+| `KIT_DATOS_PREVIOS_ONBOARDING_v1.0.md` / `.docx` | SL-ONB-001 | Entregable al **cliente**: todo lo que debe tener listo antes de la sesión, con las ramas citas/reuniones separadas, la guía de cálculo de ticket/LTV/CAC, los límites reales del catálogo y los checklists de credenciales | 🟢 |
+| `GUION_Y_ACTA_REUNION_CONFIGURACION_INICIAL_v1.0.md` / `.docx` | SL-ONB-002 | **Interno**: gate de entrada, agenda de los 120 minutos, guion de conducción con plan B por bloque, acta que se llena en vivo, métricas de mejora continua y los guiones de los 5 videos guía | 🟢 |
+| `plantillas/Plantilla_Catalogo_SimpliaLeads_v1.0.xlsx` | — | Catálogo, preguntas filtro, sedes, datos internos y checklist de accesos, en el formato exacto que consume el producto | 🟢 |
+
+Los `.md` son la fuente: los `.docx` se regeneran con `scripts/docs_generation/generate_onboarding_cliente_docs.py`
+y el `.xlsx` con `scripts/docs_generation/build_catalog_template_xlsx.py`. Ver el `README.md` de la carpeta.
+
 ## `onboarding-break/` — Docs fuente del módulo Onboarding Break (📄 referencia)
 Especificación y roadmap originales (jun-2026) del onboarding con IA, implementado como la feature
 `onboarding-bre`. El `README.md` de la carpeta trae el mapa doc→realidad (qué se implementó, con qué
