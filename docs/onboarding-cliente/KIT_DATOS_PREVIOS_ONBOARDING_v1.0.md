@@ -237,14 +237,30 @@ Tu catálogo se usa en **dos capas distintas**:
 ### 5.2 La plantilla de Excel: qué es exactamente
 
 > **`Plantilla_Catalogo_SimpliaLeads.xlsx` sirve para una sola cosa: es el archivo que subes en el paso "Productos y servicios" de tu configuración, en la sección "Documentos".**
->
-> Tiene solo dos hojas: **Instrucciones** y **Productos y servicios**. Nada más. Tus sedes, tus preguntas filtro y tus datos internos **no van ahí** — se escriben en este documento (secciones 4, 6 y 7) y se teclean en otros pasos de la configuración.
 
-También puedes encontrarla dentro de la plataforma: en ese mismo paso, en la sección "Documentos", hay un enlace **"Descarga la plantilla de Excel"**.
+**Son tres pasos:**
+
+1. **Llénala.** Una fila por producto o servicio, empezando en la fila 2. Tiene **una sola hoja** y la primera fila son los títulos de las columnas.
+2. **Guárdala** en formato Excel (`.xlsx`), sin cambiarle nada más.
+3. **Súbela** en el paso "Productos y servicios" → sección "Documentos".
+
+¿No sabes qué va en una columna? **Pasa el mouse por encima del título de esa columna**: cada una tiene una nota con su regla y un ejemplo.
+
+También puedes descargarla desde la propia plataforma: en ese mismo paso, en la sección "Documentos", hay un enlace **"Descarga la plantilla de Excel"**.
+
+**Tres cosas que no hay que hacer**, porque el sistema lee el archivo tal cual:
+
+- **No agregues hojas nuevas** ni pegues ahí otra información. Todo lo que esté en el archivo lo aprende tu asistente, así que una hoja con notas internas acabaría en las respuestas que da a tus clientes.
+- **No agregues filas de título** encima de la fila de columnas. La primera fila tiene que ser la de los títulos: es de donde el sistema saca el nombre de cada dato.
+- **No dejes filas de prueba.** Lo que quede escrito se toma como parte real de tu catálogo.
 
 **No es obligatorio usar nuestra plantilla.** Si ya tienes tu propio catálogo o lista de precios en Word, Excel o PDF, súbelo tal como está: funciona igual. La plantilla existe para el caso en que no tengas nada armado, o para que tu información llegue ya ordenada.
 
+**Tus sedes, tus preguntas filtro y tus datos internos NO van en ese archivo** — se escriben en este documento (secciones 4, 6 y 7) y se teclean en otros pasos de la configuración.
+
 ### 5.3 Las columnas de la plantilla
+
+Las dos columnas obligatorias vienen con el título en violeta; las demás en azul. La misma información está en la nota de cada título dentro del Excel.
 
 | Columna | Obligatorio | Regla |
 |---|---|---|

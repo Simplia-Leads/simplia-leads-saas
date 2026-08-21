@@ -18,13 +18,39 @@ ese mismo archivo al correo de T-7. **El nombre no lleva versión a propósito**
 que ser estable, o los correos ya enviados quedan apuntando a un enlace roto. La versión va dentro del
 archivo, en la hoja «Instrucciones».
 
-## Alcance de la plantilla: solo catálogo
+## Alcance y forma de la plantilla: una hoja, sin título, sin ejemplos
 
 La plantilla es **el archivo que el negocio sube en el paso "Productos y servicios"**, en la sección
-"Documentos". Por eso tiene dos hojas y nada más. Sedes, preguntas filtro y datos internos **no van
-ahí**: se tipean en otros pasos del wizard, así que se recogen en el kit (§4, §6.5 y §7.1) como tablas
-para llenar. Meter esos datos en un archivo que se sube al catálogo los volvería fragmentos de búsqueda
-del asistente, que es exactamente lo que no se quiere.
+"Documentos". Sedes, preguntas filtro y datos internos **no van ahí**: se tipean en otros pasos del
+wizard, así que se recogen en el kit (§4, §6.5 y §7.1) como tablas para llenar.
+
+Su forma no es estética, la dicta `extract_xlsx` en `workers/onboarding-bre/app/catalog.py`, y las tres
+reglas se rompen solas si alguien "mejora" el diseño:
+
+1. **Recorre TODAS las hojas.** La v1.0 tenía una hoja "Instrucciones" y el extractor la indexaba
+   entera: el bot podía responderle a un cliente con nuestro propio texto de ayuda. Las instrucciones
+   viven ahora en **comentarios de celda**, que `iter_rows(values_only=True)` no lee.
+2. **Toma la primera fila como cabecera** y repite `cabecera: valor` en cada fila. La v1.0 tenía un
+   título decorativo en la fila 1, así que cada producto se guardaba como
+   `Productos y servicios: Ortodoncia invisible | : Servicio | : USD…` — **sin un solo nombre de
+   columna**. La cabecera va en la fila 1 y no se le pone nada encima.
+3. **Todo lo que tenga datos se indexa.** Las filas de ejemplo de la v1.0 convertían en vendedor de
+   ortodoncia a cualquier negocio que olvidara borrarlas. Los ejemplos van en los comentarios.
+
+Las cabeceras se escriben limpias, sin asteriscos ni paréntesis, porque **son literalmente el texto que
+lee el bot**. Lo obligatorio se marca con color de relleno, no con `*`.
+
+**Cómo verificar un cambio en la plantilla** (no hay test automático):
+
+```py
+import sys; sys.path.insert(0, "workers/onboarding-bre")
+from app.catalog import extract_xlsx
+print(extract_xlsx(open("public/plantillas/Plantilla_Catalogo_SimpliaLeads.xlsx","rb").read()))
+```
+
+Debe devolver **un** bloque, de la hoja `Productos y servicios`, con líneas de la forma
+`Nombre: … | Tipo: … | Categoria: …`. Con la plantilla vacía lanza `UnsupportedDocumentError`, que es lo
+correcto: escribe dos filas de prueba antes de comprobarlo.
 
 ## Reglas de mantenimiento
 
