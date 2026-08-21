@@ -40,6 +40,16 @@ reglas se rompen solas si alguien "mejora" el diseño:
 Las cabeceras se escriben limpias, sin asteriscos ni paréntesis, porque **son literalmente el texto que
 lee el bot**. Lo obligatorio se marca con color de relleno, no con `*`.
 
+**La ayuda viaja por dos canales que la ingesta no lee**, porque escribirla en una celda es exactamente
+lo que no se puede hacer:
+
+- **Mensaje de entrada** (`DataValidation.prompt`) en las 8 columnas: salta solo al seleccionar la
+  celda. Es el que descubre quien nunca pasa el mouse por una cabecera. Excel lo corta en **255
+  caracteres**, y el generador lo verifica.
+- **Comentario de celda** en cada título: la explicación larga con ejemplos, al pasar el mouse.
+
+`Tipo` y `Moneda` además son listas desplegables, así que ahí no hay forma de escribir un valor inválido.
+
 **Cómo verificar un cambio en la plantilla** (no hay test automático):
 
 ```py

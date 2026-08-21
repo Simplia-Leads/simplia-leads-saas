@@ -81,10 +81,18 @@ CENTER = Alignment(vertical="center", horizontal="center", wrap_text=True)
 
 CURRENCIES = "USD,EUR,COP,MXN,PEN,CLP,ARS,BRL"
 
-# (cabecera, ancho, obligatoria, comentario)
+# (cabecera, ancho, obligatoria, comentario, mensaje al hacer clic)
 #
-# El comentario es el manual de la plantilla: es lo único que el negocio ve al
-# abrir el fichero, y lo único que NO viaja a la ingesta.
+# Dos canales de ayuda, y ninguno de los dos viaja a la ingesta:
+#
+#   - `comentario`: el manual completo de la columna, al pasar el mouse por su
+#     título. Sin límite práctico de longitud.
+#   - `prompt`: salta solo al seleccionar cualquier celda de esa columna, que es
+#     lo que descubre la gente que nunca pasa el mouse por una cabecera. Excel
+#     lo corta en 255 caracteres, así que va la versión corta.
+#
+# Escribir las reglas dentro de una celda sería lo obvio y es justo lo que no se
+# puede hacer: todo lo que tenga datos acaba indexado como catálogo.
 COLUMNS = [
     (
         "Nombre",
@@ -98,6 +106,8 @@ COLUMNS = [
         "  Ortodoncia invisible\n"
         "  Limpieza dental profunda\n"
         "  Kit de blanqueamiento en casa",
+        'Nombre  (OBLIGATORIO)',
+        'Como lo pide tu cliente, no el codigo de tu sistema.\nEntre 2 y 120 caracteres.\n\nEj: Ortodoncia invisible',
     ),
     (
         "Tipo",
@@ -107,6 +117,8 @@ COLUMNS = [
         "Elige de la lista: Producto o Servicio.\n\n"
         "Producto = algo que entregas.\n"
         "Servicio = algo que haces.",
+        'Tipo  (OBLIGATORIO)',
+        'Elige de la lista:\n  Producto = algo que entregas\n  Servicio = algo que haces',
     ),
     (
         "Categoria",
@@ -119,6 +131,8 @@ COLUMNS = [
         "  Prevencion\n"
         "  Creditos\n"
         "  Departamentos",
+        'Categoria  (opcional)',
+        'Agrupa tu oferta para que el asistente entienda de que familia hablas.\n\nEj: Ortodoncia, Creditos, Departamentos',
     ),
     (
         "Moneda",
@@ -126,6 +140,8 @@ COLUMNS = [
         False,
         "Obligatoria SOLO si escribes un precio.\n\n"
         "Elige de la lista: USD, EUR, COP, MXN, PEN, CLP, ARS o BRL.",
+        'Moneda  (obligatoria si pones precio)',
+        'Elige de la lista: USD, EUR, COP, MXN, PEN, CLP, ARS o BRL.',
     ),
     (
         "Precio desde",
@@ -135,6 +151,8 @@ COLUMNS = [
         "Solo el numero: 1800\n\n"
         "Sin simbolo de moneda, sin puntos de miles y sin texto. "
         "La moneda va en su propia columna.",
+        'Precio desde  (opcional)',
+        'Solo el numero: 1800\n\nSin simbolo de moneda, sin puntos de miles y sin texto.',
     ),
     (
         "Precio hasta",
@@ -143,6 +161,8 @@ COLUMNS = [
         "Opcional. Solo si manejas un rango de precio.\n\n"
         "No puede ser menor que 'Precio desde'.\n\n"
         "Si tienes precio unico, deja esta celda vacia.",
+        'Precio hasta  (opcional)',
+        "Solo si manejas un rango de precio.\nNo puede ser menor que 'Precio desde'.\n\nSi tienes precio unico, dejala vacia.",
     ),
     (
         "Nota de precio",
@@ -155,6 +175,8 @@ COLUMNS = [
         "  por sesion\n"
         "  + IVA\n"
         "  segun caso",
+        'Nota de precio  (opcional)',
+        'La condicion del precio, maximo 40 caracteres.\n\nEj: desde / por sesion / + IVA / segun caso',
     ),
     (
         "Detalle",
@@ -169,6 +191,8 @@ COLUMNS = [
         "todo el tratamiento. Duracion de 12 a 18 meses. Financiamiento hasta "
         "12 meses sin intereses. No aplica para pacientes con enfermedad "
         "periodontal activa.",
+        'Detalle  (opcional, muy recomendado)',
+        'Lo que tu asistente consulta para responder con datos exactos.\nHasta 2000 caracteres: requisitos, condiciones, que incluye y que NO incluye.',
     ),
 ]
 
@@ -177,7 +201,7 @@ def build_sheet(wb: Workbook) -> None:
     ws = wb.create_sheet("Productos y servicios")
     ws.sheet_view.showGridLines = False
 
-    for index, (label, width, required, help_text) in enumerate(COLUMNS, start=1):
+    for index, (label, width, required, help_text, _title, _prompt) in enumerate(COLUMNS, start=1):
         cell = ws.cell(row=1, column=index, value=label)
         cell.font = HEADER_FONT
         cell.fill = REQUIRED_FILL if required else HEADER_FILL
@@ -200,27 +224,42 @@ def build_sheet(wb: Workbook) -> None:
             cell.alignment = WRAP
 
     last = 1 + DATA_ROWS
-    for options, column in ((("Producto,Servicio"), "B"), (CURRENCIES, "D")):
-        validation = DataValidation(type="list", formula1=f'"{options}"', allow_blank=True)
-        validation.error = "Elige un valor de la lista."
-        validation.errorTitle = "Valor no permitido"
+    # Las listas desplegables solo aplican a dos columnas, pero TODAS llevan
+    # mensaje de entrada: es lo que aparece solo al hacer clic, sin que el
+    # negocio tenga que descubrir que las cabeceras tienen comentario.
+    dropdowns = {"Tipo": "Producto,Servicio", "Moneda": CURRENCIES}
+    for index, (label, _width, _required, _help, title, prompt) in enumerate(COLUMNS, start=1):
+        options = dropdowns.get(label)
+        if options:
+            validation = DataValidation(type="list", formula1=f'"{options}"', allow_blank=True)
+            validation.error = "Elige un valor de la lista."
+            validation.errorTitle = "Valor no permitido"
+        else:
+            validation = DataValidation(type=None, allow_blank=True)
+        validation.showInputMessage = True
+        validation.promptTitle = title
+        validation.prompt = prompt
         ws.add_data_validation(validation)
+        column = get_column_letter(index)
         validation.add(f"{column}2:{column}{last}")
 
-    # Pista permanente en la barra de estado al entrar a la primera celda. No es
-    # una fila de datos, asi que no llega a la ingesta.
+    # Resumen de uso al entrar a la primera celda. Es un comentario, no una fila
+    # de datos, asi que no llega a la ingesta.
     ws["A2"].comment = Comment(
         "Escribe aqui tu primer producto o servicio, uno por fila.\n\n"
-        "Pasa el mouse por encima de cada cabecera para ver que va en esa "
-        "columna y un ejemplo.\n\n"
+        "Al hacer clic en cualquier celda te aparece que va en esa columna. "
+        "Si pasas el mouse por el titulo de la columna ves la explicacion "
+        "completa con ejemplos.\n\n"
         "Cuando termines: guarda el archivo y subelo en el paso "
         "'Productos y servicios' de tu configuracion inicial, en la seccion "
         "'Documentos'.\n\n"
+        "No agregues hojas ni filas encima de los titulos: todo lo que escribas "
+        "en el archivo lo aprende tu asistente.\n\n"
         f"Plantilla {VERSION} - SimpliaLeads",
         "SimpliaLeads",
     )
-    ws["A2"].comment.width = 340
-    ws["A2"].comment.height = 200
+    ws["A2"].comment.width = 360
+    ws["A2"].comment.height = 240
 
 
 def main() -> None:

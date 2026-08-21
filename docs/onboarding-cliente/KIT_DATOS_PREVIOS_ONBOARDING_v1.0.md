@@ -244,7 +244,12 @@ Tu catálogo se usa en **dos capas distintas**:
 2. **Guárdala** en formato Excel (`.xlsx`), sin cambiarle nada más.
 3. **Súbela** en el paso "Productos y servicios" → sección "Documentos".
 
-¿No sabes qué va en una columna? **Pasa el mouse por encima del título de esa columna**: cada una tiene una nota con su regla y un ejemplo.
+**La plantilla se explica sola, no necesitas volver a este documento:**
+
+- **Haz clic en cualquier celda** y aparece un aviso con lo que va en esa columna y si es obligatoria.
+- **Pasa el mouse por el título de la columna** y ves la explicación completa, con ejemplos.
+- Las columnas **Tipo** y **Moneda** son listas desplegables: eliges, no escribes.
+- Los dos títulos en **violeta** son los obligatorios (`Nombre` y `Tipo`); los azules son opcionales.
 
 También puedes descargarla desde la propia plataforma: en ese mismo paso, en la sección "Documentos", hay un enlace **"Descarga la plantilla de Excel"**.
 
