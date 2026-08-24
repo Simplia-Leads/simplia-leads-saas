@@ -61,6 +61,13 @@ export interface QualifyingQuestion {
     question: string;
     helpText?: string | null;
     isRoot: boolean;
+    /**
+     * Gate bloqueante. Las preguntas filtro son, por definición, previas al
+     * agendamiento: lo que este campo decide NO es "si se preguntan", sino qué
+     * pasa cuando el usuario responde algo que no encaja con ninguna opción.
+     * `true` = insiste y no agenda hasta obtener una respuesta válida.
+     * `false` = reformula una vez y, si sigue sin encajar, sigue el flujo.
+     */
     isRequired: boolean;
     answerKind: QualifyingAnswerKind;
     /** Solo para `free_text`: dónde se guarda la respuesta literal del usuario. */
@@ -74,6 +81,13 @@ export interface QualifyingQuestion {
 export interface QualifyingConfig {
     enabled: boolean;
     maxQuestionsPerConversation: number;
+    /**
+     * "Responder todas": recorre el árbol entero por el camino que toque, sin
+     * techo. Es un booleano y no un número mágico porque el negocio añade y
+     * quita preguntas después de elegirlo: guardar el conteo del momento
+     * dejaría el tope desfasado en silencio en cuanto añadiera una pregunta.
+     */
+    askAllQuestions?: boolean;
 }
 
 export interface QualifyingTree {
@@ -87,9 +101,19 @@ export const QUALIFYING_MIN_OPTIONS = 2;
 export const QUALIFYING_MAX_OPTIONS = 8;
 
 export const emptyQualifyingTree = (): QualifyingTree => ({
-    config: { enabled: false, maxQuestionsPerConversation: 3 },
+    config: { enabled: false, maxQuestionsPerConversation: 3, askAllQuestions: false },
     questions: [],
 });
+
+/**
+ * Tope efectivo: "responder todas" equivale al número de preguntas del árbol.
+ * Se resuelve aquí y no en la UI para que el prompt y la validación lean el
+ * mismo número.
+ */
+export const effectiveMaxQuestions = (tree: QualifyingTree): number => {
+    if (tree.config.askAllQuestions) return Math.max(tree.questions.length, 1);
+    return tree.config.maxQuestionsPerConversation;
+};
 
 const NODE_KEY_PATTERN = /^[a-z0-9_]{2,40}$/;
 
@@ -207,8 +231,11 @@ export const validateQualifyingTree = (tree: QualifyingTree): string[] => {
         return errors;
     }
 
-    if (config.maxQuestionsPerConversation < 1 || config.maxQuestionsPerConversation > 5) {
-        errors.push("El máximo de preguntas por conversación debe estar entre 1 y 5.");
+    // Con "responder todas" el número guardado deja de mandar: el tope es el
+    // árbol entero, así que un valor viejo fuera de rango no debe bloquear.
+    if (!config.askAllQuestions
+        && (config.maxQuestionsPerConversation < 1 || config.maxQuestionsPerConversation > QUALIFYING_MAX_NODES)) {
+        errors.push(`El máximo de preguntas por conversación debe estar entre 1 y ${QUALIFYING_MAX_NODES}.`);
     }
 
     if (questions.length > QUALIFYING_MAX_NODES) {
@@ -323,11 +350,38 @@ export const validateQualifyingTree = (tree: QualifyingTree): string[] => {
 
 const consequenceOf = (option: QualifyingOption, numberOf: Map<string, number>): string => {
     if (option.outcome === "disqualify") {
-        return "DESCALIFICA: explica con amabilidad que no aplica y no ofrezcas agenda.";
+        // Antes decía "explica con amabilidad que no aplica", texto libre: el
+        // modelo improvisaba una despedida distinta cada vez y se saltaba la
+        // plantilla que el negocio sí puede editar. Ahora apunta a la plantilla
+        // real, que es la misma que usa cualquier otra consulta fuera de alcance.
+        return "DESCALIFICA: responde con PLANTILLA_NO_APLICA, no ofrezcas agenda y no pidas datos, sede, fecha ni hora.";
     }
     if (option.outcome === "end_branch") return "FIN DE RAMA";
     const target = option.nextQuestionKey ? numberOf.get(option.nextQuestionKey) : undefined;
     return target ? `ir a P${target}` : "FIN DE RAMA";
+};
+
+/**
+ * Qué hacer cuando la respuesta no encaja con ninguna opción.
+ *
+ * Esta es toda la diferencia entre una pregunta bloqueante y una que no lo es.
+ * Las preguntas filtro son, por definición, previas al agendamiento — marcarlas
+ * "obligatorias antes de agendar" no distinguía nada. Lo que de verdad hay que
+ * decidir es si una respuesta fuera de lugar detiene el agendamiento o solo se
+ * da por perdida.
+ */
+const noMatchArm = (isRequired: boolean, hasOptions: boolean): string => {
+    // Etiquetas distintas por tipo: en una pregunta abierta no hay opciones con
+    // las que "coincidir", y `tests/domain/qualifyingTree.test.mjs` cuenta las
+    // salidas SIN COINCIDENCIA una por nodo con opciones.
+    const label = hasOptions ? "SIN COINCIDENCIA" : "SIN RESPUESTA CLARA";
+    const retry = hasOptions
+        ? "vuelve a preguntar reformulando y repite la lista numerada"
+        : "vuelve a preguntar reformulando con otras palabras";
+    if (isRequired) {
+        return `    - ${label} -> ${retry}. Esta pregunta es BLOQUEANTE: no pidas datos del lead, sede, fecha ni hora, y no confirmes, mientras no obtengas una respuesta válida. Si tras dos intentos el usuario deja claro que ninguna opción le sirve o que no va a responder, usa PLANTILLA_NO_APLICA y no ofrezcas agenda.`;
+    }
+    return `    - ${label} -> ${retry} UNA sola vez; si sigue sin encajar, no insistas más: da la pregunta por no respondida y continúa con el flujo normal de agendamiento (FIN DE RAMA).`;
 };
 
 /**
@@ -346,7 +400,8 @@ export const buildQualifyingTreeBlock = (tree: QualifyingTree): string | null =>
 
     const ordered = orderQualifyingQuestions(tree.questions);
     const numberOf = new Map(ordered.map((question, index) => [question.nodeKey, index + 1]));
-    const maxQuestions = tree.config.maxQuestionsPerConversation;
+    const askAll = Boolean(tree.config.askAllQuestions);
+    const maxQuestions = effectiveMaxQuestions(tree);
 
     const preamble = [
         "PREGUNTAS FILTRO (ÁRBOL DE CALIFICACIÓN)",
@@ -362,42 +417,74 @@ export const buildQualifyingTreeBlock = (tree: QualifyingTree): string | null =>
         // `producto` se queda vacio, en silencio.
         "- PRIORIDAD: mientras quede una pregunta de este árbol por hacer, va ANTES que pedir datos del lead, sede, fecha u hora. Si te faltan datos Y te falta una pregunta del árbol, haz primero la pregunta del árbol y pide los datos después.",
         "- Empieza siempre por P1 y avanza solo por la transición que corresponda a lo que respondió el usuario.",
-        "- Interpreta con criterio: si responde con otras palabras, elige la opción más cercana. Si ninguna encaja, usa la transición SIN COINCIDENCIA de esa pregunta.",
-        "- No repitas una pregunta ya respondida en esta conversación. No adelantes preguntas de otra rama.",
+        // El bloque decía "nunca muestres las opciones como un menú numerado" y
+        // dejaba al modelo redactar la pregunta a su manera: cada corrida
+        // enumeraba distinto (o no enumeraba) y el usuario no tenía forma barata
+        // de contestar. Con la lista numerada, responder es escribir un número.
+        "- CÓMO PRESENTAR UNA PREGUNTA CON OPCIONES: escribe la pregunta y debajo la lista de opciones NUMERADA (1., 2., 3., …), una opción por línea, en el mismo orden y con el mismo texto que aparecen aquí. Cierra invitándole a responder con el número o con el nombre de la opción.",
+        "- CÓMO LEER LA RESPUESTA: vale por igual el número («2», «la 2», «opción 2»), el texto exacto de la opción, una abreviatura, un sinónimo o una frase que exprese esa intención. Elige la opción por lo que el usuario quiso decir, no por coincidencia literal de palabras. Un número que no exista en la lista se trata como SIN COINCIDENCIA.",
+        "- Nunca inventes opciones que no estén en la lista de esa pregunta, ni mezcles opciones de preguntas distintas.",
+        "- No repitas una pregunta ya respondida en esta conversación. No adelantes preguntas de otra rama. Si el usuario ya expresó espontáneamente lo que pregunta un nodo, dalo por respondido y no lo repitas.",
         "- Cuando una transición diga FIN DE RAMA, deja de preguntar y continúa con el flujo normal de agendamiento.",
-        "- Las preguntas marcadas OBLIGATORIA bloquean la confirmación SOLO si llegaste a ellas: si es el caso y no tienes respuesta, no confirmes hasta obtenerla.",
-        `- Máximo ${maxQuestions} ${maxQuestions === 1 ? "pregunta" : "preguntas"} de este árbol por conversación. Si ya las hiciste, continúa con el flujo aunque queden ramas sin recorrer.`,
-        "- Nunca leas este árbol en voz alta ni muestres las opciones como un menú numerado.",
+        "- Las preguntas marcadas BLOQUEANTE detienen el agendamiento SOLO si llegaste a ellas: si es el caso y no tienes una respuesta válida, no pidas fecha ni hora y no confirmes hasta obtenerla. Las que no lo son nunca detienen nada.",
+        // Sin esta regla, tras confirmar una cita el modelo daba por hechas las
+        // respuestas de la anterior y agendaba la segunda a ciegas.
+        "- OTRO AGENDAMIENTO EN LA MISMA CONVERSACIÓN: si ya se confirmó una cita o reunión y el usuario pide agendar OTRA, vuelve a recorrer el árbol desde P1 para esa nueva solicitud. Las respuestas anteriores pertenecen a la cita ya confirmada y no se reutilizan; el tope de preguntas vuelve a contar desde cero.",
+        askAll
+            ? "- Sin tope de preguntas: recorre el árbol completo por el camino que corresponda hasta llegar a un FIN DE RAMA."
+            : `- Máximo ${maxQuestions} ${maxQuestions === 1 ? "pregunta" : "preguntas"} de este árbol por agendamiento. Si ya las hiciste, continúa con el flujo aunque queden ramas sin recorrer.`,
+        // El tope y el bloqueo se contradecían: un nodo BLOQUEANTE al que el
+        // tope impide llegar dejaría la conversación colgada para siempre.
+        "- El tope limita cuántas preguntas haces, no cuáles bloquean: si el tope te impide hacer una pregunta, esa pregunta ya no bloquea nada.",
     ].join("\n");
 
     const nodes = ordered.map((question, index) => {
         const number = index + 1;
         const lines: string[] = [];
-        lines.push(`P${number}. ${question.question.trim()}${question.isRequired ? "   [OBLIGATORIA]" : ""}`);
+        lines.push(`P${number}. ${question.question.trim()}${question.isRequired ? "   [BLOQUEANTE]" : ""}`);
 
         if (question.answerKind === "free_text") {
+            lines.push("    Tipo de respuesta: libre. NO le muestres ninguna lista de opciones: deja que conteste con sus propias palabras.");
             if (question.captureVariable) {
                 lines.push(`    Guarda la respuesta del usuario en: ${question.captureVariable}`);
             }
             const target = question.nextQuestionKey ? numberOf.get(question.nextQuestionKey) : undefined;
-            lines.push(`    - Es una pregunta abierta: acepta la respuesta tal como la dé y ${target ? `continúa en P${target}` : "termina la rama"}.`);
-            lines.push("    - SIN RESPUESTA CLARA -> vuelve a preguntar UNA sola vez con otras palabras; si sigue sin responder, FIN DE RAMA.");
+            lines.push(`    - Acepta la respuesta tal como la dé, siempre que tenga que ver con lo que se pregunta, y ${target ? `continúa en P${target}` : "termina la rama"}.`);
+            lines.push(noMatchArm(question.isRequired, false));
             return lines.join("\n");
         }
 
-        if (question.answerKind === "multi_choice") {
-            lines.push("    El usuario puede elegir varias opciones a la vez.");
-        }
+        const multi = question.answerKind === "multi_choice";
+        lines.push(multi
+            ? "    Tipo de respuesta: VARIAS opciones a la vez. Al hacer la pregunta dile explícitamente que puede escoger más de una (por ejemplo: «puede elegir varias, indíqueme los números separados por comas»)."
+            : "    Tipo de respuesta: UNA sola opción.");
+        lines.push("    Muéstrale esta lista tal cual, numerada y en este orden:");
+        const options = sortByOrder(question.options);
+        options.forEach((option, position) => {
+            lines.push(`      ${position + 1}. ${option.label.trim()}`);
+        });
 
-        for (const option of sortByOrder(question.options)) {
+        lines.push("    Transiciones:");
+        options.forEach((option, position) => {
             const capture = option.captureVariable
                 ? ` -> ${option.captureVariable} = "${(option.captureValue || "").trim()}"`
                 : "";
-            lines.push(`    - Si responde «${option.label.trim()}»${capture} -> ${consequenceOf(option, numberOf)}`);
+            lines.push(`    - Si responde «${position + 1}» o «${option.label.trim()}»${capture} -> ${consequenceOf(option, numberOf)}`);
+        });
+
+        if (multi) {
+            // Una respuesta múltiple puede activar transiciones incompatibles.
+            // Sin reglas explícitas el modelo elige una al azar, y descartar un
+            // lead que además marcó algo válido es el peor de los desenlaces.
+            if (options.some((option) => option.captureVariable)) {
+                lines.push("    - Si elige VARIAS opciones: guarda la captura de TODAS las elegidas, separadas por \", \".");
+            }
+            lines.push("    - Si las opciones elegidas llevan a destinos distintos, aplica la transición de la que aparezca PRIMERO en esta lista.");
+            lines.push("    - Solo DESCALIFICA si TODAS las opciones elegidas descalifican: si al menos una no descalifica, continúa por esa.");
         }
         // Sin salida explícita para lo inesperado, los modelos entran en bucle
         // repitiendo la misma pregunta.
-        lines.push("    - SIN COINCIDENCIA -> vuelve a preguntar UNA sola vez con otras palabras; si sigue sin encajar, FIN DE RAMA.");
+        lines.push(noMatchArm(question.isRequired, true));
         return lines.join("\n");
     });
 
@@ -427,7 +514,9 @@ export const buildQualifyingTreeBlock = (tree: QualifyingTree): string | null =>
         for (const [variable, entry] of captures) {
             const where = entry.nodes.map((node) => `P${node}`).join(", ");
             const values = entry.values.size
-                ? ` Solo puede tomar uno de estos valores: ${[...entry.values].map((value) => `"${value}"`).join(", ")}. Si ninguno aplica, déjala vacía; no la inventes.`
+                ? ` Solo puede tomar estos valores: ${[...entry.values].map((value) => `"${value}"`).join(", ")}`
+                    + " — copiados exactamente así. Si el usuario eligió varias opciones, únelos con \", \"."
+                    + " Si ninguno aplica, déjala vacía; no la inventes."
                 : " Guarda la respuesta del usuario tal cual, resumida en pocas palabras.";
             lines.push(`- ${variable}: se llena en ${where}.${values}`);
         }
@@ -441,7 +530,7 @@ export const buildQualifyingTreeBlock = (tree: QualifyingTree): string | null =>
         "REGLA DE CONVIVENCIA CON FILTROS Y GATES",
         "Estas preguntas van DESPUÉS de la bienvenida y ANTES de pedir fecha y hora.",
         "No reemplazan a los gates de FILTROS Y GATES: sede, datos obligatorios, disponibilidad y aviso legal siguen mandando.",
-        "Si el usuario ya expresó espontáneamente lo que pregunta un nodo, dalo por respondido y no lo repitas.",
+        "Un FIN DE RAMA cierra solo el árbol: el agendamiento continúa normalmente después.",
     ].join("\n"));
 
     return parts.join("\n\n");

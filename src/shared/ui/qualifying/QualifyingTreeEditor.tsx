@@ -58,9 +58,18 @@ export interface QualifyingEditorQuestion {
 }
 
 export interface QualifyingEditorValue {
-    config: { enabled: boolean; maxQuestionsPerConversation: number };
+    config: { enabled: boolean; maxQuestionsPerConversation: number; askAllQuestions?: boolean };
     questions: QualifyingEditorQuestion[];
 }
+
+/** Sentinela del desplegable de tope: "todas" no es un número. */
+const ASK_ALL = "__todas__";
+
+const ANSWER_KIND_HELP: Record<QualifyingEditorQuestion["answerKind"], string> = {
+    single_choice: "El asistente muestra la lista numerada y el cliente elige UNA. Sirve para bifurcar: cada opción puede llevar a otra pregunta distinta.",
+    multi_choice: "El asistente avisa al cliente de que puede escoger VARIAS y acepta más de una en el mismo mensaje. Úsalo para sumar intereses; si varias llevan a preguntas distintas, se sigue la primera de la lista.",
+    free_text: "Sin lista: el cliente escribe con sus palabras. Úsalo cuando no puedas prever las respuestas.",
+};
 
 interface QualifyingTreeEditorProps {
     value: QualifyingEditorValue;
@@ -74,16 +83,17 @@ const NO_CAPTURE = "__sin_captura__";
 const END_BRANCH = "__fin_de_rama__";
 const DISQUALIFY = "__descalifica__";
 
-const slugify = (value: string): string =>
-    value
-        .normalize("NFD")
-        .replace(/[̀-ͯ]/g, "")
-        .toLowerCase()
-        .replace(/[^a-z0-9]+/g, "_")
-        .replace(/^_+|_+$/g, "")
-        .slice(0, 40) || "pregunta";
-
-/** Clave única dentro del árbol; el sufijo evita chocar con una existente. */
+/**
+ * Clave única dentro de su ámbito; el sufijo evita chocar con una existente.
+ *
+ * Las claves se asignan AL CREAR y no se vuelven a tocar. Antes se derivaban del
+ * texto en cada pulsación, y como la tarjeta se renderiza con `key={nodeKey}`,
+ * cada letra cambiaba la `key`, React desmontaba la tarjeta entera y el cursor
+ * saltaba fuera del input: había que volver a hacer clic por cada carácter. El
+ * mismo renombrado silencioso dejaba colgando las aristas `nextQuestionKey` de
+ * otras preguntas que ya apuntaban a la vieja clave. La clave es interna —no
+ * aparece en el prompt, que numera P1..Pn— así que congelarla no cuesta nada.
+ */
 const uniqueKey = (base: string, taken: Set<string>): string => {
     let candidate = base;
     let suffix = 2;
@@ -190,23 +200,6 @@ export const QualifyingTreeEditor = ({ value, onChange, catalogItemNames = [], d
 
             {config.enabled ? (
                 <>
-                    <div className="flex items-center gap-3">
-                        <Label className="text-sm">Máximo de preguntas por conversación</Label>
-                        <Select
-                            value={String(config.maxQuestionsPerConversation)}
-                            disabled={disabled}
-                            onValueChange={(selected) => update({ config: { ...config, maxQuestionsPerConversation: Number(selected) } })}
-                        >
-                            <SelectTrigger className="w-20"><SelectValue /></SelectTrigger>
-                            <SelectContent>
-                                {[1, 2, 3, 4, 5].map((option) => (
-                                    <SelectItem key={option} value={String(option)}>{option}</SelectItem>
-                                ))}
-                            </SelectContent>
-                        </Select>
-                        <p className="text-xs text-[#5F6F8C]">Evita que la conversación se convierta en un interrogatorio.</p>
-                    </div>
-
                     <div className="space-y-4">
                         {questions.map((question, questionIndex) => (
                             <Card key={question.nodeKey} className="border-[#DFDDED]">
@@ -236,36 +229,41 @@ export const QualifyingTreeEditor = ({ value, onChange, catalogItemNames = [], d
                                         <Input
                                             value={question.question}
                                             disabled={disabled}
-                                            placeholder="Ej. ¿Qué tipo de vehículo estás buscando?"
-                                            onChange={(event) => {
-                                                const taken = new Set(questions.filter((_, position) => position !== questionIndex).map((item) => item.nodeKey));
-                                                updateQuestion(questionIndex, {
-                                                    question: event.target.value,
-                                                    // La clave sigue al texto sólo mientras la pregunta
-                                                    // está vacía de contenido real; luego se congela para
-                                                    // que el diff de publicación muestre la edición y no
-                                                    // un renombrado.
-                                                    nodeKey: question.question.trim().length < 5
-                                                        ? uniqueKey(slugify(event.target.value), taken)
-                                                        : question.nodeKey,
-                                                });
-                                            }}
+                                            placeholder="Ej. ¿Qué tipo de seguro estás buscando?"
+                                            // Solo el texto: la clave interna se fijó al crear la
+                                            // pregunta y no se toca (ver `uniqueKey`).
+                                            onChange={(event) => updateQuestion(questionIndex, { question: event.target.value })}
                                         />
                                     </div>
 
-                                    <div className="flex flex-wrap items-center gap-6">
-                                        <div className="flex items-center gap-2">
-                                            <Checkbox
-                                                id={`required-${question.nodeKey}`}
-                                                checked={question.isRequired}
-                                                disabled={disabled}
-                                                onCheckedChange={(checked) => updateQuestion(questionIndex, { isRequired: checked === true })}
-                                            />
-                                            <Label htmlFor={`required-${question.nodeKey}`} className="text-sm font-normal">
-                                                Obligatoria antes de agendar
-                                            </Label>
+                                    <div className="space-y-4">
+                                        {/* Todas las preguntas filtro son previas al agendamiento —para
+                                            eso existen—, así que "obligatoria antes de agendar" no
+                                            distinguía nada. Lo que de verdad hay que decidir es qué pasa
+                                            cuando el cliente responde algo que no encaja. */}
+                                        <div className="rounded-lg border border-[#DFDDED] bg-[#F5F5F8] p-3">
+                                            <div className="flex items-start gap-2">
+                                                <Checkbox
+                                                    id={`required-${question.nodeKey}`}
+                                                    className="mt-0.5"
+                                                    checked={question.isRequired}
+                                                    disabled={disabled}
+                                                    onCheckedChange={(checked) => updateQuestion(questionIndex, { isRequired: checked === true })}
+                                                />
+                                                <div>
+                                                    <Label htmlFor={`required-${question.nodeKey}`} className="text-sm font-medium">
+                                                        Bloqueante si no responde ni escoge una de las opciones
+                                                    </Label>
+                                                    <p className="mt-1 text-xs text-[#5F6F8C]">
+                                                        {question.isRequired
+                                                            ? "Activado: si el cliente contesta otra cosa, el asistente vuelve a preguntar y NO agenda hasta obtener una respuesta válida. Si insiste en algo que no encaja, responde con la plantilla de «no aplica» y no ofrece agenda."
+                                                            : "Desactivado: si el cliente contesta otra cosa, el asistente reformula una vez y, si sigue sin encajar, da la pregunta por perdida y continúa con el agendamiento."}
+                                                    </p>
+                                                </div>
+                                            </div>
                                         </div>
-                                        <div className="flex items-center gap-2">
+
+                                        <div className="space-y-2">
                                             <Label className="text-sm font-normal">Tipo de respuesta</Label>
                                             <Select
                                                 value={question.answerKind}
@@ -282,13 +280,14 @@ export const QualifyingTreeEditor = ({ value, onChange, catalogItemNames = [], d
                                                     nextQuestionKey: selected === "free_text" ? question.nextQuestionKey : null,
                                                 })}
                                             >
-                                                <SelectTrigger className="w-48"><SelectValue /></SelectTrigger>
+                                                <SelectTrigger className="w-full md:w-80"><SelectValue /></SelectTrigger>
                                                 <SelectContent>
-                                                    <SelectItem value="single_choice">Opciones</SelectItem>
-                                                    <SelectItem value="multi_choice">Opciones (varias)</SelectItem>
-                                                    <SelectItem value="free_text">Respuesta abierta</SelectItem>
+                                                    <SelectItem value="single_choice">Opciones · elige UNA</SelectItem>
+                                                    <SelectItem value="multi_choice">Opciones · puede elegir VARIAS</SelectItem>
+                                                    <SelectItem value="free_text">Respuesta libre · escribe lo que quiera</SelectItem>
                                                 </SelectContent>
                                             </Select>
+                                            <p className="text-xs text-[#5F6F8C]">{ANSWER_KIND_HELP[question.answerKind]}</p>
                                         </div>
                                     </div>
 
@@ -337,16 +336,29 @@ export const QualifyingTreeEditor = ({ value, onChange, catalogItemNames = [], d
                                         <div className="space-y-3">
                                             <Label>Opciones de respuesta</Label>
                                             {question.options.map((option, optionIndex) => (
-                                                <div key={optionIndex} className="rounded-lg border border-[#DFDDED] p-3">
+                                                // `optionKey` es estable y único dentro de la pregunta;
+                                                // con `key={optionIndex}`, quitar una opción intermedia
+                                                // reasignaba los valores a la fila equivocada.
+                                                <div key={option.optionKey} className="rounded-lg border border-[#DFDDED] p-3">
+                                                    <div className="flex items-center gap-2 pb-2 text-xs font-medium text-[#5F6F8C]">
+                                                        {/* El número es el que verá el cliente en el chat:
+                                                            el prompt numera las opciones en este mismo orden. */}
+                                                        <span className="flex h-5 w-5 items-center justify-center rounded-full bg-[#EFECFB] text-[#773AFB]">
+                                                            {optionIndex + 1}
+                                                        </span>
+                                                        <span>El cliente podrá responder «{optionIndex + 1}» o el texto de la opción.</span>
+                                                    </div>
                                                     <div className="grid gap-3 md:grid-cols-[1fr,auto,1fr]">
                                                         <Input
                                                             value={option.label}
                                                             disabled={disabled}
-                                                            placeholder="Ej. SUV"
-                                                            onChange={(event) => updateOption(questionIndex, optionIndex, {
-                                                                label: event.target.value,
-                                                                optionKey: slugify(event.target.value) || `opcion_${optionIndex + 1}`,
-                                                            })}
+                                                            placeholder={`Ej. opción ${optionIndex + 1}`}
+                                                            // Igual que la pregunta: `optionKey` se fija al
+                                                            // crear la opción. Derivarlo del texto llegó a
+                                                            // producir dos opciones con la misma clave
+                                                            // («Seguro de vida» / «Seguro de vida grupal»
+                                                            // se recortan al mismo slug de 40 caracteres).
+                                                            onChange={(event) => updateOption(questionIndex, optionIndex, { label: event.target.value })}
                                                         />
                                                         <ArrowRight className="hidden h-4 w-4 self-center text-[#5F6F8C] md:block" />
                                                         <Select
@@ -422,7 +434,13 @@ export const QualifyingTreeEditor = ({ value, onChange, catalogItemNames = [], d
                                                     type="button" variant="outline" size="sm" disabled={disabled}
                                                     onClick={() => updateQuestion(questionIndex, {
                                                         options: [...question.options, {
-                                                            optionKey: `opcion_${question.options.length + 1}`,
+                                                            // Único dentro de la pregunta: tras borrar una
+                                                            // opción intermedia, `length + 1` vuelve a dar
+                                                            // una clave ya usada.
+                                                            optionKey: uniqueKey(
+                                                                `opcion_${question.options.length + 1}`,
+                                                                new Set(question.options.map((item) => item.optionKey)),
+                                                            ),
                                                             label: "",
                                                             outcome: "end_branch",
                                                         }],
@@ -442,6 +460,39 @@ export const QualifyingTreeEditor = ({ value, onChange, catalogItemNames = [], d
                         <Button type="button" variant="outline" disabled={disabled} onClick={addQuestion}>
                             <Plus className="mr-2 h-4 w-4" /> Agregar pregunta
                         </Button>
+                    ) : null}
+
+                    {/* El tope va AL FINAL, no arriba: sus opciones dependen de
+                        cuántas preguntas existan, así que arriba se elegía sobre
+                        un árbol que todavía no estaba armado. */}
+                    {questions.length ? (
+                        <div className="space-y-2 rounded-lg border border-[#DFDDED] bg-white p-4">
+                            <Label className="text-sm font-semibold text-[#071D4F]">¿Cuántas de estas preguntas puede hacer en una conversación?</Label>
+                            <Select
+                                value={config.askAllQuestions ? ASK_ALL : String(Math.min(config.maxQuestionsPerConversation, questions.length))}
+                                disabled={disabled}
+                                onValueChange={(selected) => update({
+                                    config: selected === ASK_ALL
+                                        ? { ...config, askAllQuestions: true }
+                                        : { ...config, askAllQuestions: false, maxQuestionsPerConversation: Number(selected) },
+                                })}
+                            >
+                                <SelectTrigger className="w-full md:w-80"><SelectValue /></SelectTrigger>
+                                <SelectContent>
+                                    <SelectItem value={ASK_ALL}>Responder todas ({questions.length})</SelectItem>
+                                    {Array.from({ length: questions.length }, (_, index) => index + 1).map((option) => (
+                                        <SelectItem key={option} value={String(option)}>
+                                            {option === 1 ? "Solo 1 pregunta" : `Hasta ${option} preguntas`}
+                                        </SelectItem>
+                                    ))}
+                                </SelectContent>
+                            </Select>
+                            <p className="text-xs text-[#5F6F8C]">
+                                {config.askAllQuestions
+                                    ? "El asistente recorrerá el árbol completo por el camino que corresponda. Si añades preguntas, el tope sube solo."
+                                    : "Evita que la conversación se convierta en un interrogatorio. Si el tope impide llegar a una pregunta, esa pregunta deja de bloquear el agendamiento."}
+                            </p>
+                        </div>
                     ) : null}
                 </>
             ) : null}

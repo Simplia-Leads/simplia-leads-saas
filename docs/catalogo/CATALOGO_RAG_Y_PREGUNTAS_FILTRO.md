@@ -2,8 +2,8 @@
 
 | | |
 |---|---|
-| **Versión** | 1.1 |
-| **Fecha** | 2026-08-14 |
+| **Versión** | 1.2 |
+| **Fecha** | 2026-08-24 |
 | **Estado** | Implantado y verificado en producción, ingesta de documentos incluida. |
 | **Alcance** | Onboarding, Ajustes → Asistente de Ventas, compilador de prompt, los dos workflows de n8n |
 
@@ -118,11 +118,38 @@ Reglas del modelo, todas con motivo:
   SQL: un trigger recursivo no ve el árbol entero a media transacción.
 - **Las aristas entre inquilinos sí se validan en SQL**, con un trigger. Es lo
   único que un CHECK no puede expresar y lo único que jamás debe ocurrir.
-- **"Obligatoria" bloquea sólo si la conversación llegó al nodo.** Si bloqueara
-  siempre, un nodo obligatorio en una rama muerta dejaría colgada a toda
+- **"Bloqueante" bloquea sólo si la conversación llegó al nodo.** Si bloqueara
+  siempre, un nodo bloqueante en una rama muerta dejaría colgada a toda
   conversación que tomó la otra rama.
-- **Tope de preguntas por conversación** (1-5, por defecto 3): sin él, un árbol
-  de 5 niveles convierte al bot en un interrogatorio.
+- **Tope de preguntas por agendamiento** (1 … número de preguntas, o "responder
+  todas"; por defecto 3): sin él, un árbol de 5 niveles convierte al bot en un
+  interrogatorio.
+
+### 5.0 Qué significa "bloqueante" (revisado 2026-08-24)
+
+La casilla se llamaba **"Obligatoria antes de agendar"** y no distinguía nada:
+las preguntas filtro son, por definición, previas al agendamiento — para eso
+existen. Marcarlas todas como obligatorias era el estado natural, y desmarcarlas
+no tenía un significado claro.
+
+Lo que de verdad hay que decidir es **qué pasa cuando el cliente responde algo
+que no encaja con ninguna opción**. Eso es lo que ahora controla la casilla, que
+se llama **"Bloqueante si no responde ni escoge una de las opciones"**:
+
+| | El cliente responde algo que no encaja |
+|---|---|
+| **Bloqueante** | El asistente reformula, repite la lista numerada y **no pide datos, sede, fecha ni hora ni confirma** hasta obtener una respuesta válida. Si tras dos intentos deja claro que ninguna opción le sirve, responde con `PLANTILLA_NO_APLICA` y no ofrece agenda. |
+| **No bloqueante** | Reformula **una vez**; si sigue sin encajar, da la pregunta por perdida y continúa con el agendamiento. |
+
+La columna sigue llamándose `is_required` en `bre.qualifying_questions`: renombrarla
+habría tocado el compilador, el espejo Deno y tres tests para no cambiar ningún
+comportamiento. El `COMMENT` de la columna dice lo que significa hoy.
+
+**Tope y bloqueo se contradecían.** Un nodo bloqueante al que el tope impide
+llegar dejaría la conversación colgada para siempre, así que el bloque lo
+resuelve explícitamente: *"el tope limita cuántas preguntas haces, no cuáles
+bloquean: si el tope te impide hacer una pregunta, esa pregunta ya no bloquea
+nada"*.
 
 ### 5.1 Cómo se le presenta al modelo
 
@@ -131,11 +158,42 @@ los modelos recorren transiciones explícitas mucho mejor, y es el estilo que ya
 usa el resto de este prompt.
 
 ```
-P1. ¿Qué tratamiento te interesa?   [OBLIGATORIA]
-    - Si responde «Ortodoncia invisible» -> producto_interes = "Ortodoncia invisible" -> ir a P2
-    - Si responde «Limpieza dental» -> producto_interes = "Limpieza dental profunda" -> FIN DE RAMA
-    - SIN COINCIDENCIA -> vuelve a preguntar UNA sola vez con otras palabras; si sigue sin encajar, FIN DE RAMA.
+P1. ¿Qué tratamiento te interesa?   [BLOQUEANTE]
+    Tipo de respuesta: UNA sola opción.
+    Muéstrale esta lista tal cual, numerada y en este orden:
+      1. Ortodoncia invisible
+      2. Limpieza dental
+    Transiciones:
+    - Si responde «1» o «Ortodoncia invisible» -> producto_interes = "Ortodoncia invisible" -> ir a P2
+    - Si responde «2» o «Limpieza dental» -> producto_interes = "Limpieza dental profunda" -> FIN DE RAMA
+    - SIN COINCIDENCIA -> vuelve a preguntar reformulando y repite la lista numerada. Esta pregunta es BLOQUEANTE: …
 ```
+
+**Las opciones se muestran numeradas y se aceptan por número o por intención**
+(revisado 2026-08-24). El bloque decía literalmente *"nunca muestres las opciones
+como un menú numerado"* y dejaba al modelo redactar la pregunta a su manera:
+cada corrida enumeraba distinto —o no enumeraba—, y el cliente no tenía forma
+barata de contestar. Ahora la lista va numerada, en el orden del editor, y el
+bloque acepta por igual `«2»`, `«la 2»`, el texto exacto, una abreviatura o una
+frase que exprese esa intención. Un número que no existe en la lista es
+`SIN COINCIDENCIA`, no una opción inventada.
+
+**Opción múltiple.** Una respuesta con varias opciones puede activar transiciones
+incompatibles, así que hay tres reglas explícitas: se guardan las capturas de
+todas las elegidas separadas por `", "`; si llevan a destinos distintos manda la
+que aparezca **primero** en la lista; y sólo descalifica si **todas** las
+elegidas descalifican — descartar un lead que además marcó algo válido es el peor
+de los desenlaces posibles.
+
+**Segundo agendamiento.** Si ya se confirmó una cita y el cliente pide otra en la
+misma conversación, el árbol se recorre **de nuevo desde P1** y el tope vuelve a
+contar desde cero: las respuestas anteriores pertenecen a la cita ya confirmada.
+Sin esa regla el modelo las daba por buenas y agendaba la segunda a ciegas.
+
+**`DESCALIFICA` apunta a `PLANTILLA_NO_APLICA`**, no a texto libre. Antes decía
+"explica con amabilidad que no aplica" y el modelo improvisaba una despedida
+distinta en cada corrida, saltándose la plantilla que el negocio sí puede editar
+en Ajustes.
 
 Tres detalles que importan: **todo** nodo con opciones lleva brazo
 `SIN COINCIDENCIA` (sin escape explícito los modelos entran en bucle repitiendo
@@ -159,6 +217,44 @@ gates operativos. Lo que cambia es que los dos filtros cableados de reuniones
 emitir los dos retirados. Se descartan por clave (`RETIRED_QUALIFYING_FILTER_KEYS`).
 Sin eso, un negocio que desactivó las preguntas se las encontraría de vuelta por
 la puerta de atrás, y uno que las activó, duplicadas.
+
+**El mismo error, al revés, vivía en reuniones hasta 2026-08-24**: el
+`ORDEN FINAL OBLIGATORIO DEL FLUJO` de `buildMeetingCompiledPrompt` tenía escritos
+a mano los pasos *"2. Producto o necesidad"* y *"3. Filtros comerciales"* — los dos
+filtros cableados que el árbol vino a sustituir— y sobrevivían aunque el negocio
+desactivara las preguntas filtro. Como esa lista es lo último y más imperativo
+que lee el modelo, un negocio sin árbol quedaba interrogado igualmente por un
+paso fantasma. Ahora la lista se numera calculada, igual que en citas, y el paso
+del árbol sólo aparece si el negocio lo tiene activo.
+
+### 5.3 El editor (Onboarding paso 6 · Ajustes → Asistente de Ventas)
+
+Un único componente, `src/shared/ui/qualifying/QualifyingTreeEditor.tsx`, que
+comparten el paso del onboarding y el módulo de Ajustes.
+
+**El cursor saltaba fuera del recuadro en cada letra** (corregido 2026-08-24). La
+tarjeta se renderizaba con `key={question.nodeKey}` y el `onChange` del texto
+**recalculaba `nodeKey`** a partir de lo escrito mientras la pregunta tuviera
+menos de 5 caracteres: cada pulsación cambiaba la `key`, React desmontaba la
+tarjeta entera y montaba otra, y el `<input>` era un nodo nuevo del DOM sin foco.
+Había que volver a hacer clic por cada carácter, y reaparecía al vaciar el campo.
+El mismo renombrado silencioso dejaba colgando las aristas `nextQuestionKey` de
+otras preguntas que ya apuntaban a la clave vieja.
+
+**La regla que queda**: `nodeKey` y `optionKey` se asignan **al crear** y no se
+tocan nunca más. Son internas —no aparecen en el prompt, que numera P1..Pn— así
+que congelarlas no cuesta nada y elimina la clase entera de bugs. Las opciones
+también dejaron de usar `key={optionIndex}`, que reasignaba los valores a la fila
+equivocada al quitar una opción intermedia, y `optionKey` se genera con
+`uniqueKey` porque tras borrar una opción `length + 1` vuelve a dar una clave ya
+usada.
+
+**El tope va al final del formulario**, después de la lista de preguntas: sus
+opciones son `1 … número de preguntas` más "Responder todas", así que arriba se
+elegía sobre un árbol que todavía no estaba armado. "Responder todas" se guarda
+como el booleano `ask_all_questions` y no como el conteo del momento — el negocio
+sigue añadiendo preguntas después de elegir, y un número guardado dejaría el tope
+desfasado en silencio en cuanto añadiera la siguiente.
 
 ## 6. n8n
 
@@ -217,7 +313,7 @@ autoridad que valida cada subida.
 
 ## 8. Estado verificado en producción
 
-- 11 migraciones aplicadas. `bre_search_catalog` probada en vivo con la **prueba
+- 12 migraciones aplicadas. `bre_search_catalog` probada en vivo con la **prueba
   de cruce**: el mismo vector devuelve el fragmento del negocio correcto y nunca
   el del otro. Un rol `authenticated` recibe `42501`.
 - `onboarding-bre-api` desplegada; el DTO expone `catalog` y `qualifyingTree`.

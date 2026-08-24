@@ -1054,6 +1054,7 @@ export type Database = {
       }
       qualifying_config: {
         Row: {
+          ask_all_questions: boolean
           created_at: string
           enabled: boolean
           max_questions_per_conversation: number
@@ -1062,6 +1063,7 @@ export type Database = {
           updated_by: string | null
         }
         Insert: {
+          ask_all_questions?: boolean
           created_at?: string
           enabled?: boolean
           max_questions_per_conversation?: number
@@ -1070,6 +1072,7 @@ export type Database = {
           updated_by?: string | null
         }
         Update: {
+          ask_all_questions?: boolean
           created_at?: string
           enabled?: boolean
           max_questions_per_conversation?: number

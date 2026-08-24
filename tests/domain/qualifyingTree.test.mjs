@@ -141,7 +141,7 @@ test("la captura se escribe como literal exacto y se resume al final", () => {
     assert.match(block, /producto_interes = "SUV"/);
     assert.match(block, /producto_interes = "Sedán"/);
     assert.match(block, /VARIABLES QUE CAPTURA ESTE ÁRBOL/);
-    assert.match(block, /Solo puede tomar uno de estos valores: "SUV", "Sedán"/);
+    assert.match(block, /Solo puede tomar estos valores: "SUV", "Sedán"/);
     // La redacción anterior ("el valor debe viajar en la confirmación como
     // [producto]") era ambigua y el modelo la cumplía adornando: en Ciudaris
     // guardó "Reunión virtual para conocer detalles sobre el proyecto Proyecto
@@ -151,22 +151,84 @@ test("la captura se escribe como literal exacto y se resume al final", () => {
     assert.match(block, /copiado tal cual/);
 });
 
-test("la descalificación se explica, no solo se nombra", () => {
+test("la descalificación apunta a la plantilla que el negocio sí puede editar", () => {
+    // Con texto libre ("explica con amabilidad que no aplica") el modelo
+    // improvisaba una despedida distinta en cada corrida y se saltaba
+    // PLANTILLA_NO_APLICA, que es la que el negocio edita en Ajustes.
     const block = buildQualifyingTreeBlock(arbolConcesionaria());
-    assert.match(block, /DESCALIFICA: explica con amabilidad que no aplica y no ofrezcas agenda\./);
+    assert.match(block, /DESCALIFICA: responde con PLANTILLA_NO_APLICA/);
 });
 
-test("obligatoria bloquea solo si la conversación llegó al nodo", () => {
-    // Si bloqueara siempre, un nodo obligatorio en una rama muerta dejaría
+test("bloqueante detiene el agendamiento solo si la conversación llegó al nodo", () => {
+    // Si bloqueara siempre, un nodo bloqueante en una rama muerta dejaría
     // colgada a toda conversación que tomó la otra rama.
     const block = buildQualifyingTreeBlock(arbolConcesionaria());
-    assert.match(block, /bloquean la confirmación SOLO si llegaste a ellas/);
+    assert.match(block, /detienen el agendamiento SOLO si llegaste a ellas/);
+});
+
+test("las opciones se presentan numeradas y se aceptan por número o por texto", () => {
+    // El bloque prohibía el menú numerado y dejaba al modelo redactar la
+    // pregunta a su aire: cada corrida enumeraba distinto, o no enumeraba, y el
+    // cliente no tenía forma barata de contestar.
+    const block = buildQualifyingTreeBlock(arbolConcesionaria());
+    assert.match(block, /lista de opciones NUMERADA/);
+    assert.match(block, /^ {6}1\. SUV$/m);
+    assert.match(block, /^ {6}2\. Sedán$/m);
+    assert.match(block, /- Si responde «1» o «SUV»/);
+    assert.doesNotMatch(block, /menú numerado/);
+});
+
+test("una pregunta de varias opciones se lo dice al cliente", () => {
+    const tree = arbolConcesionaria();
+    tree.questions[0].answerKind = "multi_choice";
+    const block = buildQualifyingTreeBlock(tree);
+    assert.match(block, /VARIAS opciones a la vez/);
+    assert.match(block, /puede escoger más de una/);
+    // Una respuesta múltiple puede activar transiciones incompatibles: sin
+    // regla explícita el modelo elegía una al azar.
+    assert.match(block, /aplica la transición de la que aparezca PRIMERO/);
+    assert.match(block, /Solo DESCALIFICA si TODAS las opciones elegidas descalifican/);
+});
+
+test("un no-bloqueante reformula una vez y sigue; un bloqueante no deja agendar", () => {
+    const tree = arbolConcesionaria();
+    tree.questions[0].isRequired = true;
+    tree.questions[1].isRequired = false;
+    const block = buildQualifyingTreeBlock(tree);
+    assert.match(block, /Esta pregunta es BLOQUEANTE: no pidas datos del lead, sede, fecha ni hora/);
+    assert.match(block, /si sigue sin encajar, no insistas más/);
+});
+
+test("un segundo agendamiento vuelve a recorrer el árbol", () => {
+    // Tras confirmar una cita el modelo daba por hechas las respuestas de la
+    // anterior y agendaba la segunda a ciegas.
+    const block = buildQualifyingTreeBlock(arbolConcesionaria());
+    assert.match(block, /OTRO AGENDAMIENTO EN LA MISMA CONVERSACIÓN/);
+    assert.match(block, /vuelve a recorrer el árbol desde P1/);
 });
 
 test("el tope de preguntas por conversación viaja al prompt", () => {
     const tree = arbolConcesionaria();
     tree.config.maxQuestionsPerConversation = 1;
     assert.match(buildQualifyingTreeBlock(tree), /Máximo 1 pregunta de este árbol/);
+});
+
+test("responder todas quita el tope en vez de fijar un número", () => {
+    // Guardar el conteo del momento dejaría el tope desfasado en silencio en
+    // cuanto el negocio añadiera otra pregunta.
+    const tree = arbolConcesionaria();
+    tree.config.askAllQuestions = true;
+    tree.config.maxQuestionsPerConversation = 1;
+    const block = buildQualifyingTreeBlock(tree);
+    assert.match(block, /Sin tope de preguntas/);
+    assert.doesNotMatch(block, /Máximo 1 pregunta/);
+});
+
+test("responder todas no exige que el número guardado siga siendo válido", () => {
+    const tree = arbolConcesionaria();
+    tree.config.askAllQuestions = true;
+    tree.config.maxQuestionsPerConversation = 99;
+    assert.deepEqual(validateQualifyingTree(tree), []);
 });
 
 test("detecta ciclos", () => {

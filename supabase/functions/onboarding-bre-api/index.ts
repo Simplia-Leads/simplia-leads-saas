@@ -3422,11 +3422,11 @@ const buildFilterConsequence = (filter: { rule_key?: string; gate_type?: string 
             return "Sí. Si falta autorización o aviso legal aplicable, no pidas datos personales ni confirmes hasta cumplir la regla legal.";
         }
         // El árbol tiene su propia semántica de bloqueo, más fina que la del
-        // resto de gates: solo detiene la confirmación por los nodos OBLIGATORIA
+        // resto de gates: solo detiene la confirmación por los nodos BLOQUEANTE
         // a los que la conversación llegó de verdad. Un mensaje genérico aquí
         // haría que el modelo bloquease por ramas que ni siquiera recorrió.
         if (ruleKey === "qualifying_tree") {
-            return "Sí, pero solo por las preguntas OBLIGATORIA del árbol que ya alcanzaste en esta conversación. Consulta el bloque PREGUNTAS FILTRO y no bloquees por nodos de ramas que no recorriste.";
+            return "Sí, pero solo por las preguntas BLOQUEANTE del árbol que ya alcanzaste en esta conversación. Consulta el bloque PREGUNTAS FILTRO y no bloquees por nodos de ramas que no recorriste.";
         }
         if (/qualification|filters|product_or_need/.test(ruleKey)) {
             return "Sí. Si falta contexto mínimo de calificación, no avances a agenda. Haz la pregunta pendiente y retoma el flujo cuando responda.";
@@ -4066,19 +4066,28 @@ const buildMeetingCompiledPrompt = (input: any) => {
         buildNoHallucinationBlock(),
         "",
         "ORDEN FINAL OBLIGATORIO DEL FLUJO",
-        "1. Saludo e identificación de intención.",
-        "2. Producto o necesidad.",
-        "3. Filtros comerciales.",
-        "4. Consentimiento de datos.",
-        "5. Datos personales obligatorios configurados.",
-        "6. Pedir ubicación del usuario con PLANTILLA_PEDIR_UBICACION_REUNION.",
-        "7. Inferir requester_timezone IANA.",
-        "8. Pedir fecha y hora.",
-        "9. Interpretar fecha/hora en requester_timezone y convertir a business_timezone.",
-        "10. Validar fecha pasada, no hoy, día hábil, horario e intervalos en business_timezone.",
-        "11. Revisar REUNIONES_AGENDADAS.",
-        "12. Preparar inicio_evento, fin_evento y descripcion_evento en business_timezone.",
-        "13. Confirmar con PLANTILLA_CONFIRMACION_REUNION mostrando hora del usuario y hora del negocio.",
+        // Numeración calculada, igual que en citas. Los pasos "Producto o
+        // necesidad" y "Filtros comerciales" estaban ESCRITOS A MANO y sobrevivían
+        // aunque el negocio hubiera desactivado las preguntas filtro: eran los dos
+        // filtros cableados que el árbol vino a sustituir, y esta lista —lo último
+        // y más imperativo que lee el modelo— seguía exigiéndolos, así que un
+        // negocio sin árbol quedaba interrogado por un paso fantasma.
+        ...[
+            "Saludo e identificación de intención.",
+            ...(input.qualifyingTreeBlock
+                ? ["Aplicar el árbol de PREGUNTAS FILTRO. Va antes de pedir datos del lead y antes de pedir fecha y hora."]
+                : []),
+            "Consentimiento de datos.",
+            "Datos personales obligatorios configurados.",
+            "Pedir ubicación del usuario con PLANTILLA_PEDIR_UBICACION_REUNION.",
+            "Inferir requester_timezone IANA.",
+            "Pedir fecha y hora.",
+            "Interpretar fecha/hora en requester_timezone y convertir a business_timezone.",
+            "Validar fecha pasada, no hoy, día hábil, horario e intervalos en business_timezone.",
+            "Revisar REUNIONES_AGENDADAS.",
+            "Preparar inicio_evento, fin_evento y descripcion_evento en business_timezone.",
+            "Confirmar con PLANTILLA_CONFIRMACION_REUNION mostrando hora del usuario y hora del negocio.",
+        ].map((paso, i) => `${i + 1}. ${paso}`),
     ].join("\n");
 };
 
@@ -4268,7 +4277,7 @@ const buildOperationalAssets = (params: {
     const qualifyingTreeFilter = qualifyingEnabled
         ? [{
             rule_key: "qualifying_tree",
-            question: "Aplicar el árbol de PREGUNTAS FILTRO antes de pedir fecha y hora. Solo bloquean las preguntas marcadas OBLIGATORIA que ya se hayan alcanzado.",
+            question: "Aplicar el árbol de PREGUNTAS FILTRO antes de pedir fecha y hora. Solo bloquean las preguntas marcadas BLOQUEANTE que ya se hayan alcanzado.",
             gate_type: qualifyingHasRequired ? "blocking" : "non_blocking",
             placement: "after_welcome",
             reason: "El negocio configuró un árbol de calificación propio.",
@@ -4583,6 +4592,7 @@ const buildOperationalAssets = (params: {
                     questionCount: qualifyingTree?.questions.length || 0,
                     hasRequired: qualifyingHasRequired,
                     maxQuestionsPerConversation: qualifyingTree?.config.maxQuestionsPerConversation || 3,
+                    askAllQuestions: Boolean(qualifyingTree?.config.askAllQuestions),
                 },
             }]
             : []),
@@ -5427,6 +5437,7 @@ serve(async (req) => {
                     config: {
                         enabled: config.enabled,
                         maxQuestionsPerConversation: config.max_questions_per_conversation,
+                        askAllQuestions: Boolean(config.ask_all_questions),
                     },
                     questions,
                 };
@@ -5558,7 +5569,11 @@ serve(async (req) => {
             return {
                 config: {
                     enabled: Boolean(config.enabled),
-                    maxQuestionsPerConversation: Math.min(Math.max(Number(config.maxQuestionsPerConversation || 3), 1), 5),
+                    // El techo sube de 5 a QUALIFYING_MAX_NODES: el desplegable
+                    // ahora ofrece hasta tantas opciones como preguntas tenga el
+                    // árbol, y el árbol admite 20.
+                    maxQuestionsPerConversation: Math.min(Math.max(Number(config.maxQuestionsPerConversation || 3), 1), 20),
+                    askAllQuestions: Boolean(config.askAllQuestions),
                 },
                 questions: questions.map((question: any): QualifyingQuestion => ({
                     nodeKey: String(question?.nodeKey || "").trim(),
@@ -5603,6 +5618,7 @@ serve(async (req) => {
                 project_id: projectId,
                 enabled: tree.config.enabled,
                 max_questions_per_conversation: tree.config.maxQuestionsPerConversation,
+                ask_all_questions: Boolean(tree.config.askAllQuestions),
                 updated_by: updatedBy,
                 updated_at: new Date().toISOString(),
             }, { onConflict: "project_id" }));
