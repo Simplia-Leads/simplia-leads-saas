@@ -5581,12 +5581,30 @@ serve(async (req) => {
          * Idempotente por proyecto: si ya hay una corrida en curso se reutiliza,
          * para que subir cinco archivos seguidos no lance cinco ingestas del
          * mismo catálogo.
+         *
+         * Llama a `triggerCloudRunWorker()` al final, SIEMPRE — hasta 2026-08-24
+         * no lo hacía, y esta cola solo se drenaba si un scrape de onboarding
+         * (la única otra ruta que llama al trigger) despertaba al worker al
+         * mismo tiempo por casualidad. Un negocio que sube un catálogo después
+         * de terminar el scraping se quedaba con el documento en "En cola" para
+         * siempre: el mensaje llegaba a `bre_catalog_jobs`, pero el Cloud Run Job
+         * nunca se ejecutaba para leerlo. El propio Cloud Run Job es best-effort
+         * (`triggerCloudRunWorker` es un no-op silencioso sin las credenciales de
+         * GCP), así que llamarlo de más nunca hace daño; no llamarlo dejaba al
+         * negocio esperando un proceso que no iba a arrancar.
          */
         const enqueueCatalogIngestion = async (projectId: string, triggerSource: "onboarding" | "settings") => {
             const { data: pending, error: pendingError } = await bre.from("catalog_ingestion_runs")
                 .select("id").eq("project_id", projectId).in("status", ["queued", "processing"]).maybeSingle();
             if (pendingError) throw pendingError;
-            if (pending) return pending.id;
+            if (pending) {
+                // También se reintenta el trigger aquí: si la corrida pendiente
+                // es justo una que se quedó atascada por este mismo bug, subir
+                // otro archivo la vuelve a intentar en vez de sumar una segunda
+                // corrida fantasma.
+                await triggerCloudRunWorker();
+                return pending.id;
+            }
 
             const { data: run, error: runError } = await bre.from("catalog_ingestion_runs").insert({
                 project_id: projectId,
@@ -5600,6 +5618,7 @@ serve(async (req) => {
                 message: { projectId, runId: run.id },
             });
             if (queueError) throw queueError;
+            await triggerCloudRunWorker();
             return run.id;
         };
 

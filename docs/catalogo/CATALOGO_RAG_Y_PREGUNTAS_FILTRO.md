@@ -396,6 +396,27 @@ autoridad que valida cada subida.
   activos, con `binaryMode`/`errorWorkflow` preservados y `verify:n8n` en verde.
 - Worker de ingesta desplegado en Cloud Run. Formatos probados **en vivo**:
   XLSX, DOCX y MD, todos con estado `indexed` y embedding.
+- **Gotcha cerrado 2026-08-24: subir un catálogo dejaba el documento en "En
+  cola" para siempre si el proyecto ya había terminado el scraping del
+  onboarding.** El Cloud Run Job es un job, no un servicio: no hay nada
+  escuchando la cola entre invocaciones, así que alguien tiene que pedirle
+  explícitamente a la API de GCP que lo ejecute. `enqueueCatalogIngestion`
+  encolaba el mensaje en `bre_catalog_jobs` pero **nunca llamaba a
+  `triggerCloudRunWorker()`** — esa llamada solo existía en el flujo de scrape
+  del onboarding (`start_scrape`). Mientras el proyecto seguía en fase de
+  scraping, cualquier re-scrape despertaba el worker y de paso vaciaba también
+  la cola de catálogo (el worker drena las dos colas en la misma ejecución), lo
+  que ocultó el bug: los tres catálogos probados en 2026-08-14 se indexaron en
+  segundos porque coincidieron con scraping activo. En cuanto un negocio sube o
+  reindexa un catálogo con el onboarding ya completo — el caso normal en
+  Ajustes → Asistente de Ventas, y el de Test 3 el 2026-08-24 — no había nada
+  que arrancara el Job, y el mensaje quedaba con `read_ct: 0` sin límite de
+  tiempo. Fix: `enqueueCatalogIngestion` llama a `triggerCloudRunWorker()`
+  siempre, incluida la rama que reutiliza una corrida ya en curso (para
+  reintentar una que quedó atascada por este mismo bug en vez de sumar una
+  segunda corrida fantasma). `triggerCloudRunWorker()` ya era best-effort — un
+  no-op silencioso sin las credenciales de GCP — así que llamarlo de más nunca
+  hace daño.
 - Prueba de UI real con Playwright (`scripts/qa/ui-smoke-catalogo.mjs`): 12/12
   como platform_admin sobre el wizard y 7/7 como usuario del negocio sobre
   Ajustes, sin errores de JavaScript.
