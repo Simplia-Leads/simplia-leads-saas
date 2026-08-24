@@ -16,11 +16,40 @@ import {
 } from "../_shared/catalog-summary.ts";
 import {
     buildQualifyingTreeBlock,
+    qualifyingCapturedVariables,
+    QUALIFYING_PERSISTED_CAPTURES,
     validateQualifyingTree,
+    type QualifyingCaptureVariable,
     type QualifyingOption,
     type QualifyingQuestion,
     type QualifyingTree,
 } from "../_shared/qualifying-tree.ts";
+
+/**
+ * Lineas de la plantilla de confirmacion para las capturas del arbol.
+ *
+ * Es la UNICA via por la que una captura llega a algun sitio: n8n parsea esta
+ * plantilla por etiqueta (`extractByLabel`) y de ahi escribe el atributo del
+ * contacto y la fila de `scheduled_appointments`. Sin linea aqui, el negocio
+ * configura una captura que se evapora.
+ *
+ * Se emite SOLO lo que el arbol usa de verdad. Emitir las cuatro siempre seria
+ * superficie de prompt que el modelo puede omitir, y cada linea de mas es una
+ * oportunidad de que se salte la que si importa.
+ *
+ * Las etiquetas salen de QUALIFYING_PERSISTED_CAPTURES y tienen que coincidir
+ * EXACTAMENTE con las que busca n8n: son la junta entre el prompt y el parser.
+ */
+const buildQualifyingConfirmationLines = (
+    captured: QualifyingCaptureVariable[],
+    trailingSpace: boolean,
+): string => {
+    const gap = trailingSpace ? " " : "";
+    return QUALIFYING_PERSISTED_CAPTURES
+        .filter((entry) => captured.includes(entry.variable))
+        .map((entry) => `• ${entry.label}: [${entry.variable === "producto_interes" ? "producto" : entry.variable}]${gap}\n`)
+        .join("");
+};
 
 const corsHeaders = {
     "Access-Control-Allow-Origin": "*",
@@ -3096,6 +3125,10 @@ const buildAppointmentTemplates = (
         locationStrategy?: ReturnType<typeof buildAppointmentLocationStrategy>;
         /** El árbol de preguntas filtro captura `producto_interes`. */
         capturesProduct?: boolean;
+        /** TODAS las variables que el arbol llena y que SI se guardan. Cada
+         *  una necesita su linea en la confirmacion o n8n no tiene de donde
+         *  leerla: esa plantilla es el unico sitio que el extractor parsea. */
+        capturedVariables?: QualifyingCaptureVariable[];
         /** Hay preguntas filtro. NO es lo mismo que capturesProduct: un árbol
          *  puede calificar sin llenar `producto_interes`, y aun así va primero. */
         hasQualifyingTree?: boolean;
@@ -3124,7 +3157,7 @@ const buildAppointmentTemplates = (
         // de dónde leer el producto en el flujo de CITAS, y el atributo
         // `producto` del contacto de Chatwoot se quedaría siempre vacío. Solo se
         // añade cuando el árbol captura de verdad `producto_interes`.
-        + (options?.capturesProduct ? "• Producto de interés: [producto] \\n" : "");
+        + buildQualifyingConfirmationLines(options?.capturedVariables || [], true);
     const phoneConfirmationLine = phoneField ? (phoneField.required ? "• Número celular: [celular] \\n" : [
         "{{",
         "  (function () {",
@@ -3230,6 +3263,8 @@ const buildMeetingTemplates = (
         emojiMode?: string;
         /** El árbol de preguntas filtro captura `producto_interes`. */
         capturesProduct?: boolean;
+        /** TODAS las variables que el arbol llena y que SI se guardan. */
+        capturedVariables?: QualifyingCaptureVariable[];
     },
 ) => {
     const enabledFields = leadFields.filter((field: any) => field.enabled);
@@ -3270,7 +3305,7 @@ const buildMeetingTemplates = (
         // Igual que en citas: sin esta línea EXTRACT_CONFIRMATION_TEMPLATE no
         // tiene de dónde leer el producto y `scheduled_appointments.product` se
         // queda vacío aunque el árbol lo haya capturado.
-        + (options?.capturesProduct ? "• Producto de interés: [producto]\\n" : "");
+        + buildQualifyingConfirmationLines(options?.capturedVariables || [], false);
     const welcomeContent = welcomeFields.length
         ? `${withTemplateEmoji(options?.emojiMode, "welcome", `Bienvenido a ${businessName}.`)}\\n\nPara brindarle información detallada y coordinar una reunión útil, necesitamos estos datos iniciales:\\n\n${welcomeFieldLines}`
         : `${withTemplateEmoji(options?.emojiMode, "welcome", `¡Qué gusto saludarle! Muchas gracias por ponerse en contacto con ${businessName}.`)}\\n\nPuedo ayudarle a entender qué solución se adapta mejor a su empresa y, si tiene sentido, agendar una reunión con nuestro equipo comercial.\\n\n¿Desea revisar la solución que mejor encaja con su empresa?\\n`;
@@ -4138,6 +4173,11 @@ const buildOperationalAssets = (params: {
         question.captureVariable === "producto_interes"
         || question.options.some((option) => option.captureVariable === "producto_interes"),
     ));
+    // Todas las capturas que ADEMAS se guardan. Cada una necesita dos cosas a la
+    // vez, y si se separan el dato se pierde en silencio: estar declarada como
+    // variable del prompt, y tener su linea en la plantilla de confirmacion, que
+    // es lo unico que n8n parsea.
+    const qualifyingCaptured = qualifyingCapturedVariables(qualifyingTree);
 
     const leadFieldsForObjective = isAppointments
         ? (params.leadFields || [])
@@ -4355,9 +4395,10 @@ const buildOperationalAssets = (params: {
             locationListingLines,
             locationStrategy,
             capturesProduct: qualifyingCapturesProduct,
+            capturedVariables: qualifyingCaptured,
             hasQualifyingTree: qualifyingEnabled,
         })
-        : buildMeetingTemplates(businessName, params.agenda, leadFieldsForObjective, lopdpText, { emojiMode: params.style.emoji_mode, capturesProduct: qualifyingCapturesProduct }), params.style.emoji_mode).map(applyTemplateOverride);
+        : buildMeetingTemplates(businessName, params.agenda, leadFieldsForObjective, lopdpText, { emojiMode: params.style.emoji_mode, capturesProduct: qualifyingCapturesProduct, capturedVariables: qualifyingCaptured }), params.style.emoji_mode).map(applyTemplateOverride);
     const faqTemplateEntries = applyEmojiPolicyToTemplates(normalizeFaqEntries(faqPromptText, businessName), params.style.emoji_mode).map(applyTemplateOverride);
     const universalTemplates = universalTemplateEntries.map((template) => template.name);
     const objectiveTemplates = objectiveTemplateEntries.map((template) => template.name);
@@ -4382,11 +4423,12 @@ const buildOperationalAssets = (params: {
     ];
     const appointmentVariables = ["sede_confirmada", "ciudad_o_zona", "referencia_ubicacion", "appointment_timezone", "time_zone", "fecha_cita", "hora_cita", "fecha_cita_normalizada", "hora_cita_normalizada", "fecha_base_oficial", "hora_base_oficial", "CONDICION_CANAL_NO_WHATSAPP", "ORDEN_DATOS_POR_CANAL", "dia_semana", "horario_sede_texto", "CITAS_AGENDADAS", "LISTA_MIS_CITAS"];
     const meetingVariables = ["business_timezone", "requester_timezone", "requester_city", "requester_region", "requester_country", "producto_interes", "necesidad_principal", "volumen_o_frecuencia", "rango_inversion", "lead_clasificacion", "fecha_reunion", "hora_reunion", "fecha_reunion_normalizada_usuario", "hora_reunion_normalizada_usuario", "fecha_reunion_normalizada", "hora_reunion_normalizada", "fecha_usuario", "hora_usuario", "fecha_negocio", "hora_negocio", "inicio_evento", "fin_evento", "descripcion_evento", "REUNIONES_AGENDADAS", "LISTA_MIS_REUNIONES_CONSULTA"];
-    // `producto_interes` dejó de ser exclusivo de reuniones: si el árbol de
-    // preguntas filtro lo captura, también existe en citas y tiene que estar
-    // declarado, o el prompt pediría rellenar `[producto]` con una variable que
-    // no describe en ninguna parte.
-    const qualifyingVariables = qualifyingCapturesProduct && isAppointments ? ["producto_interes"] : [];
+    // Toda captura del arbol tiene que estar declarada, o el prompt pedira
+    // rellenar `[necesidad_principal]` con una variable que no describe en
+    // ninguna parte. En reuniones las cuatro ya estaban en `meetingVariables`;
+    // en citas no habia ninguna, asi que se anaden las que falten sin duplicar.
+    const qualifyingVariables = qualifyingCaptured.filter((variable) =>
+        !(isAppointments ? appointmentVariables : meetingVariables).includes(variable));
     const variables = [
         ...universalVariables,
         ...(isAppointments ? appointmentVariables : meetingVariables),

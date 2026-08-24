@@ -61,9 +61,9 @@ const assert = (condition, message) => {
 
 // --- 1. La columna que faltaba en Resolve Business ---------------------------
 
-const ANCLA_SQL = "  exists (select 1 from bre.catalog_chunks cc where cc.project_id = p.id) as has_catalog";
+export const ANCLA_SQL = "  exists (select 1 from bre.catalog_chunks cc where cc.project_id = p.id) as has_catalog";
 
-const COLUMNA_SQL = `  -- Valores canonicos que el arbol de preguntas filtro puede escribir en
+export const COLUMNA_SQL = `  -- Valores canonicos que el arbol de preguntas filtro puede escribir en
   -- producto_interes. Sin esta lista el extractor no tiene contra que
   -- normalizar y acaba guardando la prosa del modelo. Ver N8N_WORKFLOW.md 23.
   -- Se sirve como TEXTO (json_agg(...)::text) a proposito: una lista con comas

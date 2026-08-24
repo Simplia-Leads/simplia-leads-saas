@@ -2543,3 +2543,99 @@ es la precisión esperada.
   (`responseStatus: needsAction`), correo al cliente y al negocio.
 - Quito 15:00 → Madrid 22:00: rechazada, con el motivo explicado en las dos
   horas y alternativas ofrecidas en la hora del cliente. Cero filas.
+
+## §39 — Las capturas del árbol se guardaban a medias, y citas nunca canonicalizó · 2026-08-24
+
+**Dos cosas a la vez, porque comparten los mismos tres nodos.**
+
+### Lo que se persistía y lo que no
+
+El árbol de preguntas filtro podía capturar **cinco** variables, pero sólo
+`producto_interes` llegaba a algún sitio. `necesidad_principal`,
+`volumen_o_frecuencia` y `rango_inversion` se configuraban en el editor, viajaban
+al prompt y se evaporaban: el negocio creía haber guardado algo que no existía en
+ninguna parte, y nada fallaba.
+
+La cadena completa ahora es, en **los dos** workflows:
+
+1. `EXTRACT_CONFIRMATION_TEMPLATE` lee las tres etiquetas nuevas
+   (`Necesidad principal`, `Volumen o frecuencia`, `Presupuesto estimado`).
+2. `save data1` escribe los tres atributos de contacto de Chatwoot.
+3. `create new appointment` guarda todo junto en `metadata.qualifying`.
+
+Las etiquetas salen de `QUALIFYING_PERSISTED_CAPTURES`
+(`_shared/qualifying-tree.ts`), que es la fuente única. Si el compilador y el
+extractor se separan, el modelo escribe la línea, n8n busca otra etiqueta y el
+dato se pierde **sin error**: lo cubre
+`tests/features/qualifyingCapturesParity.test.mjs` y la regla §39 de `verify:n8n`.
+
+`lead_clasificacion` queda deliberadamente fuera: la única vía de persistencia es
+un mensaje que **lee el cliente**, y esa variable es el fit comercial A/B/C que el
+prompt marca "No mostrar al usuario".
+
+### El extractor tiene DOS capas, y esa fue la trampa
+
+Una función interna (`extractAppointmentConfirmationData` /
+`extractMeetingConfirmationData`) arma un objeto, y una capa externa lo lee y
+construye el retorno final. **Insertar las capturas sólo en la interna compila
+igual y revienta en producción con un `ReferenceError`.** El primer intento hizo
+exactamente eso y los asserts lo dieron por bueno, porque comprobaban que las
+anclas existieran, no que los nombres estuvieran en ámbito.
+
+Por eso el script parchea las dos capas y, antes del PUT, comprueba que **cada
+campo del retorno externo esté declarado en esa misma capa** y que el resultado
+compile. Las anclas no se comparten entre workflows: la indentación y los nombres
+difieren (`      product,` en citas, `  product: producto_interes,` en reuniones).
+
+### `metadata` es jsonb: objeto, nunca string
+
+Comprobado contra PostgREST real, no supuesto:
+
+| Lo que se manda | Lo que se guarda |
+|---|---|
+| string `'{"qualifying":…}'` | `"{\"qualifying\":…}"` — un **string entrecomillado**. `metadata->'qualifying'` devuelve NULL. |
+| objeto | `{"qualifying": {…}}` — bien. |
+
+Ninguna de las dos rompe el insert, así que esto no puede dejar a un negocio sin
+cita, pero la primera degrada en silencio. Por eso el objeto se arma **en el nodo
+Code** (`qualifying_metadata`) y la expresión del nodo Supabase sólo lo
+referencia. Envolverlo en `JSON.stringify` lo rompe sin que falle nada: hay una
+regla de `verify:n8n` para eso.
+
+### Y citas nunca canonicalizó el producto (§23 portado)
+
+Reuniones normaliza `producto` contra los valores canónicos de
+`bre.qualifying_options` desde el §23. **Citas no lo hacía**: leía la etiqueta con
+`cleanGeneric` y guardaba lo que saliera. Verificado sobre los workflows vivos —
+`producto_valores` no estaba ni en `Resolve Business`, ni en `Variables`, ni en el
+extractor.
+
+Solía salir bien porque la instrucción del prompt es fuerte ("copiado tal cual"),
+pero **la lección del §23 es justo que la instrucción no sustituye a normalizar al
+leer**, y con tres variables más entrando por el mismo camino la probabilidad de
+que algo entre como prosa sube.
+
+Medido fuera de n8n con el extractor ya parcheado: el bot escribió
+`seguro de vehiculo todo riesgo` (minúsculas, sin tildes) y el canonicalizador
+devolvió `Seguro de Vehículo Todo Riesgo`, el nombre exacto de la ficha del
+catálogo. Sin esto, esa fila no casa con ninguna ficha.
+
+Se reutilizan el SQL (`COLUMNA_SQL`) y los helpers (`HELPERS_JS`) exportados por
+`scripts/n8n_fix_reuniones_producto_canonico.mjs` para que las dos ramas no
+puedan divergir.
+
+### Límite conocido: sólo se guarda si el lead AGENDA
+
+El único punto que n8n parsea es la confirmación, así que un lead que responde el
+árbol y se cae antes de agendar **no deja rastro** — incluido `producto_interes`,
+que ya funcionaba así. Se evaluó enganchar `EXTRAER_DATOS_TEMPRANO`, que sí corre
+en cada turno, y **no sirve**: trabaja con regex sobre el mensaje crudo, y una
+respuesta como «2» no se puede resolver al valor canónico sin saber qué pregunta
+estaba activa. La alternativa (nota privada por turno) queda pendiente.
+
+### Script
+
+`scripts/n8n_persist_qualifying_captures.mjs` (`--dry-run` / `--apply`), mismo
+patrón de siempre: backup previo a `scripts/.n8n_backups/`, asserts que abortan
+antes del PUT, cuerpo limitado a `{name, nodes, connections, settings}` y
+verificación posterior de conteo, `active`, `binaryMode` y `errorWorkflow`.

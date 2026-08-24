@@ -206,6 +206,56 @@ preguntas": eso gastaría tokens y ensuciaría el diff de publicación. Esa
 ausencia es justo lo que hace posible "sin preguntas filtro" en los dos
 objetivos.
 
+### 5.1.1 Donde acaba cada captura (2026-08-24)
+
+Hasta ahora el arbol podia capturar cinco variables pero **solo
+`producto_interes` llegaba a algun sitio**. Las otras se configuraban, viajaban
+al prompt y se evaporaban: el negocio creia haber guardado algo que no existia
+en ninguna parte.
+
+`QUALIFYING_PERSISTED_CAPTURES` (en el dominio) es ahora la fuente unica de la
+cadena completa, y **los cuatro extremos tienen que decir lo mismo**:
+
+| Variable | Etiqueta en la confirmacion | Atributo de Chatwoot |
+|---|---|---|
+| `producto_interes` | `Producto de interes` | `producto` |
+| `necesidad_principal` | `Necesidad principal` | `necesidad_principal` |
+| `volumen_o_frecuencia` | `Volumen o frecuencia` | `volumen_o_frecuencia` |
+| `rango_inversion` | `Presupuesto estimado` | `rango_inversion` |
+
+Ademas, las tres nuevas se guardan juntas en
+`scheduled_appointments.metadata.qualifying`. No hay columnas nuevas: `metadata`
+ya existia como `jsonb default '{}'`, y una columna por variable obligaria a
+migrar cada vez que crezca la lista blanca.
+
+**El compilador emite SOLO las lineas que ese arbol usa.** Emitir las cuatro
+siempre seria superficie de prompt que el modelo puede omitir, y cada linea de
+mas es una oportunidad de que se salte la que si importa.
+
+**`lead_clasificacion` no se persiste, y no es un olvido.** La unica via de
+persistencia es la plantilla de confirmacion, que **la lee el cliente**, y esa
+variable es el fit comercial A/B/C que el propio prompt marca "No mostrar al
+usuario": escribir "Clasificacion del lead: C" ahi seria ensenarle al cliente
+como lo puntuamos. Sigue en `QUALIFYING_CAPTURE_VARIABLES` y en el CHECK de la
+tabla para no romper arboles antiguos, pero el editor ya no la ofrece.
+
+**Limite conocido y aceptado: solo se guarda si el lead AGENDA.** El unico punto
+que n8n parsea es la confirmacion, asi que un lead que responde el arbol y se cae
+antes de agendar **no deja rastro** — incluido `producto_interes`, que ya
+funcionaba asi. Se evaluo enganchar `EXTRAER_DATOS_TEMPRANO`, que si corre en
+cada turno, y **no sirve**: trabaja con regex sobre el mensaje crudo del usuario,
+y una respuesta como «2» o «quiero el de vehiculo» no se puede resolver al valor
+canonico sin saber que pregunta estaba activa, cosa que solo sabe el modelo. La
+alternativa seria que el bot dejara una **nota privada** en Chatwoot por turno;
+esta descartada por ahora (un nodo mas por workflow y mas superficie de prompt,
+con el riesgo del 27), no por imposible.
+
+**Paridad obligatoria.** `tests/features/qualifyingCapturesParity.test.mjs`
+comprueba que el dominio, su espejo Deno, el editor y el catalogo de atributos de
+Chatwoot digan lo mismo, y que las etiquetas sean unicas. Si una de las cuatro
+patas se mueve sola, el modelo escribe la linea, n8n busca otra etiqueta y el
+dato se pierde **sin ningun error**.
+
 ### 5.2 Convivencia con los filtros que ya existían
 
 `bre.filter_rules` y su `filters_block` **no se tocan**: siguen mandando los

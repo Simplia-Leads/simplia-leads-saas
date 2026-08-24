@@ -54,6 +54,11 @@ const EXPECTED_ATTRIBUTE_KEYS = [
     "producto",
     "identificacion",
     "zona_horaria",
+    // Capturas del arbol de preguntas filtro (2026-08-24). `producto` ya cubria
+    // `producto_interes`; estas tres completan QUALIFYING_PERSISTED_CAPTURES.
+    "necesidad_principal",
+    "volumen_o_frecuencia",
+    "rango_inversion",
 ];
 
 const VALID_TYPES = new Set(["text", "number", "date", "checkbox"]);
@@ -81,8 +86,8 @@ test("every label has a valid 6-digit hex color", () => {
 
 // --- Contact attributes catalog ---
 
-test("catalog has exactly 18 contact attributes with the required keys", () => {
-    assert.equal(SIMPLIA_CONTACT_ATTRIBUTES.length, 18);
+test("catalog has exactly 21 contact attributes with the required keys", () => {
+    assert.equal(SIMPLIA_CONTACT_ATTRIBUTES.length, 21);
     assert.deepEqual(
         SIMPLIA_CONTACT_ATTRIBUTES.map((a) => a.key),
         EXPECTED_ATTRIBUTE_KEYS,
@@ -148,9 +153,9 @@ test("planMissingLabels is tolerant of case and surrounding whitespace", () => {
 
 // --- planMissingContactAttributes ---
 
-test("planMissingContactAttributes returns all 18 when the account has none", () => {
+test("planMissingContactAttributes returns all 21 when the account has none", () => {
     const missing = planMissingContactAttributes([]);
-    assert.equal(missing.length, 18);
+    assert.equal(missing.length, 21);
     assert.deepEqual(missing.map((a) => a.key), EXPECTED_ATTRIBUTE_KEYS);
 });
 
@@ -164,5 +169,5 @@ test("planMissingContactAttributes returns only the missing subset", () => {
     assert.ok(!missing.includes("nombre_completo"));
     assert.ok(!missing.includes("celular"));
     assert.ok(!missing.includes("correo"));
-    assert.equal(missing.length, 15);
+    assert.equal(missing.length, 18);
 });

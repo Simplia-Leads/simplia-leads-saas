@@ -43,6 +43,49 @@ export const QUALIFYING_CAPTURE_VARIABLES = [
 
 export type QualifyingCaptureVariable = (typeof QUALIFYING_CAPTURE_VARIABLES)[number];
 
+/**
+ * Variables que además de leerse SE GUARDAN, y dónde.
+ *
+ * La única vía de persistencia que existe es la plantilla de confirmación: n8n
+ * la parsea por etiqueta (`extractByLabel`) y de ahí escribe el atributo de
+ * Chatwoot y la fila de `scheduled_appointments`. Esa plantilla la LEE EL
+ * CLIENTE, así que solo puede llevar datos que no den vergüenza mostrarle.
+ *
+ * Por eso `lead_clasificacion` no está: es el fit comercial A/B/C que el propio
+ * prompt marca "No mostrar al usuario". Escribir "Clasificación del lead: C" en
+ * el mensaje de confirmación sería enseñarle al cliente cómo lo puntuamos.
+ * Sigue en `QUALIFYING_CAPTURE_VARIABLES` (y en el CHECK de la tabla) para no
+ * romper árboles antiguos, pero el editor no lo ofrece y nada lo guarda.
+ */
+export const QUALIFYING_PERSISTED_CAPTURES = [
+    {
+        variable: "producto_interes",
+        /** Etiqueta EXACTA de la plantilla de confirmación; n8n busca por ella. */
+        label: "Producto de interés",
+        /** Atributo de contacto de Chatwoot donde acaba. */
+        contactAttribute: "producto",
+    },
+    {
+        variable: "necesidad_principal",
+        label: "Necesidad principal",
+        contactAttribute: "necesidad_principal",
+    },
+    {
+        variable: "volumen_o_frecuencia",
+        label: "Volumen o frecuencia",
+        contactAttribute: "volumen_o_frecuencia",
+    },
+    {
+        variable: "rango_inversion",
+        label: "Presupuesto estimado",
+        contactAttribute: "rango_inversion",
+    },
+] as const satisfies ReadonlyArray<{
+    variable: QualifyingCaptureVariable;
+    label: string;
+    contactAttribute: string;
+}>;
+
 export interface QualifyingOption {
     id?: string;
     optionKey: string;
@@ -104,6 +147,30 @@ export const emptyQualifyingTree = (): QualifyingTree => ({
     config: { enabled: false, maxQuestionsPerConversation: 3, askAllQuestions: false },
     questions: [],
 });
+
+/**
+ * Qué variables llena de verdad este árbol.
+ *
+ * El compilador la usa para dos cosas que TIENEN que ir juntas o el dato se
+ * pierde en silencio: declarar la variable en el prompt y añadir su línea a la
+ * plantilla de confirmación, que es lo único que n8n parsea.
+ */
+export const qualifyingCapturedVariables = (tree: QualifyingTree | null): QualifyingCaptureVariable[] => {
+    if (!tree?.config.enabled) return [];
+    const found = new Set<QualifyingCaptureVariable>();
+    for (const question of tree.questions) {
+        if (question.answerKind === "free_text" && question.captureVariable) found.add(question.captureVariable);
+        for (const option of question.options) {
+            if (option.captureVariable) found.add(option.captureVariable);
+        }
+    }
+    // Se devuelve en el orden de la lista blanca, no en el del árbol: así la
+    // plantilla de confirmación sale siempre igual y `computeChangedBlocks` no
+    // reporta un cambio por haber reordenado preguntas.
+    return QUALIFYING_PERSISTED_CAPTURES
+        .map((entry) => entry.variable)
+        .filter((variable) => found.has(variable));
+};
 
 /**
  * Tope efectivo: "responder todas" equivale al número de preguntas del árbol.

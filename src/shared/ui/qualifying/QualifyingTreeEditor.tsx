@@ -22,20 +22,38 @@ import { Badge } from "@/components/ui/badge";
  */
 
 /**
- * Las únicas variables que el árbol puede llenar. Es la misma lista cerrada que
- * declara el dominio: el editor vive en `shared/ui` y no puede importar de
- * `domain/`, así que se deriva el tipo de aquí y TypeScript comprueba que
- * encajen donde se conectan.
+ * Las variables que el árbol puede llenar Y QUE ADEMÁS SE GUARDAN. Es la misma
+ * lista que `QUALIFYING_PERSISTED_CAPTURES` en el dominio: el editor vive en
+ * `shared/ui` y no puede importar de `domain/`, así que se deriva el tipo de
+ * aquí y la paridad la comprueba tests/features/qualifyingCapturesParity.test.mjs.
+ *
+ * Falta `lead_clasificacion` a propósito. La única vía de persistencia es la
+ * plantilla de confirmación, que LEE EL CLIENTE, y esa variable es el fit
+ * comercial A/B/C que el propio prompt marca "No mostrar al usuario": escribir
+ * "Clasificación del lead: C" en la confirmación sería enseñarle al cliente
+ * cómo lo puntuamos. Sigue existiendo en el dominio y en el CHECK de la tabla
+ * para no romper árboles antiguos, pero ofrecerla aquí era ofrecer una captura
+ * que no acaba en ninguna parte.
  */
 const CAPTURE_VARIABLES = [
     { value: "producto_interes", label: "Producto de interés" },
     { value: "necesidad_principal", label: "Necesidad principal" },
     { value: "volumen_o_frecuencia", label: "Volumen o frecuencia" },
     { value: "rango_inversion", label: "Rango de inversión" },
-    { value: "lead_clasificacion", label: "Clasificación del lead" },
 ] as const;
 
-export type QualifyingCaptureKey = (typeof CAPTURE_VARIABLES)[number]["value"];
+/**
+ * El tipo admite ADEMAS `lead_clasificacion`, que el editor ya no ofrece.
+ *
+ * No es un descuido: un arbol guardado antes de 2026-08-24 puede tenerla, y el
+ * editor tiene que poder cargarlo y guardarlo sin romperse. Lo que se retiro es
+ * la posibilidad de ELEGIRLA nueva, no la de sostener la que ya existe. Si el
+ * tipo se estrechara, `QualifyingTree` dejaria de ser asignable aqui y el paso
+ * entero fallaria al compilar (paso el typecheck la primera vez que se intento).
+ */
+export type QualifyingCaptureKey =
+    | (typeof CAPTURE_VARIABLES)[number]["value"]
+    | "lead_clasificacion";
 
 export interface QualifyingEditorOption {
     optionKey: string;
@@ -78,6 +96,25 @@ interface QualifyingTreeEditorProps {
     catalogItemNames?: string[];
     disabled?: boolean;
 }
+
+/**
+ * Opciones del desplegable de captura para un valor ya guardado.
+ *
+ * Si el arbol viene con una variable que ya no se ofrece (`lead_clasificacion`),
+ * hay que seguir listandola o Radix pinta el desplegable EN BLANCO y el negocio
+ * no entiende que tiene configurado. Se etiqueta para que se vea que es
+ * heredada y que conviene cambiarla.
+ */
+const captureOptionsFor = (
+    current?: QualifyingCaptureKey | null,
+): Array<{ value: QualifyingCaptureKey; label: string }> => {
+    const offered: Array<{ value: QualifyingCaptureKey; label: string }> =
+        CAPTURE_VARIABLES.map((variable) => ({ value: variable.value, label: variable.label }));
+    if (current && !offered.some((variable) => variable.value === current)) {
+        offered.push({ value: current, label: `${current} (heredada, ya no se guarda)` });
+    }
+    return offered;
+};
 
 const NO_CAPTURE = "__sin_captura__";
 const END_BRANCH = "__fin_de_rama__";
@@ -305,7 +342,7 @@ export const QualifyingTreeEditor = ({ value, onChange, catalogItemNames = [], d
                                                     <SelectTrigger><SelectValue /></SelectTrigger>
                                                     <SelectContent>
                                                         <SelectItem value={NO_CAPTURE}>No guardar</SelectItem>
-                                                        {CAPTURE_VARIABLES.map((variable) => (
+                                                        {captureOptionsFor(question.captureVariable).map((variable) => (
                                                             <SelectItem key={variable.value} value={variable.value}>{variable.label}</SelectItem>
                                                         ))}
                                                     </SelectContent>
@@ -391,7 +428,7 @@ export const QualifyingTreeEditor = ({ value, onChange, catalogItemNames = [], d
                                                             <SelectTrigger><SelectValue placeholder="Guardar en…" /></SelectTrigger>
                                                             <SelectContent>
                                                                 <SelectItem value={NO_CAPTURE}>No guardar</SelectItem>
-                                                                {CAPTURE_VARIABLES.map((variable) => (
+                                                                {captureOptionsFor(option.captureVariable).map((variable) => (
                                                                     <SelectItem key={variable.value} value={variable.value}>{variable.label}</SelectItem>
                                                                 ))}
                                                             </SelectContent>

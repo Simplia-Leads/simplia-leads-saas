@@ -363,6 +363,49 @@ const REGLAS = [
         },
     },
     {
+        id: "39 las capturas del arbol se guardan, no solo se preguntan",
+        ambos: true,
+        porque: "El arbol podia capturar 5 variables pero solo producto_interes llegaba a algun sitio; necesidad_principal, volumen_o_frecuencia y rango_inversion se configuraban y se evaporaban. Las etiquetas tienen que coincidir EXACTAMENTE con QUALIFYING_PERSISTED_CAPTURES del compilador: si una de las dos cambia sin la otra, el modelo escribe la linea, esto busca otra etiqueta y el dato se pierde sin ningun error. Lo cubre tests/features/qualifyingCapturesParity.test.mjs.",
+        check: (w) => {
+            const parser = nodo(w, "EXTRACT_CONFIRMATION_TEMPLATE").parameters.jsCode ?? "";
+            const save = nodo(w, "save data1").parameters.jsonBody ?? "";
+            const campos = ["necesidad_principal", "volumen_o_frecuencia", "rango_inversion", "qualifying_metadata"];
+            return /"Necesidad principal"/.test(parser)
+                && /"Presupuesto estimado"/.test(parser)
+                && /"Volumen o frecuencia"/.test(parser)
+                // Declaradas en la capa EXTERNA: el extractor tiene dos, y armarlas
+                // solo en la interna compila y revienta con un ReferenceError.
+                && campos.every((c) => parser.includes(`const ${c} = confirmationData.${c};`))
+                && /"necesidad_principal"/.test(save)
+                && /"rango_inversion"/.test(save);
+        },
+    },
+    {
+        id: "39 metadata viaja como objeto, no como string",
+        ambos: true,
+        porque: "metadata es jsonb. Comprobado contra PostgREST: un valor string se guarda ENTRECOMILLADO y metadata->'qualifying' devuelve NULL, una degradacion silenciosa. Por eso el objeto se arma en el nodo Code y la expresion del nodo Supabase solo lo referencia; envolverlo en JSON.stringify lo rompe sin que falle nada.",
+        check: (w) => {
+            const campos = nodo(w, "create new appointment").parameters.fieldsUi?.fieldValues ?? [];
+            const metadata = campos.find((c) => c.fieldId === "metadata");
+            return Boolean(metadata)
+                && /qualifying_metadata/.test(metadata.fieldValue ?? "")
+                && !/JSON\.stringify/.test(metadata.fieldValue ?? "");
+        },
+    },
+    {
+        id: "39 citas tambien canonicaliza el producto",
+        soloEn: "citas",
+        porque: "Reuniones normaliza contra los valores canonicos desde el 23 y citas no lo hacia: leia la etiqueta con cleanGeneric y guardaba lo que saliera, asi que la columna que existe para filtrar podia acabar con prosa. Medido: con el bot escribiendo 'seguro de vehiculo todo riesgo' el canonicalizador devuelve 'Seguro de Vehiculo Todo Riesgo'. Sin esto, esa fila no casa con ninguna ficha del catalogo.",
+        check: (w) => {
+            const parser = nodo(w, "EXTRACT_CONFIRMATION_TEMPLATE").parameters.jsCode ?? "";
+            const consulta = nodo(w, "Resolve Business").parameters.query ?? "";
+            const variables = nodo(w, "Variables").parameters?.assignments?.assignments ?? [];
+            return /canonicalizeProducto/.test(parser)
+                && /producto_valores/.test(consulta)
+                && variables.some((v) => v.name === "producto_valores");
+        },
+    },
+    {
         id: "el cupo del onboarding se cuenta, no se asume",
         ambos: true,
         porque: "Reuniones tenia un EXISTS pelado por fecha+hora, sin mirar capacity_per_slot, asi que se comportaba SIEMPRE como cupo 1: Muebles Valencia, con cupo 3, rechazaba al segundo solicitante teniendo dos huecos libres. Ciudaris no lo notaba porque su cupo es 1 — que es justo lo que el nodo asumia. Citas ya contaba bien.",

@@ -61,6 +61,14 @@ export const SIMPLIA_CONTACT_ATTRIBUTES: ChatwootContactAttributeSpec[] = [
     { key: "producto", displayName: "producto", type: "text", description: "producto que vende" },
     { key: "identificacion", displayName: "identificacion", type: "text", description: "identificación" },
     { key: "zona_horaria", displayName: "zona_horaria", type: "text", description: "zona horaria" },
+    // Capturas del arbol de preguntas filtro. `producto` (arriba) ya cubria
+    // `producto_interes`; estas tres son el resto de la lista blanca que se
+    // guarda. Sin el atributo, `save data1` escribiria una clave que Chatwoot
+    // no conoce y el dato se perderia sin error. Ver QUALIFYING_PERSISTED_CAPTURES
+    // en _shared/qualifying-tree.ts: esa es la fuente unica de la que salen.
+    { key: "necesidad_principal", displayName: "necesidad_principal", type: "text", description: "que necesita el lead, segun las preguntas filtro" },
+    { key: "volumen_o_frecuencia", displayName: "volumen_o_frecuencia", type: "text", description: "volumen o frecuencia que declaro el lead" },
+    { key: "rango_inversion", displayName: "rango_inversion", type: "text", description: "presupuesto estimado que declaro el lead" },
 ];
 
 const normalize = (value: unknown): string => String(value ?? "").trim().toLowerCase();
