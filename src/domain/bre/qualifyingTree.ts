@@ -86,7 +86,11 @@ export interface QualifyingOption {
     outcome: QualifyingOutcome;
     captureVariable?: QualifyingCaptureVariable | null;
     captureValue?: string | null;
-    catalogItemId?: string | null;
+    // Hubo un `catalogItemId` que vinculaba la opcion con una ficha del
+    // catalogo por id, en vez de por texto. Se retiro el 2026-08-24: ninguna
+    // UI lo escribio jamas (0 de 11 filas en produccion, 11 dias despues de
+    // creado) y el CHECK que lo "necesitaba" nunca tomo esa rama. Ver
+    // supabase/migrations/20260824130000_qualifying_options_drop_catalog_link.sql.
 }
 
 export interface QualifyingQuestion {
@@ -360,7 +364,7 @@ export const validateQualifyingTree = (tree: QualifyingTree): string[] => {
             if (option.nextQuestionKey && option.nextQuestionKey === question.nodeKey) {
                 errors.push(`Pregunta "${label}", opción "${optionLabel}": no puede continuar hacia sí misma.`);
             }
-            if (option.captureVariable && !option.captureValue?.trim() && !option.catalogItemId) {
+            if (option.captureVariable && !option.captureValue?.trim()) {
                 errors.push(
                     `Pregunta "${label}", opción "${optionLabel}": indica qué valor se guarda en `
                     + `${option.captureVariable}.`,

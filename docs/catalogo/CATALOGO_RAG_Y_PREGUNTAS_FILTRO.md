@@ -256,6 +256,31 @@ Chatwoot digan lo mismo, y que las etiquetas sean unicas. Si una de las cuatro
 patas se mueve sola, el modelo escribe la linea, n8n busca otra etiqueta y el
 dato se pierde **sin ningun error**.
 
+### 5.1.2 `catalog_item_id` se retiro, no se completo (2026-08-24)
+
+`bre.qualifying_options` tenia una columna `catalog_item_id`, pensada para
+vincular una opcion con una ficha del catalogo por id en vez de por texto libre
+(asi un renombre de la ficha se propagaria solo). Existia desde el
+`20260813130000` con lectura y escritura completa en el dominio y el backend,
+pero **ninguna UI la escribio jamas**: el editor solo ofrecia un campo de texto
+libre con un `<datalist>` de sugerencia. Verificado antes de retirarla: 0 de 11
+filas en produccion, 11 dias despues de creada.
+
+Se opto por quitarla en vez de terminarla. Es la misma clase de trampa que este
+repo ya documenta pisar varias veces: un campo con toda la plomeria de lectura y
+escritura, que PARECE vivo, pero que nadie llena nunca — y que confunde al
+siguiente que lo lea asumiendo que es la via real. El riesgo que mitigaba
+(desalineacion entre `capture_value` y el nombre real de la ficha si el negocio
+renombra un producto) ya tenia un fallback seguro sin ella: el normalizador de
+`producto` cae al literal, no corrompe ni tira error.
+
+`producto_valores` (la consulta en `Resolve Business` que sirve los valores
+canonicos, N8N_WORKFLOW.md §23) hacia `left join bre.catalog_items` a traves de
+esa columna. Como `catalog_item_id` siempre era null, el join nunca aportaba
+nada — se comparo fila a fila en los 6 proyectos reales antes de simplificar la
+consulta, y el resultado es identico con y sin el join. Migracion
+`20260824130000`; detalle tecnico completo en `N8N_WORKFLOW.md` §39.
+
 ### 5.2 Convivencia con los filtros que ya existían
 
 `bre.filter_rules` y su `filters_block` **no se tocan**: siguen mandando los

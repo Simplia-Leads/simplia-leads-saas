@@ -5458,7 +5458,6 @@ serve(async (req) => {
                         outcome: row.outcome as QualifyingOption["outcome"],
                         captureVariable: row.capture_variable as QualifyingOption["captureVariable"],
                         captureValue: row.capture_value,
-                        catalogItemId: row.catalog_item_id,
                     });
                     optionsByQuestion.set(row.question_id, list);
                 }
@@ -5640,7 +5639,6 @@ serve(async (req) => {
                                 : "end_branch",
                             captureVariable: option?.captureVariable || null,
                             captureValue: option?.captureValue ? String(option.captureValue).trim() : null,
-                            catalogItemId: option?.catalogItemId || null,
                         }))
                         : [],
                 })),
@@ -5703,7 +5701,6 @@ serve(async (req) => {
                 outcome: option.outcome,
                 capture_variable: option.captureVariable || null,
                 capture_value: option.captureValue || null,
-                catalog_item_id: option.catalogItemId || null,
             })));
             if (optionRows.length) assertDb(await bre.from("qualifying_options").insert(optionRows));
         };

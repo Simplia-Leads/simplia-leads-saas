@@ -2639,3 +2639,37 @@ estaba activa. La alternativa (nota privada por turno) queda pendiente.
 patrón de siempre: backup previo a `scripts/.n8n_backups/`, asserts que abortan
 antes del PUT, cuerpo limitado a `{name, nodes, connections, settings}` y
 verificación posterior de conteo, `active`, `binaryMode` y `errorWorkflow`.
+
+### Después, el mismo día: se retiró `catalog_item_id`
+
+Al terminar lo de arriba se revisó si `bre.qualifying_options.catalog_item_id`
+(pensada para vincular una opción con una ficha del catálogo por id) era
+necesaria. Verificado: **0 de 11 filas en producción**, 11 días después de
+creada — ninguna UI la escribió nunca; el editor sólo ofrece texto libre con
+`<datalist>` de sugerencia. Es la misma clase de landmine que este repo ya
+documenta pisar varias veces: un campo con lectura/escritura completa que
+parece vivo, pero que nadie llena.
+
+Se decidió quitarla en vez de terminarla — el riesgo que mitigaba (desalineación
+si el negocio renombra una ficha del catálogo) ya tiene un fallback seguro sin
+ella (cae al literal, no corrompe).
+
+**Verificación antes de tocar nada**: `producto_valores` en `Resolve Business`
+hacía `left join bre.catalog_items on ci.id = qo.catalog_item_id`. Como esa
+columna siempre era null, se comparó fila a fila en los 6 proyectos reales el
+resultado CON y SIN el join — idéntico en los seis. La simplificación es
+behavior-preserving, no una apuesta.
+
+**Orden crítico, al revés del habitual**: para *añadir* algo a n8n se cambia
+primero el compilador/dominio y se toca n8n al final. Para *quitar* una columna
+que una consulta SQL en vivo referencia, el orden se invierte: **n8n primero**
+(`scripts/n8n_drop_qualifying_catalog_link.mjs`, deja de referenciar la
+columna), **migración después** (`20260824130000`, la dropea). Al revés,
+`Resolve Business` habría fallado en cada mensaje, en los dos workflows, hasta
+que alguien lo notara y corrigiera — el nodo más caliente de todo el sistema.
+
+La migración también actualiza `bre.assert_qualifying_option_tenant()` (el
+trigger de aristas entre inquilinos), porque referenciaba `new.catalog_item_id`
+— si se hubiera dropeado la columna sin tocar la función primero, cualquier
+insert/update sobre `qualifying_options` habría fallado con
+`record "new" has no field "catalog_item_id"`.

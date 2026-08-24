@@ -68,13 +68,16 @@ export const COLUMNA_SQL = `  -- Valores canonicos que el arbol de preguntas fil
   -- normalizar y acaba guardando la prosa del modelo. Ver N8N_WORKFLOW.md 23.
   -- Se sirve como TEXTO (json_agg(...)::text) a proposito: una lista con comas
   -- dentro de una expresion de n8n ya nos mordio una vez con queryReplacement.
+  --
+  -- Sin join a bre.catalog_items desde 2026-08-24 (N8N_WORKFLOW.md 39):
+  -- qualifying_options.catalog_item_id se retiro porque ninguna UI lo escribio
+  -- jamas (0 de 11 filas en produccion). capture_value es la unica via real.
   coalesce((
-    select json_agg(distinct coalesce(nullif(trim(qo.capture_value), ''), ci.name))::text
+    select json_agg(distinct trim(qo.capture_value))::text
       from bre.qualifying_options qo
-      left join bre.catalog_items ci on ci.id = qo.catalog_item_id
      where qo.project_id = p.id
        and qo.capture_variable = 'producto_interes'
-       and coalesce(nullif(trim(qo.capture_value), ''), ci.name) is not null
+       and nullif(trim(qo.capture_value), '') is not null
   ), '[]') as producto_valores,
 ${ANCLA_SQL}`;
 

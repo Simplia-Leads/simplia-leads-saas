@@ -1094,7 +1094,6 @@ export type Database = {
         Row: {
           capture_value: string | null
           capture_variable: string | null
-          catalog_item_id: string | null
           created_at: string
           display_order: number
           id: string
@@ -1109,7 +1108,6 @@ export type Database = {
         Insert: {
           capture_value?: string | null
           capture_variable?: string | null
-          catalog_item_id?: string | null
           created_at?: string
           display_order?: number
           id?: string
@@ -1124,7 +1122,6 @@ export type Database = {
         Update: {
           capture_value?: string | null
           capture_variable?: string | null
-          catalog_item_id?: string | null
           created_at?: string
           display_order?: number
           id?: string
@@ -1137,13 +1134,6 @@ export type Database = {
           updated_at?: string
         }
         Relationships: [
-          {
-            foreignKeyName: "qualifying_options_catalog_item_id_fkey"
-            columns: ["catalog_item_id"]
-            isOneToOne: false
-            referencedRelation: "catalog_items"
-            referencedColumns: ["id"]
-          },
           {
             foreignKeyName: "qualifying_options_next_question_id_fkey"
             columns: ["next_question_id"]
