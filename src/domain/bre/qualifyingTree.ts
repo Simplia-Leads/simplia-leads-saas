@@ -104,7 +104,8 @@ export interface QualifyingQuestion {
      * agendamiento: lo que este campo decide NO es "si se preguntan", sino qué
      * pasa cuando el usuario responde algo que no encaja con ninguna opción.
      * `true` = insiste y no agenda hasta obtener una respuesta válida.
-     * `false` = reformula una vez y, si sigue sin encajar, sigue el flujo.
+     * `false` = da la pregunta por perdida de inmediato y sigue el flujo, sin
+     * volver a preguntarla.
      */
     isRequired: boolean;
     answerKind: QualifyingAnswerKind;
@@ -437,13 +438,16 @@ const noMatchArm = (isRequired: boolean, hasOptions: boolean): string => {
     // las que "coincidir", y `tests/domain/qualifyingTree.test.mjs` cuenta las
     // salidas SIN COINCIDENCIA una por nodo con opciones.
     const label = hasOptions ? "SIN COINCIDENCIA" : "SIN RESPUESTA CLARA";
-    const retry = hasOptions
-        ? "vuelve a preguntar reformulando y repite la lista numerada"
-        : "vuelve a preguntar reformulando con otras palabras";
     if (isRequired) {
+        const retry = hasOptions
+            ? "vuelve a preguntar reformulando y repite la lista numerada"
+            : "vuelve a preguntar reformulando con otras palabras";
         return `    - ${label} -> ${retry}. Esta pregunta es BLOQUEANTE: no pidas datos del lead, sede, fecha ni hora, y no confirmes, mientras no obtengas una respuesta válida. Si tras dos intentos el usuario deja claro que ninguna opción le sirve o que no va a responder, usa PLANTILLA_NO_APLICA y no ofrezcas agenda.`;
     }
-    return `    - ${label} -> ${retry} UNA sola vez; si sigue sin encajar, no insistas más: da la pregunta por no respondida y continúa con el flujo normal de agendamiento (FIN DE RAMA).`;
+    // No bloqueante: NO se reformula ni se vuelve a preguntar. Una pregunta que
+    // no bloquea y aun así insiste una vez es indistinguible de una bloqueante
+    // para el cliente; la diferencia real entre los dos modos es justo esta.
+    return `    - ${label} -> no insistas ni reformules: da la pregunta por no respondida ahora mismo y continúa con el flujo normal de agendamiento (FIN DE RAMA).`;
 };
 
 /**

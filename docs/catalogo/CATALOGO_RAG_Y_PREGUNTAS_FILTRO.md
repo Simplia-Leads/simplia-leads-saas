@@ -139,7 +139,7 @@ se llama **"Bloqueante si no responde ni escoge una de las opciones"**:
 | | El cliente responde algo que no encaja |
 |---|---|
 | **Bloqueante** | El asistente reformula, repite la lista numerada y **no pide datos, sede, fecha ni hora ni confirma** hasta obtener una respuesta válida. Si tras dos intentos deja claro que ninguna opción le sirve, responde con `PLANTILLA_NO_APLICA` y no ofrece agenda. |
-| **No bloqueante** | Reformula **una vez**; si sigue sin encajar, da la pregunta por perdida y continúa con el agendamiento. |
+| **No bloqueante** | **No reformula ni insiste**: da la pregunta por perdida de inmediato y continúa con el agendamiento (revisado 2026-08-24: reformular una vez antes de rendirse la hacía indistinguible de una bloqueante para el cliente). |
 
 La columna sigue llamándose `is_required` en `bre.qualifying_questions`: renombrarla
 habría tocado el compilador, el espejo Deno y tres tests para no cambiar ningún

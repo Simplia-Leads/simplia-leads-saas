@@ -190,13 +190,17 @@ test("una pregunta de varias opciones se lo dice al cliente", () => {
     assert.match(block, /Solo DESCALIFICA si TODAS las opciones elegidas descalifican/);
 });
 
-test("un no-bloqueante reformula una vez y sigue; un bloqueante no deja agendar", () => {
+test("un no-bloqueante da la pregunta por perdida de inmediato; un bloqueante insiste", () => {
+    // Un no-bloqueante que reformula una vez antes de rendirse es
+    // indistinguible de uno bloqueante para el cliente: la diferencia real
+    // entre los dos modos es justo que el no-bloqueante NO insiste nada.
     const tree = arbolConcesionaria();
     tree.questions[0].isRequired = true;
     tree.questions[1].isRequired = false;
     const block = buildQualifyingTreeBlock(tree);
     assert.match(block, /Esta pregunta es BLOQUEANTE: no pidas datos del lead, sede, fecha ni hora/);
-    assert.match(block, /si sigue sin encajar, no insistas más/);
+    assert.match(block, /no insistas ni reformules: da la pregunta por no respondida ahora mismo/);
+    assert.doesNotMatch(block, /reformulando.*UNA sola vez/);
 });
 
 test("un segundo agendamiento vuelve a recorrer el árbol", () => {

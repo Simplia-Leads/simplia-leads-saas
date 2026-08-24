@@ -294,7 +294,7 @@ export const QualifyingTreeEditor = ({ value, onChange, catalogItemNames = [], d
                                                     <p className="mt-1 text-xs text-[#5F6F8C]">
                                                         {question.isRequired
                                                             ? "Activado: si el cliente contesta otra cosa, el asistente vuelve a preguntar y NO agenda hasta obtener una respuesta válida. Si insiste en algo que no encaja, responde con la plantilla de «no aplica» y no ofrece agenda."
-                                                            : "Desactivado: si el cliente contesta otra cosa, el asistente reformula una vez y, si sigue sin encajar, da la pregunta por perdida y continúa con el agendamiento."}
+                                                            : "Desactivado: si el cliente contesta otra cosa, el asistente da la pregunta por perdida y continúa con el agendamiento, sin volver a preguntarla."}
                                                     </p>
                                                 </div>
                                             </div>
