@@ -8,6 +8,8 @@ import type { PlanTier } from "@/domain/billing/planTier";
 import { ConversationComposer } from "@/shared/ui/conversation/ConversationComposer";
 import { ConversationMessageList } from "@/shared/ui/conversation/ConversationMessageList";
 import { isAgentHandoffEnabled } from "@/shared/conversation/composerModel";
+import { useLeadAuditTrail } from "../hooks/useLeadAuditTrail";
+import { LeadAuditTrailPanel } from "./LeadAuditTrailPanel";
 
 interface ScoringHistoryDialogProps {
     viewingLead: any;
@@ -29,6 +31,10 @@ export const ScoringHistoryDialog: React.FC<ScoringHistoryDialogProps> = ({
     viewingLead, historyMessages, loadingHistory, closeHistory, openInChatwoot, canOpenInChatwoot = false,
     planTier, canUseConversationPanel, channelName, sending, savingHandoff, onSend, onToggleAgentHandoff,
 }) => {
+    const { classifications, appointmentEvents, loading: loadingAuditTrail } = useLeadAuditTrail(
+        viewingLead ? Number(viewingLead.id) : null,
+    );
+
     return (
         <Dialog open={!!viewingLead} onOpenChange={(open) => !open && closeHistory()}>
             <DialogContent className="flex max-h-[92dvh] w-[calc(100vw-1.5rem)] max-w-3xl flex-col gap-0 overflow-hidden p-0 sm:w-full">
@@ -45,6 +51,12 @@ export const ScoringHistoryDialog: React.FC<ScoringHistoryDialogProps> = ({
                 <ScrollArea className="min-h-0 flex-1 bg-muted/10">
                     <ConversationMessageList messages={historyMessages} loading={loadingHistory} />
                 </ScrollArea>
+
+                <LeadAuditTrailPanel
+                    classifications={classifications}
+                    appointmentEvents={appointmentEvents}
+                    loading={loadingAuditTrail}
+                />
 
                 <div className="shrink-0 border-t bg-background">
                     {viewingLead && (
