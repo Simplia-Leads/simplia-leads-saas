@@ -2927,3 +2927,50 @@ tampoco, igual que ya le pasa a `producto_interes` hoy ("Límite conocido" en
 
 Nodos tras este cambio: **citas 156, reuniones 167**. Regla `§44` en
 `verify:n8n`. Script: `scripts/n8n_add_qualifying_answers_log.mjs`.
+
+## §45 — Los 5 nodos de auditoría de §42-§44 nunca escribieron una fila · 2026-08-25
+
+Probando el reparto por producto (§40) contra Test 3 aparecieron 2 ejecuciones
+fallidas en `Technical Support Simplia Leads` (`.../executions/22499` y
+`22503`). Antes de tocar nada se comprobó el alcance real por SQL: las tres
+tablas de §42-§44 (`lead_sql_classifications`, `lead_qualifying_answers`,
+`lead_appointment_status_events`) estaban en **0 filas cada una**, en los dos
+workflows, para todos los negocios — no eran las dos ejecuciones puntuales
+reportadas, los 5 nodos fallaban siempre desde que existen.
+
+**Causa**: los 5 nodos (`log sql classification`, `log appointment status`,
+`log appointment status cancelled`, `log appointment progress`,
+`log qualifying answers`) escribían `queryReplacement` como una lista de
+`{{ }}` sueltos incrustados en texto literal:
+
+```
+=[
+  "{{ $('Variables').first().json.project_id }}",
+  "{{ $('Variables').first().json.conversation_id }}"
+]
+```
+
+Ese patrón concatena texto — cada `{{ }}` se resuelve y se pega al texto de
+alrededor —, así que el resultado es un STRING que solo parece un array JSON,
+no un array real. El nodo Postgres termina enviando menos parámetros de los
+que la consulta necesita: `there is no parameter $N`.
+
+**El patrón correcto ya existía en el mismo workflow**: `RAG_SEARCH` resuelve
+exactamente este problema para un embedding de 1536 números con un solo
+`{{ }}` envolviendo un array literal de JS real, sin comillas ni `{{ }}` por
+elemento:
+
+```
+={{ [ $('Variables').first().json.project_id, JSON.stringify($json.data[0].embedding) ] }}
+```
+
+**Fix**: `scripts/n8n_fix_lead_logging_queryreplacement.mjs` reescribe los 5
+nodos, en los dos workflows, a esa misma forma de array único. Aplicado y
+verificado (conteo de nodos, `active`, `binaryMode` y `errorWorkflow`
+preservados) y **confirmado con una conversación real** (Test 3, Maria Lopez,
+Seguro de Vehículo Todo Riesgo): las tres tablas recibieron sus filas
+correctamente tras el fix. Detalle completo y capturas del reparto en
+`docs/operacion/EVIDENCIA_QA_REPARTO_PRODUCTO_TEST3_2026-08-25.md`.
+
+Nodos sin cambio (el fix solo reescribe una expresión, no la topología):
+**citas 156, reuniones 167**.

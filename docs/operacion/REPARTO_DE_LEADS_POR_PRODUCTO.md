@@ -155,3 +155,15 @@ En vivo, sobre Test 3 (Coriesgos): invitar dos operadores con productos
 distintos, conversar por Telegram hasta `seguimiento_humano`, y comprobar
 `lead_assignments`, los atributos `responsable`/`asesor_id` en Chatwoot y que
 cada operador solo ve lo suyo.
+
+**Verificado en vivo 2026-08-25** — dos asesores, dos productos, tres leads
+reales (incluida la bandeja "Sin asignar"), con capturas de pantalla del
+admin y de cada asesor: `docs/operacion/EVIDENCIA_QA_REPARTO_PRODUCTO_TEST3_2026-08-25.md`.
+Esa misma sesión encontró y corrigió un bug de producción sin relación directa
+con este reparto pero descubierto probándolo: 5 nodos Postgres nuevos de
+auditoría SQL (`log sql classification`, `log qualifying answers`, etc., en
+`citas` y `reuniones`) llevaban desde su creación sin escribir una sola fila
+en `lead_sql_classifications`/`lead_qualifying_answers`/`lead_appointment_status_events`
+por un `queryReplacement` mal formado — corregido con
+`scripts/n8n_fix_lead_logging_queryreplacement.mjs`, ver el documento de
+evidencia para el detalle.
