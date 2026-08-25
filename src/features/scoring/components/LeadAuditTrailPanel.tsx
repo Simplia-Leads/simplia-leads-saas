@@ -1,7 +1,18 @@
 import { ClipboardList, Loader2 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { formatDateTime } from "@/lib/leadDisplay";
-import type { LeadAppointmentStatusEventRow, LeadSqlClassificationRow } from "@/infrastructure/supabase/LeadAuditTrailClient";
+import type {
+    LeadAppointmentStatusEventRow,
+    LeadQualifyingAnswerRow,
+    LeadSqlClassificationRow,
+} from "@/infrastructure/supabase/LeadAuditTrailClient";
+
+const QUALIFYING_VARIABLE_LABEL: Record<string, string> = {
+    producto_interes: "Producto de interés",
+    necesidad_principal: "Necesidad principal",
+    volumen_o_frecuencia: "Volumen o frecuencia",
+    rango_inversion: "Presupuesto estimado",
+};
 
 const APPOINTMENT_STATUS_LABEL: Record<string, string> = {
     not_started: "Sin iniciar",
@@ -26,6 +37,7 @@ const APPOINTMENT_STATUS_CLASS: Record<string, string> = {
 type LeadAuditTrailPanelProps = {
     classifications: LeadSqlClassificationRow[];
     appointmentEvents: LeadAppointmentStatusEventRow[];
+    qualifyingAnswers: LeadQualifyingAnswerRow[];
     loading: boolean;
 };
 
@@ -35,7 +47,7 @@ type LeadAuditTrailPanelProps = {
  * 2026-08-25). Solo en Calidad por ahora — Conversaciones y Seguimiento no lo
  * muestran, es una decisión de alcance, no un olvido.
  */
-export const LeadAuditTrailPanel = ({ classifications, appointmentEvents, loading }: LeadAuditTrailPanelProps) => {
+export const LeadAuditTrailPanel = ({ classifications, appointmentEvents, qualifyingAnswers, loading }: LeadAuditTrailPanelProps) => {
     if (loading) {
         return (
             <div className="flex items-center gap-2 border-t bg-muted/10 px-4 py-3 text-xs text-muted-foreground sm:px-6">
@@ -45,7 +57,7 @@ export const LeadAuditTrailPanel = ({ classifications, appointmentEvents, loadin
         );
     }
 
-    if (classifications.length === 0 && appointmentEvents.length === 0) return null;
+    if (classifications.length === 0 && appointmentEvents.length === 0 && qualifyingAnswers.length === 0) return null;
 
     return (
         <div className="max-h-40 shrink-0 overflow-y-auto border-t bg-muted/10 px-4 py-3 sm:px-6">
@@ -74,6 +86,15 @@ export const LeadAuditTrailPanel = ({ classifications, appointmentEvents, loadin
                         <span className="text-muted-foreground">{formatDateTime(row.created_at)}</span>
                         {row.trigger_template && <span className="font-mono text-[10px] text-muted-foreground">{row.trigger_template}</span>}
                         {row.sql_reason && <span className="text-muted-foreground">— {row.sql_reason}</span>}
+                    </div>
+                ))}
+                {qualifyingAnswers.map((answer) => (
+                    <div key={answer.id} className="flex flex-wrap items-center gap-2 text-xs">
+                        <Badge variant="outline" className="border-sky-300 text-sky-700">
+                            {QUALIFYING_VARIABLE_LABEL[answer.variable] || answer.variable}
+                        </Badge>
+                        <span className="text-muted-foreground">{answer.captured_value}</span>
+                        <span className="text-muted-foreground">{formatDateTime(answer.created_at)}</span>
                     </div>
                 ))}
             </div>

@@ -7057,6 +7057,47 @@ export type Database = {
           },
         ]
       }
+      lead_qualifying_answers: {
+        Row: {
+          bre_project_id: string
+          captured_value: string
+          conversation_id: string
+          created_at: string
+          id: string
+          organization_id: string | null
+          rule_version: string
+          variable: string
+        }
+        Insert: {
+          bre_project_id: string
+          captured_value: string
+          conversation_id: string
+          created_at?: string
+          id?: string
+          organization_id?: string | null
+          rule_version: string
+          variable: string
+        }
+        Update: {
+          bre_project_id?: string
+          captured_value?: string
+          conversation_id?: string
+          created_at?: string
+          id?: string
+          organization_id?: string | null
+          rule_version?: string
+          variable?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "lead_qualifying_answers_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       lead_sql_classifications: {
         Row: {
           bre_project_id: string

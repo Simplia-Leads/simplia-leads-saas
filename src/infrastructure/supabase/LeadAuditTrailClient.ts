@@ -21,6 +21,14 @@ export type LeadAppointmentStatusEventRow = {
     created_at: string;
 };
 
+export type LeadQualifyingAnswerRow = {
+    id: string;
+    conversation_id: string;
+    variable: string;
+    captured_value: string;
+    created_at: string;
+};
+
 /**
  * Lee la auditoría de clasificación SQL / progreso de cita de un lead
  * (`public.lead_sql_classifications` / `public.lead_appointment_status_events`,
@@ -31,7 +39,7 @@ export type LeadAppointmentStatusEventRow = {
 export const leadAuditTrailClient = {
     async fetchForConversation(conversationId: number) {
         const conversationIdText = String(conversationId);
-        const [classifications, appointmentEvents] = await Promise.all([
+        const [classifications, appointmentEvents, qualifyingAnswers] = await Promise.all([
             supabase
                 .from("lead_sql_classifications")
                 .select("*")
@@ -42,14 +50,21 @@ export const leadAuditTrailClient = {
                 .select("*")
                 .eq("conversation_id", conversationIdText)
                 .order("created_at", { ascending: false }),
+            supabase
+                .from("lead_qualifying_answers")
+                .select("*")
+                .eq("conversation_id", conversationIdText)
+                .order("created_at", { ascending: false }),
         ]);
 
         if (classifications.error) throw classifications.error;
         if (appointmentEvents.error) throw appointmentEvents.error;
+        if (qualifyingAnswers.error) throw qualifyingAnswers.error;
 
         return {
             classifications: (classifications.data || []) as LeadSqlClassificationRow[],
             appointmentEvents: (appointmentEvents.data || []) as LeadAppointmentStatusEventRow[],
+            qualifyingAnswers: (qualifyingAnswers.data || []) as LeadQualifyingAnswerRow[],
         };
     },
 };

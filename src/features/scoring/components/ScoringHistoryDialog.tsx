@@ -31,7 +31,7 @@ export const ScoringHistoryDialog: React.FC<ScoringHistoryDialogProps> = ({
     viewingLead, historyMessages, loadingHistory, closeHistory, openInChatwoot, canOpenInChatwoot = false,
     planTier, canUseConversationPanel, channelName, sending, savingHandoff, onSend, onToggleAgentHandoff,
 }) => {
-    const { classifications, appointmentEvents, loading: loadingAuditTrail } = useLeadAuditTrail(
+    const { classifications, appointmentEvents, qualifyingAnswers, loading: loadingAuditTrail } = useLeadAuditTrail(
         viewingLead ? Number(viewingLead.id) : null,
     );
 
@@ -55,6 +55,7 @@ export const ScoringHistoryDialog: React.FC<ScoringHistoryDialogProps> = ({
                 <LeadAuditTrailPanel
                     classifications={classifications}
                     appointmentEvents={appointmentEvents}
+                    qualifyingAnswers={qualifyingAnswers}
                     loading={loadingAuditTrail}
                 />
 

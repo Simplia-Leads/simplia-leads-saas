@@ -2886,3 +2886,44 @@ estados restantes al CHECK + columna `created_by`) y el feature de frontend
 correspondiente.
 
 Regla `§43` en `verify:n8n`. Script: `scripts/n8n_add_appointment_progress_log.mjs`.
+
+## §44 — eventos granulares por pregunta del árbol de calificación · 2026-08-25
+
+`DEFINICION_OPERATIVA_SQL_v1.0.md` §8 pide auditar qué pregunta filtró o
+descalificó a un lead, no solo la plantilla final (`trigger_template` en
+`lead_sql_classifications`, §42). **Alcance real, no el ideal — decisión de
+ingeniería explícita**: el árbol de preguntas filtro vive ENTERO dentro del
+razonamiento del modelo (el prompt numera P1..Pn pero nada en n8n rastrea qué
+nodo está activo turno a turno). Saber "qué pregunta cualquiera del árbol de
+un negocio se está respondiendo" exigiría tocar `Resolve Business` — el nodo
+más crítico del sistema, corre en CADA mensaje de CADA negocio — para
+exponer el catálogo de opciones de cada pregunta, sin poder verificarlo con
+la batería conversacional real en esta sesión. Se descarta por
+riesgo/beneficio.
+
+Lo que sí es determinístico y ya está probado en producción: las 4 variables
+"wired" de `QUALIFYING_PERSISTED_CAPTURES`
+(`producto_interes`/`necesidad_principal`/`volumen_o_frecuencia`/`rango_inversion`)
+ya las extrae `EXTRACT_CONFIRMATION_TEMPLATE` en cada confirmación exitosa
+(§39) y `save data1` ya las escribe en el contacto de Chatwoot — sin dejar
+ningún rastro de auditoría por variable hasta ahora.
+
+Nodo nuevo (1 por workflow, fan-out puro): **`log qualifying answers`**
+(Postgres INSERT en `public.lead_qualifying_answers`, nueva tabla — migración
+`20260825160000_lead_qualifying_answers.sql`), alimentado desde el MISMO
+punto que ya alimenta `save data1` (`label "CITA AGENDADA"`, rama 0) — no
+toca `Resolve Business` ni `EXTRACT_CONFIRMATION_TEMPLATE`, no cambia ninguna
+conexión existente. Un único `INSERT ... SELECT ... FROM (VALUES ...)` con
+`WHERE coalesce(v.captured_value, '') <> ''` inserta entre 0 y 4 filas por
+confirmación, según qué variables llegaron con valor. Lee los mismos campos
+que `save data1` ya lee: citas vía `.first().json.<campo>`, reuniones vía
+`.item.json.output.<campo>` (misma diferencia de forma ya documentada en
+§39/§23).
+
+**Limitación heredada, no un olvido**: solo se registra si el lead llega a
+CONFIRMAR — quien responde el árbol y abandona antes no deja rastro aquí
+tampoco, igual que ya le pasa a `producto_interes` hoy ("Límite conocido" en
+`CLAUDE.md`).
+
+Nodos tras este cambio: **citas 156, reuniones 167**. Regla `§44` en
+`verify:n8n`. Script: `scripts/n8n_add_qualifying_answers_log.mjs`.

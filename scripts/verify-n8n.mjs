@@ -525,6 +525,19 @@ const REGLAS = [
                 && /'proposed'/.test(query);
         },
     },
+    {
+        id: "§44 eventos granulares por pregunta del arbol de calificacion",
+        ambos: true,
+        porque: "DEFINICION_OPERATIVA_SQL_v1.0.md §8 pide auditar que pregunta filtro/descalifico a un lead. 'log qualifying answers' registra las 4 variables wired (producto_interes/necesidad_principal/volumen_o_frecuencia/rango_inversion) en public.lead_qualifying_answers, en el mismo punto donde 'save data1' ya confia en ellas (fan-out desde 'label \"CITA AGENDADA\"', sin tocar Resolve Business ni EXTRACT_CONFIRMATION_TEMPLATE). Ver migracion 20260825160000 para el alcance reducido explicito.",
+        check: (w) => {
+            const query = nodo(w, "log qualifying answers").parameters.query ?? "";
+            const feedsBoth = (w.connections['label "CITA AGENDADA"']?.main?.[0] ?? []).map((e) => e.node);
+            return /lead_qualifying_answers/.test(query)
+                && /coalesce\(v\.captured_value, ''\) <> ''/.test(query)
+                && feedsBoth.includes("save data1")
+                && feedsBoth.includes("log qualifying answers");
+        },
+    },
 ];
 
 /**

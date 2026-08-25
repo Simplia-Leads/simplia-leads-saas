@@ -79,30 +79,56 @@ producción el 2026-08-24.
   runtime. `appointment_status` cubre `not_started` (default)/`scheduled`/`cancelled`
   — `delete quote` (el nodo real de cancelación, verificado en vivo con el
   mismo nombre y query en citas y reuniones) también alimenta el log de
-  auditoría desde el 2026-08-25. `proposed`/`pending_data`/`completed`/`no_show`
-  no tienen ningún mecanismo de detección en el producto hoy — ninguno de los
-  cuatro tiene un punto único
-  y confiable del flujo donde enganchar el evento, y `no_show`/`completed`
-  necesitarían además saber si el cliente efectivamente llegó a la cita, algo
-  que no existe en ningún punto del producto.
+  auditoría desde el 2026-08-25. `proposed`/`pending_data` **también quedaron
+  resueltos el mismo día**: `appointment progress gate` + `log appointment
+  progress` (`N8N_WORKFLOW.md §43`, `scripts/n8n_add_appointment_progress_log.mjs`),
+  reusando el punto de enganche de `sql classification gate` — IF sobre 12
+  nombres de plantilla combinando citas y reuniones. `completed`/`no_show`
+  **no tienen forma automática** (necesitarían saber si el cliente
+  efectivamente llegó, algo que no existe en el producto) y se resolvieron
+  como **botón manual del asesor**: migración
+  `20260825140000_appointment_status_full_states.sql` (CHECK con los 7
+  estados + columna `created_by`), acción `record_appointment_status_event`
+  en `onboarding-bre-api`, y dos botones ("Completada"/"No se presentó") en
+  la tabla "Citas Agendadas" de Seguimiento (`FollowupQueueTable.tsx` +
+  `useAppointmentStatusEvent`).
 
-**Sigue pendiente:**
-- §11, eventos granulares completos (`lead_created`, `qualification_started`,
-  `qualification_passed`, etc.): la auditoría del punto anterior cubre
-  `sql_created`/descalificación y los tres estados de cita, pero no el resto
-  del embudo de eventos que describe §11 — sería una migración de esquema más
-  grande.
-- Consumo de la auditoría (`public.lead_sql_classifications`/`public.lead_appointment_status_events`)
-  desde el dashboard (Calidad, Seguimiento): hoy solo se escribe, nadie la
-  lee todavía. Es trabajo de producto/UI aparte, no solo backend.
-- **Regeneración de negocios existentes** (solo aplica a §9, `PLANTILLA_LEAD_CALIFICADO`,
-  y a la reclasificación de plantillas del 2026-08-24): ese cambio vive en
-  `matcher_code`/prompt guardado por negocio, así que solo aplica a
-  generaciones NUEVAS (próxima vez que un negocio publique desde "Generar" en
-  Ajustes → Bot). La red de seguridad de `interesado` (§6/§7.1/§8.1) y la
-  auditoría (§5/§8) NO tienen este problema — viven directamente en el
+**Resuelto el 2026-08-25 (continuación — eventos granulares y consumo):**
+- §11, eventos granulares por pregunta: **resuelto a alcance reducido**, no
+  al alcance ideal. El árbol completo vive en el razonamiento del modelo —
+  nada en n8n rastrea qué nodo P1..Pn está activo turno a turno — y exponer
+  el catálogo de opciones de cada pregunta exigiría tocar `Resolve Business`
+  (el nodo más crítico del sistema, corre en cada mensaje de cada negocio),
+  sin poder verificarlo con la batería conversacional real. Se implementó en
+  cambio el registro de las 4 variables "wired" ya existentes
+  (`producto_interes`/`necesidad_principal`/`volumen_o_frecuencia`/`rango_inversion`)
+  como filas de auditoría reales (`public.lead_qualifying_answers`, migración
+  `20260825160000`, `N8N_WORKFLOW.md §44`, `scripts/n8n_add_qualifying_answers_log.mjs`)
+  — fan-out desde el mismo punto que ya alimenta `save data1`, sin tocar
+  `Resolve Business`. Hereda la misma limitación que ya tiene `producto_interes`:
+  solo se registra si el lead llega a confirmar.
+- Consumo de la auditoría: **resuelto, alcance acotado a Calidad.** Panel de
+  solo lectura en `ScoringHistoryDialog` (`LeadAuditTrailPanel.tsx`,
+  `useLeadAuditTrail`, `LeadAuditTrailClient.ts`) mostrando las tres tablas de
+  auditoría del lead abierto — se oculta si no hay filas (leads previos a esta
+  migración). Deliberadamente NO en Conversaciones/Seguimiento por ahora.
+- **Regeneración de negocios existentes**: decisión explícita de NO
+  regenerar negocios reales en producción hoy (cambiaría lo que el bot le
+  dice a clientes reales sin poder verificarlo con la batería conversacional).
+  Se regeneró únicamente `Test 3 Leads SaaS` (`bre_project_id`
+  `c17cce97-577d-42be-96b3-73717a37dd1b`, negocio de prueba real del propio
+  equipo, prompt/matcher v67 publicados 2026-08-25) vía
+  `scripts/regenerate_bot_version.mjs`. Todo negocio real sigue con su
+  versión anterior hasta que regenere manualmente desde "Generar" en
+  Ajustes → Bot. La red de seguridad de `interesado` (§6/§7.1/§8.1) y toda la
+  auditoría (§5/§8/§11) NO tienen este problema — viven directamente en el
   workflow de n8n, compartido por todos los negocios, y ya aplican de
   inmediato sin necesidad de regenerar nada.
+
+**Sigue pendiente:**
+- Verificación con la batería conversacional real (`scripts/qa/run-bot-suite.mjs`)
+  de `PLANTILLA_LEAD_CALIFICADO` y del árbol condicional — sigue bloqueado
+  por falta de credenciales `.env.qa` en esta sesión.
 
 ---
 
