@@ -138,7 +138,7 @@ serve(async (req) => {
                 .eq("organization_id", profile.organizationId);
             if (membersError) throw new Error(membersError.message);
 
-            const { data: invitations, error: invitationsError } = await supabase
+            const { data: rawInvitations, error: invitationsError } = await supabase
                 .from("organization_invitations")
                 .select("id, email, role, status, created_at")
                 .eq("organization_id", profile.organizationId)
@@ -223,6 +223,18 @@ serve(async (req) => {
                 console.warn("No se pudieron derivar los productos asignables:", productsError);
             }
 
+            // Una invitación de alguien que YA es miembro no es "pendiente": la
+            // aceptó. Se filtra aquí además de arreglar el orden en `invite`,
+            // porque las filas que quedaron mal de antes siguen en la tabla y no
+            // hay por qué mostrarle a nadie una duplicidad histórica.
+            const memberEmails = new Set(
+                enrichedMembers
+                    .map((member) => cleanText(member.email).toLowerCase())
+                    .filter(Boolean),
+            );
+            const invitations = ((rawInvitations as UnknownRecord[] | null) || [])
+                .filter((invitation) => !memberEmails.has(cleanText(invitation.email).toLowerCase()));
+
             return jsonResponse({
                 ok: true,
                 members: enrichedMembers,
@@ -251,17 +263,15 @@ serve(async (req) => {
                 .maybeSingle();
             const businessName = (orgData as UnknownRecord | null)?.name ?? "tu negocio";
 
-            const { error: inviteError } = await supabase.auth.admin.inviteUserByEmail(email, {
-                data: {
-                    invited_organization_id: profile.organizationId,
-                    invited_role: role,
-                    invited_by: profile.userId,
-                    business_name: businessName,
-                },
-                redirectTo: cleanText(body.redirectTo) || undefined,
-            });
-            if (inviteError) throw new Error(inviteError.message);
-
+            // ORDEN CRÍTICO: la fila de invitación se crea ANTES de invitar.
+            //
+            // `inviteUserByEmail` crea la fila de `auth.users` en el acto, y eso
+            // dispara `handle_new_user`, que da de alta la membresía y ADEMÁS
+            // marca la invitación como `accepted`. Si la fila no existe todavía,
+            // ese UPDATE no encuentra nada y la invitación se queda `pending`
+            // para siempre: la persona aparecía a la vez como miembro activo y
+            // como invitación pendiente, duplicada en las dos tablas de la
+            // pantalla de Equipo.
             const { error: recordError } = await supabase
                 .from("organization_invitations")
                 .upsert(
@@ -275,6 +285,27 @@ serve(async (req) => {
                     { onConflict: "organization_id,email,status" },
                 );
             if (recordError) throw new Error(recordError.message);
+
+            const { error: inviteError } = await supabase.auth.admin.inviteUserByEmail(email, {
+                data: {
+                    invited_organization_id: profile.organizationId,
+                    invited_role: role,
+                    invited_by: profile.userId,
+                    business_name: businessName,
+                },
+                redirectTo: cleanText(body.redirectTo) || undefined,
+            });
+            if (inviteError) {
+                // El correo no salió: se retira la invitación recién creada para
+                // no dejar una fila fantasma que nadie podrá aceptar nunca.
+                await supabase
+                    .from("organization_invitations")
+                    .update({ status: "revoked" })
+                    .eq("organization_id", profile.organizationId)
+                    .eq("email", email)
+                    .eq("status", "pending");
+                throw new Error(inviteError.message);
+            }
 
             return jsonResponse({ ok: true });
         }
@@ -384,6 +415,31 @@ serve(async (req) => {
             }
 
             return jsonResponse({ ok: true, products: normalized });
+        }
+
+        // Volver a activar a alguien que se desactivó.
+        //
+        // Sin esto, "Eliminar" es un callejón sin salida: la membresía queda en
+        // `disabled` para siempre y NO se puede reinvitar, porque
+        // `inviteUserByEmail` falla si el correo ya existe en auth.users. Un
+        // clic por error dejaba a la persona fuera sin arreglo posible desde la
+        // interfaz.
+        if (action === "reactivate_member") {
+            const userId = cleanText(body.userId);
+            if (!userId) return jsonResponse({ ok: false, error: "userId es obligatorio." }, { status: 400 });
+
+            const { error } = await supabase
+                .from("organization_members")
+                .update({ status: "active" })
+                .eq("organization_id", profile.organizationId)
+                .eq("user_id", userId)
+                .eq("status", "disabled");
+            if (error) throw new Error(error.message);
+
+            // Los productos se borraron al eliminarle, asi que vuelve sin
+            // ninguno: el admin decide de nuevo qué atiende. Reactivarlo con sus
+            // productos viejos lo metería en el reparto sin que nadie lo pida.
+            return jsonResponse({ ok: true });
         }
 
         if (action === "remove_member") {

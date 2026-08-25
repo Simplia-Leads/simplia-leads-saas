@@ -14,6 +14,7 @@ import { Loader2, UserPlus } from 'lucide-react';
 import {
     inviteTeamMember,
     listTeam,
+    reactivateTeamMember,
     removeTeamMember,
     revokeInvitation,
     setTeamMemberProducts,
@@ -106,6 +107,18 @@ const Team = () => {
             await load();
         } catch (err) {
             setError(err instanceof Error ? err.message : 'No se pudo eliminar al miembro.');
+        }
+    };
+
+    const handleReactivate = async (userId: string) => {
+        setError('');
+        setSuccess('');
+        try {
+            await reactivateTeamMember(userId);
+            setSuccess('Miembro reactivado. Vuelve sin productos: asígnaselos para que reciba leads.');
+            await load();
+        } catch (err) {
+            setError(err instanceof Error ? err.message : 'No se pudo reactivar al miembro.');
         }
     };
 
@@ -253,7 +266,7 @@ const Team = () => {
                                     </TableRow>
                                 </TableHeader>
                                 <TableBody>
-                                    {members.map((member) => {
+                                    {members.filter((member) => member.status === 'active').map((member) => {
                                         // El propietario no se toca: es la cuenta fundadora y
                                         // degradarla dejaría al negocio sin acceso a facturación.
                                         const isOwner = member.role === 'company_owner';
@@ -339,6 +352,46 @@ const Team = () => {
                         )}
                     </CardContent>
                 </Card>
+
+                {members.some((member) => member.status !== 'active') && (
+                    <Card>
+                        <CardHeader>
+                            <CardTitle className="text-lg">Sin acceso</CardTitle>
+                            <CardDescription>
+                                Ya no entran al negocio ni reciben leads. Puedes devolverles el acceso cuando
+                                quieras; volverán sin productos asignados.
+                            </CardDescription>
+                        </CardHeader>
+                        <CardContent>
+                            <Table>
+                                <TableHeader>
+                                    <TableRow>
+                                        <TableHead>Correo</TableHead>
+                                        <TableHead>Rol</TableHead>
+                                        <TableHead className="text-right">Acciones</TableHead>
+                                    </TableRow>
+                                </TableHeader>
+                                <TableBody>
+                                    {members.filter((member) => member.status !== 'active').map((member) => (
+                                        <TableRow key={member.user_id}>
+                                            <TableCell>{member.email}</TableCell>
+                                            <TableCell className="text-sm">{roleLabel(member.role)}</TableCell>
+                                            <TableCell className="text-right">
+                                                <Button
+                                                    variant="ghost"
+                                                    size="sm"
+                                                    onClick={() => handleReactivate(member.user_id)}
+                                                >
+                                                    Devolver acceso
+                                                </Button>
+                                            </TableCell>
+                                        </TableRow>
+                                    ))}
+                                </TableBody>
+                            </Table>
+                        </CardContent>
+                    </Card>
+                )}
 
                 {pendingInvitations.length > 0 && (
                     <Card>

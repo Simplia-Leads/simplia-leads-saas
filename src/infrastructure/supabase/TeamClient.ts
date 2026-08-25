@@ -84,6 +84,14 @@ export const revokeInvitation = async (invitationId: string): Promise<void> => {
     if (!result.ok) throw new Error(result.error || "No se pudo revocar la invitación.");
 };
 
+/** Vuelve a dar acceso a alguien desactivado. Sin esto, eliminar no tiene vuelta atrás. */
+export const reactivateTeamMember = async (userId: string): Promise<void> => {
+    const result = await invokeAuthenticatedFunction<ActionResponse>(FUNCTION_NAME, {
+        action: "reactivate_member", userId,
+    });
+    if (!result.ok) throw new Error(result.error || "No se pudo reactivar al miembro.");
+};
+
 export const updateTeamMemberRole = async (userId: string, role: string): Promise<void> => {
     const result = await invokeAuthenticatedFunction<ActionResponse>(FUNCTION_NAME, {
         action: "update_member_role", userId, role,
