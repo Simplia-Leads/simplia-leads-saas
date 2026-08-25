@@ -2,10 +2,13 @@
 
 **Versión:** 1.0  
 **Fecha:** 2026-08-24  
-**Estado:** IMPLEMENTADO Y DESPLEGADO (2026-08-24) — clasificación oficial vigente  
+**Estado:** SUPERADO como definición — ver [DEFINICION_OPERATIVA_SQL_v1.0.md](DEFINICION_OPERATIVA_SQL_v1.0.md)
+(reemplaza a este documento desde el 2026-08-25). **Este documento se conserva como el registro técnico de
+implementación** — qué se construyó, con qué alcance y qué quedó reducido — porque `DEFINICION_OPERATIVA_SQL_v1.0.md`
+apunta aquí para esos detalles en vez de duplicarlos.  
 **Alcance:** Bots con objetivo `citas` y `reuniones`
 
-## Estado de implementación (2026-08-24)
+## Estado de implementación (actualizado 2026-08-25)
 
 Implementado en `supabase/functions/_shared/bre-matcher.ts` (fuente de verdad,
 testeada en `tests/features/breMatcher.test.mjs`) y espejado en
@@ -34,36 +37,61 @@ producción el 2026-08-24.
   `PLANTILLA_NO_APLICA`, que nunca es `interesado` en ningún caso, con o sin
   árbol.
 
-**Pendiente / limitación conocida (fuera del alcance de este cambio, requiere
-acceso a la instancia de n8n que este repo no tiene en esta sesión):**
-- §6, `PLANTILLA_CLIENTE_TIENE_DUDAS`: el documento lo pide condicional a
-  también activar `interesado`. El clasificador solo devuelve UNA etapa por
-  turno; sigue devolviendo únicamente `tiene_dudas`.
+**Resuelto el 2026-08-25 (con acceso a la instancia de n8n, no disponible el día anterior):**
+- §6, `PLANTILLA_CLIENTE_TIENE_DUDAS`: también deja aplicado `interesado`. No
+  vive en el clasificador (sigue devolviendo únicamente `tiene_dudas` — una
+  sola etapa por turno) sino en el nodo `label lead` de n8n, que ahora agrega
+  `'interesado'` cuando `pipeline_stage === 'tiene_dudas'`. Ver `N8N_WORKFLOW.md §41`
+  y `scripts/n8n_add_interesado_safety_net.mjs`.
 - §7.1/§8.1, mecanismo de seguridad en `PLANTILLA_CONFIRMACION`/
-  `PLANTILLA_CONFIRMACION_REUNION`: el documento pide garantizar que
-  `interesado` también quede aplicado al confirmar, por si ningún turno
-  anterior lo aplicó. Sigue devolviendo únicamente `cita_agendada`. En la
-  práctica esto solo afecta al caso borde de un negocio con cero campos
-  obligatorios Y fecha/hora válida en el primer intento (sin ninguna plantilla
-  intermedia de "aún necesito"/intento fallido de horario de por medio); con
-  al menos un intento de agendar antes de la confirmación (lo habitual),
-  `interesado` ya quedó aplicado en un turno previo.
-- §9, `PLANTILLA_LEAD_CALIFICADO`: **no implementada todavía.** Es una
-  plantilla nueva recomendada, no obligatoria, y su alcance real no es solo
-  agregar el texto al catálogo — requiere enganchar una instrucción nueva en
-  el flujo compilado justo donde el árbol de preguntas filtro llega a "FIN DE
-  RAMA" (`buildQualifyingTreeBlock` en `_shared/qualifying-tree.ts`), lo que
-  cambia la experiencia conversacional de TODO negocio con árbol ya en
-  producción sin poder verificarlo con la batería conversacional real
-  (`scripts/qa/run-bot-suite.mjs`) en esta sesión. Se deja como trabajo futuro
-  explícito, no como olvido.
-- §11, eventos granulares (`lead_created`, `qualification_started`, etc.): no
-  implementados. El pipeline actual solo expone `pipeline_stage`, no un log de
-  eventos separado; sería una migración de esquema aparte.
-- **Regeneración de negocios existentes**: este cambio solo afecta matchers
-  NUEVOS (próxima vez que un negocio publique una versión desde "Generar" en
-  Ajustes → Bot). Los negocios que ya tienen una versión de matcher publicada
-  siguen con la clasificación anterior hasta que regeneren.
+  `PLANTILLA_CONFIRMACION_REUNION`: resuelto de la misma forma — los nodos
+  `label "Cita Agendada"1`/`label "CITA AGENDADA"` (ninguno pasa por el
+  matcher) ahora escriben `["cita_agendada", "interesado"]` en vez de un solo
+  elemento. Verificado en vivo que ningún nodo de labels lee el estado actual
+  antes de escribir (Chatwoot reemplaza el set completo), así que no hizo
+  falta un mecanismo general de lectura-fusión — bastó con que la misma
+  escritura incluyera las dos etiquetas.
+- §9, `PLANTILLA_LEAD_CALIFICADO`: **implementada.** Catálogo (`buildAppointmentTemplates`/
+  `buildMeetingTemplates`, `hasQualifyingTree`), instrucción en
+  `buildQualifyingTreeBlock` (`_shared/qualifying-tree.ts` y
+  `src/domain/bre/qualifyingTree.ts`, con el nuevo parámetro `objective`) y el
+  `renderCase()` correspondiente en ambos prompts compilados — sin el
+  `renderCase()` el modelo habría recibido la instrucción sin ver nunca el
+  texto de la plantilla. Clasifica a `solicita_informacion` (no aplica
+  `interesado` al enviarse, per diseño). **No verificado con la batería
+  conversacional real** (`scripts/qa/run-bot-suite.mjs`) en esta sesión — es el
+  cambio de mayor riesgo conversacional de los tres, a diferencia de los dos
+  anteriores que son ediciones de contenido de nodo sin tocar el grafo de
+  routing.
+- §5/§8, auditoría (`sql_status`, `sql_reason`, `trigger_message_id`,
+  `appointment_status`, versión de regla): **implementada con alcance
+  reducido**, ver `supabase/migrations/20260825120000_lead_sql_audit_trail.sql`
+  y `scripts/n8n_add_sql_audit_log.mjs`. `trigger_message_id` queda NULL (no
+  hay un id de mensaje limpio disponible en el nodo `Variables` de n8n);
+  `sql_reason`/el resultado de cada filtro se reducen a la plantilla
+  disparadora (`trigger_template`), porque el matcher no tiene acceso
+  estructurado al resultado de cada pregunta del árbol. `appointment_status`
+  solo cubre `not_started` (default)/`scheduled` — `cancelled` no se conectó
+  (no se identificó con certeza el nodo de cancelación de citas en esta
+  sesión) y `proposed`/`pending_data`/`completed`/`no_show` no tienen ningún
+  mecanismo de detección en el producto hoy.
+
+**Sigue pendiente:**
+- §11, eventos granulares completos (`lead_created`, `qualification_started`,
+  `qualification_passed`, etc.): la auditoría del punto anterior cubre
+  `sql_created`/descalificación, pero no el resto del embudo de eventos que
+  describe §11 — sería una migración de esquema más grande.
+- `appointment_status = 'cancelled'`: falta identificar con certeza el nodo
+  que procesa la cancelación de una cita (no uno de reunión, que sí se
+  identificó) para conectarlo al log de auditoría.
+- **Regeneración de negocios existentes** (solo aplica a §9, `PLANTILLA_LEAD_CALIFICADO`,
+  y a la reclasificación de plantillas del 2026-08-24): ese cambio vive en
+  `matcher_code`/prompt guardado por negocio, así que solo aplica a
+  generaciones NUEVAS (próxima vez que un negocio publique desde "Generar" en
+  Ajustes → Bot). La red de seguridad de `interesado` (§6/§7.1/§8.1) y la
+  auditoría (§5/§8) NO tienen este problema — viven directamente en el
+  workflow de n8n, compartido por todos los negocios, y ya aplican de
+  inmediato sin necesidad de regenerar nada.
 
 ---
 

@@ -483,6 +483,19 @@ const REGLAS = [
         check: (w) => nodosCodeRotos(w).length === 0,
         detalle: (w) => nodosCodeRotos(w).map(({ nombre, error }) => `${nombre}: ${error}`).join(" | "),
     },
+    {
+        id: "§41 interesado tambien se aplica por dudas y como red de seguridad al confirmar",
+        ambos: true,
+        porque: "DEFINICION_OPERATIVA_SQL_v1.0.md pide que PLANTILLA_CLIENTE_TIENE_DUDAS y la confirmacion de cita/reunion tambien dejen aplicada 'interesado'. Chatwoot reemplaza el set completo de labels y nunca lo mezcla (verificado en vivo 2026-08-25: ningun nodo lee las labels actuales antes de escribir), asi que el ajuste vive en los nodos que escriben las labels, no en PIPELINE_STAGE_MATCHER.",
+        check: (w) => {
+            const labelLead = nodo(w, "label lead").parameters.jsonBody ?? "";
+            const cita1 = nodo(w, 'label "Cita Agendada"1').parameters.jsonBody ?? "";
+            const cita2 = nodo(w, 'label "CITA AGENDADA"').parameters.jsonBody ?? "";
+            return /tiene_dudas/.test(labelLead) && /interesado/.test(labelLead)
+                && /"cita_agendada", "interesado"/.test(cita1)
+                && /"cita_agendada", "interesado"/.test(cita2);
+        },
+    },
 ];
 
 /**

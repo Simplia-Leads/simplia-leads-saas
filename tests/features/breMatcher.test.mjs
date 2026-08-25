@@ -43,6 +43,7 @@ const appointmentTemplates = [
     { name: "PLANTILLA_UBICACIONES_CON_CIUDAD", content: `Con mucho gusto [nombre]. Estas son nuestras sedes en {zona_o_ciudad}:\\n\n{listado_agencias_con_formato}\\n\n¿En qué sedes desea agendar su cita?\\n` },
     { name: "PLANTILLA_REFERENCIA_MATCH", content: `¡Gracias por compartir su ubicación [nombre]!\\n\nPor la referencia que nos da, la sede más cercana sería:\\n\n• Agencia Ofelia\\nDirección: Av. Diego de Vásquez\\nHorario: 10:00 - 18:00\\nGoogle Maps: [link]\\n\n¿Desea agendar su cita en esta sede?\\n` },
     { name: "PLANTILLA_VISITA_SIN_CITA", content: `Comprendo perfectamente [nombre].\\n\nPuede acercarse directamente a cualquiera de nuestras sedes en el horario de atención.\\n\nSin embargo, le recomiendo agendar su cita para asegurar una atención más rápida y organizada.\\n` },
+    { name: "PLANTILLA_CLIENTE_INTERESADO", content: `¡Qué bueno saber que le interesa [nombre]!\\n\nPara ayudarle a agendar correctamente, necesito confirmar la sede donde desea atenderse.\\n\n¿En cuál de nuestras sedes le gustaría agendar su cita?\\n` },
     { name: "PLANTILLA_DATOS_CITA", content: `📅 ¡Monte Midas! Encantados de atenderle [nombre]\\n\nPara agendar su cita y brindarle una atención segura y personalizada, necesitamos los siguientes datos:\\n\n• Nombre y Apellido\\n• Fecha de Visita\\n• Hora de Visita\\n` },
     { name: "PLANTILLA_DATOS_INCOMPLETOS", content: `¡Gracias por compartir su información [nombre]!\\n\nPara dejar todo listo, aún necesito:\\n\n• La fecha en que desea visitarnos\\n• La hora en que desea visitarnos\\n` },
     { name: "PLANTILLA_CONFIRMACION", content: `${LOPDP}\\n\n✅ Hemos recibido todos sus datos, le agradecemos mucho [nombre].\\n\n¡Su cita ha sido agendada con éxito!\\n\nLe esperamos el [fecha] a las [hora] en la sedes [agencia].\\n` },
@@ -101,6 +102,11 @@ test("PLANTILLA_AGRADECIMIENTO_UTIL es solicita_informacion, no interesado", () 
     assert.equal(inferMatcherStageForTemplate({ name: "PLANTILLA_AGRADECIMIENTO_UTIL", content: "Con mucho gusto." }, false), "solicita_informacion");
 });
 
+test("PLANTILLA_LEAD_CALIFICADO es solicita_informacion (la etiqueta se activa en el turno siguiente, no al enviarla)", () => {
+    assert.equal(inferMatcherStageForTemplate({ name: "PLANTILLA_LEAD_CALIFICADO", content: "" }, true), "solicita_informacion");
+    assert.equal(inferMatcherStageForTemplate({ name: "PLANTILLA_LEAD_CALIFICADO", content: "" }, false), "solicita_informacion");
+});
+
 // --- plantillas condicionales: PLANTILLA_REFERENCIA_MATCH / PLANTILLA_VISITA_SIN_CITA ---
 //
 // Su etapa BASE sigue siendo `interesado` (así lo asigna inferMatcherStageForTemplate,
@@ -115,6 +121,9 @@ test("hasExplicitCommercialIntent detecta frases de avance y no falsos positivos
     assert.equal(hasExplicitCommercialIntent("dale, agendemos"), true);
     assert.equal(hasExplicitCommercialIntent("¿dónde queda la más cercana?"), false);
     assert.equal(hasExplicitCommercialIntent("¿puedo ir sin cita?"), false);
+    // Ejemplo textual de DEFINICION_OPERATIVA_SQL_v1.0.md §9.
+    assert.equal(hasExplicitCommercialIntent("Me interesa el plan premium. Quiero que un asesor me llame hoy."), true);
+    assert.equal(hasExplicitCommercialIntent("Me interesa."), false);
 });
 
 test("PLANTILLA_REFERENCIA_MATCH: su etapa base sigue siendo interesado", () => {
@@ -150,6 +159,32 @@ test("runtime — pregunta sobre visitar sin cita, SIN intención de visitar => 
         "¿puedo ir sin cita?",
     );
     assert.notEqual(result.stage, "interesado");
+});
+
+// --- PLANTILLA_CLIENTE_INTERESADO también pasa a ser condicional (2026-08-25) ---
+// DEFINICION_OPERATIVA_SQL_v1.0.md §6/§9: "Me interesa." suelto es ambiguo y NO
+// debe marcar SQL; solo cuenta si el mensaje del usuario trae un disparador claro.
+
+test("PLANTILLA_CLIENTE_INTERESADO: su etapa base sigue siendo interesado", () => {
+    assert.equal(inferMatcherStageForTemplate({ name: "PLANTILLA_CLIENTE_INTERESADO", content: "" }, true), "interesado");
+});
+
+test("runtime — 'me interesa' suelto, sin disparador claro => no interesado", () => {
+    const result = classifyAgentMessage(
+        `¡Qué bueno saber que le interesa Luis!\n¿En cuál de nuestras sedes le gustaría agendar su cita?`,
+        appointmentGroups,
+        "me interesa",
+    );
+    assert.notEqual(result.stage, "interesado");
+});
+
+test("runtime — interés con disparador comercial explícito => interesado", () => {
+    const result = classifyAgentMessage(
+        `¡Qué bueno saber que le interesa Luis!\n¿En cuál de nuestras sedes le gustaría agendar su cita?`,
+        appointmentGroups,
+        "me interesa el plan premium, quiero que me llamen hoy",
+    );
+    assert.equal(result.stage, "interesado");
 });
 
 test("runtime — expresa intención real de visitar => interesado", () => {

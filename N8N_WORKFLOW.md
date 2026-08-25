@@ -2738,3 +2738,62 @@ Reglas §40 en `verify:n8n`. Script:
 `scripts/n8n_detectar_producto_temprano.mjs` (`--dry-run` / `--apply`), con
 backup previo, asserts que abortan antes del PUT y verificación posterior de
 conteo, `active`, `binaryMode` y `errorWorkflow`.
+
+## §41 — `interesado` también en dudas y como red de seguridad al confirmar · 2026-08-25
+
+`DEFINICION_OPERATIVA_SQL_v1.0.md` (que reemplaza a
+`PROPUESTA_FINAL_CLASIFICACION_SQL_PLANTILLAS.md`, ver `docs/ajustes/`) pide que
+`PLANTILLA_CLIENTE_TIENE_DUDAS` (el usuario pidió hablar con un asesor —
+intención comercial explícita por definición) también deje aplicada la etiqueta
+`interesado`, y que la confirmación de cita/reunión lo garantice como red de
+seguridad, por si ningún turno anterior la aplicó.
+
+### Por qué esto no vive en `PIPELINE_STAGE_MATCHER`
+
+`buildMatcherCode()`/`bre-matcher.ts` solo pueden devolver **una** etapa
+(`pipeline_stage`) por turno — no hay forma de que el clasificador diga
+"tiene_dudas Y también interesado". El ajuste tenía que ir donde de verdad se
+decide qué se escribe en Chatwoot.
+
+### Hallazgo verificado en vivo antes de tocar nada (GET-only, 2026-08-25)
+
+Ningún nodo que escribe etiquetas en Chatwoot lee las etiquetas actuales antes
+de escribir — cada `POST .../labels` manda un array que **reemplaza** el set
+completo. Confirmado en los dos workflows (149/160 nodos): `label lead`
+(alimentado por el matcher vía `thank you template?`), `label "Cita
+Agendada"1` y `label "CITA AGENDADA"` (dos ramas de confirmación distintas,
+ninguna pasa por el matcher) son los tres nodos relevantes. Esto significa que
+NO hace falta un mecanismo general de lectura-fusión: basta con que la MISMA
+escritura incluya dos etiquetas en vez de una.
+
+### Cambios exactos
+
+- **`label lead`** (citas y reuniones): pasó de un body con
+  `"labels": ["{{ $json.pipeline_stage }}"]` a un IIFE (mismo patrón ya usado
+  en `phoneConfirmationLine`, `onboarding-bre-api/index.ts`) que agrega
+  `'interesado'` cuando `pipeline_stage === 'tiene_dudas'`:
+  ```js
+  ={{ (function () {
+    var stage = $json.pipeline_stage;
+    var labels = stage === 'tiene_dudas' ? [stage, 'interesado'] : [stage];
+    return JSON.stringify({ labels: labels });
+  })() }}
+  ```
+- **`label "Cita Agendada"1`** y **`label "CITA AGENDADA"`** (citas y
+  reuniones, 4 nodos): cambio estático, `["cita_agendada"]` →
+  `["cita_agendada", "interesado"]`.
+
+### Lo que NO cambió
+
+Ningún nodo nuevo, ninguna conexión nueva — es edición de contenido de nodos
+existentes. `pipeline_stage` sigue siendo una sola etapa por turno;
+`bre-matcher.ts` y `buildMatcherCode()` no se tocaron para este cambio. El
+resto de escrituras de etiquetas (`desinteresado`, `solicita_informacion` en
+reuniones) queda igual — el pedido era específicamente para `tiene_dudas` y la
+confirmación, no un rediseño general del mecanismo de etiquetado.
+
+Reglas `§41` en `verify:n8n`. Script:
+`scripts/n8n_add_interesado_safety_net.mjs` (`--dry-run` / `--apply`), con
+backup previo, asserts que abortan antes del PUT si el contenido del nodo no
+es exactamente el esperado, y verificación posterior de conteo de nodos
+(sin cambio — no se agregan nodos), `active`, `binaryMode` y `errorWorkflow`.

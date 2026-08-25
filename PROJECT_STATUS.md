@@ -896,9 +896,10 @@ hoy inexistente en el repo):
 explícitamente en `interesado`, así que manda la especificación. Tests actualizados en consecuencia.
 
 **Revertido el 2026-08-24**: estas tres plantillas volvieron a `solicita_informacion` — la clasificación
-oficial vigente es ahora `docs/ajustes/PROPUESTA_FINAL_CLASIFICACION_SQL_PLANTILLAS.md`, que las lista
-explícitamente como plantillas que NO deben activar `interesado` (son navegación/listado de ubicación, no una
-acción hacia agendar). Detalle completo del ajuste en `docs/ajustes/PROPUESTA_FINAL_CLASIFICACION_SQL_PLANTILLAS.md`.
+oficial vigente es ahora `docs/ajustes/DEFINICION_OPERATIVA_SQL_v1.0.md` (reemplaza desde el 2026-08-25 a
+`PROPUESTA_FINAL_CLASIFICACION_SQL_PLANTILLAS.md`), que las lista explícitamente como plantillas que NO deben
+activar `interesado` (son navegación/listado de ubicación, no una acción hacia agendar). Detalle técnico
+completo del ajuste en `docs/ajustes/PROPUESTA_FINAL_CLASIFICACION_SQL_PLANTILLAS.md`.
 
 Los 13 mensajes históricos conservan su etiqueta vieja a propósito: sus conversaciones ya tienen aplicada la
 etiqueta correspondiente en Chatwoot y reescribir solo un lado dejaría ambos sistemas en desacuerdo.

@@ -136,6 +136,21 @@ test("el arbol tiene prioridad explicita sobre pedir datos", () => {
     assert.match(block, /antes que pedir datos/i);
 });
 
+test("FIN DE RAMA sin descalificar instruye usar PLANTILLA_LEAD_CALIFICADO (DEFINICION_OPERATIVA_SQL_v1.0.md §9)", () => {
+    const block = buildQualifyingTreeBlock(arbolConcesionaria());
+    assert.match(block, /PLANTILLA_LEAD_CALIFICADO/);
+    // Sin objetivo explícito, cae al genérico — no asume citas ni reuniones.
+    assert.match(block, /coordinar la cita o reunión/);
+    assert.match(block, /No apliques la etiqueta interesado solo por enviarla/);
+});
+
+test("el objetivo cambia cita/reunión en la instrucción de PLANTILLA_LEAD_CALIFICADO", () => {
+    const bloqueCitas = buildQualifyingTreeBlock(arbolConcesionaria(), "appointments");
+    const bloqueReuniones = buildQualifyingTreeBlock(arbolConcesionaria(), "meetings");
+    assert.match(bloqueCitas, /coordinar la cita antes de pedir/);
+    assert.match(bloqueReuniones, /coordinar la reunión antes de pedir/);
+});
+
 test("la captura se escribe como literal exacto y se resume al final", () => {
     const block = buildQualifyingTreeBlock(arbolConcesionaria());
     assert.match(block, /producto_interes = "SUV"/);

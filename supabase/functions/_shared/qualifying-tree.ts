@@ -470,13 +470,17 @@ const noMatchArm = (isRequired: boolean, hasOptions: boolean): string => {
  * prompt en vez de gastar tokens diciendo que no hay preguntas. Esa ausencia es
  * justo lo que hace posible "sin preguntas filtro" en los dos objetivos.
  */
-export const buildQualifyingTreeBlock = (tree: QualifyingTree): string | null => {
+export const buildQualifyingTreeBlock = (
+    tree: QualifyingTree,
+    objective?: "appointments" | "meetings",
+): string | null => {
     if (!tree.config.enabled || !tree.questions.length) return null;
 
     const ordered = orderQualifyingQuestions(tree.questions);
     const numberOf = new Map(ordered.map((question, index) => [question.nodeKey, index + 1]));
     const askAll = Boolean(tree.config.askAllQuestions);
     const maxQuestions = effectiveMaxQuestions(tree);
+    const objectiveNoun = objective === "meetings" ? "reunión" : objective === "appointments" ? "cita" : "cita o reunión";
 
     const preamble = [
         "PREGUNTAS FILTRO (ÁRBOL DE CALIFICACIÓN)",
@@ -501,6 +505,15 @@ export const buildQualifyingTreeBlock = (tree: QualifyingTree): string | null =>
         "- Nunca inventes opciones que no estén en la lista de esa pregunta, ni mezcles opciones de preguntas distintas.",
         "- No repitas una pregunta ya respondida en esta conversación. No adelantes preguntas de otra rama. Si el usuario ya expresó espontáneamente lo que pregunta un nodo, dalo por respondido y no lo repitas.",
         "- Cuando una transición diga FIN DE RAMA, deja de preguntar y continúa con el flujo normal de agendamiento.",
+        // DEFINICION_OPERATIVA_SQL_v1.0.md §9: la plantilla de calificación es
+        // recomendada, no obligatoria a nivel de negocio, pero cuando el árbol
+        // existe y el lead califica, este es el punto donde debe usarse — antes
+        // de seguir pidiendo datos, sede, fecha u hora. La etiqueta interesado
+        // NO se aplica al enviarla (ver PLANTILLA_LEAD_CALIFICADO en
+        // bre-matcher.ts): se activa en el turno siguiente si el usuario acepta
+        // avanzar, con las mismas plantillas que ya lo hacen (p. ej.
+        // PLANTILLA_DATOS_CITA/PLANTILLA_MOSTRAR_HORARIOS).
+        `- Si llegaste a un FIN DE RAMA sin haber pasado por DESCALIFICA (el lead califica), usa PLANTILLA_LEAD_CALIFICADO antes de continuar con datos del lead, sede, fecha u hora: confirma que puede encajar y propone coordinar la ${objectiveNoun} antes de pedir más información. No apliques la etiqueta interesado solo por enviarla — se activa en el turno siguiente si el usuario acepta avanzar.`,
         "- Las preguntas marcadas BLOQUEANTE detienen el agendamiento SOLO si llegaste a ellas: si es el caso y no tienes una respuesta válida, no pidas fecha ni hora y no confirmes hasta obtenerla. Las que no lo son nunca detienen nada.",
         // Sin esta regla, tras confirmar una cita el modelo daba por hechas las
         // respuestas de la anterior y agendaba la segunda a ciegas.

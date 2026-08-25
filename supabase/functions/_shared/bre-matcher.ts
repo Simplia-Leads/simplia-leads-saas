@@ -11,23 +11,22 @@
 // visible.
 //
 // La clasificación oficial por plantilla está en
-// `docs/ajustes/PROPUESTA_FINAL_CLASIFICACION_SQL_PLANTILLAS.md` (aprobada
-// 2026-08-24 — reemplaza al criterio "mostrar sedes = interés" del 2026-08-03:
-// ver el comentario de `appointmentInformationTemplates` más abajo). `interesado`
-// es literalmente `sqlTags` del embudo y alimenta `public.billing_qualified_leads`
-// (SQL facturable), así que un cambio aquí cambia cuántos SQL se cobran, no solo
-// el funnel — cualquier ajuste futuro debe pasar por ese mismo documento.
+// `docs/ajustes/DEFINICION_OPERATIVA_SQL_v1.0.md` (reemplaza, desde 2026-08-25, a
+// `PROPUESTA_FINAL_CLASIFICACION_SQL_PLANTILLAS.md` — ver la nota al inicio de ese
+// documento). `interesado` es literalmente `sqlTags` del embudo y alimenta
+// `public.billing_qualified_leads` (SQL facturable), así que un cambio aquí cambia
+// cuántos SQL se cobran, no solo el funnel — cualquier ajuste futuro debe pasar
+// por ese mismo documento.
 //
-// Limitaciones conocidas de este matcher frente al documento aprobado (no
-// resueltas aquí a propósito, ver la sección "Pendiente" de ese documento):
-// (a) `PLANTILLA_CLIENTE_TIENE_DUDAS` sigue mapeando SOLO a `tiene_dudas`, no
-//     también a `interesado` — el documento lo pide condicional, pero este
-//     clasificador solo puede devolver UNA etapa por turno y cambiar eso
-//     requeriría tocar cómo n8n aplica la etiqueta (fuera de este repo);
-// (b) `PLANTILLA_CONFIRMACION`/`PLANTILLA_CONFIRMACION_REUNION` siguen
-//     mapeando SOLO a `cita_agendada`; el "mecanismo de seguridad" que el
-//     documento pide (garantizar `interesado` también al confirmar, por si no
-//     se aplicó antes) necesita el mismo cambio del lado de n8n.
+// Resuelto 2026-08-25 (ver N8N_WORKFLOW.md §41): `PLANTILLA_CLIENTE_TIENE_DUDAS`
+// también aplica `interesado` y `PLANTILLA_CONFIRMACION`/`PLANTILLA_CONFIRMACION_REUNION`
+// lo garantizan como red de seguridad al confirmar — pero NO viven aquí, porque
+// este clasificador solo puede devolver UNA etapa por turno. La lógica vive en los
+// nodos de n8n que escriben las labels en Chatwoot (`label lead`, `label "CITA
+// AGENDADA"`, `label "Cita Agendada"1`), porque Chatwoot reemplaza el set completo
+// de labels en cada escritura y nunca lo mezcla — el ajuste tenía que ir donde se
+// decide qué se escribe, no en el clasificador. Este archivo sigue siendo la única
+// fuente de verdad para `pipeline_stage`; ese campo no cambió.
 
 export interface BreTemplate {
     name: string;
@@ -45,16 +44,22 @@ export interface BreMatcherRule {
     conditional?: boolean;
 }
 
-// Plantillas que, según PROPUESTA_FINAL_CLASIFICACION_SQL_PLANTILLAS.md §7.2,
-// pueden disparar tanto una consulta puramente informativa como un avance real
-// hacia agendar, con el MISMO texto de plantilla en ambos casos (p. ej.
-// "¿dónde queda la sede más cercana?" y "quiero agendar en la sede que me
-// quede cerca" terminan en la misma PLANTILLA_REFERENCIA_MATCH). El nombre de
-// la plantilla no distingue esos dos casos — hace falta mirar qué dijo el
-// usuario en su último mensaje.
+// Plantillas que pueden disparar tanto una consulta puramente informativa como
+// un avance real hacia agendar, con el MISMO texto de plantilla en ambos casos
+// (p. ej. "¿dónde queda la sede más cercana?" y "quiero agendar en la sede que
+// me quede cerca" terminan en la misma PLANTILLA_REFERENCIA_MATCH). El nombre
+// de la plantilla no distingue esos dos casos — hace falta mirar qué dijo el
+// usuario en su último mensaje (ver hasExplicitCommercialIntent).
+//
+// PLANTILLA_CLIENTE_INTERESADO se sumó aquí el 2026-08-25
+// (DEFINICION_OPERATIVA_SQL_v1.0.md §6, §9): "Me interesa." suelto, sin
+// contexto, es ambiguo y NO debe marcar SQL; "Me interesa el plan premium.
+// Quiero que un asesor me llame hoy." sí. Antes marcaba interesado sin
+// condición.
 export const CONDITIONAL_INTEREST_TEMPLATES = new Set([
     "PLANTILLA_REFERENCIA_MATCH",
     "PLANTILLA_VISITA_SIN_CITA",
+    "PLANTILLA_CLIENTE_INTERESADO",
 ]);
 
 export type BreStage =
@@ -136,9 +141,23 @@ export const inferMatcherStageForTemplate = (template: BreTemplate, isAppointmen
         // ayudar con la información que necesita") — no hay avance comercial
         // confirmado, es el mismo caso que PLANTILLA_AGRADECIMIENTO_LIMITADO.
         // Movida aquí desde `interesado` el 2026-08-24
-        // (PROPUESTA_FINAL_CLASIFICACION_SQL_PLANTILLAS.md §6).
+        // (antes PROPUESTA_FINAL_CLASIFICACION_SQL_PLANTILLAS.md §6, hoy
+        // DEFINICION_OPERATIVA_SQL_v1.0.md).
         "PLANTILLA_AGRADECIMIENTO_UTIL",
+        // Nueva 2026-08-25 (DEFINICION_OPERATIVA_SQL_v1.0.md §9): propone
+        // coordinar cita/reunión cuando el árbol de preguntas filtro califica al
+        // lead, pero el documento es explícito en que "no debe aplicar la
+        // etiqueta al enviarse" — interesado se activa recién en el turno
+        // SIGUIENTE si el usuario acepta avanzar (esa siguiente plantilla ya
+        // clasifica a interesado por su cuenta, p. ej.
+        // PLANTILLA_INTERES_CON_CIUDAD/PLANTILLA_DATOS_CITA/PLANTILLA_MOSTRAR_HORARIOS).
+        "PLANTILLA_LEAD_CALIFICADO",
     ];
+    // Etapa BASE = interesado, pero está en CONDITIONAL_INTEREST_TEMPLATES:
+    // buildMatcherConfigFromTemplates marca su regla como `conditional`, así que
+    // en runtime solo cuenta como interesado si el ÚLTIMO MENSAJE DEL USUARIO
+    // muestra intención comercial explícita (DEFINICION_OPERATIVA_SQL_v1.0.md
+    // §6, §9 — "Me interesa." solo, sin contexto, NO es SQL).
     const commonInterestedTemplates = [
         "PLANTILLA_CLIENTE_INTERESADO",
     ];
@@ -381,6 +400,13 @@ const COMMERCIAL_INTENT_PHRASES = [
     "agendemos", "agendar por favor", "si, agendemos", "sí, agendemos",
     "adelante", "dale", "de acuerdo", "vamos con eso", "hagamoslo",
     "confirmo", "acepto", "si por favor", "sí por favor",
+    // DEFINICION_OPERATIVA_SQL_v1.0.md §3: "pide hablar con un asesor o ser
+    // contactado" y "confirma que desea comprar/contratar/inscribirse" también
+    // son intención comercial explícita, no solo el vocabulario de agendar.
+    "hablar con un asesor", "quiero un asesor", "que me llame un asesor",
+    "asesor me llame", "que me llamen", "que me contacten", "quiero que me llamen",
+    "quiero que me contacten", "quiero comprar", "quiero contratar",
+    "quiero inscribirme", "quiero una llamada", "quisiera una llamada",
 ];
 
 export const hasExplicitCommercialIntent = (userMessage: string) =>

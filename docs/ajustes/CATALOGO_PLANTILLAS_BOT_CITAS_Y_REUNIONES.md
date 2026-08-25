@@ -223,6 +223,18 @@ Puedo ayudarle con información del negocio y guiarle hacia el agendamiento de s
 ¿En cuál de nuestras ${locationTerm} le gustaría agendar su cita?
 ```
 
+### PLANTILLA_LEAD_CALIFICADO
+> Agregada 2026-08-25 ([DEFINICION_OPERATIVA_SQL_v1.0.md](DEFINICION_OPERATIVA_SQL_v1.0.md) §9). Solo existe en el catálogo cuando el negocio tiene árbol de preguntas filtro (`hasQualifyingTree`). Se envía al llegar a FIN DE RAMA sin haber pasado por DESCALIFICA — ver la instrucción en `qualifying-tree.ts`. **No aplica la etiqueta `interesado` al enviarse**: se activa en el turno siguiente si el usuario acepta avanzar (esa siguiente plantilla, p. ej. `PLANTILLA_DATOS_CITA`, ya clasifica a `interesado` por su cuenta).
+```
+Perfecto, [nombre]. Por lo que me comenta, veo que [producto] podría encajar
+con lo que necesita.
+
+El siguiente paso sería coordinar una cita con nuestro equipo para revisar su
+caso y explicarle cómo podemos ayudarle.
+
+¿Desea que revisemos una fecha y hora disponible para su cita?
+```
+
 ### PLANTILLA_INTERES_CON_CIUDAD
 ```
 ¡Excelente! Me alegra que le interese [nombre].
@@ -621,6 +633,18 @@ reunión comercial.
 ¿Desea avanzar con unas preguntas rápidas para revisar su caso?
 ```
 
+### PLANTILLA_LEAD_CALIFICADO
+> Agregada 2026-08-25 ([DEFINICION_OPERATIVA_SQL_v1.0.md](DEFINICION_OPERATIVA_SQL_v1.0.md) §9). Solo existe en el catálogo cuando el negocio tiene árbol de preguntas filtro (`hasQualifyingTree`). Se envía al llegar a FIN DE RAMA sin haber pasado por DESCALIFICA — ver la instrucción en `qualifying-tree.ts`. **No aplica la etiqueta `interesado` al enviarse**: se activa en el turno siguiente si el usuario acepta avanzar (esa siguiente plantilla, p. ej. `PLANTILLA_MOSTRAR_HORARIOS`, ya clasifica a `interesado` por su cuenta).
+```
+Perfecto, [nombre]. Por lo que me comenta, veo que [producto] podría encajar
+con lo que necesita.
+
+El siguiente paso sería coordinar una reunión con nuestro equipo para revisar
+su caso y explicarle cómo podemos ayudarle.
+
+¿Desea que revisemos los horarios disponibles?
+```
+
 ### PLANTILLA_PEDIR_UBICACION_REUNION
 > Exclusiva de reuniones: no existe equivalente en citas porque ahí la ubicación es la sede física, no la zona horaria del solicitante. Se usa antes de pedir fecha/hora cuando aún no se conoce `requester_timezone`.
 ```
@@ -857,6 +881,7 @@ Su reunión se mantiene como estaba agendada.
 | PLANTILLA_BIENVENIDA_FALTAN_DATOS | ✅ | ✅ | Texto distinto por objetivo |
 | PLANTILLA_BIENVENIDA_CON_DATOS | ✅ | ✅ | Texto distinto; citas anuncia árbol si existe |
 | PLANTILLA_BIENVENIDA_SIN_DATOS | ✅ | ✅ | Texto distinto por objetivo |
+| PLANTILLA_LEAD_CALIFICADO | ✅ | ✅ | Texto distinto; solo si hay árbol de preguntas filtro (`hasQualifyingTree`) |
 | PLANTILLA_FECHA_PASADA | ✅ | ✅ | Texto distinto por objetivo |
 | PLANTILLA_NO_AGENDAR_HOY | ✅ | ✅ | Texto distinto por objetivo |
 | PLANTILLA_DIA_NO_HABIL | ✅ | ✅ | Texto distinto por objetivo |
@@ -913,9 +938,13 @@ Este catálogo documenta el TEXTO de cada plantilla. Qué ETAPA de pipeline
 (`bienvenida` / `solicita_informacion` / `interesado` / `desinteresado` /
 `cita_agendada` / `tiene_dudas`) dispara cada una — y por qué, ya que
 `interesado` es literalmente el SQL facturable — está documentado aparte en
-[PROPUESTA_FINAL_CLASIFICACION_SQL_PLANTILLAS.md](PROPUESTA_FINAL_CLASIFICACION_SQL_PLANTILLAS.md)
-(clasificación oficial vigente desde 2026-08-24) y su fuente de código es
-`supabase/functions/_shared/bre-matcher.ts` (`inferMatcherStageForTemplate`).
+[DEFINICION_OPERATIVA_SQL_v1.0.md](DEFINICION_OPERATIVA_SQL_v1.0.md)
+(definición oficial vigente desde 2026-08-25; detalle técnico de implementación en
+[PROPUESTA_FINAL_CLASIFICACION_SQL_PLANTILLAS.md](PROPUESTA_FINAL_CLASIFICACION_SQL_PLANTILLAS.md))
+y su fuente de código es `supabase/functions/_shared/bre-matcher.ts`
+(`inferMatcherStageForTemplate`). La red de seguridad que aplica `interesado`
+también en `tiene_dudas` y al confirmar vive en n8n, no en este archivo — ver
+`N8N_WORKFLOW.md §41`.
 
 ## 7. Notas y gotchas relevantes ya documentados
 

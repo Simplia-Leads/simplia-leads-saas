@@ -1581,21 +1581,23 @@ const STAGES = {
   HAS_DOUBTS: "tiene_dudas"
 };
 
-// CLASIFICACIÓN OFICIAL (revisada 2026-08-24, ver
-// docs/ajustes/PROPUESTA_FINAL_CLASIFICACION_SQL_PLANTILLAS.md — interesado es
-// literalmente el SQL facturable, no solo una etiqueta de funnel):
+// CLASIFICACIÓN OFICIAL (revisada 2026-08-25, ver
+// docs/ajustes/DEFINICION_OPERATIVA_SQL_v1.0.md — reemplaza a
+// PROPUESTA_FINAL_CLASIFICACION_SQL_PLANTILLAS.md — interesado es literalmente
+// el SQL facturable, no solo una etiqueta de funnel):
 // - bienvenida: aplica para citas y reuniones. SOLO PLANTILLA_BIENVENIDA, PLANTILLA_BIENVENIDA_CON_DATOS, PLANTILLA_BIENVENIDA_FALTAN_DATOS y PLANTILLA_BIENVENIDA_SIN_DATOS.
-// - solicita_informacion: aplica para citas y reuniones. Va toda la información del negocio, preguntas FAQ, guía del usuario hacia agendamiento, consultas/respuestas sobre preguntas del usuario, PLANTILLA_AGRADECIMIENTO_LIMITADO y PLANTILLA_AGRADECIMIENTO_UTIL (cierre de una interacción informativa, sin avance comercial confirmado). También es el fallback cuando no hay match claro.
+// - solicita_informacion: aplica para citas y reuniones. Va toda la información del negocio, preguntas FAQ, guía del usuario hacia agendamiento, consultas/respuestas sobre preguntas del usuario, PLANTILLA_AGRADECIMIENTO_LIMITADO, PLANTILLA_AGRADECIMIENTO_UTIL (cierre de una interacción informativa, sin avance comercial confirmado) y PLANTILLA_LEAD_CALIFICADO (propone coordinar cita/reunión cuando el árbol filtro califica; la etiqueta interesado se activa en el turno SIGUIENTE si el usuario acepta, no al enviar esta plantilla). También es el fallback cuando no hay match claro.
 // - solicita_informacion solo citas: PLANTILLA_SIN_CITAS, PLANTILLA_LISTADO_CITAS_PARA_ELIMINAR, PLANTILLA_NUMERO_OBLIGATORIO, PLANTILLA_MIS_CITAS, PLANTILLA_CIUDADES, PLANTILLA_SECTOR_MATCH_CIUDAD_DEDUCIDA, PLANTILLA_UBICACIONES_CON_CIUDAD (navegación/listado de ubicación, no una acción hacia agendar por sí solas).
 // - solicita_informacion solo reuniones: PLANTILLA_CONSULTA_UNA_REUNION, PLANTILLA_CONSULTA_VARIAS_REUNIONES, PLANTILLA_CONSULTA_SIN_REUNIONES, PLANTILLA_LISTADO_REUNIONES_PARA_CANCELAR, PLANTILLA_NUMERO_OBLIGATORIO, PLANTILLA_CANCELACION_ABORTADA.
-// - interesado común: PLANTILLA_CLIENTE_INTERESADO y plantillas de recolección/datos incompletos de cita o reunión.
+// - interesado común: plantillas de recolección/datos incompletos de cita o reunión.
+// - interesado CONDICIONAL común: PLANTILLA_CLIENTE_INTERESADO solo cuenta como interesado si además el ÚLTIMO MENSAJE DEL USUARIO muestra intención comercial explícita (DEFINICION_OPERATIVA_SQL_v1.0.md §6/§9: "Me interesa." suelto NO es SQL; "Me interesa el plan premium, quiero que me llamen hoy" sí) — resuelto 2026-08-25, antes era incondicional.
 // - interesado solo citas: cuando se muestra la sede con detalle (nombre, dirección, horario, maps); además PLANTILLA_INTERES_CON_CIUDAD, PLANTILLA_INTERES_CON_AGENCIA, PLANTILLA_DATOS_CITA, PLANTILLA_DATOS_INCOMPLETOS, PLANTILLA_FECHA_PASADA, PLANTILLA_HORA_INTERVALO, PLANTILLA_HORA_FUERA_DE_ATENCION, PLANTILLA_HORA_OCUPADA, PLANTILLA_NO_AGENDAR_HOY.
 // - interesado CONDICIONAL solo citas: PLANTILLA_REFERENCIA_MATCH y PLANTILLA_VISITA_SIN_CITA solo cuentan como interesado si además el ÚLTIMO MENSAJE DEL USUARIO muestra intención comercial explícita (ver hasExplicitCommercialIntent/COMMERCIAL_INTENT_PHRASES) — el nombre de plantilla solo no distingue "¿dónde queda la sede más cercana?" de "quiero agendar en la que me quede cerca", ni "¿puedo ir sin cita?" de una intención real de visitar.
 // - interesado solo reuniones: cuando se muestran horarios disponibles; además PLANTILLA_NO_AGENDAR_HOY, PLANTILLA_FECHA_PASADA, PLANTILLA_DIA_NO_HABIL, PLANTILLA_HORA_NO_EN_PUNTO, PLANTILLA_HORA_FUERA_DE_ATENCION, PLANTILLA_HORA_OCUPADA, PLANTILLA_MOSTRAR_HORARIOS, PLANTILLA_DATOS_REUNION, PLANTILLA_DATOS_REUNION_INCOMPLETOS, PLANTILLA_PEDIR_UBICACION_REUNION.
 // - desinteresado común: SOLO PLANTILLA_NO_INTERES, PLANTILLA_NO_APLICA, PLANTILLA_LENGUAJE_OFENSIVO_CIERRE, PLANTILLA_NO_AYUDA o PLANTILLA_EQUIVOCACION_CHAT.
 // - desinteresado solo citas: PLANTILLA_UBICACION_DESCONOCIDA, PLANTILLA_CIUDADAGENCIA_NO_REGISTRADA, PLANTILLA_CIUDAD_SIN_AGENCIA, PLANTILLA_CIUDAD_SIN_AGENCIA_INSISTE, PLANTILLA_UBICACIONES_SIN_CIUDAD, PLANTILLA_REFERENCIA_CERCANA_SIN_CIUDAD.
-// - cita_agendada: SOLO PLANTILLA_CONFIRMACION o PLANTILLA_CONFIRMACION_REUNION. Limitación conocida (ver docs/ajustes/PROPUESTA_FINAL_CLASIFICACION_SQL_PLANTILLAS.md, sección de pendientes): no garantiza también 'interesado' si nunca se aplicó antes; requiere un cambio del lado de n8n fuera de este generador.
-// - tiene_dudas: solo PLANTILLA_CLIENTE_TIENE_DUDAS. Limitación conocida: el documento aprobado lo pide condicional a también contar como interesado; este clasificador solo devuelve una etapa por turno, así que se deja tal cual hasta que se pueda tocar el lado de n8n.
+// - cita_agendada: SOLO PLANTILLA_CONFIRMACION o PLANTILLA_CONFIRMACION_REUNION. Resuelto 2026-08-25 (N8N_WORKFLOW.md §41): también queda aplicado 'interesado' como red de seguridad, pero eso vive en los nodos de n8n que escriben la label, no aquí (este clasificador sigue devolviendo una sola etapa por turno).
+// - tiene_dudas: solo PLANTILLA_CLIENTE_TIENE_DUDAS. Resuelto 2026-08-25 (N8N_WORKFLOW.md §41): también queda aplicado 'interesado' del lado de n8n cuando corresponde; este clasificador sigue devolviendo únicamente tiene_dudas.
 
 const DEFAULT_STAGE_WHEN_NO_MATCH = STAGES.REQUESTS_INFORMATION;
 const ALLOWED_STAGES = new Set(Object.values(STAGES));
@@ -1773,7 +1775,11 @@ const COMMERCIAL_INTENT_PHRASES = [
   "quiero visitar", "quisiera visitar", "quiero ir", "quiero pasar", "voy a ir",
   "agendemos", "agendar por favor", "si, agendemos", "sí, agendemos",
   "adelante", "dale", "de acuerdo", "vamos con eso", "hagamoslo",
-  "confirmo", "acepto", "si por favor", "sí por favor"
+  "confirmo", "acepto", "si por favor", "sí por favor",
+  "hablar con un asesor", "quiero un asesor", "que me llame un asesor",
+  "asesor me llame", "que me llamen", "que me contacten", "quiero que me llamen",
+  "quiero que me contacten", "quiero comprar", "quiero contratar",
+  "quiero inscribirme", "quiero una llamada", "quisiera una llamada"
 ];
 
 function hasExplicitCommercialIntent(userMessage) {
@@ -3233,6 +3239,14 @@ const buildAppointmentTemplates = (
             ? `${lopdpText}\\n\n${withTemplateEmoji(options?.emojiMode, "ok", "Perfecto [nombre], ya tengo sus datos iniciales.")}\\n\nAhora puedo hacerle unas preguntas rápidas para orientarle mejor y luego revisar la ${locationTermOne}, la fecha y la hora de su cita.\\n`
             : `${lopdpText}\\n\n${withTemplateEmoji(options?.emojiMode, "ok", "Perfecto [nombre], ya tengo sus datos iniciales.")}\\n\nAhora puedo ayudarle a elegir la ${locationTermOne} y revisar una fecha y hora disponible para su cita.\\n\n${locationQuestion}\\n` },
         { name: "PLANTILLA_BIENVENIDA_SIN_DATOS", content: `${withTemplateEmoji(options?.emojiMode, "welcome", `¡Qué gusto saludarle! Muchas gracias por ponerse en contacto con ${businessName}.`)}\\n\nPuedo ayudarle con información del negocio y guiarle hacia el agendamiento de su cita.\\n\n${locationQuestion}\\n` },
+        // Solo existe cuando hay árbol de preguntas filtro (DEFINICION_OPERATIVA_SQL_v1.0.md
+        // §9): se envía al llegar a FIN DE RAMA sin descalificar (ver la
+        // instrucción en qualifying-tree.ts). No aplica `interesado` por sí
+        // sola — eso lo hace la plantilla del turno SIGUIENTE si el usuario
+        // acepta avanzar.
+        ...(options?.hasQualifyingTree ? [
+            { name: "PLANTILLA_LEAD_CALIFICADO", content: `Perfecto, [nombre]. Por lo que me comenta, veo que [producto] podría encajar con lo que necesita.\\n\nEl siguiente paso sería coordinar una cita con nuestro equipo para revisar su caso y explicarle cómo podemos ayudarle.\\n\n¿Desea que revisemos una fecha y hora disponible para su cita?\\n` },
+        ] : []),
         { name: "PLANTILLA_INTERES_CON_CIUDAD", content: `¡Excelente! Me alegra que le interese [nombre].\\n\nComo ya tenemos su ciudad o zona, puedo mostrarle las ${locationTerm} disponibles para que elija la que le quede mejor.\\n\n¿Desea que le muestre las ${locationTerm} ahora?\\n` },
         { name: "PLANTILLA_INTERES_CON_AGENCIA", content: `¡Perfecto! Me alegra que le interese [nombre] y que ya tengamos su ${locationTermOne}.\\n\nSi está listo, puedo tomar sus datos para agendar su cita de inmediato.\\n\n¿Desea que avancemos con el agendamiento?\\n` },
         { name: "PLANTILLA_CIUDADES", content: cityTemplateContent },
@@ -3294,6 +3308,9 @@ const buildMeetingTemplates = (
         capturesProduct?: boolean;
         /** TODAS las variables que el arbol llena y que SI se guardan. */
         capturedVariables?: QualifyingCaptureVariable[];
+        /** Hay preguntas filtro. NO es lo mismo que capturesProduct: un árbol
+         *  puede calificar sin llenar `producto_interes`, y aun así va primero. */
+        hasQualifyingTree?: boolean;
     },
 ) => {
     const enabledFields = leadFields.filter((field: any) => field.enabled);
@@ -3347,6 +3364,14 @@ const buildMeetingTemplates = (
         { name: "PLANTILLA_BIENVENIDA_FALTAN_DATOS", content: welcomeMissingContent },
         { name: "PLANTILLA_BIENVENIDA_CON_DATOS", content: `${lopdpText}\\n\n${withTemplateEmoji(options?.emojiMode, "ok", "Perfecto [nombre], ya tengo sus datos iniciales.")}\\n\nAhora puedo hacerle unas preguntas rápidas para que la reunión sea más útil y luego revisar horarios disponibles.\\n` },
         { name: "PLANTILLA_BIENVENIDA_SIN_DATOS", content: `${withTemplateEmoji(options?.emojiMode, "welcome", `¡Qué gusto saludarle! Muchas gracias por ponerse en contacto con ${businessName}.`)}\\n\nPuedo ayudarle con información del negocio y guiarle hacia el agendamiento de una reunión comercial.\\n\n¿Desea avanzar con unas preguntas rápidas para revisar su caso?\\n` },
+        // Solo existe cuando hay árbol de preguntas filtro (DEFINICION_OPERATIVA_SQL_v1.0.md
+        // §9): se envía al llegar a FIN DE RAMA sin descalificar (ver la
+        // instrucción en qualifying-tree.ts). No aplica `interesado` por sí
+        // sola — eso lo hace la plantilla del turno SIGUIENTE si el usuario
+        // acepta avanzar.
+        ...(options?.hasQualifyingTree ? [
+            { name: "PLANTILLA_LEAD_CALIFICADO", content: `Perfecto, [nombre]. Por lo que me comenta, veo que [producto] podría encajar con lo que necesita.\\n\nEl siguiente paso sería coordinar una reunión con nuestro equipo para revisar su caso y explicarle cómo podemos ayudarle.\\n\n¿Desea que revisemos los horarios disponibles?\\n` },
+        ] : []),
         { name: "PLANTILLA_PEDIR_UBICACION_REUNION", content: `Para coordinar correctamente el horario de la reunión, ¿desde qué ciudad y país se conectará?\\n\nEjemplos:\\n\nQuito, Ecuador\\n\nMadrid, España\\n\nMiami, Florida, Estados Unidos\\n\nSi se encuentra en un país con varios husos horarios, incluya también el estado, provincia o región.\\n` },
         { name: "PLANTILLA_FECHA_PASADA", content: `Entiendo, con gusto le ayudo [nombre].\\n\nSolo un detalle: no puedo agendar en una fecha pasada.\\n\nHoy es [fecha_base_oficial] en la zona horaria del negocio.\\n\n¿Para qué fecha desea agendar la reunión? Puede ser desde mañana o un siguiente día hábil.\\n` },
         { name: "PLANTILLA_NO_AGENDAR_HOY", content: `Gracias por su interés [nombre].\\n\nPor organización de agenda, las reuniones comerciales de ${businessName} no se agendan para el mismo día.\\n\nPuedo ayudarle a revisar disponibilidad desde el siguiente día hábil.\\n\n¿Le gustaría que revisemos horarios disponibles desde [siguiente_dia_habil]?\\n` },
@@ -3734,6 +3759,10 @@ const buildAppointmentCompiledPrompt = (input: {
         "",
         renderCase(t("PLANTILLA_BIENVENIDA"), "Plantilla de bienvenida general cuando no aplica gate de nombre:"),
         "",
+        ...(input.qualifyingTreeBlock ? [
+            renderCase(t("PLANTILLA_LEAD_CALIFICADO"), "Cuando el árbol de PREGUNTAS FILTRO concluye en FIN DE RAMA sin haber pasado por DESCALIFICA (el lead califica), antes de pedir sede, datos, fecha u hora:"),
+            "",
+        ] : []),
         "2. INTERÉS, UBICACIONES, CIUDAD, SECTOR O REFERENCIA",
         // Singular: `locationTerm` guarda el PLURAL, así que interpolarlo aquí
         // producía "menciona una sedes" dentro del propio prompt. Se le escapó
@@ -4047,6 +4076,10 @@ const buildMeetingCompiledPrompt = (input: any) => {
         "",
         renderCase(t("PLANTILLA_CLIENTE_INTERESADO"), "El usuario muestra interés o quiere avanzar hacia una reunión:"),
         "",
+        ...(input.qualifyingTreeBlock ? [
+            renderCase(t("PLANTILLA_LEAD_CALIFICADO"), "Cuando el árbol de PREGUNTAS FILTRO concluye en FIN DE RAMA sin haber pasado por DESCALIFICA (el lead califica), antes de pedir ubicación, datos, fecha u hora:"),
+            "",
+        ] : []),
         "2. CALIFICACIÓN Y PREGUNTAS FRECUENTES",
         "Responde preguntas frecuentes de forma breve y vuelve al flujo de reunión. No inventes datos no confirmados.",
         "",
@@ -4191,7 +4224,9 @@ const buildOperationalAssets = (params: {
         params.catalogDocuments || { documentCount: 0, chunkCount: 0 },
     );
     const qualifyingTree = params.qualifying || null;
-    const qualifyingBlockContent = qualifyingTree ? buildQualifyingTreeBlock(qualifyingTree) : null;
+    const qualifyingBlockContent = qualifyingTree
+        ? buildQualifyingTreeBlock(qualifyingTree, isAppointments ? "appointments" : "meetings")
+        : null;
     const qualifyingEnabled = Boolean(qualifyingBlockContent);
     const qualifyingHasRequired = Boolean(
         qualifyingEnabled && qualifyingTree?.questions.some((question) => question.isRequired),
@@ -4427,7 +4462,7 @@ const buildOperationalAssets = (params: {
             capturedVariables: qualifyingCaptured,
             hasQualifyingTree: qualifyingEnabled,
         })
-        : buildMeetingTemplates(businessName, params.agenda, leadFieldsForObjective, lopdpText, { emojiMode: params.style.emoji_mode, capturesProduct: qualifyingCapturesProduct, capturedVariables: qualifyingCaptured }), params.style.emoji_mode).map(applyTemplateOverride);
+        : buildMeetingTemplates(businessName, params.agenda, leadFieldsForObjective, lopdpText, { emojiMode: params.style.emoji_mode, capturesProduct: qualifyingCapturesProduct, capturedVariables: qualifyingCaptured, hasQualifyingTree: qualifyingEnabled }), params.style.emoji_mode).map(applyTemplateOverride);
     const faqTemplateEntries = applyEmojiPolicyToTemplates(normalizeFaqEntries(faqPromptText, businessName), params.style.emoji_mode).map(applyTemplateOverride);
     const universalTemplates = universalTemplateEntries.map((template) => template.name);
     const objectiveTemplates = objectiveTemplateEntries.map((template) => template.name);
