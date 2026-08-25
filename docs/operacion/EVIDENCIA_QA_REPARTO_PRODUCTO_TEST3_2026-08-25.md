@@ -4,6 +4,13 @@
 **Negocio:** Test 3 · Coriesgos Corredores de Seguros (`d9df8297-bf6c-4e5e-8a83-b5e8a97b0fd7`)
 **Runbook de la feature:** `docs/operacion/REPARTO_DE_LEADS_POR_PRODUCTO.md`
 **Guía de prueba manual (árbol de preguntas filtro):** `D:\tmp\GUIA_PRUEBA_TEST3_CORIESGOS.md`
+**Reporte completo en Word (mismo contenido, formato para compartir, con todas las capturas incrustadas):** `docs/operacion/REPORTE_QA_PREGUNTAS_FILTRO_CATALOGO_RAG_Y_REPARTO_TEST3_2026-08-25.docx`
+
+Este documento es el registro de QA de las tres entregas probadas juntas contra
+Test 3 el 2026-08-25: **ajustes de UX del árbol de preguntas filtro**
+(bloqueante/no bloqueante, opciones numeradas, "Responder todas"), **catálogo
+de productos/servicios + RAG**, y **reparto de leads por producto y asesor**
+— más el fix de arquitectura de §3.9 que salió de esta misma ronda de pruebas.
 
 Este documento recoge la verificación end-to-end del reparto de leads por
 producto/asesor y de dos bugs reales encontrados y corregidos en el camino,
@@ -276,3 +283,13 @@ banner de "Sin asignar" **se dejaron tal cual** para que el usuario pueda
 entrar directamente y verlos sin volver a generarlos. Si se quiere limpiar
 antes de la prueba manual por Telegram, avisar y se resetea igual que se hizo
 el 2026-08-24.
+
+## 5. Reporte Word para compartir
+
+`docs/operacion/REPORTE_QA_PREGUNTAS_FILTRO_CATALOGO_RAG_Y_REPARTO_TEST3_2026-08-25.docx`
+es la versión formateada de este mismo QA (resumen ejecutivo, metodología de
+prueba, capturas incrustadas por escenario y conclusión), pensada para
+compartir fuera del repo sin tener que abrir el Markdown y las carpetas de
+capturas por separado. Se regenera con el script en la carpeta scratchpad de
+la sesión que lo generó (docx + image-size) — si hace falta actualizarlo,
+editar ese script y volver a copiarlo aquí encima, no editar el `.docx` a mano.
