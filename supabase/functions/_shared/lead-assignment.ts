@@ -1,0 +1,182 @@
+/**
+ * Reparto de un lead a su asesor cuando entra en seguimiento humano.
+ *
+ * Por qué vive aquí y se dispara desde `chatwoot-label-webhook`: ese webhook es
+ * el ÚNICO punto por el que pasan todos los cambios de etiqueta, vengan del
+ * workflow de campañas, de un cambio manual en el dashboard, de la importación o
+ * del propio Chatwoot. Engancharlo ahí cubre las cuatro vías con un solo
+ * enganche; hacerlo en los workflows habría dejado fuera las tres últimas.
+ *
+ * Todo lo de aquí es BEST-EFFORT por diseño. El webhook alimenta el dashboard
+ * entero: si el reparto falla (Chatwoot caído, un producto raro, lo que sea) se
+ * registra y se sigue. Un lead sin asesor aparece en la bandeja del admin, que
+ * es recuperable; un webhook que revienta pierde el mensaje, que no lo es.
+ */
+import {
+    deriveAssignableProducts,
+    resolveProductBucket,
+    UNASSIGNED_PRODUCT_VALUE,
+} from "./assignable-products.ts";
+
+/** La etiqueta que mete un lead en la Cola de Trabajo Diaria. */
+export const HUMAN_QUEUE_LABEL = "seguimiento_humano";
+
+type UnknownRecord = Record<string, unknown>;
+
+// deno-lint-ignore no-explicit-any
+type Client = any;
+
+const cleanText = (value: unknown): string => String(value ?? "").trim();
+
+/**
+ * Productos asignables del negocio, derivados en vivo del catálogo y del árbol.
+ *
+ * Se consulta en cada entrada a la cola en vez de cachearse: es lo que hace que
+ * añadir una ficha al catálogo tenga efecto inmediato, sin redeploy ni
+ * sincronización. Son dos SELECT pequeños sobre índices por `project_id`.
+ */
+const loadAssignableProducts = async (bre: Client, projectId: string) => {
+    const [items, options] = await Promise.all([
+        bre.from("catalog_items").select("name, category, is_active").eq("project_id", projectId),
+        bre.from("qualifying_options").select("capture_value")
+            .eq("project_id", projectId).eq("capture_variable", "producto_interes"),
+    ]);
+
+    return deriveAssignableProducts({
+        catalogItems: (items.data || []).map((row: UnknownRecord) => ({
+            name: row.name as string,
+            category: row.category as string | null,
+            isActive: row.is_active as boolean,
+        })),
+        qualifyingCaptureValues: (options.data || []).map((row: UnknownRecord) => row.capture_value as string),
+    });
+};
+
+/**
+ * Escribe el asesor en el contacto de Chatwoot, para que se vea también ahí.
+ *
+ * `responsable` solo se rellena si está VACÍO: si alguien lo puso a mano desde
+ * el dashboard (registrando una venta, por ejemplo), esa atribución humana gana
+ * sobre el reparto automático. `asesor_id` sí se escribe siempre, porque es la
+ * identidad estable y el nombre no vale como clave — dos asesores pueden
+ * llamarse igual.
+ */
+const reflectAdvisorInChatwoot = async (
+    baseUrl: string,
+    accountId: number,
+    apiToken: string,
+    contactId: number,
+    currentAttrs: UnknownRecord,
+    advisor: { userId: string; displayName: string },
+) => {
+    const patch: UnknownRecord = { asesor_id: advisor.userId };
+    if (!cleanText(currentAttrs.responsable)) patch.responsable = advisor.displayName;
+
+    const response = await fetch(`${baseUrl}/api/v1/accounts/${accountId}/contacts/${contactId}`, {
+        method: "PUT",
+        headers: { api_access_token: apiToken, "Content-Type": "application/json" },
+        body: JSON.stringify({ custom_attributes: { ...currentAttrs, ...patch } }),
+        signal: AbortSignal.timeout(10000),
+    });
+    if (!response.ok) {
+        throw new Error(`Chatwoot rechazó el reflejo del asesor (HTTP ${response.status})`);
+    }
+};
+
+export interface SyncLeadAssignmentInput {
+    supabase: Client;
+    organizationId: string;
+    conversationId: string;
+    /** Etiquetas que tiene la conversación DESPUÉS del cambio. */
+    nextLabels: string[];
+    /** Atributos del contacto, de donde sale `producto`. */
+    contactAttributes: UnknownRecord;
+    /** Para reflejar el asesor en Chatwoot. Sin esto, solo se guarda en Postgres. */
+    chatwoot?: { baseUrl: string; accountId: number; apiToken: string; contactId: number } | null;
+}
+
+export interface SyncLeadAssignmentResult {
+    action: "assigned" | "unassigned" | "closed" | "noop";
+    productValue?: string | null;
+    advisorUserId?: string | null;
+    warning?: string;
+}
+
+/**
+ * Sincroniza la asignación con el estado de las etiquetas.
+ *
+ * Entra en la cola  -> asigna (o deja en la bandeja del admin si nadie cubre).
+ * Sale de la cola   -> cierra la asignación, que es lo que libera el contador
+ *                      de carga del asesor. Sin cerrar, alguien que ya resolvió
+ *                      50 leads seguiría contando 50 y dejaría de recibir.
+ */
+export const syncLeadAssignment = async (
+    input: SyncLeadAssignmentInput,
+): Promise<SyncLeadAssignmentResult> => {
+    const { supabase, organizationId, conversationId, nextLabels } = input;
+    const inQueue = nextLabels.some((label) => cleanText(label).toLowerCase() === HUMAN_QUEUE_LABEL);
+
+    if (!inQueue) {
+        const { data, error } = await supabase.rpc("close_lead_assignment", {
+            p_organization_id: organizationId,
+            p_conversation_id: conversationId,
+        });
+        if (error) return { action: "noop", warning: `No se pudo cerrar la asignación: ${error.message}` };
+        return { action: Number(data) > 0 ? "closed" : "noop" };
+    }
+
+    const bre = supabase.schema("bre");
+    const { data: project } = await bre.from("projects")
+        .select("id").eq("organization_id", organizationId)
+        .order("created_at", { ascending: true }).limit(1).maybeSingle();
+    const projectId = cleanText(project?.id) || null;
+
+    // Sin proyecto no hay catálogo ni árbol, así que no hay producto que
+    // resolver: el lead entra igual, a la bandeja del admin.
+    const products = projectId ? await loadAssignableProducts(bre, projectId) : [];
+    const bucket = resolveProductBucket(input.contactAttributes.producto, products);
+    const productValue = bucket === UNASSIGNED_PRODUCT_VALUE ? null : bucket;
+
+    const { data: advisorId, error } = await supabase.rpc("assign_lead_to_advisor", {
+        p_organization_id: organizationId,
+        p_conversation_id: conversationId,
+        p_product_value: productValue,
+        p_bre_project_id: projectId,
+    });
+    if (error) {
+        return { action: "noop", productValue, warning: `No se pudo asignar el lead: ${error.message}` };
+    }
+
+    const assignedUserId = cleanText(advisorId) || null;
+    if (!assignedUserId) {
+        // Nadie cubre ese producto (o no hay producto). La fila existe y el
+        // admin lo ve en "Sin asignar": es un hueco de cobertura, no un fallo.
+        return { action: "unassigned", productValue };
+    }
+
+    let warning: string | undefined;
+    if (input.chatwoot) {
+        try {
+            const { data: profile } = await supabase.from("user_profiles")
+                .select("display_name, email").eq("id", assignedUserId).maybeSingle();
+            const displayName = cleanText(profile?.display_name) || cleanText(profile?.email) || "Asesor";
+            await reflectAdvisorInChatwoot(
+                input.chatwoot.baseUrl,
+                input.chatwoot.accountId,
+                input.chatwoot.apiToken,
+                input.chatwoot.contactId,
+                input.contactAttributes,
+                { userId: assignedUserId, displayName },
+            );
+        } catch (reflectError) {
+            // El reparto ya está guardado en Postgres, que es la fuente de
+            // verdad. Que Chatwoot no lo refleje degrada la visibilidad, no el
+            // funcionamiento: la cola sigue filtrando bien.
+            warning = `Asignado, pero no se reflejó en Chatwoot: ${
+                reflectError instanceof Error ? reflectError.message : String(reflectError)
+            }`;
+        }
+    }
+
+    return { action: "assigned", productValue, advisorUserId: assignedUserId, warning };
+};

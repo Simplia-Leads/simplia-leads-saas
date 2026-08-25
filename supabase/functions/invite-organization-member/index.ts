@@ -150,13 +150,52 @@ serve(async (req) => {
                 : { data: [] as UnknownRecord[] };
 
             const profilesById = new Map((memberProfiles as UnknownRecord[] | null || []).map((p) => [p.id, p]));
+
+            // Productos que cubre cada asesor y cuántos leads tiene abiertos.
+            // La carga abierta se devuelve aquí porque el diálogo de eliminar la
+            // necesita para decir cuántos leads va a mover, y pedirla aparte
+            // sería una llamada más para el mismo render.
+            const { data: memberProducts } = await supabase
+                .from("organization_member_products")
+                .select("user_id, product_value")
+                .eq("organization_id", profile.organizationId);
+
+            const { data: openAssignments } = await supabase
+                .from("lead_assignments")
+                .select("assigned_user_id")
+                .eq("organization_id", profile.organizationId)
+                .eq("status", "open");
+
+            const productsByUser = new Map<string, string[]>();
+            for (const row of (memberProducts as UnknownRecord[] | null) || []) {
+                const userId = String(row.user_id);
+                const list = productsByUser.get(userId) || [];
+                list.push(String(row.product_value));
+                productsByUser.set(userId, list);
+            }
+
+            const openLeadsByUser = new Map<string, number>();
+            for (const row of (openAssignments as UnknownRecord[] | null) || []) {
+                const userId = cleanText(row.assigned_user_id);
+                if (!userId) continue;
+                openLeadsByUser.set(userId, (openLeadsByUser.get(userId) || 0) + 1);
+            }
+
             const enrichedMembers = (members as UnknownRecord[] | null || []).map((m) => ({
                 ...m,
                 email: profilesById.get(m.user_id)?.email ?? null,
                 displayName: profilesById.get(m.user_id)?.display_name ?? null,
+                products: (productsByUser.get(String(m.user_id)) || []).sort((a, b) => a.localeCompare(b, "es")),
+                openLeads: openLeadsByUser.get(String(m.user_id)) || 0,
             }));
 
-            return jsonResponse({ ok: true, members: enrichedMembers, pendingInvitations: invitations });
+            return jsonResponse({
+                ok: true,
+                members: enrichedMembers,
+                pendingInvitations: invitations,
+                unassignedLeads: (openAssignments as UnknownRecord[] | null || [])
+                    .filter((row) => !cleanText(row.assigned_user_id)).length,
+            });
         }
 
         if (action === "invite") {
@@ -219,6 +258,99 @@ serve(async (req) => {
             return jsonResponse({ ok: true });
         }
 
+        // Cambiar el rol de un miembro que ya existe. Hasta ahora no se podía:
+        // solo se invitaba o se eliminaba, y la única escritura de rol ocurría en
+        // `handle_new_user` la primera vez.
+        //
+        // Se escriben LAS DOS tablas a propósito. El frontend lee
+        // `user_profiles.role` y las Edge Functions leen `organization_members.role`;
+        // actualizar solo una deja al usuario con permisos distintos según por
+        // dónde entre, que es un bug ya existente para el fundador y que no
+        // conviene multiplicar.
+        if (action === "update_member_role") {
+            const userId = cleanText(body.userId);
+            const role = cleanText(body.role);
+            if (!userId || !role) {
+                return jsonResponse({ ok: false, error: "userId y role son obligatorios." }, { status: 400 });
+            }
+            if (!isInvitableRole(role)) {
+                return jsonResponse({ ok: false, error: `Rol inválido: ${role}` }, { status: 400 });
+            }
+            if (userId === profile.userId) {
+                return jsonResponse(
+                    { ok: false, error: "No puedes cambiar tu propio rol." },
+                    { status: 400 },
+                );
+            }
+
+            // El propietario no se degrada desde aquí: es la cuenta fundadora y
+            // dejar al negocio sin propietario lo bloquearía fuera de facturación.
+            const { data: current } = await supabase
+                .from("organization_members")
+                .select("role")
+                .eq("organization_id", profile.organizationId)
+                .eq("user_id", userId)
+                .maybeSingle();
+            if (cleanText((current as UnknownRecord | null)?.role) === "company_owner") {
+                return jsonResponse(
+                    { ok: false, error: "El propietario del negocio no puede cambiar de rol." },
+                    { status: 400 },
+                );
+            }
+
+            const { error: memberError } = await supabase
+                .from("organization_members")
+                .update({ role })
+                .eq("organization_id", profile.organizationId)
+                .eq("user_id", userId);
+            if (memberError) throw new Error(memberError.message);
+
+            const { error: profileError } = await supabase
+                .from("user_profiles")
+                .update({ role })
+                .eq("id", userId);
+            if (profileError) throw new Error(profileError.message);
+
+            return jsonResponse({ ok: true });
+        }
+
+        // Qué productos atiende un asesor. Reemplazo completo (borrar + insertar),
+        // igual que el guardado del árbol de preguntas filtro: el payload es la
+        // lista entera, así que no hay que razonar sobre diffs parciales.
+        if (action === "set_member_products") {
+            const userId = cleanText(body.userId);
+            if (!userId) return jsonResponse({ ok: false, error: "userId es obligatorio." }, { status: 400 });
+
+            const products = Array.isArray(body.products) ? body.products : [];
+            const normalized = [...new Set(
+                products.map((value: unknown) => cleanText(value)).filter(Boolean),
+            )] as string[];
+            if (normalized.some((value) => value.length > 200)) {
+                return jsonResponse({ ok: false, error: "Un producto no puede pasar de 200 caracteres." }, { status: 400 });
+            }
+
+            const { error: deleteError } = await supabase
+                .from("organization_member_products")
+                .delete()
+                .eq("organization_id", profile.organizationId)
+                .eq("user_id", userId);
+            if (deleteError) throw new Error(deleteError.message);
+
+            if (normalized.length) {
+                const { error: insertError } = await supabase
+                    .from("organization_member_products")
+                    .insert(normalized.map((product_value) => ({
+                        organization_id: profile.organizationId,
+                        user_id: userId,
+                        product_value,
+                        created_by: profile.userId,
+                    })));
+                if (insertError) throw new Error(insertError.message);
+            }
+
+            return jsonResponse({ ok: true, products: normalized });
+        }
+
         if (action === "remove_member") {
             const userId = cleanText(body.userId);
             if (!userId) return jsonResponse({ ok: false, error: "userId es obligatorio." }, { status: 400 });
@@ -226,6 +358,10 @@ serve(async (req) => {
                 return jsonResponse({ ok: false, error: "No puedes eliminarte a ti mismo." }, { status: 400 });
             }
 
+            // ORDEN CRÍTICO: primero se desactiva la membresía, luego se
+            // traspasa. `assign_lead_to_advisor` solo considera miembros
+            // 'active', así que desactivar ANTES es lo que garantiza que el
+            // reparto automático no le devuelva sus propios leads.
             const { error } = await supabase
                 .from("organization_members")
                 .update({ status: "disabled" })
@@ -233,7 +369,29 @@ serve(async (req) => {
                 .eq("user_id", userId);
             if (error) throw new Error(error.message);
 
-            return jsonResponse({ ok: true });
+            // `transferTo` vacío = devolver al reparto automático. Se OMITE el
+            // argumento en vez de mandar null: así el tipo generado
+            // (`p_to_user_id?: string`) vale tal cual y una regeneración de
+            // database.types.ts no rompe esta llamada. La función SQL ya tiene
+            // `default null`, que es exactamente ese caso.
+            const transferTo = cleanText(body.transferTo);
+            const { data: moved, error: transferError } = await supabase.rpc("transfer_lead_assignments", {
+                p_organization_id: profile.organizationId,
+                p_from_user_id: userId,
+                ...(transferTo ? { p_to_user_id: transferTo } : {}),
+            });
+            if (transferError) throw new Error(`Miembro desactivado, pero el traspaso falló: ${transferError.message}`);
+
+            // Sus productos dejan de existir: si vuelve, se le vuelven a asignar.
+            // Mantenerlos haría que reactivarlo lo devolviera al reparto sin que
+            // nadie lo decidiera.
+            await supabase
+                .from("organization_member_products")
+                .delete()
+                .eq("organization_id", profile.organizationId)
+                .eq("user_id", userId);
+
+            return jsonResponse({ ok: true, transferredLeads: Number(moved) || 0 });
         }
 
         return jsonResponse({ ok: false, error: `Acción desconocida: ${action}` }, { status: 400 });

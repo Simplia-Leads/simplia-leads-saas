@@ -5695,6 +5695,59 @@ export type Database = {
           },
         ]
       }
+      lead_assignments: {
+        Row: {
+          assigned_at: string
+          assigned_by: string
+          assigned_user_id: string | null
+          bre_project_id: string | null
+          closed_at: string | null
+          conversation_id: string
+          created_at: string
+          id: string
+          organization_id: string
+          product_value: string | null
+          status: string
+          updated_at: string
+        }
+        Insert: {
+          assigned_at?: string
+          assigned_by?: string
+          assigned_user_id?: string | null
+          bre_project_id?: string | null
+          closed_at?: string | null
+          conversation_id: string
+          created_at?: string
+          id?: string
+          organization_id: string
+          product_value?: string | null
+          status?: string
+          updated_at?: string
+        }
+        Update: {
+          assigned_at?: string
+          assigned_by?: string
+          assigned_user_id?: string | null
+          bre_project_id?: string | null
+          closed_at?: string | null
+          conversation_id?: string
+          created_at?: string
+          id?: string
+          organization_id?: string
+          product_value?: string | null
+          status?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "lead_assignments_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       organization_billing_periods: {
         Row: {
           base_price_usd: number
@@ -6117,6 +6170,38 @@ export type Database = {
         Relationships: [
           {
             foreignKeyName: "organization_members_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      organization_member_products: {
+        Row: {
+          created_at: string
+          created_by: string | null
+          organization_id: string
+          product_value: string
+          user_id: string
+        }
+        Insert: {
+          created_at?: string
+          created_by?: string | null
+          organization_id: string
+          product_value: string
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          created_by?: string | null
+          organization_id?: string
+          product_value?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "organization_member_products_organization_id_fkey"
             columns: ["organization_id"]
             isOneToOne: false
             referencedRelation: "organizations"
@@ -8226,6 +8311,27 @@ export type Database = {
           isOneToOne: false
           isSetofReturn: true
         }
+      }
+      assign_lead_to_advisor: {
+        Args: {
+          p_bre_project_id?: string
+          p_conversation_id: string
+          p_organization_id: string
+          p_product_value?: string
+        }
+        Returns: string
+      }
+      close_lead_assignment: {
+        Args: { p_conversation_id: string; p_organization_id: string }
+        Returns: number
+      }
+      transfer_lead_assignments: {
+        Args: {
+          p_from_user_id: string
+          p_organization_id: string
+          p_to_user_id?: string
+        }
+        Returns: number
       }
       claim_due_followups: {
         Args: { p_limit?: number }
