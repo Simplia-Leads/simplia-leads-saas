@@ -64,26 +64,37 @@ producción el 2026-08-24.
   anteriores que son ediciones de contenido de nodo sin tocar el grafo de
   routing.
 - §5/§8, auditoría (`sql_status`, `sql_reason`, `trigger_message_id`,
-  `appointment_status`, versión de regla): **implementada con alcance
-  reducido**, ver `supabase/migrations/20260825120000_lead_sql_audit_trail.sql`
-  y `scripts/n8n_add_sql_audit_log.mjs`. `trigger_message_id` queda NULL (no
-  hay un id de mensaje limpio disponible en el nodo `Variables` de n8n);
-  `sql_reason`/el resultado de cada filtro se reducen a la plantilla
-  disparadora (`trigger_template`), porque el matcher no tiene acceso
-  estructurado al resultado de cada pregunta del árbol. `appointment_status`
-  solo cubre `not_started` (default)/`scheduled` — `cancelled` no se conectó
-  (no se identificó con certeza el nodo de cancelación de citas en esta
-  sesión) y `proposed`/`pending_data`/`completed`/`no_show` no tienen ningún
-  mecanismo de detección en el producto hoy.
+  `appointment_status`, versión de regla): **implementada, con un único punto
+  de alcance reducido** (ver abajo), ver
+  `supabase/migrations/20260825120000_lead_sql_audit_trail.sql`,
+  `scripts/n8n_add_sql_audit_log.mjs`, `scripts/n8n_add_appointment_cancelled_log.mjs`
+  y `scripts/n8n_add_sql_classification_message_id.mjs` (`N8N_WORKFLOW.md §42`).
+  `trigger_message_id` **sí se resuelve**: se agregó `chatwoot_message_id` al
+  nodo `Variables` (`body.conversation.messages[0].id`, mismo path de campo
+  que ya usa `chatwoot-label-webhook/index.ts`). `sql_reason`/el resultado de
+  cada filtro se reducen a la plantilla disparadora (`trigger_template`),
+  porque el matcher no tiene acceso estructurado al resultado de cada
+  pregunta del árbol — este sí queda como reducción de alcance real, no hay
+  una forma barata de resolverlo sin integrar el matcher con el árbol en
+  runtime. `appointment_status` cubre `not_started` (default)/`scheduled`/`cancelled`
+  — `delete quote` (el nodo real de cancelación, verificado en vivo con el
+  mismo nombre y query en citas y reuniones) también alimenta el log de
+  auditoría desde el 2026-08-25. `proposed`/`pending_data`/`completed`/`no_show`
+  no tienen ningún mecanismo de detección en el producto hoy — ninguno de los
+  cuatro tiene un punto único
+  y confiable del flujo donde enganchar el evento, y `no_show`/`completed`
+  necesitarían además saber si el cliente efectivamente llegó a la cita, algo
+  que no existe en ningún punto del producto.
 
 **Sigue pendiente:**
 - §11, eventos granulares completos (`lead_created`, `qualification_started`,
   `qualification_passed`, etc.): la auditoría del punto anterior cubre
-  `sql_created`/descalificación, pero no el resto del embudo de eventos que
-  describe §11 — sería una migración de esquema más grande.
-- `appointment_status = 'cancelled'`: falta identificar con certeza el nodo
-  que procesa la cancelación de una cita (no uno de reunión, que sí se
-  identificó) para conectarlo al log de auditoría.
+  `sql_created`/descalificación y los tres estados de cita, pero no el resto
+  del embudo de eventos que describe §11 — sería una migración de esquema más
+  grande.
+- Consumo de la auditoría (`public.lead_sql_classifications`/`public.lead_appointment_status_events`)
+  desde el dashboard (Calidad, Seguimiento): hoy solo se escribe, nadie la
+  lee todavía. Es trabajo de producto/UI aparte, no solo backend.
 - **Regeneración de negocios existentes** (solo aplica a §9, `PLANTILLA_LEAD_CALIFICADO`,
   y a la reclasificación de plantillas del 2026-08-24): ese cambio vive en
   `matcher_code`/prompt guardado por negocio, así que solo aplica a

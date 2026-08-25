@@ -2797,3 +2797,65 @@ Reglas `§41` en `verify:n8n`. Script:
 backup previo, asserts que abortan antes del PUT si el contenido del nodo no
 es exactamente el esperado, y verificación posterior de conteo de nodos
 (sin cambio — no se agregan nodos), `active`, `binaryMode` y `errorWorkflow`.
+
+## §42 — Auditoría de clasificación SQL y estado de agendamiento · 2026-08-25
+
+`DEFINICION_OPERATIVA_SQL_v1.0.md` §5/§8 pide poder explicar y reconstruir
+cada clasificación SQL (qué la disparó, con qué razón, en qué versión de
+regla) y llevar `appointment_status` como campo independiente de `sql_status`.
+Nada de esto existía — ni en Postgres ni en n8n.
+
+### Tabla nueva (Postgres, no n8n)
+
+`supabase/migrations/20260825120000_lead_sql_audit_trail.sql`:
+`public.lead_sql_classifications` y `public.lead_appointment_status_events`,
+ambas insert-only. `organization_id` se resuelve por trigger
+(`resolve_organization_id_from_bre_project`) desde `bre_project_id`, porque
+n8n solo tiene `project_id` disponible en el nodo `Variables` — nunca
+`organization_id` directamente.
+
+### Nodos nuevos en n8n (4 por workflow, todos fan-out puro — cero conexiones existentes tocadas)
+
+- **`sql classification gate`** (IF nuevo): `pipeline_stage === 'interesado'`
+  O `matched_template === 'PLANTILLA_NO_APLICA'` (proxy de descalificación —
+  el matcher no distingue "descalificado por el árbol" de "consulta fuera de
+  alcance", ambos usan esa plantilla). Alimentado en paralelo desde `thank you
+  template?` (misma rama falsa que ya alimenta `label lead`).
+- **`log sql classification`** (Postgres INSERT): un evento en
+  `lead_sql_classifications` por cada turno que pasó la compuerta.
+- **`log appointment status`** (Postgres INSERT, status `'scheduled'`):
+  alimentado en paralelo desde LAS DOS ramas de confirmación (`appointment
+  scheduled` y `appointment scheduled1`), sin tocar sus conexiones hacia
+  `label "Cita Agendada"1`/`label "CITA AGENDADA"`.
+- **`log appointment status cancelled`** (Postgres INSERT, status
+  `'cancelled'`): alimentado en paralelo desde `delete quote` — el nodo real
+  de cancelación (`UPDATE public.scheduled_appointments SET status =
+  'cancelled' WHERE id = ...`), verificado en vivo con el mismo nombre y la
+  misma query en citas y reuniones. Este era el pendiente explícito que
+  `n8n_add_sql_audit_log.mjs` había dejado fuera por no tener el nodo
+  identificado con certeza al momento de escribir ese script.
+
+### Alcance reducido a propósito
+
+`appointment_status` cubre `not_started` (default, sin fila) / `scheduled` /
+`cancelled` — los tres únicos con un punto de disparo verificado en el
+workflow. `proposed`, `pending_data`, `completed` y `no_show` quedan fuera: no
+existe en el producto ningún mecanismo que sepa detectarlos hoy (en
+particular, `no_show`/`completed` necesitarían saber si el cliente
+efectivamente llegó a la cita). `sql_reason`/el resultado de cada filtro se
+reducen a `trigger_template` (la plantilla que disparó la decisión) — el
+matcher no tiene acceso estructurado al resultado de cada pregunta del árbol
+de calificación.
+
+**`trigger_message_id` — cerrado el mismo día.** Se agregó `chatwoot_message_id`
+al nodo `Variables` (`body.conversation.messages[0].id`, el mismo path de
+campo que ya usa `chatwoot-label-webhook/index.ts` para identificar un mensaje
+de Chatwoot desde su propio webhook) y `log sql classification` pasa a
+insertarlo. Script: `scripts/n8n_add_sql_classification_message_id.mjs`.
+
+Reglas `§42` en `verify:n8n`. Scripts: `scripts/n8n_add_sql_audit_log.mjs`
+(compuerta + `log sql classification` + `log appointment status`),
+`scripts/n8n_add_appointment_cancelled_log.mjs` (`log appointment status
+cancelled`) y `scripts/n8n_add_sql_classification_message_id.mjs`
+(`trigger_message_id`), todos `--dry-run`/`--apply`, mismo patrón de backup +
+asserts + verificación posterior que el resto de scripts de esta serie.

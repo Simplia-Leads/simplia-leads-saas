@@ -496,6 +496,24 @@ const REGLAS = [
                 && /"cita_agendada", "interesado"/.test(cita2);
         },
     },
+    {
+        id: "§42 auditoria de clasificacion SQL y estado de agendamiento",
+        ambos: true,
+        porque: "DEFINICION_OPERATIVA_SQL_v1.0.md §5/§8 pide poder explicar y reconstruir cada clasificacion SQL. La compuerta 'sql classification gate' + 'log sql classification' insertan en public.lead_sql_classifications (incluido trigger_message_id, resuelto desde Variables.chatwoot_message_id); 'log appointment status' (scheduled) y 'log appointment status cancelled' insertan en public.lead_appointment_status_events. Sin esta regla, un PUT que pierda alguno de estos nodos deja de auditar en silencio (la conversacion sigue funcionando igual para el cliente, nada avisa).",
+        check: (w) => {
+            const sqlLog = nodo(w, "log sql classification").parameters.query ?? "";
+            const sqlLogReplacement = nodo(w, "log sql classification").parameters.options?.queryReplacement ?? "";
+            const apptScheduled = nodo(w, "log appointment status").parameters.query ?? "";
+            const apptCancelled = nodo(w, "log appointment status cancelled").parameters.query ?? "";
+            const variablesAssignments = nodo(w, "Variables").parameters?.assignments?.assignments ?? [];
+            return /lead_sql_classifications/.test(sqlLog)
+                && /trigger_message_id/.test(sqlLog)
+                && /chatwoot_message_id/.test(sqlLogReplacement)
+                && variablesAssignments.some((a) => a.name === "chatwoot_message_id")
+                && /lead_appointment_status_events/.test(apptScheduled) && /'scheduled'/.test(apptScheduled)
+                && /lead_appointment_status_events/.test(apptCancelled) && /'cancelled'/.test(apptCancelled);
+        },
+    },
 ];
 
 /**
