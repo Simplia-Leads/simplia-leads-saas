@@ -107,7 +107,7 @@ export const formatBusinessList = (values: unknown[] = [], separator = ", ") =>
     values.map(formatBusinessLabel).filter(Boolean).join(separator);
 
 export const friendlyErrorMessage = (
-    context: "loadFields" | "saveAppointment" | "saveSale" | "changeStatus" | "export" | "generic" = "generic",
+    context: "loadFields" | "saveAppointment" | "saveSale" | "changeStatus" | "export" | "markAppointmentStatus" | "generic" = "generic",
 ) => {
     const messages: Record<typeof context, string> = {
         loadFields: "No se pudieron cargar los campos necesarios. Intenta nuevamente.",
@@ -115,6 +115,7 @@ export const friendlyErrorMessage = (
         saveSale: "No se pudo guardar la venta. Intenta nuevamente.",
         changeStatus: "No se pudo cambiar el estado. Intenta nuevamente.",
         export: "No se pudo generar el reporte. Intenta nuevamente.",
+        markAppointmentStatus: "No se pudo registrar el estado de la cita. Intenta nuevamente.",
         generic: "Ocurrió un problema. Intenta nuevamente.",
     };
 

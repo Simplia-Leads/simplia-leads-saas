@@ -5,10 +5,12 @@ import {
     Clock,
     ExternalLink,
     ListTodo,
+    Loader2,
     Phone,
     RefreshCw,
     Search,
     UserCircle,
+    UserX,
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -54,6 +56,15 @@ type FollowupQueueTableProps<TLead extends FollowupQueueTableLead> = {
     getChannelName: (lead: TLead) => string;
     searchValue: string;
     onSearchChange: (value: string) => void;
+    /**
+     * "¿Llegó el cliente?" — solo tiene sentido para la cola de citas ya
+     * agendadas, así que es opcional: la cola de trabajo diaria no lo pasa.
+     */
+    appointmentStatusActions?: {
+        onMarkCompleted: (lead: TLead) => void;
+        onMarkNoShow: (lead: TLead) => void;
+        markingLeadId: number | null;
+    };
 };
 
 export const FollowupQueueTable = <TLead extends FollowupQueueTableLead>({
@@ -70,6 +81,7 @@ export const FollowupQueueTable = <TLead extends FollowupQueueTableLead>({
     getChannelName,
     searchValue,
     onSearchChange,
+    appointmentStatusActions,
 }: FollowupQueueTableProps<TLead>) => {
     const [page, setPage] = useState(1);
     const configuredTagsKey = configuredTags.join("|");
@@ -250,6 +262,40 @@ export const FollowupQueueTable = <TLead extends FollowupQueueTableLead>({
                                                         <PrimaryActionIcon className="h-3.5 w-3.5" />
                                                         {primaryActionLabel}
                                                     </Button>
+                                                    {appointmentStatusActions && (
+                                                        <>
+                                                            <Button
+                                                                size="sm"
+                                                                variant="outline"
+                                                                className="h-8 gap-1.5 border-emerald-300 px-2 text-xs text-emerald-700 hover:bg-emerald-50"
+                                                                disabled={appointmentStatusActions.markingLeadId === lead.id}
+                                                                onClick={() => appointmentStatusActions.onMarkCompleted(lead)}
+                                                                title="El cliente sí llegó a la cita"
+                                                            >
+                                                                {appointmentStatusActions.markingLeadId === lead.id ? (
+                                                                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                                                                ) : (
+                                                                    <CheckCircle2 className="h-3.5 w-3.5" />
+                                                                )}
+                                                                Completada
+                                                            </Button>
+                                                            <Button
+                                                                size="sm"
+                                                                variant="outline"
+                                                                className="h-8 gap-1.5 border-rose-300 px-2 text-xs text-rose-700 hover:bg-rose-50"
+                                                                disabled={appointmentStatusActions.markingLeadId === lead.id}
+                                                                onClick={() => appointmentStatusActions.onMarkNoShow(lead)}
+                                                                title="El cliente no se presentó a la cita"
+                                                            >
+                                                                {appointmentStatusActions.markingLeadId === lead.id ? (
+                                                                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                                                                ) : (
+                                                                    <UserX className="h-3.5 w-3.5" />
+                                                                )}
+                                                                No se presentó
+                                                            </Button>
+                                                        </>
+                                                    )}
                                                     {chatwootUrl ? (
                                                         <a href={chatwootUrl} target="_blank" rel="noreferrer">
                                                             <Button size="sm" variant="ghost" className="h-8 gap-2 px-2 text-xs text-muted-foreground hover:text-primary">

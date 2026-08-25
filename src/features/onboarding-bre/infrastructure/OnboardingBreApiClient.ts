@@ -246,6 +246,19 @@ export class OnboardingBreApiClient {
         });
         return { ...project, dynamicQuestions: buildDynamicQuestions(project.contextFields) };
     }
+
+    /**
+     * Marca a mano si el cliente llegó a la cita/reunión. Es el único de los
+     * estados de `lead_appointment_status_events` sin detección automática
+     * posible hoy: nada en el producto sabe si el cliente se presentó.
+     */
+    async recordAppointmentStatusEvent(conversationId: number, appointmentStatus: "completed" | "no_show") {
+        return this.invoke<{ success: true }>({
+            action: "record_appointment_status_event",
+            conversationId: String(conversationId),
+            appointmentStatus,
+        });
+    }
 }
 
 export const onboardingBreApiClient = new OnboardingBreApiClient();

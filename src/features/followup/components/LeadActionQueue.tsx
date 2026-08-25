@@ -79,6 +79,7 @@ import {
     validateAppointmentFieldValue,
 } from "@/features/followup/model/leadActionQueueModel";
 import { useLeadWorkflowUpdate } from "@/features/followup/hooks/useLeadWorkflowUpdate";
+import { useAppointmentStatusEvent } from "@/features/followup/hooks/useAppointmentStatusEvent";
 import { useQueueAssignments } from "@/features/followup/hooks/useQueueAssignments";
 import { useFollowupAttributeDefinitions } from "@/features/followup/hooks/useFollowupAttributeDefinitions";
 import { useLeadMessageHistory } from "@/features/followup/hooks/useLeadMessageHistory";
@@ -135,6 +136,7 @@ const LeadActionQueue = () => {
         refetchContext,
         refetchDashboard: refetch,
     });
+    const { markingLeadId, markAppointmentStatus } = useAppointmentStatusEvent();
     const {
         attributeDefinitions,
         attributeDefinitionMap,
@@ -736,6 +738,11 @@ const LeadActionQueue = () => {
                 getChannelName={getChannelName}
                 searchValue={scheduledSearch}
                 onSearchChange={setScheduledSearch}
+                appointmentStatusActions={{
+                    markingLeadId,
+                    onMarkCompleted: (lead) => { void markAppointmentStatus(lead.id, "completed"); },
+                    onMarkNoShow: (lead) => { void markAppointmentStatus(lead.id, "no_show"); },
+                }}
             />
 
             <SalesReportPanel
