@@ -54,6 +54,7 @@ Documentos de dirección/PMO. Códigos **SL-PMO**. Fuente canónica (antes viví
 | Documento | Qué es | Estado |
 |---|---|---|
 | `BORRADO_DE_NEGOCIO.md` | Purga de una organización: qué borra, qué conserva a propósito (memoria antiabuso), los dos llamadores (borrado manual desde `/admin` y cron de pruebas), runbook de verificación de huérfanos y el post-mortem del bug que dejaba residuos en 10 tablas y 3 buckets | 🟢 |
+| `REPARTO_DE_LEADS_POR_PRODUCTO.md` | Cada asesor ve solo los leads de sus productos: cómo se derivan los productos asignables del catálogo y del árbol, el reparto rotatorio sin contador, la bandeja "Sin asignar", el traspaso al eliminar un asesor y los límites conocidos | 🟢 |
 
 ## `provider-status/` — Monitoreo de proveedores e incidentes (🟢 vivo)
 

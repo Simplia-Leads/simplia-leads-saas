@@ -1,0 +1,157 @@
+# Reparto de leads por producto y asesor
+
+| | |
+|---|---|
+| **Versión** | 1.0 |
+| **Fecha** | 2026-08-25 |
+| **Estado** | Desplegado. Falta la prueba end-to-end en vivo con dos asesores reales. |
+| **Alcance** | Cola de Trabajo Diaria, Ajustes → Equipo, `chatwoot-label-webhook`, workflows de citas y reuniones |
+
+## 1. Qué problema resuelve
+
+La "Cola de Trabajo Diaria" mostraba **todos** los leads con `seguimiento_humano`
+a cualquiera que viera la pestaña. Los negocios reales tienen asesores
+especializados por producto y necesitan que cada uno vea solo lo suyo, con
+reparto equitativo cuando dos cubren el mismo producto.
+
+## 2. Qué es "un producto"
+
+El **valor canónico exacto**: el nombre de una ficha del catálogo o el valor que
+captura el árbol de preguntas filtro. Es lo único que el bot sabe detectar.
+
+La lista se **deriva en cada lectura**, no se guarda
+(`src/domain/products/assignableProducts.ts` y su espejo Deno). Añadir una ficha
+al catálogo crea el producto asignable de inmediato, sin sincronizar nada.
+Guardarla como tabla habría que mantenerla al día desde tres sitios, y el modo de
+fallo sería un asesor adscrito a un producto que ya no existe.
+
+Los cuatro escenarios de configuración funcionan sin ramas especiales:
+
+| Configuración | Productos asignables |
+|---|---|
+| catálogo + árbol | unión de los dos, deduplicada |
+| solo catálogo | los nombres de las fichas |
+| solo árbol | los `capture_value` |
+| ninguno | ninguno; **todo** cae en "Sin producto" |
+
+En la UI se agrupan por **categoría del catálogo**, con "marcar toda la
+categoría" de un clic. Es lo que hace usable un catálogo de 60 fichas, y lo que
+evitó inventar un nivel de "áreas comerciales" aparte — otra pantalla de
+configuración que se desincronizaría del catálogo.
+
+## 3. El camino completo de un lead
+
+```
+El cliente escribe "quiero el seguro de vehiculo"
+  → EXTRAER_DATOS_TEMPRANO empareja contra producto_valores (cada turno)
+  → escribe `producto` = "Seguro de Vehículo Todo Riesgo" en Chatwoot
+       (solo si estaba vacío; nunca pisa)
+
+El lead deja de responder
+  → el workflow de Campañas aplica `seguimiento_humano`
+  → Chatwoot dispara el webhook de etiquetas
+  → chatwoot-label-webhook llama a assign_lead_to_advisor()
+       → resuelve el producto contra la lista canónica
+       → elige al asesor de ese producto con MENOS leads abiertos
+       → escribe lead_assignments + refleja `responsable`/`asesor_id` en Chatwoot
+
+El asesor entra a Seguimiento
+  → solo ve los leads asignados a él
+```
+
+## 4. Por qué el reparto se dispara en el webhook de etiquetas
+
+Verificado sobre los JSON vivos: **citas y reuniones NO aplican
+`seguimiento_humano`** (solo aparece en una nota adhesiva). El único escritor
+automático es el workflow de Campañas. Pero además hay vías manuales (cambio de
+estado desde el dashboard) e importación.
+
+`chatwoot-label-webhook` es el punto **único** por el que pasan las cuatro. Un
+solo enganche las cubre todas, y el workflow más frágil no se toca.
+
+Todo ese camino es **best-effort**: ese webhook alimenta el dashboard entero. Un
+lead sin asesor cae a la bandeja del admin y se recupera; un webhook que revienta
+pierde el evento. Y solo corre cuando el cambio de etiquetas **toca** la cola, no
+en cada mensaje entrante.
+
+## 5. El reparto no lleva contador
+
+`assign_lead_to_advisor` elige al asesor elegible con **menos asignaciones
+abiertas**. Se autoequilibra solo: con dos asesores a cero, el primer lead va a
+uno al azar y el segundo va forzosamente al otro. Un contador explícito habría
+que mantenerlo al cerrar, traspasar y eliminar asesores; esto no puede
+desincronizarse.
+
+`random()` solo desempata, cuando dos están exactamente igual de cargados.
+
+**Medido contra la base real** (en transacción revertida): 10 leads del mismo
+producto con 2 asesores → **5 y 5 exactos**.
+
+`close_lead_assignment` es lo que mantiene sano ese contador. Sin cerrar al salir
+de la cola, un asesor que ya resolvió 50 leads seguiría contando 50 abiertos y
+dejaría de recibir.
+
+## 6. Los huecos, que existen y se ven
+
+Un lead cuyo producto **no cubre nadie** —o que no tiene producto— se guarda
+igualmente con `assigned_user_id` nulo. Aparece en la bandeja **"Sin asignar"**,
+que solo ve el admin, y Ajustes → Equipo avisa de cuántos hay.
+
+Si esa fila no se creara, el lead sería invisible para todo el mundo. Es un hueco
+de cobertura, no un fallo.
+
+## 7. Al eliminar un asesor
+
+El diálogo **obliga** a elegir destino si tiene leads abiertos: pasarlos a otro
+asesor concreto, o devolverlos al reparto automático. Son conversaciones vivas
+con clientes esperando; dejarlas caer en silencio a una bandeja que nadie mira es
+la peor opción.
+
+**Orden crítico**: primero se desactiva la membresía, luego se traspasa.
+`assign_lead_to_advisor` solo considera miembros `active`, así que desactivar
+antes es lo que garantiza que el reparto no le devuelva sus propios leads.
+
+## 8. Decisiones que conviene no revertir
+
+- **El sub-rol NO vive en `user_profiles`.** Su policy `update_self_profile` deja
+  a cualquier usuario escribir su propia fila sin mirar qué columna toca: un
+  operador podría auto-asignarse los productos del resto. Va en
+  `organization_member_products`, que hereda la RLS de owner/admin.
+- **`update_member_role` escribe LAS DOS tablas** (`organization_members` y
+  `user_profiles`). El frontend lee una y las Edge Functions la otra; actualizar
+  solo una deja permisos distintos según por dónde entre el usuario. Es un bug
+  que ya existe para el fundador (`company_admin` vs `company_owner`) y que no
+  conviene multiplicar.
+- **El filtro por asignación se aplica ANTES que el buscador.** Si se aplicara
+  después, un asesor podría llegar a un lead ajeno escribiendo su nombre.
+- **El `fold` de comparación está en TRES sitios** (dominio, espejo Deno, y el
+  `jsCode` de n8n) y tiene que ser idéntico. Si divergen, el lead queda asignado
+  a un producto que la cola no sabe filtrar, sin ningún error de por medio. Lo
+  comprueba `tests/features/assignableProductsParity.test.mjs` contra el fuente
+  del canonicalizador.
+
+## 9. Límites conocidos
+
+- **Una respuesta «2» a secas no se detecta.** Sin saber qué pregunta del árbol
+  estaba activa, un número no se mapea. Se recupera al confirmar la cita.
+- **Rendimiento Humano y Reportes siguen mostrando el total del negocio.** Se
+  decidió filtrar solo la Cola de Trabajo.
+- **La RLS de `cw.*` es ciega al rol.** El filtrado de la cola es de UI y de
+  `lead_assignments`; un operador con conocimientos técnicos podría leer las
+  conversaciones del resto desde el navegador. Cerrarlo es un cambio de RLS
+  aparte, deliberadamente fuera de alcance.
+- **Si el negocio renombra una ficha del catálogo**, la adscripción del asesor
+  queda apuntando al nombre viejo. No se pierde en silencio: sale marcada como
+  huérfana, en ámbar, en el diálogo de productos.
+
+## 10. Verificación
+
+```sh
+npm run check        # typecheck, deno lint, ratchet 19/19, tests, build
+npm run verify:n8n   # reglas §40 incluidas
+```
+
+En vivo, sobre Test 3 (Coriesgos): invitar dos operadores con productos
+distintos, conversar por Telegram hasta `seguimiento_humano`, y comprobar
+`lead_assignments`, los atributos `responsable`/`asesor_id` en Chatwoot y que
+cada operador solo ve lo suyo.

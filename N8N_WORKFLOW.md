@@ -2673,3 +2673,68 @@ trigger de aristas entre inquilinos), porque referenciaba `new.catalog_item_id`
 — si se hubiera dropeado la columna sin tocar la función primero, cualquier
 insert/update sobre `qualifying_options` habría fallado con
 `record "new" has no field "catalog_item_id"`.
+
+## §40 — El producto se detecta en cada turno, no solo al confirmar · 2026-08-25
+
+**Por qué hizo falta.** El lead se reparte a su asesor cuando entra en
+`seguimiento_humano`, mucho antes de confirmar una cita. Pero `producto` solo se
+escribía al confirmar (§39), así que en el momento del reparto estaba vacío
+**siempre** y todos los leads caían en la bandeja del admin: el reparto por
+producto existía sobre el papel y no repartía nada.
+
+### Lo que ya estaba y no se usaba
+
+`producto_valores` —los valores canónicos del negocio— **ya viajaba a
+`Variables` en cada mensaje entrante**, en los dos workflows. Se calculaba por
+turno y se leía una sola vez, al final. Y `EXTRAER_DATOS_TEMPRANO` ya corre en
+cada turno con la guarda de "solo rellena huecos". Juntar las dos cosas no añade
+ni una llamada.
+
+### Los tres cambios
+
+1. **`Resolve Business`**: `producto_valores` pasa a unir los `capture_value` del
+   árbol **y los nombres de las fichas activas del catálogo**. Antes solo leía el
+   árbol, así que un negocio con catálogo pero sin preguntas filtro no tenía nada
+   contra lo que emparejar y su producto no se detectaba nunca. Con la unión, los
+   cuatro escenarios de configuración quedan cubiertos por el mismo mecanismo.
+2. **`EXTRAER_DATOS_TEMPRANO`**: empareja el mensaje crudo del usuario contra esa
+   lista, con el mismo `fold` (sin tildes, sin mayúsculas) que usa
+   `canonicalizeProducto` y que el dominio en
+   `src/domain/products/assignableProducts.ts`. Los tres tienen que coincidir: si
+   el bot empareja distinto que la app, el lead queda asignado a un producto que
+   la cola no sabe filtrar, sin ningún error.
+3. **`EXTRACT_CONFIRMATION_TEMPLATE`**: emite `producto || el actual del
+   contacto`.
+
+### El punto 3 no es cosmético
+
+`save data1` escribe `producto` con `?? ''` **de forma incondicional**. En cuanto
+se detecta temprano, una confirmación que no traiga producto lo **borraría**, y
+el lead perdería a su asesor justo al agendar. Es la misma clase de trampa que
+§39 documentó al revés.
+
+### Lo que NO resuelve, a propósito
+
+Una respuesta «2» a secas no se mapea: sin saber qué pregunta del árbol estaba
+activa, un número no significa nada. Se acepta perder ese subconjunto, igual que
+`extraerNombre` acepta perder «Juan» a secas. Cuando el lead confirme, la
+plantilla lo recupera.
+
+Y si el mensaje menciona **dos** productos, se deja vacío. Adivinar cuál quiere
+el cliente es peor que no saberlo.
+
+### Verificado ejecutando el código vivo
+
+Con la lista real de Coriesgos, contra el `jsCode` descargado de producción:
+
+| Mensaje | Atributo actual | Resultado |
+|---|---|---|
+| «quiero cotizar el seguro de vehiculo todo riesgo» | vacío | `Seguro de Vehículo Todo Riesgo` |
+| «busco un plan de salud prepagada» | vacío | `Plan de Salud Prepagada` |
+| «hola, buenas» | vacío | no escribe nada (no gasta llamada) |
+| «quiero el seguro de vehiculo…» | `Plan de Salud Prepagada` | no escribe nada (no pisa) |
+
+Reglas §40 en `verify:n8n`. Script:
+`scripts/n8n_detectar_producto_temprano.mjs` (`--dry-run` / `--apply`), con
+backup previo, asserts que abortan antes del PUT y verificación posterior de
+conteo, `active`, `binaryMode` y `errorWorkflow`.

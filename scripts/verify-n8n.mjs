@@ -406,6 +406,38 @@ const REGLAS = [
         },
     },
     {
+        id: "40 el producto se detecta en cada turno, no solo al confirmar",
+        ambos: true,
+        porque: "El lead se reparte a su asesor al entrar en seguimiento_humano, mucho antes de confirmar la cita. Sin deteccion temprana no hay producto y TODOS caen en la bandeja del admin, que es como si el reparto no existiera. producto_valores ya viajaba a Variables en cada turno; esto solo lo usa.",
+        check: (w) => {
+            const temprano = nodo(w, "EXTRAER_DATOS_TEMPRANO").parameters.jsCode ?? "";
+            return /extraerProducto/.test(temprano)
+                && /producto: extraerProducto\(texto\)/.test(temprano)
+                // Solo UNA coincidencia: con dos productos mencionados, adivinar
+                // cual quiere el cliente es peor que dejarlo vacio.
+                && /encontrados\.length !== 1/.test(temprano);
+        },
+    },
+    {
+        id: "40 la confirmacion no borra el producto detectado",
+        ambos: true,
+        porque: "save data1 escribe producto con `?? ''` de forma incondicional. En cuanto se detecta temprano, una confirmacion sin producto lo BORRARIA, y el lead perderia su asesor al agendar. El extractor de confirmacion tiene que caer al valor actual del contacto.",
+        check: (w) => {
+            const confirm = nodo(w, "EXTRACT_CONFIRMATION_TEMPLATE").parameters.jsCode ?? "";
+            return /productoActualDelContacto/.test(confirm)
+                && /\|\| productoActualDelContacto\(\)/.test(confirm);
+        },
+    },
+    {
+        id: "40 producto_valores incluye tambien el catalogo",
+        ambos: true,
+        porque: "Antes solo leia qualifying_options. Un negocio con catalogo pero SIN arbol de preguntas filtro no tenia ningun valor canonico contra el que emparejar, asi que su producto no se detectaba nunca. La union cubre los cuatro escenarios de configuracion.",
+        check: (w) => {
+            const q = nodo(w, "Resolve Business").parameters.query ?? "";
+            return /producto_valores/.test(q) && /bre\.catalog_items ci/.test(q);
+        },
+    },
+    {
         id: "el cupo del onboarding se cuenta, no se asume",
         ambos: true,
         porque: "Reuniones tenia un EXISTS pelado por fecha+hora, sin mirar capacity_per_slot, asi que se comportaba SIEMPRE como cupo 1: Muebles Valencia, con cupo 3, rechazaba al segundo solicitante teniendo dos huecos libres. Ciudaris no lo notaba porque su cupo es 1 — que es justo lo que el nodo asumia. Citas ya contaba bien.",
