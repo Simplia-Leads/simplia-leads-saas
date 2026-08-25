@@ -469,3 +469,19 @@ Los documentos de prueba están versionados en `docs/qa/catalogo-rag/`.
 | Parsing, troceo y deduplicación | `workers/onboarding-bre/tests/test_catalog.py` |
 | Contrato con n8n (§21, §22) | `npm run verify:n8n` |
 | UI real de los dos pasos y de Ajustes | `scripts/qa/ui-smoke-catalogo.mjs` (Playwright, sobre la app desplegada) |
+
+## 10. Hallazgo pendiente — pregunta bloqueante con respuesta ajena (2026-08-25)
+
+Probado 3 veces (Test 3, Coriesgos) con esperas generosas entre mensajes: una
+pregunta BLOQUEANTE ante una respuesta que no encaja no dio siempre el mismo
+resultado — una vez reformuló y repitió la lista (correcto), dos veces el bot
+respondió "¡Hasta pronto!" y cerró la conversación en la PRIMERA respuesta
+ajena, sin la reformulación ni el segundo intento antes de la plantilla de no
+aplica. También se vio, en algunos intentos, que la lista de opciones de P1
+tarda un turno extra en aparecer tras "Ahora puedo hacerle unas preguntas
+rápidas..." — se recupera sola con el siguiente mensaje, no queda atascada.
+Evidencia completa (capturas de las 3 corridas):
+`docs/operacion/EVIDENCIA_QA_REPARTO_PRODUCTO_TEST3_2026-08-25.md` §3.7.
+**No se tocó el nodo de enrutamiento del árbol** por ser generado, central y
+compartido por todos los negocios — queda pendiente de una sesión de
+depuración dedicada, no de un ajuste apresurado.

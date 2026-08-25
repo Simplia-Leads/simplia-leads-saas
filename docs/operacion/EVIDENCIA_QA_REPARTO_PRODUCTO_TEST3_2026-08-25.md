@@ -170,6 +170,53 @@ ningún cliente.
 
 ---
 
+## 3.7 Segunda ronda: onboarding, captura de datos y 8 escenarios conversacionales
+
+A pedido del usuario, se amplió la verificación para cubrir también la
+configuración de origen (onboarding) y más escenarios del árbol de preguntas
+filtro. Reporte completo en Word (con las ~20 capturas):
+`D:\tmp\Reporte_Completo_Test3_Coriesgos_2026-08-25.docx`.
+
+**Onboarding (entrando como `platform_admin` → Suscripciones → Pruebas/Clientes
+→ "Ver onboarding")**: el catálogo (5 fichas + un Excel con 10 más, ya indexado
+— "3 fragmentos indexados", estado "Listo") y el árbol de 3 preguntas
+coinciden exactamente con lo que el bot pregunta en producción.
+
+![Catálogo](evidencia_reparto_test3_2026-08-25/onboarding_productos_y_servicios.png)
+![Preguntas filtro](evidencia_reparto_test3_2026-08-25/onboarding_preguntas_filtro.png)
+
+**8 escenarios conversacionales probados** (contra la API de Chatwoot, mismo
+webhook que Telegram): flujo completo con P2 "varias" (Maria Lopez), flujo con
+salto directo a P3 (Ana Torres), descalificación por la opción 3
+(criptomonedas), pregunta NO bloqueante que no insiste y continúa, número de
+opción inexistente que no se inventa, pregunta de detalle específico que se
+deriva a un asesor (no es una limitación del RAG, es la regla de negocio de un
+bróker regulado), y un lead sin producto ni conversación de bot (simulando una
+carga manual). **7 de 8 correctos**, con captura de Chatwoot cada uno.
+
+![No bloqueante continúa](evidencia_reparto_test3_2026-08-25/cw_escenario_C_no_bloqueante_bottom.png)
+![Número inexistente](evidencia_reparto_test3_2026-08-25/cw_escenario_D_numero_invalido_bottom.png)
+![Sin producto](evidencia_reparto_test3_2026-08-25/cw_conv9_sin_producto_bottom.png)
+
+**Hallazgo pendiente (el 8vo escenario)**: una pregunta BLOQUEANTE con una
+respuesta que no tiene nada que ver dio un resultado distinto en 3 intentos
+con esperas generosas entre mensajes — una vez reformuló correctamente, dos
+veces el bot dijo "¡Hasta pronto!" y cerró la conversación en la PRIMERA
+respuesta ajena, en vez de reformular e insistir hasta dos veces antes de
+darla por perdida (como sí hace en el resto del árbol). También se observó que
+a veces la lista de opciones de P1 tarda un turno extra en aparecer después de
+"Ahora puedo hacerle unas preguntas rápidas..." — se recupera sola con el
+siguiente mensaje del cliente, no queda atascada.
+
+![Hallazgo bloqueante](evidencia_reparto_test3_2026-08-25/cw_escenario_A_bloqueante_bottom.png)
+
+**No se intentó un fix apresurado.** El nodo de enrutamiento del árbol de
+preguntas es generado, central para el bot, y compartido por todos los
+negocios — cambiarlo sin el tiempo para verificarlo con cuidado es más riesgo
+que beneficio frente a un caso que, aunque inconsistente, nunca deja la
+conversación atascada. Queda como pendiente para una sesión de depuración
+dedicada.
+
 ## 4. Estado dejado en Test 3
 
 Los 3 leads de esta demo, la asignación de productos a los 2 asesores y el
