@@ -3079,3 +3079,91 @@ correcta) — todo verificado de nuevo después del fix. 0 errores en las
 últimas 40 ejecuciones de producción tras estabilizar.
 
 Nodos tras este cambio: **citas 158, reuniones 169**.
+
+## §48 — Emergencia: `QUALIFYING_BLOQUEANTE_NODES` (§47) dejaba mudo al bot sin árbol bloqueante · 2026-08-25
+
+Probando **Test 4** (reuniones, sin ningún árbol de preguntas filtro configurado), el bot no contestaba
+absolutamente nada. Las ejecuciones de n8n reportaban `success` en 3-5 segundos (mucho más rápido que un
+turno real con LLM) — se cortaban justo después de `QUALIFYING_BLOQUEANTE_NODES`, sin llegar nunca a
+`RAG_GATE`/`BOT_OPENAI_CHAT`/el envío de la respuesta.
+
+**Causa**: `QUALIFYING_BLOQUEANTE_NODES` es un SELECT en Postgres que devuelve 0 filas cuando el negocio no
+tiene preguntas marcadas bloqueante (`is_required=true`) — un caso NORMAL, no un error (incluye "sin árbol
+en absoluto", el caso de Test 4). Sin `alwaysOutputData: true`, n8n no propaga NINGÚN item a
+`QUALIFYING_ENFORCE_GATE` cuando la consulta devuelve 0 filas, así que todo lo que sigue en la cadena nunca
+se ejecuta. El propio código de `QUALIFYING_ENFORCE_GATE` ya maneja bien el caso de 0 filas (documentado en
+§47 como "el nodo siguiente lo detecta y no hace nada") — el bug es que nunca llegaba a correr, no que lo
+manejara mal. Exactamente la misma clase de problema que `RAG_SEARCH` ya resuelve con `alwaysOutputData: true`
+(regla `§21` de `verify:n8n`, "el RAG degrada en vez de dejar mudo al bot") — el nodo nuevo de §47 no heredó
+esa protección.
+
+**Alcance del impacto**: cualquier negocio de citas o reuniones SIN árbol de preguntas filtro, o con árbol
+pero sin ninguna pregunta marcada bloqueante, quedaba sin respuesta del bot en TODO mensaje, desde que se
+desplegó §47 esa misma tarde (~90 minutos de ventana de exposición). **Verificado por SQL que ningún negocio
+REAL (no de prueba) en producción carecía de pregunta bloqueante durante esa ventana** — el impacto real en
+clientes fue cero — pero el riesgo era real para cualquier negocio nuevo que activara ese flujo.
+
+**Fix**: `alwaysOutputData: true` en `QUALIFYING_BLOQUEANTE_NODES`, en los dos workflows — mismo patrón que
+`RAG_SEARCH`. Script: `scripts/n8n_fix_qualifying_bloqueante_silences_bot.mjs`. Verificado con una
+conversación nueva contra Test 4 justo después del fix: el bot volvió a responder con normalidad.
+
+## §49 — `label lead` podía borrar el `interesado` que la confirmación de cita acababa de aplicar · 2026-08-25
+
+Probando una cita completa de punta a punta contra Test 3, el estado final de las etiquetas en Chatwoot
+quedó en `["cita_agendada"]` — sin `interesado`, pese a que unos segundos antes sí se había aplicado
+correctamente. Verificado por SQL: `cw.conversation_label_events` registró un evento con
+`removed_labels: ["interesado"]`, y el estado real en Chatwoot (consultado directo por API) confirmó
+`["cita_agendada"]` solo.
+
+**Causa (confirmada leyendo las ejecuciones de n8n directamente)**: `PLANTILLA_CONFIRMACION`/
+`PLANTILLA_CONFIRMACION_REUNION` clasifican a `pipeline_stage='cita_agendada'` en el matcher
+(`bre-matcher.ts:240-241`) — **no solo** a través de `EXTRACT_CONFIRMATION_TEMPLATE`. Un mensaje de
+confirmación real dispara DOS ramas independientes en la misma ejecución: (1) `EXTRACT_CONFIRMATION_TEMPLATE`
+→ `label "CITA AGENDADA"` escribe `["cita_agendada", "interesado"]` (correcto, §41); (2)
+`PIPELINE_STAGE_MATCHER` → `thank you template?` → `label lead`, cuyo IIFE solo agregaba `interesado` cuando
+`stage==='tiene_dudas'` — para `stage==='cita_agendada'` escribía SOLO `["cita_agendada"]`. Como Chatwoot
+reemplaza el set completo de etiquetas (no fusiona), si `label lead` corre DESPUÉS de `label "CITA AGENDADA"`
+en la misma ejecución, borra el `interesado` que la otra rama acababa de aplicar — sin ningún error, sin
+ninguna alerta.
+
+**Fix**: mismo patrón defensivo ya probado para `tiene_dudas` — `label lead` agrega `interesado` también
+cuando `stage==='cita_agendada'`. No hace falta resolver el orden de ejecución entre las dos ramas: con esto,
+cualquiera de las dos que corra última deja el mismo resultado correcto. Script:
+`scripts/n8n_fix_label_lead_cita_agendada_race.mjs`. Verificado con una cita completa nueva de punta a punta:
+etiquetas finales `{cita_agendada, interesado}`, `lead_sql_classifications`/`lead_appointment_status_events`/
+`lead_qualifying_answers` todos correctos.
+
+## §50 — Multi-choice no aceptaba un número suelto como respuesta completa · 2026-08-25
+
+Una pregunta de opción múltiple del árbol de calificación (`answerKind: multi_choice`) no reconocía "1" a
+secas como respuesta válida — el bot repetía la lista de opciones en vez de avanzar, aunque el texto exacto
+de la opción ("Pérdida total por hurto") sí funcionaba. Reproducido dos veces con metodología correcta
+(memoria intacta entre turnos, un solo proceso).
+
+**Causa**: la regla general "CÓMO LEER LA RESPUESTA" (`qualifying-tree.ts`) ya permite un número suelto para
+cualquier pregunta, pero la instrucción específica de las preguntas multi_choice ("puede elegir varias,
+indíqueme los números separados por comas") hacía sonar la coma como obligatoria, y esa frase — más cercana
+al contexto de la pregunta — competía y ganaba.
+
+**Fix**: aclarado explícitamente en la instrucción de tipo de respuesta que un solo número sin coma también
+es una respuesta completa y válida (significa "eligió solo esa opción"). Cambio de solo texto en
+`buildQualifyingTreeBlock` (`_shared/qualifying-tree.ts` y su espejo `src/domain/bre/qualifyingTree.ts`), no
+toca n8n. Verificado con una regeneración de Test 3 y una conversación nueva: "1" aceptado correctamente.
+
+## §51 — `PLANTILLA_LEAD_CALIFICADO`: aceptar avanzar podía volver a P1 · 2026-08-25
+
+Tras enviar `PLANTILLA_LEAD_CALIFICADO` (§9 de `DEFINICION_OPERATIVA_SQL_v1.0.md`) y que el usuario aceptara
+avanzar ("Sí, me gustaría agendar la cita"), el bot a veces volvía a mostrar la primera pregunta del árbol
+(P1) en vez de continuar con datos del lead, sede, fecha u hora — pese a que el árbol ya estaba completo
+(FIN DE RAMA).
+
+**Causa probable**: la instrucción de `PLANTILLA_LEAD_CALIFICADO` menciona "se activa en el turno siguiente
+si el usuario acepta avanzar", vocabulario parecido al de la regla "OTRO AGENDAMIENTO EN LA MISMA
+CONVERSACIÓN" (que sí debe volver a P1, pero solo tras una cita/reunión ya CONFIRMADA) — el modelo parecía
+confundir "aceptar avanzar con esta calificación" con "pedir agendar otra".
+
+**Fix**: nueva línea explícita inmediatamente después de la instrucción de `PLANTILLA_LEAD_CALIFICADO`: "el
+árbol de esta solicitud YA está completo... no vuelvas a P1 ni repitas ninguna pregunta del árbol". Cambio de
+solo texto en los dos archivos (`_shared/qualifying-tree.ts` y `src/domain/bre/qualifyingTree.ts`). Verificado
+con una conversación nueva de punta a punta: tras aceptar avanzar, el bot pidió directamente fecha/hora, sin
+volver al árbol.

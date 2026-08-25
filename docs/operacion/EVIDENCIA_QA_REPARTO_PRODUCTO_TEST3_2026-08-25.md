@@ -293,3 +293,136 @@ compartir fuera del repo sin tener que abrir el Markdown y las carpetas de
 capturas por separado. Se regenera con el script en la carpeta scratchpad de
 la sesión que lo generó (docx + image-size) — si hace falta actualizarlo,
 editar ese script y volver a copiarlo aquí encima, no editar el `.docx` a mano.
+
+## 6. Segunda ronda (misma tarde, sesión distinta): canal widget, botón manual, panel de auditoría y 3 bugs reales más
+
+A pedido del usuario, se probó el canal **widget de sitio web** (nunca antes
+probado — todo lo anterior fue por API de Chatwoot o Telegram) y las **dos
+features nuevas de hoy sin probar todavía**: el botón manual
+"Completada"/"No se presentó" y el panel de auditoría en Calidad.
+
+### 6.1 Corrección de metodología: `abrirConversacion()` borra memoria SIEMPRE
+
+`scripts/qa/bot-conversation.mjs`'s `abrirConversacion()` hace
+`DELETE FROM n8n_chat_histories WHERE session_id=...` de forma
+**incondicional** en cada llamada, sin importar el flag `resetear`. Llamar el
+script por CLI una vez por mensaje (en invocaciones `node` separadas) borra la
+memoria de la conversación ANTES de cada turno — el bot pierde el nombre, la
+fecha, la respuesta a la pregunta anterior, etc., no porque el modelo "olvide"
+sino porque la memoria realmente desaparece entre turnos. Esto produjo varios
+falsos positivos (el bot repitiendo preguntas ya respondidas, un "cita
+fantasma" que parecía confirmarse sin crear una fila real) que se retractaron
+al re-probar con un único proceso `node` por conversación completa (import
+directo de `resolverNegocio`/`abrirConversacion`/`turno`, un solo `await
+abrirConversacion(...)` al principio, todos los turnos después con esa misma
+`conv`). **Para cualquier prueba futura con este arnés: nunca volver a llamar
+`abrirConversacion` a mitad de una conversación que se quiere seguir
+probando.**
+
+### 6.2 Tres bugs reales encontrados y corregidos (con metodología correcta)
+
+Detalle técnico completo en `N8N_WORKFLOW.md` (commit `d0589ef`):
+
+1. **EMERGENCIA — el bot quedaba MUDO para cualquier negocio sin preguntas
+   filtro bloqueantes.** `QUALIFYING_BLOQUEANTE_NODES` (el nodo del §47 de
+   esta misma tarde) es un SELECT que devuelve 0 filas cuando el negocio no
+   tiene preguntas bloqueantes — sin `alwaysOutputData: true`, n8n no
+   propaga ningún item y TODO lo que sigue (RAG, BOT_OPENAI_CHAT, el envío de
+   la respuesta) nunca corre. Encontrado probando Test 4 (sin árbol): el bot
+   no contestaba absolutamente nada. Test 3 nunca lo mostró porque sí tiene
+   una pregunta bloqueante (P1). Verificado por SQL que ningún negocio real
+   (no de prueba) en producción carecía de pregunta bloqueante durante la
+   ventana de exposición (~90 min desde el despliegue del §47), así que el
+   impacto real fue cero — pero el riesgo era real para cualquier negocio que
+   activara este flujo sin preguntas bloqueantes. Corregido con el mismo
+   patrón que ya usa `RAG_SEARCH`.
+2. **`label lead` podía borrar el `interesado` que la confirmación de cita
+   acababa de aplicar.** `PLANTILLA_CONFIRMACION`/`PLANTILLA_CONFIRMACION_REUNION`
+   clasifican a `pipeline_stage='cita_agendada'` en el matcher, y esa rama
+   corría DESPUÉS de la confirmación real en la misma ejecución, reemplazando
+   el set completo de etiquetas con solo `['cita_agendada']` (Chatwoot
+   reemplaza, no fusiona). Mismo fix defensivo que `tiene_dudas`: agregar
+   `interesado` también cuando `stage==='cita_agendada'`.
+3. **Las preguntas de opción múltiple no aceptaban un número suelto ("1")
+   como respuesta completa** — solo el texto exacto funcionaba, aunque la
+   regla general ya lo permitía; la frase "indíqueme los números separados
+   por comas" competía y ganaba. Reforzado explícitamente.
+
+Además, la instrucción de `PLANTILLA_LEAD_CALIFICADO` ahora deja explícito
+que el árbol ya está completo al aceptar avanzar — antes el modelo a veces
+volvía a P1 en vez de seguir con datos/sede/fecha/hora.
+
+**Verificado end-to-end tras los 3 fixes, conversación real de punta a
+punta** (Patricia León, conv. 40): saludo con intención implícita → salta
+directo a P2 (el modelo infiere P1) → "1" aceptado como respuesta completa →
+P3 en texto libre → `PLANTILLA_LEAD_CALIFICADO` → acepta avanzar (`interesado`
+se aplica aquí, no antes) → fecha/hora en lenguaje natural ("El próximo
+martes a las 3pm") → confirmación real. Verificado por SQL: fila real en
+`scheduled_appointments`, etiquetas finales `{cita_agendada, interesado}`
+(nunca se pierde el interesado), `lead_sql_classifications` con
+`sql_status=true`, `lead_appointment_status_events` con `pending_data` →
+`scheduled`, y las 3 `lead_qualifying_answers` con los valores exactos
+capturados.
+
+### 6.3 Hallazgo NO corregido: fuga parcial de instrucción interna
+
+Ante "Me interesa" (interés ambiguo, sin árbol activado), el bot repite
+verbatim el inicio de una instrucción interna: *"Existe una sola sede
+confirmada: Oficina Bogota."* — es la misma clase de fuga ya documentada y
+parcialmente mitigada el 2026-08-16 (Dentalgreen, ver
+`onboarding-bre-api/index.ts:3608-3616`), pero la mitigación actual
+("INSTRUCCIÓN INTERNA — no la copies...") solo evita la fuga COMPLETA del
+párrafo, no la primera frase. Reproducido dos veces con metodología correcta
+(memoria intacta). No se intentó un tercer refuerzo de texto sin poder medir
+su efecto con varias conversaciones — mismo criterio que el hallazgo del §3.7
+(bloqueante) antes de construir la guarda determinista del §47. Queda como
+pendiente para una sesión de depuración dedicada.
+
+### 6.4 Canal widget de sitio web — verificado funcional
+
+HTML mínimo local con el script de embed real de Coriesgos, abierto con
+Playwright: la burbuja carga con la marca real ("test", "We are online"),
+"Start Conversation" abre el chat, un mensaje entrante dispara el MISMO
+webhook de n8n (verificado: ejecución `23360`, mismo `Wait_0s` de producción
+de 90s), y el bot responde con la bienvenida correcta + etiqueta `bienvenida`
+aplicada. Mismo backend que Telegram/API — el canal en sí no tiene lógica
+propia que pudiera fallar distinto.
+
+![Widget de sitio web](evidencia_reparto_test3_2026-08-25/10_widget_sitio_web.png)
+
+### 6.5 Botón manual "Completada"/"No se presentó" — verificado en la UI real
+
+Playwright contra la app corriendo localmente (`npm run dev`), login real
+como `justin.gomezcoello@simpliaconsulting.com`, tabla "Citas Agendadas" con
+7 leads reales cargados, clic en "Completada" sobre un lead real → toast
+"Cita marcada como completada." Verificado por SQL:
+`lead_appointment_status_events` con `appointment_status='completed'` y
+`created_by` = el usuario que hizo clic.
+
+![Botón Completada/No se presentó](evidencia_reparto_test3_2026-08-25/08_boton_completada_no_show.png)
+
+### 6.6 Panel de auditoría en Calidad — verificado en la UI real
+
+Mismo login, pestaña Calidad → "Ver historial" de un lead real → el panel
+`LeadAuditTrailPanel` muestra la fila real de auditoría: badge "No SQL",
+fecha, plantilla disparadora (`PLANTILLA_NO_APLICA`) y razón ("Fuera de
+alcance o descalificado").
+
+![Panel de auditoría en Calidad](evidencia_reparto_test3_2026-08-25/09_panel_auditoria_calidad.png)
+
+### 6.7 Reporte Word de esta ronda
+
+`D:\tmp\Reporte_Verificacion_Test3_Test4_2026-08-25.docx` (no comiteado, mismo tratamiento que el resto de
+reportes Word de esta sesión) cubre §6 completo más `EVIDENCIA_QA_REUNIONES_TEST4_2026-08-25.md`, con las
+capturas incrustadas.
+
+### 6.8 Deploy a Cloudflare — bloqueado
+
+El token de Cloudflare recibido para esta tarea no tiene permisos
+suficientes (`Authentication error [code: 10000]` / `Invalid access token
+[code: 9109]` en `wrangler deploy`/`whoami`). Las pruebas de dashboard de
+6.5/6.6 se hicieron contra `npm run dev` en local, no contra la app
+desplegada — el código ya está en `main` (commit `d0589ef`), pero la versión
+pública en `https://simplia-leads-saas.gerencia-49f.workers.dev` sigue sin el
+botón manual ni el panel de auditoría hasta que se resuelva el token y se
+corra `npm run build && npx wrangler deploy`.
