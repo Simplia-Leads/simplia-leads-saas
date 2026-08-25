@@ -6318,6 +6318,44 @@ serve(async (req) => {
         if (profileError) throw profileError;
         const role = String(profile?.role || "operator");
         const activeOrganizationId = String(profile?.current_organization_id || "").trim();
+
+        // Marcar completed/no_show a mano desde Seguimiento (DEFINICION_OPERATIVA_SQL_v1.0.md
+        // §5): despachada ANTES del assert de abajo a propósito — ese assert es
+        // solo para las acciones de configuración inicial (platform_admin/
+        // company_admin/company_owner/project_admin) y excluiría a `operator`,
+        // que es exactamente quién debe poder usar este botón (mismo criterio
+        // que el resto de Seguimiento: "quien ve la pestaña, puede actuar" — ver
+        // CLAUDE.md, no hay gate de rol adicional en LeadActionQueue.tsx).
+        // bre_project_id no es 1:1 con organization_id ni resoluble desde el
+        // frontend (el schema bre no tiene acceso `authenticated`), así que se
+        // resuelve aquí vía integration_project_ids, el mismo mapeo que ya usa
+        // el resto de este archivo para ubicar "el" proyecto de n8n de un negocio.
+        if (action === "record_appointment_status_event") {
+            assert(activeOrganizationId, "Tu perfil no tiene una organización activa.", 403);
+            const conversationId = String(body.conversationId || "").trim();
+            const appointmentStatus = String(body.appointmentStatus || "");
+            assert(conversationId, "conversationId es obligatorio.");
+            assert(
+                appointmentStatus === "completed" || appointmentStatus === "no_show",
+                "appointmentStatus debe ser 'completed' o 'no_show'.",
+            );
+            const { data: mapping, error: mappingError } = await admin.from("integration_project_ids")
+                .select("bre_project_id")
+                .eq("organization_id", activeOrganizationId)
+                .eq("integration", "n8n")
+                .maybeSingle();
+            if (mappingError) throw mappingError;
+            assert(mapping?.bre_project_id, "No se encontró el proyecto del asistente para esta organización.", 404);
+            assertDb(await admin.from("lead_appointment_status_events").insert({
+                organization_id: activeOrganizationId,
+                bre_project_id: mapping.bre_project_id,
+                conversation_id: conversationId,
+                appointment_status: appointmentStatus,
+                created_by: user.id,
+            }));
+            return json({ success: true });
+        }
+
         assert(role === "platform_admin" || role === "company_admin" || role === "company_owner" || role === "project_admin", "No tienes acceso a la configuración inicial.", 403);
 
         const assertProjectAccess = async (projectId: string) => {
