@@ -7,6 +7,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Lock } from 'lucide-react';
 import { PublicAccessHeader, PublicAccessPage, publicCardClass, publicInputClass, publicPrimaryButtonClass } from '@/shared/ui/public-access/PublicAccessShell';
+import { PASSWORD_HINT, PASSWORD_MIN_LENGTH, validatePassword } from '@/domain/auth/passwordPolicy';
 
 const ResetPassword = () => {
     const [password, setPassword] = useState('');
@@ -18,22 +19,25 @@ const ResetPassword = () => {
     const navigate = useNavigate();
 
     // Esta misma pantalla sirve para dos cosas distintas: restablecer una
-    // contrasena olvidada y ESTRENAR la de un invitado. GoTrue marca cual es en
-    // el hash del enlace (`type=invite`). Se lee en el primer render, antes de
-    // que `detectSessionInUrl` limpie el hash, y se guarda.
-    const [isInvite] = useState(() => {
-        if (typeof window === 'undefined') return false;
-        return new URLSearchParams(window.location.hash.replace(/^#/, '')).get('type') === 'invite';
-    });
+    // contrasena olvidada y ESTRENAR la de un invitado.
+    //
+    // NO se puede detectar leyendo `type=invite` del hash: el cliente de
+    // Supabase se crea al importar su modulo, o sea ANTES de que React monte, y
+    // `detectSessionInUrl` ya ha consumido y limpiado el hash para cuando este
+    // componente renderiza. Se detecta por los metadatos que nosotros mismos
+    // ponemos al invitar (`invited_organization_id`), que viajan en la sesion.
+    const [isInvite, setIsInvite] = useState(false);
 
     useEffect(() => {
         // Supabase exchanges the recovery link for a session automatically
         // (detectSessionInUrl). We just need to wait for it before allowing submit.
         supabase.auth.getSession().then(({ data: { session } }) => {
             setSessionReady(Boolean(session));
+            if (session?.user?.user_metadata?.invited_organization_id) setIsInvite(true);
         });
-        const { data: { subscription } } = supabase.auth.onAuthStateChange((event) => {
+        const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
             if (event === 'PASSWORD_RECOVERY' || event === 'SIGNED_IN') setSessionReady(true);
+            if (session?.user?.user_metadata?.invited_organization_id) setIsInvite(true);
         });
         return () => subscription.unsubscribe();
     }, []);
@@ -42,12 +46,9 @@ const ResetPassword = () => {
         e.preventDefault();
         setError('');
 
-        if (password !== confirmPassword) {
-            setError('Las contraseñas no coinciden.');
-            return;
-        }
-        if (password.length < 8) {
-            setError('La contraseña debe tener al menos 8 caracteres.');
+        const invalid = validatePassword(password, confirmPassword);
+        if (invalid) {
+            setError(invalid);
             return;
         }
 
@@ -58,9 +59,15 @@ const ResetPassword = () => {
             navigate('/', { replace: true });
         } catch (err: unknown) {
             console.error('Update password error:', err);
-            setError(isInvite
-                ? 'No se pudo crear la contraseña. El enlace de invitación pudo haber expirado; pide al administrador que te invite de nuevo.'
-                : 'No se pudo actualizar la contraseña. El enlace pudo haber expirado.');
+            // Se muestra el motivo REAL. La version anterior decia siempre "el
+            // enlace pudo haber expirado", y eso mando a buscar un problema de
+            // enlaces cuando lo que fallaba era la longitud de la contrasena.
+            const motivo = err instanceof Error ? err.message : '';
+            setError(motivo
+                ? `No se pudo guardar la contraseña: ${motivo}`
+                : isInvite
+                    ? 'No se pudo crear la contraseña. Pide al administrador que te invite de nuevo.'
+                    : 'No se pudo actualizar la contraseña. El enlace pudo haber expirado.');
         } finally {
             setLoading(false);
         }
@@ -92,13 +99,13 @@ const ResetPassword = () => {
                                 <Input
                                     id="password"
                                     type="password"
-                                    placeholder="Mínimo 8 caracteres"
+                                    placeholder={PASSWORD_HINT}
                                     disabled={loading || !sessionReady}
                                     value={password}
                                     onChange={(e) => setPassword(e.target.value)}
                                     className={`${publicInputClass} pl-10`}
                                     required
-                                    minLength={8}
+                                    minLength={PASSWORD_MIN_LENGTH}
                                 />
                             </div>
                         </div>
@@ -115,7 +122,7 @@ const ResetPassword = () => {
                                     onChange={(e) => setConfirmPassword(e.target.value)}
                                     className={`${publicInputClass} pl-10`}
                                     required
-                                    minLength={8}
+                                    minLength={PASSWORD_MIN_LENGTH}
                                 />
                             </div>
                         </div>

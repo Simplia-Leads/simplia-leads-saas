@@ -11,6 +11,7 @@ import {
     fetchOrganizationProfile,
     updateOrganizationName,
 } from '@/infrastructure/supabase/OrganizationSettingsClient';
+import { PASSWORD_MIN_LENGTH } from '@/domain/auth/passwordPolicy';
 
 export const AccountSection = () => {
     const { user, role, organizationId, signIn, updatePassword, isAdminViewingAs } = useAuth();
@@ -69,8 +70,11 @@ export const AccountSection = () => {
     const handleChangePassword = async (event: React.FormEvent) => {
         event.preventDefault();
         setPasswordMessage(null);
-        if (newPassword.length < 8) {
-            setPasswordMessage({ type: 'error', text: 'La nueva contraseña debe tener al menos 8 caracteres.' });
+        if (newPassword.length < PASSWORD_MIN_LENGTH) {
+            setPasswordMessage({
+                type: 'error',
+                text: `La nueva contraseña debe tener al menos ${PASSWORD_MIN_LENGTH} caracteres.`,
+            });
             return;
         }
         if (newPassword !== confirmPassword) {

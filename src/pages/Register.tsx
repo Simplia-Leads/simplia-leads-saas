@@ -11,6 +11,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { useAuth } from "@/context/useAuth";
 import { paymentsOnboardingClient } from "@/features/payments-onboarding/infrastructure/PaymentsOnboardingClient";
 import { PublicAccessHeader, publicContentContainerClass } from "@/shared/ui/public-access/PublicAccessShell";
+import { PASSWORD_MIN_LENGTH, validatePassword } from '@/domain/auth/passwordPolicy';
 import { TurnstileWidget } from "@/shared/ui/security/TurnstileWidget";
 import { taxIdLocalName } from "@/domain/billing/taxId";
 
@@ -23,7 +24,7 @@ const errorMessage = (error: unknown) => {
     if (msg.includes("already registered") || msg.includes("already been registered")) {
         return "Ya existe una cuenta con ese correo.";
     }
-    if (msg.toLowerCase().includes("password")) return "La contraseña debe tener al menos 8 caracteres.";
+    if (msg.toLowerCase().includes("password")) return `La contraseña debe tener al menos ${PASSWORD_MIN_LENGTH} caracteres.`;
     return msg || "No se pudo completar el registro. Intenta nuevamente.";
 };
 
@@ -81,8 +82,9 @@ const Register = () => {
             setError("Las contraseñas no coinciden.");
             return;
         }
-        if (password.length < 8) {
-            setError("La contraseña debe tener al menos 8 caracteres.");
+        const invalidPassword = validatePassword(password);
+        if (invalidPassword) {
+            setError(invalidPassword);
             return;
         }
         setLoading(true);
@@ -120,8 +122,9 @@ const Register = () => {
             setError("Las contraseñas no coinciden.");
             return;
         }
-        if (password.length < 8) {
-            setError("La contraseña debe tener al menos 8 caracteres.");
+        const invalidPassword = validatePassword(password);
+        if (invalidPassword) {
+            setError(invalidPassword);
             return;
         }
 
@@ -220,11 +223,11 @@ const Register = () => {
                             <div className="grid gap-4 sm:grid-cols-2">
                                 <div className="space-y-2">
                                     <Label htmlFor="trialPassword">Contraseña</Label>
-                                    <Input id="trialPassword" type="password" minLength={8} value={password} onChange={(event) => setPassword(event.target.value)} required disabled={loading || !offer?.enabled} />
+                                    <Input id="trialPassword" type="password" minLength={PASSWORD_MIN_LENGTH} value={password} onChange={(event) => setPassword(event.target.value)} required disabled={loading || !offer?.enabled} />
                                 </div>
                                 <div className="space-y-2">
                                     <Label htmlFor="trialPasswordConfirm">Confirmar contraseña</Label>
-                                    <Input id="trialPasswordConfirm" type="password" minLength={8} value={confirmPassword} onChange={(event) => setConfirmPassword(event.target.value)} required disabled={loading || !offer?.enabled} />
+                                    <Input id="trialPasswordConfirm" type="password" minLength={PASSWORD_MIN_LENGTH} value={confirmPassword} onChange={(event) => setConfirmPassword(event.target.value)} required disabled={loading || !offer?.enabled} />
                                 </div>
                             </div>
                             {offer?.terms && (
@@ -380,7 +383,7 @@ const Register = () => {
                                 <Input
                                     id="password"
                                     type="password"
-                                    minLength={8}
+                                    minLength={PASSWORD_MIN_LENGTH}
                                     value={password}
                                     onChange={(event) => setPassword(event.target.value)}
                                     className="h-11 pl-10"
@@ -396,7 +399,7 @@ const Register = () => {
                                 <Input
                                     id="confirmPassword"
                                     type="password"
-                                    minLength={8}
+                                    minLength={PASSWORD_MIN_LENGTH}
                                     value={confirmPassword}
                                     onChange={(event) => setConfirmPassword(event.target.value)}
                                     className="h-11 pl-10"
