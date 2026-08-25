@@ -66,6 +66,61 @@ export const filterQueueBySearch = <TLead>(
     return queue.filter((lead) => buildSearchText(getSearchValues(lead)).includes(query));
 };
 
+/**
+ * Sentinela del filtro "Sin asignar" de la cola.
+ *
+ * No es un id de usuario: es la bandeja de los leads que no cubre ningún asesor.
+ * Se distingue de "todos" (`all`) porque el admin necesita poder aislar
+ * justamente ese hueco de cobertura, que es lo que le dice a quién le falta
+ * asignar productos.
+ */
+export const UNASSIGNED_ADVISOR_FILTER = "__sin_asignar__";
+
+export interface QueueAssignmentFilters {
+    /** Conversaciones asignadas a cada asesor, por id de usuario. */
+    assignmentByConversation: Map<string, { advisorUserId: string | null; productValue: string | null }>;
+    /** `null` = ve todo (admin). Un id = solo lo suyo (asesor). */
+    restrictToUserId: string | null;
+    productFilter: string;
+    advisorFilter: string;
+}
+
+/**
+ * Filtra la cola por asignación, producto y asesor.
+ *
+ * Un asesor (`restrictToUserId`) ve EXCLUSIVAMENTE lo asignado a él: un lead sin
+ * asignación no le aparece aunque nadie lo esté atendiendo, porque repartirlo es
+ * decisión del admin, no una carrera entre asesores.
+ *
+ * El admin (`restrictToUserId` nulo) lo ve todo y filtra a mano. Un lead sin
+ * fila de asignación se trata como "Sin asignar", no se oculta: puede ser una
+ * conversación que entró a la cola antes de que esto existiera, y esconderla
+ * sería perderla.
+ */
+export const filterQueueByAssignment = <TLead extends { id: unknown }>(
+    queue: TLead[],
+    filters: QueueAssignmentFilters,
+): TLead[] => {
+    const { assignmentByConversation, restrictToUserId, productFilter, advisorFilter } = filters;
+
+    return queue.filter((lead) => {
+        const assignment = assignmentByConversation.get(String(lead.id));
+        const advisorUserId = assignment?.advisorUserId ?? null;
+        const productValue = assignment?.productValue ?? null;
+
+        if (restrictToUserId) return advisorUserId === restrictToUserId;
+
+        if (advisorFilter === UNASSIGNED_ADVISOR_FILTER) {
+            if (advisorUserId) return false;
+        } else if (advisorFilter !== "all" && advisorUserId !== advisorFilter) {
+            return false;
+        }
+
+        if (productFilter !== "all" && (productValue || "") !== productFilter) return false;
+        return true;
+    });
+};
+
 export const filterSalesRows = <TLead>({
     leads,
     saleTargetLabel,

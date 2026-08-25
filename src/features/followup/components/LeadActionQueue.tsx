@@ -1,4 +1,4 @@
-import { useMemo, useState, useCallback } from "react";
+import { useEffect, useMemo, useState, useCallback } from "react";
 import { useDashboardData } from "@/features/dashboard/hooks/useDashboardData";
 import {
     Loader2,
@@ -69,14 +69,17 @@ import {
     AppointmentFormValue,
     AttributeDefinition,
     calculateSalesTotal,
+    filterQueueByAssignment,
     filterQueueBySearch,
     filterSalesRows,
+    UNASSIGNED_ADVISOR_FILTER,
     formatAppointmentFieldValue,
     getAppointmentFieldInitialValue,
     serializeAppointmentFieldValue,
     validateAppointmentFieldValue,
 } from "@/features/followup/model/leadActionQueueModel";
 import { useLeadWorkflowUpdate } from "@/features/followup/hooks/useLeadWorkflowUpdate";
+import { useQueueAssignments } from "@/features/followup/hooks/useQueueAssignments";
 import { useFollowupAttributeDefinitions } from "@/features/followup/hooks/useFollowupAttributeDefinitions";
 import { useLeadMessageHistory } from "@/features/followup/hooks/useLeadMessageHistory";
 import { useHumanFlowConfig } from "@/features/followup/hooks/useHumanFlowConfig";
@@ -188,6 +191,14 @@ const LeadActionQueue = () => {
     const [newTag, setNewTag] = useState<string>("");
 
     const [followUpSearch, setFollowUpSearch] = useState("");
+    const [productFilter, setProductFilter] = useState("all");
+    const [advisorFilter, setAdvisorFilter] = useState("all");
+    const {
+        assignmentByConversation,
+        productOptions,
+        restrictToUserId,
+        seesEverything,
+    } = useQueueAssignments();
     const [scheduledSearch, setScheduledSearch] = useState("");
 
     const [operationLead, setOperationLead] = useState<QueueLead | null>(null);
@@ -271,15 +282,37 @@ const LeadActionQueue = () => {
         ];
     }, [getChannelName]);
 
+    // La Cola de Trabajo Diaria se filtra por asignación ANTES que por búsqueda:
+    // un asesor no debe poder llegar a un lead que no es suyo ni escribiendo su
+    // nombre en el buscador.
     const followUpQueue = useMemo(() => {
         const queue = (data.operationalMetrics?.followUpQueue || []) as QueueLead[];
-        return filterQueueBySearch(queue, followUpSearch, getQueueSearchValues);
-    }, [data, followUpSearch, getQueueSearchValues]);
+        const assigned = filterQueueByAssignment(queue, {
+            assignmentByConversation,
+            restrictToUserId,
+            productFilter,
+            advisorFilter,
+        });
+        return filterQueueBySearch(assigned, followUpSearch, getQueueSearchValues);
+    }, [
+        data, followUpSearch, getQueueSearchValues,
+        assignmentByConversation, restrictToUserId, productFilter, advisorFilter,
+    ]);
 
     const scheduledAppointmentsQueue = useMemo(() => {
         const queue = (data.operationalMetrics?.scheduledAppointmentsQueue || []) as QueueLead[];
         return filterQueueBySearch(queue, scheduledSearch, getQueueSearchValues);
     }, [data, scheduledSearch, getQueueSearchValues]);
+
+    // Si el producto seleccionado deja de estar en la cola (se resolvieron todos
+    // sus leads, o el negocio lo borro del catalogo), el filtro se queda
+    // apuntando a algo inexistente y la tabla sale vacia sin explicacion. Mismo
+    // auto-reset que usa la pestana de Calidad.
+    useEffect(() => {
+        if (productFilter !== "all" && !productOptions.includes(productFilter)) {
+            setProductFilter("all");
+        }
+    }, [productFilter, productOptions]);
 
     const handleQueueDateRangeChange = (range: DateRange | undefined) => {
         setGlobalFilters((prev) => ({ ...prev, startDate: range?.from, endDate: range?.to }));
@@ -615,6 +648,33 @@ const LeadActionQueue = () => {
                         value={{ from: globalFilters.startDate, to: globalFilters.endDate }}
                         onChange={handleQueueDateRangeChange}
                     />
+                    {/* Solo el administrador filtra por producto y asesor: el
+                        asesor ya ve exclusivamente lo suyo, y ofrecerle un
+                        desplegable con un unico valor posible solo estorba. */}
+                    {seesEverything ? (
+                        <>
+                            <Select value={productFilter} onValueChange={setProductFilter}>
+                                <SelectTrigger className="w-52">
+                                    <SelectValue placeholder="Producto" />
+                                </SelectTrigger>
+                                <SelectContent>
+                                    <SelectItem value="all">Todos los productos</SelectItem>
+                                    {productOptions.map((product) => (
+                                        <SelectItem key={product} value={product}>{product}</SelectItem>
+                                    ))}
+                                </SelectContent>
+                            </Select>
+                            <Select value={advisorFilter} onValueChange={setAdvisorFilter}>
+                                <SelectTrigger className="w-52">
+                                    <SelectValue placeholder="Asesor" />
+                                </SelectTrigger>
+                                <SelectContent>
+                                    <SelectItem value="all">Todos los asesores</SelectItem>
+                                    <SelectItem value={UNASSIGNED_ADVISOR_FILTER}>Sin asignar</SelectItem>
+                                </SelectContent>
+                            </Select>
+                        </>
+                    ) : null}
                 </div>
 
                 <div className="flex items-center gap-2 w-full lg:w-auto lg:ml-auto justify-end">

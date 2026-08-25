@@ -16,13 +16,19 @@ import {
     listTeam,
     removeTeamMember,
     revokeInvitation,
+    setTeamMemberProducts,
+    updateTeamMemberRole,
+    type AssignableProductOption,
     type OrganizationMember,
     type PendingInvitation,
 } from '@/infrastructure/supabase/TeamClient';
 import { PageHeader } from '@/shared/ui/brand';
+import { MemberProductsDialog } from '@/features/team/components/MemberProductsDialog';
+import { RemoveMemberDialog } from '@/features/team/components/RemoveMemberDialog';
 
 const Team = () => {
-    const { role } = useAuth();
+    const { role, user } = useAuth();
+    const userId = user?.id ?? null;
     const [members, setMembers] = useState<OrganizationMember[]>([]);
     const [pendingInvitations, setPendingInvitations] = useState<PendingInvitation[]>([]);
     const [loading, setLoading] = useState(true);
@@ -33,6 +39,12 @@ const Team = () => {
     const [inviteRole, setInviteRole] = useState('operator');
     const [inviting, setInviting] = useState(false);
 
+    const [assignableProducts, setAssignableProducts] = useState<AssignableProductOption[]>([]);
+    const [unassignedLeads, setUnassignedLeads] = useState(0);
+    const [productsDialogMember, setProductsDialogMember] = useState<OrganizationMember | null>(null);
+    const [removeDialogMember, setRemoveDialogMember] = useState<OrganizationMember | null>(null);
+    const [changingRoleFor, setChangingRoleFor] = useState<string | null>(null);
+
     const canManageTeam = isAdmin(role);
 
     const load = useCallback(async () => {
@@ -42,6 +54,8 @@ const Team = () => {
             const data = await listTeam();
             setMembers(data.members);
             setPendingInvitations(data.pendingInvitations);
+            setAssignableProducts(data.assignableProducts);
+            setUnassignedLeads(data.unassignedLeads);
         } catch (err) {
             setError(err instanceof Error ? err.message : 'No se pudo cargar el equipo.');
         } finally {
@@ -80,13 +94,46 @@ const Team = () => {
         }
     };
 
-    const handleRemove = async (userId: string) => {
+    const handleRemove = async (userId: string, transferTo: string | null) => {
         setError('');
+        setSuccess('');
         try {
-            await removeTeamMember(userId);
+            const moved = await removeTeamMember(userId, transferTo);
+            setRemoveDialogMember(null);
+            setSuccess(moved > 0
+                ? `Miembro eliminado. Se movieron ${moved} ${moved === 1 ? 'lead' : 'leads'}.`
+                : 'Miembro eliminado.');
             await load();
         } catch (err) {
             setError(err instanceof Error ? err.message : 'No se pudo eliminar al miembro.');
+        }
+    };
+
+    const handleRoleChange = async (userId: string, nextRole: string) => {
+        setError('');
+        setSuccess('');
+        setChangingRoleFor(userId);
+        try {
+            await updateTeamMemberRole(userId, nextRole);
+            setSuccess('Rol actualizado.');
+            await load();
+        } catch (err) {
+            setError(err instanceof Error ? err.message : 'No se pudo cambiar el rol.');
+        } finally {
+            setChangingRoleFor(null);
+        }
+    };
+
+    const handleSaveProducts = async (userId: string, products: string[]) => {
+        setError('');
+        setSuccess('');
+        try {
+            await setTeamMemberProducts(userId, products);
+            setProductsDialogMember(null);
+            setSuccess('Productos actualizados.');
+            await load();
+        } catch (err) {
+            setError(err instanceof Error ? err.message : 'No se pudieron guardar los productos.');
         }
     };
 
@@ -174,6 +221,20 @@ const Team = () => {
                 <Card>
                     <CardHeader>
                         <CardTitle className="text-lg">Miembros activos</CardTitle>
+                        <CardDescription>
+                            Cada asesor solo ve en su Cola de Trabajo los leads de los productos que atiende.
+                            Si dos atienden el mismo producto, los leads se reparten entre ellos por turnos.
+                        </CardDescription>
+                        {/* Hueco de cobertura: leads que entraron a la cola y que
+                            ningún asesor cubre. Es lo que el admin necesita ver
+                            para saber que le falta asignar productos a alguien. */}
+                        {!loading && unassignedLeads > 0 ? (
+                            <p className="mt-2 rounded-lg border border-amber-300 bg-amber-50 p-2 text-xs text-amber-900">
+                                Hay {unassignedLeads} {unassignedLeads === 1 ? 'lead' : 'leads'} en la cola que no cubre
+                                ningún asesor. {unassignedLeads === 1 ? 'Aparece' : 'Aparecen'} en «Sin asignar» dentro de
+                                Seguimiento.
+                            </p>
+                        ) : null}
                     </CardHeader>
                     <CardContent>
                         {loading ? (
@@ -186,29 +247,93 @@ const Team = () => {
                                     <TableRow>
                                         <TableHead>Correo</TableHead>
                                         <TableHead>Rol</TableHead>
+                                        <TableHead>Productos que atiende</TableHead>
                                         <TableHead>Estado</TableHead>
                                         <TableHead className="text-right">Acciones</TableHead>
                                     </TableRow>
                                 </TableHeader>
                                 <TableBody>
-                                    {members.map((member) => (
-                                        <TableRow key={member.user_id}>
-                                            <TableCell>{member.email}</TableCell>
-                                            <TableCell>{roleLabel(member.role)}</TableCell>
-                                            <TableCell>
-                                                <Badge variant={member.status === 'active' ? 'default' : 'secondary'}>
-                                                    {member.status === 'active' ? 'Activo' : 'Deshabilitado'}
-                                                </Badge>
-                                            </TableCell>
-                                            <TableCell className="text-right">
-                                                {member.role !== 'company_owner' && member.status === 'active' && (
-                                                    <Button variant="ghost" size="sm" onClick={() => handleRemove(member.user_id)}>
-                                                        Eliminar
-                                                    </Button>
-                                                )}
-                                            </TableCell>
-                                        </TableRow>
-                                    ))}
+                                    {members.map((member) => {
+                                        // El propietario no se toca: es la cuenta fundadora y
+                                        // degradarla dejaría al negocio sin acceso a facturación.
+                                        const isOwner = member.role === 'company_owner';
+                                        const isSelf = member.user_id === userId;
+                                        const editable = !isOwner && !isSelf && member.status === 'active';
+                                        return (
+                                            <TableRow key={member.user_id}>
+                                                <TableCell>{member.email}</TableCell>
+                                                <TableCell>
+                                                    {editable ? (
+                                                        <Select
+                                                            value={member.role}
+                                                            disabled={changingRoleFor === member.user_id}
+                                                            onValueChange={(next) => handleRoleChange(member.user_id, next)}
+                                                        >
+                                                            <SelectTrigger className="w-48"><SelectValue /></SelectTrigger>
+                                                            <SelectContent>
+                                                                {INVITABLE_ROLES.map((r) => (
+                                                                    <SelectItem key={r} value={r}>{roleLabel(r)}</SelectItem>
+                                                                ))}
+                                                            </SelectContent>
+                                                        </Select>
+                                                    ) : (
+                                                        <span className="text-sm">
+                                                            {roleLabel(member.role)}
+                                                            {isSelf ? (
+                                                                <span className="ml-2 text-xs text-muted-foreground">(tú)</span>
+                                                            ) : null}
+                                                        </span>
+                                                    )}
+                                                </TableCell>
+                                                <TableCell>
+                                                    {member.products.length === 0 ? (
+                                                        <span className="text-xs text-muted-foreground">
+                                                            Sin productos asignados
+                                                        </span>
+                                                    ) : (
+                                                        <div className="flex flex-wrap gap-1">
+                                                            {member.products.slice(0, 3).map((product) => (
+                                                                <Badge key={product} variant="outline" className="font-normal">
+                                                                    {product}
+                                                                </Badge>
+                                                            ))}
+                                                            {member.products.length > 3 ? (
+                                                                <Badge variant="secondary" className="font-normal">
+                                                                    +{member.products.length - 3}
+                                                                </Badge>
+                                                            ) : null}
+                                                        </div>
+                                                    )}
+                                                    {member.openLeads > 0 ? (
+                                                        <p className="mt-1 text-xs text-muted-foreground">
+                                                            {member.openLeads} {member.openLeads === 1 ? 'lead abierto' : 'leads abiertos'}
+                                                        </p>
+                                                    ) : null}
+                                                </TableCell>
+                                                <TableCell>
+                                                    <Badge variant={member.status === 'active' ? 'default' : 'secondary'}>
+                                                        {member.status === 'active' ? 'Activo' : 'Deshabilitado'}
+                                                    </Badge>
+                                                </TableCell>
+                                                <TableCell className="text-right">
+                                                    {member.status === 'active' ? (
+                                                        <Button
+                                                            variant="ghost"
+                                                            size="sm"
+                                                            onClick={() => setProductsDialogMember(member)}
+                                                        >
+                                                            Productos
+                                                        </Button>
+                                                    ) : null}
+                                                    {editable ? (
+                                                        <Button variant="ghost" size="sm" onClick={() => setRemoveDialogMember(member)}>
+                                                            Eliminar
+                                                        </Button>
+                                                    ) : null}
+                                                </TableCell>
+                                            </TableRow>
+                                        );
+                                    })}
                                 </TableBody>
                             </Table>
                         )}
@@ -246,6 +371,21 @@ const Team = () => {
                         </CardContent>
                     </Card>
                 )}
+
+                <MemberProductsDialog
+                    member={productsDialogMember}
+                    availableProducts={assignableProducts}
+                    onClose={() => setProductsDialogMember(null)}
+                    onSave={handleSaveProducts}
+                />
+
+                <RemoveMemberDialog
+                    member={removeDialogMember}
+                    candidates={members.filter((candidate) =>
+                        candidate.status === 'active' && candidate.user_id !== removeDialogMember?.user_id)}
+                    onClose={() => setRemoveDialogMember(null)}
+                    onConfirm={handleRemove}
+                />
         </div>
     );
 };

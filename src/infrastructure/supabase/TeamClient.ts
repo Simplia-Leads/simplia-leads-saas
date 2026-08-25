@@ -7,6 +7,10 @@ export interface OrganizationMember {
     created_at: string;
     email: string | null;
     displayName: string | null;
+    /** Productos que atiende. Vacío = no recibe leads del reparto automático. */
+    products: string[];
+    /** Leads en seguimiento humano que tiene abiertos ahora mismo. */
+    openLeads: number;
 }
 
 export interface PendingInvitation {
@@ -17,11 +21,25 @@ export interface PendingInvitation {
     created_at: string;
 }
 
+/**
+ * Producto al que se puede adscribir un asesor.
+ *
+ * Lo deriva el servidor con el mismo módulo que usa el reparto, para que el
+ * admin no pueda asignar un producto que luego el reparto no reconozca.
+ */
+export interface AssignableProductOption {
+    value: string;
+    category: string | null;
+}
+
 interface ListTeamResponse {
     ok: boolean;
     error?: string;
     members: OrganizationMember[];
     pendingInvitations: PendingInvitation[];
+    assignableProducts: AssignableProductOption[];
+    /** Leads en la cola que no cubre ningún asesor. Solo lo ve el admin. */
+    unassignedLeads: number;
 }
 
 interface ActionResponse {
@@ -31,10 +49,17 @@ interface ActionResponse {
 
 const FUNCTION_NAME = "invite-organization-member";
 
-export const listTeam = async (): Promise<Pick<ListTeamResponse, "members" | "pendingInvitations">> => {
+export const listTeam = async (): Promise<
+    Pick<ListTeamResponse, "members" | "pendingInvitations" | "assignableProducts" | "unassignedLeads">
+> => {
     const result = await invokeAuthenticatedFunction<ListTeamResponse>(FUNCTION_NAME, { action: "list" });
     if (!result.ok) throw new Error(result.error || "No se pudo cargar el equipo.");
-    return { members: result.members, pendingInvitations: result.pendingInvitations };
+    return {
+        members: result.members,
+        pendingInvitations: result.pendingInvitations,
+        assignableProducts: result.assignableProducts ?? [],
+        unassignedLeads: result.unassignedLeads ?? 0,
+    };
 };
 
 export const inviteTeamMember = async (email: string, role: string): Promise<void> => {
@@ -47,7 +72,32 @@ export const revokeInvitation = async (invitationId: string): Promise<void> => {
     if (!result.ok) throw new Error(result.error || "No se pudo revocar la invitación.");
 };
 
-export const removeTeamMember = async (userId: string): Promise<void> => {
-    const result = await invokeAuthenticatedFunction<ActionResponse>(FUNCTION_NAME, { action: "remove_member", userId });
+export const updateTeamMemberRole = async (userId: string, role: string): Promise<void> => {
+    const result = await invokeAuthenticatedFunction<ActionResponse>(FUNCTION_NAME, {
+        action: "update_member_role", userId, role,
+    });
+    if (!result.ok) throw new Error(result.error || "No se pudo cambiar el rol.");
+};
+
+/** Reemplaza la lista completa de productos del asesor (no es un diff parcial). */
+export const setTeamMemberProducts = async (userId: string, products: string[]): Promise<void> => {
+    const result = await invokeAuthenticatedFunction<ActionResponse>(FUNCTION_NAME, {
+        action: "set_member_products", userId, products,
+    });
+    if (!result.ok) throw new Error(result.error || "No se pudieron guardar los productos.");
+};
+
+/**
+ * Elimina un miembro traspasando sus leads abiertos.
+ *
+ * `transferTo` vacío devuelve los leads al reparto automático, que ya excluye al
+ * eliminado porque su membresía queda desactivada antes del traspaso.
+ */
+export const removeTeamMember = async (userId: string, transferTo?: string | null): Promise<number> => {
+    const result = await invokeAuthenticatedFunction<ActionResponse & { transferredLeads?: number }>(
+        FUNCTION_NAME,
+        { action: "remove_member", userId, transferTo: transferTo || "" },
+    );
     if (!result.ok) throw new Error(result.error || "No se pudo eliminar al miembro.");
+    return result.transferredLeads ?? 0;
 };

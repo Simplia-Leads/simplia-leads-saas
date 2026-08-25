@@ -1,6 +1,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import type { Database } from "../_shared/database.types.ts";
+import { deriveAssignableProducts } from "../_shared/assignable-products.ts";
 
 const serve = Deno.serve;
 
@@ -189,10 +190,44 @@ serve(async (req) => {
                 openLeads: openLeadsByUser.get(String(m.user_id)) || 0,
             }));
 
+            // Los productos asignables se derivan AQUÍ, con el mismo módulo que
+            // usa el reparto, en vez de dejar que el frontend los recomponga.
+            // Si los derivaran por separado podrían discrepar, y el admin
+            // asignaría un producto que el reparto luego no reconoce.
+            let assignableProducts: Array<{ value: string; category: string | null }> = [];
+            try {
+                const bre = supabase.schema("bre");
+                const { data: project } = await bre.from("projects")
+                    .select("id").eq("organization_id", profile.organizationId)
+                    .order("created_at", { ascending: true }).limit(1).maybeSingle();
+                const projectId = cleanText((project as UnknownRecord | null)?.id);
+                if (projectId) {
+                    const [items, options] = await Promise.all([
+                        bre.from("catalog_items").select("name, category, is_active").eq("project_id", projectId),
+                        bre.from("qualifying_options").select("capture_value")
+                            .eq("project_id", projectId).eq("capture_variable", "producto_interes"),
+                    ]);
+                    assignableProducts = deriveAssignableProducts({
+                        catalogItems: ((items.data as UnknownRecord[] | null) || []).map((row) => ({
+                            name: row.name as string,
+                            category: row.category as string | null,
+                            isActive: row.is_active as boolean,
+                        })),
+                        qualifyingCaptureValues: ((options.data as UnknownRecord[] | null) || [])
+                            .map((row) => row.capture_value as string),
+                    }).map((product) => ({ value: product.value, category: product.category }));
+                }
+            } catch (productsError) {
+                // Un negocio sin proyecto BRE todavía es normal (aún no hizo la
+                // configuración inicial). La lista vacía es la respuesta correcta.
+                console.warn("No se pudieron derivar los productos asignables:", productsError);
+            }
+
             return jsonResponse({
                 ok: true,
                 members: enrichedMembers,
                 pendingInvitations: invitations,
+                assignableProducts,
                 unassignedLeads: (openAssignments as UnknownRecord[] | null || [])
                     .filter((row) => !cleanText(row.assigned_user_id)).length,
             });

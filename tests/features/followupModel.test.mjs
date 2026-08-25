@@ -4,7 +4,9 @@ import createJiti from "jiti";
 const jiti = createJiti(import.meta.url);
 const {
     calculateSalesTotal,
+    filterQueueByAssignment,
     filterQueueBySearch,
+    UNASSIGNED_ADVISOR_FILTER,
     filterSalesRows,
     getHumanFlowConfig,
     humanFlowConfigChanged,
@@ -360,4 +362,116 @@ test("appointment field validation and serialization protects date and amount fo
     assert.match(validateAppointmentFieldValue(dateField, "07/05/2026"), /YYYY-MM-DD/);
     assert.equal(validateAppointmentFieldValue(dateField, "2026-05-07"), null);
     assert.equal(serializeAppointmentFieldValue(amountField, "$15,000"), 15);
+});
+
+// --- Reparto de la cola por asignación -------------------------------------
+// Lo que decide qué lead ve cada asesor. Un fallo aquí no da error: enseña
+// leads ajenos, o esconde los propios.
+
+const asignaciones = new Map([
+    ["1", { advisorUserId: "ana", productValue: "Seguro de Vehículo" }],
+    ["2", { advisorUserId: "beto", productValue: "Seguro de Vehículo" }],
+    ["3", { advisorUserId: "ana", productValue: "Plan de Salud" }],
+    ["4", { advisorUserId: null, productValue: "Producto Huérfano" }],
+    ["5", { advisorUserId: null, productValue: null }],
+]);
+const cola = [{ id: 1 }, { id: 2 }, { id: 3 }, { id: 4 }, { id: 5 }, { id: 6 }];
+const idsDe = (leads) => leads.map((lead) => lead.id);
+
+test("un asesor ve EXCLUSIVAMENTE lo asignado a él", () => {
+    const visto = filterQueueByAssignment(cola, {
+        assignmentByConversation: asignaciones,
+        restrictToUserId: "ana",
+        productFilter: "all",
+        advisorFilter: "all",
+    });
+    assert.deepEqual(idsDe(visto), [1, 3]);
+});
+
+test("un asesor NO ve los leads sin asignar", () => {
+    // Repartirlos es decisión del admin, no una carrera entre asesores.
+    const visto = filterQueueByAssignment(cola, {
+        assignmentByConversation: asignaciones,
+        restrictToUserId: "beto",
+        productFilter: "all",
+        advisorFilter: "all",
+    });
+    assert.deepEqual(idsDe(visto), [2]);
+});
+
+test("el admin ve todo, incluidos los leads sin fila de asignación", () => {
+    // El lead 6 no tiene fila: entró a la cola antes de que esto existiera.
+    // Esconderlo sería perderlo.
+    const visto = filterQueueByAssignment(cola, {
+        assignmentByConversation: asignaciones,
+        restrictToUserId: null,
+        productFilter: "all",
+        advisorFilter: "all",
+    });
+    assert.deepEqual(idsDe(visto), [1, 2, 3, 4, 5, 6]);
+});
+
+test("la bandeja Sin asignar aísla el hueco de cobertura", () => {
+    const visto = filterQueueByAssignment(cola, {
+        assignmentByConversation: asignaciones,
+        restrictToUserId: null,
+        productFilter: "all",
+        advisorFilter: UNASSIGNED_ADVISOR_FILTER,
+    });
+    assert.deepEqual(idsDe(visto), [4, 5, 6]);
+});
+
+test("el admin puede filtrar por asesor concreto", () => {
+    const visto = filterQueueByAssignment(cola, {
+        assignmentByConversation: asignaciones,
+        restrictToUserId: null,
+        productFilter: "all",
+        advisorFilter: "ana",
+    });
+    assert.deepEqual(idsDe(visto), [1, 3]);
+});
+
+test("el admin puede filtrar por producto", () => {
+    const visto = filterQueueByAssignment(cola, {
+        assignmentByConversation: asignaciones,
+        restrictToUserId: null,
+        productFilter: "Seguro de Vehículo",
+        advisorFilter: "all",
+    });
+    assert.deepEqual(idsDe(visto), [1, 2]);
+});
+
+test("producto y asesor se combinan", () => {
+    const visto = filterQueueByAssignment(cola, {
+        assignmentByConversation: asignaciones,
+        restrictToUserId: null,
+        productFilter: "Seguro de Vehículo",
+        advisorFilter: "ana",
+    });
+    assert.deepEqual(idsDe(visto), [1]);
+});
+
+test("el filtro del asesor manda sobre los desplegables del admin", () => {
+    // Aunque llegue un productFilter/advisorFilter de otro, un asesor nunca ve
+    // fuera de lo suyo: es la garantía de que la UI no puede filtrarse a mano
+    // hacia los leads de un compañero.
+    const visto = filterQueueByAssignment(cola, {
+        assignmentByConversation: asignaciones,
+        restrictToUserId: "ana",
+        productFilter: "Seguro de Vehículo",
+        advisorFilter: "beto",
+    });
+    assert.deepEqual(idsDe(visto), [1, 3]);
+});
+
+test("sin ninguna asignación cargada, el admin sigue viendo la cola entera", () => {
+    // Degradación segura: si la carga de asignaciones falla, la pestaña no se
+    // queda en blanco para quien tiene que repartir.
+    const visto = filterQueueByAssignment(cola, {
+        assignmentByConversation: new Map(),
+        restrictToUserId: null,
+        productFilter: "all",
+        advisorFilter: "all",
+    });
+    assert.equal(visto.length, cola.length);
 });
