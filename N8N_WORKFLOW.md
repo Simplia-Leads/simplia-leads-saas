@@ -3001,3 +3001,81 @@ múltiples etiquetas coexistiendo a la vez (algo que pasó a ser más frecuente
 desde que §42-44 empezaron a agregar/quitar etiquetas individuales en vez de
 reemplazar) — resuelve por una cascada de prioridad explícita, no por "última
 etiqueta" ni por una sola etiqueta activa. No se necesitó ningún cambio ahí.
+
+## §47 — Guarda determinista para pregunta bloqueante con respuesta ajena (fix real de §46)
+
+A pedido explícito del usuario ("encara ese cambio de arquitectura"), tras
+confirmar en §46 que 3 refuerzos de texto en el prompt estático no
+resolvían el problema de forma confiable.
+
+**Diseño**: dos nodos nuevos por workflow, `QUALIFYING_BLOQUEANTE_NODES`
+(Postgres) y `QUALIFYING_ENFORCE_GATE` (Code), que corren en cada turno y son
+deterministas — sin IA:
+
+1. `QUALIFYING_BLOQUEANTE_NODES` trae, para el proyecto actual, las preguntas
+   BLOQUEANTE del árbol con sus opciones (0 filas si el negocio no tiene árbol
+   o no tiene preguntas bloqueantes — el nodo siguiente lo detecta y no hace
+   nada, mismo principio "ausencia nunca deja mudo al bot" que ya usa el RAG).
+2. `QUALIFYING_ENFORCE_GATE`:
+   - ¿La ÚLTIMA respuesta del bot fue justo una de esas preguntas? (sus
+     opciones aparecen todas, por texto folded, en ese mensaje — el compilador
+     ya exige reproducirlas literal, y en la práctica el modelo siempre lo
+     hace).
+   - ¿El mensaje del cliente coincide por texto (número, texto exacto o casi)
+     con alguna opción? Si sí, no hace nada — se confía en que el LLM ya lo
+     maneja bien (es el caso que YA funcionaba).
+   - Si no coincide por texto: cuenta cuántas veces esa pregunta ya apareció
+     en la conversación. Construye una instrucción DINÁMICA (no la misma
+     siempre — solo cuando aplica) que **primero le pide al modelo considerar
+     si el mensaje expresa esa opción con otras palabras** (no le quita el
+     juicio semántico — evita romper paráfrasis legítimas, ver el caso
+     simulado "el de mi carro" en el script) y, si de verdad no aplica,
+     prohíbe expresamente cualquier plantilla de cierre/fuera de alcance ese
+     turno y exige reformular. Si ya se reformuló una vez y volvió a fallar,
+     instruye usar `PLANTILLA_NO_APLICA` directamente.
+3. `BOT_BUILD_REQUEST` agrega ese texto al final del system prompt — mismo
+   patrón ya probado que usa para `CATALOGO_RELEVANTE` (RAG): un campo que si
+   viene vacío no cambia nada.
+
+Script: `scripts/n8n_add_qualifying_bloqueante_gate.mjs`. Regla `§47` en
+`verify:n8n`.
+
+**Dos bugs reales encontrados y corregidos ANTES de que esto quedara estable
+— los dos rompieron producción en el momento y se revirtieron de inmediato**:
+
+1. **Primer intento: rama paralela, no en serie.** Se conectó
+   `Variables -> QUALIFYING_BLOQUEANTE_NODES -> QUALIFYING_ENFORCE_GATE ->
+   BOT_BUILD_REQUEST` como una 4ta entrada, junto a las 3 que ya tenía
+   (`RAG_GATE`/`RAG_EMBED_QUERY`/`RAG_SEARCH`). Esas 3 parecían "ramas
+   paralelas" pero en realidad son las DOS SALIDAS de un mismo IF (`RAG_GATE`)
+   reconvergiendo — un diamante, no independientes —, así que
+   `BOT_BUILD_REQUEST` solo se disparaba una vez por ejecución. La nueva rama
+   SÍ era genuinamente paralela e incondicional: al ser más corta, llegaba
+   primero y disparaba `BOT_BUILD_REQUEST` ANTES de que `RENDER_PROMPT_FROM_DB`
+   (aguas abajo de la rama RAG) hubiera corrido, y la ejecución fallaba con
+   "no entregó compiled_prompt" — **el bot se quedó mudo en producción**
+   durante los pocos minutos que tardó en detectarse y revertirse desde el
+   backup automático del script. Fix: insertar los nodos nuevos EN SERIE,
+   antes del fork (`BOT_LOAD_MEMORY -> QUALIFYING_BLOQUEANTE_NODES ->
+   QUALIFYING_ENFORCE_GATE -> RAG_GATE`, reemplazando la conexión directa
+   `BOT_LOAD_MEMORY -> RAG_GATE`), dejando intactas las 2 salidas propias de
+   `RAG_GATE`. Con esto vuelve a haber un solo camino por ejecución.
+2. **Reasignación de un `const`.** El parche a `BOT_BUILD_REQUEST` hacía
+   `systemContent += ...`, pero `systemContent` está declarado `const` en el
+   original — `TypeError: Assignment to constant variable`, y como esa línea
+   solo se ejecuta cuando `qualifying_reinforcement` viene con contenido,
+   **el error solo aparecía justo en los casos donde la guarda tenía algo que
+   corregir** (los casos vacíos, la mayoría, pasaban sin tocarla). Fix: calcular
+   un `finalSystemContent` aparte, nunca reasignar el original.
+
+**Medido en vivo tras el fix, contra Test 3 (Coriesgos)**: 10 de 10
+conversaciones nuevas reformularon correctamente ante una respuesta ajena a
+una pregunta bloqueante (antes: ~20-33%); la escalada al segundo intento
+fallido también se probó y cerró con `PLANTILLA_NO_APLICA` como corresponde.
+Sin regresiones: respuesta válida por número, opción de descalificar,
+pregunta NO bloqueante que no debe insistir, y una cita completa de punta a
+punta (con captura de `producto`/`necesidad_principal`/`rango_inversion`
+correcta) — todo verificado de nuevo después del fix. 0 errores en las
+últimas 40 ejecuciones de producción tras estabilizar.
+
+Nodos tras este cambio: **citas 158, reuniones 169**.

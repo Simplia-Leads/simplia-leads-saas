@@ -538,6 +538,28 @@ const REGLAS = [
                 && feedsBoth.includes("log qualifying answers");
         },
     },
+    {
+        id: "§47 guarda determinista para pregunta bloqueante con respuesta ajena",
+        ambos: true,
+        porque: "N8N_WORKFLOW.md §46/§47: 3 refuerzos de texto en el prompt estatico no mejoraron de forma medible (~20-33% de acierto) el caso de una pregunta BLOQUEANTE con una respuesta que no encaja. El fix real es esta guarda determinista: QUALIFYING_BLOQUEANTE_NODES + QUALIFYING_ENFORCE_GATE, insertados EN SERIE entre BOT_LOAD_MEMORY y RAG_GATE (nunca como rama paralela — la primera version SI lo hizo, disparo BOT_BUILD_REQUEST dos veces por turno y rompio produccion, revertido de inmediato). BOT_BUILD_REQUEST agrega el texto a un `finalSystemContent` nuevo, nunca reasignando el `systemContent` original (`const` — reasignarlo revento con 'Assignment to constant variable' la primera vez, tambien revertido). Medido en vivo tras el fix: 10 de 10 reformularon bien.",
+        check: (w) => {
+            const gate = nodo(w, "QUALIFYING_ENFORCE_GATE");
+            const pg = nodo(w, "QUALIFYING_BLOQUEANTE_NODES");
+            const buildRequest = nodo(w, "BOT_BUILD_REQUEST").parameters.jsCode ?? "";
+            const loadMemoryTargets = alimentadores(w, "QUALIFYING_BLOQUEANTE_NODES");
+            const gateTargets = alimentadores(w, "RAG_GATE");
+            const ragGateStillFeedsBuildRequest = alimentadores(w, "BOT_BUILD_REQUEST").includes("RAG_GATE");
+            return pg.type === "n8n-nodes-base.postgres"
+                && gate.type === "n8n-nodes-base.code"
+                && /qualifying_reinforcement/.test(gate.parameters.jsCode ?? "")
+                && /finalSystemContent/.test(buildRequest)
+                && !/systemContent \+=/.test(buildRequest) // nunca reasignar el const original
+                && loadMemoryTargets.includes("BOT_LOAD_MEMORY") // cadena unica, no rama paralela
+                && !alimentadores(w, "RAG_GATE").includes("BOT_LOAD_MEMORY") // ya no conecta directo
+                && gateTargets.includes("QUALIFYING_ENFORCE_GATE")
+                && ragGateStillFeedsBuildRequest; // la rama original sigue intacta
+        },
+    },
 ];
 
 /**

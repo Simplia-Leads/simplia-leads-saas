@@ -515,17 +515,14 @@ un mensaje que el modelo interpreta como inequívocamente ajeno al negocio
 conversación con la plantilla genérica, que ningún refuerzo textual adicional
 en un prompt ya de ~70k tokens logró revertir de forma confiable.
 
-**Se dejaron los 3 refuerzos en el prompt publicado** (v70, no se revirtió —
-no son dañinos y sí ayudan en parte de los casos), pero el arreglo real
-requeriría una guarda DETERMINÍSTICA: llevar un estado explícito de "qué
-pregunta del árbol está pendiente de respuesta" por conversación (hoy no
-existe — el modelo lo re-deriva del historial en cada turno) y, si la
-respuesta no coincide con ninguna opción de esa pregunta pendiente, forzar la
-reformulación antes de que el modelo elija plantilla libremente. Es un cambio
-de arquitectura (nueva tabla de estado + nodos nuevos en los dos workflows),
-no un ajuste de texto — evaluado y **no implementado en esta sesión** por
-alcance y riesgo: se prefirió no apresurar un cambio estructural que toca a
-todos los negocios sin el tiempo para verificarlo con cuidado.
+**Se dejaron los 3 refuerzos en el prompt publicado** (no son dañinos), pero
+el arreglo real necesitó una guarda DETERMINÍSTICA — implementada después, a
+pedido explícito del usuario. Ver `N8N_WORKFLOW.md` §47 para el diseño
+completo (2 nodos nuevos, `QUALIFYING_BLOQUEANTE_NODES` +
+`QUALIFYING_ENFORCE_GATE`, insertados en serie antes de `BOT_BUILD_REQUEST`) y
+el resultado medido: **10 de 10 reformuló correctamente** tras el fix (antes:
+~20-33%), sin regresiones en los otros escenarios (respuesta válida,
+descalificación, pregunta no bloqueante, cita completa de punta a punta).
 
 También se vio, en algunos intentos, que la lista de opciones de P1 tarda un
 turno extra en aparecer tras "Ahora puedo hacerle unas preguntas rápidas..."

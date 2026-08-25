@@ -248,6 +248,27 @@ confusa ni como la última etiqueta añadida. No se necesitó ningún cambio de
 código: el diseño ya contemplaba múltiples etiquetas simultáneas antes de que
 existiera la auditoría SQL.
 
+## 3.9 Actualización — la guarda determinista sí resolvió el hallazgo de §3.7
+
+A pedido explícito del usuario se encaró el cambio de arquitectura que en
+§3.7 se había dejado como pendiente. Detalle técnico completo en
+`N8N_WORKFLOW.md` §47. Resumen: 2 nodos deterministas nuevos (sin IA) en cada
+workflow, insertados en serie antes de generar la respuesta, que detectan
+cuándo una pregunta bloqueante del árbol sigue sin una respuesta válida y le
+inyectan al modelo una instrucción específica para ESE turno — reformular
+primero, cerrar recién al segundo intento fallido.
+
+Dos bugs de despliegue se encontraron y corrigieron en el camino (una rama
+paralela que disparaba la generación dos veces, y una reasignación de una
+constante) — ambos rompieron producción brevemente y se revirtieron de
+inmediato desde el backup automático antes de aplicar el fix correcto.
+
+**Medido en vivo, 10 conversaciones nuevas contra Coriesgos: 10 de 10
+reformularon correctamente** (antes: ~20-33%), con la escalada al segundo
+fallo cerrando con `PLANTILLA_NO_APLICA` como corresponde. Verificado sin
+regresiones en los demás escenarios de este documento (§3.7) y en una cita
+completa de punta a punta.
+
 ## 4. Estado dejado en Test 3
 
 Los 3 leads de esta demo, la asignación de productos a los 2 asesores y el
