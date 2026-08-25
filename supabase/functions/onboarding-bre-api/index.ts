@@ -1581,18 +1581,21 @@ const STAGES = {
   HAS_DOUBTS: "tiene_dudas"
 };
 
-// CLASIFICACIÓN OFICIAL:
+// CLASIFICACIÓN OFICIAL (revisada 2026-08-24, ver
+// docs/ajustes/PROPUESTA_FINAL_CLASIFICACION_SQL_PLANTILLAS.md — interesado es
+// literalmente el SQL facturable, no solo una etiqueta de funnel):
 // - bienvenida: aplica para citas y reuniones. SOLO PLANTILLA_BIENVENIDA, PLANTILLA_BIENVENIDA_CON_DATOS, PLANTILLA_BIENVENIDA_FALTAN_DATOS y PLANTILLA_BIENVENIDA_SIN_DATOS.
-// - solicita_informacion: aplica para citas y reuniones. Va toda la información del negocio, preguntas FAQ, guía del usuario hacia agendamiento, consultas/respuestas sobre preguntas del usuario y PLANTILLA_AGRADECIMIENTO_LIMITADO. También es el fallback cuando no hay match claro.
-// - solicita_informacion solo citas: PLANTILLA_SIN_CITAS, PLANTILLA_LISTADO_CITAS_PARA_ELIMINAR, PLANTILLA_NUMERO_OBLIGATORIO, PLANTILLA_MIS_CITAS.
+// - solicita_informacion: aplica para citas y reuniones. Va toda la información del negocio, preguntas FAQ, guía del usuario hacia agendamiento, consultas/respuestas sobre preguntas del usuario, PLANTILLA_AGRADECIMIENTO_LIMITADO y PLANTILLA_AGRADECIMIENTO_UTIL (cierre de una interacción informativa, sin avance comercial confirmado). También es el fallback cuando no hay match claro.
+// - solicita_informacion solo citas: PLANTILLA_SIN_CITAS, PLANTILLA_LISTADO_CITAS_PARA_ELIMINAR, PLANTILLA_NUMERO_OBLIGATORIO, PLANTILLA_MIS_CITAS, PLANTILLA_CIUDADES, PLANTILLA_SECTOR_MATCH_CIUDAD_DEDUCIDA, PLANTILLA_UBICACIONES_CON_CIUDAD (navegación/listado de ubicación, no una acción hacia agendar por sí solas).
 // - solicita_informacion solo reuniones: PLANTILLA_CONSULTA_UNA_REUNION, PLANTILLA_CONSULTA_VARIAS_REUNIONES, PLANTILLA_CONSULTA_SIN_REUNIONES, PLANTILLA_LISTADO_REUNIONES_PARA_CANCELAR, PLANTILLA_NUMERO_OBLIGATORIO, PLANTILLA_CANCELACION_ABORTADA.
-// - interesado común: PLANTILLA_CLIENTE_INTERESADO, PLANTILLA_AGRADECIMIENTO_UTIL y plantillas de recolección/datos incompletos de cita o reunión.
-// - interesado solo citas: cuando se muestra la sede con detalle (nombre, dirección, horario, maps); además PLANTILLA_INTERES_CON_CIUDAD, PLANTILLA_INTERES_CON_AGENCIA, PLANTILLA_CIUDADES, PLANTILLA_SECTOR_MATCH_CIUDAD_DEDUCIDA, PLANTILLA_UBICACIONES_CON_CIUDAD, PLANTILLA_DATOS_CITA, PLANTILLA_DATOS_INCOMPLETOS, PLANTILLA_FECHA_PASADA, PLANTILLA_HORA_INTERVALO, PLANTILLA_HORA_FUERA_DE_ATENCION, PLANTILLA_HORA_OCUPADA, PLANTILLA_NO_AGENDAR_HOY.
+// - interesado común: PLANTILLA_CLIENTE_INTERESADO y plantillas de recolección/datos incompletos de cita o reunión.
+// - interesado solo citas: cuando se muestra la sede con detalle (nombre, dirección, horario, maps); además PLANTILLA_INTERES_CON_CIUDAD, PLANTILLA_INTERES_CON_AGENCIA, PLANTILLA_DATOS_CITA, PLANTILLA_DATOS_INCOMPLETOS, PLANTILLA_FECHA_PASADA, PLANTILLA_HORA_INTERVALO, PLANTILLA_HORA_FUERA_DE_ATENCION, PLANTILLA_HORA_OCUPADA, PLANTILLA_NO_AGENDAR_HOY.
+// - interesado CONDICIONAL solo citas: PLANTILLA_REFERENCIA_MATCH y PLANTILLA_VISITA_SIN_CITA solo cuentan como interesado si además el ÚLTIMO MENSAJE DEL USUARIO muestra intención comercial explícita (ver hasExplicitCommercialIntent/COMMERCIAL_INTENT_PHRASES) — el nombre de plantilla solo no distingue "¿dónde queda la sede más cercana?" de "quiero agendar en la que me quede cerca", ni "¿puedo ir sin cita?" de una intención real de visitar.
 // - interesado solo reuniones: cuando se muestran horarios disponibles; además PLANTILLA_NO_AGENDAR_HOY, PLANTILLA_FECHA_PASADA, PLANTILLA_DIA_NO_HABIL, PLANTILLA_HORA_NO_EN_PUNTO, PLANTILLA_HORA_FUERA_DE_ATENCION, PLANTILLA_HORA_OCUPADA, PLANTILLA_MOSTRAR_HORARIOS, PLANTILLA_DATOS_REUNION, PLANTILLA_DATOS_REUNION_INCOMPLETOS, PLANTILLA_PEDIR_UBICACION_REUNION.
 // - desinteresado común: SOLO PLANTILLA_NO_INTERES, PLANTILLA_NO_APLICA, PLANTILLA_LENGUAJE_OFENSIVO_CIERRE, PLANTILLA_NO_AYUDA o PLANTILLA_EQUIVOCACION_CHAT.
 // - desinteresado solo citas: PLANTILLA_UBICACION_DESCONOCIDA, PLANTILLA_CIUDADAGENCIA_NO_REGISTRADA, PLANTILLA_CIUDAD_SIN_AGENCIA, PLANTILLA_CIUDAD_SIN_AGENCIA_INSISTE, PLANTILLA_UBICACIONES_SIN_CIUDAD, PLANTILLA_REFERENCIA_CERCANA_SIN_CIUDAD.
-// - cita_agendada: SOLO PLANTILLA_CONFIRMACION o PLANTILLA_CONFIRMACION_REUNION.
-// - tiene_dudas: solo PLANTILLA_CLIENTE_TIENE_DUDAS.
+// - cita_agendada: SOLO PLANTILLA_CONFIRMACION o PLANTILLA_CONFIRMACION_REUNION. Limitación conocida (ver docs/ajustes/PROPUESTA_FINAL_CLASIFICACION_SQL_PLANTILLAS.md, sección de pendientes): no garantiza también 'interesado' si nunca se aplicó antes; requiere un cambio del lado de n8n fuera de este generador.
+// - tiene_dudas: solo PLANTILLA_CLIENTE_TIENE_DUDAS. Limitación conocida: el documento aprobado lo pide condicional a también contar como interesado; este clasificador solo devuelve una etapa por turno, así que se deja tal cual hasta que se pueda tocar el lado de n8n.
 
 const DEFAULT_STAGE_WHEN_NO_MATCH = STAGES.REQUESTS_INFORMATION;
 const ALLOWED_STAGES = new Set(Object.values(STAGES));
@@ -1757,6 +1760,26 @@ function countPhraseHits(text, phrases) {
   }, 0);
 }
 
+// Frases mínimas y deterministas (sin IA) que evidencian que el USUARIO — no
+// el bot — ya decidió avanzar. Solo se consultan para reglas marcadas
+// "conditional": true en TEMPLATE_GROUPS (ver PROPUESTA_FINAL_CLASIFICACION_SQL_PLANTILLAS.md
+// §7.2). ESPEJO EXACTO de COMMERCIAL_INTENT_PHRASES en
+// supabase/functions/_shared/bre-matcher.ts — si se cambia una, cambiar la otra.
+const COMMERCIAL_INTENT_PHRASES = [
+  "si quiero", "sí quiero", "si deseo", "sí deseo",
+  "quiero agendar", "deseo agendar", "quisiera agendar",
+  "quiero reservar", "quisiera reservar",
+  "quiero una cita", "quiero la cita", "quisiera una cita",
+  "quiero visitar", "quisiera visitar", "quiero ir", "quiero pasar", "voy a ir",
+  "agendemos", "agendar por favor", "si, agendemos", "sí, agendemos",
+  "adelante", "dale", "de acuerdo", "vamos con eso", "hagamoslo",
+  "confirmo", "acepto", "si por favor", "sí por favor"
+];
+
+function hasExplicitCommercialIntent(userMessage) {
+  return containsAnyPhrase(userMessage, COMMERCIAL_INTENT_PHRASES);
+}
+
 function returnPipelineStage(stage, matchedTemplate = null) {
   const resolved = resolveStage(stage);
   if (!resolved || !ALLOWED_STAGES.has(resolved)) {
@@ -1808,7 +1831,8 @@ function flattenTemplateGroups(templateGroups) {
         template: entry.template,
         phrases: Array.isArray(entry.phrases) ? entry.phrases : [],
         minHits: Number(entry.minHits || 1),
-        priority: Number(entry.priority || 0)
+        priority: Number(entry.priority || 0),
+        conditional: Boolean(entry.conditional)
       });
     }
   }
@@ -1884,6 +1908,7 @@ let bestMatch = null;
 for (const rule of RULES) {
   const hits = countPhraseHits(lastAiMessage || candidateText, rule.phrases);
   if (hits >= rule.minHits) {
+    if (rule.conditional && !hasExplicitCommercialIntent(currentUserMessage)) continue;
     const score = hits * 100 + rule.priority;
     if (!bestMatch || score > bestMatch.score) {
       bestMatch = {
@@ -1913,10 +1938,14 @@ if (bestMatch) {
 
 const fallbackText = normalizeText(lastAiMessage || candidateText);
 
+// Mismo caso ambiguo que PLANTILLA_REFERENCIA_MATCH (detalle de sede +
+// mención de "agendar" también aparece al responder un simple "¿dónde
+// queda?"), así que exige el mismo requisito de intención comercial del
+// usuario. Ver hasExplicitCommercialIntent más arriba.
 const showsDetailedLocation =
   /\\b(direccion|google maps|matriz|edificio|avenida|av\\.|ubicad[ao]|se ubica|horario de atencion)\\b/.test(fallbackText) &&
   /\\b(agendar|agendamiento|cita|agenda)\\b/.test(fallbackText);
-if (showsDetailedLocation) {
+if (showsDetailedLocation && hasExplicitCommercialIntent(currentUserMessage)) {
   return returnPipelineStage(STAGES.INTERESTED, null);
 }
 

@@ -5,7 +5,8 @@
 // etiqueta mal, en silencio, y el negocio ve un embudo equivocado. Los casos de
 // abajo son mensajes reales del bot en producción.
 //
-// Clasificación oficial por plantilla: docs/context/variables promt universales.md
+// Clasificación oficial por plantilla: docs/ajustes/PROPUESTA_FINAL_CLASIFICACION_SQL_PLANTILLAS.md
+// (aprobada 2026-08-24, reemplaza al criterio anterior de este mismo archivo).
 
 import assert from "node:assert/strict";
 import createJiti from "jiti";
@@ -17,6 +18,7 @@ const {
     buildMatcherConfigFromTemplates,
     classifyAgentMessage,
     normalizeMatcherText,
+    hasExplicitCommercialIntent,
 } = jiti("../../supabase/functions/_shared/bre-matcher.ts");
 
 const test = (name, fn) => {
@@ -39,6 +41,8 @@ const appointmentTemplates = [
     { name: "PLANTILLA_CLIENTE_TIENE_DUDAS", content: `Entiendo [nombre] que tiene dudas y prefiere conversar con un asesor.\\n\nUno de nuestros agentes se pondrá en contacto con usted muy pronto para asistirle directamente.\\n` },
     { name: "PLANTILLA_BIENVENIDA_CON_DATOS", content: `${LOPDP}\\n\n✅ Perfecto [nombre], ya tengo sus datos iniciales.\\n\nAhora puedo ayudarle a elegir la sede y revisar una fecha y hora disponible para su cita.\\n` },
     { name: "PLANTILLA_UBICACIONES_CON_CIUDAD", content: `Con mucho gusto [nombre]. Estas son nuestras sedes en {zona_o_ciudad}:\\n\n{listado_agencias_con_formato}\\n\n¿En qué sedes desea agendar su cita?\\n` },
+    { name: "PLANTILLA_REFERENCIA_MATCH", content: `¡Gracias por compartir su ubicación [nombre]!\\n\nPor la referencia que nos da, la sede más cercana sería:\\n\n• Agencia Ofelia\\nDirección: Av. Diego de Vásquez\\nHorario: 10:00 - 18:00\\nGoogle Maps: [link]\\n\n¿Desea agendar su cita en esta sede?\\n` },
+    { name: "PLANTILLA_VISITA_SIN_CITA", content: `Comprendo perfectamente [nombre].\\n\nPuede acercarse directamente a cualquiera de nuestras sedes en el horario de atención.\\n\nSin embargo, le recomiendo agendar su cita para asegurar una atención más rápida y organizada.\\n` },
     { name: "PLANTILLA_DATOS_CITA", content: `📅 ¡Monte Midas! Encantados de atenderle [nombre]\\n\nPara agendar su cita y brindarle una atención segura y personalizada, necesitamos los siguientes datos:\\n\n• Nombre y Apellido\\n• Fecha de Visita\\n• Hora de Visita\\n` },
     { name: "PLANTILLA_DATOS_INCOMPLETOS", content: `¡Gracias por compartir su información [nombre]!\\n\nPara dejar todo listo, aún necesito:\\n\n• La fecha en que desea visitarnos\\n• La hora en que desea visitarnos\\n` },
     { name: "PLANTILLA_CONFIRMACION", content: `${LOPDP}\\n\n✅ Hemos recibido todos sus datos, le agradecemos mucho [nombre].\\n\n¡Su cita ha sido agendada con éxito!\\n\nLe esperamos el [fecha] a las [hora] en la sedes [agencia].\\n` },
@@ -79,14 +83,82 @@ test("los bloques {{ }} no pegan líneas independientes en una sola frase", () =
 
 // --- clasificación estática por plantilla ---------------------------------
 
-// La clasificación oficial (documento "variables prompt universales") lista las
-// plantillas de sedes en `interesado`: el usuario pidió ubicaciones para elegir
-// dónde agendar, eso ya es interés. Estuvieron en solicita_informacion hasta el
-// 2026-08-03 por una interpretación propia del matcher.
-test("citas: mostrar sedes es interesado", () => {
-    assert.equal(inferMatcherStageForTemplate({ name: "PLANTILLA_UBICACIONES_CON_CIUDAD", content: "Estas son nuestras sedes:" }, true), "interesado");
-    assert.equal(inferMatcherStageForTemplate({ name: "PLANTILLA_CIUDADES", content: "¿Desde qué ciudad nos escribe?" }, true), "interesado");
-    assert.equal(inferMatcherStageForTemplate({ name: "PLANTILLA_SECTOR_MATCH_CIUDAD_DEDUCIDA", content: "Su zona corresponde a:" }, true), "interesado");
+// Revertido el 2026-08-24 (PROPUESTA_FINAL_CLASIFICACION_SQL_PLANTILLAS.md §7.3):
+// listar/navegar sedes por ciudad o zona es solo información de ubicación, no
+// una acción hacia agendar. Habían pasado a `interesado` el 2026-08-03 por una
+// interpretación propia del matcher que el documento aprobado revierte.
+test("citas: mostrar/listar sedes por ciudad o zona es solicita_informacion, no interesado", () => {
+    assert.equal(inferMatcherStageForTemplate({ name: "PLANTILLA_UBICACIONES_CON_CIUDAD", content: "Estas son nuestras sedes:" }, true), "solicita_informacion");
+    assert.equal(inferMatcherStageForTemplate({ name: "PLANTILLA_CIUDADES", content: "¿Desde qué ciudad nos escribe?" }, true), "solicita_informacion");
+    assert.equal(inferMatcherStageForTemplate({ name: "PLANTILLA_SECTOR_MATCH_CIUDAD_DEDUCIDA", content: "Su zona corresponde a:" }, true), "solicita_informacion");
+});
+
+test("PLANTILLA_AGRADECIMIENTO_UTIL es solicita_informacion, no interesado", () => {
+    // Es un cierre genérico de una interacción informativa ("me alegra haber
+    // podido ayudar con la información que necesita") — sin avance comercial
+    // confirmado, mismo caso que PLANTILLA_AGRADECIMIENTO_LIMITADO.
+    assert.equal(inferMatcherStageForTemplate({ name: "PLANTILLA_AGRADECIMIENTO_UTIL", content: "Con mucho gusto." }, true), "solicita_informacion");
+    assert.equal(inferMatcherStageForTemplate({ name: "PLANTILLA_AGRADECIMIENTO_UTIL", content: "Con mucho gusto." }, false), "solicita_informacion");
+});
+
+// --- plantillas condicionales: PLANTILLA_REFERENCIA_MATCH / PLANTILLA_VISITA_SIN_CITA ---
+//
+// Su etapa BASE sigue siendo `interesado` (así lo asigna inferMatcherStageForTemplate,
+// ver appointmentInterestedTemplates), pero solo cuentan como tal en runtime si el
+// último mensaje del USUARIO también muestra intención comercial explícita —
+// PROPUESTA_FINAL_CLASIFICACION_SQL_PLANTILLAS.md §7.2: "Consultar cuál sede
+// queda cerca no es suficiente" / "No marca si solo pregunta si se puede
+// acudir sin cita".
+
+test("hasExplicitCommercialIntent detecta frases de avance y no falsos positivos obvios", () => {
+    assert.equal(hasExplicitCommercialIntent("sí quiero agendar en esa sede"), true);
+    assert.equal(hasExplicitCommercialIntent("dale, agendemos"), true);
+    assert.equal(hasExplicitCommercialIntent("¿dónde queda la más cercana?"), false);
+    assert.equal(hasExplicitCommercialIntent("¿puedo ir sin cita?"), false);
+});
+
+test("PLANTILLA_REFERENCIA_MATCH: su etapa base sigue siendo interesado", () => {
+    assert.equal(inferMatcherStageForTemplate({ name: "PLANTILLA_REFERENCIA_MATCH", content: "" }, true), "interesado");
+});
+
+test("PLANTILLA_VISITA_SIN_CITA: su etapa base sigue siendo interesado", () => {
+    assert.equal(inferMatcherStageForTemplate({ name: "PLANTILLA_VISITA_SIN_CITA", content: "" }, true), "interesado");
+});
+
+test("runtime — referencia de sede SIN intención comercial del usuario => solicita_informacion, no interesado", () => {
+    const result = classifyAgentMessage(
+        `¡Gracias por compartir su ubicación Luis!\nPor la referencia que nos da, la sede más cercana sería:\n• Agencia Ofelia\nDirección: Av. Diego de Vásquez\nHorario: 10:00 - 18:00\n¿Desea agendar su cita en esta sede?`,
+        appointmentGroups,
+        "¿cuál es la sede más cercana a mi casa?",
+    );
+    assert.notEqual(result.stage, "interesado");
+});
+
+test("runtime — referencia de sede CON intención comercial del usuario => interesado", () => {
+    const result = classifyAgentMessage(
+        `¡Gracias por compartir su ubicación Luis!\nPor la referencia que nos da, la sede más cercana sería:\n• Agencia Ofelia\nDirección: Av. Diego de Vásquez\nHorario: 10:00 - 18:00\n¿Desea agendar su cita en esta sede?`,
+        appointmentGroups,
+        "sí quiero agendar en esa sede",
+    );
+    assert.equal(result.stage, "interesado");
+});
+
+test("runtime — pregunta sobre visitar sin cita, SIN intención de visitar => no interesado", () => {
+    const result = classifyAgentMessage(
+        `Comprendo perfectamente Luis.\nPuede acercarse directamente a cualquiera de nuestras sedes en el horario de atención.\nSin embargo, le recomiendo agendar su cita para asegurar una atención más rápida y organizada.`,
+        appointmentGroups,
+        "¿puedo ir sin cita?",
+    );
+    assert.notEqual(result.stage, "interesado");
+});
+
+test("runtime — expresa intención real de visitar => interesado", () => {
+    const result = classifyAgentMessage(
+        `Comprendo perfectamente Luis.\nPuede acercarse directamente a cualquiera de nuestras sedes en el horario de atención.\nSin embargo, le recomiendo agendar su cita para asegurar una atención más rápida y organizada.`,
+        appointmentGroups,
+        "quiero ir mañana en la tarde",
+    );
+    assert.equal(result.stage, "interesado");
 });
 
 test("citas: consultar/cancelar citas propias sigue siendo solicita_informacion", () => {
@@ -159,18 +231,29 @@ const runtimeCases = [
         msg: `${LOPDP_RENDERED}\n✅ Hemos recibido todos sus datos, le agradecemos mucho Juan Pereira.\n¡Su cita ha sido agendada con éxito!\nLe esperamos el 2026-08-03 a las 10:00 en la sedes Agencia Quitumbe.`,
     },
     {
-        // Mostrar las sedes para que el usuario elija dónde agendar es
-        // `interesado` según la clasificación oficial (ver inferMatcherStageForTemplate).
+        // Listar sedes por ciudad/zona es solo navegación de ubicación, no una
+        // acción hacia agendar: solicita_informacion (revertido 2026-08-24).
         label: "citas: listado de sedes por nombre",
         groups: appointmentGroups,
-        expect: "interesado",
+        expect: "solicita_informacion",
         msg: `📍 Con mucho gusto Luis Gomez. Estas son nuestras sedes en quito sur:\n• Agencia Marianitas\n• Agencia Ofelia\n¿En qué sedes desea agendar su cita?`,
     },
     {
-        label: "citas: detalle completo de una sede (fallback por contenido)",
+        // El fallback por contenido (ninguna plantilla conocida hizo match) exige
+        // el mismo requisito de intención comercial que PLANTILLA_REFERENCIA_MATCH,
+        // por ser el mismo caso ambiguo (detalle de sede + "agendar").
+        label: "citas: detalle completo de una sede (fallback por contenido, con intención confirmada)",
         groups: appointmentGroups,
         expect: "interesado",
         msg: `📍 La Agencia Ofelia se ubica en:\nDirección: Av. Diego de Vásquez de Cepeda y Bellavista.\nHorario de atención:\n• Lunes a jueves: 10:00 - 18:00\n¿Desea agendar su cita en esta sede?`,
+        userMessage: "sí, quiero agendar ahí",
+    },
+    {
+        label: "citas: detalle completo de una sede (fallback por contenido, SIN intención) => solicita_informacion",
+        groups: appointmentGroups,
+        expect: "solicita_informacion",
+        msg: `📍 La Agencia Ofelia se ubica en:\nDirección: Av. Diego de Vásquez de Cepeda y Bellavista.\nHorario de atención:\n• Lunes a jueves: 10:00 - 18:00\n¿Desea agendar su cita en esta sede?`,
+        userMessage: "¿cuál es la sede más cercana?",
     },
     {
         label: "citas: pedir datos de la cita",
@@ -224,7 +307,7 @@ const runtimeCases = [
 
 for (const testCase of runtimeCases) {
     test(`runtime — ${testCase.label} => ${testCase.expect}`, () => {
-        const result = classifyAgentMessage(testCase.msg, testCase.groups);
+        const result = classifyAgentMessage(testCase.msg, testCase.groups, testCase.userMessage || "");
         assert.equal(
             result.stage,
             testCase.expect,

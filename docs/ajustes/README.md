@@ -35,4 +35,7 @@ El módulo conserva dos decisiones distintas:
 1. Código, pruebas y configuración productiva.
 2. [ESTADO_Y_PENDIENTES_AJUSTES.md](./ESTADO_Y_PENDIENTES_AJUSTES.md) — registro de implementación y pendientes.
 3. [PLAN_MODULO_AJUSTES_SETTINGS_BOT.md](./PLAN_MODULO_AJUSTES_SETTINGS_BOT.md) — diseño técnico original; su navegación/nomenclatura queda supersedida por este README, pero sus contratos de publicación siguen vigentes.
-4. Documentos históricos de Onboarding Break en [`docs/onboarding-break/`](../onboarding-break/README.md).
+4. [CATALOGO_PLANTILLAS_BOT_CITAS_Y_REUNIONES.md](./CATALOGO_PLANTILLAS_BOT_CITAS_Y_REUNIONES.md) — texto literal de todas las plantillas por defecto del bot (universales, citas y reuniones) y de dónde salen en el código.
+5. [PROPUESTA_FINAL_CLASIFICACION_SQL_PLANTILLAS.md](./PROPUESTA_FINAL_CLASIFICACION_SQL_PLANTILLAS.md) — clasificación oficial vigente de qué plantillas marcan `interesado` (SQL), aprobada e **implementada/desplegada el 2026-08-24** en `supabase/functions/_shared/bre-matcher.ts`; el borrador inicial queda en [PROPUESTA_AJUSTE_ETIQUETA_INTERESADO_SEGUN_SQL_META.md](./PROPUESTA_AJUSTE_ETIQUETA_INTERESADO_SEGUN_SQL_META.md) (superado) y el criterio anterior en [BACKUP_CLASIFICACION_ETIQUETA_INTERESADO_2026-08-24.md](./BACKUP_CLASIFICACION_ETIQUETA_INTERESADO_2026-08-24.md).
+6. [SL-PMO-015](../business/SL-PMO-015_Definicion_y_Clasificacion_de_SQL_Vision_de_Producto_v1.0.md) — visión de producto de más largo plazo sobre cómo debería configurarse, clasificarse y visualizarse un SQL (más allá de este ajuste puntual de plantillas).
+7. Documentos históricos de Onboarding Break en [`docs/onboarding-break/`](../onboarding-break/README.md).

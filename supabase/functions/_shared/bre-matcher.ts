@@ -11,7 +11,23 @@
 // visible.
 //
 // La clasificación oficial por plantilla está en
-// `docs/context/variables promt universales.md`.
+// `docs/ajustes/PROPUESTA_FINAL_CLASIFICACION_SQL_PLANTILLAS.md` (aprobada
+// 2026-08-24 — reemplaza al criterio "mostrar sedes = interés" del 2026-08-03:
+// ver el comentario de `appointmentInformationTemplates` más abajo). `interesado`
+// es literalmente `sqlTags` del embudo y alimenta `public.billing_qualified_leads`
+// (SQL facturable), así que un cambio aquí cambia cuántos SQL se cobran, no solo
+// el funnel — cualquier ajuste futuro debe pasar por ese mismo documento.
+//
+// Limitaciones conocidas de este matcher frente al documento aprobado (no
+// resueltas aquí a propósito, ver la sección "Pendiente" de ese documento):
+// (a) `PLANTILLA_CLIENTE_TIENE_DUDAS` sigue mapeando SOLO a `tiene_dudas`, no
+//     también a `interesado` — el documento lo pide condicional, pero este
+//     clasificador solo puede devolver UNA etapa por turno y cambiar eso
+//     requeriría tocar cómo n8n aplica la etiqueta (fuera de este repo);
+// (b) `PLANTILLA_CONFIRMACION`/`PLANTILLA_CONFIRMACION_REUNION` siguen
+//     mapeando SOLO a `cita_agendada`; el "mecanismo de seguridad" que el
+//     documento pide (garantizar `interesado` también al confirmar, por si no
+//     se aplicó antes) necesita el mismo cambio del lado de n8n.
 
 export interface BreTemplate {
     name: string;
@@ -23,7 +39,23 @@ export interface BreMatcherRule {
     phrases: string[];
     minHits: number;
     priority: number;
+    /** Ver CONDITIONAL_INTEREST_TEMPLATES: solo cuenta como match de `interesado`
+     *  si además el último mensaje del USUARIO muestra intención comercial
+     *  explícita — el nombre de la plantilla ya no basta por sí solo. */
+    conditional?: boolean;
 }
+
+// Plantillas que, según PROPUESTA_FINAL_CLASIFICACION_SQL_PLANTILLAS.md §7.2,
+// pueden disparar tanto una consulta puramente informativa como un avance real
+// hacia agendar, con el MISMO texto de plantilla en ambos casos (p. ej.
+// "¿dónde queda la sede más cercana?" y "quiero agendar en la sede que me
+// quede cerca" terminan en la misma PLANTILLA_REFERENCIA_MATCH). El nombre de
+// la plantilla no distingue esos dos casos — hace falta mirar qué dijo el
+// usuario en su último mensaje.
+export const CONDITIONAL_INTEREST_TEMPLATES = new Set([
+    "PLANTILLA_REFERENCIA_MATCH",
+    "PLANTILLA_VISITA_SIN_CITA",
+]);
 
 export type BreStage =
     | "bienvenida"
@@ -80,6 +112,7 @@ export const buildMatcherGroupRule = (template: BreTemplate, priority: number, m
     phrases: extractTemplatePhrases(template.content),
     minHits,
     priority,
+    conditional: CONDITIONAL_INTEREST_TEMPLATES.has(String(template.name || "").trim().toUpperCase()),
 });
 
 const templateNameIn = (name: string, values: string[]) => values.includes(name);
@@ -99,10 +132,15 @@ export const inferMatcherStageForTemplate = (template: BreTemplate, isAppointmen
     ];
     const commonInformationTemplates = [
         "PLANTILLA_AGRADECIMIENTO_LIMITADO",
+        // Cierra una interacción puramente informativa ("me alegra haber podido
+        // ayudar con la información que necesita") — no hay avance comercial
+        // confirmado, es el mismo caso que PLANTILLA_AGRADECIMIENTO_LIMITADO.
+        // Movida aquí desde `interesado` el 2026-08-24
+        // (PROPUESTA_FINAL_CLASIFICACION_SQL_PLANTILLAS.md §6).
+        "PLANTILLA_AGRADECIMIENTO_UTIL",
     ];
     const commonInterestedTemplates = [
         "PLANTILLA_CLIENTE_INTERESADO",
-        "PLANTILLA_AGRADECIMIENTO_UTIL",
     ];
     const commonNotInterestedTemplates = [
         "PLANTILLA_NO_INTERES",
@@ -118,6 +156,15 @@ export const inferMatcherStageForTemplate = (template: BreTemplate, isAppointmen
         "PLANTILLA_MIS_CITAS",
         "PLANTILLA_CANCELACION_CITA_ABORTADA",
         "PLANTILLA_CITA_CANCELADA",
+        // Revertido el 2026-08-24: son navegación/listado de ubicación, no una
+        // acción hacia agendar por sí solas (el usuario solo dijo desde qué
+        // ciudad escribe, o el bot dedujo una zona y mostró sedes). Habían
+        // pasado a `interesado` el 2026-08-03 por una interpretación propia del
+        // matcher; PROPUESTA_FINAL_CLASIFICACION_SQL_PLANTILLAS.md §7.3 las
+        // lista explícitamente como plantillas que NO deben activar `interesado`.
+        "PLANTILLA_CIUDADES",
+        "PLANTILLA_SECTOR_MATCH_CIUDAD_DEDUCIDA",
+        "PLANTILLA_UBICACIONES_CON_CIUDAD",
     ];
     const meetingInformationTemplates = [
         "PLANTILLA_CONSULTA_UNA_REUNION",
@@ -130,14 +177,6 @@ export const inferMatcherStageForTemplate = (template: BreTemplate, isAppointmen
     const appointmentInterestedTemplates = [
         "PLANTILLA_INTERES_CON_CIUDAD",
         "PLANTILLA_INTERES_CON_AGENCIA",
-        // Mostrar las sedes (aunque sea solo el listado por ciudad/zona) ya es
-        // interés según la clasificación oficial: el usuario pidió ubicaciones
-        // para elegir dónde agendar. Estuvieron en solicita_informacion hasta el
-        // 2026-08-03 por una interpretación propia — la especificación las lista
-        // explícitamente en `interesado`.
-        "PLANTILLA_CIUDADES",
-        "PLANTILLA_SECTOR_MATCH_CIUDAD_DEDUCIDA",
-        "PLANTILLA_UBICACIONES_CON_CIUDAD",
         "PLANTILLA_DATOS_CITA",
         "PLANTILLA_DATOS_INCOMPLETOS",
         "PLANTILLA_FECHA_PASADA",
@@ -146,6 +185,15 @@ export const inferMatcherStageForTemplate = (template: BreTemplate, isAppointmen
         "PLANTILLA_HORA_OCUPADA",
         "PLANTILLA_NO_AGENDAR_HOY",
         "PLANTILLA_DIA_NO_HABIL",
+        // CONDICIONALES (ver CONDITIONAL_INTEREST_TEMPLATES más abajo): su etapa
+        // base es `interesado`, pero buildMatcherConfigFromTemplates marca su
+        // regla como `conditional`, así que en runtime solo cuentan como
+        // `interesado` si el ÚLTIMO MENSAJE DEL USUARIO además muestra intención
+        // comercial explícita (PROPUESTA_FINAL_CLASIFICACION_SQL_PLANTILLAS.md
+        // §7.2: "Consultar cuál sede queda cerca no es suficiente" /
+        // "No marca si solo pregunta si se puede acudir sin cita"). Sin ese
+        // segundo requisito, el nombre de plantilla por sí solo no distingue
+        // "¿dónde queda la más cercana?" de "quiero agendar en la más cercana".
         "PLANTILLA_REFERENCIA_MATCH",
         "PLANTILLA_VISITA_SIN_CITA",
     ];
@@ -309,6 +357,35 @@ const countPhraseHits = (text: string, phrases: string[]) => {
     }, 0);
 };
 
+const containsAnyPhrase = (text: string, phrases: string[]) => {
+    const normalized = normalizeMatcherText(text);
+    return phrases.some((phrase) => {
+        const normalizedPhrase = normalizeMatcherText(phrase);
+        return normalizedPhrase && normalized.includes(normalizedPhrase);
+    });
+};
+
+// Frases mínimas y deterministas (sin IA) que evidencian que el USUARIO — no
+// el bot — ya decidió avanzar. Solo se consultan para las plantillas
+// marcadas `conditional` (CONDITIONAL_INTEREST_TEMPLATES). Es una
+// aproximación necesariamente imperfecta (este nodo no llama IA, ver el
+// comentario de cabecera del archivo): prioriza no marcar `interesado` de más
+// (falso negativo) sobre inflarlo de nuevo (falso positivo), que es
+// exactamente el problema que originó este ajuste.
+const COMMERCIAL_INTENT_PHRASES = [
+    "si quiero", "sí quiero", "si deseo", "sí deseo",
+    "quiero agendar", "deseo agendar", "quisiera agendar",
+    "quiero reservar", "quisiera reservar",
+    "quiero una cita", "quiero la cita", "quisiera una cita",
+    "quiero visitar", "quisiera visitar", "quiero ir", "quiero pasar", "voy a ir",
+    "agendemos", "agendar por favor", "si, agendemos", "sí, agendemos",
+    "adelante", "dale", "de acuerdo", "vamos con eso", "hagamoslo",
+    "confirmo", "acepto", "si por favor", "sí por favor",
+];
+
+export const hasExplicitCommercialIntent = (userMessage: string) =>
+    containsAnyPhrase(userMessage, COMMERCIAL_INTENT_PHRASES);
+
 export interface BreMatchResult {
     stage: BreStage;
     template: string | null;
@@ -317,16 +394,20 @@ export interface BreMatchResult {
     via: "phrases" | "detailed_location" | "meeting_availability" | "default";
 }
 
-/** Clasifica el último mensaje del agente contra los TEMPLATE_GROUPS generados. */
+/** Clasifica el último mensaje del agente contra los TEMPLATE_GROUPS generados.
+ *  `userMessage` (el último mensaje del USUARIO, no del bot) solo se usa para
+ *  las reglas `conditional` — ver CONDITIONAL_INTEREST_TEMPLATES. */
 export const classifyAgentMessage = (
     agentMessage: string,
     groups: Record<BreStage, BreMatcherRule[]>,
+    userMessage = "",
 ): BreMatchResult => {
     let best: BreMatchResult | null = null;
     for (const [stage, rules] of Object.entries(groups) as Array<[BreStage, BreMatcherRule[]]>) {
         for (const rule of rules) {
             const hits = countPhraseHits(agentMessage, rule.phrases);
             if (hits < rule.minHits) continue;
+            if (rule.conditional && !hasExplicitCommercialIntent(userMessage)) continue;
             const score = hits * 100 + rule.priority;
             if (!best || score > (best.score ?? -1)) {
                 best = { stage, template: rule.template, hits, score, via: "phrases" };
@@ -336,12 +417,15 @@ export const classifyAgentMessage = (
     if (best) return best;
 
     // Respuestas redactadas ad hoc por el modelo que no calzan con ninguna
-    // plantilla, pero cuyo contenido ya muestra intención clara.
+    // plantilla, pero cuyo contenido ya muestra intención clara. El mismo caso
+    // ambiguo que PLANTILLA_REFERENCIA_MATCH (detalle de sede + mención de
+    // "agendar" también aparece al responder un simple "¿dónde queda?"), así
+    // que exige el mismo requisito de intención comercial del usuario.
     const fallbackText = normalizeMatcherText(agentMessage);
     const showsDetailedLocation =
         /\b(direccion|google maps|matriz|edificio|avenida|av\.|ubicad[ao]|se ubica|horario de atencion)\b/.test(fallbackText)
         && /\b(agendar|agendamiento|cita|agenda)\b/.test(fallbackText);
-    if (showsDetailedLocation) return { stage: "interesado", template: null, via: "detailed_location" };
+    if (showsDetailedLocation && hasExplicitCommercialIntent(userMessage)) return { stage: "interesado", template: null, via: "detailed_location" };
 
     const showsMeetingAvailability =
         /\b(horarios disponibles|opciones horarias|lista de horarios|puede elegir|cual prefiere)\b/.test(fallbackText)
