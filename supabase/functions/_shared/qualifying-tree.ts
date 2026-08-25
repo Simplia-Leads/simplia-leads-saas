@@ -451,7 +451,7 @@ const noMatchArm = (isRequired: boolean, hasOptions: boolean): string => {
         const retry = hasOptions
             ? "vuelve a preguntar reformulando y repite la lista numerada"
             : "vuelve a preguntar reformulando con otras palabras";
-        return `    - ${label} -> ${retry}. Esta pregunta es BLOQUEANTE: no pidas datos del lead, sede, fecha ni hora, y no confirmes, mientras no obtengas una respuesta válida. Si tras dos intentos el usuario deja claro que ninguna opción le sirve o que no va a responder, usa PLANTILLA_NO_APLICA y no ofrezcas agenda.`;
+        return `    - ${label} -> ${retry}. Esta pregunta es BLOQUEANTE: no pidas datos del lead, sede, fecha ni hora, y no confirmes, mientras no obtengas una respuesta válida. Esta regla manda sobre cualquier plantilla genérica de "consulta fuera del negocio": una respuesta ajena a esta pregunta NO es, por sí sola, motivo para despedirte ni para usar PLANTILLA_NO_APLICA. Solo si tras dos intentos el usuario deja claro que ninguna opción le sirve o que no va a responder, usa PLANTILLA_NO_APLICA y no ofrezcas agenda.`;
     }
     // No bloqueante: NO se reformula ni se vuelve a preguntar. Una pregunta que
     // no bloquea y aun así insiste una vez es indistinguible de una bloqueante
@@ -515,6 +515,14 @@ export const buildQualifyingTreeBlock = (
         // PLANTILLA_DATOS_CITA/PLANTILLA_MOSTRAR_HORARIOS).
         `- Si llegaste a un FIN DE RAMA sin haber pasado por DESCALIFICA (el lead califica), usa PLANTILLA_LEAD_CALIFICADO antes de continuar con datos del lead, sede, fecha u hora: confirma que puede encajar y propone coordinar la ${objectiveNoun} antes de pedir más información. No apliques la etiqueta interesado solo por enviarla — se activa en el turno siguiente si el usuario acepta avanzar.`,
         "- Las preguntas marcadas BLOQUEANTE detienen el agendamiento SOLO si llegaste a ellas: si es el caso y no tienes una respuesta válida, no pidas fecha ni hora y no confirmes hasta obtenerla. Las que no lo son nunca detienen nada.",
+        // Encontrado probando en vivo: ante una pregunta BLOQUEANTE con una
+        // respuesta que no encajaba, el modelo la trataba como "consulta fuera
+        // del negocio" y se despedía en el PRIMER intento, sin reformular ni
+        // insistir dos veces como manda esta misma regla. Reforzado aquí (el
+        // bloque que el modelo lee con más atención sobre este tema) y también
+        // en la plantilla de "fuera del negocio" y en el ORDEN FINAL — la
+        // repetición en varios puntos es deliberada, no redundancia sobrante.
+        "- UNA RESPUESTA QUE NO ENCAJA CON UNA PREGUNTA BLOQUEANTE NO ES, POR SÍ SOLA, UNA CONSULTA FUERA DEL NEGOCIO. No la ignores ni te despidas: es el caso SIN COINCIDENCIA de esa pregunta. Reformula y repite sus opciones; solo tras el SEGUNDO intento fallido de esa misma pregunta puedes cerrar la conversación.",
         // Sin esta regla, tras confirmar una cita el modelo daba por hechas las
         // respuestas de la anterior y agendaba la segunda a ciegas.
         "- OTRO AGENDAMIENTO EN LA MISMA CONVERSACIÓN: si ya se confirmó una cita o reunión y el usuario pide agendar OTRA, vuelve a recorrer el árbol desde P1 para esa nueva solicitud. Las respuestas anteriores pertenecen a la cita ya confirmada y no se reutilizan; el tope de preguntas vuelve a contar desde cero.",

@@ -2974,3 +2974,30 @@ correctamente tras el fix. Detalle completo y capturas del reparto en
 
 Nodos sin cambio (el fix solo reescribe una expresión, no la topología):
 **citas 156, reuniones 167**.
+
+## §46 — Pregunta bloqueante + respuesta ajena: 3 refuerzos de prompt sin mejora medible · 2026-08-25
+
+Ver detalle técnico completo en `docs/catalogo/CATALOGO_RAG_Y_PREGUNTAS_FILTRO.md`
+§10 y `docs/operacion/EVIDENCIA_QA_REPARTO_PRODUCTO_TEST3_2026-08-25.md` §3.7-3.8.
+
+Resumen: una pregunta BLOQUEANTE del árbol de preguntas filtro, ante una
+respuesta que no coincide con ninguna opción, debía reformular y repetir la
+lista (insistiendo hasta dos veces antes de usar `PLANTILLA_NO_APLICA`) —
+pero a veces el modelo se despedía con `PLANTILLA_NO_APLICA` en el PRIMER
+intento. Se probaron 3 refuerzos de texto sucesivos en el prompt compilado
+(`onboarding-bre-api/index.ts` + `src/domain/bre/qualifyingTree.ts`/espejo
+`_shared/`), cada uno desplegado, regenerado (v68→v70 en
+`bre.prompt_versions`), publicado de verdad y medido con conversaciones
+reales nuevas: **~20-33% de acierto, sin mejora estadísticamente clara entre
+la v68 y la v70**. Se dejaron los 3 refuerzos (no son dañinos) pero el
+arreglo real necesitaría una guarda determinística con estado explícito de
+"qué pregunta está pendiente" por conversación — un cambio de arquitectura,
+no de texto, evaluado y **no implementado** por alcance y riesgo frente al
+tiempo disponible.
+
+También verificado en la misma sesión: el resolver de etapa del embudo
+(`src/domain/lead/stage.ts`, `resolveLeadStage`) ya maneja correctamente
+múltiples etiquetas coexistiendo a la vez (algo que pasó a ser más frecuente
+desde que §42-44 empezaron a agregar/quitar etiquetas individuales en vez de
+reemplazar) — resuelve por una cascada de prioridad explícita, no por "última
+etiqueta" ni por una sola etiqueta activa. No se necesitó ningún cambio ahí.

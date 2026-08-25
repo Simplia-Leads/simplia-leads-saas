@@ -3921,7 +3921,12 @@ const buildAppointmentCompiledPrompt = (input: {
         "",
         renderCase(t("PLANTILLA_NO_AYUDA"), "Cuando el usuario expresa una situación donde el negocio no puede ayudar directamente:"),
         "",
-        renderCase(t("PLANTILLA_NO_APLICA"), "Consulta fuera del negocio:"),
+        renderCase(
+            t("PLANTILLA_NO_APLICA"),
+            input.qualifyingTreeBlock
+                ? "Consulta fuera del negocio. VERIFICACIÓN OBLIGATORIA ANTES DE USAR ESTA PLANTILLA: ¿hay una pregunta del bloque PREGUNTAS FILTRO marcada BLOQUEANTE que ya se preguntó y sigue sin una respuesta válida? Si la respuesta es SÍ, esta plantilla NO APLICA todavía, sin importar cuán ajeno parezca el mensaje del usuario: en su lugar sigue la regla SIN COINCIDENCIA de esa pregunta (reformúlala y repite sus opciones numeradas); solo tras el SEGUNDO intento fallido de esa misma pregunta usa esta plantilla. Si la respuesta es NO — no hay ninguna pregunta bloqueante pendiente —, entonces sí úsala directamente para cualquier consulta fuera del negocio:"
+                : "Consulta fuera del negocio:",
+        ),
         "",
         renderCase(t("PLANTILLA_EQUIVOCACION_CHAT"), "Equivocación de chat:"),
         "",
@@ -3944,7 +3949,10 @@ const buildAppointmentCompiledPrompt = (input: {
             "Saludo e identificación de intención.",
             "Resolver pregunta directa si aplica.",
             ...(input.qualifyingTreeBlock
-                ? ["Aplicar el árbol de PREGUNTAS FILTRO. Va antes de pedir datos del lead y antes de pedir fecha y hora."]
+                ? [
+                    "Aplicar el árbol de PREGUNTAS FILTRO. Va antes de pedir datos del lead y antes de pedir fecha y hora.",
+                    "Si una pregunta del árbol es BLOQUEANTE y la respuesta no coincide con ninguna opción, NO la trates como una consulta fuera del negocio y NO te despidas: eso es exactamente el caso SIN COINCIDENCIA de esa pregunta, así que reformula y repite sus opciones (PLANTILLA_NO_APLICA solo aplica ahí tras dos intentos fallidos, nunca en el primero).",
+                ]
                 : []),
             "Aplicar aviso legal antes de datos personales cuando corresponda.",
             "Identificar sede. Usa ciudad, zona o referencia solo cuando ayude a filtrar varias sedes.",
@@ -4154,7 +4162,12 @@ const buildMeetingCompiledPrompt = (input: any) => {
         "",
         renderCase(t("PLANTILLA_NO_AYUDA"), "Cuando el negocio no puede ayudar directamente:"),
         "",
-        renderCase(t("PLANTILLA_NO_APLICA"), "Consulta fuera del negocio:"),
+        renderCase(
+            t("PLANTILLA_NO_APLICA"),
+            input.qualifyingTreeBlock
+                ? "Consulta fuera del negocio. VERIFICACIÓN OBLIGATORIA ANTES DE USAR ESTA PLANTILLA: ¿hay una pregunta del bloque PREGUNTAS FILTRO marcada BLOQUEANTE que ya se preguntó y sigue sin una respuesta válida? Si la respuesta es SÍ, esta plantilla NO APLICA todavía, sin importar cuán ajeno parezca el mensaje del usuario: en su lugar sigue la regla SIN COINCIDENCIA de esa pregunta (reformúlala y repite sus opciones numeradas); solo tras el SEGUNDO intento fallido de esa misma pregunta usa esta plantilla. Si la respuesta es NO — no hay ninguna pregunta bloqueante pendiente —, entonces sí úsala directamente para cualquier consulta fuera del negocio:"
+                : "Consulta fuera del negocio:",
+        ),
         "",
         renderCase(t("PLANTILLA_EQUIVOCACION_CHAT"), "Equivocación de chat:"),
         "",
@@ -4172,7 +4185,10 @@ const buildMeetingCompiledPrompt = (input: any) => {
         ...[
             "Saludo e identificación de intención.",
             ...(input.qualifyingTreeBlock
-                ? ["Aplicar el árbol de PREGUNTAS FILTRO. Va antes de pedir datos del lead y antes de pedir fecha y hora."]
+                ? [
+                    "Aplicar el árbol de PREGUNTAS FILTRO. Va antes de pedir datos del lead y antes de pedir fecha y hora.",
+                    "Si una pregunta del árbol es BLOQUEANTE y la respuesta no coincide con ninguna opción, NO la trates como una consulta fuera del negocio y NO te despidas: eso es exactamente el caso SIN COINCIDENCIA de esa pregunta, así que reformula y repite sus opciones (PLANTILLA_NO_APLICA solo aplica ahí tras dos intentos fallidos, nunca en el primero).",
+                ]
                 : []),
             "Consentimiento de datos.",
             "Datos personales obligatorios configurados.",

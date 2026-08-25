@@ -217,6 +217,37 @@ que beneficio frente a un caso que, aunque inconsistente, nunca deja la
 conversación atascada. Queda como pendiente para una sesión de depuración
 dedicada.
 
+## 3.8 El dashboard y las etiquetas que ahora se agregan en vez de sobrescribirse
+
+Duda planteada por el usuario: desde que la auditoría SQL (§42-44 de
+`N8N_WORKFLOW.md`) empezó a AGREGAR y QUITAR etiquetas individuales
+(`Simplia added interesado`, `Simplia removed solicita_informacion`, etc. —
+visto en todas las capturas de este documento), una misma conversación puede
+tener varias etiquetas de "estado" coexistiendo a la vez (`interesado` +
+`cita_agendada` + `seguimiento_humano`, verificado en varias de las
+conversaciones de prueba). ¿El dashboard sabe interpretar eso correctamente?
+
+**Revisado el código fuente de la clasificación de embudo**
+(`src/domain/lead/stage.ts`, `resolveLeadStage`): **sí, ya está preparado
+para esto** — no asume una sola etiqueta activa, resuelve por una cascada de
+prioridad explícita (venta > cita > no calificado > seguimiento humano > SQL
+> otro), evaluada en orden sin importar cuántas etiquetas coexistan:
+
+```ts
+if (hasAnyLabel(labels, getSaleStageLabels(tags))) return "sale";
+if (hasAnyLabel(labels, getAppointmentStageLabels(tags))) return "appointment";
+if (hasAnyLabel(labels, tags.unqualifiedTags || [])) return "unqualified";
+if (hasAnyLabel(labels, tags.humanFollowupQueueTags || [])) return "followup";
+if (hasAnyLabel(labels, tags.sqlTags || [])) return "sql";
+```
+
+Una conversación con `interesado` (sql) + `cita_agendada` (appointment) +
+`seguimiento_humano` (followup) a la vez se clasifica correctamente como
+**"appointment"** — la más avanzada de las presentes —, no como una mezcla
+confusa ni como la última etiqueta añadida. No se necesitó ningún cambio de
+código: el diseño ya contemplaba múltiples etiquetas simultáneas antes de que
+existiera la auditoría SQL.
+
 ## 4. Estado dejado en Test 3
 
 Los 3 leads de esta demo, la asignación de productos a los 2 asesores y el

@@ -470,18 +470,67 @@ Los documentos de prueba están versionados en `docs/qa/catalogo-rag/`.
 | Contrato con n8n (§21, §22) | `npm run verify:n8n` |
 | UI real de los dos pasos y de Ajustes | `scripts/qa/ui-smoke-catalogo.mjs` (Playwright, sobre la app desplegada) |
 
-## 10. Hallazgo pendiente — pregunta bloqueante con respuesta ajena (2026-08-25)
+## 10. Hallazgo — pregunta bloqueante con respuesta ajena: 3 intentos de fix por prompt, sin mejora medible (2026-08-25)
 
-Probado 3 veces (Test 3, Coriesgos) con esperas generosas entre mensajes: una
-pregunta BLOQUEANTE ante una respuesta que no encaja no dio siempre el mismo
-resultado — una vez reformuló y repitió la lista (correcto), dos veces el bot
-respondió "¡Hasta pronto!" y cerró la conversación en la PRIMERA respuesta
-ajena, sin la reformulación ni el segundo intento antes de la plantilla de no
-aplica. También se vio, en algunos intentos, que la lista de opciones de P1
-tarda un turno extra en aparecer tras "Ahora puedo hacerle unas preguntas
-rápidas..." — se recupera sola con el siguiente mensaje, no queda atascada.
-Evidencia completa (capturas de las 3 corridas):
-`docs/operacion/EVIDENCIA_QA_REPARTO_PRODUCTO_TEST3_2026-08-25.md` §3.7.
-**No se tocó el nodo de enrutamiento del árbol** por ser generado, central y
-compartido por todos los negocios — queda pendiente de una sesión de
-depuración dedicada, no de un ajuste apresurado.
+Probado inicialmente 3 veces (Test 3, Coriesgos) con esperas generosas entre
+mensajes: una pregunta BLOQUEANTE ante una respuesta que no encaja no daba
+siempre el mismo resultado — a veces reformulaba y repetía la lista
+(correcto), otras veces el bot respondía "¡Hasta pronto!" y cerraba la
+conversación en la PRIMERA respuesta ajena (`PLANTILLA_NO_APLICA`), sin la
+reformulación ni el segundo intento que exige su propia regla SIN
+COINCIDENCIA.
+
+**Se probaron 3 refuerzos de texto sucesivos en el prompt compilado**
+(`buildQualifyingTreeBlock`/`noMatchArm` en `src/domain/bre/qualifyingTree.ts`
++ espejo `_shared/`, y la plantilla `PLANTILLA_NO_APLICA` + el paso del
+`ORDEN FINAL OBLIGATORIO DEL FLUJO` en `onboarding-bre-api/index.ts`, en los
+dos objetivos):
+
+1. Excepción explicada en la plantilla NO_APLICA + refuerzo en la regla
+   BLOQUEANTE del árbol.
+2. Reformulado como "verificación obligatoria antes de usar la plantilla" +
+   paso explícito en el ORDEN FINAL.
+3. Reforzado además en el preámbulo del propio bloque PREGUNTAS FILTRO (el
+   punto que el modelo lee con más atención sobre este tema, mismo patrón
+   que ya funcionó para el hallazgo de Dentalgreen del 2026-08-16).
+
+**Cada versión se desplegó, se regeneró y se publicó de verdad** (v68→v70 en
+`bre.prompt_versions`, verificado por SQL que el texto nuevo llegó al
+`compiled_prompt` antes de medir) y se midió con conversaciones reales nuevas
+contra la API de Chatwoot, no simuladas:
+
+| Versión | Refuerzo | Resultado medido |
+|---|---|---|
+| v68 | Excepción en NO_APLICA + regla del árbol | 0 de 1 (no reformuló) |
+| v69 | Verificación obligatoria + paso en ORDEN FINAL | 1 de 3 correcto |
+| v70 | + refuerzo en el preámbulo de PREGUNTAS FILTRO | 1 de 5 correcto |
+
+**Conclusión: el refuerzo de texto en el prompt no mejoró la tasa de forma
+medible** (~20-33% correcto antes y después de los 3 intentos, dentro del
+margen de ruido). El patrón que sí funcionó para el hallazgo de Dentalgreen
+(§16 de `N8N_WORKFLOW.md`) — reforzar la instrucción en el punto de más
+atención del modelo — no fue suficiente aquí. La hipótesis más plausible: ante
+un mensaje que el modelo interpreta como inequívocamente ajeno al negocio
+("quiero un préstamo hipotecario"), tiene un sesgo fuerte hacia cerrar la
+conversación con la plantilla genérica, que ningún refuerzo textual adicional
+en un prompt ya de ~70k tokens logró revertir de forma confiable.
+
+**Se dejaron los 3 refuerzos en el prompt publicado** (v70, no se revirtió —
+no son dañinos y sí ayudan en parte de los casos), pero el arreglo real
+requeriría una guarda DETERMINÍSTICA: llevar un estado explícito de "qué
+pregunta del árbol está pendiente de respuesta" por conversación (hoy no
+existe — el modelo lo re-deriva del historial en cada turno) y, si la
+respuesta no coincide con ninguna opción de esa pregunta pendiente, forzar la
+reformulación antes de que el modelo elija plantilla libremente. Es un cambio
+de arquitectura (nueva tabla de estado + nodos nuevos en los dos workflows),
+no un ajuste de texto — evaluado y **no implementado en esta sesión** por
+alcance y riesgo: se prefirió no apresurar un cambio estructural que toca a
+todos los negocios sin el tiempo para verificarlo con cuidado.
+
+También se vio, en algunos intentos, que la lista de opciones de P1 tarda un
+turno extra en aparecer tras "Ahora puedo hacerle unas preguntas rápidas..."
+— se recupera sola con el siguiente mensaje del cliente, no queda atascada;
+no se encontró relación causal clara con el hallazgo anterior.
+
+Evidencia completa (capturas y las 3 mediciones): 
+`docs/operacion/EVIDENCIA_QA_REPARTO_PRODUCTO_TEST3_2026-08-25.md` §3.7-3.8.
