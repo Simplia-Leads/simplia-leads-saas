@@ -63,7 +63,19 @@ export const listTeam = async (): Promise<
 };
 
 export const inviteTeamMember = async (email: string, role: string): Promise<void> => {
-    const result = await invokeAuthenticatedFunction<ActionResponse>(FUNCTION_NAME, { action: "invite", email, role });
+    // Sin `redirectTo`, Supabase manda al invitado al Site URL (la raíz de la
+    // app). Ahí `detectSessionInUrl` canjea el token, lo deja DENTRO con sesión
+    // iniciada... y nunca le pide una contraseña. La siguiente vez que intente
+    // entrar con correo y contraseña no puede, porque no tiene ninguna, y acaba
+    // teniendo que usar "olvidé mi contraseña" para una cuenta que acaba de
+    // estrenar. Mandarlo a /reset-password cierra el círculo.
+    const redirectTo = typeof window !== "undefined"
+        ? `${window.location.origin}/reset-password`
+        : undefined;
+
+    const result = await invokeAuthenticatedFunction<ActionResponse>(FUNCTION_NAME, {
+        action: "invite", email, role, redirectTo,
+    });
     if (!result.ok) throw new Error(result.error || "No se pudo enviar la invitación.");
 };
 

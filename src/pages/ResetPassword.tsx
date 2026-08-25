@@ -17,6 +17,15 @@ const ResetPassword = () => {
     const { updatePassword } = useAuth();
     const navigate = useNavigate();
 
+    // Esta misma pantalla sirve para dos cosas distintas: restablecer una
+    // contrasena olvidada y ESTRENAR la de un invitado. GoTrue marca cual es en
+    // el hash del enlace (`type=invite`). Se lee en el primer render, antes de
+    // que `detectSessionInUrl` limpie el hash, y se guarda.
+    const [isInvite] = useState(() => {
+        if (typeof window === 'undefined') return false;
+        return new URLSearchParams(window.location.hash.replace(/^#/, '')).get('type') === 'invite';
+    });
+
     useEffect(() => {
         // Supabase exchanges the recovery link for a session automatically
         // (detectSessionInUrl). We just need to wait for it before allowing submit.
@@ -49,7 +58,9 @@ const ResetPassword = () => {
             navigate('/', { replace: true });
         } catch (err: unknown) {
             console.error('Update password error:', err);
-            setError('No se pudo actualizar la contraseña. El enlace pudo haber expirado.');
+            setError(isInvite
+                ? 'No se pudo crear la contraseña. El enlace de invitación pudo haber expirado; pide al administrador que te invite de nuevo.'
+                : 'No se pudo actualizar la contraseña. El enlace pudo haber expirado.');
         } finally {
             setLoading(false);
         }
@@ -58,9 +69,13 @@ const ResetPassword = () => {
     return (
         <PublicAccessPage header={<PublicAccessHeader eyebrow="Acceso seguro" />}>
                 <div className={`w-full max-w-md border p-8 sm:p-10 ${publicCardClass}`}>
-                    <h1 className="font-display text-2xl font-bold text-foreground">Nueva contraseña</h1>
+                    <h1 className="font-display text-2xl font-bold text-foreground">
+                        {isInvite ? 'Crea tu contraseña' : 'Nueva contraseña'}
+                    </h1>
                     <p className="mt-2 text-sm text-muted-foreground">
-                        Elige una nueva contraseña para tu cuenta.
+                        {isInvite
+                            ? 'Ya casi estás. Define la contraseña con la que entrarás a SimpliaLeads.'
+                            : 'Elige una nueva contraseña para tu cuenta.'}
                     </p>
 
                     {error && (
@@ -71,7 +86,7 @@ const ResetPassword = () => {
 
                     <form onSubmit={handleSubmit} className="mt-6 space-y-5">
                         <div className="space-y-2">
-                            <Label htmlFor="password" className="text-foreground">Nueva contraseña</Label>
+                            <Label htmlFor="password" className="text-foreground">{isInvite ? 'Contraseña' : 'Nueva contraseña'}</Label>
                             <div className="relative">
                                 <Lock className="absolute left-3 top-3 h-4 w-4 text-muted-foreground" />
                                 <Input
@@ -105,7 +120,11 @@ const ResetPassword = () => {
                             </div>
                         </div>
                         <Button className={`w-full text-base ${publicPrimaryButtonClass}`} type="submit" disabled={loading || !sessionReady}>
-                            {!sessionReady ? 'Validando enlace...' : loading ? 'Guardando...' : 'Guardar nueva contraseña'}
+                            {!sessionReady
+                                ? 'Validando enlace...'
+                                : loading
+                                    ? 'Guardando...'
+                                    : isInvite ? 'Crear contraseña y entrar' : 'Guardar nueva contraseña'}
                         </Button>
                     </form>
                 </div>
