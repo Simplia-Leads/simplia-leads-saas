@@ -514,6 +514,17 @@ const REGLAS = [
                 && /lead_appointment_status_events/.test(apptCancelled) && /'cancelled'/.test(apptCancelled);
         },
     },
+    {
+        id: "§43 appointment_status proposed y pending_data",
+        ambos: true,
+        porque: "DEFINICION_OPERATIVA_SQL_v1.0.md §5 pide 7 estados de cita; scheduled/cancelled ya estaban (§42). 'appointment progress gate' + 'log appointment progress' cubren los otros dos que sí tienen señal automática (proposed = ya propuso fecha/hora, pending_data = ya esta entregando datos). completed/no_show quedan fuera a proposito: no hay forma automatica de saber si el cliente llego, se marcan a mano (migracion 20260825140000).",
+        check: (w) => {
+            const query = nodo(w, "log appointment progress").parameters.query ?? "";
+            return /lead_appointment_status_events/.test(query)
+                && /'pending_data'/.test(query)
+                && /'proposed'/.test(query);
+        },
+    },
 ];
 
 /**

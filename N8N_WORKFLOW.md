@@ -2859,3 +2859,30 @@ Reglas `§42` en `verify:n8n`. Scripts: `scripts/n8n_add_sql_audit_log.mjs`
 cancelled`) y `scripts/n8n_add_sql_classification_message_id.mjs`
 (`trigger_message_id`), todos `--dry-run`/`--apply`, mismo patrón de backup +
 asserts + verificación posterior que el resto de scripts de esta serie.
+
+## §43 — `appointment_status` completo: `proposed` y `pending_data` · 2026-08-25
+
+`DEFINICION_OPERATIVA_SQL_v1.0.md` §5 define 7 estados de cita. §42 ya cubrió
+`not_started`/`scheduled`/`cancelled`. Este cierre agrega los dos que sí tienen
+una señal automática confiable en el flujo — `proposed` (el usuario ya
+propuso o compartió fecha/hora) y `pending_data` (el usuario ya está
+entregando los datos para agendar) — reusando el MISMO punto de enganche que
+`sql classification gate` (§42): `thank you template?`, rama falsa, que ya
+expone `matched_template`/`pipeline_stage` por turno sin nodo previo.
+
+Nodos nuevos (2 por workflow, fan-out puro): **`appointment progress gate`**
+(IF; true cuando `matched_template` es una de 12 plantillas — 8 de "fecha/hora
+propuesta" + 4 de "datos entregándose", lista combinada de citas y reuniones,
+inofensiva de compartir porque una plantilla de un objetivo nunca aparece en
+el catálogo del otro) → **`log appointment progress`** (Postgres INSERT en
+`lead_appointment_status_events`, con el status resuelto por `CASE` dentro de
+la misma query según qué plantilla disparó — sin necesidad de un Switch).
+
+`completed`/`no_show` **no** tienen aquí ninguna señal automática — no existe
+en el producto forma de saber si el cliente llegó a la cita. Se marcan a mano
+por el asesor desde el dashboard (Seguimiento), documentado aparte con la
+migración `20260825140000_appointment_status_full_states.sql` (agrega los 4
+estados restantes al CHECK + columna `created_by`) y el feature de frontend
+correspondiente.
+
+Regla `§43` en `verify:n8n`. Script: `scripts/n8n_add_appointment_progress_log.mjs`.
