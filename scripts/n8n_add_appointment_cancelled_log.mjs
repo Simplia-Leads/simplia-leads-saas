@@ -68,11 +68,13 @@ const buildCancelledLogNode = (position) => ({
             "VALUES ($1::uuid, $2, 'cancelled');",
         ].join("\n"),
         options: {
+            // Un solo {{ }} envolviendo un array literal real — no uno por
+            // elemento incrustado en texto. Ver N8N_WORKFLOW.md §45.
             queryReplacement: [
-                "=[",
-                '  "{{ $(\'Variables\').first().json.project_id }}",',
-                '  "{{ $(\'Variables\').first().json.conversation_id }}"',
-                "]",
+                "={{ [",
+                "  $('Variables').first().json.project_id,",
+                "  $('Variables').first().json.conversation_id",
+                "] }}",
             ].join("\n"),
         },
     },

@@ -93,16 +93,18 @@ const buildLogNode = (workflowName, position) => ({
             "WHERE coalesce(v.captured_value, '') <> '';",
         ].join("\n"),
         options: {
+            // Un solo {{ }} envolviendo un array literal real — no uno por
+            // elemento incrustado en texto. Ver N8N_WORKFLOW.md §45.
             queryReplacement: [
-                "=[",
-                `  "{{ $('Variables').first().json.project_id }}",`,
-                `  "{{ $('Variables').first().json.conversation_id }}",`,
-                `  "{{ ${fieldExpr(workflowName, "product")} ?? '' }}",`,
-                `  "{{ ${fieldExpr(workflowName, "necesidad_principal")} ?? '' }}",`,
-                `  "{{ ${fieldExpr(workflowName, "volumen_o_frecuencia")} ?? '' }}",`,
-                `  "{{ ${fieldExpr(workflowName, "rango_inversion")} ?? '' }}",`,
-                `  "${RULE_VERSION}"`,
-                "]",
+                "={{ [",
+                "  $('Variables').first().json.project_id,",
+                "  $('Variables').first().json.conversation_id,",
+                `  ${fieldExpr(workflowName, "product")} ?? '',`,
+                `  ${fieldExpr(workflowName, "necesidad_principal")} ?? '',`,
+                `  ${fieldExpr(workflowName, "volumen_o_frecuencia")} ?? '',`,
+                `  ${fieldExpr(workflowName, "rango_inversion")} ?? '',`,
+                `  '${RULE_VERSION}'`,
+                "] }}",
             ].join("\n"),
         },
     },

@@ -505,6 +505,13 @@ export const buildQualifyingTreeBlock = (
         // avanzar, con las mismas plantillas que ya lo hacen (p. ej.
         // PLANTILLA_DATOS_CITA/PLANTILLA_MOSTRAR_HORARIOS).
         `- Si llegaste a un FIN DE RAMA sin haber pasado por DESCALIFICA (el lead califica), usa PLANTILLA_LEAD_CALIFICADO antes de continuar con datos del lead, sede, fecha u hora: confirma que puede encajar y propone coordinar la ${objectiveNoun} antes de pedir más información. No apliques la etiqueta interesado solo por enviarla — se activa en el turno siguiente si el usuario acepta avanzar.`,
+        // MEDIDO 2026-08-25 (Coriesgos): tras enviar PLANTILLA_LEAD_CALIFICADO,
+        // "sí, quiero agendar" volvía a mostrar P1 en vez de seguir con datos,
+        // sede, fecha u hora — el árbol ya estaba completo (FIN DE RAMA) pero el
+        // modelo lo re-recorría igual, aparentemente confundiendo "aceptar
+        // avanzar" con la regla de OTRO AGENDAMIENTO de abajo (que solo aplica
+        // tras una cita/reunión ya CONFIRMADA, no tras una simple calificación).
+        "- CUANDO EL USUARIO ACEPTA AVANZAR TRAS PLANTILLA_LEAD_CALIFICADO: el árbol de esta solicitud YA está completo (llegaste a FIN DE RAMA). No vuelvas a P1 ni repitas ninguna pregunta del árbol — continúa directo con los datos del lead, la sede, la fecha y la hora.",
         "- Las preguntas marcadas BLOQUEANTE detienen el agendamiento SOLO si llegaste a ellas: si es el caso y no tienes una respuesta válida, no pidas fecha ni hora y no confirmes hasta obtenerla. Las que no lo son nunca detienen nada.",
         // Encontrado probando en vivo: ante una pregunta BLOQUEANTE con una
         // respuesta que no encajaba, el modelo la trataba como "consulta fuera
@@ -543,7 +550,13 @@ export const buildQualifyingTreeBlock = (
 
         const multi = question.answerKind === "multi_choice";
         lines.push(multi
-            ? "    Tipo de respuesta: VARIAS opciones a la vez. Al hacer la pregunta dile explícitamente que puede escoger más de una (por ejemplo: «puede elegir varias, indíqueme los números separados por comas»)."
+            // MEDIDO 2026-08-25 (Coriesgos): un usuario que respondía "1" a
+            // secas (sin coma) a esta pregunta no era reconocido — el modelo
+            // repetía la lista en vez de aceptarlo como "solo la opción 1".
+            // "Puede elegir varias" hacía sonar la coma como obligatoria; la
+            // regla general de más arriba (CÓMO LEER LA RESPUESTA) ya cubre
+            // un número suelto, pero aquí compite con esa frase y perdía.
+            ? "    Tipo de respuesta: puede elegir VARIAS opciones a la vez, pero UN SOLO número sin coma («1») también es una respuesta completa y válida: significa que eligió solo esa opción. Al hacer la pregunta dile explícitamente que puede escoger más de una (por ejemplo: «puede elegir varias, indíqueme los números separados por comas»)."
             : "    Tipo de respuesta: UNA sola opción.");
         lines.push("    Muéstrale esta lista tal cual, numerada y en este orden:");
         const options = sortByOrder(question.options);

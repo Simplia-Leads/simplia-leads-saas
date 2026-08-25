@@ -123,12 +123,14 @@ const buildProgressLogNode = (position) => {
                 `VALUES ($1::uuid, $2, CASE WHEN $3 IN (${pendingList}) THEN 'pending_data' ELSE 'proposed' END);`,
             ].join("\n"),
             options: {
+                // Un solo {{ }} envolviendo un array literal real — no uno
+                // por elemento incrustado en texto. Ver N8N_WORKFLOW.md §45.
                 queryReplacement: [
-                    "=[",
-                    '  "{{ $(\'Variables\').first().json.project_id }}",',
-                    '  "{{ $(\'Variables\').first().json.conversation_id }}",',
-                    '  "{{ $json.matched_template }}"',
-                    "]",
+                    "={{ [",
+                    "  $('Variables').first().json.project_id,",
+                    "  $('Variables').first().json.conversation_id,",
+                    "  $json.matched_template",
+                    "] }}",
                 ].join("\n"),
             },
         },

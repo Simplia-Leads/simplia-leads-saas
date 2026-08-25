@@ -115,16 +115,20 @@ const buildSqlLogNode = (position) => ({
             "VALUES ($1::uuid, $2, $3, $4, $5::boolean, CASE WHEN $5::boolean THEN now() ELSE NULL END, $6, $7);",
         ].join("\n"),
         options: {
+            // Un SOLO {{ }} envolviendo un array literal real — NO uno por
+            // elemento incrustado en texto (eso produce un string que solo
+            // PARECE JSON, Postgres recibe menos parametros de los que la
+            // consulta pide). Ver N8N_WORKFLOW.md §45.
             queryReplacement: [
-                "=[",
-                '  "{{ $(\'Variables\').first().json.project_id }}",',
-                '  "{{ $(\'Variables\').first().json.conversation_id }}",',
-                '  "{{ $json.matched_template }}",',
-                '  "{{ $json.pipeline_stage }}",',
-                '  "{{ $json.pipeline_stage === \'interesado\' }}",',
-                "  \"{{ $json.pipeline_stage === 'interesado' ? 'Intencion comercial explicita detectada' : 'Fuera de alcance o descalificado' }}\",",
-                `  "${RULE_VERSION}"`,
-                "]",
+                "={{ [",
+                "  $('Variables').first().json.project_id,",
+                "  $('Variables').first().json.conversation_id,",
+                "  $json.matched_template,",
+                "  $json.pipeline_stage,",
+                "  $json.pipeline_stage === 'interesado',",
+                "  $json.pipeline_stage === 'interesado' ? 'Intencion comercial explicita detectada' : 'Fuera de alcance o descalificado',",
+                `  '${RULE_VERSION}'`,
+                "] }}",
             ].join("\n"),
         },
     },
@@ -146,11 +150,12 @@ const buildAppointmentStatusNode = (position) => ({
             "VALUES ($1::uuid, $2, 'scheduled');",
         ].join("\n"),
         options: {
+            // Ver nota de buildSqlLogNode: un solo {{ }} con un array real.
             queryReplacement: [
-                "=[",
-                '  "{{ $(\'Variables\').first().json.project_id }}",',
-                '  "{{ $(\'Variables\').first().json.conversation_id }}"',
-                "]",
+                "={{ [",
+                "  $('Variables').first().json.project_id,",
+                "  $('Variables').first().json.conversation_id",
+                "] }}",
             ].join("\n"),
         },
     },
