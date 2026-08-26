@@ -10,6 +10,8 @@ import type { OrganizationAccessState } from '@/domain/billing/trialLifecycle';
 import type { PlanTier } from '@/domain/billing/planTier';
 import { resolvePlanTierFromAccessStatus } from '@/domain/billing/planTier';
 import { paymentsOnboardingClient } from '@/features/payments-onboarding/infrastructure/PaymentsOnboardingClient';
+import { getMyInternalRoles } from '@/infrastructure/supabase/InternalAdminClient';
+import type { InternalRoleCode } from '@/domain/auth/internalPermissions';
 
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
     const [user, setUser] = useState<User | null>(null);
@@ -20,6 +22,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const [paymentGateSatisfied, setPaymentGateSatisfied] = useState(false);
     const [accessState, setAccessState] = useState<OrganizationAccessState | null>(null);
     const [resolvedPlanTier, setResolvedPlanTier] = useState<PlanTier | null>(null);
+    const [internalRoles, setInternalRoles] = useState<InternalRoleCode[]>([]);
     const [loading, setLoading] = useState(true);
     const [adminViewOrganizationId, setAdminViewOrganizationId] = useState<string | null>(
         () => getAdminViewTarget()?.organizationId ?? null,
@@ -153,11 +156,20 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
                 const profileOrgId = (data?.current_organization_id as string | undefined) ?? null;
                 setRole(profileRole || 'operator');
                 setOrganizationId(profileOrgId);
+                if (profileRole === 'platform_admin') {
+                    getMyInternalRoles().then(setInternalRoles).catch((rolesError) => {
+                        console.error('Error fetching internal roles:', rolesError);
+                        setInternalRoles([]);
+                    });
+                } else {
+                    setInternalRoles([]);
+                }
                 await checkOnboardingStatus(profileOrgId);
             } catch (err) {
                 console.error('Unexpected error loading profile:', err);
                 setRole('operator');
                 setOrganizationId(null);
+                setInternalRoles([]);
             }
         };
 
@@ -198,6 +210,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
                 setSubscriptionStatus(null);
                 setPaymentGateSatisfied(false);
                 setAccessState(null);
+                setInternalRoles([]);
                 setChatwootAccountId(null);
                 setChatwootBaseUrl(null);
                 setLoading(false);
@@ -291,6 +304,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
                 role,
                 organizationId: effectiveOrganizationId,
                 isAdminViewingAs,
+                internalRoles,
                 onboardingCompleted,
                 subscriptionStatus,
                 paymentGateSatisfied,

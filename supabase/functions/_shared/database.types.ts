@@ -10,7 +10,7 @@ export type Database = {
   // Allows to automatically instantiate createClient with right options
   // instead of createClient<Database, { PostgrestVersion: 'XX' }>(URL, KEY)
   __InternalSupabase: {
-    PostgrestVersion: "14.5"
+    PostgrestVersion: "14.17"
   }
   bre: {
     Tables: {
@@ -5894,6 +5894,71 @@ export type Database = {
   }
   public: {
     Tables: {
+      audit_events: {
+        Row: {
+          action: string
+          actor_user_id: string | null
+          approval_request_id: string | null
+          correlation_id: string | null
+          created_at: string
+          id: string
+          ip: unknown
+          new_value: Json | null
+          organization_id: string | null
+          previous_value: Json | null
+          reason: string | null
+          resource_id: string | null
+          resource_type: string | null
+          result: string
+          risk_level: string
+          user_agent: string | null
+        }
+        Insert: {
+          action: string
+          actor_user_id?: string | null
+          approval_request_id?: string | null
+          correlation_id?: string | null
+          created_at?: string
+          id?: string
+          ip?: unknown
+          new_value?: Json | null
+          organization_id?: string | null
+          previous_value?: Json | null
+          reason?: string | null
+          resource_id?: string | null
+          resource_type?: string | null
+          result?: string
+          risk_level?: string
+          user_agent?: string | null
+        }
+        Update: {
+          action?: string
+          actor_user_id?: string | null
+          approval_request_id?: string | null
+          correlation_id?: string | null
+          created_at?: string
+          id?: string
+          ip?: unknown
+          new_value?: Json | null
+          organization_id?: string | null
+          previous_value?: Json | null
+          reason?: string | null
+          resource_id?: string | null
+          resource_type?: string | null
+          result?: string
+          risk_level?: string
+          user_agent?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "audit_events_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       billing_charge_attempts: {
         Row: {
           attempt_number: number
@@ -6965,6 +7030,65 @@ export type Database = {
             referencedColumns: ["id"]
           },
         ]
+      }
+      internal_role_assignments: {
+        Row: {
+          assigned_at: string
+          assigned_by: string | null
+          id: string
+          revoked_at: string | null
+          revoked_by: string | null
+          role_code: string
+          user_id: string
+        }
+        Insert: {
+          assigned_at?: string
+          assigned_by?: string | null
+          id?: string
+          revoked_at?: string | null
+          revoked_by?: string | null
+          role_code: string
+          user_id: string
+        }
+        Update: {
+          assigned_at?: string
+          assigned_by?: string | null
+          id?: string
+          revoked_at?: string | null
+          revoked_by?: string | null
+          role_code?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "internal_role_assignments_role_code_fkey"
+            columns: ["role_code"]
+            isOneToOne: false
+            referencedRelation: "internal_roles"
+            referencedColumns: ["role_code"]
+          },
+        ]
+      }
+      internal_roles: {
+        Row: {
+          created_at: string
+          description_es: string
+          name_es: string
+          role_code: string
+        }
+        Insert: {
+          created_at?: string
+          description_es: string
+          name_es: string
+          role_code: string
+        }
+        Update: {
+          created_at?: string
+          description_es?: string
+          name_es?: string
+          role_code?: string
+        }
+        Relationships: []
       }
       lead_appointment_status_events: {
         Row: {
@@ -9963,6 +10087,10 @@ export type Database = {
         Args: { p_organization_id: string }
         Returns: boolean
       }
+      check_has_internal_role: {
+        Args: { p_role_codes: string[] }
+        Returns: boolean
+      }
       check_is_platform_admin: { Args: never; Returns: boolean }
       checkout_id_from_public_token: {
         Args: { p_token: string }
@@ -10069,6 +10197,7 @@ export type Database = {
         Returns: string
       }
       get_my_access_state: { Args: never; Returns: Json }
+      get_my_internal_roles: { Args: never; Returns: string[] }
       get_organization_secret: {
         Args: { p_organization_id: string; p_secret_key: string }
         Returns: string

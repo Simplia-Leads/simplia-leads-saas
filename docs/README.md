@@ -50,6 +50,12 @@ Documentos de dirección/PMO. Códigos **SL-PMO**. Fuente canónica (antes viví
 | `email-catalog.json` / `email-evidence-manifest.json` | Fuentes estructuradas y reproducibles del manual y de sus 79 evidencias | 🟢 |
 | `deployment-2026-08-06.json` | Revisiones previas y actuales del Worker/Edge Functions, hashes Auth, smoke tests y límites externos verificados | 🟢; n8n y entrega de bandeja QA pendientes por credenciales dedicadas |
 
+## `admin/` — RBAC interno del portal `/admin` (🟢 vivo, en construcción por fases)
+
+| Documento | Qué es | Estado |
+|---|---|---|
+| `RBAC_INTERNO_SIMPLIALEADS.md` | 11 roles internos finos por encima del gate `platform_admin`, capacidades, auditoría inmutable, gestión de personal interno — Fase A desplegada; 2FA/step-up, aprobaciones maker/checker y el módulo de Marketing quedan en fases siguientes | 🟢 |
+
 ## `operacion/` — Operación de la plataforma (🟢 vivo)
 
 | Documento | Qué es | Estado |

@@ -5,6 +5,7 @@ import { Activity, LogOut, ShieldCheck } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useAuth } from "@/context/useAuth";
+import { hasInternalCapability } from "@/domain/auth/internalPermissions";
 import type {
     ActivationsSubTab,
     AdminPortalTab,
@@ -12,6 +13,7 @@ import type {
     FinanceSubTab,
     OrgFilter,
 } from "@/features/admin/model/types";
+import { SecurityTab } from "./security/SecurityTab";
 import {
     effectiveProviderStatus,
     PROVIDER_STATUS_LABELS,
@@ -45,10 +47,16 @@ const ADMIN_TAB_META: Record<AdminPortalTab, { title: string; description: strin
         title: "Operación",
         description: "Supervisa proveedores, incidentes y avisos operativos de SimpliaLeads.",
     },
+    security: {
+        title: "Seguridad",
+        description: "Usuarios internos, roles y auditoría del portal /admin.",
+    },
 };
 
 export const AdminPortalPage = () => {
-    const { role, user, signOut } = useAuth();
+    const { role, user, signOut, internalRoles } = useAuth();
+    const canSeeSecurityTab = hasInternalCapability(internalRoles, "manage_internal_staff")
+        || hasInternalCapability(internalRoles, "view_audit_log");
     const [activeTab, setActiveTab] = useState<AdminPortalTab>("companies");
     const [companiesSubTab, setCompaniesSubTab] = useState<CompaniesSubTab>("subscriptions");
     const [financeSubTab, setFinanceSubTab] = useState<FinanceSubTab>("plans");
@@ -121,6 +129,7 @@ export const AdminPortalPage = () => {
                         <TabsTrigger value="finance">Finanzas</TabsTrigger>
                         <TabsTrigger value="support">Soporte</TabsTrigger>
                         <TabsTrigger value="operations">Operación</TabsTrigger>
+                        {canSeeSecurityTab && <TabsTrigger value="security">Seguridad</TabsTrigger>}
                     </TabsList>
                     </div>
                     <TabsContent value="companies">
@@ -175,6 +184,11 @@ export const AdminPortalPage = () => {
                     <TabsContent value="operations">
                         <OperationsTab />
                     </TabsContent>
+                    {canSeeSecurityTab && (
+                        <TabsContent value="security">
+                            <SecurityTab />
+                        </TabsContent>
+                    )}
                 </Tabs>
             </main>
         </div>

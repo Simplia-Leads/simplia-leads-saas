@@ -3,6 +3,7 @@ import type { AuthError, User } from '@supabase/supabase-js';
 import type { SubscriptionStatus } from '@/infrastructure/supabase/BillingClient';
 import type { OrganizationAccessState } from '@/domain/billing/trialLifecycle';
 import type { PlanTier } from '@/domain/billing/planTier';
+import type { InternalRoleCode } from '@/domain/auth/internalPermissions';
 
 export type UserRole = 'platform_admin' | 'company_owner' | 'company_admin' | 'project_admin' | 'marketing' | 'operator' | 'viewer';
 
@@ -25,6 +26,12 @@ export interface AuthContextType {
     organizationId: string | null;
     /** true while a platform_admin has an active "Ver dashboard"/view-as session (src/lib/adminViewContext.ts). */
     isAdminViewingAs: boolean;
+    /**
+     * Roles internos FINOS del staff de Simplia (public.internal_role_assignments),
+     * asignados por encima del gate grueso role==='platform_admin'. Vacío para
+     * cualquier usuario que no sea platform_admin. Ver src/domain/auth/internalPermissions.ts.
+     */
+    internalRoles: InternalRoleCode[];
     onboardingCompleted: boolean;
     subscriptionStatus: SubscriptionStatus | null;
     paymentGateSatisfied: boolean;
