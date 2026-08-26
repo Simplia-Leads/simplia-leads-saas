@@ -510,21 +510,43 @@ auditoría correcta.
 ejecución donde el matcher no haya clasificado también `cita_agendada` en paralelo, seguiría sin fila — no se
 encontró ningún caso real así en las conversaciones probadas, pero no está descartado por diseño.
 
-### 7.4 Cómo se obtiene la evidencia hoy (no hay UI todavía)
+### 7.4 Cómo se obtiene la evidencia hoy: nueva sección "Detalle de SQLs calificados" en Facturación
 
-No existe ningún botón "ver por qué" en Facturación. La evidencia hoy se obtiene de dos formas, ninguna
-integrada:
+**Cerrado el mismo día, a pedido explícito del usuario** ("debe de existir en la UI así super completo para
+poder ver de tal SQL cuándo fue y por qué... para que los usuarios sepan el porqué se le cobra eso y de qué
+fecha"). Se construyó `QualifiedLeadsEvidenceSection` (`src/features/billing/ui/QualifiedLeadsEvidenceSection.tsx`),
+montada en `FacturacionPage.tsx` justo debajo de la tarjeta agregada "SQLs calificados" de
+`PlanUsageSection`. Es un desplegable colapsado por defecto (evidencia de auditoría, no algo que un negocio
+necesite ver todos los días) que al abrirse muestra, por cada lead facturado en el período de facturación
+actual: **fecha y hora exactas** (`fmtDateTime`, zona `America/Guayaquil`) y **el motivo en español llano**
+(`sql_reason`, ej. "Cita o reunión confirmada por el cliente") — nunca el nombre interno de la plantilla
+(`PLANTILLA_...`), que sería jerga técnica ilegible para el cliente — sigue el patrón ya establecido de no
+exponer nombres internos al usuario. Un lead sin fila de auditoría (dato histórico previo al fix de §7.3, o el caso residual
+de §7.3 sin cerrar al 100%) se muestra como "Sin registro de auditoría para esta fecha" en vez de una celda
+vacía o un error.
 
-1. **Por lead, en Calidad**: el panel `LeadAuditTrailPanel` (construido hoy, ver §6.6) muestra la fila de
-   auditoría de un lead SI se abre su historial individual — no hay una vista agregada de "estos son los 35
-   leads facturados este período y esta es la razón de cada uno".
-2. **Por SQL directo**, cruzando `billing_qualified_leads` (filtrado por `organization_id` y
-   `first_qualified_at` dentro del período) contra `lead_sql_classifications` (por `conversation_id`,
-   quedándose con la fila de `sql_status=true` más antigua) — la consulta usada para la tabla de §7.2.
+**Arquitectura — sin Edge Function nueva**: ambas tablas fuente (`billing_qualified_leads` y
+`lead_sql_classifications`) ya tienen RLS de lectura para miembros de la organización
+(`is_organization_member(organization_id) OR check_is_platform_admin()`), confirmado por consulta directa a
+`pg_policies` antes de construir — mismo patrón que `LeadAuditTrailPanel`/`LeadAuditTrailClient.ts`
+(Calidad). El cliente nuevo, `src/infrastructure/supabase/QualifiedLeadsEvidenceClient.ts`, hace dos
+`select` (uno a cada tabla) y cruza en memoria por `conversation_id`, quedándose con la fila de
+`sql_status=true` más antigua de `lead_sql_classifications` por conversación — la misma que
+`billing_qualified_leads` marcó como "primera vez calificada". El rango de fechas usado
+(`current_period_start` ≤ `first_qualified_at` < `next_renewal_at`) es **el mismo que usa el backend**
+(`payments-onboarding-api/index.ts`, líneas ~2448-2449, para calcular `qualified_leads_count`), así que el
+detalle siempre suma exactamente el número que ya muestra la tarjeta agregada — nunca puede desalinearse.
+`src/features/billing/hooks/useQualifiedLeadsEvidence.ts` es el hook que envuelve el cliente con estado de
+carga/cancelación.
 
-**No se construyó una UI nueva para esto en esta sesión** — el pedido original era verificar y documentar, y
-construir una vista agregada de evidencia de facturación es una pieza de producto nueva, no un ajuste menor;
-queda identificada como pendiente real, no como algo ya resuelto.
+**Verificado**: `npm run check` completo en verde (typecheck de `src/`, `typecheck:functions`, batería de
+tests unitarios, build de producción) tras la implementación — sin regresiones en el resto de Facturación.
+Desplegado a producción el mismo día (`npx wrangler deploy`, versión `532640d9-1a40-460a-bbdc-9020cad47a14`).
+**No verificado con un login real via Playwright en esta sesión** — no se contaba con la contraseña
+confirmada del `platform_admin` para entrar como Test 3 en el entorno ya desplegado; la verificación de
+código (tipos correctos, RLS confirmada por SQL, build limpio) es la evidencia disponible hoy. Queda como
+pendiente real una captura de pantalla de la sección abierta con datos reales de Test 3, no como algo ya
+resuelto.
 
 ## 8. Flujo completo: de un mensaje del cliente a un cargo en la factura
 

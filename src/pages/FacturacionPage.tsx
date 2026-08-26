@@ -2,8 +2,10 @@ import { useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { CalendarClock, ShieldAlert } from 'lucide-react';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
+import { useAuth } from '@/context/useAuth';
 import { BillingProfileForm } from '@/features/billing/ui/BillingProfileForm';
 import { PlanUsageSection } from '@/features/billing/ui/PlanUsageSection';
+import { QualifiedLeadsEvidenceSection } from '@/features/billing/ui/QualifiedLeadsEvidenceSection';
 import { BillingPeriodsSection } from '@/features/billing/ui/BillingPeriodsSection';
 import { InvoicesSection } from '@/features/billing/ui/InvoicesSection';
 import { PageHeader } from '@/shared/ui/brand';
@@ -24,6 +26,7 @@ const EMPTY_BILLING_PERIODS: MyBillingPeriod[] = [];
  * ['my-billing-periods'] query; only the invoice list has its own query key.
  */
 const FacturacionPage = () => {
+    const { organizationId } = useAuth();
     const periodsQuery = useQuery({
         queryKey: ['my-billing-periods'],
         queryFn: () => paymentsOnboardingClient.listMyBillingPeriods(),
@@ -79,6 +82,12 @@ const FacturacionPage = () => {
             )}
 
             <PlanUsageSection subscription={subscription} estimate={estimate} />
+
+            <QualifiedLeadsEvidenceSection
+                organizationId={organizationId}
+                periodStart={subscription?.current_period_start ?? null}
+                periodEnd={estimate?.next_renewal_at ?? null}
+            />
 
             <section className="space-y-4">
                 <div>
