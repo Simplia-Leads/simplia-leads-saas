@@ -378,17 +378,22 @@ su efecto con varias conversaciones — mismo criterio que el hallazgo del §3.7
 (bloqueante) antes de construir la guarda determinista del §47. Queda como
 pendiente para una sesión de depuración dedicada.
 
-### 6.4 Canal widget de sitio web — verificado funcional
+### 6.4 Canal widget de sitio web — verificado funcional END-TO-END
 
-HTML mínimo local con el script de embed real de Coriesgos, abierto con
-Playwright: la burbuja carga con la marca real ("test", "We are online"),
-"Start Conversation" abre el chat, un mensaje entrante dispara el MISMO
-webhook de n8n (verificado: ejecución `23360`, mismo `Wait_0s` de producción
-de 90s), y el bot responde con la bienvenida correcta + etiqueta `bienvenida`
-aplicada. Mismo backend que Telegram/API — el canal en sí no tiene lógica
-propia que pudiera fallar distinto.
+Primero un smoke test (bienvenida + etiqueta), y después **el guion completo hasta una cita real
+confirmada**, escrito letra por letra en el input del widget con Playwright (no por API): intención
+implícita → P2 con número suelto → presupuesto en texto libre → `PLANTILLA_LEAD_CALIFICADO` → aceptar →
+fecha/hora en lenguaje natural → confirmación. La captura final muestra la conversación completa dentro del
+widget, terminando en "¡Su cita ha sido agendada con éxito!".
 
-![Widget de sitio web](evidencia_reparto_test3_2026-08-25/10_widget_sitio_web.png)
+![Widget de sitio web, smoke test inicial](evidencia_reparto_test3_2026-08-25/10_widget_sitio_web.png)
+
+![Conversación completa por widget hasta la cita confirmada](evidencia_reparto_test3_2026-08-25/11_widget_cita_confirmada.png)
+
+Verificado por SQL para esta conversación (Valeria Nuñez, canal `SITIO WEB`): fila real en
+`scheduled_appointments`, etiquetas finales `{cita_agendada, interesado}`, y las 3
+`lead_qualifying_answers` con los valores exactos. El lead aparece correctamente en el dashboard real con
+canal "SITIO WEB" — ver §6.8.
 
 ### 6.5 Botón manual "Completada"/"No se presentó" — verificado en la UI real
 
@@ -410,20 +415,36 @@ alcance o descalificado").
 
 ![Panel de auditoría en Calidad](evidencia_reparto_test3_2026-08-25/09_panel_auditoria_calidad.png)
 
+**Recorrido completo, con el lead de la cita real por widget (Valeria Nuñez)**: la tabla "Citas Agendadas" de
+Seguimiento la muestra con canal "SITIO WEB"; en Calidad aparece en "Leads evaluados" con nivel **Caliente**,
+puntaje 115, estado "Cita agendada · Interesado"; su historial muestra la conversación real completa MÁS el
+panel de auditoría con las 3 capturas (`Producto de interés: Seguro de Vehículo Todo Riesgo`, `Necesidad
+principal: Pérdida total por hurto`, `Presupuesto estimado: Unos 35 dólares al mes`) y el estado "Agendada" —
+todo el sistema (widget → n8n → auditoría → dashboard) consistente de punta a punta.
+
+![Seguimiento completo, con Valeria Nuñez (canal SITIO WEB)](evidencia_reparto_test3_2026-08-25/13_seguimiento_completo.png)
+
+![Calidad completo, con Valeria Nuñez en Caliente](evidencia_reparto_test3_2026-08-25/14_calidad_completo.png)
+
+![Historial + auditoría completa de Valeria Nuñez](evidencia_reparto_test3_2026-08-25/12_historial_completo_auditoria.png)
+
+También se recorrieron Estrategia, Embudo y Conversaciones sin errores de consola nuevos (solo un warning de
+anidación de DOM preexistente en `FollowupQueueTable`, no relacionado con los cambios de hoy).
+
 ### 6.7 Reporte Word de esta ronda
 
 `docs/operacion/REPORTE_VERIFICACION_TEST3_TEST4_2026-08-25.docx` (comiteado al repo) cubre §6 completo más
 `EVIDENCIA_QA_REUNIONES_TEST4_2026-08-25.md`, con las capturas incrustadas: resumen ejecutivo, metodología,
 los 4 bugs corregidos con su cuadro de veredicto, el hallazgo abierto, la cita completa de punta a punta, la
 primera verificación de Test 4, el canal widget, y el botón manual + panel de auditoría en la UI real.
+**Actualizado tras la segunda ronda** con el recorrido completo del widget y del dashboard.
 
-### 6.8 Deploy a Cloudflare — bloqueado
+### 6.8 Deploy a Cloudflare — dos tokens inválidos
 
-El token de Cloudflare recibido para esta tarea no tiene permisos
-suficientes (`Authentication error [code: 10000]` / `Invalid access token
-[code: 9109]` en `wrangler deploy`/`whoami`). Las pruebas de dashboard de
-6.5/6.6 se hicieron contra `npm run dev` en local, no contra la app
-desplegada — el código ya está en `main` (commit `d0589ef`), pero la versión
-pública en `https://simplia-leads-saas.gerencia-49f.workers.dev` sigue sin el
-botón manual ni el panel de auditoría hasta que se resuelva el token y se
-corra `npm run build && npx wrangler deploy`.
+Dos tokens de Cloudflare distintos recibidos para esta tarea fallan igual, verificado directo contra la API
+de Cloudflare (no solo `wrangler`): `curl .../user/tokens/verify` responde
+`{"success":false,"errors":[{"code":1000,"message":"Invalid API Token"}]}` para ambos — no es un problema de
+permisos, el token en sí no autentica. Las pruebas de dashboard de esta sección se hicieron contra
+`npm run dev` en local, no contra la app desplegada — el código ya está en `main`, pero la versión pública en
+`https://simplia-leads-saas.gerencia-49f.workers.dev` sigue sin el botón manual ni el panel de auditoría
+hasta que se resuelva el token y se corra `npm run build && npx wrangler deploy`.

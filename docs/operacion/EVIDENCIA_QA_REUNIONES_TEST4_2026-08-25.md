@@ -58,15 +58,30 @@ inflan el SQL count; intención comercial explícita SÍ lo hace), esta vez en u
 preguntas filtro** — `PLANTILLA_LEAD_CALIFICADO` correctamente NUNCA aparece (está gateada en
 `hasQualifyingTree`), confirmando que el gate funciona en ambas direcciones.
 
-## 4. Qué queda pendiente para Test 4
+## 4. Reunión completa de punta a punta — verificado
 
-- No se completó una reunión de punta a punta (evento de Calendar + 2 correos) por límite de tiempo de la
-  sesión — Test 3 sí lo verificó completo (ver `EVIDENCIA_QA_REPARTO_PRODUCTO_TEST3_2026-08-25.md` §6.2).
-  El mecanismo de confirmación es el mismo compilador/matcher para ambos objetivos, así que el riesgo
-  residual es bajo, pero no es lo mismo que verlo pasar en este negocio en concreto.
+Conversación real, memoria intacta en un solo proceso (Marta Sol, conversación 14): interés explícito en un
+producto real del catálogo ("Sofá modular Milano") → el bot pide ciudad/país para resolver zona horaria →
+correo electrónico → fecha y hora en lenguaje natural ("El próximo martes a las 10am") → confirmación real:
+
+> ✅ 📅 Listo, Marta Sol. Su reunión ha sido registrada correctamente.
+> martes, 1 de septiembre de 2026 a las 10:00, hora de Quito, Ecuador · Para el equipo: 2026-09-01 a las
+> 17:00, hora del negocio · Plataforma: Google Meet · Invitación enviada a marta.sol@example.com
+
+Verificado por SQL: fila real en `scheduled_appointments` (`17:00:00`, `status='scheduled'`, `product='Sofa
+modular Milano'` — canonicalizado correctamente contra el catálogo), etiquetas finales `{cita_agendada,
+interesado}` (nunca se pierde el `interesado`, gracias al fix de `N8N_WORKFLOW.md §49`), y
+`lead_sql_classifications`/`lead_appointment_status_events` con la secuencia completa
+`interesado → pending_data → scheduled`.
+
+## 5. Qué queda pendiente para Test 4
+
 - No se probó la fuga parcial de instrucción interna (§6.3 del documento de Test 3) específicamente en
   reuniones — es la misma cadena de prompt compilado, así que es razonable esperar el mismo comportamiento,
-  pero no se confirmó.
+  pero no se confirmó directamente en este negocio.
+- No se verificó el envío real de los 2 correos (cliente + negocio) ni la creación real del evento de
+  Calendar más allá de lo que el propio mensaje de confirmación reporta — verificar el buzón/calendario real
+  queda fuera del alcance de esta sesión.
 
 ## 5. Estado dejado en Test 4
 
