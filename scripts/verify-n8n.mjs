@@ -539,6 +539,21 @@ const REGLAS = [
         },
     },
     {
+        id: "§52 auditoria SQL tambien registra tiene_dudas y cita_agendada",
+        ambos: true,
+        porque: "'label lead' agrega interesado tambien para tiene_dudas y cita_agendada (§41/§49), pero 'sql classification gate' solo miraba pipeline_stage==='interesado' directo: un lead facturado como SQL por pedir asesor o confirmar una cita se quedaba SIN ninguna fila de auditoria que explique el motivo. Encontrado 2026-08-25 cruzando public.billing_qualified_leads (lo que se factura) contra lead_sql_classifications (el porque) para conversaciones reales de Test 3.",
+        check: (w) => {
+            const gate = nodo(w, "sql classification gate");
+            const condiciones = JSON.stringify(gate.parameters?.conditions?.conditions ?? []);
+            const replacement = nodo(w, "log sql classification").parameters.options?.queryReplacement ?? "";
+            return /tiene_dudas/.test(condiciones)
+                && /cita_agendada/.test(condiciones)
+                && /tiene_dudas/.test(replacement)
+                && /cita_agendada/.test(replacement)
+                && /Cita o reunion confirmada por el cliente/.test(replacement);
+        },
+    },
+    {
         id: "§47 guarda determinista para pregunta bloqueante con respuesta ajena",
         ambos: true,
         porque: "N8N_WORKFLOW.md §46/§47: 3 refuerzos de texto en el prompt estatico no mejoraron de forma medible (~20-33% de acierto) el caso de una pregunta BLOQUEANTE con una respuesta que no encaja. El fix real es esta guarda determinista: QUALIFYING_BLOQUEANTE_NODES + QUALIFYING_ENFORCE_GATE, insertados EN SERIE entre BOT_LOAD_MEMORY y RAG_GATE (nunca como rama paralela — la primera version SI lo hizo, disparo BOT_BUILD_REQUEST dos veces por turno y rompio produccion, revertido de inmediato). BOT_BUILD_REQUEST agrega el texto a un `finalSystemContent` nuevo, nunca reasignando el `systemContent` original (`const` — reasignarlo revento con 'Assignment to constant variable' la primera vez, tambien revertido). Medido en vivo tras el fix: 10 de 10 reformularon bien.",

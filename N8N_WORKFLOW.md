@@ -3167,3 +3167,34 @@ confundir "aceptar avanzar con esta calificación" con "pedir agendar otra".
 solo texto en los dos archivos (`_shared/qualifying-tree.ts` y `src/domain/bre/qualifyingTree.ts`). Verificado
 con una conversación nueva de punta a punta: tras aceptar avanzar, el bot pidió directamente fecha/hora, sin
 volver al árbol.
+
+## §52 — La auditoría SQL no registraba el motivo cuando se calificaba por dudas o por confirmar · 2026-08-25
+
+Encontrado cruzando `public.billing_qualified_leads` (lo que realmente se factura) contra
+`public.lead_sql_classifications` (el porqué, §42) para conversaciones reales de Test 3: de 35 leads
+facturados como SQL en el período actual, más de la mitad — incluida la cita completa verificada de punta a
+punta ese mismo día — no tenían NINGUNA fila de auditoría que explicara el motivo. Detalle completo con la
+tabla de evidencia real: `docs/operacion/EVIDENCIA_QA_REPARTO_PRODUCTO_TEST3_2026-08-25.md` §7.
+
+**Causa**: `label lead` (§41/§49) agrega `interesado` también cuando `pipeline_stage` es `tiene_dudas` (pidió
+un asesor) o `cita_agendada` (confirmó una cita/reunión) — la ETIQUETA queda correcta, por eso
+`billing_qualified_leads` (que lee `cw.conversation_label_events`, no depende de esta auditoría) factura
+bien. Pero `sql classification gate` — el nodo que decide si se escribe la fila de auditoría — solo miraba
+`pipeline_stage === 'interesado'` directo, dejando `tiene_dudas` y `cita_agendada` sin ningún rastro de
+POR QUÉ se facturaron.
+
+**Fix**: se amplió la condición de `sql classification gate` (de 2 a 4 condiciones, mismo combinador `or`)
+para incluir también `tiene_dudas` y `cita_agendada`, y `log sql classification` ahora da una razón
+específica por caso: `interesado` → "Intencion comercial explicita detectada"; `tiene_dudas` → "Solicito
+hablar con un asesor o tiene dudas que requieren atencion humana"; `cita_agendada` → "Cita o reunion
+confirmada por el cliente". Cambio de solo condición y texto, sin nodos nuevos.
+Script: `scripts/n8n_fix_sql_audit_missing_confirmations.mjs`. Regla `§52` en `verify:n8n`.
+
+Verificado con dos conversaciones nuevas contra Test 3: una que pide asesor (queda registrada como
+`PLANTILLA_CLIENTE_TIENE_DUDAS`) y una cita completa nueva (queda registrada como `PLANTILLA_CONFIRMACION`,
+además de la fila ya existente de cuando el lead aceptó avanzar) — ambas con su fila de auditoría correcta
+esta vez.
+
+**No cierra el 100% de los casos**: una confirmación detectada solo por `EXTRACT_CONFIRMATION_TEMPLATE`, en
+una ejecución donde el matcher no haya clasificado también `cita_agendada` en paralelo, seguiría sin fila —
+no se encontró ningún caso real así en las conversaciones probadas, pero no está descartado por diseño.

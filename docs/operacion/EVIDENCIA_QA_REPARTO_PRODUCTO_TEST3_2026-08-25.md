@@ -449,3 +449,147 @@ y ya veía el Worker `simplia-leads-saas`. `npm run build && npx wrangler deploy
 **desplegado** (`Current Version ID: 59cb458f-afd7-4294-80a8-25261816bc6e`,
 `https://simplia-leads-saas.gerencia-49f.workers.dev`). Reverificado el botón manual directamente en
 producción: 8 botones "Completada" encontrados, cero errores de página.
+
+## 7. Evidencia de facturación: ¿de dónde sale el número de "SQLs calificados"?
+
+A pedido explícito del usuario: verificar qué ve un negocio en Facturación sobre sus SQL facturados, y si
+puede evidenciar CUÁLES leads cuentan y POR QUÉ. La respuesta encontrada es un hallazgo real, no solo una
+confirmación — y quedó corregido en el camino.
+
+### 7.1 Lo que Facturación muestra hoy: solo el agregado
+
+`/ajustes/facturacion` (`PlanUsageSection.tsx`) muestra un contador simple: **"SQLs calificados: 35 de 350
+incluidos"**. Sin clic, sin desglose, sin lista de leads, sin razón — el componente solo lee
+`estimate.qualified_leads_count`, un número ya agregado.
+
+![Facturación de Test 3: 35 SQLs calificados, sin ningún desglose](evidencia_reparto_test3_2026-08-25/15_facturacion_sql_calificados.png)
+
+Verificado que el número en sí es correcto: `public.billing_qualified_leads` (la tabla real que alimenta la
+factura — un lead cuenta la PRIMERA vez que su conversación gana la etiqueta `interesado`, de forma
+monotónica) tiene 44 filas históricas para Coriesgos, de las cuales **35 caen dentro del período de
+facturación actual** (desde el 12-ago-2026) — coincide exactamente con lo que muestra la pantalla.
+
+### 7.2 El hallazgo: hasta hoy, la mitad de esos 35 no tenían ninguna fila que explique el porqué
+
+`public.billing_qualified_leads` **no tiene ninguna columna de motivo** (solo
+`organization_id`/`chatwoot_conversation_id`/`first_qualified_at`) — la única fuente que SÍ explica el
+porqué es la auditoría construida hoy mismo, `public.lead_sql_classifications` (`trigger_template`,
+`sql_reason`). Cruzando las dos tablas para los 35 leads del período actual:
+
+| Rango de conversaciones | Tienen fila de auditoría (el porqué) |
+|---|---|
+| Anteriores a hoy (conv. 10-35) | **No** — la auditoría no existía todavía |
+| conv. 36, 37 (después del fix de §7.3) | **Sí** — `PLANTILLA_DATOS_INCOMPLETOS`/`PLANTILLA_CLIENTE_TIENE_DUDAS` |
+| conv. 38, 39 | No — clasificados antes del fix de §7.3, por `tiene_dudas`/`cita_agendada` sin cubrir |
+| conv. 40-43 | Sí — estos SÍ pasaron por `PLANTILLA_DATOS_INCOMPLETOS`, que ya estaba cubierto desde el principio |
+| conv. 44-48 (incluida la cita real por widget, Valeria Nuñez) | No — calificaron por `cita_agendada`/`tiene_dudas`, el hueco exacto que describe §7.3 |
+
+Es decir: **incluso la cita completa verificada en §6 (Valeria Nuñez, conv. 48) — la pieza central de
+evidencia de esta sesión — se facturó como SQL sin dejar ningún registro de auditoría que lo explique**,
+hasta el fix de §7.3. Si hoy alguien preguntara "¿por qué se facturó el lead 48?", la única respuesta posible
+habría sido "porque tiene la etiqueta `interesado`" — sin poder decir si fue por pedir un asesor, por
+confirmar una cita, o por expresar interés explícito.
+
+### 7.3 El fix: `sql classification gate` no cubría `tiene_dudas` ni `cita_agendada`
+
+**Causa**: `label lead` (§41/§49) agrega la etiqueta `interesado` también cuando `pipeline_stage` es
+`tiene_dudas` (pidió un asesor) o `cita_agendada` (confirmó una cita/reunión) — la ETIQUETA queda correcta,
+por eso `billing_qualified_leads` factura bien. Pero `sql classification gate` — el nodo que decide si se
+escribe una fila de auditoría — solo miraba `pipeline_stage === 'interesado'` directo, dejando esos dos casos
+sin ningún rastro de POR QUÉ.
+
+**Fix**: se amplió la condición de `sql classification gate` para incluir también `tiene_dudas` y
+`cita_agendada`, con una razón específica para cada caso
+(`N8N_WORKFLOW.md §52`, `scripts/n8n_fix_sql_audit_missing_confirmations.mjs`, regla `§52` en `verify:n8n`).
+Verificado con dos conversaciones nuevas: una que pide asesor (`PLANTILLA_CLIENTE_TIENE_DUDAS` → "Solicitó
+hablar con un asesor o tiene dudas que requieren atención humana") y una cita completa nueva
+(`PLANTILLA_CONFIRMACION` → "Cita o reunión confirmada por el cliente") — ambas quedaron con su fila de
+auditoría correcta.
+
+**Sigue sin cerrar el 100%**: una confirmación detectada solo por `EXTRACT_CONFIRMATION_TEMPLATE`, en una
+ejecución donde el matcher no haya clasificado también `cita_agendada` en paralelo, seguiría sin fila — no se
+encontró ningún caso real así en las conversaciones probadas, pero no está descartado por diseño.
+
+### 7.4 Cómo se obtiene la evidencia hoy (no hay UI todavía)
+
+No existe ningún botón "ver por qué" en Facturación. La evidencia hoy se obtiene de dos formas, ninguna
+integrada:
+
+1. **Por lead, en Calidad**: el panel `LeadAuditTrailPanel` (construido hoy, ver §6.6) muestra la fila de
+   auditoría de un lead SI se abre su historial individual — no hay una vista agregada de "estos son los 35
+   leads facturados este período y esta es la razón de cada uno".
+2. **Por SQL directo**, cruzando `billing_qualified_leads` (filtrado por `organization_id` y
+   `first_qualified_at` dentro del período) contra `lead_sql_classifications` (por `conversation_id`,
+   quedándose con la fila de `sql_status=true` más antigua) — la consulta usada para la tabla de §7.2.
+
+**No se construyó una UI nueva para esto en esta sesión** — el pedido original era verificar y documentar, y
+construir una vista agregada de evidencia de facturación es una pieza de producto nueva, no un ajuste menor;
+queda identificada como pendiente real, no como algo ya resuelto.
+
+## 8. Flujo completo: de un mensaje del cliente a un cargo en la factura
+
+Documentado a pedido explícito del usuario — el recorrido completo, no solo los pasos que fallaron.
+
+1. **El cliente escribe** (Telegram, widget de sitio web, o WhatsApp) → Chatwoot recibe el mensaje → dispara
+   el webhook de n8n con el mismo payload sin importar el canal (`N8N_WORKFLOW.md`, "Resolve Business").
+2. **`PIPELINE_STAGE_MATCHER`** (código determinista, sin IA) clasifica la respuesta que el bot ACABA de
+   generar contra un catálogo cerrado de plantillas conocidas (`bre-matcher.ts`), y produce dos valores:
+   `matched_template` (la plantilla, o vacío si el texto no calzó con ninguna) y `pipeline_stage` (el estado
+   resultante: `bienvenida`, `solicita_informacion`, `interesado`, `tiene_dudas`, `cita_agendada`,
+   `desinteresado`). Por qué determinista y no otra llamada a IA: la clasificación decide dinero
+   (facturación) y estado del embudo — dejarla a criterio de un segundo modelo introduciría no-determinismo
+   justo donde más se necesita repetibilidad.
+3. **`label lead`** escribe esa etiqueta en Chatwoot — y, desde hoy (§41/§49), agrega también `interesado`
+   cuando el estado es `tiene_dudas` o `cita_agendada`, porque ambos representan intención comercial real
+   aunque el matcher los clasifique con un nombre distinto (`DEFINICION_OPERATIVA_SQL_v1.0.md`).
+4. **`chatwoot-label-webhook`** (Edge Function) reacciona al cambio de etiqueta REAL en Chatwoot (no a lo que
+   n8n cree que escribió) y anota el delta en `cw.conversation_label_events` — un log de eventos, no un
+   estado mutable. Por qué append-only: las etiquetas se sobreescriben en cada mensaje (Chatwoot reemplaza el
+   set completo), así que si se facturara leyendo el estado ACTUAL de las etiquetas, un lead que alguna vez
+   fue `interesado` y luego pasó a `cita_agendada` dejaría de contar — el log de eventos preserva que el
+   evento sí ocurrió.
+5. **`run_qualified_leads_metering()`** (cron cada 15 min) lee ese log y, la PRIMERA vez que una conversación
+   gana la etiqueta `interesado`, inserta una fila en `public.billing_qualified_leads` — monotónico a
+   propósito: un lead que pierde y recupera la etiqueta no se cuenta dos veces.
+6. **`/ajustes/facturacion`** cuenta las filas de `billing_qualified_leads` del período actual y las muestra
+   como "SQLs calificados: X de Y incluidos" — un número agregado, sin desglose (§7.1).
+7. **En paralelo, desde hoy** (§42/§52): si el mismo turno que aplicó `interesado` (o `PLANTILLA_NO_APLICA`
+   para una descalificación) pasa por `sql classification gate`, se escribe TAMBIÉN una fila en
+   `public.lead_sql_classifications` con la plantilla exacta y la razón — la única pieza del sistema que
+   explica el PORQUÉ, separada a propósito de la que decide CUÁNTO SE FACTURA (paso 5), para que un cambio en
+   la auditoría nunca pueda alterar por accidente un cobro real.
+8. **En Calidad**, el panel `LeadAuditTrailPanel` de un lead individual lee esa tabla directamente (RLS, sin
+   Edge Function) y la muestra junto al historial de la conversación — hoy la única forma de ver el porqué,
+   uno por uno (§7.4).
+
+## 9. Nota interna — alineación con la definición de "lead calificado" de Meta (NO exponer en la app)
+
+**Esta sección es exclusivamente para documentación interna.** El texto y el razonamiento de esta sección no
+deben aparecer en ningún lugar de la aplicación ni del SaaS visible al cliente (ni en Facturación, ni en
+Calidad, ni en ningún correo) — es contexto de negocio para quien mantiene el producto, no una explicación
+que el cliente final necesite ni deba ver.
+
+La reclasificación del 2026-08-24 (`4adb86b`, "interesado deja de sobre-contar SQL, alineado a la definición
+de Meta") redujo qué plantillas cuentan como `interesado` precisamente porque el conteo se estaba inflando
+con interacciones puramente informativas (preguntar una ciudad, listar sedes, un agradecimiento genérico) que
+NO representan un lead calificado bajo ningún estándar razonable de calificación comercial — el mismo
+estándar que Meta aplica a los "Qualified Leads" que sus propios anunciantes reportan de vuelta a la
+plataforma vía Conversions API para que el algoritmo de entrega de anuncios optimice hacia leads de calidad,
+no hacia volumen bruto de clics o conversaciones iniciadas.
+
+**Por qué esto importa más allá de la exactitud interna**: varios negocios de este SaaS ya envían eventos de
+Meta CAPI (`meta-capi`, ver CLAUDE.md "Meta CAPI/Ads gotcha") usando las mismas conversaciones que este
+sistema clasifica. Si el número de "SQLs calificados" que se le factura al negocio divergiera sistemáticamente
+de lo que ese mismo negocio reporta como lead de calidad a Meta para optimizar sus anuncios, quedarían dos
+definiciones de "lead calificado" corriendo en paralelo para el mismo negocio y la misma data —
+inconsistencia que sería visible y cuestionable tanto de cara al negocio (¿por qué me cobran más SQLs de los
+que reporto a Meta como calificados?) como de cara a Meta (¿por qué el CAPI reporta menos calidad de la que
+el propio negocio paga por gestionar?). Mantener ambas definiciones razonablemente alineadas no es un
+requisito técnico del producto, es una cuestión de coherencia comercial y de credibilidad del cobro.
+
+**Lo que NO se afirma aquí**: no existe en este repositorio ninguna documentación previa que detalle
+parámetros específicos, umbrales o campos exactos de la definición de "Qualified Lead" de Meta más allá de lo
+que ya se resolvió en el commit `4adb86b` y en `DEFINICION_OPERATIVA_SQL_v1.0.md`. Si existe un documento o
+lineamiento más específico de Meta que deba formalizarse aquí, hace falta que el usuario lo aporte — esta
+sección documenta la relación y el motivo de negocio ya establecidos, no inventa criterios nuevos de Meta que
+no se han verificado.
