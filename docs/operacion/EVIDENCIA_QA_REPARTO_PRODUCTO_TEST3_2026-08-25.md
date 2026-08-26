@@ -412,9 +412,10 @@ alcance o descalificado").
 
 ### 6.7 Reporte Word de esta ronda
 
-`D:\tmp\Reporte_Verificacion_Test3_Test4_2026-08-25.docx` (no comiteado, mismo tratamiento que el resto de
-reportes Word de esta sesión) cubre §6 completo más `EVIDENCIA_QA_REUNIONES_TEST4_2026-08-25.md`, con las
-capturas incrustadas.
+`docs/operacion/REPORTE_VERIFICACION_TEST3_TEST4_2026-08-25.docx` (comiteado al repo) cubre §6 completo más
+`EVIDENCIA_QA_REUNIONES_TEST4_2026-08-25.md`, con las capturas incrustadas: resumen ejecutivo, metodología,
+los 4 bugs corregidos con su cuadro de veredicto, el hallazgo abierto, la cita completa de punta a punta, la
+primera verificación de Test 4, el canal widget, y el botón manual + panel de auditoría en la UI real.
 
 ### 6.8 Deploy a Cloudflare — bloqueado
 
