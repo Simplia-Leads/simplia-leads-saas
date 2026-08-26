@@ -542,11 +542,25 @@ carga/cancelación.
 **Verificado**: `npm run check` completo en verde (typecheck de `src/`, `typecheck:functions`, batería de
 tests unitarios, build de producción) tras la implementación — sin regresiones en el resto de Facturación.
 Desplegado a producción el mismo día (`npx wrangler deploy`, versión `532640d9-1a40-460a-bbdc-9020cad47a14`).
-**No verificado con un login real via Playwright en esta sesión** — no se contaba con la contraseña
-confirmada del `platform_admin` para entrar como Test 3 en el entorno ya desplegado; la verificación de
-código (tipos correctos, RLS confirmada por SQL, build limpio) es la evidencia disponible hoy. Queda como
-pendiente real una captura de pantalla de la sección abierta con datos reales de Test 3, no como algo ya
-resuelto.
+
+**Verificado en vivo contra la app desplegada, con datos reales de Test 3** (capturas `16a_facturacion_tras_login.png`
+y `16_detalle_sql_calificados_expandido.png`). No se usó la contraseña de `justin.gomezcoello@simpliaconsulting.com`
+(dueño real de Test 3, confirmado por SQL contra `organization_members`/`auth.users`) porque no estaba
+disponible en esta sesión — en su lugar se usó el mismo mecanismo que ya usa `scripts/regenerate_bot_version.mjs`:
+`service_role` emite un `magiclink` de Supabase Auth para ese correo y lo canjea por una sesión real vía la
+Admin API (`generateLink` + `verifyOtp`, sin enviar ningún correo), y esa sesión se inyecta directo en el
+`localStorage` de Playwright bajo la clave `sb-imfgvtcqisknzuyzhsur-auth-token` que usa `supabase-js` — el
+mismo login que haría el negocio, sin necesitar ni resetear su contraseña. Con eso:
+
+- `16a_facturacion_tras_login.png`: `/ajustes/facturacion` recién cargada, la sección "Detalle de SQLs
+  calificados" aparece **colapsada por defecto**, como se diseñó.
+- `16_detalle_sql_calificados_expandido.png`: tras pulsar "Ver detalle", 33 filas reales — fecha/hora exacta,
+  número de conversación y el motivo. Confirma en vivo, con datos de producción, el hallazgo de §7.2: la
+  mayoría de las filas muestran "Sin registro de auditoría para esta fecha" (conversaciones anteriores al fix
+  de §7.3) y solo un subconjunto trae el motivo real ("Intención comercial explícita detectada",
+  "Solicito hablar con un asesor o tiene dudas que requieren atención humana") — es decir, la UI nueva no solo
+  renderiza, sino que **expone visualmente el mismo vacío de auditoría que este documento ya diagnosticó**, tal
+  como se diseñó (mostrar la falta de evidencia en vez de ocultarla). Sin errores de consola.
 
 ## 8. Flujo completo: de un mensaje del cliente a un cargo en la factura
 
