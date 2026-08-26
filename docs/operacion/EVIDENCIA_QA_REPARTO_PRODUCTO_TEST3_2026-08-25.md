@@ -435,9 +435,12 @@ anidación de DOM preexistente en `FollowupQueueTable`, no relacionado con los c
 
 `docs/operacion/REPORTE_VERIFICACION_TEST3_TEST4_2026-08-25.docx` (comiteado al repo) cubre §6 completo más
 `EVIDENCIA_QA_REUNIONES_TEST4_2026-08-25.md`, con las capturas incrustadas: resumen ejecutivo, metodología,
-los 4 bugs corregidos con su cuadro de veredicto, el hallazgo abierto, la cita completa de punta a punta, la
+los 5 bugs corregidos con su cuadro de veredicto, el hallazgo abierto, la cita completa de punta a punta, la
 primera verificación de Test 4, el canal widget, y el botón manual + panel de auditoría en la UI real.
 **Actualizado tras la segunda ronda** con el recorrido completo del widget y del dashboard.
+**Actualizado de nuevo (misma tarde)** con el deploy a Cloudflare resuelto, la sección "Detalle de SQLs
+calificados" construida en Facturación (§7.4/§9.1 de este documento) y la prueba de punta a punta con el
+lead 100% nuevo (§7.5/§9.2) — las capturas `16a`, `16` y `17` quedaron incrustadas en el Word.
 
 ### 6.8 Deploy a Cloudflare — resuelto
 
