@@ -562,6 +562,44 @@ mismo login que haría el negocio, sin necesitar ni resetear su contraseña. Con
   renderiza, sino que **expone visualmente el mismo vacío de auditoría que este documento ya diagnosticó**, tal
   como se diseñó (mostrar la falta de evidencia en vez de ocultarla). Sin errores de consola.
 
+### 7.5 Prueba de punta a punta con un lead 100% nuevo (a pedido del usuario: "tiene que estar completo todo el flujo")
+
+Las capturas de §7.4 usan el histórico real de Test 3, y por eso la mayoría de filas dicen "Sin registro" —
+son conversaciones previas al fix de §7.3. Para demostrar que el flujo COMPLETO funciona de punta a punta
+para un lead que nace HOY, se corrió una conversación real y nueva por el **widget de sitio web** (no por
+la API de Chatwoot), simulando un cliente de verdad con el teclado, contra el mismo negocio (Coriesgos):
+
+1. **Conversación real por widget** (Playwright escribiendo letra por letra en el `<textarea>` del widget
+   embebido con el `websiteToken` real de Coriesgos, exactamente como un visitante del sitio): saludo →
+   nombre ("María Fernanda Torres") → intención comercial explícita ("Sí, me interesa contratar el seguro de
+   auto todo riesgo, quiero agendar una cita para cotizar") → árbol de preguntas filtro (coberturas,
+   presupuesto) → selección de horario (09:15) → cita confirmada. Conversación nueva, `chatwoot_conversation_id = 57`,
+   nunca antes facturada.
+2. **Verificado por SQL en cada capa, en orden causal**:
+   - `cw.conversation_label_events`: `bienvenida` → `solicita_informacion` → `interesado` → `cita_agendada`+`interesado`,
+     todo entre las 05:57:22 y 05:59:35 UTC de hoy.
+   - `public.lead_sql_classifications`: **2 filas reales**, `PLANTILLA_HORA_OCUPADA` → "Intención comercial
+     explícita detectada" (05:58:48) y `PLANTILLA_CONFIRMACION` → "Cita o reunión confirmada por el cliente"
+     (05:59:26).
+   - `public.lead_qualifying_answers`: 3 capturas reales — `producto_interes = "Seguro de Vehículo Todo
+     Riesgo"`, `necesidad_principal = "Pérdida total por hurto, Daños a terceros (RCE)"`, `rango_inversion =
+     "Alrededor de 3.000.000 de pesos al año"`.
+   - `public.scheduled_appointments`: fila real, `appointment_time = 09:15:00`.
+   - `public.billing_qualified_leads`: fila real, `first_qualified_at = 2026-08-26 05:57:22` — **la promovió
+     el cron `billing-qualified-leads-metering` solo, sin intervención manual**, confirmando que el camino
+     automático de producción (no un script de prueba) es el que efectivamente factura al lead.
+3. **Captura final en la UI real**, con la misma sesión minteada de §7.4: la fila `#57` (resaltada) muestra
+   **"Intención comercial explícita detectada"** — un motivo real, en español llano, para un lead que no
+   existía hace 10 minutos. Cero errores en `n8n_error_logs` durante toda la prueba.
+
+![Lead nuevo (María Fernanda Torres, conv. 57) con motivo real en Facturación](evidencia_reparto_test3_2026-08-25/17_detalle_sql_lead_nuevo_maria_torres.png)
+
+Esto cierra la demostración: **mensaje del cliente → clasificación → etiqueta → auditoría → conteo de
+facturación → UI**, las 6 capas, verificadas hoy con un lead que nunca había existido, sin ningún paso
+manual salvo enviar los mensajes del propio "cliente" de prueba. El propio `n8n_set_wait_seconds.mjs
+--pruebas` usado para esta corrida fue restaurado a `--produccion` inmediatamente después
+(verificado con el mismo script en modo lectura).
+
 ## 8. Flujo completo: de un mensaje del cliente a un cargo en la factura
 
 Documentado a pedido explícito del usuario — el recorrido completo, no solo los pasos que fallaron.
