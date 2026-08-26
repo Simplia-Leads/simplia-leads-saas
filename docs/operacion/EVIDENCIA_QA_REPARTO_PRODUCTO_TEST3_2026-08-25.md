@@ -439,12 +439,13 @@ los 4 bugs corregidos con su cuadro de veredicto, el hallazgo abierto, la cita c
 primera verificación de Test 4, el canal widget, y el botón manual + panel de auditoría en la UI real.
 **Actualizado tras la segunda ronda** con el recorrido completo del widget y del dashboard.
 
-### 6.8 Deploy a Cloudflare — dos tokens inválidos
+### 6.8 Deploy a Cloudflare — resuelto
 
-Dos tokens de Cloudflare distintos recibidos para esta tarea fallan igual, verificado directo contra la API
-de Cloudflare (no solo `wrangler`): `curl .../user/tokens/verify` responde
-`{"success":false,"errors":[{"code":1000,"message":"Invalid API Token"}]}` para ambos — no es un problema de
-permisos, el token en sí no autentica. Las pruebas de dashboard de esta sección se hicieron contra
-`npm run dev` en local, no contra la app desplegada — el código ya está en `main`, pero la versión pública en
-`https://simplia-leads-saas.gerencia-49f.workers.dev` sigue sin el botón manual ni el panel de auditoría
-hasta que se resuelva el token y se corra `npm run build && npx wrangler deploy`.
+Dos tokens fallaron contra `GET /user/tokens/verify` (`Invalid API Token`, código 1000) — pero ese endpoint
+exige un permiso ("User API Tokens") que un token scopeado solo a Workers no tiene; probarlo así fue un error
+de diagnóstico, no un problema del token. Confirmado contra los endpoints reales
+(`GET /accounts/{id}` y `GET /accounts/{id}/workers/scripts`): el segundo token sí autenticaba correctamente
+y ya veía el Worker `simplia-leads-saas`. `npm run build && npx wrangler deploy` corrió sin problemas —
+**desplegado** (`Current Version ID: 59cb458f-afd7-4294-80a8-25261816bc6e`,
+`https://simplia-leads-saas.gerencia-49f.workers.dev`). Reverificado el botón manual directamente en
+producción: 8 botones "Completada" encontrados, cero errores de página.
