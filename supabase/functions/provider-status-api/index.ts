@@ -16,6 +16,21 @@ import {
     type ParsedProviderIncident,
     type ProviderAggregateStatus,
 } from "./providerStatusModel.ts";
+import { requireCapabilityForAction, resolveInternalRoleCodes } from "../_shared/internal-auth.ts";
+import type { InternalCapability } from "../_shared/internal-permissions.ts";
+
+// Fase D del RBAC interno: técnico administra, cualquiera con visión general
+// (view_analytics) solo consulta el panel. Ver docs/admin/RBAC_INTERNO_SIMPLIALEADS.md.
+const PROVIDER_STATUS_ACTION_CAPABILITIES: Record<string, InternalCapability[]> = {
+    admin_get_dashboard: ["manage_operations", "view_analytics"],
+    admin_update_settings: ["manage_operations"],
+    admin_manual_sync: ["manage_operations"],
+    admin_acknowledge_incident: ["manage_operations"],
+    admin_assign_incident: ["manage_operations"],
+    admin_publish_customer_notice: ["manage_operations"],
+    admin_close_customer_notice: ["manage_operations"],
+    admin_send_test_email: ["manage_operations"],
+};
 
 const corsHeaders = {
     "Access-Control-Allow-Origin": "*",
@@ -838,6 +853,7 @@ Deno.serve(async (req) => {
         }
 
         const admin = requirePlatformAdmin(profile);
+        requireCapabilityForAction(await resolveInternalRoleCodes(supabase, admin.userId), action, PROVIDER_STATUS_ACTION_CAPABILITIES);
         if (action === "admin_get_dashboard") {
             return jsonResponse({ ok: true, dashboard: await adminDashboard(supabase) });
         }
@@ -965,9 +981,10 @@ Deno.serve(async (req) => {
         return jsonResponse({ ok: false, error: "Acción no soportada." }, { status: 400 });
     } catch (error) {
         console.error("[provider-status-api]", error);
+        const explicitStatus = (error as { status?: number })?.status;
         return jsonResponse({
             ok: false,
             error: error instanceof Error ? error.message : String(error),
-        }, { status: 400 });
+        }, { status: explicitStatus ?? 400 });
     }
 });

@@ -15,6 +15,8 @@ import { buildInvoiceViewModel } from "../_shared/invoice-model.ts";
 import { renderInvoicePdf } from "../_shared/pdf/invoicePdf.ts";
 import { hasExpectedServiceRoleClaims } from "../_shared/service-role-jwt.ts";
 import { TERMS_ACCEPTANCE_CHECKBOX_TEXT } from "../_shared/terms-acceptance.ts";
+import { requireCapabilityForAction, resolveInternalRoleCodes } from "../_shared/internal-auth.ts";
+import type { InternalCapability } from "../_shared/internal-permissions.ts";
 
 const corsHeaders = {
     "Access-Control-Allow-Origin": "*",
@@ -63,6 +65,27 @@ const ADMIN_ACTIONS = new Set([
     "admin_list_collection_cases",
     "admin_update_collection_case",
 ]);
+
+// Fase D del RBAC interno: todo lo de este archivo es dominio Finanzas —
+// finance_admin administra, cualquiera con view_analytics solo consulta. Ver
+// docs/admin/RBAC_INTERNO_SIMPLIALEADS.md.
+const FINANCE_READ: InternalCapability[] = ["manage_finance", "manage_plans", "manage_discounts", "view_analytics"];
+const FINANCE_WRITE: InternalCapability[] = ["manage_finance", "manage_plans", "manage_discounts"];
+const PAYMENTS_ADMIN_ACTION_CAPABILITIES: Record<string, InternalCapability[]> = {
+    admin_list_payments: FINANCE_READ,
+    admin_get_payment_detail: FINANCE_READ,
+    admin_approve_payment: FINANCE_WRITE,
+    admin_reject_payment: FINANCE_WRITE,
+    admin_request_information: FINANCE_WRITE,
+    admin_convert_checkout_to_registration: FINANCE_WRITE,
+    admin_mark_tax_document_issued: FINANCE_WRITE,
+    admin_get_invoice_pdf: FINANCE_READ,
+    reconcile_payphone_payment: FINANCE_WRITE,
+    admin_pause_billing_dunning: FINANCE_WRITE,
+    admin_resume_billing_dunning: FINANCE_WRITE,
+    admin_list_collection_cases: FINANCE_READ,
+    admin_update_collection_case: FINANCE_WRITE,
+};
 
 // Acciones del NEGOCIO autenticado (cobro recurrente): resueltas por su JWT/organización.
 const MEMBER_ACTIONS = new Set([
@@ -3375,6 +3398,7 @@ serve(async (req) => {
 
         if (ADMIN_ACTIONS.has(action)) {
             const profile = await requirePlatformAdmin(supabase, req);
+            requireCapabilityForAction(await resolveInternalRoleCodes(supabase, profile.userId), action, PAYMENTS_ADMIN_ACTION_CAPABILITIES);
             if (action === "admin_list_payments") return jsonResponse(await listPayments(supabase, body));
             if (action === "admin_get_payment_detail") return jsonResponse(await getAdminPaymentDetail(supabase, body));
             if (action === "admin_approve_payment") return jsonResponse(await reviewPayment(supabase, profile.userId, req, body, "approved"));

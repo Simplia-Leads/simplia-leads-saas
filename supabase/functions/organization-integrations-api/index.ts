@@ -39,10 +39,48 @@ import { sendAuditedBillingEmail } from "../_shared/audited-billing-email.ts";
 import { normalizeAntiAbuseEmail } from "../_shared/anti-abuse-email.ts";
 import { trialEmailFingerprint } from "../_shared/trial-identity.ts";
 import { parsePurgeStorageTargets } from "../_shared/organization-purge.ts";
+import { requireCapabilityForAction, resolveInternalRoleCodes } from "../_shared/internal-auth.ts";
+import type { InternalCapability } from "../_shared/internal-permissions.ts";
 
 const corsHeaders = {
     "Access-Control-Allow-Origin": "*",
     "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type, x-admin-view-account, x-admin-view-organization",
+};
+
+// Fase D del RBAC interno (docs/admin/RBAC_INTERNO_SIMPLIALEADS.md): las 21
+// acciones admin_* de este archivo cubren dos dominios — Clientes/pruebas
+// (Suscripciones, Activaciones) y Finanzas (Planes, Descuentos, avisos). Cada
+// dominio separa lectura (más permisiva, incluye view_analytics) de
+// escritura (solo quien administra ese dominio). admin_save_chatwoot_credentials
+// admite también manage_operations porque el documento asigna "Activaciones"
+// a Operaciones Y técnico conjuntamente (§7).
+const CLIENTS_READ: InternalCapability[] = ["manage_clients", "edit_clients_commercial", "view_analytics"];
+const CLIENTS_WRITE: InternalCapability[] = ["manage_clients"];
+const CLIENTS_WRITE_OR_TECHNICAL: InternalCapability[] = ["manage_clients", "manage_operations"];
+const FINANCE_READ: InternalCapability[] = ["manage_finance", "manage_plans", "manage_discounts", "view_analytics"];
+const FINANCE_WRITE: InternalCapability[] = ["manage_finance", "manage_plans", "manage_discounts"];
+const ORG_INTEGRATIONS_ACTION_CAPABILITIES: Record<string, InternalCapability[]> = {
+    admin_list_trials: CLIENTS_READ,
+    admin_extend_onboarding: CLIENTS_WRITE,
+    admin_reactivate_trial: CLIENTS_WRITE,
+    admin_retry_trial_activation: CLIENTS_WRITE,
+    admin_purge_trial: CLIENTS_WRITE,
+    admin_list_pending_activations: CLIENTS_READ,
+    admin_get_status: CLIENTS_READ,
+    admin_save_chatwoot_credentials: CLIENTS_WRITE_OR_TECHNICAL,
+    admin_list_subscriptions: CLIENTS_READ,
+    admin_delete_organization: CLIENTS_WRITE,
+    admin_update_subscription: CLIENTS_WRITE,
+    admin_list_billing_periods: FINANCE_READ,
+    admin_update_billing_period_payment: FINANCE_WRITE,
+    admin_list_plans: FINANCE_READ,
+    admin_update_plan: FINANCE_WRITE,
+    admin_create_plan: FINANCE_WRITE,
+    admin_list_discounts: FINANCE_READ,
+    admin_create_discount: FINANCE_WRITE,
+    admin_update_discount: FINANCE_WRITE,
+    admin_get_notification_emails: FINANCE_READ,
+    admin_update_notification_emails: FINANCE_WRITE,
 };
 
 type SupabaseClient = ReturnType<typeof createClient<Database>>;
@@ -1385,6 +1423,12 @@ serve(async (req) => {
         if (action.startsWith("admin_")) {
             if (!profile.isPlatformAdmin) {
                 return jsonResponse({ ok: false, error: "Solo el equipo de Simplia puede usar esta acción." }, { status: 403 });
+            }
+            try {
+                requireCapabilityForAction(await resolveInternalRoleCodes(supabase, profile.userId), action, ORG_INTEGRATIONS_ACTION_CAPABILITIES);
+            } catch (capabilityError) {
+                const message = capabilityError instanceof Error ? capabilityError.message : "Tu rol interno no tiene permiso para esta acción.";
+                return jsonResponse({ ok: false, error: message }, { status: 403 });
             }
         }
 

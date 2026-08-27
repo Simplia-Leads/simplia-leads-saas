@@ -5,6 +5,7 @@ import { Activity, LogOut, ShieldCheck } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useAuth } from "@/context/useAuth";
+import { hasInternalCapability } from "@/domain/auth/internalPermissions";
 import type {
     ActivationsSubTab,
     AdminPortalTab,
@@ -23,6 +24,7 @@ import { getProviderStatusDashboard } from "@/infrastructure/supabase/ProviderSt
 import { ActivationsTab } from "./ActivationsTab";
 import { InvoicesTab } from "./InvoicesTab";
 import { OperationsTab, PROVIDER_STATUS_QUERY_KEY } from "./operations/OperationsTab";
+import { OverviewTab } from "./OverviewTab";
 import { PlansTab } from "./PlansTab";
 import { SubscriptionsTab } from "./SubscriptionsTab";
 import { TrialsTab } from "./TrialsTab";
@@ -31,6 +33,10 @@ import { MetricsTab } from "./MetricsTab";
 import { BrandWordmark, PageHeader } from "@/shared/ui/brand";
 
 const ADMIN_TAB_META: Record<AdminPortalTab, { title: string; description: string }> = {
+    overview: {
+        title: "Resumen",
+        description: "Vista general de clientes, aprobaciones pendientes y estado de proveedores.",
+    },
     companies: {
         title: "Empresas",
         description: "Suscripciones, activaciones y facturación inicial de cada negocio.",
@@ -54,8 +60,23 @@ const ADMIN_TAB_META: Record<AdminPortalTab, { title: string; description: strin
 };
 
 export const AdminPortalPage = () => {
-    const { role, user, signOut } = useAuth();
-    const [activeTab, setActiveTab] = useState<AdminPortalTab>("companies");
+    const { role, user, signOut, internalRoles } = useAuth();
+    // Capa de UI, defensa en profundidad — el gate real vive en el backend
+    // de cada Edge Function (Fase D, docs/admin/RBAC_INTERNO_SIMPLIALEADS.md).
+    // "Resumen" y "Seguridad" no requieren capacidad: son el aterrizaje de
+    // cualquier platform_admin y su propia gestión de 2FA/sesiones.
+    const canSeeCompanies = hasInternalCapability(internalRoles, "manage_clients")
+        || hasInternalCapability(internalRoles, "edit_clients_commercial")
+        || hasInternalCapability(internalRoles, "view_analytics");
+    const canSeeFinance = hasInternalCapability(internalRoles, "manage_finance")
+        || hasInternalCapability(internalRoles, "manage_plans")
+        || hasInternalCapability(internalRoles, "manage_discounts")
+        || hasInternalCapability(internalRoles, "view_analytics");
+    const canSeeSupport = hasInternalCapability(internalRoles, "manage_support")
+        || hasInternalCapability(internalRoles, "agent_support");
+    const canSeeOperations = hasInternalCapability(internalRoles, "manage_operations")
+        || hasInternalCapability(internalRoles, "view_analytics");
+    const [activeTab, setActiveTab] = useState<AdminPortalTab>("overview");
     const [companiesSubTab, setCompaniesSubTab] = useState<CompaniesSubTab>("subscriptions");
     const [financeSubTab, setFinanceSubTab] = useState<FinanceSubTab>("plans");
     const [activationsSubTab, setActivationsSubTab] = useState<ActivationsSubTab>("payments");
@@ -101,7 +122,8 @@ export const AdminPortalPage = () => {
                             variant="outline"
                             size="sm"
                             className={providerStatusClasses(providerStatus)}
-                            onClick={() => setActiveTab("operations")}
+                            disabled={!canSeeOperations}
+                            onClick={() => { if (canSeeOperations) setActiveTab("operations"); }}
                         >
                             <Activity className="mr-2 h-4 w-4" />
                             {PROVIDER_STATUS_LABELS[providerStatus]}
@@ -124,13 +146,18 @@ export const AdminPortalPage = () => {
                 <Tabs value={activeTab} onValueChange={(value) => setActiveTab(value as AdminPortalTab)}>
                     <div className="-mx-1 overflow-x-auto px-1 pb-2">
                     <TabsList className="mb-4 inline-flex h-auto min-w-max justify-start rounded-xl border border-border bg-card p-1 shadow-sm">
-                        <TabsTrigger value="companies">Empresas</TabsTrigger>
-                        <TabsTrigger value="finance">Finanzas</TabsTrigger>
-                        <TabsTrigger value="support">Soporte</TabsTrigger>
-                        <TabsTrigger value="operations">Operación</TabsTrigger>
+                        <TabsTrigger value="overview">Resumen</TabsTrigger>
+                        {canSeeCompanies && <TabsTrigger value="companies">Empresas</TabsTrigger>}
+                        {canSeeFinance && <TabsTrigger value="finance">Finanzas</TabsTrigger>}
+                        {canSeeSupport && <TabsTrigger value="support">Soporte</TabsTrigger>}
+                        {canSeeOperations && <TabsTrigger value="operations">Operación</TabsTrigger>}
                         <TabsTrigger value="security">Seguridad</TabsTrigger>
                     </TabsList>
                     </div>
+                    <TabsContent value="overview">
+                        <OverviewTab />
+                    </TabsContent>
+                    {canSeeCompanies && (
                     <TabsContent value="companies">
                         <Tabs value={companiesSubTab} onValueChange={(value) => setCompaniesSubTab(value as CompaniesSubTab)}>
                             <TabsList className="mb-5 h-auto flex-wrap justify-start">
@@ -167,6 +194,8 @@ export const AdminPortalPage = () => {
                             </TabsContent>
                         </Tabs>
                     </TabsContent>
+                    )}
+                    {canSeeFinance && (
                     <TabsContent value="finance">
                         <Tabs value={financeSubTab} onValueChange={(value) => setFinanceSubTab(value as FinanceSubTab)}>
                             <TabsList className="mb-5">
@@ -177,12 +206,17 @@ export const AdminPortalPage = () => {
                             <TabsContent value="metrics"><MetricsTab /></TabsContent>
                         </Tabs>
                     </TabsContent>
+                    )}
+                    {canSeeSupport && (
                     <TabsContent value="support">
                         <SupportTab />
                     </TabsContent>
+                    )}
+                    {canSeeOperations && (
                     <TabsContent value="operations">
                         <OperationsTab />
                     </TabsContent>
+                    )}
                     <TabsContent value="security">
                         <SecurityTab />
                     </TabsContent>

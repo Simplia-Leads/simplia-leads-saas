@@ -11,6 +11,30 @@ import {
     SUPPORT_REMINDER_MINUTES,
     ticketDueDates,
 } from "../_shared/support-sla.ts";
+import { requireCapabilityForAction, resolveInternalRoleCodes } from "../_shared/internal-auth.ts";
+import type { InternalCapability } from "../_shared/internal-permissions.ts";
+
+// Fase D del RBAC interno: support_lead administra contenido/canales/ajustes;
+// support_lead o support_agent atienden tickets. Ver
+// docs/admin/RBAC_INTERNO_SIMPLIALEADS.md — admin_get_support_workspace
+// devuelve un panel monolítico (ajustes+staff+canales+tickets en una sola
+// respuesta) que un agente también necesita para trabajar su cola, así que
+// se deja en el nivel amplio en vez de bloquearlo del todo; es un límite
+// conocido, más grueso que el ideal del documento, no un descuido.
+const SUPPORT_ACTION_CAPABILITIES: Record<string, InternalCapability[]> = {
+    admin_get_support_workspace: ["manage_support", "agent_support"],
+    admin_update_help_settings: ["manage_support"],
+    admin_save_help_video: ["manage_support"],
+    admin_save_help_faq: ["manage_support"],
+    admin_save_support_channel: ["manage_support"],
+    admin_create_support_ticket: ["manage_support", "agent_support"],
+    admin_update_support_ticket: ["manage_support", "agent_support"],
+    admin_reply_ticket: ["manage_support", "agent_support"],
+    admin_add_ticket_note: ["manage_support", "agent_support"],
+    admin_create_attachment_upload: ["manage_support", "agent_support"],
+    admin_register_ticket_attachment: ["manage_support", "agent_support"],
+    admin_get_attachment_url: ["manage_support", "agent_support"],
+};
 
 const corsHeaders = {
     "Access-Control-Allow-Origin": "*",
@@ -1259,6 +1283,7 @@ Deno.serve(async (req) => {
         }
 
         const admin = requirePlatformAdmin(profile);
+        requireCapabilityForAction(await resolveInternalRoleCodes(supabase, admin.userId), action, SUPPORT_ACTION_CAPABILITIES);
 
         if (action === "admin_get_support_workspace") {
             return jsonResponse({ ok: true, ...(await adminWorkspace(supabase)) });
@@ -1411,7 +1436,8 @@ Deno.serve(async (req) => {
         return jsonResponse({ ok: false, error: "Acción no soportada." }, { status: 400 });
     } catch (error) {
         const message = error instanceof Error ? error.message : "No se pudo completar la solicitud.";
-        const status = message.startsWith("Solo el equipo interno") ? 403 : 400;
+        const explicitStatus = (error as { status?: number })?.status;
+        const status = explicitStatus ?? (message.startsWith("Solo el equipo interno") ? 403 : 400);
         return jsonResponse({ ok: false, error: message }, { status });
     }
 });
