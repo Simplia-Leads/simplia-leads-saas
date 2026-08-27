@@ -30,6 +30,7 @@ import { SubscriptionsTab } from "./SubscriptionsTab";
 import { TrialsTab } from "./TrialsTab";
 import { SupportTab } from "./support/SupportTab";
 import { MetricsTab } from "./MetricsTab";
+import { MarketingTab } from "./marketing/MarketingTab";
 import { BrandWordmark, PageHeader } from "@/shared/ui/brand";
 
 const ADMIN_TAB_META: Record<AdminPortalTab, { title: string; description: string }> = {
@@ -53,6 +54,10 @@ const ADMIN_TAB_META: Record<AdminPortalTab, { title: string; description: strin
         title: "Operación",
         description: "Supervisa proveedores, incidentes y avisos operativos de SimpliaLeads.",
     },
+    marketing: {
+        title: "Marketing",
+        description: "Contactos, segmentos, plantillas y campañas de correo de Simplia hacia sus propios prospectos y clientes.",
+    },
     security: {
         title: "Seguridad",
         description: "Usuarios internos, roles y auditoría del portal /admin.",
@@ -75,6 +80,10 @@ export const AdminPortalPage = () => {
     const canSeeSupport = hasInternalCapability(internalRoles, "manage_support")
         || hasInternalCapability(internalRoles, "agent_support");
     const canSeeOperations = hasInternalCapability(internalRoles, "manage_operations")
+        || hasInternalCapability(internalRoles, "view_analytics");
+    const canSeeMarketing = hasInternalCapability(internalRoles, "manage_marketing")
+        || hasInternalCapability(internalRoles, "operate_marketing")
+        || hasInternalCapability(internalRoles, "approve_marketing_campaign")
         || hasInternalCapability(internalRoles, "view_analytics");
     const [activeTab, setActiveTab] = useState<AdminPortalTab>("overview");
     const [companiesSubTab, setCompaniesSubTab] = useState<CompaniesSubTab>("subscriptions");
@@ -151,6 +160,7 @@ export const AdminPortalPage = () => {
                         {canSeeFinance && <TabsTrigger value="finance">Finanzas</TabsTrigger>}
                         {canSeeSupport && <TabsTrigger value="support">Soporte</TabsTrigger>}
                         {canSeeOperations && <TabsTrigger value="operations">Operación</TabsTrigger>}
+                        {canSeeMarketing && <TabsTrigger value="marketing">Marketing</TabsTrigger>}
                         <TabsTrigger value="security">Seguridad</TabsTrigger>
                     </TabsList>
                     </div>
@@ -215,6 +225,11 @@ export const AdminPortalPage = () => {
                     {canSeeOperations && (
                     <TabsContent value="operations">
                         <OperationsTab />
+                    </TabsContent>
+                    )}
+                    {canSeeMarketing && (
+                    <TabsContent value="marketing">
+                        <MarketingTab />
                     </TabsContent>
                     )}
                     <TabsContent value="security">
