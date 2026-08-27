@@ -8568,6 +8568,30 @@ export type Database = {
           },
         ]
       }
+      platform_admin_bootstrap_tokens: {
+        Row: {
+          created_at: string
+          created_by: string | null
+          expires_at: string
+          token: string
+          used_at: string | null
+        }
+        Insert: {
+          created_at?: string
+          created_by?: string | null
+          expires_at?: string
+          token?: string
+          used_at?: string | null
+        }
+        Update: {
+          created_at?: string
+          created_by?: string | null
+          expires_at?: string
+          token?: string
+          used_at?: string | null
+        }
+        Relationships: []
+      }
       provider_status_components: {
         Row: {
           availability: number | null
@@ -9134,6 +9158,45 @@ export type Database = {
             referencedColumns: ["id"]
           },
         ]
+      }
+      step_up_challenges: {
+        Row: {
+          action_type: string
+          consumed_at: string | null
+          created_at: string
+          expires_at: string
+          id: string
+          payload_hash: string
+          resource_id: string | null
+          resource_type: string | null
+          user_id: string
+          verified_at: string | null
+        }
+        Insert: {
+          action_type: string
+          consumed_at?: string | null
+          created_at?: string
+          expires_at?: string
+          id?: string
+          payload_hash: string
+          resource_id?: string | null
+          resource_type?: string | null
+          user_id: string
+          verified_at?: string | null
+        }
+        Update: {
+          action_type?: string
+          consumed_at?: string | null
+          created_at?: string
+          expires_at?: string
+          id?: string
+          payload_hash?: string
+          resource_id?: string | null
+          resource_type?: string | null
+          user_id?: string
+          verified_at?: string | null
+        }
+        Relationships: []
       }
       subscription_plans: {
         Row: {
@@ -10198,6 +10261,15 @@ export type Database = {
       }
       get_my_access_state: { Args: never; Returns: Json }
       get_my_internal_roles: { Args: never; Returns: string[] }
+      get_my_mfa_status: {
+        Args: never
+        Returns: {
+          created_at: string
+          factor_id: string
+          factor_type: string
+          status: string
+        }[]
+      }
       get_organization_secret: {
         Args: { p_organization_id: string; p_secret_key: string }
         Returns: string
@@ -10234,6 +10306,26 @@ export type Database = {
       is_valid_tax_id: {
         Args: { p_country?: string; p_tax_id: string }
         Returns: boolean
+      }
+      list_internal_staff_mfa_status: {
+        Args: never
+        Returns: {
+          has_verified_mfa: boolean
+          user_id: string
+          verified_factor_count: number
+        }[]
+      }
+      list_my_sessions: {
+        Args: never
+        Returns: {
+          aal: string
+          created_at: string
+          id: string
+          ip: string
+          not_after: string
+          updated_at: string
+          user_agent: string
+        }[]
       }
       list_trial_cleanup_candidates: {
         Args: never
@@ -10324,6 +10416,7 @@ export type Database = {
           organization_id: string
         }[]
       }
+      revoke_my_session: { Args: { p_session_id: string }; Returns: boolean }
       run_qualified_leads_metering: { Args: never; Returns: number }
       schedule_provider_status_cron: { Args: never; Returns: number }
       service_hours_open_at: {

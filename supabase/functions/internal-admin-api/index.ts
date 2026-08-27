@@ -26,6 +26,10 @@ import {
     type InternalCapability,
     type InternalRoleCode,
 } from "../_shared/internal-permissions.ts";
+import { computePayloadHash, hasFreshStepUpAssurance } from "../_shared/step-up.ts";
+
+/** Vigencia de un reto de step-up sin verificar (doc §8.2: "Durar máximo cinco minutos"). */
+const STEP_UP_CHALLENGE_TTL_MS = 5 * 60 * 1000;
 
 const corsHeaders = {
     "Access-Control-Allow-Origin": "*",
@@ -51,6 +55,8 @@ interface InternalAuthContext {
     email: string;
     isPlatformAdmin: boolean;
     roleCodes: InternalRoleCode[];
+    /** El JWT de esta misma request — confirmStepUpChallenge lee su aal/amr. */
+    jwt: string;
 }
 
 const isInternalRoleCode = (value: string): value is InternalRoleCode =>
@@ -75,7 +81,7 @@ const getInternalAuthContext = async (
 
     const isPlatformAdmin = cleanText((profile as UnknownRecord | null)?.role) === "platform_admin";
     if (!isPlatformAdmin) {
-        return { userId: userData.user.id, email: userData.user.email ?? "", isPlatformAdmin: false, roleCodes: [] };
+        return { userId: userData.user.id, email: userData.user.email ?? "", isPlatformAdmin: false, roleCodes: [], jwt };
     }
 
     const { data: assignments, error: assignmentsError } = await supabase
@@ -89,7 +95,7 @@ const getInternalAuthContext = async (
         .map((row) => cleanText(row.role_code))
         .filter(isInternalRoleCode);
 
-    return { userId: userData.user.id, email: userData.user.email ?? "", isPlatformAdmin: true, roleCodes };
+    return { userId: userData.user.id, email: userData.user.email ?? "", isPlatformAdmin: true, roleCodes, jwt };
 };
 
 const requireCapability = (ctx: InternalAuthContext | null, capability: InternalCapability): InternalAuthContext => {
@@ -151,11 +157,27 @@ async function createInternalStaff(supabase: SupabaseClient, ctx: InternalAuthCo
     const displayName = nullableText(body.displayName, 200);
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new Error("Correo inválido.");
 
+    // `app_metadata.platform_admin` se manda igual (defensa en profundidad,
+    // por si una futura versión de GoTrue vuelve a aplicarlo en el INSERT),
+    // pero el mecanismo real es el token de un solo uso: verificado en vivo
+    // (2026-08-26/27) que `app_metadata` NO llega al trigger que crea el
+    // perfil — ver la migración 20260827120000_platform_admin_bootstrap_token.sql.
+    const { data: tokenRow, error: tokenError } = await supabase
+        .from("platform_admin_bootstrap_tokens")
+        .insert(asInsert<PublicInsert<"platform_admin_bootstrap_tokens">>({ created_by: ctx.userId }))
+        .select("token")
+        .single();
+    if (tokenError) throw new Error(tokenError.message);
+    const bootstrapToken = cleanText((tokenRow as UnknownRecord).token);
+
     const { data: created, error: createError } = await supabase.auth.admin.createUser({
         email,
         email_confirm: true,
         app_metadata: { platform_admin: true },
-        user_metadata: displayName ? { full_name: displayName } : {},
+        user_metadata: {
+            ...(displayName ? { full_name: displayName } : {}),
+            platform_admin_bootstrap_token: bootstrapToken,
+        },
         password: crypto.randomUUID(),
     });
     if (createError) throw new Error(createError.message);
@@ -215,8 +237,16 @@ async function deactivateInternalStaff(supabase: SupabaseClient, ctx: InternalAu
 async function assignInternalRole(supabase: SupabaseClient, ctx: InternalAuthContext, body: UnknownRecord, ip: string | null) {
     const targetUserId = cleanText(body.userId);
     const roleCode = cleanText(body.roleCode);
+    const stepUpChallengeId = cleanText(body.stepUpChallengeId);
     if (!targetUserId) throw new Error("Falta el usuario.");
     if (!isInternalRoleCode(roleCode)) throw new Error("Rol interno inválido.");
+    if (!stepUpChallengeId) throw new Error("Falta la reautenticación reforzada para esta acción.");
+    await requireVerifiedStepUp(supabase, ctx, stepUpChallengeId, {
+        actionType: "assign_internal_role",
+        resourceType: "internal_staff",
+        resourceId: targetUserId,
+        payload: { roleCode },
+    });
 
     const { data: targetProfile, error: targetError } = await supabase
         .from("user_profiles")
@@ -252,11 +282,19 @@ async function assignInternalRole(supabase: SupabaseClient, ctx: InternalAuthCon
 async function revokeInternalRole(supabase: SupabaseClient, ctx: InternalAuthContext, body: UnknownRecord, ip: string | null) {
     const targetUserId = cleanText(body.userId);
     const roleCode = cleanText(body.roleCode);
+    const stepUpChallengeId = cleanText(body.stepUpChallengeId);
     if (!targetUserId) throw new Error("Falta el usuario.");
     if (!isInternalRoleCode(roleCode)) throw new Error("Rol interno inválido.");
     if (targetUserId === ctx.userId && roleCode === "platform_owner") {
         throw new Error("No puedes revocarte a ti mismo el rol de propietario de plataforma.");
     }
+    if (!stepUpChallengeId) throw new Error("Falta la reautenticación reforzada para esta acción.");
+    await requireVerifiedStepUp(supabase, ctx, stepUpChallengeId, {
+        actionType: "revoke_internal_role",
+        resourceType: "internal_staff",
+        resourceId: targetUserId,
+        payload: { roleCode },
+    });
 
     const { error: updateError, count } = await supabase
         .from("internal_role_assignments")
@@ -300,6 +338,108 @@ async function listAuditEvents(supabase: SupabaseClient, body: UnknownRecord) {
     if (error) throw new Error(error.message);
 
     return { events: data ?? [], total: count ?? 0, limit, offset };
+}
+
+interface StepUpTarget {
+    actionType: string;
+    resourceType?: string | null;
+    resourceId?: string | null;
+    payload: unknown;
+}
+
+async function createStepUpChallenge(supabase: SupabaseClient, ctx: InternalAuthContext, body: UnknownRecord) {
+    const actionType = cleanText(body.actionType);
+    if (!actionType) throw new Error("Falta el tipo de acción.");
+    const payloadHash = await computePayloadHash(body.payload ?? {});
+
+    const { data, error } = await supabase
+        .from("step_up_challenges")
+        .insert(asInsert<PublicInsert<"step_up_challenges">>({
+            user_id: ctx.userId,
+            action_type: actionType,
+            resource_type: nullableText(body.resourceType),
+            resource_id: nullableText(body.resourceId),
+            payload_hash: payloadHash,
+        }))
+        .select("id, expires_at")
+        .single();
+    if (error) throw new Error(error.message);
+
+    const row = data as UnknownRecord;
+    return { challengeId: cleanText(row.id), expiresAt: cleanText(row.expires_at) };
+}
+
+async function confirmStepUpChallenge(supabase: SupabaseClient, ctx: InternalAuthContext, body: UnknownRecord) {
+    const challengeId = cleanText(body.challengeId);
+    if (!challengeId) throw new Error("Falta el reto de reautenticación.");
+
+    if (!hasFreshStepUpAssurance(ctx.jwt, STEP_UP_CHALLENGE_TTL_MS / 1000)) {
+        throw new Error("No se detectó una verificación MFA reciente. Vuelve a intentar el código.");
+    }
+
+    const { data, error } = await supabase
+        .from("step_up_challenges")
+        .select("id, user_id, expires_at, verified_at, consumed_at")
+        .eq("id", challengeId)
+        .eq("user_id", ctx.userId)
+        .maybeSingle();
+    if (error) throw new Error(error.message);
+    const challenge = data as UnknownRecord | null;
+    if (!challenge) throw new Error("Reto de reautenticación no encontrado.");
+    if (challenge.consumed_at) throw new Error("Ese reto ya fue utilizado.");
+    if (new Date(cleanText(challenge.expires_at)).getTime() < Date.now()) {
+        throw new Error("El reto de reautenticación venció. Vuelve a intentarlo.");
+    }
+
+    const { error: updateError } = await supabase
+        .from("step_up_challenges")
+        .update({ verified_at: new Date().toISOString() })
+        .eq("id", challengeId);
+    if (updateError) throw new Error(updateError.message);
+
+    return { challengeId, verified: true };
+}
+
+/**
+ * Consume (de un solo uso) un reto de step-up ya verificado, comprobando que
+ * está atado exactamente a esta acción/recurso/payload — doc §9.1: "Si el
+ * recurso cambia, la solicitud se invalida". Lanza si algo no encaja.
+ */
+async function requireVerifiedStepUp(supabase: SupabaseClient, ctx: InternalAuthContext, challengeId: string, target: StepUpTarget) {
+    const { data, error } = await supabase
+        .from("step_up_challenges")
+        .select("id, action_type, resource_type, resource_id, payload_hash, verified_at, expires_at, consumed_at")
+        .eq("id", challengeId)
+        .eq("user_id", ctx.userId)
+        .maybeSingle();
+    if (error) throw new Error(error.message);
+    const challenge = data as UnknownRecord | null;
+    if (!challenge) throw new Error("Falta la reautenticación reforzada para esta acción.");
+    if (challenge.consumed_at) throw new Error("Ese reto de reautenticación ya fue utilizado.");
+    if (!challenge.verified_at) throw new Error("Debes completar la reautenticación reforzada antes de continuar.");
+    if (new Date(cleanText(challenge.expires_at)).getTime() < Date.now()) {
+        throw new Error("La reautenticación reforzada venció. Vuelve a intentarlo.");
+    }
+    if (cleanText(challenge.action_type) !== target.actionType) {
+        throw new Error("La reautenticación no corresponde a esta acción.");
+    }
+    if ((nullableText(challenge.resource_type) ?? null) !== (target.resourceType ?? null)) {
+        throw new Error("La reautenticación no corresponde a este recurso.");
+    }
+    if ((nullableText(challenge.resource_id) ?? null) !== (target.resourceId ?? null)) {
+        throw new Error("La reautenticación no corresponde a este recurso.");
+    }
+    const expectedHash = await computePayloadHash(target.payload);
+    if (cleanText(challenge.payload_hash) !== expectedHash) {
+        throw new Error("Los datos de la acción cambiaron después de la reautenticación. Vuelve a intentarlo.");
+    }
+
+    const { error: consumeError } = await supabase
+        .from("step_up_challenges")
+        .update({ consumed_at: new Date().toISOString() })
+        .eq("id", challengeId)
+        .is("consumed_at", null);
+    if (consumeError) throw new Error(consumeError.message);
 }
 
 Deno.serve(async (req) => {
@@ -355,6 +495,16 @@ Deno.serve(async (req) => {
         if (action === "list_audit_events") {
             requireCapability(ctx, "view_audit_log");
             return jsonResponse({ ok: true, ...(await listAuditEvents(supabase, body)) });
+        }
+
+        if (action === "create_step_up_challenge") {
+            if (!ctx.isPlatformAdmin) throw new Error("Solo el equipo interno de Simplia puede realizar esta acción.");
+            return jsonResponse({ ok: true, ...(await createStepUpChallenge(supabase, ctx, body)) });
+        }
+
+        if (action === "confirm_step_up_challenge") {
+            if (!ctx.isPlatformAdmin) throw new Error("Solo el equipo interno de Simplia puede realizar esta acción.");
+            return jsonResponse({ ok: true, ...(await confirmStepUpChallenge(supabase, ctx, body)) });
         }
 
         return jsonResponse({ ok: false, error: `Acción desconocida: ${action}` }, { status: 400 });

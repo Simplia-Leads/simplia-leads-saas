@@ -28,8 +28,15 @@ import {
     revokeInternalRole,
     type InternalStaffRow,
 } from "@/infrastructure/supabase/InternalAdminClient";
+import { StepUpDialog } from "@/shared/ui/security/StepUpDialog";
 
 const QUERY_KEY = ["admin", "internal-staff"];
+
+interface RoleActionTarget {
+    kind: "assign" | "revoke";
+    userId: string;
+    roleCode: InternalRoleCode;
+}
 
 /**
  * Gestión de personal interno de Simplia (Fase A del RBAC interno).
@@ -49,6 +56,7 @@ export const InternalStaffPanel = () => {
     const [email, setEmail] = useState("");
     const [displayName, setDisplayName] = useState("");
     const [roleToAssign, setRoleToAssign] = useState<Record<string, InternalRoleCode | "">>({});
+    const [pendingRoleAction, setPendingRoleAction] = useState<RoleActionTarget | null>(null);
 
     const query = useQuery({ queryKey: QUERY_KEY, queryFn: listInternalStaff });
     const refresh = () => queryClient.invalidateQueries({ queryKey: QUERY_KEY });
@@ -75,7 +83,8 @@ export const InternalStaffPanel = () => {
     });
 
     const assign = useMutation({
-        mutationFn: ({ userId, roleCode }: { userId: string; roleCode: InternalRoleCode }) => assignInternalRole(userId, roleCode),
+        mutationFn: ({ userId, roleCode, stepUpChallengeId }: RoleActionTarget & { stepUpChallengeId: string }) =>
+            assignInternalRole(userId, roleCode, stepUpChallengeId),
         onSuccess: () => {
             toast.success("Rol asignado.");
             void refresh();
@@ -84,13 +93,22 @@ export const InternalStaffPanel = () => {
     });
 
     const revoke = useMutation({
-        mutationFn: ({ userId, roleCode }: { userId: string; roleCode: InternalRoleCode }) => revokeInternalRole(userId, roleCode),
+        mutationFn: ({ userId, roleCode, stepUpChallengeId }: RoleActionTarget & { stepUpChallengeId: string }) =>
+            revokeInternalRole(userId, roleCode, stepUpChallengeId),
         onSuccess: () => {
             toast.success("Rol revocado.");
             void refresh();
         },
         onError: (error) => toast.error(error instanceof Error ? error.message : "No se pudo revocar el rol."),
     });
+
+    const handleStepUpVerified = (challengeId: string) => {
+        if (!pendingRoleAction) return;
+        const { kind, userId, roleCode } = pendingRoleAction;
+        if (kind === "assign") assign.mutate({ kind, userId, roleCode, stepUpChallengeId: challengeId });
+        else revoke.mutate({ kind, userId, roleCode, stepUpChallengeId: challengeId });
+        setPendingRoleAction(null);
+    };
 
     const staff: InternalStaffRow[] = query.data?.staff ?? [];
     const roleCatalog = query.data?.roleCatalog ?? [];
@@ -179,7 +197,7 @@ export const InternalStaffPanel = () => {
                                                             type="button"
                                                             aria-label={`Revocar ${roleLabel(code)}`}
                                                             disabled={revoke.isPending}
-                                                            onClick={() => revoke.mutate({ userId: row.userId, roleCode: code })}
+                                                            onClick={() => setPendingRoleAction({ kind: "revoke", userId: row.userId, roleCode: code })}
                                                         >
                                                             <X className="h-3 w-3" />
                                                         </button>
@@ -214,7 +232,7 @@ export const InternalStaffPanel = () => {
                                                     onClick={() => {
                                                         const roleCode = roleToAssign[row.userId];
                                                         if (!roleCode) return;
-                                                        assign.mutate({ userId: row.userId, roleCode });
+                                                        setPendingRoleAction({ kind: "assign", userId: row.userId, roleCode });
                                                         setRoleToAssign((prev) => ({ ...prev, [row.userId]: "" }));
                                                     }}
                                                     aria-label="Asignar rol"
@@ -246,6 +264,21 @@ export const InternalStaffPanel = () => {
                     </p>
                 )}
             </CardContent>
+            {pendingRoleAction && (
+                <StepUpDialog
+                    open={Boolean(pendingRoleAction)}
+                    onOpenChange={(open) => { if (!open) setPendingRoleAction(null); }}
+                    title={pendingRoleAction.kind === "assign" ? "Confirmar asignación de rol" : "Confirmar revocación de rol"}
+                    description={`Ingresa tu código 2FA para ${pendingRoleAction.kind === "assign" ? "asignar" : "revocar"} el rol "${roleLabel(pendingRoleAction.roleCode)}".`}
+                    target={{
+                        actionType: pendingRoleAction.kind === "assign" ? "assign_internal_role" : "revoke_internal_role",
+                        resourceType: "internal_staff",
+                        resourceId: pendingRoleAction.userId,
+                        payload: { roleCode: pendingRoleAction.roleCode },
+                    }}
+                    onVerified={handleStepUpVerified}
+                />
+            )}
         </Card>
     );
 };

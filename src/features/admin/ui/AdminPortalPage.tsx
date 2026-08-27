@@ -5,7 +5,6 @@ import { Activity, LogOut, ShieldCheck } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useAuth } from "@/context/useAuth";
-import { hasInternalCapability } from "@/domain/auth/internalPermissions";
 import type {
     ActivationsSubTab,
     AdminPortalTab,
@@ -13,6 +12,7 @@ import type {
     FinanceSubTab,
     OrgFilter,
 } from "@/features/admin/model/types";
+import { MfaGate } from "./security/MfaGate";
 import { SecurityTab } from "./security/SecurityTab";
 import {
     effectiveProviderStatus,
@@ -54,9 +54,7 @@ const ADMIN_TAB_META: Record<AdminPortalTab, { title: string; description: strin
 };
 
 export const AdminPortalPage = () => {
-    const { role, user, signOut, internalRoles } = useAuth();
-    const canSeeSecurityTab = hasInternalCapability(internalRoles, "manage_internal_staff")
-        || hasInternalCapability(internalRoles, "view_audit_log");
+    const { role, user, signOut } = useAuth();
     const [activeTab, setActiveTab] = useState<AdminPortalTab>("companies");
     const [companiesSubTab, setCompaniesSubTab] = useState<CompaniesSubTab>("subscriptions");
     const [financeSubTab, setFinanceSubTab] = useState<FinanceSubTab>("plans");
@@ -83,6 +81,7 @@ export const AdminPortalPage = () => {
     }
 
     return (
+        <MfaGate>
         <div className="min-h-screen bg-background">
             <header className="sticky top-0 z-30 border-b border-border bg-card/95 shadow-sm backdrop-blur">
                 <div className="mx-auto flex w-full max-w-[1600px] items-center justify-between gap-4 px-4 py-4 sm:px-6 lg:px-10">
@@ -129,7 +128,7 @@ export const AdminPortalPage = () => {
                         <TabsTrigger value="finance">Finanzas</TabsTrigger>
                         <TabsTrigger value="support">Soporte</TabsTrigger>
                         <TabsTrigger value="operations">Operación</TabsTrigger>
-                        {canSeeSecurityTab && <TabsTrigger value="security">Seguridad</TabsTrigger>}
+                        <TabsTrigger value="security">Seguridad</TabsTrigger>
                     </TabsList>
                     </div>
                     <TabsContent value="companies">
@@ -184,14 +183,13 @@ export const AdminPortalPage = () => {
                     <TabsContent value="operations">
                         <OperationsTab />
                     </TabsContent>
-                    {canSeeSecurityTab && (
-                        <TabsContent value="security">
-                            <SecurityTab />
-                        </TabsContent>
-                    )}
+                    <TabsContent value="security">
+                        <SecurityTab />
+                    </TabsContent>
                 </Tabs>
             </main>
         </div>
+        </MfaGate>
     );
 };
 
