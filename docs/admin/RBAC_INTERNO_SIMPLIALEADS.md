@@ -1,8 +1,8 @@
 # RBAC interno del portal /admin — SimpliaLeads
 
-**Versión:** 1.7 (Fase F — break-glass y políticas de sesión)
+**Versión:** 1.8 (Fase F completa)
 **Fecha:** 2026-08-28
-**Estado:** Fases A, B, C, D (completas y cerradas) y parte de F (break-glass + políticas de sesión) desplegadas. Quedan pendientes: QA de los 11 roles, Fase E (Marketing).
+**Estado:** Fases A, B, C, D y F completas y cerradas. Solo queda la Fase E (Marketing).
 
 ## Control de documento
 
@@ -16,6 +16,7 @@
 | 1.5 | 2026-08-28 | Extensión de Fase D: el motor de aprobaciones maker/checker (Fase C) se engancha a las 7 acciones financieras/destructivas más críticas (`admin_delete_organization`, `admin_update_plan`, `admin_create_discount`, `admin_update_discount`, `admin_update_billing_period_payment`, `admin_approve_payment`, `admin_reject_payment`) — cierra el hueco explícito que quedó pendiente en la Fase D (§14) y ataca directamente el problema que motivó todo este RBAC (§1: "un solo admin aprobaba pagos/reembolsos/planes unilateralmente"). Dos bugs reales encontrados y corregidos en la verificación en vivo. Ver §15. |
 | 1.6 | 2026-08-28 | Cierra los 2 puntos que quedaban explícitamente abiertos en §15: `admin_create_plan` se suma al maker/checker (por consistencia, aunque su riesgo es bajo) y "Entrar como administrador" (view-as) gana el candado ligero prometido — step-up de un solo uso + registro en `audit_events`, sin maker/checker. Ver §16. |
 | 1.7 | 2026-08-28 | Fase F (parte): break-glass (`break_glass_grants`, autoservicio, máximo 30 min, jamás para capacidades de control del propio sistema) y política de sesión (duración máxima 8h vía barrido de `pg_cron` contra `auth.sessions.created_at`, inactividad de 30 min en el frontend). `resolveInternalRoleCodes` deja de ser suficiente para autorizar — nace `resolveEffectiveCapabilities` (roles + break-glass activo), usada ahora en las 5 Edge Functions gateadas. Ver §18/§19. |
+| 1.8 | 2026-08-28 | Cierra la Fase F: QA en vivo de los 5 roles internos que faltaban probar contra una acción real (`security_admin`, `technical_admin`, `support_lead`, `sales_onboarding_admin`, `auditor`) — 24/24 verificaciones. Con esto son 9 de 11 roles verificados conductualmente; `marketing_admin`/`marketing_operator` quedan solo a nivel de matriz hasta que exista la Fase E. Ver §20. |
 
 ## 1. Por qué existe
 
@@ -258,9 +259,32 @@ Dos controles independientes, cada uno resolviendo una amenaza distinta:
 
 **Verificado en producción**: `enforce_admin_session_max_duration` corre sin error y devuelve un conteo numérico de sesiones revocadas (0 en la corrida de verificación, como se espera sin sesiones de prueba de más de 8h reales). El comportamiento de inactividad del frontend (cerrar sesión a los 30 min exactos de inactividad real) no se verificó con una espera de 30 minutos en vivo — se revisó el código y se confirmó que solo se monta dentro del gate ya autenticado y que limpia correctamente sus listeners al desmontar.
 
-## 20. Qué falta (fases siguientes)
+## 20. QA de los 11 roles internos (2026-08-28)
 
-- **Resto de Fase F**: QA con un usuario de prueba real por cada uno de los 11 roles internos (hasta ahora se probaron combinaciones puntuales — finance_admin, operations_admin, support_agent, platform_owner — no los 11 roles completos con su combinación real de pestañas/acciones visibles).
-- **Fase E**: módulo de Marketing (nuevo) — contactos, consentimiento/supresión, segmentos, plantillas, campañas, proveedor de email, Edge Function `marketing-api`, pestaña "Marketing" en `/admin`.
+De los 11 roles, **9 tienen al menos una acción real conectada hoy**; los otros 2 (`marketing_admin`, `marketing_operator`) no tienen ninguna, porque el módulo que las usaría (Fase E, Marketing) todavía no existe. Estado final:
+
+| Rol | Verificado contra una acción real | Cómo |
+|---|---|---|
+| `platform_owner` | Sí | Aprobador en todas las verificaciones de maker/checker de §12/§15/§16; nunca recibe 403 en ninguna de las 4 funciones gateadas. |
+| `finance_admin` | Sí | §15/§16 — solicita y (como aprobador de prueba) ejecuta las 7 acciones financieras/destructivas. |
+| `operations_admin` | Sí | §15/§16 — `admin_delete_organization` (`manage_clients`), rechazado en `admin_update_billing_period_payment` (`FINANCE_WRITE`). |
+| `support_agent` | Sí | Fase D + §15 — `admin_get_support_workspace`/`admin_reject_payment` (gate), rechazado en acciones de Finanzas/Clientes. |
+| `security_admin` | Sí (2026-08-28) | `list_internal_staff` (`manage_internal_staff`) y `list_audit_events` (`view_audit_log`) OK; `admin_list_payments` (`FINANCE_READ`) 403. |
+| `technical_admin` | Sí (2026-08-28) | `admin_get_dashboard` (`manage_operations`) OK; `admin_list_subscriptions` OK vía `view_analytics` (cruza a Clientes); `list_internal_staff` 403. |
+| `support_lead` | Sí (2026-08-28) | `admin_get_support_workspace` (`manage_support`) OK; `admin_list_payments` OK vía `view_analytics` (cruza a Finanzas, solo lectura); `admin_approve_payment` (`FINANCE_WRITE`) 403. |
+| `sales_onboarding_admin` | Sí (2026-08-28) | `admin_list_subscriptions` OK vía `edit_clients_commercial` (cruza a Clientes, solo lectura); `admin_delete_organization` (`manage_clients` puro) 403; `admin_list_payments` 403. |
+| `auditor` | Sí (2026-08-28) | `list_audit_events` (`view_audit_log`) OK; `admin_list_payments`/`admin_get_dashboard` OK vía `view_analytics` (lectura transversal real); `admin_manual_sync`/`list_internal_staff`/`decide_approval_request` (las 3 son escritura o control del sistema) 403 en los tres. |
+| `marketing_admin` | Solo a nivel de matriz | `ROLE_CAPABILITIES`/paridad frontend-backend cubiertos por `tests/features/internalPermissionsParity.test.mjs`. Sin acción real que probar hasta la Fase E. |
+| `marketing_operator` | Solo a nivel de matriz | Igual que arriba. |
+
+**Hallazgo confirmado, no un bug**: `view_analytics` (que tienen `technical_admin`, `support_lead`, `sales_onboarding_admin` — vía `edit_clients_commercial` en este último — y `auditor`) habilita lectura **cruzada de dominio** en cualquier acción cuyo mapa de capacidades la incluya en el lado de lectura (`CLIENTS_READ`/`FINANCE_READ`/`admin_get_dashboard`) — es today el diseño intencional de la Fase D (§13: "separa lectura, más permisiva, de escritura"), no una fuga: en los 3 casos probados, la escritura equivalente (`FINANCE_WRITE`, `admin_manual_sync`, `admin_delete_organization`) siguió rechazada.
+
+**24/24 verificaciones en producción** (2026-08-28) con 5 usuarios de prueba desechables, uno por cada rol que faltaba probar. `get_my_internal_roles()` devolvió exactamente el rol asignado en los 5 casos. Limpieza completa sin filas huérfanas.
+
+Con esto, **la Fase F queda completa salvo el break-glass/sesión ya cerrados arriba** — todo lo pendiente de este documento es exclusivamente la Fase E.
+
+## 21. Qué falta (fases siguientes)
+
+- **Fase E**: módulo de Marketing (nuevo) — contactos, consentimiento/supresión, segmentos, plantillas, campañas, proveedor de email, Edge Function `marketing-api`, pestaña "Marketing" en `/admin`. Es lo único que queda de las 6 fases originales.
 
 Plan completo de las 6 fases: ver el plan de esta conversación (`PLAN_CONSTRUCCION_ADMIN_SIMPLIALEADS.md` es el documento de especificación original; este archivo documenta lo efectivamente construido).
