@@ -1,8 +1,8 @@
 # RBAC interno del portal /admin — SimpliaLeads
 
-**Versión:** 1.6 (Fase D cerrada por completo)
+**Versión:** 1.7 (Fase F — break-glass y políticas de sesión)
 **Fecha:** 2026-08-28
-**Estado:** Fases A, B, C (fundaciones + 2FA/step-up/sesiones + aprobaciones maker/checker) y D (capacidades finas + maker/checker en las acciones de mayor riesgo + los 2 puntos que quedaban abiertos) desplegadas y cerradas. Fases E-F pendientes.
+**Estado:** Fases A, B, C, D (completas y cerradas) y parte de F (break-glass + políticas de sesión) desplegadas. Quedan pendientes: QA de los 11 roles, Fase E (Marketing).
 
 ## Control de documento
 
@@ -15,6 +15,7 @@
 | 1.4 | 2026-08-27 | Fase D: las capacidades finas se enganchan a las 53 acciones `admin_*` que ya existían en `organization-integrations-api`, `payments-onboarding-api`, `support-api` y `provider-status-api`. Nueva pestaña "Resumen" en `/admin`, navegación condicionada por capacidad. Corregido en el camino: el rechazo por falta de capacidad devolvía 500/400 en 3 de los 4 archivos en vez de 403. Ver §13. |
 | 1.5 | 2026-08-28 | Extensión de Fase D: el motor de aprobaciones maker/checker (Fase C) se engancha a las 7 acciones financieras/destructivas más críticas (`admin_delete_organization`, `admin_update_plan`, `admin_create_discount`, `admin_update_discount`, `admin_update_billing_period_payment`, `admin_approve_payment`, `admin_reject_payment`) — cierra el hueco explícito que quedó pendiente en la Fase D (§14) y ataca directamente el problema que motivó todo este RBAC (§1: "un solo admin aprobaba pagos/reembolsos/planes unilateralmente"). Dos bugs reales encontrados y corregidos en la verificación en vivo. Ver §15. |
 | 1.6 | 2026-08-28 | Cierra los 2 puntos que quedaban explícitamente abiertos en §15: `admin_create_plan` se suma al maker/checker (por consistencia, aunque su riesgo es bajo) y "Entrar como administrador" (view-as) gana el candado ligero prometido — step-up de un solo uso + registro en `audit_events`, sin maker/checker. Ver §16. |
+| 1.7 | 2026-08-28 | Fase F (parte): break-glass (`break_glass_grants`, autoservicio, máximo 30 min, jamás para capacidades de control del propio sistema) y política de sesión (duración máxima 8h vía barrido de `pg_cron` contra `auth.sessions.created_at`, inactividad de 30 min en el frontend). `resolveInternalRoleCodes` deja de ser suficiente para autorizar — nace `resolveEffectiveCapabilities` (roles + break-glass activo), usada ahora en las 5 Edge Functions gateadas. Ver §18/§19. |
 
 ## 1. Por qué existe
 
@@ -231,9 +232,35 @@ El §15 dejó dos puntos fuera a propósito. Ambos se cerraron el mismo día:
 
 Con esto, **la Fase D queda completa** — no queda ninguna acción administrativa de este alcance sin su capacidad correspondiente, y ninguna de las 8 acciones financieras/destructivas identificadas ejecuta ya de forma unilateral.
 
-## 17. Qué falta (fases siguientes)
+## 18. Fase F — Break-glass (2026-08-28)
 
+Acceso de emergencia autoservicio a **una** capacidad puntual, **sin aprobación previa** (esa es la naturaleza de "romper el vidrio" — si hiciera falta que alguien más aprobara primero, no sería una vía de emergencia distinta de pedir un rol normal), pero con guardas fuertes en tres capas:
+
+1. **Nunca para las capacidades que controlan el propio sistema.** `manage_internal_staff`, `approve_critical_action` y `view_audit_log` están excluidas en DOS lugares independientes: el CHECK de `public.break_glass_grants` (`20260828130000_break_glass_grants.sql`) y `BREAK_GLASS_ELIGIBLE_CAPABILITIES` en el código — verificado en vivo que un intento directo contra la base (saltándose la aplicación por completo) también lo rechaza. Sin esta exclusión, cualquier cuenta comprometida podría autoconcederse control total sin que nadie lo aprobara nunca.
+2. **Máximo 30 minutos**, aplicado con un CHECK de base de datos (`expires_at <= started_at + interval '30 minutes'`) — no solo en el código, para que ni un bug ni una llamada directa a la tabla puedan conceder más tiempo. Verificado en vivo: pedir `durationMinutes: 999` queda topado a exactamente 30.
+3. **Notificación inmediata + revisión posterior obligatoria.** Al conceder, se envía un correo (best-effort, nunca bloquea la concesión si Resend falla) a todos los titulares activos de `platform_owner`/`security_admin`/`auditor`, y la fila queda con `reviewed_at = null` hasta que alguien con `view_audit_log` la marque revisada — no hay ningún mecanismo que la dé por revisada sola.
+
+**Mecanismo de autorización — por qué `resolveInternalRoleCodes` ya no basta.** Antes de esta fase, la autorización de las 5 Edge Functions gateadas (Fase D) se resolvía enteramente a partir de `internal_role_assignments`. Un break-glass otorga una capacidad SIN pasar por un rol, así que nace `resolveEffectiveCapabilities(supabase, userId)` en `_shared/internal-auth.ts` — devuelve la unión de "capacidades de los roles activos" + "capacidades de cualquier break-glass activo (`expires_at > now()`, `revoked_at is null`)". `requireAnyInternalCapability`/`requireCapabilityForAction` cambiaron de firma: ya no reciben `roleCodes: InternalRoleCode[]`, reciben `effectiveCapabilities: InternalCapability[]` — las 5 Edge Functions gateadas (`organization-integrations-api`, `payments-onboarding-api`, `provider-status-api`, `support-api`, e implícitamente `internal-admin-api`, que nunca gatea ninguna de las 3 capacidades excluidas de break-glass y por eso no necesitó cambiar) se actualizaron para llamar `resolveEffectiveCapabilities` en vez de `resolveInternalRoleCodes` justo antes del chequeo de capacidad.
+
+**Backend** (`internal-admin-api`, todas nuevas): `request_break_glass_access` (autoservicio, cualquier `platform_admin`, exige step-up atado a la capacidad pedida), `list_my_break_glass_grants` (historial propio), `list_break_glass_grants` (todas, exige `view_audit_log`), `revoke_break_glass_grant` (anticipada, exige `manage_internal_staff`), `review_break_glass_grant` (exige `view_audit_log`, notas mínimo 4 caracteres, solo una vez por concesión).
+
+**Frontend**: Seguridad → "Acceso de emergencia" (`BreakGlassPanel.tsx`) — visible para cualquier `platform_admin` (autoservicio), con una sección adicional de revisión de TODAS las concesiones solo para quien tenga `view_audit_log`. El selector de capacidad solo ofrece las 11 elegibles (`BREAK_GLASS_ELIGIBLE_CAPABILITIES`, espejo del backend).
+
+**Verificado en producción** (17/17 verificaciones, usuarios 100% desechables): pedir una capacidad prohibida se rechaza en la aplicación Y en el CHECK de la base; un motivo corto se rechaza; la capacidad NO existe antes de conceder (403 real en `admin_list_payments`) y SÍ existe apenas se concede (200, sin cambiar nada más del usuario); la concesión queda auditada con riesgo N3; revocar anticipadamente quita la capacidad de inmediato (403 otra vez); revisar dos veces la misma concesión falla la segunda vez; listar TODAS las concesiones exige `view_audit_log` de verdad. Limpieza completa sin filas huérfanas.
+
+## 19. Fase F — Política de sesión (2026-08-28)
+
+Dos controles independientes, cada uno resolviendo una amenaza distinta:
+
+**Duración máxima: 8 horas, sin importar la actividad.** Implementado como un barrido de `pg_cron` (`enforce-admin-session-max-duration`, cada 15 min) que borra de `auth.sessions` toda sesión de un `platform_admin` con `created_at` de más de 8 horas — el mismo mecanismo que ya usa `revoke_my_session` (Fase B) para revocar una sesión de verdad, forzando un re-login real. **Deliberadamente NO se implementó como un chequeo del `iat` del JWT en cada request**: Supabase renueva el access token silenciosamente cada ~1 hora vía el refresh token, y esa renovación emite un JWT nuevo con un `iat` nuevo — comprobar "¿`iat` tiene más de 8h?" en cada llamada nunca se cumpliría mientras el navegador siguiera abierto y usándose, porque `iat` se resetea solo en cada refresh. `auth.sessions.created_at`, en cambio, es la fecha real de inicio de sesión y no cambia con los refrescos (solo `updated_at` lo hace) — es la única fuente confiable de "cuánto lleva esta sesión viva de verdad". Alcance deliberado: solo `platform_admin` — un cliente del dashboard nunca debería tener que volver a iniciar sesión cada 8 horas por una política pensada para el personal interno de Simplia.
+
+**Inactividad: 30 minutos, medida en el navegador.** `useAdminIdleTimeout()` (montado dentro de `MfaGate.tsx`, así que solo corre una vez pasado el 2FA obligatorio de `/admin`) escucha `mousemove`/`mousedown`/`keydown`/`scroll`/`touchstart` y cierra la sesión (`signOut()`) a los 30 minutos sin ninguno. Esto **tiene** que vivir en el frontend: "actividad del usuario" es información que solo el navegador tiene, el servidor no ve nada entre un request y el siguiente. Complementa (no reemplaza) la duración máxima del servidor — cierra el caso de una pestaña abierta y olvidada, que la política de 8h por sí sola tardaría hasta 8 horas en cortar.
+
+**Verificado en producción**: `enforce_admin_session_max_duration` corre sin error y devuelve un conteo numérico de sesiones revocadas (0 en la corrida de verificación, como se espera sin sesiones de prueba de más de 8h reales). El comportamiento de inactividad del frontend (cerrar sesión a los 30 min exactos de inactividad real) no se verificó con una espera de 30 minutos en vivo — se revisó el código y se confirmó que solo se monta dentro del gate ya autenticado y que limpia correctamente sus listeners al desmontar.
+
+## 20. Qué falta (fases siguientes)
+
+- **Resto de Fase F**: QA con un usuario de prueba real por cada uno de los 11 roles internos (hasta ahora se probaron combinaciones puntuales — finance_admin, operations_admin, support_agent, platform_owner — no los 11 roles completos con su combinación real de pestañas/acciones visibles).
 - **Fase E**: módulo de Marketing (nuevo) — contactos, consentimiento/supresión, segmentos, plantillas, campañas, proveedor de email, Edge Function `marketing-api`, pestaña "Marketing" en `/admin`.
-- **Fase F**: break-glass (procedimiento de emergencia genérico, doc §23 — distinto de la excepción de arranque del §12, que ya está resuelta), políticas de sesión (cierre por inactividad, duración máxima), QA de los 11 roles, cierre de documentación.
 
 Plan completo de las 6 fases: ver el plan de esta conversación (`PLAN_CONSTRUCCION_ADMIN_SIMPLIALEADS.md` es el documento de especificación original; este archivo documenta lo efectivamente construido).
