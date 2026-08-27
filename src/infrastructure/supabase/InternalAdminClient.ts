@@ -158,14 +158,21 @@ export interface ApprovalRequestRow {
     status: ApprovalStatus;
     decided_by: string | null;
     decided_at: string | null;
+    self_approved_bootstrap: boolean;
     executed_at: string | null;
     execution_error: string | null;
     expires_at: string;
     created_at: string;
 }
 
-/** Bandeja de aprobaciones (Fase C). Quien no tenga approve_critical_action solo ve sus propias solicitudes. */
-export async function listApprovalRequests(status?: ApprovalStatus): Promise<{ requests: ApprovalRequestRow[] }> {
+/**
+ * Bandeja de aprobaciones (Fase C). Quien no tenga approve_critical_action
+ * solo ve sus propias solicitudes. `soleApproverBootstrap` indica si HOY el
+ * llamador puede decidir su propia solicitud porque es, de momento, el
+ * único aprobador posible en todo el sistema — deja de ser cierto en cuanto
+ * exista un segundo aprobador (ver docs/admin/RBAC_INTERNO_SIMPLIALEADS.md §12).
+ */
+export async function listApprovalRequests(status?: ApprovalStatus): Promise<{ requests: ApprovalRequestRow[]; soleApproverBootstrap: boolean }> {
     return invokeAuthenticatedFunction(FUNCTION_NAME, { action: "list_approval_requests", status });
 }
 

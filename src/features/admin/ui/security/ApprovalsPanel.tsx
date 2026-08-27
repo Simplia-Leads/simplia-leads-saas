@@ -1,7 +1,8 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Check, Loader2, X } from "lucide-react";
+import { AlertTriangle, Check, Loader2, X } from "lucide-react";
 import { toast } from "sonner";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -84,6 +85,10 @@ export const ApprovalsPanel = () => {
     });
 
     const requests = query.data?.requests ?? [];
+    // Solo cierto mientras seas el ÚNICO aprobador posible en todo el
+    // sistema — se recalcula en cada carga, deja de aplicar en cuanto exista
+    // un segundo aprobador. Ver docs/admin/RBAC_INTERNO_SIMPLIALEADS.md §12.
+    const soleApproverBootstrap = query.data?.soleApproverBootstrap ?? false;
 
     return (
         <Card>
@@ -110,6 +115,16 @@ export const ApprovalsPanel = () => {
                 </Select>
             </CardHeader>
             <CardContent>
+                {soleApproverBootstrap && (
+                    <Alert className="mb-4">
+                        <AlertTriangle className="h-4 w-4" />
+                        <AlertDescription className="text-sm">
+                            Eres el único aprobador activo en todo el sistema, así que excepcionalmente puedes decidir tus propias
+                            solicitudes — queda registrado de forma permanente en la auditoría. En cuanto exista otra persona con
+                            permiso de aprobación, esta excepción deja de aplicar y siempre hará falta alguien más.
+                        </AlertDescription>
+                    </Alert>
+                )}
                 {query.isLoading && (
                     <div className="flex items-center gap-2 text-sm text-muted-foreground">
                         <Loader2 className="h-4 w-4 animate-spin" /> Cargando...
@@ -140,7 +155,7 @@ export const ApprovalsPanel = () => {
                             )}
                             {requests.map((request) => {
                                 const isOwnRequest = request.requested_by === user?.id;
-                                const canDecideThis = canDecide && request.status === "pending" && !isOwnRequest;
+                                const canDecideThis = canDecide && request.status === "pending" && (!isOwnRequest || soleApproverBootstrap);
                                 return (
                                     <TableRow key={request.id}>
                                         <TableCell>
@@ -157,8 +172,14 @@ export const ApprovalsPanel = () => {
                                             <Badge variant={STATUS_VARIANT[request.status]} className="text-[10px]">
                                                 {STATUS_LABELS[request.status]}
                                             </Badge>
-                                            {isOwnRequest && request.status === "pending" && (
+                                            {request.self_approved_bootstrap && (
+                                                <Badge variant="outline" className="ml-1 text-[10px]">Autoaprobada (único aprobador)</Badge>
+                                            )}
+                                            {isOwnRequest && request.status === "pending" && !soleApproverBootstrap && (
                                                 <p className="mt-1 text-[10px] text-muted-foreground">Tu solicitud — otra persona debe decidirla.</p>
+                                            )}
+                                            {isOwnRequest && request.status === "pending" && soleApproverBootstrap && (
+                                                <p className="mt-1 text-[10px] text-muted-foreground">Tu solicitud — puedes decidirla tú mismo (único aprobador).</p>
                                             )}
                                         </TableCell>
                                         <TableCell className="text-right">

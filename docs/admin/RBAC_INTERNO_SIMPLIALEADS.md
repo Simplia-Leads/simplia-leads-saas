@@ -1,8 +1,8 @@
 # RBAC interno del portal /admin — SimpliaLeads
 
-**Versión:** 1.2 (Fase C)
+**Versión:** 1.3 (Fase C + corrección de bootstrap)
 **Fecha:** 2026-08-27
-**Estado:** Fases A, B y C (fundaciones + 2FA/step-up/sesiones + aprobaciones maker/checker) desplegadas. Fases D-F pendientes.
+**Estado:** Fases A, B y C (fundaciones + 2FA/step-up/sesiones + aprobaciones maker/checker) desplegadas, incluida la corrección del límite de arranque de un solo aprobador. Fases D-F pendientes.
 
 ## Control de documento
 
@@ -11,6 +11,7 @@
 | 1.0 | 2026-08-26 | Fase A: catálogo de 11 roles internos, `internal_role_assignments`, `audit_events`, Edge Function `internal-admin-api`, pestaña "Seguridad" en `/admin`. |
 | 1.1 | 2026-08-27 | Fase B: 2FA nativo de Supabase obligatorio (`MfaGate`), step-up antes de asignar/revocar rol (`StepUpDialog`, `step_up_challenges`), panel "Mis sesiones". Encontrado y corregido en el camino: el bootstrap de `platform_admin` vía Auth Admin API estaba roto en producción para cuentas nuevas — ver §11. |
 | 1.2 | 2026-08-27 | Fase C: motor de aprobaciones maker/checker (`approval_requests`), asignar/revocar rol pasa de ejecutar directo a solicitar+aprobar. `security_admin` recupera la capacidad de solicitar (la regla completa del documento), `platform_owner` (capacidad `approve_critical_action`) aprueba. Pestaña "Aprobaciones" en Seguridad. |
+| 1.3 | 2026-08-27 | Corrección: excepción de "único aprobador activo" (`isSoleActiveApprover`, migración `20260827140000`) para que un `platform_owner` solitario pueda arrancar el sistema sin depender de SQL manual, sin debilitar la regla de cuatro ojos una vez existe un segundo aprobador. Ver §12. |
 
 ## 1. Por qué existe
 
@@ -147,7 +148,9 @@ Verificado en producción: creación exitosa con token, `user_profiles.role = 'p
 
 **Consecuencia importante**: `security_admin` recupera la capacidad de *solicitar* un cambio de rol (capacidad `manage_internal_staff`, que ya tenía) — la restricción a solo `platform_owner` de las Fases A/B se levantó porque ahora el motor de aprobación es el control de cuatro ojos real, tal como pedía el documento desde el principio.
 
-**Límite de bootstrap conocido, no resuelto en esta fase**: con un solo `platform_owner` en todo el sistema, esa persona nunca puede aprobar sus propias solicitudes ni las de nadie que ella misma solicitó en su nombre — para dar de alta el **segundo** aprobador hace falta una asignación manual por SQL (el mismo mecanismo que sembró al primer `platform_owner` en el backfill de la Fase A), documentado aquí como la vía de escape hasta que exista break-glass (Fase F).
+**Límite de bootstrap: corregido el mismo día (migración `20260827140000`)**. La primera versión de esta fase dejaba a un `platform_owner` solitario sin forma de dar de alta a un segundo aprobador salvo por SQL manual. Se cerró con una excepción estrecha: `isSoleActiveApprover()` (`_shared/approvals.ts`) permite auto-aprobar **únicamente** cuando el decisor es, en ese preciso momento, el ÚNICO usuario con una capacidad que otorgue `approve_critical_action` en todo el sistema — se recalcula en cada decisión, nunca se cachea, así que deja de aplicar automáticamente en cuanto exista un segundo aprobador. Cada vez que se usa queda marcado **para siempre** en `approval_requests.self_approved_bootstrap` (columna que nunca se borra ni reescribe) y se audita con una acción distinta y riesgo N3 (`approval_request.self_approved_bootstrap_<decisión>`), para que nunca se confunda con una decisión normal de cuatro ojos. La UI ("Aprobaciones") muestra una alerta explícita cuando la excepción está activa y etiqueta cada solicitud que se autoaprobó por esta vía.
+
+Verificado sin tocar el `platform_owner` real en ningún momento: (a) con datos de producción reales, se confirmó que agregar un segundo `platform_owner` de prueba bloquea de inmediato la autoaprobación tanto para la cuenta nueva como — por construcción — para cualquiera, y que el propietario real quedó con su rol intacto antes y después; (b) el camino "exactamente un aprobador → permitido" se probó con un cliente Supabase simulado (`tests/features/soleApproverBootstrap.test.mjs`), ya que ejercitarlo en vivo habría requerido manipular el rol de la cuenta real.
 
 **Verificado en producción** con dos usuarios de prueba desechables (solicitante `security_admin` + aprobador `platform_owner`, MFA real vía RFC 6238, sin dispositivo físico): solicitud creada correctamente, autoaprobación bloqueada incluso con `platform_owner`, decisión sin `approve_critical_action` bloqueada, aprobación por otra persona ejecuta y aplica el rol de verdad, una solicitud ya decidida no se puede volver a decidir, el filtro de "solo mis solicitudes" funciona, y el flujo de rechazo no toca el recurso. Limpieza completa sin huérfanos.
 
@@ -155,6 +158,6 @@ Verificado en producción: creación exitosa con token, `user_profiles.role = 'p
 
 - **Fase D**: las capacidades finas (`manage_finance`, `manage_clients`, `manage_operations`, `manage_support`, …) se enganchan de verdad a cada pestaña/acción existente — hoy siguen abiertas a cualquier `platform_admin`, sin cambios de comportamiento. También se engancharía el motor de aprobaciones al resto del catálogo de acciones críticas del documento (planes, descuentos, pagos, eliminar organización, view-as) que hoy vive en `organization-integrations-api`/`payments-onboarding-api` — deliberadamente fuera de esta fase, son Edge Functions grandes y de alto riesgo financiero que no se tocaron.
 - **Fase E**: módulo de Marketing (nuevo).
-- **Fase F**: break-glass (resuelve el límite de bootstrap del §12), políticas de sesión (cierre por inactividad, duración máxima), QA de los 11 roles, cierre de documentación.
+- **Fase F**: break-glass (procedimiento de emergencia genérico, doc §23 — distinto de la excepción de arranque del §12, que ya está resuelta), políticas de sesión (cierre por inactividad, duración máxima), QA de los 11 roles, cierre de documentación.
 
 Plan completo de las 6 fases: ver el plan de esta conversación (`PLAN_CONSTRUCCION_ADMIN_SIMPLIALEADS.md` es el documento de especificación original; este archivo documenta lo efectivamente construido).

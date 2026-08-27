@@ -5915,6 +5915,7 @@ export type Database = {
           resource_id: string | null
           resource_type: string | null
           risk_level: string
+          self_approved_bootstrap: boolean
           status: string
           updated_at: string
         }
@@ -5938,6 +5939,7 @@ export type Database = {
           resource_id?: string | null
           resource_type?: string | null
           risk_level?: string
+          self_approved_bootstrap?: boolean
           status?: string
           updated_at?: string
         }
@@ -5961,6 +5963,7 @@ export type Database = {
           resource_id?: string | null
           resource_type?: string | null
           risk_level?: string
+          self_approved_bootstrap?: boolean
           status?: string
           updated_at?: string
         }

@@ -28,7 +28,7 @@ import {
     type InternalRoleCode,
 } from "../_shared/internal-permissions.ts";
 import { computePayloadHash, hasFreshStepUpAssurance } from "../_shared/step-up.ts";
-import { createApprovalRequest, decideApprovalRequest, listApprovalRequests, registerApprovalExecutor } from "../_shared/approvals.ts";
+import { createApprovalRequest, decideApprovalRequest, isSoleActiveApprover, listApprovalRequests, registerApprovalExecutor } from "../_shared/approvals.ts";
 
 /** Vigencia de un reto de step-up sin verificar (doc §8.2: "Durar máximo cinco minutos"). */
 const STEP_UP_CHALLENGE_TTL_MS = 5 * 60 * 1000;
@@ -558,6 +558,13 @@ Deno.serve(async (req) => {
                     status: nullableText(body.status) ?? undefined,
                     onlyMine: canSeeAll ? undefined : ctx.userId,
                 }),
+                // Solo relevante si el llamador podría aprobar: le dice al
+                // frontend si HOY puede decidir su propia solicitud porque
+                // es, de momento, el único aprobador posible en el sistema
+                // (ver isSoleActiveApprover). Se recalcula en cada llamada,
+                // nunca se cachea — deja de ser cierto en cuanto exista un
+                // segundo aprobador.
+                soleApproverBootstrap: canSeeAll && (await isSoleActiveApprover(supabase, ctx.userId)),
             });
         }
 
@@ -577,13 +584,18 @@ Deno.serve(async (req) => {
             });
 
             const result = await decideApprovalRequest(supabase, ctx.userId, { approvalRequestId, decision });
+            // Autoaprobación de arranque (único aprobador posible): se
+            // registra con un nombre de acción distinto y riesgo N3 para que
+            // nunca se confunda con una decisión normal de cuatro ojos en
+            // ninguna auditoría futura — ver docs/admin/RBAC_INTERNO_SIMPLIALEADS.md §12.
+            const isBootstrap = Boolean((result as UnknownRecord).selfApprovedBootstrap);
             await logAuditEvent(supabase, {
                 actorUserId: ctx.userId,
-                action: `approval_request.${decision}`,
+                action: isBootstrap ? `approval_request.self_approved_bootstrap_${decision}` : `approval_request.${decision}`,
                 resourceType: "approval_request",
                 resourceId: approvalRequestId,
                 newValue: result,
-                riskLevel: "N2",
+                riskLevel: isBootstrap ? "N3" : "N2",
                 approvalRequestId,
                 ip,
             });

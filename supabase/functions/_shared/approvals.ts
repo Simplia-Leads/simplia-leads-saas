@@ -10,6 +10,7 @@ import type { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import type { Database } from "./database.types.ts";
 import { asInsert, type PublicInsert } from "./db-typing.ts";
 import { computePayloadHash } from "./step-up.ts";
+import { hasInternalCapability, INTERNAL_ROLE_CODES, type InternalRoleCode } from "./internal-permissions.ts";
 
 // deno-lint-ignore no-explicit-any
 type UnknownRecord = Record<string, any>;
@@ -46,6 +47,34 @@ export function registerApprovalExecutor(actionType: string, executor: ApprovalE
     APPROVAL_EXECUTORS[actionType] = executor;
 }
 
+/** Roles cuyo catálogo de capacidades otorga approve_critical_action — hoy solo platform_owner. */
+const APPROVER_ROLE_CODES: InternalRoleCode[] = INTERNAL_ROLE_CODES.filter((code) =>
+    hasInternalCapability([code], "approve_critical_action")
+);
+
+/**
+ * ¿Es `userId` el ÚNICO usuario con una capacidad que otorgue
+ * `approve_critical_action` en todo el sistema en este momento?
+ *
+ * Base de la excepción de arranque (migración 20260827140000): sin esto, un
+ * platform_owner solitario queda bloqueado PARA SIEMPRE — no puede aprobar
+ * ni su propia solicitud ni ninguna otra, así que dar de alta al segundo
+ * aprobador solo sería posible con una intervención manual por SQL. La
+ * excepción deja de aplicar en cuanto exista un segundo aprobador activo —
+ * se recalcula en cada decisión, nunca se "recuerda".
+ */
+export async function isSoleActiveApprover(supabase: SupabaseClient, userId: string): Promise<boolean> {
+    if (APPROVER_ROLE_CODES.length === 0) return false;
+    const { data, error } = await supabase
+        .from("internal_role_assignments")
+        .select("user_id")
+        .in("role_code", APPROVER_ROLE_CODES)
+        .is("revoked_at", null);
+    if (error) throw new Error(error.message);
+    const distinctApprovers = new Set(((data ?? []) as UnknownRecord[]).map((row) => String(row.user_id)));
+    return distinctApprovers.size === 1 && distinctApprovers.has(userId);
+}
+
 export async function createApprovalRequest(supabase: SupabaseClient, requestedBy: string, input: ApprovalRequestInput) {
     const reason = String(input.reason ?? "").trim();
     if (reason.length < 4) throw new Error("Debes indicar el motivo de la solicitud (mínimo 4 caracteres).");
@@ -77,7 +106,7 @@ export async function createApprovalRequest(supabase: SupabaseClient, requestedB
 export async function listApprovalRequests(supabase: SupabaseClient, filters: { status?: string; onlyMine?: string }) {
     let query = supabase
         .from("approval_requests")
-        .select("id, action_type, resource_type, resource_id, payload, risk_level, requested_by, reason, status, decided_by, decided_at, executed_at, execution_error, expires_at, created_at")
+        .select("id, action_type, resource_type, resource_id, payload, risk_level, requested_by, reason, status, decided_by, decided_at, self_approved_bootstrap, executed_at, execution_error, expires_at, created_at")
         .order("created_at", { ascending: false })
         .limit(200);
     if (filters.status) query = query.eq("status", filters.status);
@@ -113,18 +142,31 @@ export async function decideApprovalRequest(
         await supabase.from("approval_requests").update({ status: "expired", updated_at: new Date().toISOString() }).eq("id", request.id).eq("status", "pending");
         throw new Error("La solicitud venció. El solicitante debe crear una nueva.");
     }
+    let selfApprovedBootstrap = false;
     if (String(request.requested_by) === deciderId) {
-        throw new Error("No puedes aprobar ni rechazar tu propia solicitud.");
+        if (!(await isSoleActiveApprover(supabase, deciderId))) {
+            throw new Error("No puedes aprobar ni rechazar tu propia solicitud.");
+        }
+        // Excepción de arranque: es el único aprobador posible en todo el
+        // sistema. Se permite, pero queda marcado para siempre — ver el
+        // comentario de isSoleActiveApprover y la migración 20260827140000.
+        selfApprovedBootstrap = true;
     }
 
     if (input.decision === "rejected") {
         const { error: updateError } = await supabase
             .from("approval_requests")
-            .update({ status: "rejected", decided_by: deciderId, decided_at: new Date().toISOString(), updated_at: new Date().toISOString() })
+            .update({
+                status: "rejected",
+                decided_by: deciderId,
+                decided_at: new Date().toISOString(),
+                self_approved_bootstrap: selfApprovedBootstrap,
+                updated_at: new Date().toISOString(),
+            })
             .eq("id", request.id)
             .eq("status", "pending");
         if (updateError) throw new Error(updateError.message);
-        return { approvalRequestId: request.id, status: "rejected" };
+        return { approvalRequestId: request.id, status: "rejected", selfApprovedBootstrap };
     }
 
     // Aprobar: marca approved+decided_by ANTES de ejecutar (atómico por el
@@ -132,7 +174,13 @@ export async function decideApprovalRequest(
     // dos aprobadores en carrera nunca ejecutan la misma solicitud dos veces).
     const { error: approveError, count } = await supabase
         .from("approval_requests")
-        .update({ status: "approved", decided_by: deciderId, decided_at: new Date().toISOString(), updated_at: new Date().toISOString() }, { count: "exact" })
+        .update({
+            status: "approved",
+            decided_by: deciderId,
+            decided_at: new Date().toISOString(),
+            self_approved_bootstrap: selfApprovedBootstrap,
+            updated_at: new Date().toISOString(),
+        }, { count: "exact" })
         .eq("id", request.id)
         .eq("status", "pending");
     if (approveError) throw new Error(approveError.message);
@@ -154,7 +202,7 @@ export async function decideApprovalRequest(
             .from("approval_requests")
             .update({ status: "executed", executed_at: new Date().toISOString(), execution_result: result as never, updated_at: new Date().toISOString() })
             .eq("id", request.id);
-        return { approvalRequestId: request.id, status: "executed", result };
+        return { approvalRequestId: request.id, status: "executed", result, selfApprovedBootstrap };
     } catch (executionError) {
         const message = executionError instanceof Error ? executionError.message : String(executionError);
         await supabase
