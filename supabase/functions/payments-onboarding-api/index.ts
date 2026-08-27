@@ -465,6 +465,82 @@ const sendBestEffortEmail = async (params: {
     }
 };
 
+const resolveAdminNotificationEmails = async (supabase: SupabaseClient) => {
+    const settings = await getSettings(supabase, ["admin_notification_email"]);
+    const setting = (settings.get("admin_notification_email") as UnknownRecord | undefined) ?? {};
+    const configured = [
+        cleanText(setting.email),
+        ...(Array.isArray(setting.emails) ? setting.emails.map(cleanText) : []),
+    ]
+        .map((email) => email.toLowerCase())
+        .filter(Boolean);
+    return Array.from(new Set(configured));
+};
+
+const sendInternalPaymentAlert = async (params: {
+    supabase: SupabaseClient;
+    req?: Request;
+    event: "proof_received" | "payment_confirmed";
+    origin: "initial" | "trial_conversion" | "recurring";
+    businessName: string;
+    amountUsd: unknown;
+    provider: string;
+    providerReference?: string;
+    externalTransactionId?: string;
+    paymentIntentId: string;
+    billingPeriodId?: string;
+    checkoutIntentId?: string;
+    source?: string;
+}) => {
+    try {
+        const recipients = await resolveAdminNotificationEmails(params.supabase);
+        if (!recipients.length) return;
+        const appBaseUrl = publicOrigin(params.req);
+        const amount = `$${asNumber(params.amountUsd).toFixed(2)}`;
+        const isConfirmed = params.event === "payment_confirmed";
+        const originLabel: Record<"initial" | "trial_conversion" | "recurring", string> = {
+            initial: "pago inicial",
+            trial_conversion: "conversión de prueba",
+            recurring: "mensualidad recurrente",
+        };
+        const providerLabel = cleanText(params.provider) === "payphone" ? "PayPhone" : "transferencia bancaria";
+        const references = [
+            params.providerReference ? `Referencia interna: <strong>${cleanText(params.providerReference)}</strong>.` : "",
+            params.externalTransactionId ? `Transacción externa: <strong>${cleanText(params.externalTransactionId)}</strong>.` : "",
+            `Payment intent: <strong>${cleanText(params.paymentIntentId)}</strong>.`,
+            params.billingPeriodId ? `Período: <strong>${cleanText(params.billingPeriodId)}</strong>.` : "",
+            params.checkoutIntentId ? `Checkout: <strong>${cleanText(params.checkoutIntentId)}</strong>.` : "",
+        ].filter(Boolean);
+        const templateId = isConfirmed
+            ? "PAY-INTERNAL-PAYMENT-CONFIRMED"
+            : params.origin === "recurring"
+                ? "PAY-RECURRING-INTERNAL-REVIEW"
+                : "PAY-INITIAL-INTERNAL-REVIEW";
+
+        await sendBestEffortEmail({
+            templateId,
+            to: recipients,
+            subject: isConfirmed
+                ? `[SimpliaLeads][Pago confirmado] ${cleanText(params.businessName)} · ${amount}`
+                : `[SimpliaLeads][Pago en revisión] ${cleanText(params.businessName)} · ${amount}`,
+            audience: "internal",
+            senderRole: "billing",
+            brandMode: "internal",
+            eyebrow: isConfirmed ? "PAGOS · CONFIRMADO" : "PAGOS · REVISIÓN PENDIENTE",
+            title: isConfirmed ? "Pago confirmado" : "Nuevo comprobante por revisar",
+            paragraphsHtml: [
+                `<strong>${cleanText(params.businessName) || "Negocio sin nombre"}</strong> ${isConfirmed ? "tiene un pago confirmado" : "envió un comprobante para revisión"} por <strong>${amount}</strong>.`,
+                `Origen: <strong>${originLabel[params.origin]}</strong>. Medio: <strong>${providerLabel}</strong>.`,
+                params.source ? `Fuente: <strong>${cleanText(params.source)}</strong>.` : "",
+                ...references,
+            ].filter(Boolean),
+            ...(appBaseUrl ? { cta: { label: "Revisar en /admin", url: `${appBaseUrl}/admin` } } : {}),
+        });
+    } catch (error) {
+        console.error("payments-onboarding-api internal payment alert warning:", errorMessage(error));
+    }
+};
+
 // Mismo patrón que sendBestEffortEmail (fire-and-forget, sin outbox/auditoría) pero recibe el
 // html YA renderizado — necesario para el comprobante del pago inicial, que usa su propio
 // render (renderInitialPaymentReceiptEmail) en vez de construir el cuerpo desde paragraphsHtml.
@@ -1343,26 +1419,19 @@ const submitPaymentForReview = async (supabase: SupabaseClient, req: Request, bo
         updated = data as UnknownRecord;
     }
 
-    const appBaseUrl = publicOrigin(req);
-    const settings = await getSettings(supabase, ["admin_notification_email"]);
-    const adminEmail = cleanText((settings.get("admin_notification_email") as UnknownRecord | undefined)?.email);
-    if (adminEmail) {
-        await sendBestEffortEmail({
-            templateId: "PAY-INITIAL-INTERNAL-REVIEW",
-            to: [adminEmail],
-            subject: `[SimpliaLeads][Pagos][Revisión pendiente] ${cleanText(checkout.business_name)}`,
-            audience: "internal",
-            senderRole: "billing",
-            brandMode: "internal",
-            eyebrow: "PAGOS · REVISIÓN PENDIENTE",
-            title: "Nuevo comprobante por revisar",
-            paragraphsHtml: [
-                `<strong>${cleanText(checkout.business_name)}</strong> envió un comprobante para el pago inicial de SimpliaLeads.`,
-                `Referencia interna: <strong>${cleanText(payment.provider_reference)}</strong>. Monto esperado: <strong>$${asNumber(payment.total_amount_usd).toFixed(2)}</strong>.`,
-            ],
-            ...(appBaseUrl ? { cta: { label: "Revisar en /admin", url: `${appBaseUrl}/admin` } } : {}),
-        });
-    }
+    await sendInternalPaymentAlert({
+        supabase,
+        req,
+        event: "proof_received",
+        origin: cleanText(checkout.checkout_kind) === "trial_conversion" ? "trial_conversion" : "initial",
+        businessName: cleanText(checkout.business_name),
+        amountUsd: payment.total_amount_usd,
+        provider: cleanText(payment.provider) || "manual_bank",
+        providerReference: cleanText(payment.provider_reference),
+        paymentIntentId: cleanText(payment.id),
+        checkoutIntentId: cleanText(checkout.id),
+        source: "submit_payment_for_review",
+    });
 
     await sendCheckoutAccessEmail({
         supabase,
@@ -1644,6 +1713,21 @@ const approveCheckoutPayment = async (
             console.error(`No se pudo enviar el comprobante por correo para payment_intent ${paymentIntentId}:`, errorMessage(error));
         }
 
+        await sendInternalPaymentAlert({
+            supabase,
+            req,
+            event: "payment_confirmed",
+            origin: "trial_conversion",
+            businessName: cleanText(checkout.business_name),
+            amountUsd: typedPayment.total_amount_usd,
+            provider: cleanText(typedPayment.provider),
+            providerReference: cleanText(typedPayment.provider_reference),
+            externalTransactionId: cleanText(opts.providerPatch?.external_transaction_id) || cleanText(typedPayment.external_transaction_id),
+            paymentIntentId,
+            checkoutIntentId: cleanText(typedPayment.checkout_intent_id),
+            source: opts.source,
+        });
+
         return { token: "", url, conversion };
     }
 
@@ -1754,6 +1838,21 @@ const approveCheckoutPayment = async (
         console.error(`No se pudo enviar el comprobante por correo para payment_intent ${paymentIntentId}:`, errorMessage(error));
     }
 
+    await sendInternalPaymentAlert({
+        supabase,
+        req,
+        event: "payment_confirmed",
+        origin: "initial",
+        businessName: cleanText(checkout.business_name),
+        amountUsd: typedPayment.total_amount_usd,
+        provider: cleanText(typedPayment.provider),
+        providerReference: cleanText(typedPayment.provider_reference),
+        externalTransactionId: cleanText(opts.providerPatch?.external_transaction_id) || cleanText(typedPayment.external_transaction_id),
+        paymentIntentId,
+        checkoutIntentId: cleanText(typedPayment.checkout_intent_id),
+        source: opts.source,
+    });
+
     return link;
 };
 
@@ -1790,7 +1889,7 @@ const reviewPayment = async (
     const recurringPeriod = typedPayment.organization_billing_periods as UnknownRecord | undefined;
     if (cleanText(typedPayment.billing_period_id) && recurringPeriod) {
         if (status === "approved") {
-            return await approveRecurringPayment(supabase, typedPayment, recurringPeriod, { reviewerUserId, internalComment });
+            return await approveRecurringPayment(supabase, typedPayment, recurringPeriod, { reviewerUserId, internalComment, req });
         }
         await Promise.all([
             supabase.from("payment_intents").update({ status, rejected_at: new Date().toISOString() }).eq("id", paymentIntentId),
@@ -2708,26 +2807,19 @@ const submitRecurringForReview = async (
     }
 
     const billingContact = await resolveBillingContact(supabase, member.organizationId);
-    const settings = await getSettings(supabase, ["admin_notification_email"]);
-    const adminEmail = cleanText((settings.get("admin_notification_email") as UnknownRecord | undefined)?.email);
-    const appBaseUrl = publicOrigin(req);
-    if (adminEmail) {
-        await sendBestEffortEmail({
-            templateId: "PAY-RECURRING-INTERNAL-REVIEW",
-            to: [adminEmail],
-            subject: `[SimpliaLeads][Facturación][Revisión pendiente] ${billingContact.organizationName}`,
-            audience: "internal",
-            senderRole: "billing",
-            brandMode: "internal",
-            eyebrow: "FACTURACIÓN · REVISIÓN PENDIENTE",
-            title: "Comprobante de mensualidad por revisar",
-            paragraphsHtml: [
-                `<strong>${billingContact.organizationName}</strong> subió el comprobante de un período recurrente.`,
-                `Monto: <strong>$${asNumber(typed.total_amount_usd).toFixed(2)}</strong>. Revísalo en /admin → Facturas.`,
-            ],
-            ...(appBaseUrl ? { cta: { label: "Revisar en /admin", url: `${appBaseUrl}/admin` } } : {}),
-        });
-    }
+    await sendInternalPaymentAlert({
+        supabase,
+        req,
+        event: "proof_received",
+        origin: "recurring",
+        businessName: billingContact.organizationName,
+        amountUsd: typed.total_amount_usd,
+        provider: cleanText(typed.provider) || "manual_bank",
+        providerReference: cleanText(typed.provider_reference),
+        paymentIntentId,
+        billingPeriodId: periodId,
+        source: "submit_recurring_for_review",
+    });
     await sendBillingBestEffort({
         supabase,
         organizationId: member.organizationId,
@@ -2750,7 +2842,7 @@ const approveRecurringPayment = async (
     supabase: SupabaseClient,
     typedPayment: UnknownRecord,
     period: UnknownRecord,
-    opts: { reviewerUserId?: string | null; internalComment?: string },
+    opts: { reviewerUserId?: string | null; internalComment?: string; req?: Request },
 ) => {
     const paymentIntentId = cleanText(typedPayment.id);
     const { data: approval, error: approvalError } = await supabase.rpc(
@@ -2790,6 +2882,21 @@ const approveRecurringPayment = async (
         organizationName: billingContact.organizationName,
         amountUsd: result.totalAmountUsd ?? typedPayment.total_amount_usd ?? period.total_amount_usd,
         idempotencyKey: `billing/payment/${paymentIntentId}/approved`,
+    });
+
+    await sendInternalPaymentAlert({
+        supabase,
+        req: opts.req,
+        event: "payment_confirmed",
+        origin: "recurring",
+        businessName: billingContact.organizationName,
+        amountUsd: result.totalAmountUsd ?? typedPayment.total_amount_usd ?? period.total_amount_usd,
+        provider: cleanText(typedPayment.provider),
+        providerReference: cleanText(typedPayment.provider_reference),
+        externalTransactionId: cleanText(typedPayment.external_transaction_id),
+        paymentIntentId,
+        billingPeriodId,
+        source: cleanText(typedPayment.provider) === "payphone" ? "payphone_recurring_single" : "recurring_manual",
     });
 
     return { ok: true, paymentIntentId, status: "approved" };
@@ -2888,6 +2995,7 @@ const prepareRecurringPayphonePayment = async (
 
 const confirmRecurringPayphonePayment = async (
     supabase: SupabaseClient,
+    req: Request,
     member: { organizationId: string },
     body: UnknownRecord,
 ) => {
@@ -2963,6 +3071,7 @@ const confirmRecurringPayphonePayment = async (
     await approveRecurringPayment(supabase, { ...typed, external_transaction_id: externalId, metadata }, period, {
         reviewerUserId: null,
         internalComment: `PayPhone confirmado server-side. Tx ${externalId}.`,
+        req,
     });
     return { ok: true, paymentStatus: "approved", billingPeriodId: period.id };
 };
@@ -3532,7 +3641,7 @@ serve(async (req) => {
                 return jsonResponse(await prepareRecurringPayphonePayment(supabase, req, member, body));
             }
             if (action === "confirm_recurring_payphone_payment") {
-                return jsonResponse(await confirmRecurringPayphonePayment(supabase, member, body));
+                return jsonResponse(await confirmRecurringPayphonePayment(supabase, req, member, body));
             }
             if (action === "list_my_invoices") return jsonResponse(await listMyInvoices(supabase, member));
             if (action === "get_my_invoice") return jsonResponse(await getMyInvoice(supabase, member, body));

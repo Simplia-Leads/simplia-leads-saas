@@ -61,7 +61,8 @@ Reglas invariantes:
 4. `paid`, `waived` o comprobante aprobado detienen outbox, holds e intentos futuros.
 5. Un hold vigente impide correo, reintento y suspensión sin reiniciar el calendario.
 6. D+8 no elimina datos ni cancela la cuenta.
-7. D+30 abre una decisión humana; nunca cancela automáticamente.
+7. D+30 abre una decisión humana urgente y envía alerta interna; nunca cancela ni borra
+   automáticamente.
 8. Cada pago liquida un período completo.
 
 ### 2.1 Clasificación de rechazos de tarjeta
@@ -148,6 +149,26 @@ usa MX independiente y no modifica el correo raíz de Google Workspace.
 Las plantillas viven en `supabase/functions/_shared/billing-emails.ts`; reutilizan la
 identidad navy/ámbar de SimpliaLeads. La variante de rechazo duro no promete otro
 intento y solicita cambiar el medio.
+
+### 4.2.1 Alertas internas de Simplia
+
+Además de los correos al cliente, `payments-onboarding-api` y `send-billing-reminders`
+notifican internamente a los destinatarios de `billing_settings.admin_notification_email`
+(`email` y/o `emails`) en estos momentos:
+
+- comprobante inicial recibido y enviado a revisión;
+- comprobante recurrente recibido y enviado a revisión;
+- pago inicial confirmado por admin o por PayPhone confirmado server-side;
+- pago recurrente confirmado por admin o por PayPhone confirmado server-side;
+- caso interno D+15 (`escalation_d15`);
+- caso interno D+30 (`cancellation_review_d30`).
+
+Las alertas internas son `best-effort`: una falla de Resend no revierte ni bloquea una
+aprobación de pago. PayPhone sólo dispara alerta de pago confirmado cuando el Confirm
+server-side aprueba; rechazos, cancelaciones, intents expirados o pagos no verificables no
+se anuncian como dinero recibido. Los casos D+15/D+30 se marcan en
+`billing_collection_cases.metadata.internal_alert_sent_at` para evitar repetir el aviso en
+cada corrida del cron.
 
 ### 4.3 Entregabilidad
 

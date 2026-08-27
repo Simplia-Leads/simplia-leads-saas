@@ -10,7 +10,7 @@ import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import type { Database, Json } from "../_shared/database.types.ts";
 import { renderBillingDunningEmail, renderUsageAlertEmail } from "../_shared/billing-emails.ts";
-import { getBillingResendEnv, sendResendEmail } from "../_shared/resend.ts";
+import { getBillingResendEnv, renderSimpliaEmail, sendResendEmail } from "../_shared/resend.ts";
 
 type UnknownRecord = Record<string, unknown>;
 type SupabaseClient = ReturnType<typeof createClient<Database>>;
@@ -29,6 +29,16 @@ const toJson = (value: unknown) => value as Json;
 
 const cleanText = (value: unknown) => String(value ?? "").trim();
 const errorMessage = (error: unknown) => error instanceof Error ? error.message : String(error);
+const asNumber = (value: unknown) => {
+    const parsed = Number(value);
+    return Number.isFinite(parsed) ? parsed : 0;
+};
+const money = (value: unknown) =>
+    new Intl.NumberFormat("es-EC", {
+        style: "currency",
+        currency: "USD",
+        minimumFractionDigits: 2,
+    }).format(asNumber(value));
 
 const bytesToBase64Url = (bytes: Uint8Array) => {
     let binary = "";
@@ -123,6 +133,112 @@ const markFailed = async (supabase: SupabaseClient, delivery: UnknownRecord, mes
     }
 };
 
+const resolveAdminNotificationEmails = async (supabase: SupabaseClient) => {
+    const { data, error } = await supabase
+        .from("billing_settings")
+        .select("value")
+        .eq("key", "admin_notification_email")
+        .maybeSingle();
+    if (error) throw new Error(error.message);
+    const setting = ((data as UnknownRecord | null)?.value as UnknownRecord | undefined) ?? {};
+    const configured = [
+        cleanText(setting.email),
+        ...(Array.isArray(setting.emails) ? setting.emails.map(cleanText) : []),
+    ]
+        .map((email) => email.toLowerCase())
+        .filter(Boolean);
+    return Array.from(new Set(configured));
+};
+
+const sendInternalCollectionCaseAlerts = async (
+    supabase: SupabaseClient,
+    resendEnv: { apiKey: string; from: string },
+    appBaseUrl: string,
+) => {
+    const recipients = await resolveAdminNotificationEmails(supabase);
+    if (!recipients.length) return [];
+
+    const { data, error } = await supabase
+        .from("billing_collection_cases")
+        .select("id, organization_id, billing_period_id, stage, priority, metadata, created_at, organizations(name), organization_billing_periods(period_start,period_end,total_amount_usd,payment_status)")
+        .in("stage", ["escalation_d15", "cancellation_review_d30"])
+        .in("status", ["open", "in_progress"])
+        .order("created_at", { ascending: false })
+        .limit(50);
+    if (error) throw new Error(error.message);
+
+    const results: UnknownRecord[] = [];
+    for (const item of (data ?? []) as UnknownRecord[]) {
+        const metadata = ((item.metadata as UnknownRecord | undefined) ?? {});
+        if (cleanText(metadata.internal_alert_sent_at)) continue;
+
+        const organization = Array.isArray(item.organizations) ? item.organizations[0] : item.organizations;
+        const period = Array.isArray(item.organization_billing_periods)
+            ? item.organization_billing_periods[0]
+            : item.organization_billing_periods;
+        const stage = cleanText(item.stage);
+        const urgent = stage === "cancellation_review_d30";
+        const stageLabel = urgent ? "Revisión D+30 de posible cancelación" : "Seguimiento D+15 de cobranza";
+        const businessName = cleanText((organization as UnknownRecord | undefined)?.name) || "Negocio sin nombre";
+        const amount = money((period as UnknownRecord | undefined)?.total_amount_usd);
+        const periodEnd = cleanText((period as UnknownRecord | undefined)?.period_end);
+        const subject = urgent
+            ? `[SimpliaLeads][Cobranza urgente][D+30] ${businessName} · ${amount}`
+            : `[SimpliaLeads][Cobranza][D+15] ${businessName} · ${amount}`;
+
+        try {
+            await sendResendEmail({
+                apiKey: resendEnv.apiKey,
+                from: resendEnv.from,
+                to: recipients,
+                subject,
+                html: renderSimpliaEmail({
+                    templateId: urgent ? "BILLING-INTERNAL-CANCELLATION-REVIEW" : "BILLING-INTERNAL-ESCALATION",
+                    audience: "internal",
+                    preheader: `${stageLabel}: ${businessName} tiene un período pendiente por ${amount}.`,
+                    eyebrow: urgent ? "COBRANZA · REVISIÓN URGENTE" : "COBRANZA · SEGUIMIENTO INTERNO",
+                    senderRole: "billing",
+                    brandMode: "internal",
+                    title: stageLabel,
+                    paragraphsHtml: [
+                        `<strong>${businessName}</strong> requiere gestión interna de cobranza.`,
+                        `Monto pendiente: <strong>${amount}</strong>.`,
+                        periodEnd ? `Período vencido: <strong>${new Date(periodEnd).toLocaleDateString("es-EC", { dateStyle: "long", timeZone: "America/Guayaquil" })}</strong>.` : "",
+                        urgent
+                            ? "Objetivo: decidir manualmente si se contacta, se pausa, se condona, se cancela o se purga el negocio. No hay eliminación automática."
+                            : "Objetivo: seguimiento humano antes de que el caso llegue a revisión de cancelación.",
+                    ].filter(Boolean),
+                    ...(appBaseUrl ? { cta: { label: "Abrir Facturas en /admin", url: `${appBaseUrl.replace(/\/$/, "")}/admin` } } : {}),
+                }),
+                templateId: urgent ? "BILLING-INTERNAL-CANCELLATION-REVIEW" : "BILLING-INTERNAL-ESCALATION",
+                audience: "internal",
+                senderRole: "billing",
+                brandMode: "internal",
+                tags: [
+                    { name: "category", value: "billing" },
+                    { name: "event", value: stage },
+                ],
+                idempotencyKey: `billing-case/${cleanText(item.id)}/internal-alert`,
+            });
+
+            await supabase
+                .from("billing_collection_cases")
+                .update({
+                    metadata: toJson({
+                        ...metadata,
+                        internal_alert_sent_at: new Date().toISOString(),
+                        internal_alert_template: urgent ? "BILLING-INTERNAL-CANCELLATION-REVIEW" : "BILLING-INTERNAL-ESCALATION",
+                    }),
+                })
+                .eq("id", cleanText(item.id));
+            results.push({ id: cleanText(item.id), stage, status: "sent" });
+        } catch (alertError) {
+            results.push({ id: cleanText(item.id), stage, status: "failed", error: errorMessage(alertError) });
+        }
+    }
+    return results;
+};
+
 serve(async (req) => {
     if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
     try {
@@ -179,6 +295,10 @@ serve(async (req) => {
         ]);
         if (claimError) throw new Error(claimError.message);
         const bank = ((bankRow as UnknownRecord | null)?.value as UnknownRecord | undefined) ?? null;
+        const internalCaseAlerts = onlyUsageAlerts
+            ? []
+            : await sendInternalCollectionCaseAlerts(supabase, resendEnv, appBaseUrl)
+                .catch((alertError) => [{ status: "failed", error: errorMessage(alertError) }]);
 
         const results: UnknownRecord[] = [];
         for (const raw of (deliveries ?? []) as UnknownRecord[]) {
@@ -276,7 +396,7 @@ serve(async (req) => {
             }
         }
 
-        return new Response(JSON.stringify({ ok: true, dryRun: false, enqueue: enqueueResult, processed: results.length, results }), {
+        return new Response(JSON.stringify({ ok: true, dryRun: false, enqueue: enqueueResult, internalCaseAlerts, processed: results.length, results }), {
             headers: { ...corsHeaders, "Content-Type": "application/json" },
         });
     } catch (error) {

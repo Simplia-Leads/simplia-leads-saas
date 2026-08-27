@@ -71,6 +71,8 @@ test("PayPhone recurrente está preparado pero exige flag y confirmación server
     assert.match(paymentsApi, /payphone_single_charge_enabled/);
     assert.match(paymentsApi, /PAYPHONE_PROXY_URL/);
     assert.match(paymentsApi, /verified_by:\s*"server"/);
+    assert.match(paymentsApi, /event:\s*"payment_confirmed"/);
+    assert.match(paymentsApi, /source:\s*"payphone_recurring_single"/);
     assert.doesNotMatch(
         migration.slice(
             migration.indexOf("create table if not exists public.billing_charge_attempts"),
@@ -85,4 +87,19 @@ test("la suspensión detiene reportes pero conserva Facturación y Ayuda", () =>
     assert.match(reports, /\["suspended", "canceled"\]/);
     assert.match(protectedRoute, /pathname\.startsWith\('\/ajustes\/facturacion'\)/);
     assert.match(protectedRoute, /pathname\.startsWith\('\/ayuda'\)/);
+});
+
+test("las alertas internas cubren comprobantes, pagos confirmados y casos D+15/D+30", () => {
+    assert.match(paymentsApi, /const resolveAdminNotificationEmails/);
+    assert.match(paymentsApi, /Array\.isArray\(setting\.emails\)/);
+    assert.match(paymentsApi, /PAY-INITIAL-INTERNAL-REVIEW/);
+    assert.match(paymentsApi, /PAY-RECURRING-INTERNAL-REVIEW/);
+    assert.match(paymentsApi, /PAY-INTERNAL-PAYMENT-CONFIRMED/);
+    assert.match(paymentsApi, /event:\s*"proof_received"/);
+    assert.match(paymentsApi, /event:\s*"payment_confirmed"/);
+    assert.match(dispatcher, /sendInternalCollectionCaseAlerts/);
+    assert.match(dispatcher, /BILLING-INTERNAL-ESCALATION/);
+    assert.match(dispatcher, /BILLING-INTERNAL-CANCELLATION-REVIEW/);
+    assert.match(dispatcher, /internal_alert_sent_at/);
+    assert.match(dispatcher, /billing-case\/\$\{cleanText\(item\.id\)\}\/internal-alert/);
 });
