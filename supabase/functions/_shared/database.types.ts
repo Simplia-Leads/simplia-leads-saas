@@ -7473,6 +7473,510 @@ export type Database = {
           },
         ]
       }
+      mkt_campaign_audiences: {
+        Row: {
+          campaign_id: string
+          contact_id: string
+          id: string
+          resolved_at: string
+        }
+        Insert: {
+          campaign_id: string
+          contact_id: string
+          id?: string
+          resolved_at?: string
+        }
+        Update: {
+          campaign_id?: string
+          contact_id?: string
+          id?: string
+          resolved_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "mkt_campaign_audiences_campaign_id_fkey"
+            columns: ["campaign_id"]
+            isOneToOne: false
+            referencedRelation: "mkt_campaigns"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "mkt_campaign_audiences_contact_id_fkey"
+            columns: ["contact_id"]
+            isOneToOne: false
+            referencedRelation: "mkt_contacts"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      mkt_campaign_conversions: {
+        Row: {
+          campaign_id: string
+          contact_id: string
+          conversion_type: string
+          created_at: string
+          id: string
+          notes: string | null
+          recorded_by: string | null
+        }
+        Insert: {
+          campaign_id: string
+          contact_id: string
+          conversion_type: string
+          created_at?: string
+          id?: string
+          notes?: string | null
+          recorded_by?: string | null
+        }
+        Update: {
+          campaign_id?: string
+          contact_id?: string
+          conversion_type?: string
+          created_at?: string
+          id?: string
+          notes?: string | null
+          recorded_by?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "mkt_campaign_conversions_campaign_id_fkey"
+            columns: ["campaign_id"]
+            isOneToOne: false
+            referencedRelation: "mkt_campaigns"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "mkt_campaign_conversions_contact_id_fkey"
+            columns: ["contact_id"]
+            isOneToOne: false
+            referencedRelation: "mkt_contacts"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      mkt_campaign_messages: {
+        Row: {
+          campaign_id: string
+          contact_id: string
+          created_at: string
+          error_message: string | null
+          id: string
+          provider_message_id: string | null
+          status: string
+        }
+        Insert: {
+          campaign_id: string
+          contact_id: string
+          created_at?: string
+          error_message?: string | null
+          id?: string
+          provider_message_id?: string | null
+          status?: string
+        }
+        Update: {
+          campaign_id?: string
+          contact_id?: string
+          created_at?: string
+          error_message?: string | null
+          id?: string
+          provider_message_id?: string | null
+          status?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "mkt_campaign_messages_campaign_id_fkey"
+            columns: ["campaign_id"]
+            isOneToOne: false
+            referencedRelation: "mkt_campaigns"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "mkt_campaign_messages_contact_id_fkey"
+            columns: ["contact_id"]
+            isOneToOne: false
+            referencedRelation: "mkt_contacts"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      mkt_campaigns: {
+        Row: {
+          approval_request_id: string | null
+          created_at: string
+          created_by: string
+          id: string
+          is_mass: boolean
+          name: string
+          scheduled_at: string | null
+          segment_id: string
+          sender_domain_id: string
+          sent_at: string | null
+          status: string
+          template_id: string
+          updated_at: string
+        }
+        Insert: {
+          approval_request_id?: string | null
+          created_at?: string
+          created_by: string
+          id?: string
+          is_mass?: boolean
+          name: string
+          scheduled_at?: string | null
+          segment_id: string
+          sender_domain_id: string
+          sent_at?: string | null
+          status?: string
+          template_id: string
+          updated_at?: string
+        }
+        Update: {
+          approval_request_id?: string | null
+          created_at?: string
+          created_by?: string
+          id?: string
+          is_mass?: boolean
+          name?: string
+          scheduled_at?: string | null
+          segment_id?: string
+          sender_domain_id?: string
+          sent_at?: string | null
+          status?: string
+          template_id?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "mkt_campaigns_approval_request_id_fkey"
+            columns: ["approval_request_id"]
+            isOneToOne: false
+            referencedRelation: "approval_requests"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "mkt_campaigns_segment_id_fkey"
+            columns: ["segment_id"]
+            isOneToOne: false
+            referencedRelation: "mkt_segments"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "mkt_campaigns_sender_domain_id_fkey"
+            columns: ["sender_domain_id"]
+            isOneToOne: false
+            referencedRelation: "mkt_sender_domains"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "mkt_campaigns_template_id_fkey"
+            columns: ["template_id"]
+            isOneToOne: false
+            referencedRelation: "mkt_email_templates"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      mkt_contact_consents: {
+        Row: {
+          consent_given: boolean
+          contact_id: string
+          created_at: string
+          id: string
+          ip: string | null
+          method: string
+          recorded_by: string | null
+          source_detail: string | null
+        }
+        Insert: {
+          consent_given: boolean
+          contact_id: string
+          created_at?: string
+          id?: string
+          ip?: string | null
+          method: string
+          recorded_by?: string | null
+          source_detail?: string | null
+        }
+        Update: {
+          consent_given?: boolean
+          contact_id?: string
+          created_at?: string
+          id?: string
+          ip?: string | null
+          method?: string
+          recorded_by?: string | null
+          source_detail?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "mkt_contact_consents_contact_id_fkey"
+            columns: ["contact_id"]
+            isOneToOne: false
+            referencedRelation: "mkt_contacts"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      mkt_contact_sources: {
+        Row: {
+          code: string
+          created_at: string
+          description: string | null
+          id: string
+          label: string
+        }
+        Insert: {
+          code: string
+          created_at?: string
+          description?: string | null
+          id?: string
+          label: string
+        }
+        Update: {
+          code?: string
+          created_at?: string
+          description?: string | null
+          id?: string
+          label?: string
+        }
+        Relationships: []
+      }
+      mkt_contacts: {
+        Row: {
+          company_name: string | null
+          created_at: string
+          created_by: string | null
+          email: string
+          first_name: string | null
+          id: string
+          last_name: string | null
+          notes: string | null
+          organization_id: string | null
+          source_id: string
+          status: string
+          tags: string[]
+          updated_at: string
+        }
+        Insert: {
+          company_name?: string | null
+          created_at?: string
+          created_by?: string | null
+          email: string
+          first_name?: string | null
+          id?: string
+          last_name?: string | null
+          notes?: string | null
+          organization_id?: string | null
+          source_id: string
+          status?: string
+          tags?: string[]
+          updated_at?: string
+        }
+        Update: {
+          company_name?: string | null
+          created_at?: string
+          created_by?: string | null
+          email?: string
+          first_name?: string | null
+          id?: string
+          last_name?: string | null
+          notes?: string | null
+          organization_id?: string | null
+          source_id?: string
+          status?: string
+          tags?: string[]
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "mkt_contacts_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "mkt_contacts_source_id_fkey"
+            columns: ["source_id"]
+            isOneToOne: false
+            referencedRelation: "mkt_contact_sources"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      mkt_email_events: {
+        Row: {
+          campaign_message_id: string
+          created_at: string
+          event_type: string
+          id: string
+          occurred_at: string
+          payload: Json
+        }
+        Insert: {
+          campaign_message_id: string
+          created_at?: string
+          event_type: string
+          id?: string
+          occurred_at?: string
+          payload?: Json
+        }
+        Update: {
+          campaign_message_id?: string
+          created_at?: string
+          event_type?: string
+          id?: string
+          occurred_at?: string
+          payload?: Json
+        }
+        Relationships: [
+          {
+            foreignKeyName: "mkt_email_events_campaign_message_id_fkey"
+            columns: ["campaign_message_id"]
+            isOneToOne: false
+            referencedRelation: "mkt_campaign_messages"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      mkt_email_templates: {
+        Row: {
+          created_at: string
+          created_by: string | null
+          html_body: string
+          id: string
+          is_active: boolean
+          name: string
+          subject: string
+          updated_at: string
+          variables: string[]
+        }
+        Insert: {
+          created_at?: string
+          created_by?: string | null
+          html_body: string
+          id?: string
+          is_active?: boolean
+          name: string
+          subject: string
+          updated_at?: string
+          variables?: string[]
+        }
+        Update: {
+          created_at?: string
+          created_by?: string | null
+          html_body?: string
+          id?: string
+          is_active?: boolean
+          name?: string
+          subject?: string
+          updated_at?: string
+          variables?: string[]
+        }
+        Relationships: []
+      }
+      mkt_marketing_settings: {
+        Row: {
+          key: string
+          updated_at: string
+          value: Json
+        }
+        Insert: {
+          key: string
+          updated_at?: string
+          value: Json
+        }
+        Update: {
+          key?: string
+          updated_at?: string
+          value?: Json
+        }
+        Relationships: []
+      }
+      mkt_segments: {
+        Row: {
+          created_at: string
+          created_by: string | null
+          description: string | null
+          id: string
+          name: string
+          rules: Json
+          updated_at: string
+        }
+        Insert: {
+          created_at?: string
+          created_by?: string | null
+          description?: string | null
+          id?: string
+          name: string
+          rules?: Json
+          updated_at?: string
+        }
+        Update: {
+          created_at?: string
+          created_by?: string | null
+          description?: string | null
+          id?: string
+          name?: string
+          rules?: Json
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      mkt_sender_domains: {
+        Row: {
+          created_at: string
+          created_by: string | null
+          display_name: string
+          from_address: string
+          id: string
+          is_verified: boolean
+        }
+        Insert: {
+          created_at?: string
+          created_by?: string | null
+          display_name: string
+          from_address: string
+          id?: string
+          is_verified?: boolean
+        }
+        Update: {
+          created_at?: string
+          created_by?: string | null
+          display_name?: string
+          from_address?: string
+          id?: string
+          is_verified?: boolean
+        }
+        Relationships: []
+      }
+      mkt_suppression_entries: {
+        Row: {
+          created_at: string
+          created_by: string | null
+          detail: string | null
+          email: string
+          id: string
+          reason: string
+        }
+        Insert: {
+          created_at?: string
+          created_by?: string | null
+          detail?: string | null
+          email: string
+          id?: string
+          reason: string
+        }
+        Update: {
+          created_at?: string
+          created_by?: string | null
+          detail?: string | null
+          email?: string
+          id?: string
+          reason?: string
+        }
+        Relationships: []
+      }
       n8n_alert_recipients: {
         Row: {
           channel: string
@@ -10383,6 +10887,10 @@ export type Database = {
       delete_organization_secret: {
         Args: { p_organization_id: string; p_secret_key: string }
         Returns: undefined
+      }
+      enforce_admin_session_max_duration: {
+        Args: { p_max_hours?: number }
+        Returns: number
       }
       enqueue_billing_dunning_events: {
         Args: { p_dry_run?: boolean; p_now?: string }
