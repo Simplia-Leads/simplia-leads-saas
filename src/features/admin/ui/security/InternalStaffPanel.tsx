@@ -18,8 +18,9 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { Textarea } from "@/components/ui/textarea";
 import { useAuth } from "@/context/useAuth";
-import type { InternalRoleCode } from "@/domain/auth/internalPermissions";
+import { hasInternalCapability, type InternalRoleCode } from "@/domain/auth/internalPermissions";
 import {
     assignInternalRole,
     createInternalStaff,
@@ -39,24 +40,27 @@ interface RoleActionTarget {
 }
 
 /**
- * Gestión de personal interno de Simplia (Fase A del RBAC interno).
+ * Gestión de personal interno de Simplia (Fases A-C del RBAC interno).
  *
- * Asignar/revocar roles está restringido a platform_owner AQUÍ, más
- * estricto que la especificación (que también deja a security_admin
- * "gestionar roles y permisos"): el catálogo de acciones críticas del
- * documento exige aprobación de platform_owner para esto, y ese motor de
- * aprobaciones llega recién en la Fase C. Ver el comentario homólogo en
- * supabase/functions/internal-admin-api/index.ts.
+ * Asignar/revocar un rol ya NO ejecuta directamente (Fase C): crea una
+ * solicitud de aprobación que otra persona con capacidad
+ * `approve_critical_action` (hoy solo platform_owner) debe aprobar desde
+ * "Aprobaciones" — nunca el mismo solicitante. Por eso el gate aquí es la
+ * capacidad `manage_internal_staff` (que `security_admin` también tiene,
+ * como pide el documento), no `platform_owner` en exclusiva como en la Fase
+ * A/B. Ver el comentario homólogo en supabase/functions/internal-admin-api/index.ts.
  */
 export const InternalStaffPanel = () => {
     const { user, internalRoles } = useAuth();
-    const isPlatformOwner = internalRoles.includes("platform_owner");
+    const canManageStaff = hasInternalCapability(internalRoles, "manage_internal_staff");
     const queryClient = useQueryClient();
     const [createOpen, setCreateOpen] = useState(false);
     const [email, setEmail] = useState("");
     const [displayName, setDisplayName] = useState("");
     const [roleToAssign, setRoleToAssign] = useState<Record<string, InternalRoleCode | "">>({});
     const [pendingRoleAction, setPendingRoleAction] = useState<RoleActionTarget | null>(null);
+    const [pendingReason, setPendingReason] = useState("");
+    const [stepUpOpen, setStepUpOpen] = useState(false);
 
     const query = useQuery({ queryKey: QUERY_KEY, queryFn: listInternalStaff });
     const refresh = () => queryClient.invalidateQueries({ queryKey: QUERY_KEY });
@@ -83,31 +87,37 @@ export const InternalStaffPanel = () => {
     });
 
     const assign = useMutation({
-        mutationFn: ({ userId, roleCode, stepUpChallengeId }: RoleActionTarget & { stepUpChallengeId: string }) =>
-            assignInternalRole(userId, roleCode, stepUpChallengeId),
+        mutationFn: ({ userId, roleCode, stepUpChallengeId, reason }: RoleActionTarget & { stepUpChallengeId: string; reason: string }) =>
+            assignInternalRole(userId, roleCode, stepUpChallengeId, reason),
         onSuccess: () => {
-            toast.success("Rol asignado.");
+            toast.success("Solicitud enviada. Queda pendiente de aprobación por otra persona.");
             void refresh();
         },
-        onError: (error) => toast.error(error instanceof Error ? error.message : "No se pudo asignar el rol."),
+        onError: (error) => toast.error(error instanceof Error ? error.message : "No se pudo enviar la solicitud."),
     });
 
     const revoke = useMutation({
-        mutationFn: ({ userId, roleCode, stepUpChallengeId }: RoleActionTarget & { stepUpChallengeId: string }) =>
-            revokeInternalRole(userId, roleCode, stepUpChallengeId),
+        mutationFn: ({ userId, roleCode, stepUpChallengeId, reason }: RoleActionTarget & { stepUpChallengeId: string; reason: string }) =>
+            revokeInternalRole(userId, roleCode, stepUpChallengeId, reason),
         onSuccess: () => {
-            toast.success("Rol revocado.");
+            toast.success("Solicitud enviada. Queda pendiente de aprobación por otra persona.");
             void refresh();
         },
-        onError: (error) => toast.error(error instanceof Error ? error.message : "No se pudo revocar el rol."),
+        onError: (error) => toast.error(error instanceof Error ? error.message : "No se pudo enviar la solicitud."),
     });
+
+    const resetPendingAction = () => {
+        setPendingRoleAction(null);
+        setPendingReason("");
+        setStepUpOpen(false);
+    };
 
     const handleStepUpVerified = (challengeId: string) => {
         if (!pendingRoleAction) return;
         const { kind, userId, roleCode } = pendingRoleAction;
-        if (kind === "assign") assign.mutate({ kind, userId, roleCode, stepUpChallengeId: challengeId });
-        else revoke.mutate({ kind, userId, roleCode, stepUpChallengeId: challengeId });
-        setPendingRoleAction(null);
+        if (kind === "assign") assign.mutate({ kind, userId, roleCode, stepUpChallengeId: challengeId, reason: pendingReason });
+        else revoke.mutate({ kind, userId, roleCode, stepUpChallengeId: challengeId, reason: pendingReason });
+        resetPendingAction();
     };
 
     const staff: InternalStaffRow[] = query.data?.staff ?? [];
@@ -173,7 +183,7 @@ export const InternalStaffPanel = () => {
                             <TableRow>
                                 <TableHead>Usuario</TableHead>
                                 <TableHead>Roles</TableHead>
-                                {isPlatformOwner && <TableHead>Asignar rol</TableHead>}
+                                {canManageStaff && <TableHead>Asignar rol</TableHead>}
                                 <TableHead className="text-right">Acciones</TableHead>
                             </TableRow>
                         </TableHeader>
@@ -192,7 +202,7 @@ export const InternalStaffPanel = () => {
                                             {row.roleCodes.map((code) => (
                                                 <Badge key={code} variant="secondary" className="gap-1 text-[11px]">
                                                     {roleLabel(code)}
-                                                    {isPlatformOwner && (
+                                                    {canManageStaff && (
                                                         <button
                                                             type="button"
                                                             aria-label={`Revocar ${roleLabel(code)}`}
@@ -206,7 +216,7 @@ export const InternalStaffPanel = () => {
                                             ))}
                                         </div>
                                     </TableCell>
-                                    {isPlatformOwner && (
+                                    {canManageStaff && (
                                         <TableCell>
                                             <div className="flex items-center gap-2">
                                                 <Select
@@ -258,18 +268,48 @@ export const InternalStaffPanel = () => {
                         </TableBody>
                     </Table>
                 )}
-                {!isPlatformOwner && (
+                {!canManageStaff && (
                     <p className="mt-4 text-xs text-muted-foreground">
-                        Solo el propietario de plataforma puede asignar o revocar roles internos por ahora.
+                        Tu rol interno no puede solicitar cambios de rol para el personal interno.
                     </p>
                 )}
             </CardContent>
-            {pendingRoleAction && (
+            {pendingRoleAction && !stepUpOpen && (
+                <Dialog open onOpenChange={(open) => { if (!open) resetPendingAction(); }}>
+                    <DialogContent>
+                        <DialogHeader>
+                            <DialogTitle>
+                                {pendingRoleAction.kind === "assign" ? "Solicitar asignación de rol" : "Solicitar revocación de rol"}
+                            </DialogTitle>
+                            <DialogDescription>
+                                {`Vas a solicitar ${pendingRoleAction.kind === "assign" ? "asignar" : "revocar"} el rol "${roleLabel(pendingRoleAction.roleCode)}". `}
+                                Otra persona con permiso de aprobación deberá confirmarlo — nunca puedes aprobar tu propia solicitud.
+                            </DialogDescription>
+                        </DialogHeader>
+                        <div className="space-y-1">
+                            <Label htmlFor="role-action-reason">Motivo (obligatorio)</Label>
+                            <Textarea
+                                id="role-action-reason"
+                                value={pendingReason}
+                                onChange={(event) => setPendingReason(event.target.value)}
+                                placeholder="Explica por qué se necesita este cambio de rol."
+                            />
+                        </div>
+                        <DialogFooter>
+                            <Button variant="outline" onClick={resetPendingAction}>Cancelar</Button>
+                            <Button disabled={pendingReason.trim().length < 4} onClick={() => setStepUpOpen(true)}>
+                                Continuar
+                            </Button>
+                        </DialogFooter>
+                    </DialogContent>
+                </Dialog>
+            )}
+            {pendingRoleAction && stepUpOpen && (
                 <StepUpDialog
-                    open={Boolean(pendingRoleAction)}
-                    onOpenChange={(open) => { if (!open) setPendingRoleAction(null); }}
-                    title={pendingRoleAction.kind === "assign" ? "Confirmar asignación de rol" : "Confirmar revocación de rol"}
-                    description={`Ingresa tu código 2FA para ${pendingRoleAction.kind === "assign" ? "asignar" : "revocar"} el rol "${roleLabel(pendingRoleAction.roleCode)}".`}
+                    open={stepUpOpen}
+                    onOpenChange={(open) => { if (!open) resetPendingAction(); }}
+                    title={pendingRoleAction.kind === "assign" ? "Confirmar solicitud de asignación" : "Confirmar solicitud de revocación"}
+                    description={`Ingresa tu código 2FA para enviar la solicitud de ${pendingRoleAction.kind === "assign" ? "asignar" : "revocar"} el rol "${roleLabel(pendingRoleAction.roleCode)}".`}
                     target={{
                         actionType: pendingRoleAction.kind === "assign" ? "assign_internal_role" : "revoke_internal_role",
                         resourceType: "internal_staff",

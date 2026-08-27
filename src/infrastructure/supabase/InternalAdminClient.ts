@@ -50,20 +50,23 @@ export async function deactivateInternalStaff(userId: string): Promise<{ userId:
     return invokeAuthenticatedFunction(FUNCTION_NAME, { action: "deactivate_internal_staff", userId });
 }
 
+/** Ya no ejecuta directamente: crea una solicitud de aprobación (Fase C). */
 export async function assignInternalRole(
     userId: string,
     roleCode: InternalRoleCode,
     stepUpChallengeId: string,
-): Promise<{ userId: string; roleCode: string }> {
-    return invokeAuthenticatedFunction(FUNCTION_NAME, { action: "assign_internal_role", userId, roleCode, stepUpChallengeId });
+    reason: string,
+): Promise<{ approvalRequestId: string; expiresAt: string }> {
+    return invokeAuthenticatedFunction(FUNCTION_NAME, { action: "assign_internal_role", userId, roleCode, stepUpChallengeId, reason });
 }
 
 export async function revokeInternalRole(
     userId: string,
     roleCode: InternalRoleCode,
     stepUpChallengeId: string,
-): Promise<{ userId: string; roleCode: string }> {
-    return invokeAuthenticatedFunction(FUNCTION_NAME, { action: "revoke_internal_role", userId, roleCode, stepUpChallengeId });
+    reason: string,
+): Promise<{ approvalRequestId: string; expiresAt: string }> {
+    return invokeAuthenticatedFunction(FUNCTION_NAME, { action: "revoke_internal_role", userId, roleCode, stepUpChallengeId, reason });
 }
 
 export async function listAuditEvents(params?: { limit?: number; offset?: number; action?: string; riskLevel?: string }): Promise<{
@@ -139,4 +142,37 @@ export async function createStepUpChallenge(target: StepUpTarget): Promise<{ cha
 /** Confirma un reto ya creado tras una reautenticación MFA fresca (aal2 + amr reciente en el JWT actual). */
 export async function confirmStepUpChallenge(challengeId: string): Promise<{ challengeId: string; verified: boolean }> {
     return invokeAuthenticatedFunction(FUNCTION_NAME, { action: "confirm_step_up_challenge", challengeId });
+}
+
+export type ApprovalStatus = "pending" | "approved" | "rejected" | "expired" | "canceled" | "executed" | "failed";
+
+export interface ApprovalRequestRow {
+    id: string;
+    action_type: string;
+    resource_type: string | null;
+    resource_id: string | null;
+    payload: Record<string, unknown>;
+    risk_level: "N1" | "N2" | "N3";
+    requested_by: string;
+    reason: string;
+    status: ApprovalStatus;
+    decided_by: string | null;
+    decided_at: string | null;
+    executed_at: string | null;
+    execution_error: string | null;
+    expires_at: string;
+    created_at: string;
+}
+
+/** Bandeja de aprobaciones (Fase C). Quien no tenga approve_critical_action solo ve sus propias solicitudes. */
+export async function listApprovalRequests(status?: ApprovalStatus): Promise<{ requests: ApprovalRequestRow[] }> {
+    return invokeAuthenticatedFunction(FUNCTION_NAME, { action: "list_approval_requests", status });
+}
+
+export async function decideApprovalRequest(
+    approvalRequestId: string,
+    decision: "approved" | "rejected",
+    stepUpChallengeId: string,
+): Promise<{ approvalRequestId: string; status: string }> {
+    return invokeAuthenticatedFunction(FUNCTION_NAME, { action: "decide_approval_request", approvalRequestId, decision, stepUpChallengeId });
 }

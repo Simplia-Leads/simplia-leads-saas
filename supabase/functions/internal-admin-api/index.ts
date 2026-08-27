@@ -1,19 +1,20 @@
 // RBAC interno del portal /admin: gestión de personal de Simplia, roles
-// finos y auditoría. Ver docs/admin/RBAC_INTERNO_SIMPLIALEADS.md (Fase A).
+// finos y auditoría. Ver docs/admin/RBAC_INTERNO_SIMPLIALEADS.md (Fases A-C).
 //
 // `public.user_profiles.role === 'platform_admin'` sigue siendo el gate
 // grueso ("es staff de Simplia"); esta función administra los roles FINOS
 // (public.internal_role_assignments) que se asignan por encima de ese gate.
 //
-// Asignar/revocar un rol interno queda restringido a platform_owner AQUÍ,
-// más estricto que el documento (que también permite a security_admin
-// "gestionar roles y permisos"): el catálogo de acciones críticas (§11) exige
-// doble aprobación de platform_owner para "asignar rol administrativo", y ese
-// motor de aprobaciones no existe todavía (llega en la Fase C). Hasta
-// entonces, restringir la asignación a platform_owner evita que
-// security_admin pueda otorgar roles unilateralmente sin ningún control de
-// cuatro ojos — se amplía a la regla completa del documento en cuanto el
-// motor de aprobaciones exista.
+// Asignar/revocar un rol interno (§11 del documento: N2, requiere doble
+// aprobación de platform_owner) pasa por el motor maker/checker desde la
+// Fase C (`_shared/approvals.ts`): `assign_internal_role`/`revoke_internal_role`
+// ya NO ejecutan directamente — crean una `approval_requests` congelada, y
+// `decide_approval_request` (solo `approve_critical_action` = platform_owner)
+// la aprueba/rechaza y, si aprueba, ejecuta de inmediato. Por eso ambas
+// acciones pasaron de exigir `platform_owner` a exigir solo
+// `manage_internal_staff` (que `security_admin` también tiene, igual que
+// dice el documento) — ya no hace falta la restricción temporal de la Fase
+// A/B, el motor de aprobación es el control de cuatro ojos real.
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import type { Database } from "../_shared/database.types.ts";
 import { asInsert, type PublicInsert } from "../_shared/db-typing.ts";
@@ -27,6 +28,7 @@ import {
     type InternalRoleCode,
 } from "../_shared/internal-permissions.ts";
 import { computePayloadHash, hasFreshStepUpAssurance } from "../_shared/step-up.ts";
+import { createApprovalRequest, decideApprovalRequest, listApprovalRequests, registerApprovalExecutor } from "../_shared/approvals.ts";
 
 /** Vigencia de un reto de step-up sin verificar (doc §8.2: "Durar máximo cinco minutos"). */
 const STEP_UP_CHALLENGE_TTL_MS = 5 * 60 * 1000;
@@ -102,13 +104,6 @@ const requireCapability = (ctx: InternalAuthContext | null, capability: Internal
     if (!ctx?.isPlatformAdmin) throw new Error("Solo el equipo interno de Simplia puede realizar esta acción.");
     if (!hasInternalCapability(ctx.roleCodes, capability)) {
         throw new Error("Tu rol interno no tiene permiso para esta acción.");
-    }
-    return ctx;
-};
-
-const requirePlatformOwner = (ctx: InternalAuthContext | null): InternalAuthContext => {
-    if (!ctx?.isPlatformAdmin || !ctx.roleCodes.includes("platform_owner")) {
-        throw new Error("Solo el propietario de plataforma puede realizar esta acción.");
     }
     return ctx;
 };
@@ -234,10 +229,65 @@ async function deactivateInternalStaff(supabase: SupabaseClient, ctx: InternalAu
     return { userId: targetUserId };
 }
 
-async function assignInternalRole(supabase: SupabaseClient, ctx: InternalAuthContext, body: UnknownRecord, ip: string | null) {
+// Ejecutores registrados en el motor de aprobaciones (_shared/approvals.ts)
+// — corren SOLO dentro de decideApprovalRequest, tras aprobar, nunca
+// directamente desde el dispatcher de abajo.
+registerApprovalExecutor("assign_internal_role", async (supabase, { resourceId, payload, requestedBy }) => {
+    const targetUserId = resourceId;
+    const roleCode = cleanText(payload.roleCode);
+    if (!targetUserId || !isInternalRoleCode(roleCode)) throw new Error("Solicitud de rol inválida.");
+
+    const { error: insertError } = await supabase
+        .from("internal_role_assignments")
+        .insert(asInsert<PublicInsert<"internal_role_assignments">>({ user_id: targetUserId, role_code: roleCode, assigned_by: requestedBy }));
+    if (insertError) {
+        if (insertError.code === "23505") throw new Error("Ese usuario ya tiene ese rol activo.");
+        throw new Error(insertError.message);
+    }
+
+    await logAuditEvent(supabase, {
+        actorUserId: requestedBy,
+        action: "internal_role.assigned",
+        resourceType: "internal_staff",
+        resourceId: targetUserId,
+        newValue: { roleCode },
+        riskLevel: "N2",
+    });
+
+    return { userId: targetUserId, roleCode };
+});
+
+registerApprovalExecutor("revoke_internal_role", async (supabase, { resourceId, payload, requestedBy }) => {
+    const targetUserId = resourceId;
+    const roleCode = cleanText(payload.roleCode);
+    if (!targetUserId || !isInternalRoleCode(roleCode)) throw new Error("Solicitud de rol inválida.");
+
+    const { error: updateError, count } = await supabase
+        .from("internal_role_assignments")
+        .update({ revoked_at: new Date().toISOString(), revoked_by: requestedBy }, { count: "exact" })
+        .eq("user_id", targetUserId)
+        .eq("role_code", roleCode)
+        .is("revoked_at", null);
+    if (updateError) throw new Error(updateError.message);
+    if (!count) throw new Error("Ese usuario no tiene ese rol activo.");
+
+    await logAuditEvent(supabase, {
+        actorUserId: requestedBy,
+        action: "internal_role.revoked",
+        resourceType: "internal_staff",
+        resourceId: targetUserId,
+        previousValue: { roleCode },
+        riskLevel: "N2",
+    });
+
+    return { userId: targetUserId, roleCode };
+});
+
+async function requestAssignInternalRole(supabase: SupabaseClient, ctx: InternalAuthContext, body: UnknownRecord, ip: string | null) {
     const targetUserId = cleanText(body.userId);
     const roleCode = cleanText(body.roleCode);
     const stepUpChallengeId = cleanText(body.stepUpChallengeId);
+    const reason = cleanText(body.reason, 2000);
     if (!targetUserId) throw new Error("Falta el usuario.");
     if (!isInternalRoleCode(roleCode)) throw new Error("Rol interno inválido.");
     if (!stepUpChallengeId) throw new Error("Falta la reautenticación reforzada para esta acción.");
@@ -258,31 +308,36 @@ async function assignInternalRole(supabase: SupabaseClient, ctx: InternalAuthCon
         throw new Error("El usuario destino no es staff interno de Simplia (platform_admin).");
     }
 
-    const { error: insertError } = await supabase
-        .from("internal_role_assignments")
-        .insert(asInsert<PublicInsert<"internal_role_assignments">>({ user_id: targetUserId, role_code: roleCode, assigned_by: ctx.userId }));
-    if (insertError) {
-        if (insertError.code === "23505") throw new Error("Ese usuario ya tiene ese rol activo.");
-        throw new Error(insertError.message);
-    }
+    const request = await createApprovalRequest(supabase, ctx.userId, {
+        actionType: "assign_internal_role",
+        resourceType: "internal_staff",
+        resourceId: targetUserId,
+        payload: { roleCode },
+        riskLevel: "N2",
+        reason,
+        requestStepUpChallengeId: stepUpChallengeId,
+    });
 
     await logAuditEvent(supabase, {
         actorUserId: ctx.userId,
-        action: "internal_role.assigned",
+        action: "internal_role.assign_requested",
         resourceType: "internal_staff",
         resourceId: targetUserId,
         newValue: { roleCode },
+        reason,
         riskLevel: "N2",
+        approvalRequestId: request.approvalRequestId,
         ip,
     });
 
-    return { userId: targetUserId, roleCode };
+    return request;
 }
 
-async function revokeInternalRole(supabase: SupabaseClient, ctx: InternalAuthContext, body: UnknownRecord, ip: string | null) {
+async function requestRevokeInternalRole(supabase: SupabaseClient, ctx: InternalAuthContext, body: UnknownRecord, ip: string | null) {
     const targetUserId = cleanText(body.userId);
     const roleCode = cleanText(body.roleCode);
     const stepUpChallengeId = cleanText(body.stepUpChallengeId);
+    const reason = cleanText(body.reason, 2000);
     if (!targetUserId) throw new Error("Falta el usuario.");
     if (!isInternalRoleCode(roleCode)) throw new Error("Rol interno inválido.");
     if (targetUserId === ctx.userId && roleCode === "platform_owner") {
@@ -296,26 +351,29 @@ async function revokeInternalRole(supabase: SupabaseClient, ctx: InternalAuthCon
         payload: { roleCode },
     });
 
-    const { error: updateError, count } = await supabase
-        .from("internal_role_assignments")
-        .update({ revoked_at: new Date().toISOString(), revoked_by: ctx.userId }, { count: "exact" })
-        .eq("user_id", targetUserId)
-        .eq("role_code", roleCode)
-        .is("revoked_at", null);
-    if (updateError) throw new Error(updateError.message);
-    if (!count) throw new Error("Ese usuario no tiene ese rol activo.");
+    const request = await createApprovalRequest(supabase, ctx.userId, {
+        actionType: "revoke_internal_role",
+        resourceType: "internal_staff",
+        resourceId: targetUserId,
+        payload: { roleCode },
+        riskLevel: "N2",
+        reason,
+        requestStepUpChallengeId: stepUpChallengeId,
+    });
 
     await logAuditEvent(supabase, {
         actorUserId: ctx.userId,
-        action: "internal_role.revoked",
+        action: "internal_role.revoke_requested",
         resourceType: "internal_staff",
         resourceId: targetUserId,
         previousValue: { roleCode },
+        reason,
         riskLevel: "N2",
+        approvalRequestId: request.approvalRequestId,
         ip,
     });
 
-    return { userId: targetUserId, roleCode };
+    return request;
 }
 
 async function listAuditEvents(supabase: SupabaseClient, body: UnknownRecord) {
@@ -483,13 +541,53 @@ Deno.serve(async (req) => {
         }
 
         if (action === "assign_internal_role") {
-            requirePlatformOwner(ctx);
-            return jsonResponse({ ok: true, ...(await assignInternalRole(supabase, ctx, body, ip)) });
+            requireCapability(ctx, "manage_internal_staff");
+            return jsonResponse({ ok: true, pending: true, ...(await requestAssignInternalRole(supabase, ctx, body, ip)) });
         }
 
         if (action === "revoke_internal_role") {
-            requirePlatformOwner(ctx);
-            return jsonResponse({ ok: true, ...(await revokeInternalRole(supabase, ctx, body, ip)) });
+            requireCapability(ctx, "manage_internal_staff");
+            return jsonResponse({ ok: true, pending: true, ...(await requestRevokeInternalRole(supabase, ctx, body, ip)) });
+        }
+
+        if (action === "list_approval_requests") {
+            const canSeeAll = hasInternalCapability(ctx.roleCodes, "approve_critical_action");
+            return jsonResponse({
+                ok: true,
+                requests: await listApprovalRequests(supabase, {
+                    status: nullableText(body.status) ?? undefined,
+                    onlyMine: canSeeAll ? undefined : ctx.userId,
+                }),
+            });
+        }
+
+        if (action === "decide_approval_request") {
+            requireCapability(ctx, "approve_critical_action");
+            const approvalRequestId = cleanText(body.approvalRequestId);
+            const decision = cleanText(body.decision);
+            const stepUpChallengeId = cleanText(body.stepUpChallengeId);
+            if (!approvalRequestId) throw new Error("Falta la solicitud de aprobación.");
+            if (decision !== "approved" && decision !== "rejected") throw new Error("Decisión inválida.");
+            if (!stepUpChallengeId) throw new Error("Falta la reautenticación reforzada para esta acción.");
+            await requireVerifiedStepUp(supabase, ctx, stepUpChallengeId, {
+                actionType: "decide_approval_request",
+                resourceType: "approval_request",
+                resourceId: approvalRequestId,
+                payload: { decision },
+            });
+
+            const result = await decideApprovalRequest(supabase, ctx.userId, { approvalRequestId, decision });
+            await logAuditEvent(supabase, {
+                actorUserId: ctx.userId,
+                action: `approval_request.${decision}`,
+                resourceType: "approval_request",
+                resourceId: approvalRequestId,
+                newValue: result,
+                riskLevel: "N2",
+                approvalRequestId,
+                ip,
+            });
+            return jsonResponse({ ok: true, ...result });
         }
 
         if (action === "list_audit_events") {

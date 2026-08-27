@@ -5894,6 +5894,93 @@ export type Database = {
   }
   public: {
     Tables: {
+      approval_requests: {
+        Row: {
+          action_type: string
+          created_at: string
+          decided_at: string | null
+          decided_by: string | null
+          decision_step_up_challenge_id: string | null
+          evidence: Json | null
+          executed_at: string | null
+          execution_error: string | null
+          execution_result: Json | null
+          expires_at: string
+          id: string
+          payload: Json
+          payload_hash: string
+          reason: string
+          request_step_up_challenge_id: string | null
+          requested_by: string
+          resource_id: string | null
+          resource_type: string | null
+          risk_level: string
+          status: string
+          updated_at: string
+        }
+        Insert: {
+          action_type: string
+          created_at?: string
+          decided_at?: string | null
+          decided_by?: string | null
+          decision_step_up_challenge_id?: string | null
+          evidence?: Json | null
+          executed_at?: string | null
+          execution_error?: string | null
+          execution_result?: Json | null
+          expires_at?: string
+          id?: string
+          payload: Json
+          payload_hash: string
+          reason: string
+          request_step_up_challenge_id?: string | null
+          requested_by: string
+          resource_id?: string | null
+          resource_type?: string | null
+          risk_level?: string
+          status?: string
+          updated_at?: string
+        }
+        Update: {
+          action_type?: string
+          created_at?: string
+          decided_at?: string | null
+          decided_by?: string | null
+          decision_step_up_challenge_id?: string | null
+          evidence?: Json | null
+          executed_at?: string | null
+          execution_error?: string | null
+          execution_result?: Json | null
+          expires_at?: string
+          id?: string
+          payload?: Json
+          payload_hash?: string
+          reason?: string
+          request_step_up_challenge_id?: string | null
+          requested_by?: string
+          resource_id?: string | null
+          resource_type?: string | null
+          risk_level?: string
+          status?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "approval_requests_decision_step_up_challenge_id_fkey"
+            columns: ["decision_step_up_challenge_id"]
+            isOneToOne: false
+            referencedRelation: "step_up_challenges"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "approval_requests_request_step_up_challenge_id_fkey"
+            columns: ["request_step_up_challenge_id"]
+            isOneToOne: false
+            referencedRelation: "step_up_challenges"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       audit_events: {
         Row: {
           action: string

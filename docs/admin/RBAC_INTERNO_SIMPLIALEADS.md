@@ -1,8 +1,8 @@
 # RBAC interno del portal /admin — SimpliaLeads
 
-**Versión:** 1.1 (Fase B)
+**Versión:** 1.2 (Fase C)
 **Fecha:** 2026-08-27
-**Estado:** Fases A y B (fundaciones + 2FA/step-up/sesiones) desplegadas. Fases C-F pendientes.
+**Estado:** Fases A, B y C (fundaciones + 2FA/step-up/sesiones + aprobaciones maker/checker) desplegadas. Fases D-F pendientes.
 
 ## Control de documento
 
@@ -10,6 +10,7 @@
 |---|---|---|
 | 1.0 | 2026-08-26 | Fase A: catálogo de 11 roles internos, `internal_role_assignments`, `audit_events`, Edge Function `internal-admin-api`, pestaña "Seguridad" en `/admin`. |
 | 1.1 | 2026-08-27 | Fase B: 2FA nativo de Supabase obligatorio (`MfaGate`), step-up antes de asignar/revocar rol (`StepUpDialog`, `step_up_challenges`), panel "Mis sesiones". Encontrado y corregido en el camino: el bootstrap de `platform_admin` vía Auth Admin API estaba roto en producción para cuentas nuevas — ver §11. |
+| 1.2 | 2026-08-27 | Fase C: motor de aprobaciones maker/checker (`approval_requests`), asignar/revocar rol pasa de ejecutar directo a solicitar+aprobar. `security_admin` recupera la capacidad de solicitar (la regla completa del documento), `platform_owner` (capacidad `approve_critical_action`) aprueba. Pestaña "Aprobaciones" en Seguridad. |
 
 ## 1. Por qué existe
 
@@ -58,16 +59,15 @@ Matriz completa: `src/domain/auth/internalPermissions.ts` (frontend) y su espejo
 | `approve_critical_action` | `platform_owner` |
 | resto (`manage_finance`, `manage_clients`, `manage_marketing`, …) | ver la matriz — reservadas para la Fase D |
 
-## 6. Asignar/revocar rol: restringido a `platform_owner` (temporalmente)
+## 6. Asignar/revocar rol: solicitud + aprobación (regla completa del documento, desde la Fase C)
 
-El documento original permite que `security_admin` también "gestione roles y permisos". Esta implementación es **más estricta**: solo `platform_owner` puede asignar o revocar un rol interno, vía `internal-admin-api` (`assign_internal_role`/`revoke_internal_role`).
-
-Razón: el catálogo de acciones críticas del documento (§11) exige doble aprobación de `platform_owner` para "asignar rol administrativo" — ese motor de aprobaciones maker/checker no existe todavía (es la **Fase C**). Permitir que `security_admin` asigne roles unilateralmente hasta entonces dejaría un hueco de cuatro-ojos justo en el control de acceso más sensible del sistema. Esta restricción se amplía a la regla completa del documento en cuanto la Fase C esté desplegada.
+Hasta la Fase B, asignar/revocar un rol interno estaba restringido a `platform_owner` en exclusiva — más estricto que el documento, como salvaguarda temporal mientras no existía el motor de aprobaciones. **Desde la Fase C esa restricción se levantó**: `assign_internal_role`/`revoke_internal_role` ahora exigen solo la capacidad `manage_internal_staff` (que `security_admin` también tiene, tal como pide el documento §6.2), porque la acción real ya no ejecuta de inmediato — crea una `approval_requests` que **otra persona** con capacidad `approve_critical_action` (hoy solo `platform_owner`) debe aprobar. Ver §12 para el motor completo.
 
 Protecciones adicionales en el código (`internal-admin-api/index.ts`):
 - Nadie puede desactivarse a sí mismo (`deactivateInternalStaff`).
 - Nadie puede revocarse a sí mismo el rol `platform_owner` (evita auto-bloqueo).
-- Solo se puede asignar un rol a un usuario que ya sea `platform_admin` (el gate grueso es requisito previo).
+- Solo se puede solicitar un rol para un usuario que ya sea `platform_admin` (el gate grueso es requisito previo).
+- Nadie puede aprobar ni rechazar su propia solicitud, **aunque tenga el rol para hacerlo** — verificado en vivo con un usuario de prueba al que se le dio `platform_owner` deliberadamente para confirmar que la regla se aplica incluso entonces (doc: "ningún usuario podrá aprobar su propia solicitud, aunque tenga asignados varios roles").
 
 ## 7. Esquema de datos
 
@@ -133,11 +133,28 @@ El único `platform_admin` existente (creado 2026-07-07) funcionó porque en ese
 
 Verificado en producción: creación exitosa con token, `user_profiles.role = 'platform_admin'` correcto, token marcado de un solo uso (reutilizarlo falla), y limpieza completa sin huérfanos.
 
-## 12. Qué falta (fases siguientes)
+## 12. Fase C — Aprobaciones maker/checker (2026-08-27)
 
-- **Fase C**: motor de aprobaciones maker/checker; ahí se amplía la asignación de roles a la regla completa del documento (`security_admin` también podrá, bajo aprobación de `platform_owner`), y se engancha el step-up + aprobación al resto del catálogo de acciones críticas.
-- **Fase D**: las capacidades finas (`manage_finance`, `manage_clients`, `manage_operations`, `manage_support`, …) se enganchan de verdad a cada pestaña/acción existente — hoy siguen abiertas a cualquier `platform_admin`, sin cambios de comportamiento.
+**Una sola tabla**, `public.approval_requests`, en vez de las tres del modelo de datos original del documento (`approval_requests`/`approval_decisions`/`approval_executions`): en este alcance una solicitud tiene como mucho una decisión y una ejecución, así que decisión y ejecución quedan como columnas de la misma fila — plenamente auditable sin la abstracción extra. Si en el futuro hiciera falta más de un aprobador por solicitud, ahí sí se separan.
+
+**Flujo** (`_shared/approvals.ts`, doc §9/§14.3):
+1. El solicitante hace step-up (igual que en Fase B) y llama `assign_internal_role`/`revoke_internal_role` con un `reason` obligatorio (mínimo 4 caracteres) — la acción ya **no ejecuta**, crea una `approval_requests` congelada (`payload` + `payload_hash`) con `status='pending'` y vence en 24h (doc §9.2: "Cambios administrativos: 24 horas").
+2. Cualquiera con `approve_critical_action` ve la solicitud en "Aprobaciones" (quien no tiene esa capacidad solo ve las suyas — `list_approval_requests` filtra por `requested_by` en ese caso).
+3. Al decidir, el aprobador hace SU PROPIO step-up (`decide_approval_request`, atado a `resourceId=approvalRequestId` y `payload={decision}` — un step-up para aprobar no sirve para rechazar ni viceversa, ni para decidir una solicitud distinta).
+4. **Regla dura, verificada con dos usuarios de prueba reales**: `deciderId` sale del JWT ya validado del llamador, nunca del body — si `requested_by === deciderId`, se rechaza con "No puedes aprobar ni rechazar tu propia solicitud", **incluso si el solicitante tiene `platform_owner`** (probado deliberadamente: se le dio ese rol al solicitante de prueba solo para confirmar que la regla igual se aplica).
+5. Aprobar **ejecuta de inmediato, atómicamente** (doc §14.3.8) usando el payload CONGELADO de la solicitud, nunca uno nuevo — el registro de `internal_role_assignments` usa el ejecutor registrado para `action_type` (`APPROVAL_EXECUTORS`, un mapa simple de `action_type` → función, no un framework de plugins). Compare-and-swap vía `.eq("status","pending")` en el UPDATE que marca `approved`: dos aprobadores en carrera nunca ejecutan la misma solicitud dos veces.
+6. Rechazar solo cambia el estado — nunca toca el recurso.
+
+**Consecuencia importante**: `security_admin` recupera la capacidad de *solicitar* un cambio de rol (capacidad `manage_internal_staff`, que ya tenía) — la restricción a solo `platform_owner` de las Fases A/B se levantó porque ahora el motor de aprobación es el control de cuatro ojos real, tal como pedía el documento desde el principio.
+
+**Límite de bootstrap conocido, no resuelto en esta fase**: con un solo `platform_owner` en todo el sistema, esa persona nunca puede aprobar sus propias solicitudes ni las de nadie que ella misma solicitó en su nombre — para dar de alta el **segundo** aprobador hace falta una asignación manual por SQL (el mismo mecanismo que sembró al primer `platform_owner` en el backfill de la Fase A), documentado aquí como la vía de escape hasta que exista break-glass (Fase F).
+
+**Verificado en producción** con dos usuarios de prueba desechables (solicitante `security_admin` + aprobador `platform_owner`, MFA real vía RFC 6238, sin dispositivo físico): solicitud creada correctamente, autoaprobación bloqueada incluso con `platform_owner`, decisión sin `approve_critical_action` bloqueada, aprobación por otra persona ejecuta y aplica el rol de verdad, una solicitud ya decidida no se puede volver a decidir, el filtro de "solo mis solicitudes" funciona, y el flujo de rechazo no toca el recurso. Limpieza completa sin huérfanos.
+
+## 13. Qué falta (fases siguientes)
+
+- **Fase D**: las capacidades finas (`manage_finance`, `manage_clients`, `manage_operations`, `manage_support`, …) se enganchan de verdad a cada pestaña/acción existente — hoy siguen abiertas a cualquier `platform_admin`, sin cambios de comportamiento. También se engancharía el motor de aprobaciones al resto del catálogo de acciones críticas del documento (planes, descuentos, pagos, eliminar organización, view-as) que hoy vive en `organization-integrations-api`/`payments-onboarding-api` — deliberadamente fuera de esta fase, son Edge Functions grandes y de alto riesgo financiero que no se tocaron.
 - **Fase E**: módulo de Marketing (nuevo).
-- **Fase F**: break-glass, políticas de sesión (cierre por inactividad, duración máxima), QA de los 11 roles, cierre de documentación.
+- **Fase F**: break-glass (resuelve el límite de bootstrap del §12), políticas de sesión (cierre por inactividad, duración máxima), QA de los 11 roles, cierre de documentación.
 
 Plan completo de las 6 fases: ver el plan de esta conversación (`PLAN_CONSTRUCCION_ADMIN_SIMPLIALEADS.md` es el documento de especificación original; este archivo documenta lo efectivamente construido).

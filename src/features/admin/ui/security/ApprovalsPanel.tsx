@@ -1,0 +1,214 @@
+import { useState } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Check, Loader2, X } from "lucide-react";
+import { toast } from "sonner";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { useAuth } from "@/context/useAuth";
+import { hasInternalCapability } from "@/domain/auth/internalPermissions";
+import {
+    decideApprovalRequest,
+    listApprovalRequests,
+    type ApprovalRequestRow,
+    type ApprovalStatus,
+} from "@/infrastructure/supabase/InternalAdminClient";
+import { StepUpDialog } from "@/shared/ui/security/StepUpDialog";
+
+const QUERY_KEY = ["admin", "approval-requests"];
+
+const STATUS_LABELS: Record<ApprovalStatus, string> = {
+    pending: "Pendiente",
+    approved: "Aprobada",
+    rejected: "Rechazada",
+    expired: "Vencida",
+    canceled: "Cancelada",
+    executed: "Ejecutada",
+    failed: "Falló al ejecutar",
+};
+
+const STATUS_VARIANT: Record<ApprovalStatus, "default" | "secondary" | "destructive" | "outline"> = {
+    pending: "secondary",
+    approved: "default",
+    rejected: "destructive",
+    expired: "outline",
+    canceled: "outline",
+    executed: "default",
+    failed: "destructive",
+};
+
+const ACTION_LABELS: Record<string, string> = {
+    assign_internal_role: "Asignar rol interno",
+    revoke_internal_role: "Revocar rol interno",
+};
+
+const describePayload = (request: ApprovalRequestRow) => {
+    const roleCode = request.payload?.roleCode;
+    if (typeof roleCode === "string") return `Rol: ${roleCode}`;
+    return JSON.stringify(request.payload);
+};
+
+interface PendingDecision {
+    approvalRequestId: string;
+    decision: "approved" | "rejected";
+}
+
+/**
+ * Bandeja de aprobaciones maker/checker (Fase C). Quien no tiene
+ * approve_critical_action ve únicamente sus propias solicitudes (el backend
+ * ya filtra así, esto es solo el estado inicial del selector).
+ */
+export const ApprovalsPanel = () => {
+    const { user, internalRoles } = useAuth();
+    const canDecide = hasInternalCapability(internalRoles, "approve_critical_action");
+    const queryClient = useQueryClient();
+    const [statusFilter, setStatusFilter] = useState<ApprovalStatus | "all">("pending");
+    const [pendingDecision, setPendingDecision] = useState<PendingDecision | null>(null);
+
+    const query = useQuery({
+        queryKey: [...QUERY_KEY, statusFilter],
+        queryFn: () => listApprovalRequests(statusFilter === "all" ? undefined : statusFilter),
+    });
+    const refresh = () => queryClient.invalidateQueries({ queryKey: QUERY_KEY });
+
+    const decide = useMutation({
+        mutationFn: ({ approvalRequestId, decision, stepUpChallengeId }: PendingDecision & { stepUpChallengeId: string }) =>
+            decideApprovalRequest(approvalRequestId, decision, stepUpChallengeId),
+        onSuccess: (_, variables) => {
+            toast.success(variables.decision === "approved" ? "Solicitud aprobada y ejecutada." : "Solicitud rechazada.");
+            void refresh();
+        },
+        onError: (error) => toast.error(error instanceof Error ? error.message : "No se pudo decidir la solicitud."),
+    });
+
+    const requests = query.data?.requests ?? [];
+
+    return (
+        <Card>
+            <CardHeader className="flex flex-row items-start justify-between gap-4">
+                <div>
+                    <CardTitle className="text-lg">Aprobaciones</CardTitle>
+                    <CardDescription>
+                        Solicitudes de acciones críticas. Nadie puede aprobar su propia solicitud, aunque tenga el rol para hacerlo.
+                    </CardDescription>
+                </div>
+                <Select value={statusFilter} onValueChange={(value) => setStatusFilter(value as ApprovalStatus | "all")}>
+                    <SelectTrigger className="h-8 w-[180px]">
+                        <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                        <SelectItem value="pending">Pendientes</SelectItem>
+                        <SelectItem value="approved">Aprobadas</SelectItem>
+                        <SelectItem value="executed">Ejecutadas</SelectItem>
+                        <SelectItem value="rejected">Rechazadas</SelectItem>
+                        <SelectItem value="expired">Vencidas</SelectItem>
+                        <SelectItem value="failed">Fallidas</SelectItem>
+                        <SelectItem value="all">Todas</SelectItem>
+                    </SelectContent>
+                </Select>
+            </CardHeader>
+            <CardContent>
+                {query.isLoading && (
+                    <div className="flex items-center gap-2 text-sm text-muted-foreground">
+                        <Loader2 className="h-4 w-4 animate-spin" /> Cargando...
+                    </div>
+                )}
+                {query.isError && (
+                    <p className="text-sm text-destructive">
+                        {query.error instanceof Error ? query.error.message : "No se pudieron cargar las solicitudes."}
+                    </p>
+                )}
+                {!query.isLoading && !query.isError && (
+                    <Table>
+                        <TableHeader>
+                            <TableRow>
+                                <TableHead>Acción</TableHead>
+                                <TableHead>Motivo</TableHead>
+                                <TableHead>Estado</TableHead>
+                                <TableHead className="text-right">Decisión</TableHead>
+                            </TableRow>
+                        </TableHeader>
+                        <TableBody>
+                            {requests.length === 0 && (
+                                <TableRow>
+                                    <TableCell colSpan={4} className="text-center text-sm text-muted-foreground">
+                                        No hay solicitudes en este estado.
+                                    </TableCell>
+                                </TableRow>
+                            )}
+                            {requests.map((request) => {
+                                const isOwnRequest = request.requested_by === user?.id;
+                                const canDecideThis = canDecide && request.status === "pending" && !isOwnRequest;
+                                return (
+                                    <TableRow key={request.id}>
+                                        <TableCell>
+                                            <p className="font-medium">{ACTION_LABELS[request.action_type] ?? request.action_type}</p>
+                                            <p className="text-xs text-muted-foreground">{describePayload(request)}</p>
+                                        </TableCell>
+                                        <TableCell className="max-w-xs">
+                                            <p className="text-sm">{request.reason}</p>
+                                            {request.execution_error && (
+                                                <p className="text-xs text-destructive">{request.execution_error}</p>
+                                            )}
+                                        </TableCell>
+                                        <TableCell>
+                                            <Badge variant={STATUS_VARIANT[request.status]} className="text-[10px]">
+                                                {STATUS_LABELS[request.status]}
+                                            </Badge>
+                                            {isOwnRequest && request.status === "pending" && (
+                                                <p className="mt-1 text-[10px] text-muted-foreground">Tu solicitud — otra persona debe decidirla.</p>
+                                            )}
+                                        </TableCell>
+                                        <TableCell className="text-right">
+                                            {request.status === "pending" && (
+                                                <div className="flex justify-end gap-1">
+                                                    <Button
+                                                        size="sm"
+                                                        variant="outline"
+                                                        disabled={!canDecideThis}
+                                                        onClick={() => setPendingDecision({ approvalRequestId: request.id, decision: "approved" })}
+                                                    >
+                                                        <Check className="mr-1 h-3.5 w-3.5" /> Aprobar
+                                                    </Button>
+                                                    <Button
+                                                        size="sm"
+                                                        variant="ghost"
+                                                        className="text-destructive"
+                                                        disabled={!canDecideThis}
+                                                        onClick={() => setPendingDecision({ approvalRequestId: request.id, decision: "rejected" })}
+                                                    >
+                                                        <X className="mr-1 h-3.5 w-3.5" /> Rechazar
+                                                    </Button>
+                                                </div>
+                                            )}
+                                        </TableCell>
+                                    </TableRow>
+                                );
+                            })}
+                        </TableBody>
+                    </Table>
+                )}
+            </CardContent>
+            {pendingDecision && (
+                <StepUpDialog
+                    open={Boolean(pendingDecision)}
+                    onOpenChange={(open) => { if (!open) setPendingDecision(null); }}
+                    title={pendingDecision.decision === "approved" ? "Confirmar aprobación" : "Confirmar rechazo"}
+                    description="Ingresa tu código 2FA para registrar tu decisión."
+                    target={{
+                        actionType: "decide_approval_request",
+                        resourceType: "approval_request",
+                        resourceId: pendingDecision.approvalRequestId,
+                        payload: { decision: pendingDecision.decision },
+                    }}
+                    onVerified={(challengeId) => {
+                        decide.mutate({ ...pendingDecision, stepUpChallengeId: challengeId });
+                        setPendingDecision(null);
+                    }}
+                />
+            )}
+        </Card>
+    );
+};

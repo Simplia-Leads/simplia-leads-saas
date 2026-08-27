@@ -1,0 +1,166 @@
+// Motor de aprobaciones maker/checker — Fase C del RBAC interno
+// (docs/admin/RBAC_INTERNO_SIMPLIALEADS.md, doc §9/§14.3).
+//
+// Una acción crítica ya NO se ejecuta al llamarla: crea una `approval_request`
+// congelada (payload + hash) y espera que alguien MÁS (nunca el mismo
+// solicitante) la apruebe con su propia reautenticación reforzada. Aprobar
+// ejecuta de inmediato, atómicamente, usando el payload CONGELADO — nunca uno
+// nuevo que el aprobador pudiera alterar.
+import type { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import type { Database } from "./database.types.ts";
+import { asInsert, type PublicInsert } from "./db-typing.ts";
+import { computePayloadHash } from "./step-up.ts";
+
+// deno-lint-ignore no-explicit-any
+type UnknownRecord = Record<string, any>;
+type SupabaseClient = ReturnType<typeof createClient<Database>>;
+
+export interface ApprovalRequestInput {
+    actionType: string;
+    resourceType?: string | null;
+    resourceId?: string | null;
+    payload: unknown;
+    riskLevel?: "N1" | "N2" | "N3";
+    reason: string;
+    evidence?: unknown;
+    requestStepUpChallengeId: string;
+}
+
+export interface ApprovalExecutorContext {
+    resourceId: string | null;
+    payload: UnknownRecord;
+    requestedBy: string;
+}
+
+export type ApprovalExecutor = (supabase: SupabaseClient, ctx: ApprovalExecutorContext) => Promise<UnknownRecord>;
+
+/**
+ * Catálogo de acciones que pasan por aprobación. Registrar una acción aquí
+ * es lo único que hace falta para que `decide_approval_request` sepa
+ * ejecutarla — el resto del motor (congelar payload, verificar step-up,
+ * exigir aprobador ≠ solicitante) es genérico.
+ */
+export const APPROVAL_EXECUTORS: Record<string, ApprovalExecutor> = {};
+
+export function registerApprovalExecutor(actionType: string, executor: ApprovalExecutor) {
+    APPROVAL_EXECUTORS[actionType] = executor;
+}
+
+export async function createApprovalRequest(supabase: SupabaseClient, requestedBy: string, input: ApprovalRequestInput) {
+    const reason = String(input.reason ?? "").trim();
+    if (reason.length < 4) throw new Error("Debes indicar el motivo de la solicitud (mínimo 4 caracteres).");
+    if (!APPROVAL_EXECUTORS[input.actionType]) throw new Error(`No existe un ejecutor de aprobación registrado para "${input.actionType}".`);
+
+    const payloadHash = await computePayloadHash(input.payload ?? {});
+    const { data, error } = await supabase
+        .from("approval_requests")
+        .insert(asInsert<PublicInsert<"approval_requests">>({
+            action_type: input.actionType,
+            resource_type: input.resourceType ?? null,
+            resource_id: input.resourceId ?? null,
+            payload: input.payload as never,
+            payload_hash: payloadHash,
+            risk_level: input.riskLevel ?? "N2",
+            requested_by: requestedBy,
+            request_step_up_challenge_id: input.requestStepUpChallengeId,
+            reason,
+            evidence: (input.evidence ?? null) as never,
+        }))
+        .select("id, expires_at")
+        .single();
+    if (error) throw new Error(error.message);
+
+    const row = data as UnknownRecord;
+    return { approvalRequestId: String(row.id), expiresAt: String(row.expires_at) };
+}
+
+export async function listApprovalRequests(supabase: SupabaseClient, filters: { status?: string; onlyMine?: string }) {
+    let query = supabase
+        .from("approval_requests")
+        .select("id, action_type, resource_type, resource_id, payload, risk_level, requested_by, reason, status, decided_by, decided_at, executed_at, execution_error, expires_at, created_at")
+        .order("created_at", { ascending: false })
+        .limit(200);
+    if (filters.status) query = query.eq("status", filters.status);
+    if (filters.onlyMine) query = query.eq("requested_by", filters.onlyMine);
+
+    const { data, error } = await query;
+    if (error) throw new Error(error.message);
+    return data ?? [];
+}
+
+/**
+ * Decide (aprueba o rechaza) una solicitud y, si se aprueba, la ejecuta en
+ * el mismo paso — doc §14.3.8: "El backend aplica el cambio de forma
+ * atómica." `deciderId` viene del JWT ya validado del llamador, nunca del
+ * body — así la regla "no puedes aprobar tu propia solicitud" no depende de
+ * que el cliente diga la verdad.
+ */
+export async function decideApprovalRequest(
+    supabase: SupabaseClient,
+    deciderId: string,
+    input: { approvalRequestId: string; decision: "approved" | "rejected" },
+) {
+    const { data, error } = await supabase
+        .from("approval_requests")
+        .select("*")
+        .eq("id", input.approvalRequestId)
+        .maybeSingle();
+    if (error) throw new Error(error.message);
+    const request = data as UnknownRecord | null;
+    if (!request) throw new Error("Solicitud de aprobación no encontrada.");
+    if (request.status !== "pending") throw new Error(`Esa solicitud ya no está pendiente (estado: ${request.status}).`);
+    if (new Date(String(request.expires_at)).getTime() < Date.now()) {
+        await supabase.from("approval_requests").update({ status: "expired", updated_at: new Date().toISOString() }).eq("id", request.id).eq("status", "pending");
+        throw new Error("La solicitud venció. El solicitante debe crear una nueva.");
+    }
+    if (String(request.requested_by) === deciderId) {
+        throw new Error("No puedes aprobar ni rechazar tu propia solicitud.");
+    }
+
+    if (input.decision === "rejected") {
+        const { error: updateError } = await supabase
+            .from("approval_requests")
+            .update({ status: "rejected", decided_by: deciderId, decided_at: new Date().toISOString(), updated_at: new Date().toISOString() })
+            .eq("id", request.id)
+            .eq("status", "pending");
+        if (updateError) throw new Error(updateError.message);
+        return { approvalRequestId: request.id, status: "rejected" };
+    }
+
+    // Aprobar: marca approved+decided_by ANTES de ejecutar (atómico por el
+    // filtro `.eq("status","pending")`, que actúa como compare-and-swap —
+    // dos aprobadores en carrera nunca ejecutan la misma solicitud dos veces).
+    const { error: approveError, count } = await supabase
+        .from("approval_requests")
+        .update({ status: "approved", decided_by: deciderId, decided_at: new Date().toISOString(), updated_at: new Date().toISOString() }, { count: "exact" })
+        .eq("id", request.id)
+        .eq("status", "pending");
+    if (approveError) throw new Error(approveError.message);
+    if (!count) throw new Error("Otra persona ya decidió esta solicitud.");
+
+    const executor = APPROVAL_EXECUTORS[String(request.action_type)];
+    if (!executor) {
+        await supabase.from("approval_requests").update({ status: "failed", execution_error: "Sin ejecutor registrado.", updated_at: new Date().toISOString() }).eq("id", request.id);
+        throw new Error(`No existe un ejecutor de aprobación registrado para "${request.action_type}".`);
+    }
+
+    try {
+        const result = await executor(supabase, {
+            resourceId: request.resource_id ? String(request.resource_id) : null,
+            payload: (request.payload ?? {}) as UnknownRecord,
+            requestedBy: String(request.requested_by),
+        });
+        await supabase
+            .from("approval_requests")
+            .update({ status: "executed", executed_at: new Date().toISOString(), execution_result: result as never, updated_at: new Date().toISOString() })
+            .eq("id", request.id);
+        return { approvalRequestId: request.id, status: "executed", result };
+    } catch (executionError) {
+        const message = executionError instanceof Error ? executionError.message : String(executionError);
+        await supabase
+            .from("approval_requests")
+            .update({ status: "failed", execution_error: message, updated_at: new Date().toISOString() })
+            .eq("id", request.id);
+        throw new Error(`La solicitud se aprobó pero falló al ejecutarse: ${message}`);
+    }
+}
