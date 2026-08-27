@@ -50,11 +50,12 @@ Documentos de dirección/PMO. Códigos **SL-PMO**. Fuente canónica (antes viví
 | `email-catalog.json` / `email-evidence-manifest.json` | Fuentes estructuradas y reproducibles del manual y de sus 79 evidencias | 🟢 |
 | `deployment-2026-08-06.json` | Revisiones previas y actuales del Worker/Edge Functions, hashes Auth, smoke tests y límites externos verificados | 🟢; n8n y entrega de bandeja QA pendientes por credenciales dedicadas |
 
-## `admin/` — RBAC interno del portal `/admin` (🟢 vivo, en construcción por fases)
+## `admin/` — RBAC interno del portal `/admin` (🟢 vivo)
 
 | Documento | Qué es | Estado |
 |---|---|---|
-| `RBAC_INTERNO_SIMPLIALEADS.md` | 11 roles internos finos por encima del gate `platform_admin`, capacidades, auditoría inmutable, gestión de personal interno — Fase A desplegada; 2FA/step-up, aprobaciones maker/checker y el módulo de Marketing quedan en fases siguientes | 🟢 |
+| `RBAC_INTERNO_SIMPLIALEADS.md` | 11 roles internos finos por encima del gate `platform_admin`, capacidades, 2FA/step-up, aprobaciones maker/checker en las acciones de mayor riesgo, break-glass, política de sesión y QA de los 11 roles — Fases A-D y F completas y cerradas | 🟢 |
+| `../campaigns/MARKETING_INTERNO_SIMPLIALEADS.md` | Fase E: plataforma de marketing por correo de Simplia hacia sus propios prospectos/clientes (contactos, segmentos, plantillas, campañas, aprobación de campañas masivas, webhook de Resend) — no confundir con `CAMPANAS_DE_SEGUIMIENTO.md`, que es del negocio cliente | 🟢 |
 
 ## `operacion/` — Operación de la plataforma (🟢 vivo)
 
@@ -166,6 +167,7 @@ humano. Es el submódulo «Campañas Activas de Seguimiento» de la spec de `out
 | Documento | Qué es | Estado |
 |---|---|---|
 | `CAMPANAS_DE_SEGUIMIENTO.md` | Manual completo: por qué la lógica vive en Postgres y no en n8n (escala a 500 clientes), modelo de datos, los 3 candados del plan gratuito, el workflow de n8n, el manejador de errores común y su runbook de diagnóstico | 🟢 |
+| `MARKETING_INTERNO_SIMPLIALEADS.md` | **Módulo distinto** (Fase E del RBAC interno): marketing de SIMPLIA hacia sus propios prospectos/clientes — no confundir con el de arriba, que es del negocio cliente hacia sus leads | 🟢 |
 
 ## `outbound/` — Módulo Outbound / Campañas puntuales (🟢 spec viva, parcialmente implementada)
 | Documento | Qué es | Estado |

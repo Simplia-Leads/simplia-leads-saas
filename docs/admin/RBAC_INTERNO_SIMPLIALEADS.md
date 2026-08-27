@@ -1,8 +1,8 @@
 # RBAC interno del portal /admin — SimpliaLeads
 
-**Versión:** 1.8 (Fase F completa)
+**Versión:** 1.9 (las 6 fases del plan original completas)
 **Fecha:** 2026-08-28
-**Estado:** Fases A, B, C, D y F completas y cerradas. Solo queda la Fase E (Marketing).
+**Estado:** Fases A, B, C, D, E y F completas y cerradas. No queda ninguna fase pendiente del plan original.
 
 ## Control de documento
 
@@ -17,6 +17,7 @@
 | 1.6 | 2026-08-28 | Cierra los 2 puntos que quedaban explícitamente abiertos en §15: `admin_create_plan` se suma al maker/checker (por consistencia, aunque su riesgo es bajo) y "Entrar como administrador" (view-as) gana el candado ligero prometido — step-up de un solo uso + registro en `audit_events`, sin maker/checker. Ver §16. |
 | 1.7 | 2026-08-28 | Fase F (parte): break-glass (`break_glass_grants`, autoservicio, máximo 30 min, jamás para capacidades de control del propio sistema) y política de sesión (duración máxima 8h vía barrido de `pg_cron` contra `auth.sessions.created_at`, inactividad de 30 min en el frontend). `resolveInternalRoleCodes` deja de ser suficiente para autorizar — nace `resolveEffectiveCapabilities` (roles + break-glass activo), usada ahora en las 5 Edge Functions gateadas. Ver §18/§19. |
 | 1.8 | 2026-08-28 | Cierra la Fase F: QA en vivo de los 5 roles internos que faltaban probar contra una acción real (`security_admin`, `technical_admin`, `support_lead`, `sales_onboarding_admin`, `auditor`) — 24/24 verificaciones. Con esto son 9 de 11 roles verificados conductualmente; `marketing_admin`/`marketing_operator` quedan solo a nivel de matriz hasta que exista la Fase E. Ver §20. |
+| 1.9 | 2026-08-28 | Fase E completa: módulo de Marketing (esquema, backend `marketing-api`, frontend). Documentado en su propio manual, `docs/campaigns/MARKETING_INTERNO_SIMPLIALEADS.md` — este documento solo referencia dónde vive. Con esto, `marketing_admin`/`marketing_operator` quedan también verificados conductualmente (11 de 11 roles). Ver §21. |
 
 ## 1. Por qué existe
 
@@ -281,10 +282,17 @@ De los 11 roles, **9 tienen al menos una acción real conectada hoy**; los otros
 
 **24/24 verificaciones en producción** (2026-08-28) con 5 usuarios de prueba desechables, uno por cada rol que faltaba probar. `get_my_internal_roles()` devolvió exactamente el rol asignado en los 5 casos. Limpieza completa sin filas huérfanas.
 
-Con esto, **la Fase F queda completa salvo el break-glass/sesión ya cerrados arriba** — todo lo pendiente de este documento es exclusivamente la Fase E.
+Con esto, **la Fase F queda completa**.
 
-## 21. Qué falta (fases siguientes)
+## 21. Fase E — Módulo de Marketing (2026-08-28)
 
-- **Fase E**: módulo de Marketing (nuevo) — contactos, consentimiento/supresión, segmentos, plantillas, campañas, proveedor de email, Edge Function `marketing-api`, pestaña "Marketing" en `/admin`. Es lo único que queda de las 6 fases originales.
+Plataforma de marketing por correo de **Simplia** hacia sus propios prospectos/clientes (`PLAN_CONSTRUCCION_ADMIN_SIMPLIALEADS.md` §13) — el último punto pendiente de las 6 fases originales. Documentado en su propio manual dedicado, **`docs/campaigns/MARKETING_INTERNO_SIMPLIALEADS.md`**, con el mismo nivel de detalle que este documento (arquitectura, esquema, reglas duras de supresión/audiencia, motor de aprobación para campañas masivas, webhook de Resend con firma Svix, frontend, y la verificación completa: 34/34 en el backend + recorrido con Playwright real en el frontend). Este documento solo deja el resumen ejecutivo:
 
-Plan completo de las 6 fases: ver el plan de esta conversación (`PLAN_CONSTRUCCION_ADMIN_SIMPLIALEADS.md` es el documento de especificación original; este archivo documenta lo efectivamente construido).
+- **`marketing_admin`** (`manage_marketing` + `approve_marketing_campaign` + `view_analytics`) y **`marketing_operator`** (`operate_marketing`) — las capacidades ya existían en la matriz desde la Fase A (§5) sin ninguna acción real que las usara; ahora sí la tienen.
+- Reutiliza el motor de aprobaciones de la Fase C tal cual (sin cambios al motor genérico) para bloquear el envío de una campaña MASIVA (≥5.000 destinatarios o ≥50% de la base, configurable) hasta que otra persona con `approve_marketing_campaign` la apruebe.
+- 13 tablas nuevas en `public` con prefijo `mkt_` (nunca un schema `mkt` separado — la misma lección de exposición de PostgREST que ya dejó escrita la Fase A en §2).
+- Con esto, **los 11 roles internos quedan verificados conductualmente contra al menos una acción real** — la tabla de §20 pasa de 9/11 a 11/11.
+
+## 22. Qué falta
+
+**Nada.** Las 6 fases del plan original (`PLAN_CONSTRUCCION_ADMIN_SIMPLIALEADS.md`) están completas, desplegadas en producción y verificadas en vivo. Cualquier trabajo futuro sobre este RBAC (nuevas capacidades, nuevos roles, ajustes de umbrales, campañas de Marketing más sofisticadas) es una decisión de producto nueva, no una fase pendiente de este plan.
