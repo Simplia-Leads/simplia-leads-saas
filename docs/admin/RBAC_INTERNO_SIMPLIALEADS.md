@@ -1,6 +1,6 @@
 # RBAC interno del portal /admin — SimpliaLeads
 
-**Versión:** 1.9 (las 6 fases del plan original completas)
+**Versión:** 2.0 (las 6 fases del plan original completas, 11/11 roles verificados contra una acción real)
 **Fecha:** 2026-08-28
 **Estado:** Fases A, B, C, D, E y F completas y cerradas. No queda ninguna fase pendiente del plan original.
 
@@ -17,7 +17,8 @@
 | 1.6 | 2026-08-28 | Cierra los 2 puntos que quedaban explícitamente abiertos en §15: `admin_create_plan` se suma al maker/checker (por consistencia, aunque su riesgo es bajo) y "Entrar como administrador" (view-as) gana el candado ligero prometido — step-up de un solo uso + registro en `audit_events`, sin maker/checker. Ver §16. |
 | 1.7 | 2026-08-28 | Fase F (parte): break-glass (`break_glass_grants`, autoservicio, máximo 30 min, jamás para capacidades de control del propio sistema) y política de sesión (duración máxima 8h vía barrido de `pg_cron` contra `auth.sessions.created_at`, inactividad de 30 min en el frontend). `resolveInternalRoleCodes` deja de ser suficiente para autorizar — nace `resolveEffectiveCapabilities` (roles + break-glass activo), usada ahora en las 5 Edge Functions gateadas. Ver §18/§19. |
 | 1.8 | 2026-08-28 | Cierra la Fase F: QA en vivo de los 5 roles internos que faltaban probar contra una acción real (`security_admin`, `technical_admin`, `support_lead`, `sales_onboarding_admin`, `auditor`) — 24/24 verificaciones. Con esto son 9 de 11 roles verificados conductualmente; `marketing_admin`/`marketing_operator` quedan solo a nivel de matriz hasta que exista la Fase E. Ver §20. |
-| 1.9 | 2026-08-28 | Fase E completa: módulo de Marketing (esquema, backend `marketing-api`, frontend). Documentado en su propio manual, `docs/campaigns/MARKETING_INTERNO_SIMPLIALEADS.md` — este documento solo referencia dónde vive. Con esto, `marketing_admin`/`marketing_operator` quedan también verificados conductualmente (11 de 11 roles). Ver §21. |
+| 1.9 | 2026-08-28 | Fase E completa: módulo de Marketing (esquema, backend `marketing-api`, frontend). Documentado en su propio manual, `docs/campaigns/MARKETING_INTERNO_SIMPLIALEADS.md` — este documento solo referencia dónde vive. Ver §21. |
+| 2.0 | 2026-08-28 | Cierre real de `marketing_admin`/`marketing_operator` contra `marketing-api`: 20/20 verificaciones en producción (§20 corregido, §22 nuevo). La v1.9 había dado por hecho ese cierre sin evidencia propia — quedaba solo lo verificado en el manual de Marketing a nivel de motor de aprobación, no por rol. Con esto, los 11 roles internos quedan verificados conductualmente contra al menos una acción real. |
 
 ## 1. Por qué existe
 
@@ -262,7 +263,7 @@ Dos controles independientes, cada uno resolviendo una amenaza distinta:
 
 ## 20. QA de los 11 roles internos (2026-08-28)
 
-De los 11 roles, **9 tienen al menos una acción real conectada hoy**; los otros 2 (`marketing_admin`, `marketing_operator`) no tienen ninguna, porque el módulo que las usaría (Fase E, Marketing) todavía no existe. Estado final:
+De los 11 roles, los 9 no relacionados con Marketing se verificaron el 2026-08-28 contra las 4 Edge Functions ya gateadas por Fase D; `marketing_admin`/`marketing_operator` no tenían ninguna acción real que probar en ese momento (Fase E no existía todavía) y se cerraron el mismo día por separado, ya con `marketing-api` desplegada — ver §22. Estado final:
 
 | Rol | Verificado contra una acción real | Cómo |
 |---|---|---|
@@ -275,8 +276,8 @@ De los 11 roles, **9 tienen al menos una acción real conectada hoy**; los otros
 | `support_lead` | Sí (2026-08-28) | `admin_get_support_workspace` (`manage_support`) OK; `admin_list_payments` OK vía `view_analytics` (cruza a Finanzas, solo lectura); `admin_approve_payment` (`FINANCE_WRITE`) 403. |
 | `sales_onboarding_admin` | Sí (2026-08-28) | `admin_list_subscriptions` OK vía `edit_clients_commercial` (cruza a Clientes, solo lectura); `admin_delete_organization` (`manage_clients` puro) 403; `admin_list_payments` 403. |
 | `auditor` | Sí (2026-08-28) | `list_audit_events` (`view_audit_log`) OK; `admin_list_payments`/`admin_get_dashboard` OK vía `view_analytics` (lectura transversal real); `admin_manual_sync`/`list_internal_staff`/`decide_approval_request` (las 3 son escritura o control del sistema) 403 en los tres. |
-| `marketing_admin` | Solo a nivel de matriz | `ROLE_CAPABILITIES`/paridad frontend-backend cubiertos por `tests/features/internalPermissionsParity.test.mjs`. Sin acción real que probar hasta la Fase E. |
-| `marketing_operator` | Solo a nivel de matriz | Igual que arriba. |
+| `marketing_admin` | Sí (2026-08-28, §22) | `create_sender_domain`/`update_sender_domain` (`manage_marketing`) OK; fuerza una campaña a `is_mass` y la decide vía otra persona con `approve_marketing_campaign` (no puede autoaprobarse la suya). |
+| `marketing_operator` | Sí (2026-08-28, §22) | `create_contact`/`create_segment`/`create_template`/`create_campaign`/`send_test`/`request_campaign_send` (no masiva) OK vía `operate_marketing`; `create_sender_domain`/`update_sender_domain` (`manage_marketing`) y `admin_decide_approval_request` (`approve_marketing_campaign`) 403 en los tres casos. |
 
 **Hallazgo confirmado, no un bug**: `view_analytics` (que tienen `technical_admin`, `support_lead`, `sales_onboarding_admin` — vía `edit_clients_commercial` en este último — y `auditor`) habilita lectura **cruzada de dominio** en cualquier acción cuyo mapa de capacidades la incluya en el lado de lectura (`CLIENTS_READ`/`FINANCE_READ`/`admin_get_dashboard`) — es today el diseño intencional de la Fase D (§13: "separa lectura, más permisiva, de escritura"), no una fuga: en los 3 casos probados, la escritura equivalente (`FINANCE_WRITE`, `admin_manual_sync`, `admin_delete_organization`) siguió rechazada.
 
@@ -291,8 +292,22 @@ Plataforma de marketing por correo de **Simplia** hacia sus propios prospectos/c
 - **`marketing_admin`** (`manage_marketing` + `approve_marketing_campaign` + `view_analytics`) y **`marketing_operator`** (`operate_marketing`) — las capacidades ya existían en la matriz desde la Fase A (§5) sin ninguna acción real que las usara; ahora sí la tienen.
 - Reutiliza el motor de aprobaciones de la Fase C tal cual (sin cambios al motor genérico) para bloquear el envío de una campaña MASIVA (≥5.000 destinatarios o ≥50% de la base, configurable) hasta que otra persona con `approve_marketing_campaign` la apruebe.
 - 13 tablas nuevas en `public` con prefijo `mkt_` (nunca un schema `mkt` separado — la misma lección de exposición de PostgREST que ya dejó escrita la Fase A en §2).
-- Con esto, **los 11 roles internos quedan verificados conductualmente contra al menos una acción real** — la tabla de §20 pasa de 9/11 a 11/11.
+- El manual de Marketing verifica el motor (suppression, aprobación de campaña masiva, webhook) de punta a punta, pero no por rol interno — ese cierre específico (`marketing_admin` vs. `marketing_operator` contra `marketing-api`) se hizo aparte, el mismo día, y está en el §22.
 
-## 22. Qué falta
+## 22. Cierre real de `marketing_admin`/`marketing_operator` contra `marketing-api` (2026-08-28)
+
+El §20 quedó con una nota abierta ("sin acción real que probar hasta la Fase E") y la primera redacción del §21 dio ese cierre por hecho sin verificación propia por rol — el 34/34 del manual de Marketing prueba el motor (suppression, umbral de masiva, webhook, unsubscribe), no la matriz de capacidades por rol interno. Se cerró con un script desechable dedicado (mismo patrón de usuarios/MFA/limpieza que el resto de este documento), 20/20 verificaciones en producción:
+
+**`marketing_operator` (`operate_marketing`)** — permitido: `create_contact`, `create_segment`, `create_template`, `create_campaign`, `send_test` (entrega real vía Resend) y `request_campaign_send` no masiva (envío real, `sentNow: true`). Rechazado con 403: `create_sender_domain`, `update_sender_domain` (ambas `manage_marketing`-only) y `admin_decide_approval_request` — esta última incluso contra un `approvalRequestId` inexistente, porque `requireCapabilityForAction` corta antes de que el handler llegue a buscar la solicitud.
+
+**`marketing_admin` (`manage_marketing` + `approve_marketing_campaign` + `view_analytics`)** — crea el remitente (`manage_marketing`), fuerza una campaña a `is_mass` bajando temporalmente `mkt_marketing_settings.mass_campaign_threshold` a `{minRecipients:1, minPercentOfBase:100}` (restaurado a `{5000, 50}` al finalizar), no puede autoaprobar su propia solicitud (`"No puedes aprobar ni rechazar tu propia solicitud"`, la misma regla de cuatro ojos de la Fase C), y una segunda persona con `approve_marketing_campaign` (aquí un `platform_owner` de prueba, que la tiene por estar en `ALL_CAPABILITIES`) aprueba y dispara el envío real — la campaña queda `status='sent'` con `sent_at` poblado.
+
+**Detalle metodológico que vale la pena registrar**: en el momento de la corrida, `mkt_contacts` tenía 0 filas activas en producción — con el umbral por defecto (`minPercentOfBase: 50`), el único contacto de prueba habría sido el 100% de la base y habría activado el camino masivo incluso en la prueba que buscaba probar el camino NO masivo. Se resolvió subiendo `minPercentOfBase` a un valor imposible (1000%) durante esa parte y bajándolo a 100% solo para la parte que necesitaba forzar `is_mass=true` — nunca se dejó al azar de cuántos contactos reales hubiera en la base en ese momento.
+
+Limpieza completa sin residuos: 0 contactos/remitentes/campañas/segmentos/plantillas de prueba, umbral restaurado a `{5000, 50}`, 0 usuarios/asignaciones de rol huérfanos — confirmado con SQL directo después de la corrida, no solo por el log del script.
+
+Con esto, **los 11 roles internos quedan verificados conductualmente contra al menos una acción real** — la tabla de §20 refleja el estado final.
+
+## 23. Qué falta
 
 **Nada.** Las 6 fases del plan original (`PLAN_CONSTRUCCION_ADMIN_SIMPLIALEADS.md`) están completas, desplegadas en producción y verificadas en vivo. Cualquier trabajo futuro sobre este RBAC (nuevas capacidades, nuevos roles, ajustes de umbrales, campañas de Marketing más sofisticadas) es una decisión de producto nueva, no una fase pendiente de este plan.
