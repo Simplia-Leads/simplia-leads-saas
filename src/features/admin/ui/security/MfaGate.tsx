@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { InputOTP, InputOTPGroup, InputOTPSlot } from "@/components/ui/input-otp";
 import { supabase } from "@/lib/supabase";
+import { useAdminIdleTimeout } from "./useAdminIdleTimeout";
 
 type GateState = "loading" | "enroll" | "challenge" | "unlocked" | "error";
 
@@ -99,6 +100,11 @@ export const MfaGate = ({ children }: { children: React.ReactNode }) => {
         setEnrolled(null);
         setState("unlocked");
     };
+
+    // Siempre montado (los hooks no pueden ser condicionales); el propio
+    // hook solo empieza a contar actividad real, así que no hace nada
+    // observable mientras el gate sigue bloqueado (enroll/challenge).
+    useAdminIdleTimeout();
 
     if (state === "unlocked") return <>{children}</>;
 

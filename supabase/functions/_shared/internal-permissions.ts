@@ -120,6 +120,9 @@ export const ROLE_CAPABILITIES: Record<InternalRoleCode, InternalCapability[]> =
 const isInternalRoleCode = (value: string): value is InternalRoleCode =>
     (INTERNAL_ROLE_CODES as string[]).includes(value);
 
+export const isInternalCapability = (value: string): value is InternalCapability =>
+    (ALL_CAPABILITIES as string[]).includes(value);
+
 /** ¿Alguno de estos roles activos otorga la capacidad pedida? */
 export function hasInternalCapability(
     roleCodes: readonly string[] | null | undefined,

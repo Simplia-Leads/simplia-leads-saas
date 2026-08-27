@@ -21,33 +21,44 @@ export interface JwtAssurance {
     aal: string | null;
     /** Segundos desde epoch del método más reciente en `amr`, o null si no hay ninguno. */
     latestAmrTimestamp: number | null;
+    /** Segundos desde epoch en que se emitió este JWT (login), o null si no se pudo leer. */
+    issuedAt: number | null;
+}
+
+/**
+ * Decodifica (sin verificar firma) el payload base64url de un JWT. Nunca
+ * lanza: una forma inesperada devuelve `null`, nunca rompe al llamador.
+ */
+function decodeJwtPayload(jwt: string): UnknownRecord | null {
+    try {
+        const segments = jwt.split(".");
+        if (segments.length < 2) return null;
+        const payloadSegment = segments[1].replace(/-/g, "+").replace(/_/g, "/");
+        const padded = payloadSegment.padEnd(payloadSegment.length + ((4 - (payloadSegment.length % 4)) % 4), "=");
+        return JSON.parse(atob(padded)) as UnknownRecord;
+    } catch {
+        return null;
+    }
 }
 
 /**
  * Decodifica (sin verificar firma — el JWT ya fue validado por
  * `supabase.auth.getUser()` antes de llegar aquí) el payload de un JWT y
- * extrae `aal`/`amr`. Nunca lanza: un JWT con forma inesperada simplemente
- * no otorga assurance.
+ * extrae `aal`/`amr`/`iat`. Nunca lanza: un JWT con forma inesperada
+ * simplemente no otorga assurance.
  */
 export function decodeJwtAssurance(jwt: string): JwtAssurance {
-    try {
-        const segments = jwt.split(".");
-        if (segments.length < 2) return { aal: null, latestAmrTimestamp: null };
-        const payloadSegment = segments[1].replace(/-/g, "+").replace(/_/g, "/");
-        const padded = payloadSegment.padEnd(payloadSegment.length + ((4 - (payloadSegment.length % 4)) % 4), "=");
-        const json = atob(padded);
-        const payload = JSON.parse(json) as { aal?: string; amr?: Array<{ method?: string; timestamp?: number }> };
-        const amr = Array.isArray(payload.amr) ? payload.amr : [];
-        const timestamps = amr
-            .map((entry) => (typeof entry?.timestamp === "number" ? entry.timestamp : null))
-            .filter((value): value is number => value !== null);
-        return {
-            aal: typeof payload.aal === "string" ? payload.aal : null,
-            latestAmrTimestamp: timestamps.length > 0 ? Math.max(...timestamps) : null,
-        };
-    } catch {
-        return { aal: null, latestAmrTimestamp: null };
-    }
+    const payload = decodeJwtPayload(jwt) as { aal?: string; amr?: Array<{ method?: string; timestamp?: number }>; iat?: number } | null;
+    if (!payload) return { aal: null, latestAmrTimestamp: null, issuedAt: null };
+    const amr = Array.isArray(payload.amr) ? payload.amr : [];
+    const timestamps = amr
+        .map((entry) => (typeof entry?.timestamp === "number" ? entry.timestamp : null))
+        .filter((value): value is number => value !== null);
+    return {
+        aal: typeof payload.aal === "string" ? payload.aal : null,
+        latestAmrTimestamp: timestamps.length > 0 ? Math.max(...timestamps) : null,
+        issuedAt: typeof payload.iat === "number" ? payload.iat : null,
+    };
 }
 
 /**

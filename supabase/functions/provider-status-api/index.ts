@@ -16,7 +16,7 @@ import {
     type ParsedProviderIncident,
     type ProviderAggregateStatus,
 } from "./providerStatusModel.ts";
-import { requireCapabilityForAction, resolveInternalRoleCodes } from "../_shared/internal-auth.ts";
+import { requireCapabilityForAction, resolveEffectiveCapabilities } from "../_shared/internal-auth.ts";
 import type { InternalCapability } from "../_shared/internal-permissions.ts";
 
 // Fase D del RBAC interno: técnico administra, cualquiera con visión general
@@ -853,7 +853,7 @@ Deno.serve(async (req) => {
         }
 
         const admin = requirePlatformAdmin(profile);
-        requireCapabilityForAction(await resolveInternalRoleCodes(supabase, admin.userId), action, PROVIDER_STATUS_ACTION_CAPABILITIES);
+        requireCapabilityForAction(await resolveEffectiveCapabilities(supabase, admin.userId), action, PROVIDER_STATUS_ACTION_CAPABILITIES);
         if (action === "admin_get_dashboard") {
             return jsonResponse({ ok: true, dashboard: await adminDashboard(supabase) });
         }

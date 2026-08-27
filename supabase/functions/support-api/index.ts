@@ -11,7 +11,7 @@ import {
     SUPPORT_REMINDER_MINUTES,
     ticketDueDates,
 } from "../_shared/support-sla.ts";
-import { requireCapabilityForAction, resolveInternalRoleCodes } from "../_shared/internal-auth.ts";
+import { requireCapabilityForAction, resolveEffectiveCapabilities } from "../_shared/internal-auth.ts";
 import type { InternalCapability } from "../_shared/internal-permissions.ts";
 
 // Fase D del RBAC interno: support_lead administra contenido/canales/ajustes;
@@ -1283,7 +1283,7 @@ Deno.serve(async (req) => {
         }
 
         const admin = requirePlatformAdmin(profile);
-        requireCapabilityForAction(await resolveInternalRoleCodes(supabase, admin.userId), action, SUPPORT_ACTION_CAPABILITIES);
+        requireCapabilityForAction(await resolveEffectiveCapabilities(supabase, admin.userId), action, SUPPORT_ACTION_CAPABILITIES);
 
         if (action === "admin_get_support_workspace") {
             return jsonResponse({ ok: true, ...(await adminWorkspace(supabase)) });

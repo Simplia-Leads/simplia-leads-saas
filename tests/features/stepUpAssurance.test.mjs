@@ -66,9 +66,15 @@ test("un timestamp amr en el futuro (reloj desincronizado) no cuenta como fresco
 });
 
 test("un JWT malformado no revienta, simplemente no da assurance", () => {
-    assert.deepEqual(decodeJwtAssurance("no-es-un-jwt"), { aal: null, latestAmrTimestamp: null });
+    assert.deepEqual(decodeJwtAssurance("no-es-un-jwt"), { aal: null, latestAmrTimestamp: null, issuedAt: null });
     assert.equal(hasFreshStepUpAssurance("no-es-un-jwt"), false);
     assert.equal(hasFreshStepUpAssurance(""), false);
+});
+
+test("decodeJwtAssurance extrae iat cuando está presente", () => {
+    const nowSeconds = Math.floor(Date.now() / 1000);
+    const jwt = fakeJwt({ aal: "aal1", iat: nowSeconds });
+    assert.equal(decodeJwtAssurance(jwt).issuedAt, nowSeconds);
 });
 
 test("sin amr no hay assurance aunque diga aal2", () => {

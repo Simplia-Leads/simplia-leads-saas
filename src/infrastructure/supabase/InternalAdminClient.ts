@@ -1,6 +1,6 @@
 import { supabase } from "@/lib/supabase";
 import { invokeAuthenticatedFunction } from "./EdgeFunctionClient";
-import type { InternalRoleCode } from "@/domain/auth/internalPermissions";
+import type { InternalCapability, InternalRoleCode } from "@/domain/auth/internalPermissions";
 
 const FUNCTION_NAME = "internal-admin-api";
 
@@ -195,4 +195,61 @@ export async function decideApprovalRequest(
     stepUpChallengeId: string,
 ): Promise<{ approvalRequestId: string; status: string }> {
     return invokeAuthenticatedFunction(FUNCTION_NAME, { action: "decide_approval_request", approvalRequestId, decision, stepUpChallengeId });
+}
+
+/** Capacidades autoconcedibles por acceso de emergencia — jamás las de control del propio sistema. */
+export const BREAK_GLASS_ELIGIBLE_CAPABILITIES: InternalCapability[] = [
+    "manage_clients", "edit_clients_commercial", "manage_finance", "manage_plans", "manage_discounts",
+    "manage_operations", "manage_support", "agent_support", "manage_marketing", "operate_marketing", "view_analytics",
+];
+
+export interface BreakGlassGrantRow {
+    id: string;
+    capability: InternalCapability;
+    reason: string;
+    started_at: string;
+    expires_at: string;
+    revoked_at: string | null;
+    reviewed_at: string | null;
+}
+
+export interface BreakGlassGrantAdminRow extends BreakGlassGrantRow {
+    user_id: string;
+    userEmail: string;
+    userDisplayName: string | null;
+    revoked_by: string | null;
+    reviewed_by: string | null;
+    review_notes: string | null;
+    created_at: string;
+}
+
+/** Acceso de emergencia autoservicio (Fase F) — nunca ejecuta sin step-up, vence solo, máximo 30 min. */
+export async function requestBreakGlassAccess(
+    capability: InternalCapability,
+    reason: string,
+    stepUpChallengeId: string,
+    durationMinutes = 30,
+): Promise<{ grantId: string; capability: InternalCapability; expiresAt: string }> {
+    return invokeAuthenticatedFunction(FUNCTION_NAME, { action: "request_break_glass_access", capability, reason, stepUpChallengeId, durationMinutes });
+}
+
+export async function listMyBreakGlassGrants(): Promise<{ grants: BreakGlassGrantRow[] }> {
+    return invokeAuthenticatedFunction(FUNCTION_NAME, { action: "list_my_break_glass_grants" });
+}
+
+/** Requiere view_audit_log (platform_owner/security_admin/auditor). */
+export async function listAllBreakGlassGrants(): Promise<{ grants: BreakGlassGrantAdminRow[] }> {
+    return invokeAuthenticatedFunction(FUNCTION_NAME, { action: "list_break_glass_grants" });
+}
+
+/** Revocación anticipada — requiere manage_internal_staff (security_admin/platform_owner). */
+export async function revokeBreakGlassGrant(grantId: string, revokeReason: string): Promise<void> {
+    const result = await invokeAuthenticatedFunction<{ ok: boolean; error?: string }>(FUNCTION_NAME, { action: "revoke_break_glass_grant", grantId, revokeReason });
+    if (!result.ok) throw new Error(result.error || "No se pudo revocar la concesión.");
+}
+
+/** Revisión posterior obligatoria — requiere view_audit_log. */
+export async function reviewBreakGlassGrant(grantId: string, reviewNotes: string): Promise<void> {
+    const result = await invokeAuthenticatedFunction<{ ok: boolean; error?: string }>(FUNCTION_NAME, { action: "review_break_glass_grant", grantId, reviewNotes });
+    if (!result.ok) throw new Error(result.error || "No se pudo registrar la revisión.");
 }

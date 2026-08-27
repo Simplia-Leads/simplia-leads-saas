@@ -15,7 +15,7 @@ import { buildInvoiceViewModel } from "../_shared/invoice-model.ts";
 import { renderInvoicePdf } from "../_shared/pdf/invoicePdf.ts";
 import { hasExpectedServiceRoleClaims } from "../_shared/service-role-jwt.ts";
 import { TERMS_ACCEPTANCE_CHECKBOX_TEXT } from "../_shared/terms-acceptance.ts";
-import { requireCapabilityForAction, resolveInternalRoleCodes } from "../_shared/internal-auth.ts";
+import { requireCapabilityForAction, resolveEffectiveCapabilities } from "../_shared/internal-auth.ts";
 import type { InternalCapability } from "../_shared/internal-permissions.ts";
 import { requireVerifiedStepUp } from "../_shared/step-up.ts";
 import { createApprovalRequest, decideApprovalRequest, registerApprovalExecutor } from "../_shared/approvals.ts";
@@ -3531,7 +3531,7 @@ serve(async (req) => {
 
         if (ADMIN_ACTIONS.has(action)) {
             const profile = await requirePlatformAdmin(supabase, req);
-            requireCapabilityForAction(await resolveInternalRoleCodes(supabase, profile.userId), action, PAYMENTS_ADMIN_ACTION_CAPABILITIES);
+            requireCapabilityForAction(await resolveEffectiveCapabilities(supabase, profile.userId), action, PAYMENTS_ADMIN_ACTION_CAPABILITIES);
             if (action === "admin_list_payments") return jsonResponse(await listPayments(supabase, body));
             if (action === "admin_get_payment_detail") return jsonResponse(await getAdminPaymentDetail(supabase, body));
             // approve/reject un pago inicial pasan por maker/checker desde la

@@ -24,11 +24,23 @@ import {
     internalRoleDescription,
     internalRoleLabel,
     INTERNAL_ROLE_CODES,
+    isInternalCapability,
     type InternalCapability,
     type InternalRoleCode,
 } from "../_shared/internal-permissions.ts";
 import { computePayloadHash, hasFreshStepUpAssurance, requireVerifiedStepUp } from "../_shared/step-up.ts";
 import { createApprovalRequest, decideApprovalRequest, isSoleActiveApprover, listApprovalRequests, registerApprovalExecutor } from "../_shared/approvals.ts";
+import { getResendEnv, renderSimpliaEmail, sendResendEmail } from "../_shared/resend.ts";
+
+/** Capacidades que break-glass puede conceder — jamás las que controlan quién tiene poder sobre el propio sistema. */
+const BREAK_GLASS_ELIGIBLE_CAPABILITIES: InternalCapability[] = [
+    "manage_clients", "edit_clients_commercial", "manage_finance", "manage_plans", "manage_discounts",
+    "manage_operations", "manage_support", "agent_support", "manage_marketing", "operate_marketing", "view_analytics",
+];
+/** Vigencia máxima de un break-glass (doc Fase F): 30 minutos, sin excepción. */
+const BREAK_GLASS_MAX_MINUTES = 30;
+/** Roles cuyos titulares deben enterarse de inmediato de cualquier break-glass. */
+const BREAK_GLASS_NOTIFY_ROLES: InternalRoleCode[] = ["platform_owner", "security_admin", "auditor"];
 
 /** Vigencia de un reto de step-up sin verificar (doc §8.2: "Durar máximo cinco minutos"). */
 const STEP_UP_CHALLENGE_TTL_MS = 5 * 60 * 1000;
@@ -451,6 +463,189 @@ async function confirmStepUpChallenge(supabase: SupabaseClient, ctx: InternalAut
     return { challengeId, verified: true };
 }
 
+// ------------------------------------------------------------------
+// Break-glass (Fase F, doc §18): acceso de emergencia autoservicio a UNA
+// capacidad puntual, máximo 30 minutos, sin aprobación previa (esa es la
+// naturaleza de "romper el vidrio") pero con notificación inmediata y
+// revisión posterior obligatoria. Nunca para manage_internal_staff/
+// approve_critical_action/view_audit_log — el CHECK de la tabla ya lo
+// impide en el origen, y BREAK_GLASS_ELIGIBLE_CAPABILITIES es la segunda
+// barrera en el código.
+// ------------------------------------------------------------------
+
+/** Best-effort: nunca bloquea la concesión de emergencia si el correo falla. */
+async function notifyBreakGlassGranted(supabase: SupabaseClient, params: { requesterEmail: string; capability: InternalCapability; reason: string; expiresAt: string }) {
+    try {
+        const { data: assignments } = await supabase
+            .from("internal_role_assignments")
+            .select("user_id")
+            .in("role_code", BREAK_GLASS_NOTIFY_ROLES)
+            .is("revoked_at", null);
+        const notifyUserIds = Array.from(new Set(((assignments ?? []) as UnknownRecord[]).map((row) => cleanText(row.user_id))));
+        if (!notifyUserIds.length) return;
+
+        const { data: profiles } = await supabase.from("user_profiles").select("id, email").in("id", notifyUserIds);
+        const recipients = ((profiles ?? []) as UnknownRecord[]).map((row) => cleanText(row.email)).filter(Boolean);
+        if (!recipients.length) return;
+
+        const resend = getResendEnv();
+        if (!resend) return;
+
+        await sendResendEmail({
+            ...resend,
+            to: recipients,
+            subject: `Acceso de emergencia activado: ${params.requesterEmail}`,
+            html: renderSimpliaEmail({
+                templateId: "SEC-BREAK-GLASS-GRANTED",
+                audience: "internal",
+                preheader: `${params.requesterEmail} activó acceso de emergencia a "${params.capability}"`,
+                eyebrow: "SEGURIDAD — ACCESO DE EMERGENCIA",
+                senderRole: "default",
+                brandMode: "security",
+                title: "Se activó un acceso de emergencia (break-glass)",
+                paragraphsHtml: [
+                    `<strong>${params.requesterEmail}</strong> se autoconcedió la capacidad <strong>${params.capability}</strong> hasta las ${new Date(params.expiresAt).toISOString()}.`,
+                    `Motivo declarado: "${params.reason}".`,
+                    "Este acceso vence automáticamente y queda pendiente de revisión en Seguridad → Acceso de emergencia.",
+                ],
+                footnote: "Aviso automático de SimpliaLeads — RBAC interno.",
+            }),
+            templateId: "SEC-BREAK-GLASS-GRANTED",
+            audience: "internal",
+            senderRole: "default",
+            brandMode: "security",
+            tags: [{ name: "category", value: "break-glass" }],
+        });
+    } catch (error) {
+        console.error("notifyBreakGlassGranted: no se pudo enviar el aviso", error instanceof Error ? error.message : String(error));
+    }
+}
+
+async function requestBreakGlassAccess(supabase: SupabaseClient, ctx: InternalAuthContext, body: UnknownRecord, ip: string | null) {
+    const capability = cleanText(body.capability);
+    const reason = cleanText(body.reason, 2000);
+    const stepUpChallengeId = cleanText(body.stepUpChallengeId);
+    const requestedMinutes = Math.min(BREAK_GLASS_MAX_MINUTES, Math.max(1, Number(body.durationMinutes) || BREAK_GLASS_MAX_MINUTES));
+    if (!isInternalCapability(capability) || !BREAK_GLASS_ELIGIBLE_CAPABILITIES.includes(capability)) {
+        throw new Error("Esa capacidad no se puede conceder por acceso de emergencia.");
+    }
+    if (reason.trim().length < 10) throw new Error("Describe el motivo de la emergencia (mínimo 10 caracteres) — queda auditado y se notifica de inmediato.");
+    if (!stepUpChallengeId) throw new Error("Falta la reautenticación reforzada para esta acción.");
+    await requireVerifiedStepUp(supabase, ctx.userId, stepUpChallengeId, {
+        actionType: "request_break_glass_access",
+        resourceType: "internal_staff",
+        resourceId: ctx.userId,
+        payload: { capability },
+    });
+
+    const startedAt = new Date();
+    const expiresAt = new Date(startedAt.getTime() + requestedMinutes * 60 * 1000);
+    const { data, error } = await supabase
+        .from("break_glass_grants")
+        .insert({
+            user_id: ctx.userId,
+            capability,
+            reason,
+            started_at: startedAt.toISOString(),
+            expires_at: expiresAt.toISOString(),
+        })
+        .select("id, expires_at")
+        .single();
+    if (error) throw new Error(error.message);
+    const grant = data as UnknownRecord;
+
+    await logAuditEvent(supabase, {
+        actorUserId: ctx.userId,
+        action: "break_glass.granted",
+        resourceType: "break_glass_grant",
+        resourceId: cleanText(grant.id),
+        newValue: { capability, expiresAt: grant.expires_at },
+        reason,
+        riskLevel: "N3",
+        ip,
+    });
+
+    await notifyBreakGlassGranted(supabase, { requesterEmail: ctx.email, capability, reason, expiresAt: cleanText(grant.expires_at) });
+
+    return { grantId: cleanText(grant.id), capability, expiresAt: cleanText(grant.expires_at) };
+}
+
+async function listMyBreakGlassGrants(supabase: SupabaseClient, ctx: InternalAuthContext) {
+    const { data, error } = await supabase
+        .from("break_glass_grants")
+        .select("id, capability, reason, started_at, expires_at, revoked_at, reviewed_at")
+        .eq("user_id", ctx.userId)
+        .order("created_at", { ascending: false })
+        .limit(50);
+    if (error) throw new Error(error.message);
+    return { grants: data ?? [] };
+}
+
+async function listAllBreakGlassGrants(supabase: SupabaseClient) {
+    const { data, error } = await supabase
+        .from("break_glass_grants")
+        .select("id, user_id, capability, reason, started_at, expires_at, revoked_at, revoked_by, reviewed_at, reviewed_by, review_notes, created_at")
+        .order("created_at", { ascending: false })
+        .limit(200);
+    if (error) throw new Error(error.message);
+    const grants = (data ?? []) as UnknownRecord[];
+
+    // user_id referencia auth.users, no user_profiles — PostgREST no puede
+    // embeber esa relación (mismo motivo por el que listInternalStaff arma
+    // el mapa a mano en vez de un join).
+    const userIds = Array.from(new Set(grants.map((row) => cleanText(row.user_id)).filter(Boolean)));
+    const { data: profiles } = userIds.length
+        ? await supabase.from("user_profiles").select("id, email, display_name").in("id", userIds)
+        : { data: [] as UnknownRecord[] };
+    const profileByUserId = new Map(((profiles ?? []) as UnknownRecord[]).map((row) => [cleanText(row.id), row]));
+
+    return {
+        grants: grants.map((row) => ({
+            ...row,
+            userEmail: cleanText((profileByUserId.get(cleanText(row.user_id)) as UnknownRecord | undefined)?.email),
+            userDisplayName: nullableText((profileByUserId.get(cleanText(row.user_id)) as UnknownRecord | undefined)?.display_name),
+        })),
+    };
+}
+
+async function revokeBreakGlassGrant(supabase: SupabaseClient, ctx: InternalAuthContext, body: UnknownRecord, ip: string | null) {
+    const grantId = cleanText(body.grantId);
+    const revokeReason = cleanText(body.revokeReason, 2000);
+    if (!grantId) throw new Error("Falta la concesión.");
+    const { error, count } = await supabase
+        .from("break_glass_grants")
+        .update({ revoked_at: new Date().toISOString(), revoked_by: ctx.userId, revoke_reason: revokeReason || null }, { count: "exact" })
+        .eq("id", grantId)
+        .is("revoked_at", null);
+    if (error) throw new Error(error.message);
+    if (!count) throw new Error("Esa concesión ya no está activa.");
+    await logAuditEvent(supabase, {
+        actorUserId: ctx.userId,
+        action: "break_glass.revoked",
+        resourceType: "break_glass_grant",
+        resourceId: grantId,
+        reason: revokeReason,
+        riskLevel: "N2",
+        ip,
+    });
+    return { grantId };
+}
+
+async function reviewBreakGlassGrant(supabase: SupabaseClient, ctx: InternalAuthContext, body: UnknownRecord) {
+    const grantId = cleanText(body.grantId);
+    const reviewNotes = cleanText(body.reviewNotes, 4000);
+    if (!grantId) throw new Error("Falta la concesión.");
+    if (reviewNotes.length < 4) throw new Error("Describe brevemente la revisión (mínimo 4 caracteres).");
+    const { error, count } = await supabase
+        .from("break_glass_grants")
+        .update({ reviewed_at: new Date().toISOString(), reviewed_by: ctx.userId, review_notes: reviewNotes }, { count: "exact" })
+        .eq("id", grantId)
+        .is("reviewed_at", null);
+    if (error) throw new Error(error.message);
+    if (!count) throw new Error("Esa concesión ya fue revisada.");
+    return { grantId };
+}
+
 Deno.serve(async (req) => {
     if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
 
@@ -586,6 +781,36 @@ Deno.serve(async (req) => {
                 ip,
             });
             return jsonResponse({ ok: true });
+        }
+
+        // Break-glass (Fase F, doc §18) — cualquier platform_admin puede
+        // pedirse a sí mismo acceso de emergencia (esa es la naturaleza de
+        // autoservicio del mecanismo); solo view_audit_log puede listar
+        // TODAS las concesiones y revisarlas, y solo manage_internal_staff
+        // puede revocar una anticipadamente.
+        if (action === "request_break_glass_access") {
+            if (!ctx.isPlatformAdmin) throw new Error("Solo el equipo interno de Simplia puede realizar esta acción.");
+            return jsonResponse({ ok: true, ...(await requestBreakGlassAccess(supabase, ctx, body, ip)) });
+        }
+
+        if (action === "list_my_break_glass_grants") {
+            if (!ctx.isPlatformAdmin) throw new Error("Solo el equipo interno de Simplia puede realizar esta acción.");
+            return jsonResponse({ ok: true, ...(await listMyBreakGlassGrants(supabase, ctx)) });
+        }
+
+        if (action === "list_break_glass_grants") {
+            requireCapability(ctx, "view_audit_log");
+            return jsonResponse({ ok: true, ...(await listAllBreakGlassGrants(supabase)) });
+        }
+
+        if (action === "revoke_break_glass_grant") {
+            requireCapability(ctx, "manage_internal_staff");
+            return jsonResponse({ ok: true, ...(await revokeBreakGlassGrant(supabase, ctx, body, ip)) });
+        }
+
+        if (action === "review_break_glass_grant") {
+            requireCapability(ctx, "view_audit_log");
+            return jsonResponse({ ok: true, ...(await reviewBreakGlassGrant(supabase, ctx, body)) });
         }
 
         if (action === "create_step_up_challenge") {

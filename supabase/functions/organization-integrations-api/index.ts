@@ -39,7 +39,7 @@ import { sendAuditedBillingEmail } from "../_shared/audited-billing-email.ts";
 import { normalizeAntiAbuseEmail } from "../_shared/anti-abuse-email.ts";
 import { trialEmailFingerprint } from "../_shared/trial-identity.ts";
 import { parsePurgeStorageTargets } from "../_shared/organization-purge.ts";
-import { requireCapabilityForAction, resolveInternalRoleCodes } from "../_shared/internal-auth.ts";
+import { requireCapabilityForAction, resolveEffectiveCapabilities } from "../_shared/internal-auth.ts";
 import type { InternalCapability } from "../_shared/internal-permissions.ts";
 import { requireVerifiedStepUp } from "../_shared/step-up.ts";
 import { createApprovalRequest, decideApprovalRequest, registerApprovalExecutor } from "../_shared/approvals.ts";
@@ -1710,7 +1710,7 @@ serve(async (req) => {
                 return jsonResponse({ ok: false, error: "Solo el equipo de Simplia puede usar esta acción." }, { status: 403 });
             }
             try {
-                requireCapabilityForAction(await resolveInternalRoleCodes(supabase, profile.userId), action, ORG_INTEGRATIONS_ACTION_CAPABILITIES);
+                requireCapabilityForAction(await resolveEffectiveCapabilities(supabase, profile.userId), action, ORG_INTEGRATIONS_ACTION_CAPABILITIES);
             } catch (capabilityError) {
                 const message = capabilityError instanceof Error ? capabilityError.message : "Tu rol interno no tiene permiso para esta acción.";
                 return jsonResponse({ ok: false, error: message }, { status: 403 });

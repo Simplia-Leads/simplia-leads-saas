@@ -5,6 +5,7 @@ import { InternalStaffPanel } from "./InternalStaffPanel";
 import { AuditLogPanel } from "./AuditLogPanel";
 import { ApprovalsPanel } from "./ApprovalsPanel";
 import { SessionsPanel } from "./SessionsPanel";
+import { BreakGlassPanel } from "./BreakGlassPanel";
 
 /**
  * "Seguridad" — RBAC interno de Simplia (Fases A-C). Gestión de personal
@@ -18,9 +19,10 @@ export const SecurityTab = () => {
     const canManageStaff = hasInternalCapability(internalRoles, "manage_internal_staff");
     const canViewAudit = hasInternalCapability(internalRoles, "view_audit_log");
     const canSeeApprovals = canManageStaff || hasInternalCapability(internalRoles, "approve_critical_action");
-    // "Mis sesiones" es autoservicio: cualquier platform_admin ya pasó el
-    // MfaGate para llegar aquí, así que siempre puede administrar SU PROPIA
-    // sesión sin necesitar una capacidad adicional.
+    // "Mis sesiones" y "Acceso de emergencia" son autoservicio: cualquier
+    // platform_admin ya pasó el MfaGate para llegar aquí, así que siempre
+    // puede administrar su propia sesión y pedirse acceso de emergencia sin
+    // necesitar una capacidad adicional.
     const defaultTab = canManageStaff ? "staff" : canViewAudit ? "audit" : canSeeApprovals ? "approvals" : "sessions";
 
     return (
@@ -30,11 +32,13 @@ export const SecurityTab = () => {
                 {canSeeApprovals && <TabsTrigger value="approvals">Aprobaciones</TabsTrigger>}
                 {canViewAudit && <TabsTrigger value="audit">Auditoría</TabsTrigger>}
                 <TabsTrigger value="sessions">Sesiones</TabsTrigger>
+                <TabsTrigger value="break-glass">Acceso de emergencia</TabsTrigger>
             </TabsList>
             {canManageStaff && <TabsContent value="staff"><InternalStaffPanel /></TabsContent>}
             {canSeeApprovals && <TabsContent value="approvals"><ApprovalsPanel /></TabsContent>}
             {canViewAudit && <TabsContent value="audit"><AuditLogPanel /></TabsContent>}
             <TabsContent value="sessions"><SessionsPanel /></TabsContent>
+            <TabsContent value="break-glass"><BreakGlassPanel /></TabsContent>
         </Tabs>
     );
 };
