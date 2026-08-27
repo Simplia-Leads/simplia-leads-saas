@@ -349,12 +349,19 @@ export const adminUpdatePlan = async (
     return result;
 };
 
-export const adminCreatePlan = async (input: Record<string, unknown>): Promise<void> => {
-    const result = await invokeAuthenticatedFunction<BaseResponse>(FUNCTION_NAME, {
+export const adminCreatePlan = async (
+    input: Record<string, unknown>,
+    stepUpChallengeId: string,
+    reason: string,
+): Promise<PendingApproval> => {
+    const result = await invokeAuthenticatedFunction<BaseResponse & PendingApproval>(FUNCTION_NAME, {
         action: "admin_create_plan",
         ...input,
+        stepUpChallengeId,
+        reason,
     });
-    if (!result.ok) throw new Error(result.error || "No se pudo crear el plan.");
+    if (!result.ok) throw new Error(result.error || "No se pudo solicitar la creación del plan.");
+    return result;
 };
 
 export const listDiscounts = async (): Promise<AdminDiscountRow[]> => {

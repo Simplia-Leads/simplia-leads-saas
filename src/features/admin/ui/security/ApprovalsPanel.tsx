@@ -32,7 +32,7 @@ const decideApprovalRequestByActionType = (
     decision: "approved" | "rejected",
     stepUpChallengeId: string,
 ) => {
-    if (["delete_organization", "update_plan", "create_discount", "update_discount", "update_billing_period_payment"].includes(actionType)) {
+    if (["delete_organization", "create_plan", "update_plan", "create_discount", "update_discount", "update_billing_period_payment"].includes(actionType)) {
         return adminDecideOrgApprovalRequest(approvalRequestId, decision, stepUpChallengeId);
     }
     if (actionType === "approve_payment" || actionType === "reject_payment") {
@@ -67,6 +67,7 @@ const ACTION_LABELS: Record<string, string> = {
     assign_internal_role: "Asignar rol interno",
     revoke_internal_role: "Revocar rol interno",
     delete_organization: "Eliminar negocio",
+    create_plan: "Crear plan",
     update_plan: "Actualizar plan",
     create_discount: "Crear descuento",
     update_discount: "Actualizar descuento",

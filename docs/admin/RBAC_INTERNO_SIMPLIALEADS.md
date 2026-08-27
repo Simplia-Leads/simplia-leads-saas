@@ -1,8 +1,8 @@
 # RBAC interno del portal /admin — SimpliaLeads
 
-**Versión:** 1.5 (extensión de Fase D — maker/checker en acciones financieras/destructivas)
+**Versión:** 1.6 (Fase D cerrada por completo)
 **Fecha:** 2026-08-28
-**Estado:** Fases A, B, C (fundaciones + 2FA/step-up/sesiones + aprobaciones maker/checker) y D (capacidades finas + maker/checker en las acciones de mayor riesgo) desplegadas. Fases E-F pendientes.
+**Estado:** Fases A, B, C (fundaciones + 2FA/step-up/sesiones + aprobaciones maker/checker) y D (capacidades finas + maker/checker en las acciones de mayor riesgo + los 2 puntos que quedaban abiertos) desplegadas y cerradas. Fases E-F pendientes.
 
 ## Control de documento
 
@@ -14,6 +14,7 @@
 | 1.3 | 2026-08-27 | Corrección: excepción de "único aprobador activo" (`isSoleActiveApprover`, migración `20260827140000`) para que un `platform_owner` solitario pueda arrancar el sistema sin depender de SQL manual, sin debilitar la regla de cuatro ojos una vez existe un segundo aprobador. Ver §12. |
 | 1.4 | 2026-08-27 | Fase D: las capacidades finas se enganchan a las 53 acciones `admin_*` que ya existían en `organization-integrations-api`, `payments-onboarding-api`, `support-api` y `provider-status-api`. Nueva pestaña "Resumen" en `/admin`, navegación condicionada por capacidad. Corregido en el camino: el rechazo por falta de capacidad devolvía 500/400 en 3 de los 4 archivos en vez de 403. Ver §13. |
 | 1.5 | 2026-08-28 | Extensión de Fase D: el motor de aprobaciones maker/checker (Fase C) se engancha a las 7 acciones financieras/destructivas más críticas (`admin_delete_organization`, `admin_update_plan`, `admin_create_discount`, `admin_update_discount`, `admin_update_billing_period_payment`, `admin_approve_payment`, `admin_reject_payment`) — cierra el hueco explícito que quedó pendiente en la Fase D (§14) y ataca directamente el problema que motivó todo este RBAC (§1: "un solo admin aprobaba pagos/reembolsos/planes unilateralmente"). Dos bugs reales encontrados y corregidos en la verificación en vivo. Ver §15. |
+| 1.6 | 2026-08-28 | Cierra los 2 puntos que quedaban explícitamente abiertos en §15: `admin_create_plan` se suma al maker/checker (por consistencia, aunque su riesgo es bajo) y "Entrar como administrador" (view-as) gana el candado ligero prometido — step-up de un solo uso + registro en `audit_events`, sin maker/checker. Ver §16. |
 
 ## 1. Por qué existe
 
@@ -214,12 +215,25 @@ Decidir (aprobar/rechazar) exige `approve_critical_action` (hoy solo `platform_o
 
 **Verificado en producción** con 3 usuarios de prueba desechables (`finance_admin`, `operations_admin`, `platform_owner`, MFA real vía RFC 6238) y datos fixture 100% desechables (una organización, un plan, un período de facturación y un `payment_intent`, todos con nombres/códigos `qa-fase-d-ext-*`) — **30/30 verificaciones**, incluyendo las 7 acciones de punta a punta: la solicitud NO ejecuta nada mientras está pendiente, el propio solicitante no puede autoaprobarse, quien no tiene la capacidad correcta recibe 403 antes de poder solicitar, otra persona con `approve_critical_action` aprueba y el cambio se aplica de verdad (confirmado leyendo la fila directamente en la base, no solo la respuesta HTTP), un descuento con fechas se crea con los `timestamptz` correctos, y `admin_delete_organization` de verdad purga la organización (incluida su fila de `organization_billing_periods`, en cascada) solo tras la aprobación de otra persona. Para `admin_approve_payment`/`admin_reject_payment` se verificó el candado completo (403 sin capacidad, solicitud pendiente, el `payment_intent` no cambia hasta decidir) y luego se **rechazó** la aprobación en vez de aprobarla, para no ejercitar el envío real de un correo transaccional a una dirección de prueba — la lógica de negocio que ejecuta la aprobación (`reviewPayment`) es código preexistente sin cambios, solo se cambió CÓMO se invoca. Limpieza completa sin filas huérfanas (organización, plan, descuento, período, solicitudes de aprobación, usuarios) — confirmado con un barrido SQL después de la corrida.
 
-**Deliberadamente fuera de esta extensión**: `admin_create_plan` (crear un plan nuevo no afecta a nadie todavía, a diferencia de editar uno en vivo) y "Entrar como administrador" (view-as) — gatearlo detrás de una aprobación asíncrona (hasta 24h) rompería un flujo operativo que se usa muchas veces al día para soporte/onboarding; si se decide controlarlo, un candado más ligero (solo step-up + auditoría, sin segunda persona) es más proporcional y queda para una fase aparte.
+## 16. Cierre de Fase D — `admin_create_plan` y el candado ligero de view-as (2026-08-28)
 
-## 16. Qué falta (fases siguientes)
+El §15 dejó dos puntos fuera a propósito. Ambos se cerraron el mismo día:
 
-- **Resto de la extensión de Fase D** (deliberadamente no incluido): `admin_create_plan` y "Entrar como administrador" (view-as) — ver la nota de alcance al final del §15.
-- **Fase E**: módulo de Marketing (nuevo).
+**`admin_create_plan` se sumó al maker/checker**, con el mismo patrón que las otras 6 acciones (request → `create_plan` executor registrado junto a `serve()`). El único detalle propio: `display_order` (la posición del plan en el catálogo público) se calcula **dentro del ejecutor**, no al solicitar — si se calculara al solicitar, una solicitud que tarda en aprobarse podría ejecutar con un `display_order` ya desactualizado si otro plan cambió de orden mientras tanto. El riesgo de esta acción sigue siendo bajo (crear un plan no afecta a nadie todavía) — se gateó por **consistencia** con el resto del catálogo de Planes/Descuentos, no porque el riesgo lo exigiera.
+
+**"Entrar como administrador" (view-as) ganó el candado ligero** anunciado en el §15: nunca pasa por maker/checker (seguiría siendo self-service, como debe ser para un flujo de soporte/onboarding usado muchas veces al día), pero ahora exige un **step-up de un solo uso** (2FA fresco) inmediatamente antes de armar el contexto de view-as, y registra el acceso en `audit_events` (`organization.viewed_as_admin`, riesgo N1) con la organización exacta que se va a ver. Mecanismo:
+
+- Nueva acción `log_view_as_access` en `internal-admin-api` — verifica el reto de step-up (`requireVerifiedStepUp`, atado a `actionType: "view_as_organization"` + el `organizationId` exacto) y solo entonces escribe el evento de auditoría.
+- `AdminOrgDashboardView.tsx` (el componente que resuelve el negocio y arma `adminViewContext.ts`) ya **no arma nada automáticamente al montar**: primero resuelve el estado de Chatwoot del negocio (como antes), pero antes de llamar `setAdminViewTarget(...)` muestra un `StepUpDialog` — solo si `log_view_as_access` responde `ok:true` se arma el contexto y se redirige a `/`. Si la llamada falla (reto vencido, ya usado, etc.), el view-as nunca se arma.
+- El campo `resourceId` del step-up es el `organizationId` exacto, así que un código 2FA obtenido para ver el negocio A no sirve para armar el contexto del negocio B — cada apertura de "Entrar como administrador" exige su propio código, sin importar cuán reciente sea el anterior.
+
+**Verificado en producción** (10/10 verificaciones, usuarios y organización 100% desechables): `admin_create_plan` crea una solicitud pendiente que el propio solicitante no puede autoaprobar y que otra persona sí ejecuta de verdad (plan creado con `display_order` calculado correctamente); `log_view_as_access` rechaza sin `stepUpChallengeId`, acepta con un step-up real, deja la fila exacta en `audit_events`, y **el mismo reto no se puede reusar** para un segundo intento (de un solo uso, igual que cualquier otro step-up del sistema).
+
+Con esto, **la Fase D queda completa** — no queda ninguna acción administrativa de este alcance sin su capacidad correspondiente, y ninguna de las 8 acciones financieras/destructivas identificadas ejecuta ya de forma unilateral.
+
+## 17. Qué falta (fases siguientes)
+
+- **Fase E**: módulo de Marketing (nuevo) — contactos, consentimiento/supresión, segmentos, plantillas, campañas, proveedor de email, Edge Function `marketing-api`, pestaña "Marketing" en `/admin`.
 - **Fase F**: break-glass (procedimiento de emergencia genérico, doc §23 — distinto de la excepción de arranque del §12, que ya está resuelta), políticas de sesión (cierre por inactividad, duración máxima), QA de los 11 roles, cierre de documentación.
 
 Plan completo de las 6 fases: ver el plan de esta conversación (`PLAN_CONSTRUCCION_ADMIN_SIMPLIALEADS.md` es el documento de especificación original; este archivo documenta lo efectivamente construido).

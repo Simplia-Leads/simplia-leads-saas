@@ -558,6 +558,36 @@ Deno.serve(async (req) => {
             return jsonResponse({ ok: true, ...(await listAuditEvents(supabase, body)) });
         }
 
+        // "Entrar como administrador" (view-as): candado ligero — step-up +
+        // auditoría, SIN maker/checker. Gatearlo con aprobación asíncrona
+        // (hasta 24h) rompería un flujo que se usa muchas veces al día para
+        // soporte/onboarding; ver docs/admin/RBAC_INTERNO_SIMPLIALEADS.md §15.
+        // El frontend llama esto justo antes de armar el contexto de view-as
+        // (AdminOrgDashboardView.tsx) — si esta llamada falla, nunca se arma.
+        if (action === "log_view_as_access") {
+            if (!ctx.isPlatformAdmin) throw new Error("Solo el equipo interno de Simplia puede realizar esta acción.");
+            const targetOrganizationId = cleanText(body.organizationId);
+            const stepUpChallengeId = cleanText(body.stepUpChallengeId);
+            if (!targetOrganizationId) throw new Error("Falta la organización.");
+            if (!stepUpChallengeId) throw new Error("Falta la reautenticación reforzada para esta acción.");
+            await requireVerifiedStepUp(supabase, ctx.userId, stepUpChallengeId, {
+                actionType: "view_as_organization",
+                resourceType: "organization",
+                resourceId: targetOrganizationId,
+                payload: {},
+            });
+            await logAuditEvent(supabase, {
+                actorUserId: ctx.userId,
+                action: "organization.viewed_as_admin",
+                resourceType: "organization",
+                resourceId: targetOrganizationId,
+                organizationId: targetOrganizationId,
+                riskLevel: "N1",
+                ip,
+            });
+            return jsonResponse({ ok: true });
+        }
+
         if (action === "create_step_up_challenge") {
             if (!ctx.isPlatformAdmin) throw new Error("Solo el equipo interno de Simplia puede realizar esta acción.");
             return jsonResponse({ ok: true, ...(await createStepUpChallenge(supabase, ctx, body)) });

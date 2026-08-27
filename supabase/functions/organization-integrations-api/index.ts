@@ -921,6 +921,45 @@ registerApprovalExecutor("delete_organization", async (supabase, { resourceId, r
     };
 });
 
+registerApprovalExecutor("create_plan", async (supabase, { payload, requestedBy }) => {
+    const raw = payload as UnknownRecord;
+    const { data: maxOrderRow } = await supabase
+        .from("subscription_plans")
+        .select("display_order")
+        .order("display_order", { ascending: false })
+        .limit(1)
+        .maybeSingle();
+    const nextDisplayOrder = Number((maxOrderRow as UnknownRecord | null)?.display_order ?? 0) + 1;
+
+    const { error } = await supabase.from("subscription_plans").insert(asInsert<PublicInsert<"subscription_plans">>({
+        code: raw.code, name: raw.name,
+        monthly_price_usd: raw.monthly_price_usd,
+        included_qualified_leads: raw.included_qualified_leads,
+        extra_lead_price_usd: raw.extra_lead_price_usd,
+        included_whatsapp_messages: raw.included_whatsapp_messages,
+        extra_whatsapp_message_price_usd: raw.extra_whatsapp_message_price_usd,
+        is_active: true,
+        is_popular: false,
+        display_order: nextDisplayOrder,
+        iva_included: true,
+        features: [],
+    }));
+    if (error) {
+        if (String(error.message).toLowerCase().includes("duplicate")) {
+            throw new Error(`Ya existe un plan con code "${cleanText(raw.code)}".`);
+        }
+        throw new Error(error.message);
+    }
+    await logAuditEvent(supabase, {
+        actorUserId: requestedBy,
+        action: "plan.created",
+        resourceType: "subscription_plan",
+        newValue: { ...raw, display_order: nextDisplayOrder },
+        riskLevel: "N1",
+    });
+    return { code: raw.code };
+});
+
 registerApprovalExecutor("update_plan", async (supabase, { resourceId, payload, requestedBy }) => {
     const planId = resourceId;
     if (!planId) throw new Error("Solicitud de plan inválida.");
@@ -2631,10 +2670,20 @@ serve(async (req) => {
         // is_active, metadata, annual_discount_percent, created_at,
         // updated_at) has a DB default and is either left out or set
         // explicitly below to match the seeded rows' shape.
+        // Crear un plan pasa por maker/checker igual que editarlo — por
+        // consistencia con el resto del catálogo de Planes/Descuentos, no
+        // porque el riesgo sea alto (un plan nuevo no afecta a nadie
+        // todavía). El ejecutor "create_plan" calcula display_order al
+        // momento de ejecutar, no al solicitar, para no quedar desfasado si
+        // otro plan cambia de orden mientras la solicitud está pendiente.
         if (action === "admin_create_plan") {
             const code = cleanText(body.code).toLowerCase().replace(/[^a-z0-9_-]/g, "");
             const name = cleanText(body.name);
+            const stepUpChallengeId = cleanText(body.stepUpChallengeId);
+            const reason = cleanText(body.reason);
             if (!code || !name) return jsonResponse({ ok: false, error: "code y name son obligatorios." }, { status: 400 });
+            if (!stepUpChallengeId) return jsonResponse({ ok: false, error: "Falta la reautenticación reforzada para esta acción." }, { status: 400 });
+            if (reason.length < 4) return jsonResponse({ ok: false, error: "Debes indicar el motivo de la solicitud (mínimo 4 caracteres)." }, { status: 400 });
 
             const requiredNumeric: Record<string, number> = {
                 monthly_price_usd: Number(body.monthly_price_usd),
@@ -2649,31 +2698,31 @@ serve(async (req) => {
                 }
             }
 
-            const { data: maxOrderRow } = await supabase
-                .from("subscription_plans")
-                .select("display_order")
-                .order("display_order", { ascending: false })
-                .limit(1)
-                .maybeSingle();
-            const nextDisplayOrder = Number((maxOrderRow as UnknownRecord | null)?.display_order ?? 0) + 1;
-
-            const { error } = await supabase.from("subscription_plans").insert(asInsert<PublicInsert<"subscription_plans">>({
-                code,
-                name,
-                ...requiredNumeric,
-                is_active: true,
-                is_popular: false,
-                display_order: nextDisplayOrder,
-                iva_included: true,
-                features: [],
-            }));
-            if (error) {
-                if (String(error.message).toLowerCase().includes("duplicate")) {
-                    return jsonResponse({ ok: false, error: `Ya existe un plan con code "${code}".` }, { status: 400 });
-                }
-                throw new Error(error.message);
-            }
-            return jsonResponse({ ok: true });
+            const payload = { code, name, ...requiredNumeric };
+            await requireVerifiedStepUp(supabase, profile.userId, stepUpChallengeId, {
+                actionType: "create_plan",
+                resourceType: "subscription_plan",
+                payload,
+            });
+            const request = await createApprovalRequest(supabase, profile.userId, {
+                actionType: "create_plan",
+                resourceType: "subscription_plan",
+                payload,
+                riskLevel: "N1",
+                reason,
+                requestStepUpChallengeId: stepUpChallengeId,
+            });
+            await logAuditEvent(supabase, {
+                actorUserId: profile.userId,
+                action: "plan.create_requested",
+                resourceType: "subscription_plan",
+                newValue: payload,
+                reason,
+                riskLevel: "N1",
+                approvalRequestId: request.approvalRequestId,
+                ip: resolveRequestIp(req),
+            });
+            return jsonResponse({ ok: true, pending: true, ...request });
         }
 
         // Descuentos tab (/admin, dentro de Planes): full billing_discounts

@@ -5,8 +5,10 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/context/useAuth";
 import { getOrganizationStatus } from "@/infrastructure/supabase/AdminPortalClient";
+import { logViewAsAccess } from "@/infrastructure/supabase/InternalAdminClient";
 import { setAdminViewTarget } from "@/lib/adminViewContext";
 import { setChatwootAccountId, setChatwootBaseUrl } from "@/lib/chatwootRuntimeConfig";
+import { StepUpDialog } from "@/shared/ui/security/StepUpDialog";
 
 // "Entrar como administrador" desde /admin: resuelve el negocio, arma el
 // contexto de "Ver dashboard" (view-as — ver adminViewContext.ts + migración
@@ -15,6 +17,12 @@ import { setChatwootAccountId, setChatwootBaseUrl } from "@/lib/chatwootRuntimeC
 // mostrar el sidebar/rutas completas para un platform_admin en view-as, así
 // que cualquier feature nueva del sidebar del cliente aparece acá gratis, sin
 // mantenimiento aparte.
+//
+// Candado ligero desde 2026-08-28 (docs/admin/RBAC_INTERNO_SIMPLIALEADS.md
+// §15): antes de armar el contexto, exige step-up (2FA fresco) y registra el
+// acceso en audit_events vía log_view_as_access. Deliberadamente SIN
+// maker/checker — es un flujo que se usa muchas veces al día para soporte/
+// onboarding, y una aprobación asíncrona (hasta 24h) lo haría inoperable.
 export const AdminOrgDashboardView = () => {
     const { organizationId } = useParams<{ organizationId: string }>();
     const location = useLocation();
@@ -22,6 +30,8 @@ export const AdminOrgDashboardView = () => {
     const { role } = useAuth();
     const organizationName = (location.state as { organizationName?: string } | null)?.organizationName || "este negocio";
     const [errorMessage, setErrorMessage] = useState("");
+    const [readyToArm, setReadyToArm] = useState<{ chatwootAccountId: number; chatwootBaseUrl: string | null } | null>(null);
+    const [arming, setArming] = useState(false);
 
     useEffect(() => {
         if (role !== "platform_admin" || !organizationId) return;
@@ -34,10 +44,7 @@ export const AdminOrgDashboardView = () => {
                     setErrorMessage("Este negocio todavía no tiene una cuenta de Chatwoot conectada — actívalo primero desde Activaciones pendientes.");
                     return;
                 }
-                setAdminViewTarget({ organizationId, organizationName, chatwootAccountId: orgStatus.chatwootAccountId });
-                setChatwootAccountId(orgStatus.chatwootAccountId);
-                setChatwootBaseUrl(orgStatus.chatwootBaseUrl);
-                navigate("/", { replace: true });
+                setReadyToArm({ chatwootAccountId: orgStatus.chatwootAccountId, chatwootBaseUrl: orgStatus.chatwootBaseUrl });
             })
             .catch((err) => {
                 if (!active) return;
@@ -47,7 +54,7 @@ export const AdminOrgDashboardView = () => {
         return () => {
             active = false;
         };
-    }, [organizationId, organizationName, role, navigate]);
+    }, [organizationId, role]);
 
     if (role !== "platform_admin") return <Navigate to="/" replace />;
     if (!organizationId) return <Navigate to="/admin" replace />;
@@ -68,9 +75,42 @@ export const AdminOrgDashboardView = () => {
     }
 
     return (
-        <div className="flex min-h-screen items-center justify-center gap-2 text-muted-foreground">
-            <Loader2 className="h-5 w-5 animate-spin" /> Cargando el negocio...
-        </div>
+        <>
+            <div className="flex min-h-screen items-center justify-center gap-2 text-muted-foreground">
+                {arming ? (
+                    <>
+                        <Loader2 className="h-5 w-5 animate-spin" /> Abriendo {organizationName}...
+                    </>
+                ) : (
+                    <>
+                        <Loader2 className="h-5 w-5 animate-spin" /> Cargando el negocio...
+                    </>
+                )}
+            </div>
+            {readyToArm && !arming && (
+                <StepUpDialog
+                    open
+                    onOpenChange={(open) => { if (!open) navigate("/admin", { replace: true }); }}
+                    title={`Confirmar acceso a ${organizationName}`}
+                    description="Ingresa tu código 2FA para entrar como administrador de este negocio. Queda registrado en la auditoría."
+                    target={{ actionType: "view_as_organization", resourceType: "organization", resourceId: organizationId, payload: {} }}
+                    onVerified={(challengeId) => {
+                        setArming(true);
+                        logViewAsAccess(organizationId, challengeId)
+                            .then(() => {
+                                setAdminViewTarget({ organizationId, organizationName, chatwootAccountId: readyToArm.chatwootAccountId });
+                                setChatwootAccountId(readyToArm.chatwootAccountId);
+                                setChatwootBaseUrl(readyToArm.chatwootBaseUrl);
+                                navigate("/", { replace: true });
+                            })
+                            .catch((err) => {
+                                setArming(false);
+                                setErrorMessage(err instanceof Error ? err.message : "No se pudo registrar el acceso.");
+                            });
+                    }}
+                />
+            )}
+        </>
     );
 };
 

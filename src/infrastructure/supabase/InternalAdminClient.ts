@@ -176,6 +176,19 @@ export async function listApprovalRequests(status?: ApprovalStatus): Promise<{ r
     return invokeAuthenticatedFunction(FUNCTION_NAME, { action: "list_approval_requests", status });
 }
 
+/**
+ * Candado ligero de "Entrar como administrador" (view-as) — step-up +
+ * auditoría, sin maker/checker (ver docs/admin/RBAC_INTERNO_SIMPLIALEADS.md
+ * §15). Debe llamarse ANTES de armar el contexto de view-as; si falla, nunca
+ * se arma.
+ */
+export async function logViewAsAccess(organizationId: string, stepUpChallengeId: string): Promise<void> {
+    const result = await invokeAuthenticatedFunction<{ ok: boolean; error?: string }>(FUNCTION_NAME, {
+        action: "log_view_as_access", organizationId, stepUpChallengeId,
+    });
+    if (!result.ok) throw new Error(result.error || "No se pudo registrar el acceso.");
+}
+
 export async function decideApprovalRequest(
     approvalRequestId: string,
     decision: "approved" | "rejected",

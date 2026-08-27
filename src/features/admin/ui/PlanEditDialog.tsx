@@ -73,9 +73,18 @@ export const PlanEditDialog = ({ plan, open, onOpenChange, onSaved }: PlanEditDi
         };
     };
 
-    // Editar un plan afecta a todos sus suscriptores en vivo y pasa por
-    // maker/checker (extensión de Fase D) — crear uno nuevo no afecta a
-    // nadie todavía, así que se queda directo.
+    const buildCreatePayload = () => ({
+        code: code.trim(),
+        name: name.trim(),
+        monthly_price_usd: Number(monthlyPriceUsd),
+        included_qualified_leads: Number(includedQualifiedLeads),
+        extra_lead_price_usd: Number(extraLeadPriceUsd),
+        included_whatsapp_messages: Number(includedWhatsappMessages),
+        extra_whatsapp_message_price_usd: Number(extraWhatsappMessagePriceUsd),
+    });
+
+    // Crear o editar un plan pasa por maker/checker (extensión de Fase D) —
+    // por consistencia con el resto del catálogo de Planes/Descuentos.
     const updateMutation = useMutation({
         mutationFn: (stepUpChallengeId: string) => adminUpdatePlan((plan as AdminPlanRow).id, buildUpdates(), stepUpChallengeId, reason.trim()),
         onSuccess: () => {
@@ -85,24 +94,16 @@ export const PlanEditDialog = ({ plan, open, onOpenChange, onSaved }: PlanEditDi
         onError: (error) => toast.error(error instanceof Error ? error.message : "No se pudo solicitar la actualización del plan."),
     });
     const createMutation = useMutation({
-        mutationFn: () => adminCreatePlan({
-            code: code.trim(),
-            name: name.trim(),
-            monthly_price_usd: Number(monthlyPriceUsd),
-            included_qualified_leads: Number(includedQualifiedLeads),
-            extra_lead_price_usd: Number(extraLeadPriceUsd),
-            included_whatsapp_messages: Number(includedWhatsappMessages),
-            extra_whatsapp_message_price_usd: Number(extraWhatsappMessagePriceUsd),
-        }),
+        mutationFn: (stepUpChallengeId: string) => adminCreatePlan(buildCreatePayload(), stepUpChallengeId, reason.trim()),
         onSuccess: () => {
-            toast.success("Plan creado");
+            toast.success("Solicitud de nuevo plan enviada — pendiente de aprobación de otra persona.");
             onSaved();
         },
-        onError: (error) => toast.error(error instanceof Error ? error.message : "No se pudo crear el plan."),
+        onError: (error) => toast.error(error instanceof Error ? error.message : "No se pudo solicitar la creación del plan."),
     });
     const mutation = isEdit ? updateMutation : createMutation;
 
-    const canSave = name.trim().length > 0 && (isEdit ? reason.trim().length >= 4 : code.trim().length > 0);
+    const canSave = name.trim().length > 0 && reason.trim().length >= 4 && (isEdit || code.trim().length > 0);
 
     return (
         <Dialog open={open} onOpenChange={(next) => { if (!mutation.isPending) onOpenChange(next); }}>
@@ -263,19 +264,19 @@ export const PlanEditDialog = ({ plan, open, onOpenChange, onSaved }: PlanEditDi
                                     placeholder={"Soporte prioritario\nReportes IA ilimitados"}
                                 />
                             </div>
-
-                            <div className="space-y-2">
-                                <Label htmlFor="plan-reason">Motivo del cambio</Label>
-                                <Textarea
-                                    id="plan-reason"
-                                    value={reason}
-                                    onChange={(event) => setReason(event.target.value)}
-                                    disabled={mutation.isPending}
-                                    placeholder="Por qué cambia este plan (mínimo 4 caracteres) — otra persona debe aprobarlo"
-                                />
-                            </div>
                         </>
                     )}
+
+                    <div className="space-y-2">
+                        <Label htmlFor="plan-reason">Motivo</Label>
+                        <Textarea
+                            id="plan-reason"
+                            value={reason}
+                            onChange={(event) => setReason(event.target.value)}
+                            disabled={mutation.isPending}
+                            placeholder="Por qué (mínimo 4 caracteres) — otra persona debe aprobarlo"
+                        />
+                    </div>
                 </div>
 
                 <DialogFooter>
@@ -284,26 +285,30 @@ export const PlanEditDialog = ({ plan, open, onOpenChange, onSaved }: PlanEditDi
                     </Button>
                     <Button
                         disabled={!canSave || mutation.isPending}
-                        onClick={() => (isEdit ? setAwaitingStepUp(true) : createMutation.mutate())}
+                        onClick={() => setAwaitingStepUp(true)}
                     >
                         {mutation.isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
-                        {isEdit ? "Solicitar cambio" : "Guardar"}
+                        {isEdit ? "Solicitar cambio" : "Solicitar creación"}
                     </Button>
                 </DialogFooter>
             </DialogContent>
-            {isEdit && awaitingStepUp && (
+            {awaitingStepUp && (
                 <StepUpDialog
                     open={awaitingStepUp}
                     onOpenChange={setAwaitingStepUp}
-                    title="Confirmar solicitud de cambio de plan"
-                    description="Ingresa tu código 2FA para solicitar este cambio."
-                    target={{
+                    title={isEdit ? "Confirmar solicitud de cambio de plan" : "Confirmar solicitud de nuevo plan"}
+                    description="Ingresa tu código 2FA para solicitar esto."
+                    target={isEdit ? {
                         actionType: "update_plan",
                         resourceType: "subscription_plan",
                         resourceId: (plan as AdminPlanRow).id,
                         payload: buildUpdates(),
+                    } : {
+                        actionType: "create_plan",
+                        resourceType: "subscription_plan",
+                        payload: buildCreatePayload(),
                     }}
-                    onVerified={(challengeId) => updateMutation.mutate(challengeId)}
+                    onVerified={(challengeId) => mutation.mutate(challengeId)}
                 />
             )}
         </Dialog>
