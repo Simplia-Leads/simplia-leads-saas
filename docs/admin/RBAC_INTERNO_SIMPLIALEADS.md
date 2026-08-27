@@ -1,8 +1,8 @@
 # RBAC interno del portal /admin — SimpliaLeads
 
-**Versión:** 1.3 (Fase C + corrección de bootstrap)
+**Versión:** 1.4 (Fase D)
 **Fecha:** 2026-08-27
-**Estado:** Fases A, B y C (fundaciones + 2FA/step-up/sesiones + aprobaciones maker/checker) desplegadas, incluida la corrección del límite de arranque de un solo aprobador. Fases D-F pendientes.
+**Estado:** Fases A, B, C (fundaciones + 2FA/step-up/sesiones + aprobaciones maker/checker) y D (capacidades finas en los módulos existentes) desplegadas. Fases E-F pendientes.
 
 ## Control de documento
 
@@ -12,6 +12,7 @@
 | 1.1 | 2026-08-27 | Fase B: 2FA nativo de Supabase obligatorio (`MfaGate`), step-up antes de asignar/revocar rol (`StepUpDialog`, `step_up_challenges`), panel "Mis sesiones". Encontrado y corregido en el camino: el bootstrap de `platform_admin` vía Auth Admin API estaba roto en producción para cuentas nuevas — ver §11. |
 | 1.2 | 2026-08-27 | Fase C: motor de aprobaciones maker/checker (`approval_requests`), asignar/revocar rol pasa de ejecutar directo a solicitar+aprobar. `security_admin` recupera la capacidad de solicitar (la regla completa del documento), `platform_owner` (capacidad `approve_critical_action`) aprueba. Pestaña "Aprobaciones" en Seguridad. |
 | 1.3 | 2026-08-27 | Corrección: excepción de "único aprobador activo" (`isSoleActiveApprover`, migración `20260827140000`) para que un `platform_owner` solitario pueda arrancar el sistema sin depender de SQL manual, sin debilitar la regla de cuatro ojos una vez existe un segundo aprobador. Ver §12. |
+| 1.4 | 2026-08-27 | Fase D: las capacidades finas se enganchan a las 53 acciones `admin_*` que ya existían en `organization-integrations-api`, `payments-onboarding-api`, `support-api` y `provider-status-api`. Nueva pestaña "Resumen" en `/admin`, navegación condicionada por capacidad. Corregido en el camino: el rechazo por falta de capacidad devolvía 500/400 en 3 de los 4 archivos en vez de 403. Ver §13. |
 
 ## 1. Por qué existe
 
@@ -154,9 +155,40 @@ Verificado sin tocar el `platform_owner` real en ningún momento: (a) con datos 
 
 **Verificado en producción** con dos usuarios de prueba desechables (solicitante `security_admin` + aprobador `platform_owner`, MFA real vía RFC 6238, sin dispositivo físico): solicitud creada correctamente, autoaprobación bloqueada incluso con `platform_owner`, decisión sin `approve_critical_action` bloqueada, aprobación por otra persona ejecuta y aplica el rol de verdad, una solicitud ya decidida no se puede volver a decidir, el filtro de "solo mis solicitudes" funciona, y el flujo de rechazo no toca el recurso. Limpieza completa sin huérfanos.
 
-## 13. Qué falta (fases siguientes)
+## 13. Fase D — Capacidades finas en los módulos existentes (2026-08-27)
 
-- **Fase D**: las capacidades finas (`manage_finance`, `manage_clients`, `manage_operations`, `manage_support`, …) se enganchan de verdad a cada pestaña/acción existente — hoy siguen abiertas a cualquier `platform_admin`, sin cambios de comportamiento. También se engancharía el motor de aprobaciones al resto del catálogo de acciones críticas del documento (planes, descuentos, pagos, eliminar organización, view-as) que hoy vive en `organization-integrations-api`/`payments-onboarding-api` — deliberadamente fuera de esta fase, son Edge Functions grandes y de alto riesgo financiero que no se tocaron.
+Hasta la Fase C, las capacidades financieras/operativas/soporte de la matriz (§5) existían en el código pero no restringían nada: las 53 acciones `admin_*` de `organization-integrations-api`, `payments-onboarding-api`, `support-api` y `provider-status-api` seguían abiertas a cualquier `platform_admin`, sin importar sus roles internos. La Fase D cierra esa brecha.
+
+**Diseño: un solo punto de comprobación por archivo**, no 53 inserciones dispersas dentro de cada rama `if (action === "admin_...")`. Cada Edge Function declara un mapa literal `acción → capacidades[]` (p. ej. `PAYMENTS_ADMIN_ACTION_CAPABILITIES`) y llama **una vez** — justo después del gate grueso `requirePlatformAdmin()` ya existente — al helper compartido `supabase/functions/_shared/internal-auth.ts`:
+
+- `resolveInternalRoleCodes(supabase, userId)` — lee los roles activos (`revoked_at is null`) de `internal_role_assignments`.
+- `requireAnyInternalCapability(roleCodes, capabilities[])` — exige AL MENOS UNA de la lista (OR); lanza si ninguna aplica.
+- `requireCapabilityForAction(roleCodes, action, mapa)` — busca la acción en el mapa; una acción **ausente** del mapa no añade ninguna restricción (queda solo con el gate grueso) — cada archivo enumera TODAS sus acciones `admin_*` para no dejar huecos por omisión.
+
+El gate grueso (`role === 'platform_admin'`) no se toca en ninguno de los 4 archivos — esto solo añade una restricción por encima.
+
+**Mapas de capacidades por archivo** (grupos reutilizables `CLIENTS_READ`/`CLIENTS_WRITE`/`FINANCE_READ`/`FINANCE_WRITE`, cada uno una lista OR de capacidades — `view_analytics` habilita las lecturas de Clientes/Finanzas sin dar permiso de escritura):
+
+| Archivo | Acciones cubiertas | Ejemplos de capacidad exigida |
+|---|---|---|
+| `organization-integrations-api` | 21 (Suscripciones, Pruebas, Activaciones, Facturas-periods, Planes, Descuentos) | `admin_delete_organization`→`manage_clients`; `admin_list_subscriptions`→`manage_clients`\|`edit_clients_commercial`\|`view_analytics`; `admin_update_plan`→`manage_finance`\|`manage_plans`\|`manage_discounts` |
+| `payments-onboarding-api` | 13 (revisión de pagos, dunning, casos de cobranza) | `admin_approve_payment`/`admin_reject_payment`→`manage_finance`\|`manage_plans`\|`manage_discounts` |
+| `support-api` | 12 (workspace, tickets, adjuntos, config de Ayuda) | casi todas aceptan `manage_support` **o** `agent_support` (un agente puede operar tickets sin ser líder) |
+| `provider-status-api` | 8 (dashboard, incidentes, sync manual) | `admin_get_dashboard`→`manage_operations`\|`view_analytics`; el resto (mutaciones) exige `manage_operations` puro |
+
+**Frontend**: `AdminPortalPage.tsx` calcula `canSeeCompanies`/`canSeeFinance`/`canSeeSupport`/`canSeeOperations` con `hasInternalCapability()` sobre `AuthContext.internalRoles`, y solo renderiza el trigger/contenido de cada pestaña si aplica — nunca oculta la Fase A completa (Seguridad sigue aparte). Nueva pestaña **"Resumen"** (`OverviewTab.tsx`, tab por defecto) reutiliza `listSubscriptions()`, `listTrials()`, `listApprovalRequests("pending")` y `getProviderStatusDashboard()` — sin BI nueva, solo agregación de datos que ya existían.
+
+**Bug real encontrado y corregido en la verificación en vivo**: el rechazo de `requireAnyInternalCapability` lanzaba un `Error` genérico. `payments-onboarding-api` y `organization-integrations-api` ya sabían convertir eso en 403 (el primero porque su catch-all lee una propiedad `.status` del error — convención ya usada en este repo, ver `requirePlatformAdmin` en ese mismo archivo; el segundo porque el chequeo se envolvió en su propio `try/catch` que devuelve `jsonResponse(..., {status:403})` directamente, ya que su catch-all siempre devuelve 500 sin mirar el error). Pero **`support-api`** mapeaba el status por un `message.startsWith("Solo el equipo interno")` que no coincidía con el nuevo mensaje, y **`provider-status-api`** devolvía 400 fijo para cualquier error — en ambos, un rechazo de capacidad legítimo llegaba al frontend como 400/500 en vez de 403. Corregido en la raíz: el helper compartido ahora lanza `Object.assign(new Error(...), { status: 403 })`, y los dos catch-all que no lo hacían ya se actualizaron para leer esa propiedad antes de caer a su heurística por defecto.
+
+**Verificado en producción** con tres usuarios de prueba desechables (`finance_admin`, `support_agent`, `platform_owner`, sin necesidad de MFA porque estas acciones no pasan por step-up) contra las 4 Edge Functions ya desplegadas — 20/20 verificaciones: cada rol recibe exactamente 403 donde le falta la capacidad y una respuesta normal donde sí la tiene (incluyendo el caso `view_analytics` habilitando una lectura cruzada de dominio), el `platform_owner` de prueba nunca recibe 403 en ninguna de las 4 funciones, y el `platform_owner` real de producción quedó inafectado (no se tocó ni se ejercitó directamente — el diseño garantiza que `ALL_CAPABILITIES` nunca falla ningún `requireAnyInternalCapability`). Limpieza completa sin filas huérfanas (usuarios, `internal_role_assignments`, `user_profiles` — barrido confirmado por SQL).
+
+Test de regresión puro (sin red): `tests/features/internalAuthCapabilityMap.test.mjs`.
+
+**Deliberadamente fuera de esta fase**: el motor de aprobaciones maker/checker (Fase C) no se enganchó a ninguna de estas 53 acciones — solo protege asignar/revocar rol interno. Extenderlo a planes/descuentos/pagos/eliminar organización/view-as es trabajo aparte, no incluido aquí.
+
+## 14. Qué falta (fases siguientes)
+
+- **Resto de Fase D** (deliberadamente no incluido en esta entrega): enganchar el motor de aprobaciones maker/checker (Fase C) al resto del catálogo de acciones críticas del documento (planes, descuentos, pagos, eliminar organización, view-as) — hoy esas acciones solo exigen la capacidad correspondiente, sin doble aprobación.
 - **Fase E**: módulo de Marketing (nuevo).
 - **Fase F**: break-glass (procedimiento de emergencia genérico, doc §23 — distinto de la excepción de arranque del §12, que ya está resuelta), políticas de sesión (cierre por inactividad, duración máxima), QA de los 11 roles, cierre de documentación.
 
