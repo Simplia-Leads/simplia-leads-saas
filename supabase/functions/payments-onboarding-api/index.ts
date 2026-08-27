@@ -17,6 +17,9 @@ import { hasExpectedServiceRoleClaims } from "../_shared/service-role-jwt.ts";
 import { TERMS_ACCEPTANCE_CHECKBOX_TEXT } from "../_shared/terms-acceptance.ts";
 import { requireCapabilityForAction, resolveInternalRoleCodes } from "../_shared/internal-auth.ts";
 import type { InternalCapability } from "../_shared/internal-permissions.ts";
+import { requireVerifiedStepUp } from "../_shared/step-up.ts";
+import { createApprovalRequest, decideApprovalRequest, registerApprovalExecutor } from "../_shared/approvals.ts";
+import { logAuditEvent } from "../_shared/audit-log.ts";
 
 const corsHeaders = {
     "Access-Control-Allow-Origin": "*",
@@ -64,6 +67,7 @@ const ADMIN_ACTIONS = new Set([
     "admin_resume_billing_dunning",
     "admin_list_collection_cases",
     "admin_update_collection_case",
+    "admin_decide_approval_request",
 ]);
 
 // Fase D del RBAC interno: todo lo de este archivo es dominio Finanzas —
@@ -85,6 +89,10 @@ const PAYMENTS_ADMIN_ACTION_CAPABILITIES: Record<string, InternalCapability[]> =
     admin_resume_billing_dunning: FINANCE_WRITE,
     admin_list_collection_cases: FINANCE_READ,
     admin_update_collection_case: FINANCE_WRITE,
+    // Decide (aprueba/rechaza) las solicitudes de admin_approve_payment/
+    // admin_reject_payment de abajo — ver el ejecutor "review_payment" junto
+    // a reviewPayment. Extensión de Fase D, docs/admin/RBAC_INTERNO_SIMPLIALEADS.md §14.
+    admin_decide_approval_request: ["approve_critical_action"],
 };
 
 // Acciones del NEGOCIO autenticado (cobro recurrente): resueltas por su JWT/organización.
@@ -1903,6 +1911,22 @@ const reviewPayment = async (
     return { ok: true, registrationUrl: "", statusUrl: link.url, paymentIntentId, status };
 };
 
+// Ejecutores del motor de aprobaciones maker/checker (_shared/approvals.ts,
+// Fase C) — extensión de Fase D (docs/admin/RBAC_INTERNO_SIMPLIALEADS.md
+// §14): aprobar/rechazar un pago inicial ya NO ejecuta al llamarlo, crea una
+// `approval_requests` congelada (ver admin_approve_payment/admin_reject_payment
+// más abajo). `ctx.req` viaja desde admin_decide_approval_request porque
+// reviewPayment arma URLs con publicOrigin(req) — ver ApprovalExecutorContext.
+registerApprovalExecutor("approve_payment", async (supabase, { resourceId, payload, requestedBy, req }) => {
+    if (!resourceId) throw new Error("Solicitud de pago inválida.");
+    return await reviewPayment(supabase, requestedBy, req as Request, { paymentIntentId: resourceId, ...payload }, "approved");
+});
+
+registerApprovalExecutor("reject_payment", async (supabase, { resourceId, payload, requestedBy, req }) => {
+    if (!resourceId) throw new Error("Solicitud de pago inválida.");
+    return await reviewPayment(supabase, requestedBy, req as Request, { paymentIntentId: resourceId, ...payload }, "rejected");
+});
+
 // Reconciliación PayPhone: nunca confía en el payload recibido; SIEMPRE Confirma contra PayPhone
 // antes de aprobar. Idempotente: un intent ya aprobado no se reprocesa (evita doble factura/correo).
 const reconcilePayphoneTransaction = async (
@@ -3401,9 +3425,84 @@ serve(async (req) => {
             requireCapabilityForAction(await resolveInternalRoleCodes(supabase, profile.userId), action, PAYMENTS_ADMIN_ACTION_CAPABILITIES);
             if (action === "admin_list_payments") return jsonResponse(await listPayments(supabase, body));
             if (action === "admin_get_payment_detail") return jsonResponse(await getAdminPaymentDetail(supabase, body));
-            if (action === "admin_approve_payment") return jsonResponse(await reviewPayment(supabase, profile.userId, req, body, "approved"));
-            if (action === "admin_reject_payment") return jsonResponse(await reviewPayment(supabase, profile.userId, req, body, "rejected"));
+            // approve/reject un pago inicial pasan por maker/checker desde la
+            // extensión de Fase D — un solo admin ya no puede aprobar dinero
+            // unilateralmente (el problema que motivó todo este RBAC, ver
+            // docs/admin/RBAC_INTERNO_SIMPLIALEADS.md §1). admin_request_information
+            // se deja fuera a propósito: no mueve dinero ni decide nada, solo
+            // pide más datos al cliente.
+            if (action === "admin_approve_payment" || action === "admin_reject_payment") {
+                const actionType = action === "admin_approve_payment" ? "approve_payment" : "reject_payment";
+                const paymentIntentId = cleanText(body.paymentIntentId);
+                const visibleComment = cleanText(body.visibleComment);
+                const internalComment = cleanText(body.internalComment);
+                const stepUpChallengeId = cleanText(body.stepUpChallengeId);
+                const reason = cleanText(body.reason);
+                if (!paymentIntentId) throw new Error("paymentIntentId es obligatorio.");
+                if (actionType === "reject_payment" && !visibleComment) {
+                    throw new Error("El comentario visible es obligatorio al rechazar.");
+                }
+                if (!stepUpChallengeId) throw new Error("Falta la reautenticación reforzada para esta acción.");
+                if (reason.length < 4) throw new Error("Debes indicar el motivo de la solicitud (mínimo 4 caracteres).");
+
+                const payload = { visibleComment, internalComment };
+                await requireVerifiedStepUp(supabase, profile.userId, stepUpChallengeId, {
+                    actionType,
+                    resourceType: "payment_intent",
+                    resourceId: paymentIntentId,
+                    payload,
+                });
+                const request = await createApprovalRequest(supabase, profile.userId, {
+                    actionType,
+                    resourceType: "payment_intent",
+                    resourceId: paymentIntentId,
+                    payload,
+                    riskLevel: "N2",
+                    reason,
+                    requestStepUpChallengeId: stepUpChallengeId,
+                });
+                await logAuditEvent(supabase, {
+                    actorUserId: profile.userId,
+                    action: actionType === "approve_payment" ? "payment.approve_requested" : "payment.reject_requested",
+                    resourceType: "payment_intent",
+                    resourceId: paymentIntentId,
+                    newValue: payload,
+                    reason,
+                    riskLevel: "N2",
+                    approvalRequestId: request.approvalRequestId,
+                    ip: resolveClientIp(req),
+                });
+                return jsonResponse({ ok: true, pending: true, ...request });
+            }
             if (action === "admin_request_information") return jsonResponse(await reviewPayment(supabase, profile.userId, req, body, "requires_information"));
+            if (action === "admin_decide_approval_request") {
+                const approvalRequestId = cleanText(body.approvalRequestId);
+                const decision = cleanText(body.decision);
+                const stepUpChallengeId = cleanText(body.stepUpChallengeId);
+                if (!approvalRequestId) throw new Error("Falta la solicitud de aprobación.");
+                if (decision !== "approved" && decision !== "rejected") throw new Error("Decisión inválida.");
+                if (!stepUpChallengeId) throw new Error("Falta la reautenticación reforzada para esta acción.");
+                await requireVerifiedStepUp(supabase, profile.userId, stepUpChallengeId, {
+                    actionType: "decide_approval_request",
+                    resourceType: "approval_request",
+                    resourceId: approvalRequestId,
+                    payload: { decision },
+                });
+
+                const result = await decideApprovalRequest(supabase, profile.userId, { approvalRequestId, decision }, req);
+                const isBootstrap = Boolean((result as UnknownRecord).selfApprovedBootstrap);
+                await logAuditEvent(supabase, {
+                    actorUserId: profile.userId,
+                    action: isBootstrap ? `approval_request.self_approved_bootstrap_${decision}` : `approval_request.${decision}`,
+                    resourceType: "approval_request",
+                    resourceId: approvalRequestId,
+                    newValue: result,
+                    riskLevel: isBootstrap ? "N3" : "N2",
+                    approvalRequestId,
+                    ip: resolveClientIp(req),
+                });
+                return jsonResponse({ ok: true, ...result });
+            }
             if (action === "admin_convert_checkout_to_registration") return jsonResponse(await convertCheckoutToRegistration(supabase, body));
             if (action === "admin_mark_tax_document_issued") return jsonResponse(await markTaxDocumentIssued(supabase, profile.userId, body));
             if (action === "admin_get_invoice_pdf") return jsonResponse(await adminGetInvoicePdf(supabase, body));

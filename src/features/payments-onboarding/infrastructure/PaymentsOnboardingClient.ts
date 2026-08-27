@@ -315,20 +315,53 @@ export const paymentsOnboardingClient = {
         return ensureOk(response);
     },
 
-    async adminApprovePayment(paymentIntentId: string, internalComment?: string): Promise<void> {
-        await invokeAuthenticatedFunction<ApiBaseResponse>(FUNCTION_NAME, {
+    /**
+     * Ya no aprueba al llamarla: pasa por maker/checker (un solo admin no
+     * puede mover dinero unilateralmente) — crea una solicitud pendiente que
+     * otra persona debe aprobar en Seguridad → Aprobaciones.
+     */
+    async adminApprovePayment(
+        paymentIntentId: string,
+        internalComment: string | undefined,
+        stepUpChallengeId: string,
+        reason: string,
+    ): Promise<{ approvalRequestId: string; expiresAt: string }> {
+        return invokeAuthenticatedFunction<ApiBaseResponse & { approvalRequestId: string; expiresAt: string }>(FUNCTION_NAME, {
             action: "admin_approve_payment",
             paymentIntentId,
             internalComment: internalComment ?? "",
+            stepUpChallengeId,
+            reason,
         }).then(ensureOk);
     },
 
-    async adminRejectPayment(paymentIntentId: string, visibleComment: string, internalComment?: string): Promise<void> {
-        await invokeAuthenticatedFunction<ApiBaseResponse>(FUNCTION_NAME, {
+    async adminRejectPayment(
+        paymentIntentId: string,
+        visibleComment: string,
+        internalComment: string | undefined,
+        stepUpChallengeId: string,
+        reason: string,
+    ): Promise<{ approvalRequestId: string; expiresAt: string }> {
+        return invokeAuthenticatedFunction<ApiBaseResponse & { approvalRequestId: string; expiresAt: string }>(FUNCTION_NAME, {
             action: "admin_reject_payment",
             paymentIntentId,
             visibleComment,
             internalComment: internalComment ?? "",
+            stepUpChallengeId,
+            reason,
+        }).then(ensureOk);
+    },
+
+    async adminDecidePaymentApprovalRequest(
+        approvalRequestId: string,
+        decision: "approved" | "rejected",
+        stepUpChallengeId: string,
+    ): Promise<{ approvalRequestId: string; status: string }> {
+        return invokeAuthenticatedFunction<ApiBaseResponse & { approvalRequestId: string; status: string }>(FUNCTION_NAME, {
+            action: "admin_decide_approval_request",
+            approvalRequestId,
+            decision,
+            stepUpChallengeId,
         }).then(ensureOk);
     },
 

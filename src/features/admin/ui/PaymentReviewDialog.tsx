@@ -15,6 +15,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import { StepUpDialog } from "@/shared/ui/security/StepUpDialog";
 import { paymentsOnboardingClient } from "@/features/payments-onboarding/infrastructure/PaymentsOnboardingClient";
 import type { AdminPaymentDetail, AdminPaymentListItem, PaymentIntentStatus } from "@/features/payments-onboarding/model/types";
 import { PAYMENT_INTENT_STATUS_LABELS, paymentIntentStatusVariant } from "@/features/admin/model/statusLabels";
@@ -167,6 +168,8 @@ interface PaymentReviewDialogProps {
 export const PaymentReviewDialog = ({ payment, detail, open, onOpenChange, onSaved }: PaymentReviewDialogProps) => {
     const [visibleComment, setVisibleComment] = useState("");
     const [internalComment, setInternalComment] = useState("");
+    const [reason, setReason] = useState("");
+    const [pendingDecision, setPendingDecision] = useState<"approve" | "reject" | null>(null);
     const [holdReason, setHoldReason] = useState("");
     const [holdDays, setHoldDays] = useState("3");
     const checkout = detail?.payment.checkout_intents as Record<string, unknown> | undefined;
@@ -184,16 +187,25 @@ export const PaymentReviewDialog = ({ payment, detail, open, onOpenChange, onSav
     // cliente crea o actualiza el intent y debe pasar de nuevo por pending_review.
     const isReviewable = detail ? valueText(detail.payment, "status") === "pending_review" : false;
 
+    // Aprobar/rechazar mueven dinero real (o cierran definitivamente un
+    // intento de pago) y pasan por maker/checker — un solo admin ya no
+    // decide unilateralmente (extensión de Fase D). "Pedir información" NO
+    // decide nada, se queda directo.
     const mutation = useMutation({
-        mutationFn: async (action: "approve" | "reject" | "info") => {
-            if (action === "approve") return paymentsOnboardingClient.adminApprovePayment(payment.id, internalComment);
-            if (action === "reject") return paymentsOnboardingClient.adminRejectPayment(payment.id, visibleComment, internalComment);
+        mutationFn: async (input: { action: "approve" | "reject" | "info"; stepUpChallengeId?: string }) => {
+            if (input.action === "approve") {
+                return paymentsOnboardingClient.adminApprovePayment(payment.id, internalComment, input.stepUpChallengeId as string, reason.trim());
+            }
+            if (input.action === "reject") {
+                return paymentsOnboardingClient.adminRejectPayment(payment.id, visibleComment, internalComment, input.stepUpChallengeId as string, reason.trim());
+            }
             return paymentsOnboardingClient.adminRequestInformation(payment.id, visibleComment, internalComment);
         },
-        onSuccess: () => {
-            toast.success("Pago actualizado");
+        onSuccess: (_, input) => {
+            toast.success(input.action === "info" ? "Se pidió información al cliente" : "Solicitud enviada — pendiente de aprobación de otra persona.");
             setVisibleComment("");
             setInternalComment("");
+            setReason("");
             onOpenChange(false);
             onSaved();
         },
@@ -394,6 +406,15 @@ export const PaymentReviewDialog = ({ payment, detail, open, onOpenChange, onSav
                                 />
                             </div>
                         </div>
+                        <div className="space-y-2">
+                            <Label htmlFor="approvalReason">Motivo (para aprobar o rechazar)</Label>
+                            <Textarea
+                                id="approvalReason"
+                                value={reason}
+                                onChange={(event) => setReason(event.target.value)}
+                                placeholder="Por qué (mínimo 4 caracteres) — otra persona debe aprobar la decisión"
+                            />
+                        </div>
                     </div>
                 )}
 
@@ -408,19 +429,44 @@ export const PaymentReviewDialog = ({ payment, detail, open, onOpenChange, onSav
                             Cerrar
                         </Button>
                         <div className="flex flex-wrap justify-end gap-2">
-                            <Button variant="outline" disabled={!detail || !isReviewable || mutation.isPending || !visibleComment.trim()} onClick={() => mutation.mutate("info")}>
+                            <Button variant="outline" disabled={!detail || !isReviewable || mutation.isPending || !visibleComment.trim()} onClick={() => mutation.mutate({ action: "info" })}>
                                 <AlertCircle className="mr-2 h-4 w-4" /> Pedir info
                             </Button>
-                            <Button variant="destructive" disabled={!detail || !isReviewable || mutation.isPending || !visibleComment.trim()} onClick={() => mutation.mutate("reject")}>
+                            <Button
+                                variant="destructive"
+                                disabled={!detail || !isReviewable || mutation.isPending || !visibleComment.trim() || reason.trim().length < 4}
+                                onClick={() => setPendingDecision("reject")}
+                            >
                                 <XCircle className="mr-2 h-4 w-4" /> Rechazar
                             </Button>
-                            <Button disabled={!detail || !isReviewable || mutation.isPending} onClick={() => mutation.mutate("approve")}>
+                            <Button
+                                disabled={!detail || !isReviewable || mutation.isPending || reason.trim().length < 4}
+                                onClick={() => setPendingDecision("approve")}
+                            >
                                 <CheckCircle2 className="mr-2 h-4 w-4" /> Aprobar
                             </Button>
                         </div>
                     </div>
                 </DialogFooter>
             </DialogContent>
+            {pendingDecision && (
+                <StepUpDialog
+                    open={Boolean(pendingDecision)}
+                    onOpenChange={(next) => { if (!next) setPendingDecision(null); }}
+                    title={pendingDecision === "approve" ? "Confirmar aprobación de pago" : "Confirmar rechazo de pago"}
+                    description="Ingresa tu código 2FA para solicitar esta decisión."
+                    target={{
+                        actionType: pendingDecision === "approve" ? "approve_payment" : "reject_payment",
+                        resourceType: "payment_intent",
+                        resourceId: payment.id,
+                        payload: { visibleComment: visibleComment.trim(), internalComment: internalComment.trim() },
+                    }}
+                    onVerified={(challengeId) => {
+                        mutation.mutate({ action: pendingDecision, stepUpChallengeId: challengeId });
+                        setPendingDecision(null);
+                    }}
+                />
+            )}
         </Dialog>
     );
 };

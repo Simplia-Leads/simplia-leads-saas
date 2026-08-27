@@ -15,6 +15,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
+import { StepUpDialog } from "@/shared/ui/security/StepUpDialog";
 import { adminCreatePlan, adminUpdatePlan } from "@/infrastructure/supabase/AdminPortalClient";
 import type { AdminPlanRow } from "@/features/admin/model/types";
 
@@ -52,43 +53,56 @@ export const PlanEditDialog = ({ plan, open, onOpenChange, onSaved }: PlanEditDi
     const [isPopular, setIsPopular] = useState(plan?.isPopular ?? false);
     const [isActive, setIsActive] = useState(plan?.isActive ?? true);
     const [features, setFeatures] = useState((plan?.features ?? []).join("\n"));
+    const [reason, setReason] = useState("");
+    const [awaitingStepUp, setAwaitingStepUp] = useState(false);
 
-    const mutation = useMutation({
-        mutationFn: () => {
-            const featuresList = features.split("\n").map((line) => line.trim()).filter(Boolean);
-            if (isEdit) {
-                return adminUpdatePlan(plan.id, {
-                    name: name.trim(),
-                    monthly_price_usd: Number(monthlyPriceUsd),
-                    included_qualified_leads: Number(includedQualifiedLeads),
-                    extra_lead_price_usd: Number(extraLeadPriceUsd),
-                    included_whatsapp_messages: Number(includedWhatsappMessages),
-                    extra_whatsapp_message_price_usd: Number(extraWhatsappMessagePriceUsd),
-                    annual_discount_percent: Number(annualDiscountPercent),
-                    annual_price_usd: annualPriceUsd.trim() === "" ? null : Number(annualPriceUsd),
-                    is_popular: isPopular,
-                    is_active: isActive,
-                    features: featuresList,
-                });
-            }
-            return adminCreatePlan({
-                code: code.trim(),
-                name: name.trim(),
-                monthly_price_usd: Number(monthlyPriceUsd),
-                included_qualified_leads: Number(includedQualifiedLeads),
-                extra_lead_price_usd: Number(extraLeadPriceUsd),
-                included_whatsapp_messages: Number(includedWhatsappMessages),
-                extra_whatsapp_message_price_usd: Number(extraWhatsappMessagePriceUsd),
-            });
-        },
+    const buildUpdates = () => {
+        const featuresList = features.split("\n").map((line) => line.trim()).filter(Boolean);
+        return {
+            name: name.trim(),
+            monthly_price_usd: Number(monthlyPriceUsd),
+            included_qualified_leads: Number(includedQualifiedLeads),
+            extra_lead_price_usd: Number(extraLeadPriceUsd),
+            included_whatsapp_messages: Number(includedWhatsappMessages),
+            extra_whatsapp_message_price_usd: Number(extraWhatsappMessagePriceUsd),
+            annual_discount_percent: Number(annualDiscountPercent),
+            annual_price_usd: annualPriceUsd.trim() === "" ? null : Number(annualPriceUsd),
+            is_popular: isPopular,
+            is_active: isActive,
+            features: featuresList,
+        };
+    };
+
+    // Editar un plan afecta a todos sus suscriptores en vivo y pasa por
+    // maker/checker (extensión de Fase D) — crear uno nuevo no afecta a
+    // nadie todavía, así que se queda directo.
+    const updateMutation = useMutation({
+        mutationFn: (stepUpChallengeId: string) => adminUpdatePlan((plan as AdminPlanRow).id, buildUpdates(), stepUpChallengeId, reason.trim()),
         onSuccess: () => {
-            toast.success(isEdit ? "Plan actualizado" : "Plan creado");
+            toast.success("Solicitud de actualización del plan enviada — pendiente de aprobación de otra persona.");
             onSaved();
         },
-        onError: (error) => toast.error(error instanceof Error ? error.message : "No se pudo guardar el plan."),
+        onError: (error) => toast.error(error instanceof Error ? error.message : "No se pudo solicitar la actualización del plan."),
     });
+    const createMutation = useMutation({
+        mutationFn: () => adminCreatePlan({
+            code: code.trim(),
+            name: name.trim(),
+            monthly_price_usd: Number(monthlyPriceUsd),
+            included_qualified_leads: Number(includedQualifiedLeads),
+            extra_lead_price_usd: Number(extraLeadPriceUsd),
+            included_whatsapp_messages: Number(includedWhatsappMessages),
+            extra_whatsapp_message_price_usd: Number(extraWhatsappMessagePriceUsd),
+        }),
+        onSuccess: () => {
+            toast.success("Plan creado");
+            onSaved();
+        },
+        onError: (error) => toast.error(error instanceof Error ? error.message : "No se pudo crear el plan."),
+    });
+    const mutation = isEdit ? updateMutation : createMutation;
 
-    const canSave = name.trim().length > 0 && (isEdit || code.trim().length > 0);
+    const canSave = name.trim().length > 0 && (isEdit ? reason.trim().length >= 4 : code.trim().length > 0);
 
     return (
         <Dialog open={open} onOpenChange={(next) => { if (!mutation.isPending) onOpenChange(next); }}>
@@ -249,6 +263,17 @@ export const PlanEditDialog = ({ plan, open, onOpenChange, onSaved }: PlanEditDi
                                     placeholder={"Soporte prioritario\nReportes IA ilimitados"}
                                 />
                             </div>
+
+                            <div className="space-y-2">
+                                <Label htmlFor="plan-reason">Motivo del cambio</Label>
+                                <Textarea
+                                    id="plan-reason"
+                                    value={reason}
+                                    onChange={(event) => setReason(event.target.value)}
+                                    disabled={mutation.isPending}
+                                    placeholder="Por qué cambia este plan (mínimo 4 caracteres) — otra persona debe aprobarlo"
+                                />
+                            </div>
                         </>
                     )}
                 </div>
@@ -257,12 +282,30 @@ export const PlanEditDialog = ({ plan, open, onOpenChange, onSaved }: PlanEditDi
                     <Button variant="outline" disabled={mutation.isPending} onClick={() => onOpenChange(false)}>
                         Cancelar
                     </Button>
-                    <Button disabled={!canSave || mutation.isPending} onClick={() => mutation.mutate()}>
+                    <Button
+                        disabled={!canSave || mutation.isPending}
+                        onClick={() => (isEdit ? setAwaitingStepUp(true) : createMutation.mutate())}
+                    >
                         {mutation.isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
-                        Guardar
+                        {isEdit ? "Solicitar cambio" : "Guardar"}
                     </Button>
                 </DialogFooter>
             </DialogContent>
+            {isEdit && awaitingStepUp && (
+                <StepUpDialog
+                    open={awaitingStepUp}
+                    onOpenChange={setAwaitingStepUp}
+                    title="Confirmar solicitud de cambio de plan"
+                    description="Ingresa tu código 2FA para solicitar este cambio."
+                    target={{
+                        actionType: "update_plan",
+                        resourceType: "subscription_plan",
+                        resourceId: (plan as AdminPlanRow).id,
+                        payload: buildUpdates(),
+                    }}
+                    onVerified={(challengeId) => updateMutation.mutate(challengeId)}
+                />
+            )}
         </Dialog>
     );
 };

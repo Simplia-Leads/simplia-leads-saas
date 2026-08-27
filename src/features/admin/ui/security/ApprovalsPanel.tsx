@@ -11,12 +11,35 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { useAuth } from "@/context/useAuth";
 import { hasInternalCapability } from "@/domain/auth/internalPermissions";
 import {
-    decideApprovalRequest,
+    decideApprovalRequest as decideInternalStaffApprovalRequest,
     listApprovalRequests,
     type ApprovalRequestRow,
     type ApprovalStatus,
 } from "@/infrastructure/supabase/InternalAdminClient";
+import { adminDecideOrgApprovalRequest } from "@/infrastructure/supabase/AdminPortalClient";
+import { paymentsOnboardingClient } from "@/features/payments-onboarding/infrastructure/PaymentsOnboardingClient";
 import { StepUpDialog } from "@/shared/ui/security/StepUpDialog";
+
+/**
+ * Cada Edge Function es un runtime Deno aislado con su PROPIO registro de
+ * ejecutores en memoria (_shared/approvals.ts) — decidir una solicitud debe
+ * ir a la función donde el ejecutor de ese action_type está registrado, no
+ * siempre a internal-admin-api. Ver docs/admin/RBAC_INTERNO_SIMPLIALEADS.md §14.
+ */
+const decideApprovalRequestByActionType = (
+    actionType: string,
+    approvalRequestId: string,
+    decision: "approved" | "rejected",
+    stepUpChallengeId: string,
+) => {
+    if (["delete_organization", "update_plan", "create_discount", "update_discount", "update_billing_period_payment"].includes(actionType)) {
+        return adminDecideOrgApprovalRequest(approvalRequestId, decision, stepUpChallengeId);
+    }
+    if (actionType === "approve_payment" || actionType === "reject_payment") {
+        return paymentsOnboardingClient.adminDecidePaymentApprovalRequest(approvalRequestId, decision, stepUpChallengeId);
+    }
+    return decideInternalStaffApprovalRequest(approvalRequestId, decision, stepUpChallengeId);
+};
 
 const QUERY_KEY = ["admin", "approval-requests"];
 
@@ -43,6 +66,13 @@ const STATUS_VARIANT: Record<ApprovalStatus, "default" | "secondary" | "destruct
 const ACTION_LABELS: Record<string, string> = {
     assign_internal_role: "Asignar rol interno",
     revoke_internal_role: "Revocar rol interno",
+    delete_organization: "Eliminar negocio",
+    update_plan: "Actualizar plan",
+    create_discount: "Crear descuento",
+    update_discount: "Actualizar descuento",
+    update_billing_period_payment: "Marcar pago de período",
+    approve_payment: "Aprobar pago",
+    reject_payment: "Rechazar pago",
 };
 
 const describePayload = (request: ApprovalRequestRow) => {
@@ -53,6 +83,7 @@ const describePayload = (request: ApprovalRequestRow) => {
 
 interface PendingDecision {
     approvalRequestId: string;
+    actionType: string;
     decision: "approved" | "rejected";
 }
 
@@ -75,8 +106,8 @@ export const ApprovalsPanel = () => {
     const refresh = () => queryClient.invalidateQueries({ queryKey: QUERY_KEY });
 
     const decide = useMutation({
-        mutationFn: ({ approvalRequestId, decision, stepUpChallengeId }: PendingDecision & { stepUpChallengeId: string }) =>
-            decideApprovalRequest(approvalRequestId, decision, stepUpChallengeId),
+        mutationFn: ({ approvalRequestId, actionType, decision, stepUpChallengeId }: PendingDecision & { stepUpChallengeId: string }) =>
+            decideApprovalRequestByActionType(actionType, approvalRequestId, decision, stepUpChallengeId),
         onSuccess: (_, variables) => {
             toast.success(variables.decision === "approved" ? "Solicitud aprobada y ejecutada." : "Solicitud rechazada.");
             void refresh();
@@ -189,7 +220,7 @@ export const ApprovalsPanel = () => {
                                                         size="sm"
                                                         variant="outline"
                                                         disabled={!canDecideThis}
-                                                        onClick={() => setPendingDecision({ approvalRequestId: request.id, decision: "approved" })}
+                                                        onClick={() => setPendingDecision({ approvalRequestId: request.id, actionType: request.action_type, decision: "approved" })}
                                                     >
                                                         <Check className="mr-1 h-3.5 w-3.5" /> Aprobar
                                                     </Button>
@@ -198,7 +229,7 @@ export const ApprovalsPanel = () => {
                                                         variant="ghost"
                                                         className="text-destructive"
                                                         disabled={!canDecideThis}
-                                                        onClick={() => setPendingDecision({ approvalRequestId: request.id, decision: "rejected" })}
+                                                        onClick={() => setPendingDecision({ approvalRequestId: request.id, actionType: request.action_type, decision: "rejected" })}
                                                     >
                                                         <X className="mr-1 h-3.5 w-3.5" /> Rechazar
                                                     </Button>

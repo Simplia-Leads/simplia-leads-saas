@@ -18,6 +18,34 @@ interface BaseResponse {
     warning?: string;
 }
 
+/**
+ * Respuesta de las 5 acciones financieras/destructivas de este archivo que
+ * pasan por maker/checker (extensión de Fase D,
+ * docs/admin/RBAC_INTERNO_SIMPLIALEADS.md §14): ya no ejecutan al llamarlas,
+ * crean una solicitud pendiente de aprobación de otra persona.
+ */
+export interface PendingApproval {
+    pending: true;
+    approvalRequestId: string;
+    expiresAt: string;
+}
+
+/** Aprueba/rechaza una solicitud creada por una de las 5 acciones de arriba. */
+export const adminDecideOrgApprovalRequest = async (
+    approvalRequestId: string,
+    decision: "approved" | "rejected",
+    stepUpChallengeId: string,
+): Promise<{ approvalRequestId: string; status: string }> => {
+    const result = await invokeAuthenticatedFunction<BaseResponse & { approvalRequestId: string; status: string }>(FUNCTION_NAME, {
+        action: "admin_decide_approval_request",
+        approvalRequestId,
+        decision,
+        stepUpChallengeId,
+    });
+    if (!result.ok) throw new Error(result.error || "No se pudo decidir la solicitud.");
+    return result;
+};
+
 interface RawBillingPeriod {
     id: string;
     organization_id: string;
@@ -172,17 +200,26 @@ export const adminSaveChatwootCredentials = async (
     };
 };
 
-/** Borra COMPLETAMENTE un negocio (BDD + storage). Irreversible. */
+/**
+ * Borra COMPLETAMENTE un negocio (BDD + storage). Irreversible — pasa por
+ * maker/checker: ya no ejecuta aquí, crea una solicitud que otra persona
+ * debe aprobar (Seguridad → Aprobaciones).
+ */
 export const adminDeleteOrganization = async (
     targetOrganizationId: string,
     confirmName: string,
-): Promise<void> => {
-    const result = await invokeAuthenticatedFunction<BaseResponse>(FUNCTION_NAME, {
+    stepUpChallengeId: string,
+    reason: string,
+): Promise<PendingApproval> => {
+    const result = await invokeAuthenticatedFunction<BaseResponse & PendingApproval>(FUNCTION_NAME, {
         action: "admin_delete_organization",
         targetOrganizationId,
         confirmName,
+        stepUpChallengeId,
+        reason,
     });
-    if (!result.ok) throw new Error(result.error || "No se pudo eliminar la organización.");
+    if (!result.ok) throw new Error(result.error || "No se pudo solicitar la eliminación de la organización.");
+    return result;
 };
 
 export const listSubscriptions = async (): Promise<AdminSubscriptionRow[]> => {
@@ -272,14 +309,19 @@ export const listBillingPeriods = async (): Promise<AdminBillingPeriodRow[]> => 
 export const adminUpdateBillingPeriodPayment = async (
     billingPeriodId: string,
     updates: { paymentStatus: BillingPeriodPaymentStatus; paymentNote?: string },
-): Promise<void> => {
-    const result = await invokeAuthenticatedFunction<BaseResponse>(FUNCTION_NAME, {
+    stepUpChallengeId: string,
+    reason: string,
+): Promise<PendingApproval> => {
+    const result = await invokeAuthenticatedFunction<BaseResponse & PendingApproval>(FUNCTION_NAME, {
         action: "admin_update_billing_period_payment",
         billingPeriodId,
         paymentStatus: updates.paymentStatus,
         paymentNote: updates.paymentNote,
+        stepUpChallengeId,
+        reason,
     });
-    if (!result.ok) throw new Error(result.error || "No se pudo actualizar el estado de pago del período.");
+    if (!result.ok) throw new Error(result.error || "No se pudo solicitar la actualización del pago del período.");
+    return result;
 };
 
 export const listAllPlans = async (): Promise<AdminPlanRow[]> => {
@@ -290,13 +332,21 @@ export const listAllPlans = async (): Promise<AdminPlanRow[]> => {
     return (result.items ?? []).map(mapPlanRow);
 };
 
-export const adminUpdatePlan = async (planId: string, updates: Partial<Record<string, unknown>>): Promise<void> => {
-    const result = await invokeAuthenticatedFunction<BaseResponse>(FUNCTION_NAME, {
+export const adminUpdatePlan = async (
+    planId: string,
+    updates: Partial<Record<string, unknown>>,
+    stepUpChallengeId: string,
+    reason: string,
+): Promise<PendingApproval> => {
+    const result = await invokeAuthenticatedFunction<BaseResponse & PendingApproval>(FUNCTION_NAME, {
         action: "admin_update_plan",
         planId,
         ...updates,
+        stepUpChallengeId,
+        reason,
     });
-    if (!result.ok) throw new Error(result.error || "No se pudo actualizar el plan.");
+    if (!result.ok) throw new Error(result.error || "No se pudo solicitar la actualización del plan.");
+    return result;
 };
 
 export const adminCreatePlan = async (input: Record<string, unknown>): Promise<void> => {
@@ -315,21 +365,36 @@ export const listDiscounts = async (): Promise<AdminDiscountRow[]> => {
     return (result.items ?? []).map(mapDiscountRow);
 };
 
-export const adminCreateDiscount = async (input: Record<string, unknown>): Promise<void> => {
-    const result = await invokeAuthenticatedFunction<BaseResponse>(FUNCTION_NAME, {
+export const adminCreateDiscount = async (
+    input: Record<string, unknown>,
+    stepUpChallengeId: string,
+    reason: string,
+): Promise<PendingApproval> => {
+    const result = await invokeAuthenticatedFunction<BaseResponse & PendingApproval>(FUNCTION_NAME, {
         action: "admin_create_discount",
         ...input,
+        stepUpChallengeId,
+        reason,
     });
-    if (!result.ok) throw new Error(result.error || "No se pudo crear el descuento.");
+    if (!result.ok) throw new Error(result.error || "No se pudo solicitar la creación del descuento.");
+    return result;
 };
 
-export const adminUpdateDiscount = async (discountId: string, updates: Record<string, unknown>): Promise<void> => {
-    const result = await invokeAuthenticatedFunction<BaseResponse>(FUNCTION_NAME, {
+export const adminUpdateDiscount = async (
+    discountId: string,
+    updates: Record<string, unknown>,
+    stepUpChallengeId: string,
+    reason: string,
+): Promise<PendingApproval> => {
+    const result = await invokeAuthenticatedFunction<BaseResponse & PendingApproval>(FUNCTION_NAME, {
         action: "admin_update_discount",
         discountId,
         ...updates,
+        stepUpChallengeId,
+        reason,
     });
-    if (!result.ok) throw new Error(result.error || "No se pudo actualizar el descuento.");
+    if (!result.ok) throw new Error(result.error || "No se pudo solicitar la actualización del descuento.");
+    return result;
 };
 
 /** Correo(s) internos de Simplia que reciben avisos (ej. "negocio listo para activar"). */

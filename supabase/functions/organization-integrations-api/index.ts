@@ -41,6 +41,9 @@ import { trialEmailFingerprint } from "../_shared/trial-identity.ts";
 import { parsePurgeStorageTargets } from "../_shared/organization-purge.ts";
 import { requireCapabilityForAction, resolveInternalRoleCodes } from "../_shared/internal-auth.ts";
 import type { InternalCapability } from "../_shared/internal-permissions.ts";
+import { requireVerifiedStepUp } from "../_shared/step-up.ts";
+import { createApprovalRequest, decideApprovalRequest, registerApprovalExecutor } from "../_shared/approvals.ts";
+import { logAuditEvent, resolveRequestIp } from "../_shared/audit-log.ts";
 
 const corsHeaders = {
     "Access-Control-Allow-Origin": "*",
@@ -81,6 +84,10 @@ const ORG_INTEGRATIONS_ACTION_CAPABILITIES: Record<string, InternalCapability[]>
     admin_update_discount: FINANCE_WRITE,
     admin_get_notification_emails: FINANCE_READ,
     admin_update_notification_emails: FINANCE_WRITE,
+    // Decide (aprueba/rechaza) las solicitudes creadas por las 5 acciones de
+    // arriba que pasan por maker/checker (ver el bloque de ejecutores más
+    // abajo) — misma capacidad que internal-admin-api exige para decidir.
+    admin_decide_approval_request: ["approve_critical_action"],
 };
 
 type SupabaseClient = ReturnType<typeof createClient<Database>>;
@@ -852,6 +859,245 @@ const assertTrialActivationReady = async (
         throw new Error("La revisión técnica todavía no está cerrada.");
     }
 };
+
+// ------------------------------------------------------------------
+// Ejecutores del motor de aprobaciones maker/checker (_shared/approvals.ts,
+// Fase C) para las acciones financieras/destructivas más críticas de este
+// archivo — extensión de la Fase D descrita en
+// docs/admin/RBAC_INTERNO_SIMPLIALEADS.md §14 ("resto de Fase D"). Cada
+// acción ya NO ejecuta al llamarla: valida y crea una `approval_requests`
+// congelada (ver las 5 funciones `request*` más abajo); solo
+// `admin_decide_approval_request` (capacidad approve_critical_action) la
+// aprueba/rechaza y, si aprueba, corre el ejecutor de aquí con el payload
+// YA VALIDADO al momento de la solicitud — igual que assign_internal_role/
+// revoke_internal_role en internal-admin-api. Corren SOLO dentro de
+// decideApprovalRequest, nunca directamente desde el dispatcher de abajo.
+registerApprovalExecutor("delete_organization", async (supabase, { resourceId, requestedBy }) => {
+    const targetOrganizationId = resourceId;
+    if (!targetOrganizationId) throw new Error("Solicitud de borrado inválida.");
+
+    const { data: org } = await supabase
+        .from("organizations")
+        .select("name")
+        .eq("id", targetOrganizationId)
+        .maybeSingle();
+    if (!org) throw new Error("La organización ya no existe.");
+    const orgName = cleanText((org as UnknownRecord).name);
+
+    const { data: purgeResult, error: purgeError } = await supabase.rpc("purge_organization_data", {
+        p_organization_id: targetOrganizationId,
+    });
+    if (purgeError) throw new Error(purgeError.message);
+
+    const warnings: string[] = [];
+    const storageTargets = parsePurgeStorageTargets(purgeResult);
+    let deletedStorageObjects = 0;
+    for (const [bucket, paths] of Object.entries(storageTargets)) {
+        for (let i = 0; i < paths.length; i += 100) {
+            const chunk = paths.slice(i, i + 100);
+            const { error: storageError } = await supabase.storage.from(bucket).remove(chunk);
+            if (storageError) {
+                warnings.push(`Storage (${bucket}): ${storageError.message}`);
+                break;
+            }
+            deletedStorageObjects += chunk.length;
+        }
+    }
+
+    await logAuditEvent(supabase, {
+        actorUserId: requestedBy,
+        action: "organization.deleted",
+        resourceType: "organization",
+        resourceId: targetOrganizationId,
+        organizationId: targetOrganizationId,
+        previousValue: { name: orgName },
+        riskLevel: "N3",
+    });
+
+    return {
+        deletedStorageObjects,
+        deletedStorageByBucket: Object.fromEntries(Object.entries(storageTargets).map(([bucket, paths]) => [bucket, paths.length])),
+        warning: warnings.length ? warnings.join(" ") : undefined,
+    };
+});
+
+registerApprovalExecutor("update_plan", async (supabase, { resourceId, payload, requestedBy }) => {
+    const planId = resourceId;
+    if (!planId) throw new Error("Solicitud de plan inválida.");
+    const { error } = await supabase.from("subscription_plans").update(asInsert<PublicUpdate<"subscription_plans">>(payload)).eq("id", planId);
+    if (error) throw new Error(error.message);
+    await logAuditEvent(supabase, {
+        actorUserId: requestedBy,
+        action: "plan.updated",
+        resourceType: "subscription_plan",
+        resourceId: planId,
+        newValue: payload,
+        riskLevel: "N2",
+    });
+    return { planId };
+});
+
+registerApprovalExecutor("create_discount", async (supabase, { payload, requestedBy }) => {
+    const raw = payload as UnknownRecord;
+    // La fecha se congeló en el payload tal como la mandó el frontend (para
+    // que el hash de step-up coincidiera) — la conversión a ISO pasa recién
+    // aquí, justo antes de insertar.
+    const insertPayload = {
+        ...raw,
+        starts_at: raw.starts_at ? new Date(String(raw.starts_at)).toISOString() : null,
+        ends_at: raw.ends_at ? new Date(String(raw.ends_at)).toISOString() : null,
+        is_active: true,
+    };
+    const { error } = await supabase.from("billing_discounts").insert(insertPayload as never);
+    if (error) {
+        if (String(error.message).toLowerCase().includes("duplicate")) {
+            throw new Error(`Ya existe un código de descuento "${cleanText(raw.code)}".`);
+        }
+        throw new Error(error.message);
+    }
+    await logAuditEvent(supabase, {
+        actorUserId: requestedBy,
+        action: "discount.created",
+        resourceType: "billing_discount",
+        newValue: insertPayload,
+        riskLevel: "N2",
+    });
+    return { code: raw.code };
+});
+
+registerApprovalExecutor("update_discount", async (supabase, { resourceId, payload, requestedBy }) => {
+    const discountId = resourceId;
+    if (!discountId) throw new Error("Solicitud de descuento inválida.");
+    const raw = payload as UnknownRecord;
+    const updatePayload: UnknownRecord = { ...raw };
+    if ("starts_at" in raw) updatePayload.starts_at = raw.starts_at ? new Date(String(raw.starts_at)).toISOString() : null;
+    if ("ends_at" in raw) updatePayload.ends_at = raw.ends_at ? new Date(String(raw.ends_at)).toISOString() : null;
+    const { error } = await supabase.from("billing_discounts").update(updatePayload as never).eq("id", discountId);
+    if (error) throw new Error(error.message);
+    await logAuditEvent(supabase, {
+        actorUserId: requestedBy,
+        action: "discount.updated",
+        resourceType: "billing_discount",
+        resourceId: discountId,
+        newValue: updatePayload,
+        riskLevel: "N2",
+    });
+    return { discountId };
+});
+
+registerApprovalExecutor("update_billing_period_payment", async (supabase, { resourceId, payload, requestedBy }) => {
+    const billingPeriodId = resourceId;
+    const paymentStatus = cleanText((payload as UnknownRecord).paymentStatus);
+    if (!billingPeriodId || !["pending", "paid", "waived"].includes(paymentStatus)) {
+        throw new Error("Solicitud de pago de período inválida.");
+    }
+    const { data: billingPeriod, error: periodError } = await supabase
+        .from("organization_billing_periods")
+        .select("id, organization_id, period_start, period_end, total_amount_usd, payment_status, organizations(name)")
+        .eq("id", billingPeriodId)
+        .maybeSingle();
+    if (periodError) throw new Error(periodError.message);
+    if (!billingPeriod) throw new Error("No se encontró el período.");
+
+    const wasUnpaid = cleanText((billingPeriod as UnknownRecord).payment_status) === "pending";
+    const { error } = await supabase.from("organization_billing_periods").update({
+        payment_status: paymentStatus,
+        payment_note: cleanText((payload as UnknownRecord).paymentNote) || null,
+        paid_at: paymentStatus === "pending" ? null : new Date().toISOString(),
+        paid_by: paymentStatus === "pending" ? null : requestedBy,
+    }).eq("id", billingPeriodId);
+    if (error) throw new Error(error.message);
+
+    if (paymentStatus !== "pending") {
+        const nowIso = new Date().toISOString();
+        const organizationId = cleanText((billingPeriod as UnknownRecord).organization_id);
+        const { data: subscriptionBefore } = await supabase
+            .from("organization_subscriptions")
+            .select("status, metadata")
+            .eq("organization_id", organizationId)
+            .maybeSingle();
+        const subscriptionMetadata = ((subscriptionBefore as UnknownRecord | null)?.metadata as UnknownRecord | undefined) ?? {};
+        const wasDunningSuspended = cleanText((subscriptionBefore as UnknownRecord | null)?.status) === "suspended"
+            && subscriptionMetadata.billing_dunning === true;
+
+        await Promise.all([
+            supabase.from("billing_dunning_holds").update({
+                status: "released",
+                released_at: nowIso,
+                released_by: requestedBy,
+                release_reason: paymentStatus === "waived"
+                    ? "Período exonerado por administración."
+                    : "Período conciliado manualmente.",
+            }).eq("billing_period_id", billingPeriodId).eq("status", "active"),
+            supabase.from("billing_notification_deliveries").update({
+                status: "suppressed",
+                locked_at: null,
+                next_attempt_at: null,
+                last_error: paymentStatus === "waived" ? "Período exonerado." : "Período pagado.",
+            }).eq("billing_period_id", billingPeriodId).in("status", ["queued", "processing", "failed"]),
+            supabase.from("billing_charge_attempts").update({
+                result: "canceled",
+                executed_at: nowIso,
+                error_message: paymentStatus === "waived" ? "Período exonerado." : "Pago conciliado manualmente.",
+            }).eq("billing_period_id", billingPeriodId).in("result", ["scheduled", "processing"]),
+        ]);
+        await supabase.rpc("suspend_overdue_subscriptions");
+
+        if (paymentStatus === "paid" && wasUnpaid) {
+            try {
+                const ownerEmail = await getOrganizationOwnerEmail(supabase, organizationId);
+                const { data: billingProfile } = await supabase
+                    .from("organization_billing_profiles")
+                    .select("billing_email")
+                    .eq("organization_id", organizationId)
+                    .maybeSingle();
+                const billingEmail = cleanText((billingProfile as UnknownRecord | null)?.billing_email);
+                const recipient = billingEmail || ownerEmail;
+                if (recipient) {
+                    const orgRelation = (billingPeriod as UnknownRecord).organizations;
+                    const orgName = cleanText(Array.isArray(orgRelation)
+                        ? (orgRelation[0] as UnknownRecord | undefined)?.name
+                        : (orgRelation as UnknownRecord | null)?.name);
+                    const templateCode = wasDunningSuspended ? "COB-13" : "COB-12";
+                    const rendered = renderBillingTransactionalEmail({
+                        templateCode,
+                        organizationName: orgName,
+                        amountUsd: (billingPeriod as UnknownRecord).total_amount_usd,
+                        appBaseUrl: cleanText(Deno.env.get("APP_BASE_URL")),
+                    });
+                    await sendAuditedBillingEmail({
+                        supabase,
+                        organizationId,
+                        billingPeriodId,
+                        cycleDueAt: cleanText((billingPeriod as UnknownRecord).period_end),
+                        eventCode: wasDunningSuspended ? "payment_reactivated" : "payment_confirmed",
+                        templateCode,
+                        recipientEmail: recipient,
+                        fallbackEmail: ownerEmail,
+                        recipientSource: billingEmail ? "billing_profile" : "company_owner",
+                        subject: rendered.subject,
+                        html: rendered.html,
+                        idempotencyKey: `billing-admin-paid/${billingPeriodId}`,
+                    });
+                }
+            } catch (mailError) {
+                console.error("No se pudo enviar la confirmación de pago recurrente:", errorMessage(mailError));
+            }
+        }
+    }
+
+    await logAuditEvent(supabase, {
+        actorUserId: requestedBy,
+        action: "billing_period.payment_updated",
+        resourceType: "organization_billing_period",
+        resourceId: billingPeriodId,
+        organizationId: cleanText((billingPeriod as UnknownRecord).organization_id),
+        newValue: payload,
+        riskLevel: "N2",
+    });
+
+    return { billingPeriodId, paymentStatus };
+});
 
 serve(async (req) => {
     if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
@@ -2097,12 +2343,19 @@ serve(async (req) => {
             return jsonResponse({ ok: true, items });
         }
 
+        // N3 (máximo riesgo, irreversible): pasa por maker/checker desde la
+        // extensión de Fase D — ya NO borra al llamarla, crea una solicitud
+        // de aprobación. El ejecutor real vive arriba, junto a serve().
         if (action === "admin_delete_organization") {
             const targetOrganizationId = cleanText(body.targetOrganizationId);
             const confirmName = cleanText(body.confirmName);
+            const stepUpChallengeId = cleanText(body.stepUpChallengeId);
+            const reason = cleanText(body.reason);
             if (!targetOrganizationId || !confirmName) {
                 return jsonResponse({ ok: false, error: "targetOrganizationId y confirmName son obligatorios." }, { status: 400 });
             }
+            if (!stepUpChallengeId) return jsonResponse({ ok: false, error: "Falta la reautenticación reforzada para esta acción." }, { status: 400 });
+            if (reason.length < 4) return jsonResponse({ ok: false, error: "Debes indicar el motivo de la solicitud (mínimo 4 caracteres)." }, { status: 400 });
 
             const { data: org } = await supabase
                 .from("organizations")
@@ -2116,40 +2369,34 @@ serve(async (req) => {
                 return jsonResponse({ ok: false, error: "El nombre de confirmación no coincide con el nombre del negocio." }, { status: 400 });
             }
 
-            // Full DB purge (cw + bre + billing/legal + vault + org-exclusive
-            // auth users + the org row). Returns, per bucket, the Storage
-            // objects SQL cannot delete by itself.
-            const { data: purgeResult, error: purgeError } = await supabase.rpc("purge_organization_data", {
-                p_organization_id: targetOrganizationId,
+            await requireVerifiedStepUp(supabase, profile.userId, stepUpChallengeId, {
+                actionType: "delete_organization",
+                resourceType: "organization",
+                resourceId: targetOrganizationId,
+                payload: { confirmName },
             });
-            if (purgeError) throw new Error(purgeError.message);
-
-            const warnings: string[] = [];
-            const storageTargets = parsePurgeStorageTargets(purgeResult);
-            let deletedStorageObjects = 0;
-            for (const [bucket, paths] of Object.entries(storageTargets)) {
-                for (let i = 0; i < paths.length; i += 100) {
-                    const chunk = paths.slice(i, i + 100);
-                    const { error: storageError } = await supabase.storage.from(bucket).remove(chunk);
-                    if (storageError) {
-                        // Un bucket que falla no debe impedir limpiar los otros:
-                        // la organización ya no existe en la base y estos objetos
-                        // son justamente los que no queremos dejar huérfanos.
-                        warnings.push(`Storage (${bucket}): ${storageError.message}`);
-                        break;
-                    }
-                    deletedStorageObjects += chunk.length;
-                }
-            }
-
-            return jsonResponse({
-                ok: true,
-                deletedStorageObjects,
-                deletedStorageByBucket: Object.fromEntries(
-                    Object.entries(storageTargets).map(([bucket, paths]) => [bucket, paths.length]),
-                ),
-                warning: warnings.length ? warnings.join(" ") : undefined,
+            const request = await createApprovalRequest(supabase, profile.userId, {
+                actionType: "delete_organization",
+                resourceType: "organization",
+                resourceId: targetOrganizationId,
+                payload: { confirmName },
+                riskLevel: "N3",
+                reason,
+                requestStepUpChallengeId: stepUpChallengeId,
+                evidence: { organizationName: cleanText((org as UnknownRecord).name) },
             });
+            await logAuditEvent(supabase, {
+                actorUserId: profile.userId,
+                action: "organization.delete_requested",
+                resourceType: "organization",
+                resourceId: targetOrganizationId,
+                organizationId: targetOrganizationId,
+                reason,
+                riskLevel: "N3",
+                approvalRequestId: request.approvalRequestId,
+                ip: resolveRequestIp(req),
+            });
+            return jsonResponse({ ok: true, pending: true, ...request });
         }
 
         if (action === "admin_update_subscription") {
@@ -2206,16 +2453,26 @@ serve(async (req) => {
         }
 
         // Facturas tab (/admin): manual payment marker, since there is no
-        // automated charge for recurring billing periods yet.
+        // automated charge for recurring billing periods yet. Pasa por
+        // maker/checker (podría usarse para ocultar fraudulentamente un
+        // período impago como pagado/exonerado) — el ejecutor con todos los
+        // efectos en cascada (dunning, suscripción, correo) vive junto a
+        // serve(), registrado como "update_billing_period_payment".
         if (action === "admin_update_billing_period_payment") {
             const billingPeriodId = cleanText(body.billingPeriodId);
             const paymentStatus = cleanText(body.paymentStatus);
+            const paymentNote = cleanText(body.paymentNote);
+            const stepUpChallengeId = cleanText(body.stepUpChallengeId);
+            const reason = cleanText(body.reason);
             if (!billingPeriodId || !["pending", "paid", "waived"].includes(paymentStatus)) {
                 return jsonResponse({ ok: false, error: "billingPeriodId y paymentStatus (pending|paid|waived) son obligatorios." }, { status: 400 });
             }
+            if (!stepUpChallengeId) return jsonResponse({ ok: false, error: "Falta la reautenticación reforzada para esta acción." }, { status: 400 });
+            if (reason.length < 4) return jsonResponse({ ok: false, error: "Debes indicar el motivo de la solicitud (mínimo 4 caracteres)." }, { status: 400 });
+
             const { data: billingPeriod, error: periodError } = await supabase
                 .from("organization_billing_periods")
-                .select("id, organization_id, period_start, period_end, total_amount_usd, payment_status, organizations(name)")
+                .select("id, organization_id")
                 .eq("id", billingPeriodId)
                 .maybeSingle();
             if (periodError) throw new Error(periodError.message);
@@ -2223,96 +2480,35 @@ serve(async (req) => {
                 return jsonResponse({ ok: false, error: "No se encontró el período." }, { status: 404 });
             }
 
-            const wasUnpaid = cleanText((billingPeriod as UnknownRecord).payment_status) === "pending";
-            const { error } = await supabase.from("organization_billing_periods").update({
-                payment_status: paymentStatus,
-                payment_note: cleanText(body.paymentNote) || null,
-                paid_at: paymentStatus === "pending" ? null : new Date().toISOString(),
-                paid_by: paymentStatus === "pending" ? null : profile.userId,
-            }).eq("id", billingPeriodId);
-            if (error) throw new Error(error.message);
-            // Reactivación inmediata: si al marcar pagado/condonado ya no quedan períodos impagos,
-            // el reconciliador reactiva la suscripción suspendida por morosidad (sin esperar al cron).
-            if (paymentStatus !== "pending") {
-                const nowIso = new Date().toISOString();
-                const organizationId = cleanText((billingPeriod as UnknownRecord).organization_id);
-                const { data: subscriptionBefore } = await supabase
-                    .from("organization_subscriptions")
-                    .select("status, metadata")
-                    .eq("organization_id", organizationId)
-                    .maybeSingle();
-                const subscriptionMetadata = ((subscriptionBefore as UnknownRecord | null)?.metadata as UnknownRecord | undefined) ?? {};
-                const wasDunningSuspended = cleanText((subscriptionBefore as UnknownRecord | null)?.status) === "suspended"
-                    && subscriptionMetadata.billing_dunning === true;
-
-                await Promise.all([
-                    supabase.from("billing_dunning_holds").update({
-                        status: "released",
-                        released_at: nowIso,
-                        released_by: profile.userId,
-                        release_reason: paymentStatus === "waived"
-                            ? "Período exonerado por administración."
-                            : "Período conciliado manualmente.",
-                    }).eq("billing_period_id", billingPeriodId).eq("status", "active"),
-                    supabase.from("billing_notification_deliveries").update({
-                        status: "suppressed",
-                        locked_at: null,
-                        next_attempt_at: null,
-                        last_error: paymentStatus === "waived" ? "Período exonerado." : "Período pagado.",
-                    }).eq("billing_period_id", billingPeriodId).in("status", ["queued", "processing", "failed"]),
-                    supabase.from("billing_charge_attempts").update({
-                        result: "canceled",
-                        executed_at: nowIso,
-                        error_message: paymentStatus === "waived" ? "Período exonerado." : "Pago conciliado manualmente.",
-                    }).eq("billing_period_id", billingPeriodId).in("result", ["scheduled", "processing"]),
-                ]);
-                await supabase.rpc("suspend_overdue_subscriptions");
-
-                // A waiver has no customer-facing "payment confirmed" email.
-                // A newly reconciled paid period gets exactly one confirmation.
-                if (paymentStatus === "paid" && wasUnpaid) {
-                    try {
-                        const ownerEmail = await getOrganizationOwnerEmail(supabase, organizationId);
-                        const { data: billingProfile } = await supabase
-                            .from("organization_billing_profiles")
-                            .select("billing_email")
-                            .eq("organization_id", organizationId)
-                            .maybeSingle();
-                        const billingEmail = cleanText((billingProfile as UnknownRecord | null)?.billing_email);
-                        const recipient = billingEmail || ownerEmail;
-                        if (recipient) {
-                            const orgRelation = (billingPeriod as UnknownRecord).organizations;
-                            const orgName = cleanText(Array.isArray(orgRelation)
-                                ? (orgRelation[0] as UnknownRecord | undefined)?.name
-                                : (orgRelation as UnknownRecord | null)?.name);
-                            const templateCode = wasDunningSuspended ? "COB-13" : "COB-12";
-                            const rendered = renderBillingTransactionalEmail({
-                                templateCode,
-                                organizationName: orgName,
-                                amountUsd: (billingPeriod as UnknownRecord).total_amount_usd,
-                                appBaseUrl: cleanText(Deno.env.get("APP_BASE_URL")),
-                            });
-                            await sendAuditedBillingEmail({
-                                supabase,
-                                organizationId,
-                                billingPeriodId,
-                                cycleDueAt: cleanText((billingPeriod as UnknownRecord).period_end),
-                                eventCode: wasDunningSuspended ? "payment_reactivated" : "payment_confirmed",
-                                templateCode,
-                                recipientEmail: recipient,
-                                fallbackEmail: ownerEmail,
-                                recipientSource: billingEmail ? "billing_profile" : "company_owner",
-                                subject: rendered.subject,
-                                html: rendered.html,
-                                idempotencyKey: `billing-admin-paid/${billingPeriodId}`,
-                            });
-                        }
-                    } catch (mailError) {
-                        console.error("No se pudo enviar la confirmación de pago recurrente:", errorMessage(mailError));
-                    }
-                }
-            }
-            return jsonResponse({ ok: true });
+            const payload = { paymentStatus, paymentNote: paymentNote || null };
+            await requireVerifiedStepUp(supabase, profile.userId, stepUpChallengeId, {
+                actionType: "update_billing_period_payment",
+                resourceType: "organization_billing_period",
+                resourceId: billingPeriodId,
+                payload,
+            });
+            const request = await createApprovalRequest(supabase, profile.userId, {
+                actionType: "update_billing_period_payment",
+                resourceType: "organization_billing_period",
+                resourceId: billingPeriodId,
+                payload,
+                riskLevel: "N2",
+                reason,
+                requestStepUpChallengeId: stepUpChallengeId,
+            });
+            await logAuditEvent(supabase, {
+                actorUserId: profile.userId,
+                action: "billing_period.payment_update_requested",
+                resourceType: "organization_billing_period",
+                resourceId: billingPeriodId,
+                organizationId: cleanText((billingPeriod as UnknownRecord).organization_id),
+                newValue: payload,
+                reason,
+                riskLevel: "N2",
+                approvalRequestId: request.approvalRequestId,
+                ip: resolveRequestIp(req),
+            });
+            return jsonResponse({ ok: true, pending: true, ...request });
         }
 
         // Planes tab (/admin): full subscription_plans catalog including
@@ -2333,10 +2529,16 @@ serve(async (req) => {
         // >= 0 checks, 20260710120000_payments_onboarding_gate.sql:12-16 for
         // annual_discount_percent [0,100] and annual_price_usd >= 0 or null)
         // so callers get a readable Spanish error before Postgres would
-        // reject the raw CHECK violation.
+        // reject the raw CHECK violation. Cambiar el precio de un plan en
+        // vivo afecta a todos sus suscriptores — pasa por maker/checker; el
+        // ejecutor "update_plan" (junto a serve()) hace el UPDATE real.
         if (action === "admin_update_plan") {
             const planId = cleanText(body.planId);
+            const stepUpChallengeId = cleanText(body.stepUpChallengeId);
+            const reason = cleanText(body.reason);
             if (!planId) return jsonResponse({ ok: false, error: "planId es obligatorio." }, { status: 400 });
+            if (!stepUpChallengeId) return jsonResponse({ ok: false, error: "Falta la reautenticación reforzada para esta acción." }, { status: 400 });
+            if (reason.length < 4) return jsonResponse({ ok: false, error: "Debes indicar el motivo de la solicitud (mínimo 4 caracteres)." }, { status: 400 });
 
             const updates: UnknownRecord = {};
             const numericFields = [
@@ -2388,9 +2590,34 @@ serve(async (req) => {
             if (!Object.keys(updates).length) {
                 return jsonResponse({ ok: false, error: "Nada que actualizar." }, { status: 400 });
             }
-            const { error } = await supabase.from("subscription_plans").update(asInsert<PublicUpdate<"subscription_plans">>(updates)).eq("id", planId);
-            if (error) throw new Error(error.message);
-            return jsonResponse({ ok: true });
+
+            await requireVerifiedStepUp(supabase, profile.userId, stepUpChallengeId, {
+                actionType: "update_plan",
+                resourceType: "subscription_plan",
+                resourceId: planId,
+                payload: updates,
+            });
+            const request = await createApprovalRequest(supabase, profile.userId, {
+                actionType: "update_plan",
+                resourceType: "subscription_plan",
+                resourceId: planId,
+                payload: updates,
+                riskLevel: "N2",
+                reason,
+                requestStepUpChallengeId: stepUpChallengeId,
+            });
+            await logAuditEvent(supabase, {
+                actorUserId: profile.userId,
+                action: "plan.update_requested",
+                resourceType: "subscription_plan",
+                resourceId: planId,
+                newValue: updates,
+                reason,
+                riskLevel: "N2",
+                approvalRequestId: request.approvalRequestId,
+                ip: resolveRequestIp(req),
+            });
+            return jsonResponse({ ok: true, pending: true, ...request });
         }
 
         // Creates a new plan. code/name/monthly_price_usd/
@@ -2483,7 +2710,11 @@ serve(async (req) => {
             const discountType = cleanText(body.discount_type);
             const value = Number(body.value);
             const appliesTo = cleanText(body.applies_to) || "initial_total";
+            const stepUpChallengeId = cleanText(body.stepUpChallengeId);
+            const reason = cleanText(body.reason);
             if (!code || !label) return jsonResponse({ ok: false, error: "code y label son obligatorios." }, { status: 400 });
+            if (!stepUpChallengeId) return jsonResponse({ ok: false, error: "Falta la reautenticación reforzada para esta acción." }, { status: 400 });
+            if (reason.length < 4) return jsonResponse({ ok: false, error: "Debes indicar el motivo de la solicitud (mínimo 4 caracteres)." }, { status: 400 });
             if (!["percent", "fixed_amount"].includes(discountType)) {
                 return jsonResponse({ ok: false, error: "discount_type debe ser percent o fixed_amount." }, { status: 400 });
             }
@@ -2502,20 +2733,42 @@ serve(async (req) => {
                 return jsonResponse({ ok: false, error: "max_redemptions debe ser un entero positivo." }, { status: 400 });
             }
 
-            const { error } = await supabase.from("billing_discounts").insert({
+            // Guarda las fechas TAL COMO las manda el frontend (sin convertir
+            // a ISO todavía) — el hash de step-up se calcula sobre este mismo
+            // objeto, y el frontend no puede predecir una conversión que
+            // solo ocurre aquí. El ejecutor (junto a serve()) hace la
+            // conversión a ISO justo antes de insertar.
+            const payload = {
                 code, label, discount_type: discountType, value, applies_to: appliesTo,
-                starts_at: body.starts_at ? new Date(String(body.starts_at)).toISOString() : null,
-                ends_at: body.ends_at ? new Date(String(body.ends_at)).toISOString() : null,
+                starts_at: body.starts_at ? cleanText(body.starts_at) : null,
+                ends_at: body.ends_at ? cleanText(body.ends_at) : null,
                 max_redemptions: maxRedemptions,
-                is_active: true,
+            };
+            await requireVerifiedStepUp(supabase, profile.userId, stepUpChallengeId, {
+                actionType: "create_discount",
+                resourceType: "billing_discount",
+                resourceId: null,
+                payload,
             });
-            if (error) {
-                if (String(error.message).toLowerCase().includes("duplicate")) {
-                    return jsonResponse({ ok: false, error: `Ya existe un código de descuento "${code}".` }, { status: 400 });
-                }
-                throw new Error(error.message);
-            }
-            return jsonResponse({ ok: true });
+            const request = await createApprovalRequest(supabase, profile.userId, {
+                actionType: "create_discount",
+                resourceType: "billing_discount",
+                payload,
+                riskLevel: "N2",
+                reason,
+                requestStepUpChallengeId: stepUpChallengeId,
+            });
+            await logAuditEvent(supabase, {
+                actorUserId: profile.userId,
+                action: "discount.create_requested",
+                resourceType: "billing_discount",
+                newValue: payload,
+                reason,
+                riskLevel: "N2",
+                approvalRequestId: request.approvalRequestId,
+                ip: resolveRequestIp(req),
+            });
+            return jsonResponse({ ok: true, pending: true, ...request });
         }
 
         // Partial patch of an existing discount by discountId. Same
@@ -2524,7 +2777,11 @@ serve(async (req) => {
         // admin_update_plan above. Never touches redeemed_count.
         if (action === "admin_update_discount") {
             const discountId = cleanText(body.discountId);
+            const stepUpChallengeId = cleanText(body.stepUpChallengeId);
+            const reason = cleanText(body.reason);
             if (!discountId) return jsonResponse({ ok: false, error: "discountId es obligatorio." }, { status: 400 });
+            if (!stepUpChallengeId) return jsonResponse({ ok: false, error: "Falta la reautenticación reforzada para esta acción." }, { status: 400 });
+            if (reason.length < 4) return jsonResponse({ ok: false, error: "Debes indicar el motivo de la solicitud (mínimo 4 caracteres)." }, { status: 400 });
 
             const updates: UnknownRecord = {};
 
@@ -2594,11 +2851,15 @@ serve(async (req) => {
                 }
                 updates.value = value;
             }
+            // Igual que en admin_create_discount: se guarda la fecha cruda
+            // (sin ISO todavía) para que el hash de step-up coincida con lo
+            // que el frontend puede predecir; la conversión pasa en el
+            // ejecutor "update_discount", justo antes de actualizar.
             if (body.starts_at !== undefined) {
-                updates.starts_at = body.starts_at ? new Date(String(body.starts_at)).toISOString() : null;
+                updates.starts_at = body.starts_at ? cleanText(body.starts_at) : null;
             }
             if (body.ends_at !== undefined) {
-                updates.ends_at = body.ends_at ? new Date(String(body.ends_at)).toISOString() : null;
+                updates.ends_at = body.ends_at ? cleanText(body.ends_at) : null;
             }
             if (body.max_redemptions !== undefined) {
                 const maxRedemptions = body.max_redemptions === null ? null : Number(body.max_redemptions);
@@ -2613,14 +2874,33 @@ serve(async (req) => {
                 return jsonResponse({ ok: false, error: "Nada que actualizar." }, { status: 400 });
             }
 
-            const { error } = await supabase.from("billing_discounts").update(asInsert<PublicUpdate<"billing_discounts">>(updates)).eq("id", discountId);
-            if (error) {
-                if (String(error.message).toLowerCase().includes("duplicate")) {
-                    return jsonResponse({ ok: false, error: `Ya existe un código de descuento "${cleanText(updates.code)}".` }, { status: 400 });
-                }
-                throw new Error(error.message);
-            }
-            return jsonResponse({ ok: true });
+            await requireVerifiedStepUp(supabase, profile.userId, stepUpChallengeId, {
+                actionType: "update_discount",
+                resourceType: "billing_discount",
+                resourceId: discountId,
+                payload: updates,
+            });
+            const request = await createApprovalRequest(supabase, profile.userId, {
+                actionType: "update_discount",
+                resourceType: "billing_discount",
+                resourceId: discountId,
+                payload: updates,
+                riskLevel: "N2",
+                reason,
+                requestStepUpChallengeId: stepUpChallengeId,
+            });
+            await logAuditEvent(supabase, {
+                actorUserId: profile.userId,
+                action: "discount.update_requested",
+                resourceType: "billing_discount",
+                resourceId: discountId,
+                newValue: updates,
+                reason,
+                riskLevel: "N2",
+                approvalRequestId: request.approvalRequestId,
+                ip: resolveRequestIp(req),
+            });
+            return jsonResponse({ ok: true, pending: true, ...request });
         }
 
         // Portal interno (/admin): correo(s) que reciben los avisos internos de
@@ -2653,6 +2933,44 @@ serve(async (req) => {
                 .upsert({ key: "admin_notification_email", value: { email: emails[0], emails } }, { onConflict: "key" });
             if (error) throw new Error(error.message);
             return jsonResponse({ ok: true });
+        }
+
+        // Decide (aprueba/rechaza) las solicitudes creadas por
+        // admin_delete_organization/admin_update_plan/admin_create_discount/
+        // admin_update_discount/admin_update_billing_period_payment de
+        // arriba — mismo motor y misma forma que decide_approval_request en
+        // internal-admin-api (Fase C), pero los ejecutores de estas 5
+        // acciones solo están registrados EN ESTE archivo (cada Edge
+        // Function es un runtime Deno aislado — ver docs/admin/RBAC_INTERNO_SIMPLIALEADS.md §14).
+        if (action === "admin_decide_approval_request") {
+            const approvalRequestId = cleanText(body.approvalRequestId);
+            const decision = cleanText(body.decision);
+            const stepUpChallengeId = cleanText(body.stepUpChallengeId);
+            if (!approvalRequestId) return jsonResponse({ ok: false, error: "Falta la solicitud de aprobación." }, { status: 400 });
+            if (decision !== "approved" && decision !== "rejected") {
+                return jsonResponse({ ok: false, error: "Decisión inválida." }, { status: 400 });
+            }
+            if (!stepUpChallengeId) return jsonResponse({ ok: false, error: "Falta la reautenticación reforzada para esta acción." }, { status: 400 });
+            await requireVerifiedStepUp(supabase, profile.userId, stepUpChallengeId, {
+                actionType: "decide_approval_request",
+                resourceType: "approval_request",
+                resourceId: approvalRequestId,
+                payload: { decision },
+            });
+
+            const result = await decideApprovalRequest(supabase, profile.userId, { approvalRequestId, decision });
+            const isBootstrap = Boolean((result as UnknownRecord).selfApprovedBootstrap);
+            await logAuditEvent(supabase, {
+                actorUserId: profile.userId,
+                action: isBootstrap ? `approval_request.self_approved_bootstrap_${decision}` : `approval_request.${decision}`,
+                resourceType: "approval_request",
+                resourceId: approvalRequestId,
+                newValue: result,
+                riskLevel: isBootstrap ? "N3" : "N2",
+                approvalRequestId,
+                ip: resolveRequestIp(req),
+            });
+            return jsonResponse({ ok: true, ...result });
         }
 
         return jsonResponse({ ok: false, error: `Acción desconocida: ${action}` }, { status: 400 });

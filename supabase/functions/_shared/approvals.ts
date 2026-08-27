@@ -31,6 +31,14 @@ export interface ApprovalExecutorContext {
     resourceId: string | null;
     payload: UnknownRecord;
     requestedBy: string;
+    /**
+     * La Request HTTP que llamó a `decide_approval_request`, cuando el
+     * caller la pasa (payments-onboarding-api la necesita para
+     * `reviewPayment`, que arma URLs con `publicOrigin(req)`). `undefined`
+     * para quien no la pase (p. ej. internal-admin-api, cuyos ejecutores no
+     * la usan) — nunca asumir que está presente sin comprobarlo.
+     */
+    req?: Request;
 }
 
 export type ApprovalExecutor = (supabase: SupabaseClient, ctx: ApprovalExecutorContext) => Promise<UnknownRecord>;
@@ -128,6 +136,7 @@ export async function decideApprovalRequest(
     supabase: SupabaseClient,
     deciderId: string,
     input: { approvalRequestId: string; decision: "approved" | "rejected" },
+    req?: Request,
 ) {
     const { data, error } = await supabase
         .from("approval_requests")
@@ -197,6 +206,7 @@ export async function decideApprovalRequest(
             resourceId: request.resource_id ? String(request.resource_id) : null,
             payload: (request.payload ?? {}) as UnknownRecord,
             requestedBy: String(request.requested_by),
+            req,
         });
         await supabase
             .from("approval_requests")

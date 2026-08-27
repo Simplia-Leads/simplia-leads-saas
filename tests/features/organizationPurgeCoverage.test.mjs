@@ -38,6 +38,7 @@ const sharedHelperPath = path.join(root, "supabase", "functions", "_shared", "or
  * Es la lista que el purge tiene que resolver de una forma u otra.
  */
 const SET_NULL_TENANT_TABLES = [
+    "audit_events",
     "checkout_intents",
     "legal_acceptances",
     "payment_intents",
@@ -64,6 +65,12 @@ const DELIBERATELY_PRESERVED = {
         "memoria antiabuso (SL-PMO-012): borrarla convertiría el purge en un reset gratuito de la prueba",
     trial_lifecycle_events:
         "rastro de auditoría indexado por huella, no por organización",
+    audit_events:
+        "auditoría INMUTABLE de acciones de staff (RBAC interno, Fase A) — debe sobrevivir al borrado del "
+        + "negocio igual que trial_lifecycle_events; encontrado en vivo el 2026-08-28 al verificar la "
+        + "extensión de Fase D (admin_delete_organization vía maker/checker): sin `on delete set null` "
+        + "(migración 20260828120000), cualquier fila de auditoría que referenciara la organización — "
+        + "incluida la propia solicitud de aprobación de su borrado — rompía purge_organization_data.",
 };
 
 const readPurgeMigration = () => {

@@ -27,7 +27,7 @@ import {
     type InternalCapability,
     type InternalRoleCode,
 } from "../_shared/internal-permissions.ts";
-import { computePayloadHash, hasFreshStepUpAssurance } from "../_shared/step-up.ts";
+import { computePayloadHash, hasFreshStepUpAssurance, requireVerifiedStepUp } from "../_shared/step-up.ts";
 import { createApprovalRequest, decideApprovalRequest, isSoleActiveApprover, listApprovalRequests, registerApprovalExecutor } from "../_shared/approvals.ts";
 
 /** Vigencia de un reto de step-up sin verificar (doc §8.2: "Durar máximo cinco minutos"). */
@@ -291,7 +291,7 @@ async function requestAssignInternalRole(supabase: SupabaseClient, ctx: Internal
     if (!targetUserId) throw new Error("Falta el usuario.");
     if (!isInternalRoleCode(roleCode)) throw new Error("Rol interno inválido.");
     if (!stepUpChallengeId) throw new Error("Falta la reautenticación reforzada para esta acción.");
-    await requireVerifiedStepUp(supabase, ctx, stepUpChallengeId, {
+    await requireVerifiedStepUp(supabase, ctx.userId, stepUpChallengeId, {
         actionType: "assign_internal_role",
         resourceType: "internal_staff",
         resourceId: targetUserId,
@@ -344,7 +344,7 @@ async function requestRevokeInternalRole(supabase: SupabaseClient, ctx: Internal
         throw new Error("No puedes revocarte a ti mismo el rol de propietario de plataforma.");
     }
     if (!stepUpChallengeId) throw new Error("Falta la reautenticación reforzada para esta acción.");
-    await requireVerifiedStepUp(supabase, ctx, stepUpChallengeId, {
+    await requireVerifiedStepUp(supabase, ctx.userId, stepUpChallengeId, {
         actionType: "revoke_internal_role",
         resourceType: "internal_staff",
         resourceId: targetUserId,
@@ -398,13 +398,6 @@ async function listAuditEvents(supabase: SupabaseClient, body: UnknownRecord) {
     return { events: data ?? [], total: count ?? 0, limit, offset };
 }
 
-interface StepUpTarget {
-    actionType: string;
-    resourceType?: string | null;
-    resourceId?: string | null;
-    payload: unknown;
-}
-
 async function createStepUpChallenge(supabase: SupabaseClient, ctx: InternalAuthContext, body: UnknownRecord) {
     const actionType = cleanText(body.actionType);
     if (!actionType) throw new Error("Falta el tipo de acción.");
@@ -456,48 +449,6 @@ async function confirmStepUpChallenge(supabase: SupabaseClient, ctx: InternalAut
     if (updateError) throw new Error(updateError.message);
 
     return { challengeId, verified: true };
-}
-
-/**
- * Consume (de un solo uso) un reto de step-up ya verificado, comprobando que
- * está atado exactamente a esta acción/recurso/payload — doc §9.1: "Si el
- * recurso cambia, la solicitud se invalida". Lanza si algo no encaja.
- */
-async function requireVerifiedStepUp(supabase: SupabaseClient, ctx: InternalAuthContext, challengeId: string, target: StepUpTarget) {
-    const { data, error } = await supabase
-        .from("step_up_challenges")
-        .select("id, action_type, resource_type, resource_id, payload_hash, verified_at, expires_at, consumed_at")
-        .eq("id", challengeId)
-        .eq("user_id", ctx.userId)
-        .maybeSingle();
-    if (error) throw new Error(error.message);
-    const challenge = data as UnknownRecord | null;
-    if (!challenge) throw new Error("Falta la reautenticación reforzada para esta acción.");
-    if (challenge.consumed_at) throw new Error("Ese reto de reautenticación ya fue utilizado.");
-    if (!challenge.verified_at) throw new Error("Debes completar la reautenticación reforzada antes de continuar.");
-    if (new Date(cleanText(challenge.expires_at)).getTime() < Date.now()) {
-        throw new Error("La reautenticación reforzada venció. Vuelve a intentarlo.");
-    }
-    if (cleanText(challenge.action_type) !== target.actionType) {
-        throw new Error("La reautenticación no corresponde a esta acción.");
-    }
-    if ((nullableText(challenge.resource_type) ?? null) !== (target.resourceType ?? null)) {
-        throw new Error("La reautenticación no corresponde a este recurso.");
-    }
-    if ((nullableText(challenge.resource_id) ?? null) !== (target.resourceId ?? null)) {
-        throw new Error("La reautenticación no corresponde a este recurso.");
-    }
-    const expectedHash = await computePayloadHash(target.payload);
-    if (cleanText(challenge.payload_hash) !== expectedHash) {
-        throw new Error("Los datos de la acción cambiaron después de la reautenticación. Vuelve a intentarlo.");
-    }
-
-    const { error: consumeError } = await supabase
-        .from("step_up_challenges")
-        .update({ consumed_at: new Date().toISOString() })
-        .eq("id", challengeId)
-        .is("consumed_at", null);
-    if (consumeError) throw new Error(consumeError.message);
 }
 
 Deno.serve(async (req) => {
@@ -576,7 +527,7 @@ Deno.serve(async (req) => {
             if (!approvalRequestId) throw new Error("Falta la solicitud de aprobación.");
             if (decision !== "approved" && decision !== "rejected") throw new Error("Decisión inválida.");
             if (!stepUpChallengeId) throw new Error("Falta la reautenticación reforzada para esta acción.");
-            await requireVerifiedStepUp(supabase, ctx, stepUpChallengeId, {
+            await requireVerifiedStepUp(supabase, ctx.userId, stepUpChallengeId, {
                 actionType: "decide_approval_request",
                 resourceType: "approval_request",
                 resourceId: approvalRequestId,

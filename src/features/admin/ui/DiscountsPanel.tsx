@@ -19,6 +19,8 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { Textarea } from "@/components/ui/textarea";
+import { StepUpDialog } from "@/shared/ui/security/StepUpDialog";
 import { adminCreateDiscount, adminUpdateDiscount, listDiscounts } from "@/infrastructure/supabase/AdminPortalClient";
 import type { AdminDiscountRow, DiscountAppliesTo, DiscountType } from "@/features/admin/model/types";
 import { DISCOUNT_APPLIES_TO_LABELS, DISCOUNT_TYPE_LABELS } from "@/features/admin/model/statusLabels";
@@ -54,27 +56,32 @@ const CreateDiscountDialog = ({ open, onOpenChange, onSaved }: CreateDiscountDia
     const [startsAt, setStartsAt] = useState("");
     const [endsAt, setEndsAt] = useState("");
     const [maxRedemptions, setMaxRedemptions] = useState("");
+    const [reason, setReason] = useState("");
+    const [awaitingStepUp, setAwaitingStepUp] = useState(false);
 
-    const mutation = useMutation({
-        mutationFn: () =>
-            adminCreateDiscount({
-                code: code.trim().toUpperCase(),
-                label: label.trim(),
-                discount_type: discountType,
-                value: Number(value),
-                applies_to: appliesTo,
-                starts_at: startsAt || null,
-                ends_at: endsAt || null,
-                max_redemptions: maxRedemptions.trim() === "" ? null : Number(maxRedemptions),
-            }),
-        onSuccess: () => {
-            toast.success("Descuento creado");
-            onSaved();
-        },
-        onError: (error) => toast.error(error instanceof Error ? error.message : "No se pudo crear el descuento."),
+    const buildPayload = () => ({
+        code: code.trim().toUpperCase(),
+        label: label.trim(),
+        discount_type: discountType,
+        value: Number(value),
+        applies_to: appliesTo,
+        starts_at: startsAt || null,
+        ends_at: endsAt || null,
+        max_redemptions: maxRedemptions.trim() === "" ? null : Number(maxRedemptions),
     });
 
-    const canSave = code.trim().length > 0 && label.trim().length > 0 && value.trim().length > 0;
+    // Un descuento (p. ej. 100%) es riesgo financiero directo — pasa por
+    // maker/checker (extensión de Fase D).
+    const mutation = useMutation({
+        mutationFn: (stepUpChallengeId: string) => adminCreateDiscount(buildPayload(), stepUpChallengeId, reason.trim()),
+        onSuccess: () => {
+            toast.success("Solicitud de descuento enviada — pendiente de aprobación de otra persona.");
+            onSaved();
+        },
+        onError: (error) => toast.error(error instanceof Error ? error.message : "No se pudo solicitar el descuento."),
+    });
+
+    const canSave = code.trim().length > 0 && label.trim().length > 0 && value.trim().length > 0 && reason.trim().length >= 4;
 
     return (
         <Dialog open={open} onOpenChange={(next) => { if (!mutation.isPending) onOpenChange(next); }}>
@@ -188,37 +195,72 @@ const CreateDiscountDialog = ({ open, onOpenChange, onSaved }: CreateDiscountDia
                             placeholder="Sin límite"
                         />
                     </div>
+
+                    <div className="space-y-2">
+                        <Label htmlFor="discount-reason">Motivo</Label>
+                        <Textarea
+                            id="discount-reason"
+                            value={reason}
+                            onChange={(event) => setReason(event.target.value)}
+                            disabled={mutation.isPending}
+                            placeholder="Por qué se crea este descuento (mínimo 4 caracteres) — otra persona debe aprobarlo"
+                        />
+                    </div>
                 </div>
 
                 <DialogFooter>
                     <Button variant="outline" disabled={mutation.isPending} onClick={() => onOpenChange(false)}>
                         Cancelar
                     </Button>
-                    <Button disabled={!canSave || mutation.isPending} onClick={() => mutation.mutate()}>
+                    <Button disabled={!canSave || mutation.isPending} onClick={() => setAwaitingStepUp(true)}>
                         {mutation.isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
-                        Guardar
+                        Solicitar creación
                     </Button>
                 </DialogFooter>
             </DialogContent>
+            {awaitingStepUp && (
+                <StepUpDialog
+                    open={awaitingStepUp}
+                    onOpenChange={setAwaitingStepUp}
+                    title="Confirmar solicitud de descuento"
+                    description="Ingresa tu código 2FA para solicitar este descuento."
+                    target={{ actionType: "create_discount", resourceType: "billing_discount", payload: buildPayload() }}
+                    onVerified={(challengeId) => mutation.mutate(challengeId)}
+                />
+            )}
         </Dialog>
     );
 };
+
+interface ToggleRequest {
+    row: AdminDiscountRow;
+    reason: string;
+}
 
 export const DiscountsPanel = () => {
     const queryClient = useQueryClient();
     const queryKey = ["admin", "discounts"];
     const query = useQuery({ queryKey, queryFn: listDiscounts });
     const [createOpen, setCreateOpen] = useState(false);
+    const [pendingToggle, setPendingToggle] = useState<AdminDiscountRow | null>(null);
+    const [toggleReason, setToggleReason] = useState("");
+    const [awaitingToggleStepUp, setAwaitingToggleStepUp] = useState(false);
 
     const rows: AdminDiscountRow[] = useMemo(() => query.data ?? [], [query.data]);
 
+    // Activar/desactivar un código también pasa por maker/checker
+    // (extensión de Fase D) — un interruptor que ejecutaba de inmediato
+    // ahora abre un diálogo de motivo + step-up.
     const toggleMutation = useMutation({
-        mutationFn: (row: AdminDiscountRow) => adminUpdateDiscount(row.id, { is_active: !row.isActive }),
+        mutationFn: ({ request, stepUpChallengeId }: { request: ToggleRequest; stepUpChallengeId: string }) =>
+            adminUpdateDiscount(request.row.id, { is_active: !request.row.isActive }, stepUpChallengeId, request.reason),
         onSuccess: () => {
-            toast.success("Descuento actualizado");
+            toast.success("Solicitud de cambio enviada — pendiente de aprobación de otra persona.");
+            setPendingToggle(null);
+            setToggleReason("");
             void queryClient.invalidateQueries({ queryKey });
         },
-        onError: (error) => toast.error(error instanceof Error ? error.message : "No se pudo actualizar el descuento."),
+        onError: (error) => toast.error(error instanceof Error ? error.message : "No se pudo solicitar el cambio."),
     });
 
     if (query.isLoading) {
@@ -292,8 +334,8 @@ export const DiscountsPanel = () => {
                                         <TableCell>
                                             <Switch
                                                 checked={row.isActive}
-                                                disabled={toggleMutation.isPending && toggleMutation.variables?.id === row.id}
-                                                onCheckedChange={() => toggleMutation.mutate(row)}
+                                                disabled={toggleMutation.isPending && toggleMutation.variables?.request.row.id === row.id}
+                                                onCheckedChange={() => { setPendingToggle(row); setToggleReason(""); }}
                                             />
                                         </TableCell>
                                     </TableRow>
@@ -312,6 +354,54 @@ export const DiscountsPanel = () => {
                     void queryClient.invalidateQueries({ queryKey });
                 }}
             />
+
+            {pendingToggle && (
+                <Dialog open={Boolean(pendingToggle)} onOpenChange={(next) => { if (!toggleMutation.isPending && !next) setPendingToggle(null); }}>
+                    <DialogContent>
+                        <DialogHeader>
+                            <DialogTitle>{pendingToggle.isActive ? "Desactivar" : "Activar"} descuento {pendingToggle.code}</DialogTitle>
+                            <DialogDescription>Requiere que otra persona apruebe la solicitud.</DialogDescription>
+                        </DialogHeader>
+                        <div className="space-y-2">
+                            <Label htmlFor="discount-toggle-reason">Motivo</Label>
+                            <Textarea
+                                id="discount-toggle-reason"
+                                value={toggleReason}
+                                onChange={(event) => setToggleReason(event.target.value)}
+                                disabled={toggleMutation.isPending}
+                                placeholder="Por qué (mínimo 4 caracteres)"
+                            />
+                        </div>
+                        <DialogFooter>
+                            <Button variant="outline" disabled={toggleMutation.isPending} onClick={() => setPendingToggle(null)}>
+                                Cancelar
+                            </Button>
+                            <Button
+                                disabled={toggleReason.trim().length < 4 || toggleMutation.isPending}
+                                onClick={() => setAwaitingToggleStepUp(true)}
+                            >
+                                {toggleMutation.isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
+                                Solicitar cambio
+                            </Button>
+                        </DialogFooter>
+                    </DialogContent>
+                    {awaitingToggleStepUp && (
+                        <StepUpDialog
+                            open={awaitingToggleStepUp}
+                            onOpenChange={setAwaitingToggleStepUp}
+                            title="Confirmar solicitud"
+                            description="Ingresa tu código 2FA para solicitar este cambio."
+                            target={{
+                                actionType: "update_discount",
+                                resourceType: "billing_discount",
+                                resourceId: pendingToggle.id,
+                                payload: { is_active: !pendingToggle.isActive },
+                            }}
+                            onVerified={(challengeId) => toggleMutation.mutate({ request: { row: pendingToggle, reason: toggleReason.trim() }, stepUpChallengeId: challengeId })}
+                        />
+                    )}
+                </Dialog>
+            )}
         </div>
     );
 };

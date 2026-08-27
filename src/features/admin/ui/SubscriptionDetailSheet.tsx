@@ -37,6 +37,8 @@ import {
     SheetHeader,
     SheetTitle,
 } from "@/components/ui/sheet";
+import { Textarea } from "@/components/ui/textarea";
+import { StepUpDialog } from "@/shared/ui/security/StepUpDialog";
 import type { SubscriptionPlan } from "@/infrastructure/supabase/SubscriptionPlansClient";
 import { adminDeleteOrganization, adminUpdateSubscription } from "@/infrastructure/supabase/AdminPortalClient";
 import {
@@ -67,55 +69,86 @@ const DeleteOrganizationDialog = ({
     onDeleted: () => void;
 }) => {
     const [confirmName, setConfirmName] = useState("");
+    const [reason, setReason] = useState("");
+    const [awaitingStepUp, setAwaitingStepUp] = useState(false);
 
     const mutation = useMutation({
-        mutationFn: () => adminDeleteOrganization(row.organizationId, confirmName.trim()),
+        mutationFn: (stepUpChallengeId: string) => adminDeleteOrganization(row.organizationId, confirmName.trim(), stepUpChallengeId, reason.trim()),
         onSuccess: () => {
-            toast.success(`Negocio "${row.organizationName}" eliminado por completo`);
+            toast.success(`Solicitud de eliminación de "${row.organizationName}" enviada — pendiente de aprobación de otra persona.`);
             onOpenChange(false);
             onDeleted();
         },
-        onError: (err) => toast.error(err instanceof Error ? err.message : "No se pudo eliminar el negocio."),
+        onError: (err) => toast.error(err instanceof Error ? err.message : "No se pudo solicitar la eliminación del negocio."),
     });
 
+    const canSubmit = confirmName.trim() === row.organizationName && reason.trim().length >= 4;
+
     return (
-        <Dialog open={open} onOpenChange={(next) => { if (!mutation.isPending) { setConfirmName(""); onOpenChange(next); } }}>
-            <DialogContent>
-                <DialogHeader>
-                    <DialogTitle>Eliminar {row.organizationName} definitivamente</DialogTitle>
-                    <DialogDescription>
-                        Esto borra TODO el negocio de la base de datos: usuarios, suscripción, perfil de facturación,
-                        historial de cobros, conversaciones y métricas de Chatwoot, configuración inicial, secretos y archivos.
-                        <strong> No se puede deshacer.</strong>
-                    </DialogDescription>
-                </DialogHeader>
-                <div className="space-y-2">
-                    <Label htmlFor={`confirm-delete-${row.organizationId}`}>
-                        Escribe el nombre exacto del negocio para confirmar: <strong>{row.organizationName}</strong>
-                    </Label>
-                    <Input
-                        id={`confirm-delete-${row.organizationId}`}
-                        value={confirmName}
-                        onChange={(event) => setConfirmName(event.target.value)}
-                        placeholder={row.organizationName}
-                        disabled={mutation.isPending}
-                    />
-                </div>
-                <DialogFooter>
-                    <Button variant="outline" disabled={mutation.isPending} onClick={() => onOpenChange(false)}>
-                        Cancelar
-                    </Button>
-                    <Button
-                        variant="destructive"
-                        disabled={confirmName.trim() !== row.organizationName || mutation.isPending}
-                        onClick={() => mutation.mutate()}
-                    >
-                        {mutation.isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Trash2 className="mr-2 h-4 w-4" />}
-                        Eliminar para siempre
-                    </Button>
-                </DialogFooter>
-            </DialogContent>
-        </Dialog>
+        <>
+            <Dialog open={open} onOpenChange={(next) => { if (!mutation.isPending) { setConfirmName(""); setReason(""); onOpenChange(next); } }}>
+                <DialogContent>
+                    <DialogHeader>
+                        <DialogTitle>Eliminar {row.organizationName} definitivamente</DialogTitle>
+                        <DialogDescription>
+                            Esto borra TODO el negocio de la base de datos: usuarios, suscripción, perfil de facturación,
+                            historial de cobros, conversaciones y métricas de Chatwoot, configuración inicial, secretos y archivos.
+                            <strong> No se puede deshacer.</strong> Requiere que otra persona con permiso de aprobación confirme la solicitud.
+                        </DialogDescription>
+                    </DialogHeader>
+                    <div className="space-y-2">
+                        <Label htmlFor={`confirm-delete-${row.organizationId}`}>
+                            Escribe el nombre exacto del negocio para confirmar: <strong>{row.organizationName}</strong>
+                        </Label>
+                        <Input
+                            id={`confirm-delete-${row.organizationId}`}
+                            value={confirmName}
+                            onChange={(event) => setConfirmName(event.target.value)}
+                            placeholder={row.organizationName}
+                            disabled={mutation.isPending}
+                        />
+                    </div>
+                    <div className="space-y-2">
+                        <Label htmlFor={`delete-reason-${row.organizationId}`}>Motivo de la solicitud</Label>
+                        <Textarea
+                            id={`delete-reason-${row.organizationId}`}
+                            value={reason}
+                            onChange={(event) => setReason(event.target.value)}
+                            placeholder="Por qué se elimina este negocio (mínimo 4 caracteres)"
+                            disabled={mutation.isPending}
+                        />
+                    </div>
+                    <DialogFooter>
+                        <Button variant="outline" disabled={mutation.isPending} onClick={() => onOpenChange(false)}>
+                            Cancelar
+                        </Button>
+                        <Button
+                            variant="destructive"
+                            disabled={!canSubmit || mutation.isPending}
+                            onClick={() => setAwaitingStepUp(true)}
+                        >
+                            {mutation.isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Trash2 className="mr-2 h-4 w-4" />}
+                            Solicitar eliminación
+                        </Button>
+                    </DialogFooter>
+                </DialogContent>
+            </Dialog>
+            {awaitingStepUp && (
+                <StepUpDialog
+                    open={awaitingStepUp}
+                    onOpenChange={setAwaitingStepUp}
+                    title="Confirmar solicitud de eliminación"
+                    description="Ingresa tu código 2FA para solicitar la eliminación de este negocio."
+                    target={{
+                        actionType: "delete_organization",
+                        resourceType: "organization",
+                        resourceId: row.organizationId,
+                        payload: { confirmName: confirmName.trim() },
+                    }}
+                    onVerified={(challengeId) => mutation.mutate(challengeId)}
+                />
+            )}
+        </>
     );
 };
 
