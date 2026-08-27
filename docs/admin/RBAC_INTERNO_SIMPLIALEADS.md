@@ -1,8 +1,8 @@
 # RBAC interno del portal /admin — SimpliaLeads
 
-**Versión:** 1.4 (Fase D)
-**Fecha:** 2026-08-27
-**Estado:** Fases A, B, C (fundaciones + 2FA/step-up/sesiones + aprobaciones maker/checker) y D (capacidades finas en los módulos existentes) desplegadas. Fases E-F pendientes.
+**Versión:** 1.5 (extensión de Fase D — maker/checker en acciones financieras/destructivas)
+**Fecha:** 2026-08-28
+**Estado:** Fases A, B, C (fundaciones + 2FA/step-up/sesiones + aprobaciones maker/checker) y D (capacidades finas + maker/checker en las acciones de mayor riesgo) desplegadas. Fases E-F pendientes.
 
 ## Control de documento
 
@@ -13,6 +13,7 @@
 | 1.2 | 2026-08-27 | Fase C: motor de aprobaciones maker/checker (`approval_requests`), asignar/revocar rol pasa de ejecutar directo a solicitar+aprobar. `security_admin` recupera la capacidad de solicitar (la regla completa del documento), `platform_owner` (capacidad `approve_critical_action`) aprueba. Pestaña "Aprobaciones" en Seguridad. |
 | 1.3 | 2026-08-27 | Corrección: excepción de "único aprobador activo" (`isSoleActiveApprover`, migración `20260827140000`) para que un `platform_owner` solitario pueda arrancar el sistema sin depender de SQL manual, sin debilitar la regla de cuatro ojos una vez existe un segundo aprobador. Ver §12. |
 | 1.4 | 2026-08-27 | Fase D: las capacidades finas se enganchan a las 53 acciones `admin_*` que ya existían en `organization-integrations-api`, `payments-onboarding-api`, `support-api` y `provider-status-api`. Nueva pestaña "Resumen" en `/admin`, navegación condicionada por capacidad. Corregido en el camino: el rechazo por falta de capacidad devolvía 500/400 en 3 de los 4 archivos en vez de 403. Ver §13. |
+| 1.5 | 2026-08-28 | Extensión de Fase D: el motor de aprobaciones maker/checker (Fase C) se engancha a las 7 acciones financieras/destructivas más críticas (`admin_delete_organization`, `admin_update_plan`, `admin_create_discount`, `admin_update_discount`, `admin_update_billing_period_payment`, `admin_approve_payment`, `admin_reject_payment`) — cierra el hueco explícito que quedó pendiente en la Fase D (§14) y ataca directamente el problema que motivó todo este RBAC (§1: "un solo admin aprobaba pagos/reembolsos/planes unilateralmente"). Dos bugs reales encontrados y corregidos en la verificación en vivo. Ver §15. |
 
 ## 1. Por qué existe
 
@@ -184,11 +185,40 @@ El gate grueso (`role === 'platform_admin'`) no se toca en ninguno de los 4 arch
 
 Test de regresión puro (sin red): `tests/features/internalAuthCapabilityMap.test.mjs`.
 
-**Deliberadamente fuera de esta fase**: el motor de aprobaciones maker/checker (Fase C) no se enganchó a ninguna de estas 53 acciones — solo protege asignar/revocar rol interno. Extenderlo a planes/descuentos/pagos/eliminar organización/view-as es trabajo aparte, no incluido aquí.
+**Deliberadamente fuera de esta fase**: el motor de aprobaciones maker/checker (Fase C) no se enganchó a ninguna de estas 53 acciones — solo protege asignar/revocar rol interno. Extenderlo a planes/descuentos/pagos/eliminar organización/view-as es trabajo aparte — ver §15, que cierra la mayor parte de ese hueco.
 
-## 14. Qué falta (fases siguientes)
+## 15. Extensión de Fase D — Maker/checker en las 7 acciones financieras/destructivas más críticas (2026-08-28)
 
-- **Resto de Fase D** (deliberadamente no incluido en esta entrega): enganchar el motor de aprobaciones maker/checker (Fase C) al resto del catálogo de acciones críticas del documento (planes, descuentos, pagos, eliminar organización, view-as) — hoy esas acciones solo exigen la capacidad correspondiente, sin doble aprobación.
+El §13 dejó un hueco explícito: la capacidad correcta ya se exigía, pero un solo `finance_admin`/`operations_admin` podía **ejecutar directamente** una acción de alto riesgo — exactamente el problema que motivó este RBAC desde el principio (§1: "un solo admin aprobaba pagos/reembolsos/planes unilateralmente"). Esta extensión engancha el motor de aprobaciones (Fase C, §12) a las 7 acciones de mayor riesgo que ya existían:
+
+| Acción | Archivo | Riesgo | Capacidad para SOLICITAR |
+|---|---|---|---|
+| `admin_delete_organization` | `organization-integrations-api` | N3 — irreversible, borra el negocio completo | `manage_clients` |
+| `admin_update_plan` | `organization-integrations-api` | N2 — afecta a todos los suscriptores en vivo | `manage_finance`\|`manage_plans`\|`manage_discounts` |
+| `admin_create_discount` | `organization-integrations-api` | N2 — un código con `value` alto es una pérdida directa | ídem |
+| `admin_update_discount` | `organization-integrations-api` | N2 — puede reactivar un código ya deshabilitado | ídem |
+| `admin_update_billing_period_payment` | `organization-integrations-api` | N2 — puede marcar "pagado"/"exonerado" sin cobro real | ídem |
+| `admin_approve_payment` | `payments-onboarding-api` | N2 — mueve dinero, activa la cuenta del cliente | ídem |
+| `admin_reject_payment` | `payments-onboarding-api` | N2 — cierra definitivamente un intento de pago | ídem |
+
+Decidir (aprobar/rechazar) exige `approve_critical_action` (hoy solo `platform_owner`), igual que en Fase C. `admin_request_information` (payments-onboarding-api) se deja **fuera a propósito**: no mueve dinero ni decide nada, solo pide más datos al cliente.
+
+**Diseño — por qué CADA archivo tiene su propio "decidir", no uno centralizado.** Cada Edge Function de Supabase es un runtime Deno **aislado**: `_shared/approvals.ts` define `APPROVAL_EXECUTORS` como un objeto a nivel de módulo, así que `registerApprovalExecutor(...)` llamado dentro de `organization-integrations-api` puebla SOLO la copia en memoria de *esa* función — `internal-admin-api`, desplegada por separado, nunca la ve. Por eso `organization-integrations-api` y `payments-onboarding-api` ganaron su propia acción `admin_decide_approval_request` (en vez de reutilizar `decide_approval_request` de `internal-admin-api`), cada una con sus propios ejecutores registrados en su propio archivo, junto a `serve()`. Lo que SÍ sigue centralizado: crear/confirmar el reto de step-up (`create_step_up_challenge`/`confirm_step_up_challenge`) vive solo en `internal-admin-api`, porque `step_up_challenges` es una tabla compartida y cualquier función puede leerla/consumirla — solo la creación necesita saber leer `aal`/`amr` del JWT. `_shared/step-up.ts` ganó `requireVerifiedStepUp()` (antes vivía duplicada dentro de `internal-admin-api`) para que los 3 archivos consuman la MISMA lógica de verificación en vez de reimplementarla.
+
+**El patrón por acción, idéntico a `assign_internal_role`/`revoke_internal_role` de la Fase C**: el handler de la acción ya NO ejecuta — valida el payload (igual que siempre), exige `stepUpChallengeId` + `reason` (mínimo 4 caracteres), y llama `createApprovalRequest(...)`. El trabajo real (el `UPDATE`/`INSERT`/RPC de purga, más sus efectos en cascada — dunning, reactivación de suscripción, correo) se movió **tal cual** a un `registerApprovalExecutor(...)`, que solo corre dentro de `decideApprovalRequest` tras una aprobación real.
+
+**Dos bugs reales encontrados en la verificación en vivo (no hipotéticos):**
+
+1. **El hash de step-up no coincidía para descuentos con fecha de inicio/fin.** El primer intento calculaba el hash de step-up sobre el payload YA CONVERTIDO a `timestamptz` (`new Date(body.starts_at).toISOString()`) — pero el frontend, al crear el reto, solo puede hashear lo que él mismo puede predecir: el string de fecha plano que el usuario tecleó (`"2026-09-01"`). Verificado en vivo: crear un descuento CON fechas fallaba con "Los datos de la acción cambiaron después de la reautenticación" incluso sin haber cambiado nada — un descuento SIN fechas pasaba, lo que ocultaba el bug hasta probar el caso real. Arreglado congelando el payload en su forma CRUDA (el string tal cual lo manda el frontend) tanto para el hash de step-up como para `approval_requests.payload`, y moviendo la conversión a ISO **dentro del ejecutor**, justo antes de escribir — nunca antes. Mismo patrón en `create_discount` y `update_discount`.
+2. **`purge_organization_data` no podía borrar una organización con cualquier fila de auditoría propia.** `audit_events` (Fase A, migración `20260826120000`) referencia `organizations(id)` sin `on delete set null` — la misma clase de landmine que `docs/operacion/BORRADO_DE_NEGOCIO.md` ya documentó para otras 10 tablas el 2026-08-12. Como `admin_delete_organization` ahora registra su propia auditoría (`organization.delete_requested`/`organization.deleted`) con `organizationId` poblado, la solicitud de aprobación de un borrado se auto-bloqueaba: aprobar la eliminación de una organización rompía con `violates foreign key constraint audit_events_organization_id_fkey`. Corregido en `20260828120000_audit_events_organization_fk_set_null.sql` (`on delete set null`, igual que `trial_lifecycle_events`) y añadido a `tests/features/organizationPurgeCoverage.test.mjs` (`SET_NULL_TENANT_TABLES` + `DELIBERATELY_PRESERVED`, con el motivo) para que no vuelva a pasar desapercibido con la próxima tabla de auditoría nueva.
+
+**Verificado en producción** con 3 usuarios de prueba desechables (`finance_admin`, `operations_admin`, `platform_owner`, MFA real vía RFC 6238) y datos fixture 100% desechables (una organización, un plan, un período de facturación y un `payment_intent`, todos con nombres/códigos `qa-fase-d-ext-*`) — **30/30 verificaciones**, incluyendo las 7 acciones de punta a punta: la solicitud NO ejecuta nada mientras está pendiente, el propio solicitante no puede autoaprobarse, quien no tiene la capacidad correcta recibe 403 antes de poder solicitar, otra persona con `approve_critical_action` aprueba y el cambio se aplica de verdad (confirmado leyendo la fila directamente en la base, no solo la respuesta HTTP), un descuento con fechas se crea con los `timestamptz` correctos, y `admin_delete_organization` de verdad purga la organización (incluida su fila de `organization_billing_periods`, en cascada) solo tras la aprobación de otra persona. Para `admin_approve_payment`/`admin_reject_payment` se verificó el candado completo (403 sin capacidad, solicitud pendiente, el `payment_intent` no cambia hasta decidir) y luego se **rechazó** la aprobación en vez de aprobarla, para no ejercitar el envío real de un correo transaccional a una dirección de prueba — la lógica de negocio que ejecuta la aprobación (`reviewPayment`) es código preexistente sin cambios, solo se cambió CÓMO se invoca. Limpieza completa sin filas huérfanas (organización, plan, descuento, período, solicitudes de aprobación, usuarios) — confirmado con un barrido SQL después de la corrida.
+
+**Deliberadamente fuera de esta extensión**: `admin_create_plan` (crear un plan nuevo no afecta a nadie todavía, a diferencia de editar uno en vivo) y "Entrar como administrador" (view-as) — gatearlo detrás de una aprobación asíncrona (hasta 24h) rompería un flujo operativo que se usa muchas veces al día para soporte/onboarding; si se decide controlarlo, un candado más ligero (solo step-up + auditoría, sin segunda persona) es más proporcional y queda para una fase aparte.
+
+## 16. Qué falta (fases siguientes)
+
+- **Resto de la extensión de Fase D** (deliberadamente no incluido): `admin_create_plan` y "Entrar como administrador" (view-as) — ver la nota de alcance al final del §15.
 - **Fase E**: módulo de Marketing (nuevo).
 - **Fase F**: break-glass (procedimiento de emergencia genérico, doc §23 — distinto de la excepción de arranque del §12, que ya está resuelta), políticas de sesión (cierre por inactividad, duración máxima), QA de los 11 roles, cierre de documentación.
 
