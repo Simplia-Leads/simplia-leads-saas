@@ -8187,6 +8187,74 @@ export type Database = {
           },
         ]
       }
+      organization_action_log: {
+        Row: {
+          action: string
+          actor_role: string | null
+          actor_user_id: string | null
+          correlation_id: string | null
+          created_at: string
+          duration_ms: number | null
+          error_message: string | null
+          id: string
+          ip: unknown
+          new_value: Json | null
+          organization_id: string
+          previous_value: Json | null
+          resource_id: string | null
+          resource_type: string | null
+          result: string
+          source: string
+          user_agent: string | null
+        }
+        Insert: {
+          action: string
+          actor_role?: string | null
+          actor_user_id?: string | null
+          correlation_id?: string | null
+          created_at?: string
+          duration_ms?: number | null
+          error_message?: string | null
+          id?: string
+          ip?: unknown
+          new_value?: Json | null
+          organization_id: string
+          previous_value?: Json | null
+          resource_id?: string | null
+          resource_type?: string | null
+          result?: string
+          source: string
+          user_agent?: string | null
+        }
+        Update: {
+          action?: string
+          actor_role?: string | null
+          actor_user_id?: string | null
+          correlation_id?: string | null
+          created_at?: string
+          duration_ms?: number | null
+          error_message?: string | null
+          id?: string
+          ip?: unknown
+          new_value?: Json | null
+          organization_id?: string
+          previous_value?: Json | null
+          resource_id?: string | null
+          resource_type?: string | null
+          result?: string
+          source?: string
+          user_agent?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "organization_action_log_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       organization_billing_periods: {
         Row: {
           base_price_usd: number
@@ -11017,20 +11085,14 @@ export type Database = {
         Args: { p_organization_id: string }
         Returns: Json
       }
+      // PARCHE A MANO — CONSERVAR AL REGENERAR (tests/features/databaseTypesRpcNullability.test.mjs):
+      // `supabase gen types` no modela la nulabilidad de ARGUMENTOS de función,
+      // solo si tienen DEFAULT. Varios parámetros de register_payment_proof
+      // aceptan NULL de verdad (el cobro recurrente llama sin checkout, ver
+      // 20260812130000_recurring_payment_reviews_nullable_checkout) y tanto
+      // billing-email-webhook como payments-onboarding-api los pasan como
+      // `null`. Sin el `| null` de abajo, esas dos funciones no tipan.
       register_payment_proof: {
-        // PARCHE A MANO — CONSERVAR AL REGENERAR ESTE ARCHIVO.
-        //
-        // `supabase gen types` NO modela la nulabilidad de los ARGUMENTOS de una
-        // función: deduce required/optional del DEFAULT de la firma SQL y nunca
-        // emite `| null`. Pero estos parámetros aceptan NULL de verdad
-        // (register_payment_proof se llama con checkout_intent_id nulo en el
-        // cobro recurrente, ver 20260812130000), y billing-email-webhook y
-        // payments-onboarding-api los pasan como null.
-        //
-        // Sin estos `| null` esas dos funciones vuelven a fallar el chequeo de
-        // tipos (18 errores) y el ratchet cae de 19/19 a 17/19.
-        // Lo aplica scripts/gen-database-types.mjs y lo vigila
-        // tests/features/databaseTypesRpcNullability.test.mjs.
         Args: {
           p_amount_declared_usd?: number | null
           p_checkout_intent_id: string | null

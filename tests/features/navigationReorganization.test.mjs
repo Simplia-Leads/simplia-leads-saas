@@ -80,7 +80,7 @@ test("Ajustes oculta Elegir plan después de activar y conserva Facturación dur
 test("operadores y view-as respetan permisos y tier efectivo", () => {
     assert.deepEqual(
         getVisibleSettingsSectionIds(context({ role: "operator" })),
-        ["cuenta"],
+        ["cuenta", "actividad"],
     );
     const trialViewAs = getVisibleSettingsSectionIds(context({
         role: "platform_admin",
@@ -89,7 +89,7 @@ test("operadores y view-as respetan permisos y tier efectivo", () => {
         subscriptionStatus: null,
         planTier: "trial",
     }));
-    assert.deepEqual(trialViewAs, ["cuenta", "notificaciones", "elegir-plan"]);
+    assert.deepEqual(trialViewAs, ["cuenta", "actividad", "notificaciones", "elegir-plan"]);
     const paidViewAs = getVisibleSettingsSectionIds(context({
         role: "platform_admin",
         isAdminViewingAs: true,
@@ -97,7 +97,7 @@ test("operadores y view-as respetan permisos y tier efectivo", () => {
         subscriptionStatus: null,
         planTier: "paid",
     }));
-    assert.deepEqual(paidViewAs, ["cuenta", "notificaciones", "facturacion", "equipo"]);
+    assert.deepEqual(paidViewAs, ["cuenta", "actividad", "notificaciones", "facturacion", "equipo"]);
 });
 
 test("las subrutas de Ajustes son estables y el estado de pago decide la entrada", () => {

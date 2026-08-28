@@ -392,7 +392,15 @@ async function listAuditEvents(supabase: SupabaseClient, body: UnknownRecord) {
     const limit = Math.min(200, Math.max(1, Number(body.limit) || 50));
     const offset = Math.max(0, Number(body.offset) || 0);
     const actorUserId = nullableText(body.actorUserId);
-    const action = nullableText(body.action);
+    // NUNCA leer body.action aquí: es el campo que el router usa para
+    // despachar ("list_audit_events"), así que este filtro viaja bajo un
+    // nombre distinto (actionFilter) — de lo contrario esta consulta filtra
+    // por action = "list_audit_events" y no devuelve nunca ninguna fila real.
+    // Bug real encontrado 2026-08-28 verificando en vivo la Fase 1 de
+    // docs/admin/AUDITORIA_ACCIONES_NEGOCIO.md: el panel "Auditoría" de
+    // Seguridad llevaba mostrando 0 eventos desde que existe pese a haber
+    // filas reales en audit_events.
+    const action = nullableText(body.actionFilter);
     const riskLevel = nullableText(body.riskLevel);
 
     let query = supabase
@@ -403,6 +411,41 @@ async function listAuditEvents(supabase: SupabaseClient, body: UnknownRecord) {
     if (actorUserId) query = query.eq("actor_user_id", actorUserId);
     if (action) query = query.eq("action", action);
     if (riskLevel) query = query.eq("risk_level", riskLevel);
+
+    const { data, error, count } = await query;
+    if (error) throw new Error(error.message);
+
+    return { events: data ?? [], total: count ?? 0, limit, offset };
+}
+
+// Portal detallado de docs/admin/AUDITORIA_ACCIONES_NEGOCIO.md — filtros más
+// ricos que listAuditEvents porque esta vista cruza organizaciones (Simplia
+// necesita poder acotar por negocio, no solo por actor/acción).
+async function listOrganizationActionLog(supabase: SupabaseClient, body: UnknownRecord) {
+    const limit = Math.min(200, Math.max(1, Number(body.limit) || 50));
+    const offset = Math.max(0, Number(body.offset) || 0);
+    const organizationId = nullableText(body.organizationId);
+    const actorUserId = nullableText(body.actorUserId);
+    // Mismo cuidado que en listAuditEvents(): body.action es el campo de
+    // despacho ("list_organization_action_log"), nunca el filtro.
+    const action = nullableText(body.actionFilter);
+    const resourceType = nullableText(body.resourceType);
+    const result = nullableText(body.result);
+    const dateFrom = nullableText(body.dateFrom);
+    const dateTo = nullableText(body.dateTo);
+
+    let query = supabase
+        .from("organization_action_log")
+        .select("id, organization_id, actor_user_id, actor_role, source, action, resource_type, resource_id, previous_value, new_value, result, error_message, created_at", { count: "exact" })
+        .order("created_at", { ascending: false })
+        .range(offset, offset + limit - 1);
+    if (organizationId) query = query.eq("organization_id", organizationId);
+    if (actorUserId) query = query.eq("actor_user_id", actorUserId);
+    if (action) query = query.eq("action", action);
+    if (resourceType) query = query.eq("resource_type", resourceType);
+    if (result) query = query.eq("result", result);
+    if (dateFrom) query = query.gte("created_at", dateFrom);
+    if (dateTo) query = query.lte("created_at", dateTo);
 
     const { data, error, count } = await query;
     if (error) throw new Error(error.message);
@@ -751,6 +794,11 @@ Deno.serve(async (req) => {
         if (action === "list_audit_events") {
             requireCapability(ctx, "view_audit_log");
             return jsonResponse({ ok: true, ...(await listAuditEvents(supabase, body)) });
+        }
+
+        if (action === "list_organization_action_log") {
+            requireCapability(ctx, "view_audit_log");
+            return jsonResponse({ ok: true, ...(await listOrganizationActionLog(supabase, body)) });
         }
 
         // "Entrar como administrador" (view-as): candado ligero — step-up +

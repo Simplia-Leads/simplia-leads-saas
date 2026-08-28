@@ -3,6 +3,7 @@ import { useAuth } from "@/context/useAuth";
 import { hasInternalCapability } from "@/domain/auth/internalPermissions";
 import { InternalStaffPanel } from "./InternalStaffPanel";
 import { AuditLogPanel } from "./AuditLogPanel";
+import { OrganizationActionLogPanel } from "./OrganizationActionLogPanel";
 import { ApprovalsPanel } from "./ApprovalsPanel";
 import { SessionsPanel } from "./SessionsPanel";
 import { BreakGlassPanel } from "./BreakGlassPanel";
@@ -36,7 +37,18 @@ export const SecurityTab = () => {
             </TabsList>
             {canManageStaff && <TabsContent value="staff"><InternalStaffPanel /></TabsContent>}
             {canSeeApprovals && <TabsContent value="approvals"><ApprovalsPanel /></TabsContent>}
-            {canViewAudit && <TabsContent value="audit"><AuditLogPanel /></TabsContent>}
+            {canViewAudit && (
+                <TabsContent value="audit">
+                    <Tabs defaultValue="staff-audit">
+                        <TabsList className="mb-4">
+                            <TabsTrigger value="staff-audit">Staff</TabsTrigger>
+                            <TabsTrigger value="business-audit">Negocios</TabsTrigger>
+                        </TabsList>
+                        <TabsContent value="staff-audit"><AuditLogPanel /></TabsContent>
+                        <TabsContent value="business-audit"><OrganizationActionLogPanel /></TabsContent>
+                    </Tabs>
+                </TabsContent>
+            )}
             <TabsContent value="sessions"><SessionsPanel /></TabsContent>
             <TabsContent value="break-glass"><BreakGlassPanel /></TabsContent>
         </Tabs>

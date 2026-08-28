@@ -20,6 +20,7 @@ import type { InternalCapability } from "../_shared/internal-permissions.ts";
 import { requireVerifiedStepUp } from "../_shared/step-up.ts";
 import { createApprovalRequest, decideApprovalRequest, registerApprovalExecutor } from "../_shared/approvals.ts";
 import { logAuditEvent } from "../_shared/audit-log.ts";
+import { auditedAction } from "../_shared/organization-action-log.ts";
 
 const corsHeaders = {
     "Access-Control-Allow-Origin": "*",
@@ -3634,14 +3635,47 @@ serve(async (req) => {
                 return jsonResponse(await startTrialConversionCheckout(supabase, req, member, body));
             }
             if (action === "list_my_billing_periods") return jsonResponse(await listMyBillingPeriods(supabase, member));
-            if (action === "start_recurring_payment") return jsonResponse(await startRecurringPayment(supabase, member, body));
-            if (action === "upload_recurring_proof") return jsonResponse(await uploadRecurringProof(supabase, member, body));
-            if (action === "submit_recurring_for_review") return jsonResponse(await submitRecurringForReview(supabase, req, member, body));
+            // Instrumentadas con organization_action_log (auditoría de acciones
+            // de negocio, docs/admin/AUDITORIA_ACCIONES_NEGOCIO.md) — el resto de
+            // acciones de este bloque son lectura o quedan fuera de la fase 1.
+            const memberAuditCtx = () => ({
+                supabase,
+                source: "payments-onboarding-api",
+                action,
+                organizationId: member.organizationId,
+                actorUserId: member.userId,
+                ip: resolveClientIp(req),
+                userAgent: req.headers.get("user-agent"),
+            });
+            if (action === "start_recurring_payment") {
+                return await auditedAction(memberAuditCtx(), async () => ({
+                    resourceType: "payment_intent",
+                    response: jsonResponse(await startRecurringPayment(supabase, member, body)),
+                }));
+            }
+            if (action === "upload_recurring_proof") {
+                return await auditedAction(memberAuditCtx(), async () => ({
+                    resourceType: "payment_proof",
+                    response: jsonResponse(await uploadRecurringProof(supabase, member, body)),
+                }));
+            }
+            if (action === "submit_recurring_for_review") {
+                return await auditedAction(memberAuditCtx(), async () => ({
+                    resourceType: "payment_intent",
+                    response: jsonResponse(await submitRecurringForReview(supabase, req, member, body)),
+                }));
+            }
             if (action === "prepare_recurring_payphone_payment") {
-                return jsonResponse(await prepareRecurringPayphonePayment(supabase, req, member, body));
+                return await auditedAction(memberAuditCtx(), async () => ({
+                    resourceType: "payphone_payment",
+                    response: jsonResponse(await prepareRecurringPayphonePayment(supabase, req, member, body)),
+                }));
             }
             if (action === "confirm_recurring_payphone_payment") {
-                return jsonResponse(await confirmRecurringPayphonePayment(supabase, req, member, body));
+                return await auditedAction(memberAuditCtx(), async () => ({
+                    resourceType: "payphone_payment",
+                    response: jsonResponse(await confirmRecurringPayphonePayment(supabase, req, member, body)),
+                }));
             }
             if (action === "list_my_invoices") return jsonResponse(await listMyInvoices(supabase, member));
             if (action === "get_my_invoice") return jsonResponse(await getMyInvoice(supabase, member, body));

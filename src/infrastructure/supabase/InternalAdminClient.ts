@@ -75,7 +75,52 @@ export async function listAuditEvents(params?: { limit?: number; offset?: number
     limit: number;
     offset: number;
 }> {
-    return invokeAuthenticatedFunction(FUNCTION_NAME, { action: "list_audit_events", ...params });
+    // El filtro `action` viaja como `actionFilter`: `action` a secas es el campo
+    // que el router de la Edge Function usa para despachar la acción misma
+    // ("list_audit_events") — reusarlo aquí filtraría por ese literal y nunca
+    // devolvería una fila real.
+    const { action, ...rest } = params ?? {};
+    return invokeAuthenticatedFunction(FUNCTION_NAME, { action: "list_audit_events", actionFilter: action, ...rest });
+}
+
+export interface OrganizationActionLogRow {
+    id: string;
+    organization_id: string;
+    actor_user_id: string | null;
+    actor_role: string | null;
+    source: string;
+    action: string;
+    resource_type: string | null;
+    resource_id: string | null;
+    previous_value: unknown;
+    new_value: unknown;
+    result: "success" | "failure" | "denied";
+    error_message: string | null;
+    created_at: string;
+}
+
+export interface OrganizationActionLogFilters {
+    limit?: number;
+    offset?: number;
+    organizationId?: string;
+    actorUserId?: string;
+    action?: string;
+    resourceType?: string;
+    result?: string;
+    dateFrom?: string;
+    dateTo?: string;
+}
+
+/** Portal detallado ("Negocios" en Seguridad → Auditoría) — requiere view_audit_log. */
+export async function listOrganizationActionLog(params?: OrganizationActionLogFilters): Promise<{
+    events: OrganizationActionLogRow[];
+    total: number;
+    limit: number;
+    offset: number;
+}> {
+    // Mismo cuidado que listAuditEvents(): `action` viaja como `actionFilter`.
+    const { action, ...rest } = params ?? {};
+    return invokeAuthenticatedFunction(FUNCTION_NAME, { action: "list_organization_action_log", actionFilter: action, ...rest });
 }
 
 export interface MfaFactorStatus {

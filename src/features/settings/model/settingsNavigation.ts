@@ -5,6 +5,7 @@ import { canManageOrganization } from '../../../domain/auth/permissions';
 
 export type SettingsSectionId =
     | 'cuenta'
+    | 'actividad'
     | 'notificaciones'
     | 'elegir-plan'
     | 'facturacion'
@@ -18,6 +19,7 @@ export interface SettingsSectionDefinition {
 
 export const SETTINGS_SECTIONS: readonly SettingsSectionDefinition[] = [
     { id: 'cuenta', label: 'Cuenta', description: 'Perfil, negocio y contraseña' },
+    { id: 'actividad', label: 'Actividad', description: 'Historial de acciones de tu negocio' },
     { id: 'notificaciones', label: 'Notificaciones', description: 'Avisos del asistente y reportes' },
     { id: 'elegir-plan', label: 'Elegir plan', description: 'Activa el plan de tu negocio' },
     { id: 'facturacion', label: 'Facturación', description: 'Plan, consumo, pagos y datos fiscales' },
@@ -57,6 +59,7 @@ export const getVisibleSettingsSectionIds = ({
     return SETTINGS_SECTIONS
         .filter((section) => {
             if (section.id === 'cuenta') return true;
+            if (section.id === 'actividad') return true;
             if (section.id === 'notificaciones') return canManage;
             if (section.id === 'elegir-plan') return canManage && isPlanSelectionStage;
             if (section.id === 'facturacion' || section.id === 'equipo') {

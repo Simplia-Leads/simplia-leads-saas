@@ -1,5 +1,5 @@
 import { Navigate, NavLink, Outlet, useLocation } from 'react-router-dom';
-import { Bell, CreditCard, ReceiptText, UserRound, Users } from 'lucide-react';
+import { Bell, CreditCard, History, ReceiptText, UserRound, Users } from 'lucide-react';
 import { useAuth } from '@/context/useAuth';
 import { PageHeader } from '@/shared/ui/brand';
 import {
@@ -13,6 +13,7 @@ import {
 
 const SECTION_ICONS: Record<SettingsSectionId, typeof UserRound> = {
     cuenta: UserRound,
+    actividad: History,
     notificaciones: Bell,
     'elegir-plan': CreditCard,
     facturacion: ReceiptText,

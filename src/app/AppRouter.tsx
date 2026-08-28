@@ -27,6 +27,8 @@ const AccountSection = lazy(() => import("@/features/settings/ui/sections/Accoun
     .then((module) => ({ default: module.AccountSection })));
 const NotificationsSection = lazy(() => import("@/features/settings/ui/sections/NotificationsSection")
     .then((module) => ({ default: module.NotificationsSection })));
+const ActivityLogSection = lazy(() => import("@/features/settings/ui/sections/ActivityLogSection")
+    .then((module) => ({ default: module.ActivityLogSection })));
 const SalesAssistantPage = lazy(() => import("@/features/sales-assistant/ui/SalesAssistantPage")
     .then((module) => ({ default: module.SalesAssistantPage })));
 const IntegrationsPage = lazy(() => import("@/features/integrations/ui/IntegrationsPage"));
@@ -80,6 +82,7 @@ export const AppRouter = () => (
                 >
                     <Route index element={<SettingsIndexRedirect />} />
                     <Route path="cuenta" element={<AccountSection />} />
+                    <Route path="actividad" element={<ActivityLogSection />} />
                     <Route path="notificaciones" element={<NotificationsSection />} />
                     <Route path="elegir-plan" element={<ActivatePlanPage />} />
                     <Route path="facturacion" element={<FacturacionPage />} />

@@ -1,0 +1,82 @@
+# Auditoría interna de clicks y trazabilidad — Registro de cambios de negocio
+
+**Versión:** 1.0 (Fase 1 del roadmap de confiabilidad/observabilidad/auditoría)
+**Fecha:** 2026-08-28
+**Estado:** Desplegado en producción y verificado end-to-end (sin navegador, sesión minteada vía Auth Admin API — ver §7).
+
+## Control de documento
+
+| Versión | Fecha | Cambio |
+|---|---|---|
+| 1.0 | 2026-08-28 | Primera versión: tabla `public.organization_action_log`, helper `auditedAction()`, instrumentación de 16 acciones de autoservicio en `organization-integrations-api` y `payments-onboarding-api`, vista cliente `/ajustes/actividad`, vista portal `/admin` → Seguridad → Auditoría → "Negocios". Corrige de paso un bug preexistente en `list_audit_events` (ver §8). |
+
+## 1. Por qué existe
+
+Antes de esta fase existían dos clases de auditoría, ninguna de las cuales cubría lo que el negocio hace dentro de su propia cuenta:
+
+- **`public.audit_events`** (`docs/admin/RBAC_INTERNO_SIMPLIALEADS.md`) — auditoría del **staff interno de Simplia** (asignar roles, break-glass, aprobaciones, view-as). RLS solo la puede leer `platform_owner`/`security_admin`/`auditor`.
+- **Tablas angostas por feature** (`lead_sql_classifications`, `lead_appointment_status_events`, `lead_qualifying_answers`, `support_ticket_updates`) — auditan datos de negocio generados por el **bot** o por el flujo de soporte, no acciones que un usuario humano del negocio ejecuta en la app (configurar Chatwoot, conectar un canal, subir un comprobante de pago).
+
+No existía ningún mecanismo genérico de "quién hizo clic en qué, cuándo" para usuarios de negocio. Esto le sirve a Simplia para entender en qué punto está un cliente sin tener que preguntarle, y le sirve al negocio para ver su propio historial y para que, si un cliente dice que no hizo algo (o que sí lo hizo y no aplicó), haya un registro verificable.
+
+## 2. Diseño de datos
+
+Nueva tabla `public.organization_action_log` (migración `20260829120000_organization_action_log.sql`), **no** una extensión de `audit_events` — mezclarlas rompería la frontera ya documentada en `supabase/functions/_shared/audit-log.ts`. Sigue el mismo patrón insert-only ya establecido por `lead_sql_classifications`: sin `update`/`delete`, RLS de solo lectura.
+
+Columnas: `organization_id`, `actor_user_id`, `actor_role` (rol del actor al momento de la acción), `source` (Edge Function que la escribió), `action` (código de acción, ej. `save_chatwoot_credentials`), `resource_type`/`resource_id`, `previous_value`/`new_value` (jsonb — **nunca** el body crudo de la request, ver §3), `result` (`success`/`failure`/`denied`), `error_message`, `ip`, `user_agent`, `correlation_id`, `duration_ms`, `created_at`.
+
+RLS (`organization_action_log_read`): `check_is_platform_admin() OR is_organization_member(organization_id)` — el propio negocio ve sus filas, Simplia ve todas. Solo `service_role` puede insertar.
+
+## 3. Backend — `auditedAction()` y la regla de no loguear secretos
+
+`supabase/functions/_shared/organization-action-log.ts` expone `logOrgActionEvent()` (nunca lanza, mismo principio que `logAuditEvent()`) y `auditedAction(ctx, run)`: envuelve la rama de una acción ya existente, cronometra, clasifica el resultado por el status code de la respuesta (401/403 → `denied`, cualquier otro !ok → `failure`, 2xx → `success`) y registra el evento sin cambiar el comportamiento HTTP.
+
+**Regla de seguridad explícita en el archivo**: `previousValue`/`newValue` nunca deben contener tokens, API keys ni secretos crudos — cada llamador arma un resumen explícito de campos seguros (ej. `{ accountId }`, nunca `{ apiToken }`). Es responsabilidad de quien instrumenta una acción nueva, no algo que el helper valide automáticamente.
+
+### Alcance de la Fase 1 (deliberadamente acotado)
+
+Instrumentadas como referencia, **no todas las acciones de autoservicio del proyecto**:
+
+- `organization-integrations-api` (11 acciones): `save_chatwoot_credentials`, `save_pending_meta_ads`, `save_pending_meta_capi`, `save_google_calendar_credential`, `save_bot_openai_key`, `request_activation`, `create_telegram_channel`, `create_website_channel`, `create_whatsapp_channel`, `reconnect_channel`, `delete_channel`.
+- `payments-onboarding-api` (5 acciones, **no 8** — ver nota): `start_recurring_payment`, `upload_recurring_proof`, `submit_recurring_for_review`, `prepare_recurring_payphone_payment`, `confirm_recurring_payphone_payment`.
+
+**Nota sobre el alcance revisado**: el plan original también proponía instrumentar `create_manual_bank_payment`/`upload_payment_proof`/`submit_payment_for_review`. Al implementar se confirmó que esas tres son parte del flujo **público de checkout pre-registro** (`MEMBER_ACTIONS` no las incluye; operan por `token` de `checkout_intents`, sin `member`/`profile` autenticado) — no encajan en el modelo de `organization_action_log`, que asume un actor autenticado dentro de una organización ya existente. Quedan fuera de la Fase 1 a propósito; si en el futuro se quiere auditar el checkout público, necesita un diseño distinto (actor nulo, organización potencialmente nula).
+
+**Extender a más Edge Functions** (`support-api`, `marketing-api`, `onboarding-bre-api`, el resto de `payments-onboarding-api`) es trabajo de una fase futura — el patrón (`auditedAction()` envolviendo la rama existente) ya es reutilizable, solo falta aplicarlo acción por acción.
+
+## 4. Vista cliente — `/ajustes/actividad`
+
+Nueva sección "Actividad" en Ajustes (`ActivityLogSection.tsx`), visible a **todos los roles** (como "Cuenta" — es autoservicio de transparencia, no requiere permisos de administración). Lee `organization_action_log` directamente vía RLS (`src/infrastructure/supabase/OrganizationActionLogClient.ts`), sin pasar por una Edge Function — la RLS ya acota a la organización del usuario autenticado.
+
+## 5. Vista portal — `/admin` → Seguridad → Auditoría → "Negocios"
+
+`SecurityTab.tsx`'s pestaña "Auditoría" ahora tiene dos sub-pestañas: "Staff" (`AuditLogPanel.tsx`, ya existía) y "Negocios" (`OrganizationActionLogPanel.tsx`, nuevo). Filtros: organización, actor, acción, tipo de recurso, resultado, rango de fechas. Visor de diferencias simple (`buildActionDiff()`, `src/domain/audit/actionDiff.ts`) entre `previous_value`/`new_value`. Backend: acción `list_organization_action_log` en `internal-admin-api`, gateada con la capacidad ya existente `view_audit_log` (sin capacidad nueva).
+
+## 6. Etiquetas legibles
+
+`src/domain/audit/organizationActionLabels.ts` (`actionLabel()`) traduce cada código de acción a español para ambas vistas. Espejo Deno en `_shared/organization-action-labels.ts` (Deno no importa de `src/`), paridad forzada por `tests/features/organizationActionLabelsParity.test.mjs`.
+
+## 7. Verificación realizada
+
+Sin navegador disponible en este entorno — mismo patrón que `scripts/regenerate_bot_version.mjs`: sesión minteada vía `admin.auth.admin.generateLink` + `verifyOtp` (ningún correo real se envía), contra **Test 3 Leads SaaS** (`organization_id d9df8297-bf6c-4e5e-8a83-b5e8a97b0fd7`) como negocio de prueba real, y una cuenta `platform_owner` real para el lado del portal. Verificado en producción:
+
+1. `request_activation` (llamada idempotente, Test 3 ya estaba activado — sin efectos secundarios reales) → aparece una fila nueva en `organization_action_log` con `source`, `action`, `resource_type`, `result`, `new_value` correctos.
+2. El propio negocio ve esa fila vía RLS directa (rol `authenticated`, sin service role).
+3. El mismo negocio, consultando otra organización, recibe 0 filas sin error de RLS.
+4. El portal interno (`internal-admin-api`, `list_organization_action_log`) como `platform_owner` ve la fila filtrando por `organizationId`.
+5. Un usuario de negocio recibe 403 al intentar usar `internal-admin-api`.
+
+## 8. Bug preexistente encontrado y corregido en el camino
+
+Verificando el punto 4 de arriba, `list_organization_action_log` devolvía siempre `total: 0` pese a existir la fila. Causa: el body de la request (`{ action: "list_organization_action_log", organizationId, ... }`) usa `action` como campo de **despacho** (qué acción de la Edge Function ejecutar) — y el código, copiado del patrón ya existente de `listAuditEvents`, leía `body.action` de nuevo como **filtro** de código de acción, filtrando accidentalmente por `action = "list_organization_action_log"` (o `"list_audit_events"`), que ninguna fila real tiene nunca.
+
+Al verificar, se confirmó que **`listAuditEvents` (el panel "Staff" de Auditoría, ya en producción desde la Fase A del RBAC interno) tenía el mismo bug y llevaba mostrando 0 eventos desde que existe**, pese a haber 20 filas reales en `audit_events`. Corregido en ambas funciones: el filtro de código de acción ahora viaja en un campo separado, `actionFilter`, tanto en el body de la request (`internal-admin-api/index.ts`) como en los clientes (`src/infrastructure/supabase/InternalAdminClient.ts`, `listAuditEvents()`/`listOrganizationActionLog()` traducen su parámetro público `action` a `actionFilter` internamente). Verificado en producción tras el fix: `list_audit_events` devuelve `total: 20` (antes: `0`).
+
+**Lección para código futuro en estas Edge Functions basadas en dispatch por `body.action`**: cualquier función de listado que acepte un filtro por "código de acción" debe nombrarlo distinto de `action` a secas, o colisiona con el campo de despacho.
+
+## 9. Qué queda fuera de esta fase (backlog)
+
+- Extender `auditedAction()` a las Edge Functions restantes (`support-api`, `marketing-api`, `onboarding-bre-api`, resto de `payments-onboarding-api`).
+- Exportar/CSV desde el portal.
+- Cruce con `OrgFilter` (click-through desde Suscripciones a la auditoría de esa organización, mismo patrón que Facturas/Activaciones).
+- Retención/purga de `organization_action_log` (hoy crece sin límite, igual que `audit_events`).
