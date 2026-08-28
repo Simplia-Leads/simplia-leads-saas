@@ -13,6 +13,7 @@ Worker independiente que consume `bre_scrape_jobs`, extrae contenido público y 
 - `YOUTUBE_API_KEY` (opcional, cuota gratuita)
 - `BRE_POLL_SECONDS` (por defecto `5`)
 - `BRE_RUN_MODE` (por defecto `loop`): `loop` sondea la cola para siempre (uso local/Docker manual); `once` reclama un solo job, lo procesa y termina (uso en Cloud Run Jobs — ver abajo).
+- `BRE_MAX_PARALLEL_SOURCE_SCRAPES` (por defecto `3`, máximo `5`): cantidad de redes/fuentes no-web que el worker procesa en paralelo después de escanear el sitio web. El sitio web conserva `50 páginas / profundidad 3` para no perder cobertura.
 
 ## Ejecución local (Docker, modo loop)
 

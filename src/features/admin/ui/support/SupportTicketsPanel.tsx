@@ -21,7 +21,7 @@ import type {
     SupportTicketStatus,
     SupportTicketUpdate,
 } from '@/domain/support/types';
-import { SUPPORT_CATEGORY_LABELS, SUPPORT_STATUS_LABELS } from '@/domain/support/supportRules';
+import { SUPPORT_CATEGORY_LABELS, SUPPORT_STATUS_LABELS, supportTicketRequiresInitialAttachment } from '@/domain/support/supportRules';
 import { supportClient } from '@/infrastructure/supabase/SupportClient';
 import { SupportAttachmentGallery } from '@/shared/ui/support/SupportAttachmentGallery';
 import { SupportFilePicker } from '@/shared/ui/support/SupportFilePicker';
@@ -46,6 +46,7 @@ interface TicketDraft {
     contactEmail: string;
     contactPhone: string;
     assignedTo: string;
+    files: File[];
 }
 
 interface TicketEditDraft {
@@ -72,6 +73,7 @@ const EMPTY_TICKET: TicketDraft = {
     contactEmail: '',
     contactPhone: '',
     assignedTo: '',
+    files: [],
 };
 
 const formatDate = (value: string | null) => value
@@ -153,15 +155,28 @@ export const SupportTicketsPanel = ({ tickets, organizations, staff, updates, at
             toast.error('Selecciona una empresa y completa título y descripción.');
             return;
         }
+        if (supportTicketRequiresInitialAttachment(draft.category) && draft.files.length === 0) {
+            toast.error('Adjunta una captura del error para crear un ticket técnico.');
+            return;
+        }
         setSaving(true);
         try {
             const { id } = await supportClient.createTicket({
                 ...draft,
+                initialAttachmentCount: draft.files.length,
                 assignedTo: draft.assignedTo || null,
                 contactName: draft.contactName || null,
                 contactEmail: draft.contactEmail || null,
                 contactPhone: draft.contactPhone || null,
             });
+            let failed = 0;
+            for (const file of draft.files) {
+                try {
+                    await supportClient.uploadAttachment(id, file);
+                } catch {
+                    failed += 1;
+                }
+            }
             await onSaved();
             setCreateOpen(false);
             setDraft(EMPTY_TICKET);
@@ -170,7 +185,7 @@ export const SupportTicketsPanel = ({ tickets, organizations, staff, updates, at
             // puede hacer desde el detalle. Sin esto había que buscarlo a mano en
             // la tabla antes de poder subir una sola foto.
             if (id) setSelectedId(id);
-            toast.success('Ticket creado. Puedes adjuntar capturas aquí mismo.');
+            toast.success(failed > 0 ? 'Ticket creado, pero no se pudieron cargar algunos adjuntos.' : 'Ticket creado.');
         } catch (error) {
             toast.error(error instanceof Error ? error.message : 'No se pudo crear el ticket.');
         } finally {
@@ -316,6 +331,16 @@ export const SupportTicketsPanel = ({ tickets, organizations, staff, updates, at
                         </div>
                         <div className="space-y-2 sm:col-span-2"><Label>Título</Label><Input value={draft.title} onChange={(event) => setDraft({ ...draft, title: event.target.value })} /></div>
                         <div className="space-y-2 sm:col-span-2"><Label>Descripción</Label><Textarea rows={4} value={draft.description} onChange={(event) => setDraft({ ...draft, description: event.target.value })} /></div>
+                        <div className="space-y-2 sm:col-span-2">
+                            <Label>Captura del error {supportTicketRequiresInitialAttachment(draft.category) ? '(obligatoria)' : '(opcional)'}</Label>
+                            <SupportFilePicker
+                                files={draft.files}
+                                onChange={(files) => setDraft({ ...draft, files })}
+                                onReject={(error) => toast.error(error)}
+                                disabled={saving}
+                                label="Adjuntar captura"
+                            />
+                        </div>
                         <div className="space-y-2"><Label>Nombre de contacto</Label><Input value={draft.contactName} onChange={(event) => setDraft({ ...draft, contactName: event.target.value })} /></div>
                         <div className="space-y-2"><Label>Correo de contacto</Label><Input type="email" value={draft.contactEmail} onChange={(event) => setDraft({ ...draft, contactEmail: event.target.value })} /></div>
                     </div>

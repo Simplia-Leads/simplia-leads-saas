@@ -5,6 +5,7 @@ import os
 import subprocess
 import sys
 import time
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import dataclass
 
 import httpx
@@ -92,6 +93,69 @@ def crawl_website(source: dict, limits: dict) -> tuple[list[dict], list[dict]]:
             raise
 
 
+def scrape_source(source: dict, limits: dict) -> tuple[dict, list[dict], list[dict]]:
+    source_id = source["id"]
+    source_type = source["type"]
+    documents: list[dict] = []
+    discovered_sources: list[dict] = []
+    try:
+        normalize_public_url(source["url"])
+        if source_type == "website":
+            documents, discovered_sources = crawl_website(source, limits)
+        else:
+            documents = scrape_social(source_type, source["url"])
+        for document in documents:
+            document["sourceId"] = source_id
+            document["sourceType"] = source_type
+        result = {
+            "sourceId": source_id,
+            "sourceType": source_type,
+            "status": "completed",
+            "pagesProcessed": len(documents),
+        }
+    except PartialExtractionError as exc:
+        documents = exc.documents
+        for document in documents:
+            document["sourceId"] = source_id
+            document["sourceType"] = source_type
+        result = {
+            "sourceId": source_id,
+            "sourceType": source_type,
+            "status": "partial",
+            "pagesProcessed": len(documents),
+            "errorCode": "partial_extraction",
+            "errorMessage": str(exc),
+        }
+    except PlatformBlockedError as exc:
+        result = {
+            "sourceId": source_id,
+            "sourceType": source_type,
+            "status": "platform_blocked",
+            "pagesProcessed": 0,
+            "errorCode": "platform_blocked",
+            "errorMessage": str(exc),
+        }
+    except UnsafeUrlError as exc:
+        result = {
+            "sourceId": source_id,
+            "sourceType": source_type,
+            "status": "failed",
+            "pagesProcessed": 0,
+            "errorCode": "unsafe_url",
+            "errorMessage": str(exc),
+        }
+    except Exception as exc:
+        result = {
+            "sourceId": source_id,
+            "sourceType": source_type,
+            "status": "failed",
+            "pagesProcessed": 0,
+            "errorCode": "extraction_failed",
+            "errorMessage": str(exc)[:1000],
+        }
+    return result, documents, discovered_sources
+
+
 def process_job(api: BreApi, queue_job: dict) -> None:
     message_id = queue_job["msg_id"]
     message = queue_job["message"]
@@ -108,98 +172,29 @@ def process_job(api: BreApi, queue_job: dict) -> None:
     api.call("update_worker_progress", projectId=project_id, runId=run_id, pagesProcessed=0, sourcesCompleted=0)
 
     queued_source_ids = {source["id"] for source in sources}
-    for source in sources:
-        source_id = source["id"]
-        source_type = source["type"]
+    def mark_processing(source: dict) -> None:
         api.call(
             "update_worker_progress",
             projectId=project_id,
             runId=run_id,
-            sourceId=source_id,
+            sourceId=source["id"],
             sourceStatus="processing",
             pagesProcessed=total_pages,
             sourcesCompleted=completed,
         )
-        try:
-            normalize_public_url(source["url"])
-            if source_type == "website":
-                source_documents, discovered = crawl_website(source, limits)
-                discovered_sources.extend(discovered)
-                if discovered:
-                    registered = api.call(
-                        "register_discovered_sources",
-                        projectId=project_id,
-                        runId=run_id,
-                        sources=discovered,
-                    ).get("sources", [])
-                    for discovered_source in registered:
-                        if discovered_source["id"] not in queued_source_ids:
-                            queued_source_ids.add(discovered_source["id"])
-                            sources.append(discovered_source)
-            else:
-                source_documents = scrape_social(source_type, source["url"])
-            for document in source_documents:
-                document["sourceId"] = source_id
-                document["sourceType"] = source_type
-            documents.extend(source_documents)
-            pages = len(source_documents)
-            total_pages += pages
-            result = {
-                "sourceId": source_id,
-                "sourceType": source_type,
-                "status": "completed",
-                "pagesProcessed": pages,
-            }
-        except PartialExtractionError as exc:
-            partial_documents = exc.documents
-            for document in partial_documents:
-                document["sourceId"] = source_id
-                document["sourceType"] = source_type
-            documents.extend(partial_documents)
-            pages = len(partial_documents)
-            total_pages += pages
-            result = {
-                "sourceId": source_id,
-                "sourceType": source_type,
-                "status": "partial",
-                "pagesProcessed": pages,
-                "errorCode": "partial_extraction",
-                "errorMessage": str(exc),
-            }
-        except PlatformBlockedError as exc:
-            result = {
-                "sourceId": source_id,
-                "sourceType": source_type,
-                "status": "platform_blocked",
-                "pagesProcessed": 0,
-                "errorCode": "platform_blocked",
-                "errorMessage": str(exc),
-            }
-        except UnsafeUrlError as exc:
-            result = {
-                "sourceId": source_id,
-                "sourceType": source_type,
-                "status": "failed",
-                "pagesProcessed": 0,
-                "errorCode": "unsafe_url",
-                "errorMessage": str(exc),
-            }
-        except Exception as exc:
-            result = {
-                "sourceId": source_id,
-                "sourceType": source_type,
-                "status": "failed",
-                "pagesProcessed": 0,
-                "errorCode": "extraction_failed",
-                "errorMessage": str(exc)[:1000],
-            }
+
+    def record_result(result: dict, source_documents: list[dict], discovered: list[dict]) -> None:
+        nonlocal completed, total_pages
+        documents.extend(source_documents)
+        discovered_sources.extend(discovered)
+        total_pages += int(result.get("pagesProcessed") or 0)
         completed += 1
         source_results.append(result)
         api.call(
             "update_worker_progress",
             projectId=project_id,
             runId=run_id,
-            sourceId=source_id,
+            sourceId=result["sourceId"],
             sourceStatus=result["status"],
             sourcePagesProcessed=result["pagesProcessed"],
             errorCode=result.get("errorCode"),
@@ -207,6 +202,34 @@ def process_job(api: BreApi, queue_job: dict) -> None:
             pagesProcessed=total_pages,
             sourcesCompleted=completed,
         )
+
+    website_sources = [source for source in sources if source.get("type") == "website"]
+    remaining_sources = [source for source in sources if source.get("type") != "website"]
+
+    for source in website_sources:
+        mark_processing(source)
+        result, source_documents, discovered = scrape_source(source, limits)
+        record_result(result, source_documents, discovered)
+        if discovered:
+            registered = api.call(
+                "register_discovered_sources",
+                projectId=project_id,
+                runId=run_id,
+                sources=discovered,
+            ).get("sources", [])
+            for discovered_source in registered:
+                if discovered_source["id"] not in queued_source_ids:
+                    queued_source_ids.add(discovered_source["id"])
+                    remaining_sources.append(discovered_source)
+
+    max_workers = max(1, min(int(os.getenv("BRE_MAX_PARALLEL_SOURCE_SCRAPES", "3")), 5, len(remaining_sources) or 1))
+    for source in remaining_sources:
+        mark_processing(source)
+    with ThreadPoolExecutor(max_workers=max_workers) as executor:
+        future_sources = {executor.submit(scrape_source, source, limits): source for source in remaining_sources}
+        for future in as_completed(future_sources):
+            result, source_documents, discovered = future.result()
+            record_result(result, source_documents, discovered)
 
     website_ok = any(item["sourceType"] == "website" and item["status"] == "completed" for item in source_results)
     if run_mode == "source_retry":

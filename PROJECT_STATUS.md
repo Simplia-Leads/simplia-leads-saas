@@ -1612,3 +1612,15 @@ Detalle con causa raíz y callejones sin salida: `N8N_WORKFLOW.md` §22-§38.
 - **Rotar los tokens pegados en conversación.** La `service_role` vive en
   `provider_status_cron_jwt`: actualizarla ANTES de revocar la vieja o se rompen
   los crons de monitoreo.
+
+## 42. Ajustes SaaS: soporte, rangos, prerequisitos y onboarding async (2026-08-27)
+
+Implementado el paquete operativo pedido para la plataforma SaaS:
+
+- **Soporte/Ticketing**: los tickets `technical_error` requieren captura o adjunto inicial desde `/ayuda` y desde `/admin > Soporte > Tickets`. `support-api` valida también `initialAttachmentCount`, mantiene descripción obligatoria y registra fecha/hora con `created_at`. Los adjuntos iniciales quedan asociados al ticket y visibles en las galerías existentes.
+- **Rangos de fecha en portal interno**: se creó `AdminDateRangeFilter` sobre el `DateRangePicker` compartido. `/admin > Soporte` filtra Resumen y Tickets por `created_at` con parámetros `dateFrom`/`dateTo` hacia `support-api`; el mismo patrón quedó aplicado en revisión de pagos iniciales, Facturas/casos de cobranza y Operación/incidentes.
+- **Prerequisitos de onboarding**: `/configuracion-inicial` empieza con “Antes de empezar”, basado en `docs/onboarding-cliente/KIT_DATOS_PREVIOS_ONBOARDING_v1.0.md`: navegador moderno, desktop recomendado, conexión, sitio/redes públicas, Google, OpenAI, datos internos y Meta Business cuando aplique.
+- **Ojito de claves**: `PasswordInput` centraliza `Eye`/`EyeOff`, `aria-label`, `autoComplete` y preserva validaciones existentes. Reemplaza los campos de contraseña/secreto en login, registro, reset, cuenta, integraciones, activación admin y onboarding.
+- **Scraping async**: `start_scrape` deja `current_step='internal'` y `status='scraping'`. La UI avanza a Datos internos mientras el worker procesa y muestra estado de análisis con tiempo transcurrido/estimado; `save_internal_data` no fuerza finalización si el scrape sigue corriendo. `finalize_base_context` sigue bloqueando server-side hasta que el website obligatorio complete y existan los once campos base normalizados/resueltos. Para reducir tiempo sin perder cobertura, el worker conserva el crawl web completo de 50 páginas/profundidad 3, procesa primero el sitio para descubrir fuentes y luego corre redes/fuentes restantes en paralelo con concurrencia limitada (`BRE_MAX_PARALLEL_SOURCE_SCRAPES`, default 3, máximo 5).
+
+Nota operativa: redes sociales pueden tardar o bloquear scraping público. La cola/worker se mantiene como procesamiento en segundo plano; el texto visible informa que sitio web suele tomar 1-2 min y redes sociales 2-5 min cuando la plataforma permite lectura pública.

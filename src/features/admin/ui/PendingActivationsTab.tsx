@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { onboardingProjectPath } from "@/app/routes";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { AlertCircle, CheckCircle2, Eye, EyeOff, ExternalLink, Loader2, RefreshCw, RotateCcw, Search, X } from "lucide-react";
+import { AlertCircle, CheckCircle2, ExternalLink, Loader2, RefreshCw, RotateCcw, Search, X } from "lucide-react";
 import { toast } from "sonner";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import {
@@ -21,6 +21,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { PasswordInput } from "@/shared/ui/forms/PasswordInput";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import {
     adminRetryTrialActivation,
@@ -39,12 +40,10 @@ const ActivationForm = ({ row, onActivated }: { row: PendingActivationRow; onAct
     const [chatwootUrl, setChatwootUrl] = useState("");
     const [manualAccountId, setManualAccountId] = useState("");
     const [apiToken, setApiToken] = useState("");
-    const [showApiToken, setShowApiToken] = useState(false);
     // Clave de OpenAI de la APP: la crea Simplia en el Project propio de este
     // cliente (Simplia Leads SaaS - <Negocio>) y cubre reportes + Asistente de Ventas.
     // Es distinta de la clave del bot, que trae y paga el propio negocio.
     const [appOpenAiKey, setAppOpenAiKey] = useState("");
-    const [showAppOpenAiKey, setShowAppOpenAiKey] = useState(false);
     const [whatsappGroupUrl, setWhatsappGroupUrl] = useState("");
     const [error, setError] = useState("");
     const [warning, setWarning] = useState("");
@@ -208,26 +207,15 @@ const ActivationForm = ({ row, onActivated }: { row: PendingActivationRow; onAct
             </div>
             <div className="space-y-2">
                 <Label htmlFor={`apiToken-${row.organizationId}`}>API access token de Chatwoot</Label>
-                <div className="relative">
-                    <Input
-                        id={`apiToken-${row.organizationId}`}
-                        type={showApiToken ? "text" : "password"}
-                        autoComplete="off"
-                        value={apiToken}
-                        onChange={(event) => setApiToken(event.target.value)}
-                        disabled={isPending}
-                        className="pr-10"
-                    />
-                    <button
-                        type="button"
-                        onClick={() => setShowApiToken((current) => !current)}
-                        className="absolute inset-y-0 right-0 flex items-center px-3 text-muted-foreground hover:text-foreground"
-                        aria-label={showApiToken ? "Ocultar token" : "Mostrar token"}
-                        tabIndex={-1}
-                    >
-                        {showApiToken ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-                    </button>
-                </div>
+                <PasswordInput
+                    id={`apiToken-${row.organizationId}`}
+                    autoComplete="off"
+                    value={apiToken}
+                    onChange={(event) => setApiToken(event.target.value)}
+                    disabled={isPending}
+                    revealLabel="Mostrar token"
+                    hideLabel="Ocultar token"
+                />
             </div>
             <div className="space-y-2">
                 <Label htmlFor={`accountId-${row.organizationId}`}>Account ID de Chatwoot</Label>
@@ -252,27 +240,16 @@ const ActivationForm = ({ row, onActivated }: { row: PendingActivationRow; onAct
             </div>
             <div className="space-y-2 rounded-lg border border-dashed p-3">
                 <Label htmlFor={`appOpenAiKey-${row.organizationId}`}>API key de OpenAI de la app</Label>
-                <div className="relative">
-                    <Input
-                        id={`appOpenAiKey-${row.organizationId}`}
-                        type={showAppOpenAiKey ? "text" : "password"}
-                        autoComplete="off"
-                        placeholder="sk-..."
-                        value={appOpenAiKey}
-                        onChange={(event) => setAppOpenAiKey(event.target.value)}
-                        disabled={isPending}
-                        className="pr-10"
-                    />
-                    <button
-                        type="button"
-                        onClick={() => setShowAppOpenAiKey((current) => !current)}
-                        className="absolute inset-y-0 right-0 flex items-center px-3 text-muted-foreground hover:text-foreground"
-                        aria-label={showAppOpenAiKey ? "Ocultar API key" : "Mostrar API key"}
-                        tabIndex={-1}
-                    >
-                        {showAppOpenAiKey ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-                    </button>
-                </div>
+                <PasswordInput
+                    id={`appOpenAiKey-${row.organizationId}`}
+                    autoComplete="off"
+                    placeholder="sk-..."
+                    value={appOpenAiKey}
+                    onChange={(event) => setAppOpenAiKey(event.target.value)}
+                    disabled={isPending}
+                    revealLabel="Mostrar API key"
+                    hideLabel="Ocultar API key"
+                />
                 <div className="text-xs text-muted-foreground">
                     <p>
                         Clave de <strong>Simplia</strong> (nosotros asumimos este costo). Cubre el dashboard, los reportes

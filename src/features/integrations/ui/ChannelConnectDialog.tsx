@@ -13,6 +13,7 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { PasswordInput } from "@/shared/ui/forms/PasswordInput";
 import {
     createTelegramChannel,
     createWebsiteChannel,
@@ -202,9 +203,8 @@ export const ChannelConnectDialog = ({ slug, label, open, onOpenChange, onConnec
                                 </div>
                                 <div className="space-y-2">
                                     <Label htmlFor="whatsapp-token">Token permanente</Label>
-                                    <Input
+                                    <PasswordInput
                                         id="whatsapp-token"
-                                        type="password"
                                         value={apiKey}
                                         onChange={(event) => setApiKey(event.target.value)}
                                         autoComplete="off"

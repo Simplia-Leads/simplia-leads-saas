@@ -32,7 +32,7 @@ export function DateRangePicker({
                         id="date"
                         variant={"outline"}
                         className={cn(
-                            "w-[300px] justify-start text-left font-normal",
+                            "w-full min-w-[260px] justify-start text-left font-normal sm:w-[300px]",
                             !value && "text-muted-foreground"
                         )}
                     >

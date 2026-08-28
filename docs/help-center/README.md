@@ -112,7 +112,7 @@ El cliente, por WhatsApp (si su empresa tiene grupo activo) o por formulario:
 
 1. Selecciona módulo y categoría.
 2. Selecciona urgencia.
-3. Describe lo ocurrido y adjunta una captura si aplica.
+3. Describe lo ocurrido. Si la categoría es `Error técnico`, debe adjuntar al menos una captura/evidencia inicial.
 4. Envía la solicitud (o el agente la registra si llegó por WhatsApp).
 5. Recibe/ve un código `SUP-XXXXXX`, visible después en "Mis solicitudes" con estado, respuesta y opción de reabrir.
 
@@ -123,7 +123,8 @@ Internamente:
 3. Se registra el evento de contacto sin guardar el texto libre en telemetría.
 4. `support-api` intenta notificar por Resend al destino configurado.
 5. Si el correo falla, el ticket se conserva y recibe una nota interna de error.
-6. Un cron (`support_sla_sweep`, cada 30 min) aplica recordatorios y cierre administrativo según la matriz de SLA.
+6. En `/admin` > `Soporte`, Resumen y Tickets comparten filtro de rango de fechas sobre `created_at`.
+7. Un cron (`support_sla_sweep`, cada 30 min) aplica recordatorios y cierre administrativo según la matriz de SLA.
 
 El destinatario de notificación interna vigente es `justin.gomezcoello@simpliaconsulting.com`. Este dato es interno, administrable y no aparece en la pantalla cliente. El grupo de WhatsApp es por empresa, no un canal general.
 

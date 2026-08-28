@@ -66,7 +66,7 @@ const TICKET_CATEGORIES = new Set([
 ]);
 const CHANNEL_TYPES = new Set(["whatsapp_group", "whatsapp_general", "email"]);
 const CHANNEL_STATUSES = new Set(["active", "migrated", "archived"]);
-const SUPPORT_MODULES = new Set(["Acceso", "Dashboard", "Seguimiento", "Conversaciones", "Reportes", "Facturación", "Equipo", "Integraciones", "Otro"]);
+const SUPPORT_MODULES = new Set(["Acceso", "Dashboard", "Seguimiento", "Conversaciones", "Reportes", "Facturación", "Equipo", "Integraciones", "Onboarding", "Otro"]);
 const SUPPORT_EMAIL_FALLBACK = "justin.gomezcoello@simpliaconsulting.com";
 const ALLOWED_ATTACHMENT_TYPES = new Set(["image/png", "image/jpeg", "image/webp", "application/pdf", "video/mp4"]);
 const MAX_ATTACHMENT_BYTES = 10 * 1024 * 1024;
@@ -90,6 +90,14 @@ const asNumber = (value: unknown, fallback = 0) => {
     return Number.isFinite(parsed) ? parsed : fallback;
 };
 const asArray = (value: unknown): unknown[] => Array.isArray(value) ? value : [];
+const maybeIsoDate = (value: unknown, endOfDay = false) => {
+    const text = cleanText(value, 40);
+    if (!text) return null;
+    const date = new Date(text);
+    if (Number.isNaN(date.getTime())) throw new Error("Rango de fechas inválido.");
+    if (endOfDay && /^\d{4}-\d{2}-\d{2}$/.test(text)) date.setUTCHours(23, 59, 59, 999);
+    return date.toISOString();
+};
 const escapeHtml = (value: unknown) => cleanText(value)
     .replaceAll("&", "&amp;")
     .replaceAll("<", "&lt;")
@@ -277,6 +285,9 @@ const submitSupportRequest = async (
         "Facturación": "billing",
         "Integraciones": "configuration",
     } as Record<string, string>)[module] ?? "platform_usage";
+    if (category === "technical_error" && asNumber(body.initialAttachmentCount) < 1) {
+        throw new Error("Adjunta una captura del error para enviar un ticket técnico.");
+    }
     const now = new Date();
     const dueDates = ticketDueDates(now, priority);
 
@@ -888,15 +899,22 @@ const buildMetrics = (tickets: UnknownRecord[], events: UnknownRecord[]) => {
     };
 };
 
-const adminWorkspace = async (supabase: SupabaseClient) => {
-    const since = new Date(Date.now() - (30 * 86400000)).toISOString();
+const adminWorkspace = async (supabase: SupabaseClient, body: UnknownRecord = {}) => {
+    const dateFrom = maybeIsoDate(body.dateFrom);
+    const dateTo = maybeIsoDate(body.dateTo, true);
+    const since = dateFrom ?? new Date(Date.now() - (30 * 86400000)).toISOString();
+    let ticketQuery = supabase.from("support_tickets").select("*, organizations(name)").order("created_at", { ascending: false });
+    if (dateFrom) ticketQuery = ticketQuery.gte("created_at", dateFrom);
+    if (dateTo) ticketQuery = ticketQuery.lte("created_at", dateTo);
+    let eventsQuery = supabase.from("help_center_events").select("event_name, created_at").gte("created_at", since);
+    if (dateTo) eventsQuery = eventsQuery.lte("created_at", dateTo);
     const [settingsResult, videosResult, faqsResult, ticketsResult, channelsResult, eventsResult, updatesResult, attachmentsResult, organizationsResult, staffResult] = await Promise.all([
         supabase.from("help_center_settings").select("*").eq("id", "default").maybeSingle(),
         supabase.from("help_videos").select("*").order("display_order"),
         supabase.from("help_faq_items").select("*").order("category").order("display_order"),
-        supabase.from("support_tickets").select("*, organizations(name)").order("created_at", { ascending: false }),
+        ticketQuery,
         supabase.from("support_channels").select("*, organizations(name)").order("created_at", { ascending: false }),
-        supabase.from("help_center_events").select("event_name, created_at").gte("created_at", since),
+        eventsQuery,
         supabase.from("support_ticket_updates").select("*").order("created_at"),
         supabase.from("support_ticket_attachments").select("*").order("created_at"),
         supabase.from("organizations").select("id, name").order("name"),
@@ -1032,6 +1050,9 @@ const createTicket = async (supabase: SupabaseClient, profile: AuthProfile, body
     const description = cleanText(body.description, 8000);
     const moduleName = cleanText(body.module, 80);
     if (title.length < 4 || description.length < 4 || moduleName.length < 2) throw new Error("Completa título, descripción y módulo.");
+    if (category === "technical_error" && asNumber(body.initialAttachmentCount) < 1) {
+        throw new Error("Adjunta una captura del error para crear un ticket técnico.");
+    }
     const now = new Date();
     const due = ticketDueDates(now, priority);
     const payload = {
@@ -1286,7 +1307,7 @@ Deno.serve(async (req) => {
         requireCapabilityForAction(await resolveEffectiveCapabilities(supabase, admin.userId), action, SUPPORT_ACTION_CAPABILITIES);
 
         if (action === "admin_get_support_workspace") {
-            return jsonResponse({ ok: true, ...(await adminWorkspace(supabase)) });
+            return jsonResponse({ ok: true, ...(await adminWorkspace(supabase, body)) });
         }
 
         if (action === "admin_update_help_settings") {

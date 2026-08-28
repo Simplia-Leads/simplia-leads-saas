@@ -433,7 +433,8 @@ export const buildDynamicQuestions = (fields: ContextFieldV1[]): DynamicQuestion
 export const canFinalizeBaseContext = (
     fields: ContextFieldV1[],
     data: InternalBusinessDataV1 | null | undefined,
-) => buildDynamicQuestions(fields).length === 0
+) => fields.length > 0
+    && buildDynamicQuestions(fields).length === 0
     && Object.keys(validateInternalBusinessData(data)).length === 0;
 
 export const areProvidedSourcesReady = (sources: OnboardingBreSourceV1[]) => {

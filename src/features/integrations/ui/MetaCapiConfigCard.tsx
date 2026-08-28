@@ -9,6 +9,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { PasswordInput } from "@/shared/ui/forms/PasswordInput";
 import { getGuayaquilDateString } from "@/lib/guayaquilTime";
 import { useChatwootAccountId } from "@/hooks/useChatwootAccountId";
 import { useMetaCapiConfig } from "@/hooks/useMetaCapiConfig";
@@ -253,12 +254,11 @@ export const MetaCapiConfigCard = () => {
                                     </Badge>
                                 ) : null}
                             </div>
-                            <Input
+                            <PasswordInput
                                 id="meta-capi-access-token"
                                 value={form.accessToken}
                                 onChange={(event) => updateForm("accessToken", event.target.value)}
                                 placeholder={hasStoredToken ? "Vacío conserva el token guardado" : "EAAB..."}
-                                type="password"
                                 autoComplete="new-password"
                                 disabled={configLoading || savingConfig}
                             />

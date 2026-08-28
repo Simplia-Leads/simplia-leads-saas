@@ -59,6 +59,9 @@ export const SUPPORT_CATEGORY_LABELS: Record<SupportTicketCategory, string> = {
     feature_request: 'Mejora solicitada',
 };
 
+export const supportTicketRequiresInitialAttachment = (category: SupportTicketCategory): boolean =>
+    category === 'technical_error';
+
 export const canViewHelpContent = (
     audienceRoles: UserRole[],
     role: UserRole | null,
@@ -114,4 +117,3 @@ export const getSlaBusinessHours = (priority: SupportTicketPriority): number => 
     p2: 27,
     p3: 45,
 })[priority];
-

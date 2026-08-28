@@ -20,6 +20,7 @@ import { supportClient } from '@/infrastructure/supabase/SupportClient';
 import {
     filterHelpFaqs, filterHelpVideos, formatVideoDuration, HELP_CATEGORY_LABELS,
     MY_TICKET_STATUS_LABELS, SUPPORT_CATEGORY_LABELS,
+    supportTicketRequiresInitialAttachment,
 } from '@/domain/support/supportRules';
 import type { HelpCategory, HelpFaqItem, HelpVideo, MySupportTicket, SupportAttachment, SupportTicketCategory, SupportTicketUpdate } from '@/domain/support/types';
 import { SupportAttachmentGallery } from '@/shared/ui/support/SupportAttachmentGallery';
@@ -27,7 +28,7 @@ import { SupportFilePicker } from '@/shared/ui/support/SupportFilePicker';
 import { PageHeader } from '@/shared/ui/brand';
 
 const CATEGORY_ORDER: HelpCategory[] = ['start', 'onboarding', 'integrations', 'dashboard', 'zero_data', 'sql', 'billing', 'team', 'settings', 'support'];
-const SUPPORT_MODULES = ['Acceso', 'Dashboard', 'Seguimiento', 'Conversaciones', 'Reportes', 'Facturación', 'Equipo', 'Integraciones', 'Otro'];
+const SUPPORT_MODULES = ['Acceso', 'Dashboard', 'Seguimiento', 'Conversaciones', 'Reportes', 'Facturación', 'Equipo', 'Integraciones', 'Onboarding', 'Otro'];
 const TICKET_CATEGORIES = Object.keys(SUPPORT_CATEGORY_LABELS) as SupportTicketCategory[];
 const MAX_ATTACHMENTS = 3;
 const MAX_ATTACHMENT_BYTES = 10 * 1024 * 1024;
@@ -85,7 +86,7 @@ const SupportContact = ({ whatsappUrl }: {
     const [files, setFiles] = useState<File[]>([]);
     const submitMutation = useMutation({
         mutationFn: async () => {
-            const { ticketId, ticketNumber } = await supportClient.submitSupportRequest({ module, urgency, problem, category });
+            const { ticketId, ticketNumber } = await supportClient.submitSupportRequest({ module, urgency, problem, category, initialAttachmentCount: files.length });
             let attachmentsFailed = 0;
             for (const file of files) {
                 try {
@@ -130,6 +131,10 @@ const SupportContact = ({ whatsappUrl }: {
     const contact = () => {
         if (problem.trim().length < 8) {
             toast.error('Describe el problema con un poco más de detalle.');
+            return;
+        }
+        if (supportTicketRequiresInitialAttachment(category) && files.length === 0) {
+            toast.error('Adjunta una captura del error para que soporte pueda revisarlo.');
             return;
         }
         submitMutation.mutate();
@@ -181,7 +186,7 @@ const SupportContact = ({ whatsappUrl }: {
                             <Textarea id="support-problem" rows={4} value={problem} onChange={(event) => setProblem(event.target.value)} placeholder="Indica qué intentabas hacer, qué sucedió y desde cuándo." />
                         </div>
                         <div className="space-y-2 sm:col-span-2">
-                            <Label>Adjuntos (opcional)</Label>
+                            <Label>Adjuntos {supportTicketRequiresInitialAttachment(category) ? '(obligatorio)' : '(opcional)'}</Label>
                             <div className="flex flex-wrap items-center gap-2">
                                 {files.map((file, index) => (
                                     <Badge key={`${file.name}-${index}`} variant="secondary" className="gap-1.5 py-1.5 pl-2.5 pr-1.5">

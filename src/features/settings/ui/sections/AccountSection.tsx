@@ -12,6 +12,7 @@ import {
     updateOrganizationName,
 } from '@/infrastructure/supabase/OrganizationSettingsClient';
 import { PASSWORD_MIN_LENGTH } from '@/domain/auth/passwordPolicy';
+import { PasswordInput } from '@/shared/ui/forms/PasswordInput';
 
 export const AccountSection = () => {
     const { user, role, organizationId, signIn, updatePassword, isAdminViewingAs } = useAuth();
@@ -175,9 +176,8 @@ export const AccountSection = () => {
                     <form onSubmit={(e) => void handleChangePassword(e)} className="space-y-3">
                         <div className="space-y-1">
                             <Label htmlFor="current-password">Contraseña actual</Label>
-                            <Input
+                            <PasswordInput
                                 id="current-password"
-                                type="password"
                                 autoComplete="current-password"
                                 value={currentPassword}
                                 onChange={(e) => setCurrentPassword(e.target.value)}
@@ -187,9 +187,8 @@ export const AccountSection = () => {
                         <div className="grid gap-3 sm:grid-cols-2">
                             <div className="space-y-1">
                                 <Label htmlFor="new-password">Nueva contraseña</Label>
-                                <Input
+                                <PasswordInput
                                     id="new-password"
-                                    type="password"
                                     autoComplete="new-password"
                                     value={newPassword}
                                     onChange={(e) => setNewPassword(e.target.value)}
@@ -198,9 +197,8 @@ export const AccountSection = () => {
                             </div>
                             <div className="space-y-1">
                                 <Label htmlFor="confirm-password">Confirmar nueva contraseña</Label>
-                                <Input
+                                <PasswordInput
                                     id="confirm-password"
-                                    type="password"
                                     autoComplete="new-password"
                                     value={confirmPassword}
                                     onChange={(e) => setConfirmPassword(e.target.value)}

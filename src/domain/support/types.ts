@@ -203,3 +203,8 @@ export interface SupportAdminWorkspace {
     staff: SupportStaffOption[];
     metrics: SupportMetrics;
 }
+
+export interface SupportWorkspaceDateRange {
+    dateFrom?: string;
+    dateTo?: string;
+}

@@ -11,9 +11,10 @@ import {
     CalendarDays,
     Check,
     CheckCircle2,
-    CirclePlus,
     ChevronRight,
+    CirclePlus,
     CircleHelp,
+    Clock3,
     ExternalLink,
     Facebook,
     FileText,
@@ -34,6 +35,7 @@ import {
     Sparkles,
     Target,
     TrendingUp,
+    Wifi,
     Youtube,
     type LucideIcon,
 } from "lucide-react";
@@ -65,6 +67,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { SectionCard } from "@/shared/ui/dashboard/SectionCard";
+import { PasswordInput } from "@/shared/ui/forms/PasswordInput";
 import { BrandPattern, BrandWordmark } from "@/shared/ui/brand";
 import { BUSINESS_DATA_CURRENCIES, emptyInternalBusinessData } from "@/domain/business/internalBusinessData";
 import type {
@@ -1180,6 +1183,7 @@ const ProjectList = () => {
 };
 
 type WizardStage =
+    | "before_start"
     | "sources"
     | "processing"
     | "gaps"
@@ -1195,6 +1199,7 @@ type WizardStage =
     | "review"
     | "connect";
 const STAGES: Array<{ key: WizardStage; label: string }> = [
+    { key: "before_start", label: "Antes de empezar" },
     { key: "sources", label: "Fuentes" },
     { key: "processing", label: "Análisis" },
     { key: "gaps", label: "Confirmar información" },
@@ -1210,6 +1215,45 @@ const STAGES: Array<{ key: WizardStage; label: string }> = [
     { key: "review", label: "Activar asistente" },
     { key: "connect", label: "Activación" },
 ];
+
+const BeforeStartStep = ({ onContinue }: { onContinue: () => void }) => (
+    <div className="mx-auto max-w-5xl space-y-6">
+        <div>
+            <h2 className="text-2xl font-bold">Antes de empezar</h2>
+            <p className="mt-1 text-muted-foreground">Prepara estos accesos y datos para completar la configuración sin pausas operativas.</p>
+        </div>
+        <div className="grid gap-4 md:grid-cols-2">
+            {[
+                { icon: Globe2, title: "Navegador y equipo", text: "Usa Chrome, Edge, Safari o Firefox actualizado. Para configurar claves, archivos y cuentas externas, recomendamos computador de escritorio o laptop." },
+                { icon: Wifi, title: "Conexión estable", text: "El análisis público y la carga de documentos funcionan mejor con internet estable. Las redes sociales pueden tardar o bloquear lectura pública." },
+                { icon: Globe2, title: "Sitio web y redes públicas", text: "Ten listo tu sitio oficial y perfiles públicos. LinkedIn sigue marcado como Próximamente dentro del flujo." },
+                { icon: Receipt, title: "Datos internos", text: "Necesitarás ticket promedio, LTV, CAC y modelo de negocio. Estos datos no se pueden obtener de internet." },
+                { icon: CalendarDays, title: "Google", text: "Prepara una cuenta empresarial con Google Calendar y Gmail, además del cliente OAuth cuando llegues a Activación." },
+                { icon: Bot, title: "OpenAI del asistente", text: "Tu negocio debe traer su API key de OpenAI con saldo para que el asistente conversacional responda." },
+                { icon: Facebook, title: "Meta y WhatsApp", text: "Si usarás canales de Meta, prepara Business Manager, permisos de administrador, número de WhatsApp liberado y tokens permanentes." },
+                { icon: FileText, title: "Catálogo", text: "Si tienes productos o servicios, trae Excel, PDF, Word, CSV, TXT o MD con texto seleccionable, no escaneos." },
+            ].map(({ icon: Icon, title, text }, index) => (
+                <Card key={title} className={POLISHED_CARD_CLASS} style={staggerDelay(index)}>
+                    <CardContent className="flex gap-3 p-4">
+                        <IconBadge icon={Icon} variant="primary" />
+                        <div>
+                            <p className="font-semibold">{title}</p>
+                            <p className="mt-1 text-sm leading-6 text-muted-foreground">{text}</p>
+                        </div>
+                    </CardContent>
+                </Card>
+            ))}
+        </div>
+        <Alert>
+            <ShieldCheck className="h-4 w-4" />
+            <AlertTitle>Las claves se pegan solo en la plataforma</AlertTitle>
+            <AlertDescription>No envíes contraseñas, API keys ni tokens por WhatsApp, correo o documentos. Los campos seguros aparecerán cuando correspondan.</AlertDescription>
+        </Alert>
+        <div className="flex justify-end">
+            <Button size="lg" onClick={onContinue}>Comenzar configuración <ChevronRight className="ml-2 h-4 w-4" /></Button>
+        </div>
+    </div>
+);
 
 const WizardProgress = ({
     stage,
@@ -1383,6 +1427,39 @@ const FriendlyProgressCard = ({
     );
 };
 
+const formatElapsed = (startedAt?: string | null) => {
+    if (!startedAt) return "en cola";
+    const elapsedMs = Date.now() - new Date(startedAt).getTime();
+    if (!Number.isFinite(elapsedMs) || elapsedMs < 0) return "en cola";
+    return formatDurationMs(elapsedMs);
+};
+
+const formatDurationMs = (durationMs: number) => {
+    const totalSeconds = Math.max(0, Math.floor(durationMs / 1000));
+    const minutes = Math.floor(totalSeconds / 60);
+    const seconds = totalSeconds % 60;
+    return minutes > 0 ? `${minutes}m ${String(seconds).padStart(2, "0")}s` : `${seconds}s`;
+};
+
+const analysisEtaLabel = (run: OnboardingBreProjectV1["latestRun"]) => {
+    if (!run?.startedAt || !run.sourcesTotal) return "Calculando tiempo restante.";
+    const elapsedMs = Date.now() - new Date(run.startedAt).getTime();
+    if (!Number.isFinite(elapsedMs) || elapsedMs <= 0) return "Calculando tiempo restante.";
+    if (run.finishedAt || run.sourcesCompleted >= run.sourcesTotal) return "Sin espera pendiente.";
+    if (run.sourcesCompleted <= 0) return "Calculando tiempo restante con la primera fuente.";
+    const averageMsPerSource = elapsedMs / run.sourcesCompleted;
+    const remainingSources = Math.max(run.sourcesTotal - run.sourcesCompleted, 0);
+    return `Aprox. ${formatDurationMs(averageMsPerSource * remainingSources)} restantes.`;
+};
+
+const analysisTimingLabel = (run: OnboardingBreProjectV1["latestRun"], processing: boolean) => {
+    if (!run) return "Preparando cola de análisis.";
+    if (run.finishedAt) return `Terminado en ${formatElapsed(run.startedAt)}.`;
+    if (!processing && run.status === "queued") return "En cola. Normalmente empieza en menos de 1 minuto.";
+    const progress = run.sourcesTotal > 0 ? `${run.sourcesCompleted} de ${run.sourcesTotal} fuentes listas` : "Preparando fuentes";
+    return `Tiempo transcurrido: ${formatElapsed(run.startedAt)}. ${progress}. ${analysisEtaLabel(run)} Estimado habitual: sitio web 1-2 min; redes sociales 2-5 min si la plataforma no bloquea lectura pública.`;
+};
+
 const ProcessingStep = ({
     project,
     onBack,
@@ -1393,6 +1470,7 @@ const ProcessingStep = ({
     onContinue: () => void;
 }) => {
     const queryClient = useQueryClient();
+    const [, setClockTick] = useState(0);
     const retryMutation = useMutation({
         mutationFn: (sourceId: string) => onboardingBreApiClient.retrySource(project.id, sourceId, crypto.randomUUID()),
         onSuccess: () => queryClient.invalidateQueries({ queryKey: projectKey(project.id) }),
@@ -1427,9 +1505,19 @@ const ProcessingStep = ({
         : needsAttention
             ? "Revisa las fuentes marcadas abajo e inténtalo de nuevo."
             : "Ya revisamos tu información pública. Continúa para revisar los datos de tu negocio.";
+    useEffect(() => {
+        if (!processing) return undefined;
+        const interval = window.setInterval(() => setClockTick((current) => current + 1), 1000);
+        return () => window.clearInterval(interval);
+    }, [processing]);
     return (
         <div className="mx-auto max-w-4xl space-y-6">
             <FriendlyProgressCard state={friendlyState} title={friendlyTitle} description={friendlyDescription} />
+            <Alert>
+                <Clock3 className="h-4 w-4" />
+                <AlertTitle>Tiempo de análisis</AlertTitle>
+                <AlertDescription>{analysisTimingLabel(run, processing)}</AlertDescription>
+            </Alert>
             <div className="space-y-3">
                 {displaySources.map((source: any, index: number) => {
                     const sourceDone = source.status === "completed" || source.status === "partial" || source.retryLimitReached;
@@ -1593,20 +1681,28 @@ const MoneyCard = ({ label, info, value, error, onChange, icon, style }: { label
 
 const InternalStep = ({ project, onSaved }: { project: OnboardingBreProjectV1; onSaved: () => void }) => {
     const queryClient = useQueryClient();
+    const [, setClockTick] = useState(0);
     const [data, setData] = useState<InternalBusinessDataV1>(project.internalData || emptyInternalBusinessData());
     const [errors, setErrors] = useState<Record<string, string>>({});
     const mutation = useMutation({
         mutationFn: async () => {
             const withInternalData = await onboardingBreApiClient.saveInternalData(project.id, data);
-            return withInternalData.completionEvent
+            const readyToFinalize = withInternalData.contextFields.length > 0
+                && withInternalData.dynamicQuestions.length === 0
+                && withInternalData.status !== "scraping";
+            return withInternalData.completionEvent || !readyToFinalize
                 ? withInternalData
                 : onboardingBreApiClient.finalizeBaseContext(project.id);
         },
         onSuccess: (updated) => {
             queryClient.setQueryData(projectKey(project.id), updated);
             queryClient.invalidateQueries({ queryKey: ["onboarding-bre", "projects"] });
-            toast.success("Datos internos guardados. Continuamos con tus productos y servicios.");
-            onSaved();
+            if (updated.completionEvent) {
+                toast.success("Datos internos guardados. Continuamos con tus productos y servicios.");
+                onSaved();
+            } else {
+                toast.success("Datos internos guardados. El análisis sigue trabajando en segundo plano.");
+            }
         },
         onError: (error) => toast.error(toSpanishError(error.message)),
     });
@@ -1615,17 +1711,31 @@ const InternalStep = ({ project, onSaved }: { project: OnboardingBreProjectV1; o
         setErrors(nextErrors);
         if (Object.keys(nextErrors).length === 0) mutation.mutate();
     };
+    useEffect(() => {
+        if (project.status !== "scraping") return undefined;
+        const interval = window.setInterval(() => setClockTick((current) => current + 1), 1000);
+        return () => window.clearInterval(interval);
+    }, [project.status]);
     return (
         <div className="space-y-6">
             {mutation.isPending && <LoadingOverlay />}
             <div><h2 className="text-2xl font-bold">Datos internos obligatorios</h2><p className="mt-1 text-muted-foreground">No podemos obtener estos datos automáticamente de tu sitio web o redes; necesitamos que los ingreses tú.</p></div>
+            {project.status === "scraping" && (
+                <Alert>
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                    <AlertTitle>Análisis en segundo plano</AlertTitle>
+                    <AlertDescription>
+                        Puedes llenar estos datos mientras revisamos tu sitio web y redes. {analysisTimingLabel(project.latestRun, true)} Para cerrar esta etapa esperaremos a que termine el análisis público.
+                    </AlertDescription>
+                </Alert>
+            )}
             <div className="grid gap-4 lg:grid-cols-2 2xl:grid-cols-4">
                 <MoneyCard label="Ticket promedio" info={INTERNAL_INFO_SEALS.averageTicket} value={data.averageTicket} error={errors.averageTicket} onChange={(averageTicket) => setData((current) => ({ ...current, averageTicket }))} icon={Receipt} style={staggerDelay(0)} />
                 <MoneyCard label="LTV del cliente" info={INTERNAL_INFO_SEALS.ltv} value={data.ltv} error={errors.ltv} onChange={(ltv) => setData((current) => ({ ...current, ltv }))} icon={TrendingUp} style={staggerDelay(1)} />
                 <MoneyCard label="CAC del negocio" info={INTERNAL_INFO_SEALS.cac} value={data.cac} error={errors.cac} onChange={(cac) => setData((current) => ({ ...current, cac }))} icon={Target} style={staggerDelay(2)} />
                 <Card className="shadow-card animate-fade-in" style={staggerDelay(3)}><CardHeader><div className="flex items-start justify-between"><div><CardTitle className="text-lg">Modelo de negocio</CardTitle><CardDescription>Obligatorio, selección múltiple</CardDescription></div><InfoSeal info={INTERNAL_INFO_SEALS.businessModels} /></div></CardHeader><CardContent className="space-y-3"><div className="grid grid-cols-2 gap-2">{BUSINESS_MODEL_OPTIONS.map((model) => <label key={model} className="flex cursor-pointer items-center gap-2 rounded-lg border p-2 text-sm transition-colors duration-200 hover:bg-muted/40"><Checkbox checked={data.businessModels.includes(model)} onCheckedChange={(checked) => setData((current) => ({ ...current, businessModels: checked ? [...current.businessModels, model] : current.businessModels.filter((item) => item !== model) }))} /><span>{model}</span></label>)}</div>{data.businessModels.includes("Otro") && <Input placeholder="Describe el otro modelo" value={data.otherBusinessModel || ""} onChange={(event) => setData((current) => ({ ...current, otherBusinessModel: event.target.value }))} />}{(errors.businessModels || errors.otherBusinessModel) && <p className="text-sm text-destructive">{errors.businessModels || errors.otherBusinessModel}</p>}</CardContent></Card>
             </div>
-            <div className="flex justify-end"><Button size="lg" disabled={mutation.isPending} onClick={submit}>{mutation.isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Save className="mr-2 h-4 w-4" />}Guardar y continuar a objetivo</Button></div>
+            <div className="flex justify-end"><Button size="lg" disabled={mutation.isPending} onClick={submit}>{mutation.isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Save className="mr-2 h-4 w-4" />}{project.status === "scraping" ? "Guardar datos internos" : "Guardar y continuar a objetivo"}</Button></div>
         </div>
     );
 };
@@ -2791,9 +2901,8 @@ const OpenAiBotKeyCard = ({
                     </div>
                     <div className="space-y-2">
                         <Label htmlFor="openai-bot-key">API key</Label>
-                        <Input
+                        <PasswordInput
                             id="openai-bot-key"
-                            type="password"
                             autoComplete="off"
                             value={apiKey}
                             onChange={(event) => setApiKey(event.target.value)}
@@ -2867,7 +2976,7 @@ const MetaAdsCard = ({
                     </div>
                     <div className="space-y-2">
                         <Label htmlFor="meta-token">Token de larga duración</Label>
-                        <Input id="meta-token" type="password" autoComplete="off" value={longLivedToken} onChange={(event) => setLongLivedToken(event.target.value)} disabled={saving} />
+                        <PasswordInput id="meta-token" autoComplete="off" value={longLivedToken} onChange={(event) => setLongLivedToken(event.target.value)} disabled={saving} />
                         <p className="text-xs text-muted-foreground">Se usa tanto para Meta Ads Insights como para Meta CAPI abajo.</p>
                     </div>
                     <Button size="sm" variant="outline" disabled={saving || !adAccountId.trim() || !longLivedToken.trim()} onClick={handleSave}>
@@ -3102,7 +3211,7 @@ const GoogleCalendarIntegrationCard = ({
                 </div>
                 <div className="space-y-2">
                     <Label htmlFor="gcal-client-secret">Client Secret</Label>
-                    <Input id="gcal-client-secret" type="password" autoComplete="off" value={clientSecret} onChange={(event) => setClientSecret(event.target.value)} placeholder={credentialSaved ? "Reemplazar Client Secret" : undefined} disabled={saving} />
+                    <PasswordInput id="gcal-client-secret" autoComplete="off" value={clientSecret} onChange={(event) => setClientSecret(event.target.value)} placeholder={credentialSaved ? "Reemplazar Client Secret" : undefined} disabled={saving} />
                 </div>
                 <Button size="sm" variant="outline" disabled={saving || !clientId.trim() || !clientSecret.trim()} onClick={handleSave}>
                     {saving ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Save className="mr-2 h-4 w-4" />}
@@ -3454,7 +3563,7 @@ const ProjectWizard = ({ projectId }: { projectId: string }) => {
     // técnica ni el enrutamiento a "review"), no solo el módulo de conexión.
     const isPlatformAdmin = role === "platform_admin" && !isAdminViewingAs;
     const visibleStages = useMemo(() => isPlatformAdmin ? STAGES : STAGES.filter((item) => item.key !== "review"), [isPlatformAdmin]);
-    const [stage, setStage] = useState<WizardStage>("sources");
+    const [stage, setStage] = useState<WizardStage>("before_start");
     const [stageHydrated, setStageHydrated] = useState(false);
     const projectQuery = useQuery({
         queryKey: projectKey(projectId),
@@ -3469,7 +3578,8 @@ const ProjectWizard = ({ projectId }: { projectId: string }) => {
     useEffect(() => {
         if (!project) return;
         if (!stageHydrated) {
-            if (project.status === "ready_for_technical_review") setStage(isPlatformAdmin ? "review" : "connect");
+            if (project.sources.length === 0 && project.currentStep === "sources") setStage("before_start");
+            else if (project.status === "ready_for_technical_review") setStage(isPlatformAdmin ? "review" : "connect");
             else if (project.status === "generating_bot" || project.currentStep === "generate") setStage("generate");
             else if (project.currentStep === "style") setStage("style");
             else if (project.currentStep === "lead_fields") setStage("lead_fields");
@@ -3477,15 +3587,14 @@ const ProjectWizard = ({ projectId }: { projectId: string }) => {
             else if (project.currentStep === "locations") setStage("locations");
             else if (project.currentStep === "objective") setStage("objective");
             else if (project.status === "base_context_complete") setStage("objective");
-            else if (project.status === "scraping") setStage("processing");
+            else if (project.status === "scraping") setStage("internal");
             else if (project.currentStep === "internal") setStage("internal");
             else if (project.currentStep === "gaps") setStage("gaps");
             else if (["review_context", "collecting_answers"].includes(project.status) && project.contextFields.length > 0) setStage("gaps");
             setStageHydrated(true);
             return;
         }
-        if (project.status === "scraping") setStage("processing");
-        else if (stage === "processing" && sourcesReady && project.contextFields.length > 0) setStage("gaps");
+        if (stage === "processing" && sourcesReady && project.contextFields.length > 0) setStage("gaps");
         else if (stage === "gaps" && project.currentStep === "internal" && project.dynamicQuestions.length === 0) setStage("internal");
     }, [project?.id, project?.status, project?.currentStep, project?.contextFields.length, project?.dynamicQuestions.length, sourcesReady, stage, stageHydrated]);
 
@@ -3494,10 +3603,11 @@ const ProjectWizard = ({ projectId }: { projectId: string }) => {
 
     const canVisitStage = (target: WizardStage) => {
         const baseDone = Boolean(project.completionEvent);
+        if (target === "before_start") return true;
         if (target === "sources") return true;
         if (target === "processing") return project.sources.length > 0;
         if (target === "gaps") return project.contextFields.length > 0 && project.status !== "scraping";
-        if (target === "internal") return project.dynamicQuestions.length === 0 || project.currentStep === "internal" || Boolean(project.internalData) || baseDone;
+        if (target === "internal") return baseDone || Boolean(project.internalData) || project.currentStep === "internal" || (project.sources.length > 0 && (project.status === "scraping" || project.dynamicQuestions.length === 0));
         // Catálogo y preguntas filtro son opcionales, así que se abren en cuanto
         // el contexto base está cerrado y nunca bloquean el avance.
         if (target === "catalog" || target === "qualifying") return baseDone;
@@ -3516,7 +3626,8 @@ const ProjectWizard = ({ projectId }: { projectId: string }) => {
         <AppShell projectName={project.name}>
             <div className="mb-5 flex items-center justify-between gap-3"><Button variant="ghost" asChild><Link to={isPlatformAdmin ? "/admin" : ONBOARDING_PATH}><ArrowLeft className="mr-2 h-4 w-4" />Volver</Link></Button><Badge variant={["base_context_complete", "ready_for_technical_review"].includes(project.status) ? "default" : "secondary"}>{STATUS_LABELS[project.status]}</Badge></div>
             <WizardProgress stage={stage} stages={visibleStages} canVisitStage={canVisitStage} onSelectStage={setStage} />
-            {stage === "sources" && <SourcesStep project={project} onStarted={() => setStage("processing")} />}
+            {stage === "before_start" && <BeforeStartStep onContinue={() => setStage("sources")} />}
+            {stage === "sources" && <SourcesStep project={project} onStarted={() => setStage("internal")} />}
             {stage === "processing" && <ProcessingStep project={project} onBack={() => setStage("sources")} onContinue={() => setStage("gaps")} />}
             {stage === "gaps" && <GapsStep project={project} onContinue={() => setStage("internal")} />}
             {stage === "internal" && <InternalStep project={project} onSaved={() => setStage("catalog")} />}

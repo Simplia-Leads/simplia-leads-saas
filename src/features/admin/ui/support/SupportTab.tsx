@@ -1,4 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
+import { useState } from 'react';
+import { DateRange } from 'react-day-picker';
 import { AlertCircle, Loader2 } from 'lucide-react';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
@@ -7,9 +9,15 @@ import { HelpContentPanel } from './HelpContentPanel';
 import { SupportChannelsPanel } from './SupportChannelsPanel';
 import { SupportOverview } from './SupportOverview';
 import { SupportTicketsPanel } from './SupportTicketsPanel';
+import { AdminDateRangeFilter, toAdminDateParams } from '../shared/AdminDateRangeFilter';
 
 export const SupportTab = () => {
-    const query = useQuery({ queryKey: ['admin-support-workspace'], queryFn: () => supportClient.getAdminWorkspace() });
+    const [dateRange, setDateRange] = useState<DateRange | undefined>();
+    const dateParams = toAdminDateParams(dateRange);
+    const query = useQuery({
+        queryKey: ['admin-support-workspace', dateParams.dateFrom ?? '', dateParams.dateTo ?? ''],
+        queryFn: () => supportClient.getAdminWorkspace(dateParams),
+    });
 
     if (query.isLoading) return <div className="flex min-h-64 items-center justify-center gap-2 text-sm text-muted-foreground"><Loader2 className="h-5 w-5 animate-spin" />Cargando soporte...</div>;
     if (query.isError) return <Alert variant="destructive"><AlertCircle className="h-4 w-4" /><AlertTitle>No se pudo cargar Soporte</AlertTitle><AlertDescription>{query.error.message}</AlertDescription></Alert>;
@@ -21,6 +29,7 @@ export const SupportTab = () => {
     return (
         <div className="space-y-5">
             <div><h2 className="text-xl font-bold">Soporte</h2><p className="text-sm text-muted-foreground">Tickets, canales y publicación del Centro de Ayuda.</p></div>
+            <AdminDateRangeFilter value={dateRange} onChange={setDateRange} />
             <Tabs defaultValue="overview">
                 <TabsList className="h-auto flex-wrap justify-start">
                     <TabsTrigger value="overview">Resumen</TabsTrigger>

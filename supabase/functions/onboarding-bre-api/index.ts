@@ -6834,7 +6834,7 @@ serve(async (req) => {
                 status: "queued",
             })));
             assertDb(await bre.from("sources").update({ status: "queued", error_code: null, error_message: null }).in("id", selectedSources.map((source: any) => source.id)));
-            assertDb(await bre.from("projects").update({ status: "scraping", current_step: "processing" }).eq("id", project.id));
+            assertDb(await bre.from("projects").update({ status: "scraping", current_step: "internal" }).eq("id", project.id));
             const { error: queueError } = await admin.rpc("bre_enqueue_scrape_job", { message: {
                 version: 1,
                 projectId: project.id,
@@ -6956,7 +6956,10 @@ serve(async (req) => {
                 answer_status: "validated",
                 answered_by: user.id,
             }, { onConflict: "project_id,section_key,field_key" }));
-            assertDb(await bre.from("projects").update({ status: "collecting_answers", current_step: "internal" }).eq("id", project.id));
+            assertDb(await bre.from("projects").update({
+                status: project.status === "scraping" ? "scraping" : "collecting_answers",
+                current_step: "internal",
+            }).eq("id", project.id));
             return json({ project: await getProjectDto(project.id) });
         }
 

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { DateRange } from "react-day-picker";
 import { AlertCircle, Eye, Loader2, RefreshCw, Search, X } from "lucide-react";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
@@ -13,6 +14,7 @@ import type { AdminPaymentListItem, PaymentIntentStatus } from "@/features/payme
 import type { OrgFilter } from "@/features/admin/model/types";
 import { PAYMENT_INTENT_STATUS_LABELS, PAYMENT_PROVIDER_LABELS, paymentIntentStatusVariant } from "@/features/admin/model/statusLabels";
 import { PaymentReviewDialog } from "./PaymentReviewDialog";
+import { AdminDateRangeFilter } from "./shared/AdminDateRangeFilter";
 
 const money = new Intl.NumberFormat("es-EC", { style: "currency", currency: "USD", minimumFractionDigits: 2 });
 
@@ -28,6 +30,7 @@ export const PaymentsReviewTab = ({ orgFilter, onClearOrgFilter }: PaymentsRevie
     const [selected, setSelected] = useState<AdminPaymentListItem | null>(null);
     const [searchText, setSearchText] = useState("");
     const [statusFilter, setStatusFilter] = useState<string[]>([]);
+    const [dateRange, setDateRange] = useState<DateRange | undefined>();
 
     useEffect(() => {
         if (orgFilter) {
@@ -53,9 +56,16 @@ export const PaymentsReviewTab = ({ orgFilter, onClearOrgFilter }: PaymentsRevie
 
     const filteredRows = useMemo(() => {
         const needle = searchText.trim().toLowerCase();
-        if (!needle) return rows;
-        return rows.filter((row) => (row.checkout_intents?.business_name ?? "").toLowerCase().includes(needle));
-    }, [rows, searchText]);
+        const fromTime = dateRange?.from ? dateRange.from.getTime() : null;
+        const toTime = dateRange?.to ? new Date(new Date(dateRange.to).setHours(23, 59, 59, 999)).getTime() : null;
+        return rows.filter((row) => (row.checkout_intents?.business_name ?? "").toLowerCase().includes(needle))
+            .filter((row) => {
+                const rowTime = new Date(row.created_at).getTime();
+                if (fromTime !== null && rowTime < fromTime) return false;
+                if (toTime !== null && rowTime > toTime) return false;
+                return true;
+            });
+    }, [rows, searchText, dateRange]);
 
     if (query.isLoading) {
         return (
@@ -113,6 +123,7 @@ export const PaymentsReviewTab = ({ orgFilter, onClearOrgFilter }: PaymentsRevie
                         ))}
                     </SelectContent>
                 </Select>
+                <AdminDateRangeFilter value={dateRange} onChange={setDateRange} />
             </div>
 
             {orgFilter && (

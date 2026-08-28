@@ -8,6 +8,7 @@ const {
     filterHelpVideos,
     formatVideoDuration,
     getSlaBusinessHours,
+    supportTicketRequiresInitialAttachment,
 } = jiti("../../src/domain/support/supportRules.ts");
 
 const test = (name, fn) => {
@@ -86,4 +87,10 @@ test("durations and SLA resolution targets are deterministic", () => {
     assert.equal(getSlaBusinessHours("p1"), 9);
     assert.equal(getSlaBusinessHours("p2"), 27);
     assert.equal(getSlaBusinessHours("p3"), 45);
+});
+
+test("technical error tickets require an initial attachment", () => {
+    assert.equal(supportTicketRequiresInitialAttachment("technical_error"), true);
+    assert.equal(supportTicketRequiresInitialAttachment("platform_usage"), false);
+    assert.equal(supportTicketRequiresInitialAttachment("billing"), false);
 });

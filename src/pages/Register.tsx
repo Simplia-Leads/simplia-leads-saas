@@ -11,6 +11,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { useAuth } from "@/context/useAuth";
 import { paymentsOnboardingClient } from "@/features/payments-onboarding/infrastructure/PaymentsOnboardingClient";
 import { PublicAccessHeader, publicContentContainerClass } from "@/shared/ui/public-access/PublicAccessShell";
+import { PasswordInput } from "@/shared/ui/forms/PasswordInput";
 import { PASSWORD_MIN_LENGTH, validatePassword } from '@/domain/auth/passwordPolicy';
 import { TurnstileWidget } from "@/shared/ui/security/TurnstileWidget";
 import { taxIdLocalName } from "@/domain/billing/taxId";
@@ -223,11 +224,11 @@ const Register = () => {
                             <div className="grid gap-4 sm:grid-cols-2">
                                 <div className="space-y-2">
                                     <Label htmlFor="trialPassword">Contraseña</Label>
-                                    <Input id="trialPassword" type="password" minLength={PASSWORD_MIN_LENGTH} value={password} onChange={(event) => setPassword(event.target.value)} required disabled={loading || !offer?.enabled} />
+                                    <PasswordInput id="trialPassword" minLength={PASSWORD_MIN_LENGTH} value={password} onChange={(event) => setPassword(event.target.value)} required disabled={loading || !offer?.enabled} />
                                 </div>
                                 <div className="space-y-2">
                                     <Label htmlFor="trialPasswordConfirm">Confirmar contraseña</Label>
-                                    <Input id="trialPasswordConfirm" type="password" minLength={PASSWORD_MIN_LENGTH} value={confirmPassword} onChange={(event) => setConfirmPassword(event.target.value)} required disabled={loading || !offer?.enabled} />
+                                    <PasswordInput id="trialPasswordConfirm" minLength={PASSWORD_MIN_LENGTH} value={confirmPassword} onChange={(event) => setConfirmPassword(event.target.value)} required disabled={loading || !offer?.enabled} />
                                 </div>
                             </div>
                             {offer?.terms && (
@@ -380,9 +381,8 @@ const Register = () => {
                             <Label htmlFor="password">Contraseña</Label>
                             <div className="relative">
                                 <Lock className="absolute left-3 top-3 h-4 w-4 text-muted-foreground" />
-                                <Input
+                                <PasswordInput
                                     id="password"
-                                    type="password"
                                     minLength={PASSWORD_MIN_LENGTH}
                                     value={password}
                                     onChange={(event) => setPassword(event.target.value)}
@@ -396,9 +396,8 @@ const Register = () => {
                             <Label htmlFor="confirmPassword">Confirmar contraseña</Label>
                             <div className="relative">
                                 <Lock className="absolute left-3 top-3 h-4 w-4 text-muted-foreground" />
-                                <Input
+                                <PasswordInput
                                     id="confirmPassword"
-                                    type="password"
                                     minLength={PASSWORD_MIN_LENGTH}
                                     value={confirmPassword}
                                     onChange={(event) => setConfirmPassword(event.target.value)}

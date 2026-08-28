@@ -7,6 +7,7 @@ import type {
     HelpVideo,
     MySupportTicket,
     SupportAdminWorkspace,
+    SupportWorkspaceDateRange,
     SupportAttachment,
     SupportChannel,
     SupportMetrics,
@@ -224,6 +225,7 @@ export const supportClient = {
         urgency: string;
         problem: string;
         category?: string;
+        initialAttachmentCount?: number;
     }): Promise<{ ticketId: string; ticketNumber: string; emailSent: boolean }> {
         const result = await invoke<BaseResponse & Raw>({ action: 'submit_support_request', ...input });
         return {
@@ -285,8 +287,8 @@ export const supportClient = {
         return result.url;
     },
 
-    async getAdminWorkspace(): Promise<SupportAdminWorkspace> {
-        const result = await invoke<BaseResponse & Raw>({ action: 'admin_get_support_workspace' });
+    async getAdminWorkspace(range: SupportWorkspaceDateRange = {}): Promise<SupportAdminWorkspace> {
+        const result = await invoke<BaseResponse & Raw>({ action: 'admin_get_support_workspace', ...range });
         const settings = record(result.settings);
         return {
             settings: {

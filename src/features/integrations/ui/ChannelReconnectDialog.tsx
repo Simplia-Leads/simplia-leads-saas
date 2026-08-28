@@ -13,6 +13,7 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { PasswordInput } from "@/shared/ui/forms/PasswordInput";
 import { reconnectChannel, type ChatwootChannel } from "@/infrastructure/supabase/OrganizationIntegrationsClient";
 
 interface ChannelReconnectDialogProps {
@@ -136,9 +137,8 @@ export const ChannelReconnectDialog = ({ channel, label, onOpenChange, onReconne
                                 </div>
                                 <div className="space-y-2">
                                     <Label htmlFor="reconnect-token">Token permanente</Label>
-                                    <Input
+                                    <PasswordInput
                                         id="reconnect-token"
-                                        type="password"
                                         value={apiKey}
                                         onChange={(event) => setApiKey(event.target.value)}
                                         autoComplete="off"

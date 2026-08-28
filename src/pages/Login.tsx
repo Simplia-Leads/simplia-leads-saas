@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useAuth } from "@/context/useAuth";
+import { PasswordInput } from "@/shared/ui/forms/PasswordInput";
 import { PublicAccessBrand, publicInputClass, publicPrimaryButtonClass, publicWideContainerClass } from "@/shared/ui/public-access/PublicAccessShell";
 
 const errorMessage = (error: unknown) => {
@@ -110,7 +111,7 @@ const Login = () => {
                             </div>
                             <div className="relative">
                                 <Lock className="absolute left-4 top-4 h-4 w-4 text-[#5F6F8C]" aria-hidden />
-                                <Input id="password" placeholder="••••••••" type="password" autoComplete="current-password" disabled={loading} value={password} onChange={(event) => setPassword(event.target.value)} className={`${publicInputClass} pl-11`} required />
+                                <PasswordInput id="password" placeholder="••••••••" autoComplete="current-password" disabled={loading} value={password} onChange={(event) => setPassword(event.target.value)} className={`${publicInputClass} pl-11`} required />
                             </div>
                         </div>
                         <Button className={`w-full ${publicPrimaryButtonClass}`} type="submit" disabled={loading}>

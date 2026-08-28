@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { DateRange } from "react-day-picker";
 import { toast } from "sonner";
 import { AlertCircle, Eye, Loader2, RefreshCw, Search, Wallet, X } from "lucide-react";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -26,6 +27,7 @@ import {
 } from "@/features/admin/model/statusLabels";
 import { PaymentReviewDialog } from "./PaymentReviewDialog";
 import { BillingPeriodPaymentDialog } from "./BillingPeriodPaymentDialog";
+import { AdminDateRangeFilter } from "./shared/AdminDateRangeFilter";
 
 const money = new Intl.NumberFormat("es-EC", { style: "currency", currency: "USD", minimumFractionDigits: 2 });
 const formatDate = (value: string) => new Date(value).toLocaleDateString("es-EC", { dateStyle: "medium" });
@@ -108,8 +110,7 @@ export const InvoicesTab = ({ orgFilter, onClearOrgFilter }: InvoicesTabProps) =
     const [searchText, setSearchText] = useState("");
     const [typeFilter, setTypeFilter] = useState<string>(ALL_TYPES);
     const [statusFilter, setStatusFilter] = useState<string>(ALL_STATUSES);
-    const [dateFrom, setDateFrom] = useState("");
-    const [dateTo, setDateTo] = useState("");
+    const [dateRange, setDateRange] = useState<DateRange | undefined>();
 
     useEffect(() => {
         if (orgFilter) {
@@ -169,8 +170,8 @@ export const InvoicesTab = ({ orgFilter, onClearOrgFilter }: InvoicesTabProps) =
 
     const filteredRows = useMemo(() => {
         const needle = searchText.trim().toLowerCase();
-        const fromTime = dateFrom ? new Date(dateFrom).getTime() : null;
-        const toTime = dateTo ? new Date(`${dateTo}T23:59:59.999`).getTime() : null;
+        const fromTime = dateRange?.from ? dateRange.from.getTime() : null;
+        const toTime = dateRange?.to ? new Date(new Date(dateRange.to).setHours(23, 59, 59, 999)).getTime() : null;
         return rows.filter((row) => {
             if (needle && !row.organizationName.toLowerCase().includes(needle)) return false;
             if (typeFilter !== ALL_TYPES && row.kind !== typeFilter) return false;
@@ -180,7 +181,7 @@ export const InvoicesTab = ({ orgFilter, onClearOrgFilter }: InvoicesTabProps) =
             if (toTime !== null && rowTime > toTime) return false;
             return true;
         });
-    }, [rows, searchText, typeFilter, statusFilter, dateFrom, dateTo]);
+    }, [rows, searchText, typeFilter, statusFilter, dateRange]);
 
     const isLoading = paymentsQuery.isLoading || billingPeriodsQuery.isLoading;
     const isFetching = paymentsQuery.isFetching || billingPeriodsQuery.isFetching;
@@ -287,26 +288,7 @@ export const InvoicesTab = ({ orgFilter, onClearOrgFilter }: InvoicesTabProps) =
                         ))}
                     </SelectContent>
                 </Select>
-                <div className="flex items-center gap-2">
-                    <Label htmlFor="invoices-date-from" className="text-xs text-muted-foreground">Desde</Label>
-                    <Input
-                        id="invoices-date-from"
-                        type="date"
-                        className="h-10 w-[150px]"
-                        value={dateFrom}
-                        onChange={(event) => setDateFrom(event.target.value)}
-                    />
-                </div>
-                <div className="flex items-center gap-2">
-                    <Label htmlFor="invoices-date-to" className="text-xs text-muted-foreground">Hasta</Label>
-                    <Input
-                        id="invoices-date-to"
-                        type="date"
-                        className="h-10 w-[150px]"
-                        value={dateTo}
-                        onChange={(event) => setDateTo(event.target.value)}
-                    />
-                </div>
+                <AdminDateRangeFilter value={dateRange} onChange={setDateRange} />
             </div>
 
             {orgFilter && (

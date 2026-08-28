@@ -1,10 +1,10 @@
 # Operación de Soporte: SLA, canales y ciclo de vida del ticket
 
-**Corte:** 12 de agosto de 2026 (antes: 30 de julio de 2026)
+**Corte:** 27 de agosto de 2026 (antes: 12 de agosto de 2026)
 **Estado:** vigente y desplegado en producción, incluida la automatización de SLA (recordatorio/cierre)
 **Relacionado:** `docs/business/SL-PMO-009_Revision_Funcional_Control_Cambios_Soporte_SimpliaLeads_v1.0.md` (registro de decisión), `IMPLEMENTACION_TECNICA_CENTRO_AYUDA_SOPORTE.md` (arquitectura), `OPERACION_APROBACION_PUBLICACION_CONTENIDO.md` (contenido editorial), `docs/integraciones/CANALES_DE_CHATWOOT.md` §4 (runbook de los tickets `integraciones:*`)
 
-**Cambio del 2026-08-12:** se añade §5.4, el tipo de ticket `integraciones:*` para la conexión asistida de Facebook/Instagram/TikTok (SL-PMO-013).
+**Cambio del 2026-08-27:** los tickets de `Error técnico` requieren captura/evidencia inicial y el portal interno de Soporte trabaja con rango de fechas en Resumen/Tickets. El cambio del 2026-08-12 añadió §5.4, el tipo de ticket `integraciones:*` para la conexión asistida de Facebook/Instagram/TikTok (SL-PMO-013).
 
 ## 1. Modelo de soporte: híbrido
 
@@ -143,6 +143,8 @@ Nota interna (`admin_add_ticket_note`) es la **única** vía que no llega al cli
 ### 5.2 Adjuntos dentro de la conversación
 
 Desde el 2026-08-01 se pueden mandar archivos **dentro de un mensaje**, en los tres puntos donde se escribe algo que el cliente va a leer:
+
+Desde el 2026-08-27, la categoría **Error técnico** exige al menos una captura o evidencia inicial al abrir el ticket, tanto desde `/ayuda` como desde `/admin` > `Soporte` > `Tickets`. La descripción del usuario sigue siendo obligatoria y la fecha/hora la registra el sistema con `created_at`. El backend (`support-api`) rechaza la creación si `category='technical_error'` llega sin conteo de adjuntos iniciales, para que la regla no dependa solo de la interfaz.
 
 | Dónde | Quién | Qué pasa |
 |---|---|---|

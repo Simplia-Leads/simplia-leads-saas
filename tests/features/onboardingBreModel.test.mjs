@@ -100,6 +100,7 @@ test("all internal metrics and a business model are mandatory", () => {
 test("base context only finalizes with resolved questions and valid internal data", () => {
     assert.equal(canFinalizeBaseContext([field()], validInternal), true);
     assert.equal(canFinalizeBaseContext([field({ origin: "inferred", status: "inferred" })], validInternal), false);
+    assert.equal(canFinalizeBaseContext([], validInternal), false);
 });
 
 test("provided sources must produce evidence while discovered failures stay complementary", () => {

@@ -3,9 +3,9 @@ import { useNavigate } from 'react-router-dom';
 import { useAuth } from '@/context/useAuth';
 import { supabase } from '@/lib/supabase';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Lock } from 'lucide-react';
+import { PasswordInput } from '@/shared/ui/forms/PasswordInput';
 import { PublicAccessHeader, PublicAccessPage, publicCardClass, publicInputClass, publicPrimaryButtonClass } from '@/shared/ui/public-access/PublicAccessShell';
 import { PASSWORD_HINT, PASSWORD_MIN_LENGTH, validatePassword } from '@/domain/auth/passwordPolicy';
 
@@ -96,9 +96,8 @@ const ResetPassword = () => {
                             <Label htmlFor="password" className="text-foreground">{isInvite ? 'Contraseña' : 'Nueva contraseña'}</Label>
                             <div className="relative">
                                 <Lock className="absolute left-3 top-3 h-4 w-4 text-muted-foreground" />
-                                <Input
+                                <PasswordInput
                                     id="password"
-                                    type="password"
                                     placeholder={PASSWORD_HINT}
                                     disabled={loading || !sessionReady}
                                     value={password}
@@ -113,9 +112,8 @@ const ResetPassword = () => {
                             <Label htmlFor="confirmPassword" className="text-foreground">Confirmar contraseña</Label>
                             <div className="relative">
                                 <Lock className="absolute left-3 top-3 h-4 w-4 text-muted-foreground" />
-                                <Input
+                                <PasswordInput
                                     id="confirmPassword"
-                                    type="password"
                                     placeholder="Repite la contraseña"
                                     disabled={loading || !sessionReady}
                                     value={confirmPassword}

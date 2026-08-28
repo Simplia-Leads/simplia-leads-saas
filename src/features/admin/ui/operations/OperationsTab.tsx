@@ -1,5 +1,6 @@
 import { type ReactNode, useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { DateRange } from "react-day-picker";
 import {
     AlertCircle,
     BellRing,
@@ -58,6 +59,7 @@ import {
     sendProviderStatusTestEmail,
     updateProviderStatusSettings,
 } from "@/infrastructure/supabase/ProviderStatusClient";
+import { AdminDateRangeFilter } from "../shared/AdminDateRangeFilter";
 
 export const PROVIDER_STATUS_QUERY_KEY = ["admin", "provider-status"] as const;
 
@@ -736,6 +738,7 @@ export const OperationsTab = () => {
     const [noticeOpen, setNoticeOpen] = useState(false);
     const [closingNotice, setClosingNotice] = useState<CustomerServiceNotice | null>(null);
     const [closeNoticeOpen, setCloseNoticeOpen] = useState(false);
+    const [dateRange, setDateRange] = useState<DateRange | undefined>();
     const manualSync = useMutation({
         mutationFn: manualSyncProviderStatus,
         onSuccess: () => {
@@ -781,12 +784,24 @@ export const OperationsTab = () => {
 
     const status = effectiveProviderStatus(dashboard.source);
     const stale = isProviderStatusStale(dashboard.source.lastSuccessAt);
-    const incidents = sortProviderIncidents(dashboard.incidents);
+    const fromTime = dateRange?.from ? dateRange.from.getTime() : null;
+    const toTime = dateRange?.to ? new Date(new Date(dateRange.to).setHours(23, 59, 59, 999)).getTime() : null;
+    const inRange = (value: string | null) => {
+        if (fromTime === null && toTime === null) return true;
+        if (!value) return false;
+        const time = new Date(value).getTime();
+        if (fromTime !== null && time < fromTime) return false;
+        if (toTime !== null && time > toTime) return false;
+        return true;
+    };
+    const incidents = sortProviderIncidents(dashboard.incidents).filter((incident) => inRange(incident.startsAt));
     const activeIncidents = incidents.filter((incident) => incident.status !== "resolved");
     const resolvedIncidents = incidents.filter((incident) => incident.status === "resolved").slice(0, 10);
     const activeNotices = dashboard.notices.filter((notice) => notice.status === "active");
-    const latestSyncRun = dashboard.syncRuns[0] ?? null;
-    const latestDelivery = dashboard.deliveries[0] ?? null;
+    const syncRuns = dashboard.syncRuns.filter((run) => inRange(run.startedAt));
+    const deliveries = dashboard.deliveries.filter((delivery) => inRange(delivery.createdAt));
+    const latestSyncRun = syncRuns[0] ?? null;
+    const latestDelivery = deliveries[0] ?? null;
 
     return (
         <div className="space-y-6">
@@ -802,6 +817,7 @@ export const OperationsTab = () => {
             </div>
 
             <N8nAlertRecipientsCard />
+            <AdminDateRangeFilter value={dateRange} onChange={setDateRange} />
 
             <MonitorExplainerCard />
 
@@ -981,12 +997,12 @@ export const OperationsTab = () => {
                         ) : (
                             <p className="text-sm text-muted-foreground">Todavía no hay ejecuciones registradas.</p>
                         )}
-                        <ExpandableHelp label={`Ver últimas ejecuciones (${Math.min(dashboard.syncRuns.length, 10)})`}>
+                        <ExpandableHelp label={`Ver últimas ejecuciones (${Math.min(syncRuns.length, 10)})`}>
                             <p className="mb-3 text-muted-foreground">
                                 Cada fila confirma una consulta técnica. Los correos generados se registran en la sección “Correos técnicos”.
                             </p>
                             <div className="space-y-3">
-                                {dashboard.syncRuns.slice(0, 10).map((run) => (
+                                {syncRuns.slice(0, 10).map((run) => (
                                     <div key={run.id} className="flex items-start justify-between gap-3 border-b pb-3 last:border-0">
                                         <div>
                                             <p className="flex items-center gap-2 text-sm font-medium">
@@ -1030,9 +1046,9 @@ export const OperationsTab = () => {
                             </Badge>
                         </div>
                     )}
-                    <ExpandableHelp label={`Ver historial de correos (${Math.min(dashboard.deliveries.length, 10)})`}>
+                    <ExpandableHelp label={`Ver historial de correos (${Math.min(deliveries.length, 10)})`}>
                         <div className="space-y-3">
-                            {dashboard.deliveries.slice(0, 10).map((delivery) => (
+                            {deliveries.slice(0, 10).map((delivery) => (
                                 <div key={delivery.id} className="flex flex-col gap-2 border-b pb-3 last:border-0 sm:flex-row sm:items-start sm:justify-between">
                                     <div>
                                         <p className="text-sm font-medium">

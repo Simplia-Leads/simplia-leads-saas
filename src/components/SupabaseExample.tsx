@@ -3,6 +3,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { PasswordInput } from '@/shared/ui/forms/PasswordInput';
 import { useSupabaseAuth } from '@/hooks/useSupabase';
 import { supabase } from '@/lib/supabase';
 import { toast } from 'sonner';
@@ -152,9 +153,8 @@ export function SupabaseExample() {
                     </div>
                     <div className="space-y-2">
                         <Label htmlFor="password">Contraseña</Label>
-                        <Input
+                        <PasswordInput
                             id="password"
-                            type="password"
                             placeholder="••••••••"
                             value={password}
                             onChange={(e) => setPassword(e.target.value)}

@@ -3,9 +3,9 @@
 | Campo | Valor |
 |-------|-------|
 | Código | SL-ONB-001 |
-| Versión | 1.1 |
+| Versión | 1.2 |
 | Estado | **Vigente** |
-| Fecha | 20 de agosto de 2026 |
+| Fecha | 27 de agosto de 2026 |
 | Responsable | Simplia — Implementación |
 | Audiencia | Cliente (negocio que acaba de contratar SimpliaLeads) |
 | Archivo adjunto | `Plantilla_Catalogo_SimpliaLeads.xlsx` — solo productos y servicios |
@@ -17,6 +17,7 @@
 |---------|-------|--------|
 | 1.0 | 2026-08-20 | Primera edición. Cubre el asistente de agendamiento de citas y el de reuniones. |
 | 1.1 | 2026-08-20 | Se incorporan los 4 videos guía que ya existen en el paso "Activación", cada uno enlazado desde su propia sección y listados en el Anexo B. La plantilla de Excel se reduce a productos y servicios, que es el único archivo que se sube dentro de la configuración; sedes, preguntas filtro y datos internos se llenan aquí. Se detallan los requisitos reales de Meta y Chatwoot para conectar WhatsApp, Facebook e Instagram. |
+| 1.2 | 2026-08-27 | La plataforma muestra una pantalla inicial "Antes de empezar" con prerequisitos prácticos y el análisis de sitio/redes corre en segundo plano mientras el cliente avanza a Datos internos. |
 
 ---
 
@@ -37,6 +38,21 @@ Si llegas con este kit lleno, la sesión alcanza de sobra. Si llegas sin él, no
 | **T-0** | Sesión de configuración inicial, 2 horas, por videollamada con pantalla compartida. | Ambos |
 
 > **Por qué el análisis va en T-2 y no en la sesión:** el sistema lee tu sitio web y tus redes para llenar solo la mayor parte de tu información. Ese análisis tarda varios minutos y no se puede acelerar. Lanzarlo durante la reunión desperdicia una sexta parte del tiempo disponible.
+
+### 0.1.1 Prerequisitos técnicos para entrar a la plataforma
+
+Antes de iniciar la configuración en SimpliaLeads, prepara:
+
+- Navegador moderno actualizado: Chrome, Edge, Firefox o Safari.
+- Computadora de escritorio o laptop para la configuración inicial; celular solo para revisión puntual.
+- Conexión estable. El análisis de sitio web y redes queda trabajando en segundo plano. Como referencia, el sitio web suele tomar 1-2 minutos y las redes sociales 2-5 minutos si la plataforma no bloquea lectura pública.
+- Sitio web oficial público y redes públicas con contenido real.
+- Cuenta Google del negocio si usarás reuniones o calendarios.
+- Cuenta OpenAI con saldo para la clave del bot, si corresponde a tu configuración.
+- Datos internos: ticket promedio, LTV, CAC y modelo de negocio.
+- Acceso a Meta Business si usarás Facebook, Instagram o WhatsApp.
+
+La plataforma muestra estos puntos en la pantalla "Antes de empezar". No se deben pegar contraseñas ni claves en documentos; esos valores se ingresan directamente en la app cuando corresponda.
 
 ### 0.2 Qué se llena dónde
 

@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { PasswordInput } from "@/shared/ui/forms/PasswordInput";
 import { useChatwootAccountId } from "@/hooks/useChatwootAccountId";
 import { useMetaAdsCampaignConfig } from "@/hooks/useMetaAdsCampaignConfig";
 
@@ -154,7 +155,7 @@ export const MetaAdsConfigCard = () => {
                                     </Badge>
                                 ) : null}
                             </div>
-                            <Input
+                            <PasswordInput
                                 id="meta-access-token"
                                 value={accessToken}
                                 onChange={(event) => {
@@ -162,7 +163,6 @@ export const MetaAdsConfigCard = () => {
                                     setAccessToken(event.target.value);
                                 }}
                                 placeholder={hasStoredToken ? "Vacío conserva el token guardado" : "EAAB..."}
-                                type="password"
                                 autoComplete="new-password"
                                 disabled={configLoading || savingConfig}
                             />
