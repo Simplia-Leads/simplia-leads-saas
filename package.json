@@ -23,7 +23,9 @@
     "test:unit": "npm run test:domain && npm run test:application && npm run test:features && npm run test:infrastructure",
     "check": "npm run typecheck && npm run typecheck:functions && npm run typecheck:functions:full && npm run test:unit && npm run build",
     "typecheck:functions:all": "deno check supabase/functions/**/index.ts",
-    "verify:n8n": "node scripts/verify-n8n.mjs"
+    "verify:n8n": "node scripts/verify-n8n.mjs",
+    "coverage": "c8 --reporter=text --reporter=text-summary --include=\"src/**\" --exclude=\"src/**/*.test.*\" -- npm run test:unit",
+    "coverage:all": "c8 --reporter=text-summary --reporter=json-summary --all --include=\"src/**/*.ts\" --include=\"src/**/*.tsx\" --exclude=\"src/**/*.test.*\" --exclude=\"src/components/ui/**\" -- npm run test:unit"
   },
   "dependencies": {
     "@fontsource-variable/inter": "^5.3.0",
@@ -93,6 +95,7 @@
     "@types/react-dom": "^18.3.7",
     "@vitejs/plugin-react-swc": "^4.3.3",
     "autoprefixer": "^10.4.21",
+    "c8": "^12.0.0",
     "deno": "^2.9.4",
     "eslint": "^9.32.0",
     "eslint-plugin-react-hooks": "^5.2.0",

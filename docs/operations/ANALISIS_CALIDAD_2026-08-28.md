@@ -1,0 +1,60 @@
+# Análisis de calidad — seguridad, cobertura, smoke test y diseño
+
+**Fecha:** 2026-08-28
+**Estado:** Corte puntual, con datos reales (no simulados). Registro permanente de lo que ya está publicado como Artifact interactivo.
+
+## Control de documento
+
+| Versión | Fecha | Cambio |
+|---|---|---|
+| 1.0 | 2026-08-28 | Primer corte de los 4 análisis, con datos reales de Supabase Advisors, `c8`, `ui-smoke-full.mjs` y cálculo WCAG sobre Brand V2. |
+
+## 1. Por qué existe
+
+Cuatro cortes puntuales del estado de calidad del SaaS, corridos el mismo día que se instaló ECC y se instrumentó la auditoría de acciones de negocio (Fase 1). No reemplaza ninguna auditoría existente (`docs/operations/AUDITORIA_WAF_Y_PROTECCIONES_2026-08-24.md` sigue siendo la referencia de perímetro/WAF) — es un corte distinto y más amplio: seguridad de base de datos, cobertura de tests, smoke test end-to-end y accesibilidad de color.
+
+**Nota sobre herramientas**: el plugin ECC instalado trae `/security-scan`, pero ese comando corre AgentShield — un escáner de la configuración de **agentes/hooks/MCP de Claude Code**, no de la aplicación. Para seguridad de la app se usó Supabase Advisors (real, en vivo). El skill de Taste instalado (`design-taste-frontend`) es explícitamente para landing pages/portfolios, no para dashboards — por eso el corte de "Diseño" usa cálculo WCAG directo en vez de forzar ese skill sobre un dashboard.
+
+## 2. Seguridad — Supabase Advisors
+
+Corrido en vivo (`mcp__Supabase__get_advisors`, tipo `security`) contra el proyecto de producción: **129 lints, 0 nivel ERROR, 28 WARN, 101 INFO**.
+
+- **27 de los 28 WARN** son funciones `SECURITY DEFINER` ejecutables por `anon`/`authenticated` vía PostgREST (ej. `check_has_internal_role`, `get_my_internal_roles`, `count_whatsapp_messages`). La mayoría sigue el patrón ya documentado en CLAUDE.md de validar `auth.uid()`/pertenencia internamente — pero no se verificó una por una en este corte; queda como trabajo pendiente confirmar cada una.
+- **1 WARN es `resolve_organization_id_from_bre_project()` con `search_path` mutable** (trigger de `lead_sql_classifications`, migración 2026-08-25). No es `SECURITY DEFINER` ni RPC-expuesta (riesgo bajo), pero es una corrección de una línea (`set search_path = public`) pendiente.
+- La tabla nueva de esta sesión (`organization_action_log`) se verificó contra Advisors antes de publicarse y no generó ningún hallazgo.
+
+## 3. Cobertura de código — `c8` (herramienta nueva, no existía en el proyecto)
+
+`npm run coverage` (capas testeadas) y `npm run coverage:all` (todo `src/`, con `--all` para no ocultar los archivos nunca importados por un test) — ambos scripts nuevos en `package.json`.
+
+| Medición | Statements | Qué significa |
+|---|---|---|
+| Capas testeadas (`domain/`, `application/`, modelos de `features/`) | **96.4%** | Coincide con lo que CLAUDE.md documenta como testeado |
+| `src/` completo (con `--all`) | **17.3%** | Incluye ~700 archivos de React (`features/*/ui`, `pages/`) que el proyecto verifica con QA manual + Playwright, no con `c8` — es la arquitectura declarada, no un hallazgo nuevo |
+
+**2 hallazgos reales**:
+1. `src/domain/billing/termsAcceptance.ts` — 0% de cobertura, sin test de paridad pese a ser un archivo duplicado a mano para Deon (misma clase que `taxId.ts`, que sí tiene paridad testeada). Candidato concreto para un test nuevo.
+2. `src/domain/dashboard/tagConfig.ts` — 56.6% de cobertura de ramas. Es el archivo que ya causó el bug real documentado en CLAUDE.md (arrays activos guardados como `[]`, `DEFAULT_TAG_CONFIG` nunca aplicado). Sigue siendo el de mayor riesgo real del proyecto por ramas sin ejercitar.
+
+## 4. Smoke test — `scripts/qa/ui-smoke-full.mjs`
+
+Ver `docs/qa/WAR_ROOM_CASOS_DE_PRUEBA.md §4` para el detalle completo. Resumen: 6/6 en la corrida final contra producción; 2 de 9 corridas totales del día mostraron un 5xx transitorio no reproducible de forma aislada — documentado como observación, no como defecto confirmado.
+
+## 5. Diseño — contraste WCAG sobre Brand V2
+
+Cálculo directo (fórmula de luminancia relativa WCAG 2.1) sobre los tokens reales de `docs/brand/BRAND_UI_V2.md`. 6 de 7 pares pasan AA para texto normal.
+
+**1 hallazgo real**: `#8F64F4` (segundo violeta del gradiente de marca) da **3.96:1** sobre blanco — pasa el umbral de texto grande (3:1) pero no el de texto normal (4.5:1). Es seguro tal como se usa hoy (fondos/gradientes, nunca texto de cuerpo), pero vale la pena anotarlo en `docs/brand/BRAND_UI_V2.md` para que nadie lo use como color de texto normal sin saberlo.
+
+## 6. Entregable interactivo
+
+Dashboard con las 4 pestañas, publicado como Artifact: ver el enlace en la conversación que generó este documento (no se persiste la URL aquí porque las URLs de Artifact pueden cambiar de sesión a sesión — este `.md` es el registro durable de los hallazgos).
+
+## 7. Backlog
+
+- Confirmar una por una las 27 funciones `SECURITY DEFINER` expuestas a `anon`.
+- Corregir el `search_path` mutable de `resolve_organization_id_from_bre_project()`.
+- Agregar `termsAcceptanceParity.test.mjs`.
+- Subir la cobertura de ramas de `tagConfig.ts`.
+- Anotar la limitación de `#8F64F4` en `docs/brand/BRAND_UI_V2.md`.
+- Revisar los 101 hallazgos INFO de Advisors (no se revisaron en este corte).

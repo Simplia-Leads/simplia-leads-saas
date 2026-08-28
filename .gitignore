@@ -87,3 +87,6 @@ scripts/qa/.locks/
 # evidencia de una corrida puntual, no un artefacto versionado.
 /shots/
 /register-debug.png
+
+# Salida de `npm run coverage` (c8) — se regenera en cada corrida.
+/coverage/
