@@ -188,6 +188,8 @@ humano. Es el submódulo «Campañas Activas de Seguimiento» de la spec de `out
 | `Decision_Tecnica_Google_Cloud_Run_Onboarding_BRE.docx` | Decisión de desplegar el worker BRE en Cloud Run | 📄 (implementado) |
 | `Informe_Comparativo_Chatwoot_Cloud_vs_Railway.docx` | Comparativo Chatwoot Cloud vs self-hosted | 📄 |
 | `Historical_Trends_Developer_Report (1).docx` | Reporte de tendencias históricas (dev) | 📄 |
+| `Decision_Tecnica_Docker_Microservicios_2026-08-28.md` | Por qué NO se recomienda migrar a microservicios ahora; el único punto único de falla real encontrado es n8n (instancia única en Railway, sin failover), no el frontend en Cloudflare | 🟢 |
+| `Decision_Tecnica_Observabilidad_OpenTelemetry_2026-08-28.md` | Grafana Cloud (plan gratuito) recomendado; frontend con trazas OTLP listas hoy sin collector propio, backend limitado porque Supabase Edge Functions no tiene soporte OTel nativo confirmado todavía | 🟢 |
 
 ## `manuals/` — Manuales de usuario / admin / operación (🟢, revisar contra la app)
 | Documento | Qué es | Estado |
