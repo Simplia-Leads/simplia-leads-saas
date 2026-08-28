@@ -1,0 +1,488 @@
+<title>War Room QA</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@700;800&family=Inter:wght@400;500;600;700&family=Barlow+Condensed:wght@600;700&display=swap" rel="stylesheet">
+<style id="page-style">
+:root {
+  --bg: #F5F5F8;
+  --surface: #FFFFFF;
+  --surface-2: #FAFAFC;
+  --border: #DFDDED;
+  --text: #071D4F;
+  --text-muted: #5F6F8C;
+  --accent: #773AFB;
+  --accent-strong: #631FEA;
+  --accent-tint: #F2ECFE;
+  --success: #157A52;
+  --success-bg: #E4F5EE;
+  --warning: #97600F;
+  --warning-bg: #FBF0DD;
+  --danger: #B23434;
+  --danger-bg: #FBEAEA;
+  --shadow: 0 1px 2px rgba(7,29,79,0.06), 0 8px 24px -12px rgba(7,29,79,0.18);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0A1130;
+    --surface: #121A42;
+    --surface-2: #161F4E;
+    --border: #29335E;
+    --text: #EEF0FB;
+    --text-muted: #99A3D6;
+    --accent: #9370F6;
+    --accent-strong: #AB90FF;
+    --accent-tint: #1E1948;
+    --success: #43C793;
+    --success-bg: rgba(67,199,147,0.14);
+    --warning: #E7AC4C;
+    --warning-bg: rgba(231,172,76,0.14);
+    --danger: #F0797B;
+    --danger-bg: rgba(240,121,123,0.16);
+    --shadow: 0 1px 2px rgba(0,0,0,0.3), 0 12px 28px -14px rgba(0,0,0,0.55);
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0A1130;
+  --surface: #121A42;
+  --surface-2: #161F4E;
+  --border: #29335E;
+  --text: #EEF0FB;
+  --text-muted: #99A3D6;
+  --accent: #9370F6;
+  --accent-strong: #AB90FF;
+  --accent-tint: #1E1948;
+  --success: #43C793;
+  --success-bg: rgba(67,199,147,0.14);
+  --warning: #E7AC4C;
+  --warning-bg: rgba(231,172,76,0.14);
+  --danger: #F0797B;
+  --danger-bg: rgba(240,121,123,0.16);
+  --shadow: 0 1px 2px rgba(0,0,0,0.3), 0 12px 28px -14px rgba(0,0,0,0.55);
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: "Inter", system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+.shell { max-width: 1280px; margin: 0 auto; padding: 28px 20px 64px; }
+.top {
+  display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between;
+  gap: 16px; margin-bottom: 22px;
+}
+.eyebrow {
+  font-family: "Barlow Condensed", sans-serif; font-weight: 700; letter-spacing: 0.14em;
+  text-transform: uppercase; font-size: 12.5px; color: var(--accent);
+}
+h1 {
+  font-family: "Montserrat", sans-serif; font-weight: 800; font-size: clamp(26px, 3.4vw, 38px);
+  margin: 4px 0 6px; letter-spacing: -0.01em; text-wrap: balance;
+}
+.sub { color: var(--text-muted); font-size: 14.5px; max-width: 62ch; }
+.stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(122px, 1fr)); gap: 10px; margin-bottom: 20px; }
+.stat {
+  background: var(--surface); border: 1px solid var(--border); border-radius: 12px;
+  padding: 13px 14px; box-shadow: var(--shadow);
+}
+.stat .n { font-family: "Montserrat", sans-serif; font-weight: 800; font-size: 24px; font-variant-numeric: tabular-nums; }
+.stat .l { font-size: 11.5px; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.06em; font-family: "Barlow Condensed", sans-serif; font-weight: 600; margin-top: 2px; }
+.stat.accent .n { color: var(--accent); }
+.stat.p0 .n { color: var(--danger); }
+.stat.disputed .n { color: var(--warning); }
+
+.toolbar {
+  position: sticky; top: 0; z-index: 5; background: var(--bg);
+  padding: 10px 0 14px; margin-bottom: 8px;
+  display: flex; flex-wrap: wrap; gap: 8px; align-items: center;
+  border-bottom: 1px solid var(--border);
+}
+.toolbar input[type="search"] {
+  flex: 1 1 200px; min-width: 160px; padding: 9px 12px; border-radius: 9px;
+  border: 1px solid var(--border); background: var(--surface); color: var(--text); font-size: 14px;
+}
+.toolbar select {
+  padding: 9px 10px; border-radius: 9px; border: 1px solid var(--border);
+  background: var(--surface); color: var(--text); font-size: 13.5px;
+}
+.toggle-chip {
+  border: 1px solid var(--border); background: var(--surface); color: var(--text-muted);
+  padding: 8px 13px; border-radius: 999px; font-size: 13px; cursor: pointer; font-weight: 600;
+  transition: background 0.15s, color 0.15s, border-color 0.15s;
+}
+.toggle-chip.active { background: var(--accent); border-color: var(--accent); color: white; }
+.toggle-chip:active { transform: scale(0.98); }
+.count-note { color: var(--text-muted); font-size: 13px; margin-left: auto; white-space: nowrap; }
+
+.area-group { margin-bottom: 18px; }
+.area-head {
+  display: flex; align-items: center; gap: 10px; padding: 10px 2px; cursor: pointer; user-select: none;
+}
+.area-head h2 {
+  font-family: "Montserrat", sans-serif; font-size: 15.5px; font-weight: 700; margin: 0;
+}
+.area-head .chip {
+  font-size: 12px; color: var(--text-muted); background: var(--surface-2); border: 1px solid var(--border);
+  border-radius: 999px; padding: 2px 9px; font-variant-numeric: tabular-nums;
+}
+.area-head .caret { color: var(--text-muted); transition: transform 0.15s; margin-left: auto; font-size: 12px; }
+.area-group.collapsed .caret { transform: rotate(-90deg); }
+.area-group.collapsed .cases { display: none; }
+.cases { display: flex; flex-direction: column; gap: 8px; }
+
+.case {
+  background: var(--surface); border: 1px solid var(--border); border-radius: 12px;
+  padding: 13px 14px; box-shadow: var(--shadow);
+}
+.case-row { display: flex; align-items: center; gap: 10px; cursor: pointer; }
+.case-id {
+  font-family: "Barlow Condensed", sans-serif; font-weight: 700; font-size: 12.5px; color: var(--accent);
+  letter-spacing: 0.03em; flex-shrink: 0; width: 62px;
+}
+.case-title { font-weight: 600; font-size: 14.5px; flex: 1; min-width: 0; }
+.pill {
+  font-size: 11px; font-weight: 700; padding: 3px 9px; border-radius: 999px; flex-shrink: 0;
+  font-family: "Barlow Condensed", sans-serif; letter-spacing: 0.03em; text-transform: uppercase;
+}
+.pill.p0 { background: var(--danger-bg); color: var(--danger); }
+.pill.p1 { background: var(--warning-bg); color: var(--warning); }
+.pill.p2 { background: var(--surface-2); color: var(--text-muted); border: 1px solid var(--border); }
+.pill.auto { background: var(--success-bg); color: var(--success); }
+.pill.manual { background: var(--surface-2); color: var(--text-muted); border: 1px solid var(--border); }
+.pill.disputed { background: var(--warning-bg); color: var(--warning); }
+.case-caret { color: var(--text-muted); font-size: 12px; transition: transform 0.15s; flex-shrink: 0; }
+.case.open .case-caret { transform: rotate(90deg); }
+.case-body { display: none; padding-top: 12px; margin-top: 12px; border-top: 1px solid var(--border); }
+.case.open .case-body { display: block; }
+.case-body .field { margin-bottom: 10px; }
+.case-body .k { font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--text-muted); font-family: "Barlow Condensed", sans-serif; font-weight: 700; margin-bottom: 3px; }
+.case-body .v { font-size: 13.5px; line-height: 1.5; }
+.case-body ol { margin: 0; padding-left: 20px; }
+.case-body .role { color: var(--text-muted); font-size: 12.5px; }
+
+.dispute-box { margin-top: 12px; padding-top: 12px; border-top: 1px dashed var(--border); }
+.dispute-existing {
+  background: var(--warning-bg); border: 1px solid var(--warning); border-radius: 9px;
+  padding: 10px 12px; font-size: 13px; margin-bottom: 10px;
+}
+.dispute-existing .who { font-weight: 700; color: var(--warning); }
+.dispute-form { display: flex; gap: 8px; align-items: flex-start; flex-wrap: wrap; }
+.dispute-form textarea {
+  flex: 1 1 240px; min-height: 56px; padding: 8px 10px; border-radius: 8px;
+  border: 1px solid var(--border); background: var(--surface-2); color: var(--text);
+  font-family: inherit; font-size: 13.5px; resize: vertical;
+}
+.dispute-form input[type="text"] {
+  flex: 0 0 160px; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--border);
+  background: var(--surface-2); color: var(--text); font-size: 13.5px;
+}
+button {
+  font-family: inherit; font-size: 13px; font-weight: 700; border-radius: 8px; cursor: pointer;
+  padding: 8px 14px; border: 1px solid transparent; transition: transform 0.1s, background 0.15s;
+}
+button:active { transform: scale(0.97); }
+.btn-dispute { background: var(--danger-bg); color: var(--danger); border-color: var(--danger); }
+.btn-dispute:hover { background: var(--danger); color: white; }
+.btn-resolve { background: var(--success-bg); color: var(--success); border-color: var(--success); }
+.btn-resolve:hover { background: var(--success); color: white; }
+.btn-primary { background: var(--accent); color: white; }
+.btn-primary:hover { background: var(--accent-strong); }
+.btn-ghost { background: transparent; color: var(--text-muted); border-color: var(--border); }
+.empty { text-align: center; padding: 40px 20px; color: var(--text-muted); font-size: 14px; }
+.footer-note { margin-top: 30px; font-size: 12.5px; color: var(--text-muted); text-align: center; }
+.footer-note code { background: var(--surface-2); padding: 1px 5px; border-radius: 4px; }
+.save-status { font-size: 12px; color: var(--text-muted); }
+</style>
+<div class="shell">
+  <div class="top">
+    <div>
+      <div class="eyebrow">SimpliaLeads · QA</div>
+      <h1>War Room de casos de prueba</h1>
+      <div class="sub">Catálogo real de casos de uso del SaaS, con lo que ya corre automatizado y lo pendiente de verificación manual. Cualquiera con este enlace puede disputar un caso — queda guardado para todo el que lo vea.</div>
+    </div>
+    <div class="save-status" id="save-status"></div>
+  </div>
+  <div class="stats" id="stats"></div>
+  <div class="toolbar">
+    <input type="search" id="search" placeholder="Buscar por id, título o rol…" />
+    <select id="filter-area"></select>
+    <select id="filter-priority">
+      <option value="">Toda prioridad</option>
+      <option value="P0">P0</option>
+      <option value="P1">P1</option>
+      <option value="P2">P2</option>
+    </select>
+    <button class="toggle-chip" id="toggle-automated" type="button">Solo automatizados</button>
+    <button class="toggle-chip" id="toggle-disputed" type="button">Solo disputados</button>
+    <span class="count-note" id="count-note"></span>
+  </div>
+  <div id="groups"></div>
+  <div class="footer-note">Fuente: <code>scripts/qa/war-room/testCatalog.mjs</code> · Excel completo generado el 2026-08-28 · Estado guardado en este Artifact.</div>
+</div>
+<script id="state-data" type="application/json">__STATE_JSON__</script>
+<script id="app-source" type="text/plain">
+(function () {
+  var state = JSON.parse(document.getElementById('state-data').textContent);
+  var openCases = {};
+  var openDisputeForms = {};
+  var filters = { q: '', area: '', priority: '', onlyAutomated: false, onlyDisputed: false };
+  var collapsedAreas = {};
+
+  function escapeHtml(s) {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
+
+  function fmtDate(iso) {
+    try { return new Date(iso).toLocaleString('es-EC', { dateStyle: 'medium', timeStyle: 'short' }); }
+    catch (e) { return iso; }
+  }
+
+  function matches(tc) {
+    if (filters.area && tc.area !== filters.area) return false;
+    if (filters.priority && tc.priority !== filters.priority) return false;
+    if (filters.onlyAutomated && !tc.automated) return false;
+    var disputed = Boolean(state.disputes[tc.id]);
+    if (filters.onlyDisputed && !disputed) return false;
+    if (filters.q) {
+      var q = filters.q.toLowerCase();
+      var hay = (tc.id + ' ' + tc.title + ' ' + tc.role + ' ' + tc.area).toLowerCase();
+      if (hay.indexOf(q) === -1) return false;
+    }
+    return true;
+  }
+
+  function renderStats() {
+    var total = state.catalog.length;
+    var p0 = state.catalog.filter(function (t) { return t.priority === 'P0'; }).length;
+    var automated = state.catalog.filter(function (t) { return t.automated; }).length;
+    var disputed = Object.keys(state.disputes).length;
+    var tiles = [
+      { n: total, l: 'Casos totales', cls: '' },
+      { n: p0, l: 'Prioridad P0', cls: 'p0' },
+      { n: automated, l: 'Automatizados', cls: 'accent' },
+      { n: total - automated, l: 'Manuales', cls: '' },
+      { n: disputed, l: 'Disputados', cls: 'disputed' },
+      { n: state.areas.length, l: 'Áreas cubiertas', cls: '' }
+    ];
+    document.getElementById('stats').innerHTML = tiles.map(function (t) {
+      return '<div class="stat ' + t.cls + '"><div class="n">' + t.n + '</div><div class="l">' + t.l + '</div></div>';
+    }).join('');
+  }
+
+  function renderFilterOptions() {
+    var sel = document.getElementById('filter-area');
+    sel.innerHTML = '<option value="">Toda área</option>' + state.areas.map(function (a) {
+      return '<option value="' + escapeHtml(a) + '">' + escapeHtml(a) + '</option>';
+    }).join('');
+    sel.value = filters.area;
+  }
+
+  function caseCard(tc) {
+    var isOpen = Boolean(openCases[tc.id]);
+    var dispute = state.disputes[tc.id];
+    var formOpen = Boolean(openDisputeForms[tc.id]);
+    var pills = '<span class="pill ' + tc.priority.toLowerCase() + '">' + tc.priority + '</span>' +
+      '<span class="pill ' + (tc.automated ? 'auto' : 'manual') + '">' + (tc.automated ? 'Automatizado' : 'Manual') + '</span>' +
+      (dispute ? '<span class="pill disputed">Disputado</span>' : '');
+    var body = '';
+    if (isOpen) {
+      body = '<div class="case-body">' +
+        '<div class="field"><div class="k">Rol</div><div class="v role">' + escapeHtml(tc.role) + '</div></div>' +
+        '<div class="field"><div class="k">Pasos</div><div class="v"><ol>' + tc.steps.map(function (s) { return '<li>' + escapeHtml(s) + '</li>'; }).join('') + '</ol></div></div>' +
+        '<div class="field"><div class="k">Resultado esperado</div><div class="v">' + escapeHtml(tc.expected) + '</div></div>' +
+        (tc.notes ? '<div class="field"><div class="k">Notas</div><div class="v">' + escapeHtml(tc.notes) + '</div></div>' : '') +
+        '<div class="dispute-box">' +
+        (dispute ? (
+          '<div class="dispute-existing"><span class="who">' + escapeHtml(dispute.by || 'Alguien') + '</span> disputó este caso (' + fmtDate(dispute.at) + '): ' + escapeHtml(dispute.reason) + '</div>' +
+          '<button type="button" class="btn-resolve" data-resolve="' + tc.id + '">Marcar como resuelto</button>'
+        ) : (
+          formOpen ? (
+            '<div class="dispute-form">' +
+            '<input type="text" placeholder="Tu nombre" id="dispute-by-' + tc.id + '" />' +
+            '<textarea placeholder="¿Por qué disputas este caso? (ej. el resultado esperado ya no aplica, el paso está desactualizado…)" id="dispute-reason-' + tc.id + '"></textarea>' +
+            '<button type="button" class="btn-primary" data-submit-dispute="' + tc.id + '">Enviar disputa</button>' +
+            '<button type="button" class="btn-ghost" data-cancel-dispute="' + tc.id + '">Cancelar</button>' +
+            '</div>'
+          ) : '<button type="button" class="btn-dispute" data-open-dispute="' + tc.id + '">Disputar este caso</button>'
+        )) +
+        '</div>' +
+        '</div>';
+    }
+    return '<div class="case' + (isOpen ? ' open' : '') + '" data-case="' + tc.id + '">' +
+      '<div class="case-row" data-toggle="' + tc.id + '">' +
+      '<span class="case-id">' + tc.id + '</span>' +
+      '<span class="case-title">' + escapeHtml(tc.title) + '</span>' +
+      pills +
+      '<span class="case-caret">▸</span>' +
+      '</div>' + body + '</div>';
+  }
+
+  function render() {
+    renderStats();
+    renderFilterOptions();
+    var visible = state.catalog.filter(matches);
+    document.getElementById('count-note').textContent = visible.length + ' de ' + state.catalog.length + ' casos';
+    var byArea = {};
+    visible.forEach(function (tc) {
+      (byArea[tc.area] = byArea[tc.area] || []).push(tc);
+    });
+    var order = state.areas.filter(function (a) { return byArea[a]; });
+    var html = order.map(function (area) {
+      var cases = byArea[area];
+      var collapsed = Boolean(collapsedAreas[area]);
+      return '<div class="area-group' + (collapsed ? ' collapsed' : '') + '">' +
+        '<div class="area-head" data-toggle-area="' + escapeHtml(area) + '"><span class="caret">▾</span><h2>' + escapeHtml(area) + '</h2><span class="chip">' + cases.length + '</span></div>' +
+        '<div class="cases">' + cases.map(caseCard).join('') + '</div>' +
+        '</div>';
+    }).join('');
+    document.getElementById('groups').innerHTML = html || '<div class="empty">Ningún caso coincide con estos filtros.</div>';
+    bindRowEvents();
+  }
+
+  function bindRowEvents() {
+    document.querySelectorAll('[data-toggle-area]').forEach(function (el) {
+      el.onclick = function () {
+        var area = el.getAttribute('data-toggle-area');
+        collapsedAreas[area] = !collapsedAreas[area];
+        render();
+      };
+    });
+    document.querySelectorAll('[data-toggle]').forEach(function (el) {
+      el.onclick = function () {
+        var id = el.getAttribute('data-toggle');
+        openCases[id] = !openCases[id];
+        render();
+      };
+    });
+    document.querySelectorAll('[data-open-dispute]').forEach(function (el) {
+      el.onclick = function (ev) {
+        ev.stopPropagation();
+        openDisputeForms[el.getAttribute('data-open-dispute')] = true;
+        render();
+      };
+    });
+    document.querySelectorAll('[data-cancel-dispute]').forEach(function (el) {
+      el.onclick = function (ev) {
+        ev.stopPropagation();
+        openDisputeForms[el.getAttribute('data-cancel-dispute')] = false;
+        render();
+      };
+    });
+    document.querySelectorAll('[data-submit-dispute]').forEach(function (el) {
+      el.onclick = function (ev) {
+        ev.stopPropagation();
+        var id = el.getAttribute('data-submit-dispute');
+        var reasonEl = document.getElementById('dispute-reason-' + id);
+        var byEl = document.getElementById('dispute-by-' + id);
+        var reason = (reasonEl.value || '').trim();
+        if (!reason) { reasonEl.focus(); return; }
+        state.disputes[id] = { reason: reason, by: (byEl.value || '').trim() || 'Anónimo', at: new Date().toISOString() };
+        openDisputeForms[id] = false;
+        render();
+        publish();
+      };
+    });
+    document.querySelectorAll('[data-resolve]').forEach(function (el) {
+      el.onclick = function (ev) {
+        ev.stopPropagation();
+        var id = el.getAttribute('data-resolve');
+        delete state.disputes[id];
+        render();
+        publish();
+      };
+    });
+  }
+
+  document.getElementById('search').addEventListener('input', function (e) {
+    filters.q = e.target.value;
+    render();
+  });
+  document.getElementById('filter-area').addEventListener('change', function (e) {
+    filters.area = e.target.value;
+    render();
+  });
+  document.getElementById('filter-priority').addEventListener('change', function (e) {
+    filters.priority = e.target.value;
+    render();
+  });
+  document.getElementById('toggle-automated').addEventListener('click', function () {
+    filters.onlyAutomated = !filters.onlyAutomated;
+    this.classList.toggle('active', filters.onlyAutomated);
+    render();
+  });
+  document.getElementById('toggle-disputed').addEventListener('click', function () {
+    filters.onlyDisputed = !filters.onlyDisputed;
+    this.classList.toggle('active', filters.onlyDisputed);
+    render();
+  });
+
+  // Plantilla fija del documento completo (nunca se deriva del DOM en vivo:
+  // el DOM puede tener paneles abiertos, scroll, foco — estado transitorio
+  // que jamás debe terminar publicado). CSS_TEXT se lee de #page-style
+  // (contenido estático, nunca mutado en runtime) solo para no duplicar
+  // ~150 líneas de CSS a mano en este string.
+  var CSS_TEXT = document.getElementById('page-style').textContent;
+  var BOOTSTRAP_SRC = "(new Function(document.getElementById('app-source').textContent))();";
+  var BODY_SHELL =
+    '<div class="shell">' +
+    '<div class="top">' +
+    '<div>' +
+    '<div class="eyebrow">SimpliaLeads · QA</div>' +
+    '<h1>War Room de casos de prueba</h1>' +
+    '<div class="sub">Catálogo real de casos de uso del SaaS, con lo que ya corre automatizado y lo pendiente de verificación manual. Cualquiera con este enlace puede disputar un caso — queda guardado para todo el que lo vea.</div>' +
+    '</div>' +
+    '<div class="save-status" id="save-status"></div>' +
+    '</div>' +
+    '<div class="stats" id="stats"></div>' +
+    '<div class="toolbar">' +
+    '<input type="search" id="search" placeholder="Buscar por id, título o rol…" />' +
+    '<select id="filter-area"></select>' +
+    '<select id="filter-priority">' +
+    '<option value="">Toda prioridad</option>' +
+    '<option value="P0">P0</option>' +
+    '<option value="P1">P1</option>' +
+    '<option value="P2">P2</option>' +
+    '</select>' +
+    '<button class="toggle-chip" id="toggle-automated" type="button">Solo automatizados</button>' +
+    '<button class="toggle-chip" id="toggle-disputed" type="button">Solo disputados</button>' +
+    '<span class="count-note" id="count-note"></span>' +
+    '</div>' +
+    '<div id="groups"></div>' +
+    '<div class="footer-note">Fuente: <code>scripts/qa/war-room/testCatalog.mjs</code> · Excel completo generado el 2026-08-28 · Estado guardado en este Artifact.</div>' +
+    '</div>';
+
+  async function publish() {
+    var statusEl = document.getElementById('save-status');
+    try {
+      if (!window.claude || !window.claude.use) { statusEl.textContent = ''; return; }
+      var artifact = await window.claude.use('artifact');
+      if (!artifact) { statusEl.textContent = 'Vista de solo lectura: el cambio no se guardó para otros.'; return; }
+      statusEl.textContent = 'Guardando…';
+      var appSource = document.getElementById('app-source').textContent;
+      var stateJson = JSON.stringify(state);
+      var html = '<title>War Room QA</title>' +
+        '<link rel="preconnect" href="https://fonts.googleapis.com">' +
+        '<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>' +
+        '<link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@700;800&family=Inter:wght@400;500;600;700&family=Barlow+Condensed:wght@600;700&display=swap" rel="stylesheet">' +
+        '<style id="page-style">' + CSS_TEXT + '</style>' +
+        BODY_SHELL +
+        '<script id="state-data" type="application/json">' + stateJson + '<' + '/script>' +
+        '<script id="app-source" type="text/plain">' + appSource + '<' + '/script>' +
+        '<script>' + BOOTSTRAP_SRC + '<' + '/script>';
+      await artifact.publish(html);
+      statusEl.textContent = 'Guardado — visible para todos.';
+      setTimeout(function () { statusEl.textContent = ''; }, 3000);
+    } catch (err) {
+      statusEl.textContent = 'No se pudo guardar: ' + (err && err.message ? err.message : 'error desconocido');
+    }
+  }
+
+  render();
+})();
+</script>
+<script>
+(new Function(document.getElementById('app-source').textContent))();
+</script>

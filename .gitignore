@@ -82,3 +82,8 @@ artifacts/
 # Cerrojos de la bateria conversacional: artefactos de ejecucion, no codigo.
 # Se commitearon por error y ensuciaban el estado tras cada corrida.
 scripts/qa/.locks/
+
+# Capturas de scripts/qa/ui-smoke-*.mjs (SHOTS_DIR/OUT_DIR por defecto):
+# evidencia de una corrida puntual, no un artefacto versionado.
+/shots/
+/register-debug.png

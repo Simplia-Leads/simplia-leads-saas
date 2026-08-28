@@ -75,6 +75,7 @@ Documentos de dirección/PMO. Códigos **SL-PMO**. Fuente canónica (antes viví
 | Documento | Qué es | Estado |
 |---|---|---|
 | `BATERIA_CONVERSACIONAL.md` | Cómo correr los **33 casos** contra los 5 negocios en producción, la tabla de trazabilidad requisito→caso, qué cierra cada suite, y las trampas que cuestan tiempo si se redescubren (perfil Wait, republicar prompts, restaurar `restrictions`, la limpieza por nombre) | 🟢 |
+| `WAR_ROOM_CASOS_DE_PRUEBA.md` | Catálogo de 54 casos de prueba de toda la app (no solo el bot), war room interactivo publicado (Artifact con disputas persistentes), Excel exportable, y `scripts/qa/ui-smoke-full.mjs` | 🟢 |
 
 ## `legal/` — Documentos legales que el cliente acepta (🟢 vivo)
 | Documento | Qué es | Estado |
