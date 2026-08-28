@@ -90,6 +90,8 @@ Este es el paso que **quita la concesión de seguridad** y deja el cobro seguro 
 3. Verificar en `/admin` que el `payment_intent` quede **`approved`**, se genere el **`tax_document`** y llegue el **correo de registro**.
 4. (Opcional) reembolsar ese pago de prueba desde el panel de PayPhone.
 
+> **Dónde ver la plata real (encontrado 2026-08-19, ver `PAYPHONE_GOLIVE_ESTADO.md §3`):** el panel "PayPhone Developers" → Probadores → Transacciones es solo el histórico de **certificación/pruebas**, no muestra pagos reales. La plata real se ve en el portal separado **PayPhone Business** (`appstore.payphonetodoesposible.com`) → Gestión de Saldo → Saldo → Estado de cuenta — y no cae directo a un banco, se acumula en una **billetera interna** que hay que retirar a mano (`Cuentas bancarias` + `Retiro`) una vez registrada una cuenta.
+
 ### Paso 6 — Rollback / kill-switch (si algo sale mal)
 - **Apagar la tarjeta al instante, sin desplegar:** poner `active_payment_provider.online = []` (el checkout vuelve a solo **transferencia bancaria**, que nunca deja de operar).
 - Volver a credenciales de prueba si hiciera falta (revertir el Paso 1).

@@ -210,6 +210,66 @@ const sendLifecycleReminders = async (supabase: SupabaseClient) => {
     return sent;
 };
 
+const cleanupStaleCheckoutRequests = async (supabase: SupabaseClient) => {
+    const nowIso = new Date().toISOString();
+    const retentionCutoff = new Date(Date.now() - 90 * 86_400_000).toISOString();
+    const expirableStatuses = [
+        "checkout_created",
+        "terms_accepted",
+        "awaiting_payment",
+        "proof_uploaded",
+        "pending_review",
+        "rejected",
+        "requires_information",
+    ];
+
+    const { error: expiryError } = await supabase
+        .from("checkout_intents")
+        .update({ status: "expired" })
+        .lte("expires_at", nowIso)
+        .in("status", expirableStatuses);
+    if (expiryError) throw new Error(`No se pudieron expirar checkouts: ${expiryError.message}`);
+
+    const { data: candidates, error: candidateError } = await supabase
+        .from("checkout_intents")
+        .select("id,metadata")
+        .in("status", ["rejected", "expired", "canceled"])
+        .is("converted_at", null)
+        .lt("updated_at", retentionCutoff);
+    if (candidateError) throw new Error(`No se pudieron listar checkouts obsoletos: ${candidateError.message}`);
+
+    const checkoutIds = ((candidates ?? []) as UnknownRecord[])
+        .filter((row) => !cleanText((row.metadata as UnknownRecord | null)?.pii_anonymized_at))
+        .map((row) => cleanText(row.id))
+        .filter(Boolean);
+
+    let deletedStorageObjects = 0;
+    if (checkoutIds.length > 0) {
+        const { data: proofs, error: proofError } = await supabase
+            .from("payment_proofs")
+            .select("storage_bucket,storage_path")
+            .in("checkout_intent_id", checkoutIds);
+        if (proofError) throw new Error(`No se pudieron listar comprobantes obsoletos: ${proofError.message}`);
+
+        const proofBuckets = new Map<string, string[]>();
+        for (const proof of (proofs ?? []) as UnknownRecord[]) {
+            const bucket = cleanText(proof.storage_bucket) || "payment-proofs";
+            proofBuckets.set(bucket, [...(proofBuckets.get(bucket) ?? []), cleanText(proof.storage_path)]);
+        }
+        for (const [bucket, paths] of proofBuckets) {
+            deletedStorageObjects += await removeStoragePaths(supabase, bucket, paths);
+        }
+    }
+
+    const { data: databaseCleanup, error: cleanupError } = await supabase.rpc("cleanup_stale_checkout_requests");
+    if (cleanupError) throw new Error(`No se pudo anonimizar checkouts obsoletos: ${cleanupError.message}`);
+
+    return {
+        ...((databaseCleanup ?? {}) as UnknownRecord),
+        deleted_storage_objects: deletedStorageObjects,
+    };
+};
+
 serve(async (req) => {
     if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
     if (req.method !== "POST") return jsonResponse({ ok: false, error: "Método no permitido." }, 405);
@@ -243,6 +303,10 @@ serve(async (req) => {
         const auditOnly = body.audit_only === true
             || (!forceAdmin && trialConfig.cleanup_audit_only !== false);
         const remindersSent = await sendLifecycleReminders(supabase);
+        // Storage objects can only be deleted through the Storage API. The old
+        // SQL-only cron attempted DELETE FROM storage.objects and was rejected
+        // by Supabase's protect_delete trigger whenever a stale proof existed.
+        const staleCheckoutCleanup = await cleanupStaleCheckoutRequests(supabase);
 
         // Las solicitudes que nunca llegaron a crear auth/org también pierden
         // su PII al vencer; el fingerprint reservado permanece bloqueado.
@@ -547,6 +611,7 @@ serve(async (req) => {
         return jsonResponse({
             ok: true,
             remindersSent,
+            staleCheckoutCleanup,
             auditOnly,
             staleRegistrationCandidates: staleRows.length,
             staleRegistrationsPurged: auditOnly ? 0 : staleRows.length,

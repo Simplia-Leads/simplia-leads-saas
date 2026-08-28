@@ -2,8 +2,8 @@
 
 | Campo | Valor |
 |---|---|
-| Fecha | 2026-07-21 |
-| Estado | **Credenciales de producción puestas.** Pendiente: smoke test con tarjeta real + confirmar dominio en panel. |
+| Fecha | 2026-07-21 (última actualización operativa: 2026-08-19) |
+| Estado | **Smoke test con tarjeta real de $1 hecho y verificado (2026-08-19)** — ver §3 "Dónde ver la plata real". Pendiente: registrar cuenta bancaria en PayPhone Business (no hay ninguna cargada todavía). |
 | Camino elegido | **Cajita client-side (gratis, SIN VPS).** El proxy/VPS es un upgrade OPCIONAL para después (ver SL-PMO-003 §1-bis / §7-bis). |
 | Runbook completo | `SL-PMO-004_Paso_a_Produccion_PayPhone` (docs/business) |
 | Guía operativa (recurrente, ambos métodos) | `SL-PMO-005_Guia_Operativa_Pagos_Facturacion` (docs/business) |
@@ -19,18 +19,24 @@
 2. **Bandera de activación** `billing_settings.active_payment_provider` = `{active:"manual_bank", online:["payphone"], prepared:["payphone"], stripe:"out_of_scope"}` → botón "Tarjeta" encendido.
 3. **Verificado (sin tarjeta real):** botón "Tarjeta de crédito o débito" **habilitado** en `/checkout` de prod ("Paga con tarjeta al instante", ya no "Próximamente"). Frontend usa la **Cajita** (`preparePayphoneCajita`, `CheckoutPage.tsx`), que es el camino que esquiva el geo-bloqueo. `APP_BASE_URL` ya seteado.
 
-## ⬜ Pendiente
+## ✅ Smoke test con TARJETA REAL — hecho (2026-08-19)
 
-### 1. Smoke test con TARJETA REAL (siguiente sesión)
-> ⚠️ La tarjeta de prueba `4009 3130 0005 3066` **YA NO funciona** en producción. Se necesita una **tarjeta real, monto bajo**.
+Se hizo un pago real de **$1.00** en `/checkout` (código de descuento temporal `SMOKETEST1USD` para bajar el monto del plan más barato a $1) usando una tarjeta real. Aprobado, sin reversión, cuenta + suscripción provisionadas. Durante esta prueba se encontraron y corrigieron 2 bugs de producción reales (fallo silencioso de `tax_document` por asimetría del clamp de descuento, y un gap de seguridad en la confirmación de la Cajita que no comparaba el monto pagado contra el esperado) — ver `SL-PMO-003`/`SL-PMO-006` para el detalle.
 
-Pasos:
-1. Ir a `https://simplia-leads-saas.gerencia-49f.workers.dev/checkout`, llenar datos, aceptar T&C, elegir **"Tarjeta"**, pagar en la Cajita con tarjeta real.
-2. Verificar en **PayPhone → Transacciones**: pago **aprobado (check verde)** y que **NO se reverse** a los ~5 min.
-3. Verificar en `/admin` (o BD): `payment_intent` → `approved`, se crea `tax_document` (pending_issue), llega el correo de registro.
-4. (Opcional) reembolsar ese pago de prueba desde el panel de PayPhone.
+## 3. Dónde ver la plata real (dos portales distintos de PayPhone — no confundir)
 
-### 2. Confirmar panel de PayPhone (app de producción)
+PayPhone tiene **dos portales separados** con URLs y propósitos distintos:
+
+- **PayPhone Developers** (gestión de apps/tokens/StoreID — donde se configuran las credenciales que usa el backend). Su sección **"Probadores" → "Transacciones"** (título de página: "Transacciones de pruebas") es el histórico de **certificación/pruebas** — se confirmó cruzando una fila visible ahí (`Transacción# 89253927`) contra el post-mortem documentado en `PROJECT_STATUS.md §13.8` (esa transacción se reversó por no confirmarse, del smoke test de julio). **El pago real de $1 de agosto NO aparece ahí.**
+- **PayPhone Business** (`appstore.payphonetodoesposible.com`) — el portal real de ventas/liquidación de la tienda. Aquí es donde efectivamente se ve la plata:
+  - **Gestión de Saldo → Saldo → Estado de cuenta**: cada movimiento real de la billetera. El $1 del smoke test aparece ahí como `Crédito $1.00, PAGOS WEB, referencia "SimpliaLeads Lukas Strahl"`, con un `Débito -$0.06` de comisión de PayPhone (**6% sobre el monto**), dejando un saldo de **$0.94**.
+  - **La plata NO cae directo a una cuenta bancaria** — se acumula en una **billetera interna de PayPhone** ("Saldo PayPhone"). Es dinero disponible, pero todavía dentro de PayPhone.
+  - **Gestión de Saldo → Cuentas bancarias**: a fecha 2026-08-19, **0 cuentas registradas** ("No se encontraron resultados"). Sin esto no hay forma de sacar la plata del saldo.
+  - **Gestión de Saldo → Retiro**: la acción para mover el saldo de la billetera a una cuenta bancaria ya registrada. **No verificado todavía** si es instantáneo o toma días hábiles — pendiente de probar una vez se registre una cuenta.
+
+**Pendiente real**: registrar una cuenta bancaria en PayPhone Business (`Cuentas bancarias → Registrar cuenta bancaria`) antes de que se acumule más saldo sin salida configurada, y luego probar un `Retiro` para confirmar tiempos de acreditación.
+
+### Confirmar panel de PayPhone (app de producción)
 - **Dominio web** = `simplia-leads-saas.gerencia-49f.workers.dev`
 - **Url de respuesta** = `https://simplia-leads-saas.gerencia-49f.workers.dev/checkout/status`
 - (Probablemente ya está por ser la misma tienda; confirmar. Si el dominio no está autorizado, PayPhone no deja completar el pago.)
