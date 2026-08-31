@@ -8,6 +8,10 @@ const {
     normalizeTagConfig,
     pruneTagConfigToAvailableLabels,
 } = jiti("../../src/domain/dashboard/tagConfig.ts");
+const {
+    DEFAULT_REPORT_COLUMN_FIELDS,
+    DEFAULT_CRITICAL_REPORT_PROFILE_CONFIG,
+} = jiti("../../src/features/reporting/domain/reportCatalog.ts");
 
 // Las 10 etiquetas que ensureChatwootLabels aprovisiona en cada activación.
 const PROVISIONED_LABELS = [
@@ -167,6 +171,122 @@ const STORED_EVERYTHING_EMPTY = {
         [],
         "desmarcar todas las columnas de export es una elección válida, no 'sin configurar'",
     );
+}
+
+// --- Ramas de normalizeTagConfig no cubiertas por las regresiones de arriba
+
+{
+    // normalizeTagConfig acepta null/undefined (primera carga, sin fila en
+    // cw.dashboard_tag_settings todavía) y devuelve el default completo.
+    assert.deepEqual(normalizeTagConfig(null).sqlTags, DEFAULT_TAG_CONFIG.sqlTags);
+    assert.deepEqual(normalizeTagConfig(undefined).sqlTags, DEFAULT_TAG_CONFIG.sqlTags);
+    assert.deepEqual(normalizeTagConfig().autoDiscoveryEnabled, false);
+}
+
+{
+    // autoDiscoveryEnabled es un booleano real guardado, no solo el fallback false.
+    assert.equal(normalizeTagConfig({ autoDiscoveryEnabled: true }).autoDiscoveryEnabled, true);
+    assert.equal(normalizeTagConfig({ autoDiscoveryEnabled: "yes" }).autoDiscoveryEnabled, false, "un valor no-booleano no cuenta como true");
+}
+
+{
+    // normalizeReportColumnFields: una columna configurada de verdad para un
+    // tab real (no solo el fallback) se respeta tal cual.
+    const config = normalizeTagConfig({ reportColumnFields: { followup: ["nombre", "telefono"] } });
+    assert.deepEqual(config.reportColumnFields.followup, ["nombre", "telefono"]);
+    // Un tab no mencionado en absoluto sigue cayendo en su propio default.
+    const otherTabId = Object.keys(DEFAULT_REPORT_COLUMN_FIELDS).find((id) => id !== "followup");
+    if (otherTabId) {
+        assert.deepEqual(config.reportColumnFields[otherTabId], DEFAULT_REPORT_COLUMN_FIELDS[otherTabId]);
+    }
+}
+
+{
+    // normalizeCriticalReportProfiles: tabIds/fileFormats configurados de
+    // verdad, e isActive explícito (true y false) en vez de solo el fallback.
+    const profileKey = Object.keys(DEFAULT_CRITICAL_REPORT_PROFILE_CONFIG)[0];
+    const config = normalizeTagConfig({
+        criticalReportProfiles: {
+            [profileKey]: { tabIds: ["estrategia"], fileFormats: ["xlsx"], isActive: false },
+        },
+    });
+    assert.deepEqual(config.criticalReportProfiles[profileKey].tabIds, ["estrategia"]);
+    assert.deepEqual(config.criticalReportProfiles[profileKey].fileFormats, ["xlsx"]);
+    assert.equal(config.criticalReportProfiles[profileKey].isActive, false, "isActive:false explícito se respeta, no cae al fallback");
+
+    const configActiveTrue = normalizeTagConfig({
+        criticalReportProfiles: { [profileKey]: { isActive: true } },
+    });
+    assert.equal(configActiveTrue.criticalReportProfiles[profileKey].isActive, true);
+}
+
+{
+    // scoreHighTags/scoreMediumTags/scoreLowTags son listas NO estructurales
+    // (normalizeTagArray, no normalizeStructuralTagArray) — un [] guardado se
+    // respeta tal cual, nunca cae al default.
+    const config = normalizeTagConfig({ scoreHighTags: [], scoreMediumTags: ["cita_agendada"], scoreLowTags: null });
+    assert.deepEqual(config.scoreHighTags, []);
+    assert.deepEqual(config.scoreMediumTags, ["cita_agendada"]);
+    assert.deepEqual(config.scoreLowTags, []);
+}
+
+{
+    // pruneTagConfigToAvailableLabels(null, ...) no debe lanzar — primera
+    // carga sin ninguna fila guardada, solo con las etiquetas ya sincronizadas.
+    const pruned = pruneTagConfigToAvailableLabels(null, PROVISIONED_LABELS);
+    assert.deepEqual(pruned.sqlTags, DEFAULT_TAG_CONFIG.sqlTags);
+}
+
+{
+    // keepLabel: ni el valor guardado ni el fallback estándar existen todavía
+    // en Chatwoot (cuenta recién provisionándose, sync aún no corrió) — no
+    // debe lanzar, y nunca inventa una etiqueta que no viene de ningún lado.
+    const pruned = pruneTagConfigToAvailableLabels(
+        { humanAppointmentTargetLabel: "etiqueta_inexistente" },
+        [],
+    );
+    assert.equal(pruned.humanAppointmentTargetLabel, "etiqueta_inexistente", "sin etiquetas disponibles, se conserva el valor pedido en vez de inventar uno");
+}
+
+{
+    // Todo el resto de campos que solo se ejercitaban por su rama "vacío/sin
+    // configurar" (undefined) — un valor real guardado se respeta tal cual
+    // en cada uno, incluyendo autoTagGroups completo (no solo 2 de 7 campos).
+    const fullyConfigured = normalizeTagConfig({
+        scoreThresholds: { hotMin: 80, warmMin: 50 },
+        scoreAttributeKey: "puntaje_lead",
+        companyContext: "Clínica dental en Quito.",
+        lastAutoDiscoveryAt: "2026-08-31T00:00:00.000Z",
+        availableLabels: ["interesado"],
+        discoveredLabels: ["interesado", "tiene_dudas"],
+        availableAttributeKeys: ["producto"],
+        discoveredAttributeKeys: ["producto", "necesidad_principal"],
+        contactAttributeKeys: ["producto"],
+        conversationAttributeKeys: ["canal"],
+        resolvedAttributeKeys: ["producto", "canal"],
+        autoTagGroups: {
+            sqlTags: ["interesado"],
+            appointmentTags: ["cita_agendada"],
+            saleTags: ["venta_exitosa"],
+            unqualifiedTags: ["desinteresado"],
+            humanFollowupQueueTags: ["seguimiento_humano"],
+            humanAppointmentFieldKeys: ["fecha_visita"],
+            humanSaleFieldKeys: ["monto_operacion"],
+            scoreAttributeKey: "puntaje_lead",
+        },
+    });
+    assert.deepEqual(fullyConfigured.scoreThresholds, { hotMin: 80, warmMin: 50 });
+    assert.equal(fullyConfigured.scoreAttributeKey, "puntaje_lead");
+    assert.equal(fullyConfigured.companyContext, "Clínica dental en Quito.");
+    assert.equal(fullyConfigured.lastAutoDiscoveryAt, "2026-08-31T00:00:00.000Z");
+    assert.deepEqual(fullyConfigured.discoveredLabels, ["interesado", "tiene_dudas"]);
+    assert.deepEqual(fullyConfigured.resolvedAttributeKeys, ["producto", "canal"]);
+    assert.deepEqual(fullyConfigured.autoTagGroups.appointmentTags, ["cita_agendada"]);
+    assert.deepEqual(fullyConfigured.autoTagGroups.saleTags, ["venta_exitosa"]);
+    assert.deepEqual(fullyConfigured.autoTagGroups.unqualifiedTags, ["desinteresado"]);
+    assert.deepEqual(fullyConfigured.autoTagGroups.humanAppointmentFieldKeys, ["fecha_visita"]);
+    assert.deepEqual(fullyConfigured.autoTagGroups.humanSaleFieldKeys, ["monto_operacion"]);
+    assert.equal(fullyConfigured.autoTagGroups.scoreAttributeKey, "puntaje_lead");
 }
 
 console.log("ok - human flow defaults: campos y etiqueta destino resuelven con los datos reales de producción");
