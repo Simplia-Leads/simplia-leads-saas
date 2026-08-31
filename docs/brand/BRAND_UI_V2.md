@@ -19,6 +19,8 @@ Brand UI V2 es la fuente viva de presentación para toda la interfaz web: recorr
 
 El gradiente oficial es `#773AFB → #8F64F4` mediante `brand-gradient`. Verde, ámbar, rojo y azul se reservan para éxito, advertencia, error e información; nunca sustituyen el violeta de marca.
 
+**Contraste (verificado 2026-08-28, `docs/operations/ANALISIS_CALIDAD_2026-08-28.md` §5)**: `#8F64F4` sobre blanco da 3.96:1 — pasa el umbral WCAG 2.1 de texto grande (≥3:1) pero NO el de texto normal (4.5:1). Es seguro como se usa hoy (fondos/gradientes), pero **no usar `#8F64F4` como color de texto de cuerpo normal** sobre blanco; para texto usar `#773AFB` (violeta principal) o `#071D4F`/`#000B3A` (navy), que sí cumplen AA.
+
 ## Tipografía y marca
 
 - Montserrat 600–800 (`font-display`): títulos y encabezados.

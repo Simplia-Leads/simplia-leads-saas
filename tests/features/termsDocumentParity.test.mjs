@@ -27,6 +27,8 @@ import {
 
 const jiti = createJiti(import.meta.url);
 const { parseTermsBlocks, parseTermsInline } = jiti("../../src/features/payments-onboarding/model/termsBlocks.ts");
+const { TERMS_ACCEPTANCE_CHECKBOX_TEXT: frontendCheckboxText } = jiti("../../src/domain/billing/termsAcceptance.ts");
+const { TERMS_ACCEPTANCE_CHECKBOX_TEXT: backendCheckboxText } = jiti("../../supabase/functions/_shared/terms-acceptance.ts");
 
 const test = (name, fn) => {
     try {
@@ -86,17 +88,9 @@ test("el contrato conserva las cláusulas de las que depende la operación", () 
 });
 
 test("el texto de la casilla de aceptación es idéntico en el frontend y en la Edge Function", () => {
-    const extract = (path) => {
-        const file = readFileSync(path, "utf8");
-        const match = file.match(/TERMS_ACCEPTANCE_CHECKBOX_TEXT\s*=\s*\n?\s*"([\s\S]*?)";/);
-        assert.ok(match, `no se encontró la constante en ${path}`);
-        return match[1];
-    };
-    const frontend = extract("src/domain/billing/termsAcceptance.ts");
-    const backend = extract("supabase/functions/_shared/terms-acceptance.ts");
-    assert.equal(frontend, backend);
+    assert.equal(frontendCheckboxText, backendCheckboxText);
     // Es el texto que fija la sección 48 del contrato.
-    assert.ok(termsContent.includes(frontend));
+    assert.ok(termsContent.includes(frontendCheckboxText));
 });
 
 test("parseTermsBlocks mantiene una sola lista aunque los ítems estén separados por líneas en blanco", () => {

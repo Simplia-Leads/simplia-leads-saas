@@ -52,9 +52,12 @@ Dashboard con las 4 pestañas, publicado como Artifact: ver el enlace en la conv
 
 ## 7. Backlog
 
+**Cerrado 2026-08-31 (sin costo):**
+- ~~Corregir el `search_path` mutable de `resolve_organization_id_from_bre_project()`~~ — migración `20260831130000_fix_search_path_resolve_org_from_bre_project.sql`, desplegada.
+- ~~Agregar test de paridad de `termsAcceptance.ts`~~ — ya existía una comparación por regex en `termsDocumentParity.test.mjs`, pero no importaba el módulo (por eso `c8` lo veía en 0%). Se cambió a importar ambos archivos vía `jiti` — misma aserción, ahora sí instrumentada.
+- ~~Anotar la limitación de `#8F64F4`~~ — nota de contraste agregada en `docs/brand/BRAND_UI_V2.md`.
+
+**Sigue pendiente** (alcance mayor, no atacado en este corte):
 - Confirmar una por una las 27 funciones `SECURITY DEFINER` expuestas a `anon`.
-- Corregir el `search_path` mutable de `resolve_organization_id_from_bre_project()`.
-- Agregar `termsAcceptanceParity.test.mjs`.
 - Subir la cobertura de ramas de `tagConfig.ts`.
-- Anotar la limitación de `#8F64F4` en `docs/brand/BRAND_UI_V2.md`.
 - Revisar los 101 hallazgos INFO de Advisors (no se revisaron en este corte).
