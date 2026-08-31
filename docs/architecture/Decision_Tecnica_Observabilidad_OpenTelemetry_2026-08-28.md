@@ -133,3 +133,32 @@ Cloudflare responde serializando los headers dentro de `destination_conf` como q
 **Verificación**: el campo `scripts: []` que devuelve el listado de destinos **no se rellena** al ligar un Worker — sigue vacío aunque la ligadura sea correcta. No sirve para verificar. La fuente de verdad es `GET /accounts/{id}/workers/scripts/{name}/settings` → `observability.traces.destinations`.
 
 **Token usado**: el token de Grafana es un Access Policy token con scopes de escritura (`metrics:write`, `logs:write`, `traces:write`, `profiles:write`) más `fleet-management:read` y `stacks:read`. No tiene `logs:read` ni `traces:read`, así que **no permite consultar los datos ya ingeridos por API** — la verificación de que la data llega se hace desde la UI de Grafana (Explore → Tempo para trazas, Loki para logs).
+
+## 10. Hallazgo negativo: un Worker de solo-assets NO genera trazas (2026-08-31)
+
+Tras dejar la exportación OTLP funcionando (§8, §9) se verificó por API contra Grafana qué llegó realmente. Resultado, tras enviar 14+ requests reales al Worker de producción:
+
+| Backend | Contenido |
+|---|---|
+| Tempo (`/tempo/api/search`) | **1 traza**: `Hello from Cloudflare 👋 (grafana-traces)` |
+| Loki (`/loki/api/v1/query_range`) | **1 línea**: la equivalente, con `pre_flight_check="true"`, `scope_name="pre-flight-check"` |
+| Tráfico real de usuarios | **0 trazas, 0 líneas** |
+
+Lo único que llegó fue el **mensaje de prueba (pre-flight) que Cloudflare envía al crear el destino**. Eso prueba que la autenticación, el endpoint y el formato son correctos — y a la vez prueba que **no se está trazando ninguna request real**.
+
+**Causa**: `simplia-leads-saas` es un Worker de **solo assets** (`assets.directory: ./dist`, sin `main`, sin `fetch` handler). Las peticiones de archivos estáticos las resuelve la capa de assets del edge de Cloudflare **sin invocar código de Worker**, así que no existe una invocación que instrumentar. La documentación de Cloudflare no aborda este caso — se confirmó empíricamente.
+
+**Consecuencia**: la exportación OTLP queda correctamente montada pero **permanecerá vacía** mientras el Worker siga siendo solo-assets. No es un error de configuración y no hay que "arreglarlo" volviendo a tocar los destinos.
+
+**Qué SÍ resolvería la observabilidad del frontend**: instrumentación **en el navegador** con [Grafana Faro](https://grafana.com/oss/faro/) (incluido en el plan gratuito de Grafana Cloud). Es además lo que de verdad importa para un SPA de React y lo que ni Workers Logs ni las trazas del Worker pueden capturar (ya anotado en §1.1): errores de React en el cliente, Core Web Vitals, tiempos de carga por ruta y sesiones de usuario. Un Worker de solo-assets nunca va a ver nada de eso, porque todo ocurre después de servir el HTML.
+
+**Alternativa descartada**: agregar un `fetch` handler mínimo al Worker solo para que genere trazas. Añade una ruta de código a un despliegue hoy trivial y a cambio solo da métricas de CDN (status, latencia de servir un archivo), que Workers Logs ya cubre. No se justifica.
+
+## 11. Estado real de cada señal (2026-08-31)
+
+| Señal | Estado | Dónde se ve |
+|---|---|---|
+| Logs de request del Worker | Funcionando | Dashboard de Cloudflare (Workers Logs) |
+| Exportación OTLP → Grafana | Montada y autenticada, **sin datos reales** (§10) | Grafana → Explore → Tempo / Loki |
+| Errores de React en el navegador | **No cubierto** — requiere Faro | — |
+| Backend (Edge Functions) | **No cubierto** por OTel — ver §4 | Logs de Supabase |
