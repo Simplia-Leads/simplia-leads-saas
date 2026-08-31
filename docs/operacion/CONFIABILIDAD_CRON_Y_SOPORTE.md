@@ -1,14 +1,15 @@
 # Confiabilidad operativa — dead man's switch de cron y expiración de aprobaciones
 
-**Versión:** 1.0
+**Versión:** 1.1
 **Fecha:** 2026-08-31
-**Estado:** Desplegado en producción y verificado en vivo (heartbeats reales, correo de aprobación probado, expiración probada contra datos reales).
+**Estado:** Desplegado en producción y verificado en vivo (heartbeats reales, correo de aprobación probado, expiración probada contra datos reales, extensión a 4 jobs SQL-directos verificada en vivo).
 
 ## Control de documento
 
 | Versión | Fecha | Cambio |
 |---|---|---|
 | 1.0 | 2026-08-31 | Fase 2 del roadmap de confiabilidad: dead man's switch para cron/Edge Functions, expiración real de `approval_requests` + aviso al crearse. Corrección: la automatización SLA de soporte ya estaba activa (no en dry-run como se creyó al inicio de esta sesión). |
+| 1.1 | 2026-08-31 | Extensión sin costo del dead man's switch a los 4 jobs SQL-directos restantes (`billing-expire-payphone-intents`, `billing-qualified-leads-metering`, `billing-suspend-overdue`, `enforce-admin-session-max-duration`) vía funciones envoltorio `*_with_heartbeat()`, sin tocar la lógica original. Ver §6. |
 
 ## 1. Por qué existe
 
@@ -18,7 +19,7 @@ Pregunta original: "¿qué pasa si algo queda inactivo, se quedó en espera infi
 
 Cada job instrumentado registra un heartbeat real (éxito/fallo, con detalle) al terminar. Un cron nuevo, `cron-heartbeat-monitor` (cada 15 min), revisa cuáles llevan más de `expected_interval_minutes × 3` sin un heartbeat exitoso, o 3+ fallos consecutivos, y avisa por correo a los destinatarios técnicos de Simplia — reusando `n8n_alert_targets()`/`n8n_alert_recipients` (la lista ya existente de a quién avisar cuando algo de la plataforma se rompe).
 
-**5 jobs instrumentados en esta fase** (de ~17 que corren hoy — el resto es extensión futura documentada, no un olvido):
+**9 jobs instrumentados hoy** (5 en el corte inicial de esta fase + 4 más en la extensión §6, de ~17 que corren en total — el resto es extensión futura documentada, no un olvido):
 
 | Job | Patrón | Intervalo esperado |
 |---|---|---|
@@ -27,6 +28,10 @@ Cada job instrumentado registra un heartbeat real (éxito/fallo, con detalle) al
 | `cleanup-expired-trials` | Edge Function (Deno) | 15 min |
 | `close_due_billing_periods` | SQL puro (sin Edge Function) | 1440 min (diario) |
 | `approval-requests-expire` | SQL puro (nuevo, ver §3) | 15 min |
+| `billing-expire-payphone-intents` | SQL puro, vía wrapper (§6) | 15 min |
+| `billing-qualified-leads-metering` | SQL puro, vía wrapper (§6) | 15 min |
+| `billing-suspend-overdue` | SQL puro, vía wrapper (§6) | 1440 min (diario) |
+| `enforce-admin-session-max-duration` | SQL puro, vía wrapper (§6) | 15 min |
 
 Dos patrones de instrumentación quedan como referencia reutilizable: `_shared/cron-heartbeat.ts` (`recordCronHeartbeat()`) para Edge Functions Deno, y `perform public.record_cron_heartbeat(...)` directo dentro de una función PL/pgSQL cuando no hay Edge Function de por medio.
 
@@ -47,8 +52,18 @@ Dos mitades cerradas:
 
 Al inicio de esta sesión se asumió (con base en una exploración inicial) que `billing_settings.support_sla_automation.enabled` seguía en `false` (modo dry-run) y se le avisó al usuario que se confirmaría antes de activarla. **Verificado en vivo el 2026-08-31: ya está `enabled: true`** — CLAUDE.md ya documentaba correctamente que se activó el 2026-07-30; la suposición inicial de esta sesión estaba desactualizada. No se tocó nada — no hacía falta.
 
+## 6. Extensión 2026-08-31 — los 4 jobs SQL-directos restantes (sin costo)
+
+Dentro del mismo "hacer lo que se pueda gratis" de esta sesión, se cerraron los 4 jobs que corren `SECURITY DEFINER`/PL-pgSQL puro sin pasar por ninguna Edge Function (`supabase/migrations/20260831120000_cron_heartbeat_extend_sql_jobs.sql`): `expire_stale_payphone_intents`, `run_qualified_leads_metering`, `suspend_overdue_subscriptions`, `enforce_admin_session_max_duration`.
+
+**Decisión de diseño deliberada**: no se editó el cuerpo de esas 4 funciones originales. Dos de ellas son lógica financiera/de seguridad delicada (dunning de suspensión de suscripciones, expiración forzada de sesiones de `platform_admin`) y retipearlas a mano dentro de una migración es un riesgo real de introducir un typo silencioso que el gate de CI no atraparía (son SQL, no TypeScript — `npm run check` no las lee). En vez de eso, cada una se envolvió en una función `*_with_heartbeat()` que llama a la original sin tocarla y registra el heartbeat en éxito/fallo (`record_cron_heartbeat`, mismo patrón que `close_due_billing_periods`), y los 4 `cron.schedule(...)` correspondientes se reprogramaron — mismo nombre de job, mismo horario que ya tenían — para apuntar al wrapper en vez de a la función original.
+
+Como ninguna Edge Function TypeScript llama a estas 4 funciones nuevas directamente (solo `cron.schedule`), **no hizo falta regenerar `database.types.ts`** ni redeploy de ninguna Edge Function — es una migración SQL autocontenida.
+
+**Verificado en producción (2026-08-31)**: se invocó `select public.expire_stale_payphone_intents_with_heartbeat();` de forma manual → devolvió `canceled_count: 0` (correcto, sin intents vencidos en ese momento) y quedó un heartbeat real en `cron_job_heartbeats` con `last_result: {"canceled_count":0}`. Se confirmó por SQL (`select jobname, schedule, command from cron.job where jobname in (...)`) que los 4 jobs quedaron activos, con el mismo `schedule` de antes, apuntando al wrapper. Los otros 3 wrappers (`run_qualified_leads_metering`, `suspend_overdue_subscriptions`, `enforce_admin_session_max_duration`) **no se invocaron manualmente a propósito** — tocan datos reales de negocio (metering de SQLs facturables, suspensión de suscripciones, cierre de sesiones de admin) y el patrón es idéntico al ya verificado; se dejaron para que los dispare su propio cron en el siguiente ciclo natural.
+
 ## 5. Qué queda fuera de esta fase (backlog)
 
-- Extender el dead man's switch a los ~12 jobs restantes (marketing-campaign-sender, provider-status-chatwoot, reconcile-chatwoot-inventory, send-scheduled-reports, billing-send-reminders, billing-suspend-overdue, billing-qualified-leads-metering, billing-expire-payphone-intents, billing-generate-invoices, usage-alerts-sweep, enforce-admin-session-max-duration, archive-onboarding-live-data, sync-chatwoot-diario) — el patrón ya es mecánico, solo falta aplicarlo.
+- Extender el dead man's switch a los ~8 jobs restantes que sí pasan por una Edge Function o cron externo (marketing-campaign-sender, provider-status-chatwoot, reconcile-chatwoot-inventory, send-scheduled-reports, billing-send-reminders, billing-generate-invoices, usage-alerts-sweep, archive-onboarding-live-data, sync-chatwoot-diario) — el patrón ya es mecánico (`_shared/cron-heartbeat.ts` o el wrapper SQL de §6), solo falta aplicarlo.
 - Panel en `/admin` para ver `cron_job_heartbeats` visualmente (hoy solo consultable por SQL/RLS a platform_admin).
 - Recordatorio para `request_activation` sin actuar por Simplia, y para comprobantes de pago manual en revisión — gaps ya documentados en la investigación previa de esta fase, no atacados en este corte.

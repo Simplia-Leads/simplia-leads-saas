@@ -11,5 +11,15 @@
     // así React Router maneja los deep-links (ej. /onboarding-bre/:id) en vez
     // de devolver 404. Los assets con hash se sirven directo por ser archivos.
     "not_found_handling": "single-page-application"
+  },
+  // Workers Logs (gratis, ya incluido en el plan actual — sin cuenta nueva ni
+  // costo). Es solo logs de request HTTP a nivel de Worker (rutas, status,
+  // latencia) — al ser un Worker de solo-assets, NO captura errores de React
+  // en el navegador del usuario (eso corre fuera del Worker). Útil como
+  // primer nivel de observabilidad y para investigar el 5xx intermitente
+  // documentado en docs/qa/WAR_ROOM_CASOS_DE_PRUEBA.md §4. Ver
+  // docs/architecture/Decision_Tecnica_Observabilidad_OpenTelemetry_2026-08-28.md.
+  "observability": {
+    "enabled": true
   }
 }

@@ -8,6 +8,7 @@
 | Versión | Fecha | Cambio |
 |---|---|---|
 | 1.0 | 2026-08-28 | Primera versión. Recomendación: Grafana Cloud (plan gratuito permanente) como destino único; frontend con trazas reales hoy vía Cloudflare Workers → OTLP directo; backend con logging estructurado ya existente hasta que Supabase confirme soporte nativo de OpenTelemetry en Edge Functions (hoy no está listo para producción). |
+| 1.1 | 2026-08-31 | **Opción A (Cloudflare-nativo) ejecutada, sin costo**: `wrangler.jsonc` habilita `observability.enabled: true` (Workers Logs) y se desplegó a producción (`simplia-leads-saas`, Version ID `78d35df4-cc7f-4cf0-83f5-8a955b10a266`). Esto es solo logs de request HTTP a nivel de Worker (rutas, status, latencia) — no captura errores de React en el navegador ni sustituye la Opción B (Grafana Cloud), que sigue pendiente de decisión del usuario por requerir una cuenta externa nueva. Útil como primer nivel de observabilidad y para investigar el 5xx intermitente de `docs/qa/WAR_ROOM_CASOS_DE_PRUEBA.md` §4. |
 
 ## 1. Resumen ejecutivo
 
