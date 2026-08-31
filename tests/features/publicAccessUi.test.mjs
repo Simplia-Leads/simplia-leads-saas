@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync, statSync } from "node:fs";
+import { join } from "node:path";
 import { test } from "node:test";
+import { fileURLToPath } from "node:url";
 
 const read = (path) => readFileSync(new URL(`../../${path}`, import.meta.url), "utf8");
 const login = read("src/pages/Login.tsx");
@@ -9,6 +11,17 @@ const checkout = read("src/pages/CheckoutPage.tsx");
 const router = read("src/app/AppRouter.tsx");
 const shell = read("src/shared/ui/public-access/PublicAccessShell.tsx");
 const styles = read("src/index.css");
+const passwordInput = read("src/shared/ui/forms/PasswordInput.tsx");
+
+const listSourceFiles = (dir) => {
+    const root = fileURLToPath(new URL(`../../${dir}`, import.meta.url));
+    const walk = (current) => readdirSync(current, { withFileTypes: true }).flatMap((entry) => {
+        const path = join(current, entry.name);
+        if (entry.isDirectory()) return walk(path);
+        return path;
+    });
+    return walk(root).filter((path) => /\.(tsx?|jsx?)$/.test(path) && statSync(path).isFile());
+};
 
 test("login separa contratación y prueba gratuita", () => {
     assert.match(login, /<Link to="\/checkout">Crear cuenta<\/Link>/);
@@ -79,4 +92,20 @@ test("las superficies públicas usan contenedores fluidos amplios", () => {
     assert.match(checkout, /publicWideContainerClass/);
     assert.doesNotMatch(checkout, /max-w-6xl/);
     assert.doesNotMatch(register, /grid max-w-5xl/);
+});
+
+test("todos los campos de clave usan el PasswordInput con control de revelar", () => {
+    assert.match(passwordInput, /type=\{visible \? "text" : "password"\}/);
+    assert.match(passwordInput, /type="button"/);
+    assert.match(passwordInput, /onMouseDown=\{\(event\) => event\.preventDefault\(\)\}/);
+    assert.doesNotMatch(passwordInput, /disabled=\{props\.disabled\}/);
+
+    const directPasswordInputs = listSourceFiles("src")
+        .filter((path) => !path.endsWith("src/shared/ui/forms/PasswordInput.tsx"))
+        .flatMap((path) => {
+            const source = readFileSync(path, "utf8");
+            return /type=\{?["']password["']\}?/.test(source) ? [path] : [];
+        });
+
+    assert.deepEqual(directPasswordInputs, []);
 });

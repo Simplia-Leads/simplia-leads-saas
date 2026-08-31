@@ -26,9 +26,10 @@ const PasswordInput = React.forwardRef<HTMLInputElement, PasswordInputProps>(
                     variant="ghost"
                     size="icon"
                     className="absolute right-1 top-1/2 h-9 w-9 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+                    onMouseDown={(event) => event.preventDefault()}
                     onClick={() => setVisible((current) => !current)}
-                    disabled={props.disabled}
                     aria-label={visible ? hideLabel : revealLabel}
+                    aria-controls={props.id}
                 >
                     <Icon className="h-4 w-4" />
                 </Button>
