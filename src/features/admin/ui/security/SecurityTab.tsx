@@ -4,6 +4,7 @@ import { hasInternalCapability } from "@/domain/auth/internalPermissions";
 import { InternalStaffPanel } from "./InternalStaffPanel";
 import { AuditLogPanel } from "./AuditLogPanel";
 import { OrganizationActionLogPanel } from "./OrganizationActionLogPanel";
+import { CronHeartbeatsPanel } from "./CronHeartbeatsPanel";
 import { ApprovalsPanel } from "./ApprovalsPanel";
 import { SessionsPanel } from "./SessionsPanel";
 import { BreakGlassPanel } from "./BreakGlassPanel";
@@ -43,9 +44,11 @@ export const SecurityTab = () => {
                         <TabsList className="mb-4">
                             <TabsTrigger value="staff-audit">Staff</TabsTrigger>
                             <TabsTrigger value="business-audit">Negocios</TabsTrigger>
+                            <TabsTrigger value="cron-audit">Cron</TabsTrigger>
                         </TabsList>
                         <TabsContent value="staff-audit"><AuditLogPanel /></TabsContent>
                         <TabsContent value="business-audit"><OrganizationActionLogPanel /></TabsContent>
+                        <TabsContent value="cron-audit"><CronHeartbeatsPanel /></TabsContent>
                     </Tabs>
                 </TabsContent>
             )}

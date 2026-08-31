@@ -103,6 +103,6 @@ Jobs cerrados en esta tanda, todos vía Edge Function (`recordCronHeartbeat`, mi
 
 ## 7. Qué queda fuera de esta fase (backlog)
 
-- Panel en `/admin` para ver `cron_job_heartbeats` visualmente (hoy solo consultable por SQL/RLS a platform_admin).
+- ~~Panel en `/admin` para ver `cron_job_heartbeats` visualmente~~ — cerrado 2026-08-31: `/admin` → Seguridad → Auditoría → pestaña "Cron" (`CronHeartbeatsPanel.tsx`), acción `list_cron_heartbeats` en `internal-admin-api` gateada con `view_audit_log` (mismo patrón que "Staff"/"Negocios"). Estado calculado con `src/domain/ops/cronHeartbeatStatus.ts` (7 tests unitarios), espejo de solo-lectura del criterio real de `check_cron_heartbeats()` (3× el intervalo esperado, o 3+ fallos consecutivos). Verificado: `typecheck`/`typecheck:functions`/`typecheck:functions:full`/`build` en verde, y una llamada de sondeo confirmó que el despacho de la acción llega al gate de autenticación (no "Acción desconocida") — no se montó una sesión de un `platform_admin` real para no usar credenciales de una cuenta de staff sin necesidad.
 - Recordatorio para `request_activation` sin actuar por Simplia, y para comprobantes de pago manual en revisión — gaps ya documentados en la investigación previa de esta fase, no atacados en este corte.
 - "Quién vigila al vigilante" de `cron-heartbeat-monitor` — necesita un servicio externo de uptime, ver nota en §6.

@@ -123,6 +123,24 @@ export async function listOrganizationActionLog(params?: OrganizationActionLogFi
     return invokeAuthenticatedFunction(FUNCTION_NAME, { action: "list_organization_action_log", actionFilter: action, ...rest });
 }
 
+export interface CronJobHeartbeatRow {
+    job_name: string;
+    expected_interval_minutes: number;
+    last_started_at: string | null;
+    last_success_at: string | null;
+    last_failure_at: string | null;
+    last_error: string | null;
+    last_result: unknown;
+    consecutive_failures: number;
+    last_alerted_at: string | null;
+    updated_at: string;
+}
+
+/** docs/operacion/CONFIABILIDAD_CRON_Y_SOPORTE.md — panel de solo lectura del dead man's switch. */
+export async function listCronHeartbeats(): Promise<{ jobs: CronJobHeartbeatRow[] }> {
+    return invokeAuthenticatedFunction(FUNCTION_NAME, { action: "list_cron_heartbeats" });
+}
+
 export interface MfaFactorStatus {
     factor_id: string;
     factor_type: string;

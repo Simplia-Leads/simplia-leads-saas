@@ -453,6 +453,20 @@ async function listOrganizationActionLog(supabase: SupabaseClient, body: Unknown
     return { events: data ?? [], total: count ?? 0, limit, offset };
 }
 
+// Panel de solo lectura para docs/operacion/CONFIABILIDAD_CRON_Y_SOPORTE.md
+// (dead man's switch) — la tabla ya tiene RLS de platform_admin, pero se
+// expone vía este action (en vez de lectura directa desde el frontend) para
+// mantener el mismo patrón de auditoría/capacidad que listAuditEvents()/
+// listOrganizationActionLog() en esta misma "Seguridad" tab.
+async function listCronHeartbeats(supabase: SupabaseClient) {
+    const { data, error } = await supabase
+        .from("cron_job_heartbeats")
+        .select("job_name, expected_interval_minutes, last_started_at, last_success_at, last_failure_at, last_error, last_result, consecutive_failures, last_alerted_at, updated_at")
+        .order("job_name", { ascending: true });
+    if (error) throw new Error(error.message);
+    return { jobs: data ?? [] };
+}
+
 async function createStepUpChallenge(supabase: SupabaseClient, ctx: InternalAuthContext, body: UnknownRecord) {
     const actionType = cleanText(body.actionType);
     if (!actionType) throw new Error("Falta el tipo de acción.");
@@ -799,6 +813,11 @@ Deno.serve(async (req) => {
         if (action === "list_organization_action_log") {
             requireCapability(ctx, "view_audit_log");
             return jsonResponse({ ok: true, ...(await listOrganizationActionLog(supabase, body)) });
+        }
+
+        if (action === "list_cron_heartbeats") {
+            requireCapability(ctx, "view_audit_log");
+            return jsonResponse({ ok: true, ...(await listCronHeartbeats(supabase)) });
         }
 
         // "Entrar como administrador" (view-as): candado ligero — step-up +
