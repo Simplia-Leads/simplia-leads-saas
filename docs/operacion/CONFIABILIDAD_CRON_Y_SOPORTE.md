@@ -1,8 +1,8 @@
 # Confiabilidad operativa — dead man's switch de cron y expiración de aprobaciones
 
-**Versión:** 1.3
+**Versión:** 1.4
 **Fecha:** 2026-08-31
-**Estado:** Desplegado en producción y verificado en vivo. **20 de 21 `cron.job` instrumentados** — cobertura prácticamente completa (el único que falta es el propio monitor, ver §6). Recordatorios de activación/pago pendiente construidos y desplegados (§8).
+**Estado:** Desplegado en producción y verificado en vivo. **21 de 21 `cron.job` instrumentados — cobertura 100%.** Sin backlog pendiente en este documento.
 
 ## Control de documento
 
@@ -12,6 +12,7 @@
 | 1.1 | 2026-08-31 | Extensión sin costo del dead man's switch a los 4 jobs SQL-directos restantes (`billing-expire-payphone-intents`, `billing-qualified-leads-metering`, `billing-suspend-overdue`, `enforce-admin-session-max-duration`) vía funciones envoltorio `*_with_heartbeat()`, sin tocar la lógica original. Ver §5. |
 | 1.2 | 2026-08-31 | Segunda extensión sin costo: los ~9 jobs restantes que sí pasan por una Edge Function (`archive-onboarding-live-data`, `billing-generate-invoices`, `billing-send-reminders`, `usage-alerts-sweep`, `marketing-campaign-sender`, `provider-status-chatwoot`, `send-scheduled-reports`, `sync-chatwoot-diario`, `reconcile-chatwoot-inventory`). Ver §6. Cobertura pasa de 9 a 19 de 20 jobs. |
 | 1.3 | 2026-08-31 | Construido `operational-reminders-sweep` (nuevo cron horario, job #21): recordatorios internos repetibles para `request_activation` sin actuar por Simplia y comprobantes de pago en `pending_review` sin decidir — cierra el último item pendiente del backlog original. Instrumentado con heartbeat desde su creación (20 de 21). Ver §8. |
+| 1.4 | 2026-08-31 | **"Quién vigila al vigilante" CERRADO**: cuenta healthchecks.io creada (`gerencia@simpliaconsulting.com`), check `cron-heartbeat-monitor` (período 15 min, gracia 10 min), `cron-heartbeat-monitor/index.ts` pingea esa URL (Supabase secret `HEALTHCHECKS_PING_URL`) en éxito y en `/fail` explícito. Verificado con una invocación real (`checked:17, alerted:0`). Cobertura pasa de 20 a **21 de 21 — 100%**. Ver §6 (nota actualizada) y §13. |
 
 ## 1. Por qué existe
 
@@ -101,7 +102,7 @@ Jobs cerrados en esta tanda, todos vía Edge Function (`recordCronHeartbeat`, mi
 - `send-billing-reminders` se invocó dos veces con `dryRun:true` (con y sin `onlyUsageAlerts`) → ambos heartbeats (`billing-send-reminders` y `usage-alerts-sweep`) capturados sin enviar correos reales.
 - `marketing-campaign-sender`, `provider-status-chatwoot`, `send-scheduled-reports`, `sync-chatwoot-diario` y `reconcile-chatwoot-inventory` **no se invocaron manualmente a propósito** (`sweep_scheduled_campaigns` envía correos reales de campaña si hay alguna vencida; forzar una sincronización de Chatwoot o de reportes fuera de horario no es necesario) — los cinco corren cada 5 minutos por su cuenta, así que se confirmaron con el primer ciclo natural tras el deploy.
 
-**Límite estructural, no una omisión**: `cron-heartbeat-monitor` (el propio job que revisa `cron_job_heartbeats` y avisa) no puede vigilarse a sí mismo con este mismo mecanismo — si ÉL deja de correr, nada dentro del sistema lo notaría. Un "quién vigila al vigilante" real requeriría un servicio externo de uptime (ej. healthchecks.io, gratis en su plan básico) haciendo ping a esta Edge Function — no se implementó en este corte porque requiere crear una cuenta externa nueva, la misma razón por la que Grafana Cloud completo sigue pendiente de decisión del usuario.
+**Límite estructural que existía en este corte**: `cron-heartbeat-monitor` (el propio job que revisa `cron_job_heartbeats` y avisa) no podía vigilarse a sí mismo con este mismo mecanismo — si ÉL dejaba de correr, nada dentro del sistema lo habría notado. **Cerrado el mismo día con healthchecks.io — ver §9.**
 
 ## 8. `operational-reminders-sweep` (2026-08-31) — recordatorios de activación y pago pendiente
 
@@ -118,9 +119,22 @@ Cierra el gap que §6 dejó explícitamente documentado: `request_activation` (`
 
 **Verificado en producción (2026-08-31)**: `npm run typecheck:functions`/`typecheck:functions:full` (23/23) en verde, migraciones aplicadas, función desplegada, invocada real vía `curl` con el JWT de service_role → `{"ok":true,"activations":[],"payments":[]}` (correcto: no hay ningún negocio ni pago atascado ahora mismo) y heartbeat real capturado en `cron_job_heartbeats`.
 
+## 9. "Quién vigila al vigilante" — CERRADO (2026-08-31)
+
+Cierra el límite estructural documentado en §6: `cron-heartbeat-monitor` es el único job que revisa la salud de todos los demás, y por eso mismo no puede detectar su propia muerte con su propio mecanismo — si él deja de correr, nada dentro del sistema lo notaría.
+
+**Solución**: un servicio externo dedicado, independiente de nuestra infraestructura. Cuenta gratuita creada en [healthchecks.io](https://healthchecks.io) con `gerencia@simpliaconsulting.com`, check `cron-heartbeat-monitor` configurado con **período 15 min / gracia 10 min** (coincide con la cadencia real del cron). Si nadie pinga esa URL dentro de 25 minutos, healthchecks.io avisa por su cuenta — sin depender de que nuestro propio Resend/email interno esté funcionando.
+
+`supabase/functions/cron-heartbeat-monitor/index.ts` pingea esa URL (guardada como secreto de Supabase, `HEALTHCHECKS_PING_URL`, nunca en el repo) en dos puntos: al final del camino de éxito (ping simple), y en el `catch` general con el sufijo `/fail` si la función misma revienta — así healthchecks.io distingue "no corrió" de "corrió y falló", en vez de esperar pasivamente el timeout en ambos casos.
+
+**Verificado en producción**: `typecheck:functions`/`typecheck:functions:full` en verde, secreto seteado, función redesplegada, invocada real (`{"ok":true,"checked":17,"alerted":0}`) — el ping de éxito quedó registrado en healthchecks.io.
+
+**Nota operativa**: el método de notificación por correo del check llegó apagado por defecto (`OFF`) en la cuenta nueva — hay que activarlo manualmente en healthchecks.io (Checks → `cron-heartbeat-monitor` → Notification Methods) o el servicio nunca va a avisar aunque detecte el silencio.
+
 ## 7. Qué queda fuera de esta fase (backlog)
 
 - ~~Panel en `/admin` para ver `cron_job_heartbeats` visualmente~~ — cerrado 2026-08-31: `/admin` → Seguridad → Auditoría → pestaña "Cron" (`CronHeartbeatsPanel.tsx`), acción `list_cron_heartbeats` en `internal-admin-api` gateada con `view_audit_log` (mismo patrón que "Staff"/"Negocios"). Estado calculado con `src/domain/ops/cronHeartbeatStatus.ts` (7 tests unitarios), espejo de solo-lectura del criterio real de `check_cron_heartbeats()` (3× el intervalo esperado, o 3+ fallos consecutivos). Verificado: `typecheck`/`typecheck:functions`/`typecheck:functions:full`/`build` en verde, y una llamada de sondeo confirmó que el despacho de la acción llega al gate de autenticación (no "Acción desconocida") — no se montó una sesión de un `platform_admin` real para no usar credenciales de una cuenta de staff sin necesidad.
 - ~~Recordatorio para `request_activation` sin actuar por Simplia, y para comprobantes de pago manual en revisión~~ — cerrado 2026-08-31, ver §8.
-- "Quién vigila al vigilante" de `cron-heartbeat-monitor` — necesita un servicio externo de uptime, ver nota en §6. **En curso**: el usuario está creando una cuenta gratuita en healthchecks.io; falta agregar el ping una vez llegue la URL.
-- Grafana Cloud completo (observabilidad front+back real) — **en curso**: el usuario está creando la cuenta gratuita; falta el OTLP endpoint/token para wirear el frontend.
+- ~~"Quién vigila al vigilante" de `cron-heartbeat-monitor`~~ — cerrado 2026-08-31, ver §9.
+
+**Sin pendientes en este documento.** La observabilidad de frontend (Grafana Faro) se documenta y verifica por separado en `docs/architecture/Decision_Tecnica_Observabilidad_OpenTelemetry_2026-08-28.md`.

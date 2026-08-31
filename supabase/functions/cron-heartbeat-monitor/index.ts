@@ -20,6 +20,23 @@ const corsHeaders = {
 const errorMessage = (error: unknown) => error instanceof Error ? error.message : String(error ?? "");
 const cleanText = (value: unknown) => String(value ?? "").trim();
 
+// "Quién vigila al vigilante": este es el único job de la plataforma que no
+// puede detectar su propia muerte con cron_job_heartbeats (si ÉL deja de
+// correr, nada dentro del sistema lo notaría). healthchecks.io es un
+// servicio externo gratuito dedicado exactamente a esto — se pinga aquí en
+// éxito y en fallo, y si nadie pinga dentro de su período+gracia, avisa por
+// su cuenta, sin depender de nuestra propia infraestructura de alertas.
+// Fire-and-forget: nunca debe tapar el resultado real de esta función.
+const pingHealthchecks = async (suffix: "" | "/fail") => {
+    const pingUrl = Deno.env.get("HEALTHCHECKS_PING_URL");
+    if (!pingUrl) return;
+    try {
+        await fetch(`${pingUrl}${suffix}`, { method: "POST" });
+    } catch (pingError) {
+        console.error("cron-heartbeat-monitor: no se pudo pingear healthchecks.io", errorMessage(pingError));
+    }
+};
+
 serve(async (req) => {
     if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
 
@@ -91,11 +108,13 @@ serve(async (req) => {
             }
         }
 
+        await pingHealthchecks("");
         return new Response(JSON.stringify({ ok: true, checked: (rows ?? []).length, alerted: toAlert.length }), {
             headers: { ...corsHeaders, "Content-Type": "application/json" },
         });
     } catch (error) {
         console.error("cron-heartbeat-monitor:", errorMessage(error));
+        await pingHealthchecks("/fail");
         return new Response(JSON.stringify({ ok: false, error: errorMessage(error) }), {
             status: 500,
             headers: { ...corsHeaders, "Content-Type": "application/json" },
