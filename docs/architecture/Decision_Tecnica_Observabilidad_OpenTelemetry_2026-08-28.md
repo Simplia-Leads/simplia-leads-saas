@@ -10,6 +10,7 @@
 | 1.0 | 2026-08-28 | Primera versión. Recomendación: Grafana Cloud (plan gratuito permanente) como destino único; frontend con trazas reales hoy vía Cloudflare Workers → OTLP directo; backend con logging estructurado ya existente hasta que Supabase confirme soporte nativo de OpenTelemetry en Edge Functions (hoy no está listo para producción). |
 | 1.1 | 2026-08-31 | **Opción A (Cloudflare-nativo) ejecutada, sin costo**: `wrangler.jsonc` habilita `observability.enabled: true` (Workers Logs) y se desplegó a producción (`simplia-leads-saas`, Version ID `78d35df4-cc7f-4cf0-83f5-8a955b10a266`). Esto es solo logs de request HTTP a nivel de Worker (rutas, status, latencia) — no captura errores de React en el navegador ni sustituye la Opción B (Grafana Cloud), que sigue pendiente de decisión del usuario por requerir una cuenta externa nueva. Útil como primer nivel de observabilidad y para investigar el 5xx intermitente de `docs/qa/WAR_ROOM_CASOS_DE_PRUEBA.md` §4. |
 | 1.2 | 2026-08-31 | **Opción B (Grafana Cloud) EJECUTADA**: cuenta creada (`jollyreed1761.grafana.net`, instance ID `1813672`, región `prod-us-east-3`), destinos OTLP creados y Worker desplegado exportando trazas y logs (Version ID `dfa3e09b-4c19-4b28-945c-1b141860ce6b`). Ver §9 — incluye el shape real de la API de destinos, que no está documentado públicamente. |
+| 1.3 | 2026-08-31 | **Hallazgo negativo (§10)**: un Worker de solo-assets no genera trazas — verificado contra Grafana que solo llegó el mensaje pre-flight, cero tráfico real. **Grafana Faro instalado en el frontend** (§12) como la vía real de observabilidad del navegador — código listo, gateado por `VITE_GRAFANA_FARO_URL`, falta que el usuario cree la app "Frontend Observability" en Grafana Cloud y pase el Collector URL. |
 
 ## 1. Resumen ejecutivo
 
@@ -160,5 +161,13 @@ Lo único que llegó fue el **mensaje de prueba (pre-flight) que Cloudflare env�
 |---|---|---|
 | Logs de request del Worker | Funcionando | Dashboard de Cloudflare (Workers Logs) |
 | Exportación OTLP → Grafana | Montada y autenticada, **sin datos reales** (§10) | Grafana → Explore → Tempo / Loki |
-| Errores de React en el navegador | **No cubierto** — requiere Faro | — |
+| Errores de React en el navegador | **Código instalado, falta la URL del colector** (§12) | Grafana → Frontend Observability |
 | Backend (Edge Functions) | **No cubierto** por OTel — ver §4 | Logs de Supabase |
+
+## 12. Grafana Faro (browser SDK) — código instalado (2026-08-31)
+
+Cierra el gap de §10: `@grafana/faro-web-sdk` + `@grafana/faro-web-tracing` (v2.11.0) instalados. `src/lib/faro.ts` inicializa con `getWebInstrumentations()` (errores no capturados, Core Web Vitals, sesión, navegación) + `TracingInstrumentation` (spans de `fetch`/XHR hacia Supabase); se llama desde `src/main.tsx` antes de renderizar, para capturar hasta errores del arranque.
+
+**Gateado por `VITE_GRAFANA_FARO_URL`** (mismo patrón que `VITE_TURNSTILE_SITE_KEY`): sin esa variable, `initializeFaro()` retorna de inmediato. **Verificado que el gating realmente elimina el código, no solo lo desactiva**: con la variable vacía, Vite reemplaza `import.meta.env.VITE_GRAFANA_FARO_URL` por `undefined` en build time, el `if (!url) return;` se vuelve código muerto constante y esbuild elimina el SDK completo del bundle por tree-shaking (`grep` en `dist/` da 0 coincidencias de `faro`). Con la variable puesta, `getWebInstrumentations`/`TracingInstrumentation` sí aparecen — confirmado comparando ambos builds.
+
+**Pendiente, no ejecutable sin acción del usuario**: crear la app "Frontend Observability" en Grafana Cloud (UI, no hay API disponible con el token actual — un Access Policy token no tiene alcance sobre `/api/*` de la instancia de Grafana, eso requiere un Service Account token separado) y obtener el Collector URL. En cuanto llegue esa URL, el resto es mecánico: agregarla como variable de build y correr `VITE_GRAFANA_FARO_URL="..." npm run build && wrangler deploy` — **la variable se hornea en build time, no es una env var de runtime del Worker**, así que no basta con configurarla en el dashboard de Cloudflare.

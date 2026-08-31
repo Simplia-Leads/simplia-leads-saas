@@ -1,6 +1,10 @@
 import { createRoot } from "react-dom/client";
 import App from "./App.tsx";
 import "./index.css";
+import { initializeFaro } from "./lib/faro";
+
+// Antes que nada, así captura hasta los errores más tempranos del arranque.
+initializeFaro();
 
 // After a redeploy, Vite's content-hashed chunk filenames change; a tab left
 // open on an older build (or a route lazy-loaded later) can try to fetch a
