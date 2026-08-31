@@ -9,6 +9,7 @@
 |---|---|---|
 | 1.0 | 2026-08-28 | Primera versión. Recomendación: Grafana Cloud (plan gratuito permanente) como destino único; frontend con trazas reales hoy vía Cloudflare Workers → OTLP directo; backend con logging estructurado ya existente hasta que Supabase confirme soporte nativo de OpenTelemetry en Edge Functions (hoy no está listo para producción). |
 | 1.1 | 2026-08-31 | **Opción A (Cloudflare-nativo) ejecutada, sin costo**: `wrangler.jsonc` habilita `observability.enabled: true` (Workers Logs) y se desplegó a producción (`simplia-leads-saas`, Version ID `78d35df4-cc7f-4cf0-83f5-8a955b10a266`). Esto es solo logs de request HTTP a nivel de Worker (rutas, status, latencia) — no captura errores de React en el navegador ni sustituye la Opción B (Grafana Cloud), que sigue pendiente de decisión del usuario por requerir una cuenta externa nueva. Útil como primer nivel de observabilidad y para investigar el 5xx intermitente de `docs/qa/WAR_ROOM_CASOS_DE_PRUEBA.md` §4. |
+| 1.2 | 2026-08-31 | **Opción B (Grafana Cloud) EJECUTADA**: cuenta creada (`jollyreed1761.grafana.net`, instance ID `1813672`, región `prod-us-east-3`), destinos OTLP creados y Worker desplegado exportando trazas y logs (Version ID `dfa3e09b-4c19-4b28-945c-1b141860ce6b`). Ver §9 — incluye el shape real de la API de destinos, que no está documentado públicamente. |
 
 ## 1. Resumen ejecutivo
 
@@ -56,10 +57,12 @@ Verificado directamente en la fuente:
 | "¿Qué Edge Function está fallando y con qué frecuencia?" | Backend — logs de Supabase (ya disponibles) |
 | "¿Cuánto tarda una acción de principio a fin (click → Edge Function → Postgres)?" | Correlación frontend+backend — **esto es lo que hoy no se puede hacer completo**, porque el lado backend no tiene trazas OTel reales todavía. Con logs + trazas del frontend se cubre gran parte, pero no una traza única de extremo a extremo. |
 
-## 6. Próximos pasos concretos (no implementados en este corte — es la fase de decisión, no de ejecución)
+## 6. Próximos pasos concretos
 
-1. Crear la cuenta de Grafana Cloud (plan gratuito) para la organización de Simplia.
-2. Configurar el destino OTLP en el dashboard de Cloudflare apuntando al Worker de producción (`simplia-leads-saas`).
+> **Actualización 2026-08-31**: los pasos 1 y 2 ya se ejecutaron — ver §8 y §9. El resto sigue pendiente.
+
+1. ~~Crear la cuenta de Grafana Cloud (plan gratuito) para la organización de Simplia.~~ **Hecho** (§8).
+2. ~~Configurar el destino OTLP en el dashboard de Cloudflare apuntando al Worker de producción (`simplia-leads-saas`).~~ **Hecho, pero por API, no por el dashboard** (§9).
 3. Definir 3-5 dashboards iniciales en Grafana (errores de frontend, Core Web Vitals, latencia por página) — sin necesidad de tocar el backend todavía.
 4. Backend: activar consultas periódicas a los logs de Supabase (ya posible hoy sin nada nuevo) como paso intermedio, y dejar la instrumentación OTel real del backend en el backlog hasta que Supabase confirme soporte.
 
@@ -71,3 +74,62 @@ Verificado directamente en la fuente:
 - [otel-cf-workers](https://github.com/evanderkoogh/otel-cf-workers)
 - [Supabase Edge Functions OTLP — Datadog experimental integration](https://medium.com/@ssilva_kelvin/overview-56824ab49940)
 - [Supabase Discussions — OpenTelemetry en edge-runtime 1.68+ (sin respuesta oficial)](https://github.com/orgs/supabase/discussions/34996)
+
+## 8. Ejecución de la Opción B (2026-08-31)
+
+Cuenta Grafana Cloud creada en el plan gratuito: stack `jollyreed1761.grafana.net`, instance ID `1813672`, región `prod-us-east-3`. Endpoint OTLP base: `https://otlp-gateway-prod-us-east-3.grafana.net/otlp`.
+
+Estado desplegado y verificado del lado de Cloudflare:
+
+| Señal | Destino | Dataset | Endpoint |
+|---|---|---|---|
+| Trazas | `grafana-traces` | `opentelemetry-traces` | `.../otlp/v1/traces` |
+| Logs | `grafana-logs` | `opentelemetry-logs` | `.../otlp/v1/logs` |
+
+Config resultante en el Worker (`GET /workers/scripts/simplia-leads-saas/settings`), confirmada tras el deploy:
+
+```json
+"observability": {
+  "enabled": true,
+  "logs":   { "enabled": true, "destinations": ["grafana-logs"],   "persist": true },
+  "traces": { "enabled": true, "destinations": ["grafana-traces"], "persist": true }
+}
+```
+
+`persist: true` se dejó a propósito: mantiene además los Workers Logs del dashboard de Cloudflare (Opción A, §1.1) en vez de reemplazarlos. Con `persist: false` la data solo iría a Grafana y se perdería la consulta rápida desde el dashboard de Cloudflare.
+
+## 9. El shape real de la API de destinos (no está en los docs públicos)
+
+**Los destinos OTLP SÍ se pueden crear por API** — no hace falta el dashboard, contrario a lo que sugiere la documentación oficial (que solo describe el flujo de UI). Esto importa porque hace el setup reproducible y scriptable.
+
+**Ruta correcta**: `POST /accounts/{account_id}/workers/observability/destinations`
+
+Dos trampas que costaron varios intentos:
+
+1. **La ruta NO lleva `telemetry/` en medio.** `workers/observability/telemetry/destinations` devuelve un `404 Not Found` en texto plano — y ese detalle es la pista: la API de Cloudflare responde `{"code":7000,"message":"No route for that URI"}` en JSON cuando la ruta realmente no existe, así que un 404 en texto plano significa que el prefijo sí está ruteado y solo falta acertar la hoja.
+2. **Cloudflare implementa esto SOBRE Logpush**, así que el `configuration.type` es literalmente `"logpush"` — NO `"opentelemetry-traces"`. La señal OTel va en `configuration.logpushDataset`, y el endpoint es `configuration.url` (no `endpoint`).
+
+Payload que funciona (HTTP 201):
+
+```json
+{
+  "name": "grafana-traces",
+  "enabled": true,
+  "configuration": {
+    "type": "logpush",
+    "logpushDataset": "opentelemetry-traces",
+    "url": "https://otlp-gateway-prod-us-east-3.grafana.net/otlp/v1/traces",
+    "headers": { "Authorization": "Basic <base64(instanceID:token)>" }
+  }
+}
+```
+
+`logpushDataset` acepta `opentelemetry-traces`, `opentelemetry-logs` y `opentelemetry-metrics` — nótese que **`metrics` aparece en el enum de la API** aunque la documentación pública diga que exportar métricas "no está disponible todavía"; no se probó.
+
+Cloudflare responde serializando los headers dentro de `destination_conf` como query params (`?header_Authorization=...`), que es la convención de Logpush — es normal, no es un error de configuración.
+
+**Cómo descubrir el shape sin documentación**: la API valida con Zod y devuelve el error completo, incluyendo los valores válidos de cada enum y los campos faltantes. Mandar un payload deliberadamente incompleto y leer el `ZodError` es la vía más rápida para derivar el contrato exacto.
+
+**Verificación**: el campo `scripts: []` que devuelve el listado de destinos **no se rellena** al ligar un Worker — sigue vacío aunque la ligadura sea correcta. No sirve para verificar. La fuente de verdad es `GET /accounts/{id}/workers/scripts/{name}/settings` → `observability.traces.destinations`.
+
+**Token usado**: el token de Grafana es un Access Policy token con scopes de escritura (`metrics:write`, `logs:write`, `traces:write`, `profiles:write`) más `fleet-management:read` y `stacks:read`. No tiene `logs:read` ni `traces:read`, así que **no permite consultar los datos ya ingeridos por API** — la verificación de que la data llega se hace desde la UI de Grafana (Explore → Tempo para trazas, Loki para logs).

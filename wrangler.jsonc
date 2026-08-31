@@ -20,6 +20,25 @@
   // documentado en docs/qa/WAR_ROOM_CASOS_DE_PRUEBA.md §4. Ver
   // docs/architecture/Decision_Tecnica_Observabilidad_OpenTelemetry_2026-08-28.md.
   "observability": {
-    "enabled": true
+    "enabled": true,
+    // Exportación OTLP a Grafana Cloud (2026-08-31). Los dos destinos se
+    // crearon por API — NO por el dashboard — contra
+    // POST /accounts/{id}/workers/observability/destinations. El shape no es
+    // obvio y no está en los docs públicos: Cloudflare implementa esto SOBRE
+    // Logpush, así que `configuration.type` es "logpush" (no
+    // "opentelemetry-*"), la señal va en `configuration.logpushDataset`
+    // ("opentelemetry-traces" | "opentelemetry-logs" | "opentelemetry-metrics")
+    // y el endpoint es `configuration.url` (no `endpoint`). Los headers se
+    // pasan como objeto y Cloudflare los serializa solo en `destination_conf`
+    // (?header_Authorization=...). Estos nombres deben coincidir EXACTAMENTE
+    // con el `name` del destino en la cuenta, o el deploy falla.
+    "traces": {
+      "enabled": true,
+      "destinations": ["grafana-traces"]
+    },
+    "logs": {
+      "enabled": true,
+      "destinations": ["grafana-logs"]
+    }
   }
 }
