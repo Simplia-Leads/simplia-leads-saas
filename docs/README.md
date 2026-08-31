@@ -75,7 +75,7 @@ Documentos de dirección/PMO. Códigos **SL-PMO**. Fuente canónica (antes viví
 ## `qa/` — Batería conversacional contra los bots reales (🟢 vivo)
 | Documento | Qué es | Estado |
 |---|---|---|
-| `BATERIA_CONVERSACIONAL.md` | Cómo correr los **33 casos** contra los 5 negocios en producción, la tabla de trazabilidad requisito→caso, qué cierra cada suite, y las trampas que cuestan tiempo si se redescubren (perfil Wait, republicar prompts, restaurar `restrictions`, la limpieza por nombre) | 🟢 |
+| `BATERIA_CONVERSACIONAL.md` | Cómo correr los **33 casos** contra los 5 negocios en producción, la tabla de trazabilidad requisito→caso, qué cierra cada suite, las trampas que cuestan tiempo si se redescubren (perfil Wait, republicar prompts, restaurar `restrictions`, la limpieza por nombre), y la **política de costo/aprobación obligatoria** (`--confirm-cost`, umbrales $1/$5, plantilla de aprobación) desde el incidente de $46.66 de 2026-08 | 🟢 |
 | `WAR_ROOM_CASOS_DE_PRUEBA.md` | Catálogo de 54 casos de prueba de toda la app (no solo el bot), war room interactivo publicado (Artifact con disputas persistentes), Excel exportable, y `scripts/qa/ui-smoke-full.mjs` | 🟢 |
 
 ## `legal/` — Documentos legales que el cliente acepta (🟢 vivo)

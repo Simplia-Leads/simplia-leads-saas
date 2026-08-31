@@ -4,15 +4,50 @@
  *
  *   node scripts/qa/run-bot-suite.mjs --solo-preflight
  *   node scripts/qa/run-bot-suite.mjs --plan
- *   node scripts/qa/run-bot-suite.mjs --suites memoria --negocios test2
- *   node scripts/qa/run-bot-suite.mjs --suites memoria,cupos
  *   node scripts/qa/run-bot-suite.mjs --limpiar          (borra las citas de prueba)
+ *
+ *   # Cualquier corrida REAL (gasta turnos = gasta OpenAI del negocio) exige
+ *   # --confirm-cost, y --confirm-cost-high ademas si el estimado > $1 USD:
+ *   node scripts/qa/run-bot-suite.mjs --suites memoria --negocios test2 --confirm-cost
+ *   node scripts/qa/run-bot-suite.mjs --suites memoria,cupos --confirm-cost --confirm-cost-high
+ *   node scripts/qa/run-bot-suite.mjs --confirm-cost --confirm-cost-high --max-turnos 50 --max-costo 3
  *
  * Por que existe: este pipeline degrada EN SILENCIO y n8n sigue reportando
  * `success`. El arnes que habia (bot-conversation.mjs) imprime la transcripcion
  * y no afirma nada, asi que un fallo solo se veia si alguien leia el texto con
  * atencion. Aqui cada turno lleva expectativas, y el veredicto de agendamiento
  * lo da la FILA en base de datos, no lo bonito que sonara la respuesta.
+ *
+ * ============================================================================
+ * COSTO Y APROBACION OBLIGATORIA (agregado 2026-08-28)
+ * ============================================================================
+ * En agosto de 2026 se gastaron ~$46.66 USD en la API key de OpenAI del bot de
+ * pruebas: 67 corridas / 674 casos / 2,694 turnos de ESTE runner, corridos sin
+ * ningun limite ni aprobacion previa. Cada turno de esta bateria dispara una
+ * llamada REAL a OpenAI: el mensaje entra por Chatwoot, n8n lo procesa con el
+ * bot real del negocio, y paga la clave de OpenAI configurada en el VAULT de
+ * ese negocio (`openai_api_key_bot`) -- este script nunca llama a OpenAI ni lee
+ * una clave suya del entorno. Por eso `test1`..`test5` deben tener configurada
+ * una clave dedicada a QA (documentada como `OPENAI_QA_API_KEY`), nunca la de
+ * un cliente real -- confirmalo antes de aprobar cualquier corrida real.
+ *
+ * Regla para cualquier agente (Claude, Codex u otro) o persona: antes de correr
+ * algo que consuma IA hay que DETENERSE, mostrar el plan (negocios, suites,
+ * casos, turnos estimados, modelo, costo estimado min/prom/max, que datos toca,
+ * como se limpia, riesgos) y esperar un "aprobado" EXPLICITO para esa corrida
+ * concreta -- sin eso, solo se permite `--plan`/`--solo-preflight` (dry-run,
+ * cero turnos). Ver la plantilla completa y los umbrales ($1 -> doble
+ * confirmacion, $5 -> partir en lotes) en `docs/qa/BATERIA_CONVERSACIONAL.md`
+ * seccion "Costo y aprobacion obligatoria".
+ *
+ * Candados de este runner (no reemplazan la aprobacion humana, la hacen dificil
+ * de saltarse por accidente):
+ *   --confirm-cost          obligatorio para cualquier corrida real.
+ *   --confirm-cost-high     obligatorio ademas si el estimado > $1 USD.
+ *   --override-batch-limit  obligatorio ademas si el estimado > $5 USD (se
+ *                           recomienda partir con --suites/--negocios en vez).
+ *   --max-turnos N          corta la corrida al alcanzar N turnos reales.
+ *   --max-costo USD         corta la corrida al alcanzar ese estimado.
  *
  * Requiere SUPABASE_SERVICE_ROLE (ver .env.qa, ignorado por git).
  */
@@ -51,9 +86,54 @@ const RUN_ID = arg("run") || `qa${Date.now().toString(36)}`;
 const SOLO_PREFLIGHT = bandera("solo-preflight");
 const SOLO_PLAN = bandera("plan");
 
+// Candados de costo -- ver "COSTO Y APROBACION OBLIGATORIA" arriba y
+// docs/qa/BATERIA_CONVERSACIONAL.md antes de tocar cualquiera de estos.
+const CONFIRM_COST = bandera("confirm-cost");
+const CONFIRM_COST_HIGH = bandera("confirm-cost-high");
+const OVERRIDE_BATCH_LIMIT = bandera("override-batch-limit");
+const MAX_TURNOS = arg("max-turnos") ? Number(arg("max-turnos")) : null;
+const MAX_COSTO = arg("max-costo") ? Number(arg("max-costo")) : null;
+
 const C = process.stdout.isTTY
     ? { ok: "\x1b[32m", mal: "\x1b[31m", av: "\x1b[33m", dim: "\x1b[2m", off: "\x1b[0m" }
     : { ok: "", mal: "", av: "", dim: "", off: "" };
+
+/**
+ * Estimacion EMPIRICA de costo por turno -- NO es precio oficial de OpenAI.
+ *
+ * Se deriva del incidente real de 2026-08: $46.66 USD / 2,694 turnos =
+ * $0.0173/turno promedio, corridos sin ningun limite ni aprobacion (ver
+ * docs/qa/BATERIA_CONVERSACIONAL.md "Costo y aprobacion obligatoria"). `min`/
+ * `max` son margenes de seguridad (conversaciones cortas vs. largas con
+ * reintentos), no una medicion nueva. Sirve solo para decidir si hace falta
+ * aprobacion humana antes de correr, no para facturar -- recalibrar si el bot
+ * cambia de modelo (hoy `o3-mini`, ver CLAUDE.md "Onboarding BRE").
+ */
+const COSTO_TURNO_USD = { min: 0.008, prom: 0.0173, max: 0.05 };
+const MODELO_BOT = "o3-mini (bot de n8n en produccion)";
+
+const estimarCosto = (turnos) => ({
+    min: turnos * COSTO_TURNO_USD.min,
+    prom: turnos * COSTO_TURNO_USD.prom,
+    max: turnos * COSTO_TURNO_USD.max,
+});
+const usd = (n) => `$${n.toFixed(2)}`;
+
+/** Resumen de plan + costo, compartido entre --plan y el candado pre-corrida. */
+const imprimirResumenPlan = (suites, negocios) => {
+    const turnos = suites.reduce((a, s) => a + s.turnos.length, 0);
+    const costo = estimarCosto(turnos);
+    console.log(`corrida ${RUN_ID} -- ${suites.length} caso(s), ${turnos} turnos estimados sobre ${negocios.join(", ")}`);
+    for (const s of suites) {
+        console.log(`  ${s.negocio.padEnd(6)} ${s.id.padEnd(34)} ${s.turnos.length} turnos  [${s.aislamiento ?? "conversacion"}]`);
+    }
+    console.log(`\nModelo: ${MODELO_BOT}`);
+    console.log(`Costo estimado: ${usd(costo.min)} - ${usd(costo.prom)} - ${usd(costo.max)} USD (min-prom-max)`);
+    console.log(`${C.av}Recordatorio${C.off}: confirma que ${negocios.join(", ")} usan una clave OpenAI de QA dedicada`
+        + " (OPENAI_QA_API_KEY / vault openai_api_key_bot), NUNCA la de un cliente real."
+        + ' Ver docs/qa/BATERIA_CONVERSACIONAL.md "Costo y aprobacion obligatoria".');
+    return { turnos, costo };
+};
 
 // --- Preflight ---------------------------------------------------------------
 
@@ -452,24 +532,61 @@ const main = async () => {
     if (!negocios.length) { console.error("Ningun caso coincide con los filtros."); process.exit(2); }
 
     if (SOLO_PLAN) {
-        console.log(`corrida ${RUN_ID} — ${suites.length} caso(s), ${suites.reduce((a, s) => a + s.turnos.length, 0)} turnos`);
-        for (const s of suites) console.log(`  ${s.negocio.padEnd(6)} ${s.id.padEnd(34)} ${s.turnos.length} turnos  [${s.aislamiento ?? "conversacion"}]`);
+        imprimirResumenPlan(suites, negocios);
         return;
     }
 
     if (!(await preflight(negocios))) process.exit(2);
     if (SOLO_PREFLIGHT) return;
 
-    console.log(`corrida ${RUN_ID} — ${suites.length} caso(s) sobre ${negocios.join(", ")}`);
+    // --- Candado de costo: nada de lo que sigue gasta un turno hasta pasar
+    // por aqui. Ver "COSTO Y APROBACION OBLIGATORIA" al inicio del archivo y
+    // docs/qa/BATERIA_CONVERSACIONAL.md "Costo y aprobacion obligatoria".
+    const { turnos: turnosEstimados, costo: costoEstimado } = imprimirResumenPlan(suites, negocios);
+
+    if (!CONFIRM_COST) {
+        console.log(`\n${C.mal}Bloqueado${C.off}: esto gastaria turnos reales (= dinero real de OpenAI del negocio).`
+            + " Muestra este plan y la plantilla de aprobacion del manual, y pide un \"aprobado\""
+            + " explicito para ESTA corrida. Para ejecutar de verdad agrega --confirm-cost.");
+        process.exit(2);
+    }
+    if (costoEstimado.prom > 1 && !CONFIRM_COST_HIGH) {
+        console.log(`\n${C.mal}Bloqueado${C.off}: el costo estimado (${usd(costoEstimado.prom)}) supera $1 USD y exige`
+            + " doble confirmacion explicita. Agrega tambien --confirm-cost-high, y solo si quien"
+            + " aprobo esta corrida vio esta cifra concreta.");
+        process.exit(2);
+    }
+    if (costoEstimado.prom > 5 && !OVERRIDE_BATCH_LIMIT) {
+        console.log(`\n${C.mal}Bloqueado${C.off}: el costo estimado (${usd(costoEstimado.prom)}) supera $5 USD.`
+            + " Se recomienda partir la corrida en lotes mas chicos con --suites/--negocios en vez de"
+            + " correrla completa. Si de verdad hace falta correrla asi, agrega --override-batch-limit"
+            + " sabiendo que estas saltando esa recomendacion.");
+        process.exit(2);
+    }
+    if (MAX_TURNOS != null && turnosEstimados > MAX_TURNOS) {
+        console.log(`\n${C.av}aviso${C.off} el plan estima ${turnosEstimados} turnos, por encima de --max-turnos`
+            + ` ${MAX_TURNOS}; la corrida se detendra en cuanto lo alcance (entre suites, no a mitad de una).`);
+    }
+
+    console.log(`\ncorrida ${RUN_ID} — ${suites.length} caso(s) sobre ${negocios.join(", ")} (aprobada con --confirm-cost)`);
     const resultados = [];
     let fallos = 0;
+    let turnosReales = 0;
+    let detenidoPorLimite = null;
     try {
         for (const s of suites) {
+            if (MAX_TURNOS != null && turnosReales >= MAX_TURNOS) { detenidoPorLimite = `--max-turnos ${MAX_TURNOS}`; break; }
+            if (MAX_COSTO != null && turnosReales * COSTO_TURNO_USD.prom >= MAX_COSTO) {
+                detenidoPorLimite = `--max-costo ${usd(MAX_COSTO)}`;
+                break;
+            }
+
             const soltar = await tomarCerrojo(s, aqui);
             try {
                 const r = await correrSuite(s, s.negocio);
                 resultados.push(r);
                 fallos += pintar(r).length;
+                turnosReales += r.turnos.length;
             } catch (error) {
                 // Un caso que revienta NO puede tirar la corrida entera. El
                 // 2026-08-17 pasó dos veces seguidas por cortes de red del
@@ -493,6 +610,19 @@ const main = async () => {
         }
         await limpiar().catch((e) => console.error(`limpieza: ${e.message}`));
     }
+
+    if (detenidoPorLimite) {
+        console.log(`\n${C.av}Corrida detenida${C.off} por limite (${detenidoPorLimite}) antes de terminar todas las suites.`);
+    }
+
+    const negociosTocados = [...new Set(resultados.map((r) => r.negocio))];
+    const costoFinal = estimarCosto(turnosReales);
+    console.log(`\n${C.dim}--- resumen final ---${C.off}`);
+    console.log(`  turnos reales ejecutados: ${turnosReales}`);
+    console.log(`  costo estimado final: ${usd(costoFinal.prom)} USD (rango ${usd(costoFinal.min)}-${usd(costoFinal.max)})`);
+    console.log(`  modelo: ${MODELO_BOT}`);
+    console.log(`  negocios tocados: ${negociosTocados.join(", ") || "ninguno"}`);
+    console.log(`  limpieza: ejecutada automaticamente al terminar (ver linea "limpiadas N cita(s)" arriba)`);
 
     console.log(fallos ? `\n${C.mal}${fallos} comprobacion(es) fallaron${C.off}` : `\n${C.ok}todo en verde${C.off}`);
     process.exit(fallos ? 1 : 0);

@@ -1,10 +1,72 @@
 # Batería conversacional contra los bots reales
 
-**Estado:** 33 casos / 131 turnos · 854 comprobaciones · última corrida completa **sin fallos** · v1.5 · 2026-08-18
+**Estado:** 33 casos / 131 turnos · 854 comprobaciones · última corrida completa **sin fallos** · v1.6 · 2026-08-28
 
 Conduce conversaciones guionizadas contra los bots **en producción** y afirma
 cosas sobre la respuesta **y sobre el estado guardado**. No es un simulador: los
 mensajes entran por Chatwoot, los contesta n8n y las filas se escriben de verdad.
+
+## ⚠️ Costo y aprobación obligatoria antes de correr nada real
+
+**En agosto de 2026 se gastaron ≈ $46.66 USD en la API key de OpenAI del bot de
+pruebas**, por 67 corridas / 674 casos / 2,694 turnos de esta batería corridos
+sin ningún límite de costo ni aprobación previa. Cada turno de esta batería
+**dispara una llamada real a OpenAI**: el mensaje entra por Chatwoot como si
+fuera un cliente real, n8n lo procesa con el bot real del negocio, y quien paga
+esa llamada es la clave de OpenAI configurada en el vault de **ese negocio**
+(`openai_api_key_bot` — ver `CLAUDE.md` §"Subscriptions/billing"). El script
+**nunca** llama a OpenAI directamente ni lee una clave de OpenAI del entorno —
+por eso "usar una API key de QA separada" no es una variable que lea el script,
+es una exigencia sobre **qué clave tienen configurada `test1`…`test5` en su
+vault**: debe ser una clave dedicada a QA (documentada aquí bajo el nombre
+convencional **`OPENAI_QA_API_KEY`**), con su propio límite de gasto mensual en
+el dashboard de OpenAI, **nunca** la de un cliente real, ni la global de
+Simplia, ni `openai_api_key_app`. Confirma eso antes de aprobar cualquier
+corrida — si no está así, detente y pide que se configure.
+
+**Regla permanente para cualquier agente (Claude, Codex u otro) y cualquier
+persona**: antes de ejecutar algo que consuma IA (esta batería, `n8n`, webhooks
+de Chatwoot, Edge Functions con IA como `onboarding-bre-api`/`generate-ai-report`),
+hay que **detenerse y presentar la plantilla de abajo**, y esperar la palabra
+literal **"aprobado"** para *esa* corrida concreta — una aprobación no cubre una
+corrida distinta ni una repetición posterior. Sin aprobación, solo se permite
+análisis estático, lectura de archivos, o `--plan`/`--solo-preflight` (dry-run,
+cero turnos). Umbrales: **> $1 USD estimado → doble confirmación explícita**
+(quien aprueba debe decir que vio la cifra, no solo "aprobado"); **> $5 USD
+estimado → partir la prueba en lotes más pequeños** (`--suites`/`--negocios`) en
+vez de correrla completa — el runner lo bloquea por defecto en ese rango (ver
+`--confirm-cost`/`--confirm-cost-high`/`--max-turnos`/`--max-costo` abajo). Si se
+usa un modelo barato alternativo (Gemini/Groq/OpenRouter) para abaratar una
+corrida grande, hay que aclarar que su comportamiento puede diferir del modelo
+real (`o3-mini`, el que usa el bot en producción) y que no reemplaza una
+validación final pequeña con el modelo real — esa validación final se hace
+siempre con una muestra chica, nunca con la batería completa.
+
+Esta misma regla de aprobación (aunque no tengan candado de código propio
+todavía) cubre también `scripts/qa/republicar-prompts.mjs` (consume
+`openai_api_key_app`/la global vía `onboarding-bre-api`), cualquier llamada
+manual a `generate_bot_version` u otra acción de regeneración de bot, y
+`test_event` de `meta-capi`/`meta-campaign-insights` contra un negocio real.
+
+**Plantilla obligatoria de aprobación** (rellenar y esperar "aprobado" antes de
+correr nada real):
+
+```
+Voy a ejecutar QA conversacional.
+Comando: <comando exacto, ej. node scripts/qa/run-bot-suite.mjs --suites memoria --negocios test2 --confirm-cost>
+Negocios: <ej. test2 (Hela Spa)>
+Suites: <ej. memoria>
+Casos estimados: <N>
+Turnos estimados: <N>
+Modelo: <ej. o3-mini (bot de n8n en producción)>
+API key: <ej. OPENAI_QA_API_KEY del negocio test2 — nunca el valor secreto>
+Costo estimado: <min – prom – max, ej. $0.05 – $0.10 – $0.30 USD>
+Entorno: <QA (negocios test1-test5 en producción) | PRODUCCIÓN real>
+Datos que tocará: <ej. crea/borra citas y contactos de prueba en Chatwoot y scheduled_appointments>
+Limpieza: <ej. --limpiar automático al terminar>
+Riesgos: <ej. reintentos ante cortes de red pueden repetir turnos>
+¿Apruebas ejecutar?
+```
 
 ## Por qué existe
 
@@ -28,13 +90,20 @@ da la FILA en base de datos**, no lo bonito que suene la respuesta.
 ```sh
 set -a && . ./.env.qa && set +a          # SUPABASE_SERVICE_ROLE, N8N_API_KEY, QA_BUSINESS_PASSWORD
 
-node scripts/qa/run-bot-suite.mjs --plan             # los 33 casos, sin gastar turnos
+node scripts/qa/run-bot-suite.mjs --plan             # los 33 casos, sin gastar turnos (imprime el costo estimado)
 node scripts/qa/run-bot-suite.mjs --solo-preflight   # 8 comprobaciones, cero turnos
-node scripts/qa/run-bot-suite.mjs                    # todo
-node scripts/qa/run-bot-suite.mjs --suites ajustes,reuniones
-node scripts/qa/run-bot-suite.mjs --suites memoria --negocios test2
 node scripts/qa/run-bot-suite.mjs --limpiar          # borra las citas de prueba
+
+# Cualquier corrida REAL (gasta turnos = gasta OpenAI del negocio) exige el
+# candado --confirm-cost, y --confirm-cost-high además si el estimado > $1 USD.
+# Sin aprobación explícita del humano para ESTA corrida, no se pasa de --plan.
+node scripts/qa/run-bot-suite.mjs --suites memoria --negocios test2 --confirm-cost
+node scripts/qa/run-bot-suite.mjs --suites ajustes,reuniones --confirm-cost --confirm-cost-high
+node scripts/qa/run-bot-suite.mjs --confirm-cost --confirm-cost-high --max-turnos 50 --max-costo 3
 ```
+
+Ver la sección "⚠️ Costo y aprobación obligatoria" más arriba antes de correr
+cualquiera de las últimas tres líneas.
 
 **El perfil rápido es obligatorio mientras se prueba**, o cada turno tarda 90 s:
 
@@ -197,7 +266,11 @@ tiene caso, no está probado — por eso está aquí y no en un chat.
 
 1. Escribe contactos y citas de prueba en el Chatwoot y el embudo de 5 negocios
    reales. Los limpia al terminar (`--limpiar` los borra a mano).
-2. **Cada turno lo paga la clave OpenAI del propio negocio.**
+2. **Cada turno lo paga la clave OpenAI del propio negocio** (`openai_api_key_bot`
+   de `test1`…`test5`) — por eso esa clave debe ser una dedicada a QA
+   (`OPENAI_QA_API_KEY`, ver la sección de costo arriba) y nunca la de un
+   cliente real. Ver esa sección para los límites/candados obligatorios antes de
+   correr nada real.
 3. `ajustes/` deja versiones extra en el historial de Coriesgos. Es inevitable:
    publicar crea versión.
 4. `correo/` envía correos **de verdad** desde el Gmail del negocio.
