@@ -9,6 +9,7 @@
 | Versión | Fecha | Cambio |
 |---|---|---|
 | 1.0 | 2026-08-28 | Primera versión. Recomendación: **no migrar a microservicios ahora**; hay un punto único de falla real (n8n), y no es el que la pregunta original asumía. |
+| 1.1 | 2026-08-31 | Corrección importante tras inspeccionar el proyecto real de Railway (`N8N Padre`, `08751966-2a81-4740-8076-b8f7cfef609e`) vía su API: el modo cola de n8n **ya está desplegado** (Primary + Worker + Redis + Postgres dedicado) — la Fase §4/§6 original asumía que faltaba todo el stack. Lo único que falta es **el número de réplicas** (hoy 1 en los 4 servicios). Ver §8. |
 
 ## 1. Resumen ejecutivo
 
@@ -71,3 +72,31 @@ n8n corre como **una sola instancia en Railway** (`primary-production-407f7.up.r
 - Cotización formal del stack HA de n8n en Railway (requiere iniciar sesión en la cuenta de Railway de Simplia, no se hizo en este corte).
 - Redundancia de Chatwoot por negocio (cada instalación autohospedada es responsabilidad separada, fuera del alcance de "el SaaS de Simplia").
 - Nivel Enterprise de Supabase (failover real del nodo primario) — no se cotizó porque no se justifica al no requerirse hoy.
+
+## 8. Actualización 2026-08-31 — inspección real del proyecto de Railway
+
+Se inspeccionó el proyecto `N8N Padre` (`08751966-2a81-4740-8076-b8f7cfef609e`, entorno `production`) directamente vía la API GraphQL de Railway, con acceso otorgado por el usuario. **Corrige el supuesto de §4/§6: el modo cola de n8n ya está desplegado, no falta construirlo.**
+
+### 8.1 Qué existe hoy (verificado en vivo, no en una captura)
+
+| Servicio | Réplicas | Región | Política de reinicio | Healthcheck |
+|---|---|---|---|---|
+| `Primary` (n8n, recibe webhooks/UI — el que responde `primary-production-407f7.up.railway.app`) | **1** | por defecto | `ALWAYS`, máx. 10 reintentos | `/healthz` configurado |
+| `Worker` (procesa ejecuciones desde la cola) | **1** | por defecto | `ALWAYS`, máx. 10 reintentos | **sin healthcheck configurado** |
+| `Redis` (cola de ejecuciones — la pieza que el modo cola necesita) | **1** | por defecto | `ALWAYS` | — |
+| `Postgres` (base propia de n8n, no SQLite) | **1** | por defecto | `ALWAYS` | — |
+
+Historial de despliegues de `Primary`: solo 2 en total — el actual, corriendo estable desde el 2026-08-13 (18+ días sin reinicios forzados al momento de esta revisión), y uno anterior reemplazado el mismo día. **No hay evidencia de inestabilidad activa** — el riesgo documentado en §4 es real en términos de diseño (1 sola réplica = sin failover), pero no se ha materializado como incidente recientemente.
+
+### 8.2 Qué significa esto para la recomendación de §6
+
+- **Ya no falta "armar el stack"** — Postgres dedicado, Redis y un Worker separado del Primary ya están desplegados y `Online`. Eso es exactamente lo que separaba "instancia única" de "modo cola" en la investigación original.
+- **Lo único que falta para redundancia real es subir `numReplicas` de `Primary` y de `Worker` a 2** (Redis/Postgres gestionados normalmente no necesitan el mismo tratamiento — Railway ya los reinicia solo, y duplicarlos añade complejidad de sincronización que no se justifica a esta escala).
+- La política de reinicio `ALWAYS` ya da un nivel de resiliencia — Railway reinicia el servicio solo si se cae — pero **no es lo mismo que alta disponibilidad**: durante el reinicio (típicamente segundos, a veces más si hay dependencias) no se reciben webhooks nuevos si es `Primary`, o no se procesan ejecuciones en cola si es `Worker`.
+- El `Worker` no tiene `healthcheckPath` configurado — sin esto, Railway no puede detectar por sí solo si el proceso quedó "vivo pero colgado" (a diferencia de un crash real, que sí dispara el reinicio). Es una corrección de bajo costo y alta señal, independiente de subir réplicas.
+
+### 8.3 Recomendación revisada (reemplaza el punto 1 de §6)
+
+1. **Configurar el `healthcheckPath` del `Worker`** — costo cero, mejora la detección de fallos silenciosos.
+2. **Evaluar subir `Primary` y `Worker` a 2 réplicas** — el costo en Railway es por uso (CPU/RAM/red reales, no una tarifa fija por réplica), así que la segunda réplica de cada uno cuesta aproximadamente lo que ya cuesta hoy esa carga, no un múltiplo fijo conocido sin cotizar en la cuenta real. **No se cotizó en este corte** (el usuario pidió documentar, no ejecutar) — el siguiente paso, si se decide seguir, es habilitarlo desde Railway → servicio → Settings → Replicas y observar el costo real en la siguiente factura antes de decidir dejarlo así.
+3. Dado que no hay evidencia de incidentes recientes (§8.1), esto pasa de "urgente" a "mejora de bajo riesgo, bajo costo relativo, para cuando se decida invertir en ello" — no bloquea nada del roadmap actual.
