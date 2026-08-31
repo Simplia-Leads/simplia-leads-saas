@@ -11,6 +11,7 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import type { Database, Json } from "../_shared/database.types.ts";
 import { renderBillingDunningEmail, renderUsageAlertEmail } from "../_shared/billing-emails.ts";
 import { getBillingResendEnv, renderSimpliaEmail, sendResendEmail } from "../_shared/resend.ts";
+import { recordCronHeartbeat } from "../_shared/cron-heartbeat.ts";
 
 type UnknownRecord = Record<string, unknown>;
 type SupabaseClient = ReturnType<typeof createClient<Database>>;
@@ -241,6 +242,11 @@ const sendInternalCollectionCaseAlerts = async (
 
 serve(async (req) => {
     if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
+    // Dos crons distintos disparan esta misma función (billing-send-reminders,
+    // diario, y usage-alerts-sweep, cada 15 min — CLAUDE.md "pg_cron jobs"),
+    // distinguidos por body.onlyUsageAlerts. undefined = todavía no se resolvió
+    // (el body ni se llegó a parsear); se usa como valor por defecto en el catch.
+    let cronHeartbeatTarget: { jobName: string; intervalMinutes: number } | undefined;
     try {
         const supabaseUrl = cleanText(Deno.env.get("SUPABASE_URL"));
         const serviceRoleKey = cleanText(Deno.env.get("SUPABASE_SERVICE_ROLE_KEY"));
@@ -264,6 +270,9 @@ serve(async (req) => {
         // idempotente y no necesita esa cadencia — se deja en su corrida diaria
         // (billing-send-reminders) para no cambiar el horario de esos correos.
         const onlyUsageAlerts = body.onlyUsageAlerts === true;
+        cronHeartbeatTarget = onlyUsageAlerts
+            ? { jobName: "usage-alerts-sweep", intervalMinutes: 15 }
+            : { jobName: "billing-send-reminders", intervalMinutes: 1440 };
         const [{ data: enqueueResult, error: enqueueError }, { data: usageEnqueueResult, error: usageEnqueueError }] = await Promise.all([
             onlyUsageAlerts
                 ? Promise.resolve({ data: { skipped: true }, error: null })
@@ -274,6 +283,7 @@ serve(async (req) => {
         if (usageEnqueueError) throw new Error(usageEnqueueError.message);
 
         if (dryRun) {
+            await recordCronHeartbeat(supabase, cronHeartbeatTarget.jobName, cronHeartbeatTarget.intervalMinutes, true, null, { dryRun: true });
             return new Response(JSON.stringify({ ok: true, dryRun: true, enqueue: enqueueResult, usageEnqueue: usageEnqueueResult, sent: [] }), {
                 headers: { ...corsHeaders, "Content-Type": "application/json" },
             });
@@ -396,10 +406,29 @@ serve(async (req) => {
             }
         }
 
+        const failedCount = results.filter((result) => result.status === "failed").length;
+        await recordCronHeartbeat(supabase, cronHeartbeatTarget.jobName, cronHeartbeatTarget.intervalMinutes, true, null, {
+            processed: results.length,
+            failed: failedCount,
+        });
         return new Response(JSON.stringify({ ok: true, dryRun: false, enqueue: enqueueResult, internalCaseAlerts, processed: results.length, results }), {
             headers: { ...corsHeaders, "Content-Type": "application/json" },
         });
     } catch (error) {
+        try {
+            const supabaseUrl = cleanText(Deno.env.get("SUPABASE_URL"));
+            const serviceRoleKey = cleanText(Deno.env.get("SUPABASE_SERVICE_ROLE_KEY"));
+            const target = cronHeartbeatTarget ?? { jobName: "billing-send-reminders", intervalMinutes: 1440 };
+            if (supabaseUrl && serviceRoleKey) {
+                await recordCronHeartbeat(
+                    createClient<Database>(supabaseUrl, serviceRoleKey, { auth: { persistSession: false } }),
+                    target.jobName,
+                    target.intervalMinutes,
+                    false,
+                    errorMessage(error),
+                );
+            }
+        } catch { /* el heartbeat de fallo nunca debe tapar el error real */ }
         return new Response(JSON.stringify({ ok: false, error: errorMessage(error) }), {
             status: 500,
             headers: { ...corsHeaders, "Content-Type": "application/json" },

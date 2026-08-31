@@ -19,6 +19,7 @@ import { requireVerifiedStepUp } from "../_shared/step-up.ts";
 import { createApprovalRequest, decideApprovalRequest, registerApprovalExecutor } from "../_shared/approvals.ts";
 import { buildUnsubscribeUrl, ResendMarketingAdapter, verifyResendWebhookSignature, verifyUnsubscribeToken, type MarketingEmailProvider } from "../_shared/marketing/email-provider.ts";
 import { hasExpectedServiceRoleClaims } from "../_shared/service-role-jwt.ts";
+import { recordCronHeartbeat } from "../_shared/cron-heartbeat.ts";
 
 /** Único action de pg_cron — autenticado por JWT de service_role real, nunca por sesión de usuario (ver más abajo). */
 const CRON_ACTIONS = new Set(["sweep_scheduled_campaigns"]);
@@ -412,7 +413,17 @@ Deno.serve(async (req) => {
             })();
             const isServiceRole = Boolean(bearer) && hasExpectedServiceRoleClaims(bearer, `${supabaseUrl.replace(/\/+$/, "")}/auth/v1`, projectRef);
             if (!isServiceRole) return jsonResponse({ ok: false, error: "El cron requiere el bearer de servicio dedicado." }, { status: 401 });
-            if (action === "sweep_scheduled_campaigns") return jsonResponse({ ok: true, ...(await sweepScheduledCampaigns(supabase)) });
+            if (action === "sweep_scheduled_campaigns") {
+                try {
+                    const result = await sweepScheduledCampaigns(supabase);
+                    await recordCronHeartbeat(supabase, "marketing-campaign-sender", 5, true, null, { processed: result.processed });
+                    return jsonResponse({ ok: true, ...result });
+                } catch (sweepError) {
+                    const message = sweepError instanceof Error ? sweepError.message : String(sweepError);
+                    await recordCronHeartbeat(supabase, "marketing-campaign-sender", 5, false, message).catch(() => { /* nunca tapar el error real */ });
+                    throw sweepError;
+                }
+            }
         }
 
         const profile = requirePlatformAdmin(await getAuthProfile(supabase, req.headers.get("Authorization")));

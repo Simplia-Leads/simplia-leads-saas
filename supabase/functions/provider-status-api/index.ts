@@ -18,6 +18,7 @@ import {
 } from "./providerStatusModel.ts";
 import { requireCapabilityForAction, resolveEffectiveCapabilities } from "../_shared/internal-auth.ts";
 import type { InternalCapability } from "../_shared/internal-permissions.ts";
+import { recordCronHeartbeat } from "../_shared/cron-heartbeat.ts";
 
 // Fase D del RBAC interno: técnico administra, cualquiera con visión general
 // (view_analytics) solo consulta el panel. Ver docs/admin/RBAC_INTERNO_SIMPLIALEADS.md.
@@ -841,7 +842,15 @@ Deno.serve(async (req) => {
             if (!bearer || !hasServiceRole) {
                 return jsonResponse({ ok: false, error: "El cron requiere el bearer de servicio dedicado." }, { status: 401 });
             }
-            return jsonResponse({ ok: true, ...(await synchronizeChatwoot(supabase, "cron")) });
+            try {
+                const result = await synchronizeChatwoot(supabase, "cron");
+                await recordCronHeartbeat(supabase, "provider-status-chatwoot", 5, true, null, null);
+                return jsonResponse({ ok: true, ...result });
+            } catch (syncError) {
+                const message = syncError instanceof Error ? syncError.message : String(syncError);
+                await recordCronHeartbeat(supabase, "provider-status-chatwoot", 5, false, message).catch(() => { /* nunca tapar el error real */ });
+                throw syncError;
+            }
         }
 
         const adminViewOrganizationId = nullableText(req.headers.get("x-admin-view-organization"), 80);

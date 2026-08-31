@@ -1061,10 +1061,29 @@ const syncAccount = async (params: {
         }
 };
 
+// Dos crons SQL distintos disparan esta misma función (sync-chatwoot-diario,
+// diario, y reconcile-chatwoot-inventory, cada 5 min — ver CLAUDE.md "pg_cron
+// jobs"), más invocaciones manuales desde SyncService.ts (purpose
+// manual_bootstrap/manual_delta). Un solo heartbeat "chatwoot-sync" no podía
+// distinguir cuál de los dos crons seguía vivo; ahora se resuelve el nombre
+// del job de heartbeat por el `purpose` que cada llamador ya manda, y las
+// invocaciones manuales no escriben heartbeat (no son un cron a vigilar).
+const resolveCronHeartbeatTarget = (purpose: unknown): { jobName: string; intervalMinutes: number } | null => {
+    if (purpose === "inventory_reconciliation") return { jobName: "reconcile-chatwoot-inventory", intervalMinutes: 5 };
+    if (purpose === undefined || purpose === null || purpose === "") {
+        return { jobName: "sync-chatwoot-diario", intervalMinutes: 1440 };
+    }
+    return null;
+};
+
 serve(async (req) => {
     if (req.method === "OPTIONS") {
         return new Response("ok", { headers: corsHeaders });
     }
+
+    // undefined = todavía no se resolvió (el body ni se llegó a parsear);
+    // null = se resolvió como invocación manual, deliberadamente sin heartbeat.
+    let cronHeartbeatTarget: { jobName: string; intervalMinutes: number } | null | undefined;
 
     try {
         const supabaseUrl = Deno.env.get("SUPABASE_URL") ?? "";
@@ -1079,6 +1098,7 @@ serve(async (req) => {
 
         const supabase = createClient<Database>(supabaseUrl, serviceRoleKey);
         const body = await req.json().catch(() => ({}));
+        cronHeartbeatTarget = resolveCronHeartbeatTarget(body.purpose);
         const mode = body.mode === "full" ? "full" : "delta";
         const windowHours = Number(body.window_hours || 48);
         const syncMessages = ["none", "recent", "all"].includes(body.sync_messages)
@@ -1165,11 +1185,20 @@ serve(async (req) => {
         // total en todas las cuentas SÍ debe alertar, un fallo puntual de un
         // negocio no debe ahogar la señal de "esto sigue funcionando".
         const heartbeatSuccess = results.length === 0 || results.some((result) => result.success !== false);
-        await recordCronHeartbeat(supabase, "chatwoot-sync", 5, heartbeatSuccess, heartbeatSuccess ? null : "todas las cuentas fallaron", {
-            synced_accounts: results.length,
-            skipped_accounts: skipped,
-            failed_accounts: results.filter((result) => result.success === false).length,
-        });
+        if (cronHeartbeatTarget) {
+            await recordCronHeartbeat(
+                supabase,
+                cronHeartbeatTarget.jobName,
+                cronHeartbeatTarget.intervalMinutes,
+                heartbeatSuccess,
+                heartbeatSuccess ? null : "todas las cuentas fallaron",
+                {
+                    synced_accounts: results.length,
+                    skipped_accounts: skipped,
+                    failed_accounts: results.filter((result) => result.success === false).length,
+                },
+            );
+        }
 
         return new Response(JSON.stringify({
             success: results.every((result) => result.success !== false),
@@ -1184,8 +1213,20 @@ serve(async (req) => {
         try {
             const supabaseUrl = Deno.env.get("SUPABASE_URL") ?? "";
             const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
-            if (supabaseUrl && serviceRoleKey) {
-                await recordCronHeartbeat(createClient<Database>(supabaseUrl, serviceRoleKey), "chatwoot-sync", 5, false, errorMessage(error));
+            // undefined (nunca se resolvió, ej. faltan env vars) se trata como el
+            // cron diario por ser la señal más conservadora; null (invocación
+            // manual confirmada) deliberadamente no escribe heartbeat.
+            const fallbackTarget = cronHeartbeatTarget === undefined
+                ? { jobName: "sync-chatwoot-diario", intervalMinutes: 1440 }
+                : cronHeartbeatTarget;
+            if (supabaseUrl && serviceRoleKey && fallbackTarget) {
+                await recordCronHeartbeat(
+                    createClient<Database>(supabaseUrl, serviceRoleKey),
+                    fallbackTarget.jobName,
+                    fallbackTarget.intervalMinutes,
+                    false,
+                    errorMessage(error),
+                );
             }
         } catch { /* el heartbeat de fallo nunca debe tapar el error real */ }
         return new Response(JSON.stringify({

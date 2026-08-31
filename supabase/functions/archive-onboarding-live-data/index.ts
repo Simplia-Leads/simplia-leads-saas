@@ -10,6 +10,7 @@ import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import type { Database } from "../_shared/database.types.ts";
 import { resolveAppointmentTimezone } from "../_shared/timezone.ts";
+import { recordCronHeartbeat } from "../_shared/cron-heartbeat.ts";
 
 const corsHeaders = {
     "Access-Control-Allow-Origin": "*",
@@ -272,8 +273,27 @@ serve(async (req) => {
             }
         }
 
+        const heartbeatSuccess = results.length === 0 || results.some((result) => result.status !== "error");
+        await recordCronHeartbeat(admin, "archive-onboarding-live-data", 60, heartbeatSuccess, heartbeatSuccess ? null : "todos los negocios fallaron", {
+            processed: results.length,
+            archived: results.filter((result) => result.status === "archived").length,
+            failed: results.filter((result) => result.status === "error").length,
+        });
         return jsonResponse({ ok: true, processed: results.length, results });
     } catch (error) {
+        try {
+            const supabaseUrl = Deno.env.get("SUPABASE_URL") ?? "";
+            const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
+            if (supabaseUrl && serviceRoleKey) {
+                await recordCronHeartbeat(
+                    createClient<Database>(supabaseUrl, serviceRoleKey, { auth: { persistSession: false } }),
+                    "archive-onboarding-live-data",
+                    60,
+                    false,
+                    errorMessage(error),
+                );
+            }
+        } catch { /* el heartbeat de fallo nunca debe tapar el error real */ }
         return jsonResponse({ ok: false, error: errorMessage(error) }, { status: 500 });
     }
 });

@@ -15,6 +15,7 @@ import {
     retrieveOpenAiReportResponse,
 } from "../_shared/ai-reporting.ts";
 import { renderSimpliaEmail, sendResendEmail } from "../_shared/resend.ts";
+import { recordCronHeartbeat } from "../_shared/cron-heartbeat.ts";
 
 const corsHeaders = {
     "Access-Control-Allow-Origin": "*",
@@ -1891,10 +1892,24 @@ serve(async (req) => {
             results.push(await processReport(supabase, report, { resendKey, fromEmail }, now, force));
         }
 
+        await recordCronHeartbeat(supabase, "send-scheduled-reports", 5, true, null, { processed: results.length });
         return new Response(JSON.stringify({ ok: true, processed: results }), {
             headers: { ...corsHeaders, "Content-Type": "application/json" },
         });
     } catch (error) {
+        try {
+            const supabaseUrl = Deno.env.get("SUPABASE_URL");
+            const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+            if (supabaseUrl && serviceRoleKey) {
+                await recordCronHeartbeat(
+                    createClient<Database>(supabaseUrl, serviceRoleKey, { auth: { persistSession: false } }),
+                    "send-scheduled-reports",
+                    5,
+                    false,
+                    errorMessage(error),
+                );
+            }
+        } catch { /* el heartbeat de fallo nunca debe tapar el error real */ }
         return new Response(JSON.stringify({ ok: false, error: errorMessage(error) }), {
             status: 500,
             headers: { ...corsHeaders, "Content-Type": "application/json" },

@@ -21,6 +21,7 @@ import { requireVerifiedStepUp } from "../_shared/step-up.ts";
 import { createApprovalRequest, decideApprovalRequest, registerApprovalExecutor } from "../_shared/approvals.ts";
 import { logAuditEvent } from "../_shared/audit-log.ts";
 import { auditedAction } from "../_shared/organization-action-log.ts";
+import { recordCronHeartbeat } from "../_shared/cron-heartbeat.ts";
 
 const corsHeaders = {
     "Access-Control-Allow-Origin": "*",
@@ -3526,7 +3527,19 @@ serve(async (req) => {
                 return jsonResponse({ ok: false, error: "El cron requiere el bearer de servicio dedicado." }, { status: 401 });
             }
             if (action === "generate_pending_invoices") {
-                return jsonResponse(await generatePendingInvoices(supabase, body));
+                try {
+                    const result = await generatePendingInvoices(supabase, body);
+                    await recordCronHeartbeat(supabase, "billing-generate-invoices", 1440, true, null, {
+                        generated: result.generated,
+                        emailed: result.emailed,
+                        skipped: result.skipped,
+                    });
+                    return jsonResponse(result);
+                } catch (invoiceError) {
+                    const message = errorMessage(invoiceError);
+                    await recordCronHeartbeat(supabase, "billing-generate-invoices", 1440, false, message).catch(() => { /* nunca tapar el error real */ });
+                    throw invoiceError;
+                }
             }
         }
 
