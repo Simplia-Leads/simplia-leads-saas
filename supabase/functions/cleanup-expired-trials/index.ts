@@ -4,6 +4,7 @@ import type { Database, Json } from "../_shared/database.types.ts";
 import { getResendEnv, renderSimpliaEmail, sendResendEmail } from "../_shared/resend.ts";
 import { isServiceRoleRequest } from "../_shared/service-role-auth.ts";
 import { parsePurgeStorageTargets } from "../_shared/organization-purge.ts";
+import { recordCronHeartbeat } from "../_shared/cron-heartbeat.ts";
 
 type UnknownRecord = Record<string, unknown>;
 type SupabaseClient = ReturnType<typeof createClient<Database>>;
@@ -608,6 +609,12 @@ serve(async (req) => {
             .lt("created_at", attemptCutoff);
         if (attemptPurgeError) console.error("No se pudo purgar trial_registration_attempts:", attemptPurgeError.message);
 
+        await recordCronHeartbeat(supabase, "cleanup-expired-trials", 15, true, null, {
+            remindersSent,
+            staleRegistrationsPurged: auditOnly ? 0 : staleRows.length,
+            processed: results.length,
+        });
+
         return jsonResponse({
             ok: true,
             remindersSent,
@@ -619,6 +626,7 @@ serve(async (req) => {
             results,
         });
     } catch (error) {
+        await recordCronHeartbeat(supabase, "cleanup-expired-trials", 15, false, errorMessage(error));
         return jsonResponse({ ok: false, error: errorMessage(error) }, 500);
     }
 });

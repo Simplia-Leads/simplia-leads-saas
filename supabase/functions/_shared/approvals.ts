@@ -11,6 +11,7 @@ import type { Database } from "./database.types.ts";
 import { asInsert, type PublicInsert } from "./db-typing.ts";
 import { computePayloadHash } from "./step-up.ts";
 import { hasInternalCapability, INTERNAL_ROLE_CODES, type InternalRoleCode } from "./internal-permissions.ts";
+import { getResendEnv, renderSimpliaEmail, sendResendEmail } from "./resend.ts";
 
 // deno-lint-ignore no-explicit-any
 type UnknownRecord = Record<string, any>;
@@ -83,6 +84,61 @@ export async function isSoleActiveApprover(supabase: SupabaseClient, userId: str
     return distinctApprovers.size === 1 && distinctApprovers.has(userId);
 }
 
+/**
+ * Aviso por correo al crear una solicitud — antes NO existía ninguno: la
+ * única señal de que algo esperaba aprobación era entrar a mirar el panel
+ * "Aprobaciones" en /admin. Nunca lanza: un correo que falla no debe tumbar
+ * la creación real de la solicitud (mismo principio que logAuditEvent()).
+ */
+async function notifyApprovers(supabase: SupabaseClient, request: { id: string; actionType: string; reason: string; riskLevel: string; expiresAt: string }) {
+    try {
+        if (APPROVER_ROLE_CODES.length === 0) return;
+        const { data: assignments } = await supabase
+            .from("internal_role_assignments")
+            .select("user_id")
+            .in("role_code", APPROVER_ROLE_CODES)
+            .is("revoked_at", null);
+        const approverIds = Array.from(new Set(((assignments ?? []) as UnknownRecord[]).map((row) => String(row.user_id))));
+        if (approverIds.length === 0) return;
+
+        const { data: profiles } = await supabase
+            .from("user_profiles")
+            .select("email")
+            .in("id", approverIds);
+        const emails = Array.from(new Set(((profiles ?? []) as UnknownRecord[])
+            .map((row) => String(row.email ?? "").trim())
+            .filter(Boolean)));
+        if (emails.length === 0) return;
+
+        const resendEnv = getResendEnv();
+        if (!resendEnv) return;
+
+        await sendResendEmail({
+            apiKey: resendEnv.apiKey,
+            from: resendEnv.from,
+            to: emails,
+            subject: `[SimpliaLeads][Aprobación pendiente] ${request.actionType}`,
+            html: renderSimpliaEmail({
+                templateId: "RBAC-APPROVAL-CREATED",
+                audience: "internal",
+                senderRole: "operations",
+                brandMode: "internal",
+                preheader: "Una acción crítica quedó esperando aprobación de otra persona.",
+                eyebrow: "RBAC · APROBACIÓN PENDIENTE",
+                title: "Una solicitud espera tu aprobación",
+                paragraphsHtml: [
+                    `<strong>Acción:</strong> ${request.actionType} (riesgo ${request.riskLevel})`,
+                    `<strong>Motivo:</strong> ${request.reason}`,
+                    `Vence el ${new Date(request.expiresAt).toLocaleString("es-EC")} — si nadie decide antes, quedará marcada como expirada y habrá que solicitarla de nuevo.`,
+                    "Solo puede decidirla alguien distinto de quien la solicitó, desde /admin → Seguridad → Aprobaciones.",
+                ],
+            }),
+        });
+    } catch (error) {
+        console.error("notifyApprovers: no se pudo enviar el aviso", error instanceof Error ? error.message : String(error));
+    }
+}
+
 export async function createApprovalRequest(supabase: SupabaseClient, requestedBy: string, input: ApprovalRequestInput) {
     const reason = String(input.reason ?? "").trim();
     if (reason.length < 4) throw new Error("Debes indicar el motivo de la solicitud (mínimo 4 caracteres).");
@@ -108,7 +164,18 @@ export async function createApprovalRequest(supabase: SupabaseClient, requestedB
     if (error) throw new Error(error.message);
 
     const row = data as UnknownRecord;
-    return { approvalRequestId: String(row.id), expiresAt: String(row.expires_at) };
+    const approvalRequestId = String(row.id);
+    const expiresAt = String(row.expires_at);
+
+    await notifyApprovers(supabase, {
+        id: approvalRequestId,
+        actionType: input.actionType,
+        reason,
+        riskLevel: input.riskLevel ?? "N2",
+        expiresAt,
+    });
+
+    return { approvalRequestId, expiresAt };
 }
 
 export async function listApprovalRequests(supabase: SupabaseClient, filters: { status?: string; onlyMine?: string }) {

@@ -1,6 +1,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { recordCronHeartbeat } from "../_shared/cron-heartbeat.ts";
 import type { Database } from "../_shared/database.types.ts";
 import { toJson } from "../_shared/db-typing.ts";
 import { resolveOrganizationChatwootBaseUrl } from "../_shared/chatwoot-instance.ts";
@@ -1158,6 +1159,18 @@ serve(async (req) => {
             }
         }
 
+        // Dead man's switch (ver 20260829130000_cron_heartbeat_monitor.sql):
+        // se cuenta como heartbeat exitoso si corrió y al menos una cuenta
+        // sincronizó bien (o no había cuentas que sincronizar) — un fallo
+        // total en todas las cuentas SÍ debe alertar, un fallo puntual de un
+        // negocio no debe ahogar la señal de "esto sigue funcionando".
+        const heartbeatSuccess = results.length === 0 || results.some((result) => result.success !== false);
+        await recordCronHeartbeat(supabase, "chatwoot-sync", 5, heartbeatSuccess, heartbeatSuccess ? null : "todas las cuentas fallaron", {
+            synced_accounts: results.length,
+            skipped_accounts: skipped,
+            failed_accounts: results.filter((result) => result.success === false).length,
+        });
+
         return new Response(JSON.stringify({
             success: results.every((result) => result.success !== false),
             synced_accounts: results.length,
@@ -1168,6 +1181,13 @@ serve(async (req) => {
             status: 200,
         });
     } catch (error) {
+        try {
+            const supabaseUrl = Deno.env.get("SUPABASE_URL") ?? "";
+            const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
+            if (supabaseUrl && serviceRoleKey) {
+                await recordCronHeartbeat(createClient<Database>(supabaseUrl, serviceRoleKey), "chatwoot-sync", 5, false, errorMessage(error));
+            }
+        } catch { /* el heartbeat de fallo nunca debe tapar el error real */ }
         return new Response(JSON.stringify({
             success: false,
             error: errorMessage(error),

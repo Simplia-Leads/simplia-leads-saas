@@ -4,6 +4,7 @@ import { PublicUpdate, asInsert } from "../_shared/db-typing.ts";
 import type { Database } from "../_shared/database.types.ts";
 import { getResendEnv, renderSimpliaEmail, sendResendEmail } from "../_shared/resend.ts";
 import { isServiceRoleRequest } from "../_shared/service-role-auth.ts";
+import { recordCronHeartbeat } from "../_shared/cron-heartbeat.ts";
 import {
     applyStatusTransition,
     businessMinutesBetween,
@@ -1251,7 +1252,16 @@ Deno.serve(async (req) => {
             if (!isServiceRoleRequest(req.headers.get("Authorization"), serviceRoleKey)) {
                 return jsonResponse({ ok: false, error: "No autorizado." }, { status: 401 });
             }
-            return jsonResponse({ ok: true, ...(await runSupportSlaSweep(supabase, body)) });
+            // Dead man's switch (20260829130000_cron_heartbeat_monitor.sql).
+            try {
+                const result = await runSupportSlaSweep(supabase, body);
+                await recordCronHeartbeat(supabase, "support-sla-sweep", 30, true, null, result as Record<string, unknown>);
+                return jsonResponse({ ok: true, ...result });
+            } catch (sweepError) {
+                const sweepErrorMessage = sweepError instanceof Error ? sweepError.message : "error desconocido";
+                await recordCronHeartbeat(supabase, "support-sla-sweep", 30, false, sweepErrorMessage);
+                throw sweepError;
+            }
         }
 
         const adminViewOrganizationId = cleanText(req.headers.get("x-admin-view-organization")) || null;

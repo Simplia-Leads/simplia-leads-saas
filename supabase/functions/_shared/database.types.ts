@@ -10,7 +10,7 @@ export type Database = {
   // Allows to automatically instantiate createClient with right options
   // instead of createClient<Database, { PostgrestVersion: 'XX' }>(URL, KEY)
   __InternalSupabase: {
-    PostgrestVersion: "14.17"
+    PostgrestVersion: "14.5"
   }
   bre: {
     Tables: {
@@ -6840,6 +6840,45 @@ export type Database = {
           },
         ]
       }
+      cron_job_heartbeats: {
+        Row: {
+          consecutive_failures: number
+          expected_interval_minutes: number
+          job_name: string
+          last_alerted_at: string | null
+          last_error: string | null
+          last_failure_at: string | null
+          last_result: Json | null
+          last_started_at: string | null
+          last_success_at: string | null
+          updated_at: string
+        }
+        Insert: {
+          consecutive_failures?: number
+          expected_interval_minutes: number
+          job_name: string
+          last_alerted_at?: string | null
+          last_error?: string | null
+          last_failure_at?: string | null
+          last_result?: Json | null
+          last_started_at?: string | null
+          last_success_at?: string | null
+          updated_at?: string
+        }
+        Update: {
+          consecutive_failures?: number
+          expected_interval_minutes?: number
+          job_name?: string
+          last_alerted_at?: string | null
+          last_error?: string | null
+          last_failure_at?: string | null
+          last_result?: Json | null
+          last_started_at?: string | null
+          last_success_at?: string | null
+          updated_at?: string
+        }
+        Relationships: []
+      }
       customer_service_notice_targets: {
         Row: {
           created_at: string
@@ -10860,6 +10899,17 @@ export type Database = {
         Args: { p_organization_id: string }
         Returns: boolean
       }
+      check_cron_heartbeats: {
+        Args: { p_alert_cooldown_hours?: number; p_stale_multiplier?: number }
+        Returns: {
+          consecutive_failures: number
+          expected_interval_minutes: number
+          job_name: string
+          last_error: string
+          minutes_since_success: number
+          should_alert: boolean
+        }[]
+      }
       check_has_internal_role: {
         Args: { p_role_codes: string[] }
         Returns: boolean
@@ -11049,6 +11099,10 @@ export type Database = {
           reason: string
         }[]
       }
+      mark_cron_heartbeat_alerted: {
+        Args: { p_job_name: string }
+        Returns: undefined
+      }
       mark_trial_activation_requested: {
         Args: { p_organization_id: string }
         Returns: Json
@@ -11084,6 +11138,21 @@ export type Database = {
       purge_organization_data_legacy_20260820: {
         Args: { p_organization_id: string }
         Returns: Json
+      }
+      // PARCHE A MANO — CONSERVAR AL REGENERAR (tests/features/databaseTypesRpcNullability.test.mjs):
+      // p_error/p_result tienen `default null` real (ver
+      // 20260829130000_cron_heartbeat_monitor.sql) y _shared/cron-heartbeat.ts
+      // los pasa como `null` en la rama de fallo — mismo caso que
+      // register_payment_proof arriba.
+      record_cron_heartbeat: {
+        Args: {
+          p_error?: string | null
+          p_expected_interval_minutes: number
+          p_job_name: string
+          p_result?: Json | null
+          p_success: boolean
+        }
+        Returns: undefined
       }
       // PARCHE A MANO — CONSERVAR AL REGENERAR (tests/features/databaseTypesRpcNullability.test.mjs):
       // `supabase gen types` no modela la nulabilidad de ARGUMENTOS de función,
