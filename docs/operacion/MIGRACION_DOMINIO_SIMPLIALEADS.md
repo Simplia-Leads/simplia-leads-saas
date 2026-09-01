@@ -1,105 +1,134 @@
-# Migración a dominio propio — simplialeads.com
+# Migración a subdominio propio — leads.simpliaconsulting.com
 
 **Fecha:** 2026-09-01
-**Estado:** Decisión tomada, **pendiente de ejecución**. Inventario completo verificado contra las configuraciones vivas de cada plataforma (no solo contra el código).
+**Estado:** Decisión corregida — **subdominio de un dominio ya conectado**, no compra de dominio nuevo. **Ejecución BLOQUEADA en el paso 1**: no hay credenciales de Cloudflare disponibles en el entorno (ver §2.2). Nada del plan se ha aplicado todavía.
 
 Relacionado: `docs/operations/AUDITORIA_WAF_Y_PROTECCIONES_2026-08-24.md` ya recomendaba (P1) llevar la SPA a un dominio propio — sin zona propia en Cloudflare no se pueden activar Managed Rules, rate limiting ni el resto del WAF. Ese documento explica el *por qué* de seguridad; este es el *cómo* de la ejecución.
 
-## 1. Por qué
+## Control de documento
 
-Hoy la app vive en `https://simplia-leads-saas.gerencia-49f.workers.dev` — el subdominio gratuito que Cloudflare Workers asigna por defecto. `simpliaconsulting.com` (el dominio ya existente, usado para correo y la landing corporativa) se reserva para la marca de la consultora — SimpliaLeads, como producto, necesita su propia identidad.
+| Versión | Fecha | Cambio |
+|---|---|---|
+| 1.0 | 2026-09-01 | Primera versión: comprar `simplialeads.com` como dominio nuevo, $10.46/año. |
+| 2.0 | 2026-09-01 | **Corrección del enfoque, pedida por el usuario**: en vez de comprar un dominio nuevo, usar un subdominio de `simpliaconsulting.com` (dominio ya conectado a la misma cuenta de Cloudflare). Costo pasa de $10.46/año a **$0**, y el paso manual más bloqueante del plan anterior (comprar el dominio) desaparece por completo. Subdominio elegido: **`leads.simpliaconsulting.com`**. |
+| 2.1 | 2026-09-01 | Intento de ejecución. **Resultado: bloqueado en el paso 1** — inventario de credenciales del entorno (§2.2) confirma que no hay acceso a Cloudflare ni a la Management API de Supabase. Se añade el **hallazgo C** (2 enlaces "Iniciar sesión" en el repo `simpliaconsultingcom`, que la v1.0/v2.0 no contemplaban) y la **dependencia de orden** explícita: adelantar cualquier paso antes del Custom Domain rompe producción en vez de migrarla. |
+
+## 1. Por qué (y por qué cambió el enfoque)
+
+Hoy la app vive en `https://simplia-leads-saas.gerencia-49f.workers.dev` — el subdominio gratuito que Cloudflare Workers asigna por defecto. `simpliaconsulting.com` es el dominio de la consultora (correo, landing corporativa) — la primera versión de este plan reservaba ese dominio para la marca de la consultora y proponía comprar `simplialeads.com` aparte, como identidad separada para el producto.
+
+**Corrección**: no hace falta comprar un dominio nuevo para tener esa identidad separada — un **subdominio** (`leads.simpliaconsulting.com`) ya la da (URL propia, distinta de la landing corporativa en la raíz) sin el costo ni el trámite de registrar un dominio adicional. Es exactamente el mismo patrón que usan la mayoría de SaaS que operan bajo la marca de su propia empresa (`app.`, `dashboard.`, o el nombre del producto como subdominio).
 
 ## 2. Decisión y costo
 
 | | Valor |
 |---|---|
-| Dominio | **`simplialeads.com`** |
-| Estructura | La app vive **en la raíz** (`simplialeads.com`, sin subdominio `app.`) |
-| Registrador | **Cloudflare Registrar** — misma cuenta donde ya vive el Worker (`gerencia@simpliaconsulting.com`, cuenta `49f2a1da093b45e368fa986bd804cb8d`) |
-| **Costo total** | **$10.46/año**, mismo precio de registro y renovación |
+| Dominio base | `simpliaconsulting.com` — **ya conectado a Cloudflare** (confirmado por DNS público: nameservers `michelle.ns.cloudflare.com` / `miles.ns.cloudflare.com`) |
+| Subdominio de la app | **`leads.simpliaconsulting.com`** |
+| Disponibilidad | Confirmado por DNS público (2026-09-01): `leads.simpliaconsulting.com` **no existe todavía** — libre para usar, sin conflicto con ningún registro actual |
+| **Costo total** | **$0** — no hay nada que comprar. Un subdominio no es un registro nuevo, es una entrada de DNS dentro de una zona que ya está pagada/activa |
 
-**Verificado en vivo contra la API real de Cloudflare Registrar (2026-09-01)**, no una estimación: `simplialeads.com` está disponible (`available: true`, `can_register: true`).
+**Lo que esto elimina del plan anterior**: la compra de `simplialeads.com` ($10.46/año) y, más importante, **el paso manual que bloqueaba todo lo demás** (§3.1 de la v1.0) desaparece — no hay que esperar a que alguien compre un dominio antes de poder avanzar.
 
-Comparativa de TLD (todos disponibles, precios reales de la misma API):
+### 2.1 Lo único que falta verificar antes de ejecutar
 
-| TLD | Registro/año | Renovación/año | Veredicto |
-|---|---|---|---|
-| **`.com`** | **$10.46** | **$10.46** | **Recomendado** — el más barato Y el más confiable para un SaaS |
-| `.app` | $14.20 | $14.20 | Válido, HTTPS obligatorio por diseño |
-| `.co` | $30.00 | $30.00 | Sin ventaja que justifique 3× el precio |
-| `.io` | $50.00 | $50.00 | Caro; además su futuro geopolítico es incierto |
+**¿La zona de `simpliaconsulting.com` en Cloudflare vive en la misma cuenta que el Worker (`gerencia@simpliaconsulting.com`, cuenta `49f2a1da093b45e368fa986bd804cb8d`)?** Es altamente probable — el email de la cuenta es literalmente `gerencia@simpliaconsulting.com`, y el widget de Turnstile que ya usa el proyecto ya tiene `simpliaconsulting.com`/`www.simpliaconsulting.com` en su lista de orígenes permitidos, lo que sugiere que ambos dominios ya conviven en el mismo panel — pero **no está confirmado con una consulta real a la API de Cloudflare todavía**, solo por DNS público (que no revela la cuenta).
 
-**Por qué Cloudflare Registrar y no GoDaddy/Namecheap**: vende **al costo, sin margen** — por eso registro y renovación cuestan lo mismo. Los registradores comerciales enganchan barato el primer año y suben fuerte después. Además el dominio queda en la misma cuenta que ya administra el Worker: cero cuentas nuevas, DNS automático, y conectarlo al Worker es una función nativa.
+**Por qué importa**: si es la misma cuenta, agregar el subdominio como Custom Domain del Worker es una función nativa de un clic/una llamada API — cero fricción. Si fuera una cuenta distinta, haría falta un paso adicional (verificación de dominio entre cuentas, o mover la zona), más lento pero igual de posible.
 
-**No hay otros costos.** Ni Grafana, ni healthchecks.io, ni Supabase, ni Turnstile cobran por cambiar de dominio; todos siguen en su plan gratuito actual.
+**Cómo se cierra**: con acceso de lectura a la API de Cloudflare (un token con alcance `Zone:Read` alcanza) se confirma en segundos consultando a qué cuenta pertenece la zona de `simpliaconsulting.com`. Es el primer paso antes de ejecutar cualquier otra cosa de este plan.
+
+### 2.2 Inventario de credenciales — por qué la ejecución está bloqueada
+
+Verificado en el entorno el 2026-09-01, antes de intentar cualquier cambio:
+
+| Credencial | Estado | Habilita |
+|---|---|---|
+| Cloudflare (API token o `wrangler login`) | ❌ **ausente** — `wrangler whoami` → "You are not authenticated" | Paso 1 (Custom Domain) **y** la verificación de §2.1 |
+| Supabase Management API (`SUPABASE_ACCESS_TOKEN` o `supabase login`) | ❌ **ausente** — `supabase projects list` → `LegacyPlatformAuthRequiredError` | Pasos 2, 3, 4 (Auth + secretos) |
+| `N8N_API_KEY` (en `.env.qa`) | ✅ presente | Paso 5 (workflows) |
+| `SUPABASE_SERVICE_ROLE` (en `.env.qa`) | ✅ presente | Solo datos — **no** sirve para cambiar config de Auth ni secretos |
+| Acceso al repo `simpliaconsultingcom` | ✅ clonado localmente | Paso 8 (2 enlaces) |
+
+**Conclusión**: de los 8 pasos automáticos, **4 están bloqueados por credenciales** (1, 2, 3, 4) y los otros 4 (5, 6, 7, 8) **no se deben adelantar** por la dependencia de orden documentada abajo. Por eso la ejecución no avanzó: no es que falte trabajo, es que el primer eslabón requiere un acceso que no está en el entorno.
+
+**Para desbloquear** basta un **API token de Cloudflare** con permisos de `Zone:Read` (para cerrar §2.1) + `Workers Scripts:Edit` y `Zone:Edit` sobre la zona `simpliaconsulting.com` (para crear el Custom Domain). Con eso solo, se puede completar el paso 1 y verificar que la app responde; los pasos 2-4 necesitan además un `SUPABASE_ACCESS_TOKEN`.
 
 ---
 
-## 3. LO MANUAL — 4 plataformas (lo tienes que hacer tú)
+## 3. LO MANUAL — lo que corresponde hacer a la cuenta, no a Claude
 
-> Estas 4 no las puede hacer Claude: o requieren pago/propiedad, o el token disponible no tiene el alcance necesario (verificado, no asumido).
+Con el nuevo enfoque, **la lista se reduce a 3** (antes eran 4, incluyendo la compra del dominio que ya no aplica).
 
-### 3.1 Cloudflare — comprar el dominio 🔴 *bloquea todo lo demás*
+### 3.1 PayPhone — panel de comercio 🔴 *crítico: si no se hace, los pagos con tarjeta fallan*
 
-Es un compromiso de pago recurrente y de propiedad: le corresponde al dueño de la cuenta.
-
-1. `dash.cloudflare.com` con `gerencia@simpliaconsulting.com`
-2. **Domain Registration** → buscar `simplialeads.com` → pagar ($10.46)
-3. Confirmar estado **Active** en **esa misma cuenta** (si se paga desde otra cuenta de Cloudflare, nada de lo automático aplica)
-
-### 3.2 PayPhone — panel de comercio 🔴 *crítico: si no se hace, los pagos con tarjeta fallan*
-
-PayPhone valida que el dominio que inicia el pago coincida con el registrado en su panel. Es el punto de mayor riesgo de toda la migración.
+PayPhone valida que el dominio que inicia el pago coincida con el registrado en su panel. Sigue siendo el punto de mayor riesgo de toda la migración — esto no cambia por usar un subdominio en vez de un dominio nuevo.
 
 Cambiar **2 campos** en el panel de PayPhone (aplicación de producción):
-- **Dominio web**: `simplialeads.com`
-- **Url de respuesta**: `https://simplialeads.com/checkout/status`
+- **Dominio web**: `leads.simpliaconsulting.com`
+- **Url de respuesta**: `https://leads.simpliaconsulting.com/checkout/status`
 
 *(Referencia: `docs/business/SL-PMO-004_Paso_a_Produccion_PayPhone_v1.0.md` §64-65 y `docs/payments-qa/PAYPHONE_GOLIVE_ESTADO.md`.)*
 
-**Recomendación de secuencia**: hacerlo en una ventana de baja actividad, y probar un pago real de inmediato después. Mientras el dominio viejo siga activo, se puede revertir el campo en segundos si algo sale mal.
+**Recomendación de secuencia**: hacerlo en una ventana de baja actividad, y probar un pago real de inmediato después. Mientras el dominio viejo (`.workers.dev`) siga activo, se puede revertir el campo en segundos si algo sale mal.
 
-### 3.3 Grafana Faro — Allowed origins 🟡 *si se olvida, falla en silencio*
+### 3.2 Grafana Faro — Allowed origins 🟡 *si se olvida, falla en silencio*
 
-Verificado el 2026-09-01: el token que tenemos es un *Access Policy token* (ingesta/lectura de datos). La configuración de la app de Frontend Observability vive en la API **de la instancia** (`/api/plugins/...`), que exige un *Service Account token* distinto — devuelve `401 Invalid API key`.
+Verificado el 2026-09-01: el token disponible es un *Access Policy token* (ingesta/lectura de datos). La configuración de la app de Frontend Observability vive en la API **de la instancia** (`/api/plugins/...`), que exige un *Service Account token* distinto — devuelve `401 Invalid API key`.
 
-1. `jollyreed1761.grafana.net` → **Observability → Frontend**
-2. App `simplialeads-frontend` → configuración
-3. **Allowed origins**: agregar `https://simplialeads.com` (conservar el de `workers.dev` mientras convivan)
+1. `jollyreed1761.grafana.net` → **Observability → Frontend** → app `simplialeads-frontend` → configuración
+2. **Allowed origins**: agregar `https://leads.simpliaconsulting.com` (conservar el de `workers.dev` mientras convivan)
 
-**Consecuencia si se olvida**: el navegador bloquea los envíos por CORS y se pierde toda la observabilidad de frontend (errores de React, Core Web Vitals, sesiones) **sin ningún error visible en la app**. Por eso la verificación de §6 lo comprueba explícitamente.
+**Consecuencia si se olvida**: el navegador bloquea los envíos por CORS y se pierde toda la observabilidad de frontend (errores de React, Core Web Vitals, sesiones) **sin ningún error visible en la app**. Verificable después con el mismo método usado en `docs/observabilidad/MANUAL_GRAFANA_SIMPLIALEADS_v1.0.md` (Explore → Loki, `service_name="simplialeads-frontend"`).
 
-*(Alternativa: crear un Service Account token en Grafana y pasarlo — con eso Claude lo haría por API. Solo vale la pena si se va a repetir; para un cambio único es más simple a mano.)*
+### 3.3 Cloudflare Turnstile — dominios permitidos 🟡
 
-### 3.4 Cloudflare Turnstile — dominios permitidos 🟡
-
-Widget "SimpliaLeads Free Trial" (`sitekey 0x4AAAAAAEIbrb2cQVxj0WsZ`): agregar `simplialeads.com`.
+Widget "SimpliaLeads Free Trial" (`sitekey 0x4AAAAAAEIbrb2cQVxj0WsZ`): agregar `leads.simpliaconsulting.com`.
 
 Hoy tiene: `127.0.0.1`, `localhost`, `simplia-consulting-web.pages.dev`, `simplia-leads-saas.gerencia-49f.workers.dev`, `simpliaconsulting.com`, `www.simpliaconsulting.com`.
 
-**Nota**: esta **sí** se puede hacer por API (`PUT /accounts/{id}/challenges/widgets/{sitekey}`) y Claude tiene el alcance — se listó aquí como manual solo por si prefieres hacerla junto con las otras del panel de Cloudflare. **Si quieres, la hago yo.**
+**Nota**: esta **sí** se puede hacer por API (`PUT /accounts/{id}/challenges/widgets/{sitekey}`) y Claude tiene el alcance para hacerla — se lista aquí como manual solo por si se prefiere hacerla junto con las otras del panel de Cloudflare en la misma sesión. **Si se prefiere, Claude la hace.**
 
-**Consecuencia si se olvida**: el registro de free trial se bloquea (el widget no carga en el dominio nuevo).
+**Consecuencia si se olvida**: el registro de free trial se bloquea (el widget no carga en el subdominio nuevo).
 
 ---
 
 ## 4. LO AUTOMÁTICO — lo hace Claude por API
 
-Cada acceso verificado leyendo el estado real antes de prometerlo.
+Cada acceso verificado leyendo el estado real antes de prometerlo. **Ya no incluye "comprar el dominio"** — ese paso desapareció con el nuevo enfoque.
 
 | # | Plataforma | Qué cambia |
 |---|---|---|
-| 1 | **Cloudflare Workers** | Agregar `simplialeads.com` como Custom Domain del Worker `simplia-leads-saas` (DNS + SSL automáticos) |
-| 2 | **Supabase Auth** | `site_url` → `https://simplialeads.com`; agregar `https://simplialeads.com/**` a `uri_allow_list` (conservando `http://localhost:8080/**`). Verificado vía `GET /v1/projects/{ref}/config/auth` — el token de deploy también tiene alcance de Management API |
-| 3 | **Supabase secrets** | `APP_BASE_URL` → `https://simplialeads.com` (botones "abrir la app" en correos transaccionales, y la URL de retorno de PayPhone que se construye en runtime) |
-| 4 | **Supabase secrets** | `EMAIL_ASSET_BASE_URL` → `https://simplialeads.com` (logo de los correos, ver hallazgo abajo) |
+| 1 | **Cloudflare Workers** | Agregar `leads.simpliaconsulting.com` como Custom Domain del Worker `simplia-leads-saas` (DNS + SSL automáticos) — condicionado a confirmar §2.1 |
+| 2 | **Supabase Auth** | `site_url` → `https://leads.simpliaconsulting.com`; agregar `https://leads.simpliaconsulting.com/**` a `uri_allow_list` (conservando `http://localhost:8080/**`) |
+| 3 | **Supabase secrets** | `APP_BASE_URL` → `https://leads.simpliaconsulting.com` (botones "abrir la app" en correos transaccionales, y la URL de retorno de PayPhone que se construye en runtime) |
+| 4 | **Supabase secrets** | `EMAIL_ASSET_BASE_URL` → `https://leads.simpliaconsulting.com` (logo de los correos, ver hallazgo abajo) |
 | 5 | **n8n (3 workflows activos)** | El logo de los correos del bot — ver hallazgo abajo |
 | 6 | **Código** | `_shared/resend.ts`: actualizar `DEFAULT_ASSET_BASE_URL` (el respaldo hardcodeado) |
 | 7 | **Documentación** | `CLAUDE.md`, `PROJECT_STATUS.md`, y los runbooks de PayPhone/provider-status que citan la URL vieja como "la de producción" |
+| 8 | **Repo `simpliaconsultingcom`** | 2 botones "Iniciar sesión" en `public/simplialeads.html` — ver hallazgo C |
 
-### Hallazgos encontrados en la revisión exhaustiva (2026-09-01)
+### ⚠️ Dependencia de orden — NO se puede ejecutar nada de esto antes del punto 1
 
-Estos NO estaban en la primera versión de este documento — salieron de buscar en las plataformas vivas, no solo en el código:
+**Los puntos 3, 4, 5, 6 y 8 apuntan cosas *hacia* el subdominio nuevo. Si se aplican antes de que ese subdominio exista y sirva la app, rompen producción en vez de migrarla:**
+
+| Si se adelanta | Qué se rompe |
+|---|---|
+| #5 (n8n) o #4/#6 (logo de correos) | El logo sale **roto** en todos los correos del bot y transaccionales — la URL no resolvería |
+| #8 (sitio de la consultora) | El botón "Iniciar sesión" del landing lleva a una **página muerta** — es el peor de todos, porque bloquea el acceso de clientes reales |
+| #3 (`APP_BASE_URL`) | Los botones "abrir la app" de los correos y la URL de retorno de PayPhone apuntarían a un destino inexistente |
+
+**Regla**: el Custom Domain (#1) debe estar activo y sirviendo la app **antes** de tocar cualquiera de los demás. Verificar con `curl https://leads.simpliaconsulting.com` → 200 antes de continuar.
+
+### Hallazgos de la revisión exhaustiva (heredados de la v1.0, siguen aplicando igual)
+
+**A) n8n: 3 workflows activos tienen la URL vieja hardcodeada.** Todos por la misma razón: el logo (`/brand/simplia-email-wordmark.png`) embebido en el HTML de los correos que envía el bot.
+
+| Workflow | ID | Nodos afectados |
+|---|---|---|
+| `Onborading Meeting scheduling` | `wPpki2jnvFZNInw3` | `Send a message Fields`, `Send a message1 Fields`, `Send a message2 Fields`, `Business Meeting Email` |
+
+### Hallazgos de la revisión exhaustiva (heredados de la v1.0, siguen aplicando igual)
 
 **A) n8n: 3 workflows activos tienen la URL vieja hardcodeada.** Todos por la misma razón: el logo (`/brand/simplia-email-wordmark.png`) embebido en el HTML de los correos que envía el bot.
 
@@ -111,7 +140,17 @@ Estos NO estaban en la primera versión de este documento — salieron de buscar
 
 Se actualizan con el patrón ya establecido (`scripts/n8n_email_brand_v2.mjs`), **nunca editando el workflow a mano** — regla existente del proyecto (ver `CLAUDE.md`, sección Brand V2).
 
-**Impacto si se olvida**: bajo — el logo seguiría cargando desde el dominio viejo mientras siga activo. Pero queda una dependencia oculta al dominio antiguo, que es justo lo que esta migración busca eliminar.
+**C) El sitio de la consultora tiene 2 enlaces "Iniciar sesión" a la URL vieja** — hallazgo NUEVO de 2026-09-01, no estaba en la v1.0 (la v1.0 ni siquiera mencionaba ese repo). Verificado con `grep` sobre el repo real, excluyendo `dist/` y `node_modules/`:
+
+| Repo | Archivo | Líneas | Qué es |
+|---|---|---|---|
+| `Simplia-Consulting/simpliaconsultingcom` | `public/simplialeads.html` | 534, 551 | Los 2 botones **"Iniciar sesión"** del landing de SimpliaLeads (uno en el header, otro en el menú móvil) |
+
+Son **exactamente 2 ocurrencias en todo el repo** (fuera de `dist/`, que es build generado y se regenera al desplegar). El resto de referencias a "simplialeads" en ese sitio son rutas internas del propio landing (`/simplialeads`), que **no cambian**: el landing sigue viviendo en `simpliaconsulting.com/simplialeads` y la app pasa a `leads.simpliaconsulting.com` — son cosas distintas y no hay conflicto entre una ruta de la raíz y un subdominio.
+
+**Impacto si se olvida**: alto y visible — el botón principal de acceso del landing seguiría llevando al dominio viejo. Mientras ese dominio siga activo no se rompe, pero es la referencia más pública de todas.
+
+**Requiere desplegar ese repo aparte** (es otro proyecto, con su propio pipeline).
 
 **B) `_shared/resend.ts` tiene la URL vieja como respaldo hardcodeado** (`DEFAULT_ASSET_BASE_URL`, línea 10) para el mismo logo, en TODOS los correos transaccionales de la app. Se resuelve con el secreto `EMAIL_ASSET_BASE_URL` (#4) **y además** actualizando el respaldo en código (#6), para que no quede una referencia muerta.
 
@@ -119,39 +158,42 @@ Se actualizan con el patrón ya establecido (`scripts/n8n_email_brand_v2.mjs`), 
 
 ## 5. Lo que NO cambia (verificado plataforma por plataforma)
 
-Revisado explícitamente para no dejar cabos sueltos silenciosos:
+Idéntico al plan anterior — usar un subdominio en vez de un dominio nuevo no cambia ninguna de estas conclusiones:
 
 | Plataforma | Por qué no cambia |
 |---|---|
 | **healthchecks.io** | El ping es **saliente** (Edge Function → `hc-ping.com`). No hay ninguna URL de la app configurada de su lado. |
-| **Google OAuth (Calendar/Gmail)** | El redirect URI apunta a **Supabase** (`buildGoogleCalendarOAuthCallbackUrl(supabaseUrl)`), no a la app. Además cada negocio configura su propio OAuth — si dependiera del dominio, habría que avisar a todos los clientes. **No es el caso.** |
-| **CORS de las 21 Edge Functions** | Todas usan `Access-Control-Allow-Origin: "*"` — verificado leyendo el valor real de cada archivo. Un origen nuevo no necesita permiso. |
-| **Resend (dominio de envío)** | Sigue siendo `simpliaconsulting.com`/`notificaciones.simpliaconsulting.com` **a propósito**: mover el envío a un dominio recién comprado destruiría la reputación de entrega ya construida. Solo cambia de dónde se sirve la imagen del logo. |
-| **Correo de la empresa** | `simpliaconsulting.com` tiene MX apuntando a Google Workspace. Comprar un dominio **nuevo y separado** no interactúa con esos registros. Cero riesgo para `gerencia@`/`justin.gomezcoello@`. |
+| **Google OAuth (Calendar/Gmail)** | El redirect URI apunta a **Supabase** (`buildGoogleCalendarOAuthCallbackUrl(supabaseUrl)`), no a la app. Cada negocio configura su propio OAuth. |
+| **CORS de las 21 Edge Functions** | Todas usan `Access-Control-Allow-Origin: "*"` — un origen nuevo no necesita permiso. |
+| **Resend (dominio de envío)** | Sigue siendo `simpliaconsulting.com`/`notificaciones.simpliaconsulting.com` **a propósito**: mover el envío destruiría la reputación de entrega ya construida. Solo cambia de dónde se sirve la imagen del logo. |
+| **Correo de la empresa (MX)** | Confirmado por DNS público (§2): `simpliaconsulting.com` sigue apuntando a Google Workspace (`aspmx.l.google.com` y alternos). Agregar un registro para el subdominio `leads.` **no toca** los registros MX de la raíz — cero riesgo para `gerencia@`/`justin.gomezcoello@`. |
+| **La landing corporativa de simpliaconsulting.com** | Vive en la raíz del dominio (Cloudflare Pages, `simplia-consulting-web.pages.dev`); un subdominio nuevo (`leads.`) es un registro DNS independiente, no reemplaza ni interfiere con la raíz. |
 | **Chatwoot** | Sus webhooks apuntan a Edge Functions de Supabase (`*.supabase.co`), no a la SPA. |
 | **n8n (lógica)** | Habla con Supabase y Chatwoot. Lo único con la URL vieja es el logo de los correos (§4-A). |
 | **Meta (Ads/CAPI)** | Configuración por negocio dentro de la app, sin dependencia del dominio del dashboard. |
 | **Supabase Storage** | Las URLs firmadas se generan contra `*.supabase.co`. |
 
-**El dominio viejo sigue funcionando.** Cloudflare no desactiva `.workers.dev` al agregar un dominio propio. No hay corte abrupto: los correos ya enviados con enlaces viejos siguen funcionando, y se puede revertir cualquier paso.
+**El dominio viejo sigue funcionando.** Cloudflare no desactiva `.workers.dev` al agregar un Custom Domain. No hay corte abrupto: los correos ya enviados con enlaces viejos siguen funcionando, y se puede revertir cualquier paso.
 
 ---
 
 ## 6. Verificación (después de ejecutar)
 
-- [ ] `curl https://simplialeads.com` → 200, sirve el SPA
-- [ ] Login real en el dominio nuevo → confirma el redirect de Supabase Auth
-- [ ] Registro de prueba (free trial) → confirma que Turnstile carga (valida §3.4)
-- [ ] **Pago real de prueba con PayPhone** → valida §3.2, el punto de mayor riesgo
-- [ ] Correo transaccional real → el botón usa el dominio nuevo y **el logo carga**
-- [ ] Cargar el dominio nuevo en un navegador real y confirmar en Grafana (Explore → Loki, `service_name="simplialeads-frontend"`) que **siguen llegando eventos de Faro** → valida §3.3, que de otro modo falla en silencio
+- [ ] Confirmado por API de Cloudflare que la zona de `simpliaconsulting.com` vive en la cuenta `49f2a1da093b45e368fa986bd804cb8d` (cierra §2.1)
+- [ ] `curl https://leads.simpliaconsulting.com` → 200, sirve el SPA
+- [ ] Login real en el subdominio nuevo → confirma el redirect de Supabase Auth
+- [ ] Registro de prueba (free trial) → confirma que Turnstile carga (valida §3.3)
+- [ ] **Pago real de prueba con PayPhone** → valida §3.1, el punto de mayor riesgo
+- [ ] Correo transaccional real → el botón usa el subdominio nuevo y **el logo carga**
+- [ ] Cargar el subdominio nuevo en un navegador real y confirmar en Grafana (Explore → Loki, `service_name="simplialeads-frontend"`) que **siguen llegando eventos de Faro** → valida §3.2, que de otro modo falla en silencio
+- [ ] `curl https://simpliaconsulting.com` y `curl https://www.simpliaconsulting.com` siguen sirviendo la landing corporativa sin cambios → confirma que la raíz no se tocó
 - [ ] `npm run verify:n8n` → confirma que los 3 workflows quedaron consistentes
 
 ## 7. Orden recomendado
 
-1. **Comprar el dominio** (§3.1) — bloquea todo lo demás
+1. **Verificar §2.1** (misma cuenta de Cloudflare) — desbloquea todo lo demás, y ya no depende de ningún pago
 2. Claude ejecuta lo automático (§4, puntos 1-7)
-3. **PayPhone** (§3.2) en ventana de baja actividad + probar pago inmediatamente
-4. **Grafana Faro** (§3.3) y **Turnstile** (§3.4)
+3. **PayPhone** (§3.1) en ventana de baja actividad + probar pago inmediatamente
+4. **Grafana Faro** (§3.2) y **Turnstile** (§3.3)
 5. Correr la verificación completa (§6)
-6. Dejar el dominio viejo activo unas semanas como red de seguridad antes de evaluar desactivarlo
+6. Dejar el dominio viejo (`.workers.dev`) activo unas semanas como red de seguridad antes de evaluar desactivarlo
