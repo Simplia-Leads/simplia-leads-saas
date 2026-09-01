@@ -37,8 +37,9 @@ PayPhone tiene **dos portales separados** con URLs y propósitos distintos:
 **Pendiente real**: registrar una cuenta bancaria en PayPhone Business (`Cuentas bancarias → Registrar cuenta bancaria`) antes de que se acumule más saldo sin salida configurada, y luego probar un `Retiro` para confirmar tiempos de acreditación.
 
 ### Confirmar panel de PayPhone (app de producción)
-- **Dominio web** = `simplia-leads-saas.gerencia-49f.workers.dev`
-- **Url de respuesta** = `https://simplia-leads-saas.gerencia-49f.workers.dev/checkout/status`
+- **Dominio web** = `https://leads.simpliaconsulting.com` — **con `https://`**. El panel valida el campo como URL completa y rechaza el dominio pelado con *"Ingrese una url válida Ej. https://midominio.com"* (verificado en vivo 2026-09-01). Este documento decía antes `simplia-leads-saas.gerencia-49f.workers.dev` sin esquema, lo que inducía al error; `SL-PMO-004` §28 sí lo tenía bien.
+- **Url de respuesta** = `https://leads.simpliaconsulting.com/checkout/status`
+- **Durante la convivencia de dominios**: el campo admite **varios dominios autorizados**. Conviene dejar también `https://simplia-leads-saas.gerencia-49f.workers.dev` mientras el dominio viejo siga activo — si alguien llega al checkout por un enlace antiguo (correo ya enviado, marcador), PayPhone rechazaría el pago desde un dominio no autorizado.
 - (Probablemente ya está por ser la misma tienda; confirmar. Si el dominio no está autorizado, PayPhone no deja completar el pago.)
 
 ## 🔴 Kill-switch (si algo sale mal)

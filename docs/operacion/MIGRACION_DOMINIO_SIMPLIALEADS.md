@@ -68,8 +68,10 @@ Estado del entorno **antes** de recibir los tokens:
 PayPhone valida que el dominio que inicia el pago coincida con el registrado en su panel. Sigue siendo el punto de mayor riesgo de toda la migración — esto no cambia por usar un subdominio en vez de un dominio nuevo.
 
 Cambiar **2 campos** en el panel de PayPhone (aplicación de producción):
-- **Dominio web**: `leads.simpliaconsulting.com`
+- **Dominio web**: `https://leads.simpliaconsulting.com` — **con `https://`**. ⚠️ El panel valida este campo como URL completa: con el dominio pelado devuelve *"Ingrese una url válida Ej. https://midominio.com"* (verificado en vivo 2026-09-01; la primera versión de esta guía lo indicaba sin esquema y por eso falló).
 - **Url de respuesta**: `https://leads.simpliaconsulting.com/checkout/status`
+
+**Recomendado durante la convivencia**: el campo acepta **varios dominios autorizados**. Dejar también `https://simplia-leads-saas.gerencia-49f.workers.dev` mientras el dominio viejo siga activo — si alguien entra al checkout por un enlace antiguo (un correo ya enviado, un marcador), PayPhone rechazaría el pago desde un dominio no autorizado.
 
 *(Referencia: `docs/business/SL-PMO-004_Paso_a_Produccion_PayPhone_v1.0.md` §64-65 y `docs/payments-qa/PAYPHONE_GOLIVE_ESTADO.md`.)*
 
