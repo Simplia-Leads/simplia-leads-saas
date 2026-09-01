@@ -64,7 +64,7 @@ Documentos de dirección/PMO. Códigos **SL-PMO**. Fuente canónica (antes viví
 | `BORRADO_DE_NEGOCIO.md` | Purga de una organización: qué borra, qué conserva a propósito (memoria antiabuso), los dos llamadores (borrado manual desde `/admin` y cron de pruebas), runbook de verificación de huérfanos y el post-mortem del bug que dejaba residuos en 10 tablas y 3 buckets | 🟢 |
 | `REPARTO_DE_LEADS_POR_PRODUCTO.md` | Cada asesor ve solo los leads de sus productos: cómo se derivan los productos asignables del catálogo y del árbol, el reparto rotatorio sin contador, la bandeja "Sin asignar", el traspaso al eliminar un asesor y los límites conocidos | 🟢 |
 | `CONFIABILIDAD_CRON_Y_SOPORTE.md` | Dead man's switch para cron/Edge Functions que fallan en silencio (`cron_job_heartbeats`, 19 de 19 `cron.job` cubiertos, "quién vigila al vigilante" cerrado con healthchecks.io), expiración real de `approval_requests` + aviso al crearse, y recordatorios repetibles para `request_activation`/pagos en revisión atascados | 🟢 |
-| `MIGRACION_DOMINIO_SIMPLIALEADS.md` | Mover la SPA de `simplia-leads-saas.gerencia-49f.workers.dev` a `simplialeads.com` (Cloudflare Registrar, $10.46/año) — qué es manual (comprar el dominio) vs qué se hace por API (Worker, Turnstile, Auth, secretos) | 🟡 pendiente de compra |
+| `MIGRACION_DOMINIO_SIMPLIALEADS.md` | Mover la SPA de `simplia-leads-saas.gerencia-49f.workers.dev` a `simplialeads.com` (Cloudflare Registrar, $10.46/año) — los 2 pasos manuales (comprar el dominio, y Allowed origins de Grafana Faro) vs todo lo que se hace por API, más las 7 plataformas verificadas que NO cambian | 🟡 pendiente de compra |
 
 ## `provider-status/` — Monitoreo de proveedores e incidentes (🟢 vivo)
 
