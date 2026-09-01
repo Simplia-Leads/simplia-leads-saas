@@ -7,7 +7,7 @@
 
 const RESEND_API_URL = "https://api.resend.com/emails";
 const DEFAULT_SUPPORT_EMAIL = "soporte@simpliaconsulting.com";
-const DEFAULT_ASSET_BASE_URL = "https://simplia-leads-saas.gerencia-49f.workers.dev";
+const DEFAULT_ASSET_BASE_URL = "https://leads.simpliaconsulting.com";
 
 export type EmailAudience = "customer" | "lead" | "internal";
 export type EmailSenderRole = "default" | "billing" | "support" | "report" | "operations";

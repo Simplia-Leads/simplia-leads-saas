@@ -174,7 +174,7 @@ export const EMAIL_HTML = `=<!DOCTYPE html>
       <tr><td align="center" style="padding:32px 16px;">
         <table role="presentation" width="600" cellpadding="0" cellspacing="0" style="width:100%;max-width:600px;background:#FFFFFF;border:1px solid #DFDDED;border-radius:20px;overflow:hidden;box-shadow:0 18px 50px rgba(7,29,79,.10);">
           <tr><td style="background:#FFFFFF;padding:24px 28px;border-bottom:1px solid #DFDDED;">
-            <img src="https://simplia-leads-saas.gerencia-49f.workers.dev/brand/simplia-email-wordmark.png" width="156" height="50" alt="Simplia" style="display:block;width:156px;max-width:100%;height:auto;border:0;color:#071D4F;font-size:20px;font-weight:bold;" />
+            <img src="https://leads.simpliaconsulting.com/brand/simplia-email-wordmark.png" width="156" height="50" alt="Simplia" style="display:block;width:156px;max-width:100%;height:auto;border:0;color:#071D4F;font-size:20px;font-weight:bold;" />
           </td></tr>
           <tr><td style="padding:30px 28px;">
             <p style="margin:0 0 10px;font-size:12px;line-height:1.3;font-weight:800;letter-spacing:1.4px;color:#773AFB;">OPERACIÓN · ERROR DE WORKFLOW</p>

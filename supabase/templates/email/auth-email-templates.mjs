@@ -1,4 +1,4 @@
-const ASSET_BASE_URL = "https://simplia-leads-saas.gerencia-49f.workers.dev";
+const ASSET_BASE_URL = "https://leads.simpliaconsulting.com";
 
 const authTemplate = ({
   templateId,

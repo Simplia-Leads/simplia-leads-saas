@@ -16,7 +16,7 @@ const manifestPath = path.join(repoRoot, "docs/email/email-evidence-manifest.jso
 const command = process.argv[2] || "render";
 const now = new Date().toISOString();
 const wordmarkDataUrl = `data:image/png;base64,${(await readFile(path.join(repoRoot, "public/brand/simplia-email-wordmark.png"))).toString("base64")}`;
-const withLocalWordmark = (html) => html.replaceAll("https://simplia-leads-saas.gerencia-49f.workers.dev/brand/simplia-email-wordmark.png", wordmarkDataUrl);
+const withLocalWordmark = (html) => html.replaceAll("https://leads.simpliaconsulting.com/brand/simplia-email-wordmark.png", wordmarkDataUrl);
 
 const fixtures = {
   "{{ .Email }}": "qa+usuario@empresa-aurora.example",

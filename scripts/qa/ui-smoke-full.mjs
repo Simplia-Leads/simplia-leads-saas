@@ -12,7 +12,7 @@
 import { chromium } from "playwright";
 import { mkdirSync } from "node:fs";
 
-const APP = process.env.APP_URL || "https://simplia-leads-saas.gerencia-49f.workers.dev";
+const APP = process.env.APP_URL || "https://leads.simpliaconsulting.com";
 const USER = process.env.TEST_EMAIL;
 const PASS = process.env.TEST_PASSWORD;
 const SHOTS = process.env.SHOTS_DIR || "./shots";
