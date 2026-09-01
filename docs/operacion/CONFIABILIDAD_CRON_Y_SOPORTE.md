@@ -1,8 +1,8 @@
 # Confiabilidad operativa — dead man's switch de cron y expiración de aprobaciones
 
-**Versión:** 1.4
-**Fecha:** 2026-08-31
-**Estado:** Desplegado en producción y verificado en vivo. **21 de 21 `cron.job` instrumentados — cobertura 100%.** Sin backlog pendiente en este documento.
+**Versión:** 1.5
+**Fecha:** 2026-08-31 / 2026-09-01
+**Estado:** Desplegado en producción y verificado en vivo. **19 de 19 `cron.job` reales cubiertos — cobertura 100%** (18 vía `cron_job_heartbeats`, 1 — `cron-heartbeat-monitor` mismo — vía healthchecks.io). Sin backlog pendiente en este documento.
 
 ## Control de documento
 
@@ -11,8 +11,9 @@
 | 1.0 | 2026-08-31 | Fase 2 del roadmap de confiabilidad: dead man's switch para cron/Edge Functions, expiración real de `approval_requests` + aviso al crearse. Corrección: la automatización SLA de soporte ya estaba activa (no en dry-run como se creyó al inicio de esta sesión). |
 | 1.1 | 2026-08-31 | Extensión sin costo del dead man's switch a los 4 jobs SQL-directos restantes (`billing-expire-payphone-intents`, `billing-qualified-leads-metering`, `billing-suspend-overdue`, `enforce-admin-session-max-duration`) vía funciones envoltorio `*_with_heartbeat()`, sin tocar la lógica original. Ver §5. |
 | 1.2 | 2026-08-31 | Segunda extensión sin costo: los ~9 jobs restantes que sí pasan por una Edge Function (`archive-onboarding-live-data`, `billing-generate-invoices`, `billing-send-reminders`, `usage-alerts-sweep`, `marketing-campaign-sender`, `provider-status-chatwoot`, `send-scheduled-reports`, `sync-chatwoot-diario`, `reconcile-chatwoot-inventory`). Ver §6. Cobertura pasa de 9 a 19 de 20 jobs. |
-| 1.3 | 2026-08-31 | Construido `operational-reminders-sweep` (nuevo cron horario, job #21): recordatorios internos repetibles para `request_activation` sin actuar por Simplia y comprobantes de pago en `pending_review` sin decidir — cierra el último item pendiente del backlog original. Instrumentado con heartbeat desde su creación (20 de 21). Ver §8. |
-| 1.4 | 2026-08-31 | **"Quién vigila al vigilante" CERRADO**: cuenta healthchecks.io creada (`gerencia@simpliaconsulting.com`), check `cron-heartbeat-monitor` (período 15 min, gracia 10 min), `cron-heartbeat-monitor/index.ts` pingea esa URL (Supabase secret `HEALTHCHECKS_PING_URL`) en éxito y en `/fail` explícito. Verificado con una invocación real (`checked:17, alerted:0`). Cobertura pasa de 20 a **21 de 21 — 100%**. Ver §6 (nota actualizada) y §13. |
+| 1.3 | 2026-08-31 | Construido `operational-reminders-sweep` (nuevo cron horario): recordatorios internos repetibles para `request_activation` sin actuar por Simplia y comprobantes de pago en `pending_review` sin decidir — cierra el último item pendiente del backlog original. Instrumentado con heartbeat desde su creación. Ver §8. |
+| 1.4 | 2026-08-31 | **"Quién vigila al vigilante" CERRADO**: cuenta healthchecks.io creada (`gerencia@simpliaconsulting.com`), check `cron-heartbeat-monitor` (período 15 min, gracia 10 min), `cron-heartbeat-monitor/index.ts` pingea esa URL (Supabase secret `HEALTHCHECKS_PING_URL`) en éxito y en `/fail` explícito. Verificado con una invocación real (`checked:17, alerted:0`). Ver §6 (nota actualizada) y §9. |
+| 1.5 | 2026-09-01 | **Corrección de conteo + auditoría de huérfanos, a pedido del usuario tras recibir una alerta real de `cron-heartbeat-monitor` sobre `chatwoot-sync`**. Investigado: la alerta era real pero de una falsa causa — al dividir `chatwoot-sync` en dos nombres (§6) la fila vieja quedó huérfana en `cron_job_heartbeats` y se venció sola horas después; borrada, documentado en §6. **De paso se encontró que las versiones 1.2-1.4 tenían mal el TOTAL de `cron.job`** ("20 de 21"/"21 de 21") — el conteo real, verificado en vivo (`select jobname from cron.job`), es **19 filas**, no 21. Los deltas relativos de cada extensión (cuántos jobs se sumaron en cada tanda) seguían siendo correctos; solo la suma final estaba mal. Auditoría completa contra `cron.job` en vivo: sin más huérfanos, sin destinos duplicados en Cloudflare (los intentos fallidos al descubrir el shape de la API de destinos OTLP, ver `Decision_Tecnica_Observabilidad_OpenTelemetry_2026-08-28.md` §9, nunca crearon nada — esperado, un `400` de validación no inserta fila), `check_cron_heartbeats()` devuelve `should_alert:false` en las 16 filas activas ahora mismo. Dos jobs diarios (`billing-suspend-overdue`, `sync-chatwoot-diario`) no tienen fila todavía porque no han corrido desde que su código cambió hoy — no son huérfanos, van a aparecer solos en su próxima corrida (~05:0x UTC). |
 
 ## 1. Por qué existe
 
@@ -22,7 +23,7 @@ Pregunta original: "¿qué pasa si algo queda inactivo, se quedó en espera infi
 
 Cada job instrumentado registra un heartbeat real (éxito/fallo, con detalle) al terminar. Un cron nuevo, `cron-heartbeat-monitor` (cada 15 min), revisa cuáles llevan más de `expected_interval_minutes × 3` sin un heartbeat exitoso, o 3+ fallos consecutivos, y avisa por correo a los destinatarios técnicos de Simplia — reusando `n8n_alert_targets()`/`n8n_alert_recipients` (la lista ya existente de a quién avisar cuando algo de la plataforma se rompe).
 
-**20 de 21 jobs instrumentados** (5 en el corte inicial de esta fase + 4 en la extensión §5 + 9 en la extensión §6 + 1 nuevo en §8 — solo falta `cron-heartbeat-monitor` mismo, ver la nota estructural en §6):
+**18 de 19 `cron.job` reportan aquí** (5 en el corte inicial de esta fase + 4 en la extensión §5 + 9 en la extensión §6 + 1 nuevo en §8) — el 19° es `cron-heartbeat-monitor` mismo, que **no** puede reportar en su propia tabla (ver §9) y en cambio se vigila desde un servicio externo (healthchecks.io):
 
 | Job | Patrón | Intervalo esperado |
 |---|---|---|
