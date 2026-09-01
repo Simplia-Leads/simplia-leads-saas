@@ -1,7 +1,7 @@
 # Migración a subdominio propio — leads.simpliaconsulting.com
 
 **Fecha:** 2026-09-01
-**Estado:** ✅ **EJECUTADO el 2026-09-01** — la app ya responde en `https://leads.simpliaconsulting.com`. Los 8 pasos automáticos están aplicados y verificados (ver §8, bitácora). **Quedan 2 pasos manuales del usuario**: PayPhone (§3.1) y Grafana Faro (§3.2).
+**Estado:** ✅ **COMPLETADA el 2026-09-01** — la app responde en `https://leads.simpliaconsulting.com`. Los 8 pasos automáticos, PayPhone y Grafana Faro están aplicados y verificados (ver §8, bitácora). **Único pendiente: Turnstile** (§3.3), bloqueado porque el token de Cloudflare provisto no incluye ese alcance.
 
 Relacionado: `docs/operations/AUDITORIA_WAF_Y_PROTECCIONES_2026-08-24.md` ya recomendaba (P1) llevar la SPA a un dominio propio — sin zona propia en Cloudflare no se pueden activar Managed Rules, rate limiting ni el resto del WAF. Ese documento explica el *por qué* de seguridad; este es el *cómo* de la ejecución.
 
@@ -12,6 +12,7 @@ Relacionado: `docs/operations/AUDITORIA_WAF_Y_PROTECCIONES_2026-08-24.md` ya rec
 | 1.0 | 2026-09-01 | Primera versión: comprar `simplialeads.com` como dominio nuevo, $10.46/año. |
 | 2.0 | 2026-09-01 | **Corrección del enfoque, pedida por el usuario**: en vez de comprar un dominio nuevo, usar un subdominio de `simpliaconsulting.com` (dominio ya conectado a la misma cuenta de Cloudflare). Costo pasa de $10.46/año a **$0**, y el paso manual más bloqueante del plan anterior (comprar el dominio) desaparece por completo. Subdominio elegido: **`leads.simpliaconsulting.com`**. |
 | 2.1 | 2026-09-01 | Intento de ejecución. **Resultado: bloqueado en el paso 1** — inventario de credenciales del entorno (§2.2) confirma que no hay acceso a Cloudflare ni a la Management API de Supabase. Se añade el **hallazgo C** (2 enlaces "Iniciar sesión" en el repo `simpliaconsultingcom`, que la v1.0/v2.0 no contemplaban) y la **dependencia de orden** explícita: adelantar cualquier paso antes del Custom Domain rompe producción en vez de migrarla. |
+| 3.1 | 2026-09-01 | **COMPLETADA.** PayPhone configurado por el usuario con **ambos dominios autorizados** (nuevo + viejo, como se recomendó) y con el esquema `https://` que el panel exige. Grafana Faro resuelto vía UI — y al verificarlo se descubrió que **Faro llevaba todo el día muerto en producción** por 8 despliegues sin la variable de entorno; arreglado de raíz y verificado con datos reales (§8). Solo queda Turnstile, por falta de alcance en el token. |
 | 3.0 | 2026-09-01 | **EJECUTADO.** El usuario proveyó los tokens de Cloudflare y Supabase. §2.1 cerrado: la zona `simpliaconsulting.com` (`9659e0a1f9d1485bb75437f4bbe163c3`) pertenece a la **misma cuenta** que el Worker (`49f2a1da093b45e368fa986bd804cb8d`). Custom Domain creado y verificado (200, sirviendo el SPA). Aplicados los 8 pasos automáticos. Bitácora completa en §8. |
 
 ## 1. Por qué (y por qué cambió el enfoque)
@@ -251,6 +252,18 @@ Los 2 botones "Iniciar sesión" de `public/simplialeads.html` (líneas 534 y 551
 ### Paso 8b — Despliegue del sitio de la consultora ✅
 
 Push a `Simplia-Consulting/simpliaconsultingcom` (`11308a8..224252f`). Ese repo **no tiene CI en `.github/workflows`** — despliega por la integración Git de Cloudflare Pages, que **corrió automáticamente**. Verificado en las dos superficies: `simplia-consulting-web.pages.dev/simplialeads` (el origen real) y `simpliaconsulting.com/simplialeads` (el dominio público) → **2 enlaces al subdominio nuevo, 0 al viejo**.
+
+### Pasos 3.2 y 3.3 — Grafana Faro ✅ (y un incidente que apareció al verificarlo)
+
+**Allowed origins**: agregado `https://leads.simpliaconsulting.com` conservando el de `workers.dev`, vía la UI de Grafana (la API de la instancia rechaza el token de ingesta `glc_` con `401 Invalid API key` — confirmado otra vez, ver §3.2). Verificado recargando: ambos orígenes persisten.
+
+**Pero al probar que Faro enviara datos apareció algo más grave, no causado por esta migración:**
+
+> **Faro llevaba muerto en producción todo el día.** El bundle desplegado tenía **0 ocurrencias** de "faro" — en ambos dominios, porque es el mismo Worker. La causa: **8 despliegues ese mismo día** (todos de `justin.gomezcoello@`, según el historial de versiones del Worker) hechos con `npm run build` sin `VITE_GRAFANA_FARO_URL` en el entorno. Vite reemplaza la variable por `undefined`, el `if (!url) return;` se vuelve código muerto, y esbuild elimina el SDK entero. **No hay ningún error visible** — ni en el build, ni en la consola del navegador. La app simplemente deja de reportar.
+
+**Arreglado de raíz, no solo esta vez**: la variable se agregó a `.env` (gitignored, para que todo build local la incluya) y a `.env.example` **con el valor real** — el Collector URL no es un secreto (endpoint de solo-ingesta, ya público en el bundle servido). Dejarlo vacío en el ejemplo era precisamente lo que hacía que cada build nuevo matara la observabilidad.
+
+**Verificado end-to-end tras reconstruir y desplegar** (Version ID `36269178-e7f5-4f71-b92f-89a57b003d2a`): bundle con 65 ocurrencias de "faro", 3 llamadas reales al colector desde el navegador sin errores de CORS, y del lado de Grafana **Page Loads = 1, TTFB 168 ms (Good), FCP 0.94 s (Good)**.
 
 ### Lo que deliberadamente NO se hizo
 
