@@ -66,6 +66,12 @@ Documentos de dirección/PMO. Códigos **SL-PMO**. Fuente canónica (antes viví
 | `CONFIABILIDAD_CRON_Y_SOPORTE.md` | Dead man's switch para cron/Edge Functions que fallan en silencio (`cron_job_heartbeats`, 19 de 19 `cron.job` cubiertos, "quién vigila al vigilante" cerrado con healthchecks.io), expiración real de `approval_requests` + aviso al crearse, y recordatorios repetibles para `request_activation`/pagos en revisión atascados | 🟢 |
 | `MIGRACION_DOMINIO_SIMPLIALEADS.md` | Mover la SPA de `simplia-leads-saas.gerencia-49f.workers.dev` a `simplialeads.com` (Cloudflare Registrar, $10.46/año) — los 2 pasos manuales (comprar el dominio, y Allowed origins de Grafana Faro) vs todo lo que se hace por API, más las 7 plataformas verificadas que NO cambian | 🟡 pendiente de compra |
 
+## `security/` — Evidencia de seguridad para terceros (🟢 vivo)
+
+| Documento | Qué es | Estado |
+|---|---|---|
+| `INFORME_SEGURIDAD_ISO27001_SIMPLIALEADS_v1.0.md` (+ `.docx`) | Autoevaluación técnica de controles de seguridad mapeada contra el Anexo A de ISO/IEC 27001:2022 — declara explícitamente que NO es una certificación formal, documenta los 3 gaps conocidos (WAF parcial, backups/PITR pendientes, sin staging para n8n) sin maquillar. Pensado para mostrarse a un tercero (banco, cliente, auditor) que pida evidencia | 🟢 |
+
 ## `provider-status/` — Monitoreo de proveedores e incidentes (🟢 vivo)
 
 | Documento | Qué es | Estado |
@@ -190,8 +196,14 @@ humano. Es el submódulo «Campañas Activas de Seguimiento» de la spec de `out
 | `Decision_Tecnica_Google_Cloud_Run_Onboarding_BRE.docx` | Decisión de desplegar el worker BRE en Cloud Run | 📄 (implementado) |
 | `Informe_Comparativo_Chatwoot_Cloud_vs_Railway.docx` | Comparativo Chatwoot Cloud vs self-hosted | 📄 |
 | `Historical_Trends_Developer_Report (1).docx` | Reporte de tendencias históricas (dev) | 📄 |
-| `Decision_Tecnica_Docker_Microservicios_2026-08-28.md` | Por qué NO se recomienda migrar a microservicios ahora; el único punto único de falla real encontrado es n8n (instancia única en Railway, sin failover), no el frontend en Cloudflare | 🟢 |
-| `Decision_Tecnica_Observabilidad_OpenTelemetry_2026-08-28.md` | Grafana Cloud (plan gratuito) EJECUTADO: OTLP directo desde el Worker (vacío por ser solo-assets, hallazgo negativo documentado) y Grafana Faro en el navegador (errores de React, Core Web Vitals, sesiones — verificado con tráfico real); backend sigue limitado porque Supabase Edge Functions no tiene soporte OTel nativo confirmado todavía | 🟢 |
+| `Decision_Tecnica_Docker_Microservicios_2026-08-28.md` | Por qué NO se recomienda migrar a microservicios ahora; **corregido 2026-09-01**: n8n ya corre en modo cola (Primary+Worker+Redis+Postgres), no es la instancia única que se asumía — ver `CAPACIDAD_Y_RESILIENCIA_N8N.md` para el análisis completo | 🟢 |
+| `CAPACIDAD_Y_RESILIENCIA_N8N.md` | Cuántos negocios/mensajes simultáneos soporta n8n (medido, no estimado), qué pasa si Railway falla y runbook de recuperación, proyección a 100 negocios, costos reales, y si conviene un n8n separado para un segundo producto (Simplia Collect) | 🟢 |
+| `Decision_Tecnica_Observabilidad_OpenTelemetry_2026-08-28.md` | Grafana Cloud (plan gratuito) EJECUTADO: OTLP directo desde el Worker (vacío por ser solo-assets, hallazgo negativo documentado) y Grafana Faro en el navegador (errores de React, Core Web Vitals, sesiones — verificado con tráfico real); backend sigue limitado porque Supabase Edge Functions no tiene soporte OTel nativo confirmado todavía. Manual de uso del día a día: `observabilidad/MANUAL_GRAFANA_SIMPLIALEADS_v1.0.md` | 🟢 |
+
+## `observabilidad/` — Manual de uso de Grafana (🟢 vivo)
+| Documento | Qué es | Estado |
+|---|---|---|
+| `MANUAL_GRAFANA_SIMPLIALEADS_v1.0.md` (+ `.docx`) | Para qué sirve Grafana, dónde entrar, qué muestra cada pantalla (Frontend Observability, Explore → Loki/Tempo) y qué NO cubre (backend, n8n, proveedores) — con 5 capturas reales (login, lista de apps, Overview con métricas reales, Sessions, Explore→Loki); solo falta Tempo, sin datos al momento de capturar | 🟢 |
 
 ## `manuals/` — Manuales de usuario / admin / operación (🟢, revisar contra la app)
 | Documento | Qué es | Estado |
