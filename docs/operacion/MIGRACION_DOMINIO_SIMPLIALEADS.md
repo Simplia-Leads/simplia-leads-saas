@@ -246,8 +246,18 @@ Los 2 botones "Iniciar sesión" de `public/simplialeads.html` (líneas 534 y 551
 
 **Pendiente en ese repo**: hacer push y desplegarlo (pipeline propio, distinto de este proyecto).
 
+### Paso 8b — Despliegue del sitio de la consultora ✅
+
+Push a `Simplia-Consulting/simpliaconsultingcom` (`11308a8..224252f`). Ese repo **no tiene CI en `.github/workflows`** — despliega por la integración Git de Cloudflare Pages, que **corrió automáticamente**. Verificado en las dos superficies: `simplia-consulting-web.pages.dev/simplialeads` (el origen real) y `simpliaconsulting.com/simplialeads` (el dominio público) → **2 enlaces al subdominio nuevo, 0 al viejo**.
+
 ### Lo que deliberadamente NO se hizo
 
-- **No se desplegaron las Edge Functions.** El cambio de `resend.ts` es solo el *respaldo* del logo, y el secreto `EMAIL_ASSET_BASE_URL` (que tiene precedencia) ya está aplicado — el logo nuevo ya se usa sin redesplegar. Desplegar las 23 funciones sería una acción mucho más amplia que lo que el cambio requiere.
+- **No se desplegaron las Edge Functions**, y aquí hay una razón de peso además de la obvia. La obvia: el cambio de `resend.ts` es solo el *respaldo* del logo, y el secreto `EMAIL_ASSET_BASE_URL` (que tiene precedencia) ya está aplicado — el logo nuevo ya se usa sin redesplegar; incluso si ese secreto desapareciera, el respaldo viejo sigue devolviendo 200. **Ganancia funcional: cero.**
+
+  **⚠️ La razón de peso — trampa verificada, no hipotética:** de las 10 funciones que importan `_shared/resend.ts`, **dos tienen `verify_jwt = False`**: `payments-onboarding-api` (v79) y `cleanup-expired-trials` (v40). Redesplegarlas **sin** el flag `--no-verify-jwt` les activaría la verificación de JWT y las rompería. `payments-onboarding-api` es la que atiende el **checkout público sin autenticar y el webhook de PayPhone** — romperla deja los pagos caídos.
+
+  Sumado a que el usuario tiene pendiente justo el cambio de dominio en PayPhone (§3.1), tocar esa función ahora sería añadir riesgo a la superficie más crítica del sistema a cambio de nada. **Decisión: no desplegar.**
+
+  **Para cuando sí haya que desplegarlas** (por otro cambio real), la lista completa de funciones con `verify_jwt=False` en producción es: `billing-email-webhook`, `chatwoot-label-webhook`, `cleanup-expired-trials`, `google-calendar-oauth-callback`, `marketing-api`, `onboarding-bre-api`, `payments-onboarding-api`. Todas ellas **exigen `--no-verify-jwt` al redesplegar**. `CLAUDE.md` solo documentaba dos de las siete.
 - **No se redesplegó el frontend.** No se tocó `src/`; la app ya responde correctamente en el subdominio nuevo.
 - **No se tocó Turnstile todavía** — se puede hacer por API con el mismo token; queda a decisión del usuario (§3.3).
