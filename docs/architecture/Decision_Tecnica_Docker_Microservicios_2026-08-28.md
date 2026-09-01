@@ -10,6 +10,7 @@
 |---|---|---|
 | 1.0 | 2026-08-28 | Primera versión. Recomendación: **no migrar a microservicios ahora**; hay un punto único de falla real (n8n), y no es el que la pregunta original asumía. |
 | 1.1 | 2026-08-31 | Corrección importante tras inspeccionar el proyecto real de Railway (`N8N Padre`, `08751966-2a81-4740-8076-b8f7cfef609e`) vía su API: el modo cola de n8n **ya está desplegado** (Primary + Worker + Redis + Postgres dedicado) — la Fase §4/§6 original asumía que faltaba todo el stack. Lo único que falta es **el número de réplicas** (hoy 1 en los 4 servicios). Ver §8. |
+| 1.2 | 2026-09-01 | Corrige la frase de §4 que decía "el despliegue single-instance de Railway no soporta modo cola por diseño" — es incorrecta, el modo cola ya corre en producción (ver §8, confirmado por variables de entorno, no solo por la topología de servicios). Además: **`Primary` no puede tener 2 réplicas activas simultáneas** — multi-main es una función Enterprise de n8n, no disponible en este plan, así que el punto 2 de §8.3 solo aplica en la práctica a `Worker`. Análisis de capacidad completo (cuánto aguanta, costo real medido, comparación de dejar n8n o no) en `docs/architecture/CAPACIDAD_Y_RESILIENCIA_N8N.md`. |
 
 ## 1. Resumen ejecutivo
 
@@ -51,7 +52,9 @@ n8n corre como **una sola instancia en Railway** (`primary-production-407f7.up.r
 - **Campañas** (`ATNXwyxqaiQCwUWG`) — seguimiento automático de leads inactivos.
 - **Soporte técnico** (`lwvhKbhFCKEPXJth`) — el propio workflow de alerta de errores de los otros tres.
 
-**Si esta instancia se cae, se caen las 4 al mismo tiempo** — incluido el workflow que debería avisar que algo se cayó. Esto no es hipotético: el despliegue single-instance de Railway **no soporta modo cola ni escalamiento horizontal por diseño** — es la opción más barata y sencilla, pensada para automatización personal o equipos pequeños, no para producción con clientes reales.
+**Si esta instancia se cae, se caen las 4 al mismo tiempo** — incluido el workflow que debería avisar que algo se cayó.
+
+> **Corrección 2026-09-01**: la frase original de este párrafo afirmaba que "el despliegue single-instance de Railway no soporta modo cola ni escalamiento horizontal por diseño". **Es incorrecta** — se infirió sin leer las variables de entorno reales. La inspección de §8 (2026-08-31) ya lo corrigió a nivel de topología (Primary + Worker + Redis + Postgres separados); confirmado también a nivel de configuración: `EXECUTIONS_MODE=queue` está activo en producción. El riesgo real no es "no soporta modo cola" — es que `Primary` (el receptor de webhooks) no puede tener más de una réplica activa en este plan, porque multi-main es una función Enterprise de n8n. Ver el análisis completo en `docs/architecture/CAPACIDAD_Y_RESILIENCIA_N8N.md`.
 
 ## 5. Lo que dice la evidencia externa (2026)
 

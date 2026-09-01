@@ -577,6 +577,8 @@ Costos oficiales:
 
 Veredicto: mantener n8n en transicion, onboarding e integraciones puntuales. No usar n8n como motor principal por mensaje cuando el volumen crezca. El core conversacional y reglas criticas deben pasar gradualmente a backend propio.
 
+> **Cerrado 2026-09-01**: este veredicto quedó "sin disparador" — nunca definió cuándo es "cuando el volumen crezca". Investigación de capacidad en vivo (`docs/architecture/CAPACIDAD_Y_RESILIENCIA_N8N.md`) midió que n8n ya corre en modo cola (no la instancia única que este análisis original asumía), con capacidad medida del orden de ~20 negocios de tráfico típico por worker y un cuello de botella real que está en proveedores externos (OpenAI por negocio, Chatwoot, Gmail), no en n8n. El veredicto de fondo no estaba mal — el motivo señalado sí: el argumento real para salir de n8n nunca fue el volumen de mensajes, es la seguridad del cambio (un workflow único compartido por todos los tenants, sin tests ni staging). Los umbrales medibles que reemplazan "cuando el volumen crezca" están en la §4 de ese documento.
+
 ---
 
 ### 6.9 Chatwoot
