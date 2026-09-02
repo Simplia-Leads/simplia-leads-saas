@@ -18,6 +18,7 @@ import type { InternalCapability } from "../_shared/internal-permissions.ts";
 import { requireVerifiedStepUp } from "../_shared/step-up.ts";
 import { createApprovalRequest, decideApprovalRequest, registerApprovalExecutor } from "../_shared/approvals.ts";
 import { buildUnsubscribeUrl, ResendMarketingAdapter, verifyResendWebhookSignature, verifyUnsubscribeToken, type MarketingEmailProvider } from "../_shared/marketing/email-provider.ts";
+import { detectUsedVariables, interpolateMarketingTemplate, type MarketingContactFields } from "../_shared/marketing/template-variables.ts";
 import { hasExpectedServiceRoleClaims } from "../_shared/service-role-jwt.ts";
 import { recordCronHeartbeat } from "../_shared/cron-heartbeat.ts";
 
@@ -189,13 +190,13 @@ async function isMassCampaign(supabase: SupabaseClient, recipientCount: number):
     return (recipientCount / totalActive) * 100 >= threshold.minPercentOfBase;
 }
 
-function interpolateTemplate(text: string, contact: UnknownRecord): string {
-    return text
-        .replaceAll("{{firstName}}", cleanText(contact.first_name) || "")
-        .replaceAll("{{lastName}}", cleanText(contact.last_name) || "")
-        .replaceAll("{{companyName}}", cleanText(contact.company_name) || "")
-        .replaceAll("{{email}}", cleanText(contact.email) || "");
-}
+// La sustitución vive en _shared/marketing/template-variables.ts (fuente
+// única, con espejo en src/domain/marketing/templateVariables.ts y test de
+// paridad): el editor de plantillas tiene que poder avisar de un
+// `{{nombre}}` inexistente ANTES de enviar, y para eso necesita exactamente
+// las mismas reglas que aplica este envío.
+const interpolateTemplate = (text: string, contact: UnknownRecord): string =>
+    interpolateMarketingTemplate(text, contact as MarketingContactFields);
 
 const provider: MarketingEmailProvider = new ResendMarketingAdapter();
 
@@ -344,7 +345,17 @@ Deno.serve(async (req) => {
     if (req.method === "POST" && url.searchParams.get("action") === "resend_webhook") {
         try {
             const rawBody = await req.text();
-            const secret = Deno.env.get("RESEND_WEBHOOK_SECRET") ?? "";
+            // Resend firma CADA endpoint de webhook con un signing secret
+            // distinto, y este proyecto tiene dos endpoints: el de
+            // facturación (`billing-email-webhook`) y este. Ambos leían
+            // `RESEND_WEBHOOK_SECRET`, así que era imposible tener los dos
+            // funcionando a la vez — guardar el secreto de uno rechazaba
+            // en silencio (401, fail-closed) todos los eventos del otro.
+            // Marketing usa su propia variable; el fallback al nombre viejo
+            // queda solo por compatibilidad con despliegues previos.
+            const secret = Deno.env.get("RESEND_MARKETING_WEBHOOK_SECRET")
+                || Deno.env.get("RESEND_WEBHOOK_SECRET")
+                || "";
             const verified = await verifyResendWebhookSignature({
                 secret,
                 svixId: req.headers.get("svix-id") ?? "",
@@ -607,7 +618,10 @@ Deno.serve(async (req) => {
             const htmlBody = nullableText(body.htmlBody, 200000);
             if (action === "create_template") {
                 if (!name || !subject || !htmlBody) throw new Error("name, subject y htmlBody son obligatorios.");
-                const { data, error } = await supabase.from("mkt_email_templates").insert(asInsert<PublicInsert<"mkt_email_templates">>({ name, subject, html_body: htmlBody, variables: asStringArray(body.variables), created_by: profile.userId })).select("id").single();
+                // `variables` se DERIVA del contenido, nunca se acepta del
+                // cliente: escrita a mano era un campo decorativo que no
+                // cambiaba nada del envío (ver _shared/marketing/template-variables.ts).
+                const { data, error } = await supabase.from("mkt_email_templates").insert(asInsert<PublicInsert<"mkt_email_templates">>({ name, subject, html_body: htmlBody, variables: detectUsedVariables(subject, htmlBody), created_by: profile.userId })).select("id").single();
                 if (error) throw new Error(error.message);
                 return jsonResponse({ ok: true, templateId: cleanText((data as UnknownRecord).id) });
             }
@@ -617,7 +631,17 @@ Deno.serve(async (req) => {
             if (name) updates.name = name;
             if (subject) updates.subject = subject;
             if (htmlBody) updates.html_body = htmlBody;
-            if (body.variables !== undefined) updates.variables = asStringArray(body.variables);
+            // Igual que al crear: la lista se recalcula desde el contenido
+            // FINAL (el que se manda ahora fusionado con el ya guardado), así
+            // que nunca puede quedar describiendo una versión anterior.
+            if (subject || htmlBody) {
+                const { data: current } = await supabase.from("mkt_email_templates").select("subject, html_body").eq("id", templateId).maybeSingle();
+                const currentRow = asRecord(current);
+                updates.variables = detectUsedVariables(
+                    subject ?? cleanText(currentRow.subject),
+                    htmlBody ?? cleanText(currentRow.html_body, 200000),
+                );
+            }
             if (body.isActive !== undefined) updates.is_active = Boolean(body.isActive);
             if (!Object.keys(updates).length) throw new Error("Nada que actualizar.");
             const { error } = await supabase.from("mkt_email_templates").update(asInsert<PublicUpdate<"mkt_email_templates">>(updates)).eq("id", templateId);
