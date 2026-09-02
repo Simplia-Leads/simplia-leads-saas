@@ -1,0 +1,15 @@
+{
+  // Extensiones recomendadas para este repo. VS Code las ofrece al abrir el
+  // proyecto. Este archivo SÍ se versiona (excepción explícita en .gitignore,
+  // que ignora el resto de .vscode/ por ser config de máquina).
+  "recommendations": [
+    // Worker de onboarding BRE (Python 3.12, venv en workers/onboarding-bre/.venv).
+    // Sin esto, VS Code pide configurar el entorno una y otra vez.
+    "ms-python.python",
+    "ms-python.vscode-pylance",
+
+    // Frontend: el repo tiene eslint.config.js y tailwind.config.ts.
+    "dbaeumer.vscode-eslint",
+    "bradlc.vscode-tailwindcss"
+  ]
+}
