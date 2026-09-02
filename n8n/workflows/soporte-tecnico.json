@@ -1,0 +1,564 @@
+{
+  "active": true,
+  "activeVersion": {
+    "authors": "Gerencia Simplia",
+    "autosaved": false,
+    "connections": {
+      "Build Error Report": {
+        "main": [
+          [
+            {
+              "index": 0,
+              "node": "Log Error",
+              "type": "main"
+            }
+          ]
+        ]
+      },
+      "Error Trigger": {
+        "main": [
+          [
+            {
+              "index": 0,
+              "node": "Build Error Report",
+              "type": "main"
+            }
+          ]
+        ]
+      },
+      "Fan Out WhatsApp Recipients": {
+        "main": [
+          [
+            {
+              "index": 0,
+              "node": "Notify by WhatsApp",
+              "type": "main"
+            }
+          ]
+        ]
+      },
+      "Load Alert Recipients": {
+        "main": [
+          [
+            {
+              "index": 0,
+              "node": "Notify by Email",
+              "type": "main"
+            }
+          ]
+        ]
+      },
+      "Log Error": {
+        "main": [
+          [
+            {
+              "index": 0,
+              "node": "Load Alert Recipients",
+              "type": "main"
+            }
+          ]
+        ]
+      },
+      "Notify by Email": {
+        "main": [
+          [
+            {
+              "index": 0,
+              "node": "Fan Out WhatsApp Recipients",
+              "type": "main"
+            }
+          ]
+        ]
+      }
+    },
+    "description": null,
+    "name": null,
+    "nodeGroups": [],
+    "nodes": [
+      {
+        "id": "02c064d2-657f-4599-a746-275e6da4fbc2",
+        "name": "Sticky Note",
+        "parameters": {
+          "content": "## Manejador de errores de TODOS los workflows\n\nNo se dispara solo: lo invoca n8n cuando otro workflow falla, porque ese\notro workflow lo tiene puesto en `Settings → Error Workflow`.\n\n**Un solo workflow sirve para todos los flujos.** El nombre del que falló\nlo pone n8n (`$json.workflow.name`) y viaja como segundo parámetro de la\nplantilla de WhatsApp. No hay que duplicar este flujo ni tocar parámetros\ncuando se añade un workflow nuevo: basta con apuntarlo aquí.\n\nRegistra en `public.n8n_error_logs`. `organization_id` y `bre_project_id`\nquedan vacíos a propósito: el aviso de error de n8n no dice a qué negocio\npertenecía la ejecución, y es preferible un registro honesto a uno\nadivinado.\n\nManual: `docs/campaigns/CAMPANAS_DE_SEGUIMIENTO.md`",
+          "height": 420,
+          "width": 520
+        },
+        "position": [
+          -420,
+          -60
+        ],
+        "type": "n8n-nodes-base.stickyNote",
+        "typeVersion": 1
+      },
+      {
+        "id": "a7425dcf-bb0a-4692-b2f7-bad62c3ef318",
+        "name": "Error Trigger",
+        "parameters": {},
+        "position": [
+          180,
+          200
+        ],
+        "type": "n8n-nodes-base.errorTrigger",
+        "typeVersion": 1
+      },
+      {
+        "id": "c00e79be-d9c9-4989-96e9-1b6a046055dd",
+        "name": "Build Error Report",
+        "parameters": {
+          "jsCode": "// Normaliza el aviso de error, venga de donde venga.\n//\n// El Error Trigger de n8n entrega DOS formas distintas:\n//   - fallo de ejecución: $json.execution.{error,url,lastNodeExecuted}\n//   - fallo de trigger:   $json.trigger.error  (sin execution)\n// Leer solo la primera deja el registro vacío justo cuando algo no llegó ni a\n// arrancar, que es el caso más grave.\n\nconst source = $input.first().json || {};\nconst execution = source.execution || {};\nconst trigger = source.trigger || {};\nconst workflow = source.workflow || {};\nconst error = execution.error || trigger.error || {};\n\nconst text = (value) => {\n  const clean = String(value ?? '').trim();\n  return clean.length ? clean : null;\n};\n\n// Los mensajes de n8n a veces traen HTML (enlaces a su documentación); en un\n// correo o en la base de datos eso solo estorba.\nconst stripHtml = (value) => text(String(value ?? '').replace(/<[^>]*>/g, ' ').replace(/\\s+/g, ' '));\n\nconst workflowName = text(workflow.name) || 'workflow sin nombre';\nconst nodeName = text(execution.lastNodeExecuted) || text(error.node && error.node.name);\nconst message = stripHtml(error.message) || stripHtml(error.description) || 'Error sin mensaje';\n\n// La hora local de Ecuador, calculada con Intl y no restando 5 horas a mano:\n// determinista y sin suponer el desfase.\nconst localTime = new Intl.DateTimeFormat('es-EC', {\n  timeZone: 'America/Guayaquil',\n  dateStyle: 'medium',\n  timeStyle: 'medium',\n}).format(new Date());\n\nreturn [{\n  json: {\n    workflow_name: workflowName,\n    workflow_id: text(workflow.id),\n    node_name: nodeName,\n    error_message: message,\n    // 'warning' es lo que n8n marca cuando el flujo pudo continuar.\n    severity: text(error.level) === 'warning' ? 'warning' : 'error',\n    execution_id: text(execution.id),\n    execution_url: text(execution.url),\n    failure_kind: execution.error ? 'execution' : (trigger.error ? 'trigger' : 'unknown'),\n    local_time: localTime,\n    // El payload completo se guarda tal cual para poder investigar después sin\n    // depender de qué campos supimos extraer hoy.\n    error_payload: source,\n  },\n}];"
+        },
+        "position": [
+          400,
+          200
+        ],
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2
+      },
+      {
+        "alwaysOutputData": true,
+        "credentials": {
+          "postgres": {
+            "id": "0bbeSrwCut57D5Gb",
+            "name": "Simplia Leads SaaS Production"
+          }
+        },
+        "id": "6fe89039-d96c-40cf-b96b-ed619df23625",
+        "name": "Log Error",
+        "onError": "continueRegularOutput",
+        "parameters": {
+          "operation": "executeQuery",
+          "options": {
+            "queryReplacement": "={{ [$json.workflow_name, $json.node_name, $json.error_message, JSON.stringify($json.error_payload), $json.severity] }}"
+          },
+          "query": "insert into public.n8n_error_logs\n  (workflow_name, node_name, error_message, error_payload, severity)\nvalues ($1, $2, $3, $4::jsonb, $5);"
+        },
+        "position": [
+          620,
+          200
+        ],
+        "type": "n8n-nodes-base.postgres",
+        "typeVersion": 2.6
+      },
+      {
+        "alwaysOutputData": true,
+        "credentials": {
+          "postgres": {
+            "id": "0bbeSrwCut57D5Gb",
+            "name": "Simplia Leads SaaS Production"
+          }
+        },
+        "id": "1141d335-c22d-477f-9d1d-346274f52325",
+        "name": "Load Alert Recipients",
+        "onError": "continueRegularOutput",
+        "parameters": {
+          "operation": "executeQuery",
+          "options": {},
+          "query": "select * from public.n8n_alert_targets();"
+        },
+        "position": [
+          840,
+          200
+        ],
+        "type": "n8n-nodes-base.postgres",
+        "typeVersion": 2.6
+      },
+      {
+        "alwaysOutputData": true,
+        "credentials": {
+          "gmailOAuth2": {
+            "id": "cP4ocxbIzELoCphX",
+            "name": "justin.gomezcoello@simpliaconsulting.com   Oauth"
+          }
+        },
+        "id": "7577f6aa-8214-445a-a299-9978b84558fa",
+        "name": "Notify by Email",
+        "onError": "continueRegularOutput",
+        "parameters": {
+          "message": "=<!DOCTYPE html>\n<html lang=\"es\">\n  <head><meta charset=\"UTF-8\" /><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\" /><title>Error en {{ $('Build Error Report').item.json.workflow_name }}</title></head>\n  <body style=\"margin:0;padding:0;background:#F5F5F8;font-family:Arial,Helvetica,sans-serif;\">\n    <div style=\"display:none!important;max-height:0;opacity:0;overflow:hidden;\">Revisa el fallo técnico y abre la ejecución asociada.</div>\n    <table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" style=\"background:#F5F5F8;\">\n      <tr><td align=\"center\" style=\"padding:32px 16px;\">\n        <table role=\"presentation\" width=\"600\" cellpadding=\"0\" cellspacing=\"0\" style=\"width:100%;max-width:600px;background:#FFFFFF;border:1px solid #DFDDED;border-radius:20px;overflow:hidden;box-shadow:0 18px 50px rgba(7,29,79,.10);\">\n          <tr><td style=\"background:#FFFFFF;padding:24px 28px;border-bottom:1px solid #DFDDED;\">\n            <img src=\"https://leads.simpliaconsulting.com/brand/simplia-email-wordmark.png\" width=\"156\" height=\"50\" alt=\"Simplia\" style=\"display:block;width:156px;max-width:100%;height:auto;border:0;color:#071D4F;font-size:20px;font-weight:bold;\" />\n          </td></tr>\n          <tr><td style=\"padding:30px 28px;\">\n            <p style=\"margin:0 0 10px;font-size:12px;line-height:1.3;font-weight:800;letter-spacing:1.4px;color:#773AFB;\">OPERACIÓN · ERROR DE WORKFLOW</p>\n            <h2 style=\"margin:0 0 18px 0;font-size:26px;line-height:1.25;color:#071D4F;\">Revisa el flujo {{ $('Build Error Report').item.json.workflow_name }}</h2>\n            <p style=\"margin:0 0 10px 0;font-size:15px;line-height:1.6;color:#5F6F8C;\">\n              Ocurrió el <strong>{{ $('Build Error Report').item.json.local_time }}</strong> (hora de Ecuador).\n            </p>\n            <p style=\"margin:0 0 10px 0;font-size:15px;line-height:1.6;color:#5F6F8C;\">\n              Nodo: <strong>{{ $('Build Error Report').item.json.node_name || 'no identificado' }}</strong>\n            </p>\n            <p style=\"margin:0 0 10px 0;font-size:15px;line-height:1.6;color:#5F6F8C;\">\n              Tipo: <strong>{{ $('Build Error Report').item.json.failure_kind }}</strong> &middot; Severidad: <strong>{{ $('Build Error Report').item.json.severity }}</strong>\n            </p>\n            <p style=\"margin:0 0 20px 0;font-size:15px;line-height:1.6;color:#5F6F8C;\">\n              Mensaje: <em>{{ $('Build Error Report').item.json.error_message }}</em>\n            </p>\n            {{ $('Build Error Report').item.json.execution_url ? '<a href=\"' + $('Build Error Report').item.json.execution_url + '\" style=\"display:inline-block;min-height:44px;box-sizing:border-box;padding:14px 26px;background:#773AFB;background-image:linear-gradient(135deg,#773AFB,#8F64F4);color:#FFFFFF;font-weight:bold;font-size:15px;line-height:16px;text-decoration:none;border-radius:12px;\">Abrir ejecución</a>' : '<p style=\"font-size:14px;color:#5F6F8C;\">No existe una ejecución asociada porque falló el disparador.</p>' }}\n          </td></tr>\n          <tr><td style=\"padding:18px 28px;background:#FBFAFF;border-top:1px solid #DFDDED;\"><p style=\"margin:0;font-size:12px;line-height:1.5;color:#5F6F8C;\"><strong style=\"color:#071D4F;\">SimpliaLeads Operación</strong><br />Referencia N8N-WORKFLOW-ERROR</p></td></tr>\n        </table>\n      </td></tr>\n    </table>\n  </body>\n</html>",
+          "options": {
+            "appendAttribution": false
+          },
+          "sendTo": "={{ $('Load Alert Recipients').item.json.emails || 'justin.gomezcoello@simpliaconsulting.com' }}",
+          "subject": "=[SimpliaLeads] Error en {{ $('Build Error Report').item.json.workflow_name }}"
+        },
+        "position": [
+          1060,
+          200
+        ],
+        "type": "n8n-nodes-base.gmail",
+        "typeVersion": 2.1,
+        "webhookId": "247370d7-01b6-436f-8327-dadadace0346"
+      },
+      {
+        "id": "e9372532-4a43-48e5-932e-ab31d363ea7e",
+        "name": "Fan Out WhatsApp Recipients",
+        "parameters": {
+          "jsCode": "const report = $('Build Error Report').first().json;\n\nlet targets = {};\ntry {\n  targets = $('Load Alert Recipients').first().json || {};\n} catch (error) {\n  // El nodo de destinatarios fallo por completo: se avisa igual.\n  targets = {};\n}\n\nconst phones = Array.isArray(targets.whatsapp_numbers) && targets.whatsapp_numbers.length\n  ? targets.whatsapp_numbers\n  : ['+593980267544'];\n\nconst emails = String(targets.emails || 'justin.gomezcoello@simpliaconsulting.com');\n\n// El correo va a TODOS los destinatarios (el nodo de Gmail acepta la lista\n// separada por comas), pero el WhatsApp solo tiene que decirte QUE BANDEJA\n// revisar. Con 4 correos, meterlos todos en la plantilla la vuelve ilegible, asi\n// que se nombra el primero y se cuenta el resto.\nconst emailList = emails.split(',').map((item) => item.trim()).filter(Boolean);\nconst emailsLabel = emailList.length > 1\n  ? emailList[0] + ' (y ' + (emailList.length - 1) + ' mas)'\n  : (emailList[0] || 'justin.gomezcoello@simpliaconsulting.com');\n\nreturn phones\n  .map((phone) => String(phone || '').trim())\n  .filter(Boolean)\n  .map((phone) => ({\n    json: {\n      phone,\n      emails: emailsLabel,\n      workflow_name: report.workflow_name,\n    },\n  }));"
+        },
+        "position": [
+          1280,
+          200
+        ],
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2
+      },
+      {
+        "alwaysOutputData": true,
+        "credentials": {
+          "whatsAppApi": {
+            "id": "fjbYosqmvz5gRehX",
+            "name": "chatwoot facturas POINT"
+          }
+        },
+        "id": "7bed7331-d08d-40d8-bdf0-1505b1e7c919",
+        "name": "Notify by WhatsApp",
+        "onError": "continueRegularOutput",
+        "parameters": {
+          "components": {
+            "component": [
+              {
+                "bodyParameters": {
+                  "parameter": [
+                    {
+                      "text": "={{ $json.emails }}"
+                    },
+                    {
+                      "text": "={{ $json.workflow_name }}"
+                    },
+                    {
+                      "text": "n8n"
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          "phoneNumberId": "735363923004637",
+          "recipientPhoneNumber": "={{ $json.phone }}",
+          "template": "aviso_crash|es"
+        },
+        "position": [
+          1500,
+          200
+        ],
+        "type": "n8n-nodes-base.whatsApp",
+        "typeVersion": 1.1,
+        "webhookId": "e420b4e9-b947-4eac-b1da-f5a6fd9780a0"
+      }
+    ],
+    "workflowId": "lwvhKbhFCKEPXJth",
+    "workflowPublishHistory": [
+      {
+        "event": "activated",
+        "id": 854,
+        "userId": "f8b9e9bb-6918-40f2-a49c-27bd721a7e8a",
+        "workflowId": "lwvhKbhFCKEPXJth"
+      }
+    ]
+  },
+  "activeVersionId": "5d158f66-a921-43cc-8e19-3625e6eb9439",
+  "connections": {
+    "Build Error Report": {
+      "main": [
+        [
+          {
+            "index": 0,
+            "node": "Log Error",
+            "type": "main"
+          }
+        ]
+      ]
+    },
+    "Error Trigger": {
+      "main": [
+        [
+          {
+            "index": 0,
+            "node": "Build Error Report",
+            "type": "main"
+          }
+        ]
+      ]
+    },
+    "Fan Out WhatsApp Recipients": {
+      "main": [
+        [
+          {
+            "index": 0,
+            "node": "Notify by WhatsApp",
+            "type": "main"
+          }
+        ]
+      ]
+    },
+    "Load Alert Recipients": {
+      "main": [
+        [
+          {
+            "index": 0,
+            "node": "Notify by Email",
+            "type": "main"
+          }
+        ]
+      ]
+    },
+    "Log Error": {
+      "main": [
+        [
+          {
+            "index": 0,
+            "node": "Load Alert Recipients",
+            "type": "main"
+          }
+        ]
+      ]
+    },
+    "Notify by Email": {
+      "main": [
+        [
+          {
+            "index": 0,
+            "node": "Fan Out WhatsApp Recipients",
+            "type": "main"
+          }
+        ]
+      ]
+    }
+  },
+  "description": null,
+  "id": "lwvhKbhFCKEPXJth",
+  "isArchived": false,
+  "meta": {
+    "templateCredsSetupCompleted": true
+  },
+  "name": "Technical Support Simplia Leads",
+  "nodeGroups": [],
+  "nodes": [
+    {
+      "id": "02c064d2-657f-4599-a746-275e6da4fbc2",
+      "name": "Sticky Note",
+      "parameters": {
+        "content": "## Manejador de errores de TODOS los workflows\n\nNo se dispara solo: lo invoca n8n cuando otro workflow falla, porque ese\notro workflow lo tiene puesto en `Settings → Error Workflow`.\n\n**Un solo workflow sirve para todos los flujos.** El nombre del que falló\nlo pone n8n (`$json.workflow.name`) y viaja como segundo parámetro de la\nplantilla de WhatsApp. No hay que duplicar este flujo ni tocar parámetros\ncuando se añade un workflow nuevo: basta con apuntarlo aquí.\n\nRegistra en `public.n8n_error_logs`. `organization_id` y `bre_project_id`\nquedan vacíos a propósito: el aviso de error de n8n no dice a qué negocio\npertenecía la ejecución, y es preferible un registro honesto a uno\nadivinado.\n\nManual: `docs/campaigns/CAMPANAS_DE_SEGUIMIENTO.md`",
+        "height": 420,
+        "width": 520
+      },
+      "position": [
+        -420,
+        -60
+      ],
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1
+    },
+    {
+      "id": "a7425dcf-bb0a-4692-b2f7-bad62c3ef318",
+      "name": "Error Trigger",
+      "parameters": {},
+      "position": [
+        180,
+        200
+      ],
+      "type": "n8n-nodes-base.errorTrigger",
+      "typeVersion": 1
+    },
+    {
+      "id": "c00e79be-d9c9-4989-96e9-1b6a046055dd",
+      "name": "Build Error Report",
+      "parameters": {
+        "jsCode": "// Normaliza el aviso de error, venga de donde venga.\n//\n// El Error Trigger de n8n entrega DOS formas distintas:\n//   - fallo de ejecución: $json.execution.{error,url,lastNodeExecuted}\n//   - fallo de trigger:   $json.trigger.error  (sin execution)\n// Leer solo la primera deja el registro vacío justo cuando algo no llegó ni a\n// arrancar, que es el caso más grave.\n\nconst source = $input.first().json || {};\nconst execution = source.execution || {};\nconst trigger = source.trigger || {};\nconst workflow = source.workflow || {};\nconst error = execution.error || trigger.error || {};\n\nconst text = (value) => {\n  const clean = String(value ?? '').trim();\n  return clean.length ? clean : null;\n};\n\n// Los mensajes de n8n a veces traen HTML (enlaces a su documentación); en un\n// correo o en la base de datos eso solo estorba.\nconst stripHtml = (value) => text(String(value ?? '').replace(/<[^>]*>/g, ' ').replace(/\\s+/g, ' '));\n\nconst workflowName = text(workflow.name) || 'workflow sin nombre';\nconst nodeName = text(execution.lastNodeExecuted) || text(error.node && error.node.name);\nconst message = stripHtml(error.message) || stripHtml(error.description) || 'Error sin mensaje';\n\n// La hora local de Ecuador, calculada con Intl y no restando 5 horas a mano:\n// determinista y sin suponer el desfase.\nconst localTime = new Intl.DateTimeFormat('es-EC', {\n  timeZone: 'America/Guayaquil',\n  dateStyle: 'medium',\n  timeStyle: 'medium',\n}).format(new Date());\n\nreturn [{\n  json: {\n    workflow_name: workflowName,\n    workflow_id: text(workflow.id),\n    node_name: nodeName,\n    error_message: message,\n    // 'warning' es lo que n8n marca cuando el flujo pudo continuar.\n    severity: text(error.level) === 'warning' ? 'warning' : 'error',\n    execution_id: text(execution.id),\n    execution_url: text(execution.url),\n    failure_kind: execution.error ? 'execution' : (trigger.error ? 'trigger' : 'unknown'),\n    local_time: localTime,\n    // El payload completo se guarda tal cual para poder investigar después sin\n    // depender de qué campos supimos extraer hoy.\n    error_payload: source,\n  },\n}];"
+      },
+      "position": [
+        400,
+        200
+      ],
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2
+    },
+    {
+      "alwaysOutputData": true,
+      "credentials": {
+        "postgres": {
+          "id": "0bbeSrwCut57D5Gb",
+          "name": "Simplia Leads SaaS Production"
+        }
+      },
+      "id": "6fe89039-d96c-40cf-b96b-ed619df23625",
+      "name": "Log Error",
+      "onError": "continueRegularOutput",
+      "parameters": {
+        "operation": "executeQuery",
+        "options": {
+          "queryReplacement": "={{ [$json.workflow_name, $json.node_name, $json.error_message, JSON.stringify($json.error_payload), $json.severity] }}"
+        },
+        "query": "insert into public.n8n_error_logs\n  (workflow_name, node_name, error_message, error_payload, severity)\nvalues ($1, $2, $3, $4::jsonb, $5);"
+      },
+      "position": [
+        620,
+        200
+      ],
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6
+    },
+    {
+      "alwaysOutputData": true,
+      "credentials": {
+        "postgres": {
+          "id": "0bbeSrwCut57D5Gb",
+          "name": "Simplia Leads SaaS Production"
+        }
+      },
+      "id": "1141d335-c22d-477f-9d1d-346274f52325",
+      "name": "Load Alert Recipients",
+      "onError": "continueRegularOutput",
+      "parameters": {
+        "operation": "executeQuery",
+        "options": {},
+        "query": "select * from public.n8n_alert_targets();"
+      },
+      "position": [
+        840,
+        200
+      ],
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6
+    },
+    {
+      "alwaysOutputData": true,
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "cP4ocxbIzELoCphX",
+          "name": "justin.gomezcoello@simpliaconsulting.com   Oauth"
+        }
+      },
+      "id": "7577f6aa-8214-445a-a299-9978b84558fa",
+      "name": "Notify by Email",
+      "onError": "continueRegularOutput",
+      "parameters": {
+        "message": "=<!DOCTYPE html>\n<html lang=\"es\">\n  <head><meta charset=\"UTF-8\" /><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\" /><title>Error en {{ $('Build Error Report').item.json.workflow_name }}</title></head>\n  <body style=\"margin:0;padding:0;background:#F5F5F8;font-family:Arial,Helvetica,sans-serif;\">\n    <div style=\"display:none!important;max-height:0;opacity:0;overflow:hidden;\">Revisa el fallo técnico y abre la ejecución asociada.</div>\n    <table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" style=\"background:#F5F5F8;\">\n      <tr><td align=\"center\" style=\"padding:32px 16px;\">\n        <table role=\"presentation\" width=\"600\" cellpadding=\"0\" cellspacing=\"0\" style=\"width:100%;max-width:600px;background:#FFFFFF;border:1px solid #DFDDED;border-radius:20px;overflow:hidden;box-shadow:0 18px 50px rgba(7,29,79,.10);\">\n          <tr><td style=\"background:#FFFFFF;padding:24px 28px;border-bottom:1px solid #DFDDED;\">\n            <img src=\"https://leads.simpliaconsulting.com/brand/simplia-email-wordmark.png\" width=\"156\" height=\"50\" alt=\"Simplia\" style=\"display:block;width:156px;max-width:100%;height:auto;border:0;color:#071D4F;font-size:20px;font-weight:bold;\" />\n          </td></tr>\n          <tr><td style=\"padding:30px 28px;\">\n            <p style=\"margin:0 0 10px;font-size:12px;line-height:1.3;font-weight:800;letter-spacing:1.4px;color:#773AFB;\">OPERACIÓN · ERROR DE WORKFLOW</p>\n            <h2 style=\"margin:0 0 18px 0;font-size:26px;line-height:1.25;color:#071D4F;\">Revisa el flujo {{ $('Build Error Report').item.json.workflow_name }}</h2>\n            <p style=\"margin:0 0 10px 0;font-size:15px;line-height:1.6;color:#5F6F8C;\">\n              Ocurrió el <strong>{{ $('Build Error Report').item.json.local_time }}</strong> (hora de Ecuador).\n            </p>\n            <p style=\"margin:0 0 10px 0;font-size:15px;line-height:1.6;color:#5F6F8C;\">\n              Nodo: <strong>{{ $('Build Error Report').item.json.node_name || 'no identificado' }}</strong>\n            </p>\n            <p style=\"margin:0 0 10px 0;font-size:15px;line-height:1.6;color:#5F6F8C;\">\n              Tipo: <strong>{{ $('Build Error Report').item.json.failure_kind }}</strong> &middot; Severidad: <strong>{{ $('Build Error Report').item.json.severity }}</strong>\n            </p>\n            <p style=\"margin:0 0 20px 0;font-size:15px;line-height:1.6;color:#5F6F8C;\">\n              Mensaje: <em>{{ $('Build Error Report').item.json.error_message }}</em>\n            </p>\n            {{ $('Build Error Report').item.json.execution_url ? '<a href=\"' + $('Build Error Report').item.json.execution_url + '\" style=\"display:inline-block;min-height:44px;box-sizing:border-box;padding:14px 26px;background:#773AFB;background-image:linear-gradient(135deg,#773AFB,#8F64F4);color:#FFFFFF;font-weight:bold;font-size:15px;line-height:16px;text-decoration:none;border-radius:12px;\">Abrir ejecución</a>' : '<p style=\"font-size:14px;color:#5F6F8C;\">No existe una ejecución asociada porque falló el disparador.</p>' }}\n          </td></tr>\n          <tr><td style=\"padding:18px 28px;background:#FBFAFF;border-top:1px solid #DFDDED;\"><p style=\"margin:0;font-size:12px;line-height:1.5;color:#5F6F8C;\"><strong style=\"color:#071D4F;\">SimpliaLeads Operación</strong><br />Referencia N8N-WORKFLOW-ERROR</p></td></tr>\n        </table>\n      </td></tr>\n    </table>\n  </body>\n</html>",
+        "options": {
+          "appendAttribution": false
+        },
+        "sendTo": "={{ $('Load Alert Recipients').item.json.emails || 'justin.gomezcoello@simpliaconsulting.com' }}",
+        "subject": "=[SimpliaLeads] Error en {{ $('Build Error Report').item.json.workflow_name }}"
+      },
+      "position": [
+        1060,
+        200
+      ],
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "webhookId": "247370d7-01b6-436f-8327-dadadace0346"
+    },
+    {
+      "id": "e9372532-4a43-48e5-932e-ab31d363ea7e",
+      "name": "Fan Out WhatsApp Recipients",
+      "parameters": {
+        "jsCode": "const report = $('Build Error Report').first().json;\n\nlet targets = {};\ntry {\n  targets = $('Load Alert Recipients').first().json || {};\n} catch (error) {\n  // El nodo de destinatarios fallo por completo: se avisa igual.\n  targets = {};\n}\n\nconst phones = Array.isArray(targets.whatsapp_numbers) && targets.whatsapp_numbers.length\n  ? targets.whatsapp_numbers\n  : ['+593980267544'];\n\nconst emails = String(targets.emails || 'justin.gomezcoello@simpliaconsulting.com');\n\n// El correo va a TODOS los destinatarios (el nodo de Gmail acepta la lista\n// separada por comas), pero el WhatsApp solo tiene que decirte QUE BANDEJA\n// revisar. Con 4 correos, meterlos todos en la plantilla la vuelve ilegible, asi\n// que se nombra el primero y se cuenta el resto.\nconst emailList = emails.split(',').map((item) => item.trim()).filter(Boolean);\nconst emailsLabel = emailList.length > 1\n  ? emailList[0] + ' (y ' + (emailList.length - 1) + ' mas)'\n  : (emailList[0] || 'justin.gomezcoello@simpliaconsulting.com');\n\nreturn phones\n  .map((phone) => String(phone || '').trim())\n  .filter(Boolean)\n  .map((phone) => ({\n    json: {\n      phone,\n      emails: emailsLabel,\n      workflow_name: report.workflow_name,\n    },\n  }));"
+      },
+      "position": [
+        1280,
+        200
+      ],
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2
+    },
+    {
+      "alwaysOutputData": true,
+      "credentials": {
+        "whatsAppApi": {
+          "id": "fjbYosqmvz5gRehX",
+          "name": "chatwoot facturas POINT"
+        }
+      },
+      "id": "7bed7331-d08d-40d8-bdf0-1505b1e7c919",
+      "name": "Notify by WhatsApp",
+      "onError": "continueRegularOutput",
+      "parameters": {
+        "components": {
+          "component": [
+            {
+              "bodyParameters": {
+                "parameter": [
+                  {
+                    "text": "={{ $json.emails }}"
+                  },
+                  {
+                    "text": "={{ $json.workflow_name }}"
+                  },
+                  {
+                    "text": "n8n"
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        "phoneNumberId": "735363923004637",
+        "recipientPhoneNumber": "={{ $json.phone }}",
+        "template": "aviso_crash|es"
+      },
+      "position": [
+        1500,
+        200
+      ],
+      "type": "n8n-nodes-base.whatsApp",
+      "typeVersion": 1.1,
+      "webhookId": "e420b4e9-b947-4eac-b1da-f5a6fd9780a0"
+    }
+  ],
+  "pinData": {
+    "Error Trigger": [
+      {
+        "json": {
+          "execution": {
+            "error": {
+              "description": "SyntaxError",
+              "level": "info",
+              "message": "Unexpected identifier 'TZ_FALLBACK' ",
+              "shouldReport": false,
+              "stack": "evalmachine.<anonymous>:10\nconstTESTTTTTTT TZ_FALLBACK = 'America/Guayaquil';\n                ^^^^^^^^^^^\n\nSyntaxError: Unexpected identifier 'TZ_FALLBACK'\n    at new Script (node:vm:117:7)\n    at createScript (node:vm:269:10)\n    at runInContext (node:vm:300:10)\n    at result (/usr/local/lib/node_modules/n8n/node_modules/.pnpm/@n8n+task-runner@file+packages+@n8n+task-runner_@opentelemetry+api@1.9.0_@opentelemetry_bd25ea1f047b3163759a25985b9c52da/node_modules/@n8n/task-runner/dist/js-task-runner/js-task-runner.js:215:61)\n    at new Promise (<anonymous>)\n    at JsTaskRunner.runForAllItems (/usr/local/lib/node_modules/n8n/node_modules/.pnpm/@n8n+task-runner@file+packages+@n8n+task-runner_@opentelemetry+api@1.9.0_@opentelemetry_bd25ea1f047b3163759a25985b9c52da/node_modules/@n8n/task-runner/dist/js-task-runner/js-task-runner.js:208:34)\n    at JsTaskRunner.executeTask (/usr/local/lib/node_modules/n8n/node_modules/.pnpm/@n8n+task-runner@file+packages+@n8n+task-runner_@opentelemetry+api@1.9.0_@opentelemetry_bd25ea1f047b3163759a25985b9c52da/node_modules/@n8n/task-runner/dist/js-task-runner/js-task-runner.js:143:26)\n    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)\n    at async Object.waitingForSettings (/usr/local/lib/node_modules/n8n/node_modules/.pnpm/@n8n+task-runner@file+packages+@n8n+task-runner_@opentelemetry+api@1.9.0_@opentelemetry_bd25ea1f047b3163759a25985b9c52da/node_modules/@n8n/task-runner/dist/task-runner.js:283:17)\n    at async TaskState.caseOf (/usr/local/lib/node_modules/n8n/node_modules/.pnpm/@n8n+task-runner@file+packages+@n8n+task-runner_@opentelemetry+api@1.9.0_@opentelemetry_bd25ea1f047b3163759a25985b9c52da/node_modules/@n8n/task-runner/dist/task-state.js:56:16)",
+              "tags": {}
+            },
+            "executionContext": {
+              "establishedAt": 1785987549150,
+              "redaction": {
+                "manual": false,
+                "production": false,
+                "source": "workflow",
+                "version": 2
+              },
+              "source": "webhook",
+              "triggerNode": {
+                "name": "Webhook",
+                "type": "n8n-nodes-base.webhook"
+              },
+              "version": 1
+            },
+            "id": "575",
+            "lastNodeExecuted": "activation schedule",
+            "mode": "webhook",
+            "url": "https://primary-production-407f7.up.railway.app/workflow/wPpki2jnvFZNInw3/executions/575"
+          },
+          "workflow": {
+            "id": "wPpki2jnvFZNInw3",
+            "name": "Onborading Meeting scheduling"
+          }
+        },
+        "pairedItem": {
+          "item": 0
+        }
+      }
+    ]
+  },
+  "settings": {
+    "availableInMCP": false,
+    "binaryMode": "separate",
+    "callerPolicy": "workflowsFromSameOwner",
+    "executionOrder": "v1",
+    "timeSavedMode": "fixed",
+    "timezone": "America/Guayaquil"
+  },
+  "sourceWorkflowId": null,
+  "staticData": null,
+  "tags": [],
+  "versionCounter": 20
+}
