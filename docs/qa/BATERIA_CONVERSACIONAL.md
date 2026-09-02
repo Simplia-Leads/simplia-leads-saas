@@ -1,6 +1,12 @@
 # Batería conversacional contra los bots reales
 
-**Estado:** 33 casos / 131 turnos · 854 comprobaciones · última corrida completa **sin fallos** · v1.6 · 2026-08-28
+**Estado:** 30 casos / 111 turnos · v1.7 · 2026-09-02 · ⚠️ **sin corrida completa desde el recorte a 2 negocios**
+
+> La última corrida completa sin fallos (33 casos / 131 turnos / 854
+> comprobaciones) fue la v1.6 del 2026-08-28, sobre los **cinco** negocios de
+> entonces. El 2026-09-02 el banco bajó a dos y los casos se migraron o
+> retiraron; el conteo de comprobaciones se recalculará en la próxima corrida
+> aprobada. Hasta entonces la batería está **verde en carga pero no ejecutada**.
 
 Conduce conversaciones guionizadas contra los bots **en producción** y afirma
 cosas sobre la respuesta **y sobre el estado guardado**. No es un simulador: los
@@ -17,7 +23,7 @@ esa llamada es la clave de OpenAI configurada en el vault de **ese negocio**
 (`openai_api_key_bot` — ver `CLAUDE.md` §"Subscriptions/billing"). El script
 **nunca** llama a OpenAI directamente ni lee una clave de OpenAI del entorno —
 por eso "usar una API key de QA separada" no es una variable que lea el script,
-es una exigencia sobre **qué clave tienen configurada `test1`…`test5` en su
+es una exigencia sobre **qué clave tienen configurada `test3` y `test4` en su
 vault**: debe ser una clave dedicada a QA (documentada aquí bajo el nombre
 convencional **`OPENAI_QA_API_KEY`**), con su propio límite de gasto mensual en
 el dashboard de OpenAI, **nunca** la de un cliente real, ni la global de
@@ -53,15 +59,15 @@ correr nada real):
 
 ```
 Voy a ejecutar QA conversacional.
-Comando: <comando exacto, ej. node scripts/qa/run-bot-suite.mjs --suites memoria --negocios test2 --confirm-cost>
-Negocios: <ej. test2 (Hela Spa)>
+Comando: <comando exacto, ej. node scripts/qa/run-bot-suite.mjs --suites memoria --negocios test3 --confirm-cost>
+Negocios: <ej. test3 (Coriesgos)>
 Suites: <ej. memoria>
 Casos estimados: <N>
 Turnos estimados: <N>
 Modelo: <ej. o3-mini (bot de n8n en producción)>
-API key: <ej. OPENAI_QA_API_KEY del negocio test2 — nunca el valor secreto>
+API key: <ej. OPENAI_QA_API_KEY del negocio test3 — nunca el valor secreto>
 Costo estimado: <min – prom – max, ej. $0.05 – $0.10 – $0.30 USD>
-Entorno: <QA (negocios test1-test5 en producción) | PRODUCCIÓN real>
+Entorno: <QA (negocios test3-test4 en producción) | PRODUCCIÓN real>
 Datos que tocará: <ej. crea/borra citas y contactos de prueba en Chatwoot y scheduled_appointments>
 Limpieza: <ej. --limpiar automático al terminar>
 Riesgos: <ej. reintentos ante cortes de red pueden repetir turnos>
@@ -90,14 +96,14 @@ da la FILA en base de datos**, no lo bonito que suene la respuesta.
 ```sh
 set -a && . ./.env.qa && set +a          # SUPABASE_SERVICE_ROLE, N8N_API_KEY, QA_BUSINESS_PASSWORD
 
-node scripts/qa/run-bot-suite.mjs --plan             # los 33 casos, sin gastar turnos (imprime el costo estimado)
+node scripts/qa/run-bot-suite.mjs --plan             # los 30 casos, sin gastar turnos (imprime el costo estimado)
 node scripts/qa/run-bot-suite.mjs --solo-preflight   # 8 comprobaciones, cero turnos
 node scripts/qa/run-bot-suite.mjs --limpiar          # borra las citas de prueba
 
 # Cualquier corrida REAL (gasta turnos = gasta OpenAI del negocio) exige el
 # candado --confirm-cost, y --confirm-cost-high además si el estimado > $1 USD.
 # Sin aprobación explícita del humano para ESTA corrida, no se pasa de --plan.
-node scripts/qa/run-bot-suite.mjs --suites memoria --negocios test2 --confirm-cost
+node scripts/qa/run-bot-suite.mjs --suites memoria --negocios test3 --confirm-cost
 node scripts/qa/run-bot-suite.mjs --suites ajustes,reuniones --confirm-cost --confirm-cost-high
 node scripts/qa/run-bot-suite.mjs --confirm-cost --confirm-cost-high --max-turnos 50 --max-costo 3
 ```
@@ -123,18 +129,62 @@ correo— y produjo un falso positivo. Por eso existe `siCapturaCampo(...)`: un
 caso que exige un dato que ESE negocio no configuró está mal escrito, no es un
 fallo del bot.
 
-## Los 5 negocios
+## Los 2 negocios
 
-| Negocio | Objetivo | Cupo | Campos | Árbol filtro |
-|---|---|---|---|---|
-| Dentalgreen (test1) | citas | 1 | `full_name*`, `phone`, `email*` | sí, 2 preguntas, raíz obligatoria |
-| Hela Spa (test2) | citas | 2 | `full_name*`, `phone` | no (control) |
-| Coriesgos (test3) | citas | 1 | `full_name*`, `phone` | no (control) |
-| Muebles Valencia (test4) | reuniones | 3 | `full_name*`, `phone`, `email*`, `city*` | no |
-| Ciudaris (test5) | reuniones | 1 | `full_name*`, `phone`, `email*`, `city*` | sí, 2 preguntas, raíz obligatoria |
+**Desde el 2026-09-02 el banco de pruebas son dos, no cinco.** Dentalgreen
+(test1), Hela Spa (test2) y Ciudaris (test5) se eliminaron por completo —
+organización, proyecto BRE, su Chatwoot autohospedado en Railway y sus datos —
+porque mantener cinco instancias solo para QA costaba dinero todos los meses.
 
-Hela Spa y Coriesgos son deliberadamente los **controles negativos**: sirven para
-demostrar que la batería NO exige lo que el negocio no configuró.
+| Negocio | Objetivo | Cupo | Zona horaria | Campos | Árbol filtro | Catálogo |
+|---|---|---|---|---|---|---|
+| Coriesgos (test3) | citas | 1 | America/Bogota | `full_name*`, `phone` | **sí**, 3 preguntas, raíz obligatoria, "responder todas" | 5 fichas |
+| Muebles Valencia (test4) | reuniones | 3 | Europe/Madrid | `full_name*`, `phone`, `email*`, `city*` | no (control) | 5 fichas |
+
+Los dos **no son intercambiables**: entre ellos sostienen los dos lados de casi
+todos los pares que la batería necesita — con árbol / sin árbol, captura correo /
+no lo captura, cupo 1 / cupo 3, América / Europa, citas / reuniones. Quitar
+cualquiera de los dos deja la batería sin control negativo.
+
+> **Corrección importante (2026-09-02).** Este documento decía que Coriesgos
+> (test3) **no** tiene árbol y era un "control negativo". Es **falso desde el
+> 2026-08-24**, cuando se le configuró un árbol de 3 preguntas; nadie actualizó
+> ni esta tabla ni `scripts/qa/suites/arbol.mjs`, que llegó a tener un caso
+> (`arbol/desactivado-no-pregunta`) afirmando sobre test3 justo lo contrario de
+> lo que dice la base. Ese caso habría fallado en la siguiente corrida. Hoy el
+> control negativo del árbol es **test4**, verificado contra
+> `bre.qualifying_config.enabled = false` y 0 filas en `bre.qualifying_questions`.
+> Lección: **la configuración de los negocios de prueba se verifica contra la
+> base, nunca contra este documento.**
+
+### Qué cobertura se perdió al bajar de 5 negocios a 2
+
+Los casos no migrables se **retiraron** en vez de dejarlos fallando, y cada hueco
+quedó anotado también en el archivo de su suite:
+
+| Caso retirado | Qué probaba | Por qué no es migrable | Qué haría falta |
+|---|---|---|---|
+| `memoria/numero-contra-lista` | «la 2» se resuelve contra la última lista enviada | exige un negocio con **2 sedes**; test3 tiene 1 y test4 ninguna | darle una segunda sede a test3 |
+| `cupos/reuniones-cupo-uno` | el aforo no se afloja en el borde inferior de **reuniones** | exige **reuniones + cupo 1**; test4 es cupo 3 y test3 es de citas | un tercer negocio de reuniones con cupo 1 |
+| `reuniones/camino-feliz-con-arbol` | el árbol se recorre antes de agendar **en reuniones**, y el `product` canónico llega a la fila | exige **reuniones + árbol**; test4 lo tiene desactivado | activarle el árbol a test4 |
+
+Lo demás **sí** se conservó, migrando cada caso al negocio con la configuración
+equivalente (verificada en la base, no supuesta). Dos casos salieron reforzados:
+`arbol/*` ahora corre sobre un árbol con **descalificación** y **opción múltiple**,
+que el anterior no tenía, y `cupos/reuniones-hueco-de-otro` pasó a cupo 3 — donde
+siembra tres rivales en vez de uno —, que es el único aforo capaz de revelar el
+bug original (reuniones ignoraba `capacity_per_slot` y se comportaba siempre como
+cupo 1).
+
+También se perdió el **control limpio de memoria**: esos casos partían de negocios
+sin catálogo ni árbol, y los dos que quedan tienen catálogo (uno además árbol). Un
+fallo de memoria ahora puede venir del RAG o del árbol, y hay que descartarlo a
+mano antes de darlo por fallo de memoria.
+
+> ⚠️ Los casos migrados y los nuevos están escritos contra la configuración real,
+> pero **todavía no se han ejecutado**: una corrida cuesta dinero de la clave
+> OpenAI del negocio y exige la aprobación de §"Costo y aprobación obligatoria".
+> Hasta entonces, trátalos como no verificados.
 
 ## Las suites
 
@@ -186,7 +236,7 @@ tiene caso, no está probado — por eso está aquí y no en un chat.
   `node scripts/qa/republicar-prompts.mjs --apply`. Ya pasó que los 5 corrían
   prompts viejos mucho después de que el código estuviera desplegado.
 
-- **`restrictions` no se puede restaurar a vacío por API.** Los 5 negocios lo
+- **`restrictions` no se puede restaurar a vacío por API.** Los negocios de prueba lo
   tienen vacío y la acción exige ≥3 caracteres. Por eso `ajustes/` restaura
   escribiendo directo en `bre.context_fields` y **después** fuerza un recompilado
   guardando `behavior` con sus mismos valores. Sin ese segundo paso el centinela
@@ -264,10 +314,10 @@ tiene caso, no está probado — por eso está aquí y no en un chat.
 
 ## Riesgos que la batería asume
 
-1. Escribe contactos y citas de prueba en el Chatwoot y el embudo de 5 negocios
+1. Escribe contactos y citas de prueba en el Chatwoot y el embudo de los negocios de prueba
    reales. Los limpia al terminar (`--limpiar` los borra a mano).
 2. **Cada turno lo paga la clave OpenAI del propio negocio** (`openai_api_key_bot`
-   de `test1`…`test5`) — por eso esa clave debe ser una dedicada a QA
+   de `test3` y `test4`) — por eso esa clave debe ser una dedicada a QA
    (`OPENAI_QA_API_KEY`, ver la sección de costo arriba) y nunca la de un
    cliente real. Ver esa sección para los límites/candados obligatorios antes de
    correr nada real.

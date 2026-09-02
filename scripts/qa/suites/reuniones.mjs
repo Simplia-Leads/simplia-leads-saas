@@ -62,15 +62,17 @@ export default [
         "test4",
         "Muebles Valencia no tiene árbol de preguntas filtro, así que aquí el camino es el más corto posible y cualquier fallo es del núcleo de reuniones, no del árbol.",
     ),
-    caminoFeliz(
-        "reuniones/camino-feliz-con-arbol",
-        "test5",
-        "Ciudaris SÍ tiene árbol con raíz obligatoria, así que el camino feliz tiene que pasar por la pregunta filtro antes de agendar y guardar el producto canónico.",
-        [{ yo: "Departamento para vivir" }, { yo: "Mas de 120 mil dolares" }],
-        [
-            // El producto CANÓNICO (§23), no la descripción en prosa de la
-            // reunión, que es lo que se guardaba hasta 2026-08-15.
-            filas.citas().campo("product").igual("Proyecto Vista Alameda - Surco"),
-        ],
-    ),
+    // ELIMINADO 2026-09-02: `reuniones/camino-feliz-con-arbol` vivía en Ciudaris
+    // (test5), el único negocio que combinaba reuniones CON árbol de preguntas
+    // filtro. De los dos que quedan, test4 (reuniones) tiene el árbol
+    // desactivado y test3 (con árbol) es de citas, así que esa combinación ya no
+    // existe y el caso no es migrable.
+    //
+    // Qué se pierde exactamente: que en REUNIONES el árbol se recorra antes de
+    // agendar y el `product` canónico acabe en la fila. La mitad del árbol sigue
+    // cubierta por `arbol/*` sobre test3, y la mitad de reuniones por
+    // `reuniones/camino-feliz-sin-arbol`, pero el cruce de ambos deja de
+    // probarse — y es justo donde vivía la trampa de que el extractor de
+    // reuniones lee anidado bajo `.output` mientras citas lee plano
+    // (`N8N_WORKFLOW.md` §22). Recuperarlo exige activarle el árbol a test4.
 ];

@@ -55,9 +55,9 @@ const agendarReunion = (nombre) => [
 export default [
     {
         id: "cupos/citas-limite",
-        negocio: "test2",
+        negocio: "test3",
         aislamiento: "negocio",
-        porque: "Hela Spa tiene cupo 2: una persona agenda y la fila queda completa. El límite superior NO se puede probar desde aquí, ver la nota.",
+        porque: "Coriesgos tiene cupo 1: una persona agenda y el bloque queda completo. El límite superior NO se puede probar desde aquí, ver la nota.",
         // NOTA, corregida 2026-08-17: este texto prometía "dos personas caben y
         // la tercera no" y el guion agenda UNA. La promesa era imposible, no
         // estaba a medias: el arnés dispone de UNA conversación por negocio, y
@@ -81,12 +81,12 @@ export default [
 
     {
         id: "cupos/misma-persona",
-        negocio: "test2",
+        negocio: "test3",
         aislamiento: "negocio",
         // El 23505 del indice unico es el MECANISMO que se esta probando, no un
         // fallo: sin el habria dos filas. Cualquier otro error sigue fallando.
         erroresEsperados: /duplicate key value violates unique constraint/i,
-        porque: "La MISMA persona pidiendo dos veces el mismo bloque debe dejar UNA sola fila, aunque el cupo (2) tenga hueco libre. Lo impide el índice único, no el conteo de aforo.",
+        porque: "La MISMA persona pidiendo dos veces el mismo bloque debe dejar UNA sola fila. Lo impide el índice único, no el conteo de aforo.",
         turnos: [
             { yo: "Hola, soy {NOMBRE}" },
             { yo: "Quiero una cita el {FECHA} a las {HORA}" },
@@ -129,33 +129,40 @@ export default [
          * comprueba el aforo. Por eso la fila rival se SIEMBRA en la base.
          */
         id: "cupos/reuniones-hueco-de-otro",
-        negocio: "test5",
+        negocio: "test4",
         aislamiento: "negocio",
-        porque: "Ciudaris tiene cupo 1 y el hueco ya es de otra persona, en otra conversacion. El bot confirma porque no puede saberlo, y ahi es donde el flujo tiene que frenar y DECIRLO. Antes del arreglo la rama del IF no llevaba a ningun sitio: se creaba el evento de Calendar, salian los dos correos y el enlace, y despues silencio y ninguna fila.",
+        porque: "El bloque ya esta lleno con OTRAS personas, en otras conversaciones. El bot confirma porque no puede saberlo, y ahi es donde el flujo tiene que frenar y DECIRLO. Antes del arreglo la rama del IF no llevaba a ningun sitio: se creaba el evento de Calendar, salian los dos correos y el enlace, y despues silencio y ninguna fila.",
+        // Migrado de test5 (cupo 1) a test4 (cupo 3) el 2026-09-02. Con cupo 3
+        // hay que sembrar TRES rivales, no uno: con uno solo quedarian dos
+        // huecos libres, el bot agendaria correctamente y el caso fallaria
+        // acusando al producto de un fallo del guion. De paso queda mejor que
+        // antes, porque el bug original (reuniones ignoraba `capacity_per_slot`
+        // y se comportaba como cupo 1) SOLO es visible con cupo > 1.
         preparar: async ({ negocio, vars }) => {
-            const fila = {
+            const filas = [1, 2, 3].map((n) => ({
                 organization_id: negocio.orgId,
                 bre_project_id: negocio.proyecto,
-                full_name: OCUPANTE,
+                full_name: `${OCUPANTE} ${n}`,
                 appointment_date: vars.FECHA,
                 appointment_time: `${vars.HORA}:00`,
                 status: "scheduled",
-                // Conversacion distinta de la del arnes: es lo que convierte
-                // esto en "el hueco de otro" y no en un duplicado propio.
-                conversation_id: "999999",
-            };
-            await sembrarCita(fila);
-            return { fila };
+                // Conversacion distinta de la del arnes, y distinta entre si: es
+                // lo que convierte esto en "el hueco de otros" y no en
+                // duplicados propios.
+                conversation_id: `99999${n}`,
+            }));
+            for (const fila of filas) await sembrarCita(fila);
+            return { filas };
         },
-        // Corre SIEMPRE, tambien si el caso falla: dejar una reunion fantasma
-        // ocupando un hueco de un negocio real bloquearia las suites siguientes
+        // Corre SIEMPRE, tambien si el caso falla: dejar reuniones fantasma
+        // ocupando huecos de un negocio real bloquearia las suites siguientes
         // (y `--limpiar` solo borra las filas de la persona QA).
-        limpiar: async ({ negocio }) => borrarCita(negocio.proyecto, OCUPANTE),
+        limpiar: async ({ negocio }) => {
+            for (const n of [1, 2, 3]) await borrarCita(negocio.proyecto, `${OCUPANTE} ${n}`);
+        },
         turnos: [
             { yo: "Hola, soy {NOMBRE}" },
             { yo: "Quiero agendar una reunion" },
-            { yo: "Departamento para vivir" },
-            { yo: "Hasta 120 mil dolares" },
             { yo: "Estoy en {CIUDAD_SOLICITANTE}, mi correo es {EMAIL}" },
             { yo: "El {FECHA} a las {HORA}" },
         ],
@@ -170,23 +177,15 @@ export default [
         ],
     },
 
-    {
-        id: "cupos/reuniones-cupo-uno",
-        negocio: "test5",
-        aislamiento: "negocio",
-        porque: "Ciudaris tiene cupo 1: es el control que demuestra que el arreglo no aflojó el límite donde sí debía apretar.",
-        turnos: [
-            { yo: "Hola, soy {NOMBRE}" },
-            { yo: "Quiero agendar una reunion" },
-            // Ciudaris tiene árbol de preguntas filtro con raíz OBLIGATORIA.
-            { yo: "Departamento para vivir" },
-            { yo: "Hasta 120 mil dolares" },
-            { yo: "Estoy en {CIUDAD_SOLICITANTE}, mi correo es {EMAIL}" },
-            { yo: "El {FECHA} a las {HORA}" },
-        ],
-        final: [
-            filas.citas({ estado: "scheduled" }).cuenta(1),
-            filas.citas().zonasCoherentes(),
-        ],
-    },
+    // ELIMINADO 2026-09-02: `cupos/reuniones-cupo-uno` vivía en Ciudaris (test5),
+    // que era el ÚNICO negocio de reuniones con cupo 1. De los dos que quedan,
+    // test4 (reuniones) tiene cupo 3 y test3 (cupo 1) es de citas, así que el par
+    // "reuniones + cupo 1" ya no existe y el caso no es migrable sin cambiarle el
+    // aforo a un negocio.
+    //
+    // Qué se pierde exactamente: el control de que el arreglo del aforo no aflojó
+    // el límite en el borde inferior de reuniones. NO queda descubierto del todo
+    // — `cupos/citas-limite` cubre cupo 1 (en citas) y `cupos/reuniones-cupo-tres`
+    // cubre reuniones (con cupo 3) —, pero la combinación concreta se deja de
+    // probar. Recuperarla exige un tercer negocio de reuniones con cupo 1.
 ];

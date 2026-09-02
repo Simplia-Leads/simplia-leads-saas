@@ -2,7 +2,7 @@
  * Recompila y publica el prompt de cada negocio SIN cambiarle nada.
  *
  *   node scripts/qa/republicar-prompts.mjs --dry-run
- *   node scripts/qa/republicar-prompts.mjs --apply [--negocios test2,test3]
+ *   node scripts/qa/republicar-prompts.mjs --apply [--negocios test3,test4]
  *
  * POR QUÉ HACE FALTA
  * Un cambio en el compilador de prompt (`onboarding-bre-api`) NO llega solo a
