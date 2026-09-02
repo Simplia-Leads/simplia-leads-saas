@@ -46,6 +46,12 @@ bun.lockb
 
 .env
 .env.*
+# EXCEPCION: .env.production SI se versiona. Solo contiene valores PUBLICOS que
+# Vite hornea en el bundle del navegador (endpoint de ingesta de Faro y sitekey de
+# Turnstile) — cualquiera puede leerlos del sitio desplegado. Vivian solo en .env
+# (gitignored), asi que cualquier build que no fuera el de una maquina concreta
+# los perdia en silencio y mataba la observabilidad y el antibot. Ver CLAUDE.md.
+!.env.production
 !.env.example
 
 # Carpetas locales que no se subirán al repo
