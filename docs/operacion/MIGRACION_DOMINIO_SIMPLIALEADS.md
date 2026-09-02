@@ -305,7 +305,21 @@ Agregar el dominio **no** activa la protección. `billing_settings.free_trial.tu
 
 `npm audit` reportaba 2 (`browserslist` **high**, `postcss-selector-parser` **low**). Ambas **transitivas y exclusivas del toolchain de build** (no viajan al navegador del cliente ni corren en producción), así que el riesgo real era bajo: explotarlas exige controlar las entradas del build, es decir, ya tener acceso al repositorio.
 
-Aun así se corrigieron por higiene, con `npm audit fix` **sin `--force`** (solo actualizaciones no-breaking): `browserslist` 4.25.1 → 4.28.8 y `postcss-selector-parser` 6.1.2 → 6.1.4. Solo cambió `package-lock.json`; `package.json` quedó intacto. **`npm run check` en verde** (typecheck + typecheck:functions + tests + build) y desplegado. Auditoría final: **0 vulnerabilidades**.
+Aun así se corrigieron por higiene, con `npm audit fix` **sin `--force`** (solo actualizaciones no-breaking): `browserslist` 4.25.1 → 4.28.8 y `postcss-selector-parser` 6.1.2 → 6.1.4. Solo cambió `package-lock.json`; `package.json` quedó intacto. **`npm run check` en verde** (typecheck + typecheck:functions + tests + build) y desplegado. Auditoría npm final: **0 vulnerabilidades**.
+
+#### El hallazgo que npm audit NO veía — y era el importante
+
+`npm audit` daba 0, pero GitHub seguía reportando alertas. La discrepancia tenía una explicación: **Dependabot también escanea `workers/onboarding-bre/requirements.txt`**, las dependencias Python del worker de onboarding, que `npm audit` no mira.
+
+`pip-audit` sobre ese worker encontró **40 avisos, todos del mismo paquete**: `pypdf 5.9.0`. Y el propio `requirements.txt` **impedía el arreglo**: el pin era `pypdf>=5.1,<6` y todas las correcciones están en la rama 6.x.
+
+**Este riesgo sí es real, a diferencia del de npm**: el worker parsea PDFs descargados de **sitios web públicos de los negocios** (`extract_pdf` en `app/catalog.py`), es decir, procesa entrada **no confiable**. Las vulnerabilidades de un parser de PDF sobre entrada no confiable no son teóricas.
+
+Corregido a `pypdf>=6.16.1,<7` (6.16.1 es la versión mínima que cubre los avisos más recientes, `CVE-2026-84310/84311`). **Verificado que el salto de major no rompe nada**:
+- El uso es mínimo y de API estable: `PdfReader(io.BytesIO(data))`, `.pages`, `.extract_text()` — nada de las áreas que cambiaron en 6.x.
+- **30/30 tests del worker en verde** con pypdf 6.16.2 instalado.
+- Prueba funcional directa de `extract_pdf`: lee un PDF válido y rechaza el caso sin texto seleccionable con el mensaje claro que los tests documentan.
+- `pip-audit` final: **"No known vulnerabilities found"**.
 
 ### Lo que deliberadamente NO se hizo
 
