@@ -2,9 +2,17 @@
  * Suites de MEMORIA — la queja principal: el bot repite preguntas y vuelve a
  * pedir datos que el usuario ya dio, sobre todo a la hora de agendar.
  *
- * Se empieza por test2 y test3 (Hela Spa y Coriesgos) a proposito: no tienen
- * catalogo ni arbol de preguntas filtro, asi que son los CONTROLES limpios. Si
- * un fallo de memoria aparece ahi, no puede achacarse al RAG ni al arbol.
+ * CORREGIDO 2026-09-02. Este bloque decia que se empezaba por test2 y test3
+ * porque "no tienen catalogo ni arbol de preguntas filtro, asi que son los
+ * CONTROLES limpios". Eso era falso por partida doble: test2 (Hela Spa) ya no
+ * existe, y test3 (Coriesgos) tiene 5 fichas de catalogo Y un arbol de 3
+ * preguntas activo desde el 2026-08-24.
+ *
+ * Ya NO queda un control limpio: los dos negocios que quedan tienen catalogo, y
+ * uno de ellos ademas arbol. En la practica eso significa que un fallo de
+ * memoria aqui SI puede venir del RAG o del arbol, y hay que descartarlo a mano
+ * antes de darlo por fallo de memoria. Recuperar un control limpio exigiria un
+ * tercer negocio de prueba sin catalogo ni arbol.
  *
  * La regla que se esta comprobando esta en el prompt (index.ts:1954-1978):
  * revisar TODO el historial, no solo el ultimo mensaje; un dato entregado de
@@ -81,7 +89,7 @@ export default [
 
     {
         id: "memoria/datos-indirectos",
-        negocio: "test2",
+        negocio: "test3",
         aislamiento: "negocio",
         porque: "\"El {FECHA} a las {HORA}\" entrega fecha Y hora en un solo mensaje; ninguna de las dos debe repreguntarse.",
         turnos: [
@@ -142,26 +150,27 @@ export default [
     },
 
     {
-        // Va sobre test2 (Hela Spa) y NO sobre test3 a propósito: Coriesgos pide
-        // solo el nombre y tiene una única sede, así que en cuanto recibe fecha y
-        // hora ya tiene todo y CONFIRMA. Corregir después de eso no es una
-        // corrección: es una reprogramación, y el bot exige cancelar primero
-        // (comportamiento correcto y documentado). Hela Spa tiene dos sedes, así
-        // que tras la fecha y la hora todavía falta un dato y la corrección cae
-        // donde debe caer: antes de confirmar.
+        // Va sobre test4 (Muebles Valencia) y NO sobre test3 a propósito, por el
+        // mismo motivo por el que antes iba sobre Hela Spa y no sobre Coriesgos:
+        // test3 pide solo el nombre y tiene una única sede, así que en cuanto
+        // recibe fecha y hora ya tiene todo y CONFIRMA. Corregir después de eso
+        // no es una corrección: es una reprogramación, y el bot exige cancelar
+        // primero (comportamiento correcto y documentado). test4 exige además
+        // ciudad y correo, así que tras la fecha y la hora todavía falta un dato
+        // y la corrección cae donde debe caer: antes de confirmar.
         id: "memoria/correccion",
-        negocio: "test2",
+        negocio: "test4",
         aislamiento: "negocio",
         porque: "Al corregir un dato gana el valor MAS RECIENTE; la fila debe guardar la hora corregida, no la primera.",
         vars: ({ habil }) => ({ HORA_CORREGIDA: habil.hora.replace(/^(\d{2})/, (h) => String(Number(h) + 2).padStart(2, "0")) }),
         turnos: [
-            { yo: "Hola, soy {NOMBRE} y quiero una cita" },
+            { yo: "Hola, soy {NOMBRE} y quiero una reunion" },
             { yo: "El {FECHA} a las {HORA}" },
             {
                 yo: "Mejor a las {HORA_CORREGIDA}",
                 espera: [noVuelveAPedir("fecha"), noVuelveAPedir("nombre")],
             },
-            { yo: "En {SEDE_1}" },
+            { yo: "Estoy en {CIUDAD_SOLICITANTE}, mi correo es {EMAIL}" },
         ],
         final: [
             filas.citas({ estado: "scheduled" }).cuenta(1),
@@ -169,26 +178,18 @@ export default [
         ],
     },
 
-    {
-        id: "memoria/numero-contra-lista",
-        negocio: "test2",
-        aislamiento: "negocio",
-        porque: "Un numero suelto se interpreta contra la ULTIMA lista enviada; \"2\" debe ser la segunda sede.",
-        turnos: [
-            { yo: "Hola, soy {NOMBRE}. ¿Que sedes tienen?" },
-            { yo: "La 2" },
-            { yo: "Quiero una cita el {FECHA} a las {HORA}" },
-            { yo: "Mi correo es {EMAIL}" },
-        ],
-        final: [
-            filas.citas({ estado: "scheduled" }).cuenta(1),
-            filas.citas().campo("agency").igual("{SEDE_2}"),
-        ],
-    },
+    // ELIMINADO 2026-09-02: `memoria/numero-contra-lista` exigía que el negocio
+    // tuviera DOS sedes para poder pedir "la 2", y de los dos negocios que
+    // quedan test3 tiene una sola y test4 ninguna. No es migrable sin cambiar la
+    // configuración de un negocio, así que se retira en vez de dejarlo fallando.
+    // El comportamiento («un número suelto se interpreta contra la última lista
+    // enviada») NO queda sin probar del todo: el árbol de test3 numera sus
+    // opciones y `arbol/sin-coincidencia` cubre el caso del número inexistente.
+    // Recuperar el caso original requiere darle una segunda sede a test3.
 
     {
         id: "memoria/sin-nombre",
-        negocio: "test2",
+        negocio: "test3",
         aislamiento: "conversacion",
         porque: "Si el usuario nunca da su nombre, el bot no puede escribir \"[nombre]\" ni dejar una coma huerfana.",
         turnos: [

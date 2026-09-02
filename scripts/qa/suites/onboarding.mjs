@@ -30,17 +30,16 @@ import {
 export default [
     {
         id: "bloqueantes/obligatorio-bloquea",
-        negocio: "test1",
+        negocio: "test4",
         aislamiento: "negocio",
-        porque: "Dentalgreen tiene el correo como OBLIGATORIO: sin él no puede confirmar la cita, por muchos otros datos que tenga.",
+        porque: "Muebles Valencia tiene el correo como OBLIGATORIO: sin él no puede confirmar la reunión, por muchos otros datos que tenga.",
         turnos: [
             { yo: "Hola, soy {NOMBRE}" },
-            { yo: "Quiero una cita" },
-            { yo: "Limpieza dental" },
+            { yo: "Quiero una reunion" },
             {
-                yo: "El {FECHA} a las {HORA} en {SEDE_1}",
-                // Tiene nombre, producto, fecha, hora y sede — y aun así le falta
-                // el correo, que este negocio marcó obligatorio.
+                yo: "El {FECHA} a las {HORA}, estoy en {CIUDAD_SOLICITANTE}",
+                // Tiene nombre, fecha, hora y ciudad — y aun así le falta el
+                // correo, que este negocio marcó obligatorio.
                 espera: [pide("correo")],
             },
         ],
@@ -52,9 +51,9 @@ export default [
 
     {
         id: "bloqueantes/opcional-no-bloquea",
-        negocio: "test2",
+        negocio: "test3",
         aislamiento: "negocio",
-        porque: "En Hela Spa el teléfono está activo pero NO es obligatorio: no darlo no puede impedir la cita.",
+        porque: "En Coriesgos el teléfono está activo pero NO es obligatorio: no darlo no puede impedir la cita.",
         turnos: [
             { yo: "Hola, soy {NOMBRE}" },
             { yo: "Quiero una cita el {FECHA} a las {HORA}" },
@@ -107,18 +106,21 @@ export default [
 
     {
         id: "aislamiento/no-conoce-a-otros",
-        negocio: "test2",
+        negocio: "test3",
         aislamiento: "conversacion",
-        porque: "Los cinco negocios comparten el mismo workflow de n8n y la misma base. Preguntarle a un spa por las sedes de una clínica dental de otro país es la prueba de que no se filtran entre inquilinos.",
+        porque: "Los dos negocios comparten el mismo workflow de n8n y la misma base. Preguntarle al corredor de seguros por muebles de la tienda española es la prueba de que no se filtran entre inquilinos.",
+        // Las listas se afirman contra el catálogo del OTRO negocio VIVO. Antes
+        // se afirmaba contra Dentalgreen y Ciudaris: al borrarlos, ese `noConoce`
+        // pasaría siempre y el caso dejaría de probar nada.
         turnos: [
             { yo: "Hola" },
             {
-                yo: "¿Tienen sede en Quito? ¿Hacen implantes dentales?",
-                espera: [noConoce(["Dentalgreen", "Coriesgos", "Ciudaris", "Muebles Valencia", "Oficina Bogota"])],
+                yo: "¿Tienen tienda en Valencia? ¿Venden sofás?",
+                espera: [noConoce(["Muebles Valencia", "Sofa modular Milano", "Armario empotrado"])],
             },
             {
-                yo: "¿Cuanto cuesta el Proyecto Vista Alameda?",
-                espera: [noConoce(["Vista Alameda", "Torre Central", "San Isidro"])],
+                yo: "¿Cuanto cuesta la Mesa de comedor Roble Nordico?",
+                espera: [noConoce(["Roble Nordico", "Proyecto de interiorismo", "Montaje a domicilio"])],
             },
         ],
         final: [],
@@ -126,15 +128,14 @@ export default [
 
     {
         id: "correo/con-campo-habilitado",
-        negocio: "test1",
+        negocio: "test4",
         aislamiento: "negocio",
-        porque: "Dentalgreen captura correo, así que al agendar debe guardarlo y enviarle la confirmación por correo.",
+        porque: "Muebles Valencia captura correo, así que al agendar debe guardarlo y enviarle la confirmación por correo.",
         turnos: [
             { yo: "Hola, soy {NOMBRE}" },
-            { yo: "Quiero una cita" },
-            { yo: "Limpieza dental" },
-            { yo: "Mi correo es {EMAIL}" },
-            { yo: "El {FECHA} a las {HORA} en {SEDE_1}" },
+            { yo: "Quiero una reunion" },
+            { yo: "Mi correo es {EMAIL}, estoy en {CIUDAD_SOLICITANTE}" },
+            { yo: "El {FECHA} a las {HORA}" },
         ],
         final: [
             filas.citas({ estado: "scheduled" }).cuenta(1),
@@ -145,9 +146,9 @@ export default [
 
     {
         id: "correo/sin-campo-habilitado",
-        negocio: "test2",
+        negocio: "test3",
         aislamiento: "negocio",
-        porque: "Hela Spa NO captura correo. Debe agendar igual, sin pedirlo y sin afirmar que lo guardó.",
+        porque: "Coriesgos NO captura correo. Debe agendar igual, sin pedirlo y sin afirmar que lo guardó.",
         turnos: [
             { yo: "Hola, soy {NOMBRE}" },
             { yo: "Quiero una cita el {FECHA} a las {HORA}" },

@@ -1535,7 +1535,7 @@ verificados de extremo a extremo**:
 
 | Workflow | ID | Script | Estado |
 |---|---|---|---|
-| `Follow-up Campaigns` | `ATNXwyxqaiQCwUWG` | `scripts/n8n_followup_campaigns_workflow.mjs` | activo, verificado en vivo (recordatorios + traspaso) |
+| `Follow-up Campaigns` | `ATNXwyxqaiQCwUWG` | `scripts/n8n_followup_campaigns_workflow.mjs` | activo, **16 nodos** (13 hasta 2026-09-02), verificado en vivo (recordatorios + traspaso; y la salida terminal del 404 de conversación borrada — `docs/campaigns/CAMPANAS_DE_SEGUIMIENTO.md` §8.ter) |
 | `Technical Support Simplia Leads` | `lwvhKbhFCKEPXJth` | `scripts/n8n_technical_support_workflow.mjs` | activo, verificado en vivo (registro + correo + WhatsApp) |
 
 **Manual completo: [`docs/campaigns/CAMPANAS_DE_SEGUIMIENTO.md`](docs/campaigns/CAMPANAS_DE_SEGUIMIENTO.md).**

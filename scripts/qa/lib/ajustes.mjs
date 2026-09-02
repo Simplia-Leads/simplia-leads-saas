@@ -17,13 +17,17 @@ import { SUPABASE_URL } from "../bot-conversation.mjs";
 const ANON = process.env.SUPABASE_ANON_KEY
     || "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImltZmd2dGNxaXNrbnp1eXpoc3VyIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODI5MDY0MTIsImV4cCI6MjA5ODQ4MjQxMn0.udeekvZ9lyygdysD1IXKRg0fjlKIUPGNqa4dcq-_CjE";
 
-/** `company_admin` de cada negocio de prueba (verificado en `user_profiles`). */
+/**
+ * `company_admin` de cada negocio de prueba (verificado en `user_profiles`).
+ *
+ * Quedan dos desde el 2026-09-02. Las cuentas de `test1`, `test2` y `test5`
+ * (`paolo.bertini@`, `gerencia+test2@`, `jose.moscoso@`) se borraron junto con
+ * sus organizaciones: eran su única pertenencia, así que `purge_organization_data`
+ * se llevó también su fila de `auth.users`. No sirve resucitarlas aquí.
+ */
 export const ADMINS = {
-    test1: "paolo.bertini@simpliaconsulting.com",
-    test2: "gerencia+test2@simpliaconsulting.com",
     test3: "justin.gomezcoello@simpliaconsulting.com",
     test4: "gerencia+test4@simpliaconsulting.com",
-    test5: "jose.moscoso@simpliaconsulting.com",
 };
 
 /**

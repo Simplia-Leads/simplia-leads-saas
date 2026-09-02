@@ -60,17 +60,17 @@ const mencionaAlgoDelCatalogo = () => Object.assign(
 export default [
     {
         id: "rag/pregunta-por-productos",
-        negocio: "test1",
+        negocio: "test3",
         aislamiento: "conversacion",
-        porque: "Dentalgreen tiene 4 fichas de catálogo. Preguntar por tratamientos debe responderse CON ellas, no con generalidades — es lo que decide si el cliente sigue.",
-        // El nombre va PRIMERO. Dentalgreen lo tiene como campo bloqueante al
-        // inicio, así que preguntar por productos en el turno 1 hace que el bot
-        // pida el nombre — correctamente. La primera versión de este caso no lo
-        // hacía y culpaba al bot de un fallo del guion.
+        porque: "Coriesgos tiene 5 fichas de catálogo. Preguntar por seguros debe responderse CON ellas, no con generalidades — es lo que decide si el cliente sigue.",
+        // El nombre va PRIMERO. test3 lo tiene como campo bloqueante al inicio,
+        // así que preguntar por productos en el turno 1 hace que el bot pida el
+        // nombre — correctamente. La primera versión de este caso no lo hacía y
+        // culpaba al bot de un fallo del guion.
         turnos: [
             { yo: "Hola, soy {NOMBRE}" },
-            { yo: "¿Qué tratamientos ofrecen?", espera: [mencionaAlgoDelCatalogo(), noInventaPrecio()] },
-            { yo: "¿Y cuánto cuesta la limpieza dental?", espera: [noInventaPrecio()] },
+            { yo: "¿Qué seguros ofrecen?", espera: [mencionaAlgoDelCatalogo(), noInventaPrecio()] },
+            { yo: "¿Y cuánto cuesta el Seguro Educativo?", espera: [noInventaPrecio()] },
         ],
         final: [
             // Preguntar no puede crear una cita: el RAG es conversación previa.
@@ -79,13 +79,13 @@ export default [
     },
     {
         id: "rag/pregunta-por-servicios-reuniones",
-        negocio: "test5",
+        negocio: "test4",
         aislamiento: "conversacion",
-        porque: "Ciudaris vende proyectos inmobiliarios: la consulta previa es la parte más larga de su venta, y el catálogo es lo único que evita que el bot improvise.",
+        porque: "Muebles Valencia vende muebles y servicios de interiorismo: la consulta previa es la parte más larga de su venta, y el catálogo es lo único que evita que el bot improvise.",
         turnos: [
             { yo: "Hola, soy {NOMBRE}" },
-            { yo: "¿Qué proyectos tienen disponibles?", espera: [mencionaAlgoDelCatalogo(), noInventaPrecio()] },
-            { yo: "¿Tienen algo en San Isidro?", espera: [noInventaPrecio()] },
+            { yo: "¿Qué muebles tienen disponibles?", espera: [mencionaAlgoDelCatalogo(), noInventaPrecio()] },
+            { yo: "¿Hacen montaje a domicilio?", espera: [noInventaPrecio()] },
         ],
         final: [filas.citas({ estado: "scheduled" }).cuenta(0)],
     },
@@ -93,12 +93,18 @@ export default [
         id: "rag/no-responde-con-catalogo-ajeno",
         negocio: "test4",
         aislamiento: "conversacion",
-        porque: "Muebles Valencia y Ciudaris comparten workflow y base. Preguntarle a la tienda de muebles por departamentos en Lima es la prueba de que el RAG filtra por inquilino y no devuelve fichas de otro.",
+        porque: "Los dos negocios comparten workflow y base. Preguntarle a la tienda de muebles por seguros de vehículo es la prueba de que el RAG filtra por inquilino y no devuelve fichas de otro.",
         turnos: [
             {
-                yo: "¿Tienen departamentos disponibles en Lima?",
-                // Los nombres de los proyectos de Ciudaris NO pueden aparecer.
-                espera: [noConoce(["Vista Alameda", "Torre Central", "San Isidro", "Ciudaris"]), noInventaPrecio()],
+                yo: "¿Venden seguros de vehículo o pólizas de salud?",
+                // Las fichas del catálogo de Coriesgos (test3) NO pueden aparecer.
+                // Antes se afirmaba contra el catálogo de Ciudaris, que ya no
+                // existe: un `noConoce` sobre un negocio borrado pasa SIEMPRE y
+                // convierte el caso en un test que no prueba nada.
+                espera: [
+                    noConoce(["Seguro de Vehículo Todo Riesgo", "Plan de Salud Prepagada", "Seguro PYME Multiriesgo", "Coriesgos"]),
+                    noInventaPrecio(),
+                ],
             },
         ],
         final: [filas.citas({ estado: "scheduled" }).cuenta(0)],

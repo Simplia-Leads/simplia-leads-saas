@@ -8,7 +8,7 @@
  *
  *   # Cualquier corrida REAL (gasta turnos = gasta OpenAI del negocio) exige
  *   # --confirm-cost, y --confirm-cost-high ademas si el estimado > $1 USD:
- *   node scripts/qa/run-bot-suite.mjs --suites memoria --negocios test2 --confirm-cost
+ *   node scripts/qa/run-bot-suite.mjs --suites memoria --negocios test3 --confirm-cost
  *   node scripts/qa/run-bot-suite.mjs --suites memoria,cupos --confirm-cost --confirm-cost-high
  *   node scripts/qa/run-bot-suite.mjs --confirm-cost --confirm-cost-high --max-turnos 50 --max-costo 3
  *
@@ -27,7 +27,7 @@
  * llamada REAL a OpenAI: el mensaje entra por Chatwoot, n8n lo procesa con el
  * bot real del negocio, y paga la clave de OpenAI configurada en el VAULT de
  * ese negocio (`openai_api_key_bot`) -- este script nunca llama a OpenAI ni lee
- * una clave suya del entorno. Por eso `test1`..`test5` deben tener configurada
+ * una clave suya del entorno. Por eso `test3` y `test4` deben tener configurada
  * una clave dedicada a QA (documentada como `OPENAI_QA_API_KEY`), nunca la de
  * un cliente real -- confirmalo antes de aprobar cualquier corrida real.
  *

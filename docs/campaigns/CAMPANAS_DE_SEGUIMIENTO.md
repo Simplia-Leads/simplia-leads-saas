@@ -173,13 +173,18 @@ con el número exacto de mensajes que puede consumir un lead que nunca responda.
 
 ### 4.4 Workflow de n8n — `Follow-up Campaigns` (`ATNXwyxqaiQCwUWG`)
 
-13 nodos. Se genera desde el repo con `scripts/n8n_followup_campaigns_workflow.mjs`.
+16 nodos (13 hasta el 2026-09-02; ver §8.ter). Se genera desde el repo con
+`scripts/n8n_followup_campaigns_workflow.mjs`.
 
 ```
 Every 5 Minutes
   → Claim Due Follow-ups           select * from public.claim_due_followups(200)
   → Fetch Conversation State       GET conversations/{id}?include_contact=1
-  → Conversation Reachable?        no → Release Failed Claim (borra el reclamo, reintentará)
+                                   (fullResponse + neverError: expone el código HTTP)
+  → Conversation Reachable?        no → Conversation Deleted?
+  →                                       ├─ 404/410 → Mark Conversation Missing
+  →                                       │              → Close Missing Claim  ('skipped', terminal)
+  →                                       └─ resto     → Release Failed Claim   ('failed', reintenta)
   → Lead Still Eligible?           no → Skip Follow-up (queda registrado con su motivo)
   → Route Step
        ├─ reminder → Send Follow-up Message  → Mark Follow-up Sent
@@ -402,6 +407,71 @@ fila en `sent`. Camino de traspaso completo, de punta a punta.
 > porque no hay ningún workflow que lo cierre, bloqueando ese paso para esa conversación. Si hace
 > falta mirar sin tocar, envolver en `begin; … rollback;`.
 
+## 8.ter Una conversación borrada en Chatwoot se reclamaba cada 5 minutos (2026-09-02)
+
+**El fallo.** Dentro de Chatwoot una persona puede borrar una conversación. Cuando eso pasaba,
+`claim_due_followups` la seguía eligiendo — lee `public.n8n_chat_histories`, que no se limpia nunca —,
+n8n no la encontraba, y el IF mandaba el item a `Release Failed Claim`. Pero `'failed'` **BORRA** la
+fila de `n8n_followups_sent` precisamente para poder reintentar, así que el tick siguiente reclamaba
+exactamente lo mismo. Para algo definitivo eso no converge: se repetía **cada 5 minutos** hasta
+agotar la ventana de gracia del paso (5-60 min), y luego otra vez con `step_2` y otra con el traspaso.
+
+`'failed'` no estaba mal escrito: está pensado para un fallo **transitorio**. Lo que faltaba era
+distinguir "no pude leerla ahora" de "ya no existe".
+
+**El arreglo, en dos capas que se cubren entre sí.**
+
+1. **En el workflow.** `Fetch Conversation State` pasa a `fullResponse + neverError` para poder leer
+   el `statusCode`; un nodo nuevo `Conversation Deleted?` separa `404/410` del resto; y en ese caso
+   `Mark Conversation Missing` escribe `pipeline_stage = 'conversation_missing'`. Como
+   `eligible_stages` es una lista de **inclusión** y ese valor no está en su vocabulario, ningún
+   negocio puede seleccionarlo: la conversación **sale sola de la campaña**, el mismo cierre
+   automático que ya usaba `seguimiento_humano`. Después `Close Missing Claim` cierra el reclamo
+   como `'skipped'`.
+2. **En SQL** (`20260902120000_campaign_skip_deleted_conversations.sql`). `claim_due_followups` deja
+   de elegir conversaciones con lápida en `cw.conversation_source_tombstones`. Cubre lo que la capa 1
+   no puede: la conversación borrada **mientras no vencía ningún paso** (nunca hubo 404 que
+   detectar) y el caso de que aquella escritura fallara.
+
+**Tres decisiones que no hay que invertir.**
+
+- **`404` sí, `>= 400` no.** Sin el código HTTP, un 404 y un 500 llegan idénticos. Marcar por 5xx
+  significaría dar por **borradas conversaciones vivas de todos los negocios a la vez** durante un
+  apagón de Chatwoot. Un 401 por token rotado también se trata como transitorio a propósito.
+- **`responseFormat` se deja sin fijar.** Con `"json"`, un 404 que devuelva `text/html` revienta al
+  parsear, el item llega sin `statusCode` y se clasifica como transitorio: justo lo contrario.
+- **El estado terminal es `'skipped'`, no uno nuevo.** `'skipped'` ya significa "conserva la fila
+  como evidencia y no reintentes", y el motivo se pinta solo bajo la insignia «Omitido» en
+  `/campanas`. Un estado nuevo obligaría a tocar el CHECK y **cinco** archivos de frontend
+  (`CampaignSettingsClient` degrada lo desconocido a `'claimed'`, que se muestra como «En curso»: un
+  borrado quedaría reportado como *en progreso para siempre*). Además, con `'skipped'` **los dos
+  órdenes de despliegue son seguros**; con un estado nuevo, desplegar n8n antes que la migración deja
+  el reclamo en `'claimed'` para siempre.
+
+**Hallazgos negativos — lo que se probó y se descartó.**
+
+- **No se replicó el patrón del flujo antiguo mono-negocio**, que marcaba `conversation_missing` al
+  fallar el fetch. Ese flujo no miraba el código HTTP, así que una caída de Chatwoot marcaba como
+  borradas conversaciones vivas.
+- **No se filtra por `cw.conversation_inventory_state.consecutive_missing_scans`.** A 1 es demasiado
+  débil (una paginación lenta bastaría para saltarse una conversación viva) y a ≥2 la propia
+  `reconcile_conversation_inventory` pone la lápida **y borra esa fila**, así que el contador nunca
+  se queda alto. La lápida es el registro duradero; el contador es andamio.
+- **No se creó tabla ni columna nueva.** La detección de borrados ya existía desde el 2026-08-20 y ya
+  funcionaba: 15 lápidas reales en producción al hacer este cambio.
+
+**Verificación (2026-09-02).** Migración aplicada con `supabase db push` (ledger sin deriva). Sobre
+la base real y dentro de `begin; … rollback;`: montando una campaña sobre Test 3 con una conversación
+que vencía, **sin lápida reclama 1 y con lápida reclama 0**; comprobado después que la transacción no
+dejó residuos (0 ajustes, 0 reclamos, 0 lápidas de prueba). El workflow quedó en 16 nodos, `active =
+true` y con su `errorWorkflow` intacto; `npm run verify:n8n` da **9/9** en campañas (las 5 de siempre
+más 4 nuevas) y `n8n_export_workflows.mjs --check` no reporta deriva. `npm run test:unit`: 1345
+aserciones, 0 fallos.
+
+> Dato que conviene tener presente al leer esto: cuando se hizo el cambio,
+> `public.organization_campaign_settings` estaba **vacía** — ningún negocio tenía campañas
+> encendidas. El arreglo es **preventivo**; no había nada roto en producción.
+
 ## 9. Dónde viven los workflows (y por qué hay que moverlos a mano)
 
 Los dos van en la carpeta **«Simplia Leads SaaS»** (`EfwBITjGggj1DR7f`) del proyecto
@@ -459,4 +529,12 @@ select * from public.n8n_followups_sent where organization_id = '<org>' order by
 ```
 
 Un `status = 'skipped'` no es un fallo: significa que el lead dejó de ser elegible entre el reclamo y
-el envío (normalmente porque una persona ya lo estaba atendiendo).
+el envío. Hay dos motivos, y el texto de `skip_reason` los distingue: una persona ya lo estaba
+atendiendo, o **la conversación fue borrada en Chatwoot** (§8.ter).
+
+```sql
+-- 5. ¿Alguien borró conversaciones en Chatwoot? (las saca de la campaña)
+select t.chatwoot_conversation_id, t.detected_at, t.deletion_reason
+from cw.conversation_source_tombstones t
+where t.organization_id = '<org>' order by t.detected_at desc limit 20;
+```

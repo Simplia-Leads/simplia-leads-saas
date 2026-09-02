@@ -1331,6 +1331,16 @@ pasó con las URLs de Chatwoot, 8 horas en verde sin mandar nada porque el flujo
 y esa fila queda `claimed` para siempre si ningún workflow la cierra (inspeccionar dentro de
 `begin; … rollback;`).
 
+**Actualización 2026-09-02 — el workflow pasó a 16 nodos y `failed` cambió de alcance.** Una conversación
+que una persona borra dentro de Chatwoot se reclamaba **cada 5 minutos** hasta agotar la ventana de gracia,
+y otra vez con `step_2` y con el traspaso: el único camino de "no pude leerla" liberaba como `'failed'`, que
+**borra** la fila justo para reintentar. Ahora `'failed'` es **solo para fallos transitorios** (5xx, red,
+token rotado); un `404/410` va por el nodo nuevo `Conversation Deleted?`, escribe
+`pipeline_stage = 'conversation_missing'` — que no está en el vocabulario de `eligible_stages`, así que la
+conversación sale sola de la campaña — y cierra el reclamo como `'skipped'`. En SQL, `claim_due_followups`
+además excluye las lápidas de `cw.conversation_source_tombstones` (migración `20260902120000`).
+Post-mortem, decisiones y alternativas descartadas: `docs/campaigns/CAMPANAS_DE_SEGUIMIENTO.md` §8.ter.
+
 ### 36.2 Manejador de errores común de n8n
 
 `Technical Support Simplia Leads` (`lwvhKbhFCKEPXJth`), generado desde

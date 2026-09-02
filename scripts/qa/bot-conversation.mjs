@@ -26,12 +26,25 @@ const WEBHOOKS = {
     meetings: "https://primary-production-407f7.up.railway.app/webhook/d0a94982-0199-4cf8-9a10-fc517a470caa",
 };
 
+/**
+ * El banco de pruebas son DOS negocios desde el 2026-09-02.
+ *
+ * Antes eran cinco. `test1` (Dentalgreen), `test2` (Hela Spa) y `test5`
+ * (Ciudaris) se eliminaron por completo — organización, proyecto BRE, su
+ * Chatwoot autohospedado y sus datos — porque mantener cinco instancias en
+ * Railway solo para QA costaba dinero todos los meses. Qué cubre cada uno de los
+ * que quedan, y qué cobertura se fue con ellos, está en
+ * `docs/qa/BATERIA_CONVERSACIONAL.md`.
+ *
+ * Los dos que quedan NO son intercambiables: uno es de citas y el otro de
+ * reuniones, y entre los dos sostienen los dos lados de casi todos los pares que
+ * la batería necesita (con árbol / sin árbol, captura correo / no lo captura,
+ * cupo 1 / cupo 3, América / Europa). Quitar cualquiera de los dos deja la
+ * batería sin control negativo.
+ */
 export const NEGOCIOS = {
-    test1: { objetivo: "appointments", org: "Test 1 Leads SaaS", proyecto: "149bf1e1-c319-49ac-991d-b123dcbcc5ec", nombre: "Dentalgreen (citas)" },
-    test2: { objetivo: "appointments", org: "Test 2 Leads SaaS", proyecto: "f3b07a5d-79d1-4c90-ab97-426e4c567a78", nombre: "Hela Spa (citas)" },
     test3: { objetivo: "appointments", org: "Test 3 Leads SaaS", proyecto: "c17cce97-577d-42be-96b3-73717a37dd1b", nombre: "Coriesgos (citas)" },
     test4: { objetivo: "meetings", org: "Test 4 Leads SaaS", proyecto: "2cd01495-ebfb-4262-834d-e96021f3ea04", nombre: "Muebles Valencia (reuniones)" },
-    test5: { objetivo: "meetings", org: "Test 5 Leads SaaS", proyecto: "8b677523-de65-4253-ae57-8a905dd9f131", nombre: "Ciudaris (reuniones)" },
 };
 
 /**
@@ -298,7 +311,7 @@ if (import.meta.url === `file://${process.argv[1]?.replace(/\\/g, "/")}`
     || process.argv[1]?.endsWith("bot-conversation.mjs")) {
     const [clave, ...mensajes] = process.argv.slice(2);
     if (!clave || !mensajes.length) {
-        console.error('Uso: node scripts/qa/bot-conversation.mjs test1 "Hola" "Quiero una cita"');
+        console.error('Uso: node scripts/qa/bot-conversation.mjs test3 "Hola" "Quiero una cita"');
         process.exit(2);
     }
     const n = await resolverNegocio(clave);

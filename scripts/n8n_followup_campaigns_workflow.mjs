@@ -151,13 +151,29 @@ export const buildWorkflow = () => ({
                     // negocios, cada uno contra su propia instancia de Chatwoot.
                     parameters: [{ name: "api_access_token", value: `=${claimExpr("chatwoot_api_token")}` }],
                 },
-                options: {},
+                // `fullResponse` expone el CÓDIGO HTTP y `neverError` impide que
+                // un 404 haga saltar el nodo. Sin el código no se puede
+                // distinguir "una persona borró esta conversación" (404,
+                // definitivo) de "Chatwoot está caído" (5xx o red, transitorio),
+                // y confundirlos significaría dar por borradas conversaciones
+                // VIVAS de todos los negocios a la vez durante un apagón.
+                //
+                // `responseFormat` se deja SIN fijar a propósito: con "json", un
+                // 404 que devuelva text/html reventaría al parsear, el item
+                // llegaría sin `statusCode` y se trataría como transitorio, que
+                // es justo lo contrario de lo que toca.
+                //
+                // OJO: con `fullResponse` la respuesta pasa a colgar de `body`.
+                // Los dos IF de abajo leen `$json.body.*`; leer `$json.id` daría
+                // "inalcanzable" SIEMPRE, en verde y sin avisar.
+                options: { response: { response: { fullResponse: true, neverError: true } } },
             },
             type: "n8n-nodes-base.httpRequest",
             typeVersion: 4.2,
             position: [560, 300],
             name: "Fetch Conversation State",
-            // Una conversación borrada en Chatwoot no puede tumbar el lote entero.
+            // Con `neverError` el nodo ya no salta por un código HTTP; esto cubre
+            // lo que queda: DNS, TLS, timeout. Esos items llegan SIN `statusCode`.
             onError: "continueRegularOutput",
             alwaysOutputData: true,
         },
@@ -168,7 +184,9 @@ export const buildWorkflow = () => ({
                     conditions: [
                         {
                             id: "fetch-ok",
-                            leftValue: "={{ $json.id != null }}",
+                            // `$json.body.id`, no `$json.id`: el nodo de arriba usa
+                            // `fullResponse`, así que la respuesta cuelga de `body`.
+                            leftValue: "={{ $json.body?.id != null }}",
                             rightValue: "",
                             operator: { type: "boolean", operation: "true", singleValue: true },
                         },
@@ -194,7 +212,9 @@ export const buildWorkflow = () => ({
                             // bot para ese lead (N8N_WORKFLOW.md §18). Si está
                             // marcado, lo lleva una persona y la campaña no debe
                             // escribir encima.
-                            leftValue: `={{ (($json.meta?.sender?.custom_attributes?.agente ?? false) === false) && !(($json.labels ?? []).some(label => ${JSON.stringify(TERMINAL_LABELS)}.includes(label))) }}`,
+                            // Se lee de `$json.body.*` porque `Fetch Conversation
+                            // State` usa `fullResponse`.
+                            leftValue: `={{ (($json.body.meta?.sender?.custom_attributes?.agente ?? false) === false) && !(($json.body.labels ?? []).some(label => ${JSON.stringify(TERMINAL_LABELS)}.includes(label))) }}`,
                             rightValue: "",
                             operator: { type: "boolean", operation: "true", singleValue: true },
                         },
@@ -208,6 +228,38 @@ export const buildWorkflow = () => ({
             typeVersion: 2.2,
             position: [1000, 220],
             name: "Lead Still Eligible?",
+        },
+        {
+            parameters: {
+                conditions: {
+                    options: { caseSensitive: true, leftValue: "", typeValidation: "loose", version: 2 },
+                    conditions: [
+                        {
+                            id: "deleted-in-chatwoot",
+                            // 404 = borrada (o de otra cuenta: para este negocio es
+                            // lo mismo). 410 por si Chatwoot lo cambiara algún día.
+                            //
+                            // Todo lo demás -- 5xx, un 401 por un token rotado, o un
+                            // item de `onError` sin `statusCode` -- es TRANSITORIO y
+                            // va a `Release Failed Claim`, que borra el reclamo para
+                            // que el tick siguiente lo reintente dentro de su ventana
+                            // de gracia. Nada de rangos abiertos tipo `>= 400`: eso
+                            // metería los 5xx y daría por borradas conversaciones
+                            // vivas durante un apagón de Chatwoot.
+                            leftValue: "={{ [404, 410].includes($json.statusCode) }}",
+                            rightValue: "",
+                            operator: { type: "boolean", operation: "true", singleValue: true },
+                        },
+                    ],
+                    combinator: "and",
+                },
+                looseTypeValidation: true,
+                options: {},
+            },
+            type: "n8n-nodes-base.if",
+            typeVersion: 2.2,
+            position: [1000, 440],
+            name: "Conversation Deleted?",
         },
         {
             parameters: {
@@ -320,10 +372,35 @@ export const buildWorkflow = () => ({
             `${claim("followup_id")}, 'lead atendido por una persona o conversacion ya cerrada'`,
         ),
         postgresNode(
+            "Mark Conversation Missing",
+            [1220, 540],
+            // ESTO es lo que impide que step_2 y el traspaso vuelvan a intentarlo:
+            // `conversation_missing` NO está en el vocabulario de `eligible_stages`
+            // (CHECK de organization_campaign_settings), así que ningún negocio
+            // puede seleccionarlo y `claim_due_followups` deja de devolver la
+            // conversación. Es el mismo cierre automático que ya usa
+            // `seguimiento_humano`.
+            "update public.n8n_chat_histories\nset pipeline_stage = 'conversation_missing'\nwhere bre_project_id = $1::uuid\n  and conversation_id = $2;",
+            `${claim("bre_project_id")}, ${claim("conversation_id")}`,
+        ),
+        postgresNode(
+            "Close Missing Claim",
+            [1440, 540],
+            // 'skipped' y NO 'failed': 'failed' BORRA la fila y el tick siguiente
+            // reclamaría lo mismo otra vez, en bucle cada 5 minutos. 'skipped' la
+            // conserva como evidencia y bloquea el reintento de este paso. No hace
+            // falta un estado nuevo: el motivo se lee tal cual bajo la insignia
+            // "Omitido" en /campanas.
+            "select public.release_followup_claim($1::uuid, 'skipped', $2);",
+            `${claim("followup_id")}, 'la conversacion fue borrada en Chatwoot'`,
+        ),
+        postgresNode(
             "Release Failed Claim",
-            [1000, 440],
-            // 'failed' BORRA el reclamo, así que el siguiente tick lo reintenta
-            // mientras siga dentro de su ventana de gracia.
+            [1220, 700],
+            // Solo fallos TRANSITORIOS (5xx, red, token rotado). 'failed' BORRA el
+            // reclamo, así que el siguiente tick lo reintenta mientras siga dentro
+            // de su ventana de gracia. Una conversación BORRADA no pasa por aquí:
+            // se va por `Conversation Deleted?` a la salida terminal.
             "select public.release_followup_claim($1::uuid, 'failed', $2);",
             `${claim("followup_id")}, 'no se pudo leer la conversacion en Chatwoot'`,
         ),
@@ -335,9 +412,18 @@ export const buildWorkflow = () => ({
         "Conversation Reachable?": {
             main: [
                 [{ node: "Lead Still Eligible?", type: "main", index: 0 }],
+                // No se libera como 'failed' a ciegas: primero hay que saber si
+                // Chatwoot dijo 404 (borrada, definitivo) o falló (transitorio).
+                [{ node: "Conversation Deleted?", type: "main", index: 0 }],
+            ],
+        },
+        "Conversation Deleted?": {
+            main: [
+                [{ node: "Mark Conversation Missing", type: "main", index: 0 }],
                 [{ node: "Release Failed Claim", type: "main", index: 0 }],
             ],
         },
+        "Mark Conversation Missing": { main: [[{ node: "Close Missing Claim", type: "main", index: 0 }]] },
         "Lead Still Eligible?": {
             main: [
                 [{ node: "Route Step", type: "main", index: 0 }],

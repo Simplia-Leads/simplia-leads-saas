@@ -444,18 +444,26 @@ fragmento) toda pregunta se parece un poco "al documento entero", que es
 justamente lo que estrecha la separación. Se ajusta con
 `scripts/n8n_tune_rag_threshold.mjs`.
 
-### 8.2 Estado de los cinco negocios de prueba
+### 8.2 Estado de los negocios de prueba
+
+**Actualizado 2026-09-02**, cuando el banco bajó de cinco negocios a dos
+(Dentalgreen, Hela Spa y Ciudaris se eliminaron por completo). Verificado contra
+`bre.catalog_items` y `bre.qualifying_config`, no contra la versión anterior de
+esta tabla — que decía que Coriesgos no tenía **ni catálogo ni preguntas filtro**,
+falso desde el 2026-08-24.
 
 | # | Negocio | Objetivo | Catálogo | Preguntas filtro |
 |---|---|---|---|---|
-| 1 | Dentalgreen | citas | 4 fichas + 2 documentos | sí, captura producto |
-| 2 | Hela Spa | citas | — | — |
-| 3 | Coriesgos | citas | — | — |
-| 4 | Muebles Valencia | reuniones | 5 fichas + 2 documentos | **no** |
-| 5 | Ciudaris | reuniones | 4 fichas + 2 documentos | sí, producto + inversión |
+| 3 | Coriesgos | citas | 5 fichas | **sí**, 3 preguntas: producto + necesidad + inversión, con descalificación |
+| 4 | Muebles Valencia | reuniones | 5 fichas | **no** |
 
-Test 4 es el caso que **antes era imposible**: reuniones sin preguntas filtro.
-Los documentos de prueba están versionados en `docs/qa/catalogo-rag/`.
+Test 4 sigue siendo el caso que **antes era imposible**: reuniones sin preguntas
+filtro. Y Test 3 cubre ahora el árbol completo — es el único con una opción que
+**descalifica** y otra de **selección múltiple**.
+
+Los documentos de prueba están versionados en `docs/qa/catalogo-rag/`. Los de los
+negocios eliminados (`dentalgreen_*`, `ciudaris_*`) se conservan como material de
+prueba reutilizable, aunque ya no haya un negocio donde ingerirlos.
 
 ## 9. Pruebas
 
