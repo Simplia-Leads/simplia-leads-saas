@@ -76,10 +76,23 @@ const ACTION_LABELS: Record<string, string> = {
     reject_payment: "Rechazar pago",
 };
 
+/**
+ * Resumen legible del payload congelado. El JSON crudo era lo que se veía en
+ * las filas de "Eliminar negocio" (`{"confirmName":"Test 5 Leads SaaS"}`) —
+ * quien aprueba necesita reconocer de un vistazo SOBRE QUÉ está decidiendo,
+ * que es justo el punto del control de cuatro ojos.
+ */
 const describePayload = (request: ApprovalRequestRow) => {
-    const roleCode = request.payload?.roleCode;
+    const payload = request.payload ?? {};
+    const roleCode = payload.roleCode;
     if (typeof roleCode === "string") return `Rol: ${roleCode}`;
-    return JSON.stringify(request.payload);
+    const confirmName = payload.confirmName;
+    if (typeof confirmName === "string") return `Negocio: ${confirmName}`;
+    const name = payload.name;
+    if (typeof name === "string") return `Nombre: ${name}`;
+    const code = payload.code;
+    if (typeof code === "string") return `Código: ${code}`;
+    return JSON.stringify(payload);
 };
 
 interface PendingDecision {
@@ -113,7 +126,19 @@ export const ApprovalsPanel = () => {
             toast.success(variables.decision === "approved" ? "Solicitud aprobada y ejecutada." : "Solicitud rechazada.");
             void refresh();
         },
-        onError: (error) => toast.error(error instanceof Error ? error.message : "No se pudo decidir la solicitud."),
+        // Refrescar TAMBIÉN al fallar, no sólo al acertar: decideApprovalRequest
+        // marca la solicitud `approved` ANTES de ejecutar y la deja en `failed`
+        // si el ejecutor revienta — o sea, el estado del servidor SÍ cambió
+        // aunque la llamada nos devuelva error. Sin este refresh la fila seguía
+        // pintándose "Pendiente" con los botones activos, y el segundo clic
+        // devolvía "Esa solicitud ya no está pendiente (estado: failed)", que
+        // parece un problema de permisos cuando en realidad es un fallo de
+        // ejecución ya ocurrido. Pasó en producción el 2026-09-02 al aprobar
+        // "Eliminar negocio" (ver docs/operacion/BORRADO_DE_NEGOCIO.md §7).
+        onError: (error) => {
+            toast.error(error instanceof Error ? error.message : "No se pudo decidir la solicitud.");
+            void refresh();
+        },
     });
 
     const requests = query.data?.requests ?? [];

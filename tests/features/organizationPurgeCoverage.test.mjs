@@ -198,3 +198,82 @@ test("los DOS llamadores del purge comparten el parseo del contrato", () => {
         );
     }
 });
+
+/**
+ * Estado FINAL de cada FK declarada en las migraciones, resolviendo
+ * redeclaraciones: gana la última `add constraint` en orden de versión, que es
+ * como las aplica Postgres.
+ */
+const readForeignKeyDeclarations = () => {
+    const finalByName = new Map();
+
+    for (const file of readdirSync(migrationsDir).filter((name) => name.endsWith(".sql")).sort()) {
+        const sql = readFileSync(path.join(migrationsDir, file), "utf8");
+        // Comentarios fuera: la migración del arreglo cita el texto del error
+        // original, que contiene el nombre de la constraint.
+        const stripped = sql.replace(/--[^\n]*/g, "");
+
+        for (const statement of stripped.split(";")) {
+            const declaration = /add\s+constraint\s+([a-z0-9_]+)\s+foreign\s+key\b/i.exec(statement);
+            if (!declaration) continue;
+            const referenced = /references\s+([a-z0-9_.]+)/i.exec(statement);
+            finalByName.set(declaration[1], {
+                file,
+                referencedTable: referenced ? referenced[1].toLowerCase() : "",
+                blocksDelete: /on\s+delete\s+(no\s+action|restrict)/i.test(statement),
+                deferrable: /\bdeferrable\b/i.test(statement),
+            });
+        }
+    }
+
+    return finalByName;
+};
+
+test("ninguna FK hacia una tabla cw.*_v2 bloquea el CASCADE de borrar el negocio", () => {
+    // El fallo que esto previene YA ocurrió, en producción, el 2026-09-02:
+    // `conversations_current_v2_contact_fk` se declaró `on delete no action`
+    // (la única de las seis de la familia v2 que no era cascade). Todas las
+    // tablas cw.*_v2 cuelgan de `organizations` con `on delete cascade`, así
+    // que al borrar un negocio Postgres vacía contactos y conversaciones en un
+    // orden que NO garantiza; si tocaba contactos primero, la FK inmediata
+    // saltaba y abortaba la transacción entera.
+    //
+    // Resultado: era IMPOSIBLE borrar cualquier negocio con al menos una
+    // conversación. Afectaba a los dos llamadores del purge — /admin y el cron
+    // `cleanup-expired-trials`, que corre desatendido. Nada lo detectaba: el
+    // borrado de un negocio sin conversaciones sí funcionaba, así que parecía
+    // intermitente.
+    //
+    // `deferrable initially deferred` es la salida correcta y por eso se
+    // permite aquí: NO relaja qué está prohibido (dejar una conversación sin
+    // contacto sigue fallando), sólo mueve la comprobación al COMMIT, cuando
+    // el cascade ya vació ambos lados.
+    const offenders = [...readForeignKeyDeclarations().entries()]
+        .filter(([, fk]) => /^cw\.[a-z0-9_]+_v2$/.test(fk.referencedTable))
+        .filter(([, fk]) => fk.blocksDelete && !fk.deferrable)
+        .map(([name, fk]) => `  - ${name} → ${fk.referencedTable} (${fk.file})`);
+
+    assert.deepEqual(
+        offenders,
+        [],
+        "Estas FK apuntan a una tabla cw.*_v2 con ON DELETE NO ACTION/RESTRICT sin ser diferibles,\n"
+        + "así que rompen el borrado de todo negocio que tenga esas filas:\n"
+        + `${offenders.join("\n")}\n`
+        + "Usa `on delete cascade`, o `deferrable initially deferred` si quieres conservar la\n"
+        + "invariante pero comprobarla en el COMMIT (ver 20260902130000).",
+    );
+});
+
+test("la FK de conversación → contacto en v2 sigue siendo diferible", () => {
+    // Ancla explícita del arreglo: si alguien la redeclara inmediata "para
+    // endurecerla", el test de arriba ya lo cazaría, pero este nombra el caso
+    // concreto para que el mensaje de fallo lleve directo al post-mortem.
+    const fk = readForeignKeyDeclarations().get("conversations_current_v2_contact_fk");
+
+    assert.ok(fk, "Desapareció la declaración de conversations_current_v2_contact_fk.");
+    assert.ok(
+        fk.deferrable,
+        `${fk.file} volvió a declarar conversations_current_v2_contact_fk sin DEFERRABLE: eso deja `
+        + "otra vez imposible borrar un negocio con conversaciones (docs/operacion/BORRADO_DE_NEGOCIO.md §7).",
+    );
+});
