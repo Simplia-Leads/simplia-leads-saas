@@ -277,11 +277,35 @@ Agregado `leads.simpliaconsulting.com` al widget "SimpliaLeads Free Trial" por A
 
 **Verificación final en el navegador**: chunk correcto servido, `window.turnstile` presente, script de desafío inyectado, input `cf-turnstile-response` en el DOM y **sin error de dominio** (`110200` sería el síntoma si no estuviera autorizado). No emite token en el navegador automatizado — comportamiento correcto y esperado de Turnstile.
 
-### ⚠️ Pendiente de decisión: encender la validación
+### ✅ Validación de Turnstile ENCENDIDA (2026-09-01)
 
 Agregar el dominio **no** activa la protección. `billing_settings.free_trial.turnstile_required` sigue en **`false`** desde el 2026-08-06 (26 días), pese a que la documentación describía ese `false` como "una ventana de observación de 24h". El propio panel de Cloudflare lo denuncia: *"Siteverify isn't being called — the forms these widgets protect remain open to bots"*.
 
-Hoy el registro de prueba gratuita se apoya solo en las otras dos capas antiabuso (huella de correo + dominios desechables + límite por IP). **Ahora que el widget ya carga en el dominio nuevo, encenderlo es seguro** — es un `UPDATE` en `billing_settings`, sin redeploy. Se deja como decisión explícita del usuario por ser un cambio de comportamiento en el registro de clientes reales.
+**Encendido a pedido del usuario, tras estas comprobaciones previas** (ninguna asumida):
+
+1. **El código falla CERRADO**: `verifyTurnstileToken` devuelve `false` ante cualquier error (secreto ausente, red caída, respuesta malformada) — correcto, pero implica que **si el secreto fuera inválido, TODOS los registros se rechazarían**. Por eso se verificó antes.
+2. **`TURNSTILE_SECRET_KEY` existe** en los secretos del proyecto (34 en total).
+3. **El nombre de acción coincide en ambos lados**: el frontend envía `action="trial_signup"` y el backend lo contrasta con ese mismo valor. Si divergieran, todo token válido sería rechazado.
+4. **El widget renderiza en el dominio nuevo** (verificado en navegador real, §3.3).
+
+`UPDATE` aplicado conservando las 14 claves de `free_trial` intactas (se envió el objeto completo, no un `jsonb_set` parcial, y se verificó que ninguna clave se perdiera).
+
+**Lo que NO se pudo verificar, y hay que decirlo**: que un token **válido** sea aceptado. Requiere que un humano resuelva el desafío — Turnstile deliberadamente no emite token a un navegador automatizado. Los intentos de prueba con token inválido tampoco llegaron a la compuerta de Turnstile: los frenó antes el chequeo de términos y luego el **límite de IP** (3/hora), lo que sí confirma que esa capa funciona.
+
+> **Recomendación**: hacer **un registro real** desde un navegador normal para cerrar el círculo. Si fallara, el rollback es inmediato y sin redeploy:
+> ```sql
+> update billing_settings
+> set value = jsonb_set(value, '{turnstile_required}', 'false')
+> where key = 'free_trial';
+> ```
+
+**Nota de auditoría**: las 6 filas de prueba que quedaron en `trial_registration_attempts` (2026-09-02 03:18-03:19, con datos evidentemente falsos) **no se borraron a propósito** — es un registro de auditoría antiabuso y borrar filas de ahí, aunque sean propias, sentaría un mal precedente. Salen solas de la ventana del límite por IP en una hora.
+
+### Vulnerabilidades de dependencias — cerradas (2026-09-01)
+
+`npm audit` reportaba 2 (`browserslist` **high**, `postcss-selector-parser` **low**). Ambas **transitivas y exclusivas del toolchain de build** (no viajan al navegador del cliente ni corren en producción), así que el riesgo real era bajo: explotarlas exige controlar las entradas del build, es decir, ya tener acceso al repositorio.
+
+Aun así se corrigieron por higiene, con `npm audit fix` **sin `--force`** (solo actualizaciones no-breaking): `browserslist` 4.25.1 → 4.28.8 y `postcss-selector-parser` 6.1.2 → 6.1.4. Solo cambió `package-lock.json`; `package.json` quedó intacto. **`npm run check` en verde** (typecheck + typecheck:functions + tests + build) y desplegado. Auditoría final: **0 vulnerabilidades**.
 
 ### Lo que deliberadamente NO se hizo
 
