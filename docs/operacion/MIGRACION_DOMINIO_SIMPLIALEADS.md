@@ -265,6 +265,24 @@ Push a `Simplia-Consulting/simpliaconsultingcom` (`11308a8..224252f`). Ese repo 
 
 **Verificado end-to-end tras reconstruir y desplegar** (Version ID `36269178-e7f5-4f71-b92f-89a57b003d2a`): bundle con 65 ocurrencias de "faro", 3 llamadas reales al colector desde el navegador sin errores de CORS, y del lado de Grafana **Page Loads = 1, TTFB 168 ms (Good), FCP 0.94 s (Good)**.
 
+### Paso 3.3 — Turnstile ✅ (y dos trampas de verificación)
+
+Agregado `leads.simpliaconsulting.com` al widget "SimpliaLeads Free Trial" por API (`PUT /accounts/{id}/challenges/widgets/{sitekey}`), **enviando la lista completa de dominios** — ese endpoint reemplaza el array entero, así que mandar solo el nuevo habría borrado los otros 6. Resultado verificado: los 7 dominios presentes.
+
+**Requirió un segundo token de Cloudflare**: el primero (Workers/Zone/DNS) devuelve `Authentication error` en Turnstile — es un alcance aparte (`Account → Turnstile → Edit`).
+
+**Trampa 1 — la ruta no es `/registro`, es `/register`.** Verificar en la ruta equivocada da un 404 que parece "el widget no carga".
+
+**Trampa 2 — caché del edge después de desplegar.** Justo tras el deploy, el chunk nuevo (`Register-*.js`) devolvía `index.html` de 1.5 KB: el fallback SPA de `not_found_handling`. Parecía que el deploy no había subido nada (wrangler decía *"No updated asset files to upload"*, lo que reforzaba la sospecha). **Era caché del edge** — con un cache-buster el archivo real aparecía correctamente, con `Content-Type: text/javascript` y la sitekey dentro. **Lección: no concluir "el deploy falló" por una verificación inmediata; comprobar con `Cache-Control: no-cache` y un parámetro de query antes de rehacer nada.** También conviene usar `curl --compressed`: sin ese flag, `grep` no encuentra nada dentro de una respuesta gzipeada y da un falso negativo.
+
+**Verificación final en el navegador**: chunk correcto servido, `window.turnstile` presente, script de desafío inyectado, input `cf-turnstile-response` en el DOM y **sin error de dominio** (`110200` sería el síntoma si no estuviera autorizado). No emite token en el navegador automatizado — comportamiento correcto y esperado de Turnstile.
+
+### ⚠️ Pendiente de decisión: encender la validación
+
+Agregar el dominio **no** activa la protección. `billing_settings.free_trial.turnstile_required` sigue en **`false`** desde el 2026-08-06 (26 días), pese a que la documentación describía ese `false` como "una ventana de observación de 24h". El propio panel de Cloudflare lo denuncia: *"Siteverify isn't being called — the forms these widgets protect remain open to bots"*.
+
+Hoy el registro de prueba gratuita se apoya solo en las otras dos capas antiabuso (huella de correo + dominios desechables + límite por IP). **Ahora que el widget ya carga en el dominio nuevo, encenderlo es seguro** — es un `UPDATE` en `billing_settings`, sin redeploy. Se deja como decisión explícita del usuario por ser un cambio de comportamiento en el registro de clientes reales.
+
 ### Lo que deliberadamente NO se hizo
 
 - **No se desplegaron las Edge Functions**, y aquí hay una razón de peso además de la obvia. La obvia: el cambio de `resend.ts` es solo el *respaldo* del logo, y el secreto `EMAIL_ASSET_BASE_URL` (que tiene precedencia) ya está aplicado — el logo nuevo ya se usa sin redesplegar; incluso si ese secreto desapareciera, el respaldo viejo sigue devolviendo 200. **Ganancia funcional: cero.**
