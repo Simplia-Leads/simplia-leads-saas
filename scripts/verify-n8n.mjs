@@ -636,6 +636,58 @@ const REGLAS_CAMPANAS = [
             return json.includes("'Claim Due Follow-ups').item") && !json.includes("'Claim Due Follow-ups').first()");
         },
     },
+    {
+        id: "un 404 no se reintenta: la conversacion borrada tiene salida terminal",
+        porque: "Antes el IF mandaba TODO fallo a release_followup_claim(...,'failed'), que BORRA la fila para que el siguiente tick reintente. Para una conversacion que una persona borro en Chatwoot eso no converge: 404 cada 5 minutos hasta agotar la gracia, y otra vez con step_2 y con el traspaso.",
+        check: (w) => {
+            const trasInalcanzable = w.connections?.["Conversation Reachable?"]?.main?.[1] ?? [];
+            const borrada = w.connections?.["Conversation Deleted?"]?.main ?? [];
+            const terminal = String(nodo(w, "Close Missing Claim").parameters.query ?? "");
+            const transitorio = String(nodo(w, "Release Failed Claim").parameters.query ?? "");
+            return trasInalcanzable.some((e) => e.node === "Conversation Deleted?")
+                && !trasInalcanzable.some((e) => e.node === "Release Failed Claim")
+                && (borrada[0] ?? []).some((e) => e.node === "Mark Conversation Missing")
+                && (borrada[1] ?? []).some((e) => e.node === "Release Failed Claim")
+                && /'skipped'/.test(terminal) && !/'failed'/.test(terminal)
+                && /'failed'/.test(transitorio);
+        },
+        detalle: (w) => `salida falsa de "Conversation Reachable?": ${(w.connections?.["Conversation Reachable?"]?.main?.[1] ?? []).map((e) => e.node).join(", ") || "nadie"}`,
+    },
+    {
+        id: "el 404 se distingue de una caida de Chatwoot",
+        porque: "Sin fullResponse el nodo no expone el codigo HTTP y un 5xx seria indistinguible de un 404. Marcar por 5xx significaria dar por BORRADAS conversaciones vivas de todos los negocios a la vez durante un apagon de Chatwoot: irreversible y silencioso.",
+        check: (w) => {
+            const r = nodo(w, "Fetch Conversation State").parameters?.options?.response?.response ?? {};
+            const cond = JSON.stringify(nodo(w, "Conversation Deleted?").parameters.conditions ?? {});
+            return r.fullResponse === true
+                && r.neverError === true
+                && /statusCode/.test(cond)
+                && /404/.test(cond)
+                // Nada de rangos abiertos: un >= 400 meteria los 5xx.
+                && !/>=?\s*400/.test(cond);
+        },
+    },
+    {
+        id: "con fullResponse, la elegibilidad se lee de $json.body",
+        porque: "fullResponse mete la respuesta bajo `body`. Si un IF sigue leyendo $json.id o $json.labels, TODA conversacion parece inalcanzable: la campana dejaria de escribir a nadie y marcaria como borradas conversaciones vivas. Falla en VERDE, sin error, igual que el bug de 8 horas del 2026-08-05.",
+        check: (w) => {
+            const alcanzable = JSON.stringify(nodo(w, "Conversation Reachable?").parameters.conditions ?? {});
+            const elegible = JSON.stringify(nodo(w, "Lead Still Eligible?").parameters.conditions ?? {});
+            return /\$json\.body\?\.id/.test(alcanzable) && !/\$json\.id\b/.test(alcanzable)
+                && /\$json\.body\.meta/.test(elegible) && !/\$json\.meta/.test(elegible)
+                && /\$json\.body\.labels/.test(elegible) && !/\$json\.labels/.test(elegible);
+        },
+    },
+    {
+        id: "el borrado queda escrito en pipeline_stage, no solo en el reclamo",
+        porque: "Cerrar el reclamo solo detiene ESTE paso. Lo que saca la conversacion de la campana para siempre es pipeline_stage='conversation_missing': no esta en el vocabulario de eligible_stages, asi que ningun negocio puede seleccionarlo y claim_due_followups deja de devolverla. Sin esto, step_2 y el traspaso volverian a intentarlo.",
+        check: (w) => {
+            const q = String(nodo(w, "Mark Conversation Missing").parameters.query ?? "");
+            return /update\s+public\.n8n_chat_histories/i.test(q)
+                && /pipeline_stage\s*=\s*'conversation_missing'/.test(q)
+                && w.connections?.["Mark Conversation Missing"]?.main?.[0]?.[0]?.node === "Close Missing Claim";
+        },
+    },
 ];
 
 const nodo = (w, nombre) => {

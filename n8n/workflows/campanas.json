@@ -26,6 +26,24 @@
           ]
         ]
       },
+      "Conversation Deleted?": {
+        "main": [
+          [
+            {
+              "index": 0,
+              "node": "Mark Conversation Missing",
+              "type": "main"
+            }
+          ],
+          [
+            {
+              "index": 0,
+              "node": "Release Failed Claim",
+              "type": "main"
+            }
+          ]
+        ]
+      },
       "Conversation Reachable?": {
         "main": [
           [
@@ -38,7 +56,7 @@
           [
             {
               "index": 0,
-              "node": "Release Failed Claim",
+              "node": "Conversation Deleted?",
               "type": "main"
             }
           ]
@@ -79,6 +97,17 @@
             {
               "index": 0,
               "node": "Skip Follow-up",
+              "type": "main"
+            }
+          ]
+        ]
+      },
+      "Mark Conversation Missing": {
+        "main": [
+          [
+            {
+              "index": 0,
+              "node": "Close Missing Claim",
               "type": "main"
             }
           ]
@@ -130,7 +159,7 @@
     "nodeGroups": [],
     "nodes": [
       {
-        "id": "ff50fc51-8716-4dff-921e-025a387af9f4",
+        "id": "fcb0fce6-faf1-417e-bf0e-449d155d19f2",
         "name": "Sticky Note",
         "parameters": {
           "content": "## Campañas de seguimiento (multi-negocio)\n\nVuelve a escribirle al lead que dejó de responder y, si sigue sin contestar,\nlo pasa a `seguimiento_humano`.\n\n**Toda la lógica está en Postgres**, en `public.claim_due_followups()`:\nqué negocios tienen campaña activa, si están en horario, si el plan lo\npermite, qué paso vence ahora y con qué texto. Este lienzo solo ejecuta lo\nque esa función ya decidió.\n\n### Por qué no hay bucle\nEl flujo antiguo (un solo negocio) recorría los leads con `splitInBatches` de\n1 y leía los datos con `.first()`. Eso obliga a ir de uno en uno: con 500\nclientes no termina nunca dentro de su ventana de 5 minutos. Aquí cada nodo\nprocesa todos los items a la vez y los datos del reclamo se leen con\n`.item` (item emparejado), que es lo que permite quitar el bucle.\n\n### Por qué se puede ejecutar en paralelo sin duplicar\nEl reclamo es un INSERT con índice único: si dos ejecuciones coinciden, solo\nuna gana la fila y la otra no recibe nada. Si algún día un tick no da\nabasto, se escala ejecutando más veces.\n\nManual completo: `docs/campaigns/CAMPANAS_DE_SEGUIMIENTO.md`",
@@ -145,7 +174,7 @@
         "typeVersion": 1
       },
       {
-        "id": "6b1559c7-5888-4bf9-9a9a-f6fc71b1b6e8",
+        "id": "1caf4d37-fd36-441d-b388-7322bba9339d",
         "name": "Every 5 Minutes",
         "parameters": {
           "rule": {
@@ -171,7 +200,7 @@
             "name": "Simplia Leads SaaS Production"
           }
         },
-        "id": "47563784-2f54-47f4-8ad0-68118473dc51",
+        "id": "a658e48f-7d67-46dd-b1cb-836ccef6f46e",
         "name": "Claim Due Follow-ups",
         "parameters": {
           "operation": "executeQuery",
@@ -187,7 +216,7 @@
       },
       {
         "alwaysOutputData": true,
-        "id": "03a3de43-a778-455b-b863-12add94bea96",
+        "id": "b7917637-bf54-41af-b82d-bc470ad31dd5",
         "name": "Fetch Conversation State",
         "onError": "continueRegularOutput",
         "parameters": {
@@ -199,7 +228,14 @@
               }
             ]
           },
-          "options": {},
+          "options": {
+            "response": {
+              "response": {
+                "fullResponse": true,
+                "neverError": true
+              }
+            }
+          },
           "sendHeaders": true,
           "url": "={{ $('Claim Due Follow-ups').item.json.url_chatwoot }}conversations/{{ $('Claim Due Follow-ups').item.json.conversation_id }}?include_contact=1"
         },
@@ -211,7 +247,7 @@
         "typeVersion": 4.2
       },
       {
-        "id": "943eb1c7-cf9b-49e0-a681-a1282d31fd46",
+        "id": "9590abfd-48b5-4b41-ac2e-c9f35cc41106",
         "name": "Conversation Reachable?",
         "parameters": {
           "conditions": {
@@ -219,7 +255,7 @@
             "conditions": [
               {
                 "id": "fetch-ok",
-                "leftValue": "={{ $json.id != null }}",
+                "leftValue": "={{ $json.body?.id != null }}",
                 "operator": {
                   "operation": "true",
                   "singleValue": true,
@@ -246,7 +282,7 @@
         "typeVersion": 2.2
       },
       {
-        "id": "0c3befbe-ce73-4764-a1cb-049c48416cb6",
+        "id": "3015bb1d-e327-450a-b195-c76d2daa44b3",
         "name": "Lead Still Eligible?",
         "parameters": {
           "conditions": {
@@ -254,7 +290,7 @@
             "conditions": [
               {
                 "id": "still-eligible",
-                "leftValue": "={{ (($json.meta?.sender?.custom_attributes?.agente ?? false) === false) && !(($json.labels ?? []).some(label => [\"cita_agendada\",\"cita_agendada_humano\",\"venta_exitosa\",\"desinteresado\",\"seguimiento_humano\"].includes(label))) }}",
+                "leftValue": "={{ (($json.body.meta?.sender?.custom_attributes?.agente ?? false) === false) && !(($json.body.labels ?? []).some(label => [\"cita_agendada\",\"cita_agendada_humano\",\"venta_exitosa\",\"desinteresado\",\"seguimiento_humano\"].includes(label))) }}",
                 "operator": {
                   "operation": "true",
                   "singleValue": true,
@@ -281,7 +317,42 @@
         "typeVersion": 2.2
       },
       {
-        "id": "e644fec8-3da5-4931-82b4-ac453b481705",
+        "id": "a8b8ef8a-ac03-4a4e-98f0-35d20c643814",
+        "name": "Conversation Deleted?",
+        "parameters": {
+          "conditions": {
+            "combinator": "and",
+            "conditions": [
+              {
+                "id": "deleted-in-chatwoot",
+                "leftValue": "={{ [404, 410].includes($json.statusCode) }}",
+                "operator": {
+                  "operation": "true",
+                  "singleValue": true,
+                  "type": "boolean"
+                },
+                "rightValue": ""
+              }
+            ],
+            "options": {
+              "caseSensitive": true,
+              "leftValue": "",
+              "typeValidation": "loose",
+              "version": 2
+            }
+          },
+          "looseTypeValidation": true,
+          "options": {}
+        },
+        "position": [
+          1000,
+          440
+        ],
+        "type": "n8n-nodes-base.if",
+        "typeVersion": 2.2
+      },
+      {
+        "id": "1ae3869c-146c-4a37-bb45-bfc06b2957d2",
         "name": "Route Step",
         "parameters": {
           "options": {},
@@ -347,7 +418,7 @@
       },
       {
         "alwaysOutputData": true,
-        "id": "7e80a3e4-4fbe-4594-a62c-03d8bbdeb13c",
+        "id": "15c2dc14-a0dc-4286-953f-38f199d7b8a0",
         "name": "Send Follow-up Message",
         "onError": "continueRegularOutput",
         "parameters": {
@@ -376,7 +447,7 @@
       },
       {
         "alwaysOutputData": true,
-        "id": "34fe0ed2-032d-4105-a804-10c3a8b69c96",
+        "id": "a5a5a68f-b0af-406a-b279-30fcb3d71985",
         "name": "Apply Human Handover Label",
         "onError": "continueRegularOutput",
         "parameters": {
@@ -410,7 +481,7 @@
             "name": "Simplia Leads SaaS Production"
           }
         },
-        "id": "0dc2aee1-8268-4551-85df-111a8313213f",
+        "id": "fcbdbcb3-e311-472d-94d3-cd8ce6de0531",
         "name": "Update Pipeline Stage",
         "parameters": {
           "operation": "executeQuery",
@@ -433,7 +504,7 @@
             "name": "Simplia Leads SaaS Production"
           }
         },
-        "id": "3617759f-a31e-4ba4-b784-9895dc1f2290",
+        "id": "3613f9f3-5877-4a5c-baa2-08ff41f2ecd4",
         "name": "Mark Follow-up Sent",
         "parameters": {
           "operation": "executeQuery",
@@ -456,7 +527,7 @@
             "name": "Simplia Leads SaaS Production"
           }
         },
-        "id": "215b67c3-d8de-4fc8-a90f-bb89653fc0a3",
+        "id": "d5f4a571-c8de-440a-832d-813157b8f230",
         "name": "Skip Follow-up",
         "parameters": {
           "operation": "executeQuery",
@@ -479,7 +550,53 @@
             "name": "Simplia Leads SaaS Production"
           }
         },
-        "id": "2d4494f1-46e4-4e8d-8a06-0bd57146a145",
+        "id": "d78ad6c5-4d5c-46e6-8ed8-d1d04a2e55a6",
+        "name": "Mark Conversation Missing",
+        "parameters": {
+          "operation": "executeQuery",
+          "options": {
+            "queryReplacement": "={{ [$('Claim Due Follow-ups').item.json.bre_project_id, $('Claim Due Follow-ups').item.json.conversation_id] }}"
+          },
+          "query": "update public.n8n_chat_histories\nset pipeline_stage = 'conversation_missing'\nwhere bre_project_id = $1::uuid\n  and conversation_id = $2;"
+        },
+        "position": [
+          1220,
+          540
+        ],
+        "type": "n8n-nodes-base.postgres",
+        "typeVersion": 2.6
+      },
+      {
+        "credentials": {
+          "postgres": {
+            "id": "0bbeSrwCut57D5Gb",
+            "name": "Simplia Leads SaaS Production"
+          }
+        },
+        "id": "ea8b13f1-ab03-44be-8694-3564ac47838f",
+        "name": "Close Missing Claim",
+        "parameters": {
+          "operation": "executeQuery",
+          "options": {
+            "queryReplacement": "={{ [$('Claim Due Follow-ups').item.json.followup_id, 'la conversacion fue borrada en Chatwoot'] }}"
+          },
+          "query": "select public.release_followup_claim($1::uuid, 'skipped', $2);"
+        },
+        "position": [
+          1440,
+          540
+        ],
+        "type": "n8n-nodes-base.postgres",
+        "typeVersion": 2.6
+      },
+      {
+        "credentials": {
+          "postgres": {
+            "id": "0bbeSrwCut57D5Gb",
+            "name": "Simplia Leads SaaS Production"
+          }
+        },
+        "id": "17ac07fd-ca5c-4dad-9148-0dfe72d65fec",
         "name": "Release Failed Claim",
         "parameters": {
           "operation": "executeQuery",
@@ -489,8 +606,8 @@
           "query": "select public.release_followup_claim($1::uuid, 'failed', $2);"
         },
         "position": [
-          1000,
-          440
+          1220,
+          700
         ],
         "type": "n8n-nodes-base.postgres",
         "typeVersion": 2.6
@@ -499,20 +616,14 @@
     "workflowId": "ATNXwyxqaiQCwUWG",
     "workflowPublishHistory": [
       {
-        "event": "deactivated",
-        "id": 248,
-        "userId": "f8b9e9bb-6918-40f2-a49c-27bd721a7e8a",
-        "workflowId": "ATNXwyxqaiQCwUWG"
-      },
-      {
         "event": "activated",
-        "id": 249,
+        "id": 860,
         "userId": "f8b9e9bb-6918-40f2-a49c-27bd721a7e8a",
         "workflowId": "ATNXwyxqaiQCwUWG"
       }
     ]
   },
-  "activeVersionId": "ddc87c2c-3290-480d-8fe7-1a662a520c6d",
+  "activeVersionId": "509266ed-f487-4872-9e02-96dff4a03c4e",
   "connections": {
     "Apply Human Handover Label": {
       "main": [
@@ -536,6 +647,24 @@
         ]
       ]
     },
+    "Conversation Deleted?": {
+      "main": [
+        [
+          {
+            "index": 0,
+            "node": "Mark Conversation Missing",
+            "type": "main"
+          }
+        ],
+        [
+          {
+            "index": 0,
+            "node": "Release Failed Claim",
+            "type": "main"
+          }
+        ]
+      ]
+    },
     "Conversation Reachable?": {
       "main": [
         [
@@ -548,7 +677,7 @@
         [
           {
             "index": 0,
-            "node": "Release Failed Claim",
+            "node": "Conversation Deleted?",
             "type": "main"
           }
         ]
@@ -589,6 +718,17 @@
           {
             "index": 0,
             "node": "Skip Follow-up",
+            "type": "main"
+          }
+        ]
+      ]
+    },
+    "Mark Conversation Missing": {
+      "main": [
+        [
+          {
+            "index": 0,
+            "node": "Close Missing Claim",
             "type": "main"
           }
         ]
@@ -643,7 +783,7 @@
   "nodeGroups": [],
   "nodes": [
     {
-      "id": "ff50fc51-8716-4dff-921e-025a387af9f4",
+      "id": "fcb0fce6-faf1-417e-bf0e-449d155d19f2",
       "name": "Sticky Note",
       "parameters": {
         "content": "## Campañas de seguimiento (multi-negocio)\n\nVuelve a escribirle al lead que dejó de responder y, si sigue sin contestar,\nlo pasa a `seguimiento_humano`.\n\n**Toda la lógica está en Postgres**, en `public.claim_due_followups()`:\nqué negocios tienen campaña activa, si están en horario, si el plan lo\npermite, qué paso vence ahora y con qué texto. Este lienzo solo ejecuta lo\nque esa función ya decidió.\n\n### Por qué no hay bucle\nEl flujo antiguo (un solo negocio) recorría los leads con `splitInBatches` de\n1 y leía los datos con `.first()`. Eso obliga a ir de uno en uno: con 500\nclientes no termina nunca dentro de su ventana de 5 minutos. Aquí cada nodo\nprocesa todos los items a la vez y los datos del reclamo se leen con\n`.item` (item emparejado), que es lo que permite quitar el bucle.\n\n### Por qué se puede ejecutar en paralelo sin duplicar\nEl reclamo es un INSERT con índice único: si dos ejecuciones coinciden, solo\nuna gana la fila y la otra no recibe nada. Si algún día un tick no da\nabasto, se escala ejecutando más veces.\n\nManual completo: `docs/campaigns/CAMPANAS_DE_SEGUIMIENTO.md`",
@@ -658,7 +798,7 @@
       "typeVersion": 1
     },
     {
-      "id": "6b1559c7-5888-4bf9-9a9a-f6fc71b1b6e8",
+      "id": "1caf4d37-fd36-441d-b388-7322bba9339d",
       "name": "Every 5 Minutes",
       "parameters": {
         "rule": {
@@ -684,7 +824,7 @@
           "name": "Simplia Leads SaaS Production"
         }
       },
-      "id": "47563784-2f54-47f4-8ad0-68118473dc51",
+      "id": "a658e48f-7d67-46dd-b1cb-836ccef6f46e",
       "name": "Claim Due Follow-ups",
       "parameters": {
         "operation": "executeQuery",
@@ -700,7 +840,7 @@
     },
     {
       "alwaysOutputData": true,
-      "id": "03a3de43-a778-455b-b863-12add94bea96",
+      "id": "b7917637-bf54-41af-b82d-bc470ad31dd5",
       "name": "Fetch Conversation State",
       "onError": "continueRegularOutput",
       "parameters": {
@@ -712,7 +852,14 @@
             }
           ]
         },
-        "options": {},
+        "options": {
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        },
         "sendHeaders": true,
         "url": "={{ $('Claim Due Follow-ups').item.json.url_chatwoot }}conversations/{{ $('Claim Due Follow-ups').item.json.conversation_id }}?include_contact=1"
       },
@@ -724,7 +871,7 @@
       "typeVersion": 4.2
     },
     {
-      "id": "943eb1c7-cf9b-49e0-a681-a1282d31fd46",
+      "id": "9590abfd-48b5-4b41-ac2e-c9f35cc41106",
       "name": "Conversation Reachable?",
       "parameters": {
         "conditions": {
@@ -732,7 +879,7 @@
           "conditions": [
             {
               "id": "fetch-ok",
-              "leftValue": "={{ $json.id != null }}",
+              "leftValue": "={{ $json.body?.id != null }}",
               "operator": {
                 "operation": "true",
                 "singleValue": true,
@@ -759,7 +906,7 @@
       "typeVersion": 2.2
     },
     {
-      "id": "0c3befbe-ce73-4764-a1cb-049c48416cb6",
+      "id": "3015bb1d-e327-450a-b195-c76d2daa44b3",
       "name": "Lead Still Eligible?",
       "parameters": {
         "conditions": {
@@ -767,7 +914,7 @@
           "conditions": [
             {
               "id": "still-eligible",
-              "leftValue": "={{ (($json.meta?.sender?.custom_attributes?.agente ?? false) === false) && !(($json.labels ?? []).some(label => [\"cita_agendada\",\"cita_agendada_humano\",\"venta_exitosa\",\"desinteresado\",\"seguimiento_humano\"].includes(label))) }}",
+              "leftValue": "={{ (($json.body.meta?.sender?.custom_attributes?.agente ?? false) === false) && !(($json.body.labels ?? []).some(label => [\"cita_agendada\",\"cita_agendada_humano\",\"venta_exitosa\",\"desinteresado\",\"seguimiento_humano\"].includes(label))) }}",
               "operator": {
                 "operation": "true",
                 "singleValue": true,
@@ -794,7 +941,42 @@
       "typeVersion": 2.2
     },
     {
-      "id": "e644fec8-3da5-4931-82b4-ac453b481705",
+      "id": "a8b8ef8a-ac03-4a4e-98f0-35d20c643814",
+      "name": "Conversation Deleted?",
+      "parameters": {
+        "conditions": {
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "deleted-in-chatwoot",
+              "leftValue": "={{ [404, 410].includes($json.statusCode) }}",
+              "operator": {
+                "operation": "true",
+                "singleValue": true,
+                "type": "boolean"
+              },
+              "rightValue": ""
+            }
+          ],
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          }
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "position": [
+        1000,
+        440
+      ],
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2
+    },
+    {
+      "id": "1ae3869c-146c-4a37-bb45-bfc06b2957d2",
       "name": "Route Step",
       "parameters": {
         "options": {},
@@ -860,7 +1042,7 @@
     },
     {
       "alwaysOutputData": true,
-      "id": "7e80a3e4-4fbe-4594-a62c-03d8bbdeb13c",
+      "id": "15c2dc14-a0dc-4286-953f-38f199d7b8a0",
       "name": "Send Follow-up Message",
       "onError": "continueRegularOutput",
       "parameters": {
@@ -889,7 +1071,7 @@
     },
     {
       "alwaysOutputData": true,
-      "id": "34fe0ed2-032d-4105-a804-10c3a8b69c96",
+      "id": "a5a5a68f-b0af-406a-b279-30fcb3d71985",
       "name": "Apply Human Handover Label",
       "onError": "continueRegularOutput",
       "parameters": {
@@ -923,7 +1105,7 @@
           "name": "Simplia Leads SaaS Production"
         }
       },
-      "id": "0dc2aee1-8268-4551-85df-111a8313213f",
+      "id": "fcbdbcb3-e311-472d-94d3-cd8ce6de0531",
       "name": "Update Pipeline Stage",
       "parameters": {
         "operation": "executeQuery",
@@ -946,7 +1128,7 @@
           "name": "Simplia Leads SaaS Production"
         }
       },
-      "id": "3617759f-a31e-4ba4-b784-9895dc1f2290",
+      "id": "3613f9f3-5877-4a5c-baa2-08ff41f2ecd4",
       "name": "Mark Follow-up Sent",
       "parameters": {
         "operation": "executeQuery",
@@ -969,7 +1151,7 @@
           "name": "Simplia Leads SaaS Production"
         }
       },
-      "id": "215b67c3-d8de-4fc8-a90f-bb89653fc0a3",
+      "id": "d5f4a571-c8de-440a-832d-813157b8f230",
       "name": "Skip Follow-up",
       "parameters": {
         "operation": "executeQuery",
@@ -992,7 +1174,53 @@
           "name": "Simplia Leads SaaS Production"
         }
       },
-      "id": "2d4494f1-46e4-4e8d-8a06-0bd57146a145",
+      "id": "d78ad6c5-4d5c-46e6-8ed8-d1d04a2e55a6",
+      "name": "Mark Conversation Missing",
+      "parameters": {
+        "operation": "executeQuery",
+        "options": {
+          "queryReplacement": "={{ [$('Claim Due Follow-ups').item.json.bre_project_id, $('Claim Due Follow-ups').item.json.conversation_id] }}"
+        },
+        "query": "update public.n8n_chat_histories\nset pipeline_stage = 'conversation_missing'\nwhere bre_project_id = $1::uuid\n  and conversation_id = $2;"
+      },
+      "position": [
+        1220,
+        540
+      ],
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6
+    },
+    {
+      "credentials": {
+        "postgres": {
+          "id": "0bbeSrwCut57D5Gb",
+          "name": "Simplia Leads SaaS Production"
+        }
+      },
+      "id": "ea8b13f1-ab03-44be-8694-3564ac47838f",
+      "name": "Close Missing Claim",
+      "parameters": {
+        "operation": "executeQuery",
+        "options": {
+          "queryReplacement": "={{ [$('Claim Due Follow-ups').item.json.followup_id, 'la conversacion fue borrada en Chatwoot'] }}"
+        },
+        "query": "select public.release_followup_claim($1::uuid, 'skipped', $2);"
+      },
+      "position": [
+        1440,
+        540
+      ],
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6
+    },
+    {
+      "credentials": {
+        "postgres": {
+          "id": "0bbeSrwCut57D5Gb",
+          "name": "Simplia Leads SaaS Production"
+        }
+      },
+      "id": "17ac07fd-ca5c-4dad-9148-0dfe72d65fec",
       "name": "Release Failed Claim",
       "parameters": {
         "operation": "executeQuery",
@@ -1002,8 +1230,8 @@
         "query": "select public.release_followup_claim($1::uuid, 'failed', $2);"
       },
       "position": [
-        1000,
-        440
+        1220,
+        700
       ],
       "type": "n8n-nodes-base.postgres",
       "typeVersion": 2.6
@@ -1027,5 +1255,5 @@
     }
   },
   "tags": [],
-  "versionCounter": 3
+  "versionCounter": 4
 }
