@@ -97,7 +97,20 @@ async function setup() {
 async function cleanup() {
     if (!userId) return;
     await admin.from("internal_role_assignments").delete().eq("user_id", userId);
-    await admin.auth.admin.deleteUser(userId).catch(() => {});
+    // audit_events.actor_user_id no tiene NINGUNA regla de borrado hacia
+    // auth.users (ni CASCADE ni SET NULL) — la importación real de contactos
+    // que hace este script (bulk_import_contacts) escribe una fila ahí, y
+    // sin borrarla deleteUser falla con un 500 real ("Database error
+    // deleting user"). Encontrado en vivo: la primera versión de este
+    // script tragaba ese error con `.catch(() => {})` y el log decía
+    // "borrada" con la cuenta todavía viva en producción.
+    await admin.from("audit_events").delete().eq("actor_user_id", userId);
+    const { error } = await admin.auth.admin.deleteUser(userId);
+    if (error) {
+        console.error(`[FALLO] No se pudo borrar la cuenta de capturas (${email}): ${error.message}`);
+        process.exitCode = 1;
+        return;
+    }
     console.log("Cuenta de capturas borrada.");
 }
 

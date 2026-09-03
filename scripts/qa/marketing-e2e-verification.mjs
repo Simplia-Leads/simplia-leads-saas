@@ -21,14 +21,19 @@
 //   SUPABASE_ANON_KEY=<anon-key> \
 //   node scripts/qa/marketing-e2e-verification.mjs
 //
-// Limpieza: al final borra las 2 cuentas desechables, sus asignaciones de
-// rol interno, los 11 contactos de prueba (10 del lote + 1 de supresión) y
-// el dominio de remitente NUEVO (en Resend y sus 3 registros en Cloudflare).
-// Deja a propósito: el remitente en un dominio ya verificado, la plantilla,
-// los 2 segmentos y las 2 campañas — son evidencia real de un envío que
-// ocurrió, y borrar los contactos ya hace cascada sobre
-// `mkt_campaign_messages`/`mkt_campaign_audiences` (ver el comentario junto
-// a CLEANUP más abajo).
+// Limpieza: al final borra TODO lo que esta corrida creó — las 2 campañas,
+// segmentos, plantilla, remitentes (el verificado y el del dominio nuevo,
+// en Resend y sus 3 registros en Cloudflare), los 11 contactos de prueba,
+// las asignaciones de rol interno y las 2 cuentas desechables. No se deja
+// nada como "evidencia": la primera versión de este script sí lo intentaba
+// (mantener campaña/segmento/plantilla como cascarón de referencia), pero
+// `mkt_campaigns.created_by` es ON DELETE RESTRICT a propósito y
+// `approval_requests`/`audit_events` no tienen ninguna regla de borrado
+// hacia `auth.users` — con esas filas vivas, `deleteUser` fallaba con un
+// 500 real que un `.catch(() => {})` mal puesto tragó en silencio,
+// dejando 3 cuentas fantasma en producción con el log diciendo "borradas".
+// La prueba de que el envío ocurrió de verdad vive en Resend (message id +
+// estado de entrega, citados en el reporte), no en estas filas.
 
 import { createClient } from "@supabase/supabase-js";
 import crypto from "node:crypto";
@@ -175,7 +180,16 @@ async function main() {
     const totpB = await enrollTotp(clientB);
     record("Setup: 2 cuentas platform_admin desechables con TOTP real activado", true, `${emailA} / ${emailB}`);
 
-    const cleanup = { contactIds: [], newDomainSenderId: null, resendDomainId: null, cloudflareRecordIds: [] };
+    // `campaignIds`/`segmentIds`/`templateIds`/`verifiedSenderId` existen
+    // solo para poder borrarlos al final: `mkt_campaigns.created_by` es
+    // ON DELETE RESTRICT a propósito (nunca perder de quién fue un envío),
+    // y `approval_requests.requested_by`/`decided_by` y
+    // `audit_events.actor_user_id` no tienen ninguna regla de borrado — sin
+    // quitar estas filas primero, deleteUser(userIdA/B) falla con un 500
+    // real ("Database error deleting user") que además es fácil de
+    // silenciar por error con un `.catch(() => {})` mal puesto (pasó una
+    // vez: el log decía "borradas" con las cuentas todavía vivas).
+    const cleanup = { contactIds: [], newDomainSenderId: null, resendDomainId: null, cloudflareRecordIds: [], campaignIds: [], segmentIds: [], templateIds: [], verifiedSenderId: null };
 
     try {
         // ---- 1) Importación masiva: upsert real ----
@@ -215,6 +229,7 @@ async function main() {
 
         // ---- 2) Remitente en dominio ya verificado: automático, sin Resend a mano ----
         const verifiedSender = await callFn(clientA, "marketing-api", "create_sender_domain", { fromAddress: `ventas.qa.${RUN_ID}@simpliaconsulting.com`, displayName: "SimpliaLeads Ventas" });
+        cleanup.verifiedSenderId = verifiedSender.senderDomainId;
         assertTrue("Remitente en dominio ya verificado queda VERIFICADO al instante, sin tocar Resend a mano", verifiedSender.providerStatus === "verified" && verifiedSender.isVerified === true, JSON.stringify(verifiedSender));
 
         // ---- 3) Remitente en dominio NUEVO: pide 3 registros DNS ----
@@ -238,18 +253,22 @@ async function main() {
             htmlBody: `<p>Hola {{firstName}},</p><p>Este es un envío real de verificación end-to-end del módulo Marketing, para la empresa {{companyName}}.</p><p>Correo: {{email}}.</p>`,
         });
         assertTrue("Plantilla creada", Boolean(template.templateId));
+        cleanup.templateIds.push(template.templateId);
 
         // ---- 6) Segmentos: uno NO masivo (4/~11 = 36%), uno MASIVO (todos) ----
         const segmentSmall = await callFn(clientA, "marketing-api", "create_segment", { name: `QA E2E no masiva ${RUN_ID}`, rules: { tags: [`qa_no_masiva_${RUN_ID}`] } });
+        cleanup.segmentIds.push(segmentSmall.segmentId);
         const previewSmall = await callFn(clientA, "marketing-api", "preview_segment", { rules: { tags: [`qa_no_masiva_${RUN_ID}`] } });
         assertTrue("Segmento pequeño: 4 destinatarios, NO masivo", previewSmall.count === 4 && previewSmall.isMass === false, JSON.stringify(previewSmall));
 
         const segmentAll = await callFn(clientA, "marketing-api", "create_segment", { name: `QA E2E masiva ${RUN_ID}`, rules: { tags: [`qa_lote_${RUN_ID}`] } });
+        cleanup.segmentIds.push(segmentAll.segmentId);
         const previewAll = await callFn(clientA, "marketing-api", "preview_segment", { rules: { tags: [`qa_lote_${RUN_ID}`] } });
         assertTrue("Segmento completo: 10 destinatarios, SÍ masivo (100% de la base activa)", previewAll.count === 10 && previewAll.isMass === true, JSON.stringify(previewAll));
 
         // ---- 7) Campaña no masiva: envío de prueba + envío real inmediato ----
         const campaignSmall = await callFn(clientA, "marketing-api", "create_campaign", { name: `QA E2E no masiva ${RUN_ID}`, templateId: template.templateId, segmentId: segmentSmall.segmentId, senderDomainId: verifiedSender.senderDomainId });
+        cleanup.campaignIds.push(campaignSmall.campaignId);
         const testSend = await callFn(clientA, "marketing-api", "send_test", { campaignId: campaignSmall.campaignId, testEmail: REAL_INBOX });
         assertTrue(`Envío de PRUEBA real a ${REAL_INBOX}`, Boolean(testSend.providerMessageId), testSend.providerMessageId);
 
@@ -259,6 +278,7 @@ async function main() {
 
         // ---- 8) Campaña MASIVA: queda pendiente, la aprueba la OTRA cuenta ----
         const campaignMass = await callFn(clientA, "marketing-api", "create_campaign", { name: `QA E2E masiva ${RUN_ID}`, templateId: template.templateId, segmentId: segmentAll.segmentId, senderDomainId: verifiedSender.senderDomainId });
+        cleanup.campaignIds.push(campaignMass.campaignId);
         const massSendChallenge = await stepUp(clientA, totpA.secret, totpA.factorId, { actionType: "request_campaign_send", resourceType: "mkt_campaign", resourceId: campaignMass.campaignId, payload: { scheduledAt: null } });
         const massSendResult = await callFn(clientA, "marketing-api", "request_campaign_send", { campaignId: campaignMass.campaignId, stepUpChallengeId: massSendChallenge, reason: "Verificación QA — envío masivo, requiere aprobación de otra persona", scheduledAt: null });
         assertTrue("Campaña MASIVA queda 'pendiente de aprobación' y NO se envía todavía", massSendResult.pending === true && massSendResult.recipients === 10, JSON.stringify(massSendResult));
@@ -289,13 +309,38 @@ async function main() {
         console.log("\n    (La entrega real en Resend se confirma aparte, contra la API de Resend, en el reporte final.)\n");
     } finally {
         // ---- CLEANUP ----
-        // Los contactos SIEMPRE se borran (decisión ya tomada): pero como
-        // mkt_campaign_messages/mkt_campaign_audiences referencian
-        // mkt_contacts con ON DELETE CASCADE, borrar los contactos borra
-        // TAMBIÉN el historial de mensajes de las 2 campañas de esta
-        // corrida — se deja adrede la campaña/segmento/plantilla como
-        // cascarón de referencia, y la prueba de entrega real vive en
-        // Resend (consultada en el reporte), no en estas filas.
+        // Orden importa: primero las campañas (mkt_campaigns.created_by es
+        // ON DELETE RESTRICT a propósito, así que si no se borran aquí,
+        // deleteUser(userIdA) más abajo falla con un 500 real) — borrarlas
+        // en cascada limpia también mkt_campaign_audiences/_messages/
+        // _conversions. Luego approval_requests y audit_events, que no
+        // tienen NINGUNA regla de borrado hacia auth.users (ninguna de las
+        // dos es CASCADE ni SET NULL): quedarían huérfanas apuntando a un
+        // usuario borrado, y de nuevo bloquearían deleteUser. Todo esto se
+        // aprendió en vivo: la primera corrida de este script dejó 3
+        // cuentas fantasma en producción porque el `.catch(() => {})` de
+        // deleteUser tragó el error y el log mintió que estaban borradas.
+        if (cleanup.campaignIds.length) {
+            const { error } = await admin.from("mkt_campaigns").delete().in("id", cleanup.campaignIds);
+            record("Limpieza: campañas de prueba borradas", !error, error ? error.message : `${cleanup.campaignIds.length} campañas`);
+        }
+        await admin.from("approval_requests").delete().or(`requested_by.eq.${userIdA},decided_by.eq.${userIdA},requested_by.eq.${userIdB},decided_by.eq.${userIdB}`);
+        await admin.from("audit_events").delete().in("actor_user_id", [userIdA, userIdB]);
+
+        if (cleanup.segmentIds.length) {
+            const { error } = await admin.from("mkt_segments").delete().in("id", cleanup.segmentIds);
+            record("Limpieza: segmentos de prueba borrados", !error, error ? error.message : `${cleanup.segmentIds.length} segmentos`);
+        }
+        if (cleanup.templateIds.length) {
+            await admin.from("mkt_email_templates").delete().in("id", cleanup.templateIds);
+        }
+        if (cleanup.verifiedSenderId) {
+            await admin.from("mkt_sender_domains").delete().eq("id", cleanup.verifiedSenderId);
+        }
+
+        // Los contactos: mkt_campaign_messages/mkt_campaign_audiences ya se
+        // fueron con las campañas de arriba, así que esto solo limpia las
+        // filas de mkt_contacts en sí.
         if (cleanup.contactIds.length) {
             const { error } = await admin.from("mkt_contacts").delete().in("id", cleanup.contactIds);
             record("Limpieza: contactos de prueba borrados", !error, error ? error.message : `${cleanup.contactIds.length} contactos`);
@@ -307,9 +352,25 @@ async function main() {
         }
 
         await admin.from("internal_role_assignments").delete().in("user_id", [userIdA, userIdB]);
-        await admin.auth.admin.deleteUser(userIdA).catch(() => {});
-        await admin.auth.admin.deleteUser(userIdB).catch(() => {});
-        record("Limpieza: las 2 cuentas desechables y sus roles internos, borradas", true);
+        // NUNCA asumir éxito de un `.catch(() => {})` — así es exactamente
+        // como esto falló la primera vez: deleteUser devolvió un 500 real
+        // ("Database error deleting user", un FK sin CASCADE/SET NULL hacia
+        // esta cuenta desde una fila que la corrida decidió conservar como
+        // evidencia — p. ej. `mkt_campaigns.created_by` es ON DELETE
+        // RESTRICT a propósito, para nunca perder de quién fue una
+        // campaña) y el catch lo tragó en silencio; el log decía "borradas"
+        // con las 3 cuentas todavía vivas en producción. Si esto vuelve a
+        // fallar, hay que decidir explícitamente: reasignar `created_by`/
+        // `decided_by`/`actor_user_id` a una cuenta real, o borrar las filas
+        // de evidencia que las bloquean — nunca dejarlo pasar en silencio.
+        const deleteResultA = await admin.auth.admin.deleteUser(userIdA);
+        const deleteResultB = await admin.auth.admin.deleteUser(userIdB);
+        const deleteErrors = [deleteResultA.error, deleteResultB.error].filter(Boolean);
+        record(
+            "Limpieza: las 2 cuentas desechables y sus roles internos, borradas",
+            deleteErrors.length === 0,
+            deleteErrors.length ? deleteErrors.map((e) => e.message).join(" | ") : undefined,
+        );
     }
 
     const failed = results.filter((r) => !r.ok);
