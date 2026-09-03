@@ -47,7 +47,7 @@ export class ResendMarketingAdapter implements MarketingEmailProvider {
             html: htmlWithUnsubscribe,
             text: input.text,
             audience: "lead",
-            senderRole: "default",
+            senderRole: "marketing",
             brandMode: "customer",
             headers: { "List-Unsubscribe": `<${input.unsubscribeUrl}>` },
             tags: [

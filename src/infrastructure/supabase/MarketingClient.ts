@@ -63,12 +63,45 @@ export interface TemplateRow {
     created_at: string;
 }
 
+export interface ResendDnsRecord {
+    record: string;
+    type: string;
+    name: string;
+    value: string;
+    priority?: number;
+    status: string;
+}
+
 export interface SenderDomainRow {
     id: string;
     from_address: string;
     display_name: string;
     is_verified: boolean;
+    domain: string | null;
+    resend_domain_id: string | null;
+    provider_status: "unchecked" | "pending_dns" | "verified" | "failed";
+    dns_records: ResendDnsRecord[];
+    last_checked_at: string | null;
     created_at: string;
+}
+
+/** Resultado por fila de una importación masiva de contactos — ver bulk_import_contacts en marketing-api. */
+export type ContactImportOutcome = "created" | "updated" | "invalid_email" | "suppressed" | "duplicate_in_file" | "error";
+export interface ContactImportRowResult {
+    rowNumber: number;
+    email: string;
+    outcome: ContactImportOutcome;
+    reason?: string;
+}
+export interface ContactImportSummary {
+    created: number;
+    updated: number;
+    invalidEmail: number;
+    suppressed: number;
+    duplicateInFile: number;
+    error: number;
+    total: number;
+    rows: ContactImportRowResult[];
 }
 
 export type CampaignStatus = "draft" | "pending_approval" | "approved" | "scheduled" | "sending" | "sent" | "paused" | "canceled" | "failed";
@@ -126,8 +159,8 @@ export const createContact = (input: { email: string; sourceId: string; firstNam
 export const updateContact = (contactId: string, updates: Partial<{ status: string; tags: string[]; notes: string; firstName: string; lastName: string; companyName: string }>) =>
     unwrap(call<Record<string, never>>("update_contact", { contactId, ...updates }), "No se pudo actualizar el contacto.");
 
-export const bulkImportContacts = (sourceId: string, contacts: Array<{ email: string; firstName?: string; lastName?: string; companyName?: string }>) =>
-    unwrap(call<{ imported: number; skipped: number; skippedEmails: string[] }>("bulk_import_contacts", { sourceId, contacts }), "No se pudo importar la lista.");
+export const bulkImportContacts = (sourceId: string, contacts: Array<{ email: string; firstName?: string; lastName?: string; companyName?: string; tags?: string[]; notes?: string }>) =>
+    unwrap(call<ContactImportSummary>("bulk_import_contacts", { sourceId, contacts }), "No se pudo importar la lista.");
 
 // ---- Supresión ----
 export const listSuppressionEntries = () => unwrap(call<{ items: SuppressionEntryRow[] }>("list_suppression_entries"), "No se pudo cargar la lista de supresión.").then((r) => r.items);
@@ -149,8 +182,17 @@ export const deleteTemplate = (templateId: string) => unwrap(call<Record<string,
 
 // ---- Remitentes ----
 export const listSenderDomains = () => unwrap(call<{ items: SenderDomainRow[] }>("list_sender_domains"), "No se pudieron cargar los remitentes.").then((r) => r.items);
-export const createSenderDomain = (fromAddress: string, displayName: string) => unwrap(call<Record<string, never>>("create_sender_domain", { fromAddress, displayName }), "No se pudo crear el remitente.");
-export const updateSenderDomain = (senderDomainId: string, isVerified: boolean) => unwrap(call<Record<string, never>>("update_sender_domain", { senderDomainId, isVerified }), "No se pudo actualizar el remitente.");
+export const createSenderDomain = (fromAddress: string, displayName: string) =>
+    unwrap(call<{ senderDomainId: string; providerStatus: SenderDomainRow["provider_status"]; isVerified: boolean; dnsRecords: ResendDnsRecord[] }>("create_sender_domain", { fromAddress, displayName }), "No se pudo crear el remitente.");
+/** Vuelve a preguntarle a Resend el estado real de un remitente — la verificación de Resend es asíncrona. */
+export const refreshSenderDomainStatus = (senderDomainId: string) =>
+    unwrap(call<{ providerStatus: SenderDomainRow["provider_status"]; isVerified: boolean; dnsRecords: ResendDnsRecord[] }>("refresh_sender_domain_status", { senderDomainId }), "No se pudo comprobar el estado del remitente.");
+/** Crea los registros DNS en Cloudflare (si hay credencial y el dominio está en su zona) y dispara la re-verificación. Exige step-up. */
+export const provisionSenderDns = (senderDomainId: string, stepUpChallengeId: string) =>
+    unwrap(call<{ provisioned: Array<{ type: string; name: string; created: boolean; error?: string }>; providerStatus: SenderDomainRow["provider_status"]; isVerified: boolean; dnsRecords: ResendDnsRecord[] }>("provision_sender_dns", { senderDomainId, stepUpChallengeId }), "No se pudieron crear los registros DNS.");
+/** Anulación manual de emergencia (solo platform_owner) — el camino normal es la verificación automática de arriba. Exige step-up. */
+export const overrideSenderDomainVerification = (senderDomainId: string, isVerified: boolean, stepUpChallengeId: string) =>
+    unwrap(call<Record<string, never>>("update_sender_domain", { senderDomainId, isVerified, stepUpChallengeId }), "No se pudo actualizar el remitente.");
 
 // ---- Campañas ----
 export const listCampaigns = () => unwrap(call<{ items: CampaignRow[] }>("list_campaigns"), "No se pudieron cargar las campañas.").then((r) => r.items);

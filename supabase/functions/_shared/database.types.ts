@@ -7967,25 +7967,43 @@ export type Database = {
           created_at: string
           created_by: string | null
           display_name: string
+          dns_records: Json
+          domain: string | null
           from_address: string
           id: string
           is_verified: boolean
+          last_checked_at: string | null
+          provider_status: string
+          resend_domain_id: string | null
+          updated_at: string
         }
         Insert: {
           created_at?: string
           created_by?: string | null
           display_name: string
+          dns_records?: Json
+          domain?: string | null
           from_address: string
           id?: string
           is_verified?: boolean
+          last_checked_at?: string | null
+          provider_status?: string
+          resend_domain_id?: string | null
+          updated_at?: string
         }
         Update: {
           created_at?: string
           created_by?: string | null
           display_name?: string
+          dns_records?: Json
+          domain?: string | null
           from_address?: string
           id?: string
           is_verified?: boolean
+          last_checked_at?: string | null
+          provider_status?: string
+          resend_domain_id?: string | null
+          updated_at?: string
         }
         Relationships: []
       }
@@ -11010,6 +11028,10 @@ export type Database = {
         Args: { p_max_hours?: number }
         Returns: number
       }
+      enforce_admin_session_max_duration_with_heartbeat: {
+        Args: { p_max_hours?: number }
+        Returns: number
+      }
       enqueue_billing_dunning_events: {
         Args: { p_dry_run?: boolean; p_now?: string }
         Returns: Json
@@ -11018,7 +11040,12 @@ export type Database = {
         Args: { p_dry_run?: boolean; p_now?: string }
         Returns: Json
       }
+      expire_stale_approval_requests: { Args: never; Returns: number }
       expire_stale_payphone_intents: { Args: never; Returns: number }
+      expire_stale_payphone_intents_with_heartbeat: {
+        Args: never
+        Returns: number
+      }
       extend_trial_payment_grace: {
         Args: { p_organization_id: string; p_reason?: string }
         Returns: string
@@ -11143,7 +11170,7 @@ export type Database = {
       // p_error/p_result tienen `default null` real (ver
       // 20260829130000_cron_heartbeat_monitor.sql) y _shared/cron-heartbeat.ts
       // los pasa como `null` en la rama de fallo — mismo caso que
-      // register_payment_proof arriba.
+      // register_payment_proof abajo.
       record_cron_heartbeat: {
         Args: {
           p_error?: string | null
@@ -11195,6 +11222,10 @@ export type Database = {
       }
       revoke_my_session: { Args: { p_session_id: string }; Returns: boolean }
       run_qualified_leads_metering: { Args: never; Returns: number }
+      run_qualified_leads_metering_with_heartbeat: {
+        Args: never
+        Returns: number
+      }
       schedule_provider_status_cron: { Args: never; Returns: number }
       service_hours_open_at: {
         Args: { p_at?: string; p_project_id: string }
@@ -11218,6 +11249,10 @@ export type Database = {
         Returns: boolean
       }
       suspend_overdue_subscriptions: { Args: never; Returns: number }
+      suspend_overdue_subscriptions_with_heartbeat: {
+        Args: never
+        Returns: number
+      }
       transfer_lead_assignments: {
         Args: {
           p_from_user_id: string
@@ -11252,12 +11287,12 @@ export type Tables<
   DefaultSchemaTableNameOrOptions extends
     | keyof (DefaultSchema["Tables"] & DefaultSchema["Views"])
     | { schema: keyof DatabaseWithoutInternals },
-  TableName extends DefaultSchemaTableNameOrOptions extends {
+  TableName extends (DefaultSchemaTableNameOrOptions extends {
     schema: keyof DatabaseWithoutInternals
   }
     ? keyof (DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"] &
         DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Views"])
-    : never = never,
+    : never) = never,
 > = DefaultSchemaTableNameOrOptions extends {
   schema: keyof DatabaseWithoutInternals
 }
@@ -11281,11 +11316,11 @@ export type TablesInsert<
   DefaultSchemaTableNameOrOptions extends
     | keyof DefaultSchema["Tables"]
     | { schema: keyof DatabaseWithoutInternals },
-  TableName extends DefaultSchemaTableNameOrOptions extends {
+  TableName extends (DefaultSchemaTableNameOrOptions extends {
     schema: keyof DatabaseWithoutInternals
   }
     ? keyof DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"]
-    : never = never,
+    : never) = never,
 > = DefaultSchemaTableNameOrOptions extends {
   schema: keyof DatabaseWithoutInternals
 }
@@ -11306,11 +11341,11 @@ export type TablesUpdate<
   DefaultSchemaTableNameOrOptions extends
     | keyof DefaultSchema["Tables"]
     | { schema: keyof DatabaseWithoutInternals },
-  TableName extends DefaultSchemaTableNameOrOptions extends {
+  TableName extends (DefaultSchemaTableNameOrOptions extends {
     schema: keyof DatabaseWithoutInternals
   }
     ? keyof DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"]
-    : never = never,
+    : never) = never,
 > = DefaultSchemaTableNameOrOptions extends {
   schema: keyof DatabaseWithoutInternals
 }
@@ -11331,11 +11366,11 @@ export type Enums<
   DefaultSchemaEnumNameOrOptions extends
     | keyof DefaultSchema["Enums"]
     | { schema: keyof DatabaseWithoutInternals },
-  EnumName extends DefaultSchemaEnumNameOrOptions extends {
+  EnumName extends (DefaultSchemaEnumNameOrOptions extends {
     schema: keyof DatabaseWithoutInternals
   }
     ? keyof DatabaseWithoutInternals[DefaultSchemaEnumNameOrOptions["schema"]]["Enums"]
-    : never = never,
+    : never) = never,
 > = DefaultSchemaEnumNameOrOptions extends {
   schema: keyof DatabaseWithoutInternals
 }
@@ -11348,11 +11383,11 @@ export type CompositeTypes<
   PublicCompositeTypeNameOrOptions extends
     | keyof DefaultSchema["CompositeTypes"]
     | { schema: keyof DatabaseWithoutInternals },
-  CompositeTypeName extends PublicCompositeTypeNameOrOptions extends {
+  CompositeTypeName extends (PublicCompositeTypeNameOrOptions extends {
     schema: keyof DatabaseWithoutInternals
   }
     ? keyof DatabaseWithoutInternals[PublicCompositeTypeNameOrOptions["schema"]]["CompositeTypes"]
-    : never = never,
+    : never) = never,
 > = PublicCompositeTypeNameOrOptions extends {
   schema: keyof DatabaseWithoutInternals
 }

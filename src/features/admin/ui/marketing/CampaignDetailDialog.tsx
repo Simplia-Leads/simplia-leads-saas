@@ -22,6 +22,7 @@ import {
     cancelCampaign,
     decideMarketingApprovalRequest,
     getCampaignDetail,
+    previewSegment,
     requestCampaignSend,
     sendTestCampaign,
     type CampaignStatus,
@@ -45,6 +46,17 @@ export const CampaignDetailDialog = ({ campaignId, onOpenChange }: { campaignId:
     const queryKey = ["marketing", "campaign", campaignId];
     const query = useQuery({ queryKey, queryFn: () => getCampaignDetail(campaignId) });
     const refresh = () => queryClient.invalidateQueries({ queryKey: ["marketing"] });
+
+    // Cuánto va a costar el envío ANTES de solicitarlo — antes solo se
+    // sabía después de pulsar "Solicitar envío" (el resultado llegaba en el
+    // toast de la mutación). Se recalcula si la audiencia del segmento
+    // cambió desde que se creó la campaña.
+    const segmentRules = query.data?.campaign.mkt_segments?.rules;
+    const massPreviewQuery = useQuery({
+        queryKey: ["marketing", "campaign", campaignId, "mass-preview", segmentRules],
+        queryFn: () => previewSegment(segmentRules as NonNullable<typeof segmentRules>),
+        enabled: query.data?.campaign.status === "draft" && Boolean(segmentRules),
+    });
 
     const [testEmail, setTestEmail] = useState("");
     const [reason, setReason] = useState("");
@@ -135,6 +147,14 @@ export const CampaignDetailDialog = ({ campaignId, onOpenChange }: { campaignId:
 
                         {canRequestSend && (
                             <div className="space-y-2 rounded-lg border p-3">
+                                {massPreviewQuery.data && (
+                                    <p className={`rounded-md p-2 text-xs ${massPreviewQuery.data.isMass ? "bg-amber-50 text-amber-900 dark:bg-amber-950 dark:text-amber-200" : "bg-muted text-muted-foreground"}`}>
+                                        {massPreviewQuery.data.count} destinatario(s) activo(s) hoy.{" "}
+                                        {massPreviewQuery.data.isMass
+                                            ? "Esto se considera una campaña MASIVA (≥5.000 destinatarios o ≥50% de la base activa) — necesitará aprobación de OTRA persona antes de enviarse."
+                                            : "No se considera masiva — se enviaría de inmediato al confirmar."}
+                                    </p>
+                                )}
                                 <Label htmlFor="send-reason">Motivo del envío</Label>
                                 <Textarea id="send-reason" value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Por qué se envía esta campaña (obligatorio si resulta masiva)" disabled={sendMutation.isPending} />
                                 <Label htmlFor="send-schedule">Programar para (opcional, vacío = ahora)</Label>

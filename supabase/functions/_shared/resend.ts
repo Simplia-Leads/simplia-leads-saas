@@ -10,7 +10,7 @@ const DEFAULT_SUPPORT_EMAIL = "soporte@simpliaconsulting.com";
 const DEFAULT_ASSET_BASE_URL = "https://leads.simpliaconsulting.com";
 
 export type EmailAudience = "customer" | "lead" | "internal";
-export type EmailSenderRole = "default" | "billing" | "support" | "report" | "operations";
+export type EmailSenderRole = "default" | "billing" | "support" | "report" | "operations" | "marketing";
 export type EmailBrandMode = "customer" | "internal" | "billing" | "support" | "report" | "security" | "cobrand";
 
 export interface ResendEnv {
@@ -87,13 +87,30 @@ const senderNames: Record<EmailSenderRole, string> = {
     support: "SimpliaLeads Soporte",
     report: "SimpliaLeads Reportes",
     operations: "SimpliaLeads Operación",
+    // Nunca se lee en la práctica: normalizeSenderIdentity corta antes para
+    // "marketing" y usa el nombre real del remitente. Existe solo porque el
+    // Record exige las 6 claves; es el único fallback si algún día un
+    // remitente de marketing llegara sin nombre visible parseable.
+    marketing: "SimpliaLeads",
 };
 
 export const normalizeSenderIdentity = (from: string, role: EmailSenderRole = "default") => {
     const trimmed = cleanText(from);
     const angleAddress = trimmed.match(/<([^<>]+)>\s*$/)?.[1]?.trim();
     const address = angleAddress || (trimmed.includes("@") ? trimmed : "");
-    return address ? `${senderNames[role]} <${address}>` : trimmed;
+    if (!address) return trimmed;
+    // `marketing` es la UNICA excepcion a la marca fija por rol: el nombre
+    // visible de un correo de campana lo elige el admin al crear el
+    // remitente (`mkt_sender_domains.display_name`), verificado antes de
+    // poder enviarse -- forzarlo a "SimpliaLeads" aqui lo volvia decorativo
+    // sin que nadie lo notara, porque el envio igual salia y se entregaba.
+    // Los demas roles SI deben forzarse: son branding interno fijo
+    // (facturacion, soporte, reportes...) que no depende de config de negocio.
+    if (role === "marketing") {
+        const displayName = trimmed.match(/^(.*?)\s*<[^<>]+>\s*$/)?.[1]?.trim();
+        return displayName ? `${displayName} <${address}>` : `SimpliaLeads <${address}>`;
+    }
+    return `${senderNames[role]} <${address}>`;
 };
 
 export const getResendEnv = (): ResendEnv | null => {

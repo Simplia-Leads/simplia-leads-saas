@@ -177,6 +177,7 @@ humano. Es el submódulo «Campañas Activas de Seguimiento» de la spec de `out
 |---|---|---|
 | `CAMPANAS_DE_SEGUIMIENTO.md` | Manual completo: por qué la lógica vive en Postgres y no en n8n (escala a 500 clientes), modelo de datos, los 3 candados del plan gratuito, el workflow de n8n, el manejador de errores común y su runbook de diagnóstico | 🟢 |
 | `MARKETING_INTERNO_SIMPLIALEADS.md` | **Módulo distinto** (Fase E del RBAC interno): marketing de SIMPLIA hacia sus propios prospectos/clientes — no confundir con el de arriba, que es del negocio cliente hacia sus leads | 🟢 |
+| `GUIA_MARKETING_SIMPLIALEADS_v1.0.md` / `.docx` | Guía de uso "de cero" del módulo anterior, en lenguaje llano: orden de configuración, cómo importar contactos, cómo se personaliza un correo, remitentes, aprobación de envíos masivos y dónde va el código del autenticador | 🟢 |
 
 ## `outbound/` — Módulo Outbound / Campañas puntuales (🟢 spec viva, parcialmente implementada)
 | Documento | Qué es | Estado |

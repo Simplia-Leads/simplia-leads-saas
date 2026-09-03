@@ -21,6 +21,9 @@ import { buildUnsubscribeUrl, ResendMarketingAdapter, verifyResendWebhookSignatu
 import { detectUsedVariables, interpolateMarketingTemplate, type MarketingContactFields } from "../_shared/marketing/template-variables.ts";
 import { hasExpectedServiceRoleClaims } from "../_shared/service-role-jwt.ts";
 import { recordCronHeartbeat } from "../_shared/cron-heartbeat.ts";
+import { getResendEnv } from "../_shared/resend.ts";
+import { createResendDomain, findResendDomain, getResendDomain, verifyResendDomain, type ResendDomain } from "../_shared/marketing/resend-domains.ts";
+import { findCloudflareZoneId, isCloudflareDnsConfigured, upsertCloudflareDnsRecord } from "../_shared/cloudflare-dns.ts";
 
 /** Único action de pg_cron — autenticado por JWT de service_role real, nunca por sesión de usuario (ver más abajo). */
 const CRON_ACTIONS = new Set(["sweep_scheduled_campaigns"]);
@@ -41,6 +44,11 @@ const asArray = (value: unknown): unknown[] => Array.isArray(value) ? value : []
 const asStringArray = (value: unknown): string[] => asArray(value).map((item) => cleanText(item)).filter(Boolean);
 const asRecord = (value: unknown): UnknownRecord => value !== null && typeof value === "object" && !Array.isArray(value) ? value as UnknownRecord : {};
 const isValidEmail = (value: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value);
+
+/** Tope duro por importacion masiva de contactos: mas que eso se divide en lotes desde el cliente. */
+const MAX_BULK_IMPORT_ROWS = 5000;
+/** Filas por upsert real a mkt_contacts -- evita un payload gigante en una sola query. */
+const BULK_IMPORT_BATCH_SIZE = 200;
 
 const jsonResponse = (payload: Record<string, unknown>, init?: ResponseInit) =>
     new Response(JSON.stringify(payload), {
@@ -107,7 +115,15 @@ const MARKETING_ACTION_CAPABILITIES: Record<string, InternalCapability[]> = {
     delete_template: MARKETING_WRITE,
     list_sender_domains: MARKETING_READ,
     create_sender_domain: MARKETING_MANAGE,
-    update_sender_domain: MARKETING_MANAGE,
+    refresh_sender_domain_status: MARKETING_MANAGE,
+    provision_sender_dns: MARKETING_MANAGE,
+    // update_sender_domain YA NO es el camino normal (create_sender_domain
+    // y refresh_sender_domain_status escriben is_verified/provider_status
+    // ellos mismos, contra Resend real) — queda solo como anulación manual
+    // de emergencia, así que exige la capacidad de aprobador de última
+    // instancia (hoy solo platform_owner la tiene) además del step-up que
+    // exige el propio handler.
+    update_sender_domain: ["approve_critical_action"],
     list_campaigns: MARKETING_READ,
     get_campaign_detail: MARKETING_READ,
     create_campaign: MARKETING_WRITE,
@@ -188,6 +204,41 @@ async function isMassCampaign(supabase: SupabaseClient, recipientCount: number):
     const { count: totalActive } = await supabase.from("mkt_contacts").select("id", { count: "exact", head: true }).eq("status", "active");
     if (!totalActive) return false;
     return (recipientCount / totalActive) * 100 >= threshold.minPercentOfBase;
+}
+
+interface SenderDomainCheck {
+    resendDomainId: string | null;
+    providerStatus: "unchecked" | "pending_dns" | "verified" | "failed";
+    isVerified: boolean;
+    dnsRecords: ResendDomain["records"];
+}
+
+/**
+ * Resuelve el estado REAL de un dominio de remitente contra Resend — el
+ * núcleo de por qué `is_verified` dejó de ser una casilla manual el
+ * 2026-09-02. Sin `RESEND_API_KEY` configurada degrada a "unchecked" en vez
+ * de fallar: crear el remitente no debe romperse solo porque el entorno no
+ * tenga la clave (nunca debería pasar en producción, pero un entorno de
+ * pruebas sin secretos no tiene por qué tumbar la función entera).
+ *
+ * Si el dominio ya existe en la cuenta de Resend con `sending: enabled` y
+ * `status: verified`, queda verificado al instante — es el caso normal
+ * (99% de las veces: una dirección nueva en un dominio que ya se usa para
+ * el resto de correo de Simplia). Si no existe, se registra por API y
+ * Resend devuelve los 3 registros DNS a crear.
+ */
+async function checkSenderDomainAgainstResend(domain: string): Promise<SenderDomainCheck> {
+    const resendEnv = getResendEnv();
+    if (!resendEnv) return { resendDomainId: null, providerStatus: "unchecked", isVerified: false, dnsRecords: [] };
+    let resendDomain = await findResendDomain(resendEnv.apiKey, domain);
+    if (!resendDomain) resendDomain = await createResendDomain(resendEnv.apiKey, domain);
+    const verified = resendDomain.status === "verified" && resendDomain.sendingEnabled;
+    return {
+        resendDomainId: resendDomain.id,
+        providerStatus: verified ? "verified" : "pending_dns",
+        isVerified: verified,
+        dnsRecords: resendDomain.records,
+    };
 }
 
 // La sustitución vive en _shared/marketing/template-variables.ts (fuente
@@ -492,10 +543,12 @@ Deno.serve(async (req) => {
             const contactId = cleanText(body.contactId);
             if (!contactId) throw new Error("contactId es obligatorio.");
             const updates: UnknownRecord = {};
+            let newStatus: string | null = null;
             if (body.status !== undefined) {
                 const status = cleanText(body.status);
                 if (!["active", "unsubscribed", "bounced", "complained"].includes(status)) throw new Error("status inválido.");
                 updates.status = status;
+                newStatus = status;
             }
             if (body.tags !== undefined) updates.tags = asStringArray(body.tags);
             if (body.notes !== undefined) updates.notes = nullableText(body.notes, 4000);
@@ -503,33 +556,117 @@ Deno.serve(async (req) => {
             if (body.lastName !== undefined) updates.last_name = nullableText(body.lastName, 200);
             if (body.companyName !== undefined) updates.company_name = nullableText(body.companyName, 200);
             if (!Object.keys(updates).length) throw new Error("Nada que actualizar.");
-            const { error } = await supabase.from("mkt_contacts").update(asInsert<PublicUpdate<"mkt_contacts">>(updates)).eq("id", contactId);
+            const { data: contactRow, error } = await supabase.from("mkt_contacts").update(asInsert<PublicUpdate<"mkt_contacts">>(updates)).eq("id", contactId).select("email").maybeSingle();
             if (error) throw new Error(error.message);
+            // Simetría con la baja real (public_unsubscribe, más abajo):
+            // marcar 'unsubscribed' desde la tabla NO cerraba la puerta de
+            // supresión ni dejaba consentimiento negativo -- solo cambiaba
+            // `status`. Result: una reimportación o un segmento que
+            // filtrara por `mkt_suppression_entries` (la fuente de verdad
+            // real, ver resolveSegmentContactIds más abajo) podía volver
+            // a incluir a alguien que un admin acababa de dar de baja a mano.
+            if (newStatus === "unsubscribed" && contactRow) {
+                const email = cleanText((contactRow as UnknownRecord).email).toLowerCase();
+                await supabase.from("mkt_contact_consents").insert(asInsert<PublicInsert<"mkt_contact_consents">>({ contact_id: contactId, consent_given: false, method: "admin_override", source_detail: "Baja manual desde /admin.", recorded_by: profile.userId }));
+                await supabase.from("mkt_suppression_entries").upsert(asInsert<PublicInsert<"mkt_suppression_entries">>({ email, reason: "manual", detail: "Marcado como dado de baja desde /admin.", created_by: profile.userId }), { onConflict: "email" });
+            }
             return jsonResponse({ ok: true });
         }
 
         if (action === "bulk_import_contacts") {
             const sourceId = cleanText(body.sourceId);
             if (!sourceId) throw new Error("sourceId es obligatorio.");
-            const rows = asArray(body.contacts).map(asRecord);
-            if (!rows.length) throw new Error("No hay contactos para importar.");
-            let imported = 0;
-            let skipped = 0;
-            const skippedEmails: string[] = [];
-            for (const row of rows) {
+            const { data: sourceRow } = await supabase.from("mkt_contact_sources").select("id").eq("id", sourceId).maybeSingle();
+            if (!sourceRow) throw new Error("La fuente indicada no existe.");
+            const rawRows = asArray(body.contacts).map(asRecord);
+            if (!rawRows.length) throw new Error("No hay contactos para importar.");
+            if (rawRows.length > MAX_BULK_IMPORT_ROWS) throw new Error(`Máximo ${MAX_BULK_IMPORT_ROWS} contactos por importación — divide el archivo en lotes más pequeños.`);
+
+            // Reemplaza el viejo "un INSERT por fila, sin onConflict" — esa
+            // versión dejaba el email como único camino de deduplicación
+            // (chocaba contra el UNIQUE y se trataba igual que un email
+            // inválido o un error real de base de datos: el llamador no
+            // podía distinguirlos, y una reimportación del mismo archivo NO
+            // actualizaba nada). Ahora es upsert real por lotes, con motivo
+            // distinguible por fila y comprobación de supresión ANTES de
+            // escribir (bulk_import_contacts nunca la comprobaba: un correo
+            // dado de baja podía volver a `active` con solo reimportar).
+            type ImportOutcome = "created" | "updated" | "invalid_email" | "suppressed" | "duplicate_in_file" | "error";
+            interface ImportRowResult { rowNumber: number; email: string; outcome: ImportOutcome; reason?: string }
+            const results: ImportRowResult[] = [];
+            const seenEmails = new Set<string>();
+            interface ValidRow { rowNumber: number; email: string; firstName: string | null; lastName: string | null; companyName: string | null; tags: string[]; notes: string | null }
+            const validRows: ValidRow[] = [];
+
+            rawRows.forEach((row, index) => {
+                const rowNumber = index + 1;
                 const email = cleanText(row.email, 320).toLowerCase();
-                if (!isValidEmail(email)) { skipped += 1; skippedEmails.push(cleanText(row.email) || "(vacío)"); continue; }
-                const { data: inserted, error } = await supabase.from("mkt_contacts").insert(asInsert<PublicInsert<"mkt_contacts">>({
-                    email, source_id: sourceId,
-                    first_name: nullableText(row.firstName, 200), last_name: nullableText(row.lastName, 200),
-                    company_name: nullableText(row.companyName, 200), created_by: profile.userId,
-                })).select("id").maybeSingle();
-                if (error || !inserted) { skipped += 1; skippedEmails.push(email); continue; }
-                await supabase.from("mkt_contact_consents").insert(asInsert<PublicInsert<"mkt_contact_consents">>({ contact_id: cleanText((inserted as UnknownRecord).id), consent_given: true, method: "manual_import", recorded_by: profile.userId }));
-                imported += 1;
+                if (!isValidEmail(email)) { results.push({ rowNumber, email: cleanText(row.email) || "(vacío)", outcome: "invalid_email" }); return; }
+                if (seenEmails.has(email)) { results.push({ rowNumber, email, outcome: "duplicate_in_file" }); return; }
+                seenEmails.add(email);
+                validRows.push({
+                    rowNumber, email,
+                    firstName: nullableText(row.firstName, 200), lastName: nullableText(row.lastName, 200),
+                    companyName: nullableText(row.companyName, 200),
+                    tags: asStringArray(row.tags), notes: nullableText(row.notes, 4000),
+                });
+            });
+
+            const suppressedEmails = new Set<string>();
+            if (validRows.length) {
+                const { data: suppressedRows } = await supabase.from("mkt_suppression_entries").select("email").in("email", validRows.map((r) => r.email));
+                for (const row of asArray(suppressedRows).map(asRecord)) suppressedEmails.add(cleanText(row.email));
             }
-            await logAuditEvent(supabase, { actorUserId: profile.userId, action: "marketing.contacts_bulk_imported", resourceType: "mkt_contact_source", resourceId: sourceId, newValue: { imported, skipped }, riskLevel: "N1", ip });
-            return jsonResponse({ ok: true, imported, skipped, skippedEmails: skippedEmails.slice(0, 20) });
+            for (const row of validRows) {
+                if (suppressedEmails.has(row.email)) results.push({ rowNumber: row.rowNumber, email: row.email, outcome: "suppressed" });
+            }
+            const toUpsert = validRows.filter((row) => !suppressedEmails.has(row.email));
+
+            // Distinguir "created" de "updated": `.upsert()` no lo expone,
+            // así que se lee qué emails ya existían ANTES del upsert.
+            const existingBefore = new Set<string>();
+            if (toUpsert.length) {
+                const { data: existingRows } = await supabase.from("mkt_contacts").select("email").in("email", toUpsert.map((r) => r.email));
+                for (const row of asArray(existingRows).map(asRecord)) existingBefore.add(cleanText(row.email));
+            }
+
+            for (let i = 0; i < toUpsert.length; i += BULK_IMPORT_BATCH_SIZE) {
+                const batch = toUpsert.slice(i, i + BULK_IMPORT_BATCH_SIZE);
+                const { error } = await supabase.from("mkt_contacts").upsert(
+                    batch.map((row) => asInsert<PublicInsert<"mkt_contacts">>({
+                        email: row.email, source_id: sourceId,
+                        first_name: row.firstName, last_name: row.lastName, company_name: row.companyName,
+                        tags: row.tags, notes: row.notes, created_by: profile.userId,
+                    })),
+                    { onConflict: "email" },
+                );
+                if (error) {
+                    for (const row of batch) results.push({ rowNumber: row.rowNumber, email: row.email, outcome: "error", reason: error.message });
+                    continue;
+                }
+                for (const row of batch) results.push({ rowNumber: row.rowNumber, email: row.email, outcome: existingBefore.has(row.email) ? "updated" : "created" });
+            }
+
+            // Consentimiento solo para los NUEVOS: reescribirlo en cada
+            // reimportación falsearía cuándo se obtuvo de verdad.
+            const newlyCreatedEmails = results.filter((r) => r.outcome === "created").map((r) => r.email);
+            if (newlyCreatedEmails.length) {
+                const { data: createdContacts } = await supabase.from("mkt_contacts").select("id, email").in("email", newlyCreatedEmails);
+                const consentRows = asArray(createdContacts).map(asRecord)
+                    .map((c) => asInsert<PublicInsert<"mkt_contact_consents">>({ contact_id: cleanText(c.id), consent_given: true, method: "manual_import", recorded_by: profile.userId }));
+                if (consentRows.length) await supabase.from("mkt_contact_consents").insert(consentRows);
+            }
+
+            const summary = {
+                created: results.filter((r) => r.outcome === "created").length,
+                updated: results.filter((r) => r.outcome === "updated").length,
+                invalidEmail: results.filter((r) => r.outcome === "invalid_email").length,
+                suppressed: results.filter((r) => r.outcome === "suppressed").length,
+                duplicateInFile: results.filter((r) => r.outcome === "duplicate_in_file").length,
+                error: results.filter((r) => r.outcome === "error").length,
+            };
+            await logAuditEvent(supabase, { actorUserId: profile.userId, action: "marketing.contacts_bulk_imported", resourceType: "mkt_contact_source", resourceId: sourceId, newValue: summary, riskLevel: "N1", ip });
+            return jsonResponse({ ok: true, ...summary, total: rawRows.length, rows: results });
         }
 
         // ---- Supresión ----
@@ -670,20 +807,123 @@ Deno.serve(async (req) => {
             const fromAddress = cleanText(body.fromAddress, 320).toLowerCase();
             const displayName = nullableText(body.displayName, 200);
             if (!isValidEmail(fromAddress) || !displayName) throw new Error("fromAddress y displayName son obligatorios.");
-            const { error } = await supabase.from("mkt_sender_domains").insert(asInsert<PublicInsert<"mkt_sender_domains">>({ from_address: fromAddress, display_name: displayName, created_by: profile.userId }));
+            const domain = fromAddress.split("@")[1] ?? "";
+            const check = await checkSenderDomainAgainstResend(domain);
+            const { data, error } = await supabase.from("mkt_sender_domains").insert(asInsert<PublicInsert<"mkt_sender_domains">>({
+                from_address: fromAddress, display_name: displayName, created_by: profile.userId,
+                domain, resend_domain_id: check.resendDomainId, provider_status: check.providerStatus,
+                is_verified: check.isVerified, dns_records: toJson(check.dnsRecords), last_checked_at: new Date().toISOString(),
+            })).select("id").single();
             if (error) {
                 if (String(error.message).toLowerCase().includes("duplicate")) throw new Error("Ya existe ese remitente.");
                 throw new Error(error.message);
             }
-            return jsonResponse({ ok: true });
+            await logAuditEvent(supabase, { actorUserId: profile.userId, action: "marketing.sender_domain_created", resourceType: "mkt_sender_domain", resourceId: cleanText((data as UnknownRecord).id), newValue: { fromAddress, domain, providerStatus: check.providerStatus }, riskLevel: "N1", ip });
+            return jsonResponse({ ok: true, senderDomainId: cleanText((data as UnknownRecord).id), providerStatus: check.providerStatus, isVerified: check.isVerified, dnsRecords: check.dnsRecords });
         }
 
+        // Re-consulta el estado real contra Resend para un remitente que ya
+        // existe — para el botón "Comprobar verificación" (verificación de
+        // Resend es asíncrona: puede tardar minutos u horas por TTL de DNS,
+        // así que el usuario vuelve a pedirla cuando ya puso los registros).
+        if (action === "refresh_sender_domain_status") {
+            const senderDomainId = cleanText(body.senderDomainId);
+            if (!senderDomainId) throw new Error("senderDomainId es obligatorio.");
+            const { data: senderRow, error: senderError } = await supabase.from("mkt_sender_domains").select("*").eq("id", senderDomainId).maybeSingle();
+            if (senderError) throw new Error(senderError.message);
+            if (!senderRow) throw new Error("El remitente no existe.");
+            const sender = senderRow as UnknownRecord;
+            const resendEnv = getResendEnv();
+            if (!resendEnv) throw new Error("RESEND_API_KEY no está configurada — no se puede comprobar el estado real.");
+            const existingId = cleanText(sender.resend_domain_id);
+            const resendDomain = existingId ? await getResendDomain(resendEnv.apiKey, existingId) : await findResendDomain(resendEnv.apiKey, cleanText(sender.domain));
+            if (!resendDomain) throw new Error("Ese dominio ya no existe en Resend.");
+            const verified = resendDomain.status === "verified" && resendDomain.sendingEnabled;
+            const providerStatus = verified ? "verified" : "pending_dns";
+            const { error: updateError } = await supabase.from("mkt_sender_domains").update({
+                resend_domain_id: resendDomain.id, provider_status: providerStatus, is_verified: verified,
+                dns_records: toJson(resendDomain.records), last_checked_at: new Date().toISOString(),
+            }).eq("id", senderDomainId);
+            if (updateError) throw new Error(updateError.message);
+            return jsonResponse({ ok: true, providerStatus, isVerified: verified, dnsRecords: resendDomain.records });
+        }
+
+        // Crea en Cloudflare los 3 registros DNS que Resend exige para un
+        // dominio nuevo, y dispara la re-verificación. Requiere step-up
+        // (la "confirmación" que se le pidió a esta automatización): toca
+        // el DNS público real de un dominio de Simplia, así que merece la
+        // misma reautenticación que cualquier otra escritura sensible.
+        // Degrada con un mensaje claro si no hay credencial de Cloudflare
+        // o si el dominio no está en la zona que esa credencial administra
+        // — en ambos casos la UI debe caer a mostrar los registros con
+        // botón de copiar, nunca fallar en silencio.
+        if (action === "provision_sender_dns") {
+            const senderDomainId = cleanText(body.senderDomainId);
+            const stepUpChallengeId = cleanText(body.stepUpChallengeId);
+            if (!senderDomainId) throw new Error("senderDomainId es obligatorio.");
+            if (!stepUpChallengeId) throw new Error("Falta la reautenticación reforzada para esta acción.");
+            await requireVerifiedStepUp(supabase, profile.userId, stepUpChallengeId, { actionType: "provision_sender_dns", resourceType: "mkt_sender_domain", resourceId: senderDomainId, payload: {} });
+            if (!isCloudflareDnsConfigured()) throw Object.assign(new Error("No hay credencial de Cloudflare configurada — crea los registros a mano con los datos mostrados."), { status: 422 });
+
+            const { data: senderRow, error: senderError } = await supabase.from("mkt_sender_domains").select("*").eq("id", senderDomainId).maybeSingle();
+            if (senderError) throw new Error(senderError.message);
+            if (!senderRow) throw new Error("El remitente no existe.");
+            const sender = senderRow as UnknownRecord;
+            const domain = cleanText(sender.domain);
+            const resendDomainId = cleanText(sender.resend_domain_id);
+            if (!domain || !resendDomainId) throw new Error("Este remitente no tiene un dominio nuevo pendiente de verificar.");
+
+            const cfToken = (Deno.env.get("CLOUDFLARE_DNS_API_TOKEN") ?? "").trim();
+            const zoneId = await findCloudflareZoneId(cfToken, domain);
+            if (!zoneId) throw Object.assign(new Error(`El dominio ${domain} no está en la zona de Cloudflare de esta cuenta — crea los registros a mano con los datos mostrados.`), { status: 422 });
+
+            const records = Array.isArray(sender.dns_records) ? sender.dns_records as UnknownRecord[] : [];
+            const provisioned = [];
+            for (const record of records) {
+                const type = cleanText(record.type).toUpperCase();
+                if (type !== "TXT" && type !== "MX" && type !== "CNAME") continue;
+                const name = `${cleanText(record.name)}.${domain}`.replace(/\.$/, "");
+                const result = await upsertCloudflareDnsRecord(cfToken, zoneId, {
+                    type: type as "TXT" | "MX" | "CNAME", name, content: cleanText(record.value),
+                    priority: typeof record.priority === "number" ? record.priority : undefined,
+                });
+                provisioned.push(result);
+            }
+
+            const resendEnv = getResendEnv();
+            let providerStatus = cleanText(sender.provider_status) as "unchecked" | "pending_dns" | "verified" | "failed";
+            let isVerified = Boolean(sender.is_verified);
+            let dnsRecords: unknown = sender.dns_records;
+            if (resendEnv) {
+                const refreshed = await verifyResendDomain(resendEnv.apiKey, resendDomainId);
+                isVerified = refreshed.status === "verified" && refreshed.sendingEnabled;
+                providerStatus = isVerified ? "verified" : "pending_dns";
+                dnsRecords = refreshed.records;
+                await supabase.from("mkt_sender_domains").update({
+                    provider_status: providerStatus, is_verified: isVerified, dns_records: toJson(refreshed.records), last_checked_at: new Date().toISOString(),
+                }).eq("id", senderDomainId);
+            }
+            await logAuditEvent(supabase, { actorUserId: profile.userId, action: "marketing.sender_domain_dns_provisioned", resourceType: "mkt_sender_domain", resourceId: senderDomainId, newValue: { domain, recordsCreated: provisioned.filter((p) => p.created).length, providerStatus }, riskLevel: "N2", ip });
+            return jsonResponse({ ok: true, provisioned, providerStatus, isVerified, dnsRecords });
+        }
+
+        // Anulación manual de emergencia — el camino normal es que
+        // create_sender_domain/refresh_sender_domain_status escriban
+        // is_verified ELLOS MISMOS, contra Resend real. Esto solo existe
+        // por si Resend estuviera caído; por eso exige la capacidad de
+        // aprobador de última instancia (ver MARKETING_ACTION_CAPABILITIES)
+        // y step-up, igual que cualquier otro bypass de un control real en
+        // este repo.
         if (action === "update_sender_domain") {
             const senderDomainId = cleanText(body.senderDomainId);
+            const stepUpChallengeId = cleanText(body.stepUpChallengeId);
             if (body.isVerified === undefined) throw new Error("isVerified es obligatorio.");
-            const { error } = await supabase.from("mkt_sender_domains").update({ is_verified: Boolean(body.isVerified) }).eq("id", senderDomainId);
+            if (!stepUpChallengeId) throw new Error("Falta la reautenticación reforzada para esta acción.");
+            await requireVerifiedStepUp(supabase, profile.userId, stepUpChallengeId, { actionType: "override_sender_domain_verification", resourceType: "mkt_sender_domain", resourceId: senderDomainId, payload: { isVerified: Boolean(body.isVerified) } });
+            const isVerifiedOverride = Boolean(body.isVerified);
+            const { error } = await supabase.from("mkt_sender_domains").update({ is_verified: isVerifiedOverride, provider_status: isVerifiedOverride ? "verified" : "failed" }).eq("id", senderDomainId);
             if (error) throw new Error(error.message);
-            await logAuditEvent(supabase, { actorUserId: profile.userId, action: "marketing.sender_domain_verified", resourceType: "mkt_sender_domain", resourceId: senderDomainId, newValue: { isVerified: Boolean(body.isVerified) }, riskLevel: "N1", ip });
+            await logAuditEvent(supabase, { actorUserId: profile.userId, action: "marketing.sender_domain_verification_overridden", resourceType: "mkt_sender_domain", resourceId: senderDomainId, newValue: { isVerified: Boolean(body.isVerified) }, riskLevel: "N2", ip });
             return jsonResponse({ ok: true });
         }
 
@@ -764,7 +1004,19 @@ Deno.serve(async (req) => {
                 to: testEmail, fromAddress: cleanText(sender.from_address), fromDisplayName: cleanText(sender.display_name),
                 subject: `[PRUEBA] ${interpolateTemplate(cleanText(template.subject), fakeContact)}`,
                 html: interpolateTemplate(cleanText(template.html_body), fakeContact),
-                campaignId, contactId: "test", unsubscribeUrl,
+                // `contactId` sólo alimenta la clave de idempotencia del
+                // proveedor (`marketing/<campaña>/<contacto>`). Para un envío
+                // REAL esa clave tiene que ser estable: es la garantía de que
+                // un contacto no recibe dos veces la misma campaña. Para una
+                // PRUEBA es justo al revés — el botón existe para reenviarse
+                // el correo mientras se ajusta la plantilla, y con un valor
+                // fijo (`"test"`) Resend devolvía 409
+                // `invalid_idempotent_request` durante 24 h en cuanto el
+                // contenido cambiaba, o reenviaba en silencio la versión
+                // vieja si no cambiaba. Un identificador por intento hace que
+                // cada prueba sea un envío nuevo, sin tocar la garantía del
+                // envío real.
+                campaignId, contactId: `test-${crypto.randomUUID()}`, unsubscribeUrl,
             });
             return jsonResponse({ ok: true, providerMessageId: result.providerMessageId });
         }
