@@ -154,6 +154,16 @@ async function run() {
     await page.waitForTimeout(500);
     await shot("importar_paso1_archivo");
 
+    // El input de archivo queda deshabilitado (disabled={!sourceId}) hasta
+    // elegir una Fuente — un usuario real ni siquiera puede abrir el
+    // selector de archivos antes de esto. Sin este paso, setInputFiles
+    // igual "funciona" a nivel de CDP (bypassa el disabled del DOM), pero
+    // el backend rechaza sourceId vacío y el asistente se queda pegado en
+    // "vista previa" para siempre sin ningún error visible en pantalla.
+    await page.getByRole("combobox").click();
+    await page.getByRole("option", { name: "Importación manual" }).click();
+    await page.waitForTimeout(300);
+
     await page.locator("#contact-import-file").setInputFiles(tmpCsvPath);
     await page.waitForTimeout(1200);
     await shot("importar_paso2_columnas");
@@ -163,9 +173,9 @@ async function run() {
     await shot("importar_paso3_vista_previa");
 
     await page.getByRole("button", { name: /Importar \d+ contacto/ }).click();
-    await page.waitForTimeout(1500);
+    await page.waitForTimeout(2500);
     await shot("importar_paso4_resultado");
-    await page.getByRole("button", { name: "Cerrar" }).click();
+    await page.getByRole("button", { name: "Cerrar" }).click({ timeout: 10000 });
     await page.waitForTimeout(800);
     await shot("bases_con_contactos");
 
