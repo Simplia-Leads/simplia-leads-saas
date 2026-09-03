@@ -213,7 +213,7 @@ export const AdminPortalPage = () => {
                                 <TabsTrigger value="metrics">Métricas</TabsTrigger>
                             </TabsList>
                             <TabsContent value="plans"><PlansTab /></TabsContent>
-                            <TabsContent value="metrics"><MetricsTab /></TabsContent>
+                            <TabsContent value="metrics"><MetricsTab onNavigateToOrg={navigateToOrg} /></TabsContent>
                         </Tabs>
                     </TabsContent>
                     )}

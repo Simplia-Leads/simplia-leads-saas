@@ -135,7 +135,7 @@ test("las rutas antiguas redirigen conservando query y hash y PayPhone usa la ru
     assert.match(trialCleanup, /ctaPath: "\/ajustes\/elegir-plan"/);
 });
 
-test("el portal organiza Empresas y Finanzas sin inventar métricas", () => {
+test("el portal organiza Empresas y Finanzas, y Métricas ya no es un placeholder", () => {
     assert.deepEqual(ADMIN_PORTAL_TABS, ["overview", "companies", "finance", "support", "operations", "marketing", "security"]);
     assert.deepEqual(COMPANIES_SUB_TABS, ["subscriptions", "activations", "invoices"]);
     assert.deepEqual(FINANCE_SUB_TABS, ["plans", "metrics"]);
@@ -148,8 +148,21 @@ test("el portal organiza Empresas y Finanzas sin inventar métricas", () => {
     assert.match(detail, /onNavigateToOrg\("invoices", orgFilterForRow\)/);
     assert.match(detail, /onNavigateToOrg\("activations", orgFilterForRow, "payments"\)/);
     assert.match(detail, /onNavigateToOrg\("activations", orgFilterForRow, "chatwoot"\)/);
-    assert.match(metrics, /Próximamente/);
-    assert.match(metrics, /Todavía no consulta ni muestra datos/);
+    assert.ok(portal.includes("<MetricsTab onNavigateToOrg={navigateToOrg} />"));
+    // Métricas Financieras (docs/admin/METRICAS_FINANCIERAS_SIMPLIALEADS.md): ya no es
+    // "Próximamente" — compone las 6 sub-pestañas reales sobre datos ya existentes.
+    for (const panelImport of [
+        "FinanceOverviewPanel",
+        "FinanceRevenuePanel",
+        "FinanceCollectionsPanel",
+        "FinanceSubscriptionsPanel",
+        "FinanceUsageDiscountsPanel",
+        "FinanceTaxDocumentsPanel",
+        "FinanceReportExportButton",
+    ]) {
+        assert.ok(metrics.includes(panelImport), panelImport);
+    }
+    assert.ok(!metrics.includes("Próximamente"), "MetricsTab ya no debe mostrar el placeholder viejo");
 });
 
 test("la UX del módulo y superficies relacionadas usa Asistente de Ventas", () => {

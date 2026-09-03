@@ -45,13 +45,22 @@ import { requireVerifiedStepUp } from "../_shared/step-up.ts";
 import { createApprovalRequest, decideApprovalRequest, registerApprovalExecutor } from "../_shared/approvals.ts";
 import { logAuditEvent, resolveRequestIp } from "../_shared/audit-log.ts";
 import { auditedAction } from "../_shared/organization-action-log.ts";
+import {
+    computeMrrArrSnapshot,
+    computeRevenueTrend,
+    computeReceivablesAging,
+    computeSubscriptionDistribution,
+    computeTrialFunnel,
+    computeUsageAndDiscountImpact,
+    computeTaxDocumentStatus,
+} from "../_shared/finance-metrics.ts";
 
 const corsHeaders = {
     "Access-Control-Allow-Origin": "*",
     "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type, x-admin-view-account, x-admin-view-organization",
 };
 
-// Fase D del RBAC interno (docs/admin/RBAC_INTERNO_SIMPLIALEADS.md): las 21
+// Fase D del RBAC interno (docs/admin/RBAC_INTERNO_SIMPLIALEADS.md): las 28
 // acciones admin_* de este archivo cubren dos dominios — Clientes/pruebas
 // (Suscripciones, Activaciones) y Finanzas (Planes, Descuentos, avisos). Cada
 // dominio separa lectura (más permisiva, incluye view_analytics) de
@@ -85,6 +94,16 @@ const ORG_INTEGRATIONS_ACTION_CAPABILITIES: Record<string, InternalCapability[]>
     admin_update_discount: FINANCE_WRITE,
     admin_get_notification_emails: FINANCE_READ,
     admin_update_notification_emails: FINANCE_WRITE,
+    // Finanzas → Métricas (/admin): 7 lecturas agregadas nuevas — ninguna
+    // pasa por maker/checker, "Marcar pago" sigue siendo
+    // admin_update_billing_period_payment de arriba, reutilizado tal cual.
+    admin_finance_get_mrr_snapshot: FINANCE_READ,
+    admin_finance_get_revenue_trend: FINANCE_READ,
+    admin_finance_get_receivables_aging: FINANCE_READ,
+    admin_finance_get_subscription_distribution: FINANCE_READ,
+    admin_finance_get_trial_funnel: FINANCE_READ,
+    admin_finance_get_usage_and_discounts: FINANCE_READ,
+    admin_finance_get_tax_documents_status: FINANCE_READ,
     // Decide (aprueba/rechaza) las solicitudes creadas por las 5 acciones de
     // arriba que pasan por maker/checker (ver el bloque de ejecutores más
     // abajo) — misma capacidad que internal-admin-api exige para decidir.
@@ -2630,6 +2649,174 @@ serve(async (req) => {
                 ip: resolveRequestIp(req),
             });
             return jsonResponse({ ok: true, pending: true, ...request });
+        }
+
+        // ============================================================
+        // Métricas Financieras tab (/admin → Finanzas → Métricas). Todas de
+        // solo lectura (FINANCE_READ) — ninguna pasa por maker/checker. La
+        // lógica de cálculo vive en _shared/finance-metrics.ts (funciones
+        // puras, testeadas directo vía jiti en
+        // tests/features/financeMetrics.test.mjs).
+        // ============================================================
+
+        if (action === "admin_finance_get_mrr_snapshot") {
+            const { data, error } = await supabase
+                .from("organization_subscriptions")
+                .select("organization_id, status, billing_cycle, subscription_plans(monthly_price_usd, annual_price_usd, annual_discount_percent)");
+            if (error) throw new Error(error.message);
+            const rows = ((data ?? []) as UnknownRecord[]).map((row) => {
+                const plan = (row.subscription_plans ?? {}) as UnknownRecord;
+                return {
+                    organizationId: cleanText(row.organization_id),
+                    status: cleanText(row.status) as any,
+                    billingCycle: (cleanText(row.billing_cycle) || "monthly") as any,
+                    monthlyPriceUsd: Number(plan.monthly_price_usd ?? 0),
+                    annualPriceUsd: plan.annual_price_usd === null || plan.annual_price_usd === undefined ? null : Number(plan.annual_price_usd),
+                    annualDiscountPercent: Number(plan.annual_discount_percent ?? 0),
+                };
+            });
+            return jsonResponse({ ok: true, snapshot: computeMrrArrSnapshot(rows) });
+        }
+
+        if (action === "admin_finance_get_revenue_trend") {
+            const dateFrom = cleanText(body.dateFrom);
+            const dateTo = cleanText(body.dateTo);
+            const { data, error } = await supabase
+                .from("organization_billing_periods")
+                .select("period_end, base_price_usd, extras_amount_usd, whatsapp_extras_amount_usd, total_amount_usd, payment_status")
+                .order("period_end", { ascending: true });
+            if (error) throw new Error(error.message);
+            const rows = ((data ?? []) as UnknownRecord[]).map((row) => ({
+                periodEnd: cleanText(row.period_end),
+                basePriceUsd: Number(row.base_price_usd ?? 0),
+                extrasAmountUsd: Number(row.extras_amount_usd ?? 0),
+                whatsappExtrasAmountUsd: Number(row.whatsapp_extras_amount_usd ?? 0),
+                totalAmountUsd: Number(row.total_amount_usd ?? 0),
+                paymentStatus: (cleanText(row.payment_status) || "pending") as any,
+            }));
+            const points = computeRevenueTrend(rows, { fromIso: dateFrom || undefined, toIso: dateTo || undefined });
+            return jsonResponse({ ok: true, points });
+        }
+
+        // Alimenta también la tabla "Marcar pago" embebida en Cobranza —
+        // pendingPeriods trae el mismo shape que admin_list_billing_periods
+        // para poder reutilizar BillingPeriodPaymentDialog sin duplicarlo.
+        if (action === "admin_finance_get_receivables_aging") {
+            const { data, error } = await supabase
+                .from("organization_billing_periods")
+                .select("id, organization_id, period_start, period_end, plan_code, qualified_leads_count, extra_leads, base_price_usd, extras_amount_usd, whatsapp_messages_count, extra_whatsapp_messages, whatsapp_extras_amount_usd, total_amount_usd, payment_status, paid_at, paid_by, payment_note, created_at, organizations(name)")
+                .eq("payment_status", "pending")
+                .order("period_end", { ascending: true });
+            if (error) throw new Error(error.message);
+            const rawRows = (data ?? []) as UnknownRecord[];
+            const agingInput = rawRows.map((row) => ({
+                id: cleanText(row.id),
+                organizationId: cleanText(row.organization_id),
+                organizationName: cleanText((row.organizations as UnknownRecord | null)?.name) || "—",
+                periodEnd: cleanText(row.period_end),
+                totalAmountUsd: Number(row.total_amount_usd ?? 0),
+                paymentStatus: (cleanText(row.payment_status) || "pending") as any,
+            }));
+            return jsonResponse({ ok: true, aging: computeReceivablesAging(agingInput), pendingPeriods: rawRows });
+        }
+
+        if (action === "admin_finance_get_subscription_distribution") {
+            const topNRaw = Number(body.topN);
+            const { data, error } = await supabase
+                .from("organization_subscriptions")
+                .select("organization_id, status, billing_cycle, organizations(name), subscription_plans(code, name, monthly_price_usd, annual_price_usd, annual_discount_percent)");
+            if (error) throw new Error(error.message);
+            const rows = ((data ?? []) as UnknownRecord[]).map((row) => {
+                const plan = (row.subscription_plans ?? {}) as UnknownRecord;
+                const org = (row.organizations ?? {}) as UnknownRecord;
+                return {
+                    organizationId: cleanText(row.organization_id),
+                    organizationName: cleanText(org.name) || "—",
+                    status: cleanText(row.status) as any,
+                    billingCycle: (cleanText(row.billing_cycle) || "monthly") as any,
+                    monthlyPriceUsd: Number(plan.monthly_price_usd ?? 0),
+                    annualPriceUsd: plan.annual_price_usd === null || plan.annual_price_usd === undefined ? null : Number(plan.annual_price_usd),
+                    annualDiscountPercent: Number(plan.annual_discount_percent ?? 0),
+                    planCode: cleanText(plan.code) || "—",
+                    planName: cleanText(plan.name) || "—",
+                };
+            });
+            const distribution = computeSubscriptionDistribution(rows, Number.isFinite(topNRaw) && topNRaw > 0 ? topNRaw : undefined);
+            return jsonResponse({ ok: true, distribution });
+        }
+
+        if (action === "admin_finance_get_trial_funnel") {
+            const { data, error } = await supabase.from("organization_trials").select("status");
+            if (error) throw new Error(error.message);
+            const rows = ((data ?? []) as UnknownRecord[]).map((row) => ({ status: cleanText(row.status) as any }));
+            return jsonResponse({ ok: true, funnel: computeTrialFunnel(rows) });
+        }
+
+        if (action === "admin_finance_get_usage_and_discounts") {
+            const dateFrom = cleanText(body.dateFrom);
+            const dateTo = cleanText(body.dateTo);
+            let periodsQuery = supabase
+                .from("organization_billing_periods")
+                .select("included_qualified_leads, qualified_leads_count, extra_leads, extras_amount_usd, included_whatsapp_messages, whatsapp_messages_count, extra_whatsapp_messages, whatsapp_extras_amount_usd, period_end");
+            if (dateFrom) periodsQuery = periodsQuery.gte("period_end", dateFrom);
+            if (dateTo) periodsQuery = periodsQuery.lte("period_end", dateTo);
+
+            const [periodsResult, subscriptionsResult, discountsResult] = await Promise.all([
+                periodsQuery,
+                supabase.from("organization_subscriptions").select("organization_id, discount_snapshot"),
+                supabase.from("billing_discounts").select("id, code, label, discount_type, value, applies_to, is_active, redeemed_count, max_redemptions"),
+            ]);
+            if (periodsResult.error) throw new Error(periodsResult.error.message);
+            if (subscriptionsResult.error) throw new Error(subscriptionsResult.error.message);
+            if (discountsResult.error) throw new Error(discountsResult.error.message);
+
+            const periods = ((periodsResult.data ?? []) as UnknownRecord[]).map((row) => ({
+                includedQualifiedLeads: Number(row.included_qualified_leads ?? 0),
+                qualifiedLeadsCount: Number(row.qualified_leads_count ?? 0),
+                extraLeads: Number(row.extra_leads ?? 0),
+                extrasAmountUsd: Number(row.extras_amount_usd ?? 0),
+                includedWhatsappMessages: Number(row.included_whatsapp_messages ?? 0),
+                whatsappMessagesCount: Number(row.whatsapp_messages_count ?? 0),
+                extraWhatsappMessages: Number(row.extra_whatsapp_messages ?? 0),
+                whatsappExtrasAmountUsd: Number(row.whatsapp_extras_amount_usd ?? 0),
+            }));
+
+            const discountSnapshots = ((subscriptionsResult.data ?? []) as UnknownRecord[]).map((row) => {
+                const snapshot = (row.discount_snapshot ?? {}) as UnknownRecord;
+                return {
+                    organizationId: cleanText(row.organization_id),
+                    discountCode: snapshot.code ? cleanText(snapshot.code) : null,
+                    discountLabel: snapshot.label ? cleanText(snapshot.label) : null,
+                    amountUsd: Number(snapshot.amount_usd ?? 0),
+                };
+            });
+
+            const discountCatalog = ((discountsResult.data ?? []) as UnknownRecord[]).map((row) => ({
+                id: cleanText(row.id),
+                code: row.code ? cleanText(row.code) : null,
+                label: cleanText(row.label) || "—",
+                discountType: cleanText(row.discount_type) || "percent",
+                value: Number(row.value ?? 0),
+                appliesTo: cleanText(row.applies_to) || "initial_total",
+                isActive: Boolean(row.is_active),
+                redeemedCount: Number(row.redeemed_count ?? 0),
+                maxRedemptions: row.max_redemptions === null || row.max_redemptions === undefined ? null : Number(row.max_redemptions),
+            }));
+
+            const usage = computeUsageAndDiscountImpact(periods, discountSnapshots, discountCatalog);
+            return jsonResponse({ ok: true, usage });
+        }
+
+        if (action === "admin_finance_get_tax_documents_status") {
+            const { data, error } = await supabase.from("tax_documents").select("status, document_type, total_usd, created_at");
+            if (error) throw new Error(error.message);
+            const rows = ((data ?? []) as UnknownRecord[]).map((row) => ({
+                status: cleanText(row.status) as any,
+                documentType: cleanText(row.document_type) || "invoice",
+                totalUsd: Number(row.total_usd ?? 0),
+                createdAt: cleanText(row.created_at),
+            }));
+            return jsonResponse({ ok: true, taxDocuments: computeTaxDocumentStatus(rows) });
         }
 
         // Planes tab (/admin): full subscription_plans catalog including

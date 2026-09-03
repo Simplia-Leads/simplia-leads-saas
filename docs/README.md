@@ -55,6 +55,7 @@ Documentos de dirección/PMO. Códigos **SL-PMO**. Fuente canónica (antes viví
 | Documento | Qué es | Estado |
 |---|---|---|
 | `RBAC_INTERNO_SIMPLIALEADS.md` | 11 roles internos finos por encima del gate `platform_admin`, capacidades, 2FA/step-up, aprobaciones maker/checker en las acciones de mayor riesgo, break-glass, política de sesión y QA de los 11 roles — Fases A-D y F completas y cerradas | 🟢 |
+| `METRICAS_FINANCIERAS_SIMPLIALEADS.md` | Finanzas → Métricas: MRR/ARR, tendencia de ingresos por ciclo real, cartera vencida, salud de suscripciones/trial, uso facturable y descuentos, documentos fiscales — fórmulas, fuentes de datos y limitaciones conocidas | 🟢 |
 | `../campaigns/MARKETING_INTERNO_SIMPLIALEADS.md` | Fase E: plataforma de marketing por correo de Simplia hacia sus propios prospectos/clientes (contactos, segmentos, plantillas, campañas, aprobación de campañas masivas, webhook de Resend) — no confundir con `CAMPANAS_DE_SEGUIMIENTO.md`, que es del negocio cliente | 🟢 |
 
 ## `operacion/` — Operación de la plataforma (🟢 vivo)

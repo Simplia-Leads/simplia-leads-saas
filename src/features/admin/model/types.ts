@@ -173,3 +173,129 @@ export const formatWhatsappUsageLabel = (row: Pick<AdminSubscriptionRow, "curren
 /** Extra WhatsApp messages beyond the plan bundle (never negative). */
 export const computeExtraWhatsappMessages = (row: Pick<AdminSubscriptionRow, "currentPeriodWhatsappMessages" | "includedWhatsappMessages">): number =>
     Math.max(0, row.currentPeriodWhatsappMessages - row.includedWhatsappMessages);
+
+// ---------------------------------------------------------------------
+// Finanzas → Métricas. Contrato de forma de las 7 acciones
+// admin_finance_get_* — NO es lógica duplicada (el frontend nunca
+// recalcula), solo el tipado de lo que devuelve
+// supabase/functions/_shared/finance-metrics.ts. Ver
+// docs/admin/METRICAS_FINANCIERAS_SIMPLIALEADS.md.
+// ---------------------------------------------------------------------
+export interface MrrArrSnapshot {
+    mrrUsd: number;
+    arrUsd: number;
+    activeOrganizationsCount: number;
+    monthlyCycleCount: number;
+    annualCycleCount: number;
+    averageRevenuePerAccountUsd: number;
+}
+
+export interface RevenueTrendPoint {
+    weekStart: string;
+    baseAmountUsd: number;
+    extraLeadsAmountUsd: number;
+    extraWhatsappAmountUsd: number;
+    totalBilledUsd: number;
+    totalCollectedUsd: number;
+    periodsClosedCount: number;
+}
+
+export interface AgingBucket {
+    label: string;
+    minDays: number;
+    maxDays: number | null;
+    totalUsd: number;
+    count: number;
+}
+
+export interface AgingByOrganization {
+    organizationId: string;
+    organizationName: string;
+    totalOutstandingUsd: number;
+    periodsCount: number;
+    oldestPeriodEnd: string;
+    maxDaysPastDue: number;
+}
+
+export interface ReceivablesAgingResult {
+    totalOutstandingUsd: number;
+    totalOutstandingCount: number;
+    buckets: AgingBucket[];
+    byOrganization: AgingByOrganization[];
+}
+
+export interface PlanDistributionRow {
+    planCode: string;
+    planName: string;
+    count: number;
+    mrrUsd: number;
+}
+
+export interface TopMrrOrganization {
+    organizationId: string;
+    organizationName: string;
+    planCode: string;
+    billingCycle: "monthly" | "annual";
+    mrrUsd: number;
+}
+
+export interface SubscriptionDistributionResult {
+    byStatus: Record<AdminSubscriptionStatus, number>;
+    byPlan: PlanDistributionRow[];
+    topByMrr: TopMrrOrganization[];
+}
+
+export type TrialFunnelStatus =
+    | "onboarding"
+    | "activation_pending"
+    | "trial_active"
+    | "payment_due"
+    | "payment_review"
+    | "converted"
+    | "expired"
+    | "cleanup_pending";
+
+export interface TrialFunnelResult {
+    counts: Record<TrialFunnelStatus, number>;
+    totalTrials: number;
+    conversionRate: number | null;
+}
+
+export interface UsageSummary {
+    totalIncluded: number;
+    totalUsed: number;
+    totalExtra: number;
+    totalExtraRevenueUsd: number;
+    utilizationPercent: number;
+}
+
+export interface DiscountCatalogSummary {
+    id: string;
+    code: string | null;
+    label: string;
+    discountType: DiscountType;
+    value: number;
+    appliesTo: DiscountAppliesTo;
+    isActive: boolean;
+    redeemedCount: number;
+    maxRedemptions: number | null;
+    utilizationPercent: number | null;
+}
+
+export interface UsageAndDiscountResult {
+    leads: UsageSummary;
+    whatsapp: UsageSummary;
+    totalInitialDiscountUsd: number;
+    organizationsWithDiscountCount: number;
+    catalog: DiscountCatalogSummary[];
+}
+
+export type TaxDocumentStatus = "pending_issue" | "issued" | "sent" | "failed" | "voided";
+
+export interface TaxDocumentStatusResult {
+    counts: Record<TaxDocumentStatus, number>;
+    totalPendingIssueUsd: number;
+    totalPendingIssueCount: number;
+    oldestPendingIssueAt: string | null;
+    byDocumentType: Record<string, number>;
+}

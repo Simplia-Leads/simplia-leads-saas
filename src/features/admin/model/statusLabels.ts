@@ -1,5 +1,12 @@
 import type { PaymentIntentStatus } from "@/features/payments-onboarding/model/types";
-import type { AdminSubscriptionStatus, BillingPeriodPaymentStatus, DiscountAppliesTo, DiscountType } from "@/features/admin/model/types";
+import type {
+    AdminSubscriptionStatus,
+    BillingPeriodPaymentStatus,
+    DiscountAppliesTo,
+    DiscountType,
+    TaxDocumentStatus,
+    TrialFunnelStatus,
+} from "@/features/admin/model/types";
 
 /**
  * Status/label vocabulary used ONLY by the admin portal (`/admin`). Centralized here
@@ -68,6 +75,25 @@ export const DISCOUNT_APPLIES_TO_LABELS: Record<DiscountAppliesTo, string> = {
     subscription: "Suscripción mensual",
     annual: "Plan anual",
     initial_total: "Total del pago inicial",
+};
+
+export const TRIAL_STATUS_LABELS: Record<TrialFunnelStatus, string> = {
+    onboarding: "Onboarding",
+    activation_pending: "Activación Simplia",
+    trial_active: "Prueba activa",
+    payment_due: "Pago pendiente",
+    payment_review: "Pago en revisión",
+    converted: "Convertida",
+    expired: "Vencida",
+    cleanup_pending: "Limpieza pendiente",
+};
+
+export const TAX_DOCUMENT_STATUS_LABELS: Record<TaxDocumentStatus, string> = {
+    pending_issue: "Pendiente de emitir",
+    issued: "Emitido",
+    sent: "Enviado",
+    failed: "Fallido",
+    voided: "Anulado",
 };
 
 export const PAYMENT_PROVIDER_LABELS: Record<string, string> = {

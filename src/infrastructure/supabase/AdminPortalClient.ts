@@ -7,7 +7,14 @@ import type {
     AdminSubscriptionRow,
     AdminTrialRow,
     BillingPeriodPaymentStatus,
+    MrrArrSnapshot,
     PendingActivationRow,
+    ReceivablesAgingResult,
+    RevenueTrendPoint,
+    SubscriptionDistributionResult,
+    TaxDocumentStatusResult,
+    TrialFunnelResult,
+    UsageAndDiscountResult,
 } from "@/features/admin/model/types";
 
 const FUNCTION_NAME = "organization-integrations-api";
@@ -322,6 +329,70 @@ export const adminUpdateBillingPeriodPayment = async (
     });
     if (!result.ok) throw new Error(result.error || "No se pudo solicitar la actualización del pago del período.");
     return result;
+};
+
+// ---------------------------------------------------------------------
+// Finanzas → Métricas — 7 lecturas agregadas, ninguna pasa por
+// maker/checker. "Marcar pago" reutiliza adminUpdateBillingPeriodPayment
+// de arriba sobre las filas de getFinanceReceivablesAging.
+// ---------------------------------------------------------------------
+export const getFinanceMrrSnapshot = async (): Promise<MrrArrSnapshot> => {
+    const result = await invokeAuthenticatedFunction<BaseResponse & { snapshot: MrrArrSnapshot }>(FUNCTION_NAME, {
+        action: "admin_finance_get_mrr_snapshot",
+    });
+    if (!result.ok) throw new Error(result.error || "No se pudo cargar el MRR/ARR.");
+    return result.snapshot;
+};
+
+export const getFinanceRevenueTrend = async (range?: { dateFrom?: string; dateTo?: string }): Promise<RevenueTrendPoint[]> => {
+    const result = await invokeAuthenticatedFunction<BaseResponse & { points: RevenueTrendPoint[] }>(FUNCTION_NAME, {
+        action: "admin_finance_get_revenue_trend",
+        ...range,
+    });
+    if (!result.ok) throw new Error(result.error || "No se pudo cargar la tendencia de ingresos.");
+    return result.points ?? [];
+};
+
+export const getFinanceReceivablesAging = async (): Promise<{ aging: ReceivablesAgingResult; pendingPeriods: AdminBillingPeriodRow[] }> => {
+    const result = await invokeAuthenticatedFunction<BaseResponse & { aging: ReceivablesAgingResult; pendingPeriods: RawBillingPeriod[] }>(FUNCTION_NAME, {
+        action: "admin_finance_get_receivables_aging",
+    });
+    if (!result.ok) throw new Error(result.error || "No se pudo cargar la cartera vencida.");
+    return { aging: result.aging, pendingPeriods: (result.pendingPeriods ?? []).map(mapBillingPeriod) };
+};
+
+export const getFinanceSubscriptionDistribution = async (topN?: number): Promise<SubscriptionDistributionResult> => {
+    const result = await invokeAuthenticatedFunction<BaseResponse & { distribution: SubscriptionDistributionResult }>(FUNCTION_NAME, {
+        action: "admin_finance_get_subscription_distribution",
+        topN,
+    });
+    if (!result.ok) throw new Error(result.error || "No se pudo cargar la distribución de suscripciones.");
+    return result.distribution;
+};
+
+export const getFinanceTrialFunnel = async (): Promise<TrialFunnelResult> => {
+    const result = await invokeAuthenticatedFunction<BaseResponse & { funnel: TrialFunnelResult }>(FUNCTION_NAME, {
+        action: "admin_finance_get_trial_funnel",
+    });
+    if (!result.ok) throw new Error(result.error || "No se pudo cargar el embudo de pruebas.");
+    return result.funnel;
+};
+
+export const getFinanceUsageAndDiscounts = async (range?: { dateFrom?: string; dateTo?: string }): Promise<UsageAndDiscountResult> => {
+    const result = await invokeAuthenticatedFunction<BaseResponse & { usage: UsageAndDiscountResult }>(FUNCTION_NAME, {
+        action: "admin_finance_get_usage_and_discounts",
+        ...range,
+    });
+    if (!result.ok) throw new Error(result.error || "No se pudo cargar el uso facturable.");
+    return result.usage;
+};
+
+export const getFinanceTaxDocumentsStatus = async (): Promise<TaxDocumentStatusResult> => {
+    const result = await invokeAuthenticatedFunction<BaseResponse & { taxDocuments: TaxDocumentStatusResult }>(FUNCTION_NAME, {
+        action: "admin_finance_get_tax_documents_status",
+    });
+    if (!result.ok) throw new Error(result.error || "No se pudieron cargar los documentos fiscales.");
+    return result.taxDocuments;
 };
 
 export const listAllPlans = async (): Promise<AdminPlanRow[]> => {
