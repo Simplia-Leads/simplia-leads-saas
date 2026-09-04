@@ -12,6 +12,7 @@ export const HELP_CATEGORY_LABELS: Record<HelpCategory, string> = {
     team: 'Equipo',
     settings: 'Ajustes',
     support: 'Soporte',
+    campaigns: 'Campañas',
 };
 
 // Categorías con cobertura mínima obligatoria (C08) antes de poder encender

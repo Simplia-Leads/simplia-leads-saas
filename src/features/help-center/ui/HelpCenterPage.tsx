@@ -23,11 +23,12 @@ import {
     supportTicketRequiresInitialAttachment,
 } from '@/domain/support/supportRules';
 import type { HelpCategory, HelpFaqItem, HelpVideo, MySupportTicket, SupportAttachment, SupportTicketCategory, SupportTicketUpdate } from '@/domain/support/types';
+import { helpVideoPlayerKind, toEmbeddableHelpVideoUrl } from '@/domain/support/helpVideoUrl';
 import { SupportAttachmentGallery } from '@/shared/ui/support/SupportAttachmentGallery';
 import { SupportFilePicker } from '@/shared/ui/support/SupportFilePicker';
 import { PageHeader } from '@/shared/ui/brand';
 
-const CATEGORY_ORDER: HelpCategory[] = ['start', 'onboarding', 'integrations', 'dashboard', 'zero_data', 'sql', 'billing', 'team', 'settings', 'support'];
+const CATEGORY_ORDER: HelpCategory[] = ['start', 'onboarding', 'integrations', 'campaigns', 'dashboard', 'zero_data', 'sql', 'billing', 'team', 'settings', 'support'];
 const SUPPORT_MODULES = ['Acceso', 'Dashboard', 'Seguimiento', 'Conversaciones', 'Reportes', 'Facturación', 'Equipo', 'Integraciones', 'Onboarding', 'Otro'];
 const TICKET_CATEGORIES = Object.keys(SUPPORT_CATEGORY_LABELS) as SupportTicketCategory[];
 const MAX_ATTACHMENTS = 3;
@@ -48,7 +49,7 @@ const MOCK_FAQS = [
     { id: 'mock-faq-4', question: '¿Cómo solicito soporte técnico?' },
 ];
 
-const toLoomEmbedUrl = (url: string) => url.replace('/share/', '/embed/');
+// (URL host allowlist and embed logic now live in @/domain/support/helpVideoUrl)
 
 const priorityLabel: Record<HelpVideo['priority'], string> = {
     critical: 'Esencial',
@@ -615,9 +616,21 @@ const HelpCenterPage = () => {
                     {selectedVideo?.videoUrl && (
                         <>
                             <div className="aspect-video overflow-hidden rounded-lg border bg-black">
-                                <iframe src={toLoomEmbedUrl(selectedVideo.videoUrl)} title={selectedVideo.title} className="h-full w-full" allow="fullscreen; picture-in-picture" allowFullScreen />
+                                {helpVideoPlayerKind(selectedVideo.videoUrl) === 'file' ? (
+                                    <video
+                                        src={selectedVideo.videoUrl}
+                                        title={selectedVideo.title}
+                                        className="h-full w-full"
+                                        controls
+                                        preload="metadata"
+                                    />
+                                ) : (
+                                    <iframe src={toEmbeddableHelpVideoUrl(selectedVideo.videoUrl)} title={selectedVideo.title} className="h-full w-full" allow="fullscreen; picture-in-picture" allowFullScreen />
+                                )}
                             </div>
-                            <div className="flex justify-end"><Button variant="outline" size="sm" asChild><a href={selectedVideo.videoUrl} target="_blank" rel="noreferrer"><ExternalLink className="mr-2 h-4 w-4" />Abrir en Loom</a></Button></div>
+                            {helpVideoPlayerKind(selectedVideo.videoUrl) === 'loom' && (
+                                <div className="flex justify-end"><Button variant="outline" size="sm" asChild><a href={selectedVideo.videoUrl} target="_blank" rel="noreferrer"><ExternalLink className="mr-2 h-4 w-4" />Abrir en Loom</a></Button></div>
+                            )}
                         </>
                     )}
                 </DialogContent>

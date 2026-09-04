@@ -2,8 +2,8 @@
 
 Paquete documental canónico de la experiencia de ayuda de SimpliaLeads.
 
-**Fecha de corte:** 29 de julio de 2026  
-**Estado general:** infraestructura desplegada; FAQs publicadas; soporte híbrido (tickets + WhatsApp) en producción; videos pendientes de grabación  
+**Fecha de corte:** 4 de septiembre de 2026 (actualiza el corte del 29 de julio de 2026)  
+**Estado general:** infraestructura desplegada; FAQs publicadas; soporte híbrido (tickets + WhatsApp) en producción; catálogo ampliado de 20 a 26 videos; pipeline de producción de video construido y piloto del Video 1 producido — ver [PRODUCCION_DE_VIDEOS.md](./PRODUCCION_DE_VIDEOS.md)  
 **Ruta cliente:** `/ayuda`  
 **Ruta interna:** `/admin` > `Soporte`
 
@@ -35,6 +35,7 @@ Los guiones no deben corregirse solo en Word. Se edita el Markdown y se regenera
 | `OPERACION_SOPORTE_SLA_Y_CANALES.md` | Runbook: matriz de SLA, reglas de pausa/cierre, proceso del grupo de WhatsApp por empresa, escalamiento. | Vivo |
 | `OPERACION_APROBACION_PUBLICACION_CONTENIDO.md` | Flujo de aprobación, grabación, Loom, QA, publicación y mejora continua. | Vivo |
 | `ESTADO_Y_PENDIENTES_CENTRO_AYUDA.md` | Qué está terminado, qué está parcial, qué falta, responsables y siguiente hito. | Vivo |
+| `PRODUCCION_DE_VIDEOS.md` | Cómo se compila un video desde su ficha (`scripts/video/`): narración por IA, láminas Brand V2, capturas reales de la app, hospedaje en R2. | Vivo |
 
 `Plan_Centro_Ayuda_Soporte_Videos_SimpliaLeads_MVP.md`/`.docx` fueron retirados el 29 de julio de 2026 — su contenido de soporte (WhatsApp exclusivo sin tickets) quedó superado por la decisión híbrida registrada en SL-PMO-009.
 

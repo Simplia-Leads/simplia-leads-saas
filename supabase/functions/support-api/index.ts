@@ -5,6 +5,7 @@ import type { Database } from "../_shared/database.types.ts";
 import { getResendEnv, renderSimpliaEmail, sendResendEmail } from "../_shared/resend.ts";
 import { isServiceRoleRequest } from "../_shared/service-role-auth.ts";
 import { recordCronHeartbeat } from "../_shared/cron-heartbeat.ts";
+import { isAllowedHelpVideoUrl, HELP_VIDEO_URL_ERROR_MESSAGE } from "../_shared/help-video-url.ts";
 import {
     applyStatusTransition,
     businessMinutesBetween,
@@ -54,7 +55,7 @@ const HELP_EVENTS = new Set([
     "support_contact_clicked",
 ]);
 const CONTENT_STATUSES = new Set(["draft", "published", "future", "archived"]);
-const HELP_CATEGORIES = new Set(["start", "onboarding", "integrations", "dashboard", "zero_data", "sql", "billing", "team", "settings", "support"]);
+const HELP_CATEGORIES = new Set(["start", "onboarding", "integrations", "dashboard", "zero_data", "sql", "billing", "team", "settings", "support", "campaigns"]);
 // Categorías con cobertura mínima obligatoria (C08) antes de encender FAQs.
 const HELP_FAQ_MINIMUM_CATEGORIES = ["start", "dashboard", "zero_data", "sql", "billing", "support"] as const;
 const HELP_PRIORITIES = new Set(["critical", "high", "medium", "low"]);
@@ -955,8 +956,8 @@ const saveVideo = async (supabase: SupabaseClient, body: UnknownRecord) => {
         : asNumber(body.durationSeconds);
     if (durationSeconds !== null && (durationSeconds < 1 || durationSeconds > 300)) throw new Error("La duración debe estar entre 1 y 300 segundos.");
     const videoUrl = nullableText(body.videoUrl, 1000);
-    if (status === "published" && (!videoUrl || !/^https:\/\/(www\.)?loom\.com\/(share|embed)\//i.test(videoUrl))) {
-        throw new Error("Un video publicado necesita una URL válida de Loom.");
+    if (status === "published" && !isAllowedHelpVideoUrl(videoUrl)) {
+        throw new Error(HELP_VIDEO_URL_ERROR_MESSAGE);
     }
     const payload = {
         slug,
@@ -1333,9 +1334,9 @@ Deno.serve(async (req) => {
                     .from("help_videos").select("video_url").eq("status", "published");
                 if (videosError) throw new Error(videosError.message);
                 const validPublishedVideoCount = ((publishedVideos ?? []) as UnknownRecord[])
-                    .filter((video) => /^https:\/\/(www\.)?loom\.com\/(share|embed)\//i.test(cleanText(video.video_url))).length;
+                    .filter((video) => isAllowedHelpVideoUrl(cleanText(video.video_url))).length;
                 if (validPublishedVideoCount < minimumPublishedVideos) {
-                    throw new Error(`Publica al menos ${minimumPublishedVideos} videos con URL de Loom antes de activar Videos guía.`);
+                    throw new Error(`Publica al menos ${minimumPublishedVideos} videos con URL válida (Loom o nuestro alojamiento) antes de activar Videos guía.`);
                 }
             }
             if (faqsEnabled) {

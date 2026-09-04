@@ -103,11 +103,12 @@ Documentos de dirección/PMO. Códigos **SL-PMO**. Fuente canónica (antes viví
 | Documento | Qué es | Estado |
 |---|---|---|
 | `README.md` | Índice canónico, reglas de fuente y resumen del alcance | 🟢 |
-| `Plan_Centro_Ayuda_Soporte_Videos_SimpliaLeads_v2.md` / `.docx` | Plan formal, catálogo de 20 videos, guiones completos (incl. Video 18 aprobado) y FAQs candidatas — sustituye a la versión MVP | 🟢, pendiente de aprobación editorial |
+| `Plan_Centro_Ayuda_Soporte_Videos_SimpliaLeads_v2.md` / `.docx` | Plan formal, catálogo de 26 videos (20 originales + 6 añadidos 2026-09-04 para Campañas/Canales/Asistente de Ventas/Catálogo+RAG/Preguntas filtro/Reparto de leads), guiones completos (incl. Video 18 aprobado) y FAQs candidatas — sustituye a la versión MVP | 🟢, pendiente de aprobación editorial |
 | `IMPLEMENTACION_TECNICA_CENTRO_AYUDA_SOPORTE.md` | Arquitectura implementada, API, datos, seguridad, despliegue y pruebas | 🟢 |
 | `OPERACION_SOPORTE_SLA_Y_CANALES.md` | Runbook: matriz de SLA, pausas/cierre, proceso del grupo de WhatsApp por empresa, escalamiento | 🟢 |
 | `OPERACION_APROBACION_PUBLICACION_CONTENIDO.md` | Flujo de revisión, grabación, Loom, QA, publicación y mantenimiento | 🟢 |
 | `ESTADO_Y_PENDIENTES_CENTRO_AYUDA.md` | Estado real, pendientes, riesgos y siguiente hito | 🟢 |
+| `PRODUCCION_DE_VIDEOS.md` | Pipeline `scripts/video/` que compila un video desde su ficha (narración IA, láminas Brand V2, capturas reales, R2) | 🟢 |
 
 ## `ajustes/` — Ajustes + módulo independiente Asistente de Ventas (🟢 vivos)
 Diseño canónico del módulo `/ajustes` (shell Cuenta/Notificaciones/Bot). La sección Bot

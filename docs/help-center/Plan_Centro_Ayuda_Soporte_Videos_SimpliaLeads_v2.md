@@ -1,16 +1,16 @@
 # Plan Centro de Ayuda, Soporte y Videos SimpliaLeads v2
 
-**Version:** 2.1
-**Fecha de corte:** 29 de julio de 2026
-**Estado:** infraestructura desplegada; FAQs publicadas; soporte hibrido (tickets + WhatsApp) en vivo; videos pendientes de grabacion
+**Version:** 3.0
+**Fecha de corte:** 4 de septiembre de 2026
+**Estado:** infraestructura desplegada; FAQs publicadas; soporte hibrido (tickets + WhatsApp) en vivo; videos pendientes de grabacion (piloto del Video 1 en curso)
 **Uso:** documento interno de aprobacion, produccion y publicacion
-**Supera a:** `Plan_Centro_Ayuda_Soporte_Videos_SimpliaLeads_MVP.md` (retirado). El registro de la decision que originó esta version es `docs/business/SL-PMO-009_Revision_Funcional_Control_Cambios_Soporte_SimpliaLeads_v1.0.md`.
+**Supera a:** `Plan_Centro_Ayuda_Soporte_Videos_SimpliaLeads_MVP.md` (retirado) y a la version 2.1 de este mismo documento (29 de julio de 2026), cuyo catalogo de 20 videos quedo desactualizado frente a seis modulos que nacieron despues: Campanas, Integraciones/Canales, Asistente de Ventas, Catalogo+RAG, Preguntas filtro y Reparto de leads por producto. El registro de la decision que origino la version 2 es `docs/business/SL-PMO-009_Revision_Funcional_Control_Cambios_Soporte_SimpliaLeads_v1.0.md`.
 
 > Este Markdown y el Word del mismo nombre se generan desde `scripts/docs_generation/create_help_center_video_plan_docx.py`. Las modificaciones del catalogo y de los guiones deben hacerse en esa fuente para conservar paridad.
 
 ## 1. Objetivo y resumen ejecutivo
 
-Definir de inicio a fin la experiencia del Centro de Ayuda de SimpliaLeads, el modelo de soporte, el catalogo de 20 videos, los guiones tecnicos completos, las FAQs candidatas y los criterios de aprobacion, grabacion y publicacion.
+Definir de inicio a fin la experiencia del Centro de Ayuda de SimpliaLeads, el modelo de soporte, el catalogo de 26 videos, los guiones tecnicos completos, las FAQs candidatas y los criterios de aprobacion, grabacion y publicacion.
 
 La infraestructura ya esta desplegada: sidebar global, ruta `/ayuda`, tres pestanas cliente, formulario de soporte con categoria y adjuntos, ticketing con "Mis solicitudes" visible para el cliente, notificacion por correo, administracion interna, base de datos, permisos y telemetria. Las FAQs ya estan publicadas (23, con cobertura minima cumplida en las 6 categorias exigidas); Videos guia sigue en "Proximamente" hasta que existan los 12 Loom del lanzamiento. El interruptor de FAQs esta activo; el de videos permanece apagado.
 
@@ -62,7 +62,7 @@ Estados administrables: `draft`, `published`, `future` y `archived`.
 
 ## 5. Catalogo completo de videos
 
-Catalogo total: 20 videos. Minimo de lanzamiento: 12. Ningun video puede superar cinco minutos; los contenidos futuros no se graban hasta tener pantalla final.
+Catalogo total: 26 videos (20 originales + 6 anadidos el 4 de septiembre de 2026 para cubrir modulos que no existian en julio). Minimo de lanzamiento: 12. Ningun video puede superar cinco minutos; los contenidos futuros no se graban hasta tener pantalla final.
 
 | # | Video | Seccion | Estado | Duracion |
 | --- | --- | --- | --- | --- |
@@ -84,8 +84,14 @@ Catalogo total: 20 videos. Minimo de lanzamiento: 12. Ningun video puede superar
 | 16 | Como leer Tendencias y Calidad | Dashboard | Grabable ahora | 5 min |
 | 17 | Como descargar y usar Reportes | Dashboard | Grabable ahora | 4-5 min |
 | 18 | Plan, consumo, facturacion y pagos | Facturacion | Grabable ahora | 4 min 50 seg |
-| 19 | Equipo, permisos y ajustes | Equipo / Ajustes | Grabable cuando Ajustes este habilitado | 4 min |
+| 19 | Equipo, permisos y ajustes | Equipo / Ajustes | Grabable ahora | 4 min |
 | 20 | Soporte y problemas comunes | Soporte | Grabable ahora | 4 min |
+| 21 | Campanas de seguimiento automatico | Campanas | Grabable ahora | 4 min |
+| 22 | Canales de conversacion en Integraciones | Integraciones | Grabable ahora | 4-5 min |
+| 23 | Asistente de Ventas: disponibilidad y configuracion | Asistente de Ventas | Grabable ahora | 5 min |
+| 24 | Catalogo de productos y busqueda inteligente | Asistente de Ventas | Grabable ahora | 4 min |
+| 25 | Preguntas filtro del asistente | Asistente de Ventas | Grabable ahora | 4 min |
+| 26 | Reparto de leads por producto y asesor | Seguimiento / Equipo | Grabable ahora | 4 min |
 
 ## 6. Reglas de contenido
 
@@ -97,6 +103,8 @@ Catalogo total: 20 videos. Minimo de lanzamiento: 12. Ningun video puede superar
 - Partir del tono tecnico claro y convertirlo a tono comercial antes de grabar.
 - No exponer datos o decisiones internas en la UI cliente.
 - No usar el termino "BRE" en ningun guion ni pantalla dirigida al cliente: usar "configuracion inicial" para el proceso general y "configuracion del agente" para el asistente especificamente.
+- No decir "RUC" como si fuera el unico documento fiscal posible: desde el 6 de agosto de 2026 el campo acepta el numero de identificacion de cualquier pais; usar "numero de identificacion de tu negocio" y mencionar RUC solo como ejemplo para Ecuador.
+- No presentar Meta Ads Insights ni Meta CAPI como pasos obligatorios: son opcionales desde el 13 de agosto de 2026 y su configuracion definitiva vive en Integraciones, no solo en la configuracion inicial.
 
 ## 7. Fichas y scripts completos
 
@@ -141,7 +149,7 @@ Cada ficha contiene la narracion completa y la accion que debe verse en pantalla
 | Tiempo | Voz en off | Pantalla / accion |
 | --- | --- | --- |
 | 0:00-0:30 | En este video veremos como ingresar, navegar y preparar la vista correcta antes de analizar cualquier numero. Este paso es clave porque la mayoria de dudas iniciales vienen de filtros o fechas mal seleccionadas. | Mostrar login y entrada al dashboard. |
-| 0:30-1:10 | Al entrar veras la navegacion principal. Dashboard lleva a los indicadores comerciales; Ayuda contiene videos, preguntas frecuentes y contacto; Facturacion permite revisar tu plan, consumo, pagos y datos fiscales; Equipo administra usuarios; y Ajustes concentra la configuracion de cuenta, preferencias, notificaciones y el bot. Campanas e Integraciones aparecen deshabilitados como Proximamente. Onboarding no aparece en este menu: solo se abre automaticamente cuando el negocio debe completar su configuracion inicial. | Mostrar sidebar real sin item Onboarding; abrir Ajustes brevemente y resaltar Campanas e Integraciones como Proximamente. |
+| 0:30-1:10 | Al entrar veras la navegacion principal. Dashboard lleva a los indicadores comerciales; Ayuda contiene videos, preguntas frecuentes y contacto; Ajustes concentra cuenta, notificaciones, plan, facturacion y equipo; Asistente de Ventas, Integraciones y Campanas son visibles solo para roles administrativos y controlan el asistente, los canales de conversacion y el seguimiento automatico. Onboarding no aparece en este menu: solo se abre automaticamente cuando el negocio debe completar su configuracion inicial. | Mostrar sidebar real sin item Onboarding; abrir Ajustes brevemente y resaltar Asistente de Ventas, Integraciones y Campanas. |
 | 1:10-2:00 | Dentro del dashboard, las tabs organizan las preguntas de negocio: Estrategia para salud general, Embudo para conversiones, Operacion para respuesta, Seguimiento para tareas diarias, Conversaciones para auditoria y Reportes para exportar. | Recorrer tabs sin abrir demasiado detalle. |
 | 2:00-3:00 | Antes de analizar, revisa dos filtros: canal y periodo. Si eliges Todos los canales, ves una lectura consolidada. Si eliges un canal especifico, los numeros cambian. Lo mismo pasa con el rango de fechas: no es lo mismo mirar esta semana que todo el mes. | Cambiar canal y fechas mostrando que los KPIs se recalculan. |
 | 3:00-3:45 | El boton Actualizar solicita datos recientes. No cambia la definicion de las metricas, solo vuelve a pedir informacion disponible. Si los datos siguen vacios, revisa fecha, canal, integraciones y si ya existen leads reales. | Mostrar boton actualizar y badge de datos. |
@@ -168,7 +176,7 @@ Cada ficha contiene la narracion completa y la accion que debe verse en pantalla
 | 0:00-0:25 | Este video explica la ruta completa de la configuracion inicial: que pasa despues del pago aprobado, que debe completar el cliente y cuando queda activo el dashboard. | Mostrar diagrama simple o pasos del wizard. |
 | 0:25-1:05 | Primero, Simplia aprueba el pago inicial y se habilita el registro. Despues el usuario entra a la configuracion inicial. Un negocio trabaja con un proyecto principal, y ese proyecto contiene el contexto que usara la plataforma. | Mostrar entrada a /configuracion-inicial. |
 | 1:05-1:55 | La configuracion inicial recopila fuentes, completa contexto, define objetivo operativo, agenda, campos del lead, estilo y genera la configuracion base del asistente. No se trata solo de llenar formularios: cada respuesta afecta como se interpretan leads y conversaciones. | Recorrer etapas del wizard. |
-| 1:55-2:45 | Al final, el cliente completa sus integraciones permitidas: Meta Ads Insights, Meta CAPI y Google Calendar si su objetivo usa reuniones. OpenAI no se pide al cliente y Chatwoot no se muestra; Chatwoot lo configura Simplia desde el portal interno. | Mostrar ConnectStep e integraciones. |
+| 1:55-2:45 | Al final, el cliente completa tres integraciones obligatorias: su propia cuenta de Google (correo y, si su objetivo usa reuniones, calendario), su propia clave de OpenAI para el asistente conversacional, y los correos de notificacion. Meta Ads Insights y Meta CAPI aparecen como opcionales. Chatwoot no se muestra; lo configura Simplia desde el portal interno. | Mostrar ConnectStep e integraciones. |
 | 2:45-3:30 | Cuando las integraciones estan completas, la plataforma avisa a Simplia. El cliente ve un estado de espera mientras el equipo conecta Chatwoot, valida webhooks y activa el dashboard. | Mostrar pantalla de espera. |
 | 3:30-4:00 | La regla es simple: completa los pasos de la configuracion inicial, revisa los videos de integraciones y espera el correo de activacion. Si algo no avanza, contacta soporte indicando empresa, etapa y captura. | Cerrar en Centro de Ayuda / Soporte. |
 
@@ -245,7 +253,7 @@ Cada ficha contiene la narracion completa y la accion que debe verse en pantalla
 | 1:10-1:55 | No se trata de hacerlo sonar bonito solamente. El estilo afecta confianza, claridad y conversion. Un tono excesivamente informal puede restar seriedad; uno demasiado rigido puede bajar respuesta del prospecto. | Mostrar ejemplos de texto. |
 | 1:55-2:40 | Cuando presionas generar, el sistema combina contexto, objetivo, agenda, campos del lead y estilo para preparar la configuracion base. Esto no significa que el dashboard ya este activo; aun falta revision e integraciones. | Mostrar generacion. |
 | 2:40-3:20 | Si eres platform admin, puedes revisar elementos tecnicos antes de activar. Si eres cliente, avanzas a la conexion del dashboard y completas las integraciones disponibles. | Mostrar diferencia de roles si aplica. |
-| 3:20-4:00 | Antes de generar, valida que el contexto represente al negocio. Despues de generar, sigue con Meta Ads, Meta CAPI y Google Calendar si aplica. Si surge una duda, revisa la seccion Integraciones en Ayuda. | Cerrar con siguiente paso. |
+| 3:20-4:00 | Antes de generar, valida que el contexto represente al negocio. Despues de generar, completa Google, tu clave de OpenAI y los correos de notificacion; Meta Ads y Meta CAPI son opcionales. Si surge una duda, revisa la seccion Integraciones en Ayuda. | Cerrar con siguiente paso. |
 
 **Dudas que cubre:** Usar un tono demasiado informal; dejar emojis sin criterio; creer que generar significa activar automaticamente.
 
@@ -265,12 +273,12 @@ Cada ficha contiene la narracion completa y la accion que debe verse en pantalla
 
 | Tiempo | Voz en off | Pantalla / accion |
 | --- | --- | --- |
-| 0:00-0:25 | Este video explica la integracion Meta Ads Insights. Sirve para que SimpliaLeads pueda leer informacion de campanas y relacionarla con el comportamiento comercial del dashboard. | Mostrar tarjeta Meta Ads Insights. |
+| 0:00-0:25 | Este video explica la integracion opcional Meta Ads Insights. Sirve para que SimpliaLeads pueda leer informacion de campanas y relacionarla con el comportamiento comercial del dashboard; un negocio que no hace pauta en Meta puede omitirla sin que eso bloquee su activacion. | Mostrar tarjeta Meta Ads Insights, marcada Opcional. |
 | 0:25-1:10 | La pantalla pide dos datos: el ID de la cuenta publicitaria y un token de larga duracion. El ID normalmente tiene formato act_ seguido de numeros. Es importante no confundirlo con el ID de pagina o de Business Manager. | Resaltar campos. |
 | 1:10-2:00 | El token debe tener permisos suficientes y duracion adecuada. Si se usa un token temporal, la integracion puede funcionar al inicio y fallar despues. Por eso se solicita token de larga duracion. | Mostrar campo token en password. |
 | 2:00-2:45 | Cuando guardas Meta Ads Insights, el sistema valida y conserva la configuracion en staging mientras Simplia termina la activacion de Chatwoot. El cliente no tiene que configurar Chatwoot para esto. | Mostrar guardar y estado configurado. |
 | 2:45-3:25 | Este mismo token se reutiliza luego para Meta CAPI, por eso conviene guardar primero Meta Ads Insights y despues avanzar a CAPI. Si el token esta mal, la segunda integracion tambien puede quedar bloqueada. | Mostrar orden de acordeones. |
-| 3:25-4:00 | Antes de contactar soporte, verifica que el ID tenga el formato correcto, que el token no tenga espacios copiados y que pertenezca a la cuenta publicitaria correcta. Desde esta pantalla tambien puedes revocar el token si necesitas reemplazarlo. | Cerrar con checklist y boton de revocar token. |
+| 3:25-4:00 | Antes de contactar soporte, verifica que el ID tenga el formato correcto, que el token no tenga espacios copiados y que pertenezca a la cuenta publicitaria correcta. Puedes revocar el token si necesitas reemplazarlo, y si prefieres configurarla mas adelante, esta misma tarjeta vive en Integraciones, pestana Meta Ads y CAPI, una vez tu dashboard este activo. | Cerrar con checklist, boton de revocar token y referencia a Integraciones. |
 
 **Dudas que cubre:** Usar un token corto; confundir cuenta publicitaria con pagina; olvidar el prefijo act_; pegar espacios; no saber como reemplazar un token expuesto.
 
@@ -290,12 +298,12 @@ Cada ficha contiene la narracion completa y la accion que debe verse en pantalla
 
 | Tiempo | Voz en off | Pantalla / accion |
 | --- | --- | --- |
-| 0:00-0:25 | Meta CAPI significa Meta Conversions API. En SimpliaLeads se usa para enviar eventos importantes, como citas o ventas, hacia Meta cuando la configuracion lo permite. | Mostrar tarjeta Meta CAPI. |
+| 0:00-0:25 | Meta CAPI significa Meta Conversions API. Es una integracion opcional que en SimpliaLeads se usa para enviar eventos importantes, como citas o ventas, hacia Meta cuando la configuracion lo permite. | Mostrar tarjeta Meta CAPI, marcada Opcional. |
 | 0:25-1:10 | Antes de guardar CAPI, Meta Ads Insights debe estar configurado porque ambos usan el token de Meta. Si el paso anterior no esta listo, esta tarjeta aparecera bloqueada o mostrara que debes guardar primero el token. | Mostrar dependencia. |
 | 1:10-1:55 | El dato principal aqui es el Dataset ID. Este identificador viene desde Meta Events Manager. No es necesariamente el mismo ID de la cuenta publicitaria; debe corresponder al dataset donde quieres recibir eventos. | Resaltar campo Dataset ID. |
 | 1:55-2:40 | El sistema completa automaticamente algunos valores, como la URL de origen del evento y el nombre del sistema, usando el sitio web y el nombre del proyecto. Por eso es importante que la configuracion inicial tenga sitio web registrado. | Mostrar event_source_url/system_name automaticos. |
 | 2:40-3:20 | CAPI no sustituye la gestion comercial ni garantiza que una campana mejore sola. Su objetivo es mejorar trazabilidad de conversiones para que marketing tenga senales mas completas. | Mostrar ejemplo de cita/venta enviada. |
-| 3:20-4:00 | Si algo falla, revisa tres puntos: Meta Ads guardado, Dataset ID correcto y sitio web disponible en fuentes. Si todo parece correcto, contacta soporte con captura del error. | Cerrar con checklist. |
+| 3:20-4:00 | Si algo falla, revisa tres puntos: Meta Ads guardado, Dataset ID correcto y sitio web disponible en fuentes. Ambas integraciones tambien se pueden guardar, editar o revocar mas adelante desde Integraciones, pestana Meta Ads y CAPI. Si todo parece correcto, contacta soporte con captura del error. | Cerrar con checklist y referencia a Integraciones. |
 
 **Dudas que cubre:** Intentar guardar antes de Meta Ads; usar ID de pixel equivocado; no tener sitio web en fuentes; esperar que CAPI arregle campanas automaticamente.
 
@@ -315,7 +323,7 @@ Cada ficha contiene la narracion completa y la accion que debe verse en pantalla
 
 | Tiempo | Voz en off | Pantalla / accion |
 | --- | --- | --- |
-| 0:00-0:25 | Esta integración aplica tanto para agendamiento de citas como para reuniones. En ambos casos debes habilitar Google Calendar API y Gmail API en el mismo proyecto de Google Cloud. | Mostrar el requisito común para ambos objetivos. |
+| 0:00-0:25 | Esta integración aplica para citas y para reuniones, pero no exactamente igual: en ambos casos debes habilitar Gmail API, porque el asistente envía los correos desde tu propia cuenta; Google Calendar API solo es necesaria si tu objetivo es reuniones. | Mostrar el requisito común (Gmail) y el condicional (Calendar). |
 | 0:25-1:10 | La integracion permite conectar un calendario para gestionar disponibilidad y reuniones. La pantalla muestra una OAuth Redirect URL que debes copiar en tu configuracion de Google Cloud. | Mostrar redirect URL. |
 | 1:10-2:00 | Despues se ingresan Client ID y Client Secret. Estos datos pertenecen al cliente OAuth de Google. Si los datos no coinciden con la redirect URL autorizada, la conexion puede fallar. | Mostrar campos Client ID/Secret. |
 | 2:00-2:45 | Cuando guardas la credencial, falta un segundo paso: conectar con Google. Ese boton abre la autorizacion de Google para conceder permisos de calendario y correo. La conexion termina cuando vuelves a SimpliaLeads con estado conectado. | Mostrar boton conectar. |
@@ -549,7 +557,7 @@ Cada ficha contiene la narracion completa y la accion que debe verse en pantalla
 | 1:50-2:25 | Tambien puedes revisar el consumo de WhatsApp: cantidad incluida, consumo acumulado y uso adicional. WhatsApp no es ilimitado; si superas la bolsa mensual incluida, el excedente se calcula segun la tarifa vigente de tu plan. | Mostrar mensajes incluidos, consumidos, disponibles y excedentes. |
 | 2:25-2:55 | SimpliaLeads te muestra alertas cuando te acercas al limite de SQLs o WhatsApp incluido, y una estimacion del consumo adicional acumulado. Este valor es referencial mientras el periodo continua y se confirma al cerrar el ciclo. | Mostrar alertas de consumo y estimacion de excedentes. |
 | 2:55-3:25 | En Proximo pago encontraras la fecha de cobro, el valor base y una estimacion de los consumos adicionales generados hasta ese momento. El valor final puede cambiar si sigues utilizando SQLs o WhatsApp antes del cierre del periodo. | Mostrar proxima fecha, valor base, extras estimados y total proyectado. |
-| 3:25-3:55 | En Datos de facturacion puedes revisar RUC, razon social, direccion fiscal, telefono y correo de facturacion. Si modificas RUC o razon social, la plataforma pide una confirmacion adicional; los cambios aplican solo a documentos futuros. | Recorrer los campos fiscales y mostrar la confirmacion de cambio. |
+| 3:25-3:55 | En Datos de facturacion puedes revisar tu numero de identificacion de negocio (documento y pais configurable, no solo RUC), razon social, direccion fiscal, telefono y correo de facturacion. Si modificas este numero o la razon social, la plataforma pide una confirmacion adicional; los cambios aplican solo a documentos futuros. | Recorrer los campos fiscales y mostrar la confirmacion de cambio. |
 | 3:55-4:30 | En Pagos e historial puedes consultar cada periodo, su valor, estado y desglose. Cuando un periodo este pendiente, selecciona Pagar por transferencia, verifica los datos bancarios y adjunta una imagen o PDF legible del comprobante. Despues del envio, el estado cambia a Comprobante en revision y no necesitas volver a cargarlo. | Abrir un periodo, mostrar el desglose y simular la carga de un comprobante. |
 | 4:30-4:50 | Si tienes dudas sobre un SQL contabilizado, un consumo de WhatsApp, un sobrecargo o un comprobante, entra a Contactarnos: puedes escribir por WhatsApp al grupo de tu empresa o enviar una solicitud que despues podras seguir en Mis solicitudes. | Mostrar Contactarnos con las dos opciones de contacto. |
 
@@ -560,7 +568,7 @@ Cada ficha contiene la narracion completa y la accion que debe verse en pantalla
 ### Video 19. Equipo, permisos y ajustes
 
 - **Seccion:** Equipo, Ajustes y Asistente de Ventas
-- **Estado:** Grabable tras QA de la reorganización
+- **Estado:** Grabable ahora
 - **Duracion objetivo:** 4 min
 - **Audiencia:** Company owner, company admin y gerencia
 - **Objetivo:** Explicar invitaciones, roles, Ajustes y el módulo Asistente de Ventas.
@@ -580,7 +588,7 @@ Cada ficha contiene la narracion completa y la accion que debe verse en pantalla
 
 **Dudas que cubre:** Invitar usuarios con rol incorrecto; dar permisos de admin por comodidad; editar el asistente sin revisar el cambio antes de publicar.
 
-**Nota para ajuste comercial:** Enfatizar seguridad y control: cada usuario con el permiso que necesita y cada cambio del asistente publicado a propósito. No grabar Asistente de Ventas hasta que la nueva navegación pase QA.
+**Nota para ajuste comercial:** Enfatizar seguridad y control: cada usuario con el permiso que necesita y cada cambio del asistente publicado a propósito.
 
 ### Video 20. Soporte y problemas comunes
 
@@ -607,6 +615,158 @@ Cada ficha contiene la narracion completa y la accion que debe verse en pantalla
 **Dudas que cubre:** Enviar 'no funciona' sin modulo ni contexto; elegir una urgencia incorrecta; no saber que un caso reportado por WhatsApp tambien queda registrado; no encontrar donde ver la respuesta a una solicitud ya enviada.
 
 **Nota para ajuste comercial:** Mantener tono cercano: soporte ayuda mejor cuando llega informacion completa, y el cliente nunca pierde de vista su caso.
+
+### Video 21. Campanas de seguimiento automatico
+
+- **Seccion:** Campanas
+- **Estado:** Grabable ahora
+- **Duracion objetivo:** 4 min
+- **Audiencia:** Gerencia y administradores de negocio
+- **Objetivo:** Explicar como funciona el seguimiento automatico a leads que dejan de responder.
+- **Descripcion:** Cubre recordatorios configurables, el paso a seguimiento humano y el costo de WhatsApp.
+- **Pantalla o flujo:** Tab Campanas, pestana Seguimiento automatico, formulario de tiempos y tabla de historial.
+
+#### Guion con timestamps
+
+| Tiempo | Voz en off | Pantalla / accion |
+| --- | --- | --- |
+| 0:00-0:25 | Campanas responde una pregunta que normalmente exige seguimiento manual: que hacemos cuando un lead deja de contestar? | Mostrar tab Campanas. |
+| 0:25-1:05 | El seguimiento automatico envia hasta dos recordatorios configurables, y si el lead sigue sin responder, la conversacion pasa a seguimiento humano para que el equipo la retome directamente. El reloj corre desde el ultimo mensaje del lead, nunca desde el mensaje del asistente. | Mostrar formulario con los dos recordatorios y el paso a humano. |
+| 1:05-1:50 | Puedes ajustar cada tiempo segun tu operacion: un negocio de reuniones puede necesitar un recordatorio mas rapido que uno de citas presenciales. El paso final a seguimiento humano tiene un tope maximo para respetar la ventana de veinticuatro horas de WhatsApp. | Mostrar los campos de tiempo y su limite. |
+| 1:50-2:30 | Activar la campana no aplica retroactivamente: solo toma conversaciones con actividad despues del momento en que la activaste. Las conversaciones antiguas no se ven afectadas de golpe. | Mostrar el momento de activacion. |
+| 2:30-3:10 | Los mensajes de campana por WhatsApp se facturan igual que cualquier mensaje saliente del asistente. El formulario te lo recuerda antes de guardar. | Mostrar el aviso de consumo. |
+| 3:10-3:45 | En el historial puedes ver el estado de cada paso: enviado, omitido o en curso. Si una conversacion se elimina en Chatwoot, sale de la campana automaticamente sin generar un envio. | Mostrar tabla de historial con estados. |
+
+**Dudas que cubre:** Pensar que la campana escribe con el negocio; esperar que aplique a conversaciones viejas al activarla; no saber que un recordatorio por WhatsApp se factura.
+
+**Nota para ajuste comercial:** Enfatizar que ningun lead se queda sin seguimiento por descuido humano.
+
+### Video 22. Canales de conversacion en Integraciones
+
+- **Seccion:** Integraciones
+- **Estado:** Grabable ahora
+- **Duracion objetivo:** 4-5 min
+- **Audiencia:** Gerencia y administradores de negocio
+- **Objetivo:** Explicar los seis canales disponibles, cuales conecta el propio negocio y cuales pide Simplia.
+- **Descripcion:** Cubre WhatsApp, Telegram y Sitio web como autoservicio, y Facebook, Instagram y TikTok como asistidos por Simplia.
+- **Pantalla o flujo:** Tab Integraciones, pestana Canales, tarjetas de canal y estado de salud.
+
+#### Guion con timestamps
+
+| Tiempo | Voz en off | Pantalla / accion |
+| --- | --- | --- |
+| 0:00-0:25 | Integraciones, pestana Canales, muestra por donde puede conversar tu asistente con tus leads. | Mostrar tab Integraciones, pestana Canales. |
+| 0:25-1:15 | Tres canales son de autoservicio: WhatsApp, Telegram y tu sitio web. Puedes conectarlos tu mismo desde esta pantalla, sin esperar a Simplia. | Mostrar tarjetas de WhatsApp, Telegram y Sitio web. |
+| 1:15-2:05 | Los otros tres, Facebook, Instagram y TikTok, requieren que Simplia los conecte por ti: son integraciones que dependen de una autorizacion controlada por Meta y TikTok y no se pueden habilitar desde aqui. Si los necesitas, se solicitan como un caso de soporte y quedan visibles aqui apenas Simplia los active. | Mostrar tarjetas de Facebook, Instagram y TikTok con el boton de solicitud. |
+| 2:05-2:50 | Cada canal muestra un estado de salud: si el proveedor esta funcionando, si la conexion sigue vigente y si hay actividad reciente. Sin suficiente evidencia, el estado dice Sin verificar en vez de asumir que todo esta bien. | Mostrar los indicadores de estado por canal. |
+| 2:50-3:35 | Si una credencial vence, puedes reconectar el canal sin perder el historial de conversaciones; la reconexion nunca borra mensajes anteriores. | Mostrar el boton de reconectar. |
+| 3:35-4:15 | Recuerda: esta pantalla es distinta de Meta Ads y CAPI, que es la otra pestana de Integraciones. Aqui configuras por donde te escriben tus leads; alla configuras publicidad y medicion de conversiones. | Mostrar ambas pestanas para diferenciarlas. |
+
+**Dudas que cubre:** Esperar poder conectar Facebook o Instagram sin pasar por soporte; confundir Canales con Meta Ads y CAPI; pensar que reconectar borra el historial.
+
+**Nota para ajuste comercial:** Explicar la diferencia autoservicio/asistido sin entrar en detalles tecnicos de por que Meta lo exige.
+
+### Video 23. Asistente de Ventas: disponibilidad y configuracion
+
+- **Seccion:** Asistente de Ventas
+- **Estado:** Grabable ahora
+- **Duracion objetivo:** 5 min
+- **Audiencia:** Gerencia y administradores de negocio
+- **Objetivo:** Diferenciar el interruptor de disponibilidad del ciclo de publicacion de contenido del asistente.
+- **Descripcion:** Cubre encendido/apagado, horario de atencion, los modulos de configuracion y el ciclo publicar/revertir.
+- **Pantalla o flujo:** Ruta /asistente-de-ventas, pestanas Disponibilidad del asistente y Configuracion del asistente.
+
+#### Guion con timestamps
+
+| Tiempo | Voz en off | Pantalla / accion |
+| --- | --- | --- |
+| 0:00-0:25 | Asistente de Ventas tiene dos pestanas que resuelven preguntas distintas: si el asistente esta respondiendo ahora mismo, y que dice cuando responde. | Mostrar las dos pestanas. |
+| 0:25-1:10 | Disponibilidad del asistente es el interruptor general y el horario de atencion por dia de la semana. Los cambios aqui aplican de inmediato, sin publicar nada. Puedes apagar el asistente por completo o cerrar un solo dia sin tocar el resto. | Mostrar el interruptor y el horario por dia. |
+| 1:10-2:00 | Configuracion del asistente es distinta: agrupa los modulos que arman lo que dice tu asistente, como su comportamiento, preguntas frecuentes, plantillas de mensajes, filtros de calificacion, datos que pide al lead, sedes, agenda y restricciones. | Recorrer los modulos disponibles. |
+| 2:00-2:45 | Un cambio en cualquier modulo queda como borrador. No afecta ninguna conversacion real hasta que lo publiques, y antes de publicar puedes ver exactamente que cambio respecto a la version actual. | Mostrar el borrador pendiente y la vista de cambios. |
+| 2:45-3:30 | El objetivo comercial, citas o reuniones, se definio en la configuracion inicial y no se puede cambiar desde aqui: cambiarlo implicaria rehacer buena parte del comportamiento del asistente. | Mostrar el objetivo como dato fijo. |
+| 3:30-4:15 | Si publicas una version y algo no funciona como esperabas, puedes volver a una version anterior desde el historial. Revertir no borra el historial; solo vuelve a dejar activa la version anterior. | Mostrar historial y boton de revertir. |
+| 4:15-4:45 | En prueba gratuita, Configuracion del asistente esta bloqueada para edicion; Disponibilidad del asistente sigue abierta porque es un control operativo basico, no una personalizacion. | Mostrar el bloqueo en cuenta de prueba si aplica. |
+
+**Dudas que cubre:** Publicar un cambio sin revisar el diff; confundir apagar el asistente con archivar una version; intentar cambiar el objetivo comercial desde aqui.
+
+**Nota para ajuste comercial:** Insistir en control: nada le llega al cliente real hasta que decides publicarlo.
+
+### Video 24. Catalogo de productos y busqueda inteligente
+
+- **Seccion:** Asistente de Ventas
+- **Estado:** Grabable ahora
+- **Duracion objetivo:** 4 min
+- **Audiencia:** Gerencia y administradores de negocio
+- **Objetivo:** Explicar para que sirve cargar un catalogo de productos o servicios.
+- **Descripcion:** Cubre la carga del catalogo, que ve el asistente en cada conversacion y como se usa para filtrar leads.
+- **Pantalla o flujo:** Modulo Catalogo dentro de Configuracion del asistente, tabla de productos y ejemplo de conversacion.
+
+#### Guion con timestamps
+
+| Tiempo | Voz en off | Pantalla / accion |
+| --- | --- | --- |
+| 0:00-0:25 | Si tu negocio vende varios productos o servicios, el modulo Catalogo le ensena al asistente que ofreces y a que precio. | Mostrar el modulo Catalogo. |
+| 0:25-1:10 | Puedes cargar el catalogo escribiendo cada producto o subiendo un archivo con la lista completa: nombre, categoria, precio y una descripcion breve. | Mostrar la carga de productos y el archivo de ejemplo. |
+| 1:10-2:00 | El asistente siempre conoce el nombre, categoria y precio de cada producto, para poder responder que vendes en cualquier momento. La descripcion detallada solo se trae a la conversacion cuando el lead pregunta especificamente por ese producto, para no saturar cada respuesta con informacion que nadie pidio. | Mostrar un ejemplo de conversacion con y sin detalle. |
+| 2:00-2:45 | Cada producto que cargues aparece automaticamente como opcion para repartir leads en Equipo, sin que tengas que configurarlo dos veces. | Mostrar la lista de productos asignables en Equipo. |
+| 2:45-3:30 | Si tu negocio no vende varios productos distintos, este modulo es opcional: el asistente sigue funcionando con la informacion general de tu negocio. | Mostrar el estado sin catalogo cargado. |
+| 3:30-4:00 | Mantener el catalogo actualizado mejora tanto las respuestas del asistente como el reparto de leads por producto entre tu equipo. | Cerrar con el vinculo entre catalogo y reparto. |
+
+**Dudas que cubre:** Pensar que hay que repetir el catalogo para el reparto de leads; esperar que el asistente recite el catalogo completo en cada respuesta; creer que este modulo es obligatorio.
+
+**Nota para ajuste comercial:** Explicar el beneficio practico: respuestas mas precisas sin sobrecargar la conversacion.
+
+### Video 25. Preguntas filtro del asistente
+
+- **Seccion:** Asistente de Ventas
+- **Estado:** Grabable ahora
+- **Duracion objetivo:** 4 min
+- **Audiencia:** Gerencia y administradores de negocio
+- **Objetivo:** Explicar el arbol de preguntas de calificacion antes de agendar.
+- **Descripcion:** Cubre preguntas condicionales, opciones numeradas, la casilla bloqueante y el tope de preguntas.
+- **Pantalla o flujo:** Modulo Preguntas filtro dentro de Configuracion del asistente, editor de arbol y ejemplo de conversacion.
+
+#### Guion con timestamps
+
+| Tiempo | Voz en off | Pantalla / accion |
+| --- | --- | --- |
+| 0:00-0:25 | Preguntas filtro te permite definir que debe preguntar el asistente antes de agendar una cita o reunion, para llegar con un lead mejor calificado. | Mostrar el modulo Preguntas filtro. |
+| 0:25-1:10 | Cada pregunta ofrece opciones numeradas; el lead puede responder con el numero o con sus propias palabras, y el asistente reconoce la intencion en ambos casos. Puedes encadenar preguntas segun la respuesta anterior. | Mostrar una pregunta con opciones numeradas y su ramificacion. |
+| 1:10-2:00 | La casilla Bloqueante decide que pasa si el lead no responde algo reconocible: bloqueante repite la pregunta hasta obtener una respuesta valida antes de continuar; no bloqueante sigue con el agendamiento sin insistir. | Mostrar la casilla y explicar ambos comportamientos. |
+| 2:00-2:45 | Tambien defines cuantas preguntas hace el asistente como maximo, o si debe hacerlas todas. Si el tope se alcanza antes de llegar a una pregunta bloqueante, esa pregunta deja de bloquear: el agendamiento nunca se queda trabado esperando una pregunta que ya no se va a hacer. | Mostrar el control de tope de preguntas. |
+| 2:45-3:30 | Si activas el catalogo de productos, sus nombres estan disponibles como opciones dentro del arbol, para preguntar por ejemplo que producto le interesa al lead usando tu propio catalogo. | Mostrar una pregunta enlazada al catalogo. |
+| 3:30-4:00 | Este modulo es opcional para citas y para reuniones. Si lo dejas apagado, el asistente agenda directamente sin pasar por ninguna pregunta de calificacion. | Cerrar con el estado apagado como alternativa valida. |
+
+**Dudas que cubre:** No saber por que el asistente insiste en una pregunta; confundir bloqueante con obligatoria en todos los casos; esperar que el arbol funcione sin haber activado ninguna pregunta.
+
+**Nota para ajuste comercial:** Explicar el beneficio: leads que llegan a la cola de trabajo ya con la informacion que el equipo necesita.
+
+### Video 26. Reparto de leads por producto y asesor
+
+- **Seccion:** Seguimiento / Equipo
+- **Estado:** Grabable ahora
+- **Duracion objetivo:** 4 min
+- **Audiencia:** Gerencia y responsables de equipo
+- **Objetivo:** Explicar como se reparte automaticamente la cola de trabajo entre asesores segun el producto que atienden.
+- **Descripcion:** Cubre la asignacion de productos por asesor en Equipo y su efecto en la cola de Seguimiento.
+- **Pantalla o flujo:** Pagina Equipo, dialogo de productos por asesor, y cola de trabajo filtrada en Seguimiento.
+
+#### Guion con timestamps
+
+| Tiempo | Voz en off | Pantalla / accion |
+| --- | --- | --- |
+| 0:00-0:25 | Si tu equipo se divide por producto o especialidad, este reparto evita que un asesor vea leads que no le corresponden. | Mostrar la cola de Seguimiento antes de configurar el reparto. |
+| 0:25-1:10 | En Equipo, cada asesor tiene un boton de Productos donde marcas que productos o categorias atiende. Los productos vienen del catalogo o de las respuestas de las preguntas filtro; no hay que escribirlos aparte. | Mostrar el dialogo de productos por asesor. |
+| 1:10-1:55 | Cuando un lead entra a la cola de seguimiento humano, el sistema lo asigna al asesor elegible con menos leads abiertos en ese momento, para que la carga se reparta sola sin que nadie tenga que estar pendiente. | Mostrar la asignacion automatica en la cola. |
+| 1:55-2:40 | Un lead sin producto identificado, o cuyo producto no lo cubre ningun asesor, aparece en Sin asignar para que un administrador lo revise. | Mostrar la seccion Sin asignar. |
+| 2:40-3:25 | Cuando un asesor termina de atender un lead, debe cerrarlo desde la cola: eso libera su cupo para el siguiente reparto. Si nunca se cierra, ese asesor sigue contando como ocupado y deja de recibir leads nuevos. | Mostrar el boton para cerrar un lead atendido. |
+| 3:25-4:00 | Si retiras a alguien del equipo con leads abiertos, el sistema te pide elegir a quien se traspasan antes de desactivarlo, para que ningun lead quede sin dueno. | Mostrar el traspaso al eliminar un miembro. |
+
+**Dudas que cubre:** Pensar que el reparto hay que hacerlo a mano; no saber por que un asesor dejo de recibir leads; no cerrar leads atendidos y pensar que el sistema fallo.
+
+**Nota para ajuste comercial:** Enfatizar equidad de carga y trazabilidad: cada lead tiene un responsable claro.
+
 
 ## 8. FAQs por categoria
 
@@ -692,11 +852,13 @@ Flujo vigente: Ayuda -> video o FAQ -> WhatsApp del grupo de la empresa o formul
 
 ## 10. Contenido futuro contemplado
 
+Los items que aparecian aqui en la version 2.1 (Ajustes/bot, Campanas y conexion de canales) ya se implementaron y ahora tienen video propio: 19, 21, 22, 23, 24, 25 y 26. Lo que sigue genuinamente pendiente:
+
 - Facturacion fuera del alcance actual: cambio de plan, downgrade, cancelacion y cambio de metodo de cobro.
-- Ajustes: en habilitacion — cuenta, preferencias, notificaciones y configuracion del bot (diseno en `docs/ajustes/`).
-- Campanas (Outbound): campanas salientes por Email y WhatsApp (spec en `docs/outbound/`).
-- Integraciones: conexion de canales WhatsApp, Instagram, TikTok, Facebook, Telegram y pagina web.
+- Campanas puntuales (envios salientes puntuales, distintos del seguimiento automatico): anunciadas dentro de la pagina como Proximamente, sin pantalla final todavia.
+- Canales asistidos self-service: si Facebook, Instagram o TikTok alguna vez dejan de requerir intervencion de Simplia, su video cambiaria de guion.
 - Canal adicional o chatbot de soporte: pendiente de volumen, conocimiento y reglas operativas.
+- Auditoria de acciones del negocio (`/ajustes/actividad`): se evalua como seccion dentro de un video existente en vez de video propio, por su bajo uso esperado.
 
 ## 11. Criterios de aprobacion y produccion
 

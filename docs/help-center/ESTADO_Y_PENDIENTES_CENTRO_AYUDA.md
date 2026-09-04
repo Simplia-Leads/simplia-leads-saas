@@ -1,7 +1,7 @@
 # Estado y pendientes del Centro de Ayuda
 
-**Corte:** 29 de julio de 2026  
-**Estado global:** FAQs y soporte híbrido (tickets + WhatsApp) en producción; solo falta contenido audiovisual
+**Corte:** 4 de septiembre de 2026 (actualiza el corte del 29 de julio de 2026)  
+**Estado global:** FAQs y soporte híbrido (tickets + WhatsApp) en producción; catálogo de videos ampliado de 20 a 26 fichas para cubrir Campañas, Integraciones/Canales, Asistente de Ventas, Catálogo+RAG, Preguntas filtro y Reparto de leads (módulos que no existían el 29 de julio); piloto del Video 1 en producción — ver sección 12.
 
 ## 1. Resumen ejecutivo
 
@@ -36,8 +36,11 @@ Soporte es funcional mediante WhatsApp, formulario, correo y Mis solicitudes. El
 | FAQs | Publicadas | 23 en producción, cobertura mínima cumplida en las 6 categorías exigidas | Mantenimiento continuo |
 | Interruptor de FAQs | Activo | `help_center_settings.faqs_enabled` | Mantener |
 | Interruptor de videos | Correctamente apagado | `help_center_settings.videos_enabled` | Activar al cumplir barrera de 12 videos |
-| Ajustes | Diseñado, en construcción | Sidebar deshabilitado; diseño canónico en `docs/ajustes/` | Implementar fases B-D del plan del módulo |
-| Campañas / Integraciones | Futuro | Ítems `Próximamente` del sidebar (solo admins); specs en `docs/outbound/` | Desarrollar cuando toque su fase del roadmap |
+| Ajustes | Terminado y en producción | `/ajustes/{cuenta\|notificaciones\|elegir-plan\|facturacion\|equipo}`, Asistente de Ventas separado en `/asistente-de-ventas` | Video 19 y 23 (nuevos) |
+| Campañas | Terminado y en producción | `/campanas`, seguimiento automático live; campañas puntuales anunciadas como `Próximamente` dentro de la página | Video 21 (nuevo) |
+| Integraciones | Terminado y en producción | `/integraciones`, pestañas Canales (6 canales) y Meta Ads y CAPI (opcional) | Video 22 (nuevo) |
+| Catálogo, RAG y preguntas filtro | Terminado y en producción | Módulos dentro de Asistente de Ventas | Videos 24 y 25 (nuevos) |
+| Reparto de leads por producto | Terminado y en producción | `Equipo` + cola de `Seguimiento` | Video 26 (nuevo) |
 
 ## 3. Terminado
 
@@ -74,7 +77,7 @@ Soporte es funcional mediante WhatsApp, formulario, correo y Mis solicitudes. El
 
 ### Datos
 
-- 20 videos sembrados en `draft`.
+- 26 videos sembrados en `draft` (20 originales + 6 añadidos el 4 de septiembre de 2026; ver migración `20260904163025_help_videos_catalogo_v3.sql`).
 - 23 FAQs `published`, cobertura mínima cumplida en las 6 categorías exigidas.
 - Interruptor de FAQs activo; interruptor de videos desactivado.
 - Mínimo de videos: 12.
@@ -137,8 +140,8 @@ Definición de terminado:
 
 ### Catálogo
 
-- Confirmar que sean 20 videos.
-- Confirmar los 12 de lanzamiento.
+- Confirmar que sean 26 videos (actualizado el 4 de septiembre de 2026, ver `Plan_Centro_Ayuda_Soporte_Videos_SimpliaLeads_v2.md` v3.0).
+- Confirmar los 12 de lanzamiento (la ola mínima original sigue siendo válida; los 6 videos nuevos entran en una segunda ola).
 - Confirmar el orden.
 - Confirmar qué video graba cada responsable.
 
@@ -195,7 +198,6 @@ Para cada video:
 - Downgrade.
 - Cancelación.
 - Cambio de método de cobro.
-- Ajustes funcionales.
 - Chatbot de soporte.
 - WhatsApp activo.
 - Alertas automáticas de SLA.
@@ -252,3 +254,7 @@ Este alcance se considera completamente lanzado cuando:
 Hasta entonces, el estado correcto es:
 
 **FAQs y soporte híbrido (tickets + WhatsApp) operativos en producción; solo el contenido audiovisual (Videos guía) sigue pendiente de aprobación y grabación.**
+
+## 12. Producción del piloto (4 de septiembre de 2026)
+
+Se construyó un pipeline reproducible de producción de video (`scripts/video/`, documentado en `PRODUCCION_DE_VIDEOS.md`) que compila cada video directamente desde su ficha en el Markdown: guion parseado por toma, narración generada con OpenAI TTS, láminas de marca y grabación real de la aplicación ensambladas con ffmpeg. Se produjo el **Video 1 (Bienvenida a SimpliaLeads)** como piloto completo, alojado en Cloudflare R2, y quedó en `draft` para revisión de estilo antes de producir el resto de la ola de lanzamiento. El backend de `support-api` se amplió para aceptar video propio en R2 además de Loom, con un helper compartido y test de paridad (`tests/features/helpVideoUrlParity.test.mjs`). El interruptor de Videos guía sigue apagado: un solo video no cumple el mínimo de 12.

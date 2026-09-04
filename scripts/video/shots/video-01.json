@@ -1,0 +1,63 @@
+{
+    "videoNumber": 1,
+    "note": "Manifest mapping each shot (by index, 0-based, matching script-parser.mjs's output order for Video 1) to its visual. All 5 shots are Brand V2 slides for this pilot — see docs/help-center/PRODUCCION_DE_VIDEOS.md for why real-app capture was deferred. A future re-render can swap any entry to { \"kind\": \"capture\", \"routePath\": \"/\" } once SUPABASE_SERVICE_ROLE_KEY is available to the pipeline.",
+    "shots": [
+        {
+            "index": 0,
+            "visual": {
+                "kind": "title",
+                "eyebrow": "Bienvenida",
+                "headline": "Bienvenido a SimpliaLeads",
+                "subheadline": "Control comercial operativo para tu negocio"
+            }
+        },
+        {
+            "index": 1,
+            "visual": {
+                "kind": "bullets",
+                "headline": "Qué es SimpliaLeads",
+                "bullets": [
+                    "Ordena tus Leads entrantes",
+                    "Da seguimiento a Conversaciones",
+                    "Prioriza el Seguimiento diario",
+                    "Mide la Calidad de cada lead",
+                    "Resume todo en Reportes"
+                ]
+            }
+        },
+        {
+            "index": 2,
+            "visual": {
+                "kind": "bullets",
+                "headline": "Tres ritmos de uso",
+                "bullets": [
+                    "Diario — Seguimiento y Conversaciones",
+                    "Semanal — Estrategia, Embudo y Operación",
+                    "Mensual — Tendencias, Reportes y decisiones"
+                ]
+            }
+        },
+        {
+            "index": 3,
+            "visual": {
+                "kind": "bullets",
+                "headline": "Antes de reportar un dato en cero, revisa",
+                "bullets": [
+                    "El rango de fechas seleccionado",
+                    "Si hay un canal filtrado",
+                    "Si una integración sigue pendiente",
+                    "Si ya existen leads en esa etapa"
+                ]
+            }
+        },
+        {
+            "index": 4,
+            "visual": {
+                "kind": "title",
+                "eyebrow": "Siguiente paso",
+                "headline": "Empieza en Ayuda",
+                "subheadline": "Videos guía, preguntas frecuentes y soporte, todo en un solo lugar"
+            }
+        }
+    ]
+}

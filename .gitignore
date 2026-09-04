@@ -94,5 +94,13 @@ scripts/qa/.locks/
 /shots/
 /register-debug.png
 
+# scripts/video/: cache de narración/láminas (regenerable, cacheado por hash
+# de contenido) y el MP4/VTT final compilado. Los guiones viven en
+# docs/help-center/, el código del pipeline y los manifiestos de tomas
+# (scripts/video/shots/*.json) SÍ se versionan. El MP4 final no se commitea
+# porque vive en Cloudflare R2 — ver docs/help-center/PRODUCCION_DE_VIDEOS.md.
+scripts/video/.cache/
+scripts/video/out/
+
 # Salida de `npm run coverage` (c8) — se regenera en cada corrida.
 /coverage/
