@@ -188,8 +188,17 @@ const ConversationsLayer = () => {
 
         return conversations
             .filter((lead) => {
-                const filterTimestamp = lead.created_at || lead.timestamp || 0;
-                if (filterTimestamp && (filterTimestamp < startUnix || filterTimestamp > endUnix)) return false;
+                // Una conversación pertenece al periodo si SE CREÓ en él o si tuvo
+                // actividad (un mensaje nuevo) en él — filtrar solo por creación
+                // escondía del listado cualquier lead viejo que volvió a escribir
+                // dentro del rango seleccionado.
+                const createdTs = lead.created_at || 0;
+                const activityTs = lead.timestamp || 0;
+                if (createdTs || activityTs) {
+                    const createdInRange = createdTs > 0 && createdTs >= startUnix && createdTs <= endUnix;
+                    const activityInRange = activityTs > 0 && activityTs >= startUnix && activityTs <= endUnix;
+                    if (!createdInRange && !activityInRange) return false;
+                }
                 if (selectedInboxes.length > 0 && !selectedInboxes.includes(Number(lead.inbox_id))) return false;
                 return true;
             })
