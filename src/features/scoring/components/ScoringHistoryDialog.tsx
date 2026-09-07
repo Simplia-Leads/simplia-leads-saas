@@ -37,7 +37,7 @@ export const ScoringHistoryDialog: React.FC<ScoringHistoryDialogProps> = ({
 
     return (
         <Dialog open={!!viewingLead} onOpenChange={(open) => !open && closeHistory()}>
-            <DialogContent className="flex max-h-[92dvh] w-[calc(100vw-1.5rem)] max-w-5xl flex-col gap-0 overflow-hidden p-0 sm:w-full">
+            <DialogContent className="flex max-h-[95dvh] w-[calc(100vw-1.5rem)] max-w-6xl flex-col gap-0 overflow-hidden p-0 sm:w-full">
                 <DialogHeader className="shrink-0 border-b px-4 py-3 text-left sm:px-6 sm:py-4">
                     <DialogTitle className="flex items-center gap-2 text-base sm:text-lg">
                         <MessageSquare className="h-5 w-5 shrink-0 text-primary" />
@@ -48,45 +48,53 @@ export const ScoringHistoryDialog: React.FC<ScoringHistoryDialogProps> = ({
                     </DialogDescription>
                 </DialogHeader>
 
-                <ScrollArea className="min-h-0 flex-1 bg-muted/10">
-                    <ConversationMessageList messages={historyMessages} loading={loadingHistory} />
-                </ScrollArea>
+                {/* El chat ocupa todo el alto/ancho disponible; a la derecha
+                    (solo en pantallas sm+, en móvil sigue apilado) queda todo lo
+                    demás — auditoría, estado, seguimiento manual y responder —
+                    en su propia columna angosta con scroll propio. */}
+                <div className="flex min-h-0 flex-1 flex-col sm:flex-row">
+                    <ScrollArea className="min-h-0 flex-1 bg-muted/10">
+                        <ConversationMessageList messages={historyMessages} loading={loadingHistory} />
+                    </ScrollArea>
 
-                <LeadAuditTrailPanel
-                    classifications={classifications}
-                    appointmentEvents={appointmentEvents}
-                    qualifyingAnswers={qualifyingAnswers}
-                    loading={loadingAuditTrail}
-                />
+                    <div className="flex w-full shrink-0 flex-col border-t sm:w-[340px] sm:border-l sm:border-t-0">
+                        <ScrollArea className="min-h-0 flex-1">
+                            <LeadAuditTrailPanel
+                                classifications={classifications}
+                                appointmentEvents={appointmentEvents}
+                                qualifyingAnswers={qualifyingAnswers}
+                                loading={loadingAuditTrail}
+                            />
 
-                <div className="shrink-0 border-t bg-background">
-                    {viewingLead && (
-                        <ConversationComposer
-                            planTier={planTier}
-                            canUseConversationPanel={canUseConversationPanel}
-                            hasChatwootConversation={canOpenInChatwoot}
-                            isWhatsapp={isWhatsappChannel(viewingLead, channelName)}
-                            messages={historyMessages}
-                            labels={viewingLead.labels || []}
-                            agentHandoffEnabled={isAgentHandoffEnabled(viewingLead)}
-                            sending={sending}
-                            savingHandoff={savingHandoff}
-                            onSend={onSend}
-                            onToggleAgentHandoff={onToggleAgentHandoff}
-                        />
-                    )}
-
-                    <DialogFooter className="flex-row justify-end gap-2 border-t px-4 py-3 sm:px-6">
-                        <Button variant="ghost" size="sm" onClick={() => closeHistory()}>Cerrar</Button>
-                        <Button variant="outline" size="sm" className="gap-2" onClick={openInChatwoot} disabled={!canOpenInChatwoot}>
-                            <ExternalLink className="h-4 w-4" />
-                            <span className="hidden sm:inline">
-                                {canOpenInChatwoot ? "Abrir conversación" : "Sin conversación en Chatwoot"}
-                            </span>
-                            <span className="sm:hidden">Abrir</span>
-                        </Button>
-                    </DialogFooter>
+                            {viewingLead && (
+                                <ConversationComposer
+                                    planTier={planTier}
+                                    canUseConversationPanel={canUseConversationPanel}
+                                    hasChatwootConversation={canOpenInChatwoot}
+                                    isWhatsapp={isWhatsappChannel(viewingLead, channelName)}
+                                    messages={historyMessages}
+                                    labels={viewingLead.labels || []}
+                                    agentHandoffEnabled={isAgentHandoffEnabled(viewingLead)}
+                                    sending={sending}
+                                    savingHandoff={savingHandoff}
+                                    onSend={onSend}
+                                    onToggleAgentHandoff={onToggleAgentHandoff}
+                                />
+                            )}
+                        </ScrollArea>
+                    </div>
                 </div>
+
+                <DialogFooter className="shrink-0 flex-row justify-end gap-2 border-t px-4 py-3 sm:px-6">
+                    <Button variant="ghost" size="sm" onClick={() => closeHistory()}>Cerrar</Button>
+                    <Button variant="outline" size="sm" className="gap-2" onClick={openInChatwoot} disabled={!canOpenInChatwoot}>
+                        <ExternalLink className="h-4 w-4" />
+                        <span className="hidden sm:inline">
+                            {canOpenInChatwoot ? "Abrir conversación" : "Sin conversación en Chatwoot"}
+                        </span>
+                        <span className="sm:hidden">Abrir</span>
+                    </Button>
+                </DialogFooter>
             </DialogContent>
         </Dialog>
     );

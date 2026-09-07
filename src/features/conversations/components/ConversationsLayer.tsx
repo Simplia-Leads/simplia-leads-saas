@@ -810,7 +810,7 @@ const ConversationsLayer = () => {
                     de direcciones cambia el alto y vh dejaría el composer fuera de
                     pantalla). El historial es la ÚNICA parte que scrollea; cabecera,
                     composer y pie quedan siempre visibles. */}
-                <DialogContent className="flex max-h-[92dvh] w-[calc(100vw-1.5rem)] max-w-5xl flex-col gap-0 overflow-hidden p-0 sm:w-full">
+                <DialogContent className="flex max-h-[95dvh] w-[calc(100vw-1.5rem)] max-w-6xl flex-col gap-0 overflow-hidden p-0 sm:w-full">
                     <DialogHeader className="shrink-0 border-b px-4 py-3 text-left sm:px-6 sm:py-4">
                         <DialogTitle className="flex items-center gap-2 text-base sm:text-lg">
                             <MessageSquare className="h-5 w-5 shrink-0 text-primary" />
@@ -821,45 +821,53 @@ const ConversationsLayer = () => {
                         </DialogDescription>
                     </DialogHeader>
 
-                    <ScrollArea className="min-h-0 flex-1 bg-muted/10">
-                        <ConversationMessageList messages={messages} loading={loadingHistory} />
-                    </ScrollArea>
+                    {/* El chat ocupa todo el alto/ancho disponible; a la derecha
+                        (solo en pantallas sm+, en móvil sigue apilado) queda todo
+                        lo demás — estado, seguimiento manual y responder — en su
+                        propia columna angosta con scroll propio. */}
+                    <div className="flex min-h-0 flex-1 flex-col sm:flex-row">
+                        <ScrollArea className="min-h-0 flex-1 bg-muted/10">
+                            <ConversationMessageList messages={messages} loading={loadingHistory} />
+                        </ScrollArea>
 
-                    <div className="shrink-0 border-t bg-background">
-                        {viewingLead && (
-                            <ConversationComposer
-                                planTier={planTier}
-                                canUseConversationPanel={canUseConversationPanel}
-                                hasChatwootConversation={Boolean(getChatwootUrl(viewingLead))}
-                                isWhatsapp={isWhatsappChannel(viewingLead, getChannelName(viewingLead))}
-                                messages={messages}
-                                labels={viewingLead.labels || []}
-                                agentHandoffEnabled={isAgentHandoffEnabled(viewingLead)}
-                                sending={sendingMessage}
-                                savingHandoff={savingAgentHandoff}
-                                onSend={(content) => sendMessage(viewingLead, content)}
-                                onToggleAgentHandoff={(enabled) => toggleAgentHandoff(viewingLead, enabled)}
-                                onChangeLabel={() => handleOpenTagChange(viewingLead)}
-                            />
-                        )}
-
-                        <DialogFooter className="flex-row justify-end gap-2 border-t px-4 py-3 sm:px-6">
-                            <Button variant="ghost" size="sm" onClick={() => setViewingConv(null)}>Cerrar</Button>
-                            <Button
-                                variant="outline"
-                                size="sm"
-                                className="gap-2"
-                                onClick={() => viewingConv && openInChatwoot(viewingConv)}
-                                disabled={Boolean(viewingConv) && !getChatwootUrl(viewingConv)}
-                            >
-                                <ExternalLink className="h-4 w-4" />
-                                <span className="hidden sm:inline">
-                                    {viewingConv && !getChatwootUrl(viewingConv) ? 'Sin conversación en Chatwoot' : 'Abrir conversación'}
-                                </span>
-                                <span className="sm:hidden">Abrir</span>
-                            </Button>
-                        </DialogFooter>
+                        <div className="flex w-full shrink-0 flex-col border-t sm:w-[340px] sm:border-l sm:border-t-0">
+                            <ScrollArea className="min-h-0 flex-1">
+                                {viewingLead && (
+                                    <ConversationComposer
+                                        planTier={planTier}
+                                        canUseConversationPanel={canUseConversationPanel}
+                                        hasChatwootConversation={Boolean(getChatwootUrl(viewingLead))}
+                                        isWhatsapp={isWhatsappChannel(viewingLead, getChannelName(viewingLead))}
+                                        messages={messages}
+                                        labels={viewingLead.labels || []}
+                                        agentHandoffEnabled={isAgentHandoffEnabled(viewingLead)}
+                                        sending={sendingMessage}
+                                        savingHandoff={savingAgentHandoff}
+                                        onSend={(content) => sendMessage(viewingLead, content)}
+                                        onToggleAgentHandoff={(enabled) => toggleAgentHandoff(viewingLead, enabled)}
+                                        onChangeLabel={() => handleOpenTagChange(viewingLead)}
+                                    />
+                                )}
+                            </ScrollArea>
+                        </div>
                     </div>
+
+                    <DialogFooter className="shrink-0 flex-row justify-end gap-2 border-t px-4 py-3 sm:px-6">
+                        <Button variant="ghost" size="sm" onClick={() => setViewingConv(null)}>Cerrar</Button>
+                        <Button
+                            variant="outline"
+                            size="sm"
+                            className="gap-2"
+                            onClick={() => viewingConv && openInChatwoot(viewingConv)}
+                            disabled={Boolean(viewingConv) && !getChatwootUrl(viewingConv)}
+                        >
+                            <ExternalLink className="h-4 w-4" />
+                            <span className="hidden sm:inline">
+                                {viewingConv && !getChatwootUrl(viewingConv) ? 'Sin conversación en Chatwoot' : 'Abrir conversación'}
+                            </span>
+                            <span className="sm:hidden">Abrir</span>
+                        </Button>
+                    </DialogFooter>
                 </DialogContent>
             </Dialog>
 
