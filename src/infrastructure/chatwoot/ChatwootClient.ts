@@ -205,13 +205,36 @@ export const chatwootClient = {
     },
 
     async getMessages(conversationId: number, _params?: ChatwootRequestOptions): Promise<ConversationMessage[]> {
-        try {
-            const response = await chatwootRequest("GET", `/conversations/${conversationId}/messages`);
-            return toMessageArray(readPayloadArray(response.data));
-        } catch (error) {
-            console.error(`Error fetching messages for conversation ${conversationId}:`, error);
-            return [];
+        // Chatwoot pagina /messages en páginas de ~20, más recientes primero
+        // (ascendente DENTRO de cada página) — sin recorrer hacia atrás con
+        // `before`, una conversación con más actividad que eso (cada cambio de
+        // etiqueta también cuenta como mensaje) se cortaba a la mitad y el
+        // historial nunca llegaba a su inicio real. Tope de páginas como
+        // salvaguarda, no como límite esperado.
+        const MAX_PAGES = 25;
+        const allMessages: ConversationMessage[] = [];
+        let before: number | undefined;
+
+        for (let page = 0; page < MAX_PAGES; page += 1) {
+            try {
+                const response = await chatwootRequest("GET", `/conversations/${conversationId}/messages`, {
+                    params: before ? { before } : undefined,
+                });
+                const items = toMessageArray(readPayloadArray(response.data));
+                if (items.length === 0) break;
+
+                allMessages.unshift(...items);
+
+                const oldestId = Number(items[0]?.id);
+                if (!Number.isFinite(oldestId) || oldestId === before) break;
+                before = oldestId;
+            } catch (error) {
+                console.error(`Error fetching messages for conversation ${conversationId} (page ${page}):`, error);
+                break;
+            }
         }
+
+        return allMessages;
     },
 
     async getConversationDetails(conversationId: number, _params?: ChatwootRequestOptions): Promise<unknown | null> {
