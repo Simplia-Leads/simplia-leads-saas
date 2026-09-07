@@ -810,7 +810,7 @@ const ConversationsLayer = () => {
                     de direcciones cambia el alto y vh dejaría el composer fuera de
                     pantalla). El historial es la ÚNICA parte que scrollea; cabecera,
                     composer y pie quedan siempre visibles. */}
-                <DialogContent className="flex max-h-[95dvh] w-[calc(100vw-1.5rem)] max-w-6xl flex-col gap-0 overflow-hidden p-0 sm:w-full">
+                <DialogContent className="flex h-[92dvh] w-[96vw] max-w-[1600px] flex-col gap-0 overflow-hidden p-0">
                     <DialogHeader className="shrink-0 border-b px-4 py-3 text-left sm:px-6 sm:py-4">
                         <DialogTitle className="flex items-center gap-2 text-base sm:text-lg">
                             <MessageSquare className="h-5 w-5 shrink-0 text-primary" />
@@ -830,7 +830,7 @@ const ConversationsLayer = () => {
                             <ConversationMessageList messages={messages} loading={loadingHistory} />
                         </ScrollArea>
 
-                        <div className="flex w-full shrink-0 flex-col border-t sm:w-[340px] sm:border-l sm:border-t-0">
+                        <div className="flex w-full shrink-0 flex-col border-t sm:w-[420px] sm:border-l sm:border-t-0">
                             <ScrollArea className="min-h-0 flex-1">
                                 {viewingLead && (
                                     <ConversationComposer
