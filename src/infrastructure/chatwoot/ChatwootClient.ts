@@ -204,6 +204,19 @@ export const chatwootClient = {
         }
     },
 
+    // Solo la página más reciente (~20 mensajes), sin recorrer hacia atrás.
+    // Uso: completar lo que la BD todavía no sincronizó (lo de hoy), no
+    // reconstruir el historial completo — para eso está `getMessages`.
+    async getLatestMessages(conversationId: number, _params?: ChatwootRequestOptions): Promise<ConversationMessage[]> {
+        try {
+            const response = await chatwootRequest("GET", `/conversations/${conversationId}/messages`);
+            return toMessageArray(readPayloadArray(response.data));
+        } catch (error) {
+            console.error(`Error fetching latest messages for conversation ${conversationId}:`, error);
+            return [];
+        }
+    },
+
     async getMessages(conversationId: number, _params?: ChatwootRequestOptions): Promise<ConversationMessage[]> {
         // Chatwoot pagina /messages en páginas de ~20, más recientes primero
         // (ascendente DENTRO de cada página) — sin recorrer hacia atrás con

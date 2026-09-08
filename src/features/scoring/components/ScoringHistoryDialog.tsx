@@ -3,7 +3,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { ExternalLink, MessageSquare } from "lucide-react";
-import { getLeadName, isWhatsappChannel } from "@/lib/leadDisplay";
+import { getLeadName, getLeadNameHint, isWhatsappChannel } from "@/lib/leadDisplay";
 import type { PlanTier } from "@/domain/billing/planTier";
 import { ConversationComposer } from "@/shared/ui/conversation/ConversationComposer";
 import { ConversationMessageList } from "@/shared/ui/conversation/ConversationMessageList";
@@ -43,6 +43,9 @@ export const ScoringHistoryDialog: React.FC<ScoringHistoryDialogProps> = ({
                         <MessageSquare className="h-5 w-5 shrink-0 text-primary" />
                         <span className="truncate">Historial de: {viewingLead ? getLeadName(viewingLead) : ""}</span>
                     </DialogTitle>
+                    {viewingLead && getLeadNameHint(viewingLead) && (
+                        <p className="text-xs text-muted-foreground">{getLeadNameHint(viewingLead)}</p>
+                    )}
                     <DialogDescription className="text-xs sm:text-sm">
                         Mensajes disponibles del lead. Puedes responder desde aquí o abrir la conversación original.
                     </DialogDescription>

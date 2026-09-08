@@ -14,7 +14,7 @@ import type { PlanTier } from "@/domain/billing/planTier";
 import { ConversationComposer } from "@/shared/ui/conversation/ConversationComposer";
 import { ConversationMessageList } from "@/shared/ui/conversation/ConversationMessageList";
 import { isAgentHandoffEnabled } from "@/shared/conversation/composerModel";
-import { getChatwootUrl, getLeadName, isWhatsappChannel } from "@/lib/leadDisplay";
+import { getChatwootUrl, getLeadName, getLeadNameHint, isWhatsappChannel } from "@/lib/leadDisplay";
 
 type HistoryLead = Parameters<typeof getLeadName>[0] & {
     id: number;
@@ -62,6 +62,9 @@ export const LeadMessageHistoryDialog = ({
                         <MessageSquare className="h-5 w-5 shrink-0 text-primary" />
                         <span className="truncate">Historial de: {lead ? getLeadName(lead) : ""}</span>
                     </DialogTitle>
+                    {lead && getLeadNameHint(lead) && (
+                        <p className="text-xs text-muted-foreground">{getLeadNameHint(lead)}</p>
+                    )}
                     <DialogDescription className="text-xs sm:text-sm">
                         Mensajes disponibles del lead. Puedes responder desde aquí o abrir la conversación original.
                     </DialogDescription>

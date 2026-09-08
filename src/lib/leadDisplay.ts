@@ -53,8 +53,24 @@ export const getAttrs = resolveLeadAttributes;
 
 export const getLeadName = (lead: LeadDisplayInput) => {
     const attrs = getAttrs(lead);
+    const channelName = cleanText(lead?.meta?.sender?.name);
     const customName = cleanText(attrs.nombre_completo);
-    return customName || cleanText(lead?.meta?.sender?.name) || cleanText(lead?.name) || "Sin Nombre";
+    return channelName || customName || cleanText(lead?.name) || "Sin Nombre";
+};
+
+// Cuando el mismo chat del canal (típico en pruebas: un mismo número/usuario
+// de Telegram reutilizado) confirmó datos con un nombre distinto al de su
+// contacto — p. ej. agendó una cita dando otro nombre — mostrar SOLO el
+// nombre del canal esconde esa segunda identidad y confunde al buscar al
+// lead por el nombre con el que agendó. Se muestra como dato adicional, no
+// como el nombre principal.
+export const getLeadNameHint = (lead: LeadDisplayInput): string => {
+    const attrs = getAttrs(lead);
+    const channelName = cleanText(lead?.meta?.sender?.name);
+    const customName = cleanText(attrs.nombre_completo);
+    if (!channelName || !customName) return "";
+    if (normalize(channelName) === normalize(customName)) return "";
+    return `Agendó/confirmó datos como: ${customName}`;
 };
 
 export const getRawLeadPhone = (lead: LeadDisplayInput) =>

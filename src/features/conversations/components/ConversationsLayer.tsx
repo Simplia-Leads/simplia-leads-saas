@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { chatwootService } from '@/services/ChatwootService';
 import { RefreshCw, DollarSign, CalendarDays, AlertTriangle } from 'lucide-react';
 import { useLeadWorkflowUpdate } from "@/features/followup/hooks/useLeadWorkflowUpdate";
 import { useFollowupAttributeDefinitions } from "@/features/followup/hooks/useFollowupAttributeDefinitions";
@@ -40,7 +39,6 @@ type WorkflowModalStep = "closed" | "edit" | "confirm" | "saving";
 
 const getWorkflowString = (value: unknown, fallback = "") =>
     String(value ?? fallback).trim();
-import { supabaseHistoricalClient } from '@/infrastructure/supabase/SupabaseHistoricalClient';
 import { useDashboardContext } from '@/context/useDashboardContext';
 import { useAuth } from '@/context/useAuth';
 import type { MinifiedConversation } from '@/services/StorageService';
@@ -61,7 +59,6 @@ import {
 } from 'lucide-react';
 import {
     getConversationMessageRole,
-    getDisplayMessages,
     formatDateTime,
     getAttrs,
     getChatwootUrl,
@@ -71,6 +68,7 @@ import {
     getLeadExternalUrl,
     getLeadInboxName,
     getLeadName,
+    getLeadNameHint,
     getLeadPhone,
     getMessageText,
     getMessagePreview,
@@ -83,6 +81,7 @@ import { getVisibleTabs } from '@/domain/auth/permissions';
 import { ConversationComposer } from '@/shared/ui/conversation/ConversationComposer';
 import { ConversationMessageList } from '@/shared/ui/conversation/ConversationMessageList';
 import { isAgentHandoffEnabled } from '@/shared/conversation/composerModel';
+import { loadConversationHistory } from '@/shared/conversation/loadConversationHistory';
 import { useLeadConversationActions } from '@/hooks/useLeadConversationActions';
 import { isWhatsappChannel } from '@/lib/leadDisplay';
 import {
@@ -547,42 +546,13 @@ const ConversationsLayer = () => {
     }, [conversations, viewingConv]);
 
     const loadConversationMessages = useCallback(async (lead: MinifiedConversation) => {
-        let history: ConversationMessage[] = [];
-        const chatwootUrl = getChatwootUrl(lead);
-        const isLivePreferred = Boolean(chatwootUrl) && lead.source !== 'supabase';
-
-        const fetchApiMessages = async (): Promise<ConversationMessage[]> => {
-            if (!chatwootUrl) return [];
-            try {
-                return await chatwootService.getMessages(lead.id);
-            } catch (apiError) {
-                console.warn('[ChatwootPage] Chatwoot history failed:', apiError);
-                return [];
-            }
-        };
-        const fetchSupabaseMessages = async (): Promise<ConversationMessage[]> => {
-            try {
-                if (!organizationId) return [];
-                return await supabaseHistoricalClient.getHistoricalMessages(organizationId, lead.id);
-            } catch (dbError) {
-                console.warn('[ChatwootPage] Supabase history failed:', dbError);
-                return [];
-            }
-        };
-
-        if (isLivePreferred) {
-            history = await fetchApiMessages();
-            if (!history || history.length === 0) history = await fetchSupabaseMessages();
-        } else {
-            history = await fetchSupabaseMessages();
-            if (!history || history.length === 0) history = await fetchApiMessages();
-        }
-
-        if ((!history || history.length === 0) && lead.last_non_activity_message) {
-            history = [lead.last_non_activity_message];
-        }
-
-        return getDisplayMessages(history || []);
+        return loadConversationHistory({
+            conversationId: lead.id,
+            chatwootUrl: getChatwootUrl(lead),
+            organizationId,
+            conversationCreatedAt: lead.created_at || lead.timestamp,
+            fallbackMessage: lead.last_non_activity_message || null,
+        });
     }, [organizationId]);
 
     const {
@@ -717,6 +687,11 @@ const ConversationsLayer = () => {
                                                                         <div className="font-semibold text-foreground truncate">
                                                                             {displayName}
                                                                         </div>
+                                                                        {getLeadNameHint(lead) && (
+                                                                            <div className="text-[10px] text-muted-foreground truncate">
+                                                                                {getLeadNameHint(lead)}
+                                                                            </div>
+                                                                        )}
                                                                         <div className="text-[10px] text-muted-foreground font-mono truncate">
                                                                             ID {lead.id}
                                                                         </div>
@@ -816,6 +791,9 @@ const ConversationsLayer = () => {
                             <MessageSquare className="h-5 w-5 shrink-0 text-primary" />
                             <span className="truncate">Historial de: {viewingConv ? getLeadName(viewingConv) : ''}</span>
                         </DialogTitle>
+                        {viewingConv && getLeadNameHint(viewingConv) && (
+                            <p className="text-xs text-muted-foreground">{getLeadNameHint(viewingConv)}</p>
+                        )}
                         <DialogDescription className="text-xs sm:text-sm">
                             Mensajes disponibles del lead. Puedes abrir la conversación original para revisar más contexto.
                         </DialogDescription>

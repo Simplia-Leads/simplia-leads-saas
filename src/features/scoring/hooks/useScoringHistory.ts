@@ -1,11 +1,10 @@
 import { useState } from "react";
 import { toast } from "sonner";
-import { chatwootService } from "@/services/ChatwootService";
-import { supabaseHistoricalClient } from "@/infrastructure/supabase/SupabaseHistoricalClient";
-import { getChatwootUrl, getDisplayMessages, getLastMessage } from "@/lib/leadDisplay";
+import { getChatwootUrl, getLastMessage } from "@/lib/leadDisplay";
 import type { ResolvedConversation } from "@/context/dashboardDataTypes";
 import type { ConversationMessage } from "@/domain/lead";
 import { useAuth } from "@/context/useAuth";
+import { loadConversationHistory } from "@/shared/conversation/loadConversationHistory";
 
 export const useScoringHistory = () => {
     const { organizationId } = useAuth();
@@ -16,48 +15,13 @@ export const useScoringHistory = () => {
     // Separado de openHistory para poder refrescar el hilo tras enviar un
     // mensaje sin reabrir el diálogo ni volver a mostrar el spinner.
     const loadMessages = async (lead: ResolvedConversation) => {
-        let history: ConversationMessage[] = [];
-        const chatwootUrl = getChatwootUrl(lead);
-        const isLivePreferred = Boolean(chatwootUrl) && lead.source !== "supabase";
-
-        const fetchApiMessages = async (): Promise<ConversationMessage[]> => {
-            if (!chatwootUrl) return [];
-            try {
-                return await chatwootService.getMessages(lead.id);
-            } catch (apiError) {
-                console.warn("[ScoringHistory] Chatwoot history failed:", apiError);
-                return [];
-            }
-        };
-
-        const fetchSupabaseMessages = async (): Promise<ConversationMessage[]> => {
-            try {
-                if (!organizationId) return [];
-                return await supabaseHistoricalClient.getHistoricalMessages(organizationId, lead.id);
-            } catch (dbError) {
-                console.warn("[ScoringHistory] Supabase history failed:", dbError);
-                return [];
-            }
-        };
-
-        if (isLivePreferred) {
-            history = await fetchApiMessages();
-            if (!history || history.length === 0) {
-                history = await fetchSupabaseMessages();
-            }
-        } else {
-            history = await fetchSupabaseMessages();
-            if (!history || history.length === 0) {
-                history = await fetchApiMessages();
-            }
-        }
-
-        const lastMessage = getLastMessage(lead);
-        if ((!history || history.length === 0) && lastMessage) {
-            history = [lastMessage];
-        }
-
-        return getDisplayMessages(history || []);
+        return loadConversationHistory({
+            conversationId: lead.id,
+            chatwootUrl: getChatwootUrl(lead),
+            organizationId,
+            conversationCreatedAt: lead.created_at || lead.timestamp,
+            fallbackMessage: getLastMessage(lead) || null,
+        });
     };
 
     const openHistory = async (lead: ResolvedConversation) => {
