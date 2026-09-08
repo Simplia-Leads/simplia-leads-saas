@@ -1,0 +1,157 @@
+{
+    "videoNumber": 16,
+    "theme": "spotlight",
+    "note": "Spans two tabs (Tendencias, Calidad) per the fiche itself, which explicitly directs 'Cambiar a Calidad' mid-video. Each shot is its own isolated recording (no state carries over between shots), so every shot repeats the date-range setup and picks its own starting tab; shot 2 additionally performs a live tab-switch CLICK mid-shot (not in `setup`, which only runs pre-narration) timed to the exact word where the fiche says the switch happens. Real Tendencias/Calidad figures verified live this session: 'Sin campaña 57 100%', 'Puntaje promedio 16.6', '% leads calientes 9%', '% leads fríos 91%'.",
+    "shots": [
+        {
+            "index": 0,
+            "visual": {
+                "kind": "chapter",
+                "index": "16",
+                "eyebrow": "Dashboard",
+                "headline": "Cómo leer Tendencias y Calidad",
+                "subheadline": "De dónde vienen los mejores leads y qué patrones se repiten.",
+                "chips": ["Canales", "Campañas", "Puntaje", "Distribución"]
+            }
+        },
+        {
+            "index": 1,
+            "visual": {
+                "kind": "capture",
+                "route": "/",
+                "waitForSelector": "[role=\"tablist\"]",
+                "preSettleMs": 7000,
+                "settleMs": 16000,
+                "redactions": [{ "selector": "[data-sidebar=\"footer\"] p[class*=\"text-xs\"]", "text": "gerencia@tunegocio.com" }],
+                "setup": [
+                    { "action": "click", "selector": "#date" },
+                    { "action": "click", "selector": "button[name=\"previous-month\"]" },
+                    { "action": "click", "selector": "button[name=\"day\"]:not(.day-outside):text-is(\"1\")" },
+                    { "action": "click", "selector": "button[name=\"day\"]:not(.day-outside):text-is(\"31\")" },
+                    { "action": "key", "key": "Escape", "thenWaitMs": 900 },
+                    { "action": "click", "selector": "[id$=\"-trigger-trends\"]", "thenWaitMs": 1800 }
+                ],
+                "steps": [
+                    { "anchor": "canales campanas y picos", "action": "highlight", "selector": "[role=\"tabpanel\"]:not([hidden])", "label": "Canales, campañas, picos de ingreso", "pad": 4 },
+                    { "anchor": "fuente periodo o accion", "action": "note", "text": "Sin campaña: 57 leads (100%)" }
+                ]
+            }
+        },
+        {
+            "index": 2,
+            "visual": {
+                "kind": "capture",
+                "route": "/",
+                "waitForSelector": "[role=\"tablist\"]",
+                "preSettleMs": 7000,
+                "settleMs": 16000,
+                "redactions": [{ "selector": "[data-sidebar=\"footer\"] p[class*=\"text-xs\"]", "text": "gerencia@tunegocio.com" }],
+                "setup": [
+                    { "action": "click", "selector": "#date" },
+                    { "action": "click", "selector": "button[name=\"previous-month\"]" },
+                    { "action": "click", "selector": "button[name=\"day\"]:not(.day-outside):text-is(\"1\")" },
+                    { "action": "click", "selector": "button[name=\"day\"]:not(.day-outside):text-is(\"31\")" },
+                    { "action": "key", "key": "Escape", "thenWaitMs": 900 },
+                    { "action": "click", "selector": "[id$=\"-trigger-trends\"]", "thenWaitMs": 1800 }
+                ],
+                "steps": [
+                    { "anchor": "volumen con calidad", "action": "note", "text": "No confundas volumen con calidad" },
+                    { "anchor": "complementa con Calidad", "action": "click", "selector": "[id$=\"-trigger-scoring\"]", "label": "Cambiando a Calidad" }
+                ]
+            }
+        },
+        {
+            "index": 3,
+            "visual": {
+                "kind": "capture",
+                "route": "/",
+                "waitForSelector": "[role=\"tablist\"]",
+                "preSettleMs": 7000,
+                "settleMs": 16000,
+                "redactions": [{ "selector": "[data-sidebar=\"footer\"] p[class*=\"text-xs\"]", "text": "gerencia@tunegocio.com" }],
+                "setup": [
+                    { "action": "click", "selector": "#date" },
+                    { "action": "click", "selector": "button[name=\"previous-month\"]" },
+                    { "action": "click", "selector": "button[name=\"day\"]:not(.day-outside):text-is(\"1\")" },
+                    { "action": "click", "selector": "button[name=\"day\"]:not(.day-outside):text-is(\"31\")" },
+                    { "action": "key", "key": "Escape", "thenWaitMs": 900 },
+                    { "action": "click", "selector": "[id$=\"-trigger-scoring\"]", "thenWaitMs": 1800 }
+                ],
+                "steps": [
+                    { "anchor": "como se distribuyen", "action": "highlight", "selector": "[role=\"tabpanel\"]:not([hidden])", "label": "Puntaje promedio: 16.6", "pad": 4 },
+                    { "anchor": "no cumplen perfil comercial", "action": "note", "text": "9% calientes, 91% fríos" }
+                ]
+            }
+        },
+        {
+            "index": 4,
+            "visual": {
+                "kind": "capture",
+                "route": "/",
+                "waitForSelector": "[role=\"tablist\"]",
+                "preSettleMs": 7000,
+                "settleMs": 16000,
+                "redactions": [{ "selector": "[data-sidebar=\"footer\"] p[class*=\"text-xs\"]", "text": "gerencia@tunegocio.com" }],
+                "setup": [
+                    { "action": "click", "selector": "#date" },
+                    { "action": "click", "selector": "button[name=\"previous-month\"]" },
+                    { "action": "click", "selector": "button[name=\"day\"]:not(.day-outside):text-is(\"1\")" },
+                    { "action": "click", "selector": "button[name=\"day\"]:not(.day-outside):text-is(\"31\")" },
+                    { "action": "key", "key": "Escape", "thenWaitMs": 900 },
+                    { "action": "click", "selector": "[id$=\"-trigger-scoring\"]", "thenWaitMs": 1800 }
+                ],
+                "steps": [
+                    { "anchor": "bajo score", "action": "note", "text": "No apagues la campaña automáticamente" },
+                    { "anchor": "respuesta comercial", "action": "note", "text": "Revisa mensaje, segmentación, oferta" }
+                ]
+            }
+        },
+        {
+            "index": 5,
+            "visual": {
+                "kind": "capture",
+                "route": "/",
+                "waitForSelector": "[role=\"tablist\"]",
+                "preSettleMs": 7000,
+                "settleMs": 16000,
+                "redactions": [{ "selector": "[data-sidebar=\"footer\"] p[class*=\"text-xs\"]", "text": "gerencia@tunegocio.com" }],
+                "setup": [
+                    { "action": "click", "selector": "#date" },
+                    { "action": "click", "selector": "button[name=\"previous-month\"]" },
+                    { "action": "click", "selector": "button[name=\"day\"]:not(.day-outside):text-is(\"1\")" },
+                    { "action": "click", "selector": "button[name=\"day\"]:not(.day-outside):text-is(\"31\")" },
+                    { "action": "key", "key": "Escape", "thenWaitMs": 900 },
+                    { "action": "click", "selector": "[id$=\"-trigger-scoring\"]", "thenWaitMs": 1800 }
+                ],
+                "steps": [
+                    { "anchor": "canal calidad y conversion", "action": "highlight", "selector": "[role=\"tabpanel\"]:not([hidden])", "label": "Canal + calidad + conversión", "pad": 4 },
+                    { "anchor": "menos calificado", "action": "note", "text": "Menos volumen, más conversión, más atención" }
+                ]
+            }
+        },
+        {
+            "index": 6,
+            "visual": {
+                "kind": "capture",
+                "route": "/",
+                "waitForSelector": "[role=\"tablist\"]",
+                "preSettleMs": 7000,
+                "settleMs": 16000,
+                "redactions": [{ "selector": "[data-sidebar=\"footer\"] p[class*=\"text-xs\"]", "text": "gerencia@tunegocio.com" }],
+                "setup": [
+                    { "action": "click", "selector": "#date" },
+                    { "action": "click", "selector": "button[name=\"previous-month\"]" },
+                    { "action": "click", "selector": "button[name=\"day\"]:not(.day-outside):text-is(\"1\")" },
+                    { "action": "click", "selector": "button[name=\"day\"]:not(.day-outside):text-is(\"31\")" },
+                    { "action": "key", "key": "Escape", "thenWaitMs": 900 },
+                    { "action": "click", "selector": "[id$=\"-trigger-scoring\"]", "thenWaitMs": 1800 }
+                ],
+                "steps": [
+                    { "anchor": "hallazgos a marketing y ventas", "action": "highlight", "selector": "[role=\"tabpanel\"]:not([hidden])", "label": "Lleva hallazgos a marketing y ventas", "pad": 4 },
+                    { "anchor": "mayor probabilidad de cierre", "action": "note", "text": "Prioriza mayor probabilidad de cierre" },
+                    { "atFromEnd": 2.2, "action": "outro", "message": "Sigue con Reportes para exportar resultados" }
+                ]
+            }
+        }
+    ]
+}

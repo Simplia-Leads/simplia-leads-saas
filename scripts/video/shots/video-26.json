@@ -1,0 +1,88 @@
+{
+    "videoNumber": 26,
+    "theme": "pulse",
+    "captureDefaults": {
+        "route": "/ajustes/equipo",
+        "waitForSelector": "text=Miembros activos",
+        "preSettleMs": 6000,
+        "settleMs": 6000,
+        "redactions": [
+            { "selector": "[data-sidebar=\"footer\"] p[class*=\"text-xs\"]", "text": "gerencia@tunegocio.com" }
+        ]
+    },
+    "safetyNote": "Test 3's team/lead-assignment state is REAL and LIVE. Nothing here saves or changes an assignment: the Productos dialog is opened in `setup` (pre-recording, via Playwright-only text selector, safe there) so it's already visible at t0, and every radio/checkbox inside it is highlight-only. The advisor shown (qvncq5nqh3@gmeenramy.com, button index 5) is an auto-generated QA test account, not a real person's address — deliberately NOT bradgomezcoello@gmail.com (index 1), which looks like a real personal Gmail.",
+    "note": "Script has exactly 6 narration rows -> shots[0..5]. Anchors copied verbatim from each row's own text, with 'lead(s)'->'lid(s)' where the pronunciation fix applies.",
+    "shots": [
+        {
+            "index": 0,
+            "visual": {
+                "kind": "chapter",
+                "index": "26",
+                "eyebrow": "Seguimiento / Equipo",
+                "headline": "Reparto de leads por producto",
+                "subheadline": "Cada asesor ve solo los leads de lo que atiende.",
+                "chips": ["Productos por asesor", "Reparto automático", "Sin asignar"]
+            }
+        },
+        {
+            "index": 1,
+            "visual": {
+                "kind": "capture",
+                "setup": [
+                    { "action": "click", "selector": "button:has-text(\"Productos\") >> nth=5" },
+                    { "action": "wait", "ms": 800 }
+                ],
+                "steps": [
+                    { "anchor": "un boton de Productos", "action": "note", "text": "Marcas qué productos o categorías atiende" },
+                    { "anchor": "no hay que escribirlos aparte", "action": "note", "text": "Vienen del catálogo o de las preguntas filtro" }
+                ]
+            }
+        },
+        {
+            "index": 2,
+            "visual": {
+                "kind": "bullets",
+                "headline": "El reparto se autoequilibra",
+                "bullets": [
+                    { "text": "Va al asesor elegible con menos leads abiertos", "icon": "trend", "anchor": "menos lids abiertos" },
+                    { "text": "Nadie tiene que estar pendiente", "icon": "checklist", "anchor": "sin que nadie tenga que estar pendiente" }
+                ]
+            }
+        },
+        {
+            "index": 3,
+            "visual": {
+                "kind": "capture",
+                "setup": [
+                    { "action": "key", "key": "Escape" },
+                    { "action": "wait", "ms": 600 }
+                ],
+                "steps": [
+                    { "anchor": "Sin asignar", "action": "highlight", "selector": "[role=\"status\"], [class*=\"amber\"]", "label": "Para que un administrador lo revise", "pad": 8 }
+                ]
+            }
+        },
+        {
+            "index": 4,
+            "visual": {
+                "kind": "bullets",
+                "headline": "Cerrar libera el cupo",
+                "bullets": [
+                    { "text": "Cierra el lead desde la cola al terminar", "icon": "checklist", "anchor": "cerrarlo desde la cola" },
+                    { "text": "Si no lo cierras, sigues contando como ocupado", "icon": "clock", "anchor": "sigue contando como ocupado" }
+                ]
+            }
+        },
+        {
+            "index": 5,
+            "visual": {
+                "kind": "chapter",
+                "index": "26",
+                "eyebrow": "Al retirar a alguien",
+                "headline": "Ningún lead queda sin dueño",
+                "subheadline": "El sistema pide elegir a quién se traspasan sus leads abiertos antes de desactivarlo.",
+                "chips": ["Traspaso obligatorio"]
+            }
+        }
+    ]
+}

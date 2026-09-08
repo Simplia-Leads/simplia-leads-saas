@@ -1,0 +1,87 @@
+{
+    "videoNumber": 25,
+    "theme": "pulse",
+    "captureDefaults": {
+        "route": "/asistente-de-ventas",
+        "waitForSelector": "[role=\"tablist\"]",
+        "preSettleMs": 6000,
+        "settleMs": 6000,
+        "setup": [
+            { "action": "click", "selector": "text=Configuración del asistente" },
+            { "action": "wait", "ms": 1000 },
+            { "action": "click", "selector": "[id$=\"-trigger-qualifying\"]" },
+            { "action": "wait", "ms": 1200 }
+        ],
+        "redactions": [
+            { "selector": "[data-sidebar=\"footer\"] p[class*=\"text-xs\"]", "text": "gerencia@tunegocio.com" }
+        ]
+    },
+    "safetyNote": "Test 3's qualifying tree is REAL and LIVE — the conversational battery (CLAUDE.md) depends on it existing exactly as configured. The main toggle and every 'Bloqueante' checkbox are highlight-only, never clicked. No 'Guardar cambios' is ever pressed.",
+    "note": "Script has exactly 6 narration rows -> shots[0..5]. Anchors copied verbatim (no accents added where the source .md itself has none) from each row's own text, with 'lead'->'lid' where the pronunciation fix applies.",
+    "shots": [
+        {
+            "index": 0,
+            "visual": {
+                "kind": "capture",
+                "settleMs": 7000,
+                "steps": [
+                    { "anchor": "Preguntas filtro", "action": "highlight", "selector": "[id$=\"-trigger-qualifying\"]", "label": "Preguntas filtro" },
+                    { "anchor": "vecina", "action": "highlight", "selector": "[id$=\"-trigger-filters\"]", "label": "No confundir con \"Filtros\"" }
+                ]
+            }
+        },
+        {
+            "index": 1,
+            "visual": {
+                "kind": "capture",
+                "steps": [
+                    { "anchor": "opciones numeradas", "action": "highlight", "selector": "button[role=\"switch\"]", "label": "Cada pregunta tiene opciones numeradas" },
+                    { "anchor": "encadenar preguntas", "action": "note", "text": "Cada opción puede llevar a otra pregunta" }
+                ]
+            }
+        },
+        {
+            "index": 2,
+            "visual": {
+                "kind": "capture",
+                "steps": [
+                    { "anchor": "La casilla Bloqueante", "action": "highlight", "selector": "[role=\"checkbox\"]", "label": "Repite hasta obtener respuesta válida" }
+                ]
+            }
+        },
+        {
+            "index": 3,
+            "visual": {
+                "kind": "bullets",
+                "headline": "El tope manda sobre el bloqueo",
+                "bullets": [
+                    { "text": "Defines cuántas preguntas como máximo", "icon": "checklist", "anchor": "cuantas preguntas hace" },
+                    { "text": "O si debe hacerlas todas", "icon": "star", "anchor": "hacerlas todas" },
+                    { "text": "Una pregunta que ya no se hará no bloquea nada", "icon": "filter", "anchor": "nunca se queda trabado" }
+                ]
+            }
+        },
+        {
+            "index": 4,
+            "visual": {
+                "kind": "bullets",
+                "headline": "Conectado con tu catálogo",
+                "bullets": [
+                    { "text": "Los nombres de tus productos", "icon": "star", "anchor": "nombres estan disponibles" },
+                    { "text": "Están disponibles como opciones del árbol", "icon": "checklist", "anchor": "opciones dentro del arbol" }
+                ]
+            }
+        },
+        {
+            "index": 5,
+            "visual": {
+                "kind": "chapter",
+                "index": "25",
+                "eyebrow": "Es opcional",
+                "headline": "Sin árbol, agenda directo",
+                "subheadline": "Para citas y para reuniones, apagar este módulo es una opción válida.",
+                "chips": ["Citas", "Reuniones"]
+            }
+        }
+    ]
+}

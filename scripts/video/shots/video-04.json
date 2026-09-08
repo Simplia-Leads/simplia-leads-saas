@@ -1,0 +1,79 @@
+{
+    "videoNumber": 4,
+    "theme": "aurora",
+    "note": "Onboarding wizard content — same reasoning as video-03.json: Test 3 already completed onboarding, no live wizard to record, stays 100% slides. Anchors reflect the TTS pronunciation fix ('lead' -> 'lid', see lib/pronunciation.mjs).",
+    "shots": [
+        {
+            "index": 0,
+            "visual": {
+                "kind": "chapter",
+                "index": "04",
+                "eyebrow": "Onboarding",
+                "headline": "Fuentes y contexto del negocio",
+                "subheadline": "Por qué el contexto es una de las partes más importantes de SimpliaLeads.",
+                "chips": ["Fuentes", "Contexto", "Faltantes", "Checklist"]
+            }
+        },
+        {
+            "index": 1,
+            "visual": {
+                "kind": "bullets",
+                "headline": "Qué aportan las fuentes públicas",
+                "bullets": [
+                    { "text": "Sitio web y redes disponibles", "icon": "plug", "anchor": "sitio web" },
+                    { "text": "Productos, servicios y tono", "icon": "star", "anchor": "productos" },
+                    { "text": "Preguntas frecuentes y señales", "icon": "chat", "anchor": "preguntas frecuentes" },
+                    { "text": "Si una red bloquea, lo completas tú", "icon": "filter", "anchor": "bloquea acceso" }
+                ]
+            }
+        },
+        {
+            "index": 2,
+            "visual": {
+                "kind": "bullets",
+                "headline": "Qué campos de contexto propone el sistema",
+                "bullets": [
+                    { "text": "Qué vende el negocio", "icon": "star", "anchor": "que vende el negocio" },
+                    { "text": "A quién atiende", "icon": "chat", "anchor": "a quien atiende" },
+                    { "text": "Qué objeciones aparecen", "icon": "filter", "anchor": "que objeciones aparecen" },
+                    { "text": "Qué datos califican un lead", "icon": "funnel", "anchor": "para calificar" }
+                ]
+            }
+        },
+        {
+            "index": 3,
+            "visual": {
+                "kind": "bullets",
+                "headline": "Responde con información concreta",
+                "bullets": [
+                    { "text": "Evita respuestas genéricas", "icon": "filter", "anchor": "vendemos varios servicios" },
+                    { "text": "Qué servicio ofreces", "icon": "star", "anchor": "que servicio se ofrece" },
+                    { "text": "Para qué cliente, en qué zona", "icon": "chat", "anchor": "cliente ideal en que zona" },
+                    { "text": "Qué criterio califica un lead", "icon": "funnel", "anchor": "criterio define un lid" }
+                ]
+            }
+        },
+        {
+            "index": 4,
+            "visual": {
+                "kind": "bullets",
+                "headline": "Por qué importa un buen contexto",
+                "bullets": [
+                    { "text": "Alimenta la configuración del asistente", "icon": "star", "anchor": "configuracion del asistente" },
+                    { "text": "El dashboard interpreta mejor", "icon": "chart", "anchor": "interprete conversaciones" },
+                    { "text": "Un contexto pobre genera más soporte", "icon": "chat", "anchor": "mas trabajo de soporte" }
+                ]
+            }
+        },
+        {
+            "index": 5,
+            "visual": {
+                "kind": "title",
+                "eyebrow": "Antes de continuar",
+                "headline": "Revisa que el contexto te represente",
+                "subheadline": "Es más rápido ajustar aquí que corregir después de activar",
+                "decorativeIcons": ["checklist", "star", "chat", "calendar"]
+            }
+        }
+    ]
+}

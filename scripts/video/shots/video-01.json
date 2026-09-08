@@ -1,6 +1,6 @@
 {
     "videoNumber": 1,
-    "note": "Manifest mapping each shot (by index, 0-based, matching script-parser.mjs's output order for Video 1) to its visual. All 5 shots are Brand V2 slides for this pilot — see docs/help-center/PRODUCCION_DE_VIDEOS.md for why real-app capture was deferred. A future re-render can swap any entry to { \"kind\": \"capture\", \"routePath\": \"/\" } once SUPABASE_SERVICE_ROLE_KEY is available to the pipeline.",
+    "note": "Manifest mapping each shot (0-based, matching script-parser.mjs's output order) to its visual. Each bullet's `anchor` is one or more literal space-separated words from that shot's approved narration text (post pronunciation-fix — 'leads' becomes 'lids', see lib/pronunciation.mjs) that build-video.mjs searches for as a consecutive run in the real Edge TTS word-boundary timing, so the bullet/icon reveals at the exact second that phrase is spoken. Use 2+ words ('de lids', not 'lids') whenever the single word could also match an earlier unrelated mention in the same shot (e.g. 'SimpliaLeads' itself produces a 'Lids' token near the top of most shots). `icon` keys come from lib/icons.mjs. All 5 shots are Brand V2 slides for this pilot — see docs/help-center/PRODUCCION_DE_VIDEOS.md for why real-app capture was deferred.",
     "shots": [
         {
             "index": 0,
@@ -8,7 +8,8 @@
                 "kind": "title",
                 "eyebrow": "Bienvenida",
                 "headline": "Bienvenido a SimpliaLeads",
-                "subheadline": "Control comercial operativo para tu negocio"
+                "subheadline": "Control comercial operativo para tu negocio",
+                "decorativeIcons": ["funnel", "chat", "chart", "star"]
             }
         },
         {
@@ -17,11 +18,11 @@
                 "kind": "bullets",
                 "headline": "Qué es SimpliaLeads",
                 "bullets": [
-                    "Ordena tus Leads entrantes",
-                    "Da seguimiento a Conversaciones",
-                    "Prioriza el Seguimiento diario",
-                    "Mide la Calidad de cada lead",
-                    "Resume todo en Reportes"
+                    { "text": "Ordena tus Leads entrantes", "icon": "funnel", "anchor": "de lids" },
+                    { "text": "Da seguimiento a Conversaciones", "icon": "chat", "anchor": "conversaciones" },
+                    { "text": "Prioriza el Seguimiento diario", "icon": "checklist", "anchor": "seguimiento" },
+                    { "text": "Mide la Calidad de cada lead", "icon": "star", "anchor": "calidad" },
+                    { "text": "Resume todo en Reportes", "icon": "chart", "anchor": "reportes" }
                 ]
             }
         },
@@ -31,9 +32,9 @@
                 "kind": "bullets",
                 "headline": "Tres ritmos de uso",
                 "bullets": [
-                    "Diario — Seguimiento y Conversaciones",
-                    "Semanal — Estrategia, Embudo y Operación",
-                    "Mensual — Tendencias, Reportes y decisiones"
+                    { "text": "Diario — Seguimiento y Conversaciones", "icon": "clock", "anchor": "diario" },
+                    { "text": "Semanal — Estrategia, Embudo y Operación", "icon": "calendar", "anchor": "semanal" },
+                    { "text": "Mensual — Tendencias, Reportes y decisiones", "icon": "trend", "anchor": "mensual" }
                 ]
             }
         },
@@ -43,10 +44,10 @@
                 "kind": "bullets",
                 "headline": "Antes de reportar un dato en cero, revisa",
                 "bullets": [
-                    "El rango de fechas seleccionado",
-                    "Si hay un canal filtrado",
-                    "Si una integración sigue pendiente",
-                    "Si ya existen leads en esa etapa"
+                    { "text": "El rango de fechas seleccionado", "icon": "calendarRange", "anchor": "fechas" },
+                    { "text": "Si hay un canal filtrado", "icon": "filter", "anchor": "filtrado" },
+                    { "text": "Si una integración sigue pendiente", "icon": "plug", "anchor": "pendiente" },
+                    { "text": "Si ya existen leads en esa etapa", "icon": "funnel", "anchor": "lids" }
                 ]
             }
         },
@@ -56,7 +57,8 @@
                 "kind": "title",
                 "eyebrow": "Siguiente paso",
                 "headline": "Empieza en Ayuda",
-                "subheadline": "Videos guía, preguntas frecuentes y soporte, todo en un solo lugar"
+                "subheadline": "Videos guía, preguntas frecuentes y soporte, todo en un solo lugar",
+                "decorativeIcons": ["checklist", "chat", "star", "chart"]
             }
         }
     ]

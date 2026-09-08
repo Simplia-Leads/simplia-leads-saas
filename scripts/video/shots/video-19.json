@@ -1,0 +1,109 @@
+{
+    "videoNumber": 19,
+    "theme": "signal",
+    "note": "Spans two routes: /ajustes/equipo (shots 1-4) and /asistente-de-ventas (shots 5-6). Equipo card order verified live this session via the shared Card class: [0] Invitar a un integrante, [1] Miembros activos, [2] Sin acceso. Ajustes' own left-submenu items ARE real <a href> links (verified live), so 'Actividad' is targeted directly via a[href=\"/ajustes/actividad\"] — more precise than the Card-index trick. Asistente de Ventas' two tabs use Radix values 'disponibilidad'/'asistente' (src/features/sales-assistant/ui/SalesAssistantPage.tsx:243-251), giving stable [id$=\"-trigger-disponibilidad\"]/[id$=\"-trigger-asistente\"] selectors, same pattern as every other Radix Tabs page this session.",
+    "shots": [
+        {
+            "index": 0,
+            "visual": {
+                "kind": "chapter",
+                "index": "19",
+                "eyebrow": "Ajustes",
+                "headline": "Equipo, permisos y ajustes",
+                "subheadline": "Invitaciones, roles, Ajustes y el Asistente de Ventas.",
+                "chips": ["Invitar", "Roles", "Ajustes", "Asistente"]
+            }
+        },
+        {
+            "index": 1,
+            "visual": {
+                "kind": "capture",
+                "route": "/ajustes/equipo",
+                "waitForSelector": ".rounded-2xl.border.border-border.bg-card",
+                "preSettleMs": 7000,
+                "settleMs": 6000,
+                "redactions": [{ "selector": "[data-sidebar=\"footer\"] p[class*=\"text-xs\"]", "text": "gerencia@tunegocio.com" }],
+                "steps": [
+                    { "anchor": "invitar usuarios por correo", "action": "highlight", "selector": ".rounded-2xl.border.border-border.bg-card", "nth": 0, "label": "Invita por correo y asigna rol" },
+                    { "anchor": "trabajo real de la persona", "action": "note", "text": "El rol debe corresponder al trabajo real" }
+                ]
+            }
+        },
+        {
+            "index": 2,
+            "visual": {
+                "kind": "capture",
+                "route": "/ajustes/equipo",
+                "waitForSelector": ".rounded-2xl.border.border-border.bg-card",
+                "preSettleMs": 7000,
+                "settleMs": 6000,
+                "redactions": [{ "selector": "[data-sidebar=\"footer\"] p[class*=\"text-xs\"]", "text": "gerencia@tunegocio.com" }],
+                "steps": [
+                    { "anchor": "limitan que tabs", "action": "note", "text": "Administrador, marketing, operador, solo lectura" },
+                    { "anchor": "configuraciones que no necesitan", "action": "note", "text": "Evita entrar donde no necesitan" }
+                ]
+            }
+        },
+        {
+            "index": 3,
+            "visual": {
+                "kind": "capture",
+                "route": "/ajustes/equipo",
+                "waitForSelector": ".rounded-2xl.border.border-border.bg-card",
+                "preSettleMs": 7000,
+                "settleMs": 6000,
+                "redactions": [{ "selector": "[data-sidebar=\"footer\"] p[class*=\"text-xs\"]", "text": "gerencia@tunegocio.com" }],
+                "steps": [
+                    { "anchor": "mas visibilidad", "action": "highlight", "selector": ".rounded-2xl.border.border-border.bg-card", "nth": 1, "label": "Miembros activos" },
+                    { "anchor": "no al cliente", "action": "note", "text": "Administrador de plataforma es de Simplia" }
+                ]
+            }
+        },
+        {
+            "index": 4,
+            "visual": {
+                "kind": "capture",
+                "route": "/ajustes/cuenta",
+                "waitForSelector": "a[href=\"/ajustes/actividad\"]",
+                "preSettleMs": 7000,
+                "settleMs": 5000,
+                "redactions": [{ "selector": "[data-sidebar=\"footer\"] p[class*=\"text-xs\"]", "text": "gerencia@tunegocio.com" }],
+                "steps": [
+                    { "anchor": "un solo lugar con su propio menu", "action": "highlight", "selector": "a[href=\"/ajustes/actividad\"]", "label": "Actividad: historial de tu negocio", "pad": 8 },
+                    { "anchor": "quien configuro que y cuando", "action": "note", "text": "Quién configuró qué y cuándo" }
+                ]
+            }
+        },
+        {
+            "index": 5,
+            "visual": {
+                "kind": "capture",
+                "route": "/asistente-de-ventas",
+                "waitForSelector": "[id$=\"-trigger-disponibilidad\"]",
+                "preSettleMs": 6000,
+                "settleMs": 6000,
+                "redactions": [{ "selector": "[data-sidebar=\"footer\"] p[class*=\"text-xs\"]", "text": "gerencia@tunegocio.com" }],
+                "steps": [
+                    { "anchor": "módulo aparte", "action": "highlight", "selector": "[role=\"tabpanel\"]:not([hidden])", "label": "Asistente de Ventas", "pad": 4 },
+                    { "anchor": "sedes horarios y disponibilidad", "action": "note", "text": "FAQs, plantillas, tono, sedes, horarios" }
+                ]
+            }
+        },
+        {
+            "index": 6,
+            "visual": {
+                "kind": "capture",
+                "route": "/asistente-de-ventas",
+                "waitForSelector": "[id$=\"-trigger-disponibilidad\"]",
+                "preSettleMs": 6000,
+                "settleMs": 6000,
+                "redactions": [{ "selector": "[data-sidebar=\"footer\"] p[class*=\"text-xs\"]", "text": "gerencia@tunegocio.com" }],
+                "steps": [
+                    { "anchor": "nueva versión", "action": "click", "selector": "[id$=\"-trigger-asistente\"]", "label": "Configuración del asistente" },
+                    { "anchor": "no cambia aquí", "action": "note", "text": "El objetivo (citas/reuniones) no cambia aquí" },
+                    { "atFromEnd": 2.2, "action": "outro", "message": "Sigue con Soporte para resolver dudas comunes" }
+                ]
+            }
+        }
+    ]
+}

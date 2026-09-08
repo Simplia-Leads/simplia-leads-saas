@@ -1,0 +1,96 @@
+{
+    "videoNumber": 17,
+    "theme": "spotlight",
+    "captureDefaults": {
+        "route": "/",
+        "waitForSelector": "[role=\"tablist\"]",
+        "preSettleMs": 7000,
+        "settleMs": 16000,
+        "setup": [
+            { "action": "click", "selector": "#date" },
+            { "action": "click", "selector": "button[name=\"previous-month\"]" },
+            { "action": "click", "selector": "button[name=\"day\"]:not(.day-outside):text-is(\"1\")" },
+            { "action": "click", "selector": "button[name=\"day\"]:not(.day-outside):text-is(\"31\")" },
+            { "action": "key", "key": "Escape", "thenWaitMs": 900 },
+            { "action": "click", "selector": "[id$=\"-trigger-reporting\"]", "thenWaitMs": 1800 }
+        ],
+        "redactions": [
+            { "selector": "[data-sidebar=\"footer\"] p[class*=\"text-xs\"]", "text": "gerencia@tunegocio.com" }
+        ]
+    },
+    "note": "Real Reportes content verified live this session: 'Reporte Gerencial' (PDF), 'Reporte operación comercial' (Excel+CSV), 'Reporte rendimiento equipo', 'Reporte calidad leads', and 'Todavía no hay reportes automáticos programados.' 7 shots (fiche has 7 rows).",
+    "shots": [
+        {
+            "index": 0,
+            "visual": {
+                "kind": "chapter",
+                "index": "17",
+                "eyebrow": "Dashboard",
+                "headline": "Cómo descargar y usar Reportes",
+                "subheadline": "Convierte el dashboard en archivos compartibles.",
+                "chips": ["Filtros", "Manuales", "Perfiles", "Programados"]
+            }
+        },
+        {
+            "index": 1,
+            "visual": {
+                "kind": "capture",
+                "steps": [
+                    { "anchor": "periodo canal y modulo", "action": "highlight", "selector": "button[role=\"combobox\"]", "label": "Confirma periodo, canal y módulo" },
+                    { "anchor": "el contexto importa", "action": "note", "text": "El reporte refleja lo que estás mirando" }
+                ]
+            }
+        },
+        {
+            "index": 2,
+            "visual": {
+                "kind": "capture",
+                "steps": [
+                    { "anchor": "revision puntual", "action": "highlight", "selector": "[role=\"tabpanel\"]:not([hidden])", "label": "Gerencial, Operación, Rendimiento, Calidad", "pad": 4 },
+                    { "anchor": "compartir con un equipo", "action": "note", "text": "Enviar evidencia o compartir con un equipo" }
+                ]
+            }
+        },
+        {
+            "index": 3,
+            "visual": {
+                "kind": "capture",
+                "steps": [
+                    { "anchor": "perfiles criticos", "action": "note", "text": "Operaciones diarias, calidad de marketing" },
+                    { "anchor": "mas sensibles", "action": "note", "text": "No todos los roles ven los mismos perfiles" }
+                ]
+            }
+        },
+        {
+            "index": 4,
+            "visual": {
+                "kind": "capture",
+                "steps": [
+                    { "anchor": "reportes con IA", "action": "note", "text": "La calidad depende del contexto de empresa" },
+                    { "anchor": "inventar informacion", "action": "note", "text": "Si falta data, debe indicarlo, no inventar" }
+                ]
+            }
+        },
+        {
+            "index": 5,
+            "visual": {
+                "kind": "capture",
+                "steps": [
+                    { "anchor": "reportes programados", "action": "highlight", "selector": "[role=\"tabpanel\"]:not([hidden])", "label": "Todavía no hay reportes automáticos programados", "pad": 4 },
+                    { "anchor": "no necesitan esa informacion", "action": "note", "text": "Evita enviar a correos que no lo necesitan" }
+                ]
+            }
+        },
+        {
+            "index": 6,
+            "visual": {
+                "kind": "capture",
+                "steps": [
+                    { "anchor": "cierre semanal o mensual", "action": "highlight", "selector": "[role=\"tabpanel\"]:not([hidden])", "label": "Cierre semanal o mensual", "pad": 4 },
+                    { "anchor": "decision esperada", "action": "note", "text": "Con periodo validado y una decisión esperada" },
+                    { "atFromEnd": 2.2, "action": "outro", "message": "Sigue con Facturación para revisar tu plan y consumo" }
+                ]
+            }
+        }
+    ]
+}

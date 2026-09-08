@@ -1,0 +1,300 @@
+{
+    "videoNumber": 2,
+    "theme": "spotlight",
+    "captureDefaults": {
+        "route": "/",
+        "waitForSelector": "[role=\"tablist\"]",
+        "preSettleMs": 7000,
+        "settleMs": 9000,
+        "setup": [
+            {
+                "action": "click",
+                "selector": "#date"
+            },
+            {
+                "action": "click",
+                "selector": "button[name=\"previous-month\"]"
+            },
+            {
+                "action": "click",
+                "selector": "button[name=\"day\"]:not(.day-outside):text-is(\"1\")"
+            },
+            {
+                "action": "click",
+                "selector": "button[name=\"day\"]:not(.day-outside):text-is(\"31\")"
+            },
+            {
+                "action": "key",
+                "key": "Escape",
+                "thenWaitMs": 900
+            }
+        ],
+        "redactions": [
+            {
+                "selector": "[data-sidebar=\"footer\"] p[class*=\"text-xs\"]",
+                "text": "gerencia@tunegocio.com"
+            }
+        ],
+        "hides": [
+            "[role=\"status\"][class*=\"border-amber-300\"]"
+        ]
+    },
+    "setupNote": "The dashboard defaults to the current month, and this demo business's real conversations are all from August 2026 — filming the default range would show a dashboard of zeros, which reads as a broken product. These setup clicks walk the calendar back one month and select Aug 1-31 BEFORE the recording's t0, so they land in the pre-roll that ffmpeg trims off and never appear on camera. Setup selectors may use Playwright-only syntax (:text-is) because, unlike `steps`, nothing resolves them inside the page. `hides` removes the internal sync-evidence warning, which is operator chrome that would only confuse a customer.",
+    "note": "Video 2 teaches WHERE things are, so it is built on real recorded app footage ('capture' shots) rather than concept slides: a spotlight dims everything except the element being named, a synthetic cursor glides to it, and clicks really happen. Only the opening beat is a slide, in the dark 'spotlight' theme (lib/themes.mjs) — the contrast makes the light app screens land harder, and it is deliberately a different look from video 1's light 'aurora' slides so the catalog doesn't feel like one endless video. Every step's `anchor` is a literal word (or consecutive words) of that shot's narration, post pronunciation-fix ('leads' -> 'lids', see lib/pronunciation.mjs); build-video.mjs finds it in the real Edge TTS word-boundary timing so the highlight lands exactly when the word is spoken. Steps may pin themselves with `at` (absolute seconds) or `atFromEnd` instead — the closing brand card uses that, since it belongs to the end of the shot, not to any word. SELECTORS MUST BE PURE CSS: they are resolved both by Playwright and by document.querySelector inside the page overlay, so Playwright-only syntax like :has-text() silently fails. The tab ids come from DASHBOARD_TABS in src/components/DashboardLayout.tsx and are matched by id suffix because Radix prefixes them with a per-render id.",
+    "shots": [
+        {
+            "index": 0,
+            "visual": {
+                "kind": "chapter",
+                "index": "02",
+                "eyebrow": "Empieza aquí",
+                "headline": "Acceso y navegación",
+                "subheadline": "Prepara la vista correcta antes de analizar cualquier número.",
+                "chips": [
+                    "Navegación",
+                    "Filtros",
+                    "Actualizar",
+                    "Exportación"
+                ]
+            }
+        },
+        {
+            "index": 1,
+            "visual": {
+                "kind": "capture",
+                "steps": [
+                    {
+                        "anchor": "navegacion principal",
+                        "action": "highlight",
+                        "selector": "[data-sidebar=\"sidebar\"]",
+                        "label": "Navegación principal",
+                        "pad": 4
+                    },
+                    {
+                        "anchor": "Dashboard",
+                        "action": "highlight",
+                        "selector": "a[data-sidebar=\"menu-button\"][href=\"/\"]",
+                        "label": "Indicadores comerciales"
+                    },
+                    {
+                        "anchor": "Ayuda",
+                        "action": "highlight",
+                        "selector": "a[data-sidebar=\"menu-button\"][href=\"/ayuda\"]",
+                        "label": "Videos, preguntas y contacto"
+                    },
+                    {
+                        "anchor": "Ajustes",
+                        "action": "highlight",
+                        "selector": "a[data-sidebar=\"menu-button\"][href=\"/ajustes\"]",
+                        "label": "Cuenta, plan, facturación y equipo"
+                    },
+                    {
+                        "anchor": "Asistente de Ventas",
+                        "action": "highlight",
+                        "selector": "a[data-sidebar=\"menu-button\"][href=\"/asistente-de-ventas\"]",
+                        "label": "Configura tu asistente"
+                    },
+                    {
+                        "anchor": "Integraciones",
+                        "action": "highlight",
+                        "selector": "a[data-sidebar=\"menu-button\"][href=\"/integraciones\"]",
+                        "label": "Canales de conversación"
+                    },
+                    {
+                        "anchor": "Campanas",
+                        "action": "highlight",
+                        "selector": "a[data-sidebar=\"menu-button\"][href=\"/campanas\"]",
+                        "label": "Seguimiento automático"
+                    },
+                    {
+                        "anchor": "Onboarding",
+                        "action": "clear"
+                    }
+                ]
+            }
+        },
+        {
+            "index": 2,
+            "visual": {
+                "kind": "capture",
+                "steps": [
+                    {
+                        "anchor": "las tabs",
+                        "action": "highlight",
+                        "selector": "[role=\"tablist\"]",
+                        "label": "Nueve vistas del negocio",
+                        "pad": 6,
+                        "labelPos": "below"
+                    },
+                    {
+                        "anchor": "Estrategia",
+                        "action": "highlight",
+                        "selector": "[id$=\"-trigger-overview\"]",
+                        "label": "Panorama general",
+                        "labelPos": "below"
+                    },
+                    {
+                        "anchor": "Embudo",
+                        "action": "click",
+                        "selector": "[id$=\"-trigger-funnel\"]",
+                        "label": "Dónde se pierden las conversiones",
+                        "labelPos": "below"
+                    },
+                    {
+                        "anchor": "Operacion",
+                        "action": "highlight",
+                        "selector": "[id$=\"-trigger-operational\"]",
+                        "label": "Velocidad de respuesta",
+                        "labelPos": "below"
+                    },
+                    {
+                        "anchor": "Rendimiento Humano",
+                        "action": "highlight",
+                        "selector": "[id$=\"-trigger-performance\"]",
+                        "label": "Trabajo del equipo",
+                        "labelPos": "below"
+                    },
+                    {
+                        "anchor": "Seguimiento",
+                        "action": "highlight",
+                        "selector": "[id$=\"-trigger-followup\"]",
+                        "label": "Tareas del día",
+                        "labelPos": "below"
+                    },
+                    {
+                        "anchor": "Tendencias",
+                        "action": "highlight",
+                        "selector": "[id$=\"-trigger-trends\"]",
+                        "label": "Evolución histórica",
+                        "labelPos": "below"
+                    },
+                    {
+                        "anchor": "Calidad",
+                        "action": "highlight",
+                        "selector": "[id$=\"-trigger-scoring\"]",
+                        "label": "Potencial de cada lead",
+                        "labelPos": "below"
+                    },
+                    {
+                        "anchor": "Conversaciones",
+                        "action": "highlight",
+                        "selector": "[id$=\"-trigger-chats\"]",
+                        "label": "Detalle de cada chat",
+                        "labelPos": "below"
+                    },
+                    {
+                        "anchor": "Reportes",
+                        "action": "click",
+                        "selector": "[id$=\"-trigger-reporting\"]",
+                        "label": "Exporta resultados",
+                        "labelPos": "below"
+                    }
+                ]
+            }
+        },
+        {
+            "index": 3,
+            "visual": {
+                "kind": "capture",
+                "steps": [
+                    {
+                        "anchor": "canal y periodo",
+                        "action": "highlight",
+                        "selector": "button[role=\"combobox\"]",
+                        "label": "Filtro de canal"
+                    },
+                    {
+                        "anchor": "Todos los canales",
+                        "action": "click",
+                        "selector": "button[role=\"combobox\"]",
+                        "label": "Lectura consolidada"
+                    },
+                    {
+                        "anchor": "rango de fechas",
+                        "action": "click",
+                        "selector": "#date",
+                        "label": "Rango de fechas"
+                    },
+                    {
+                        "anchor": "esta semana",
+                        "action": "note",
+                        "text": "No es lo mismo una semana que todo el mes"
+                    }
+                ]
+            }
+        },
+        {
+            "index": 4,
+            "visual": {
+                "kind": "capture",
+                "steps": [
+                    {
+                        "anchor": "Actualizar",
+                        "action": "highlight",
+                        "selector": "button[title=\"Actualizar datos\"]",
+                        "label": "Vuelve a pedir los datos"
+                    },
+                    {
+                        "anchor": "vacios",
+                        "action": "clear"
+                    },
+                    {
+                        "anchor": "fecha",
+                        "action": "note",
+                        "text": "La fecha seleccionada"
+                    },
+                    {
+                        "anchor": "canal",
+                        "action": "note",
+                        "text": "El canal filtrado"
+                    },
+                    {
+                        "anchor": "integraciones",
+                        "action": "note",
+                        "text": "Las integraciones pendientes"
+                    },
+                    {
+                        "anchor": "lids",
+                        "action": "note",
+                        "text": "Si ya existen leads en esa etapa"
+                    }
+                ]
+            }
+        },
+        {
+            "index": 5,
+            "visual": {
+                "kind": "capture",
+                "steps": [
+                    {
+                        "anchor": "exportacion",
+                        "action": "click",
+                        "selector": "button[aria-haspopup=\"menu\"]",
+                        "label": "Exportar"
+                    },
+                    {
+                        "anchor": "descargar",
+                        "action": "highlight",
+                        "selector": "[role=\"menu\"]",
+                        "label": "Elige el formato",
+                        "pad": 6
+                    },
+                    {
+                        "anchor": "filtros",
+                        "action": "clear"
+                    },
+                    {
+                        "anchor": "periodo incompleto",
+                        "action": "note",
+                        "text": "Confirma canal y periodo antes de descargar"
+                    },
+                    {
+                        "atFromEnd": 2.4,
+                        "action": "outro",
+                        "message": "Encuentra más guías en Ayuda"
+                    }
+                ]
+            }
+        }
+    ]
+}

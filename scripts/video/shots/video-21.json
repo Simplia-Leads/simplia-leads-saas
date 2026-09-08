@@ -1,0 +1,93 @@
+{
+    "videoNumber": 21,
+    "theme": "signal",
+    "captureDefaults": {
+        "route": "/campanas",
+        "waitForSelector": "#stage-bienvenida",
+        "preSettleMs": 6000,
+        "settleMs": 5000,
+        "redactions": [
+            { "selector": "[data-sidebar=\"footer\"] p[class*=\"text-xs\"]", "text": "gerencia@tunegocio.com" }
+        ]
+    },
+    "note": "Real stage checkbox ids verified against src/features/campaigns/ui/FollowUpCampaignForm.tsx (id=`stage-${stage}`) and src/domain/campaigns/followUpCampaign.ts's real keys: bienvenida=Recién llegados, solicita_informacion=Preguntando, interesado=Interesados, desinteresado=No interesados, cita_agendada=Ya agendaron, tiene_dudas=Pidieron hablar con una persona. Shot 1 fires all six as a rapid anchor-synced sequence, matching the narration's own list order word-for-word. #handoff-delay is the real 'tope máximo' field id. Anchors use 'lid' wherever the source says 'lead' (TTS pronunciation fix).",
+    "shots": [
+        {
+            "index": 0,
+            "visual": {
+                "kind": "chapter",
+                "index": "21",
+                "eyebrow": "Campañas",
+                "headline": "Seguimiento automático",
+                "subheadline": "Qué hacemos cuando un lead deja de contestar.",
+                "chips": ["¿A qué leads?", "Recordatorios", "Traspaso humano", "Historial"]
+            }
+        },
+        {
+            "index": 1,
+            "visual": {
+                "kind": "capture",
+                "steps": [
+                    { "anchor": "recien llegados", "action": "highlight", "selector": "#stage-bienvenida", "label": "Recién llegados", "pad": 6 },
+                    { "anchor": "preguntando", "action": "highlight", "selector": "#stage-solicita_informacion", "label": "Preguntando", "pad": 6 },
+                    { "anchor": "interesados", "action": "highlight", "selector": "#stage-interesado", "label": "Interesados", "pad": 6 },
+                    { "anchor": "no interesados", "action": "highlight", "selector": "#stage-desinteresado", "label": "No interesados", "pad": 6 },
+                    { "anchor": "ya agendaron", "action": "highlight", "selector": "#stage-cita_agendada", "label": "Ya agendaron", "pad": 6 },
+                    { "anchor": "pidieron hablar con una persona", "action": "highlight", "selector": "#stage-tiene_dudas", "label": "Pidieron hablar con una persona", "pad": 6 },
+                    { "anchor": "un lid pasa a seguimiento humano", "action": "note", "text": "Sale de la campaña automáticamente" }
+                ]
+            }
+        },
+        {
+            "index": 2,
+            "visual": {
+                "kind": "capture",
+                "steps": [
+                    { "anchor": "dos recordatorios configurables", "action": "highlight", "selector": ".rounded-2xl.border.border-border.bg-card", "nth": 1, "label": "Hasta dos recordatorios" },
+                    { "anchor": "del lid nunca desde el mensaje", "action": "note", "text": "El reloj corre desde el último mensaje del lead" }
+                ]
+            }
+        },
+        {
+            "index": 3,
+            "visual": {
+                "kind": "capture",
+                "steps": [
+                    { "anchor": "reuniones puede necesitar", "action": "note", "text": "Ajusta cada tiempo según tu operación" },
+                    { "anchor": "tope maximo", "action": "highlight", "selector": "#handoff-delay", "label": "Tope máximo (ventana de 24h)", "pad": 12 }
+                ]
+            }
+        },
+        {
+            "index": 4,
+            "visual": {
+                "kind": "capture",
+                "steps": [
+                    { "anchor": "no aplica retroactivamente", "action": "note", "text": "No aplica retroactivamente" },
+                    { "anchor": "conversaciones antiguas", "action": "note", "text": "Las conversaciones antiguas no se afectan" }
+                ]
+            }
+        },
+        {
+            "index": 5,
+            "visual": {
+                "kind": "capture",
+                "steps": [
+                    { "anchor": "se facturan igual", "action": "note", "text": "Se facturan como cualquier mensaje saliente" },
+                    { "anchor": "antes de guardar", "action": "note", "text": "El formulario te lo recuerda antes de guardar" }
+                ]
+            }
+        },
+        {
+            "index": 6,
+            "visual": {
+                "kind": "capture",
+                "steps": [
+                    { "anchor": "enviado omitido o en curso", "action": "highlight", "selector": "[role=\"tabpanel\"]:not([hidden])", "label": "Enviado, omitido o en curso", "pad": 4 },
+                    { "anchor": "sin generar un envio", "action": "note", "text": "Si se elimina en Chatwoot, sale sola" },
+                    { "atFromEnd": 2.2, "action": "outro", "message": "Sigue con Canales para conectar a tus leads" }
+                ]
+            }
+        }
+    ]
+}

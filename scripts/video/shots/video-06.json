@@ -1,0 +1,77 @@
+{
+    "videoNumber": 6,
+    "theme": "aurora",
+    "note": "Onboarding wizard content — same reasoning as video-03/04/05.json: no live wizard to record for the already-onboarded demo account, stays 100% slides. Anchors reflect the TTS pronunciation fix ('lead' -> 'lid').",
+    "shots": [
+        {
+            "index": 0,
+            "visual": {
+                "kind": "chapter",
+                "index": "06",
+                "eyebrow": "Onboarding",
+                "headline": "Estilo del asistente y generación",
+                "subheadline": "Cómo se define el tono y qué significa generar la configuración.",
+                "chips": ["Estilo", "Impacto", "Generar", "Siguiente paso"]
+            }
+        },
+        {
+            "index": 1,
+            "visual": {
+                "kind": "bullets",
+                "headline": "El estilo controla cómo habla",
+                "bullets": [
+                    { "text": "Más comercial o más moderado", "icon": "trend", "anchor": "mas comercial" },
+                    { "text": "Con o sin emojis", "icon": "star", "anchor": "sin emojis" },
+                    { "text": "Alineado a tu negocio", "icon": "chat", "anchor": "alineada al negocio" },
+                    { "text": "Natural, claro y profesional", "icon": "checklist", "anchor": "natural claro" }
+                ]
+            }
+        },
+        {
+            "index": 2,
+            "visual": {
+                "kind": "bullets",
+                "headline": "No es solo sonar bonito",
+                "bullets": [
+                    { "text": "Afecta confianza y conversión", "icon": "trend", "anchor": "confianza claridad" },
+                    { "text": "Muy informal resta seriedad", "icon": "filter", "anchor": "restar seriedad" },
+                    { "text": "Muy rígido baja la respuesta", "icon": "chat", "anchor": "bajar respuesta" }
+                ]
+            }
+        },
+        {
+            "index": 3,
+            "visual": {
+                "kind": "bullets",
+                "headline": "Qué pasa al presionar generar",
+                "bullets": [
+                    { "text": "Contexto + objetivo + agenda", "icon": "star", "anchor": "contexto objetivo agenda" },
+                    { "text": "Campos del lead + estilo", "icon": "funnel", "anchor": "campos del lid" },
+                    { "text": "El dashboard aún no está activo", "icon": "checklist", "anchor": "aun falta revision" }
+                ]
+            }
+        },
+        {
+            "index": 4,
+            "visual": {
+                "kind": "bullets",
+                "headline": "Según tu rol",
+                "bullets": [
+                    { "text": "Platform admin revisa lo técnico", "icon": "checklist", "anchor": "platform admin" },
+                    { "text": "Tú avanzas a la conexión", "icon": "plug", "anchor": "conexion del dashboard" },
+                    { "text": "Completas las integraciones", "icon": "star", "anchor": "integraciones disponibles" }
+                ]
+            }
+        },
+        {
+            "index": 5,
+            "visual": {
+                "kind": "title",
+                "eyebrow": "Antes de generar",
+                "headline": "Valida el contexto, luego conecta tus integraciones",
+                "subheadline": "Google, tu clave de OpenAI y tus correos de notificación; Meta Ads y CAPI son opcionales",
+                "decorativeIcons": ["checklist", "plug", "star", "chat"]
+            }
+        }
+    ]
+}

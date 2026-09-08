@@ -1,0 +1,82 @@
+{
+    "videoNumber": 22,
+    "theme": "signal",
+    "captureDefaults": {
+        "route": "/integraciones",
+        "waitForSelector": ".rounded-2xl.border.border-border.bg-card",
+        "preSettleMs": 7000,
+        "settleMs": 6000,
+        "redactions": [
+            { "selector": "[data-sidebar=\"footer\"] p[class*=\"text-xs\"]", "text": "gerencia@tunegocio.com" }
+        ]
+    },
+    "note": "Card order verified live this session: [0] WhatsApp, [1] Telegram, [2] Sitio web, [3] Facebook, [4] Instagram, [5] TikTok, [6] Otros canales. No 'click' steps on Conectar/Solicitar/Reconectar anywhere — those would mutate Test 3's real channel state; every interaction here is highlight/note only.",
+    "shots": [
+        {
+            "index": 0,
+            "visual": {
+                "kind": "chapter",
+                "index": "22",
+                "eyebrow": "Integraciones",
+                "headline": "Canales de conversación",
+                "subheadline": "Por dónde puede conversar tu asistente con tus leads.",
+                "chips": ["Autoservicio", "Asistidos por Simplia", "Estado de salud", "Reconectar"]
+            }
+        },
+        {
+            "index": 1,
+            "visual": {
+                "kind": "capture",
+                "steps": [
+                    { "anchor": "WhatsApp", "action": "highlight", "selector": ".rounded-2xl.border.border-border.bg-card", "nth": 0, "label": "Autoservicio" },
+                    { "anchor": "Telegram", "action": "highlight", "selector": ".rounded-2xl.border.border-border.bg-card", "nth": 1, "label": "Autoservicio" },
+                    { "anchor": "tu sitio web", "action": "highlight", "selector": ".rounded-2xl.border.border-border.bg-card", "nth": 2, "label": "Autoservicio" },
+                    { "anchor": "sin esperar a Simplia", "action": "note", "text": "Los conectas tú mismo, sin esperar" }
+                ]
+            }
+        },
+        {
+            "index": 2,
+            "visual": {
+                "kind": "capture",
+                "steps": [
+                    { "anchor": "Facebook", "action": "highlight", "selector": ".rounded-2xl.border.border-border.bg-card", "nth": 3, "label": "Asistido por Simplia" },
+                    { "anchor": "Instagram", "action": "highlight", "selector": ".rounded-2xl.border.border-border.bg-card", "nth": 4, "label": "Asistido por Simplia" },
+                    { "anchor": "TikTok", "action": "highlight", "selector": ".rounded-2xl.border.border-border.bg-card", "nth": 5, "label": "Asistido por Simplia" },
+                    { "anchor": "un caso de soporte", "action": "note", "text": "Se solicitan como caso de soporte" }
+                ]
+            }
+        },
+        {
+            "index": 3,
+            "visual": {
+                "kind": "capture",
+                "steps": [
+                    { "anchor": "estado de salud", "action": "highlight", "selector": ".rounded-2xl.border.border-border.bg-card", "nth": 0, "label": "Proveedor, conexión, actividad" },
+                    { "anchor": "Sin verificar", "action": "note", "text": "Sin evidencia suficiente: Sin verificar" }
+                ]
+            }
+        },
+        {
+            "index": 4,
+            "visual": {
+                "kind": "capture",
+                "steps": [
+                    { "anchor": "reconectar el canal", "action": "note", "text": "Reconectar no pierde el historial" },
+                    { "anchor": "nunca borra mensajes", "action": "note", "text": "Nunca borra mensajes anteriores" }
+                ]
+            }
+        },
+        {
+            "index": 5,
+            "visual": {
+                "kind": "capture",
+                "steps": [
+                    { "anchor": "Meta Ads y CAPI", "action": "highlight", "selector": "[id$=\"-trigger-meta\"]", "label": "La otra pestaña de Integraciones", "labelPos": "below" },
+                    { "anchor": "publicidad y medicion", "action": "note", "text": "Allá: publicidad y medición de conversiones" },
+                    { "atFromEnd": 2.2, "action": "outro", "message": "Sigue con Asistente de Ventas para configurar el comportamiento" }
+                ]
+            }
+        }
+    ]
+}

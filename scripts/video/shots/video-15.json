@@ -1,0 +1,86 @@
+{
+    "videoNumber": 15,
+    "theme": "spotlight",
+    "captureDefaults": {
+        "route": "/",
+        "waitForSelector": "[role=\"tablist\"]",
+        "preSettleMs": 7000,
+        "settleMs": 16000,
+        "setup": [
+            { "action": "click", "selector": "#date" },
+            { "action": "click", "selector": "button[name=\"previous-month\"]" },
+            { "action": "click", "selector": "button[name=\"day\"]:not(.day-outside):text-is(\"1\")" },
+            { "action": "click", "selector": "button[name=\"day\"]:not(.day-outside):text-is(\"31\")" },
+            { "action": "key", "key": "Escape", "thenWaitMs": 900 },
+            { "action": "click", "selector": "[id$=\"-trigger-performance\"]", "thenWaitMs": 1800 }
+        ],
+        "redactions": [
+            { "selector": "[data-sidebar=\"footer\"] p[class*=\"text-xs\"]", "text": "gerencia@tunegocio.com" }
+        ]
+    },
+    "note": "Real Rendimiento Humano content verified live this session: 'Seguimiento 3', 'Citas humanas 1', 'Conversion 25%', 'Ventas 0', 'Total vendido $0.00'. Anchors use 'lids' wherever the source narration says 'leads' (TTS pronunciation fix).",
+    "shots": [
+        {
+            "index": 0,
+            "visual": {
+                "kind": "chapter",
+                "index": "15",
+                "eyebrow": "Dashboard",
+                "headline": "Cómo leer Rendimiento Humano",
+                "subheadline": "Qué tan bien convierte tu equipo con intervención humana.",
+                "chips": ["Citas y ventas", "Por responsable", "Ticket promedio", "Mejora"]
+            }
+        },
+        {
+            "index": 1,
+            "visual": {
+                "kind": "capture",
+                "steps": [
+                    { "anchor": "citas ventas total vendido", "action": "highlight", "selector": "[role=\"tabpanel\"]:not([hidden])", "label": "3 seguimientos, 1 cita, 25% conversión", "pad": 4 },
+                    { "anchor": "calidad de lids", "action": "note", "text": "Léelo junto con volumen y calidad" }
+                ]
+            }
+        },
+        {
+            "index": 2,
+            "visual": {
+                "kind": "capture",
+                "steps": [
+                    { "anchor": "cargas similares", "action": "note", "text": "Valida que las cargas sean similares" },
+                    { "anchor": "lids frios", "action": "note", "text": "Más leads fríos, menos conversión" }
+                ]
+            }
+        },
+        {
+            "index": 3,
+            "visual": {
+                "kind": "capture",
+                "steps": [
+                    { "anchor": "diferenciar cantidad", "action": "highlight", "selector": "[role=\"tabpanel\"]:not([hidden])", "label": "Cantidad de ventas vs. valor vendido", "pad": 4 },
+                    { "anchor": "mejor resultado comercial", "action": "note", "text": "Menos ventas, mayor ticket, puede ser mejor" }
+                ]
+            }
+        },
+        {
+            "index": 4,
+            "visual": {
+                "kind": "capture",
+                "steps": [
+                    { "anchor": "detectar necesidad", "action": "note", "text": "Úsala semanalmente" },
+                    { "anchor": "Conversaciones y Seguimiento", "action": "note", "text": "Combínala con Conversaciones y Seguimiento" }
+                ]
+            }
+        },
+        {
+            "index": 5,
+            "visual": {
+                "kind": "capture",
+                "steps": [
+                    { "anchor": "escoger una mejora", "action": "highlight", "selector": "[role=\"tabpanel\"]:not([hidden])", "label": "Guiones, velocidad, reasignación", "pad": 4 },
+                    { "anchor": "baja calidad", "action": "note", "text": "O canales que traen baja calidad" },
+                    { "atFromEnd": 2.2, "action": "outro", "message": "Sigue con Tendencias y Calidad" }
+                ]
+            }
+        }
+    ]
+}

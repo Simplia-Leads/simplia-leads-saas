@@ -1,8 +1,8 @@
 # Plan Centro de Ayuda, Soporte y Videos SimpliaLeads v2
 
-**Version:** 3.0
-**Fecha de corte:** 4 de septiembre de 2026
-**Estado:** infraestructura desplegada; FAQs publicadas; soporte hibrido (tickets + WhatsApp) en vivo; videos pendientes de grabacion (piloto del Video 1 en curso)
+**Version:** 3.1
+**Fecha de corte:** 4 de septiembre de 2026 (guiones verificados contra producto en vivo el 7 de septiembre de 2026 — ver §13)
+**Estado:** infraestructura desplegada; FAQs publicadas; soporte hibrido (tickets + WhatsApp) en vivo; produccion de video en curso (Videos 1 y 2 compilados, en `draft`)
 **Uso:** documento interno de aprobacion, produccion y publicacion
 **Supera a:** `Plan_Centro_Ayuda_Soporte_Videos_SimpliaLeads_MVP.md` (retirado) y a la version 2.1 de este mismo documento (29 de julio de 2026), cuyo catalogo de 20 videos quedo desactualizado frente a seis modulos que nacieron despues: Campanas, Integraciones/Canales, Asistente de Ventas, Catalogo+RAG, Preguntas filtro y Reparto de leads por producto. El registro de la decision que origino la version 2 es `docs/business/SL-PMO-009_Revision_Funcional_Control_Cambios_Soporte_SimpliaLeads_v1.0.md`.
 
@@ -37,7 +37,7 @@ El soporte es hibrido: el ticket es el registro unico y visible para el cliente 
 | --- | --- | --- | --- |
 | Dashboard | / | Activo | Dashboard con sus tabs internas. |
 | Ayuda | /ayuda | Activo | Centro de Ayuda filtrado por rol y estado. |
-| Ajustes | /ajustes | Activo | Cuenta y navegación contextual a Notificaciones, Elegir plan, Facturación y Equipo según rol/estado. |
+| Ajustes | /ajustes | Activo | Página única con submenú propio a la izquierda: Cuenta, Actividad, Notificaciones, Facturación y Equipo (Elegir plan aparece dentro de Facturación cuando aplica); qué ítems ve cada usuario depende de rol/estado. |
 | Asistente de Ventas | /asistente-de-ventas | Activo / admin | Disponibilidad, comportamiento, versiones y publicación del asistente. |
 | Integraciones | /integraciones | Activo / admin | Telegram y sitio web según tier. |
 | Campanas | /campanas | Activo / admin | Seguimiento automático; campañas puntuales se anuncian dentro como Próximamente. |
@@ -150,7 +150,7 @@ Cada ficha contiene la narracion completa y la accion que debe verse en pantalla
 | --- | --- | --- |
 | 0:00-0:30 | En este video veremos como ingresar, navegar y preparar la vista correcta antes de analizar cualquier numero. Este paso es clave porque la mayoria de dudas iniciales vienen de filtros o fechas mal seleccionadas. | Mostrar login y entrada al dashboard. |
 | 0:30-1:10 | Al entrar veras la navegacion principal. Dashboard lleva a los indicadores comerciales; Ayuda contiene videos, preguntas frecuentes y contacto; Ajustes concentra cuenta, notificaciones, plan, facturacion y equipo; Asistente de Ventas, Integraciones y Campanas son visibles solo para roles administrativos y controlan el asistente, los canales de conversacion y el seguimiento automatico. Onboarding no aparece en este menu: solo se abre automaticamente cuando el negocio debe completar su configuracion inicial. | Mostrar sidebar real sin item Onboarding; abrir Ajustes brevemente y resaltar Asistente de Ventas, Integraciones y Campanas. |
-| 1:10-2:00 | Dentro del dashboard, las tabs organizan las preguntas de negocio: Estrategia para salud general, Embudo para conversiones, Operacion para respuesta, Seguimiento para tareas diarias, Conversaciones para auditoria y Reportes para exportar. | Recorrer tabs sin abrir demasiado detalle. |
+| 1:10-2:00 | Dentro del dashboard, las tabs organizan las preguntas de negocio. Estrategia da el panorama general y Embudo muestra donde se pierden las conversiones. Operacion y Rendimiento Humano miden la velocidad de respuesta y el trabajo del equipo. Seguimiento reune las tareas del dia. Tendencias y Calidad revisan la evolucion historica y el potencial de cada lead. Conversaciones guarda el detalle de cada chat, y Reportes exporta resultados. | Recorrer las nueve tabs; hacer clic en Embudo, Seguimiento y Reportes. |
 | 2:00-3:00 | Antes de analizar, revisa dos filtros: canal y periodo. Si eliges Todos los canales, ves una lectura consolidada. Si eliges un canal especifico, los numeros cambian. Lo mismo pasa con el rango de fechas: no es lo mismo mirar esta semana que todo el mes. | Cambiar canal y fechas mostrando que los KPIs se recalculan. |
 | 3:00-3:45 | El boton Actualizar solicita datos recientes. No cambia la definicion de las metricas, solo vuelve a pedir informacion disponible. Si los datos siguen vacios, revisa fecha, canal, integraciones y si ya existen leads reales. | Mostrar boton actualizar y badge de datos. |
 | 3:45-4:40 | Cuando necesites compartir informacion, usa exportacion desde el modulo correspondiente. Antes de descargar, confirma que los filtros sean los correctos. Asi evitas enviar un reporte con un periodo incompleto o un canal aislado por error. | Mostrar menu de exportacion en tab disponible. |
@@ -544,24 +544,25 @@ Cada ficha contiene la narracion completa y la accion que debe verse en pantalla
 - **Duracion objetivo:** 4 min 50 seg
 - **Audiencia:** Propietarios, administradores y responsable administrativo del negocio
 - **Objetivo:** Que el cliente comprenda que incluye su plan, cuanto ha consumido, cuando se generan excedentes, cuanto podria pagar y como completar el pago sin sorpresas.
-- **Descripcion:** Recorrido completo por Ajustes → Facturación: plan contratado, consumo de SQLs y WhatsApp, alertas, proximo cobro, datos fiscales, periodos y comprobantes. Guion aprobado por jefatura (`Video_18_Plan_Consumo_Facturacion_Pagos_SimpliaLeads`, 29 de julio de 2026).
-- **Pantalla o flujo:** Ruta `/ajustes/facturacion`: tarjeta de plan, consumo de SQLs, consumo de WhatsApp, alertas, proximo pago, datos de facturacion, periodos y carga de comprobante.
+- **Descripcion:** Recorrido completo por Ajustes → Facturación: plan contratado, consumo de SQLs y WhatsApp, evidencia por lead, proximo cobro, datos fiscales, facturas descargables y periodos. Guion aprobado por jefatura (`Video_18_Plan_Consumo_Facturacion_Pagos_SimpliaLeads`, 29 de julio de 2026); actualizado el 7 de septiembre de 2026 tras verificar la pantalla real: Facturación ya no es una ruta de primer nivel, vive dentro del hub `/ajustes` con submenu propio (Cuenta, Actividad, Notificaciones, Facturación, Equipo), y desde el 25 de agosto de 2026 existe un desglose de evidencia por lead y desde el 6 de agosto de 2026 una seccion de Facturas descargables que el guion anterior no mencionaba.
+- **Pantalla o flujo:** Ruta `/ajustes/facturacion` dentro del hub de Ajustes: tarjeta de plan, consumo de SQLs y WhatsApp, detalle de SQLs calificados (evidencia por lead), proximo pago, datos de facturacion, Facturas (comprobante/factura descargable) y Pagos e historial con carga de comprobante.
 
 #### Guion con timestamps
 
 | Tiempo | Voz en off | Pantalla / accion |
 | --- | --- | --- |
-| 0:00-0:25 | En este video veremos como revisar tu plan contratado, controlar el consumo de SQLs y WhatsApp, anticipar posibles sobrecargos, consultar tu proxima fecha de pago y enviar un comprobante de transferencia. | Abrir Facturacion desde el menu lateral y mostrar la vista general. |
+| 0:00-0:25 | En este video veremos como revisar tu plan contratado, controlar el consumo de SQLs y WhatsApp, anticipar posibles sobrecargos, descargar tus facturas y enviar un comprobante de transferencia. | Abrir Ajustes en el menu lateral, entrar a Facturación y mostrar la vista general. |
 | 0:25-1:00 | En la parte superior encontraras el resumen de tu suscripcion: nombre del plan, valor mensual base, periodo de facturacion y recursos incluidos. El valor base se cobra al comienzo de cada periodo; los consumos adicionales, si existen, se calculan y cobran al finalizar ese periodo. | Resaltar nombre del plan, valor base, inicio y cierre del ciclo. |
-| 1:00-1:50 | La primera seccion de consumo corresponde a los SQLs: un lead que cumple los criterios comerciales de calificacion definidos para tu empresa. Revisa cuantos incluye tu plan, cuantos has utilizado y cuantos permanecen disponibles. Al superar la cantidad incluida, cada SQL adicional se calcula segun la tarifa de tu plan; el consumo se reinicia en cada ciclo. | Mostrar SQLs incluidos, utilizados, disponibles y adicionales. |
-| 1:50-2:25 | Tambien puedes revisar el consumo de WhatsApp: cantidad incluida, consumo acumulado y uso adicional. WhatsApp no es ilimitado; si superas la bolsa mensual incluida, el excedente se calcula segun la tarifa vigente de tu plan. | Mostrar mensajes incluidos, consumidos, disponibles y excedentes. |
-| 2:25-2:55 | SimpliaLeads te muestra alertas cuando te acercas al limite de SQLs o WhatsApp incluido, y una estimacion del consumo adicional acumulado. Este valor es referencial mientras el periodo continua y se confirma al cerrar el ciclo. | Mostrar alertas de consumo y estimacion de excedentes. |
-| 2:55-3:25 | En Proximo pago encontraras la fecha de cobro, el valor base y una estimacion de los consumos adicionales generados hasta ese momento. El valor final puede cambiar si sigues utilizando SQLs o WhatsApp antes del cierre del periodo. | Mostrar proxima fecha, valor base, extras estimados y total proyectado. |
-| 3:25-3:55 | En Datos de facturacion puedes revisar tu numero de identificacion de negocio (documento y pais configurable, no solo RUC), razon social, direccion fiscal, telefono y correo de facturacion. Si modificas este numero o la razon social, la plataforma pide una confirmacion adicional; los cambios aplican solo a documentos futuros. | Recorrer los campos fiscales y mostrar la confirmacion de cambio. |
-| 3:55-4:30 | En Pagos e historial puedes consultar cada periodo, su valor, estado y desglose. Cuando un periodo este pendiente, selecciona Pagar por transferencia, verifica los datos bancarios y adjunta una imagen o PDF legible del comprobante. Despues del envio, el estado cambia a Comprobante en revision y no necesitas volver a cargarlo. | Abrir un periodo, mostrar el desglose y simular la carga de un comprobante. |
-| 4:30-4:50 | Si tienes dudas sobre un SQL contabilizado, un consumo de WhatsApp, un sobrecargo o un comprobante, entra a Contactarnos: puedes escribir por WhatsApp al grupo de tu empresa o enviar una solicitud que despues podras seguir en Mis solicitudes. | Mostrar Contactarnos con las dos opciones de contacto. |
+| 1:00-1:45 | La primera seccion de consumo corresponde a los SQLs: un lead que cumple los criterios comerciales de calificacion definidos para tu empresa. Revisa cuantos incluye tu plan, cuantos has utilizado y cuantos permanecen disponibles. Al superar la cantidad incluida, cada SQL adicional se calcula segun la tarifa de tu plan; el consumo se reinicia en cada ciclo. Si quieres saber exactamente por que lead te cobraron, abre Detalle de SQLs calificados: ahi ves fecha, hora y motivo de cada uno. | Mostrar SQLs incluidos/utilizados/disponibles y abrir Detalle de SQLs calificados. |
+| 1:45-2:15 | Tambien puedes revisar el consumo de WhatsApp: cantidad incluida, consumo acumulado y uso adicional. WhatsApp no es ilimitado; si superas la bolsa mensual incluida, el excedente se calcula segun la tarifa vigente de tu plan. | Mostrar mensajes incluidos, consumidos, disponibles y excedentes. |
+| 2:15-2:45 | SimpliaLeads te muestra alertas cuando te acercas al limite de SQLs o WhatsApp incluido, y una estimacion del consumo adicional acumulado. Este valor es referencial mientras el periodo continua y se confirma al cerrar el ciclo. | Mostrar alertas de consumo y estimacion de excedentes. |
+| 2:45-3:10 | En Proximo pago encontraras la fecha de cobro, el valor base y una estimacion de los consumos adicionales generados hasta ese momento. El valor final puede cambiar si sigues utilizando SQLs o WhatsApp antes del cierre del periodo. | Mostrar proxima fecha, valor base, extras estimados y total estimado. |
+| 3:10-3:35 | En Datos de facturacion puedes revisar tu numero de identificacion de negocio (documento y pais configurable, no solo RUC), razon social, direccion fiscal, telefono y correo de facturacion. Los cambios aplican solo a documentos futuros; nunca a los ya emitidos. | Recorrer los campos fiscales y el aviso de "documentos futuros". |
+| 3:35-4:10 | En Facturas encuentras un comprobante descargable por cada periodo, con su desglose de lineas. Se llama Comprobante de cobro hasta que Simplia registra el numero de factura del SRI o del organismo fiscal de tu pais; desde ese momento se llama Factura, sin que cambie el documento. | Mostrar la seccion Facturas y descargar un comprobante en PDF. |
+| 4:10-4:35 | En Pagos e historial puedes consultar cada periodo, su valor y estado. Cuando un periodo este pendiente, selecciona Pagar por transferencia, verifica los datos bancarios y adjunta una imagen o PDF legible del comprobante. Despues del envio, el estado cambia a Comprobante en revision y no necesitas volver a cargarlo. | Mostrar Pagos e historial y simular la carga de un comprobante. |
+| 4:35-4:50 | Si tienes dudas sobre un SQL contabilizado, un consumo de WhatsApp, un sobrecargo o un comprobante, entra a Contactarnos: puedes escribir por WhatsApp al grupo de tu empresa o enviar una solicitud que despues podras seguir en Mis solicitudes. | Mostrar Contactarnos con las dos opciones de contacto. |
 
-**Dudas que cubre:** Confundir el total proyectado con el valor final; no saber por que aparece un excedente; no encontrar donde revisar un comprobante ya enviado; pensar que un cambio de RUC modifica facturas ya emitidas.
+**Dudas que cubre:** Confundir el total estimado con el valor final; no saber por que aparece un excedente; no encontrar la evidencia de un SQL cobrado; no encontrar donde descargar una factura o revisar un comprobante ya enviado; pensar que un cambio de numero de identificacion modifica documentos ya emitidos.
 
 **Nota para ajuste comercial:** No grabar hasta validar en el ambiente de demostracion que el total proyectado coincide exactamente con el desglose, y que los montos mostrados en pantalla sean coherentes entre si.
 
@@ -582,11 +583,12 @@ Cada ficha contiene la narracion completa y la accion que debe verse en pantalla
 | 0:00-0:25 | Este video cubre Ajustes y Asistente de Ventas. Ajustes concentra cuenta, notificaciones, plan, facturacion y equipo; Asistente de Ventas controla cuándo y cómo responde el asistente. | Mostrar sidebar y navegación interna de Ajustes. |
 | 0:25-1:10 | Desde Ajustes → Equipo, un administrador puede invitar usuarios por correo y asignar rol. No todos los usuarios necesitan acceso completo; el rol debe corresponder al trabajo real de la persona. | Mostrar /ajustes/equipo. |
 | 1:10-1:50 | Roles como administrador de proyecto, marketing, operador o solo lectura limitan que tabs puede ver cada usuario. Esto protege informacion y evita que personas operativas entren a configuraciones que no necesitan. | Mostrar tabla simple de roles. |
-| 1:50-2:25 | Propietario y administrador tienen mas visibilidad, incluida facturacion y equipo. Deben usarse para responsables reales, no como rol por defecto. Administrador de plataforma corresponde a Simplia, no al cliente. | Resaltar roles admin. |
-| 2:25-3:20 | En Ajustes, Cuenta permite cambiar el nombre del negocio y la contraseña; Notificaciones define los correos de avisos; según el estado también aparecen Elegir plan, Facturación y Equipo. Asistente de Ventas es un módulo independiente para FAQs, plantillas, tono, sedes, horarios y disponibilidad. | Recorrer Ajustes y abrir Asistente de Ventas. |
-| 3:20-4:00 | Cada cambio del asistente crea una nueva versión que primero se revisa y luego se publica. Si no funciona como esperabas, puedes volver a una anterior. El objetivo —citas o reuniones— se definió durante la configuración inicial y no cambia aquí. | Mostrar publicar versión e historial. |
+| 1:50-2:20 | Propietario y administrador tienen mas visibilidad, incluida facturacion y equipo. Deben usarse para responsables reales, no como rol por defecto. Administrador de plataforma corresponde a Simplia, no al cliente. | Resaltar roles admin. |
+| 2:20-2:55 | Ajustes se organiza en un solo lugar con su propio menu: Cuenta permite cambiar el nombre del negocio y la contraseña; Actividad muestra el historial de acciones de tu negocio, quien configuro que y cuando; Notificaciones define los correos de avisos; según el estado también aparecen Facturación y Equipo. | Recorrer el menu de Ajustes, deteniendose en Actividad. |
+| 2:55-3:35 | Asistente de Ventas es un módulo aparte, fuera de Ajustes, para FAQs, plantillas, tono, sedes, horarios y disponibilidad. | Abrir Asistente de Ventas. |
+| 3:35-4:10 | Cada cambio del asistente crea una nueva versión que primero se revisa y luego se publica. Si no funciona como esperabas, puedes volver a una anterior. El objetivo —citas o reuniones— se definió durante la configuración inicial y no cambia aquí. | Mostrar publicar versión e historial. |
 
-**Dudas que cubre:** Invitar usuarios con rol incorrecto; dar permisos de admin por comodidad; editar el asistente sin revisar el cambio antes de publicar.
+**Dudas que cubre:** Invitar usuarios con rol incorrecto; dar permisos de admin por comodidad; no saber donde revisar quien cambio que en la cuenta; editar el asistente sin revisar el cambio antes de publicar.
 
 **Nota para ajuste comercial:** Enfatizar seguridad y control: cada usuario con el permiso que necesita y cada cambio del asistente publicado a propósito.
 
@@ -623,21 +625,22 @@ Cada ficha contiene la narracion completa y la accion que debe verse en pantalla
 - **Duracion objetivo:** 4 min
 - **Audiencia:** Gerencia y administradores de negocio
 - **Objetivo:** Explicar como funciona el seguimiento automatico a leads que dejan de responder.
-- **Descripcion:** Cubre recordatorios configurables, el paso a seguimiento humano y el costo de WhatsApp.
-- **Pantalla o flujo:** Tab Campanas, pestana Seguimiento automatico, formulario de tiempos y tabla de historial.
+- **Descripcion:** Cubre a que leads les escribe la campana segun en que quedo la conversacion, los recordatorios configurables, el paso a seguimiento humano y el costo de WhatsApp. Actualizado el 7 de septiembre de 2026: el selector "¿A que leads?" no existia cuando se aprobo la version anterior de este guion.
+- **Pantalla o flujo:** Tab Campanas, pestana Seguimiento automatico: interruptor general, selector "¿A que leads?", formulario de recordatorios y tabla de historial.
 
 #### Guion con timestamps
 
 | Tiempo | Voz en off | Pantalla / accion |
 | --- | --- | --- |
 | 0:00-0:25 | Campanas responde una pregunta que normalmente exige seguimiento manual: que hacemos cuando un lead deja de contestar? | Mostrar tab Campanas. |
-| 0:25-1:05 | El seguimiento automatico envia hasta dos recordatorios configurables, y si el lead sigue sin responder, la conversacion pasa a seguimiento humano para que el equipo la retome directamente. El reloj corre desde el ultimo mensaje del lead, nunca desde el mensaje del asistente. | Mostrar formulario con los dos recordatorios y el paso a humano. |
-| 1:05-1:50 | Puedes ajustar cada tiempo segun tu operacion: un negocio de reuniones puede necesitar un recordatorio mas rapido que uno de citas presenciales. El paso final a seguimiento humano tiene un tope maximo para respetar la ventana de veinticuatro horas de WhatsApp. | Mostrar los campos de tiempo y su limite. |
-| 1:50-2:30 | Activar la campana no aplica retroactivamente: solo toma conversaciones con actividad despues del momento en que la activaste. Las conversaciones antiguas no se ven afectadas de golpe. | Mostrar el momento de activacion. |
-| 2:30-3:10 | Los mensajes de campana por WhatsApp se facturan igual que cualquier mensaje saliente del asistente. El formulario te lo recuerda antes de guardar. | Mostrar el aviso de consumo. |
-| 3:10-3:45 | En el historial puedes ver el estado de cada paso: enviado, omitido o en curso. Si una conversacion se elimina en Chatwoot, sale de la campana automaticamente sin generar un envio. | Mostrar tabla de historial con estados. |
+| 0:25-1:00 | Antes de nada, decides a que leads les escribe la campana segun en que quedo la conversacion: recien llegados, preguntando, interesados, no interesados, ya agendaron o pidieron hablar con una persona. Solo se escribe a los que marques, y en cuanto un lead pasa a seguimiento humano, sale de la campana automaticamente. | Mostrar el selector "¿A que leads?" con sus seis opciones. |
+| 1:00-1:35 | El seguimiento automatico envia hasta dos recordatorios configurables, y si el lead sigue sin responder, la conversacion pasa a seguimiento humano para que el equipo la retome directamente. El reloj corre desde el ultimo mensaje del lead, nunca desde el mensaje del asistente. | Mostrar formulario con los dos recordatorios y el paso a humano. |
+| 1:35-2:10 | Puedes ajustar cada tiempo segun tu operacion: un negocio de reuniones puede necesitar un recordatorio mas rapido que uno de citas presenciales. El paso final a seguimiento humano tiene un tope maximo para respetar la ventana de veinticuatro horas de WhatsApp. | Mostrar los campos de tiempo y su limite. |
+| 2:10-2:45 | Activar la campana no aplica retroactivamente: solo toma conversaciones con actividad despues del momento en que la activaste. Las conversaciones antiguas no se ven afectadas de golpe. | Mostrar el momento de activacion. |
+| 2:45-3:15 | Los mensajes de campana por WhatsApp se facturan igual que cualquier mensaje saliente del asistente. El formulario te lo recuerda antes de guardar. | Mostrar el aviso de consumo. |
+| 3:15-3:45 | En el historial puedes ver el estado de cada paso: enviado, omitido o en curso. Si una conversacion se elimina en Chatwoot, sale de la campana automaticamente sin generar un envio. | Mostrar tabla de historial con estados. |
 
-**Dudas que cubre:** Pensar que la campana escribe con el negocio; esperar que aplique a conversaciones viejas al activarla; no saber que un recordatorio por WhatsApp se factura.
+**Dudas que cubre:** No saber por que un lead nunca recibe recordatorios (no esta marcado en "¿A que leads?"); pensar que la campana escribe con el negocio; esperar que aplique a conversaciones viejas al activarla; no saber que un recordatorio por WhatsApp se factura.
 
 **Nota para ajuste comercial:** Enfatizar que ningun lead se queda sin seguimiento por descuido humano.
 
@@ -700,18 +703,19 @@ Cada ficha contiene la narracion completa y la accion que debe verse en pantalla
 - **Audiencia:** Gerencia y administradores de negocio
 - **Objetivo:** Explicar para que sirve cargar un catalogo de productos o servicios.
 - **Descripcion:** Cubre la carga del catalogo, que ve el asistente en cada conversacion y como se usa para filtrar leads.
-- **Pantalla o flujo:** Modulo Catalogo dentro de Configuracion del asistente, tabla de productos y ejemplo de conversacion.
+- **Pantalla o flujo:** Pestana Productos dentro de Configuracion del asistente, fichas de producto y seccion Documentos.
+- **Nota de precision (7 de septiembre de 2026):** verificado contra la pantalla real: la pestana se llama "Productos", no "Catalogo" (el nombre del video es la etiqueta comercial del concepto, no el nombre exacto de la pestana). Ademas de las fichas escritas a mano existe una seccion Documentos que el guion anterior no mencionaba: sube catalogos, listas de precios o fichas tecnicas (PDF/DOCX/XLSX/CSV/TXT/MD) y el asistente los consulta por busqueda cuando el lead pregunta algo que las fichas no cubren en detalle.
 
 #### Guion con timestamps
 
 | Tiempo | Voz en off | Pantalla / accion |
 | --- | --- | --- |
-| 0:00-0:25 | Si tu negocio vende varios productos o servicios, el modulo Catalogo le ensena al asistente que ofreces y a que precio. | Mostrar el modulo Catalogo. |
-| 0:25-1:10 | Puedes cargar el catalogo escribiendo cada producto o subiendo un archivo con la lista completa: nombre, categoria, precio y una descripcion breve. | Mostrar la carga de productos y el archivo de ejemplo. |
+| 0:00-0:25 | Si tu negocio vende varios productos o servicios, la pestaña Productos, dentro de Configuración del asistente, le enseña al asistente qué ofreces y a qué precio. | Mostrar la pestaña Productos. |
+| 0:25-1:10 | Cada ficha lleva nombre, tipo, categoría, precio y una descripción breve. Puedes cargar hasta sesenta fichas a mano; si tienes más productos, sube tu catálogo o lista de precios como documento y el asistente lo consulta igual. | Mostrar una ficha completa y la sección Documentos. |
 | 1:10-2:00 | El asistente siempre conoce el nombre, categoria y precio de cada producto, para poder responder que vendes en cualquier momento. La descripcion detallada solo se trae a la conversacion cuando el lead pregunta especificamente por ese producto, para no saturar cada respuesta con informacion que nadie pidio. | Mostrar un ejemplo de conversacion con y sin detalle. |
 | 2:00-2:45 | Cada producto que cargues aparece automaticamente como opcion para repartir leads en Equipo, sin que tengas que configurarlo dos veces. | Mostrar la lista de productos asignables en Equipo. |
 | 2:45-3:30 | Si tu negocio no vende varios productos distintos, este modulo es opcional: el asistente sigue funcionando con la informacion general de tu negocio. | Mostrar el estado sin catalogo cargado. |
-| 3:30-4:00 | Mantener el catalogo actualizado mejora tanto las respuestas del asistente como el reparto de leads por producto entre tu equipo. | Cerrar con el vinculo entre catalogo y reparto. |
+| 3:30-4:00 | Mantener las fichas y los documentos actualizados mejora tanto las respuestas del asistente como el reparto de leads por producto entre tu equipo. | Cerrar con el vinculo entre productos y reparto. |
 
 **Dudas que cubre:** Pensar que hay que repetir el catalogo para el reparto de leads; esperar que el asistente recite el catalogo completo en cada respuesta; creer que este modulo es obligatorio.
 
@@ -725,13 +729,14 @@ Cada ficha contiene la narracion completa y la accion que debe verse en pantalla
 - **Audiencia:** Gerencia y administradores de negocio
 - **Objetivo:** Explicar el arbol de preguntas de calificacion antes de agendar.
 - **Descripcion:** Cubre preguntas condicionales, opciones numeradas, la casilla bloqueante y el tope de preguntas.
-- **Pantalla o flujo:** Modulo Preguntas filtro dentro de Configuracion del asistente, editor de arbol y ejemplo de conversacion.
+- **Pantalla o flujo:** Pestana Preguntas filtro dentro de Configuracion del asistente, editor de arbol y ejemplo de conversacion.
+- **Nota de precision (7 de septiembre de 2026):** verificado contra la pantalla real: existe una pestana vecina llamada solo "Filtros", con reglas tecnicas en texto libre (identificadores en ingles, sin numerar) — es un editor mas avanzado, distinto de "Preguntas filtro". El guion aclara la diferencia para que el cliente no abra la pestana equivocada.
 
 #### Guion con timestamps
 
 | Tiempo | Voz en off | Pantalla / accion |
 | --- | --- | --- |
-| 0:00-0:25 | Preguntas filtro te permite definir que debe preguntar el asistente antes de agendar una cita o reunion, para llegar con un lead mejor calificado. | Mostrar el modulo Preguntas filtro. |
+| 0:00-0:25 | Preguntas filtro te permite definir que debe preguntar el asistente antes de agendar una cita o reunion, para llegar con un lead mejor calificado. Es la pestaña "Preguntas filtro"; la vecina "Filtros" es un editor mas tecnico que no necesitas para esto. | Mostrar el modulo Preguntas filtro, distinguiéndolo de la pestaña Filtros. |
 | 0:25-1:10 | Cada pregunta ofrece opciones numeradas; el lead puede responder con el numero o con sus propias palabras, y el asistente reconoce la intencion en ambos casos. Puedes encadenar preguntas segun la respuesta anterior. | Mostrar una pregunta con opciones numeradas y su ramificacion. |
 | 1:10-2:00 | La casilla Bloqueante decide que pasa si el lead no responde algo reconocible: bloqueante repite la pregunta hasta obtener una respuesta valida antes de continuar; no bloqueante sigue con el agendamiento sin insistir. | Mostrar la casilla y explicar ambos comportamientos. |
 | 2:00-2:45 | Tambien defines cuantas preguntas hace el asistente como maximo, o si debe hacerlas todas. Si el tope se alcanza antes de llegar a una pregunta bloqueante, esa pregunta deja de bloquear: el agendamiento nunca se queda trabado esperando una pregunta que ya no se va a hacer. | Mostrar el control de tope de preguntas. |
@@ -887,5 +892,14 @@ Los items que aparecian aqui en la version 2.1 (Ajustes/bot, Campanas y conexion
 ## 13. Control de cambios y siguiente hito
 
 La infraestructura esta terminada y desplegada, incluido el soporte hibrido con tickets y WhatsApp. El siguiente hito es editorial: revision tecnica, ajuste comercial, aprobacion de jefatura, grabacion, carga de Loom, QA y publicacion controlada de los 12 videos de lanzamiento.
+
+**Version 3.1 (7 de septiembre de 2026) — verificacion en vivo contra el producto real.** Los guiones de los Videos 3-26 llevaban semanas sin tocarse mientras el producto seguia cambiando; esta revision navego la aplicacion desplegada autenticada como el dueño de Test 3 Leads SaaS (Coriesgos, plan Scale, pagado) y comparo cada pantalla contra su ficha. Cuatro derivas reales encontradas y corregidas:
+
+- **Video 2**: el guion nombraba 6 tabs del dashboard; el producto tiene 9 (`DASHBOARD_TABS` en `src/components/DashboardLayout.tsx`). Corregido en la version 3.0 de este documento, antes de compilar el video.
+- **Video 18**: `/ajustes/facturacion` dejo de ser una ruta de primer nivel — vive dentro del hub `/ajustes`, con submenu propio (Cuenta, Actividad, Notificaciones, Facturación, Equipo). El guion tampoco mencionaba dos secciones reales: "Detalle de SQLs calificados" (evidencia por lead, 25-ago-2026) ni "Facturas" (comprobante/factura descargable en PDF, 06-ago-2026). Guion reescrito.
+- **Video 19**: no mencionaba "Actividad" (`/ajustes/actividad`), el historial de auditoria de autoservicio que ahora vive como item propio del menu de Ajustes. Añadida una mencion breve, consistente con la decision de §10 de no darle video propio.
+- **Video 21**: el formulario de Campañas gano un selector "¿A que leads?" (recien llegados / preguntando / interesados / no interesados / ya agendaron / pidieron hablar con una persona) que no existia cuando se aprobo el guion. Sin este dato, un negocio no entiende por que ciertos leads nunca reciben recordatorios. Guion reescrito para cubrirlo.
+
+Los Videos 1, 3-17, 20 y 22-26 se compararon tambien contra el producto en vivo (incluidas capturas de las nueve tabs del dashboard, Integraciones en sus dos pestañas, Asistente de Ventas y Equipo) y no mostraron drift material — sus guiones describen correctamente lo que hoy se ve en pantalla. El detalle de cada pantalla capturada vive en el proceso de produccion de cada video (`scripts/video/shots/video-NN.json`), no se duplica aqui.
 
 La operacion detallada de soporte vive en [OPERACION_SOPORTE_SLA_Y_CANALES.md](./OPERACION_SOPORTE_SLA_Y_CANALES.md), el flujo editorial en [OPERACION_APROBACION_PUBLICACION_CONTENIDO.md](./OPERACION_APROBACION_PUBLICACION_CONTENIDO.md) y el avance actualizado en [ESTADO_Y_PENDIENTES_CENTRO_AYUDA.md](./ESTADO_Y_PENDIENTES_CENTRO_AYUDA.md).

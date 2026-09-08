@@ -1,0 +1,80 @@
+{
+    "videoNumber": 7,
+    "theme": "signal",
+    "captureDefaults": {
+        "route": "/integraciones?tab=meta",
+        "waitForSelector": "#meta-ad-account-id",
+        "preSettleMs": 6000,
+        "settleMs": 6000,
+        "redactions": [
+            { "selector": "[data-sidebar=\"footer\"] p[class*=\"text-xs\"]", "text": "gerencia@tunegocio.com" }
+        ]
+    },
+    "note": "Real field IDs verified live against src/features/integrations/ui/MetaAdsConfigCard.tsx (#meta-ad-account-id, #meta-access-token, #meta-graph-version) and against a real screenshot of /integraciones?tab=meta this session. The script's 'Pantalla o flujo' names the onboarding ConnectStep card, but that card and this one are explicitly the same UI per the fiche's own closing line ('esta misma tarjeta vive en Integraciones...') — Test 3 already completed onboarding so this is the only reachable instance of it. Steps are highlight/note only, never click/type: this is Test 3's real, live Meta config and must never be mutated for a demo. Anchors are literal words from the real narration (per-shot, word-boundary timing resets each shot).",
+    "shots": [
+        {
+            "index": 0,
+            "visual": {
+                "kind": "chapter",
+                "index": "07",
+                "eyebrow": "Integraciones · Opcional",
+                "headline": "Meta Ads Insights",
+                "subheadline": "Lee el rendimiento de tus campañas de Meta dentro del dashboard.",
+                "chips": ["Opcional", "ID de cuenta", "Token", "Integraciones"]
+            }
+        },
+        {
+            "index": 1,
+            "visual": {
+                "kind": "capture",
+                "steps": [
+                    { "anchor": "ID de la cuenta publicitaria", "action": "highlight", "selector": "#meta-ad-account-id", "label": "ID de cuenta publicitaria" },
+                    { "anchor": "token de larga duracion", "action": "highlight", "selector": "#meta-access-token", "label": "Token de larga duración" },
+                    { "anchor": "ID de pagina", "action": "note", "text": "No lo confundas con el ID de página" }
+                ]
+            }
+        },
+        {
+            "index": 2,
+            "visual": {
+                "kind": "capture",
+                "steps": [
+                    { "anchor": "permisos suficientes", "action": "highlight", "selector": "#meta-access-token", "label": "Debe durar en el tiempo" },
+                    { "anchor": "fallar despues", "action": "note", "text": "Un token temporal falla después de un tiempo" }
+                ]
+            }
+        },
+        {
+            "index": 3,
+            "visual": {
+                "kind": "capture",
+                "steps": [
+                    { "anchor": "conserva la configuracion", "action": "highlight", "selector": "#meta-ad-account-id", "label": "Se guarda en staging", "pad": 14 },
+                    { "anchor": "no tiene que configurar Chatwoot", "action": "note", "text": "No necesitas configurar Chatwoot" }
+                ]
+            }
+        },
+        {
+            "index": 4,
+            "visual": {
+                "kind": "capture",
+                "steps": [
+                    { "anchor": "se reutiliza", "action": "highlight", "selector": "#meta-access-token", "label": "Este token también sirve para CAPI" },
+                    { "anchor": "guardar primero", "action": "note", "text": "Guarda primero Meta Ads Insights" }
+                ]
+            }
+        },
+        {
+            "index": 5,
+            "visual": {
+                "kind": "capture",
+                "steps": [
+                    { "anchor": "formato correcto", "action": "highlight", "selector": "#meta-ad-account-id", "label": "Revisa el formato act_" },
+                    { "anchor": "espacios copiados", "action": "note", "text": "Sin espacios copiados" },
+                    { "anchor": "revocar el token", "action": "note", "text": "Puedes revocar el token para reemplazarlo" },
+                    { "atFromEnd": 2.2, "action": "outro", "message": "También disponible en Integraciones → Meta Ads y CAPI" }
+                ]
+            }
+        }
+    ]
+}

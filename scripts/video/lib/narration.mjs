@@ -11,21 +11,22 @@ import path from "node:path";
 import ffmpegPath from "ffmpeg-static";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
+import { applyTtsPronunciationFixes } from "./pronunciation.mjs";
 
 const execFileAsync = promisify(execFile);
 
 export const DEFAULT_TTS_MODEL = "gpt-4o-mini-tts";
+// First pass used "onyx" + "muy pausado, nunca apresurado" instructions to
+// hit the script's nominal timecodes — real user feedback on the pilot: it
+// read as slow and flat, not something that makes a viewer want to keep
+// watching. Reversed direction entirely: energy over timecode-matching.
+// (The audio-drives-timing principle elsewhere in this pipeline already
+// means a livelier, slightly faster read just shortens the shot; it never
+// breaks anything downstream.)
 export const DEFAULT_TTS_VOICE = "onyx";
 export const DEFAULT_TTS_INSTRUCTIONS =
-    "Voz masculina neutra en español latinoamericano, tono profesional, cálido y muy pausado, con pausas naturales entre frases, como un narrador de documental explicando algo importante, nunca apresurado.";
-// The script's timecodes assume a deliberate human presenter pace; the raw
-// model reads roughly 2x faster than that (measured: a 20s-budgeted shot
-// came out at 10.7s at speed 1.0). `speed` is OpenAI's own post-synthesis
-// playback-rate control (0.25-4.0, pitch-preserving) — 0.75 combined with
-// the "muy pausado" instructions above brought that same shot to 19.4s,
-// matching its script budget almost exactly. Re-tune here, not per call
-// site, if a future voice/model needs a different value.
-export const DEFAULT_TTS_SPEED = 0.75;
+    "Voz en español latinoamericano con mucha energía y entusiasmo genuino, como un presentador dinámico de producto en un lanzamiento importante. Ritmo ágil y natural, variación de tono marcada, transmite emoción real, nunca plano ni monótono, nunca lento ni aburrido.";
+export const DEFAULT_TTS_SPEED = 1.05;
 
 const hashOf = (payload) => createHash("sha256").update(JSON.stringify(payload)).digest("hex").slice(0, 24);
 
@@ -92,7 +93,7 @@ export const synthesizeNarration = async (text, options = {}) => {
             Authorization: `Bearer ${apiKey}`,
             "Content-Type": "application/json",
         },
-        body: JSON.stringify({ model, voice, input: text, instructions, response_format: "mp3", speed }),
+        body: JSON.stringify({ model, voice, input: applyTtsPronunciationFixes(text), instructions, response_format: "mp3", speed }),
     });
     if (!response.ok) {
         const errorBody = await response.text();

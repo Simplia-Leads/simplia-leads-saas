@@ -1,0 +1,119 @@
+{
+    "videoNumber": 18,
+    "theme": "signal",
+    "captureDefaults": {
+        "route": "/ajustes/facturacion",
+        "waitForSelector": "#billing-name",
+        "preSettleMs": 7000,
+        "settleMs": 8000,
+        "redactions": [
+            { "selector": "[data-sidebar=\"footer\"] p[class*=\"text-xs\"]", "text": "gerencia@tunegocio.com" }
+        ]
+    },
+    "note": "Real DOM order verified live this session via `.rounded-2xl.border.border-border.bg-card` (shadcn Card's exact class string, src/components/ui/card.tsx:6): [0] Plan contratado, [1] SQLs calificados, [2] Mensajes de WhatsApp, [3] Próximo pago, [4] Detalle de SQLs calificados, [5] Facturas (INV-000008). 'Datos de facturación' isn't a Card — targeted directly via its real field ids (#billing-name, #billing-email, src/features/billing/ui/BillingProfileForm.tsx). Real figures: Plan Scale $999,00/mes, SQLs 46/450 (10.2%), WhatsApp 0/3000, INV-000008 Comprobante de cobro $1.196,75. Anchors use 'lid'/'lids' wherever the source says 'lead'/'leads' (TTS pronunciation fix) — this fiche has it twice as singular 'lead'. 10 shots (fiche has 10 rows, the most of any video so far).",
+    "shots": [
+        {
+            "index": 0,
+            "visual": {
+                "kind": "chapter",
+                "index": "18",
+                "eyebrow": "Facturación",
+                "headline": "Plan, consumo y pagos",
+                "subheadline": "Qué incluye tu plan y cómo evitar sorpresas al pagar.",
+                "chips": ["Plan", "SQLs y WhatsApp", "Próximo pago", "Facturas"]
+            }
+        },
+        {
+            "index": 1,
+            "visual": {
+                "kind": "capture",
+                "steps": [
+                    { "anchor": "resumen de tu suscripcion", "action": "highlight", "selector": ".rounded-2xl.border.border-border.bg-card", "nth": 0, "label": "Plan Scale — $999,00/mes" },
+                    { "anchor": "se cobra al comienzo", "action": "note", "text": "El valor base se cobra al inicio del periodo" }
+                ]
+            }
+        },
+        {
+            "index": 2,
+            "visual": {
+                "kind": "capture",
+                "steps": [
+                    { "anchor": "un lid que cumple", "action": "highlight", "selector": ".rounded-2xl.border.border-border.bg-card", "nth": 1, "label": "SQLs calificados: 46 de 450" },
+                    { "anchor": "se reinicia en cada ciclo", "action": "note", "text": "El consumo se reinicia cada ciclo" },
+                    { "anchor": "por que lid te cobraron", "action": "highlight", "selector": ".rounded-2xl.border.border-border.bg-card", "nth": 4, "label": "Detalle de SQLs calificados" }
+                ]
+            }
+        },
+        {
+            "index": 3,
+            "visual": {
+                "kind": "capture",
+                "steps": [
+                    { "anchor": "consumo de WhatsApp", "action": "highlight", "selector": ".rounded-2xl.border.border-border.bg-card", "nth": 2, "label": "Mensajes de WhatsApp: 0 de 3000" },
+                    { "anchor": "no es ilimitado", "action": "note", "text": "WhatsApp no es ilimitado" }
+                ]
+            }
+        },
+        {
+            "index": 4,
+            "visual": {
+                "kind": "capture",
+                "steps": [
+                    { "anchor": "te acercas al limite", "action": "note", "text": "Alertas cerca del límite incluido" },
+                    { "anchor": "se confirma al cerrar", "action": "note", "text": "Se confirma al cerrar el ciclo" }
+                ]
+            }
+        },
+        {
+            "index": 5,
+            "visual": {
+                "kind": "capture",
+                "steps": [
+                    { "anchor": "Proximo pago", "action": "highlight", "selector": ".rounded-2xl.border.border-border.bg-card", "nth": 3, "label": "Total estimado: $999,00" },
+                    { "anchor": "puede cambiar", "action": "note", "text": "El valor final puede cambiar antes del cierre" }
+                ]
+            }
+        },
+        {
+            "index": 6,
+            "visual": {
+                "kind": "capture",
+                "steps": [
+                    { "anchor": "Datos de facturacion", "action": "highlight", "selector": "#billing-name", "label": "Razón social y datos fiscales", "pad": 16 },
+                    { "anchor": "documentos futuros", "action": "note", "text": "Los cambios aplican solo a documentos futuros" }
+                ]
+            }
+        },
+        {
+            "index": 7,
+            "visual": {
+                "kind": "capture",
+                "steps": [
+                    { "anchor": "En Facturas", "action": "highlight", "selector": ".rounded-2xl.border.border-border.bg-card", "nth": 5, "label": "Comprobante de cobro: $1.196,75" },
+                    { "anchor": "sin que cambie el documento", "action": "note", "text": "Mismo documento, distinto nombre" }
+                ]
+            }
+        },
+        {
+            "index": 8,
+            "visual": {
+                "kind": "capture",
+                "steps": [
+                    { "anchor": "Pagos e historial", "action": "highlight", "selector": ".rounded-2xl.border.border-border.bg-card", "nth": 5, "label": "Pagos e historial", "pad": 20 },
+                    { "anchor": "Comprobante en revision", "action": "note", "text": "El estado cambia a Comprobante en revisión" }
+                ]
+            }
+        },
+        {
+            "index": 9,
+            "visual": {
+                "kind": "capture",
+                "steps": [
+                    { "anchor": "entra a Contactarnos", "action": "highlight", "selector": ".rounded-2xl.border.border-border.bg-card", "nth": 0, "label": "¿Dudas? Contactarnos" },
+                    { "anchor": "Mis solicitudes", "action": "note", "text": "Sigue tu caso en Mis solicitudes" },
+                    { "atFromEnd": 2.2, "action": "outro", "message": "Sigue con Equipo para roles y permisos" }
+                ]
+            }
+        }
+    ]
+}

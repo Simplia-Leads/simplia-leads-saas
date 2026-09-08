@@ -1,0 +1,86 @@
+{
+    "videoNumber": 14,
+    "theme": "spotlight",
+    "captureDefaults": {
+        "route": "/",
+        "waitForSelector": "[role=\"tablist\"]",
+        "preSettleMs": 7000,
+        "settleMs": 16000,
+        "setup": [
+            { "action": "click", "selector": "#date" },
+            { "action": "click", "selector": "button[name=\"previous-month\"]" },
+            { "action": "click", "selector": "button[name=\"day\"]:not(.day-outside):text-is(\"1\")" },
+            { "action": "click", "selector": "button[name=\"day\"]:not(.day-outside):text-is(\"31\")" },
+            { "action": "key", "key": "Escape", "thenWaitMs": 900 },
+            { "action": "click", "selector": "[id$=\"-trigger-chats\"]", "thenWaitMs": 1800 }
+        ],
+        "redactions": [
+            { "selector": "[data-sidebar=\"footer\"] p[class*=\"text-xs\"]", "text": "gerencia@tunegocio.com" }
+        ]
+    },
+    "note": "Conversaciones tab (id 'chats' in DASHBOARD_TABS). No anchor uses the literal word 'lead'/'leads' to avoid the TTS pronunciation-fix trap.",
+    "shots": [
+        {
+            "index": 0,
+            "visual": {
+                "kind": "chapter",
+                "index": "14",
+                "eyebrow": "Dashboard",
+                "headline": "Cómo revisar Conversaciones",
+                "subheadline": "El historial y contexto antes de tomar una decisión.",
+                "chips": ["Buscar", "Listado", "Historial", "Evidencia"]
+            }
+        },
+        {
+            "index": 1,
+            "visual": {
+                "kind": "capture",
+                "steps": [
+                    { "anchor": "buscar por nombre", "action": "highlight", "selector": "[role=\"tabpanel\"]:not([hidden])", "label": "Nombre, teléfono o identificador", "pad": 4 },
+                    { "anchor": "filtros de fecha y canal", "action": "note", "text": "Si no lo encuentras, cambia fecha o canal" }
+                ]
+            }
+        },
+        {
+            "index": 2,
+            "visual": {
+                "kind": "capture",
+                "steps": [
+                    { "anchor": "canal estado producto", "action": "note", "text": "Canal, estado, producto" },
+                    { "anchor": "tipo de interaccion", "action": "note", "text": "De dónde vino y qué tipo de interacción tuvo" }
+                ]
+            }
+        },
+        {
+            "index": 3,
+            "visual": {
+                "kind": "capture",
+                "steps": [
+                    { "anchor": "lee el historial", "action": "highlight", "selector": "[role=\"tabpanel\"]:not([hidden])", "label": "Lee antes de actualizar", "pad": 4 },
+                    { "anchor": "no avanzo", "action": "note", "text": "Explica por qué no avanzó o se descalificó" }
+                ]
+            }
+        },
+        {
+            "index": 4,
+            "visual": {
+                "kind": "capture",
+                "steps": [
+                    { "anchor": "no reemplaza el soporte", "action": "note", "text": "No reemplaza el soporte interno" },
+                    { "anchor": "evidencia para revisar", "action": "note", "text": "La conversación es evidencia para revisar" }
+                ]
+            }
+        },
+        {
+            "index": 5,
+            "visual": {
+                "kind": "capture",
+                "steps": [
+                    { "anchor": "auditorias puntuales", "action": "highlight", "selector": "[role=\"tabpanel\"]:not([hidden])", "label": "Reclamos, ventas, citas", "pad": 4 },
+                    { "anchor": "dudas del equipo comercial", "action": "note", "text": "O dudas del equipo comercial" },
+                    { "atFromEnd": 2.2, "action": "outro", "message": "Sigue con Rendimiento Humano para medir al equipo" }
+                ]
+            }
+        }
+    ]
+}

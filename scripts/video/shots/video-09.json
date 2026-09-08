@@ -1,0 +1,76 @@
+{
+    "videoNumber": 9,
+    "theme": "signal",
+    "note": "Google Calendar only applies when a business's objective is 'reuniones'; Test 3 (the demo account this pipeline authenticates as) is configured for 'citas', so this card is never reachable live for it — stays 100% slides, same reasoning as videos 3-6 (unreachable state) but grouped visually with the other Integraciones videos via the 'signal' theme instead of 'aurora'. Anchors are literal words from the real narration text.",
+    "shots": [
+        {
+            "index": 0,
+            "visual": {
+                "kind": "chapter",
+                "index": "09",
+                "eyebrow": "Integraciones · Condicional",
+                "headline": "Google Calendar",
+                "subheadline": "Solo si tu objetivo son reuniones.",
+                "chips": ["Gmail siempre", "Calendar si reuniones", "OAuth", "Conectar"]
+            }
+        },
+        {
+            "index": 1,
+            "visual": {
+                "kind": "bullets",
+                "headline": "Qué necesitas preparar",
+                "bullets": [
+                    { "text": "Conecta tu calendario", "icon": "calendar", "anchor": "gestionar disponibilidad" },
+                    { "text": "Copia la OAuth Redirect URL", "icon": "plug", "anchor": "OAuth Redirect URL" },
+                    { "text": "Va en tu configuración de Google Cloud", "icon": "checklist", "anchor": "configuracion de Google Cloud" }
+                ]
+            }
+        },
+        {
+            "index": 2,
+            "visual": {
+                "kind": "bullets",
+                "headline": "Client ID y Client Secret",
+                "bullets": [
+                    { "text": "Client ID y Client Secret", "icon": "star", "anchor": "Client ID" },
+                    { "text": "Del cliente OAuth de Google", "icon": "plug", "anchor": "cliente OAuth de Google" },
+                    { "text": "Deben coincidir con tu redirect URL", "icon": "filter", "anchor": "redirect URL autorizada" }
+                ]
+            }
+        },
+        {
+            "index": 3,
+            "visual": {
+                "kind": "bullets",
+                "headline": "Falta un segundo paso",
+                "bullets": [
+                    { "text": "Guarda la credencial", "icon": "checklist", "anchor": "guardas la credencial" },
+                    { "text": "Conecta con Google", "icon": "plug", "anchor": "conectar con Google" },
+                    { "text": "Termina con estado conectado", "icon": "star", "anchor": "estado conectado" }
+                ]
+            }
+        },
+        {
+            "index": 4,
+            "visual": {
+                "kind": "bullets",
+                "headline": "Qué permisos pide y por qué",
+                "bullets": [
+                    { "text": "Permisos de calendario y correo", "icon": "calendar", "anchor": "permisos de calendario y correo" },
+                    { "text": "Crea eventos desde tu propia cuenta", "icon": "star", "anchor": "crea eventos desde la cuenta" },
+                    { "text": "Nunca para configurar Chatwoot", "icon": "filter", "anchor": "configurar Chatwoot" }
+                ]
+            }
+        },
+        {
+            "index": 5,
+            "visual": {
+                "kind": "title",
+                "eyebrow": "Si algo falla",
+                "headline": "Revisa redirect URI, Client ID y Client Secret",
+                "subheadline": "Y que estés usando la cuenta de Google correcta",
+                "decorativeIcons": ["filter", "plug", "star", "checklist"]
+            }
+        }
+    ]
+}

@@ -1,0 +1,86 @@
+{
+    "videoNumber": 12,
+    "theme": "spotlight",
+    "captureDefaults": {
+        "route": "/",
+        "waitForSelector": "[role=\"tablist\"]",
+        "preSettleMs": 7000,
+        "settleMs": 16000,
+        "setup": [
+            { "action": "click", "selector": "#date" },
+            { "action": "click", "selector": "button[name=\"previous-month\"]" },
+            { "action": "click", "selector": "button[name=\"day\"]:not(.day-outside):text-is(\"1\")" },
+            { "action": "click", "selector": "button[name=\"day\"]:not(.day-outside):text-is(\"31\")" },
+            { "action": "key", "key": "Escape", "thenWaitMs": 900 },
+            { "action": "click", "selector": "[id$=\"-trigger-operational\"]", "thenWaitMs": 1500 }
+        ],
+        "redactions": [
+            { "selector": "[data-sidebar=\"footer\"] p[class*=\"text-xs\"]", "text": "gerencia@tunegocio.com" }
+        ]
+    },
+    "note": "Real Operación content verified live this session (text dump): 'Tiempo promedio de respuesta 5 s', 'Leads sin respuesta 5', 'Leads con responsable 55 de 57 leads asignados', a per-responsable table. Anchors use 'lids' where the source narration says 'leads' (TTS pronunciation fix).",
+    "shots": [
+        {
+            "index": 0,
+            "visual": {
+                "kind": "chapter",
+                "index": "12",
+                "eyebrow": "Dashboard",
+                "headline": "Cómo usar Operación",
+                "subheadline": "¿Mi equipo está respondiendo y gestionando bien los leads?",
+                "chips": ["Tiempo de respuesta", "Sin respuesta", "Responsables", "Acción"]
+            }
+        },
+        {
+            "index": 1,
+            "visual": {
+                "kind": "capture",
+                "steps": [
+                    { "anchor": "tiempo de respuesta", "action": "highlight", "selector": "[role=\"tabpanel\"]:not([hidden])", "label": "Tiempo promedio de respuesta: 5 s", "pad": 4 },
+                    { "anchor": "atencion inmediata", "action": "note", "text": "Algunos canales esperan respuesta inmediata" }
+                ]
+            }
+        },
+        {
+            "index": 2,
+            "visual": {
+                "kind": "capture",
+                "steps": [
+                    { "anchor": "lids sin respuesta", "action": "note", "text": "Leads sin respuesta: 5" },
+                    { "anchor": "intervencion humana", "action": "note", "text": "Pueden necesitar intervención humana" }
+                ]
+            }
+        },
+        {
+            "index": 3,
+            "visual": {
+                "kind": "capture",
+                "steps": [
+                    { "anchor": "responsables y asignacion", "action": "highlight", "selector": "[role=\"tabpanel\"]:not([hidden])", "label": "55 de 57 leads asignados", "pad": 4 },
+                    { "anchor": "problema de carga", "action": "note", "text": "Puede ser carga, no actitud individual" }
+                ]
+            }
+        },
+        {
+            "index": 4,
+            "visual": {
+                "kind": "capture",
+                "steps": [
+                    { "anchor": "horario volumen canal", "action": "note", "text": "Horario, volumen, canal y tipo de lead" },
+                    { "anchor": "fuera de horario", "action": "note", "text": "No es lo mismo fuera de horario que en jornada" }
+                ]
+            }
+        },
+        {
+            "index": 5,
+            "visual": {
+                "kind": "capture",
+                "steps": [
+                    { "anchor": "reasignar priorizar", "action": "highlight", "selector": "[role=\"tabpanel\"]:not([hidden])", "label": "Reasigna y prioriza", "pad": 4 },
+                    { "anchor": "casos de demora", "action": "note", "text": "Revisa con el equipo los casos de demora" },
+                    { "atFromEnd": 2.2, "action": "outro", "message": "Sigue con Seguimiento para la cola de trabajo diaria" }
+                ]
+            }
+        }
+    ]
+}

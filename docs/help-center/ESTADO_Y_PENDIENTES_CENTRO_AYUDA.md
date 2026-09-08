@@ -1,7 +1,7 @@
 # Estado y pendientes del Centro de Ayuda
 
 **Corte:** 4 de septiembre de 2026 (actualiza el corte del 29 de julio de 2026)  
-**Estado global:** FAQs y soporte híbrido (tickets + WhatsApp) en producción; catálogo de videos ampliado de 20 a 26 fichas para cubrir Campañas, Integraciones/Canales, Asistente de Ventas, Catálogo+RAG, Preguntas filtro y Reparto de leads (módulos que no existían el 29 de julio); piloto del Video 1 en producción — ver sección 12.
+**Estado global:** FAQs y soporte híbrido (tickets + WhatsApp) en producción; catálogo de videos ampliado de 20 a 26 fichas para cubrir Campañas, Integraciones/Canales, Asistente de Ventas, Catálogo+RAG, Preguntas filtro y Reparto de leads (módulos que no existían el 29 de julio); **los 26 videos están producidos y verificados** (todos en `draft`, publicación pendiente del paso manual de R2) — ver sección 12.
 
 ## 1. Resumen ejecutivo
 
@@ -255,6 +255,8 @@ Hasta entonces, el estado correcto es:
 
 **FAQs y soporte híbrido (tickets + WhatsApp) operativos en producción; solo el contenido audiovisual (Videos guía) sigue pendiente de aprobación y grabación.**
 
-## 12. Producción del piloto (4 de septiembre de 2026)
+## 12. Producción del catálogo completo (4-7 de septiembre de 2026)
 
-Se construyó un pipeline reproducible de producción de video (`scripts/video/`, documentado en `PRODUCCION_DE_VIDEOS.md`) que compila cada video directamente desde su ficha en el Markdown: guion parseado por toma, narración generada con OpenAI TTS, láminas de marca y grabación real de la aplicación ensambladas con ffmpeg. Se produjo el **Video 1 (Bienvenida a SimpliaLeads)** como piloto completo, alojado en Cloudflare R2, y quedó en `draft` para revisión de estilo antes de producir el resto de la ola de lanzamiento. El backend de `support-api` se amplió para aceptar video propio en R2 además de Loom, con un helper compartido y test de paridad (`tests/features/helpVideoUrlParity.test.mjs`). El interruptor de Videos guía sigue apagado: un solo video no cumple el mínimo de 12.
+Se construyó un pipeline reproducible de producción de video (`scripts/video/`, documentado en `PRODUCCION_DE_VIDEOS.md`) que compila cada video directamente desde su ficha en el Markdown: guion parseado por toma, narración generada con Microsoft Edge TTS (gratis, voz "Paloma C"), láminas de marca animadas (4 temas: `aurora`, `spotlight`, `signal`, `pulse`) y grabación real de la aplicación con guía en pantalla (foco, cursor, callouts) ensambladas con ffmpeg.
+
+**Estado real al 7 de septiembre de 2026: los 26 videos están producidos y verificados**, todos en `draft` (ninguno publicado). El piloto (Video 1, Bienvenida) fue aprobado en estilo antes de escalar al resto. Los videos 2 y 21-26 usan grabación real de la app; el resto mezcla láminas y grabación según lo que cada guion necesita mostrar. Verificando la pantalla real de cada video se encontraron y corrigieron 4 desvíos de guion más (además del ya conocido de 6 vs. 9 tabs del Video 2): el módulo "Catálogo" de Asistente de Ventas se renombró a "Productos" en la UI, ese mismo módulo ganó una sección Documentos (RAG) no documentada, existe una pestaña técnica "Filtros" fácil de confundir con "Preguntas filtro", y el Video 21 no mencionaba el selector real "¿A qué leads?" de Campañas. También se corrigió que Ajustes ya no son rutas de primer nivel sino un solo hub con submenú (incluida la sección "Actividad", nueva y no documentada antes en este catálogo), y que Facturación ahora incluye una sección de Facturas descargables y evidencia de SQL por lead — ver `CLAUDE.md` para el detalle completo. El backend de `support-api` acepta video propio en R2 además de Loom (`tests/features/helpVideoUrlParity.test.mjs`). El interruptor de Videos guía sigue apagado: la publicación real en R2 está pendiente de un paso manual único en el dashboard de Cloudflare (ver `PRODUCCION_DE_VIDEOS.md` §5).

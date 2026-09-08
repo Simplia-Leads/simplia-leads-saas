@@ -1,0 +1,113 @@
+{
+    "videoNumber": 23,
+    "theme": "pulse",
+    "captureDefaults": {
+        "route": "/asistente-de-ventas",
+        "waitForSelector": "[role=\"tablist\"]",
+        "preSettleMs": 6000,
+        "settleMs": 6000,
+        "redactions": [
+            { "selector": "[data-sidebar=\"footer\"] p[class*=\"text-xs\"]", "text": "gerencia@tunegocio.com" }
+        ]
+    },
+    "safetyNote": "Test 3 Leads SaaS is a REAL, live, shared business other QA flows depend on (the conversational battery in CLAUDE.md asserts it keeps its qualifying tree/config). The 'Disponibilidad del asistente' toggle and per-day switches apply IMMEDIATELY with no publish step — clicking them would really turn off or reconfigure the live bot. Every step in this manifest that touches such a control uses `highlight`, never `click`. Only pure navigation (switching top tabs / module tabs) is clicked, since that never persists anything.",
+    "note": "Video 23 explains the two-tab split of Asistente de Ventas: 'Disponibilidad del asistente' (an immediate on/off + schedule switch) vs 'Configuración del asistente' (a draft/publish cycle over the assistant's modules). Shot 6 (trial-locked state) can't be filmed live because Test 3 is a paid account — it stays a slide.",
+    "shots": [
+        {
+            "index": 0,
+            "visual": {
+                "kind": "chapter",
+                "index": "23",
+                "eyebrow": "Asistente de Ventas",
+                "headline": "Disponibilidad y configuración",
+                "subheadline": "Dos preguntas distintas: si responde ahora mismo, y qué dice cuando responde.",
+                "chips": ["Disponibilidad", "Módulos", "Publicar", "Revertir"]
+            }
+        },
+        {
+            "index": 1,
+            "visual": {
+                "kind": "capture",
+                "steps": [
+                    { "anchor": "Disponibilidad del asistente", "action": "highlight", "selector": "[role=\"tablist\"]", "label": "Dos pestañas distintas", "pad": 6 },
+                    { "anchor": "interruptor general", "action": "highlight", "selector": "button[role=\"switch\"]", "label": "Se aplica de inmediato" },
+                    { "anchor": "horario de atencion", "action": "note", "text": "Horario por día, sin publicación" }
+                ]
+            }
+        },
+        {
+            "index": 2,
+            "visual": {
+                "kind": "capture",
+                "settleMs": 6000,
+                "setup": [
+                    { "action": "click", "selector": "text=Configuración del asistente" },
+                    { "action": "wait", "ms": 1200 }
+                ],
+                "steps": [
+                    { "anchor": "arman lo que dice tu asistente", "action": "note", "text": "Once módulos configurables" },
+                    { "anchor": "comportamiento", "action": "click", "selector": "[id$=\"-trigger-behavior\"]", "label": "Comportamiento" },
+                    { "anchor": "preguntas frecuentes", "action": "click", "selector": "[id$=\"-trigger-faqs\"]", "label": "FAQs" },
+                    { "anchor": "plantillas de mensajes", "action": "click", "selector": "[id$=\"-trigger-templates\"]", "label": "Plantillas" },
+                    { "anchor": "filtros de calificacion", "action": "click", "selector": "[id$=\"-trigger-qualifying\"]", "label": "Preguntas filtro" },
+                    { "anchor": "datos que pide al lid", "action": "click", "selector": "[id$=\"-trigger-lead_fields\"]", "label": "Datos del lead" },
+                    { "anchor": "sedes", "action": "click", "selector": "[id$=\"-trigger-locations\"]", "label": "Sedes y horarios" },
+                    { "anchor": "agenda", "action": "click", "selector": "[id$=\"-trigger-agenda\"]", "label": "Agenda" },
+                    { "anchor": "restricciones", "action": "click", "selector": "[id$=\"-trigger-restrictions\"]", "label": "Restricciones" }
+                ]
+            }
+        },
+        {
+            "index": 3,
+            "visual": {
+                "kind": "bullets",
+                "headline": "Nada llega al cliente sin publicar",
+                "bullets": [
+                    { "text": "Un cambio queda como borrador", "icon": "checklist", "anchor": "borrador" },
+                    { "text": "No afecta ninguna conversación real", "icon": "chat", "anchor": "conversacion real" },
+                    { "text": "Puedes ver exactamente qué cambió", "icon": "star", "anchor": "version actual" }
+                ]
+            }
+        },
+        {
+            "index": 4,
+            "visual": {
+                "kind": "capture",
+                "settleMs": 6000,
+                "setup": [
+                    { "action": "click", "selector": "text=Configuración del asistente" },
+                    { "action": "wait", "ms": 1000 }
+                ],
+                "steps": [
+                    { "anchor": "objetivo comercial", "action": "note", "text": "Objetivo: fijo desde la configuración inicial" }
+                ]
+            }
+        },
+        {
+            "index": 5,
+            "visual": {
+                "kind": "capture",
+                "settleMs": 6000,
+                "setup": [
+                    { "action": "click", "selector": "text=Configuración del asistente" },
+                    { "action": "wait", "ms": 1000 }
+                ],
+                "steps": [
+                    { "anchor": "version anterior", "action": "note", "text": "Historial: vuelve a una versión anterior" },
+                    { "anchor": "revertir no borra el historial", "action": "note", "text": "Revertir no borra el historial" }
+                ]
+            }
+        },
+        {
+            "index": 6,
+            "visual": {
+                "kind": "bullets",
+                "headline": "En prueba gratuita",
+                "bullets": [
+                    { "text": "Configuración del asistente queda bloqueada", "icon": "filter", "anchor": "bloqueada" },
+                    { "text": "Disponibilidad del asistente sigue abierta", "icon": "clock", "anchor": "sigue abierta" }
+                ]
+            }
+        }
+    ]
+}

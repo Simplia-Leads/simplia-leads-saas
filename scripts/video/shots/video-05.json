@@ -1,0 +1,78 @@
+{
+    "videoNumber": 5,
+    "theme": "aurora",
+    "note": "Onboarding wizard content — same reasoning as video-03/04.json: no live wizard to record for the already-onboarded demo account, stays 100% slides. Anchors reflect the TTS pronunciation fix ('lead' -> 'lid').",
+    "shots": [
+        {
+            "index": 0,
+            "visual": {
+                "kind": "chapter",
+                "index": "05",
+                "eyebrow": "Onboarding",
+                "headline": "Objetivo, agenda, sedes y campos del lead",
+                "subheadline": "Qué debe hacer el asistente cuando llega un prospecto.",
+                "chips": ["Objetivo", "Agenda", "Sedes", "Campos del lead"]
+            }
+        },
+        {
+            "index": 1,
+            "visual": {
+                "kind": "bullets",
+                "headline": "El objetivo define el resto",
+                "bullets": [
+                    { "text": "Citas, reuniones u otro flujo", "icon": "star", "anchor": "citas" },
+                    { "text": "Sedes si atiendes en un lugar", "icon": "calendarRange", "anchor": "asignar ubicacion" },
+                    { "text": "Google Calendar si cierras por reunión", "icon": "plug", "anchor": "Google Calendar" }
+                ]
+            }
+        },
+        {
+            "index": 2,
+            "visual": {
+                "kind": "bullets",
+                "headline": "La agenda debe ser concreta",
+                "bullets": [
+                    { "text": "Días de atención", "icon": "calendar", "anchor": "dias de atencion" },
+                    { "text": "Ventanas válidas", "icon": "clock", "anchor": "ventanas validas" },
+                    { "text": "Duración esperada", "icon": "clock", "anchor": "duracion esperada" },
+                    { "text": "Solo lo que el equipo pueda cumplir", "icon": "checklist", "anchor": "realmente pueda cumplir" }
+                ]
+            }
+        },
+        {
+            "index": 3,
+            "visual": {
+                "kind": "bullets",
+                "headline": "Campos del lead: lo necesario, no todo",
+                "bullets": [
+                    { "text": "Nombre y teléfono", "icon": "chat", "anchor": "nombre" },
+                    { "text": "Producto de interés", "icon": "funnel", "anchor": "producto de interes" },
+                    { "text": "Ciudad y presupuesto", "icon": "calendarRange", "anchor": "ciudad" },
+                    { "text": "Solo lo necesario para calificar", "icon": "checklist", "anchor": "para calificar" }
+                ]
+            }
+        },
+        {
+            "index": 4,
+            "visual": {
+                "kind": "bullets",
+                "headline": "Una regla por canal",
+                "bullets": [
+                    { "text": "Si el lead viene de WhatsApp", "icon": "chat", "anchor": "lid viene de WhatsApp" },
+                    { "text": "Ya existe su número", "icon": "checklist", "anchor": "ya existe numero" },
+                    { "text": "No se lo repetimos, salvo excepción", "icon": "filter", "anchor": "estrictamente obligatorio" }
+                ]
+            }
+        },
+        {
+            "index": 5,
+            "visual": {
+                "kind": "title",
+                "eyebrow": "Antes de guardar",
+                "headline": "Cada campo debe tener un propósito",
+                "subheadline": "Si un dato no ayuda a decidir, probablemente no debe ser obligatorio",
+                "decorativeIcons": ["checklist", "funnel", "calendar", "filter"]
+            }
+        }
+    ]
+}

@@ -1,0 +1,83 @@
+{
+    "videoNumber": 3,
+    "theme": "aurora",
+    "note": "Video 3 explains the onboarding wizard end-to-end. Test 3 (the demo account this pipeline authenticates as) already completed onboarding, so there is no live wizard left to record — this video stays 100% Brand V2 slides, same legitimate choice as Video 1. Theme 'aurora' groups it visually with the other onboarding-wizard videos (3-6). Anchors are literal words from the real narration text (post pronunciation-fix, see lib/pronunciation.mjs), matched as a consecutive run in the real Edge TTS word-boundary timing.",
+    "shots": [
+        {
+            "index": 0,
+            "visual": {
+                "kind": "chapter",
+                "index": "03",
+                "eyebrow": "Onboarding",
+                "headline": "La ruta de tu configuración inicial",
+                "subheadline": "Qué pasa después del pago aprobado y cuándo queda activo tu dashboard.",
+                "chips": ["Pago aprobado", "Configuración inicial", "Integraciones", "Activación"]
+            }
+        },
+        {
+            "index": 1,
+            "visual": {
+                "kind": "bullets",
+                "headline": "Primero, lo esencial",
+                "bullets": [
+                    { "text": "Simplia aprueba tu pago inicial", "icon": "star", "anchor": "aprueba el pago" },
+                    { "text": "Entras a la configuración inicial", "icon": "checklist", "anchor": "configuracion inicial" },
+                    { "text": "Tu proyecto guarda el contexto del negocio", "icon": "chart", "anchor": "proyecto principal" }
+                ]
+            }
+        },
+        {
+            "index": 2,
+            "visual": {
+                "kind": "bullets",
+                "headline": "Qué recopila la configuración inicial",
+                "bullets": [
+                    { "text": "Fuentes públicas del negocio", "icon": "plug", "anchor": "fuentes" },
+                    { "text": "Contexto comercial", "icon": "chat", "anchor": "contexto" },
+                    { "text": "Objetivo operativo", "icon": "trend", "anchor": "objetivo operativo" },
+                    { "text": "Agenda", "icon": "calendar", "anchor": "agenda" },
+                    { "text": "Campos del lead", "icon": "funnel", "anchor": "campos del lid" },
+                    { "text": "Estilo del asistente", "icon": "star", "anchor": "estilo" },
+                    { "text": "Genera la configuración base", "icon": "checklist", "anchor": "genera la configuracion" }
+                ]
+            }
+        },
+        {
+            "index": 3,
+            "visual": {
+                "kind": "bullets",
+                "headline": "Tres integraciones obligatorias, dos opcionales",
+                "bullets": [
+                    { "text": "Tu cuenta de Google (correo y calendario)", "icon": "plug", "anchor": "cuenta de Google" },
+                    { "text": "Tu clave de OpenAI", "icon": "star", "anchor": "clave de OpenAI" },
+                    { "text": "Correos de notificación", "icon": "chat", "anchor": "correos de notificacion" },
+                    { "text": "Meta Ads y CAPI son opcionales", "icon": "filter", "anchor": "Meta Ads Insights" },
+                    { "text": "Chatwoot lo configura Simplia", "icon": "checklist", "anchor": "Chatwoot" }
+                ]
+            }
+        },
+        {
+            "index": 4,
+            "visual": {
+                "kind": "bullets",
+                "headline": "Mientras esperas la activación",
+                "bullets": [
+                    { "text": "Simplia recibe el aviso", "icon": "chat", "anchor": "avisa a Simplia" },
+                    { "text": "Conecta Chatwoot", "icon": "plug", "anchor": "conecta Chatwoot" },
+                    { "text": "Valida los webhooks", "icon": "checklist", "anchor": "valida webhooks" },
+                    { "text": "Activa tu dashboard", "icon": "chart", "anchor": "activa el dashboard" }
+                ]
+            }
+        },
+        {
+            "index": 5,
+            "visual": {
+                "kind": "title",
+                "eyebrow": "La regla es simple",
+                "headline": "Completa, revisa y espera tu activación",
+                "subheadline": "Si algo no avanza, contacta soporte con empresa, etapa y captura",
+                "decorativeIcons": ["checklist", "chat", "star", "plug"]
+            }
+        }
+    ]
+}

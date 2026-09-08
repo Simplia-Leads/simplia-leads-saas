@@ -129,6 +129,7 @@ Las tres pantallas comparten implementación. Antes de esto, las burbujas de men
 | `messaging.ts` | `src/domain/conversation/` | Reglas puras: ventana de 24 h y permisos del composer. Sin React, sin Supabase, sin `src/lib`. |
 | `useLeadConversationActions.ts` | `src/hooks/` | Enviar + togglear `agente`. Cross-feature (lo usan las 3 pestañas). |
 | `sendMessage()` | `src/infrastructure/chatwoot/ChatwootClient.ts` | `POST /conversations/{id}/messages` con `message_type: "outgoing", private: false`. |
+| `loadConversationHistory.ts` (2026-09-07) | `src/shared/conversation/` | Arma el historial completo: BD (`cw.messages`) primero, Chatwoot en vivo solo para completar. Ver §6.1 abajo. |
 
 **Envío optimista**: la burbuja se pinta al instante y el hilo se recarga al confirmar. Si falla, se
 retira la burbuja y **se devuelve el texto al textarea** para no perder lo escrito.
@@ -136,21 +137,116 @@ retira la burbuja y **se devuelve el texto al textarea** para no perder lo escri
 Cada hook de historial expone `loadMessages`/`setHistoryMessages` **por separado** de `openHistory`,
 para poder refrescar el hilo tras enviar sin reabrir el diálogo ni volver a mostrar el spinner.
 
-### Regla de layout de estos diálogos
+### 6.1 Historial completo: BD primero, Chatwoot en vivo solo para completar (2026-09-07)
+
+**Primer síntoma reportado**: el historial "no salía desde el inicio" — Chatwoot mostraba más
+mensajes de los que aparecían acá. Causa: `chatwootClient.getMessages()` hacía **un solo** `GET
+/conversations/{id}/messages` sin paginar; Chatwoot pagina ese endpoint en páginas de ~20 mensajes
+(más recientes primero) y **cada cambio de etiqueta cuenta como un mensaje más** (`message_type: 2`,
+actividad), así que cualquier conversación con más actividad que eso se cortaba a mitad de camino y
+nunca llegaba a su inicio real, aunque en Chatwoot sí estuviera completa.
+
+**Primer fix (superado por el siguiente)**: hacer que `getMessages()` recorriera hacia atrás con
+`before=<id más viejo de la página>` hasta que Chatwoot devolviera una página vacía (tope de 25
+páginas como salvaguarda). Funcionaba, pero repetía en cada apertura del diálogo un trabajo que la
+propia arquitectura del dashboard ya resuelve de otra forma — vía snapshot en BD.
+
+**Arquitectura correcta, la que quedó**: igual que el resto del dashboard (patrón snapshot: BD +
+delta en vivo), `cw.messages` (ya sincronizada por `chatwoot-sync`/los webhooks) es la base — un solo
+query, barato — y Chatwoot en vivo solo cubre lo que la BD todavía no puede tener:
+
+- **Caso normal**: la BD ya cubre el inicio real de la conversación → se pide **una sola página**
+  reciente a Chatwoot (`getLatestMessages`, sin `before`) para traer lo de HOY que aún no sincronizó,
+  y se combina con la BD (deduplicado por `id` de Chatwoot, que es el mismo en ambas fuentes).
+- **Caso con hueco**: la BD está vacía, o su mensaje más viejo queda a más de 1 hora de la fecha de
+  creación real de la conversación (`conversationCreatedAt`) → se asume un hueco al inicio del
+  archivo y se hace el paginado completo (el `getMessages()` del fix anterior, con su tope de 25
+  páginas) para reconstruir todo desde Chatwoot.
+
+Implementado una sola vez en `loadConversationHistory({ conversationId, chatwootUrl, organizationId,
+conversationCreatedAt, fallbackMessage })`, que reemplaza el fallback vivo/BD que cada uno de los 3
+hooks de historial duplicaba por su cuenta. **Verificado en vivo** contra la conversación de prueba
+Test4 #14 (un chat de Telegram reutilizado entre varias personas de prueba a lo largo de las
+sesiones de QA): su archivo en `cw.messages` real tiene un hueco de ~3.5 h justo al inicio (empieza
+horas después de que la conversación arrancó en Chatwoot, probablemente porque la primera
+sincronización de una conversación nueva no captura sus primerísimos mensajes hasta el primer evento
+de webhook relevante) — el hueco se detecta correctamente y trae las 245 mensajes completas por la
+vía de respaldo, hasta el primer `/start`.
+
+### 6.2 Nombre del lead: manda el del canal de Chatwoot, no el que capturó el bot (2026-09-07)
+
+`getLeadName()` (`src/lib/leadDisplay.ts`, el resolver canónico de nombre de lead usado en ~24
+archivos — tablas, reportes, exports) priorizaba `nombre_completo` (custom attribute que el bot
+llena al conversar) sobre el nombre real del contacto/canal de Chatwoot (`meta.sender.name`). Es
+razonable para una conversación real de un solo cliente, pero en un chat de prueba reutilizado entre
+personas — o, en general, cualquier contacto cuyo nombre en Chatwoot cambió después de lo que le dijo
+al bot — esto esconde la identidad que alguien reconoce al comparar contra Chatwoot: se buscaba un
+lead por su nombre de Chatwoot y no aparecía, porque el dashboard mostraba otro nombre.
+
+Se invirtió la prioridad: ahora manda el nombre del canal/contacto de Chatwoot, con `nombre_completo`
+solo como respaldo si el canal no trae nombre. Nueva `getLeadNameHint(lead)` devuelve
+`"Agendó/confirmó datos como: <nombre_completo>"` cuando ambos difieren — se muestra en la celda de
+nombre del listado de Conversaciones y bajo el título de los 3 diálogos de historial, para no perder
+esa segunda identidad. Como `getLeadName` es el único resolver, el cambio es consistente en toda la
+app por construcción (tablas, reportes/exports Excel, etc.).
+
+### 6.3 Regla de layout de estos diálogos
 
 `DialogContent` no tiene alto máximo propio. Un cuerpo de alto fijo (`h-[500px]`, `max-h-[60vh]`) más
-cabecera + composer + pie **desborda el viewport y corta el botón de enviar**. La estructura correcta,
+cabecera + composer + pie **desborda el viewport y corta el botón de enviar**. La estructura base,
 usada en los tres:
 
 ```
-DialogContent  →  flex max-h-[92dvh] flex-col   (solo el diálogo acota al viewport)
+DialogContent  →  flex h-[92dvh] flex-col   (solo el diálogo acota al viewport)
   DialogHeader →  shrink-0
-  ScrollArea   →  min-h-0 flex-1                (LO ÚNICO que scrollea)
-  composer+pie →  shrink-0
+  body         →  min-h-0 flex-1 flex flex-col sm:flex-row   (ver rediseño 2 columnas abajo)
+  DialogFooter →  shrink-0
 ```
 
 `dvh` y no `vh`: en móvil la barra de direcciones cambia el alto real y con `vh` el composer queda
 fuera de pantalla.
+
+### 6.4 Bug real (2026-09-07): esa regla NO alcanzaba para hacer scroll
+
+Con la estructura de arriba ya aplicada, el historial seguía sin poder hacer scroll — solo se veía
+la cola de la conversación, sin scrollbar, y no había forma de llegar a los mensajes viejos.
+Diagnosticado en vivo (Chrome DevTools, midiendo `getBoundingClientRect()`/`scrollHeight` del propio
+`[data-radix-scroll-area-viewport]`): el `Viewport` de Radix trae `height:100%` en su clase (`h-full`),
+pero un `height` porcentual **solo resuelve cuando el alto del padre viene de un `height` explícito**,
+no de `flex-1`/flex-grow — aunque el `Root` (`ScrollArea`) sí tenga un alto real y correcto vía flexbox
+(confirmado: `Root.getBoundingClientRect().height` era el correcto, 235px; el `Viewport` medía 1479px,
+el alto de TODO su contenido). El `Viewport` crecía silenciosamente al alto de su contenido en vez de
+recortarse al del `Root`, así que Radix nunca detectaba overflow y no dibujaba scrollbar. Es un
+comportamiento conocido de Radix ScrollArea (no un bug de esta app) — ver
+[shadcn-ui/ui#6659](https://github.com/shadcn-ui/ui/discussions/6659) y
+[radix-ui/primitives#2307](https://github.com/radix-ui/primitives/issues/2307).
+
+**Fix, en el componente compartido** (`src/components/ui/scroll-area.tsx`, no en cada diálogo): un
+`ResizeObserver` sobre el `Root` fija explícito, en `px`, el `height` del `Viewport` (`viewport.style.height
+= root.clientHeight + 'px'`) — deja de depender de que `height:100%` resuelva. Como es el componente
+`ScrollArea` compartido, **todo consumidor de `<ScrollArea>` en la app quedó arreglado de una sola vez**,
+no solo estos 3 diálogos. Verificado en vivo: sin el fix, `scrollHeight === clientHeight` (sin overflow
+real, scroll imposible); con el fix, `clientHeight` queda fijo al alto del contenedor y `scrollHeight`
+refleja el contenido real, habilitando scroll genuino.
+
+### 6.5 Rediseño a 2 columnas + mucho más grande (2026-09-07)
+
+El diálogo, ya con scroll funcionando, seguía viéndose chico para el feedback del usuario ("se ve muy
+chiquita"). Se rediseñó a 2 columnas en pantallas `sm+` (en móvil sigue apilado, una sola columna,
+igual que antes):
+
+```
+body (sm+)  →  flex flex-row
+  chat      →  ScrollArea flex-1        (mensajes, todo el alto disponible)
+  sidebar   →  w-[420px] shrink-0, su propio ScrollArea
+                (tags, "Cambiar", Seguimiento manual, composer, y en Calidad
+                 también LeadAuditTrailPanel)
+```
+
+El propio `DialogContent` creció de `max-w-3xl` (768px) → `max-w-5xl` (1024px) → finalmente
+`h-[92dvh] w-[96vw] max-w-[1600px]`, para aprovechar pantallas anchas de verdad. En Calidad,
+`LeadAuditTrailPanel` (antes entre el hilo y el composer, a lo ancho) pasó a vivir dentro del
+sidebar, arriba del composer.
 
 ---
 

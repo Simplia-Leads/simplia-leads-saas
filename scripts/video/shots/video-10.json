@@ -1,0 +1,89 @@
+{
+    "videoNumber": 10,
+    "theme": "spotlight",
+    "captureDefaults": {
+        "route": "/",
+        "waitForSelector": "[role=\"tablist\"]",
+        "preSettleMs": 7000,
+        "settleMs": 16000,
+        "setup": [
+            { "action": "click", "selector": "#date" },
+            { "action": "click", "selector": "button[name=\"previous-month\"]" },
+            { "action": "click", "selector": "button[name=\"day\"]:not(.day-outside):text-is(\"1\")" },
+            { "action": "click", "selector": "button[name=\"day\"]:not(.day-outside):text-is(\"31\")" },
+            { "action": "key", "key": "Escape", "thenWaitMs": 900 }
+        ],
+        "redactions": [
+            { "selector": "[data-sidebar=\"footer\"] p[class*=\"text-xs\"]", "text": "gerencia@tunegocio.com" }
+        ]
+    },
+    "note": "Estrategia is the default tab, already active on load, so no tab click is needed. KPI cards have no stable id/class hooks (verified live this session — Tailwind utility classes only), so the two `.grid` rows inside the active tabpanel are targeted positionally: first .grid = [Total Leads, Leads calificados, Citas Agendadas, Cierre/Ventas], second .grid = [Conversión a cita, Ganancia Mensual, Ganancia Total] (src/features/dashboard/components/ExecutiveOverview.tsx:105-152). Real figures cited in notes (57 leads, 53 calificados, 15 citas, 26% conversión) come from a real screenshot of this exact page+range this session — verify again before reuse if the demo data changes.",
+    "shots": [
+        {
+            "index": 0,
+            "visual": {
+                "kind": "chapter",
+                "index": "10",
+                "eyebrow": "Dashboard",
+                "headline": "Cómo leer Estrategia",
+                "subheadline": "Cómo está funcionando tu negocio en el periodo seleccionado.",
+                "chips": ["Filtros", "Leads y SQLs", "Conversión", "Datos en cero"]
+            }
+        },
+        {
+            "index": 1,
+            "visual": {
+                "kind": "capture",
+                "steps": [
+                    { "anchor": "filtros de fecha y canal", "action": "highlight", "selector": "button[role=\"combobox\"]", "label": "Filtros de fecha y canal" },
+                    { "anchor": "julio completo", "action": "note", "text": "Un mes completo se lee distinto que 7 días" }
+                ]
+            }
+        },
+        {
+            "index": 2,
+            "visual": {
+                "kind": "capture",
+                "steps": [
+                    { "anchor": "Total Lids", "action": "highlight", "selector": "[role=\"tabpanel\"]:not([hidden]) .grid", "label": "Total Leads", "pad": 14 },
+                    { "anchor": "Lids calificados", "action": "note", "text": "Leads calificados (SQLs)" },
+                    { "anchor": "no son lo mismo", "action": "note", "text": "Volumen sin calificación puede ser ruido" }
+                ]
+            }
+        },
+        {
+            "index": 3,
+            "visual": {
+                "kind": "capture",
+                "steps": [
+                    { "anchor": "citas ventas y conversion", "action": "highlight", "selector": "[role=\"tabpanel\"]:not([hidden]) .grid", "nth": 1, "label": "Citas, ventas y conversión", "pad": 14 },
+                    { "anchor": "avance real", "action": "note", "text": "La conversión muestra si hay avance real" },
+                    { "anchor": "calidad respuesta o proceso", "action": "note", "text": "Pocas citas: revisa calidad, respuesta o proceso" }
+                ]
+            }
+        },
+        {
+            "index": 4,
+            "visual": {
+                "kind": "capture",
+                "steps": [
+                    { "anchor": "ganancias o montos", "action": "highlight", "selector": "[role=\"tabpanel\"]:not([hidden]) .grid", "nth": 1, "label": "Ganancias / montos", "pad": 14 },
+                    { "anchor": "contabilidad final", "action": "note", "text": "Referencia operativa, no contabilidad final" }
+                ]
+            }
+        },
+        {
+            "index": 5,
+            "visual": {
+                "kind": "capture",
+                "steps": [
+                    { "anchor": "datos en cero", "action": "highlight", "selector": "[role=\"tabpanel\"]:not([hidden])", "label": "Antes de pedir soporte", "pad": 4 },
+                    { "anchor": "primero fecha", "action": "note", "text": "Fecha" },
+                    { "anchor": "canal integracion", "action": "note", "text": "Canal e integración" },
+                    { "anchor": "existen lids en esa etapa", "action": "note", "text": "Si ya existen leads en esa etapa" },
+                    { "atFromEnd": 2.2, "action": "outro", "message": "Sigue con Embudo para ver dónde se pierden oportunidades" }
+                ]
+            }
+        }
+    ]
+}

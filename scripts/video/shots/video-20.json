@@ -1,0 +1,103 @@
+{
+    "videoNumber": 20,
+    "theme": "signal",
+    "captureDefaults": {
+        "route": "/ayuda",
+        "waitForSelector": "[id$=\"-trigger-videos\"]",
+        "preSettleMs": 6000,
+        "settleMs": 5000,
+        "redactions": [
+            { "selector": "[data-sidebar=\"footer\"] p[class*=\"text-xs\"]", "text": "gerencia@tunegocio.com" }
+        ]
+    },
+    "note": "Ayuda's 3 tabs use Radix values 'videos'/'faqs'/'support' (src/features/help-center/ui/HelpCenterPage.tsx:536-547). IMPORTANT: never a 'click' step on the actual submit button of the Contactarnos form — that would file a REAL support ticket against production. Every step here is highlight/note only; the setup only switches to the Soporte tab, never fills or submits anything.",
+    "shots": [
+        {
+            "index": 0,
+            "visual": {
+                "kind": "chapter",
+                "index": "20",
+                "eyebrow": "Soporte",
+                "headline": "Soporte y problemas comunes",
+                "subheadline": "Elige el canal correcto y da seguimiento a tu solicitud.",
+                "chips": ["Videos y FAQ", "WhatsApp", "Formulario", "Mis solicitudes"]
+            }
+        },
+        {
+            "index": 1,
+            "visual": {
+                "kind": "capture",
+                "steps": [
+                    { "anchor": "Videos guia y Preguntas FAQ", "action": "highlight", "selector": "[id$=\"-trigger-videos\"]", "label": "Empieza por Videos guía", "labelPos": "below" },
+                    { "anchor": "recorrido corto o una respuesta directa", "action": "click", "selector": "[id$=\"-trigger-faqs\"]", "label": "Preguntas FAQ", "labelPos": "below" }
+                ]
+            }
+        },
+        {
+            "index": 2,
+            "visual": {
+                "kind": "capture",
+                "setup": [
+                    { "action": "click", "selector": "[id$=\"-trigger-support\"]", "thenWaitMs": 1200 }
+                ],
+                "steps": [
+                    { "anchor": "boton de WhatsApp", "action": "highlight", "selector": "[role=\"tabpanel\"]:not([hidden])", "label": "Conecta con el grupo de tu empresa", "pad": 4 },
+                    { "anchor": "con su propio codigo", "action": "note", "text": "También queda registrado como solicitud" }
+                ]
+            }
+        },
+        {
+            "index": 3,
+            "visual": {
+                "kind": "capture",
+                "setup": [
+                    { "action": "click", "selector": "[id$=\"-trigger-support\"]", "thenWaitMs": 1200 }
+                ],
+                "steps": [
+                    { "anchor": "selecciona el modulo", "action": "highlight", "selector": "[role=\"tabpanel\"]:not([hidden])", "label": "Módulo, urgencia, descripción", "pad": 4 },
+                    { "anchor": "adjunta una captura", "action": "note", "text": "Adjunta una captura si ayuda" }
+                ]
+            }
+        },
+        {
+            "index": 4,
+            "visual": {
+                "kind": "capture",
+                "setup": [
+                    { "action": "click", "selector": "[id$=\"-trigger-support\"]", "thenWaitMs": 1200 }
+                ],
+                "steps": [
+                    { "anchor": "urgencia critica", "action": "note", "text": "Crítica: solo si impide continuar" },
+                    { "anchor": "media o baja", "action": "note", "text": "Dudas generales: media o baja" }
+                ]
+            }
+        },
+        {
+            "index": 5,
+            "visual": {
+                "kind": "capture",
+                "setup": [
+                    { "action": "click", "selector": "[id$=\"-trigger-support\"]", "thenWaitMs": 1200 }
+                ],
+                "steps": [
+                    { "anchor": "codigo de seguimiento", "action": "note", "text": "Confirmación con código de seguimiento" },
+                    { "anchor": "Mis solicitudes", "action": "highlight", "selector": "[role=\"tabpanel\"]:not([hidden])", "label": "Estado, respuesta y seguimiento", "pad": 4 }
+                ]
+            }
+        },
+        {
+            "index": 6,
+            "visual": {
+                "kind": "capture",
+                "setup": [
+                    { "action": "click", "selector": "[id$=\"-trigger-support\"]", "thenWaitMs": 1200 }
+                ],
+                "steps": [
+                    { "anchor": "reabrirlo respondiendo", "action": "note", "text": "Reabre respondiendo el mismo hilo" },
+                    { "anchor": "sin crear una solicitud nueva", "action": "note", "text": "Sin crear una solicitud nueva" },
+                    { "atFromEnd": 2.2, "action": "outro", "message": "Sigue con Campañas para el seguimiento automático" }
+                ]
+            }
+        }
+    ]
+}

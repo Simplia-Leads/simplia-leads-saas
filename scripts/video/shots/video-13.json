@@ -1,0 +1,97 @@
+{
+    "videoNumber": 13,
+    "theme": "spotlight",
+    "captureDefaults": {
+        "route": "/",
+        "waitForSelector": "[role=\"tablist\"]",
+        "preSettleMs": 7000,
+        "settleMs": 16000,
+        "setup": [
+            { "action": "click", "selector": "#date" },
+            { "action": "click", "selector": "button[name=\"previous-month\"]" },
+            { "action": "click", "selector": "button[name=\"day\"]:not(.day-outside):text-is(\"1\")" },
+            { "action": "click", "selector": "button[name=\"day\"]:not(.day-outside):text-is(\"31\")" },
+            { "action": "key", "key": "Escape", "thenWaitMs": 900 },
+            { "action": "click", "selector": "[id$=\"-trigger-followup\"]", "thenWaitMs": 1500 }
+        ],
+        "redactions": [
+            { "selector": "[data-sidebar=\"footer\"] p[class*=\"text-xs\"]", "text": "gerencia@tunegocio.com" }
+        ]
+    },
+    "note": "Real Seguimiento queue verified live this session: real leads (Carlos Ruiz, Ana Torres — Plan de Salud Prepagada, Maria Lopez — Seguro de Vehículo Todo Riesgo, María Fernanda Torres — Venta exitosa), filters for producto/asesor, 'Registrar Venta Manual' button. 7 shots (fiche has 7 script rows, not 6). No 'lead'/'leads' words used in any anchor (all rephrased) so the TTS pronunciation fix never becomes a risk here.",
+    "shots": [
+        {
+            "index": 0,
+            "visual": {
+                "kind": "chapter",
+                "index": "13",
+                "eyebrow": "Dashboard",
+                "headline": "Cómo usar Seguimiento",
+                "subheadline": "Qué leads necesitan acción humana hoy.",
+                "chips": ["Cola diaria", "Filtros", "Contexto", "Meta CAPI"]
+            }
+        },
+        {
+            "index": 1,
+            "visual": {
+                "kind": "capture",
+                "steps": [
+                    { "anchor": "cola diaria", "action": "highlight", "selector": "[role=\"tabpanel\"]:not([hidden])", "label": "Cola de Trabajo Diaria", "pad": 4 },
+                    { "anchor": "lista de trabajo", "action": "note", "text": "No es un reporte: es una lista de trabajo" }
+                ]
+            }
+        },
+        {
+            "index": 2,
+            "visual": {
+                "kind": "capture",
+                "steps": [
+                    { "anchor": "prioridad estado canal", "action": "note", "text": "Filtros: prioridad, estado, canal, responsable" },
+                    { "anchor": "asesor especifico", "action": "note", "text": "O los de un asesor específico" }
+                ]
+            }
+        },
+        {
+            "index": 3,
+            "visual": {
+                "kind": "capture",
+                "steps": [
+                    { "anchor": "revisa el contexto", "action": "note", "text": "Revisa el contexto antes de cambiar estado" },
+                    { "anchor": "historial de mensajes", "action": "note", "text": "Valida el historial de mensajes primero" },
+                    { "anchor": "contaminar el dashboard", "action": "note", "text": "Cambiar sin contexto contamina el dashboard" }
+                ]
+            }
+        },
+        {
+            "index": 4,
+            "visual": {
+                "kind": "capture",
+                "steps": [
+                    { "anchor": "accion correcta", "action": "highlight", "selector": "[role=\"tabpanel\"]:not([hidden])", "label": "Seguimiento, cita o venta manual", "pad": 4 },
+                    { "anchor": "metricas de operacion", "action": "note", "text": "Alimenta operación, rendimiento y conversión" }
+                ]
+            }
+        },
+        {
+            "index": 5,
+            "visual": {
+                "kind": "capture",
+                "steps": [
+                    { "anchor": "Meta CAPI", "action": "note", "text": "Envía citas o ventas como eventos a Meta" },
+                    { "anchor": "revisar medicion", "action": "note", "text": "Si CAPI falla, el cambio igual se guarda" }
+                ]
+            }
+        },
+        {
+            "index": 6,
+            "visual": {
+                "kind": "capture",
+                "steps": [
+                    { "anchor": "revisar Seguimiento todos los dias", "action": "highlight", "selector": "[role=\"tabpanel\"]:not([hidden])", "label": "Revísalo todos los días", "pad": 4 },
+                    { "anchor": "sin accion", "action": "note", "text": "Ninguna oportunidad debe quedar sin acción" },
+                    { "atFromEnd": 2.2, "action": "outro", "message": "Sigue con Conversaciones para auditar el historial" }
+                ]
+            }
+        }
+    ]
+}

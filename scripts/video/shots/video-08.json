@@ -1,0 +1,80 @@
+{
+    "videoNumber": 8,
+    "theme": "signal",
+    "captureDefaults": {
+        "route": "/integraciones?tab=meta",
+        "waitForSelector": "#meta-capi-dataset-id",
+        "preSettleMs": 6000,
+        "settleMs": 6000,
+        "redactions": [
+            { "selector": "[data-sidebar=\"footer\"] p[class*=\"text-xs\"]", "text": "gerencia@tunegocio.com" }
+        ]
+    },
+    "note": "Same page/screen as video-07.json (/integraciones?tab=meta) — the Meta Conversions API card sits right below Meta Ads Insights. Real field IDs verified against src/features/integrations/ui/MetaCapiConfigCard.tsx (#meta-capi-dataset-id, #meta-capi-access-token, #meta-capi-event-source-url, #meta-capi-system-name). Steps are highlight/note only — never click/type — this is Test 3's real, live config. Anchors are literal words from each shot's OWN narration row in the fiche (shot index N corresponds to fiche row N+1 — chapter shot 0 consumes row 1 automatically with no anchors, so capture shot 1 must anchor against row 2's text, not row 1's; this off-by-one was caught and fixed before building).",
+    "shots": [
+        {
+            "index": 0,
+            "visual": {
+                "kind": "chapter",
+                "index": "08",
+                "eyebrow": "Integraciones · Opcional",
+                "headline": "Meta Conversions API",
+                "subheadline": "Envía citas y ventas a Meta como eventos de conversión.",
+                "chips": ["Opcional", "Dataset ID", "Depende de Meta Ads", "Integraciones"]
+            }
+        },
+        {
+            "index": 1,
+            "visual": {
+                "kind": "capture",
+                "steps": [
+                    { "anchor": "Meta Ads Insights debe estar configurado", "action": "highlight", "selector": "#meta-capi-access-token", "label": "Depende del token de Meta Ads", "pad": 12 },
+                    { "anchor": "guardar primero el token", "action": "note", "text": "Guarda primero el token en Meta Ads Insights" }
+                ]
+            }
+        },
+        {
+            "index": 2,
+            "visual": {
+                "kind": "capture",
+                "steps": [
+                    { "anchor": "Dataset ID", "action": "highlight", "selector": "#meta-capi-dataset-id", "label": "Dataset ID (Meta Events Manager)" },
+                    { "anchor": "cuenta publicitaria", "action": "note", "text": "No es el ID de la cuenta publicitaria" }
+                ]
+            }
+        },
+        {
+            "index": 3,
+            "visual": {
+                "kind": "capture",
+                "steps": [
+                    { "anchor": "URL de origen del evento", "action": "highlight", "selector": "#meta-capi-event-source-url", "label": "Se completa solo, desde tu sitio web" },
+                    { "anchor": "nombre del sistema", "action": "highlight", "selector": "#meta-capi-system-name", "label": "Nombre del sistema" }
+                ]
+            }
+        },
+        {
+            "index": 4,
+            "visual": {
+                "kind": "capture",
+                "steps": [
+                    { "anchor": "no sustituye la gestion comercial", "action": "highlight", "selector": "#meta-capi-dataset-id", "label": "No reemplaza la gestión comercial", "pad": 16 },
+                    { "anchor": "trazabilidad de conversiones", "action": "note", "text": "Mejora la trazabilidad de conversiones" }
+                ]
+            }
+        },
+        {
+            "index": 5,
+            "visual": {
+                "kind": "capture",
+                "steps": [
+                    { "anchor": "revisa tres puntos", "action": "highlight", "selector": "#meta-capi-dataset-id", "label": "Revisa estos tres puntos", "pad": 16 },
+                    { "anchor": "Meta Ads guardado", "action": "note", "text": "Meta Ads guardado" },
+                    { "anchor": "Dataset ID correcto", "action": "note", "text": "Dataset ID correcto" },
+                    { "anchor": "sitio web disponible", "action": "note", "text": "Sitio web disponible en fuentes" },
+                    { "atFromEnd": 2.2, "action": "outro", "message": "También disponible en Integraciones → Meta Ads y CAPI" }
+                ]
+            }
+        }
+    ]
+}

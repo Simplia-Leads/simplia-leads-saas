@@ -19,9 +19,14 @@ scripts/video/shots/video-NN.json (fuente: qué visual usa cada toma)
             │
             ▼
 scripts/video/lib/script-parser.mjs   → parsea la ficha en una lista de tomas
-scripts/video/lib/narration.mjs       → voz (OpenAI TTS), cacheada por hash
-scripts/video/lib/slides.mjs          → láminas Brand V2 (Playwright como lienzo)
-scripts/video/lib/capture.mjs         → capturas reales de la app (ver §6)
+scripts/video/lib/edge-narration.mjs  → voz (Edge TTS, GRATIS) + tiempos por palabra
+scripts/video/lib/narration.mjs       → voz alternativa de pago (OpenAI TTS), ya no es la de por defecto
+scripts/video/lib/pronunciation.mjs   → arregla "SimpliaLeads"/"leads" antes de enviarlo al TTS
+scripts/video/lib/themes.mjs          → paletas y movimiento de fondo por video (ver §9)
+scripts/video/lib/icons.mjs           → set de iconos SVG en línea (sin CDN)
+scripts/video/lib/slides.mjs          → láminas Brand V2 animadas (Playwright como lienzo)
+scripts/video/lib/app-capture.mjs     → GRABACIÓN real de la app con guía en pantalla (ver §6)
+scripts/video/lib/capture.mjs         → autenticación (sesión minteada) + capturas fijas
             │
             ▼
 scripts/video/build-video.mjs         → ensambla con ffmpeg, escribe .mp4 + .vtt
@@ -41,14 +46,19 @@ El ffmpeg que trae Playwright (`node_modules/playwright-core`) está compilado `
 ## 3. Cómo compilar un video
 
 ```sh
-OPENAI_API_KEY=... node scripts/video/build-video.mjs <numeroDeVideo>
+node scripts/video/build-video.mjs <numeroDeVideo> [--recapture]
 ```
 
-Ejemplo, el piloto ya producido:
+Ejemplos, los dos videos ya producidos:
 
 ```sh
-OPENAI_API_KEY=... node scripts/video/build-video.mjs 1
+node scripts/video/build-video.mjs 1              # solo láminas, no necesita credenciales
+node scripts/video/build-video.mjs 2 --recapture  # con grabación real de la app
 ```
+
+**No lleva `OPENAI_API_KEY`**: la voz por defecto es Edge TTS, que es gratis y no pide clave (§3.1). Un video con tomas `capture` sí necesita credenciales, que se leen solas de `.env` y `.env.qa` (§6).
+
+`--recapture` vuelve a grabar las tomas de app en lugar de reutilizar el clip cacheado. La app está viva y cambia bajo nuestros pies, así que una grabación en caché puede quedar desactualizada de una forma en que una lámina nunca lo hace: **úsalo siempre que la interfaz haya cambiado**.
 
 Esto:
 
@@ -59,20 +69,28 @@ Esto:
 
 **El audio manda sobre el tiempo, nunca al revés.** Los timecodes del guion (`0:00-0:20`, etc.) son un objetivo de ritmo para quien escribió el guion, no una duración exacta que el video deba forzar — acelerar o recortar el audio para encajar en el timecode sonaría robótico. El CLI imprime la desviación real de cada toma frente a su presupuesto de guion.
 
-### Voz y ritmo (ajustado empíricamente, no adivinado)
+### 3.1. Voz: Edge TTS, gratis (corrige la versión anterior de este documento)
 
-`gpt-4o-mini-tts` a velocidad `1.0` lee **~2 veces más rápido** de lo que los timecodes del guion presuponen — medido: una toma presupuestada en 20s salió en 10.7s. `scripts/video/lib/narration.mjs` usa por defecto:
+**El pipeline ya NO usa OpenAI TTS por defecto.** La voz se sintetiza con **Microsoft Edge TTS** (`scripts/video/lib/edge-narration.mjs`, paquete `msedge-tts`): las mismas voces neurales del "Leer en voz alta" de Edge, sin clave, sin cuenta y sin costo, para siempre. Se eligió al plantear el costo de producir 26 videos de forma recurrente; OpenAI TTS sigue en el repo (`narration.mjs`) como backend alternativo de pago, pero no es el que corre.
 
-- `speed: 0.75` — el control de velocidad de reproducción propio de la API de OpenAI (rango 0.25-4.0, preserva el tono).
-- Instrucciones de estilo pidiendo un ritmo "muy pausado, con pausas naturales entre frases, como un narrador de documental".
+Voz elegida tras comparar 25 candidatas en tres rondas: **"Paloma C"** — `es-US-PalomaNeural`, `rate +28%`, `pitch +12%`. Ganó por sonar natural pero entusiasta; una voz plana no sostiene la atención de quien mira un tutorial. Si un video necesita otro ritmo, se ajustan los `DEFAULT_EDGE_*` de `edge-narration.mjs`, nunca por sitio de llamada.
 
-Con ambos ajustes, esa misma toma sale en 19.4s — casi exacto al presupuesto. El piloto completo del Video 1 salió en **1:48** contra un objetivo de guion de "2-3 min" (contenido íntegro, ningún corte; la diferencia es puro ritmo de lectura). Si un video futuro necesita un ritmo distinto, se ajusta `DEFAULT_TTS_SPEED`/`DEFAULT_TTS_INSTRUCTIONS` en `narration.mjs`, no por sitio de llamada.
+**Pronunciación**: `lib/pronunciation.mjs` reescribe fonéticamente "SimpliaLeads" → "Simplia Lids" y "leads" → "lids" **solo en el texto que va al TTS**; el texto en pantalla y la transcripción conservan la ortografía correcta. Cualquier motor de TTS en español lee "leads" a la española si no se le corrige.
 
-### El piloto: Video 1, solo láminas
+**Sincronización real, no estimada**: Edge TTS devuelve eventos de límite de palabra (`wordBoundary`) con el desplazamiento exacto de cada palabra. `build-video.mjs` busca la palabra `anchor` de cada viñeta/paso en esos tiempos reales y dispara el visual en ese segundo exacto (con 150 ms de adelanto, que se lee más natural que ir por detrás de la voz). Las unidades se verificaron empíricamente: son **tics de 100 ns (10.000.000 = 1 segundo)**, contrastados contra la duración real del mp3 medida con ffmpeg.
 
-`scripts/video/shots/video-01.json` mapea las 5 tomas del Video 1 a láminas Brand V2 (título + viñetas), **no** a capturas reales de la aplicación. Es una decisión deliberada para el piloto, no una limitación del pipeline: `capture.mjs` (§6) existe y está probado en su patrón, pero autenticar una captura real requiere `SUPABASE_SERVICE_ROLE_KEY`, y esa credencial no se extrajo de la configuración local de la máquina para evitar sumar una nueva exposición de secreto en la sesión que la construyó. El pipeline soporta mezclar ambos tipos de toma en el mismo video — basta con cambiar `"kind": "title"` por `"kind": "capture"` en el manifiesto de la toma que corresponda y correr con `SUPABASE_SERVICE_ROLE_KEY` disponible.
+> **Trampa de anclas repetidas.** Si la palabra ancla aparece dos veces en la misma toma, se sincroniza con la primera, que casi nunca es la que se quiere. Pasó de verdad: en el Video 1, "lids" hacía match con el "Lids" de *SimpliaLeads* dicho al inicio de la toma, no con el "leads" de la lista. La solución es usar una frase de varias palabras (`"de lids"`), que se busca como secuencia consecutiva.
 
-Esto no es una limitación estética: el Video 1 es conceptual ("qué es la plataforma"), así que un video 100% de láminas de marca es un estilo legítimo y común para un video de bienvenida — no un placeholder.
+### Desviación frente al presupuesto del guion
+
+Los timecodes del guion se escribieron suponiendo el ritmo de un video con pausas y navegación real; la narración hablada sola corre bastante más rápido. Medido: Video 1 dura **54,55 s** contra un presupuesto de 165 s, y Video 2 **93,25 s** contra 280 s. El contenido está íntegro, no hay cortes — es puro ritmo de lectura. Es esperado; el CLI imprime la desviación de cada toma para que nunca sea una sorpresa silenciosa.
+
+### Los dos videos producidos: dos estilos distintos a propósito
+
+- **Video 1 (Bienvenida)** — 100% láminas Brand V2 claras (tema `aurora`), con iconos y viñetas que se encienden sincronizadas. Es un video conceptual ("qué es la plataforma"), así que las láminas son un estilo legítimo, no un placeholder.
+- **Video 2 (Acceso y navegación)** — una lámina oscura de apertura (tema `spotlight`) y **cinco tomas de grabación real de la app**. Su trabajo es enseñar *dónde* está cada cosa, y para eso una lámina no sirve (§6).
+
+Que se vean distintos es deliberado: ver §9.
 
 ## 4. Publicar un video ya compilado
 
@@ -121,7 +139,31 @@ await captureAppScreenshot({
 
 La cuenta usada para el piloto/pruebas es `justin.gomezcoello@simpliaconsulting.com` — dueño (`company_admin`) de **Test 3 Leads SaaS** (Coriesgos, objetivo citas), verificado por SQL que **no** es `platform_admin` y no tiene ningún `internal_role_assignments`, así que nunca dispara `MfaGate` (evita toda la complejidad de enrolar TOTP que sí necesitan los scripts que capturan `/admin`, como `scripts/qa/marketing-screenshots.mjs`).
 
-**Por qué el piloto usa capturas estáticas y no grabación de pantalla con cursor:** el video de referencia que se usó como vara de estilo (`video_guia.mp4`, 12:15 min, 1080p30) mide **359 kbps de bitrate de video** — solo se llega a un bitrate tan bajo con fotogramas mayormente estáticos sostenidos por segundos, no con movimiento continuo de cursor. `build-video.mjs` puede animar una captura estática con un *pan/zoom* lento tipo Ken Burns vía el filtro `zoompan` de ffmpeg para darle vida sin sacrificar ese perfil de bitrate — deliberadamente no incluido en el piloto (una toma que valga la pena animar se decide video por video, no como comportamiento por defecto).
+### 6.1. Grabación real con guía en pantalla (`app-capture.mjs`)
+
+> **Corrige una decisión anterior de este documento.** Una versión previa argumentaba en contra de grabar la pantalla, razonando desde el bitrate del video de referencia (`video_guia.mp4`, 359 kbps a 1080p30, alcanzable solo con fotogramas casi estáticos). Ese razonamiento optimizaba lo que no debía: **un video cuyo trabajo es enseñar dónde está un botón no puede enseñarlo con una imagen fija.** Las capturas estáticas siguen siendo la herramienta correcta para tomas que solo ilustran un concepto; se elige por toma, no por video.
+
+`scripts/video/lib/app-capture.mjs` graba la app real (`recordVideo` de Playwright) mientras dibuja encima una capa de guía, con cada beat disparado en el segundo exacto en que se dice su palabra:
+
+| Acción | Qué hace en pantalla |
+|---|---|
+| `highlight` | Foco: oscurece todo menos el elemento, con anillo violeta y una etiqueta que lo nombra |
+| `click` | Igual, y además **hace clic de verdad** — la pestaña cambia, el menú se abre |
+| `note` | Apila una tarjeta de chequeo abajo a la izquierda |
+| `clear` / `clearNotes` | Apaga el foco / limpia las tarjetas |
+| `outro` | Cierra con una tarjeta de marca sobre la app |
+
+**Playwright no dibuja el puntero del mouse en sus grabaciones**, así que un clic real sería invisible. El cursor es un elemento que pintamos nosotros y movemos con una transición — por eso además puede ser violeta de marca y dejar un pulso al hacer clic.
+
+**Los selectores de `steps` tienen que ser CSS puro.** Se resuelven en dos sitios: Playwright (para el clic) y `document.querySelector` dentro de la página (para posicionar el foco). Sintaxis exclusiva de Playwright como `:has-text()` falla en silencio en el segundo. Los de `setup` sí pueden usarla, porque solo los toca Playwright.
+
+**Los pasos de `setup` corren ANTES del t0 de la grabación**, así que caen en el pre-roll que ffmpeg descarta y no se ven jamás. Ahí es donde se deja la app en el estado que la toma necesita. Esto resolvió un problema real y caro de credibilidad: el dashboard abre por defecto en el mes actual, y las conversaciones reales del negocio de demostración son todas de agosto de 2026 — grabar el rango por defecto mostraba **un dashboard de ceros**, que se lee como un producto roto. Los pasos de setup caminan el calendario un mes atrás y seleccionan 1-31 de agosto; el video muestra 57 leads, 53 calificados, 15 citas y 26% de conversión, que es producto real funcionando.
+
+**`redactions` y `hides` son obligación editorial, no adorno**: la cuenta de captura es interna (`justin.gomezcoello@simpliaconsulting.com` aparece en el pie del sidebar) y el dashboard muestra avisos operativos de sincronización que solo confundirían a un cliente. El manifiesto reemplaza el correo por `gerencia@tunegocio.com` y oculta ese aviso.
+
+**El pre-roll se mide y se recorta.** La grabación arranca junto con el contexto del navegador, así que el arranque de la app queda inevitablemente grabado antes de que la coreografía pueda empezar. `recordAppShot` devuelve `preRollSeconds` y `build-video.mjs` lo descarta con `-ss` de ffmpeg; sin eso, toda la imagen iría corrida respecto a la narración.
+
+Credenciales (se leen solas de `.env` y `.env.qa`, nunca se escriben en el repo): `VITE_SUPABASE_URL` y `SUPABASE_SERVICE_ROLE` (el pipeline también acepta `SUPABASE_SERVICE_ROLE_KEY`). `APP_URL` y `CAPTURE_EMAIL` permiten apuntar a otro despliegue o a otra cuenta de demostración.
 
 ## 7. Qué falta para producir el resto del catálogo
 
@@ -133,3 +175,25 @@ La cuenta usada para el piloto/pruebas es `justin.gomezcoello@simpliaconsulting.
 ## 8. Transcripción y subtítulos
 
 `build-video.mjs` ya genera un `.vtt` con los timestamps **reales** (no los nominales del guion) junto al `.mp4`. Ese mismo texto es exactamente `help_videos.transcript` — una columna que existe desde el primer día del Centro de Ayuda y que hasta ahora nadie llenaba. `publish-video.mjs` no la sube todavía (ver `main()` — solo actualiza `video_url`); cargarla es un `UPDATE` adicional trivial cuando se decida exponer transcripciones en el reproductor de `/ayuda`.
+
+## 9. Temas: una identidad, varios estilos
+
+Un catálogo de 26 videos renderizados con una sola plantilla se ve como **un solo video larguísimo cortado en pedazos**. `scripts/video/lib/themes.mjs` define temas para que cada video se sienta propio sin dejar de ser inconfundiblemente SimpliaLeads: el logotipo, el violeta, el azul marino y la tipografía no cambian nunca; lo que cambia es la paleta y el movimiento de fondo.
+
+| Tema | Fondo y movimiento | Usado en |
+|---|---|---|
+| `aurora` | Claro, dos manchas de color difuminadas a la deriva | Video 1 (Bienvenida) |
+| `spotlight` | Azul marino profundo, retícula violeta, barrido de luz y resplandor que respira | Video 2 (Acceso y navegación) |
+
+El tema se declara una vez por video (`"theme"` en la raíz del manifiesto). Es independiente del **layout**, que se elige por toma:
+
+| Layout | Composición |
+|---|---|
+| `title` | Centrada y simétrica: logotipo, titular, subtítulo, iconos flotando en los márgenes |
+| `bullets` | Viñetas con icono a la izquierda, tarjetas espejo a la derecha que se encienden sincronizadas |
+| `chapter` | Asimétrica y tipográfica: numeral gigante fantasma, titular que se desenmascara, chips de contenido |
+| `capture` | Grabación real de la app (§6.1) |
+
+Mezclar layouts dentro de un mismo tema es lo que evita que un explicativo de varios minutos se vuelva monótono. Al añadir un tema o un layout nuevo, respetar la regla que los hace funcionar: **el movimiento ambiental nunca se detiene** — un fotograma que termina de animarse y se queda quieto mientras sigue la narración se lee como tiempo muerto, y es exactamente la nota de revisión que tumbó la primera versión de este pipeline.
+
+> Regresión a cuidar: `aurora` tiene que seguir renderizando el Video 1 **idéntico** a como se aprobó. Todos sus tokens son la identidad de los valores anteriores (`aurora.ink === BRAND.navy`, etc.); si tocas `themes.mjs`, vuelve a renderizar una lámina del Video 1 con la caché vacía y compárala antes de dar el cambio por bueno.

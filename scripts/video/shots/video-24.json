@@ -1,0 +1,89 @@
+{
+    "videoNumber": 24,
+    "theme": "pulse",
+    "captureDefaults": {
+        "route": "/asistente-de-ventas",
+        "waitForSelector": "[role=\"tablist\"]",
+        "preSettleMs": 6000,
+        "settleMs": 6000,
+        "setup": [
+            { "action": "click", "selector": "text=Configuración del asistente" },
+            { "action": "wait", "ms": 1000 },
+            { "action": "click", "selector": "[id$=\"-trigger-catalog\"]" },
+            { "action": "wait", "ms": 1200 }
+        ],
+        "redactions": [
+            { "selector": "[data-sidebar=\"footer\"] p[class*=\"text-xs\"]", "text": "gerencia@tunegocio.com" }
+        ]
+    },
+    "safetyNote": "Test 3 is a live shared business. 'Agregar producto o servicio' and 'Subir documento' are never clicked (an unsaved empty row would look wrong on camera, and 'Subir documento' opens a native file picker Playwright can't dismiss) — highlight only. Nothing is saved.",
+    "note": "Video 24 (was 'Catálogo de productos' in the old script) covers the real 'Productos' tab (see the fiche's own 'Nota de precisión' — the UI label changed from 'Catálogo' to 'Productos' without the video ever being updated). Uses the real 5 seeded product cards for Coriesgos and the real uploaded 'Catalogo_Coriesgos_TEST3.xlsx' document. Script has exactly 6 narration rows (0:00-0:25 .. 3:30-4:00) -> shots[0..5]; anchors below are copied VERBATIM (accents included) from those rows, with singular/plural 'lead(s)' rewritten to 'lid(s)' to match lib/pronunciation.mjs's TTS-only fix.",
+    "shots": [
+        {
+            "index": 0,
+            "visual": {
+                "kind": "chapter",
+                "index": "24",
+                "eyebrow": "Asistente de Ventas",
+                "headline": "Productos y búsqueda inteligente",
+                "subheadline": "Lo que tu asistente sabe que vendes, sin saturar cada respuesta.",
+                "chips": ["Fichas", "Documentos", "Reparto automático"]
+            }
+        },
+        {
+            "index": 1,
+            "visual": {
+                "kind": "capture",
+                "steps": [
+                    { "anchor": "Cada ficha", "action": "note", "text": "Nombre, tipo, categoría, precio" },
+                    { "anchor": "sube tu catálogo", "action": "note", "text": "Documentos: hasta 20 MB por archivo" }
+                ]
+            }
+        },
+        {
+            "index": 2,
+            "visual": {
+                "kind": "bullets",
+                "headline": "Índice siempre, detalle bajo demanda",
+                "bullets": [
+                    { "text": "El asistente siempre sabe nombre y precio", "icon": "star", "anchor": "en cualquier momento" },
+                    { "text": "El detalle llega solo si el lid lo pide", "icon": "chat", "anchor": "pregunta especificamente" },
+                    { "text": "Así ninguna respuesta se satura", "icon": "checklist", "anchor": "informacion que nadie pidio" }
+                ]
+            }
+        },
+        {
+            "index": 3,
+            "visual": {
+                "kind": "bullets",
+                "headline": "Sin configurarlo dos veces",
+                "bullets": [
+                    { "text": "Cada producto cargado", "icon": "star", "anchor": "opcion para repartir lids en Equipo" },
+                    { "text": "Aparece listo para repartir en Equipo", "icon": "checklist", "anchor": "sin que tengas que configurarlo" }
+                ]
+            }
+        },
+        {
+            "index": 4,
+            "visual": {
+                "kind": "bullets",
+                "headline": "Es opcional",
+                "bullets": [
+                    { "text": "Solo tiene sentido si vendes varios productos", "icon": "star", "anchor": "productos distintos" },
+                    { "text": "Sin catálogo, el asistente sigue funcionando", "icon": "checklist", "anchor": "informacion general" }
+                ]
+            }
+        },
+        {
+            "index": 5,
+            "visual": {
+                "kind": "chapter",
+                "index": "24",
+                "eyebrow": "Recuerda",
+                "headline": "Mantén el catálogo al día",
+                "subheadline": "Mejores respuestas del asistente y mejor reparto de leads, con el mismo dato.",
+                "chips": ["Productos", "Reparto"]
+            }
+        }
+    ]
+}

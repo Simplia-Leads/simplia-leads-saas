@@ -1,0 +1,86 @@
+{
+    "videoNumber": 11,
+    "theme": "spotlight",
+    "captureDefaults": {
+        "route": "/",
+        "waitForSelector": "[role=\"tablist\"]",
+        "preSettleMs": 7000,
+        "settleMs": 16000,
+        "setup": [
+            { "action": "click", "selector": "#date" },
+            { "action": "click", "selector": "button[name=\"previous-month\"]" },
+            { "action": "click", "selector": "button[name=\"day\"]:not(.day-outside):text-is(\"1\")" },
+            { "action": "click", "selector": "button[name=\"day\"]:not(.day-outside):text-is(\"31\")" },
+            { "action": "key", "key": "Escape", "thenWaitMs": 900 },
+            { "action": "click", "selector": "[id$=\"-trigger-funnel\"]", "thenWaitMs": 1500 }
+        ],
+        "redactions": [
+            { "selector": "[data-sidebar=\"footer\"] p[class*=\"text-xs\"]", "text": "gerencia@tunegocio.com" }
+        ]
+    },
+    "note": "Real funnel verified live this session (video-02 shot 2 frame): 57 total -> 54 SQL -> 15 cita -> 0 venta. Setup switches to Embudo before t0 so the tab is already open and settled when narration starts.",
+    "shots": [
+        {
+            "index": 0,
+            "visual": {
+                "kind": "chapter",
+                "index": "11",
+                "eyebrow": "Dashboard",
+                "headline": "Cómo leer Embudo",
+                "subheadline": "En qué etapa se quedan tus leads y dónde se pierden oportunidades.",
+                "chips": ["Etapas", "Caídas", "Embudo vacío", "Plan de acción"]
+            }
+        },
+        {
+            "index": 1,
+            "visual": {
+                "kind": "capture",
+                "steps": [
+                    { "anchor": "fecha y canal", "action": "highlight", "selector": "button[role=\"combobox\"]", "label": "Empieza por fecha y canal" },
+                    { "anchor": "mejor calidad", "action": "note", "text": "Por canal detectas mejor calidad" }
+                ]
+            }
+        },
+        {
+            "index": 2,
+            "visual": {
+                "kind": "capture",
+                "steps": [
+                    { "anchor": "por etapas", "action": "highlight", "selector": "[role=\"tabpanel\"]:not([hidden])", "label": "Entrada → calificación → cita → venta", "pad": 4 },
+                    { "anchor": "perdiendo volumen", "action": "note", "text": "57 → 54 SQL → 15 cita → 0 venta" }
+                ]
+            }
+        },
+        {
+            "index": 3,
+            "visual": {
+                "kind": "capture",
+                "steps": [
+                    { "anchor": "segmentacion y calidad", "action": "note", "text": "Muchos leads, pocos calificados: revisa segmentación" },
+                    { "anchor": "agenda o seguimiento humano", "action": "note", "text": "Calificados sin cita: revisa respuesta o agenda" }
+                ]
+            }
+        },
+        {
+            "index": 4,
+            "visual": {
+                "kind": "capture",
+                "steps": [
+                    { "anchor": "no hay datos en el periodo", "action": "highlight", "selector": "button[role=\"combobox\"]", "label": "Revisa filtros antes de asumir un problema" },
+                    { "anchor": "informacion historica suficiente", "action": "note", "text": "Una integración nueva aún no tiene historial" }
+                ]
+            }
+        },
+        {
+            "index": 5,
+            "visual": {
+                "kind": "capture",
+                "steps": [
+                    { "anchor": "un cuello de botella", "action": "highlight", "selector": "[role=\"tabpanel\"]:not([hidden])", "label": "Elige un cuello de botella", "pad": 4 },
+                    { "anchor": "capacitar al equipo", "action": "note", "text": "Cambia pauta, ajusta criterios o capacita" },
+                    { "atFromEnd": 2.2, "action": "outro", "message": "Sigue con Operación para revisar la velocidad de respuesta" }
+                ]
+            }
+        }
+    ]
+}

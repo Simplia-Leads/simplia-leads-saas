@@ -1,0 +1,9 @@
+{
+  "version": "5",
+  "redirects": {
+    "https://esm.sh/@supabase/supabase-js@2": "https://esm.sh/@supabase/supabase-js@2.114.0"
+  },
+  "remote": {
+    "https://esm.sh/@supabase/supabase-js@2.114.0": "946ce759db4e6549badf08f6fb26bf763a1740a20d044931769535162c45e1a3"
+  }
+}
