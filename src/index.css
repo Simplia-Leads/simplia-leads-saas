@@ -141,6 +141,22 @@
   :focus-visible {
     outline-color: var(--brand-purple);
   }
+
+  /* El navegador dibuja su propio ícono nativo de "mostrar contraseña" /
+     autocompletar sobre los inputs type="password" (Chrome, Edge). Puede
+     solaparse con el botón de PasswordInput.tsx y quedarse con el clic —
+     a veces revela el navegador, a veces el nuestro, sin patrón visible
+     para quien lo usa. Se apaga en todo el sitio para que solo exista un
+     botón de mostrar/ocultar por campo: el nuestro. */
+  input[type="password"]::-ms-reveal,
+  input[type="password"]::-ms-clear {
+    display: none;
+  }
+
+  input[type="password"]::-webkit-credentials-auto-fill-button {
+    visibility: hidden;
+    display: none !important;
+  }
 }
 
 @layer utilities {
