@@ -24,7 +24,7 @@ Documentos de dirección/PMO. Códigos **SL-PMO**. Fuente canónica (antes viví
 | `SL-PMO-003_Desbloqueo_PayPhone_GeoRestriccion_v1.0.md` / `.docx` | SL-PMO-003 | Geo-bloqueo de PayPhone: por qué el servidor puente (VPS Ecuador), cuál, cuánto cuesta, cómo verificarlo, y decisión de Dirección (v1.2) | 🟢 |
 | `SL-PMO-004_Paso_a_Produccion_PayPhone_v1.0.md` / `.docx` | SL-PMO-004 | Runbook para pasar PayPhone de pruebas a producción | 🟢 |
 | `SL-PMO-005_Guia_Operativa_Pagos_Facturacion_v1.0.md` / `.docx` | SL-PMO-005 | Guía operativa del equipo para cada pago y su facturación | 🟢 |
-| `SL-PMO-006_Cobro_Recurrente_Tokenizado_PayPhone_v1.0.md` | SL-PMO-006 | Diseño + runbook del cobro recurrente automático con tarjeta (tokenización PayPhone); dormido hasta habilitación + proxy (SL-PMO-003) | 🟢 |
+| `SL-PMO-006_Cobro_Recurrente_Tokenizado_PayPhone_v1.0.md` | SL-PMO-006 | Diseño + runbook del cobro recurrente automático con tarjeta (tokenización PayPhone); dormido hasta habilitación + proxy (SL-PMO-003). **v1.1 (9-sep-2026)**: política de reintentos cerrada (2 intentos automáticos, luego cobranza existente con link de pago nuevo por correo — nunca reintento ciego); §4-ter deja un plan de prueba completo, diferido a propósito, para verificar si `/api/transaction/web` está libre del mismo geo-bloqueo que se confirmó ausente en la API de Links (SL-PMO-016) — de estarlo, se elimina el VPS para este flujo | 🟢 |
 | `SL-PMO-007_Implementacion_Modulo_Cobranzas_MVP_v1.1.md` / `.docx` | SL-PMO-007 | Política v2, outbox, comprobantes recurrentes web/inbound, suspensión, administración, correos y compuertas PayPhone | 🟢 |
 | `SL-PMO-008_Arquitectura_Chatwoot_Cloud_vs_SelfHosted_v1.0.md` / `.docx` | SL-PMO-008 | Decisión Cloud vs self-hosted, costos, dashboard propio, asistente IA y control operativo del estado oficial de Chatwoot | 🟢 |
 | `SL-PMO-009_Revision_Funcional_Control_Cambios_Soporte_SimpliaLeads_v1.0.md` / `.docx` | SL-PMO-009 | Resolución de las 12 decisiones de jefatura (C01–C12) sobre Soporte, Facturación y Roles; registra dónde Dirección resolvió distinto a lo propuesto (roles, canal de soporte) | 🟢 |
@@ -34,6 +34,9 @@ Documentos de dirección/PMO. Códigos **SL-PMO**. Fuente canónica (antes viví
 | `SL-PMO-013_Conexion_Asistida_Canales_Meta_v1.0.md` | SL-PMO-013 | Facebook/Instagram/TikTok no son creables por la API de Chatwoot: los conecta Simplia a petición (ticket de soporte). WhatsApp sí es autoservicio. Por qué se descartó una Meta App propia | 🟢 |
 | `SL-PMO-014_Meta_Ads_y_CAPI_Opcionales_v1.0.md` | SL-PMO-014 | Meta Ads Insights y Meta CAPI dejan de ser obligatorias en el onboarding (de 5 integraciones a 3) y se configuran desde `/integraciones`. Incluye el defecto de n8n que obligó a arreglar y por qué se descartó `onError: continue` | 🟢 |
 | `SL-PMO-015_Definicion_y_Clasificacion_de_SQL_Vision_de_Producto_v1.0.md` | SL-PMO-015 | Visión de producto de largo plazo para SQL: calificación configurable por cliente, clasificación basada en lo que dijo/hizo el usuario (no solo la plantilla del bot), y visualización con motivo/filtros/auditoría separada del estado de la cita. Parcialmente implementada el 2026-08-25 (auditoría con alcance reducido) — ver `docs/ajustes/DEFINICION_OPERATIVA_SQL_v1.0.md` (definición oficial vigente) y `docs/ajustes/PROPUESTA_FINAL_CLASIFICACION_SQL_PLANTILLAS.md` (registro técnico) | 🟢 |
+| `SL-PMO-016_Cobros_en_el_Chat_Servicios_v1.0.md` / `.docx` | SL-PMO-016 | Cobrar al cliente final por cuenta del negocio, dentro del chat, antes de confirmar una cita o reunión. El valor real no es "vender" sino recuperar el ~23 % de citas que no se presentan. Módulo sobre citas/reuniones, no un tercer objetivo. 52 casos de uso, 27 reglas de negocio. **En construcción real en producción desde 2026-09-09 (Fase 1/datos lista); consulta legal de §19.1 sigue pendiente antes de cobrar a un cliente real** | 🟢 en construcción |
+| `SL-PMO-017_Venta_de_Productos_en_el_Chat_v1.0.md` / `.docx` | SL-PMO-017 | Vender productos físicos: carrito propio, reserva de stock con expiración, entrega y devoluciones. El bloqueante es el inventario, no la conversación: una API de solo lectura no puede evitar la sobreventa. Sí sería un tercer objetivo (`ventas`). 62 casos de uso. **No recomendado para ahora** | 🟡 diseño |
+| `SL-PMO-018_Recordatorios_de_Pago_v1.0.md` / `.docx` | SL-PMO-018 | Recordar un pago pendiente sin cruzar a cobranza. **Meta prohíbe la cobranza de deudas en WhatsApp**, sin importar las licencias del negocio; la vía legítima sería utility de primera parte. **Pospuesto en su totalidad el 9-sep-2026**: SL-PMO-016 adoptó la regla de no enviar nada fuera de la ventana de 24 h de WhatsApp, así que este módulo entero (validador, motor propio, plantillas) no hace falta para la v1. Queda como diseño de referencia — incluido el hallazgo de cómo crearlas por API sin que cada negocio entre a Meta (§4-bis) — para cuando se retome | ⏸️ fase 2 |
 
 ## `billing/` — Facturación al cliente (🟢 vivo)
 
@@ -162,6 +165,19 @@ variaciones, y que la Fase 5 "Settings" es el módulo Ajustes). Los `.docx` son 
 |---|---|---|
 | `Documento_Onboarding_Break_SimpliaLeads.md` / `.docx` | Spec funcional/técnica/operativa v2.0 del módulo | 📄 (implementado con variaciones) |
 | `Roadmap_Onboarding_Break_SimpliaLeads.md` / `.docx` | Roadmap de implementación por días/fases | 📄 (ejecutado con variaciones; Fase 5 → `ajustes/`) |
+
+## `cobros/` — Cobros: el cliente final le paga al negocio (🟢 en construcción, Fase 1 en producción desde 2026-09-09)
+El lead paga al negocio dentro de la conversación. **No confundir con `billing/`**, que es lo que el
+negocio le paga a Simplia: son dos direcciones opuestas del dinero, y por eso las tablas
+llevan prefijo `lead_payment_*` frente a `payment_*`.
+
+| Documento | Qué es | Estado |
+|---|---|---|
+| `README.md` | Índice de la carpeta, los 4 hallazgos que condicionan cualquier decisión, y los 5 puntos que hay que resolver **fuera** del código (consulta legal, revisión de Meta, validación con clientes) | 🟡 |
+| `CONTRATO_API_NEGOCIO_PRODUCTOS.md` | **Entregable a clientes**, autocontenido: el contrato HTTP que un negocio debe implementar para vender con garantía de stock (catálogo + reservar/confirmar/liberar), con lista de verificación | 🟡 |
+
+El análisis completo vive en `business/` (SL-PMO-016/017/018). Los `.docx` se regeneran con
+`python scripts/docs_generation/generate_sl_pmo_cobros_docx.py`; el Markdown es la fuente canónica.
 
 ## `catalogo/` — Catálogo de productos/servicios con RAG y preguntas filtro (🟢 vivo)
 

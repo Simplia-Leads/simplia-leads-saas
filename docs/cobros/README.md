@@ -1,0 +1,112 @@
+# Cobros
+
+Todo lo relativo a **cobrar al cliente final por cuenta del negocio**: dentro de la conversación del bot, con el dinero yendo directo a la cuenta del negocio.
+
+> **No confundir con la facturación de Simplia.** En este producto hay dos flujos de dinero opuestos:
+>
+> | Concepto | Dirección | Dónde vive |
+> |---|---|---|
+> | **Facturación** | El negocio le paga a Simplia | `/ajustes/facturacion`, `/admin` → Revisión de pago, `docs/billing/` |
+> | **Cobros** | El cliente final le paga al negocio | Esta carpeta |
+>
+> Mezclarlos es la confusión más costosa posible en este dominio, y por eso las tablas llevan prefijos distintos (`payment_*` frente a `lead_payment_*`).
+
+---
+
+## Estado actual
+
+**La construcción real de SL-PMO-016 (Servicios) empezó el 9 de septiembre de 2026, en producción, contra Test 3 Leads SaaS.** Decisión explícita: como hoy todos los negocios del SaaS son de prueba, no hay cliente real en riesgo — se decidió construir y desplegar directamente contra producción en vez de mantener un entorno paralelo. La consulta legal de §19.1 sigue pendiente, pero solo bloquea **cobrar dinero real a un consumidor real**, no construir/probar el módulo.
+
+| Documento | Qué responde | Estado |
+|---|---|---|
+| [SL-PMO-016 · Cobros en el Chat (Servicios)](../business/SL-PMO-016_Cobros_en_el_Chat_Servicios_v1.0.md) | Cobrar un anticipo antes de confirmar una cita o reunión | **En construcción — Fase 1 (datos) desplegada en producción el 9-sep-2026.** Consulta legal de §19.1 sigue pendiente antes de cobrar a un cliente real |
+| [SL-PMO-017 · Venta de Productos en el Chat](../business/SL-PMO-017_Venta_de_Productos_en_el_Chat_v1.0.md) | Vender productos físicos con carrito e inventario | Diseñado. **No recomendado para ahora** |
+| [SL-PMO-018 · Recordatorios de Pago](../business/SL-PMO-018_Recordatorios_de_Pago_v1.0.md) | Recordar un pago pendiente sin cruzar a cobranza | Diseñado. **Fase 2 — pospuesto en su totalidad** (ver decisión del 9-sep en el propio documento) |
+
+### Fase 1 — datos (LISTA, verificada en vivo el 9-sep-2026)
+
+Migración `20260909120000_lead_payments_services_phase1.sql`, aplicada directamente al proyecto de producción (`imfgvtcqisknzuyzhsur`):
+
+- 6 tablas nuevas: `organization_payment_settings`, `lead_payment_intents`, `lead_payment_proofs`, `lead_payment_events`, `lead_payment_webhook_events`, `lead_sales_documents` — todas con RLS (`is_organization_member(...) OR check_is_platform_admin()` para lectura; las mutaciones de estado financiero van por la función de borde de la Fase 3 con `service_role`, no por PostgREST autenticado).
+- Motor de reclamo `claim_due_lead_payments`/`release_lead_payment_claim` + tabla `n8n_lead_payments_sent`, calcado del patrón ya probado de `claim_due_followups` (Postgres decide, n8n solo ejecuta; `INSERT ... ON CONFLICT DO NOTHING` como garantía de entrega como máximo una vez).
+- Bucket privado `lead-payment-proofs` (5 MB, png/jpeg/pdf — mismo tope que `payment-proofs`).
+- `scheduled_appointments`: nuevo estado `pending_payment` en el CHECK, y el índice único parcial `scheduled_appointments_activa_unica` reconstruido **con la expresión CASE real** (`'c:'||contact_id` / `'v:'||conversation_id`, verificada contra la base viva, no contra la versión simplificada que tenía el documento) extendida para incluir `pending_payment` — sin esto, dos leads podrían pagar el mismo cupo mientras uno está a medio pagar.
+- Verificado en vivo tras aplicar: las 7 tablas, las 3 funciones, el bucket, el constraint y el índice existen exactamente como se diseñaron. `npm run check` completo (typecheck, funciones, tests unitarios, build) pasa sin regresiones.
+- **Pendiente, no bloqueante todavía**: regenerar `supabase/functions/_shared/database.types.ts` con las tablas nuevas — diferido a la Fase 3 (Edge Function), que es la primera vez que código realmente las usa; regenerarlo ahora vía MCP habría requerido fusionar a mano un archivo de tipos que ese camino solo genera para el esquema `public`, arriesgando romper los alias `BreInsert`/`CwInsert` que dependen de `bre`/`cw` en el archivo committeado.
+
+### Fase 2 — dominio puro (LISTA, verificada el 9-sep-2026)
+
+`src/domain/payments/leadPayments.ts` + espejo Deno `supabase/functions/_shared/lead-payments-model.ts` (Deno no puede importar de `src/`, por eso la duplicación es deliberada — mismo patrón que `invoice-model.ts`), con paridad forzada por `tests/features/leadPaymentsModelParity.test.mjs`:
+
+- Máquina de estados completa (§6): `canTransitionLeadPayment`/`isOpenLeadPaymentStatus`.
+- Cálculo de monto (§5.4): `computeExpectedAmountCents` para los tres modos (fijo, porcentaje, precio de catálogo).
+- Clasificación de comprobante (§5.7/§8.3): `classifyProofCheck` — separa lo determinístico e inequívoco (cuenta ajena, moneda equivocada, comprobante repetido → auto-rechazo) de lo ambiguo (monto parcial/de más → siempre revisión humana), sin violar nunca RN-02 (la IA nunca aprueba). Testeado exhaustivamente: ninguna combinación de chequeos produce un veredicto de auto-aprobación.
+- Ventana de pago (§7.1/§7.2): `isPaymentWindowExpired`, `computePaymentExpiresAt`, `nextDueReminderStepIndex` (espejo puro y testeable de lo que decide `claim_due_lead_payments` en SQL).
+- Referencia corta (§11.5): `generateShortReference`, ≤15 caracteres, determinística.
+- No-retroactividad (calcada de Campañas): `isLeadPaymentEligibleForSettings`.
+
+`npm run check` completo pasa con los 11 casos de paridad en verde.
+
+### Próximas fases (SL-PMO-016 §21)
+
+Fase 3 (Edge Function con adaptadores bank_transfer/payphone_link/datafast_link, webhook, PDF) → Fase 4 (onboarding + `/integraciones`) → Fase 5 (compilador de prompt, ~10 plantillas ya redactadas en §5.7-bis) → Fase 6 (n8n: `citas`/`reuniones` + workflow nuevo `Cobros`) → Fase 7 (dashboard, tab "Cobros") → Fase 8 (prueba en vivo contra Test 3, sujeta a la regla de aprobación de costo de `CLAUDE.md`).
+
+Cada uno existe también en `.docx`, generado desde el `.md`. **El Markdown es la fuente canónica**: se edita el `.md` y se regenera el Word con
+
+```
+python scripts/docs_generation/generate_sl_pmo_cobros_docx.py
+python scripts/docs_generation/generate_sl_pmo_cobros_docx.py --only 016
+```
+
+---
+
+## En esta carpeta
+
+| Archivo | Para qué |
+|---|---|
+| [CONTRATO_API_NEGOCIO_PRODUCTOS.md](CONTRATO_API_NEGOCIO_PRODUCTOS.md) | **Entregable a clientes.** El contrato HTTP que un negocio debe implementar para vender productos con garantía de stock. Autocontenido a propósito: se puede compartir sin el resto |
+| [GUIA_PAYPHONE_PARA_NEGOCIOS.md](GUIA_PAYPHONE_PARA_NEGOCIOS.md) | **Entregable a clientes y guía interna de prueba.** Paso a paso, campo por campo, para crear una aplicación en PayPhone Developers y obtener las credenciales de link de pago. Verificado contra el flujo real del portal el 9-sep-2026 |
+
+**Todavía no hay runbook operativo.** `COBROS_EN_EL_CHAT.md` se creará cuando el módulo exista y haya algo que operar; escribirlo antes sería inventar procedimientos para un sistema que no está construido.
+
+---
+
+## Los cuatro hallazgos que hay que conocer antes de opinar
+
+Están desarrollados en los documentos, pero condicionan cualquier conversación sobre este tema.
+
+**1. El valor no es que ahora se pueda vender.** Es que alrededor de **1 de cada 4 citas agendadas no se presenta**, y hoy el producto agrava ese problema porque es muy eficaz llenando la agenda. Pedir anticipo baja la inasistencia del 12-18 % al 5-7 %, y se puede demostrar con datos que el producto ya tiene. (SL-PMO-016 §1, §3.3)
+
+**2. En Ecuador la revisión humana de comprobantes no es una preferencia, es la única opción.** No existe equivalente al CEP mexicano: el Banco Central opera transferencias en tres lotes diarios sin portal de consulta pública, así que **ningún tercero puede verificar que una transferencia ocurrió**. Eso cambia cuando entre el riel instantáneo cuyo estándar es obligatorio desde el 30 de noviembre de 2026. (SL-PMO-016 §5.8, §5.9)
+
+**3. Una API de catálogo de solo lectura no puede manejar inventario.** El negocio tiene que exponer **reservar, confirmar y liberar**, no un `GET`. Shopify, WooCommerce y VTEX lo hacen así; el estado `committed` de Shopify no es siquiera escribible por API. (SL-PMO-017 §1.2, §4, §5)
+
+**4. Meta prohíbe la cobranza de deudas en WhatsApp**, textualmente y sin importar las licencias que el negocio tenga. Lo que sí es legítimo son recordatorios de pago de primera parte en categoría utility, que además son 6,5 veces más económicos. (SL-PMO-018 §1)
+
+---
+
+## Qué hay que resolver antes de escribir código
+
+Ninguno de los tres se desbloquea programando.
+
+| # | Qué | Quién | Documento |
+|---|---|---|---|
+| 1 | **¿Un SaaS que genera links de pago es una "pasarela de pagos" en Ecuador?** La pregunta exacta a formular está escrita | Abogado ecuatoriano de regulación financiera | SL-PMO-016 §19.1 |
+| 2 | **¿Meta aprueba plantillas utility de recordatorio de pago?** | Enviar 3 plantillas a revisión. Días de costo | SL-PMO-018 §10.1 |
+| 3 | **¿Tres clientes reales pueden exponer los tres verbos de reserva?** | Comercial más técnico del cliente | SL-PMO-017 §19 |
+| 4 | ¿Catálogo y carrito de WhatsApp funcionan en una cuenta ecuatoriana? | Prueba de campo | SL-PMO-017 §3.5 |
+| 5 | ¿El organismo fiscal permite emisión por terceros? | Contador o abogado tributario | SL-PMO-016 §15.12 |
+
+**El punto 2 es el más rentable: cuesta días y puede ahorrar un módulo entero.**
+
+---
+
+## Convención de evidencia en estos documentos
+
+| Marca | Significa |
+|---|---|
+| **[VERIFICADO]** | Comprobado contra fuente primaria: documentación oficial, texto legal, o código de este repositorio |
+| **[VENDOR]** | Publicado por una empresa que se beneficia de la conclusión. Se cita con atribución y **no** se usa como base de ninguna decisión |
+| **[NO VERIFICADO]** | No se pudo confirmar. Se dice qué se intentó, qué impacto tiene si sale mal y quién puede resolverlo |
+
+La distinción importa: las tasas de recuperación publicadas por proveedores en este espacio van del **8 % al 40 % para la misma métrica**, y esa dispersión es en sí el hallazgo.
