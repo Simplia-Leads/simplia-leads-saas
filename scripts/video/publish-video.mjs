@@ -17,7 +17,7 @@
 //   CLOUDFLARE_ACCOUNT_ID=... \
 //   R2_ACCESS_KEY_ID=... R2_SECRET_ACCESS_KEY=... \
 //   R2_BUCKET=simplialeads-help-videos \
-//   SUPABASE_URL=... SUPABASE_SERVICE_ROLE_KEY=... \
+//   SUPABASE_URL=... SUPABASE_SERVICE_ROLE_KEY=... [ADMIN_EMAIL=admin@simpliaconsulting.com] \
 //   node scripts/video/publish-video.mjs <videoNumber> <slug> [--publish]
 //
 // Without --publish, uploads the file and prints the resulting public URL
@@ -25,12 +25,26 @@
 // With --publish, also calls admin_save_help_video with status:"draft" (a
 // human still reviews and flips it to "published" from /admin, same as any
 // Loom video today — this script never auto-publishes).
+//
+// admin_save_help_video requires manage_support, gated behind a REAL
+// platform_admin session — support-api's getAuthProfile calls
+// supabase.auth.getUser(jwt), which never resolves for a bare service-role
+// JWT (there is no matching auth.users row), so passing
+// SUPABASE_SERVICE_ROLE_KEY straight through as the Authorization header
+// always 401s with "Sesión no válida.", no matter how it's sent. Found live
+// 2026-09-09 publishing the full 26-video catalog. Fixed the same way the
+// rest of this repo mints an admin session for headless scripts
+// (scripts/regenerate_bot_version.mjs, lib/capture.mjs): the service-role
+// key mints a real session for ADMIN_EMAIL via the Auth Admin API magiclink
+// flow, and *that* session's access token — never the service-role key
+// itself — is what support-api sees.
 
 import { readFile, stat } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { S3Client, PutObjectCommand } from "@aws-sdk/client-s3";
 import { createClient } from "@supabase/supabase-js";
+import { mintSessionForEmail } from "./lib/capture.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -52,6 +66,7 @@ const {
     R2_PUBLIC_HOST = "videos.simpliaconsulting.com",
     SUPABASE_URL,
     SUPABASE_SERVICE_ROLE_KEY,
+    ADMIN_EMAIL = "admin@simpliaconsulting.com",
 } = process.env;
 
 if (!CLOUDFLARE_ACCOUNT_ID || !R2_ACCESS_KEY_ID || !R2_SECRET_ACCESS_KEY) {
@@ -116,10 +131,14 @@ const main = async () => {
         throw new Error(`No existe ninguna fila help_videos con slug="${slug}". Sembrarla primero (migración) antes de publicar su URL.`);
     }
 
+    // support-api's getAuthProfile needs a real user session, not the bare
+    // service-role JWT — see the header comment for why.
+    const session = await mintSessionForEmail(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, ADMIN_EMAIL);
+
     const response = await fetch(`${SUPABASE_URL}/functions/v1/support-api`, {
         method: "POST",
         headers: {
-            Authorization: `Bearer ${SUPABASE_SERVICE_ROLE_KEY}`,
+            Authorization: `Bearer ${session.access_token}`,
             apikey: SUPABASE_SERVICE_ROLE_KEY,
             "Content-Type": "application/json",
         },

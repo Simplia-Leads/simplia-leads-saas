@@ -110,15 +110,24 @@ Esto sube `scripts/video/out/video-01/video-01.mp4` al bucket R2 en `help/<slug>
 
 El video queda en el estado en que ya estaba (normalmente `draft`) — este script **nunca publica automáticamente**; un humano sigue revisando y cambiando el estado a `Publicado` desde `/admin`, igual que con cualquier video de Loom hoy.
 
-## 5. Pendiente operativo: habilitar R2
+## 5. R2 habilitado — los 26 videos están publicados (2026-09-09)
 
-**Cloudflare R2 no está habilitado todavía en la cuenta** (`Please enable R2 through the Cloudflare Dashboard. [code: 10042]`, verificado con `wrangler r2 bucket list` el 4 de septiembre de 2026). Es un paso de activación de producto a nivel de cuenta que Cloudflare exige hacer una vez desde el dashboard — no existe una API para esa primera activación. Con R2 habilitado:
+**Cerrado.** R2 se habilitó desde el dashboard de Cloudflare (aprobado por el equipo con una nota de decisión que cubría qué es, por qué esta opción y no otra, y el costo real esperado — $0.00/mes con el tamaño del catálogo). El aviso `Please enable R2 through the Cloudflare Dashboard. [code: 10042]` (visto con `wrangler r2 bucket list` el 4 de septiembre) ya no aplica; el panel mostró además que esta cuenta había tenido R2 activo antes y la suscripción se había retirado en algún momento — reactivarla no cambió el costo esperado, sigue partiendo de $0.00 sujeto a los mismos límites gratuitos.
 
-1. Crear el bucket (nombre sugerido: `simplialeads-help-videos`).
-2. Añadir un dominio personalizado al bucket: `videos.simpliaconsulting.com` (misma zona que ya administra el proyecto) — esto es lo que hace que las URLs sean `https://videos.simpliaconsulting.com/help/<slug>.mp4` en vez de la URL cruda de R2, y es exactamente el host que `src/domain/support/helpVideoUrl.ts`/`supabase/functions/_shared/help-video-url.ts` ya tienen en su allowlist (`HELP_VIDEO_OWN_HOST`).
-3. Correr `publish-video.mjs` (§4) para el Video 1 ya compilado.
+Lo que se hizo, en orden:
 
-Ninguna otra pieza depende de este paso: el pipeline de compilación (§3), la validación de URL en el backend, y el reproductor en `/ayuda` ya están completos y probados.
+1. Bucket creado: `simplialeads-help-videos` (región `Eastern North America (ENAM)`, automática).
+2. Token de API de R2 generado con permiso **Object Read & Write**, alcance limitado a ese bucket únicamente (nunca al bucket `simplia-leads-backups`, que guarda backups cifrados de otra función del proyecto).
+3. Dominio personalizado `videos.simpliaconsulting.com` conectado desde el bucket → Settings → Custom Domains — como la zona `simpliaconsulting.com` ya está en la misma cuenta de Cloudflare, el propio dashboard crea el registro CNAME solo, sin necesitar un token con permiso de escritura en DNS.
+4. Los 26 videos subidos y los 26 registrados en `help_videos.video_url` con `publish-video.mjs <N> <slug> --publish` (§4) — ver el bug de autenticación real que esto destapó, corregido en el propio script, más abajo.
+5. Verificado con `curl -I` contra las 26 URLs: **26/26 responden HTTP 200**.
+6. El equipo marcó los 26 como `published` desde `/admin` → Soporte → Contenido.
+
+**Pendiente, y es decisión de negocio, no técnica:** `help_center_settings.videos_enabled` sigue en `false` — la pestaña "Videos guía" de `/ayuda` sigue mostrando "Próximamente" hasta que un `platform_admin` encienda ese interruptor desde `/admin` → Soporte → Contenido. El mínimo de 12 ya está superado (26).
+
+### El bug real que esto destapó
+
+La primera corrida de `publish-video.mjs --publish` subió los 26 videos a R2 sin problema, pero **los 26 registros en `help_videos` fallaron con 401 "Sesión no válida."** — el script enviaba `SUPABASE_SERVICE_ROLE_KEY` directo como `Authorization: Bearer` hacia `support-api`, y eso nunca puede funcionar: `getAuthProfile` llama `supabase.auth.getUser(jwt)`, que solo resuelve un JWT atado a una fila real de `auth.users` — un JWT de `service_role` no tiene ninguna. El arreglo reutiliza el mismo patrón que ya usa el resto del repo para scripts sin navegador (`scripts/regenerate_bot_version.mjs`, `lib/capture.mjs`): el service-role key se usa **solo** para mintear una sesión real de un `platform_admin` (`ADMIN_EMAIL`, por defecto `admin@simpliaconsulting.com`) vía la Admin API de Auth, y es el `access_token` de esa sesión — nunca el service-role key en sí — el que viaja a `support-api`.
 
 ## 6. Capturas reales de la aplicación (`capture.mjs`)
 
