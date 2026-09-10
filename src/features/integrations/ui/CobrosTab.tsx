@@ -1,6 +1,7 @@
 import { FormEvent, useEffect, useState } from "react";
+import { Link } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { CreditCard, KeyRound, Landmark, Plus, Save, ShieldCheck, Trash2 } from "lucide-react";
+import { CreditCard, KeyRound, Landmark, Plus, RefreshCw, Save, ShieldCheck, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
@@ -11,7 +12,11 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { PasswordInput } from "@/shared/ui/forms/PasswordInput";
 import { useAuth } from "@/context/useAuth";
-import { fetchLeadPaymentSettings, saveLeadPaymentSettings } from "@/infrastructure/supabase/LeadPaymentSettingsClient";
+import {
+    fetchLeadPaymentSettings,
+    regenerateBotPrompt,
+    saveLeadPaymentSettings,
+} from "@/infrastructure/supabase/LeadPaymentSettingsClient";
 import { getPayphoneCredentialsStatus, savePayphoneCredentials } from "@/infrastructure/supabase/PayphoneCredentialsClient";
 import {
     DEFAULT_LEAD_PAYMENT_SETTINGS,
@@ -64,6 +69,9 @@ export const CobrosTab = () => {
     const [payphoneStoreId, setPayphoneStoreId] = useState("");
     const [savingCredentials, setSavingCredentials] = useState(false);
     const [credentialsError, setCredentialsError] = useState<string | null>(null);
+    const [needsRegenerate, setNeedsRegenerate] = useState(false);
+    const [regenerating, setRegenerating] = useState(false);
+    const [regenerateError, setRegenerateError] = useState<string | null>(null);
 
     useEffect(() => {
         if (settingsQuery.data) setForm(settingsQuery.data);
@@ -99,20 +107,53 @@ export const CobrosTab = () => {
         setForm((prev) => ({ ...prev, bankAccounts: [...prev.bankAccounts, { ...EMPTY_BANK_ACCOUNT }] }));
     };
 
+    const sameMethods = (a: ImplementedPaymentMethod[], b: ImplementedPaymentMethod[]) =>
+        a.length === b.length && [...a].sort().every((m, i) => m === [...b].sort()[i]);
+
     const handleSave = async (event: FormEvent<HTMLFormElement>) => {
         event.preventDefault();
         if (!canSave || saving || !organizationId) return;
+        // Lo único que el prompt compilado del bot realmente lee de Cobros es
+        // enabled + enabledMethods (ver onboarding-bre-api: loadBotSettingsData
+        // arma { enabled, methods } — nada de cuentas bancarias ni credenciales).
+        // Comparar contra el valor recién cargado del servidor, antes de esta
+        // edición, es lo que decide si hace falta avisar que hay que regenerar.
+        const previousEnabled = settingsQuery.data?.enabled ?? DEFAULT_LEAD_PAYMENT_SETTINGS.enabled;
+        const previousMethods = settingsQuery.data?.enabledMethods ?? [];
         setSaving(true);
         setSaveError(null);
         try {
             const saved = await saveLeadPaymentSettings(organizationId, form);
             setForm(saved);
             void queryClient.invalidateQueries({ queryKey: SETTINGS_QUERY_KEY });
+            if (saved.enabled !== previousEnabled || !sameMethods(saved.enabledMethods, previousMethods)) {
+                setNeedsRegenerate(true);
+            }
             toast.success("Configuración de Cobros guardada");
         } catch (error) {
             setSaveError(error instanceof Error ? error.message : "No se pudo guardar la configuración.");
         } finally {
             setSaving(false);
+        }
+    };
+
+    const handleRegenerate = async () => {
+        if (regenerating) return;
+        setRegenerating(true);
+        setRegenerateError(null);
+        try {
+            const result = await regenerateBotPrompt();
+            const includesPaymentBlock = result.changedBlocks.includes("payment_block");
+            toast.success(
+                includesPaymentBlock
+                    ? "Prompt actualizado con los cambios de Cobros. Ve a Asistente de Ventas para revisarlo y publicarlo."
+                    : "Prompt recompilado. Ve a Asistente de Ventas para revisarlo y publicarlo.",
+            );
+            setNeedsRegenerate(false);
+        } catch (error) {
+            setRegenerateError(error instanceof Error ? error.message : "No se pudo actualizar el asistente.");
+        } finally {
+            setRegenerating(false);
         }
     };
 
@@ -382,6 +423,37 @@ export const CobrosTab = () => {
                     </CardContent>
                 </Card>
             </form>
+
+            {needsRegenerate ? (
+                <Card className="border-amber-400">
+                    <CardContent className="flex flex-wrap items-center justify-between gap-3 pt-6">
+                        <div className="space-y-1">
+                            <p className="text-sm font-medium text-[#071D4F]">
+                                Encendiste, apagaste o cambiaste los métodos de Cobros — el bot todavía no lo sabe.
+                            </p>
+                            <p className="text-xs text-muted-foreground">
+                                Actualiza el asistente y luego revisa y publica el cambio desde{" "}
+                                <Link to="/asistente-de-ventas" className="underline">
+                                    Asistente de Ventas
+                                </Link>
+                                . Esto no tiene costo, salvo que también tengas sedes pendientes de geolocalizar —
+                                en ese caso usa la clave de OpenAI del propio negocio, nunca la de Simplia.
+                            </p>
+                            {regenerateError ? <p className="text-xs text-destructive">{regenerateError}</p> : null}
+                        </div>
+                        <Button
+                            type="button"
+                            variant="outline"
+                            className="gap-2"
+                            onClick={() => void handleRegenerate()}
+                            disabled={regenerating}
+                        >
+                            <RefreshCw className={`h-4 w-4 ${regenerating ? "animate-spin" : ""}`} />
+                            {regenerating ? "Actualizando..." : "Actualizar el asistente ahora"}
+                        </Button>
+                    </CardContent>
+                </Card>
+            ) : null}
 
             {usesPayphone ? (
                 <Card>

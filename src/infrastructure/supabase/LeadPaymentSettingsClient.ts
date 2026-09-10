@@ -1,4 +1,5 @@
 import { supabase } from "@/lib/supabase";
+import { invokeAuthenticatedFunction } from "@/infrastructure/supabase/EdgeFunctionClient";
 import {
   DEFAULT_LEAD_PAYMENT_SETTINGS,
   IMPLEMENTED_PAYMENT_METHODS,
@@ -120,4 +121,19 @@ export async function saveLeadPaymentSettings(
     throw new Error(error.message);
   }
   return toForm(data as unknown as PaymentSettingsRow);
+}
+
+/**
+ * Recompila el prompt del bot (onboarding-bre-api → `regenerate_bot_settings`)
+ * para que el compilador vuelva a leer `organization_payment_settings` con
+ * su valor actual. NO publica nada — deja un `candidate` de settings, igual
+ * que cualquier guardado en Ajustes → Bot, así que el negocio debe ir ahí a
+ * revisar el diff y presionar "Publicar" antes de que el bot en vivo cambie.
+ *
+ * Es determinístico (sin IA) salvo que el negocio ADEMÁS tenga sedes con
+ * geoenriquecimiento pendiente desde Ajustes → Sedes — eso sí usa la propia
+ * clave `openai_api_key_app` del negocio (SL-PMO-010), nunca la de Simplia.
+ */
+export async function regenerateBotPrompt(): Promise<{ changedBlocks: string[]; warnings: string[] }> {
+  return invokeAuthenticatedFunction("onboarding-bre-api", { action: "regenerate_bot_settings" });
 }

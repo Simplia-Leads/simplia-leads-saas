@@ -7751,7 +7751,7 @@ serve(async (req) => {
         // negocio; solo tras activación de Chatwoot; las ediciones NUNCA invalidan artefactos
         // (a diferencia del wizard) — crean una nueva versión candidate source='settings'.
 
-        const settingsActions = new Set(["get_bot_settings", "update_bot_settings_module", "publish_prompt_version", "rollback_prompt_version", "compare_prompt_versions", "toggle_bot_enabled", "update_service_hours"]);
+        const settingsActions = new Set(["get_bot_settings", "update_bot_settings_module", "regenerate_bot_settings", "publish_prompt_version", "rollback_prompt_version", "compare_prompt_versions", "toggle_bot_enabled", "update_service_hours"]);
 
         if (settingsActions.has(action)) {
             assert(role === "company_owner" || role === "company_admin", "Solo administradores del negocio pueden gestionar los ajustes del bot.", 403);
@@ -8148,6 +8148,21 @@ serve(async (req) => {
 
             if (action === "get_bot_settings") {
                 return json({ settings: await buildBotSettingsPayload() });
+            }
+
+            // Recompila el prompt sin editar ningún módulo — para cuando algo FUERA
+            // de Ajustes → Bot cambió un dato que el compilador consume (hoy: Cobros
+            // en /integraciones, organization_payment_settings). Es el mismo
+            // createSettingsCandidate() que update_bot_settings_module ya usa, así
+            // que el candidate resultante sigue exigiendo "Publicar" en Ajustes →
+            // Bot antes de afectar al bot en vivo — nunca se auto-publica aquí.
+            if (action === "regenerate_bot_settings") {
+                const result = await createSettingsCandidate("manual_refresh", {});
+                return json({
+                    settings: await buildBotSettingsPayload(),
+                    changedBlocks: result.changedBlocks,
+                    warnings: result.warnings,
+                });
             }
 
             if (action === "update_bot_settings_module") {
