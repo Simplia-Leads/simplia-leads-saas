@@ -7,6 +7,8 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useAuth } from "@/context/useAuth";
 import { listChannels } from "@/infrastructure/supabase/OrganizationIntegrationsClient";
 import { PageHeader } from "@/shared/ui/brand";
+import { isFeatureLockedForTier } from "@/domain/billing/planTier";
+import { PlanLockedOverlay } from "@/shared/ui/PlanLockedOverlay";
 import { resolveEffectiveTier } from "../model/integrationsModel";
 import {
     INTEGRATIONS_TAB_PARAM,
@@ -16,6 +18,7 @@ import {
 } from "../model/integrationsTabs";
 import { ChannelsTab } from "./ChannelsTab";
 import { MetaIntegrationsTab } from "./MetaIntegrationsTab";
+import { CobrosTab } from "./CobrosTab";
 import { WidgetSnippetDialog } from "./WidgetSnippetDialog";
 
 const CHANNELS_QUERY_KEY = ["integrations", "channels"];
@@ -102,8 +105,8 @@ const IntegrationsPage = () => {
             />
 
             <Tabs value={activeTab} onValueChange={handleTabChange} className="space-y-6">
-                <TabsList className="grid h-auto w-full grid-cols-1 gap-1 sm:grid-cols-2 lg:w-auto">
-                    {(["canales", "meta"] as IntegrationsTab[]).map((tab) => (
+                <TabsList className="grid h-auto w-full grid-cols-1 gap-1 sm:grid-cols-3 lg:w-auto">
+                    {(["canales", "meta", "cobros"] as IntegrationsTab[]).map((tab) => (
                         <TabsTrigger key={tab} value={tab}>
                             {integrationsTabLabel(tab)}
                         </TabsTrigger>
@@ -122,6 +125,25 @@ const IntegrationsPage = () => {
 
                 <TabsContent value="meta" className="space-y-6">
                     <MetaIntegrationsTab tier={tier} />
+                </TabsContent>
+
+                <TabsContent value="cobros" className="space-y-6">
+                    {/*
+                      El candado es solo la vista bloqueada: el control real es
+                      la RLS de organization_payment_settings, que rechaza la
+                      escritura de una organización en prueba aunque llame
+                      directo a PostgREST.
+                    */}
+                    {isFeatureLockedForTier(tier, "lead_payments") ? (
+                        <PlanLockedOverlay
+                            title="Cobros en el chat"
+                            description="Cobrar a tus clientes dentro de la conversación se habilita en el plan completo."
+                        >
+                            <CobrosTab />
+                        </PlanLockedOverlay>
+                    ) : (
+                        <CobrosTab />
+                    )}
                 </TabsContent>
             </Tabs>
 

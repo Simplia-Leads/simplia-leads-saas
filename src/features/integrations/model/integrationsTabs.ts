@@ -1,9 +1,11 @@
 /**
- * Las dos pestañas de /integraciones. "Canales" son los inboxes de Chatwoot
+ * Las tres pestañas de /integraciones. "Canales" son los inboxes de Chatwoot
  * (SL-PMO-013); "Meta Ads y CAPI" es la publicidad y los eventos de conversión
- * (SL-PMO-014), que NO son un canal de conversación — de ahí que vivan aparte.
+ * (SL-PMO-014), que NO son un canal de conversación; "Cobros" es que el lead
+ * le pague al negocio dentro del chat (SL-PMO-016) — dirección de dinero
+ * opuesta a la facturación de Simplia, de ahí que viva aparte de las otras dos.
  */
-export const INTEGRATIONS_TABS = ["canales", "meta"] as const;
+export const INTEGRATIONS_TABS = ["canales", "meta", "cobros"] as const;
 
 export type IntegrationsTab = (typeof INTEGRATIONS_TABS)[number];
 
@@ -13,6 +15,7 @@ export const INTEGRATIONS_TAB_PARAM = "tab";
 const TAB_LABELS: Record<IntegrationsTab, string> = {
     canales: "Canales",
     meta: "Meta Ads y CAPI",
+    cobros: "Cobros",
 };
 
 export const integrationsTabLabel = (tab: IntegrationsTab): string => TAB_LABELS[tab];

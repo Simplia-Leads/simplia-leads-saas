@@ -85,6 +85,17 @@ Con el token de gestión de Supabase (provisto por el usuario) se cerraron los t
 
 Configurar `payphone_link_token`/`payphone_link_store_id` por negocio en el vault sigue pendiente de una UI (Fase 4) — Test 3 ya las tiene fijadas a mano para seguir probando, y `organization_payment_settings` de Test 3 quedó `enabled = true` (modo `fixed`, USD 1.00) como base de pruebas continuas.
 
+### Fase 4 — pantalla de configuración (código listo, sin desplegar al Worker todavía)
+
+`/integraciones → Cobros`, tercera pestaña junto a Canales y Meta Ads y CAPI. El negocio activa Cobros, elige qué métodos ofrece (transferencia, link de PayPhone — Datafast/DeUna/Kushki quedan en el CHECK de la base para cuando se implementen, pero el formulario todavía no los ofrece), define el monto (fijo o porcentaje), agrega sus cuentas bancarias, y pega sus propias credenciales de PayPhone Links.
+
+- `src/domain/payments/paymentSettingsForm.ts` — espejo de los CHECK reales de `organization_payment_settings`, validación antes de mandar la petición.
+- `src/infrastructure/supabase/LeadPaymentSettingsClient.ts` — lectura/escritura DIRECTA por PostgREST (mismo patrón que `CampaignSettingsClient.ts`: la RLS de la Fase 1 ya trae el candado de plan pagado dentro de la propia policy).
+- `src/infrastructure/supabase/PayphoneCredentialsClient.ts` + dos acciones nuevas en `lead-payments-api` (`save_payphone_credentials`/`get_payphone_credentials_status`) — las credenciales SÍ van por la función de borde porque `set_organization_secret` solo lo puede ejecutar `service_role` (verificado contra la base viva), nunca el navegador directo.
+- `src/features/integrations/ui/CobrosTab.tsx`, detrás de `PlanLockedOverlay` igual que Meta Ads y CAPI — el candado real sigue siendo la RLS, esto es solo la vista.
+
+**`npm run check` completo pasa** (typecheck, funciones, tests — incluida la corrección de `integrationsTabs.test.mjs`, que asumía "exactamente dos pestañas"). **No se probó en un navegador real** — el patrón replica exactamente `CampaignSettingsClient`/`MetaCapiConfigCard`, ya probados en producción, pero eso no sustituye una prueba visual real, que queda pendiente. **Tampoco se desplegó el Worker de Cloudflare** (`leads.simpliaconsulting.com`) — el código está commiteado y pusheado a `main`, pero publicarlo en el sitio requiere `npm run build && wrangler deploy` con credenciales de Cloudflare que no están disponibles en este entorno.
+
 ### Próximas fases (SL-PMO-016 §21)
 
 Fase 4 (onboarding + `/integraciones`) → Fase 5 (compilador de prompt, ~10 plantillas ya redactadas en §5.7-bis) → Fase 6 (n8n: `citas`/`reuniones` + workflow nuevo `Cobros`, primer consumidor real de `lead-payments-api`) → Fase 7 (dashboard, tab "Cobros") → Fase 8 (prueba en vivo contra Test 3, sujeta a la regla de aprobación de costo de `CLAUDE.md`).

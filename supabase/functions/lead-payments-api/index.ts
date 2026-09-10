@@ -597,6 +597,66 @@ async function adminDecideReview(supabase: SupabaseClient, req: Request, body: U
 }
 
 // ---------------------------------------------------------------------------
+// save_payphone_credentials / get_payphone_credentials_status — el negocio
+// (autenticado) guarda su propio token+storeId de PayPhone Links desde
+// /integraciones → Cobros. Van por aquí y no por escritura directa porque
+// set_organization_secret solo lo puede ejecutar service_role (verificado
+// contra la base viva) — mismo motivo que Meta CAPI hace lo mismo con su
+// access token.
+// ---------------------------------------------------------------------------
+
+async function requireOrgAccess(supabase: SupabaseClient, req: Request, organizationId: string): Promise<string> {
+    const authHeader = req.headers.get("Authorization") ?? "";
+    const jwt = authHeader.replace(/^Bearer\s+/i, "");
+    const { data: userData, error: userError } = await supabase.auth.getUser(jwt);
+    if (userError || !userData?.user) throw httpError(401, "Sesión no válida.");
+
+    const { data: isMember } = await supabase.rpc("is_organization_member", { target_organization_id: organizationId } as never);
+    const { data: isPlatformAdmin } = await supabase.rpc("check_is_platform_admin");
+    if (!isMember && !isPlatformAdmin) throw httpError(403, "No tienes acceso a este negocio.");
+    return userData.user.id;
+}
+
+async function savePayphoneCredentials(supabase: SupabaseClient, req: Request, body: UnknownRecord): Promise<UnknownRecord> {
+    const organizationId = cleanText(body.organizationId);
+    const token = cleanText(body.token);
+    const storeId = cleanText(body.storeId);
+    if (!organizationId) throw httpError(422, "organizationId es obligatorio.");
+    if (!token && !storeId) throw httpError(422, "Ingresa el token o el storeId — al menos uno.");
+    await requireOrgAccess(supabase, req, organizationId);
+
+    if (token) {
+        const { error } = await supabase.rpc("set_organization_secret", {
+            p_organization_id: organizationId,
+            p_secret_key: "payphone_link_token",
+            p_secret_value: token,
+        });
+        if (error) throw httpError(500, `No se pudo guardar el token: ${error.message}`);
+    }
+    if (storeId) {
+        const { error } = await supabase.rpc("set_organization_secret", {
+            p_organization_id: organizationId,
+            p_secret_key: "payphone_link_store_id",
+            p_secret_value: storeId,
+        });
+        if (error) throw httpError(500, `No se pudo guardar el storeId: ${error.message}`);
+    }
+    return { ok: true };
+}
+
+async function getPayphoneCredentialsStatus(supabase: SupabaseClient, req: Request, body: UnknownRecord): Promise<UnknownRecord> {
+    const organizationId = cleanText(body.organizationId);
+    if (!organizationId) throw httpError(422, "organizationId es obligatorio.");
+    await requireOrgAccess(supabase, req, organizationId);
+
+    const [{ data: token }, { data: storeId }] = await Promise.all([
+        supabase.rpc("get_organization_secret", { p_organization_id: organizationId, p_secret_key: "payphone_link_token" }),
+        supabase.rpc("get_organization_secret", { p_organization_id: organizationId, p_secret_key: "payphone_link_store_id" }),
+    ]);
+    return { hasToken: Boolean(cleanText(token)), hasStoreId: Boolean(cleanText(storeId)) };
+}
+
+// ---------------------------------------------------------------------------
 // issue_sale_document — n8n, DESPUÉS de que el pago quedó 'paid' y el lead ya
 // dio (o declinó dar) sus datos de facturación (§15.5: nunca antes de
 // confirmar el pago). Genera el PDF, lo sube, y devuelve una URL firmada para
@@ -706,6 +766,12 @@ serve(async (req) => {
 
         if (action === "admin_decide_review") {
             return jsonResponse(await adminDecideReview(supabase, req, body));
+        }
+        if (action === "save_payphone_credentials") {
+            return jsonResponse(await savePayphoneCredentials(supabase, req, body));
+        }
+        if (action === "get_payphone_credentials_status") {
+            return jsonResponse(await getPayphoneCredentialsStatus(supabase, req, body));
         }
 
         // Toda otra acción es máquina-a-máquina (n8n).

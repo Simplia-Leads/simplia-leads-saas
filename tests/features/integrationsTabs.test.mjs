@@ -20,10 +20,11 @@ const test = (name, fn) => {
     }
 };
 
-test("the page exposes exactly two tabs, channels first", () => {
-    assert.deepEqual(INTEGRATIONS_TABS, ["canales", "meta"]);
+test("the page exposes exactly three tabs, channels first", () => {
+    assert.deepEqual(INTEGRATIONS_TABS, ["canales", "meta", "cobros"]);
     assert.equal(integrationsTabLabel("canales"), "Canales");
     assert.equal(integrationsTabLabel("meta"), "Meta Ads y CAPI");
+    assert.equal(integrationsTabLabel("cobros"), "Cobros");
 });
 
 // El enlace "Configurar en Integraciones" de Tendencias apunta a

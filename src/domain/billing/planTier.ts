@@ -14,12 +14,16 @@ export type PlanTier = "trial" | "paid";
 // - Asistente de Ventas → "Configuración del asistente" (prompt editing/publish)
 // - Conversaciones: replying to a lead, changing its label and toggling the
 //   `agente` bot switch. A trial still SEES the whole history, read-only.
+// - Cobros (SL-PMO-016): a trial cannot charge real money to a real consumer
+//   — the real gate is the RLS write policy on organization_payment_settings
+//   (organization_plan_tier = 'paid'), this is only the UI overlay.
 export type TrialLockedFeature =
     | "meta_ads_insights"
     | "meta_capi"
     | "website_channel"
     | "assistant_config"
-    | "conversation_panel";
+    | "conversation_panel"
+    | "lead_payments";
 
 export const isFeatureLockedForTier = (tier: PlanTier, _feature: TrialLockedFeature): boolean =>
     tier === "trial";
