@@ -98,6 +98,14 @@ Configurar `payphone_link_token`/`payphone_link_store_id` por negocio en el vaul
 
 **Desplegado al Worker de Cloudflare y verificado en el dominio real, 9-sep-2026**: `npm run build` (con el `.env` local, que ya trae `VITE_GRAFANA_FARO_URL`/`VITE_TURNSTILE_SITE_KEY` — verificado que ambos quedaron en el bundle, la comprobación que `CLAUDE.md` pide explícitamente) + `wrangler deploy` con el token de Cloudflare. Verificado con una petición HTTP real a `https://leads.simpliaconsulting.com/assets/IntegrationsPage-BW3unRPc.js`: HTTP 200, el archivo contiene la palabra "Cobros" — la pestaña nueva está en vivo, no solo commiteada.
 
+### Fase 5 — bloque de prompt: contenido listo, ensamblaje pendiente (deliberadamente)
+
+`supabase/functions/_shared/lead-payments-prompt-block.ts` — `buildPaymentBlock()` con las once plantillas `PLANTILLA_PAGO_*` de §5.7-bis (texto verificado byte a byte contra el documento) + las reglas de compuerta blanda de §5.6. Registrado en las cuatro bandas de paridad (CHECK de `bre.prompt_blocks`, `BrePromptBlockKey`, `PROMPT_BLOCK_LABELS`, `promptBlockKeysParity.test.mjs`).
+
+**Deliberadamente NO conectado todavía a `buildAppointmentCompiledPrompt`/`buildMeetingCompiledPrompt`** — las dos funciones que arman el prompt real que recibe el modelo. Investigando cómo `qualifying_tree_block` (el bloque más parecido) se conecta, se encontró que su contenido se referencia en **más de 8 puntos distintos** dentro de esas dos funciones, incluida la numeración del "ORDEN FINAL OBLIGATORIO DEL FLUJO" — la misma superficie que ya produjo el bug documentado en `CLAUDE.md`: una plantilla de bienvenida que contradecía el árbol de preguntas hacía que el bot se lo saltara la mitad de las veces, con dos intentos fallidos de arreglarlo por el lado equivocado antes de encontrar la causa real.
+
+Conectar `payment_block` ahí exige el mismo nivel de cuidado — y una verificación real contra el bot en vivo, que es precisamente lo que la regla de aprobación de costo de `CLAUDE.md` exige antes de ejecutar (`docs/qa/BATERIA_CONVERSACIONAL.md`). Por eso se detuvo aquí: el bloque existe, está probado de forma aislada, y no representa ningún riesgo mientras tanto porque **el compilador no lo emite en ningún prompt real todavía** — es trabajo real pero incompleto a propósito, no un descuido.
+
 ### Próximas fases (SL-PMO-016 §21)
 
 Fase 4 (onboarding + `/integraciones`) → Fase 5 (compilador de prompt, ~10 plantillas ya redactadas en §5.7-bis) → Fase 6 (n8n: `citas`/`reuniones` + workflow nuevo `Cobros`, primer consumidor real de `lead-payments-api`) → Fase 7 (dashboard, tab "Cobros") → Fase 8 (prueba en vivo contra Test 3, sujeta a la regla de aprobación de costo de `CLAUDE.md`).
