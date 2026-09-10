@@ -132,7 +132,10 @@ async function loadEnabledSettings(supabase: SupabaseClient, organizationId: str
 }
 
 async function assertOrganizationIsPaid(supabase: SupabaseClient, organizationId: string): Promise<void> {
-    const { data: tier } = await supabase.rpc("organization_plan_tier", { organization_id: organizationId } as never);
+    // La firma real es organization_plan_tier(p_organization_id uuid) — un
+    // nombre de parámetro equivocado aquí no da error, PostgREST solo
+    // devuelve data=null, y null !== 'paid' rechazaba SIEMPRE en silencio.
+    const { data: tier } = await supabase.rpc("organization_plan_tier", { p_organization_id: organizationId } as never);
     if (tier !== "paid") {
         throw httpError(402, "Cobros solo está disponible en plan pagado — la prueba gratuita no puede cobrar dinero real a un consumidor.");
     }
@@ -382,16 +385,23 @@ async function createPayphoneLink(supabase: SupabaseClient, body: UnknownRecord)
         }),
     });
     const raw = await response.text();
-    let payload: UnknownRecord = {};
+    // [VERIFICADO EN VIVO el 9-sep-2026 contra Test 3]: POST /api/Links NO
+    // devuelve un objeto con un campo — el cuerpo ENTERO es un string JSON
+    // plano con la URL corta ("https://ppls.me/..."). Se comprueba ese caso
+    // primero; los otros nombres quedan como red de seguridad por si un modo
+    // de la API (producción vs prueba, u otra versión) sí envuelve en objeto.
+    let parsed: unknown = null;
     try {
-        payload = JSON.parse(raw || "{}");
+        parsed = JSON.parse(raw || "null");
     } catch {
-        payload = { rawText: raw };
+        parsed = null;
     }
     if (!response.ok) {
         throw httpError(502, `PayPhone rechazó la creación del link (HTTP ${response.status}): ${raw.slice(0, 300)}`);
     }
+    const payload: UnknownRecord = typeof parsed === "object" && parsed !== null ? (parsed as UnknownRecord) : {};
     const payUrl =
+        (typeof parsed === "string" ? cleanText(parsed) : "") ||
         cleanText(payload.paylink) ||
         cleanText(payload.payWithPayPhone) ||
         cleanText(payload.paymentUrl) ||
@@ -408,7 +418,7 @@ async function createPayphoneLink(supabase: SupabaseClient, body: UnknownRecord)
         provider: "payphone_link",
         pay_url: payUrl,
         expires_at: expiresAt.toISOString(),
-        metadata: { ...(intent.metadata as UnknownRecord), payphone_link_response: payload },
+        metadata: { ...(intent.metadata as UnknownRecord), payphone_link_response: parsed },
     });
 }
 

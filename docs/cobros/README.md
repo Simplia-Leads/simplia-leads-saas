@@ -71,10 +71,19 @@ Migración `20260909120000_lead_payments_services_phase1.sql`, aplicada directam
 
 **`database.types.ts` sigue sin regenerarse a propósito**: pesa 359 KB, demasiado para desplegar inline sin el CLI (que necesita un token de gestión no disponible en este entorno). La función usa un cliente de Supabase sin el genérico `<Database>` — mismo patrón de "deuda heredada" que ya toleran `payments-onboarding-api`/`billing-email-webhook` en el ratchet de tipos.
 
-**Pendiente, documentado, no bloqueante todavía**:
-- `LEAD_PAYMENTS_WORKER_SECRET` — el secreto que protege las acciones invocadas por n8n no se pudo fijar (requiere el token de gestión de Supabase, no disponible aquí). No bloquea nada hoy porque n8n todavía no llama a esta función (eso es Fase 6). Fijarlo con `supabase secrets set LEAD_PAYMENTS_WORKER_SECRET=<valor> --project-ref imfgvtcqisknzuyzhsur` en cuanto se tenga el token.
-- **[NO VERIFICADO]** La forma exacta de la respuesta de `POST /api/Links` de PayPhone (qué campo trae el link) — la prueba en vivo del 9-sep-2026 confirmó que el link llega, pero no quedó registrado el nombre del campo. `createPayphoneLink` busca varios nombres plausibles y falla explícito si ninguno aparece, en vez de asumir uno.
-- Configurar `payphone_link_token`/`payphone_link_store_id` por negocio en el vault sigue pendiente de una UI (Fase 4); mientras tanto se pueden fijar a mano con `set_organization_secret` para pruebas puntuales.
+### Cerrado el mismo día: token de gestión disponible, tres hallazgos reales
+
+Con el token de gestión de Supabase (provisto por el usuario) se cerraron los tres pendientes de arriba:
+
+1. **`LEAD_PAYMENTS_WORKER_SECRET` fijado** vía `supabase secrets set`.
+2. **`database.types.ts` regenerado** con las 7 tablas de Cobros — reaplicados a mano los dos parches de nulabilidad que la regeneración de rutina siempre borra (ver `tests/features/databaseTypesRpcNullability.test.mjs`); 24/24 funciones pasan `deno check` estricto.
+3. **[VERIFICADO EN VIVO el 9-sep-2026, contra Test 3, con credenciales reales de PayPhone en modo Prueba]**: `POST /api/Links` **NO** devuelve un objeto con un campo — el cuerpo entero es un string JSON plano con la URL corta (`"https://ppls.me/2xglsjrTi1VnVnYHA2Yhg"`). El parseo defensivo original (buscar `paylink`/`payWithPayPhone`/etc.) nunca iba a encontrar nada porque la respuesta ni siquiera es un objeto; corregido para comprobar primero si el cuerpo entero es un string, dejando los nombres de campo como red de seguridad por si otro modo de la API sí envuelve en objeto. Prueba real completa: `create_intent` → `create_payphone_link` → link real generado y guardado (`awaiting_payment`, `pay_url` poblado) → intención de diagnóstico borrada al terminar.
+
+**Dos bugs reales más, encontrados haciendo esta prueba real (no hipotéticos)**:
+- La lista blanca de `organization_integration_secrets.secret_key` no incluía `payphone_link_token`/`payphone_link_store_id` — sin ampliarla, `set_organization_secret` fallaba con un error de CHECK constraint. Corregido en una migración (`20260910010000_payphone_link_secret_keys.sql`).
+- `assertOrganizationIsPaid` llamaba a `organization_plan_tier` con el nombre de parámetro equivocado (`organization_id` en vez de `p_organization_id`, la firma real verificada contra `pg_proc`) — PostgREST no daba error visible, simplemente `data` volvía `null`, así que **todo negocio pagado era rechazado como si fuera de prueba**. Corregido y verificado: Test 3 (plan pagado) ya puede crear cobros.
+
+Configurar `payphone_link_token`/`payphone_link_store_id` por negocio en el vault sigue pendiente de una UI (Fase 4) — Test 3 ya las tiene fijadas a mano para seguir probando, y `organization_payment_settings` de Test 3 quedó `enabled = true` (modo `fixed`, USD 1.00) como base de pruebas continuas.
 
 ### Próximas fases (SL-PMO-016 §21)
 
