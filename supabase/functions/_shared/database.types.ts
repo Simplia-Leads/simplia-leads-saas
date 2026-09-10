@@ -7358,6 +7358,299 @@ export type Database = {
           },
         ]
       }
+      lead_payment_events: {
+        Row: {
+          caused_by: string
+          created_at: string
+          id: string
+          lead_payment_intent_id: string
+          metadata: Json
+          new_status: string
+          organization_id: string
+          previous_status: string | null
+          reason: string | null
+        }
+        Insert: {
+          caused_by: string
+          created_at?: string
+          id?: string
+          lead_payment_intent_id: string
+          metadata?: Json
+          new_status: string
+          organization_id: string
+          previous_status?: string | null
+          reason?: string | null
+        }
+        Update: {
+          caused_by?: string
+          created_at?: string
+          id?: string
+          lead_payment_intent_id?: string
+          metadata?: Json
+          new_status?: string
+          organization_id?: string
+          previous_status?: string | null
+          reason?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "lead_payment_events_lead_payment_intent_id_fkey"
+            columns: ["lead_payment_intent_id"]
+            isOneToOne: false
+            referencedRelation: "lead_payment_intents"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "lead_payment_events_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      lead_payment_intents: {
+        Row: {
+          amount_confirmed_cents: number | null
+          amount_expected_cents: number
+          bank_account_snapshot: Json | null
+          bre_project_id: string | null
+          catalog_item_id: string | null
+          claimed_at: string | null
+          claimed_until: string | null
+          concept: string
+          contact_id: string | null
+          conversation_id: string
+          created_at: string
+          currency: string
+          expires_at: string | null
+          id: string
+          metadata: Json
+          organization_id: string
+          pay_url: string | null
+          provider: string | null
+          provider_reference: string | null
+          reminders_sent: number
+          review_note: string | null
+          reviewed_at: string | null
+          reviewed_by: string | null
+          short_reference: string | null
+          status: string
+          updated_at: string
+        }
+        Insert: {
+          amount_confirmed_cents?: number | null
+          amount_expected_cents: number
+          bank_account_snapshot?: Json | null
+          bre_project_id?: string | null
+          catalog_item_id?: string | null
+          claimed_at?: string | null
+          claimed_until?: string | null
+          concept: string
+          contact_id?: string | null
+          conversation_id: string
+          created_at?: string
+          currency: string
+          expires_at?: string | null
+          id?: string
+          metadata?: Json
+          organization_id: string
+          pay_url?: string | null
+          provider?: string | null
+          provider_reference?: string | null
+          reminders_sent?: number
+          review_note?: string | null
+          reviewed_at?: string | null
+          reviewed_by?: string | null
+          short_reference?: string | null
+          status?: string
+          updated_at?: string
+        }
+        Update: {
+          amount_confirmed_cents?: number | null
+          amount_expected_cents?: number
+          bank_account_snapshot?: Json | null
+          bre_project_id?: string | null
+          catalog_item_id?: string | null
+          claimed_at?: string | null
+          claimed_until?: string | null
+          concept?: string
+          contact_id?: string | null
+          conversation_id?: string
+          created_at?: string
+          currency?: string
+          expires_at?: string | null
+          id?: string
+          metadata?: Json
+          organization_id?: string
+          pay_url?: string | null
+          provider?: string | null
+          provider_reference?: string | null
+          reminders_sent?: number
+          review_note?: string | null
+          reviewed_at?: string | null
+          reviewed_by?: string | null
+          short_reference?: string | null
+          status?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "lead_payment_intents_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      lead_payment_proofs: {
+        Row: {
+          check_account_is_ours: boolean | null
+          check_amount_matches: boolean | null
+          check_currency_matches: boolean | null
+          check_document_number_unused: boolean | null
+          content_type: string
+          extracted_account_last4: string | null
+          extracted_amount_cents: number | null
+          extracted_bank: string | null
+          extracted_confidence: number | null
+          extracted_currency: string | null
+          extracted_document_number: string | null
+          extracted_paid_at: string | null
+          file_size_bytes: number
+          id: string
+          lead_payment_intent_id: string
+          metadata: Json
+          organization_id: string
+          status: string
+          storage_bucket: string
+          storage_path: string
+          submitted_at: string
+          vision_payload: Json | null
+        }
+        Insert: {
+          check_account_is_ours?: boolean | null
+          check_amount_matches?: boolean | null
+          check_currency_matches?: boolean | null
+          check_document_number_unused?: boolean | null
+          content_type: string
+          extracted_account_last4?: string | null
+          extracted_amount_cents?: number | null
+          extracted_bank?: string | null
+          extracted_confidence?: number | null
+          extracted_currency?: string | null
+          extracted_document_number?: string | null
+          extracted_paid_at?: string | null
+          file_size_bytes: number
+          id?: string
+          lead_payment_intent_id: string
+          metadata?: Json
+          organization_id: string
+          status?: string
+          storage_bucket?: string
+          storage_path: string
+          submitted_at?: string
+          vision_payload?: Json | null
+        }
+        Update: {
+          check_account_is_ours?: boolean | null
+          check_amount_matches?: boolean | null
+          check_currency_matches?: boolean | null
+          check_document_number_unused?: boolean | null
+          content_type?: string
+          extracted_account_last4?: string | null
+          extracted_amount_cents?: number | null
+          extracted_bank?: string | null
+          extracted_confidence?: number | null
+          extracted_currency?: string | null
+          extracted_document_number?: string | null
+          extracted_paid_at?: string | null
+          file_size_bytes?: number
+          id?: string
+          lead_payment_intent_id?: string
+          metadata?: Json
+          organization_id?: string
+          status?: string
+          storage_bucket?: string
+          storage_path?: string
+          submitted_at?: string
+          vision_payload?: Json | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "lead_payment_proofs_lead_payment_intent_id_fkey"
+            columns: ["lead_payment_intent_id"]
+            isOneToOne: false
+            referencedRelation: "lead_payment_intents"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "lead_payment_proofs_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      lead_payment_webhook_events: {
+        Row: {
+          error_message: string | null
+          event_type: string | null
+          headers: Json | null
+          id: string
+          lead_payment_intent_id: string | null
+          organization_id: string | null
+          payload: Json
+          processed_at: string | null
+          provider: string
+          received_at: string
+          status: string
+        }
+        Insert: {
+          error_message?: string | null
+          event_type?: string | null
+          headers?: Json | null
+          id?: string
+          lead_payment_intent_id?: string | null
+          organization_id?: string | null
+          payload: Json
+          processed_at?: string | null
+          provider: string
+          received_at?: string
+          status?: string
+        }
+        Update: {
+          error_message?: string | null
+          event_type?: string | null
+          headers?: Json | null
+          id?: string
+          lead_payment_intent_id?: string | null
+          organization_id?: string | null
+          payload?: Json
+          processed_at?: string | null
+          provider?: string
+          received_at?: string
+          status?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "lead_payment_webhook_events_lead_payment_intent_id_fkey"
+            columns: ["lead_payment_intent_id"]
+            isOneToOne: false
+            referencedRelation: "lead_payment_intents"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "lead_payment_webhook_events_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       lead_qualifying_answers: {
         Row: {
           bre_project_id: string
@@ -7392,6 +7685,90 @@ export type Database = {
         Relationships: [
           {
             foreignKeyName: "lead_qualifying_answers_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      lead_sales_documents: {
+        Row: {
+          concept: string | null
+          created_at: string
+          currency: string | null
+          customer_email: string | null
+          customer_name: string | null
+          customer_tax_id: string | null
+          customer_tax_id_country: string | null
+          document_number: string | null
+          id: string
+          issued_at: string | null
+          lead_payment_intent_id: string | null
+          line_items: Json
+          metadata: Json
+          organization_id: string
+          pdf_storage_path: string | null
+          sri_authorization_number: string | null
+          subtotal_cents: number | null
+          tax_cents: number | null
+          total_cents: number | null
+          updated_at: string
+        }
+        Insert: {
+          concept?: string | null
+          created_at?: string
+          currency?: string | null
+          customer_email?: string | null
+          customer_name?: string | null
+          customer_tax_id?: string | null
+          customer_tax_id_country?: string | null
+          document_number?: string | null
+          id?: string
+          issued_at?: string | null
+          lead_payment_intent_id?: string | null
+          line_items?: Json
+          metadata?: Json
+          organization_id: string
+          pdf_storage_path?: string | null
+          sri_authorization_number?: string | null
+          subtotal_cents?: number | null
+          tax_cents?: number | null
+          total_cents?: number | null
+          updated_at?: string
+        }
+        Update: {
+          concept?: string | null
+          created_at?: string
+          currency?: string | null
+          customer_email?: string | null
+          customer_name?: string | null
+          customer_tax_id?: string | null
+          customer_tax_id_country?: string | null
+          document_number?: string | null
+          id?: string
+          issued_at?: string | null
+          lead_payment_intent_id?: string | null
+          line_items?: Json
+          metadata?: Json
+          organization_id?: string
+          pdf_storage_path?: string | null
+          sri_authorization_number?: string | null
+          subtotal_cents?: number | null
+          tax_cents?: number | null
+          total_cents?: number | null
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "lead_sales_documents_lead_payment_intent_id_fkey"
+            columns: ["lead_payment_intent_id"]
+            isOneToOne: false
+            referencedRelation: "lead_payment_intents"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "lead_sales_documents_organization_id_fkey"
             columns: ["organization_id"]
             isOneToOne: false
             referencedRelation: "organizations"
@@ -8244,6 +8621,32 @@ export type Database = {
           },
         ]
       }
+      n8n_lead_payments_sent: {
+        Row: {
+          lead_payment_intent_id: string
+          sent_at: string
+          step_key: string
+        }
+        Insert: {
+          lead_payment_intent_id: string
+          sent_at?: string
+          step_key: string
+        }
+        Update: {
+          lead_payment_intent_id?: string
+          sent_at?: string
+          step_key?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "n8n_lead_payments_sent_lead_payment_intent_id_fkey"
+            columns: ["lead_payment_intent_id"]
+            isOneToOne: false
+            referencedRelation: "lead_payment_intents"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       organization_action_log: {
         Row: {
           action: string
@@ -8829,6 +9232,74 @@ export type Database = {
           },
         ]
       }
+      organization_payment_settings: {
+        Row: {
+          amount_mode: string
+          auto_approve_enabled: boolean
+          bank_accounts: Json
+          created_at: string
+          default_currency: string
+          enabled: boolean
+          enabled_at: string | null
+          enabled_methods: string[]
+          fixed_amount_cents: number | null
+          organization_id: string
+          payment_window_hours: number
+          percentage_bps: number | null
+          refund_policy_text: string | null
+          reminder_offsets_min: number[]
+          review_sla_hours: number
+          updated_at: string
+          updated_by: string | null
+        }
+        Insert: {
+          amount_mode?: string
+          auto_approve_enabled?: boolean
+          bank_accounts?: Json
+          created_at?: string
+          default_currency?: string
+          enabled?: boolean
+          enabled_at?: string | null
+          enabled_methods?: string[]
+          fixed_amount_cents?: number | null
+          organization_id: string
+          payment_window_hours?: number
+          percentage_bps?: number | null
+          refund_policy_text?: string | null
+          reminder_offsets_min?: number[]
+          review_sla_hours?: number
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Update: {
+          amount_mode?: string
+          auto_approve_enabled?: boolean
+          bank_accounts?: Json
+          created_at?: string
+          default_currency?: string
+          enabled?: boolean
+          enabled_at?: string | null
+          enabled_methods?: string[]
+          fixed_amount_cents?: number | null
+          organization_id?: string
+          payment_window_hours?: number
+          percentage_bps?: number | null
+          refund_policy_text?: string | null
+          reminder_offsets_min?: number[]
+          review_sla_hours?: number
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "organization_payment_settings_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: true
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       organization_pending_meta_configs: {
         Row: {
           access_token: string
@@ -8884,6 +9355,7 @@ export type Database = {
           plan_id: string
           source_checkout_intent_id: string | null
           status: string
+          status_changed_at: string
           subscribed_at: string
           updated_at: string
         }
@@ -8900,6 +9372,7 @@ export type Database = {
           plan_id: string
           source_checkout_intent_id?: string | null
           status?: string
+          status_changed_at?: string
           subscribed_at?: string
           updated_at?: string
         }
@@ -8916,6 +9389,7 @@ export type Database = {
           plan_id?: string
           source_checkout_intent_id?: string | null
           status?: string
+          status_changed_at?: string
           subscribed_at?: string
           updated_at?: string
         }
@@ -10993,6 +11467,18 @@ export type Database = {
           url_chatwoot: string
         }[]
       }
+      claim_due_lead_payments: {
+        Args: { p_limit?: number }
+        Returns: {
+          bre_project_id: string
+          chatwoot_api_token: string
+          conversation_id: string
+          lead_payment_intent_id: string
+          organization_id: string
+          step_key: string
+          url_chatwoot: string
+        }[]
+      }
       cleanup_provider_status_sync_runs: { Args: never; Returns: number }
       cleanup_stale_checkout_requests: { Args: never; Returns: Json }
       close_due_billing_periods: { Args: never; Returns: number }
@@ -11146,6 +11632,7 @@ export type Database = {
           whatsapp_numbers: string[]
         }[]
       }
+      next_lead_payment_short_reference: { Args: never; Returns: number }
       organization_has_operational_access: {
         Args: { p_organization_id: string }
         Returns: boolean
@@ -11209,6 +11696,14 @@ export type Database = {
       }
       release_followup_claim: {
         Args: { p_followup_id: string; p_reason?: string; p_status: string }
+        Returns: undefined
+      }
+      release_lead_payment_claim: {
+        Args: {
+          p_lead_payment_intent_id: string
+          p_outcome: string
+          p_step_key: string
+        }
         Returns: undefined
       }
       resolve_chatwoot_webhook_integration: {
