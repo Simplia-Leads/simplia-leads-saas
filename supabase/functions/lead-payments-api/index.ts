@@ -188,6 +188,238 @@ async function transitionIntent(
     return data as unknown as UnknownRecord;
 }
 
+// ---------------------------------------------------------------------------
+// Cumplimiento posterior al pago (SL-PMO-016 §13.17, citas solamente por
+// ahora — reuniones exige un cliente de Calendar en Edge Functions que no se
+// construyó todavía). La compuerta de n8n reserva el cupo en
+// scheduled_appointments (status pending_payment, ver createIntent abajo) al
+// mismo tiempo que crea la intención; cuando el pago llega a 'paid', esta
+// función la pasa a 'scheduled' y envía los correos — igual patrón que
+// N8N_WORKFLOW.md §24 (Gmail del propio negocio vía HTTP con refresh_token),
+// para no duplicar una tercera copia del envío de correos que ya diverge
+// entre citas y reuniones.
+// ---------------------------------------------------------------------------
+
+// Nombres de campo calcados 1:1 de las columnas REALES de
+// public.scheduled_appointments y de cómo el nodo "create new appointment"
+// de citas.json ya las llena (verificado contra el JSON exportado, no contra
+// la migración original de 2026-06-30 — esa migración quedó desactualizada:
+// `agency`/`product`/`identification`/`age`/`city` llegaron después por una
+// migración que nunca se commiteó como archivo local, drift documentado en
+// CLAUDE.md para otras tablas y encontrado aquí de la misma forma).
+interface AppointmentSnapshot {
+    fullName: string | null;
+    phone: string | null;
+    email: string | null;
+    agency: string | null;
+    city: string | null;
+    age: string | null;
+    identification: string | null;
+    product: string | null;
+    appointmentDate: string;
+    appointmentTime: string;
+    appointmentTimezone: string | null;
+    businessTimezone: string | null;
+    requesterTimezone: string | null;
+    sourceChannel: string | null;
+}
+
+function parseAppointmentSnapshot(value: unknown): AppointmentSnapshot | null {
+    if (!value || typeof value !== "object") return null;
+    const record = value as UnknownRecord;
+    const appointmentDate = cleanText(record.appointmentDate);
+    const appointmentTime = cleanText(record.appointmentTime);
+    if (!appointmentDate || !appointmentTime) return null;
+    return {
+        fullName: cleanText(record.fullName) || null,
+        phone: cleanText(record.phone) || null,
+        email: cleanText(record.email) || null,
+        agency: cleanText(record.agency) || null,
+        city: cleanText(record.city) || null,
+        age: cleanText(record.age) || null,
+        identification: cleanText(record.identification) || null,
+        product: cleanText(record.product) || null,
+        appointmentDate,
+        appointmentTime,
+        appointmentTimezone: cleanText(record.appointmentTimezone) || null,
+        businessTimezone: cleanText(record.businessTimezone) || null,
+        requesterTimezone: cleanText(record.requesterTimezone) || null,
+        sourceChannel: cleanText(record.sourceChannel) || null,
+    };
+}
+
+/**
+ * Intercambia el refresh_token del negocio por un access_token de Google.
+ * Degrada a `null` (nunca lanza) si el negocio no conectó Google — un correo
+ * que no sale no debe tumbar la confirmación del pago, igual que en n8n.
+ */
+async function resolveGoogleAccessToken(supabase: SupabaseClient, organizationId: string): Promise<string | null> {
+    const [{ data: clientId }, { data: clientSecret }, { data: refreshToken }] = await Promise.all([
+        supabase.rpc("get_organization_secret", { p_organization_id: organizationId, p_secret_key: "google_calendar_client_id" }),
+        supabase.rpc("get_organization_secret", { p_organization_id: organizationId, p_secret_key: "google_calendar_client_secret" }),
+        supabase.rpc("get_organization_secret", { p_organization_id: organizationId, p_secret_key: "google_oauth_refresh_token" }),
+    ]);
+    const id = cleanText(clientId);
+    const secret = cleanText(clientSecret);
+    const refresh = cleanText(refreshToken);
+    if (!id || !secret || !refresh) return null;
+
+    try {
+        const response = await fetch("https://oauth2.googleapis.com/token", {
+            method: "POST",
+            headers: { "Content-Type": "application/x-www-form-urlencoded" },
+            body: new URLSearchParams({ client_id: id, client_secret: secret, refresh_token: refresh, grant_type: "refresh_token" }),
+        });
+        if (!response.ok) return null;
+        const data = await response.json().catch(() => null) as UnknownRecord | null;
+        return cleanText(data?.access_token) || null;
+    } catch {
+        return null;
+    }
+}
+
+/** MIME RFC822 mínimo (To/Subject/HTML) codificado en base64url, igual al que arman los nodos Code de n8n. */
+function buildGmailRawMessage(to: string, subject: string, html: string): string {
+    const encodedSubject = `=?UTF-8?B?${btoa(unescape(encodeURIComponent(subject)))}?=`;
+    const message = [
+        `To: ${to}`,
+        `Subject: ${encodedSubject}`,
+        "Content-Type: text/html; charset=UTF-8",
+        "",
+        html,
+    ].join("\r\n");
+    const bytes = new TextEncoder().encode(message);
+    let binary = "";
+    for (const byte of bytes) binary += String.fromCharCode(byte);
+    return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+
+async function sendGmailMessage(accessToken: string, to: string, subject: string, html: string): Promise<void> {
+    const response = await fetch("https://gmail.googleapis.com/gmail/v1/users/me/messages/send", {
+        method: "POST",
+        headers: { Authorization: `Bearer ${accessToken}`, "Content-Type": "application/json" },
+        body: JSON.stringify({ raw: buildGmailRawMessage(to, subject, html) }),
+    });
+    if (!response.ok) {
+        const text = await response.text().catch(() => "");
+        throw new Error(`Gmail rechazó el envío (HTTP ${response.status}): ${text.slice(0, 300)}`);
+    }
+}
+
+const buildEmailRows = (pairs: Array<[string, string | null | undefined]>): string =>
+    pairs.filter(([, value]) => Boolean(value)).map(([label, value]) => `<p><strong>${label}:</strong> ${value}</p>`).join("");
+
+/**
+ * Envía las dos confirmaciones (cliente + negocio) tras aprobar el pago,
+ * calcado del contenido de N8N_WORKFLOW.md §24. Cada rama se omite entera si
+ * falta el destinatario — nunca revienta la aprobación del pago por esto.
+ */
+async function sendAppointmentConfirmationEmails(
+    supabase: SupabaseClient,
+    intent: UnknownRecord,
+    appointment: UnknownRecord,
+): Promise<UnknownRecord> {
+    const organizationId = intent.organization_id as string;
+    const accessToken = await resolveGoogleAccessToken(supabase, organizationId);
+    if (!accessToken) return { customer: { sent: false, reason: "sin Google conectado" }, business: { sent: false, reason: "sin Google conectado" } };
+
+    const amountCents = (intent.amount_confirmed_cents as number | null) ?? (intent.amount_expected_cents as number);
+    const amountText = `${intent.currency} ${(amountCents / 100).toFixed(2)}`;
+    const results: UnknownRecord = {};
+
+    const customerEmail = cleanText(appointment.email as string | null);
+    if (customerEmail) {
+        const html = [
+            `<p>Tu cita quedó confirmada — tu pago de ${amountText} ya fue procesado (referencia ${intent.short_reference}).</p>`,
+            buildEmailRows([
+                ["Sede", appointment.agency as string | null],
+                ["Fecha", appointment.appointment_date as string | null],
+                ["Hora", appointment.appointment_time as string | null],
+                ["Motivo", intent.concept as string | null],
+            ]),
+            "<p>Te recomendamos llegar con unos minutos de antelación.</p>",
+        ].join("");
+        try {
+            await sendGmailMessage(accessToken, customerEmail, "Cita confirmada", html);
+            results.customer = { sent: true, to: customerEmail };
+        } catch (error) {
+            results.customer = { sent: false, error: errorMessage(error) };
+        }
+    } else {
+        results.customer = { sent: false, reason: "sin destinatario configurado" };
+    }
+
+    const { data: notif } = await supabase
+        .from("organization_notification_settings")
+        .select("bot_events_email, notify_appointments")
+        .eq("organization_id", organizationId)
+        .maybeSingle();
+    const businessEmail = notif && (notif as UnknownRecord).notify_appointments === false ? "" : cleanText((notif as UnknownRecord | null)?.bot_events_email);
+    if (businessEmail) {
+        const html = [
+            `<p>Nueva cita pagada — ${amountText} (referencia ${intent.short_reference}).</p>`,
+            buildEmailRows([
+                ["Cliente", appointment.full_name as string | null],
+                ["Teléfono", appointment.phone as string | null],
+                ["Correo", appointment.email as string | null],
+                ["Producto", appointment.product as string | null],
+                ["Sede", appointment.agency as string | null],
+                ["Fecha", appointment.appointment_date as string | null],
+                ["Hora", appointment.appointment_time as string | null],
+            ]),
+        ].join("");
+        try {
+            await sendGmailMessage(accessToken, businessEmail, "Nueva cita pagada", html);
+            results.business = { sent: true, to: businessEmail };
+        } catch (error) {
+            results.business = { sent: false, error: errorMessage(error) };
+        }
+    } else {
+        results.business = { sent: false, reason: "sin destinatario configurado" };
+    }
+
+    return results;
+}
+
+/**
+ * Pasa la cita reservada de 'pending_payment' a 'scheduled' y dispara los
+ * correos. Idempotente: si ya está 'scheduled' (reintento de webhook o de
+ * n8n), no reenvía nada. Best-effort a propósito — un fallo de correo no
+ * puede deshacer un pago ya confirmado.
+ */
+async function fulfillLeadPayment(supabase: SupabaseClient, leadPaymentIntentId: string): Promise<UnknownRecord> {
+    const intent = await loadIntent(supabase, leadPaymentIntentId);
+    if (intent.status !== "paid") {
+        return { ok: false, reason: `El cobro no está pagado todavía (status=${intent.status}).` };
+    }
+
+    const { data: appointment, error: appointmentError } = await supabase
+        .from("scheduled_appointments")
+        .select("*")
+        .eq("lead_payment_intent_id", leadPaymentIntentId)
+        .maybeSingle();
+    if (appointmentError) throw httpError(500, `No se pudo leer la cita asociada: ${appointmentError.message}`);
+    if (!appointment) {
+        return { ok: false, reason: "Este cobro no tiene una cita reservada (no se envió appointmentSnapshot en create_intent, o es de reuniones — no implementado todavía)." };
+    }
+    const appt = appointment as unknown as UnknownRecord;
+    if (appt.status === "scheduled") {
+        return { ok: true, alreadyFulfilled: true, appointmentId: appt.id };
+    }
+    if (appt.status !== "pending_payment") {
+        return { ok: false, reason: `La cita está en un estado inesperado para cumplir el pago: ${appt.status}.` };
+    }
+
+    const { error: updateError } = await supabase
+        .from("scheduled_appointments")
+        .update({ status: "scheduled" })
+        .eq("id", appt.id as string);
+    if (updateError) throw httpError(500, `No se pudo confirmar la cita: ${updateError.message}`);
+
+    const emails = await sendAppointmentConfirmationEmails(supabase, intent, appt).catch((error) => ({ ok: false, error: errorMessage(error) }));
+    return { ok: true, appointmentId: appt.id, emails };
+}
+
 async function sendChatwootMessage(
     supabase: SupabaseClient,
     organizationId: string,
@@ -249,7 +481,17 @@ async function createIntent(supabase: SupabaseClient, body: UnknownRecord): Prom
         .eq("conversation_id", conversationId)
         .in("status", ["draft", "awaiting_method", "awaiting_payment", "proof_submitted", "under_review", "partially_paid"])
         .maybeSingle();
-    if (existing) return existing as unknown as UnknownRecord;
+    if (existing) {
+        const existingIntent = existing as unknown as UnknownRecord;
+        const { data: existingAppt } = await supabase
+            .from("scheduled_appointments")
+            .select("id")
+            .eq("lead_payment_intent_id", existingIntent.id as string)
+            .maybeSingle();
+        return { ...existingIntent, scheduledAppointmentId: (existingAppt as UnknownRecord | null)?.id ?? null };
+    }
+
+    const appointmentSnapshot = parseAppointmentSnapshot(body.appointmentSnapshot);
 
     let fullPriceCents: number | null = typeof body.fullPriceCents === "number" ? body.fullPriceCents : null;
     const catalogItemId = cleanText(body.catalogItemId) || null;
@@ -286,13 +528,16 @@ async function createIntent(supabase: SupabaseClient, body: UnknownRecord): Prom
     if (seqError) throw httpError(500, `No se pudo generar la referencia del cobro: ${seqError.message}`);
     const shortReference = generateShortReference(seqValue as number);
 
+    const breProjectId = cleanText(body.breProjectId) || null;
+    const contactId = cleanText(body.contactId) || null;
+
     const { data: created, error } = await supabase
         .from("lead_payment_intents" as never)
         .insert({
             organization_id: organizationId,
-            bre_project_id: cleanText(body.breProjectId) || null,
+            bre_project_id: breProjectId,
             conversation_id: conversationId,
-            contact_id: cleanText(body.contactId) || null,
+            contact_id: contactId,
             status: "draft",
             currency: settings.default_currency,
             amount_expected_cents: amountExpectedCents,
@@ -303,9 +548,53 @@ async function createIntent(supabase: SupabaseClient, body: UnknownRecord): Prom
         .select("*")
         .single();
     if (error) throw httpError(500, `No se pudo crear el cobro: ${error.message}`);
+    const createdIntent = created as unknown as UnknownRecord;
 
-    await transitionIntent(supabase, created as unknown as UnknownRecord, "awaiting_method", "bot", null);
-    return { ...(created as unknown as UnknownRecord), status: "awaiting_method" };
+    // Reserva el cupo AHORA, en 'pending_payment' — no cuando el pago se
+    // aprueba. Si el índice único parcial (bre_project_id, fecha, hora, lead)
+    // rechaza el insert, alguien más se quedó con ese horario mientras este
+    // cliente pagaba; se aborta el cobro entero (nada creado hasta aquí
+    // sobrevive a un lead) en vez de dejar una intención huérfana sin cita.
+    let scheduledAppointmentId: string | null = null;
+    if (appointmentSnapshot) {
+        const { data: apptRow, error: apptError } = await supabase
+            .from("scheduled_appointments")
+            .insert({
+                organization_id: organizationId,
+                bre_project_id: breProjectId,
+                conversation_id: conversationId,
+                contact_id: contactId,
+                full_name: appointmentSnapshot.fullName,
+                phone: appointmentSnapshot.phone,
+                email: appointmentSnapshot.email,
+                agency: appointmentSnapshot.agency,
+                city: appointmentSnapshot.city,
+                age: appointmentSnapshot.age,
+                identification: appointmentSnapshot.identification,
+                product: appointmentSnapshot.product,
+                appointment_date: appointmentSnapshot.appointmentDate,
+                appointment_time: appointmentSnapshot.appointmentTime,
+                appointment_timezone: appointmentSnapshot.appointmentTimezone,
+                business_timezone: appointmentSnapshot.businessTimezone,
+                requester_timezone: appointmentSnapshot.requesterTimezone,
+                status: "pending_payment",
+                source_channel: appointmentSnapshot.sourceChannel,
+                lead_payment_intent_id: createdIntent.id,
+            })
+            .select("id")
+            .single();
+        if (apptError) {
+            await supabase.from("lead_payment_intents" as never).delete().eq("id", createdIntent.id as string);
+            if (apptError.code === "23505") {
+                throw httpError(409, "Ese horario ya no está disponible — se ocupó mientras se procesaba el pago. Ofrece otra fecha u hora.");
+            }
+            throw httpError(500, `No se pudo reservar el cupo de la cita: ${apptError.message}`);
+        }
+        scheduledAppointmentId = (apptRow as UnknownRecord).id as string;
+    }
+
+    await transitionIntent(supabase, createdIntent, "awaiting_method", "bot", null);
+    return { ...createdIntent, status: "awaiting_method", scheduledAppointmentId };
 }
 
 // ---------------------------------------------------------------------------
@@ -486,7 +775,11 @@ async function handlePayphoneWebhook(supabase: SupabaseClient, body: UnknownReco
         `¡Pago confirmado! Recibimos tu pago de ${intent.currency} ${((reportedAmountCents ?? expectedAmountCents) / 100).toFixed(2)} — referencia ${intent.short_reference}. En un momento seguimos con tu cita.`,
     );
 
-    return { ok: true, matched: true, applied: true };
+    // Best-effort: un fallo aquí no debe hacer que PayPhone reintente el
+    // webhook entero (ya se movió a 'paid', que es lo irreversible).
+    const fulfillment = await fulfillLeadPayment(supabase, intent.id as string).catch((error) => ({ ok: false, error: errorMessage(error) }));
+
+    return { ok: true, matched: true, applied: true, fulfillment };
 }
 
 // ---------------------------------------------------------------------------
@@ -584,6 +877,9 @@ async function adminDecideReview(supabase: SupabaseClient, req: Request, body: U
             intent.conversation_id as string,
             `¡Tu pago fue confirmado! Referencia ${intent.short_reference}. En un momento seguimos con tu cita.`,
         );
+        await fulfillLeadPayment(supabase, intent.id as string).catch((error) => {
+            console.error("lead-payments-api: fulfillLeadPayment falló tras admin_decide_review", errorMessage(error));
+        });
     } else if (decision === "rejected") {
         await sendChatwootMessage(
             supabase,
@@ -781,6 +1077,11 @@ serve(async (req) => {
         if (action === "create_payphone_link") return jsonResponse(await createPayphoneLink(supabase, body));
         if (action === "submit_proof") return jsonResponse(await submitProof(supabase, body));
         if (action === "issue_sale_document") return jsonResponse(await issueSaleDocument(supabase, body));
+        if (action === "fulfill_lead_payment") {
+            const leadPaymentIntentId = cleanText(body.leadPaymentIntentId);
+            if (!leadPaymentIntentId) throw httpError(422, "leadPaymentIntentId es obligatorio.");
+            return jsonResponse(await fulfillLeadPayment(supabase, leadPaymentIntentId));
+        }
 
         return jsonResponse({ ok: false, error: `Acción no manejada: ${action}` }, { status: 400 });
     } catch (error) {
