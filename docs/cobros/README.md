@@ -106,6 +106,22 @@ Configurar `payphone_link_token`/`payphone_link_store_id` por negocio en el vaul
 
 Conectar `payment_block` ahí exige el mismo nivel de cuidado — y una verificación real contra el bot en vivo, que es precisamente lo que la regla de aprobación de costo de `CLAUDE.md` exige antes de ejecutar (`docs/qa/BATERIA_CONVERSACIONAL.md`). Por eso se detuvo aquí: el bloque existe, está probado de forma aislada, y no representa ningún riesgo mientras tanto porque **el compilador no lo emite en ningún prompt real todavía** — es trabajo real pero incompleto a propósito, no un descuido.
 
+### Prueba real de punta a punta, sin IA, contra Chatwoot real de Test 3 (9-sep-2026)
+
+**Primera verificación completa del pipeline contra infraestructura real**, usando el inbox "Claude API Test" (id 5, `Channel::Api`) que ya existía en la cuenta 4 de Chatwoot de Test 3 — deliberadamente sin pasar por n8n ni por ningún modelo de IA, así que costó **USD 0 en OpenAI**, cumpliendo la instrucción explícita de probar sin gastar tokens.
+
+Contacto y conversación reales creados por API (`contact_id 69`, `conversation_id 60`, dejados intactos, no se borra nada — instrucción explícita del usuario). Secuencia completa:
+
+1. `create_intent` → `draft` → `awaiting_method` (referencia `P4`).
+2. `create_payphone_link` → link real de PayPhone generado (`https://ppls.me/...`) → `awaiting_payment`.
+3. `payphone_webhook` simulado (mismo payload que enviaría PayPhone de verdad) → `paid`, monto confirmado exacto.
+4. **Primera verificación real de `sendChatwootMessage`**: el mensaje de confirmación apareció de verdad en la conversación 60 de Chatwoot (`message id 2838`, texto exacto, `message_type: outgoing`, no privado) — confirmado leyendo los mensajes reales de vuelta desde la API de Chatwoot, no solo la respuesta JSON de la función.
+5. `issue_sale_document` → PDF real generado, subido y descargado (`COB-4.pdf`, 2739 bytes, cabecera `%PDF-1.4` válida, HTTP 200 en la URL firmada).
+
+Estado final en la base, verificado por SQL: `status=paid`, `amount_confirmed_cents=100` (coincide con lo esperado), 3 eventos de auditoría, documento `COB-4` con el total correcto. **Nada falló** — no hizo falta ningún ciclo de corrección.
+
+Esta prueba cierra la duda pendiente de si `sendChatwootMessage` funcionaba de verdad contra un negocio real (antes solo se había probado el camino de datos, nunca la entrega real del mensaje).
+
 ### Próximas fases (SL-PMO-016 §21)
 
 Fase 4 (onboarding + `/integraciones`) → Fase 5 (compilador de prompt, ~10 plantillas ya redactadas en §5.7-bis) → Fase 6 (n8n: `citas`/`reuniones` + workflow nuevo `Cobros`, primer consumidor real de `lead-payments-api`) → Fase 7 (dashboard, tab "Cobros") → Fase 8 (prueba en vivo contra Test 3, sujeta a la regla de aprobación de costo de `CLAUDE.md`).
