@@ -51,9 +51,34 @@ Migración `20260909120000_lead_payments_services_phase1.sql`, aplicada directam
 
 **Renderizador de PDF, listo el mismo día**: `supabase/functions/_shared/pdf/leadSaleDocumentPdf.ts`, mismo layout que `invoicePdf.ts` (banda de marca → De/Para → monto destacado → tabla de líneas → escalera de totales → pie + aviso legal), con dos diferencias reales: la banda de marca muestra el nombre **del negocio**, nunca "Simplia Leads", y las líneas no llevan cantidad/precio unitario — un cobro es un concepto, un monto. 8 casos de test cubren estructura PDF 1.4 válida, round-trip WinAnsi de acentos, el cambio de título receipt↔invoice, y que "Simplia Leads" nunca aparece como emisor.
 
+### Fase 3 — función de borde (DESPLEGADA en producción, 9-sep-2026, verificada en vivo)
+
+`supabase/functions/lead-payments-api/index.ts` — dos formas de llamada: máquina-a-máquina desde n8n (secreto compartido `x-lead-payments-secret`, mismo patrón que `x-bre-worker-secret` de `onboarding-bre-api`) y el webhook público de PayPhone (sin JWT, sin firma verificable — riesgo aceptado explícitamente solo para pruebas). Acciones:
+
+| Acción | Quién la llama | Qué hace |
+|---|---|---|
+| `create_intent` | n8n | Calcula el monto (`computeExpectedAmountCents`), reserva una referencia corta real (secuencia `lead_payment_short_ref_seq` en base 36 — no un recorte de UUID), crea la fila en `draft` → `awaiting_method` |
+| `select_bank_transfer` | n8n | Entrega la cuenta bancaria configurada, arranca la ventana de pago |
+| `create_payphone_link` | n8n | Llama a `POST /api/Links` de PayPhone con las credenciales **por negocio** (`payphone_link_token`/`payphone_link_store_id` en el vault — nunca las globales de Simplia) |
+| `payphone_webhook` | PayPhone (público) | Registra el evento crudo siempre; corrobora el monto contra lo esperado antes de mover a `paid` — una discrepancia va a revisión humana, nunca se auto-aprueba |
+| `submit_proof` | n8n (tras su cadena de visión) | Aplica `classifyProofCheck`: auto-rechazo solo en lo inequívoco, todo lo ambiguo a revisión humana (RN-02, nunca auto-aprueba) |
+| `admin_decide_review` | Dashboard (JWT de negocio o platform_admin) | Único camino humano hacia `paid` desde un comprobante ambiguo |
+| `issue_sale_document` | n8n, después de `paid` | Genera el PDF del comprobante/factura (§15), lo sube a `lead-sales-documents`, devuelve una URL firmada de 30 días |
+
+**Verificado end-to-end en producción real** (no solo `deno check`): una llamada HTTP real a la función desplegada escribió una fila real en `lead_payment_webhook_events` — confirmado por SQL, luego limpiado. 24/24 funciones pasan `deno check` estricto tras este despliegue (incluida esta, sin usar `Database` — ver nota abajo).
+
+**Dos correcciones reales encontradas construyendo esto, contra el propio diseño de la Fase 1**: (1) `lead_payment_short_ref_seq` nunca se había creado de verdad (se perdió al reescribir la migración tras un bloqueo del gate) — corregido con una migración aparte antes de poder usarla; (2) `lead_payment_intents.provider` se había declarado `not null`, incompatible con que `draft`/`awaiting_method` (§6.1) existan precisamente ANTES de elegir método — corregido a nullable. Ambas ya reflejadas en el archivo de Fase 1 y verificadas en vivo.
+
+**`database.types.ts` sigue sin regenerarse a propósito**: pesa 359 KB, demasiado para desplegar inline sin el CLI (que necesita un token de gestión no disponible en este entorno). La función usa un cliente de Supabase sin el genérico `<Database>` — mismo patrón de "deuda heredada" que ya toleran `payments-onboarding-api`/`billing-email-webhook` en el ratchet de tipos.
+
+**Pendiente, documentado, no bloqueante todavía**:
+- `LEAD_PAYMENTS_WORKER_SECRET` — el secreto que protege las acciones invocadas por n8n no se pudo fijar (requiere el token de gestión de Supabase, no disponible aquí). No bloquea nada hoy porque n8n todavía no llama a esta función (eso es Fase 6). Fijarlo con `supabase secrets set LEAD_PAYMENTS_WORKER_SECRET=<valor> --project-ref imfgvtcqisknzuyzhsur` en cuanto se tenga el token.
+- **[NO VERIFICADO]** La forma exacta de la respuesta de `POST /api/Links` de PayPhone (qué campo trae el link) — la prueba en vivo del 9-sep-2026 confirmó que el link llega, pero no quedó registrado el nombre del campo. `createPayphoneLink` busca varios nombres plausibles y falla explícito si ninguno aparece, en vez de asumir uno.
+- Configurar `payphone_link_token`/`payphone_link_store_id` por negocio en el vault sigue pendiente de una UI (Fase 4); mientras tanto se pueden fijar a mano con `set_organization_secret` para pruebas puntuales.
+
 ### Próximas fases (SL-PMO-016 §21)
 
-Fase 3 (Edge Function con adaptadores bank_transfer/payphone_link/datafast_link, webhook, PDF) → Fase 4 (onboarding + `/integraciones`) → Fase 5 (compilador de prompt, ~10 plantillas ya redactadas en §5.7-bis) → Fase 6 (n8n: `citas`/`reuniones` + workflow nuevo `Cobros`) → Fase 7 (dashboard, tab "Cobros") → Fase 8 (prueba en vivo contra Test 3, sujeta a la regla de aprobación de costo de `CLAUDE.md`).
+Fase 4 (onboarding + `/integraciones`) → Fase 5 (compilador de prompt, ~10 plantillas ya redactadas en §5.7-bis) → Fase 6 (n8n: `citas`/`reuniones` + workflow nuevo `Cobros`, primer consumidor real de `lead-payments-api`) → Fase 7 (dashboard, tab "Cobros") → Fase 8 (prueba en vivo contra Test 3, sujeta a la regla de aprobación de costo de `CLAUDE.md`).
 
 Cada uno existe también en `.docx`, generado desde el `.md`. **El Markdown es la fuente canónica**: se edita el `.md` y se regenera el Word con
 

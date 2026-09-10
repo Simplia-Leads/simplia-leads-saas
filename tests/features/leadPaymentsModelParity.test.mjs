@@ -131,14 +131,24 @@ test("nextDueReminderStepIndex: 1h y 6h desde la creación, coincide en ambos la
     }
 });
 
-test("generateShortReference: <=15 caracteres, con prefijo PAG-, y determinística", () => {
-    const id = "a1b2c3d4-e5f6-7890-abcd-ef1234567890";
-    const frontRef = frontend.generateShortReference(id);
-    const backRef = backend.generateShortReference(id);
-    assert.equal(frontRef, backRef);
-    assert.ok(frontRef.length <= 15, `referencia demasiado larga: ${frontRef}`);
-    assert.ok(frontRef.startsWith("PAG-"));
-    assert.equal(frontend.generateShortReference(id), frontRef, "debe ser determinística");
+test("generateShortReference: <=15 caracteres incluso en el borde de bigint, con prefijo P, y determinística", () => {
+    const cases = [1, 42, 1_000_000, Number.MAX_SAFE_INTEGER, 9_223_372_036_854_775_807n];
+    for (const seq of cases) {
+        const frontRef = frontend.generateShortReference(seq);
+        const backRef = backend.generateShortReference(seq);
+        assert.equal(frontRef, backRef, `divergencia con seq=${seq}`);
+        assert.ok(frontRef.length <= 15, `referencia demasiado larga: ${frontRef} (seq=${seq})`);
+        assert.ok(frontRef.startsWith("P"));
+        assert.equal(frontend.generateShortReference(seq), frontRef, "debe ser determinística");
+    }
+});
+
+test("generateShortReference: dos valores de secuencia distintos nunca colisionan (a diferencia de un recorte de UUID)", () => {
+    const refs = new Set();
+    for (let seq = 1; seq <= 5000; seq++) {
+        refs.add(frontend.generateShortReference(seq));
+    }
+    assert.equal(refs.size, 5000, "una secuencia monótona nunca debe repetir su codificación base36");
 });
 
 test("isLeadPaymentEligibleForSettings: no-retroactividad — un cobro anterior a enabled_at queda excluido", () => {

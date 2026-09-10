@@ -29,6 +29,11 @@ const DEFAULT_IVA_RATE = 0.15;
 
 const money = (value: number): number => Math.round(value * 100) / 100;
 
+export function buildLeadSaleDocumentNumber(shortReference: string): string {
+  const withoutPrefix = shortReference.startsWith("P") ? shortReference.slice(1) : shortReference;
+  return `COB-${withoutPrefix}`;
+}
+
 export function resolveLeadSaleDocumentStage(doc: {
   sriDocumentNumber?: string | null;
   sriAuthorizationNumber?: string | null;

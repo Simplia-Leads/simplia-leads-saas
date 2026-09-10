@@ -23,6 +23,12 @@ const test = (name, fn) => {
     }
 };
 
+test("buildLeadSaleDocumentNumber: deriva de la referencia corta, quitando el prefijo P propio", () => {
+    assert.equal(frontend.buildLeadSaleDocumentNumber("PZ3K"), "COB-Z3K");
+    assert.equal(backend.buildLeadSaleDocumentNumber("PZ3K"), "COB-Z3K");
+    assert.equal(frontend.buildLeadSaleDocumentNumber("PZ3K"), backend.buildLeadSaleDocumentNumber("PZ3K"));
+});
+
 test("resolveLeadSaleDocumentStage: sin número SRI es receipt, con número es invoice, en ambos lados", () => {
     assert.equal(frontend.resolveLeadSaleDocumentStage({ sriDocumentNumber: null, sriAuthorizationNumber: null }), "receipt");
     assert.equal(backend.resolveLeadSaleDocumentStage({ sriDocumentNumber: null, sriAuthorizationNumber: null }), "receipt");

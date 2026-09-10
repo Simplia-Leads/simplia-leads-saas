@@ -153,11 +153,10 @@ export function nextDueReminderStepIndex(
   return null;
 }
 
-const SHORT_REFERENCE_PREFIX = "PAG-";
+const SHORT_REFERENCE_PREFIX = "P";
 
-export function generateShortReference(leadPaymentIntentId: string): string {
-  const hex = leadPaymentIntentId.replace(/-/g, "").toUpperCase();
-  return `${SHORT_REFERENCE_PREFIX}${hex.slice(0, 8)}`;
+export function generateShortReference(sequenceValue: number | bigint): string {
+  return `${SHORT_REFERENCE_PREFIX}${sequenceValue.toString(36).toUpperCase()}`;
 }
 
 export function isLeadPaymentEligibleForSettings(

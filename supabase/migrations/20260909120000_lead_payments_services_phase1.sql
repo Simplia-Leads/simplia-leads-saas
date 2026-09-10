@@ -110,13 +110,21 @@ create policy organization_payment_settings_write on public.organization_payment
 -- 2. lead_payment_intents — la fila central
 -- ---------------------------------------------------------------------------
 
+-- Respalda la referencia corta (§11.5): un valor de secuencia codificado en
+-- base 36 en vez de un recorte de UUID, para tener unicidad garantizada y no
+-- solo probabilística.
+create sequence public.lead_payment_short_ref_seq;
+
 create table public.lead_payment_intents (
     id                      uuid primary key default gen_random_uuid(),
     organization_id         uuid not null references public.organizations(id) on delete cascade,
     bre_project_id          uuid references bre.projects(id) on delete set null,
     conversation_id         text not null,
     contact_id              text,
-    provider                text not null
+    -- Nullable: draft/awaiting_method (§6.1) existen ANTES de que el lead
+    -- elija método de pago — "provider not null" habría sido incompatible
+    -- con esos dos estados.
+    provider                text
         check (provider in ('bank_transfer','payphone_link','kushki_link',
                             'datafast_link','deuna_link','manual_link')),
     status                  text not null default 'draft'

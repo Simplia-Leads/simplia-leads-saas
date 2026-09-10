@@ -46,6 +46,17 @@ const DEFAULT_IVA_RATE = 0.15;
 
 const money = (value: number): number => Math.round(value * 100) / 100;
 
+/**
+ * Deriva el número del documento a partir de la referencia corta del cobro
+ * (`lead_payment_intents.short_reference`, ya única por índice) — evita una
+ * segunda secuencia solo para esto. "COB-" + la referencia sin su prefijo
+ * "P" propio (p. ej. `PZ3K` -> `COB-Z3K`).
+ */
+export function buildLeadSaleDocumentNumber(shortReference: string): string {
+  const withoutPrefix = shortReference.startsWith("P") ? shortReference.slice(1) : shortReference;
+  return `COB-${withoutPrefix}`;
+}
+
 /** §15.3: el mismo registro pasa de "Comprobante de cobro" a "Factura" al registrar el número SRI. */
 export function resolveLeadSaleDocumentStage(doc: {
   sriDocumentNumber?: string | null;

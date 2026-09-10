@@ -200,18 +200,19 @@ export function nextDueReminderStepIndex(
 // Referencia corta (§11.5)
 // ---------------------------------------------------------------------------
 
-const SHORT_REFERENCE_PREFIX = "PAG-";
+const SHORT_REFERENCE_PREFIX = "P";
 
 /**
- * Referencia corta ≤15 caracteres para mostrar al lead ("tu referencia de
- * pago es PAG-A1B2C3D4"). Determinística a partir del UUID de la intención —
- * la unicidad real la garantiza el índice único de la base de datos
- * (organization_id, short_reference); si colisiona, quien llama debe generar
- * otra a partir de un id distinto, nunca reintentar con la misma entrada.
+ * Referencia corta, ≤15 caracteres SIEMPRE (el `clientTransactionId` de la
+ * API de links de PayPhone acepta máximo 15 — verificado, §11.5). Se deriva
+ * de un valor de secuencia (`public.lead_payment_short_ref_seq`, creada en la
+ * migración de Fase 1), codificado en base 36 — GARANTÍA real de unicidad
+ * por ser monótonamente creciente, no una esperanza probabilística sobre un
+ * recorte de UUID. Un bigint en base 36 cabe en 13 caracteres como máximo,
+ * así que con el prefijo de 1 carácter nunca se acerca al límite de 15.
  */
-export function generateShortReference(leadPaymentIntentId: string): string {
-  const hex = leadPaymentIntentId.replace(/-/g, "").toUpperCase();
-  return `${SHORT_REFERENCE_PREFIX}${hex.slice(0, 8)}`;
+export function generateShortReference(sequenceValue: number | bigint): string {
+  return `${SHORT_REFERENCE_PREFIX}${sequenceValue.toString(36).toUpperCase()}`;
 }
 
 // ---------------------------------------------------------------------------
