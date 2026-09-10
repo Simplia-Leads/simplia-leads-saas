@@ -24,6 +24,10 @@ import {
     type QualifyingQuestion,
     type QualifyingTree,
 } from "../_shared/qualifying-tree.ts";
+import {
+    buildPaymentBlock,
+    type LeadPaymentPromptSettings,
+} from "../_shared/lead-payments-prompt-block.ts";
 
 /**
  * Lineas de la plantilla de confirmacion para las capturas del arbol.
@@ -3544,6 +3548,7 @@ const renderFilterDecision = (filter: any, index?: number) => [
 const buildAppointmentCompiledPrompt = (input: {
     catalogSummaryBlock?: string;
     qualifyingTreeBlock?: string;
+    paymentBlock?: string;
     businessName: string;
     country: string;
     industry: string;
@@ -3900,9 +3905,10 @@ const buildAppointmentCompiledPrompt = (input: {
         renderCase(t("PLANTILLA_VISITA_SIN_CITA"), "Si el usuario pregunta si puede ir sin cita o no quiere compartir más datos:"),
         "",
         "6. CONFIRMACIÓN FINAL DE CITA",
-        "Solo confirmar cuando existan sede confirmada, datos obligatorios, fecha normalizada, hora normalizada y disponibilidad validada.",
+        `Solo confirmar cuando existan sede confirmada, datos obligatorios, fecha normalizada, hora normalizada y disponibilidad validada${input.paymentBlock ? ", y el pago del anticipo esté confirmado (ver sección COBROS)" : ""}.`,
         "No usar PLANTILLA_CONFIRMACION si falta cualquier dato obligatorio o si la fecha/hora no pasó los gates.",
         "",
+        ...(input.paymentBlock ? [input.paymentBlock, ""] : []),
         renderCase(t("PLANTILLA_CONFIRMACION"), "Cita validada y lista para confirmar:"),
         "",
         "7. PREGUNTAS FRECUENTES, INTERRUPCIONES Y DUDAS",
@@ -3962,6 +3968,9 @@ const buildAppointmentCompiledPrompt = (input: {
             "Pedir datos obligatorios del lead.",
             "Normalizar fecha y hora.",
             "Validar día hábil, horario de sede, intervalo, cupos y conflictos contra CITAS_AGENDADAS.",
+            ...(input.paymentBlock
+                ? ["Si Cobros está activo, verificar que el pago del anticipo esté confirmado (sección COBROS) antes de continuar."]
+                : []),
             "Confirmar con PLANTILLA_CONFIRMACION.",
         ].map((paso, i) => `${i + 1}. ${paso}`),
     ].join("\n");
@@ -4129,9 +4138,10 @@ const buildMeetingCompiledPrompt = (input: any) => {
         renderCase(t("PLANTILLA_HORA_OCUPADA"), "Horario ocupado o con conflicto en REUNIONES_AGENDADAS:"),
         "",
         "6. CONFIRMACIÓN FINAL DE REUNIÓN",
-        "Solo confirma cuando existan datos obligatorios, requester_timezone, fecha/hora del usuario, fecha/hora convertida al negocio y disponibilidad validada.",
+        `Solo confirma cuando existan datos obligatorios, requester_timezone, fecha/hora del usuario, fecha/hora convertida al negocio y disponibilidad validada${input.paymentBlock ? ", y el pago del anticipo esté confirmado (ver sección COBROS)" : ""}.`,
         "Guarda appointment_date y appointment_time en business_timezone. Conserva requester_timezone para consultas.",
         "",
+        ...(input.paymentBlock ? [input.paymentBlock, ""] : []),
         renderCase(t("PLANTILLA_CONFIRMACION_REUNION"), "Reunión validada y lista para confirmar:"),
         "",
         "7. CONSULTA, CANCELACIÓN O REPROGRAMACIÓN DE REUNIONES",
@@ -4199,6 +4209,9 @@ const buildMeetingCompiledPrompt = (input: any) => {
             "Validar fecha pasada, no hoy, día hábil, horario e intervalos en business_timezone.",
             "Revisar REUNIONES_AGENDADAS.",
             "Preparar inicio_evento, fin_evento y descripcion_evento en business_timezone.",
+            ...(input.paymentBlock
+                ? ["Si Cobros está activo, verificar que el pago del anticipo esté confirmado (sección COBROS) antes de continuar."]
+                : []),
             "Confirmar con PLANTILLA_CONFIRMACION_REUNION mostrando hora del usuario y hora del negocio.",
         ].map((paso, i) => `${i + 1}. ${paso}`),
     ].join("\n");
@@ -4218,6 +4231,7 @@ const buildOperationalAssets = (params: {
     catalogItems?: CatalogItem[];
     catalogDocuments?: { documentCount: number; chunkCount: number };
     qualifying?: QualifyingTree | null;
+    paymentSettings?: LeadPaymentPromptSettings | null;
 }) => {
     const businessName = getContextValue(params.fields, "commercial_name") || params.project.name;
     const country = getContextValue(params.fields, "country");
@@ -4243,6 +4257,10 @@ const buildOperationalAssets = (params: {
     const qualifyingBlockContent = qualifyingTree
         ? buildQualifyingTreeBlock(qualifyingTree, isAppointments ? "appointments" : "meetings")
         : null;
+    // Cobros (SL-PMO-016 §5.5): mismo principio de ausencia que el árbol de
+    // preguntas — si el negocio no tiene organization_payment_settings.enabled,
+    // paymentBlockContent es null y el prompt queda byte a byte igual a hoy.
+    const paymentBlockContent = buildPaymentBlock(params.paymentSettings);
     const qualifyingEnabled = Boolean(qualifyingBlockContent);
     const qualifyingHasRequired = Boolean(
         qualifyingEnabled && qualifyingTree?.questions.some((question) => question.isRequired),
@@ -4718,6 +4736,15 @@ const buildOperationalAssets = (params: {
                 },
             }]
             : []),
+        // Cobros (SL-PMO-016 §5.5): mismo principio de ausencia — sin
+        // organization_payment_settings.enabled, no hay bloque.
+        ...(paymentBlockContent
+            ? [{
+                blockKey: "payment_block",
+                content: paymentBlockContent,
+                metadata: { enabled: true, methods: params.paymentSettings?.methods || [] },
+            }]
+            : []),
         {
             blockKey: "lopdp_block",
             content: [
@@ -4850,6 +4877,7 @@ const buildOperationalAssets = (params: {
         // usa para las secciones opcionales.
         catalogSummaryBlock: catalogSummary?.content || "",
         qualifyingTreeBlock: qualifyingBlockContent || "",
+        paymentBlock: paymentBlockContent || "",
         qualifyingEnabled,
         businessName,
         country,
@@ -7788,6 +7816,32 @@ serve(async (req) => {
                 assert(agendaResult.data, "No se encontró la configuración de agenda del proyecto.");
                 assert(styleResult.data, "No se encontraron las preferencias de estilo del proyecto.");
                 const catalogAndQualifying = await loadCatalogAndQualifying(project.id);
+                // Cobros (SL-PMO-016): bre_project_id no es 1:1 con organization_id
+                // (mismo motivo que record_appointment_status_event más arriba en
+                // este archivo) — se resuelve vía integration_project_ids. Sin fila
+                // de organization_payment_settings, o con enabled=false, o sin
+                // métodos implementados (bank_transfer/payphone_link), el resultado
+                // es null y buildPaymentBlock() no emite nada.
+                let paymentSettings: LeadPaymentPromptSettings | null = null;
+                const { data: paymentMapping } = await admin.from("integration_project_ids")
+                    .select("organization_id")
+                    .eq("bre_project_id", project.id)
+                    .eq("integration", "n8n")
+                    .maybeSingle();
+                if (paymentMapping?.organization_id) {
+                    const { data: paymentRow } = await admin.from("organization_payment_settings")
+                        .select("enabled, enabled_methods")
+                        .eq("organization_id", paymentMapping.organization_id)
+                        .maybeSingle();
+                    if (paymentRow?.enabled) {
+                        const implementedMethods = new Set(["bank_transfer", "payphone_link"]);
+                        const methods = (paymentRow.enabled_methods || [])
+                            .filter((method: string): method is "bank_transfer" | "payphone_link" => implementedMethods.has(method));
+                        if (methods.length > 0) {
+                            paymentSettings = { enabled: true, methods };
+                        }
+                    }
+                }
                 return {
                     ...catalogAndQualifying,
                     objective: objectiveResult.data,
@@ -7800,6 +7854,7 @@ serve(async (req) => {
                     lopdp: lopdpResult.data || null,
                     filterRows: filtersResult.data || [],
                     overrideRows: (overridesResult.data || []).filter((row: any) => row.is_active !== false),
+                    paymentSettings,
                 };
             };
 
@@ -7830,6 +7885,7 @@ serve(async (req) => {
                     catalogItems: data.catalogItems,
                     catalogDocuments: data.catalogDocuments,
                     qualifying: data.qualifying,
+                    paymentSettings: data.paymentSettings,
                 });
                 // Regeneración controlada: recompilado determinístico + decisiones YA almacenadas
                 // (filter_rules/lopdp_config y las FAQs curadas de la última versión) en lugar de
