@@ -229,6 +229,7 @@ export type BrePromptBlockKey =
     | "templates_block"
     | "variables_block"
     | "faq_products_block"
+    | "payment_block"
     | "compiled_prompt";
 
 export interface BrePromptBlockV1 {

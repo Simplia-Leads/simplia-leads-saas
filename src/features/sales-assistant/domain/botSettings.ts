@@ -159,6 +159,7 @@ export const PROMPT_BLOCK_LABELS: Record<string, string> = {
     templates_block: 'Plantillas',
     variables_block: 'Variables',
     faq_products_block: 'Preguntas frecuentes',
+    payment_block: 'Cobros',
     // `compiled_prompt` a propósito NO está aquí: es el prompt ya ensamblado
     // (el resto de bloques concatenados) y el backend no lo envía al cliente.
 };
