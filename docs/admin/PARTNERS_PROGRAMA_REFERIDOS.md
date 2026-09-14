@@ -1,0 +1,99 @@
+# Programa de partners — módulo "Partners" en /admin
+
+**Versión:** 1.0
+**Fecha:** 2026-09-15
+**Estado:** Backend desplegado y verificado en producción. Frontend construido, en `main`, **pendiente de desplegar al Worker de Cloudflare** (falta credencial en esta sesión — ver §5). El sub-tab "Nuevos registros" no funcionará hasta fijar el secreto del proyecto externo (§4).
+
+## 1. Qué es y qué NO es
+
+SimpliaLeads lanzó un programa de partners (agencias/consultores que refieren negocios a SimpliaLeads a cambio de una recompensa en efectivo). Existen dos documentos de diseño completos (`Plan_Final_Lanzamiento_Partner_Network_SimpliaLeads.md`, `Spec_Backend_Partner_Network.html`, compartidos por el usuario) que describen un sistema mucho más grande: formulario de registro de oportunidades para el partner, detección automática de duplicados, ventana de atribución de 90 días, dos modalidades de recompensa, estados de ciclo de vida del partner (`solicitado → aprobado → activado`), y 10 automatizaciones n8n.
+
+**Este módulo NO construye eso.** El usuario confirmó explícitamente (2026-09-15) que el alcance es solo lo que describió en su propio mensaje — mucho más chico y manual:
+
+1. Una pestaña "Partners" en `/admin` que lista los registros de partners (capturados por una landing pública, en un proyecto de Supabase **distinto**).
+2. Vincular a mano un registro de partner a un negocio de SimpliaLeads (el negocio que ese partner refirió).
+3. Detectar automáticamente (cron diario) cuando ese negocio completa su **2º mes pagado**.
+4. Avisar al staff de Simplia por correo cuando eso pasa.
+5. Dejar que el staff decida a mano pagar, marcar como pagado o rechazar la recompensa — lo cual dispara un correo al partner.
+
+Los dos documentos quedan como **referencia de vocabulario y contexto de negocio**, no como backlog de este módulo. Si en el futuro se decide construir el sistema completo (oportunidades, duplicados, atribución de 90 días), es un proyecto nuevo, no una extensión incremental de esto.
+
+## 2. Por qué dos proyectos de Supabase
+
+La landing pública del programa de partners (`/partnernetwork`) ya existía en **otro** proyecto de Supabase (`bojwhgsmqfybvrikrowp`, nombre interno "Simplia Gerencia") — el mismo proyecto que hostea otras landings/microsites de Simplia (waitlist, giveaway, etc.), no el proyecto principal de SimpliaLeads (`imfgvtcqisknzuyzhsur`). El formulario escribe en `public.partner_signups` de ese proyecto externo.
+
+**Verificado en vivo contra ese proyecto**: la tabla es pura captura, sin ciclo de vida —
+
+```
+id, company, contact_name, city, email, whatsapp, partner_type,
+active_clients, fit, web_profile, potential_client, accepted_privacy,
+source_page, created_at
+```
+
+RLS solo tiene una política de `INSERT` para `anon`/`authenticated` (el formulario público, `with check (accepted_privacy = true)`) — **no existe política de `SELECT`**, así que solo una `service_role` key puede leerla. No hay `partner_id`, ni `estado`, ni nada de lo que describen los documentos de diseño: esa tabla es exclusivamente la captura del formulario.
+
+**Decisión de arquitectura**: los datos de flujo (vínculo negocio↔partner, estado de la recompensa) viven en el proyecto **principal** de SimpliaLeads, no en el externo — porque ahí ya existen `/admin`, el RBAC interno, `organizations` y `organization_billing_periods` (necesaria para detectar el 2º mes pagado). El proyecto externo solo se **lee**, nunca se escribe, y solo para una cosa: listar signups nuevos sin vincular. La tabla `public.partner_referrals` (proyecto principal) guarda un **snapshot cacheado** del partner (empresa, contacto, email, whatsapp) al momento de vincular — la UI y los 3 correos al partner siempre leen ese snapshot, nunca vuelven a tocar el proyecto externo. Esto significa que un problema en el proyecto externo (caído, lento, credenciales rotadas) degrada a "no puedo ver signups nuevos hoy" — nunca bloquea la detección de recompensas ni el envío de un correo a un partner ya vinculado.
+
+## 3. Modelo de datos y flujo (proyecto principal)
+
+`public.partner_referrals` (migración `20260915090000_partner_referrals.sql`):
+
+| Campo | Nota |
+|---|---|
+| `organization_id` | FK a `organizations`, `unique` — un negocio solo se vincula a un partner de por vida |
+| `partner_signup_id` | uuid de la fila en el `partner_signups` externo — **sin FK real** posible entre proyectos Supabase distintos, `unique` (un mismo signup no se vincula dos veces) |
+| `partner_company`, `partner_contact_name`, `partner_email`, `partner_whatsapp` | snapshot cacheado al vincular |
+| `reward_status` | enum: `linked → flagged → pending_payment \| paid \| rejected` |
+| `reward_amount_usd` | **campo manual**, no calculado automáticamente — ver §3.1 |
+| `second_period_flagged_at`, `second_period_billing_period_id` | cuándo/con qué período se detectó el 2º mes pagado |
+| `decided_at`, `decided_by`, `decision_note` | la decisión de recompensa |
+| `linked_by`, `linked_note` | quién vinculó y por qué |
+
+RLS: solo lectura para `platform_admin` — defensa en profundidad, la autorización real vive en la Edge Function vía `requireCapabilityForAction` (capacidad nueva `manage_partners`, ver §3.2). Todas las escrituras pasan por `service_role` desde `partners-api`.
+
+**Detección del 2º período pagado**: `organization_billing_periods` no tiene columna de ordinal — la función SQL `partner_referrals_pending_second_period_flag()` calcula el número de período con `row_number() over (partition by organization_id order by period_start)` filtrado a `payment_status='paid'`. Confirmado en el código real de este repo que `payment_status='paid'` siempre es resultado de una acción humana hoy (vía "Marcar pago" en Facturas, o aprobando un pago recurrente) — el único camino 100% automático existe en código pero está apagado por un feature flag (`billing_settings.billing_collection_features.payphone_single_charge_enabled = false`), así que la señal es confiable.
+
+**Cron `partner-rewards-second-period-scan`** (diario, `30 6 * * *`, `pg_cron` → `net.http_post` → `partners-api` con `{"action":"cron_flag_second_paid_period"}`, mismo patrón `chatwoot_sync_jwt`/`chatwoot_sync_project_url` que `support-sla-sweep`): reclama candidatos con un `UPDATE ... WHERE second_period_flagged_at IS NULL` (compare-and-swap, evita doble alerta sin necesitar locking de filas), envía el correo interno vía `resolveAdminNotificationEmails()` (`billing_settings.admin_notification_email`), y registra `record_cron_heartbeat` (dead man's switch, igual que todo cron del repo — ver `docs/operacion/CONFIABILIDAD_CRON_Y_SOPORTE.md`).
+
+### 3.1 Por qué el monto de la recompensa es manual
+
+La spec HTML (versión más reciente, supera a la `.md`) propone una tabla de recompensas fija por plan contratado ($150→$150, $499→$250, $999→$350). **Verificado que esos precios no corresponden a la tabla de planes real vigente de SimpliaLeads** (Starter $149, Growth $549, Scale $1099, per `CLAUDE.md`). Automatizar el monto horneando esa tabla desactualizada sería peor que dejarlo a criterio del admin que aprueba — así que `reward_amount_usd` es un campo numérico que el admin llena a mano en el momento de decidir.
+
+### 3.2 RBAC: capacidad `manage_partners`
+
+No existía ninguna capacidad interna que encajara ("gestionar el programa de partners" no es lo mismo que finanzas/clientes/operaciones de SimpliaLeads). Se agregó `manage_partners` a `src/domain/auth/internalPermissions.ts` ↔ `supabase/functions/_shared/internal-permissions.ts` (espejos, paridad forzada por `tests/features/internalPermissionsParity.test.mjs`), otorgada a `platform_owner` (automático, `ALL_CAPABILITIES`) y a `sales_onboarding_admin` por defecto — ajustable, no es una decisión de arquitectura; se puede asignar/quitar por rol desde `/admin` → Seguridad → Usuarios internos igual que cualquier otra capacidad. El segundo aprobador de la decisión de recompensa reutiliza `approve_critical_action` tal cual (hoy solo `platform_owner`) — nunca se inventa una segunda capacidad de "quién puede aprobar cosas críticas".
+
+## 4. Edge Function `partners-api`
+
+Función nueva y propia (no se extendió ninguna existente) porque el motor de aprobaciones (`_shared/approvals.ts`) registra ejecutores en un objeto a nivel de módulo por aislado Deno — si la decisión de recompensa viviera en otra función, su `admin_decide_approval_request` no vería el ejecutor `decide_partner_reward`.
+
+| Acción | Capacidad | Qué hace |
+|---|---|---|
+| `admin_list_partner_signups` | `manage_partners` | Lee en vivo `partner_signups` del proyecto externo, cruza con vínculos locales ya existentes |
+| `admin_search_organizations` | `manage_partners` | `ilike` sobre `organizations.name`, para el selector de negocio |
+| `admin_link_partner_referral` | `manage_partners` | Re-lee el signup server-side (nunca confía en el cliente para el snapshot), crea el vínculo. Sin maker/checker — vincular no mueve dinero |
+| `admin_list_partner_referrals` | `manage_partners` | Lectura local, join a `organizations.name` |
+| `admin_request_partner_reward_decision` | `manage_partners` | Crea una `approval_request` (maker/checker) — nunca ejecuta la decisión al llamarla |
+| `admin_decide_approval_request` | `approve_critical_action` | Copia local del patrón de aprobación (cada función Edge tiene la suya) |
+| `cron_flag_second_paid_period` | — (autenticado por JWT de service-role dedicado, no por capacidad) | El barrido diario de §3 |
+
+**La decisión de recompensa (`decide_partner_reward`) mueve dinero real hacia un tercero externo** — confirmado explícitamente por el usuario que debe seguir el mismo patrón maker/checker que el resto de `/admin` (`admin_update_billing_period_payment`, `admin_approve_payment`): step-up (reautenticación reforzada) + un SEGUNDO admin distinto debe aprobar desde `/admin` → Seguridad → Aprobaciones. El ejecutor (`registerApprovalExecutor("decide_partner_reward", ...)`) es el único lugar donde de verdad se escribe `reward_status`/`reward_amount_usd`/`decided_by` y se dispara el correo al partner — con el payload **congelado** en el momento de la solicitud, nunca uno nuevo.
+
+**Cliente cross-project**: `partnerNetworkClient()` crea un segundo cliente Supabase (`createClient`, sin genérico `<Database>` — una sola tabla, no vale la pena mantener un segundo archivo de tipos generados solo para esto, mismo patrón de deuda aceptada que `lead-payments-api` tuvo temporalmente) usando las credenciales de dos secretos nuevos. **Este es el primer Edge Function de este repo que habla con un segundo proyecto de Supabase.**
+
+## 5. Bloqueantes de ejecución pendientes
+
+Dos credenciales que **no se compartieron en la sesión donde se construyó este módulo** y bloquean, cada una, una mitad distinta del sistema:
+
+1. **`PARTNER_NETWORK_SUPABASE_URL` / `PARTNER_NETWORK_SUPABASE_SERVICE_ROLE_KEY`** — deben fijarse como secretos del proyecto **principal** (`supabase secrets set ... --project-ref imfgvtcqisknzuyzhsur`). La `service_role` key debe sacarse a mano del proyecto **externo** (`bojwhgsmqfybvrikrowp`, Dashboard → Settings → API). Sin esto, `admin_list_partner_signups`/`admin_link_partner_referral` fallan con un error claro ("Las credenciales del proyecto del programa de partners no están configuradas") — el resto del módulo (recompensas, decisiones, correos) no depende de esto y funciona igual.
+2. **`CLOUDFLARE_API_TOKEN` / `CLOUDFLARE_ACCOUNT_ID`** — el frontend (pestaña "Partners" en `/admin`) está construido, con `npm run check` en verde, y committeado en `main`, pero el Worker de Cloudflare que sirve `leads.simpliaconsulting.com` **no se ha vuelto a desplegar** desde este cambio — hace falta `npm run build && wrangler deploy` con estas credenciales presentes en el entorno, que esta sesión no tenía.
+
+La CLI de Supabase tampoco está disponible en este entorno (`LegacyPlatformAuthRequiredError`) — la migración y el despliegue de `partners-api` se hicieron vía MCP, ya aplicados y verificados en producción (el backend funciona; solo faltan las dos credenciales de arriba).
+
+## 6. Verificación pendiente, una vez fijadas las credenciales
+
+1. Confirmar `admin_list_partner_signups` trae el registro real ("Test 1") desde el proyecto externo.
+2. Vincular "Test 1" a una organización de prueba.
+3. Forzar 2 filas `paid` en `organization_billing_periods` de esa organización (o esperar a que ocurra naturalmente) y confirmar que el cron diario marca `reward_status='flagged'` y llega el correo interno.
+4. Completar el flujo maker/checker (solicitar decisión con una cuenta, aprobar con otra) y confirmar que `reward_status` queda correcto y sale el correo al partner.
+5. `wrangler deploy` y confirmar que la pestaña "Partners" aparece en `/admin` en producción.
