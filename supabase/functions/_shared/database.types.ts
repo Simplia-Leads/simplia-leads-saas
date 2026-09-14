@@ -11629,6 +11629,10 @@ export type Database = {
         Args: { p_organization_id: string; p_secret_key: string }
         Returns: string
       }
+      get_partner_network_secret: {
+        Args: { p_key: string }
+        Returns: string
+      }
       has_approved_initial_payment: {
         Args: { target_organization_id: string }
         Returns: boolean

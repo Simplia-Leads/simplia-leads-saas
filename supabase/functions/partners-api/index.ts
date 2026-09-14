@@ -120,12 +120,26 @@ const serviceClient = (): SupabaseClient => {
 // llamador debe envolver el uso en try/catch: un fallo aquí solo debe romper
 // la sub-pestaña "Nuevos registros", nunca la detección de recompensas ni
 // las decisiones de pago, que trabajan solo contra partner_referrals local.
-const partnerNetworkClient = () => {
-    const url = Deno.env.get("PARTNER_NETWORK_SUPABASE_URL");
-    const key = Deno.env.get("PARTNER_NETWORK_SUPABASE_SERVICE_ROLE_KEY");
-    if (!url || !key) {
-        throw new Error("Las credenciales del proyecto del programa de partners no están configuradas (PARTNER_NETWORK_SUPABASE_URL / PARTNER_NETWORK_SUPABASE_SERVICE_ROLE_KEY).");
-    }
+//
+// Credenciales resueltas vía Vault + RPC (`get_partner_network_secret`,
+// 20260915100000), NO vía Deno.env — la Supabase CLI no está disponible en
+// el entorno de desarrollo para correr `supabase secrets set`, así que no
+// hay forma de fijar variables de entorno de la Edge Function. Mismo
+// principio que los secretos de cron (`chatwoot_sync_jwt`), solo que
+// leídos desde la propia función en vez de SQL crudo en pg_cron.
+const getPartnerNetworkSecret = async (supabase: SupabaseClient, key: string): Promise<string> => {
+    const { data, error } = await supabase.rpc("get_partner_network_secret", { p_key: key });
+    if (error) throw new Error(error.message);
+    const value = cleanText(data);
+    if (!value) throw new Error(`Falta el secreto "${key}" del proyecto del programa de partners en Vault.`);
+    return value;
+};
+
+const partnerNetworkClient = async (supabase: SupabaseClient) => {
+    const [url, key] = await Promise.all([
+        getPartnerNetworkSecret(supabase, "partner_network_supabase_url"),
+        getPartnerNetworkSecret(supabase, "partner_network_supabase_service_role_key"),
+    ]);
     return createClient(url, key, { auth: { persistSession: false } });
 };
 
@@ -388,7 +402,7 @@ serve(async (req) => {
             requireCapabilityForAction(await resolveEffectiveCapabilities(supabase, profile.userId), action, PARTNERS_ADMIN_ACTION_CAPABILITIES);
 
             if (action === "admin_list_partner_signups") {
-                const external = partnerNetworkClient();
+                const external = await partnerNetworkClient(supabase);
                 const { data: signupsData, error: signupsError } = await external
                     .from("partner_signups")
                     .select("id, company, contact_name, city, email, whatsapp, partner_type, active_clients, fit, web_profile, potential_client, accepted_privacy, source_page, created_at")
@@ -434,7 +448,7 @@ serve(async (req) => {
                 if (!organizationId) throw new Error("Falta el negocio a vincular.");
                 if (!partnerSignupId) throw new Error("Falta el partner a vincular.");
 
-                const external = partnerNetworkClient();
+                const external = await partnerNetworkClient(supabase);
                 const { data: signupData, error: signupError } = await external
                     .from("partner_signups")
                     .select("id, company, contact_name, email, whatsapp")
