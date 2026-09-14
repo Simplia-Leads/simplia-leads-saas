@@ -225,6 +225,102 @@
           ]
         ]
       },
+      "COBROS_BUILD_INTENT_BODY": {
+        "main": [
+          [
+            {
+              "index": 0,
+              "node": "COBROS_CREATE_INTENT",
+              "type": "main"
+            }
+          ]
+        ]
+      },
+      "COBROS_BUILD_MESSAGE": {
+        "main": [
+          [
+            {
+              "index": 0,
+              "node": "COBROS_SEND_MESSAGE",
+              "type": "main"
+            }
+          ]
+        ]
+      },
+      "COBROS_CHECK_EXISTING": {
+        "main": [
+          [
+            {
+              "index": 0,
+              "node": "COBROS_NOT_YET_FULFILLED",
+              "type": "main"
+            }
+          ]
+        ]
+      },
+      "COBROS_CREATE_INTENT": {
+        "main": [
+          [
+            {
+              "index": 0,
+              "node": "COBROS_DECIDE_METHOD",
+              "type": "main"
+            }
+          ]
+        ]
+      },
+      "COBROS_CREATE_PAYPHONE_LINK": {
+        "main": [
+          [
+            {
+              "index": 0,
+              "node": "COBROS_BUILD_MESSAGE",
+              "type": "main"
+            }
+          ]
+        ]
+      },
+      "COBROS_DECIDE_METHOD": {
+        "main": [
+          [
+            {
+              "index": 0,
+              "node": "COBROS_CREATE_PAYPHONE_LINK",
+              "type": "main"
+            }
+          ],
+          [
+            {
+              "index": 0,
+              "node": "COBROS_SELECT_BANK_TRANSFER",
+              "type": "main"
+            }
+          ]
+        ]
+      },
+      "COBROS_NOT_YET_FULFILLED": {
+        "main": [
+          [
+            {
+              "index": 0,
+              "node": "COBROS_BUILD_INTENT_BODY",
+              "type": "main"
+            }
+          ],
+          []
+        ]
+      },
+      "COBROS_SELECT_BANK_TRANSFER": {
+        "main": [
+          [
+            {
+              "index": 0,
+              "node": "COBROS_BUILD_MESSAGE",
+              "type": "main"
+            }
+          ]
+        ]
+      },
       "Calculate Customer Score - Quality Lead": {
         "main": [
           [
@@ -712,6 +808,24 @@
           ]
         ]
       },
+      "PAYMENT_GATE": {
+        "main": [
+          [
+            {
+              "index": 0,
+              "node": "COBROS_CHECK_EXISTING",
+              "type": "main"
+            }
+          ],
+          [
+            {
+              "index": 0,
+              "node": "create new appointment",
+              "type": "main"
+            }
+          ]
+        ]
+      },
       "PIPELINE_STAGE_MATCHER": {
         "main": [
           [
@@ -973,7 +1087,7 @@
           [
             {
               "index": 0,
-              "node": "create new appointment",
+              "node": "PAYMENT_GATE",
               "type": "main"
             }
           ],
@@ -5810,19 +5924,283 @@
         ],
         "type": "n8n-nodes-base.code",
         "typeVersion": 2
+      },
+      {
+        "id": "8c63c301-0a5d-4dbb-97a3-e0c0296882bb",
+        "name": "PAYMENT_GATE",
+        "notes": "SL-PMO-016 §13.16. Cobros activo -> reservar cupo y cobrar el anticipo en vez de crear la cita directo. Sin Cobros (false, el default para todo negocio sin fila en organization_payment_settings) el flujo sigue exactamente igual que antes de esta fase.",
+        "parameters": {
+          "conditions": {
+            "combinator": "and",
+            "conditions": [
+              {
+                "id": "8f39eb7b-0e5c-4e98-b2de-f70672afdb22",
+                "leftValue": "={{ $('Variables').first().json.payment_enabled }}",
+                "operator": {
+                  "operation": "true",
+                  "singleValue": true,
+                  "type": "boolean"
+                },
+                "rightValue": ""
+              }
+            ],
+            "options": {
+              "caseSensitive": true,
+              "leftValue": "",
+              "typeValidation": "strict",
+              "version": 3
+            }
+          },
+          "options": {}
+        },
+        "position": [
+          13472,
+          4112
+        ],
+        "type": "n8n-nodes-base.if",
+        "typeVersion": 2.3
+      },
+      {
+        "credentials": {
+          "postgres": {
+            "id": "0bbeSrwCut57D5Gb",
+            "name": "Simplia Leads SaaS Production"
+          }
+        },
+        "id": "4d0401fb-0d27-492b-be03-a092a1978bb2",
+        "name": "COBROS_CHECK_EXISTING",
+        "notes": "¿Esta conversación ya tiene una cita 'scheduled' colgando de un cobro? (fulfillLeadPayment ya la creó de forma asíncrona cuando el pago se aprobó). Si sí, no hay nada más que hacer aquí.",
+        "parameters": {
+          "operation": "executeQuery",
+          "options": {},
+          "query": "select exists(\n  select 1 from public.scheduled_appointments\n  where conversation_id = '{{ $(\"Variables\").first().json.conversation_id }}'\n    and status = 'scheduled'\n) as already_fulfilled;"
+        },
+        "position": [
+          13472,
+          4272
+        ],
+        "type": "n8n-nodes-base.postgres",
+        "typeVersion": 2.6
+      },
+      {
+        "id": "8261c032-30c5-43d9-be89-b3c01877678e",
+        "name": "COBROS_NOT_YET_FULFILLED",
+        "notes": "true (ya se agendó por el pago) => nada que hacer, rama muerta a propósito.",
+        "parameters": {
+          "conditions": {
+            "combinator": "and",
+            "conditions": [
+              {
+                "id": "dfef8df0-4700-40f2-93a4-3e0aa1830833",
+                "leftValue": "={{ $json.already_fulfilled }}",
+                "operator": {
+                  "operation": "false",
+                  "singleValue": true,
+                  "type": "boolean"
+                },
+                "rightValue": ""
+              }
+            ],
+            "options": {
+              "caseSensitive": true,
+              "leftValue": "",
+              "typeValidation": "strict",
+              "version": 3
+            }
+          },
+          "options": {}
+        },
+        "position": [
+          13472,
+          4432
+        ],
+        "type": "n8n-nodes-base.if",
+        "typeVersion": 2.3
+      },
+      {
+        "id": "06037e32-d2e8-491a-a5a8-2526f65dc2a7",
+        "name": "COBROS_BUILD_INTENT_BODY",
+        "notes": "Arma el cuerpo de create_intent con los mismos campos que ya usa 'create new appointment' — mismo EXTRACT_CONFIRMATION_TEMPLATE, ninguna extracción nueva.",
+        "parameters": {
+          "jsCode": "const v = $('Variables').first().json;\nconst e = $('EXTRACT_CONFIRMATION_TEMPLATE').first().json;\nconst snapshot = {\n  fullName: e.full_name || null,\n  phone: e.phone || null,\n  email: e.email || null,\n  agency: e.agency || null,\n  city: e.city || null,\n  age: e.age != null ? String(e.age) : null,\n  identification: e.identification || null,\n  product: e.product || null,\n  appointmentDate: e.appointment_date,\n  appointmentTime: e.appointment_time,\n  appointmentTimezone: e.appointment_timezone || null,\n  businessTimezone: e.appointment_timezone || null,\n  requesterTimezone: e.appointment_timezone || null,\n  sourceChannel: 'whatsapp',\n};\nconst body = {\n  action: 'create_intent',\n  organizationId: v.organization_id,\n  breProjectId: v.project_id,\n  conversationId: String(v.conversation_id),\n  contactId: v.contact_id != null ? String(v.contact_id) : null,\n  concept: 'Anticipo de cita',\n  appointmentSnapshot: snapshot,\n};\nreturn [{ json: { intentBody: JSON.stringify(body) } }];"
+        },
+        "position": [
+          13472,
+          4592
+        ],
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2
+      },
+      {
+        "credentials": {
+          "httpHeaderAuth": {
+            "id": "s7d9eNWL1e8IyO49",
+            "name": "Lead Payments Worker Secret"
+          }
+        },
+        "id": "2602ab1b-afb7-467a-8344-deb6abb1a5ad",
+        "name": "COBROS_CREATE_INTENT",
+        "notes": "Reserva el cupo en pending_payment (ver lead-payments-api createIntent). Un fallo real aquí (409 de horario ocupado, 500, etc.) detiene esta rama y dispara el workflow de soporte técnico, igual que cualquier otra llamada de integración de este bot.",
+        "parameters": {
+          "authentication": "genericCredentialType",
+          "genericAuthType": "httpHeaderAuth",
+          "jsonBody": "={{ $json.intentBody }}",
+          "method": "POST",
+          "options": {},
+          "sendBody": true,
+          "specifyBody": "json",
+          "url": "https://imfgvtcqisknzuyzhsur.supabase.co/functions/v1/lead-payments-api"
+        },
+        "position": [
+          13472,
+          4752
+        ],
+        "type": "n8n-nodes-base.httpRequest",
+        "typeVersion": 4.2
+      },
+      {
+        "id": "ffdf2bc0-034e-492c-8058-a553e34d3727",
+        "name": "COBROS_DECIDE_METHOD",
+        "notes": "v1: si payphone_link está entre los métodos activos se prefiere (es el único probado en vivo end-to-end). Si no, se asume transferencia — el formulario de Cobros ya exige al menos un método.",
+        "parameters": {
+          "conditions": {
+            "combinator": "and",
+            "conditions": [
+              {
+                "id": "d8672398-3b42-456b-9b09-f0a1c4262441",
+                "leftValue": "={{ String($('Variables').first().json.payment_methods || '').includes('payphone_link') }}",
+                "operator": {
+                  "operation": "true",
+                  "singleValue": true,
+                  "type": "boolean"
+                },
+                "rightValue": ""
+              }
+            ],
+            "options": {
+              "caseSensitive": true,
+              "leftValue": "",
+              "typeValidation": "strict",
+              "version": 3
+            }
+          },
+          "options": {}
+        },
+        "position": [
+          13472,
+          4912
+        ],
+        "type": "n8n-nodes-base.if",
+        "typeVersion": 2.3
+      },
+      {
+        "credentials": {
+          "httpHeaderAuth": {
+            "id": "s7d9eNWL1e8IyO49",
+            "name": "Lead Payments Worker Secret"
+          }
+        },
+        "id": "5a1f4653-ea34-4236-84b8-05343479216f",
+        "name": "COBROS_CREATE_PAYPHONE_LINK",
+        "notes": "Genera el link real de PayPhone (verificado en vivo el 9-sep-2026 contra Test 3).",
+        "parameters": {
+          "authentication": "genericCredentialType",
+          "genericAuthType": "httpHeaderAuth",
+          "jsonBody": "={{ JSON.stringify({ action: 'create_payphone_link', leadPaymentIntentId: $('COBROS_CREATE_INTENT').first().json.id }) }}",
+          "method": "POST",
+          "options": {},
+          "sendBody": true,
+          "specifyBody": "json",
+          "url": "https://imfgvtcqisknzuyzhsur.supabase.co/functions/v1/lead-payments-api"
+        },
+        "position": [
+          13248,
+          5072
+        ],
+        "type": "n8n-nodes-base.httpRequest",
+        "typeVersion": 4.2
+      },
+      {
+        "credentials": {
+          "httpHeaderAuth": {
+            "id": "s7d9eNWL1e8IyO49",
+            "name": "Lead Payments Worker Secret"
+          }
+        },
+        "id": "6724d393-350c-40b9-8e20-c8da889ac409",
+        "name": "COBROS_SELECT_BANK_TRANSFER",
+        "notes": "Entrega la cuenta bancaria configurada por el negocio.",
+        "parameters": {
+          "authentication": "genericCredentialType",
+          "genericAuthType": "httpHeaderAuth",
+          "jsonBody": "={{ JSON.stringify({ action: 'select_bank_transfer', leadPaymentIntentId: $('COBROS_CREATE_INTENT').first().json.id }) }}",
+          "method": "POST",
+          "options": {},
+          "sendBody": true,
+          "specifyBody": "json",
+          "url": "https://imfgvtcqisknzuyzhsur.supabase.co/functions/v1/lead-payments-api"
+        },
+        "position": [
+          13696,
+          5072
+        ],
+        "type": "n8n-nodes-base.httpRequest",
+        "typeVersion": 4.2
+      },
+      {
+        "id": "251a3c01-5c8e-4f36-a07b-9777b28914a4",
+        "name": "COBROS_BUILD_MESSAGE",
+        "notes": "Texto calcado de PLANTILLA_PAGO_LINK / PLANTILLA_PAGO_DATOS_TRANSFERENCIA (docs/business/SL-PMO-016 §5.7-bis), con los datos REALES ya resueltos — nunca placeholders.",
+        "parameters": {
+          "jsCode": "const r = $json;\nlet content = null;\nif (r.pay_url) {\n  content = `Antes de confirmar tu cita necesitamos un anticipo. Aquí tienes tu link de pago seguro: ${r.pay_url}\\n\\nEn cuanto se confirme el pago, seguimos con tu cita.`;\n} else if (r.bank_account_snapshot) {\n  const b = r.bank_account_snapshot;\n  content = `Antes de confirmar tu cita necesitamos un anticipo. Estos son los datos para tu transferencia:\\nBanco: ${b.bankName}\\nTipo: ${b.accountType}\\nCuenta: ${b.accountNumber}\\nTitular: ${b.holderName}\\n\\nCuando la hagas, envíanos la foto o el PDF del comprobante y seguimos.`;\n}\nreturn [{ json: { content } }];"
+        },
+        "position": [
+          13472,
+          5232
+        ],
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2
+      },
+      {
+        "id": "052d9986-1ed9-4f93-9fa1-79db173d80c7",
+        "name": "COBROS_SEND_MESSAGE",
+        "notes": "Mismo patrón que 'label \"CITA AGENDADA\"'/'Answer 4': mensaje directo a Chatwoot con el token del propio negocio.",
+        "parameters": {
+          "headerParameters": {
+            "parameters": [
+              {
+                "name": "api_access_token",
+                "value": "={{ $('Variables').first().json.chatwoot_api_token }}"
+              }
+            ]
+          },
+          "jsonBody": "={{ JSON.stringify({ content: $json.content, message_type: 'outgoing', private: false }) }}",
+          "method": "POST",
+          "options": {},
+          "sendBody": true,
+          "sendHeaders": true,
+          "specifyBody": "json",
+          "url": "={{ $('Variables').first().json.url_chatwoot }}conversations/{{ $('Variables').first().json.conversation_id }}/messages"
+        },
+        "position": [
+          13472,
+          5392
+        ],
+        "type": "n8n-nodes-base.httpRequest",
+        "typeVersion": 4.2
       }
     ],
     "workflowId": "AxLLw9gXslVlv4Mn",
     "workflowPublishHistory": [
       {
         "event": "activated",
-        "id": 941,
+        "id": 943,
         "userId": "f8b9e9bb-6918-40f2-a49c-27bd721a7e8a",
         "workflowId": "AxLLw9gXslVlv4Mn"
       }
     ]
   },
-  "activeVersionId": "a49c22a0-1d32-4158-a5d3-f7726d4b3efc",
+  "activeVersionId": "e3a6ccf5-6abf-4d61-a0a5-2314be2feef1",
   "connections": {
     "Agent?": {
       "main": [
@@ -6040,6 +6418,102 @@
           {
             "index": 0,
             "node": "retrieve values ​​from custom attributes4",
+            "type": "main"
+          }
+        ]
+      ]
+    },
+    "COBROS_BUILD_INTENT_BODY": {
+      "main": [
+        [
+          {
+            "index": 0,
+            "node": "COBROS_CREATE_INTENT",
+            "type": "main"
+          }
+        ]
+      ]
+    },
+    "COBROS_BUILD_MESSAGE": {
+      "main": [
+        [
+          {
+            "index": 0,
+            "node": "COBROS_SEND_MESSAGE",
+            "type": "main"
+          }
+        ]
+      ]
+    },
+    "COBROS_CHECK_EXISTING": {
+      "main": [
+        [
+          {
+            "index": 0,
+            "node": "COBROS_NOT_YET_FULFILLED",
+            "type": "main"
+          }
+        ]
+      ]
+    },
+    "COBROS_CREATE_INTENT": {
+      "main": [
+        [
+          {
+            "index": 0,
+            "node": "COBROS_DECIDE_METHOD",
+            "type": "main"
+          }
+        ]
+      ]
+    },
+    "COBROS_CREATE_PAYPHONE_LINK": {
+      "main": [
+        [
+          {
+            "index": 0,
+            "node": "COBROS_BUILD_MESSAGE",
+            "type": "main"
+          }
+        ]
+      ]
+    },
+    "COBROS_DECIDE_METHOD": {
+      "main": [
+        [
+          {
+            "index": 0,
+            "node": "COBROS_CREATE_PAYPHONE_LINK",
+            "type": "main"
+          }
+        ],
+        [
+          {
+            "index": 0,
+            "node": "COBROS_SELECT_BANK_TRANSFER",
+            "type": "main"
+          }
+        ]
+      ]
+    },
+    "COBROS_NOT_YET_FULFILLED": {
+      "main": [
+        [
+          {
+            "index": 0,
+            "node": "COBROS_BUILD_INTENT_BODY",
+            "type": "main"
+          }
+        ],
+        []
+      ]
+    },
+    "COBROS_SELECT_BANK_TRANSFER": {
+      "main": [
+        [
+          {
+            "index": 0,
+            "node": "COBROS_BUILD_MESSAGE",
             "type": "main"
           }
         ]
@@ -6532,6 +7006,24 @@
         ]
       ]
     },
+    "PAYMENT_GATE": {
+      "main": [
+        [
+          {
+            "index": 0,
+            "node": "COBROS_CHECK_EXISTING",
+            "type": "main"
+          }
+        ],
+        [
+          {
+            "index": 0,
+            "node": "create new appointment",
+            "type": "main"
+          }
+        ]
+      ]
+    },
     "PIPELINE_STAGE_MATCHER": {
       "main": [
         [
@@ -6793,7 +7285,7 @@
         [
           {
             "index": 0,
-            "node": "create new appointment",
+            "node": "PAYMENT_GATE",
             "type": "main"
           }
         ],
@@ -11635,6 +12127,270 @@
       ],
       "type": "n8n-nodes-base.code",
       "typeVersion": 2
+    },
+    {
+      "id": "8c63c301-0a5d-4dbb-97a3-e0c0296882bb",
+      "name": "PAYMENT_GATE",
+      "notes": "SL-PMO-016 §13.16. Cobros activo -> reservar cupo y cobrar el anticipo en vez de crear la cita directo. Sin Cobros (false, el default para todo negocio sin fila en organization_payment_settings) el flujo sigue exactamente igual que antes de esta fase.",
+      "parameters": {
+        "conditions": {
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "8f39eb7b-0e5c-4e98-b2de-f70672afdb22",
+              "leftValue": "={{ $('Variables').first().json.payment_enabled }}",
+              "operator": {
+                "operation": "true",
+                "singleValue": true,
+                "type": "boolean"
+              },
+              "rightValue": ""
+            }
+          ],
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          }
+        },
+        "options": {}
+      },
+      "position": [
+        13472,
+        4112
+      ],
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3
+    },
+    {
+      "credentials": {
+        "postgres": {
+          "id": "0bbeSrwCut57D5Gb",
+          "name": "Simplia Leads SaaS Production"
+        }
+      },
+      "id": "4d0401fb-0d27-492b-be03-a092a1978bb2",
+      "name": "COBROS_CHECK_EXISTING",
+      "notes": "¿Esta conversación ya tiene una cita 'scheduled' colgando de un cobro? (fulfillLeadPayment ya la creó de forma asíncrona cuando el pago se aprobó). Si sí, no hay nada más que hacer aquí.",
+      "parameters": {
+        "operation": "executeQuery",
+        "options": {},
+        "query": "select exists(\n  select 1 from public.scheduled_appointments\n  where conversation_id = '{{ $(\"Variables\").first().json.conversation_id }}'\n    and status = 'scheduled'\n) as already_fulfilled;"
+      },
+      "position": [
+        13472,
+        4272
+      ],
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6
+    },
+    {
+      "id": "8261c032-30c5-43d9-be89-b3c01877678e",
+      "name": "COBROS_NOT_YET_FULFILLED",
+      "notes": "true (ya se agendó por el pago) => nada que hacer, rama muerta a propósito.",
+      "parameters": {
+        "conditions": {
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "dfef8df0-4700-40f2-93a4-3e0aa1830833",
+              "leftValue": "={{ $json.already_fulfilled }}",
+              "operator": {
+                "operation": "false",
+                "singleValue": true,
+                "type": "boolean"
+              },
+              "rightValue": ""
+            }
+          ],
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          }
+        },
+        "options": {}
+      },
+      "position": [
+        13472,
+        4432
+      ],
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3
+    },
+    {
+      "id": "06037e32-d2e8-491a-a5a8-2526f65dc2a7",
+      "name": "COBROS_BUILD_INTENT_BODY",
+      "notes": "Arma el cuerpo de create_intent con los mismos campos que ya usa 'create new appointment' — mismo EXTRACT_CONFIRMATION_TEMPLATE, ninguna extracción nueva.",
+      "parameters": {
+        "jsCode": "const v = $('Variables').first().json;\nconst e = $('EXTRACT_CONFIRMATION_TEMPLATE').first().json;\nconst snapshot = {\n  fullName: e.full_name || null,\n  phone: e.phone || null,\n  email: e.email || null,\n  agency: e.agency || null,\n  city: e.city || null,\n  age: e.age != null ? String(e.age) : null,\n  identification: e.identification || null,\n  product: e.product || null,\n  appointmentDate: e.appointment_date,\n  appointmentTime: e.appointment_time,\n  appointmentTimezone: e.appointment_timezone || null,\n  businessTimezone: e.appointment_timezone || null,\n  requesterTimezone: e.appointment_timezone || null,\n  sourceChannel: 'whatsapp',\n};\nconst body = {\n  action: 'create_intent',\n  organizationId: v.organization_id,\n  breProjectId: v.project_id,\n  conversationId: String(v.conversation_id),\n  contactId: v.contact_id != null ? String(v.contact_id) : null,\n  concept: 'Anticipo de cita',\n  appointmentSnapshot: snapshot,\n};\nreturn [{ json: { intentBody: JSON.stringify(body) } }];"
+      },
+      "position": [
+        13472,
+        4592
+      ],
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2
+    },
+    {
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "s7d9eNWL1e8IyO49",
+          "name": "Lead Payments Worker Secret"
+        }
+      },
+      "id": "2602ab1b-afb7-467a-8344-deb6abb1a5ad",
+      "name": "COBROS_CREATE_INTENT",
+      "notes": "Reserva el cupo en pending_payment (ver lead-payments-api createIntent). Un fallo real aquí (409 de horario ocupado, 500, etc.) detiene esta rama y dispara el workflow de soporte técnico, igual que cualquier otra llamada de integración de este bot.",
+      "parameters": {
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "jsonBody": "={{ $json.intentBody }}",
+        "method": "POST",
+        "options": {},
+        "sendBody": true,
+        "specifyBody": "json",
+        "url": "https://imfgvtcqisknzuyzhsur.supabase.co/functions/v1/lead-payments-api"
+      },
+      "position": [
+        13472,
+        4752
+      ],
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2
+    },
+    {
+      "id": "ffdf2bc0-034e-492c-8058-a553e34d3727",
+      "name": "COBROS_DECIDE_METHOD",
+      "notes": "v1: si payphone_link está entre los métodos activos se prefiere (es el único probado en vivo end-to-end). Si no, se asume transferencia — el formulario de Cobros ya exige al menos un método.",
+      "parameters": {
+        "conditions": {
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "d8672398-3b42-456b-9b09-f0a1c4262441",
+              "leftValue": "={{ String($('Variables').first().json.payment_methods || '').includes('payphone_link') }}",
+              "operator": {
+                "operation": "true",
+                "singleValue": true,
+                "type": "boolean"
+              },
+              "rightValue": ""
+            }
+          ],
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          }
+        },
+        "options": {}
+      },
+      "position": [
+        13472,
+        4912
+      ],
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3
+    },
+    {
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "s7d9eNWL1e8IyO49",
+          "name": "Lead Payments Worker Secret"
+        }
+      },
+      "id": "5a1f4653-ea34-4236-84b8-05343479216f",
+      "name": "COBROS_CREATE_PAYPHONE_LINK",
+      "notes": "Genera el link real de PayPhone (verificado en vivo el 9-sep-2026 contra Test 3).",
+      "parameters": {
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "jsonBody": "={{ JSON.stringify({ action: 'create_payphone_link', leadPaymentIntentId: $('COBROS_CREATE_INTENT').first().json.id }) }}",
+        "method": "POST",
+        "options": {},
+        "sendBody": true,
+        "specifyBody": "json",
+        "url": "https://imfgvtcqisknzuyzhsur.supabase.co/functions/v1/lead-payments-api"
+      },
+      "position": [
+        13248,
+        5072
+      ],
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2
+    },
+    {
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "s7d9eNWL1e8IyO49",
+          "name": "Lead Payments Worker Secret"
+        }
+      },
+      "id": "6724d393-350c-40b9-8e20-c8da889ac409",
+      "name": "COBROS_SELECT_BANK_TRANSFER",
+      "notes": "Entrega la cuenta bancaria configurada por el negocio.",
+      "parameters": {
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "jsonBody": "={{ JSON.stringify({ action: 'select_bank_transfer', leadPaymentIntentId: $('COBROS_CREATE_INTENT').first().json.id }) }}",
+        "method": "POST",
+        "options": {},
+        "sendBody": true,
+        "specifyBody": "json",
+        "url": "https://imfgvtcqisknzuyzhsur.supabase.co/functions/v1/lead-payments-api"
+      },
+      "position": [
+        13696,
+        5072
+      ],
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2
+    },
+    {
+      "id": "251a3c01-5c8e-4f36-a07b-9777b28914a4",
+      "name": "COBROS_BUILD_MESSAGE",
+      "notes": "Texto calcado de PLANTILLA_PAGO_LINK / PLANTILLA_PAGO_DATOS_TRANSFERENCIA (docs/business/SL-PMO-016 §5.7-bis), con los datos REALES ya resueltos — nunca placeholders.",
+      "parameters": {
+        "jsCode": "const r = $json;\nlet content = null;\nif (r.pay_url) {\n  content = `Antes de confirmar tu cita necesitamos un anticipo. Aquí tienes tu link de pago seguro: ${r.pay_url}\\n\\nEn cuanto se confirme el pago, seguimos con tu cita.`;\n} else if (r.bank_account_snapshot) {\n  const b = r.bank_account_snapshot;\n  content = `Antes de confirmar tu cita necesitamos un anticipo. Estos son los datos para tu transferencia:\\nBanco: ${b.bankName}\\nTipo: ${b.accountType}\\nCuenta: ${b.accountNumber}\\nTitular: ${b.holderName}\\n\\nCuando la hagas, envíanos la foto o el PDF del comprobante y seguimos.`;\n}\nreturn [{ json: { content } }];"
+      },
+      "position": [
+        13472,
+        5232
+      ],
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2
+    },
+    {
+      "id": "052d9986-1ed9-4f93-9fa1-79db173d80c7",
+      "name": "COBROS_SEND_MESSAGE",
+      "notes": "Mismo patrón que 'label \"CITA AGENDADA\"'/'Answer 4': mensaje directo a Chatwoot con el token del propio negocio.",
+      "parameters": {
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "api_access_token",
+              "value": "={{ $('Variables').first().json.chatwoot_api_token }}"
+            }
+          ]
+        },
+        "jsonBody": "={{ JSON.stringify({ content: $json.content, message_type: 'outgoing', private: false }) }}",
+        "method": "POST",
+        "options": {},
+        "sendBody": true,
+        "sendHeaders": true,
+        "specifyBody": "json",
+        "url": "={{ $('Variables').first().json.url_chatwoot }}conversations/{{ $('Variables').first().json.conversation_id }}/messages"
+      },
+      "position": [
+        13472,
+        5392
+      ],
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2
     }
   ],
   "pinData": {
@@ -11847,5 +12603,5 @@
   "sourceWorkflowId": null,
   "staticData": null,
   "tags": [],
-  "versionCounter": 199
+  "versionCounter": 200
 }

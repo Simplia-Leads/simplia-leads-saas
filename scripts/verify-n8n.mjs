@@ -208,12 +208,21 @@ const REGLAS = [
     {
         id: "§34 el negocio en prueba gratuita tambien recibe los correos",
         soloEn: "citas",
-        porque: "Los 4 nodos de correo cuelgan de `create new appointment`, y TRIAL_PERSIST_GATE corta el insert en trial: resultado, un negocio en prueba gratuita no recibia NINGUN correo de confirmacion — ni el cliente ni el negocio—, que es justo la funcion que esta evaluando. La diferencia documentada del trial (SL-PMO-011) es no persistir y no disparar CAPI, nada mas. Los nodos de correo solo referencian EXTRACT_CONFIRMATION_TEMPLATE y Variables, asi que la rama de trial puede alcanzarlos sin tocar su contenido.",
+        porque: "Los 4 nodos de correo cuelgan de `create new appointment`, y TRIAL_PERSIST_GATE corta el insert en trial: resultado, un negocio en prueba gratuita no recibia NINGUN correo de confirmacion — ni el cliente ni el negocio—, que es justo la funcion que esta evaluando. La diferencia documentada del trial (SL-PMO-011) es no persistir y no disparar CAPI, nada mas. Los nodos de correo solo referencian EXTRACT_CONFIRMATION_TEMPLATE y Variables, asi que la rama de trial puede alcanzarlos sin tocar su contenido. Actualizado 2026-09-10 (SL-PMO-016 Fase 6): la rama pagada ya no conecta DIRECTO a 'create new appointment' — PAYMENT_GATE se interpone (igual que META_CAPI_GATE en otro punto del flujo), y su propia rama false reconecta a 'create new appointment' sin tocarlo. El check ahora exige alcanzabilidad, como ya hace el §33 analogo, no un salto unico.",
         check: (w) => {
+            const alcanza = (desde, hasta, vistos = new Set()) => {
+                if (desde === hasta) return true;
+                if (vistos.has(desde)) return false;
+                vistos.add(desde);
+                return (w.connections[desde]?.main ?? []).flat()
+                    .some((s) => alcanza(s.node, hasta, vistos));
+            };
             const ramas = w.connections.TRIAL_PERSIST_GATE?.main ?? [];
             const trial = (ramas[1] ?? []).map((s) => s.node);
-            const pagado = (ramas[0] ?? []).map((s) => s.node);
-            return trial.includes("Appointment Email") && pagado.includes("create new appointment");
+            const pagadoNode = ramas[0]?.[0]?.node;
+            return trial.includes("Appointment Email")
+                && Boolean(pagadoNode)
+                && alcanza(pagadoNode, "create new appointment");
         },
     },
     {
