@@ -2,11 +2,12 @@
 
 | Campo | Valor |
 |---|---|
-| Fecha | 2026-07-21 (última actualización operativa: 2026-08-19) |
-| Estado | **Smoke test con tarjeta real de $1 hecho y verificado (2026-08-19)** — ver §3 "Dónde ver la plata real". Pendiente: registrar cuenta bancaria en PayPhone Business (no hay ninguna cargada todavía). |
-| Camino elegido | **Cajita client-side (gratis, SIN VPS).** El proxy/VPS es un upgrade OPCIONAL para después (ver SL-PMO-003 §1-bis / §7-bis). |
+| Fecha | 2026-07-21 (última actualización operativa: 2026-09-15) |
+| Estado | **Smoke test con tarjeta real de $1 hecho y verificado (2026-08-19)** — ver §3 "Dónde ver la plata real". Pendiente: registrar cuenta bancaria en PayPhone Business (no hay ninguna cargada todavía), y el checklist de activación del cobro **recurrente** de §6 (VPS/proxy pendiente). |
+| Camino elegido | **Cajita client-side (gratis, SIN VPS)** para el pago **inicial**. El proxy/VPS solo hace falta para el cobro **recurrente** automático (§6) — es un upgrade OPCIONAL, deliberadamente pospuesto (ver SL-PMO-003 §1-bis / §7-bis). |
 | Runbook completo | `SL-PMO-004_Paso_a_Produccion_PayPhone` (docs/business) |
 | Guía operativa (recurrente, ambos métodos) | `SL-PMO-005_Guia_Operativa_Pagos_Facturacion` (docs/business) |
+| Checklist de activación del cobro recurrente | **§6 de este documento** — léelo ANTES de montar el proxy/VPS o de tocar `billing_collection_features`, para no encender solo una mitad del sistema. |
 
 ---
 
@@ -51,5 +52,45 @@ El token de producción se manejó en una sesión de chat el 2026-07-21 → **ro
 ## Nota de seguridad del modelo (concesión Cajita)
 Mientras no exista el **proxy** (SL-PMO-003), el backend **no re-verifica** cada pago (geo-bloqueo del Confirm) y confía en lo que reporta el navegador. Es aceptable para volumen bajo **revisando cada pago a mano en el panel de PayPhone**. Migrar al proxy (~USD 9–15/mes) cuando se cumpla un disparador de SL-PMO-003 §7-bis (primer cliente real con tarjeta, volumen, etc.).
 
-## Cobro recurrente (ambos métodos)
-No hay cobro recurrente automático (ni transferencia ni PayPhone). Los períodos cierran solos (`close_due_billing_periods`) pero **nadie cobra automáticamente**; se marca el pago a mano en `/admin → Facturas`. PayPhone no entrega token de tarjeta reutilizable en este flujo (tokenización = fase futura, SL-PMO-002 §30.3). Detalle operativo en `SL-PMO-005`.
+## 6. Cobro recurrente (renovación mensual) — checklist de activación
+
+**No confundir con el pago inicial** (checkout/onboarding, §§1-5 de este documento) — es un sistema aparte, con su propio interruptor, y hoy está deliberadamente apagado porque no hay ningún cliente real pagando una mensualidad todavía (solo negocios de prueba). Repasado a fondo el 2026-09-15 investigando el módulo Partners (`docs/admin/PARTNERS_PROGRAMA_REFERIDOS.md`).
+
+### 6.1 Los dos correos son sistemas DISTINTOS — no confundirlos
+
+| Correo | ¿Cuándo sale? | ¿Depende de `notifications_enabled`? |
+|---|---|---|
+| **Confirmación/comprobante del pago inicial** (`PAY-INITIAL-APPROVED`/`PAY-INITIAL-RECEIPT`, `approveCheckoutPayment` en `payments-onboarding-api`) | Al aprobar el primer pago del negocio — **por transferencia o por PayPhone, da igual** | **No** — sale siempre, sin importar el flag. Es lo que ya viste funcionar (el smoke test de $1, la activación de Test 3, etc.) |
+| **Recordatorios/mora de la renovación mensual** (COB-01 a COB-08, ver §6.2) | Según el calendario de días de §6.2, cuando un período de `organization_billing_periods` sigue sin pagar | **Sí** — hoy apagado para TODOS los negocios por igual, sin importar si van a pagar por transferencia o por PayPhone. No hay ninguna diferencia entre los dos métodos en este punto: **cuando se encienda, llega igual para transferencia que para PayPhone** — el calendario no sabe ni le importa cómo va a terminar pagando el negocio, solo mira si el período ya está `paid` o no. |
+
+### 6.2 Calendario de recordatorios (ya construido, corre todos los días, pero en modo simulación)
+
+`billing_settings.recurring_dunning` (política v2):
+
+| Cuándo | Qué pasa |
+|---|---|
+| 7, 3 y 1 día **antes** de vencer | Correo preventivo (COB-01/02/03) — solo si el negocio no tiene ya una deuda abierta |
+| Día 1, 3, 5 **después** de vencer | Correo de mora (COB-05/06/07), cada vez más urgente |
+| Día 8 | Se marca "suspendido" (COB-08) |
+| Día 15 | Caso interno de cobranza, prioridad alta, para que Simplia lo trabaje a mano (`billing_collection_cases`, stage `escalation_d15`) |
+| Día 30 | Caso interno "revisión de cancelación", prioridad urgente (stage `cancellation_review_d30`) |
+
+El cron `billing-send-reminders` (diario) SÍ corre y SÍ calcula todo esto en producción hoy mismo — pero como `billing_settings.billing_collection_features.notifications_enabled = false`, se queda en "esto es lo que habría mandado" (`dryRun`) y no manda ningún correo real ni crea los casos de cobranza de los días 15/30. Verificado en vivo el 2026-09-15: `{"dry_run":true,"notifications_enabled":false,"payphone_single_charge_enabled":false,"payphone_tokenized_enabled":false,"suspension_v2_enabled":false,"inbound_proof_enabled":false}`.
+
+### 6.3 Por qué PayPhone recurrente está apagado (no es un bug)
+
+`confirmRecurringPayphonePayment` (`payments-onboarding-api`) exige `billing_collection_features.payphone_single_charge_enabled = true` **y** las variables `PAYPHONE_PROXY_URL`/`PAYPHONE_PROXY_SECRET` — ninguna de las dos está puesta. La razón es técnica y real: PayPhone geo-bloquea las llamadas de confirmación (`/api/button/V2/Confirm`) que le llegan desde servidores fuera de Ecuador, y las Edge Functions de Supabase corren en AWS. Se necesita un **proxy físicamente en Ecuador** (~USD 9-15/mes) que reciba la llamada y la reenvíe — el código de ese proxy YA EXISTE (`infra/payphone-proxy/server.ts`, ver `docs/payments-qa/RECURRING_BILLING_IMPLEMENTACION.md` §2), pero nunca se desplegó a un VPS real. Es una decisión deliberada, documentada desde el diseño (SL-PMO-003 §7-bis): esperar a tener el primer cliente real con volumen antes de pagar y mantener ese servidor.
+
+**Nota**: PayPhone tampoco entrega un token de tarjeta reutilizable en este flujo — un cobro tokenizado (cargar la tarjeta guardada sin que el cliente vuelva a intervenir) es una fase futura aparte, diseñada pero dormida (`SL-PMO-006`, bloqueada por lo mismo — habilitación de PayPhone + el proxy).
+
+### 6.4 Checklist — cuando exista el VPS/proxy, en este orden
+
+1. Desplegar `infra/payphone-proxy/server.ts` al VPS de Ecuador (el código ya está listo, solo falta el servidor real).
+2. Configurar `PAYPHONE_PROXY_URL`/`PAYPHONE_PROXY_SECRET` como secretos de las Edge Functions (`supabase secrets set`).
+3. Probar el proxy de forma aislada antes de tocar ningún flag (una llamada de prueba al proxy, no todavía al flujo real de cobro).
+4. Recién ahí, `update public.billing_settings set value = jsonb_set(value, '{payphone_single_charge_enabled}', 'true') where key = 'billing_collection_features';` — esto habilita el botón de PayPhone para la renovación mensual.
+5. **Independiente de lo anterior** — decidir si también se enciende `notifications_enabled` (los correos de recordatorio/mora de §6.2). No dependen técnicamente uno del otro, pero tiene poco sentido cobrar de verdad sin avisarle antes al negocio que le toca pagar — revisar juntos antes del primer cliente real.
+6. Probar el ciclo completo con un negocio de prueba antes de dejarlo andando para negocios reales: período vence → correo preventivo real → pago real por PayPhone → confirmación automática → sin intervención humana.
+7. Actualizar este documento (§6) y `docs/admin/PARTNERS_PROGRAMA_REFERIDOS.md` si cambia algo del flujo de detección de "2º mes pagado" del programa de partners — esa lógica lee la misma columna `organization_billing_periods.payment_status`, así que no necesita ningún cambio propio, pero vale la pena confirmarlo cuando se active de verdad.
+
+Detalle operativo completo (ambos métodos): `SL-PMO-005_Guia_Operativa_Pagos_Facturacion` (docs/business). Implementación técnica del cobro recurrente: `docs/payments-qa/RECURRING_BILLING_IMPLEMENTACION.md`.

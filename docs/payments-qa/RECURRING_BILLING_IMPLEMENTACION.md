@@ -38,27 +38,11 @@ Contexto: el CIERRE de períodos ya funcionaba (`close_due_billing_periods`, men
 
 ---
 
-## 3. HANDOFF DE DEPLOYS (requieren tu aprobación — el harness no despliega a prod en auto-mode)
+## 3. Deploys — **corregido 2026-09-15: esto YA está hecho, no es un pendiente**
 
-Corre tú (o aprueba el prompt). En orden:
+Esta sección decía "requieren tu aprobación" desde el 2026-07-21. Verificado en vivo el 2026-09-15 (`list_edge_functions` + lectura directa del código desplegado): **`send-billing-reminders`, `payments-onboarding-api` y `organization-integrations-api` ya están desplegadas y activas en producción**, y las migraciones de la Parte A también están aplicadas. No hace falta correr nada de esto — quedó desactualizado, no es checklist de activación.
 
-```
-# 1) Función de recordatorios (nueva)
-npx supabase functions deploy send-billing-reminders --project-ref imfgvtcqisknzuyzhsur
-
-# 2) Edge functions modificadas (backend recurrente + reactivación admin)
-npx supabase functions deploy payments-onboarding-api --project-ref imfgvtcqisknzuyzhsur
-npx supabase functions deploy organization-integrations-api --project-ref imfgvtcqisknzuyzhsur
-
-# 3) Aplicar el cron de recordatorios (después de #1)
-#    (ya está el archivo 20260721140500_*.sql; aplícalo con db push o pégalo en el SQL editor)
-npx supabase db push --linked --yes
-
-# 4) Frontend (build + deploy a Cloudflare Workers, como se despliegue hoy el front)
-npm run build   # luego el deploy que uses (wrangler / CI)
-```
-
-> Las MIGRACIONES SQL de la Parte A **ya están aplicadas** a prod (vía MCP). `db push` las verá idempotentes.
+**Lo que sí sigue pendiente es la Parte B** (PayPhone recurrente automático) — el checklist real y vigente está en `docs/payments-qa/PAYPHONE_GOLIVE_ESTADO.md` §6, no aquí. No dupliques esa lista en este archivo si se vuelve a tocar este tema — un solo lugar canónico.
 
 ## 4. Verificación post-deploy (con orgs efímeras)
 1. Forzar un período vencido impago en una org efímera (`metadata.ephemeral_test=true`).
