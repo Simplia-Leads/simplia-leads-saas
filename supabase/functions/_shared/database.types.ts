@@ -9525,6 +9525,84 @@ export type Database = {
         }
         Relationships: []
       }
+      partner_referrals: {
+        Row: {
+          created_at: string
+          decided_at: string | null
+          decided_by: string | null
+          decision_note: string | null
+          id: string
+          linked_by: string
+          linked_note: string | null
+          organization_id: string
+          partner_company: string
+          partner_contact_name: string
+          partner_email: string
+          partner_signup_id: string
+          partner_whatsapp: string | null
+          reward_amount_usd: number | null
+          reward_status: Database["public"]["Enums"]["partner_reward_status"]
+          second_period_billing_period_id: string | null
+          second_period_flagged_at: string | null
+          updated_at: string
+        }
+        Insert: {
+          created_at?: string
+          decided_at?: string | null
+          decided_by?: string | null
+          decision_note?: string | null
+          id?: string
+          linked_by: string
+          linked_note?: string | null
+          organization_id: string
+          partner_company: string
+          partner_contact_name: string
+          partner_email: string
+          partner_signup_id: string
+          partner_whatsapp?: string | null
+          reward_amount_usd?: number | null
+          reward_status?: Database["public"]["Enums"]["partner_reward_status"]
+          second_period_billing_period_id?: string | null
+          second_period_flagged_at?: string | null
+          updated_at?: string
+        }
+        Update: {
+          created_at?: string
+          decided_at?: string | null
+          decided_by?: string | null
+          decision_note?: string | null
+          id?: string
+          linked_by?: string
+          linked_note?: string | null
+          organization_id?: string
+          partner_company?: string
+          partner_contact_name?: string
+          partner_email?: string
+          partner_signup_id?: string
+          partner_whatsapp?: string | null
+          reward_amount_usd?: number | null
+          reward_status?: Database["public"]["Enums"]["partner_reward_status"]
+          second_period_billing_period_id?: string | null
+          second_period_flagged_at?: string | null
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "partner_referrals_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: true
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "partner_referrals_second_period_billing_period_id_fkey"
+            columns: ["second_period_billing_period_id"]
+            isOneToOne: false
+            referencedRelation: "organization_billing_periods"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       payment_bank_accounts: {
         Row: {
           account_number: string
@@ -11645,6 +11723,15 @@ export type Database = {
         Args: { p_organization_id: string }
         Returns: string
       }
+      partner_referrals_pending_second_period_flag: {
+        Args: never
+        Returns: {
+          billing_period_id: string
+          organization_id: string
+          period_start: string
+          referral_id: string
+        }[]
+      }
       purge_organization_data: {
         Args: { p_organization_id: string }
         Returns: Json
@@ -11767,6 +11854,12 @@ export type Database = {
         | "marketing"
         | "operator"
         | "viewer"
+      partner_reward_status:
+        | "linked"
+        | "flagged"
+        | "pending_payment"
+        | "paid"
+        | "rejected"
     }
     CompositeTypes: {
       [_ in never]: never

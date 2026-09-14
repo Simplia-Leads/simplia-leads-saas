@@ -81,7 +81,8 @@ export type InternalCapability =
     | "operate_marketing"
     | "approve_marketing_campaign"
     | "view_analytics"
-    | "approve_critical_action";
+    | "approve_critical_action"
+    | "manage_partners";
 
 const ALL_CAPABILITIES: InternalCapability[] = [
     "manage_internal_staff",
@@ -99,6 +100,7 @@ const ALL_CAPABILITIES: InternalCapability[] = [
     "approve_marketing_campaign",
     "view_analytics",
     "approve_critical_action",
+    "manage_partners",
 ];
 
 /**
@@ -116,7 +118,7 @@ export const ROLE_CAPABILITIES: Record<InternalRoleCode, InternalCapability[]> =
     technical_admin: ["manage_operations", "view_analytics"],
     support_lead: ["manage_support", "view_analytics"],
     support_agent: ["agent_support"],
-    sales_onboarding_admin: ["edit_clients_commercial"],
+    sales_onboarding_admin: ["edit_clients_commercial", "manage_partners"],
     marketing_admin: ["manage_marketing", "approve_marketing_campaign", "view_analytics"],
     marketing_operator: ["operate_marketing"],
     auditor: ["view_audit_log", "view_analytics"],

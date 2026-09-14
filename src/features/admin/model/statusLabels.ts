@@ -7,6 +7,7 @@ import type {
     TaxDocumentStatus,
     TrialFunnelStatus,
 } from "@/features/admin/model/types";
+import type { PartnerRewardStatus } from "@/features/partners/model/types";
 
 /**
  * Status/label vocabulary used ONLY by the admin portal (`/admin`). Centralized here
@@ -94,6 +95,21 @@ export const TAX_DOCUMENT_STATUS_LABELS: Record<TaxDocumentStatus, string> = {
     sent: "Enviado",
     failed: "Fallido",
     voided: "Anulado",
+};
+
+export const PARTNER_REWARD_STATUS_LABELS: Record<PartnerRewardStatus, string> = {
+    linked: "Vinculado",
+    flagged: "Recompensa por decidir",
+    pending_payment: "Va a pagarse",
+    paid: "Pagado",
+    rejected: "Rechazado",
+};
+
+export const partnerRewardStatusVariant = (status: PartnerRewardStatus): "default" | "secondary" | "destructive" => {
+    if (status === "flagged") return "secondary";
+    if (status === "paid" || status === "pending_payment") return "default";
+    if (status === "rejected") return "destructive";
+    return "secondary";
 };
 
 export const PAYMENT_PROVIDER_LABELS: Record<string, string> = {

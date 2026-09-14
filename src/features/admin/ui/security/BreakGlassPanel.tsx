@@ -48,6 +48,7 @@ const CAPABILITY_LABELS: Record<InternalCapability, string> = {
     approve_marketing_campaign: "Aprobar campañas de marketing",
     view_analytics: "Ver analítica",
     approve_critical_action: "Aprobar acciones críticas",
+    manage_partners: "Gestionar partners",
 };
 
 const formatDateTime = (value: string) => new Date(value).toLocaleString("es-EC", { dateStyle: "medium", timeStyle: "short" });

@@ -136,7 +136,7 @@ test("las rutas antiguas redirigen conservando query y hash y PayPhone usa la ru
 });
 
 test("el portal organiza Empresas y Finanzas, y Métricas ya no es un placeholder", () => {
-    assert.deepEqual(ADMIN_PORTAL_TABS, ["overview", "companies", "finance", "support", "operations", "marketing", "security"]);
+    assert.deepEqual(ADMIN_PORTAL_TABS, ["overview", "companies", "finance", "support", "operations", "marketing", "partners", "security"]);
     assert.deepEqual(COMPANIES_SUB_TABS, ["subscriptions", "activations", "invoices"]);
     assert.deepEqual(FINANCE_SUB_TABS, ["plans", "metrics"]);
     const portal = read("src/features/admin/ui/AdminPortalPage.tsx");
