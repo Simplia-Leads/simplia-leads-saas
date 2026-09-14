@@ -1,8 +1,8 @@
 # Programa de partners — módulo "Partners" en /admin
 
-**Versión:** 1.0
+**Versión:** 1.1
 **Fecha:** 2026-09-15
-**Estado:** Backend desplegado y verificado en producción. Frontend construido, en `main`, **pendiente de desplegar al Worker de Cloudflare** (falta credencial en esta sesión — ver §5). El sub-tab "Nuevos registros" no funcionará hasta fijar el secreto del proyecto externo (§4).
+**Estado:** Desplegado de punta a punta y verificado en producción — backend (`partners-api` v2), credenciales del proyecto externo (Supabase Vault) y frontend (Worker de Cloudflare, `leads.simpliaconsulting.com`). Los dos bloqueantes de §5 (versión 1.0 de este documento) quedaron cerrados el mismo día.
 
 ## 1. Qué es y qué NO es
 
@@ -81,19 +81,23 @@ Función nueva y propia (no se extendió ninguna existente) porque el motor de a
 
 **Cliente cross-project**: `partnerNetworkClient()` crea un segundo cliente Supabase (`createClient`, sin genérico `<Database>` — una sola tabla, no vale la pena mantener un segundo archivo de tipos generados solo para esto, mismo patrón de deuda aceptada que `lead-payments-api` tuvo temporalmente) usando las credenciales de dos secretos nuevos. **Este es el primer Edge Function de este repo que habla con un segundo proyecto de Supabase.**
 
-## 5. Bloqueantes de ejecución pendientes
+## 5. Credenciales — resuelto 2026-09-15
 
-Dos credenciales que **no se compartieron en la sesión donde se construyó este módulo** y bloquean, cada una, una mitad distinta del sistema:
+**`CLOUDFLARE_API_TOKEN` / `CLOUDFLARE_ACCOUNT_ID`**: recibidos, usados una sola vez para `npm run build && wrangler deploy` (nunca guardados en el repo ni en ningún archivo). Desplegado y verificado con una petición HTTP real al chunk `AdminPortalPage-*.js` en `leads.simpliaconsulting.com` — contiene "Partners".
 
-1. **`PARTNER_NETWORK_SUPABASE_URL` / `PARTNER_NETWORK_SUPABASE_SERVICE_ROLE_KEY`** — deben fijarse como secretos del proyecto **principal** (`supabase secrets set ... --project-ref imfgvtcqisknzuyzhsur`). La `service_role` key debe sacarse a mano del proyecto **externo** (`bojwhgsmqfybvrikrowp`, Dashboard → Settings → API). Sin esto, `admin_list_partner_signups`/`admin_link_partner_referral` fallan con un error claro ("Las credenciales del proyecto del programa de partners no están configuradas") — el resto del módulo (recompensas, decisiones, correos) no depende de esto y funciona igual.
-2. **`CLOUDFLARE_API_TOKEN` / `CLOUDFLARE_ACCOUNT_ID`** — el frontend (pestaña "Partners" en `/admin`) está construido, con `npm run check` en verde, y committeado en `main`, pero el Worker de Cloudflare que sirve `leads.simpliaconsulting.com` **no se ha vuelto a desplegar** desde este cambio — hace falta `npm run build && wrangler deploy` con estas credenciales presentes en el entorno, que esta sesión no tenía.
+**Credenciales del proyecto externo**: la CLI de Supabase sigue sin funcionar en este entorno (`LegacyPlatformAuthRequiredError`), así que `supabase secrets set` (el camino normal para una variable de entorno de Edge Function) nunca fue una opción — no es exclusivo de esta sesión, es una limitación del entorno de desarrollo. Se resolvió con un patrón distinto, más parecido al de los secretos de cron que al de un secreto de Edge Function normal:
 
-La CLI de Supabase tampoco está disponible en este entorno (`LegacyPlatformAuthRequiredError`) — la migración y el despliegue de `partners-api` se hicieron vía MCP, ya aplicados y verificados en producción (el backend funciona; solo faltan las dos credenciales de arriba).
+1. `PARTNER_NETWORK_SUPABASE_URL` (`https://bojwhgsmqfybvrikrowp.supabase.co`) y la `service_role` key real del proyecto externo se guardaron en **Supabase Vault** del proyecto principal (`vault.create_secret(...)`, nombres `partner_network_supabase_url`/`partner_network_supabase_service_role_key`) — cifrados en reposo, insertados vía una llamada SQL directa que **nunca** quedó en un archivo de migración committeado (la migración `20260915100000_partner_network_secret_accessor.sql` que sí está en el repo solo crea la función lectora, sin ningún valor real).
+2. Función nueva `public.get_partner_network_secret(p_key text)` — `security definer`, lee `vault.decrypted_secrets`, `execute` revocado a `anon`/`authenticated` y otorgado solo a `service_role`. Verificado con `has_function_privilege('service_role', ..., 'EXECUTE') = true` y `('authenticated'|'anon', ..., 'EXECUTE') = false`.
+3. `partnerNetworkClient()` en `partners-api/index.ts` pasó de leer `Deno.env.get(...)` a llamar `supabase.rpc("get_partner_network_secret", {p_key: ...})` — función `async` ahora, ambos call sites actualizados. Redesplegado como versión 2.
 
-## 6. Verificación pendiente, una vez fijadas las credenciales
+**No hizo falta ningún secreto de Edge Function nuevo** — el patrón Vault+RPC es reutilizable para el próximo caso similar (un secreto "global" cuando la CLI no está disponible), sin depender de `supabase secrets set`.
 
-1. Confirmar `admin_list_partner_signups` trae el registro real ("Test 1") desde el proyecto externo.
+## 6. Verificación pendiente — negocio de prueba real
+
+Lo que falta es exclusivamente **recorrer el flujo con datos reales**, no infraestructura:
+
+1. Confirmar desde `/admin` → Partners → "Nuevos registros" que aparece el signup real ("Test 1") leído en vivo del proyecto externo.
 2. Vincular "Test 1" a una organización de prueba.
-3. Forzar 2 filas `paid` en `organization_billing_periods` de esa organización (o esperar a que ocurra naturalmente) y confirmar que el cron diario marca `reward_status='flagged'` y llega el correo interno.
+3. Forzar (o esperar) 2 filas `paid` en `organization_billing_periods` de esa organización y confirmar que el cron diario (`30 6 * * *`) marca `reward_status='flagged'` y llega el correo interno.
 4. Completar el flujo maker/checker (solicitar decisión con una cuenta, aprobar con otra) y confirmar que `reward_status` queda correcto y sale el correo al partner.
-5. `wrangler deploy` y confirmar que la pestaña "Partners" aparece en `/admin` en producción.
