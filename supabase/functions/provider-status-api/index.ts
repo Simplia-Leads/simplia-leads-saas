@@ -19,6 +19,7 @@ import {
 import { requireCapabilityForAction, resolveEffectiveCapabilities } from "../_shared/internal-auth.ts";
 import type { InternalCapability } from "../_shared/internal-permissions.ts";
 import { recordCronHeartbeat } from "../_shared/cron-heartbeat.ts";
+import { withPostgrestRetry } from "../_shared/postgrest-retry.ts";
 
 // Fase D del RBAC interno: técnico administra, cualquiera con visión general
 // (view_analytics) solo consulta el panel. Ver docs/admin/RBAC_INTERNO_SIMPLIALEADS.md.
@@ -137,11 +138,11 @@ const statusLabel = (status: string): string => ({
 }[status] || "Sin verificar");
 
 const getChatwootSource = async (supabase: SupabaseClient): Promise<ProviderSourceRow> => {
-    const { data, error } = await supabase
+    const { data, error } = await withPostgrestRetry(() => supabase
         .from("provider_status_sources")
         .select("*")
         .eq("provider_key", "chatwoot")
-        .single();
+        .single());
     if (error) throw new Error(error.message);
     return data as ProviderSourceRow;
 };

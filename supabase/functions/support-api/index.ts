@@ -5,6 +5,7 @@ import type { Database } from "../_shared/database.types.ts";
 import { getResendEnv, renderSimpliaEmail, sendResendEmail } from "../_shared/resend.ts";
 import { isServiceRoleRequest } from "../_shared/service-role-auth.ts";
 import { recordCronHeartbeat } from "../_shared/cron-heartbeat.ts";
+import { withPostgrestRetry } from "../_shared/postgrest-retry.ts";
 import { isAllowedHelpVideoUrl, HELP_VIDEO_URL_ERROR_MESSAGE } from "../_shared/help-video-url.ts";
 import {
     applyStatusTransition,
@@ -787,19 +788,19 @@ const adminReplyTicket = async (supabase: SupabaseClient, admin: AuthProfile, bo
 // (flag apagado, o body.dryRun) cuenta candidatos pero no escribe ni envía
 // nada, para poder validar el barrido antes de dejarlo escribir en vivo.
 const runSupportSlaSweep = async (supabase: SupabaseClient, body: UnknownRecord) => {
-    const { data: settingRow, error: settingError } = await supabase
-        .from("billing_settings").select("value").eq("key", "support_sla_automation").maybeSingle();
+    const { data: settingRow, error: settingError } = await withPostgrestRetry(() => supabase
+        .from("billing_settings").select("value").eq("key", "support_sla_automation").maybeSingle());
     if (settingError) throw new Error(settingError.message);
     const settingValue = (settingRow as UnknownRecord | null)?.value as UnknownRecord | undefined;
     const enabled = settingValue?.enabled === true;
     const dryRun = asBoolean(body.dryRun) || !enabled;
 
-    const { data: candidates, error: candidatesError } = await supabase
+    const { data: candidates, error: candidatesError } = await withPostgrestRetry(() => supabase
         .from("support_tickets")
         .select("id, ticket_number, contact_email, requester_user_id, module, paused_at, paused_business_minutes, customer_reminder_sent_at")
         .eq("status", "waiting_customer")
         .not("paused_at", "is", null)
-        .is("closed_at", null);
+        .is("closed_at", null));
     if (candidatesError) throw new Error(candidatesError.message);
 
     const now = new Date();
