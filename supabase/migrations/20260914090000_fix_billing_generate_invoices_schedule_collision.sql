@@ -1,0 +1,15 @@
+-- Misma clase de bug que 20260914080000_fix_support_sla_sweep_schedule_collision.sql,
+-- encontrada al re-verificar ese fix: `billing-generate-invoices` (diario,
+-- `20 5 * * *`) tiene `20 mod 5 = 0` — el mismo residuo que
+-- `marketing-campaign-sender` (`*/5 * * * *`, offset 0), así que colisiona
+-- con él en el minuto exacto de CADA corrida diaria. Evidencia real, no
+-- hipotética: `cron_job_heartbeats` muestra `consecutive_failures: 1`,
+-- `last_error: "Gateway Timeout"` para la corrida de hoy (2026-09-14 05:20
+-- UTC) — el mismo error literal, misma causa, que ya se diagnosticó para
+-- support-sla-sweep y provider-status-api (ver esa migración y
+-- docs/operacion/CONFIABILIDAD_CRON_Y_SOPORTE.md §10).
+--
+-- Movido a :29 (residuo 4 mod 5, libre de los 4 jobs de 5 min) y verificado
+-- contra cron.job en vivo que ningún otro job cae exactamente en el minuto
+-- 29 de las 05:00 UTC.
+select cron.alter_job((select jobid from cron.job where jobname = 'billing-generate-invoices'), schedule => '29 5 * * *');
