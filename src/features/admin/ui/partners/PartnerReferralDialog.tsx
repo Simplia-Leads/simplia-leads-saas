@@ -27,6 +27,22 @@ interface PartnerReferralDialogProps {
     onSaved: () => void;
 }
 
+/** Payload EXACTO que se hashea para el step-up y se envía al aprobar — se
+ * congela una sola vez, al pulsar un botón de decisión, y ni el step-up ni
+ * el envío final lo vuelven a calcular. Necesario porque los campos (Monto/
+ * Nota) siguen editables mientras el diálogo de 2FA está abierto (igual que
+ * en PaymentReviewDialog.tsx): si cada lado recalculaba el payload por su
+ * cuenta a partir del estado "vivo", cualquier pulsación de tecla entre
+ * abrir el 2FA y terminarlo producía un hash distinto y el backend rechazaba
+ * la solicitud con "los datos de la acción cambiaron" — bug real, visto en
+ * producción 2026-09-15. */
+interface FrozenRewardDecision {
+    rewardStatus: PartnerRewardDecision;
+    rewardAmountUsd: number | null;
+    decisionNote: string | null;
+    rewardProofPath: string | null;
+}
+
 /**
  * Decisión de recompensa de un referido (va a pagarse / ya se pagó /
  * rechazado) — mueve dinero real hacia un tercero externo, así que pasa por
@@ -37,25 +53,26 @@ export const PartnerReferralDialog = ({ referral, open, onOpenChange, onSaved }:
     const [rewardAmountText, setRewardAmountText] = useState(referral.rewardAmountUsd?.toString() ?? "");
     const [decisionNote, setDecisionNote] = useState(referral.decisionNote ?? "");
     const [reason, setReason] = useState("");
-    const [pendingDecision, setPendingDecision] = useState<PartnerRewardDecision | null>(null);
+    const [pendingRequest, setPendingRequest] = useState<FrozenRewardDecision | null>(null);
     const [proofFile, setProofFile] = useState<File | null>(null);
     const [rewardProofPath, setRewardProofPath] = useState<string | null>(referral.rewardProofPath);
 
     const rewardAmountUsd = rewardAmountText.trim() === "" ? null : Number(rewardAmountText);
-    const decisionNoteTrimmed = decisionNote.trim() || null;
     const canDecide = reason.trim().length >= 4 && (rewardAmountText.trim() === "" || Number.isFinite(rewardAmountUsd));
 
     const mutation = useMutation({
-        mutationFn: async (input: { rewardStatus: PartnerRewardDecision; stepUpChallengeId: string }) =>
-            partnersClient.adminRequestPartnerRewardDecision({
+        mutationFn: async (input: { stepUpChallengeId: string }) => {
+            if (!pendingRequest) throw new Error("Falta la decisión a confirmar.");
+            return partnersClient.adminRequestPartnerRewardDecision({
                 referralId: referral.id,
-                rewardStatus: input.rewardStatus,
-                rewardAmountUsd,
-                decisionNote: decisionNote.trim(),
-                rewardProofPath: input.rewardStatus === "paid" ? rewardProofPath : null,
+                rewardStatus: pendingRequest.rewardStatus,
+                rewardAmountUsd: pendingRequest.rewardAmountUsd,
+                decisionNote: pendingRequest.decisionNote ?? "",
+                rewardProofPath: pendingRequest.rewardProofPath,
                 stepUpChallengeId: input.stepUpChallengeId,
                 reason: reason.trim(),
-            }),
+            });
+        },
         onSuccess: () => {
             toast.success("Solicitud enviada — pendiente de aprobación de otra persona.");
             setReason("");
@@ -69,7 +86,12 @@ export const PartnerReferralDialog = ({ referral, open, onOpenChange, onSaved }:
         mutationFn: (file: File) => partnersClient.adminUploadPartnerRewardProof(referral.id, file),
         onSuccess: (storagePath) => {
             setRewardProofPath(storagePath);
-            setPendingDecision("paid");
+            setPendingRequest({
+                rewardStatus: "paid",
+                rewardAmountUsd,
+                decisionNote: decisionNote.trim() || null,
+                rewardProofPath: storagePath,
+            });
         },
         onError: (error) => toast.error(error instanceof Error ? error.message : "No se pudo subir el comprobante."),
     });
@@ -80,6 +102,15 @@ export const PartnerReferralDialog = ({ referral, open, onOpenChange, onSaved }:
         onError: (error) => toast.error(error instanceof Error ? error.message : "No se pudo abrir el comprobante."),
     });
 
+    const requestDecision = (rewardStatus: PartnerRewardDecision) => {
+        setPendingRequest({
+            rewardStatus,
+            rewardAmountUsd,
+            decisionNote: decisionNote.trim() || null,
+            rewardProofPath: null,
+        });
+    };
+
     const handleMarkPaidClick = () => {
         if (!proofFile && !rewardProofPath) {
             toast.error("Sube el comprobante de la transferencia antes de marcar pagado.");
@@ -88,9 +119,16 @@ export const PartnerReferralDialog = ({ referral, open, onOpenChange, onSaved }:
         if (proofFile) {
             uploadProofMutation.mutate(proofFile);
         } else {
-            setPendingDecision("paid");
+            setPendingRequest({
+                rewardStatus: "paid",
+                rewardAmountUsd,
+                decisionNote: decisionNote.trim() || null,
+                rewardProofPath,
+            });
         }
     };
+
+    const fieldsDisabled = mutation.isPending || Boolean(pendingRequest);
 
     return (
         <Dialog open={open} onOpenChange={(next) => { if (!mutation.isPending) onOpenChange(next); }}>
@@ -141,7 +179,7 @@ export const PartnerReferralDialog = ({ referral, open, onOpenChange, onSaved }:
                             value={rewardAmountText}
                             onChange={(event) => setRewardAmountText(event.target.value)}
                             placeholder="Monto acordado, a criterio del admin"
-                            disabled={mutation.isPending}
+                            disabled={fieldsDisabled}
                         />
                     </div>
                     <div className="space-y-2">
@@ -151,7 +189,7 @@ export const PartnerReferralDialog = ({ referral, open, onOpenChange, onSaved }:
                             value={decisionNote}
                             onChange={(event) => setDecisionNote(event.target.value)}
                             placeholder="Detalle del pago o motivo del rechazo."
-                            disabled={mutation.isPending}
+                            disabled={fieldsDisabled}
                         />
                     </div>
                     <div className="space-y-2">
@@ -165,7 +203,7 @@ export const PartnerReferralDialog = ({ referral, open, onOpenChange, onSaved }:
                                 setProofFile(file);
                                 if (file) setRewardProofPath(null);
                             }}
-                            disabled={mutation.isPending || uploadProofMutation.isPending}
+                            disabled={fieldsDisabled || uploadProofMutation.isPending}
                         />
                         {proofFile && (
                             <p className="flex items-center gap-1 text-xs text-muted-foreground">
@@ -180,8 +218,15 @@ export const PartnerReferralDialog = ({ referral, open, onOpenChange, onSaved }:
                             value={reason}
                             onChange={(event) => setReason(event.target.value)}
                             placeholder="Por qué (mínimo 4 caracteres) — otra persona debe aprobar la decisión"
-                            disabled={mutation.isPending}
+                            disabled={fieldsDisabled}
                         />
+                    </div>
+
+                    <div className="space-y-1.5 rounded-md border border-dashed p-3 text-xs text-muted-foreground">
+                        <p><strong className="text-destructive">Rechazar</strong> — no corresponde recompensa. No pide comprobante. Queda en "Rechazado" y se le avisa al partner por correo que en este caso no aplica.</p>
+                        <p><strong>Va a pagarse</strong> — la recompensa se aprobó pero todavía NO se transfirió el dinero. Úsalo para dejar constancia de que ya se decidió pagar, antes de hacer la transferencia real. No pide comprobante todavía.</p>
+                        <p><strong>Marcar pagado</strong> — la transferencia YA se hizo de verdad. Exige el comprobante subido arriba; sin él, este botón no deja avanzar. Es el único de los tres que dispara el correo "Hemos abonado $X..." al partner.</p>
+                        <p>Los tres pasan por el mismo control: pides la decisión con tu código 2FA, y otra persona (nunca tú mismo) debe aprobarla desde Seguridad → Aprobaciones para que se ejecute de verdad.</p>
                     </div>
                 </div>
 
@@ -191,20 +236,20 @@ export const PartnerReferralDialog = ({ referral, open, onOpenChange, onSaved }:
                     </Button>
                     <Button
                         variant="destructive"
-                        disabled={!canDecide || mutation.isPending}
-                        onClick={() => setPendingDecision("rejected")}
+                        disabled={!canDecide || fieldsDisabled}
+                        onClick={() => requestDecision("rejected")}
                     >
                         <XCircle className="mr-2 h-4 w-4" /> Rechazar
                     </Button>
                     <Button
                         variant="outline"
-                        disabled={!canDecide || mutation.isPending}
-                        onClick={() => setPendingDecision("pending_payment")}
+                        disabled={!canDecide || fieldsDisabled}
+                        onClick={() => requestDecision("pending_payment")}
                     >
                         <Clock className="mr-2 h-4 w-4" /> Va a pagarse
                     </Button>
                     <Button
-                        disabled={!canDecide || mutation.isPending || uploadProofMutation.isPending}
+                        disabled={!canDecide || fieldsDisabled || uploadProofMutation.isPending}
                         onClick={handleMarkPaidClick}
                     >
                         {mutation.isPending || uploadProofMutation.isPending
@@ -214,26 +259,21 @@ export const PartnerReferralDialog = ({ referral, open, onOpenChange, onSaved }:
                     </Button>
                 </DialogFooter>
             </DialogContent>
-            {pendingDecision && (
+            {pendingRequest && (
                 <StepUpDialog
-                    open={Boolean(pendingDecision)}
-                    onOpenChange={(next) => { if (!next) setPendingDecision(null); }}
+                    open={Boolean(pendingRequest)}
+                    onOpenChange={(next) => { if (!next) setPendingRequest(null); }}
                     title="Confirmar decisión de recompensa"
                     description="Ingresa tu código 2FA para solicitar esta decisión."
                     target={{
                         actionType: "decide_partner_reward",
                         resourceType: "partner_referral",
                         resourceId: referral.id,
-                        payload: {
-                            rewardStatus: pendingDecision,
-                            rewardAmountUsd,
-                            decisionNote: decisionNoteTrimmed,
-                            rewardProofPath: pendingDecision === "paid" ? rewardProofPath : null,
-                        },
+                        payload: pendingRequest,
                     }}
                     onVerified={(challengeId) => {
-                        mutation.mutate({ rewardStatus: pendingDecision, stepUpChallengeId: challengeId });
-                        setPendingDecision(null);
+                        mutation.mutate({ stepUpChallengeId: challengeId });
+                        setPendingRequest(null);
                     }}
                 />
             )}
