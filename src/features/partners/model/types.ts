@@ -17,6 +17,16 @@ export interface PartnerSignup {
     sourcePage: string;
     createdAt: string;
     linked: boolean;
+    // Onboarding del partner en la landing externa — solo llegan aquí signups
+    // con assetsStatus === "uploaded" (el backend ya filtra), pero se
+    // exponen igual por si el admin quiere ver cuándo se completó.
+    assetsStatus: string | null;
+    assetsUploadedAt: string | null;
+    contractAcceptedAt: string | null;
+    contractEmailStatus: string | null;
+    payoutBank: string | null;
+    payoutAccountNumber: string | null;
+    payoutPaymentLink: string | null;
 }
 
 export type PartnerRewardStatus = "linked" | "flagged" | "pending_payment" | "paid" | "rejected";
@@ -35,6 +45,10 @@ export interface PartnerReferral {
     secondPeriodFlaggedAt: string | null;
     decidedAt: string | null;
     decisionNote: string | null;
+    rewardProofPath: string | null;
+    partnerPayoutBank: string | null;
+    partnerPayoutAccountNumber: string | null;
+    partnerPayoutPaymentLink: string | null;
     linkedNote: string | null;
     createdAt: string;
     updatedAt: string;

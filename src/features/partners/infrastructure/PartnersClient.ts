@@ -1,4 +1,5 @@
 import { invokeAuthenticatedFunction } from "@/infrastructure/supabase/EdgeFunctionClient";
+import { supabase } from "@/lib/supabase";
 import type {
     OrganizationSearchResult,
     PartnerReferral,
@@ -7,6 +8,7 @@ import type {
 } from "../model/types";
 
 const FUNCTION_NAME = "partners-api";
+const REWARD_PROOF_BUCKET = "partner-reward-proofs";
 
 interface ApiBaseResponse {
     ok: boolean;
@@ -29,6 +31,13 @@ interface RawPartnerSignup {
     source_page: string;
     created_at: string;
     linked: boolean;
+    assets_status: string | null;
+    assets_uploaded_at: string | null;
+    contract_accepted_at: string | null;
+    contract_email_status: string | null;
+    payout_bank: string | null;
+    payout_account_number: string | null;
+    payout_payment_link: string | null;
 }
 
 interface RawPartnerReferral {
@@ -40,8 +49,12 @@ interface RawPartnerReferral {
     partner_contact_name: string;
     partner_email: string;
     partner_whatsapp: string | null;
+    partner_payout_bank: string | null;
+    partner_payout_account_number: string | null;
+    partner_payout_payment_link: string | null;
     reward_status: PartnerReferral["rewardStatus"];
     reward_amount_usd: number | string | null;
+    reward_proof_path: string | null;
     second_period_flagged_at: string | null;
     decided_at: string | null;
     decision_note: string | null;
@@ -77,6 +90,13 @@ const mapSignup = (row: RawPartnerSignup): PartnerSignup => ({
     sourcePage: row.source_page,
     createdAt: row.created_at,
     linked: row.linked,
+    assetsStatus: row.assets_status,
+    assetsUploadedAt: row.assets_uploaded_at,
+    contractAcceptedAt: row.contract_accepted_at,
+    contractEmailStatus: row.contract_email_status,
+    payoutBank: row.payout_bank,
+    payoutAccountNumber: row.payout_account_number,
+    payoutPaymentLink: row.payout_payment_link,
 });
 
 const mapReferral = (row: RawPartnerReferral): PartnerReferral => ({
@@ -88,8 +108,12 @@ const mapReferral = (row: RawPartnerReferral): PartnerReferral => ({
     partnerContactName: row.partner_contact_name,
     partnerEmail: row.partner_email,
     partnerWhatsapp: row.partner_whatsapp,
+    partnerPayoutBank: row.partner_payout_bank,
+    partnerPayoutAccountNumber: row.partner_payout_account_number,
+    partnerPayoutPaymentLink: row.partner_payout_payment_link,
     rewardStatus: row.reward_status,
     rewardAmountUsd: toNumberOrNull(row.reward_amount_usd),
+    rewardProofPath: row.reward_proof_path,
     secondPeriodFlaggedAt: row.second_period_flagged_at,
     decidedAt: row.decided_at,
     decisionNote: row.decision_note,
@@ -143,6 +167,7 @@ export const partnersClient = {
         rewardStatus: PartnerRewardDecision;
         rewardAmountUsd: number | null;
         decisionNote: string;
+        rewardProofPath: string | null;
         stepUpChallengeId: string;
         reason: string;
     }): Promise<{ approvalRequestId: string; expiresAt: string }> {
@@ -152,9 +177,37 @@ export const partnersClient = {
             rewardStatus: input.rewardStatus,
             rewardAmountUsd: input.rewardAmountUsd,
             decisionNote: input.decisionNote,
+            rewardProofPath: input.rewardProofPath,
             stepUpChallengeId: input.stepUpChallengeId,
             reason: input.reason,
         }).then(ensureOk);
+    },
+
+    // Sube el comprobante de la transferencia (PNG/JPG/PDF, hasta 5 MB) antes
+    // de solicitar la decisión "pagado" — mismo patrón de dos pasos que
+    // SupportClient.uploadAttachment: signed URL vía la Edge Function, el
+    // archivo sube directo a Storage y nunca pasa por el backend.
+    async adminUploadPartnerRewardProof(referralId: string, file: File): Promise<string> {
+        const upload = await invokeAuthenticatedFunction<ApiBaseResponse & { storagePath: string; token: string }>(FUNCTION_NAME, {
+            action: "admin_create_partner_reward_proof_upload",
+            referralId,
+            fileName: file.name,
+            contentType: file.type,
+            sizeBytes: file.size,
+        }).then(ensureOk);
+        const { error } = await supabase.storage.from(REWARD_PROOF_BUCKET).uploadToSignedUrl(upload.storagePath, upload.token, file, {
+            contentType: file.type,
+        });
+        if (error) throw new Error(error.message);
+        return upload.storagePath;
+    },
+
+    async adminGetPartnerRewardProofUrl(referralId: string): Promise<string> {
+        const response = await invokeAuthenticatedFunction<ApiBaseResponse & { url: string }>(FUNCTION_NAME, {
+            action: "admin_get_partner_reward_proof_url",
+            referralId,
+        }).then(ensureOk);
+        return response.url;
     },
 
     async adminDecidePartnerRewardApprovalRequest(

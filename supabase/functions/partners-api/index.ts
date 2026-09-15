@@ -52,13 +52,29 @@ interface PartnerSignupRow {
     accepted_privacy: boolean;
     source_page: string;
     created_at: string;
+    // Máquina de estado de onboarding del partner en el proyecto externo —
+    // no existía cuando se diseñó la Fase 1, agregada 2026-09-15 tras
+    // verificar el esquema real en vivo. assets_status='uploaded' es la
+    // única señal fiable de "ya subió logo, contrato y descripción".
+    assets_status: string | null;
+    assets_uploaded_at: string | null;
+    contract_accepted_at: string | null;
+    contract_email_status: string | null;
+    payout_bank: string | null;
+    payout_account_number: string | null;
+    payout_payment_link: string | null;
 }
+
+const PROOF_ALLOWED_CONTENT_TYPES = new Set(["image/png", "image/jpeg", "application/pdf"]);
+const PROOF_MAX_BYTES = 5 * 1024 * 1024;
 
 const ADMIN_ACTIONS = new Set([
     "admin_list_partner_signups",
     "admin_search_organizations",
     "admin_link_partner_referral",
     "admin_list_partner_referrals",
+    "admin_create_partner_reward_proof_upload",
+    "admin_get_partner_reward_proof_url",
     "admin_request_partner_reward_decision",
     "admin_decide_approval_request",
 ]);
@@ -76,6 +92,8 @@ const PARTNERS_ADMIN_ACTION_CAPABILITIES: Record<string, InternalCapability[]> =
     admin_search_organizations: ["manage_partners"],
     admin_link_partner_referral: ["manage_partners"],
     admin_list_partner_referrals: ["manage_partners"],
+    admin_create_partner_reward_proof_upload: ["manage_partners"],
+    admin_get_partner_reward_proof_url: ["manage_partners"],
     admin_request_partner_reward_decision: ["manage_partners"],
     admin_decide_approval_request: ["approve_critical_action"],
 };
@@ -203,36 +221,57 @@ const sendSecondPeriodFlaggedAlert = async (params: {
     });
 };
 
-const PARTNER_REWARD_EMAIL_COPY: Record<string, { templateId: string; subject: string; title: string; paragraph: string }> = {
+const PARTNER_REWARD_EMAIL_COPY: Record<string, { templateId: string; subject: string; title: string }> = {
     pending_payment: {
         templateId: "PARTNER-REWARD-PENDING-PAYMENT",
         subject: "Tu recompensa de SimpliaLeads está en camino",
         title: "Tu recompensa está en camino",
-        paragraph: "Confirmamos que el negocio que nos presentaste ya cumple los requisitos del programa de partners y tu recompensa fue aprobada. En los próximos días recibirás el pago.",
     },
     paid: {
         templateId: "PARTNER-REWARD-PAID",
         subject: "Tu recompensa de SimpliaLeads fue pagada",
         title: "Tu recompensa fue pagada",
-        paragraph: "Tu recompensa por el negocio que nos presentaste ya fue pagada. ¡Gracias por confiar en SimpliaLeads!",
     },
     rejected: {
         templateId: "PARTNER-REWARD-REJECTED",
         subject: "Sobre tu recompensa de SimpliaLeads",
         title: "Tu recompensa no fue aprobada",
-        paragraph: "Revisamos el negocio que nos presentaste y, en este caso, no cumple los requisitos para la recompensa del programa de partners.",
     },
 };
 
+const formatUsd = (amount: number | null): string | null => {
+    if (amount === null || !Number.isFinite(amount)) return null;
+    return new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(amount);
+};
+
+// Correo al partner tras la decisión — enriquecido 2026-09-15 con negocio +
+// plan + monto exactos (antes era texto genérico) per instrucción explícita
+// del usuario: "Hemos abonado el valor x por el plan x por el negocio x".
 const sendPartnerDecisionEmail = async (params: {
     to: string;
     partnerContactName: string;
     rewardStatus: string;
+    organizationName: string | null;
+    planName: string | null;
+    rewardAmountUsd: number | null;
 }) => {
     const copy = PARTNER_REWARD_EMAIL_COPY[params.rewardStatus];
     if (!copy || !params.to) return;
     const resendEnv = getResendEnv();
     if (!resendEnv) return;
+
+    const orgText = params.organizationName ? escapeHtml(params.organizationName) : "el negocio que nos presentaste";
+    let bodyLine: string;
+    if (params.rewardStatus === "paid") {
+        const amountText = formatUsd(params.rewardAmountUsd) ?? "tu recompensa";
+        const planText = params.planName ? ` (plan ${escapeHtml(params.planName)})` : "";
+        bodyLine = `Hemos abonado ${amountText} por ${orgText}${planText}. ¡Gracias por confiar en SimpliaLeads!`;
+    } else if (params.rewardStatus === "pending_payment") {
+        bodyLine = `Confirmamos que ${orgText} ya cumple los requisitos del programa de partners y tu recompensa fue aprobada. En los próximos días recibirás el pago.`;
+    } else {
+        bodyLine = `Revisamos ${orgText} y, en este caso, no cumple los requisitos para la recompensa del programa de partners.`;
+    }
+
     await sendResendEmail({
         apiKey: resendEnv.apiKey,
         from: resendEnv.from,
@@ -243,12 +282,12 @@ const sendPartnerDecisionEmail = async (params: {
             audience: "customer",
             senderRole: "default",
             brandMode: "customer",
-            preheader: copy.paragraph,
+            preheader: bodyLine,
             eyebrow: "PROGRAMA DE PARTNERS",
             title: copy.title,
             paragraphsHtml: [
                 `Hola ${escapeHtml(params.partnerContactName) || "👋"},`,
-                copy.paragraph,
+                bodyLine,
             ],
             footnote: "Si tienes dudas sobre tu recompensa, responde a este correo.",
         }),
@@ -268,7 +307,7 @@ registerApprovalExecutor("decide_partner_reward", async (supabase, { resourceId,
 
     const { data: referralData, error: referralError } = await supabase
         .from("partner_referrals")
-        .select("id, partner_email, partner_contact_name")
+        .select("id, organization_id, partner_email, partner_contact_name, organizations(name)")
         .eq("id", referralId)
         .maybeSingle();
     if (referralError) throw new Error(referralError.message);
@@ -278,6 +317,13 @@ registerApprovalExecutor("decide_partner_reward", async (supabase, { resourceId,
     const rewardAmountRaw = (payload as UnknownRecord).rewardAmountUsd;
     const rewardAmountUsd = rewardAmountRaw === null || rewardAmountRaw === undefined ? null : Number(rewardAmountRaw);
     const decisionNote = cleanText((payload as UnknownRecord).decisionNote) || null;
+    const rewardProofPath = cleanText((payload as UnknownRecord).rewardProofPath) || null;
+    if (rewardStatus === "paid" && !rewardProofPath) {
+        // Congelado en el payload de la solicitud (admin_request_partner_reward_decision
+        // ya lo exige ahí) — esta comprobación es defensa en profundidad, nunca el
+        // único lugar que la aplica.
+        throw new Error("Falta el comprobante de la transferencia para marcar la recompensa como pagada.");
+    }
 
     const { error: updateError } = await supabase
         .from("partner_referrals")
@@ -285,17 +331,36 @@ registerApprovalExecutor("decide_partner_reward", async (supabase, { resourceId,
             reward_status: rewardStatus as Database["public"]["Enums"]["partner_reward_status"],
             reward_amount_usd: rewardAmountUsd,
             decision_note: decisionNote,
+            reward_proof_path: rewardProofPath,
             decided_at: new Date().toISOString(),
             decided_by: requestedBy,
         }))
         .eq("id", referralId);
     if (updateError) throw new Error(updateError.message);
 
+    // Plan actual del negocio — solo informativo para el cuerpo del correo,
+    // nunca decide el monto (eso sigue siendo criterio manual del admin).
+    let planName: string | null = null;
+    try {
+        const { data: subData } = await supabase
+            .from("organization_subscriptions")
+            .select("subscription_plans(name)")
+            .eq("organization_id", cleanText(referral.organization_id))
+            .maybeSingle();
+        const planRecord = (subData as UnknownRecord | null)?.subscription_plans as UnknownRecord | undefined;
+        planName = cleanText(planRecord?.name) || null;
+    } catch (planError) {
+        console.error("partners-api: no se pudo resolver el plan del negocio para el correo de recompensa", errorMessage(planError));
+    }
+
     try {
         await sendPartnerDecisionEmail({
             to: cleanText(referral.partner_email),
             partnerContactName: cleanText(referral.partner_contact_name),
             rewardStatus,
+            organizationName: cleanText((referral.organizations as UnknownRecord | null)?.name) || null,
+            planName,
+            rewardAmountUsd,
         });
     } catch (mailError) {
         console.error("partners-api: no se pudo enviar el correo de decisión al partner", errorMessage(mailError));
@@ -403,9 +468,16 @@ serve(async (req) => {
 
             if (action === "admin_list_partner_signups") {
                 const external = await partnerNetworkClient(supabase);
+                // assets_status='uploaded' es la señal interna de que el partner ya
+                // subió logo, contrato y descripción — sin eso no hay con qué
+                // decidir a qué negocio vincularlo ni con qué pagarle, así que un
+                // signup que apenas se registró (not_requested/pending) no
+                // aparece aquí todavía. Corrección de alcance 2026-09-15, ver
+                // docs/admin/PARTNERS_PROGRAMA_REFERIDOS.md.
                 const { data: signupsData, error: signupsError } = await external
                     .from("partner_signups")
-                    .select("id, company, contact_name, city, email, whatsapp, partner_type, active_clients, fit, web_profile, potential_client, accepted_privacy, source_page, created_at")
+                    .select("id, company, contact_name, city, email, whatsapp, partner_type, active_clients, fit, web_profile, potential_client, accepted_privacy, source_page, created_at, assets_status, assets_uploaded_at, contract_accepted_at, contract_email_status, payout_bank, payout_account_number, payout_payment_link")
+                    .eq("assets_status", "uploaded")
                     .order("created_at", { ascending: false })
                     .limit(200);
                 if (signupsError) throw new Error(signupsError.message);
@@ -451,7 +523,7 @@ serve(async (req) => {
                 const external = await partnerNetworkClient(supabase);
                 const { data: signupData, error: signupError } = await external
                     .from("partner_signups")
-                    .select("id, company, contact_name, email, whatsapp")
+                    .select("id, company, contact_name, email, whatsapp, payout_bank, payout_account_number, payout_payment_link")
                     .eq("id", partnerSignupId)
                     .maybeSingle();
                 if (signupError) throw new Error(signupError.message);
@@ -467,6 +539,9 @@ serve(async (req) => {
                         partner_contact_name: signup.contact_name,
                         partner_email: signup.email,
                         partner_whatsapp: signup.whatsapp ?? null,
+                        partner_payout_bank: signup.payout_bank ?? null,
+                        partner_payout_account_number: signup.payout_account_number ?? null,
+                        partner_payout_payment_link: signup.payout_payment_link ?? null,
                         linked_by: profile.userId,
                         linked_note: linkedNote,
                     }))
@@ -502,6 +577,51 @@ serve(async (req) => {
                 return jsonResponse({ ok: true, referrals: data ?? [] });
             }
 
+            // Comprobante de la transferencia — mismo patrón de dos pasos que
+            // support-api::admin_create_attachment_upload (signed upload URL, el
+            // cliente sube directo a Storage, nunca pasa por esta función) y
+            // lead_payment_proofs (misma idea, otro dominio). La ruta resultante
+            // se congela en el payload de admin_request_partner_reward_decision,
+            // nunca se confía en el cliente para volver a mandarla luego.
+            if (action === "admin_create_partner_reward_proof_upload") {
+                const referralId = cleanText(body.referralId);
+                const fileName = cleanText(body.fileName).slice(0, 200).replace(/[^a-zA-Z0-9._-]/g, "-");
+                const contentType = cleanText(body.contentType);
+                const sizeBytes = Number(body.sizeBytes);
+                if (!referralId) throw new Error("Falta el referido de partner.");
+                if (!fileName || !PROOF_ALLOWED_CONTENT_TYPES.has(contentType) || !Number.isFinite(sizeBytes) || sizeBytes < 1 || sizeBytes > PROOF_MAX_BYTES) {
+                    throw new Error("Comprobante inválido. Usa PNG, JPG o PDF de hasta 5 MB.");
+                }
+                const { data: referral, error: referralError } = await supabase
+                    .from("partner_referrals")
+                    .select("id")
+                    .eq("id", referralId)
+                    .maybeSingle();
+                if (referralError) throw new Error(referralError.message);
+                if (!referral) throw new Error("No se encontró ese referido de partner.");
+
+                const storagePath = `${referralId}/${crypto.randomUUID()}-${fileName}`;
+                const { data, error } = await supabase.storage.from("partner-reward-proofs").createSignedUploadUrl(storagePath);
+                if (error) throw new Error(error.message);
+                return jsonResponse({ ok: true, storagePath, token: data.token });
+            }
+
+            if (action === "admin_get_partner_reward_proof_url") {
+                const referralId = cleanText(body.referralId);
+                if (!referralId) throw new Error("Falta el referido de partner.");
+                const { data: referral, error: referralError } = await supabase
+                    .from("partner_referrals")
+                    .select("reward_proof_path")
+                    .eq("id", referralId)
+                    .maybeSingle();
+                if (referralError) throw new Error(referralError.message);
+                const storagePath = cleanText((referral as UnknownRecord | null)?.reward_proof_path);
+                if (!storagePath) throw new Error("Este referido todavía no tiene comprobante de pago.");
+                const { data, error } = await supabase.storage.from("partner-reward-proofs").createSignedUrl(storagePath, 300);
+                if (error) throw new Error(error.message);
+                return jsonResponse({ ok: true, url: data.signedUrl });
+            }
+
             if (action === "admin_request_partner_reward_decision") {
                 const referralId = cleanText(body.referralId);
                 const rewardStatus = cleanText(body.rewardStatus);
@@ -509,15 +629,19 @@ serve(async (req) => {
                     ? null
                     : Number(body.rewardAmountUsd);
                 const decisionNote = cleanText(body.decisionNote) || null;
+                const rewardProofPath = cleanText(body.rewardProofPath) || null;
                 const stepUpChallengeId = cleanText(body.stepUpChallengeId);
                 const reason = cleanText(body.reason);
 
                 if (!referralId) throw new Error("Falta el referido de partner.");
                 if (!REWARD_DECISION_STATUSES.has(rewardStatus)) throw new Error("Decisión de recompensa inválida.");
+                if (rewardStatus === "paid" && !rewardProofPath) {
+                    throw new Error("Sube el comprobante de la transferencia antes de marcar la recompensa como pagada.");
+                }
                 if (!stepUpChallengeId) throw new Error("Falta la reautenticación reforzada para esta acción.");
                 if (reason.length < 4) throw new Error("Debes indicar el motivo (mínimo 4 caracteres).");
 
-                const payload = { rewardStatus, rewardAmountUsd, decisionNote };
+                const payload = { rewardStatus, rewardAmountUsd, decisionNote, rewardProofPath };
                 await requireVerifiedStepUp(supabase, profile.userId, stepUpChallengeId, {
                     actionType: "decide_partner_reward",
                     resourceType: "partner_referral",

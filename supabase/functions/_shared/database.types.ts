@@ -9538,9 +9538,13 @@ export type Database = {
           partner_company: string
           partner_contact_name: string
           partner_email: string
+          partner_payout_account_number: string | null
+          partner_payout_bank: string | null
+          partner_payout_payment_link: string | null
           partner_signup_id: string
           partner_whatsapp: string | null
           reward_amount_usd: number | null
+          reward_proof_path: string | null
           reward_status: Database["public"]["Enums"]["partner_reward_status"]
           second_period_billing_period_id: string | null
           second_period_flagged_at: string | null
@@ -9558,9 +9562,13 @@ export type Database = {
           partner_company: string
           partner_contact_name: string
           partner_email: string
+          partner_payout_account_number?: string | null
+          partner_payout_bank?: string | null
+          partner_payout_payment_link?: string | null
           partner_signup_id: string
           partner_whatsapp?: string | null
           reward_amount_usd?: number | null
+          reward_proof_path?: string | null
           reward_status?: Database["public"]["Enums"]["partner_reward_status"]
           second_period_billing_period_id?: string | null
           second_period_flagged_at?: string | null
@@ -9578,9 +9586,13 @@ export type Database = {
           partner_company?: string
           partner_contact_name?: string
           partner_email?: string
+          partner_payout_account_number?: string | null
+          partner_payout_bank?: string | null
+          partner_payout_payment_link?: string | null
           partner_signup_id?: string
           partner_whatsapp?: string | null
           reward_amount_usd?: number | null
+          reward_proof_path?: string | null
           reward_status?: Database["public"]["Enums"]["partner_reward_status"]
           second_period_billing_period_id?: string | null
           second_period_flagged_at?: string | null

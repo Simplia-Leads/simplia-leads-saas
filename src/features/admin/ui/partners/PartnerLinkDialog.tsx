@@ -60,6 +60,20 @@ export const PartnerLinkDialog = ({ signup, open, onOpenChange, onSaved }: Partn
                 </DialogHeader>
 
                 <div className="space-y-4">
+                    {signup.potentialClient && (
+                        <div className="rounded-md border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900 dark:border-amber-900 dark:bg-amber-950 dark:text-amber-200">
+                            <p className="font-medium">Negocio que el partner dice haber referido:</p>
+                            <p className="mt-1 whitespace-pre-wrap">{signup.potentialClient}</p>
+                        </div>
+                    )}
+                    {(signup.payoutBank || signup.payoutAccountNumber || signup.payoutPaymentLink) && (
+                        <div className="rounded-md border bg-muted/40 p-3 text-sm">
+                            <p className="font-medium text-muted-foreground">Datos de cobro que dejó el partner</p>
+                            {signup.payoutBank && <p>Banco: {signup.payoutBank}</p>}
+                            {signup.payoutAccountNumber && <p>Cuenta: {signup.payoutAccountNumber}</p>}
+                            {signup.payoutPaymentLink && <p>Link de pago: {signup.payoutPaymentLink}</p>}
+                        </div>
+                    )}
                     <div className="space-y-2">
                         <Label>Negocio referido</Label>
                         <OrganizationPicker value={organization} onChange={setOrganization} disabled={mutation.isPending} />

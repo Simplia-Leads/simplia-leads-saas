@@ -47,7 +47,7 @@ const NewSignupsPanel = () => {
         <div className="space-y-4">
             <div className="flex items-center justify-between">
                 <p className="text-sm text-muted-foreground">
-                    Solicitudes de partner de la landing pública, leídas en vivo. Vincula cada una al negocio de SimpliaLeads que refirió.
+                    Solicitudes de partner de la landing pública, leídas en vivo — solo las que ya completaron su onboarding (logo, contrato y descripción subidos). Vincula cada una al negocio de SimpliaLeads que refirió, usando la columna "Negocio referido" que el propio partner describió.
                 </p>
                 <Button variant="outline" size="sm" disabled={query.isFetching} onClick={() => void query.refetch()}>
                     <RefreshCw className="mr-2 h-4 w-4" /> Actualizar
@@ -66,8 +66,7 @@ const NewSignupsPanel = () => {
                                 <TableRow>
                                     <TableHead>Empresa</TableHead>
                                     <TableHead>Contacto</TableHead>
-                                    <TableHead>Ciudad</TableHead>
-                                    <TableHead>Tipo</TableHead>
+                                    <TableHead>Negocio referido</TableHead>
                                     <TableHead>Fecha</TableHead>
                                     <TableHead>Estado</TableHead>
                                     <TableHead className="text-right">Acción</TableHead>
@@ -78,11 +77,12 @@ const NewSignupsPanel = () => {
                                     <TableRow key={row.id}>
                                         <TableCell>
                                             <p className="font-medium">{row.company}</p>
-                                            <p className="text-xs text-muted-foreground">{row.email}</p>
+                                            <p className="text-xs text-muted-foreground">{row.email} · {row.city} · {row.partnerType}</p>
                                         </TableCell>
                                         <TableCell>{row.contactName}</TableCell>
-                                        <TableCell>{row.city}</TableCell>
-                                        <TableCell>{row.partnerType}</TableCell>
+                                        <TableCell className="max-w-xs">
+                                            <p className="whitespace-pre-wrap text-sm">{row.potentialClient || "—"}</p>
+                                        </TableCell>
                                         <TableCell>{dateFormatter.format(new Date(row.createdAt))}</TableCell>
                                         <TableCell>
                                             <Badge variant={row.linked ? "default" : "secondary"}>{row.linked ? "Vinculado" : "Sin vincular"}</Badge>
@@ -162,6 +162,7 @@ const LinkedReferralsPanel = () => {
                                 <TableRow>
                                     <TableHead>Negocio</TableHead>
                                     <TableHead>Partner</TableHead>
+                                    <TableHead>Datos de cobro</TableHead>
                                     <TableHead>Recompensa</TableHead>
                                     <TableHead>Estado</TableHead>
                                     <TableHead className="text-right">Acción</TableHead>
@@ -174,6 +175,11 @@ const LinkedReferralsPanel = () => {
                                         <TableCell>
                                             <p>{row.partnerCompany}</p>
                                             <p className="text-xs text-muted-foreground">{row.partnerContactName} · {row.partnerEmail}</p>
+                                        </TableCell>
+                                        <TableCell className="text-xs text-muted-foreground">
+                                            {row.partnerPayoutBank && <p>{row.partnerPayoutBank}</p>}
+                                            {row.partnerPayoutAccountNumber && <p>{row.partnerPayoutAccountNumber}</p>}
+                                            {!row.partnerPayoutBank && !row.partnerPayoutAccountNumber && !row.partnerPayoutPaymentLink && "—"}
                                         </TableCell>
                                         <TableCell>{row.rewardAmountUsd !== null ? money.format(row.rewardAmountUsd) : "—"}</TableCell>
                                         <TableCell>
