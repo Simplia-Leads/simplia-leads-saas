@@ -54,8 +54,9 @@ interface PartnerSignupRow {
     created_at: string;
     // Máquina de estado de onboarding del partner en el proyecto externo —
     // no existía cuando se diseñó la Fase 1, agregada 2026-09-15 tras
-    // verificar el esquema real en vivo. assets_status='uploaded' es la
-    // única señal fiable de "ya subió logo, contrato y descripción".
+    // verificar el esquema real en vivo. assets_status por sí solo NO sirve
+    // como filtro (avanza más allá de 'uploaded', p. ej. a 'approved') — el
+    // filtro real usa assets_uploaded_at is not null, ver más abajo.
     assets_status: string | null;
     assets_uploaded_at: string | null;
     contract_accepted_at: string | null;
@@ -468,16 +469,20 @@ serve(async (req) => {
 
             if (action === "admin_list_partner_signups") {
                 const external = await partnerNetworkClient(supabase);
-                // assets_status='uploaded' es la señal interna de que el partner ya
-                // subió logo, contrato y descripción — sin eso no hay con qué
-                // decidir a qué negocio vincularlo ni con qué pagarle, así que un
-                // signup que apenas se registró (not_requested/pending) no
-                // aparece aquí todavía. Corrección de alcance 2026-09-15, ver
-                // docs/admin/PARTNERS_PROGRAMA_REFERIDOS.md.
+                // assets_uploaded_at (no assets_status='uploaded' a secas) es la señal
+                // fiable de "ya subió logo, contrato y descripción" — verificado en vivo
+                // 2026-09-15 que assets_status es una máquina de estado que SIGUE
+                // avanzando después de 'uploaded' (visto en producción: 'approved'), así
+                // que un `.eq("assets_status","uploaded")` deja de matchear el mismo
+                // signup en cuanto avanza de estado — el filtro original de esta
+                // corrección de alcance. assets_uploaded_at es el único campo que se
+                // fija una vez y nunca se revierte a null, así que capta 'uploaded' Y
+                // cualquier estado posterior (aprobado, etc.) sin tener que enumerar
+                // cada valor futuro del enum. Ver docs/admin/PARTNERS_PROGRAMA_REFERIDOS.md.
                 const { data: signupsData, error: signupsError } = await external
                     .from("partner_signups")
                     .select("id, company, contact_name, city, email, whatsapp, partner_type, active_clients, fit, web_profile, potential_client, accepted_privacy, source_page, created_at, assets_status, assets_uploaded_at, contract_accepted_at, contract_email_status, payout_bank, payout_account_number, payout_payment_link")
-                    .eq("assets_status", "uploaded")
+                    .not("assets_uploaded_at", "is", null)
                     .order("created_at", { ascending: false })
                     .limit(200);
                 if (signupsError) throw new Error(signupsError.message);
