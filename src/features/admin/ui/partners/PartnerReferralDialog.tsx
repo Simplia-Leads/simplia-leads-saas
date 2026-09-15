@@ -221,20 +221,22 @@ export const PartnerReferralDialog = ({ referral, open, onOpenChange, onSaved }:
                         </p>
                     </div>
 
-                    {(referral.partnerPayoutBank || referral.partnerPayoutAccountNumber || referral.partnerPayoutPaymentLink) && (
-                        <div className="space-y-3 rounded-lg border border-emerald-200 bg-emerald-50 p-4 dark:border-emerald-900 dark:bg-emerald-950">
-                            <p className="flex items-center gap-1.5 text-sm font-semibold text-emerald-900 dark:text-emerald-100">
-                                <Landmark className="h-4 w-4" /> Datos de cobro del partner
-                            </p>
-                            <div className="grid grid-cols-1 gap-x-4 gap-y-3 sm:grid-cols-2">
-                                <InfoRow icon={Landmark} label="Banco" value={referral.partnerPayoutBank} />
-                                <InfoRow icon={CreditCard} label="Número de cuenta" value={referral.partnerPayoutAccountNumber} />
-                            </div>
-                            {referral.partnerPayoutPaymentLink && (
-                                <InfoRow icon={Link2} label="Link de pago" value={referral.partnerPayoutPaymentLink} />
-                            )}
+                    {/* Siempre visible, con "—" cuando falta un dato — igual que el
+                        resto de la ficha. Antes esta sección entera desaparecía si
+                        el partner no había llenado NINGÚN campo de cobro, lo que en
+                        la práctica la hacía invisible para la mayoría de partners de
+                        prueba y contradecía "muestra todos estos datos" pedido por
+                        el usuario. */}
+                    <div className="space-y-3 rounded-lg border border-emerald-200 bg-emerald-50 p-4 dark:border-emerald-900 dark:bg-emerald-950">
+                        <p className="flex items-center gap-1.5 text-sm font-semibold text-emerald-900 dark:text-emerald-100">
+                            <Landmark className="h-4 w-4" /> Datos de cobro del partner
+                        </p>
+                        <div className="grid grid-cols-1 gap-x-4 gap-y-3 sm:grid-cols-2">
+                            <InfoRow icon={Landmark} label="Banco" value={referral.partnerPayoutBank} />
+                            <InfoRow icon={CreditCard} label="Número de cuenta" value={referral.partnerPayoutAccountNumber} />
                         </div>
-                    )}
+                        <InfoRow icon={Link2} label="Link de pago" value={referral.partnerPayoutPaymentLink} />
+                    </div>
 
                     {referral.rewardProofPath && (
                         <Button

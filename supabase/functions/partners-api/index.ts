@@ -534,13 +534,21 @@ serve(async (req) => {
 
                 return jsonResponse({
                     ok: true,
+                    // snake_case a propósito, igual que el resto de columnas de esta
+                    // fila (viene de un external row spread) — el cliente
+                    // (PartnersClient.ts::RawPartnerSignup) lee linked_organization_id/
+                    // linked_organization_name, NO camelCase. Bug real encontrado
+                    // 2026-09-15: una versión anterior devolvía linkedOrganizationId/
+                    // linkedOrganizationName (camelCase), que el mapper nunca leía —
+                    // siempre null → "(negocio)" en la UI, sin importar qué tan bien
+                    // resolviera el backend el nombre real.
                     signups: signups.map((row) => {
                         const link = linkedBysignupId.get(row.id) ?? null;
                         return {
                             ...row,
                             linked: Boolean(link),
-                            linkedOrganizationId: link?.organizationId ?? null,
-                            linkedOrganizationName: link?.organizationName ?? null,
+                            linked_organization_id: link?.organizationId ?? null,
+                            linked_organization_name: link?.organizationName ?? null,
                         };
                     }),
                 });
