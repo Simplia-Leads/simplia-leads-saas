@@ -73,6 +73,7 @@ const ADMIN_ACTIONS = new Set([
     "admin_list_partner_signups",
     "admin_search_organizations",
     "admin_link_partner_referral",
+    "admin_refresh_partner_referral_snapshot",
     "admin_list_partner_referrals",
     "admin_create_partner_reward_proof_upload",
     "admin_get_partner_reward_proof_url",
@@ -92,6 +93,7 @@ const PARTNERS_ADMIN_ACTION_CAPABILITIES: Record<string, InternalCapability[]> =
     admin_list_partner_signups: ["manage_partners"],
     admin_search_organizations: ["manage_partners"],
     admin_link_partner_referral: ["manage_partners"],
+    admin_refresh_partner_referral_snapshot: ["manage_partners"],
     admin_list_partner_referrals: ["manage_partners"],
     admin_create_partner_reward_proof_upload: ["manage_partners"],
     admin_get_partner_reward_proof_url: ["manage_partners"],
@@ -633,6 +635,72 @@ serve(async (req) => {
                 });
 
                 return jsonResponse({ ok: true, referral: inserted });
+            }
+
+            // Re-lee el signup externo y vuelve a escribir el snapshot completo —
+            // el mismo copiado que admin_link_partner_referral hace al vincular,
+            // pero como UPDATE. Necesario porque el snapshot es deliberadamente
+            // de una sola vez (nunca se vuelve a leer el proyecto externo solo),
+            // así que un partner que llena sus datos de cobro DESPUÉS de quedar
+            // vinculado queda con esos campos en null para siempre — encontrado
+            // en vivo 2026-09-15 (Test 1: banco/cuenta llenados después de
+            // vincular, la ficha seguía mostrando "—"). Sin step-up: no mueve
+            // dinero, mismo nivel de confianza que admin_link_partner_referral.
+            if (action === "admin_refresh_partner_referral_snapshot") {
+                const referralId = cleanText(body.referralId);
+                if (!referralId) throw new Error("Falta el referido de partner.");
+
+                const { data: existing, error: existingError } = await supabase
+                    .from("partner_referrals")
+                    .select("id, partner_signup_id")
+                    .eq("id", referralId)
+                    .maybeSingle();
+                if (existingError) throw new Error(existingError.message);
+                if (!existing) throw new Error("No se encontró ese referido de partner.");
+                const partnerSignupId = cleanText((existing as UnknownRecord).partner_signup_id);
+
+                const external = await partnerNetworkClient(supabase);
+                const { data: signupData, error: signupError } = await external
+                    .from("partner_signups")
+                    .select("id, company, contact_name, city, email, whatsapp, partner_type, active_clients, fit, web_profile, potential_client, payout_bank, payout_account_number, payout_payment_link")
+                    .eq("id", partnerSignupId)
+                    .maybeSingle();
+                if (signupError) throw new Error(signupError.message);
+                const signup = signupData as PartnerSignupRow | null;
+                if (!signup) throw new Error("Ese registro ya no existe en el proyecto externo del partner.");
+
+                const { data: updated, error: updateError } = await supabase
+                    .from("partner_referrals")
+                    .update(asInsert<PublicUpdate<"partner_referrals">>({
+                        partner_company: signup.company,
+                        partner_contact_name: signup.contact_name,
+                        partner_city: signup.city ?? null,
+                        partner_email: signup.email,
+                        partner_whatsapp: signup.whatsapp ?? null,
+                        partner_type: signup.partner_type ?? null,
+                        partner_active_clients: signup.active_clients ?? null,
+                        partner_fit: signup.fit ?? null,
+                        partner_web_profile: signup.web_profile ?? null,
+                        partner_potential_client: signup.potential_client ?? null,
+                        partner_payout_bank: signup.payout_bank ?? null,
+                        partner_payout_account_number: signup.payout_account_number ?? null,
+                        partner_payout_payment_link: signup.payout_payment_link ?? null,
+                    }))
+                    .eq("id", referralId)
+                    .select("*")
+                    .single();
+                if (updateError) throw new Error(updateError.message);
+
+                await logAuditEvent(supabase, {
+                    actorUserId: profile.userId,
+                    action: "partner_referral.snapshot_refreshed",
+                    resourceType: "partner_referral",
+                    resourceId: referralId,
+                    riskLevel: "N1",
+                    ip: resolveClientIp(req),
+                });
+
+                return jsonResponse({ ok: true, referral: updated });
             }
 
             if (action === "admin_list_partner_referrals") {

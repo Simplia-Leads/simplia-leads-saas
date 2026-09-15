@@ -157,6 +157,19 @@ export const partnersClient = {
         return response.referrals.map(mapReferral);
     },
 
+    // Re-lee el signup del proyecto externo y sobrescribe el snapshot local —
+    // para cuando el partner llenó datos (p. ej. de cobro) DESPUÉS de haber
+    // quedado vinculado, que de otro modo se quedan en null para siempre
+    // (el snapshot es deliberadamente de una sola vez, ver el comentario en
+    // partners-api/index.ts).
+    async adminRefreshPartnerReferralSnapshot(referralId: string): Promise<PartnerReferral> {
+        const response = await invokeAuthenticatedFunction<ApiBaseResponse & { referral: RawPartnerReferral }>(FUNCTION_NAME, {
+            action: "admin_refresh_partner_referral_snapshot",
+            referralId,
+        }).then(ensureOk);
+        return mapReferral(response.referral);
+    },
+
     async adminSearchOrganizations(query: string): Promise<OrganizationSearchResult[]> {
         const response = await invokeAuthenticatedFunction<ApiBaseResponse & { organizations: OrganizationSearchResult[] }>(FUNCTION_NAME, {
             action: "admin_search_organizations",

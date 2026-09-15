@@ -14,6 +14,7 @@ import {
     MapPin,
     MessageCircle,
     Paperclip,
+    RefreshCw,
     Target,
     Users,
     XCircle,
@@ -82,7 +83,14 @@ const InfoRow = ({ icon: Icon, label, value }: { icon: LucideIcon; label: string
  * maker/checker (step-up + un SEGUNDO admin debe aprobar desde /admin →
  * Seguridad → Aprobaciones), mismo patrón que PaymentReviewDialog.tsx.
  */
-export const PartnerReferralDialog = ({ referral, open, onOpenChange, onSaved }: PartnerReferralDialogProps) => {
+export const PartnerReferralDialog = ({ referral: initialReferral, open, onOpenChange, onSaved }: PartnerReferralDialogProps) => {
+    // Estado local para poder reflejar de inmediato el resultado de
+    // "Actualizar datos del partner" sin depender de que el padre vuelva a
+    // renderizar este diálogo con una fila nueva — cada apertura del diálogo
+    // es un montaje nuevo (PartnersTab sólo lo renderiza cuando hay
+    // selección), así que no hay riesgo de arrastrar estado de un referido
+    // distinto entre aperturas.
+    const [referral, setReferral] = useState(initialReferral);
     const [rewardAmountText, setRewardAmountText] = useState(referral.rewardAmountUsd?.toString() ?? "");
     const [decisionNote, setDecisionNote] = useState(referral.decisionNote ?? "");
     const [reason, setReason] = useState("");
@@ -133,6 +141,24 @@ export const PartnerReferralDialog = ({ referral, open, onOpenChange, onSaved }:
         mutationFn: () => partnersClient.adminGetPartnerRewardProofUrl(referral.id),
         onSuccess: (url) => window.open(url, "_blank", "noopener,noreferrer"),
         onError: (error) => toast.error(error instanceof Error ? error.message : "No se pudo abrir el comprobante."),
+    });
+
+    // El snapshot es de una sola vez (al vincular) — si el partner llena o
+    // corrige sus datos (p. ej. cuenta de cobro) DESPUÉS, la ficha se queda
+    // desactualizada para siempre a menos que alguien la refresque a mano.
+    // Bug real visto 2026-09-15: un partner ya vinculado llenó su banco y
+    // cuenta en la landing pública y la ficha seguía mostrando "—".
+    const refreshSnapshotMutation = useMutation({
+        mutationFn: () => partnersClient.adminRefreshPartnerReferralSnapshot(referral.id),
+        onSuccess: (updated) => {
+            setReferral(updated);
+            setRewardAmountText(updated.rewardAmountUsd?.toString() ?? "");
+            setDecisionNote(updated.decisionNote ?? "");
+            setRewardProofPath(updated.rewardProofPath);
+            toast.success("Datos del partner actualizados desde el registro original.");
+            onSaved();
+        },
+        onError: (error) => toast.error(error instanceof Error ? error.message : "No se pudieron actualizar los datos del partner."),
     });
 
     const requestDecision = (rewardStatus: PartnerRewardDecision) => {
@@ -189,9 +215,24 @@ export const PartnerReferralDialog = ({ referral, open, onOpenChange, onSaved }:
                         se usó para decidir a qué negocio vincular) y, en su propia
                         sección con otro color, los datos de cobro. */}
                     <div className="space-y-4 rounded-lg border bg-muted/30 p-4">
-                        <div className="flex items-center justify-between">
+                        <div className="flex items-center justify-between gap-2">
                             <p className="text-sm font-semibold">Ficha del partner</p>
-                            <span className="text-xs text-muted-foreground">Datos al momento de vincular</span>
+                            <div className="flex items-center gap-2">
+                                <span className="text-xs text-muted-foreground">Datos al momento de vincular</span>
+                                <Button
+                                    type="button"
+                                    variant="ghost"
+                                    size="sm"
+                                    className="h-7 px-2 text-xs"
+                                    disabled={refreshSnapshotMutation.isPending}
+                                    onClick={() => refreshSnapshotMutation.mutate()}
+                                >
+                                    {refreshSnapshotMutation.isPending
+                                        ? <Loader2 className="mr-1 h-3.5 w-3.5 animate-spin" />
+                                        : <RefreshCw className="mr-1 h-3.5 w-3.5" />}
+                                    Actualizar
+                                </Button>
+                            </div>
                         </div>
 
                         <div className="grid grid-cols-1 gap-x-4 gap-y-3 sm:grid-cols-2">
