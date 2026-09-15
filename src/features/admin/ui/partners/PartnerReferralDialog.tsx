@@ -148,6 +148,22 @@ export const PartnerReferralDialog = ({ referral, open, onOpenChange, onSaved }:
                         </Badge>
                     </div>
 
+                    {/* Snapshot completo capturado al vincular — "toda la info que se
+                        recogió" del partner, pedida explícitamente por el usuario, para
+                        no tener que volver a leer el proyecto externo. */}
+                    <div className="grid grid-cols-2 gap-x-4 gap-y-1 rounded-md border bg-muted/40 p-3 text-sm">
+                        <p className="col-span-2 font-medium text-muted-foreground">Información del partner (al momento de vincular)</p>
+                        <p><span className="text-muted-foreground">Ciudad:</span> {referral.partnerCity || "—"}</p>
+                        <p><span className="text-muted-foreground">WhatsApp:</span> {referral.partnerWhatsapp || "—"}</p>
+                        <p><span className="text-muted-foreground">Tipo de partner:</span> {referral.partnerType || "—"}</p>
+                        <p><span className="text-muted-foreground">Clientes activos:</span> {referral.partnerActiveClients || "—"}</p>
+                        <p className="col-span-2"><span className="text-muted-foreground">Encaje declarado:</span> {referral.partnerFit || "—"}</p>
+                        <p className="col-span-2"><span className="text-muted-foreground">Sitio/perfil:</span> {referral.partnerWebProfile || "—"}</p>
+                        <p className="col-span-2"><span className="text-muted-foreground">Negocio que dice haber referido:</span> {referral.partnerPotentialClient || "—"}</p>
+                        <p><span className="text-muted-foreground">Se registró desde:</span> {referral.partnerSourcePage || "—"}</p>
+                        <p><span className="text-muted-foreground">Fecha de registro:</span> {referral.partnerSignupCreatedAt ? new Intl.DateTimeFormat("es-EC", { dateStyle: "medium" }).format(new Date(referral.partnerSignupCreatedAt)) : "—"}</p>
+                    </div>
+
                     {(referral.partnerPayoutBank || referral.partnerPayoutAccountNumber || referral.partnerPayoutPaymentLink) && (
                         <div className="rounded-md border bg-muted/40 p-3 text-sm">
                             <p className="font-medium text-muted-foreground">Datos de cobro del partner</p>

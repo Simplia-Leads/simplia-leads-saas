@@ -9535,13 +9535,21 @@ export type Database = {
           linked_by: string
           linked_note: string | null
           organization_id: string
+          partner_active_clients: string | null
+          partner_city: string | null
           partner_company: string
           partner_contact_name: string
           partner_email: string
+          partner_fit: string | null
           partner_payout_account_number: string | null
           partner_payout_bank: string | null
           partner_payout_payment_link: string | null
+          partner_potential_client: string | null
+          partner_signup_created_at: string | null
           partner_signup_id: string
+          partner_source_page: string | null
+          partner_type: string | null
+          partner_web_profile: string | null
           partner_whatsapp: string | null
           reward_amount_usd: number | null
           reward_proof_path: string | null
@@ -9559,13 +9567,21 @@ export type Database = {
           linked_by: string
           linked_note?: string | null
           organization_id: string
+          partner_active_clients?: string | null
+          partner_city?: string | null
           partner_company: string
           partner_contact_name: string
           partner_email: string
+          partner_fit?: string | null
           partner_payout_account_number?: string | null
           partner_payout_bank?: string | null
           partner_payout_payment_link?: string | null
+          partner_potential_client?: string | null
+          partner_signup_created_at?: string | null
           partner_signup_id: string
+          partner_source_page?: string | null
+          partner_type?: string | null
+          partner_web_profile?: string | null
           partner_whatsapp?: string | null
           reward_amount_usd?: number | null
           reward_proof_path?: string | null
@@ -9583,13 +9599,21 @@ export type Database = {
           linked_by?: string
           linked_note?: string | null
           organization_id?: string
+          partner_active_clients?: string | null
+          partner_city?: string | null
           partner_company?: string
           partner_contact_name?: string
           partner_email?: string
+          partner_fit?: string | null
           partner_payout_account_number?: string | null
           partner_payout_bank?: string | null
           partner_payout_payment_link?: string | null
+          partner_potential_client?: string | null
+          partner_signup_created_at?: string | null
           partner_signup_id?: string
+          partner_source_page?: string | null
+          partner_type?: string | null
+          partner_web_profile?: string | null
           partner_whatsapp?: string | null
           reward_amount_usd?: number | null
           reward_proof_path?: string | null

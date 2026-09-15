@@ -17,6 +17,13 @@ export interface PartnerSignup {
     sourcePage: string;
     createdAt: string;
     linked: boolean;
+    // A qué negocio quedó vinculado este signup (null si linked=false). Un
+    // mismo signup solo puede vincularse a UN negocio (partner_signup_id es
+    // unique en partner_referrals) — si el mismo partner refirió más de un
+    // negocio, aparece como filas distintas en esta lista, cada una con su
+    // propio linkedOrganizationName.
+    linkedOrganizationId: string | null;
+    linkedOrganizationName: string | null;
     // Onboarding del partner en la landing externa — solo llegan aquí signups
     // con assetsStatus === "uploaded" (el backend ya filtra), pero se
     // exponen igual por si el admin quiere ver cuándo se completó.
@@ -40,6 +47,17 @@ export interface PartnerReferral {
     partnerContactName: string;
     partnerEmail: string;
     partnerWhatsapp: string | null;
+    // Snapshot completo del signup al vincular — "toda la info que se
+    // recogió" del partner, para no tener que volver a leer el proyecto
+    // externo una vez vinculado.
+    partnerCity: string | null;
+    partnerType: string | null;
+    partnerActiveClients: string | null;
+    partnerFit: string | null;
+    partnerWebProfile: string | null;
+    partnerPotentialClient: string | null;
+    partnerSourcePage: string | null;
+    partnerSignupCreatedAt: string | null;
     rewardStatus: PartnerRewardStatus;
     rewardAmountUsd: number | null;
     secondPeriodFlaggedAt: string | null;

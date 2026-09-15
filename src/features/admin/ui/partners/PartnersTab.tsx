@@ -19,11 +19,21 @@ const money = new Intl.NumberFormat("es-EC", { style: "currency", currency: "USD
 const SIGNUPS_QUERY_KEY = ["admin", "partner-signups"];
 const REFERRALS_QUERY_KEY = ["admin", "partner-referrals"];
 
+type SignupLinkFilter = "all" | "linked" | "unlinked";
+
 const NewSignupsPanel = () => {
     const queryClient = useQueryClient();
     const [linking, setLinking] = useState<PartnerSignup | null>(null);
+    const [linkFilter, setLinkFilter] = useState<SignupLinkFilter>("all");
     const query = useQuery({ queryKey: SIGNUPS_QUERY_KEY, queryFn: () => partnersClient.adminListPartnerSignups() });
-    const rows = useMemo(() => query.data ?? [], [query.data]);
+    const allRows = useMemo(() => query.data ?? [], [query.data]);
+    const linkedCount = useMemo(() => allRows.filter((row) => row.linked).length, [allRows]);
+    const unlinkedCount = allRows.length - linkedCount;
+    const rows = useMemo(() => {
+        if (linkFilter === "linked") return allRows.filter((row) => row.linked);
+        if (linkFilter === "unlinked") return allRows.filter((row) => !row.linked);
+        return allRows;
+    }, [allRows, linkFilter]);
 
     if (query.isLoading) {
         return (
@@ -54,9 +64,23 @@ const NewSignupsPanel = () => {
                 </Button>
             </div>
 
+            <div className="flex flex-wrap items-center gap-2">
+                <Button size="sm" variant={linkFilter === "all" ? "default" : "outline"} onClick={() => setLinkFilter("all")}>
+                    Todos ({allRows.length})
+                </Button>
+                <Button size="sm" variant={linkFilter === "unlinked" ? "default" : "outline"} onClick={() => setLinkFilter("unlinked")}>
+                    Sin vincular ({unlinkedCount})
+                </Button>
+                <Button size="sm" variant={linkFilter === "linked" ? "default" : "outline"} onClick={() => setLinkFilter("linked")}>
+                    Vinculados ({linkedCount})
+                </Button>
+            </div>
+
             {rows.length === 0 ? (
                 <Card>
-                    <CardContent className="py-10 text-center text-muted-foreground">No hay registros de partners todavía.</CardContent>
+                    <CardContent className="py-10 text-center text-muted-foreground">
+                        {allRows.length === 0 ? "No hay registros de partners todavía." : "Ningún registro coincide con este filtro."}
+                    </CardContent>
                 </Card>
             ) : (
                 <Card>
@@ -85,7 +109,14 @@ const NewSignupsPanel = () => {
                                         </TableCell>
                                         <TableCell>{dateFormatter.format(new Date(row.createdAt))}</TableCell>
                                         <TableCell>
-                                            <Badge variant={row.linked ? "default" : "secondary"}>{row.linked ? "Vinculado" : "Sin vincular"}</Badge>
+                                            {row.linked ? (
+                                                <div className="space-y-1">
+                                                    <Badge variant="default">Vinculado</Badge>
+                                                    <p className="text-xs text-muted-foreground">a {row.linkedOrganizationName ?? "(negocio)"}</p>
+                                                </div>
+                                            ) : (
+                                                <Badge variant="secondary">Sin vincular</Badge>
+                                            )}
                                         </TableCell>
                                         <TableCell className="text-right">
                                             <Button size="sm" variant="outline" disabled={row.linked} onClick={() => setLinking(row)}>

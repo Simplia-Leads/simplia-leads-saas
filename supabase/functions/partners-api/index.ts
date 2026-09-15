@@ -489,19 +489,35 @@ serve(async (req) => {
                 const signups = (signupsData ?? []) as PartnerSignupRow[];
 
                 const signupIds = signups.map((row) => row.id);
-                const linkedIds = new Set<string>();
+                // Mapa signup -> negocio vinculado, para que "Nuevos registros" diga a
+                // QUÉ negocio quedó cada partner, no solo un badge genérico
+                // "Vinculado" sin detalle — pedido explícito del usuario 2026-09-15.
+                const linkedBysignupId = new Map<string, { organizationId: string; organizationName: string | null }>();
                 if (signupIds.length) {
                     const { data: linkedData, error: linkedError } = await supabase
                         .from("partner_referrals")
-                        .select("partner_signup_id")
+                        .select("partner_signup_id, organization_id, organizations(name)")
                         .in("partner_signup_id", signupIds);
                     if (linkedError) throw new Error(linkedError.message);
-                    for (const row of (linkedData ?? []) as UnknownRecord[]) linkedIds.add(cleanText(row.partner_signup_id));
+                    for (const row of (linkedData ?? []) as UnknownRecord[]) {
+                        linkedBysignupId.set(cleanText(row.partner_signup_id), {
+                            organizationId: cleanText(row.organization_id),
+                            organizationName: cleanText((row.organizations as UnknownRecord | null)?.name) || null,
+                        });
+                    }
                 }
 
                 return jsonResponse({
                     ok: true,
-                    signups: signups.map((row) => ({ ...row, linked: linkedIds.has(row.id) })),
+                    signups: signups.map((row) => {
+                        const link = linkedBysignupId.get(row.id) ?? null;
+                        return {
+                            ...row,
+                            linked: Boolean(link),
+                            linkedOrganizationId: link?.organizationId ?? null,
+                            linkedOrganizationName: link?.organizationName ?? null,
+                        };
+                    }),
                 });
             }
 
@@ -526,9 +542,14 @@ serve(async (req) => {
                 if (!partnerSignupId) throw new Error("Falta el partner a vincular.");
 
                 const external = await partnerNetworkClient(supabase);
+                // Snapshot COMPLETO del signup al vincular — "toda la info que se
+                // recogió" pedida por el usuario 2026-09-15, no solo lo mínimo para
+                // decidir el pago. Mismo principio que el resto del snapshot: una vez
+                // vinculado, la pestaña "Vinculados" nunca vuelve a leer el proyecto
+                // externo, así que lo que no se copie aquí queda inconsultable después.
                 const { data: signupData, error: signupError } = await external
                     .from("partner_signups")
-                    .select("id, company, contact_name, email, whatsapp, payout_bank, payout_account_number, payout_payment_link")
+                    .select("id, company, contact_name, city, email, whatsapp, partner_type, active_clients, fit, web_profile, potential_client, source_page, created_at, payout_bank, payout_account_number, payout_payment_link")
                     .eq("id", partnerSignupId)
                     .maybeSingle();
                 if (signupError) throw new Error(signupError.message);
@@ -542,8 +563,16 @@ serve(async (req) => {
                         partner_signup_id: partnerSignupId,
                         partner_company: signup.company,
                         partner_contact_name: signup.contact_name,
+                        partner_city: signup.city ?? null,
                         partner_email: signup.email,
                         partner_whatsapp: signup.whatsapp ?? null,
+                        partner_type: signup.partner_type ?? null,
+                        partner_active_clients: signup.active_clients ?? null,
+                        partner_fit: signup.fit ?? null,
+                        partner_web_profile: signup.web_profile ?? null,
+                        partner_potential_client: signup.potential_client ?? null,
+                        partner_source_page: signup.source_page ?? null,
+                        partner_signup_created_at: signup.created_at ?? null,
                         partner_payout_bank: signup.payout_bank ?? null,
                         partner_payout_account_number: signup.payout_account_number ?? null,
                         partner_payout_payment_link: signup.payout_payment_link ?? null,

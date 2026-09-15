@@ -31,6 +31,8 @@ interface RawPartnerSignup {
     source_page: string;
     created_at: string;
     linked: boolean;
+    linked_organization_id: string | null;
+    linked_organization_name: string | null;
     assets_status: string | null;
     assets_uploaded_at: string | null;
     contract_accepted_at: string | null;
@@ -49,6 +51,14 @@ interface RawPartnerReferral {
     partner_contact_name: string;
     partner_email: string;
     partner_whatsapp: string | null;
+    partner_city: string | null;
+    partner_type: string | null;
+    partner_active_clients: string | null;
+    partner_fit: string | null;
+    partner_web_profile: string | null;
+    partner_potential_client: string | null;
+    partner_source_page: string | null;
+    partner_signup_created_at: string | null;
     partner_payout_bank: string | null;
     partner_payout_account_number: string | null;
     partner_payout_payment_link: string | null;
@@ -90,6 +100,8 @@ const mapSignup = (row: RawPartnerSignup): PartnerSignup => ({
     sourcePage: row.source_page,
     createdAt: row.created_at,
     linked: row.linked,
+    linkedOrganizationId: row.linked_organization_id,
+    linkedOrganizationName: row.linked_organization_name,
     assetsStatus: row.assets_status,
     assetsUploadedAt: row.assets_uploaded_at,
     contractAcceptedAt: row.contract_accepted_at,
@@ -108,6 +120,14 @@ const mapReferral = (row: RawPartnerReferral): PartnerReferral => ({
     partnerContactName: row.partner_contact_name,
     partnerEmail: row.partner_email,
     partnerWhatsapp: row.partner_whatsapp,
+    partnerCity: row.partner_city,
+    partnerType: row.partner_type,
+    partnerActiveClients: row.partner_active_clients,
+    partnerFit: row.partner_fit,
+    partnerWebProfile: row.partner_web_profile,
+    partnerPotentialClient: row.partner_potential_client,
+    partnerSourcePage: row.partner_source_page,
+    partnerSignupCreatedAt: row.partner_signup_created_at,
     partnerPayoutBank: row.partner_payout_bank,
     partnerPayoutAccountNumber: row.partner_payout_account_number,
     partnerPayoutPaymentLink: row.partner_payout_payment_link,
