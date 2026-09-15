@@ -780,15 +780,26 @@ serve(async (req) => {
             }
 
             if (action === "admin_get_partner_reward_proof_url") {
-                const referralId = cleanText(body.referralId);
-                if (!referralId) throw new Error("Falta el referido de partner.");
-                const { data: referral, error: referralError } = await supabase
-                    .from("partner_referrals")
-                    .select("reward_proof_path")
-                    .eq("id", referralId)
-                    .maybeSingle();
-                if (referralError) throw new Error(referralError.message);
-                const storagePath = cleanText((referral as UnknownRecord | null)?.reward_proof_path);
+                // Acepta storagePath directo (para el diálogo de Aprobaciones,
+                // que solo tiene el payload CONGELADO de una solicitud aún
+                // pendiente — antes de aprobar, partner_referrals.reward_proof_path
+                // todavía es null, así que buscar por referralId ahí fallaba
+                // con "Este referido todavía no tiene comprobante de pago." aun
+                // cuando el comprobante sí existía en Storage) o referralId
+                // (comportamiento original, para "Vinculados" tras ya aprobado).
+                const explicitStoragePath = cleanText(body.storagePath);
+                let storagePath = explicitStoragePath;
+                if (!storagePath) {
+                    const referralId = cleanText(body.referralId);
+                    if (!referralId) throw new Error("Falta el referido de partner.");
+                    const { data: referral, error: referralError } = await supabase
+                        .from("partner_referrals")
+                        .select("reward_proof_path")
+                        .eq("id", referralId)
+                        .maybeSingle();
+                    if (referralError) throw new Error(referralError.message);
+                    storagePath = cleanText((referral as UnknownRecord | null)?.reward_proof_path);
+                }
                 if (!storagePath) throw new Error("Este referido todavía no tiene comprobante de pago.");
                 const { data, error } = await supabase.storage.from("partner-reward-proofs").createSignedUrl(storagePath, 300);
                 if (error) throw new Error(error.message);

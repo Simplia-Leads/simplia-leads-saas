@@ -64,6 +64,54 @@ interface FrozenRewardDecision {
 
 const dateFormatter = new Intl.DateTimeFormat("es-EC", { dateStyle: "medium" });
 
+// Mismos límites que el backend (partners-api/index.ts::PROOF_ALLOWED_CONTENT_TYPES/
+// PROOF_MAX_BYTES) — mostrados aquí para que el admin sepa la restricción
+// ANTES de intentar subir, en vez de enterarse recién con el error del
+// servidor. `MAX_PROOF_DIMENSION_PX` no existe en el backend: es puramente
+// del cliente, para achicar fotos de celular (con frecuencia >10 MB y miles
+// de píxeles de lado) antes de que salgan del navegador — pedido explícito
+// del usuario ("que gaurde con lo menos recursos").
+const PROOF_ALLOWED_CONTENT_TYPES = new Set(["image/png", "image/jpeg", "application/pdf"]);
+const PROOF_MAX_BYTES = 5 * 1024 * 1024;
+const MAX_PROOF_DIMENSION_PX = 1600;
+const PROOF_RESTRICTIONS_LABEL = "PNG, JPG o PDF · máximo 5 MB. Las fotos se comprimen automáticamente antes de subir.";
+
+/**
+ * Achica una imagen (nunca un PDF) al lado más largo de `MAX_PROOF_DIMENSION_PX`
+ * y la reencoda como JPEG de calidad decreciente hasta caber en
+ * `PROOF_MAX_BYTES` — evita que una foto de celular sin comprimir (10+ MB,
+ * 4000+ px de lado) llegue a saturar la subida o el visor de "Ver
+ * comprobante" más tarde. Si algo falla o el archivo ya cumple ambos
+ * límites, devuelve el archivo original sin tocar.
+ */
+const compressProofImageIfNeeded = async (file: File): Promise<File> => {
+    if (!file.type.startsWith("image/") || file.type === "image/svg+xml") return file;
+    try {
+        const bitmap = await createImageBitmap(file);
+        const scale = Math.min(1, MAX_PROOF_DIMENSION_PX / Math.max(bitmap.width, bitmap.height));
+        if (scale >= 1 && file.size <= PROOF_MAX_BYTES) return file;
+
+        const canvas = document.createElement("canvas");
+        canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+        canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+        const ctx = canvas.getContext("2d");
+        if (!ctx) return file;
+        ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+
+        // Baja calidad en pasos hasta caber en el límite — nunca sube
+        // resolución ni reintenta con un canvas más grande.
+        for (const quality of [0.82, 0.7, 0.55, 0.4]) {
+            const blob: Blob | null = await new Promise((resolve) => canvas.toBlob(resolve, "image/jpeg", quality));
+            if (blob && blob.size <= PROOF_MAX_BYTES) {
+                return new File([blob], file.name.replace(/\.\w+$/, "") + ".jpg", { type: "image/jpeg" });
+            }
+        }
+        return file;
+    } catch {
+        return file;
+    }
+};
+
 /** Una fila de la ficha del partner: icono + etiqueta + valor, con "—" cuando
  * el dato no se recogió. Componente puramente presentacional, local a este
  * archivo — no hay otro lugar del módulo que necesite este layout. */
@@ -96,6 +144,7 @@ export const PartnerReferralDialog = ({ referral: initialReferral, open, onOpenC
     const [reason, setReason] = useState("");
     const [pendingRequest, setPendingRequest] = useState<FrozenRewardDecision | null>(null);
     const [proofFile, setProofFile] = useState<File | null>(null);
+    const [compressingProof, setCompressingProof] = useState(false);
     const [rewardProofPath, setRewardProofPath] = useState<string | null>(referral.rewardProofPath);
 
     const rewardAmountUsd = rewardAmountText.trim() === "" ? null : Number(rewardAmountText);
@@ -333,20 +382,42 @@ export const PartnerReferralDialog = ({ referral: initialReferral, open, onOpenC
                     </div>
                     <div className="space-y-2">
                         <Label htmlFor="proofFile">Comprobante de la transferencia (obligatorio para "Marcar pagado")</Label>
+                        <p className="text-xs text-muted-foreground">{PROOF_RESTRICTIONS_LABEL}</p>
                         <Input
                             id="proofFile"
                             type="file"
                             accept="image/png,image/jpeg,application/pdf"
-                            onChange={(event) => {
+                            onChange={async (event) => {
                                 const file = event.target.files?.[0] ?? null;
-                                setProofFile(file);
-                                if (file) setRewardProofPath(null);
+                                event.target.value = "";
+                                if (!file) return;
+                                if (!PROOF_ALLOWED_CONTENT_TYPES.has(file.type)) {
+                                    toast.error("Formato no permitido. Usa PNG, JPG o PDF.");
+                                    return;
+                                }
+                                setCompressingProof(true);
+                                try {
+                                    const processed = await compressProofImageIfNeeded(file);
+                                    if (processed.size > PROOF_MAX_BYTES) {
+                                        toast.error("El archivo pesa más de 5 MB incluso después de comprimirlo. Usa uno más liviano.");
+                                        return;
+                                    }
+                                    setProofFile(processed);
+                                    setRewardProofPath(null);
+                                } finally {
+                                    setCompressingProof(false);
+                                }
                             }}
-                            disabled={fieldsDisabled || uploadProofMutation.isPending}
+                            disabled={fieldsDisabled || uploadProofMutation.isPending || compressingProof}
                         />
-                        {proofFile && (
+                        {compressingProof && (
                             <p className="flex items-center gap-1 text-xs text-muted-foreground">
-                                <Paperclip className="h-3.5 w-3.5" /> {proofFile.name}
+                                <Loader2 className="h-3.5 w-3.5 animate-spin" /> Comprimiendo imagen...
+                            </p>
+                        )}
+                        {proofFile && !compressingProof && (
+                            <p className="flex items-center gap-1 text-xs text-muted-foreground">
+                                <Paperclip className="h-3.5 w-3.5" /> {proofFile.name} ({(proofFile.size / 1024).toFixed(0)} KB)
                             </p>
                         )}
                     </div>

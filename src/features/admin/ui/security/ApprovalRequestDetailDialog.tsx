@@ -34,13 +34,17 @@ const isPartnerRewardDecision = (value: unknown): value is PartnerRewardDecision
  * volcado JSON legible como respaldo para el resto de acciones.
  */
 export const ApprovalRequestDetailDialog = ({ request, open, onOpenChange }: ApprovalRequestDetailDialogProps) => {
+    const payload = request.payload ?? {};
+
+    // El storagePath viene del payload CONGELADO de la solicitud, no de
+    // partner_referrals.reward_proof_path (ese campo sigue null hasta que
+    // esta misma solicitud se apruebe) — ver el comentario en
+    // partners-api/index.ts::admin_get_partner_reward_proof_url.
     const viewProofMutation = useMutation({
-        mutationFn: () => partnersClient.adminGetPartnerRewardProofUrl(request.resource_id ?? ""),
+        mutationFn: () => partnersClient.adminGetPartnerRewardProofUrlByPath(String(payload.rewardProofPath ?? "").trim()),
         onSuccess: (url) => window.open(url, "_blank", "noopener,noreferrer"),
         onError: (error) => toast.error(error instanceof Error ? error.message : "No se pudo abrir el comprobante."),
     });
-
-    const payload = request.payload ?? {};
     const isPartnerReward = request.action_type === "decide_partner_reward" && isPartnerRewardDecision(payload.rewardStatus);
 
     return (

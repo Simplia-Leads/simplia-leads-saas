@@ -247,6 +247,19 @@ export const partnersClient = {
         return response.url;
     },
 
+    // Para cuando solo se tiene el storagePath CONGELADO en el payload de una
+    // approval_request aún pendiente (Seguridad → Aprobaciones) — antes de
+    // aprobarla, partner_referrals.reward_proof_path todavía es null, así
+    // que adminGetPartnerRewardProofUrl(referralId) fallaba con "todavía no
+    // tiene comprobante" aunque el archivo sí existiera en Storage.
+    async adminGetPartnerRewardProofUrlByPath(storagePath: string): Promise<string> {
+        const response = await invokeAuthenticatedFunction<ApiBaseResponse & { url: string }>(FUNCTION_NAME, {
+            action: "admin_get_partner_reward_proof_url",
+            storagePath,
+        }).then(ensureOk);
+        return response.url;
+    },
+
     async adminDecidePartnerRewardApprovalRequest(
         approvalRequestId: string,
         decision: "approved" | "rejected",
