@@ -1,6 +1,24 @@
 import { useState } from "react";
 import { useMutation } from "@tanstack/react-query";
-import { CheckCircle2, Clock, ExternalLink, Loader2, Paperclip, XCircle } from "lucide-react";
+import {
+    Building2,
+    CheckCircle2,
+    Clock,
+    CreditCard,
+    ExternalLink,
+    Globe,
+    Landmark,
+    Link2,
+    Loader2,
+    Mail,
+    MapPin,
+    MessageCircle,
+    Paperclip,
+    Target,
+    Users,
+    XCircle,
+    type LucideIcon,
+} from "lucide-react";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -42,6 +60,21 @@ interface FrozenRewardDecision {
     decisionNote: string | null;
     rewardProofPath: string | null;
 }
+
+const dateFormatter = new Intl.DateTimeFormat("es-EC", { dateStyle: "medium" });
+
+/** Una fila de la ficha del partner: icono + etiqueta + valor, con "—" cuando
+ * el dato no se recogió. Componente puramente presentacional, local a este
+ * archivo — no hay otro lugar del módulo que necesite este layout. */
+const InfoRow = ({ icon: Icon, label, value }: { icon: LucideIcon; label: string; value: string | null }) => (
+    <div className="flex items-start gap-2.5">
+        <Icon className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" />
+        <div className="min-w-0">
+            <p className="text-xs text-muted-foreground">{label}</p>
+            <p className="break-words text-sm font-medium text-foreground">{value?.trim() || "—"}</p>
+        </div>
+    </div>
+);
 
 /**
  * Decisión de recompensa de un referido (va a pagarse / ya se pagó /
@@ -132,7 +165,7 @@ export const PartnerReferralDialog = ({ referral, open, onOpenChange, onSaved }:
 
     return (
         <Dialog open={open} onOpenChange={(next) => { if (!mutation.isPending) onOpenChange(next); }}>
-            <DialogContent className="max-w-lg">
+            <DialogContent className="max-h-[92dvh] max-w-2xl overflow-y-auto">
                 <DialogHeader>
                     <DialogTitle>Decisión de recompensa</DialogTitle>
                     <DialogDescription>
@@ -149,27 +182,57 @@ export const PartnerReferralDialog = ({ referral, open, onOpenChange, onSaved }:
                     </div>
 
                     {/* Snapshot completo capturado al vincular — "toda la info que se
-                        recogió" del partner, pedida explícitamente por el usuario, para
-                        no tener que volver a leer el proyecto externo. */}
-                    <div className="grid grid-cols-2 gap-x-4 gap-y-1 rounded-md border bg-muted/40 p-3 text-sm">
-                        <p className="col-span-2 font-medium text-muted-foreground">Información del partner (al momento de vincular)</p>
-                        <p><span className="text-muted-foreground">Ciudad:</span> {referral.partnerCity || "—"}</p>
-                        <p><span className="text-muted-foreground">WhatsApp:</span> {referral.partnerWhatsapp || "—"}</p>
-                        <p><span className="text-muted-foreground">Tipo de partner:</span> {referral.partnerType || "—"}</p>
-                        <p><span className="text-muted-foreground">Clientes activos:</span> {referral.partnerActiveClients || "—"}</p>
-                        <p className="col-span-2"><span className="text-muted-foreground">Encaje declarado:</span> {referral.partnerFit || "—"}</p>
-                        <p className="col-span-2"><span className="text-muted-foreground">Sitio/perfil:</span> {referral.partnerWebProfile || "—"}</p>
-                        <p className="col-span-2"><span className="text-muted-foreground">Negocio que dice haber referido:</span> {referral.partnerPotentialClient || "—"}</p>
-                        <p><span className="text-muted-foreground">Se registró desde:</span> {referral.partnerSourcePage || "—"}</p>
-                        <p><span className="text-muted-foreground">Fecha de registro:</span> {referral.partnerSignupCreatedAt ? new Intl.DateTimeFormat("es-EC", { dateStyle: "medium" }).format(new Date(referral.partnerSignupCreatedAt)) : "—"}</p>
+                        recogió" del partner, pedida explícitamente por el usuario. Se
+                        muestra completa y organizada (nunca se vuelve a leer el proyecto
+                        externo desde aquí): identidad y contacto, perfil del partner, el
+                        negocio que dice haber referido (destacado, porque es el dato que
+                        se usó para decidir a qué negocio vincular) y, en su propia
+                        sección con otro color, los datos de cobro. */}
+                    <div className="space-y-4 rounded-lg border bg-muted/30 p-4">
+                        <div className="flex items-center justify-between">
+                            <p className="text-sm font-semibold">Ficha del partner</p>
+                            <span className="text-xs text-muted-foreground">Datos al momento de vincular</span>
+                        </div>
+
+                        <div className="grid grid-cols-1 gap-x-4 gap-y-3 sm:grid-cols-2">
+                            <InfoRow icon={Building2} label="Empresa" value={referral.partnerCompany} />
+                            <InfoRow icon={Users} label="Contacto" value={referral.partnerContactName} />
+                            <InfoRow icon={Mail} label="Correo" value={referral.partnerEmail} />
+                            <InfoRow icon={MessageCircle} label="WhatsApp" value={referral.partnerWhatsapp} />
+                            <InfoRow icon={MapPin} label="Ciudad" value={referral.partnerCity} />
+                            <InfoRow icon={Globe} label="Sitio / perfil" value={referral.partnerWebProfile} />
+                            <InfoRow icon={Building2} label="Tipo de partner" value={referral.partnerType} />
+                            <InfoRow icon={Users} label="Clientes activos" value={referral.partnerActiveClients} />
+                        </div>
+                        <InfoRow icon={CheckCircle2} label="Encaje declarado" value={referral.partnerFit} />
+
+                        <div className="rounded-md border border-amber-200 bg-amber-50 p-3 dark:border-amber-900 dark:bg-amber-950">
+                            <p className="flex items-center gap-1.5 text-xs font-medium text-amber-800 dark:text-amber-200">
+                                <Target className="h-3.5 w-3.5" /> Negocio que el partner dice haber referido
+                            </p>
+                            <p className="mt-1 whitespace-pre-wrap text-sm text-amber-900 dark:text-amber-100">
+                                {referral.partnerPotentialClient?.trim() || "—"}
+                            </p>
+                        </div>
+
+                        <p className="text-xs text-muted-foreground">
+                            Se registró el {referral.partnerSignupCreatedAt ? dateFormatter.format(new Date(referral.partnerSignupCreatedAt)) : "—"}
+                            {referral.partnerSourcePage ? ` desde ${referral.partnerSourcePage}` : ""}
+                        </p>
                     </div>
 
                     {(referral.partnerPayoutBank || referral.partnerPayoutAccountNumber || referral.partnerPayoutPaymentLink) && (
-                        <div className="rounded-md border bg-muted/40 p-3 text-sm">
-                            <p className="font-medium text-muted-foreground">Datos de cobro del partner</p>
-                            {referral.partnerPayoutBank && <p>Banco: {referral.partnerPayoutBank}</p>}
-                            {referral.partnerPayoutAccountNumber && <p>Cuenta: {referral.partnerPayoutAccountNumber}</p>}
-                            {referral.partnerPayoutPaymentLink && <p>Link de pago: {referral.partnerPayoutPaymentLink}</p>}
+                        <div className="space-y-3 rounded-lg border border-emerald-200 bg-emerald-50 p-4 dark:border-emerald-900 dark:bg-emerald-950">
+                            <p className="flex items-center gap-1.5 text-sm font-semibold text-emerald-900 dark:text-emerald-100">
+                                <Landmark className="h-4 w-4" /> Datos de cobro del partner
+                            </p>
+                            <div className="grid grid-cols-1 gap-x-4 gap-y-3 sm:grid-cols-2">
+                                <InfoRow icon={Landmark} label="Banco" value={referral.partnerPayoutBank} />
+                                <InfoRow icon={CreditCard} label="Número de cuenta" value={referral.partnerPayoutAccountNumber} />
+                            </div>
+                            {referral.partnerPayoutPaymentLink && (
+                                <InfoRow icon={Link2} label="Link de pago" value={referral.partnerPayoutPaymentLink} />
+                            )}
                         </div>
                     )}
 

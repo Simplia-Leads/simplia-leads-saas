@@ -492,17 +492,42 @@ serve(async (req) => {
                 // Mapa signup -> negocio vinculado, para que "Nuevos registros" diga a
                 // QUÉ negocio quedó cada partner, no solo un badge genérico
                 // "Vinculado" sin detalle — pedido explícito del usuario 2026-09-15.
+                //
+                // Dos consultas planas en vez de un embed anidado
+                // (`organizations(name)`) a propósito: el embed llegó a
+                // devolver `linked=true` con el nombre vacío en producción —
+                // nunca se aisló la causa exacta (¿ambigüedad de PostgREST,
+                // forma inesperada del resultado?), así que se reemplazó por
+                // el patrón más simple y verificable de "traer ids, después
+                // traer nombres", sin depender de cómo PostgREST decida
+                // anidar la relación.
                 const linkedBysignupId = new Map<string, { organizationId: string; organizationName: string | null }>();
                 if (signupIds.length) {
                     const { data: linkedData, error: linkedError } = await supabase
                         .from("partner_referrals")
-                        .select("partner_signup_id, organization_id, organizations(name)")
+                        .select("partner_signup_id, organization_id")
                         .in("partner_signup_id", signupIds);
                     if (linkedError) throw new Error(linkedError.message);
-                    for (const row of (linkedData ?? []) as UnknownRecord[]) {
+                    const linkedRows = (linkedData ?? []) as UnknownRecord[];
+
+                    const organizationIds = Array.from(new Set(linkedRows.map((row) => cleanText(row.organization_id)).filter(Boolean)));
+                    const organizationNames = new Map<string, string>();
+                    if (organizationIds.length) {
+                        const { data: orgsData, error: orgsError } = await supabase
+                            .from("organizations")
+                            .select("id, name")
+                            .in("id", organizationIds);
+                        if (orgsError) throw new Error(orgsError.message);
+                        for (const org of (orgsData ?? []) as UnknownRecord[]) {
+                            organizationNames.set(cleanText(org.id), cleanText(org.name));
+                        }
+                    }
+
+                    for (const row of linkedRows) {
+                        const organizationId = cleanText(row.organization_id);
                         linkedBysignupId.set(cleanText(row.partner_signup_id), {
-                            organizationId: cleanText(row.organization_id),
-                            organizationName: cleanText((row.organizations as UnknownRecord | null)?.name) || null,
+                            organizationId,
+                            organizationName: organizationNames.get(organizationId) || null,
                         });
                     }
                 }
