@@ -71,6 +71,8 @@ interface RawPartnerReferral {
     linked_note: string | null;
     created_at: string;
     updated_at: string;
+    pending_approval_request_id: string | null;
+    pending_approval_reward_status: string | null;
 }
 
 const ensureOk = <T extends ApiBaseResponse>(response: T): T => {
@@ -140,6 +142,8 @@ const mapReferral = (row: RawPartnerReferral): PartnerReferral => ({
     linkedNote: row.linked_note,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
+    pendingApprovalRequestId: row.pending_approval_request_id,
+    pendingApprovalRewardStatus: (row.pending_approval_reward_status as PartnerRewardDecision | null) ?? null,
 });
 
 export const partnersClient = {

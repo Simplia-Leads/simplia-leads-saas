@@ -709,7 +709,45 @@ serve(async (req) => {
                     .select("*, organizations(name)")
                     .order("updated_at", { ascending: false });
                 if (error) throw new Error(error.message);
-                return jsonResponse({ ok: true, referrals: data ?? [] });
+                const referrals = (data ?? []) as UnknownRecord[];
+
+                // Refleja si YA hay una decisión pedida y esperando que otra
+                // persona la apruebe — sin esto, "Vinculados" seguía mostrando
+                // el mismo badge de siempre después de pedir "Marcar pagado",
+                // como si nada hubiera pasado; el admin no tenía forma de ver
+                // que la solicitud está en /admin → Seguridad → Aprobaciones.
+                const referralIds = referrals.map((row) => cleanText(row.id)).filter(Boolean);
+                const pendingByReferralId = new Map<string, { approvalRequestId: string; rewardStatus: string | null }>();
+                if (referralIds.length) {
+                    const { data: pendingData, error: pendingError } = await supabase
+                        .from("approval_requests")
+                        .select("id, resource_id, payload")
+                        .eq("action_type", "decide_partner_reward")
+                        .eq("status", "pending")
+                        .in("resource_id", referralIds);
+                    if (pendingError) throw new Error(pendingError.message);
+                    for (const row of (pendingData ?? []) as UnknownRecord[]) {
+                        const resourceId = cleanText(row.resource_id);
+                        if (!resourceId) continue;
+                        const payload = (row.payload ?? {}) as UnknownRecord;
+                        pendingByReferralId.set(resourceId, {
+                            approvalRequestId: cleanText(row.id),
+                            rewardStatus: cleanText(payload.rewardStatus) || null,
+                        });
+                    }
+                }
+
+                return jsonResponse({
+                    ok: true,
+                    referrals: referrals.map((row) => {
+                        const pending = pendingByReferralId.get(cleanText(row.id)) ?? null;
+                        return {
+                            ...row,
+                            pending_approval_request_id: pending?.approvalRequestId ?? null,
+                            pending_approval_reward_status: pending?.rewardStatus ?? null,
+                        };
+                    }),
+                });
             }
 
             // Comprobante de la transferencia — mismo patrón de dos pasos que

@@ -187,7 +187,14 @@ export const PartnerReferralDialog = ({ referral: initialReferral, open, onOpenC
         }
     };
 
-    const fieldsDisabled = mutation.isPending || Boolean(pendingRequest);
+    // Ya hay una solicitud pedida y esperando que OTRA persona la apruebe
+    // desde /admin → Seguridad → Aprobaciones — bloquear una segunda para no
+    // crear dos solicitudes concurrentes sobre el mismo referido (el backend
+    // no lo impide por su cuenta). Es el estado que viene del servidor
+    // (`referral.pendingApprovalRequestId`), distinto del `pendingRequest`
+    // local que solo existe mientras este diálogo espera el 2FA.
+    const hasServerPendingApproval = Boolean(referral.pendingApprovalRequestId);
+    const fieldsDisabled = mutation.isPending || Boolean(pendingRequest) || hasServerPendingApproval;
 
     return (
         <Dialog open={open} onOpenChange={(next) => { if (!mutation.isPending) onOpenChange(next); }}>
@@ -206,6 +213,16 @@ export const PartnerReferralDialog = ({ referral: initialReferral, open, onOpenC
                             {PARTNER_REWARD_STATUS_LABELS[referral.rewardStatus]}
                         </Badge>
                     </div>
+
+                    {hasServerPendingApproval && (
+                        <div className="rounded-md border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900 dark:border-amber-900 dark:bg-amber-950 dark:text-amber-100">
+                            Ya se pidió una decisión
+                            {referral.pendingApprovalRewardStatus
+                                ? ` (${PARTNER_REWARD_STATUS_LABELS[referral.pendingApprovalRewardStatus]})`
+                                : ""} y está esperando que OTRA persona la apruebe desde
+                            {" "}<strong>Seguridad → Aprobaciones</strong>. No puedes pedir otra decisión hasta que esa se decida.
+                        </div>
+                    )}
 
                     {/* Snapshot completo capturado al vincular — "toda la info que se
                         recogió" del partner, pedida explícitamente por el usuario. Se

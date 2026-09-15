@@ -215,6 +215,14 @@ const LinkedReferralsPanel = () => {
                                         <TableCell>{row.rewardAmountUsd !== null ? money.format(row.rewardAmountUsd) : "—"}</TableCell>
                                         <TableCell>
                                             <Badge variant={partnerRewardStatusVariant(row.rewardStatus)}>{PARTNER_REWARD_STATUS_LABELS[row.rewardStatus]}</Badge>
+                                            {row.pendingApprovalRequestId && (
+                                                <p className="mt-1 text-xs text-muted-foreground">
+                                                    Pendiente de aprobación
+                                                    {row.pendingApprovalRewardStatus
+                                                        ? ` → ${PARTNER_REWARD_STATUS_LABELS[row.pendingApprovalRewardStatus]}`
+                                                        : ""} (Seguridad → Aprobaciones)
+                                                </p>
+                                            )}
                                         </TableCell>
                                         <TableCell className="text-right">
                                             <Button size="sm" variant="outline" onClick={() => setSelected(row)}>

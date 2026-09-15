@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { AlertTriangle, Check, Loader2, X } from "lucide-react";
+import { AlertTriangle, Check, Eye, Loader2, X } from "lucide-react";
 import { toast } from "sonner";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
@@ -18,13 +18,23 @@ import {
 } from "@/infrastructure/supabase/InternalAdminClient";
 import { adminDecideOrgApprovalRequest } from "@/infrastructure/supabase/AdminPortalClient";
 import { paymentsOnboardingClient } from "@/features/payments-onboarding/infrastructure/PaymentsOnboardingClient";
+import { partnersClient } from "@/features/partners/infrastructure/PartnersClient";
+import { PARTNER_REWARD_STATUS_LABELS } from "@/features/admin/model/statusLabels";
 import { StepUpDialog } from "@/shared/ui/security/StepUpDialog";
+import { ApprovalRequestDetailDialog } from "./ApprovalRequestDetailDialog";
+
+const money = new Intl.NumberFormat("es-EC", { style: "currency", currency: "USD", minimumFractionDigits: 2 });
 
 /**
  * Cada Edge Function es un runtime Deno aislado con su PROPIO registro de
  * ejecutores en memoria (_shared/approvals.ts) — decidir una solicitud debe
  * ir a la función donde el ejecutor de ese action_type está registrado, no
  * siempre a internal-admin-api. Ver docs/admin/RBAC_INTERNO_SIMPLIALEADS.md §14.
+ *
+ * Bug real encontrado 2026-09-15: `decide_partner_reward` (partners-api) caía
+ * al default (`internal-admin-api`), que nunca registró ese ejecutor — el
+ * botón "Aprobar" habría fallado con "No existe un ejecutor de aprobación
+ * registrado" en cuanto alguien lo probara.
  */
 const decideApprovalRequestByActionType = (
     actionType: string,
@@ -37,6 +47,9 @@ const decideApprovalRequestByActionType = (
     }
     if (actionType === "approve_payment" || actionType === "reject_payment") {
         return paymentsOnboardingClient.adminDecidePaymentApprovalRequest(approvalRequestId, decision, stepUpChallengeId);
+    }
+    if (actionType === "decide_partner_reward") {
+        return partnersClient.adminDecidePartnerRewardApprovalRequest(approvalRequestId, decision, stepUpChallengeId);
     }
     return decideInternalStaffApprovalRequest(approvalRequestId, decision, stepUpChallengeId);
 };
@@ -74,6 +87,7 @@ const ACTION_LABELS: Record<string, string> = {
     update_billing_period_payment: "Marcar pago de período",
     approve_payment: "Aprobar pago",
     reject_payment: "Rechazar pago",
+    decide_partner_reward: "Decidir recompensa de partner",
 };
 
 /**
@@ -92,6 +106,12 @@ const describePayload = (request: ApprovalRequestRow) => {
     if (typeof name === "string") return `Nombre: ${name}`;
     const code = payload.code;
     if (typeof code === "string") return `Código: ${code}`;
+    const rewardStatus = payload.rewardStatus;
+    if (request.action_type === "decide_partner_reward" && typeof rewardStatus === "string") {
+        const label = PARTNER_REWARD_STATUS_LABELS[rewardStatus as keyof typeof PARTNER_REWARD_STATUS_LABELS] ?? rewardStatus;
+        const amount = typeof payload.rewardAmountUsd === "number" ? ` — ${money.format(payload.rewardAmountUsd)}` : "";
+        return `${label}${amount}`;
+    }
     return JSON.stringify(payload);
 };
 
@@ -112,6 +132,7 @@ export const ApprovalsPanel = () => {
     const queryClient = useQueryClient();
     const [statusFilter, setStatusFilter] = useState<ApprovalStatus | "all">("pending");
     const [pendingDecision, setPendingDecision] = useState<PendingDecision | null>(null);
+    const [detailRequest, setDetailRequest] = useState<ApprovalRequestRow | null>(null);
 
     const query = useQuery({
         queryKey: [...QUERY_KEY, statusFilter],
@@ -216,8 +237,21 @@ export const ApprovalsPanel = () => {
                                 return (
                                     <TableRow key={request.id}>
                                         <TableCell>
-                                            <p className="font-medium">{ACTION_LABELS[request.action_type] ?? request.action_type}</p>
-                                            <p className="text-xs text-muted-foreground">{describePayload(request)}</p>
+                                            <div className="flex items-start gap-1.5">
+                                                <div>
+                                                    <p className="font-medium">{ACTION_LABELS[request.action_type] ?? request.action_type}</p>
+                                                    <p className="text-xs text-muted-foreground">{describePayload(request)}</p>
+                                                </div>
+                                                <Button
+                                                    type="button"
+                                                    variant="ghost"
+                                                    size="sm"
+                                                    className="h-6 px-1.5 text-xs text-muted-foreground"
+                                                    onClick={() => setDetailRequest(request)}
+                                                >
+                                                    <Eye className="mr-1 h-3 w-3" /> Ver detalle
+                                                </Button>
+                                            </div>
                                         </TableCell>
                                         <TableCell className="max-w-xs">
                                             <p className="text-sm">{request.reason}</p>
@@ -285,6 +319,13 @@ export const ApprovalsPanel = () => {
                         decide.mutate({ ...pendingDecision, stepUpChallengeId: challengeId });
                         setPendingDecision(null);
                     }}
+                />
+            )}
+            {detailRequest && (
+                <ApprovalRequestDetailDialog
+                    request={detailRequest}
+                    open={Boolean(detailRequest)}
+                    onOpenChange={(open) => { if (!open) setDetailRequest(null); }}
                 />
             )}
         </Card>

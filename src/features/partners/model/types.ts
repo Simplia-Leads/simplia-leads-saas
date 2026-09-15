@@ -70,6 +70,12 @@ export interface PartnerReferral {
     linkedNote: string | null;
     createdAt: string;
     updatedAt: string;
+    // Si YA existe una decisión pedida y esperando aprobación de otra
+    // persona (maker/checker) — sin esto, "Vinculados" seguía mostrando el
+    // mismo badge de siempre después de pedir "Marcar pagado", sin ninguna
+    // señal de que la solicitud está en /admin → Seguridad → Aprobaciones.
+    pendingApprovalRequestId: string | null;
+    pendingApprovalRewardStatus: PartnerRewardDecision | null;
 }
 
 export interface OrganizationSearchResult {
