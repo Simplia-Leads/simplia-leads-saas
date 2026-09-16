@@ -18,6 +18,7 @@ import {
     saveLeadPaymentSettings,
 } from "@/infrastructure/supabase/LeadPaymentSettingsClient";
 import { getPayphoneCredentialsStatus, savePayphoneCredentials } from "@/infrastructure/supabase/PayphoneCredentialsClient";
+import { CobrosReviewSection } from "@/features/integrations/ui/CobrosReviewSection";
 import {
     DEFAULT_LEAD_PAYMENT_SETTINGS,
     EMPTY_BANK_ACCOUNT,
@@ -525,6 +526,8 @@ export const CobrosTab = () => {
                     </CardContent>
                 </Card>
             ) : null}
+
+            <CobrosReviewSection />
         </div>
     );
 };

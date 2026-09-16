@@ -847,28 +847,20 @@ async function submitProof(supabase: SupabaseClient, body: UnknownRecord): Promi
 // ---------------------------------------------------------------------------
 
 async function adminDecideReview(supabase: SupabaseClient, req: Request, body: UnknownRecord): Promise<UnknownRecord> {
-    const authHeader = req.headers.get("Authorization") ?? "";
-    const jwt = authHeader.replace(/^Bearer\s+/i, "");
-    const { data: userData, error: userError } = await supabase.auth.getUser(jwt);
-    if (userError || !userData?.user) throw httpError(401, "Sesión no válida.");
-
     const leadPaymentIntentId = cleanText(body.leadPaymentIntentId);
     const decision = cleanText(body.decision); // "paid" | "partially_paid" | "rejected"
     if (!leadPaymentIntentId || !["paid", "partially_paid", "rejected"].includes(decision)) {
         throw httpError(422, "leadPaymentIntentId y decision (paid|partially_paid|rejected) son obligatorios.");
     }
     const intent = await loadIntent(supabase, leadPaymentIntentId);
+    const userId = await requireOrgAccess(supabase, req, intent.organization_id as string);
 
-    const { data: isMember } = await supabase.rpc("is_organization_member", { target_organization_id: intent.organization_id } as never);
-    const { data: isPlatformAdmin } = await supabase.rpc("check_is_platform_admin");
-    if (!isMember && !isPlatformAdmin) throw httpError(403, "No tienes acceso a este negocio.");
-
-    const extra: UnknownRecord = { reviewed_by: userData.user.id, reviewed_at: new Date().toISOString(), review_note: cleanText(body.note) || null };
+    const extra: UnknownRecord = { reviewed_by: userId, reviewed_at: new Date().toISOString(), review_note: cleanText(body.note) || null };
     if (decision === "paid" || decision === "partially_paid") {
         extra.amount_confirmed_cents = typeof body.amountConfirmedCents === "number" ? body.amountConfirmedCents : intent.amount_expected_cents;
     }
 
-    const updated = await transitionIntent(supabase, intent, decision as LeadPaymentStatus, `user:${userData.user.id}`, cleanText(body.note) || null, extra);
+    const updated = await transitionIntent(supabase, intent, decision as LeadPaymentStatus, `user:${userId}`, cleanText(body.note) || null, extra);
 
     if (decision === "paid") {
         await sendChatwootMessage(
@@ -906,11 +898,35 @@ async function requireOrgAccess(supabase: SupabaseClient, req: Request, organiza
     const jwt = authHeader.replace(/^Bearer\s+/i, "");
     const { data: userData, error: userError } = await supabase.auth.getUser(jwt);
     if (userError || !userData?.user) throw httpError(401, "Sesión no válida.");
+    const userId = userData.user.id;
 
-    const { data: isMember } = await supabase.rpc("is_organization_member", { target_organization_id: organizationId } as never);
-    const { data: isPlatformAdmin } = await supabase.rpc("check_is_platform_admin");
+    // BUG REAL encontrado 2026-09-16 construyendo la pantalla de revisión: las
+    // dos RPC de abajo leen auth.uid() en Postgres, que PostgREST resuelve del
+    // JWT de la petición ACTUAL — y esta función corre con el cliente
+    // service_role (sin sub), no con el JWT del negocio que get_user ya
+    // verificó. Con eso, is_organization_member()/check_is_platform_admin()
+    // devolvían false SIEMPRE, así que ningún company_owner/company_admin
+    // pudo usar jamás save_payphone_credentials/get_payphone_credentials_status/
+    // admin_decide_review por HTTP real — solo se habían probado escribiendo
+    // directo a la base. Corregido consultando las tablas directo con el
+    // userId ya verificado (el cliente service_role puede, sin RLS de por
+    // medio) en vez de depender de auth.uid() dentro del RPC.
+    const [memberResult, profileResult] = await Promise.all([
+        supabase
+            .from("organization_members")
+            .select("organization_id")
+            .eq("organization_id", organizationId)
+            .eq("user_id", userId)
+            .eq("status", "active")
+            .maybeSingle(),
+        supabase.from("user_profiles").select("role").eq("id", userId).maybeSingle(),
+    ]);
+    if (memberResult.error) throw httpError(500, `No se pudo verificar el acceso al negocio: ${memberResult.error.message}`);
+    if (profileResult.error) throw httpError(500, `No se pudo verificar el rol del usuario: ${profileResult.error.message}`);
+    const isMember = Boolean(memberResult.data);
+    const isPlatformAdmin = (profileResult.data as UnknownRecord | null)?.role === "platform_admin";
     if (!isMember && !isPlatformAdmin) throw httpError(403, "No tienes acceso a este negocio.");
-    return userData.user.id;
+    return userId;
 }
 
 async function savePayphoneCredentials(supabase: SupabaseClient, req: Request, body: UnknownRecord): Promise<UnknownRecord> {
@@ -950,6 +966,38 @@ async function getPayphoneCredentialsStatus(supabase: SupabaseClient, req: Reque
         supabase.rpc("get_organization_secret", { p_organization_id: organizationId, p_secret_key: "payphone_link_store_id" }),
     ]);
     return { hasToken: Boolean(cleanText(token)), hasStoreId: Boolean(cleanText(storeId)) };
+}
+
+// ---------------------------------------------------------------------------
+// get_proof_signed_url — el negocio (autenticado), pantalla "Por revisar" del
+// dashboard. `lead-payment-proofs` es un bucket privado sin policies propias
+// (verificado contra la base viva) — un negocio no puede mintar su propia URL
+// firmada, así que esto pasa por aquí con service_role, igual que
+// issue_sale_document ya hace con el bucket de comprobantes de venta.
+// ---------------------------------------------------------------------------
+
+async function getProofSignedUrl(supabase: SupabaseClient, req: Request, body: UnknownRecord): Promise<UnknownRecord> {
+    const proofId = cleanText(body.proofId);
+    if (!proofId) throw httpError(422, "proofId es obligatorio.");
+
+    const { data: proof, error: proofError } = await supabase
+        .from("lead_payment_proofs" as never)
+        .select("organization_id, storage_bucket, storage_path")
+        .eq("id", proofId)
+        .maybeSingle();
+    if (proofError) throw httpError(500, `No se pudo leer el comprobante: ${proofError.message}`);
+    if (!proof) throw httpError(404, "Comprobante no encontrado.");
+    const proofRow = proof as unknown as UnknownRecord;
+
+    await requireOrgAccess(supabase, req, proofRow.organization_id as string);
+
+    const bucket = cleanText(proofRow.storage_bucket) || "lead-payment-proofs";
+    const { data: signed, error: signError } = await supabase.storage
+        .from(bucket)
+        .createSignedUrl(proofRow.storage_path as string, 60 * 10);
+    if (signError || !signed) throw httpError(500, `No se pudo generar el enlace del comprobante: ${signError?.message}`);
+
+    return { signedUrl: signed.signedUrl };
 }
 
 // ---------------------------------------------------------------------------
@@ -1068,6 +1116,9 @@ serve(async (req) => {
         }
         if (action === "get_payphone_credentials_status") {
             return jsonResponse(await getPayphoneCredentialsStatus(supabase, req, body));
+        }
+        if (action === "get_proof_signed_url") {
+            return jsonResponse(await getProofSignedUrl(supabase, req, body));
         }
 
         // Toda otra acción es máquina-a-máquina (n8n).
