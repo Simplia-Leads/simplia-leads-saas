@@ -1259,11 +1259,13 @@ const WizardProgress = ({
     stage,
     stages = STAGES,
     canVisitStage,
+    isStageFilled,
     onSelectStage,
 }: {
     stage: WizardStage;
     stages?: typeof STAGES;
     canVisitStage?: (stage: WizardStage) => boolean;
+    isStageFilled?: (stage: WizardStage) => boolean;
     onSelectStage?: (stage: WizardStage) => void;
 }) => {
     const active = stages.findIndex((item) => item.key === stage);
@@ -1273,7 +1275,7 @@ const WizardProgress = ({
                 {stages.map((item, index) => {
                     const selectable = Boolean(canVisitStage?.(item.key));
                     const isActive = index === active;
-                    const isCompleted = index < active;
+                    const isCompleted = isStageFilled ? isStageFilled(item.key) : index < active;
                     const circleClass = isActive
                         ? "gradient-primary text-primary-foreground ring-4 ring-primary/15 shadow-card-hover animate-pulse-glow"
                         : isCompleted
@@ -1298,7 +1300,7 @@ const WizardProgress = ({
                                 </div>
                                 <span className={`whitespace-nowrap text-sm transition-colors duration-300 ${labelClass}`}>{item.label}</span>
                             </button>
-                            {index < stages.length - 1 && <div className={`mx-3 h-px flex-1 transition-colors duration-500 ${index < active ? "bg-success" : "bg-border"}`} />}
+                            {index < stages.length - 1 && <div className={`mx-3 h-px flex-1 transition-colors duration-500 ${isCompleted ? "bg-success" : "bg-border"}`} />}
                         </div>
                     );
                 })}
@@ -3687,6 +3689,34 @@ const ProjectWizard = ({ projectId }: { projectId: string }) => {
         return false;
     };
 
+    // Verde/gris real por sección (2026-09-16), no por posición respecto al
+    // paso activo — antes "completado" era literalmente `index < active`, así
+    // que saltar hacia atrás (ya posible: Catálogo/Preguntas filtro no
+    // dependen del scraping) mostraba pasos ya llenados como grises solo por
+    // estar "después" del paso activo, y podía mostrar pasos nunca llenados
+    // como verdes solo por estar "antes". Cada caso mira el dato real de esa
+    // sección específica.
+    const isStageFilled = (target: WizardStage): boolean => {
+        switch (target) {
+            case "before_start": return stage !== "before_start";
+            case "sources": return project.sources.length > 0;
+            case "processing": return project.status !== "scraping" && project.contextFields.length > 0;
+            case "gaps": return project.contextFields.length > 0 && project.dynamicQuestions.length === 0;
+            case "internal": return Boolean(project.internalData);
+            case "catalog": return (project.catalog?.items.length ?? 0) > 0;
+            case "qualifying": return (project.qualifyingTree?.questions.length ?? 0) > 0;
+            case "objective": return Boolean(project.operationalObjective);
+            case "locations": return project.locations.length > 0;
+            case "agenda": return Boolean(project.agendaConfig);
+            case "lead_fields": return project.leadCaptureFields.length > 0;
+            case "style": return Boolean(project.stylePreference);
+            case "generate": return Boolean(project.promptVersion);
+            case "review": return project.status === "ready_for_technical_review" || Boolean(project.promptVersion);
+            case "connect": return project.status === "ready_for_technical_review" || Boolean(project.promptVersion);
+            default: return false;
+        }
+    };
+
     // Se muestra en TODAS las pestañas alcanzables mientras el scraping sigue
     // corriendo (gaps/internal/catalog/qualifying) — antes solo vivía duplicado
     // dentro de InternalStep y ProcessingStep, así que en cualquier otra
@@ -3699,7 +3729,7 @@ const ProjectWizard = ({ projectId }: { projectId: string }) => {
     return (
         <AppShell projectName={project.name}>
             <div className="mb-5 flex items-center justify-between gap-3"><Button variant="ghost" asChild><Link to={isPlatformAdmin ? "/admin" : ONBOARDING_PATH}><ArrowLeft className="mr-2 h-4 w-4" />Volver</Link></Button><Badge variant={["base_context_complete", "ready_for_technical_review"].includes(project.status) ? "default" : "secondary"}>{STATUS_LABELS[project.status]}</Badge></div>
-            <WizardProgress stage={stage} stages={visibleStages} canVisitStage={canVisitStage} onSelectStage={setStage} />
+            <WizardProgress stage={stage} stages={visibleStages} canVisitStage={canVisitStage} isStageFilled={isStageFilled} onSelectStage={setStage} />
             {showBackgroundAnalysisBanner && <BackgroundAnalysisBanner run={project.latestRun} />}
             {stage === "before_start" && <BeforeStartStep onContinue={() => setStage("sources")} />}
             {stage === "sources" && <SourcesStep project={project} onStarted={() => setStage("internal")} />}
