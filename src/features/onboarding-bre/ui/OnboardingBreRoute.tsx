@@ -1427,13 +1427,6 @@ const FriendlyProgressCard = ({
     );
 };
 
-const formatElapsed = (startedAt?: string | null) => {
-    if (!startedAt) return "en cola";
-    const elapsedMs = Date.now() - new Date(startedAt).getTime();
-    if (!Number.isFinite(elapsedMs) || elapsedMs < 0) return "en cola";
-    return formatDurationMs(elapsedMs);
-};
-
 const formatDurationMs = (durationMs: number) => {
     const totalSeconds = Math.max(0, Math.floor(durationMs / 1000));
     const minutes = Math.floor(totalSeconds / 60);
@@ -1441,23 +1434,40 @@ const formatDurationMs = (durationMs: number) => {
     return minutes > 0 ? `${minutes}m ${String(seconds).padStart(2, "0")}s` : `${seconds}s`;
 };
 
-const analysisEtaLabel = (run: OnboardingBreProjectV1["latestRun"]) => {
-    if (!run?.startedAt || !run.sourcesTotal) return "Calculando tiempo restante.";
-    const elapsedMs = Date.now() - new Date(run.startedAt).getTime();
-    if (!Number.isFinite(elapsedMs) || elapsedMs <= 0) return "Calculando tiempo restante.";
-    if (run.finishedAt || run.sourcesCompleted >= run.sourcesTotal) return "Sin espera pendiente.";
-    if (run.sourcesCompleted <= 0) return "Calculando tiempo restante con la primera fuente.";
-    const averageMsPerSource = elapsedMs / run.sourcesCompleted;
-    const remainingSources = Math.max(run.sourcesTotal - run.sourcesCompleted, 0);
-    return `Aprox. ${formatDurationMs(averageMsPerSource * remainingSources)} restantes.`;
+// Cuenta desde que se encoló (createdAt), no desde que el worker de Cloud Run
+// efectivamente arrancó (startedAt) — ese arranque en frío puede tardar
+// varios minutos, y durante esa ventana "tiempo transcurrido" debe seguir
+// avanzando igual (incidente 2026-09-16: se quedaba mudo/"en cola" esos
+// minutos porque usaba startedAt, que sigue null hasta que el contenedor
+// arranca de verdad).
+const formatElapsedFrom = (anchor?: string | null) => {
+    if (!anchor) return "0s";
+    const elapsedMs = Date.now() - new Date(anchor).getTime();
+    if (!Number.isFinite(elapsedMs) || elapsedMs < 0) return "0s";
+    return formatDurationMs(elapsedMs);
 };
 
-const analysisTimingLabel = (run: OnboardingBreProjectV1["latestRun"], processing: boolean) => {
+// Estimados calibrados con corridas reales (2026-09-16, Test 4/Prodeseg,
+// dos mediciones live vía Cloud Run + bre.scrape_runs): arranque en frío del
+// contenedor 2m48s y 4m13s; sitio web ~59s; redes sociales en PARALELO
+// (Instagram y Facebook arrancaron con 0.3s de diferencia y terminaron con
+// 0.06s de diferencia) ~49s cada una — el tiempo de redes NO se suma entre
+// sí porque corren a la vez, solo se suma una vez al de sitio web.
+const analysisPhaseLabel = (run: OnboardingBreProjectV1["latestRun"]) => {
     if (!run) return "Preparando cola de análisis.";
-    if (run.finishedAt) return `Terminado en ${formatElapsed(run.startedAt)}.`;
-    if (!processing && run.status === "queued") return "En cola. Normalmente empieza en menos de 1 minuto.";
-    const progress = run.sourcesTotal > 0 ? `${run.sourcesCompleted} de ${run.sourcesTotal} fuentes listas` : "Preparando fuentes";
-    return `Tiempo transcurrido: ${formatElapsed(run.startedAt)}. ${progress}. ${analysisEtaLabel(run)} Estimado habitual: sitio web 1-2 min; redes sociales 2-5 min si la plataforma no bloquea lectura pública.`;
+    if (run.finishedAt) return "Análisis terminado.";
+    if (!run.startedAt) return "Arrancando el contenedor de análisis en la nube (normalmente tarda 2 a 4 minutos en arrancar — esto es lo más lento del proceso).";
+    if (run.sourcesCompleted <= 0) return "Revisando tu sitio web (normalmente ~1 minuto).";
+    if (run.sourcesCompleted < run.sourcesTotal) return "Revisando tus redes sociales, todas en paralelo a la vez (normalmente ~1 minuto más).";
+    return "Guardando los resultados.";
+};
+
+const analysisTimingLabel = (run: OnboardingBreProjectV1["latestRun"]) => {
+    if (!run) return "Preparando cola de análisis.";
+    const elapsedAnchor = run.createdAt || run.startedAt;
+    if (run.finishedAt) return `Terminado en ${formatElapsedFrom(elapsedAnchor)}.`;
+    const progress = run.sourcesTotal > 0 ? `${run.sourcesCompleted} de ${run.sourcesTotal} fuentes listas.` : "";
+    return `Tiempo transcurrido: ${formatElapsedFrom(elapsedAnchor)}. ${analysisPhaseLabel(run)} ${progress}`;
 };
 
 const ProcessingStep = ({
@@ -1516,7 +1526,7 @@ const ProcessingStep = ({
             <Alert>
                 <Clock3 className="h-4 w-4" />
                 <AlertTitle>Tiempo de análisis</AlertTitle>
-                <AlertDescription>{analysisTimingLabel(run, processing)}</AlertDescription>
+                <AlertDescription>{analysisTimingLabel(run)}</AlertDescription>
             </Alert>
             <div className="space-y-3">
                 {displaySources.map((source: any, index: number) => {
@@ -1681,7 +1691,6 @@ const MoneyCard = ({ label, info, value, error, onChange, icon, style }: { label
 
 const InternalStep = ({ project, onSaved }: { project: OnboardingBreProjectV1; onSaved: () => void }) => {
     const queryClient = useQueryClient();
-    const [, setClockTick] = useState(0);
     const [data, setData] = useState<InternalBusinessDataV1>(project.internalData || emptyInternalBusinessData());
     const [errors, setErrors] = useState<Record<string, string>>({});
     // El intento de finalize_base_context ya NO vive aquí: se decoupleó a un
@@ -1707,24 +1716,10 @@ const InternalStep = ({ project, onSaved }: { project: OnboardingBreProjectV1; o
         setErrors(nextErrors);
         if (Object.keys(nextErrors).length === 0) mutation.mutate();
     };
-    useEffect(() => {
-        if (project.status !== "scraping") return undefined;
-        const interval = window.setInterval(() => setClockTick((current) => current + 1), 1000);
-        return () => window.clearInterval(interval);
-    }, [project.status]);
     return (
         <div className="space-y-6">
             {mutation.isPending && <LoadingOverlay />}
             <div><h2 className="text-2xl font-bold">Datos internos obligatorios</h2><p className="mt-1 text-muted-foreground">No podemos obtener estos datos automáticamente de tu sitio web o redes; necesitamos que los ingreses tú.</p></div>
-            {project.status === "scraping" && (
-                <Alert>
-                    <Loader2 className="h-4 w-4 animate-spin" />
-                    <AlertTitle>Análisis en segundo plano</AlertTitle>
-                    <AlertDescription>
-                        Puedes llenar estos datos mientras revisamos tu sitio web y redes. {analysisTimingLabel(project.latestRun, true)} Para cerrar esta etapa esperaremos a que termine el análisis público.
-                    </AlertDescription>
-                </Alert>
-            )}
             <div className="grid gap-4 lg:grid-cols-2 2xl:grid-cols-4">
                 <MoneyCard label="Ticket promedio" info={INTERNAL_INFO_SEALS.averageTicket} value={data.averageTicket} error={errors.averageTicket} onChange={(averageTicket) => setData((current) => ({ ...current, averageTicket }))} icon={Receipt} style={staggerDelay(0)} />
                 <MoneyCard label="LTV del cliente" info={INTERNAL_INFO_SEALS.ltv} value={data.ltv} error={errors.ltv} onChange={(ltv) => setData((current) => ({ ...current, ltv }))} icon={TrendingUp} style={staggerDelay(1)} />
@@ -3577,6 +3572,23 @@ const ConnectStep = ({ project }: { project: OnboardingBreProjectV1 }) => {
     );
 };
 
+const BackgroundAnalysisBanner = ({ run }: { run: OnboardingBreProjectV1["latestRun"] }) => {
+    const [, setClockTick] = useState(0);
+    useEffect(() => {
+        const interval = window.setInterval(() => setClockTick((current) => current + 1), 1000);
+        return () => window.clearInterval(interval);
+    }, []);
+    return (
+        <Alert className="mb-5">
+            <Loader2 className="h-4 w-4 animate-spin" />
+            <AlertTitle>Análisis en segundo plano</AlertTitle>
+            <AlertDescription>
+                Puedes seguir usando el resto del onboarding con normalidad. {analysisTimingLabel(run)}
+            </AlertDescription>
+        </Alert>
+    );
+};
+
 const ProjectWizard = ({ projectId }: { projectId: string }) => {
     const { role, isAdminViewingAs } = useAuth();
     // Ver GenerateStep/ConnectStep: bajo "Entrar como administrador" el admin
@@ -3675,10 +3687,20 @@ const ProjectWizard = ({ projectId }: { projectId: string }) => {
         return false;
     };
 
+    // Se muestra en TODAS las pestañas alcanzables mientras el scraping sigue
+    // corriendo (gaps/internal/catalog/qualifying) — antes solo vivía duplicado
+    // dentro de InternalStep y ProcessingStep, así que en cualquier otra
+    // pestaña el usuario no tenía ninguna señal de que seguía trabajando en
+    // segundo plano. "processing"/"sources"/"before_start" quedan fuera:
+    // ProcessingStep ya tiene su propia vista detallada por fuente, y las
+    // otras dos son anteriores a que exista una corrida.
+    const showBackgroundAnalysisBanner = project.status === "scraping"
+        && !["processing", "sources", "before_start"].includes(stage);
     return (
         <AppShell projectName={project.name}>
             <div className="mb-5 flex items-center justify-between gap-3"><Button variant="ghost" asChild><Link to={isPlatformAdmin ? "/admin" : ONBOARDING_PATH}><ArrowLeft className="mr-2 h-4 w-4" />Volver</Link></Button><Badge variant={["base_context_complete", "ready_for_technical_review"].includes(project.status) ? "default" : "secondary"}>{STATUS_LABELS[project.status]}</Badge></div>
             <WizardProgress stage={stage} stages={visibleStages} canVisitStage={canVisitStage} onSelectStage={setStage} />
+            {showBackgroundAnalysisBanner && <BackgroundAnalysisBanner run={project.latestRun} />}
             {stage === "before_start" && <BeforeStartStep onContinue={() => setStage("sources")} />}
             {stage === "sources" && <SourcesStep project={project} onStarted={() => setStage("internal")} />}
             {stage === "processing" && <ProcessingStep project={project} onBack={() => setStage("sources")} onContinue={() => setStage("gaps")} />}

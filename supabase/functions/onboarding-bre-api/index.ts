@@ -6536,6 +6536,14 @@ serve(async (req) => {
                     pagesProcessed: latestRun.pages_processed,
                     sourcesTotal: latestRun.sources_total,
                     sourcesCompleted: latestRun.sources_completed,
+                    // createdAt: el momento real en que se encoló (start_scrape/
+                    // retry_source), a diferencia de startedAt, que queda NULL
+                    // hasta que el worker de Cloud Run efectivamente arranca —
+                    // eso puede tardar varios minutos de arranque en frío, y
+                    // durante esa ventana el "tiempo transcurrido" debe seguir
+                    // contando igual (ver incidente 2026-09-16: el contador se
+                    // quedaba mudo esos minutos porque usaba startedAt).
+                    createdAt: latestRun.created_at,
                     startedAt: latestRun.started_at,
                     finishedAt: latestRun.finished_at,
                     sourceProgress: sourceRunRows.map((row: any) => ({

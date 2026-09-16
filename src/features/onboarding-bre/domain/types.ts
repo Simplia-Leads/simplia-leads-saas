@@ -131,6 +131,7 @@ export interface ScrapeRunV1 {
     sourcesTotal: number;
     sourcesCompleted: number;
     sourceProgress: ScrapeSourceProgressV1[];
+    createdAt?: string | null;
     startedAt?: string | null;
     finishedAt?: string | null;
 }
