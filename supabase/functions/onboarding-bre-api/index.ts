@@ -6885,7 +6885,15 @@ serve(async (req) => {
             const { data: existing, error: existingError } = await bre.from("context_fields").select("id,value").eq("project_id", project.id).eq("field_key", fieldKey).single();
             if (existingError) throw existingError;
             await validateManualAnswer(admin, bre, project.id, fieldKey, body.value, existing.value);
-            await invalidateBaseCompletion(bre, project.id, { clearInternalData: true });
+            // clearInternalData:false (2026-09-16) — Datos internos (ticket/LTV/CAC/
+            // modelo de negocio) no se deriva de context_fields en absoluto, así que
+            // corregir UN campo de contexto no tiene por qué borrarlo. Antes era
+            // inofensivo (Confirmar información siempre precedía a Datos internos,
+            // nunca coexistían), pero desde que Catálogo/Preguntas filtro se
+            // desbloquearon en paralelo al scraping, el usuario puede volver a
+            // "Confirmar información" DESPUÉS de haber llenado Datos internos — y
+            // esto se lo borraba en silencio (incidente real: Test 4/Prodeseg).
+            await invalidateBaseCompletion(bre, project.id, { clearInternalData: false });
             const sameValue = JSON.stringify(existing.value) === JSON.stringify(body.value);
             const status = actionType === "confirm" && sameValue ? "confirmed" : "corrected";
             assertDb(await bre.from("context_fields").update({
@@ -6933,7 +6941,8 @@ serve(async (req) => {
             if (existingError) throw existingError;
             assert(body.value !== undefined && body.value !== null && String(body.value).trim() !== "", "El valor es obligatorio.");
             await validateManualAnswer(admin, bre, project.id, fieldKey, body.value, existing.value);
-            await invalidateBaseCompletion(bre, project.id, { clearInternalData: true });
+            // clearInternalData:false — mismo motivo que save_context_answer.
+            await invalidateBaseCompletion(bre, project.id, { clearInternalData: false });
             assertDb(await bre.from("context_fields").update({
                 value: body.value,
                 origin: "user",
