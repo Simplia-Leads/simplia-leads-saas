@@ -1684,25 +1684,21 @@ const InternalStep = ({ project, onSaved }: { project: OnboardingBreProjectV1; o
     const [, setClockTick] = useState(0);
     const [data, setData] = useState<InternalBusinessDataV1>(project.internalData || emptyInternalBusinessData());
     const [errors, setErrors] = useState<Record<string, string>>({});
+    // El intento de finalize_base_context ya NO vive aquí: se decoupleó a un
+    // efecto en segundo plano en el componente padre (ver
+    // `useFinalizeBaseContextWhenReady`) para que corra sin importar en qué
+    // paso esté el usuario — Catálogo y Preguntas filtro ya no dependen de
+    // pasar por este guardado para desbloquearse (2026-09-16: ninguno de los
+    // dos lee context_fields, así que no tienen nada que esperar).
     const mutation = useMutation({
-        mutationFn: async () => {
-            const withInternalData = await onboardingBreApiClient.saveInternalData(project.id, data);
-            const readyToFinalize = withInternalData.contextFields.length > 0
-                && withInternalData.dynamicQuestions.length === 0
-                && withInternalData.status !== "scraping";
-            return withInternalData.completionEvent || !readyToFinalize
-                ? withInternalData
-                : onboardingBreApiClient.finalizeBaseContext(project.id);
-        },
+        mutationFn: () => onboardingBreApiClient.saveInternalData(project.id, data),
         onSuccess: (updated) => {
             queryClient.setQueryData(projectKey(project.id), updated);
             queryClient.invalidateQueries({ queryKey: ["onboarding-bre", "projects"] });
-            if (updated.completionEvent) {
-                toast.success("Datos internos guardados. Continuamos con tus productos y servicios.");
-                onSaved();
-            } else {
-                toast.success("Datos internos guardados. El análisis sigue trabajando en segundo plano.");
-            }
+            toast.success(updated.status === "scraping"
+                ? "Datos internos guardados. Puedes seguir con Catálogo y Preguntas filtro mientras el análisis del sitio/redes termina en segundo plano."
+                : "Datos internos guardados. Continuamos con tus productos y servicios.");
+            onSaved();
         },
         onError: (error) => toast.error(toSpanishError(error.message)),
     });
@@ -3565,6 +3561,7 @@ const ProjectWizard = ({ projectId }: { projectId: string }) => {
     const visibleStages = useMemo(() => isPlatformAdmin ? STAGES : STAGES.filter((item) => item.key !== "review"), [isPlatformAdmin]);
     const [stage, setStage] = useState<WizardStage>("before_start");
     const [stageHydrated, setStageHydrated] = useState(false);
+    const queryClient = useQueryClient();
     const projectQuery = useQuery({
         queryKey: projectKey(projectId),
         queryFn: () => onboardingBreApiClient.getProject(projectId),
@@ -3587,7 +3584,10 @@ const ProjectWizard = ({ projectId }: { projectId: string }) => {
             else if (project.currentStep === "locations") setStage("locations");
             else if (project.currentStep === "objective") setStage("objective");
             else if (project.status === "base_context_complete") setStage("objective");
-            else if (project.status === "scraping") setStage("internal");
+            // Catálogo/Preguntas filtro no dependen del scraping (no leen
+            // context_fields) — si ya guardó Datos internos, al recargar la
+            // página lo devolvemos ahí en vez de a "internal" de nuevo.
+            else if (project.status === "scraping") setStage(project.internalData ? "catalog" : "internal");
             else if (project.currentStep === "internal") setStage("internal");
             else if (project.currentStep === "gaps") setStage("gaps");
             else if (["review_context", "collecting_answers"].includes(project.status) && project.contextFields.length > 0) setStage("gaps");
@@ -3597,6 +3597,33 @@ const ProjectWizard = ({ projectId }: { projectId: string }) => {
         if (stage === "processing" && sourcesReady && project.contextFields.length > 0) setStage("gaps");
         else if (stage === "gaps" && project.currentStep === "internal" && project.dynamicQuestions.length === 0) setStage("internal");
     }, [project?.id, project?.status, project?.currentStep, project?.contextFields.length, project?.dynamicQuestions.length, sourcesReady, stage, stageHydrated]);
+
+    // Intenta finalize_base_context en segundo plano en cuanto se cumplen sus
+    // condiciones (contexto normalizado sin vacíos pendientes, scraping ya no
+    // "scraping", Datos internos ya guardados), sin importar en qué paso esté
+    // el usuario parado — antes esto SOLO se intentaba al enviar el formulario
+    // de "Datos internos", así que si el usuario ya había avanzado a Catálogo
+    // o Preguntas filtro (ahora posible, ver assertBaseCompleted removido de
+    // esas dos acciones en onboarding-bre-api), el contexto base se quedaba
+    // sin cerrar para siempre y "Objetivo" nunca se desbloqueaba.
+    const finalizeBaseContextMutation = useMutation({
+        mutationFn: () => onboardingBreApiClient.finalizeBaseContext(projectId),
+        onSuccess: (updated) => {
+            queryClient.setQueryData(projectKey(projectId), updated);
+            queryClient.invalidateQueries({ queryKey: ["onboarding-bre", "projects"] });
+        },
+    });
+    useEffect(() => {
+        if (!project) return;
+        if (project.completionEvent) return;
+        if (project.status === "scraping") return;
+        if (project.contextFields.length === 0) return;
+        if (project.dynamicQuestions.length > 0) return;
+        if (!project.internalData) return;
+        if (finalizeBaseContextMutation.isPending) return;
+        finalizeBaseContextMutation.mutate();
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [project?.id, project?.status, project?.contextFields.length, project?.dynamicQuestions.length, project?.internalData, project?.completionEvent]);
 
     if (projectQuery.isLoading) return <AppShell><div className="flex items-center justify-center gap-2 py-24 text-muted-foreground"><Loader2 className="h-5 w-5 animate-spin" /> Cargando onboarding...</div></AppShell>;
     if (projectQuery.error || !project) return <AppShell><Alert variant="destructive"><AlertCircle className="h-4 w-4" /><AlertTitle>No se pudo abrir el proyecto</AlertTitle><AlertDescription>{toSpanishError(projectQuery.error?.message || "Proyecto no encontrado")}</AlertDescription></Alert></AppShell>;
@@ -3608,9 +3635,10 @@ const ProjectWizard = ({ projectId }: { projectId: string }) => {
         if (target === "processing") return project.sources.length > 0;
         if (target === "gaps") return project.contextFields.length > 0 && project.status !== "scraping";
         if (target === "internal") return baseDone || Boolean(project.internalData) || project.currentStep === "internal" || (project.sources.length > 0 && (project.status === "scraping" || project.dynamicQuestions.length === 0));
-        // Catálogo y preguntas filtro son opcionales, así que se abren en cuanto
-        // el contexto base está cerrado y nunca bloquean el avance.
-        if (target === "catalog" || target === "qualifying") return baseDone;
+        // Catálogo y preguntas filtro no leen context_fields (2026-09-16), así
+        // que se abren en cuanto hay Datos internos guardados — no hace falta
+        // esperar a que el contexto base esté cerrado.
+        if (target === "catalog" || target === "qualifying") return baseDone || Boolean(project.internalData);
         if (target === "objective") return baseDone;
         if (target === "locations") return project.operationalObjective?.objective === "appointments";
         if (target === "agenda") return Boolean(project.operationalObjective);

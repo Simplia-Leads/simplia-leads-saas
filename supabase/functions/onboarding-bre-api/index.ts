@@ -7205,7 +7205,10 @@ serve(async (req) => {
 
         if (action === "save_catalog_items") {
             const project = await assertProjectAccess(String(body.projectId || ""));
-            assertBaseCompleted(project);
+            // Sin assertBaseCompleted a propósito: el catálogo no lee ni un solo
+            // context_field (ver auditoría 2026-09-16, docs/catalogo/...), así que
+            // no hay ningún dato que "esperar" del scraping — se puede llenar y
+            // guardar en paralelo, igual que Datos internos.
             const incoming = Array.isArray(body.items) ? body.items : [];
             const items: CatalogItem[] = incoming.map((item: any) => ({
                 name: String(item?.name || "").trim(),
@@ -7246,7 +7249,6 @@ serve(async (req) => {
 
         if (action === "create_catalog_upload") {
             const project = await assertProjectAccess(String(body.projectId || ""));
-            assertBaseCompleted(project);
             const fileName = String(body.fileName || "").trim();
             const sizeBytes = Number(body.sizeBytes || 0);
             const contentType = String(body.contentType || "").trim();
@@ -7291,7 +7293,6 @@ serve(async (req) => {
 
         if (action === "register_catalog_document") {
             const project = await assertProjectAccess(String(body.projectId || ""));
-            assertBaseCompleted(project);
             const storagePath = String(body.storagePath || "");
             const expectedPrefix = `${project.organization_id || "sin-organizacion"}/${project.id}/`;
             assert(storagePath.startsWith(expectedPrefix), "Ruta de archivo no válida para este proyecto.", 400);
@@ -7340,7 +7341,8 @@ serve(async (req) => {
 
         if (action === "save_qualifying_tree") {
             const project = await assertProjectAccess(String(body.projectId || ""));
-            assertBaseCompleted(project);
+            // Sin assertBaseCompleted, mismo motivo que save_catalog_items: el
+            // árbol de preguntas filtro tampoco lee context_fields.
             const tree = normalizeQualifyingPayload(body.qualifying);
             const errors = validateQualifyingTree(tree);
             assert(errors.length === 0, errors.join(" "), 400);
