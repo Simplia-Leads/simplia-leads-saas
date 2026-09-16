@@ -201,7 +201,16 @@ def scrape_instagram(url: str) -> list[dict]:
     if not username_match:
         return [fetch_public_html(url)]
     username = username_match.group(1)
-    loader = instaloader.Instaloader(download_pictures=False, download_videos=False, save_metadata=False, quiet=True)
+    # sleep=False + max_connection_attempts=1: por defecto instaloader, ante un 429,
+    # duerme internamente vía RateController.handle_429 (instaloadercontext.py) con una
+    # espera que puede durar varios minutos, sin lanzar ninguna excepción mientras tanto
+    # — el job se queda "processing" sin avisar nada. Con max_connection_attempts=1 el
+    # primer intento ya es el último, así que un 429 (o cualquier error transitorio)
+    # levanta la excepción de inmediato y cae al fallback de abajo, en vez de reintentar.
+    loader = instaloader.Instaloader(
+        download_pictures=False, download_videos=False, save_metadata=False, quiet=True,
+        sleep=False, max_connection_attempts=1, request_timeout=20,
+    )
     try:
         profile = instaloader.Profile.from_username(loader.context, username)
         captions = []
