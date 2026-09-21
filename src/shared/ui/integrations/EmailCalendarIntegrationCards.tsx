@@ -57,7 +57,8 @@ export const GoogleCalendarIntegrationCard = ({
                 <CardDescription>
                     {objective === "meetings"
                         ? "Crea tu propio cliente OAuth2 de Google Cloud y comparte su Client ID y Client Secret. Habilita Google Calendar API y Gmail API en el mismo proyecto para que el asistente envíe correos desde Gmail a cualquier destinatario y, si eliges Google como calendario, cree eventos con Google Meet."
-                        : "Crea tu propio cliente OAuth2 de Google Cloud y comparte su Client ID y Client Secret. Para este objetivo, Google se usa como cuenta de Gmail desde la que el asistente envia correos a cualquier destinatario."}
+                        : "Crea tu propio cliente OAuth2 de Google Cloud y comparte su Client ID y Client Secret. Para este objetivo, Google se usa como cuenta de Gmail desde la que el asistente envia correos a cualquier destinatario."}{" "}
+                    <a href="https://www.loom.com/share/55209fcdd3624b5ebe2bd6494ae81747" target="_blank" rel="noreferrer" className="underline">Ver video guía</a>
                 </CardDescription>
             </CardHeader>
             <CardContent className="space-y-3">
@@ -160,7 +161,8 @@ export const MicrosoftIntegrationCard = ({
                 <CardDescription>
                     {objective === "meetings"
                         ? "Crea una aplicación en Azure como plataforma Web, registra el Redirect URL y pega el Tenant ID, Application Client ID y el Client Secret Value. El asistente puede enviar correos desde Outlook a cualquier destinatario y, si eliges Microsoft como calendario, crear reuniones con Teams."
-                        : "Crea una aplicación en Azure como plataforma Web, registra el Redirect URL y pega el Tenant ID, Application Client ID y el Client Secret Value. Para este objetivo, Microsoft se usa como cuenta de Outlook desde la que el asistente envia correos a cualquier destinatario."}
+                        : "Crea una aplicación en Azure como plataforma Web, registra el Redirect URL y pega el Tenant ID, Application Client ID y el Client Secret Value. Para este objetivo, Microsoft se usa como cuenta de Outlook desde la que el asistente envia correos a cualquier destinatario."}{" "}
+                    <a href="https://www.loom.com/share/ca4d5fcf042c40f8bac497715a183942" target="_blank" rel="noreferrer" className="underline">Ver video guía</a>
                 </CardDescription>
             </CardHeader>
             <CardContent className="space-y-3">
@@ -332,9 +334,13 @@ export const EmailCalendarSetupPanel = ({
     const [nextEmailProvider, setNextEmailProvider] = useState<EmailCalendarProvider>(emailProvider);
     const [nextCalendarProvider, setNextCalendarProvider] = useState<EmailCalendarProvider>(calendarProvider);
     const [saving, setSaving] = useState(false);
+    const [showGoogleCredentials, setShowGoogleCredentials] = useState(false);
+    const [showMicrosoftCredentials, setShowMicrosoftCredentials] = useState(false);
     const providerConnected = (provider: EmailCalendarProvider) => provider === "google" ? googleConnected : microsoftConnected;
     const needsGoogle = (nextEmailProvider === "google" || (objective === "meetings" && nextCalendarProvider === "google")) && !googleConnected;
     const needsMicrosoft = (nextEmailProvider === "microsoft" || (objective === "meetings" && nextCalendarProvider === "microsoft")) && !microsoftConnected;
+    const showGoogleCard = needsGoogle || showGoogleCredentials;
+    const showMicrosoftCard = needsMicrosoft || showMicrosoftCredentials;
     const emailReady = providerConnected(nextEmailProvider);
     const calendarReady = objective !== "meetings" || providerConnected(nextCalendarProvider);
     const dirty = nextEmailProvider !== emailProvider || (objective === "meetings" && nextCalendarProvider !== calendarProvider);
@@ -417,19 +423,29 @@ export const EmailCalendarSetupPanel = ({
                     </div>
                 </CardContent>
             </Card>
-            {needsGoogle ? googleCard : null}
-            {needsMicrosoft ? microsoftCard : null}
-            {googleConnected && nextEmailProvider === "google" && !needsGoogle ? (
+            {showGoogleCard ? googleCard : null}
+            {showMicrosoftCard ? microsoftCard : null}
+            {googleConnected && nextEmailProvider === "google" && !showGoogleCard ? (
                 <Alert>
                     <CheckCircle2 className="h-4 w-4" />
                     <AlertTitle>Gmail listo para correos</AlertTitle>
+                    <AlertDescription>
+                        <Button variant="link" className="h-auto p-0 text-sm underline" onClick={() => setShowGoogleCredentials(true)}>
+                            Cambiar credenciales
+                        </Button>
+                    </AlertDescription>
                 </Alert>
             ) : null}
-            {microsoftConnected && (nextEmailProvider === "microsoft" || (objective === "meetings" && nextCalendarProvider === "microsoft")) && !needsMicrosoft ? (
+            {microsoftConnected && (nextEmailProvider === "microsoft" || (objective === "meetings" && nextCalendarProvider === "microsoft")) && !showMicrosoftCard ? (
                 <Alert>
                     <CheckCircle2 className="h-4 w-4" />
                     <AlertTitle>Microsoft conectado</AlertTitle>
-                    <AlertDescription>No hace falta volver a pegar credenciales para usar Outlook y Teams con la misma cuenta.</AlertDescription>
+                    <AlertDescription>
+                        No hace falta volver a pegar credenciales para usar Outlook y Teams con la misma cuenta.{" "}
+                        <Button variant="link" className="h-auto p-0 text-sm underline" onClick={() => setShowMicrosoftCredentials(true)}>
+                            Cambiar credenciales
+                        </Button>
+                    </AlertDescription>
                 </Alert>
             ) : null}
         </div>
