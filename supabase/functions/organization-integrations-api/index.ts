@@ -2,7 +2,7 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import type { Database } from "../_shared/database.types.ts";
-import { PublicInsert, PublicUpdate, asInsert } from "../_shared/db-typing.ts";
+import { PublicInsert, PublicUpdate, asInsert, toJson } from "../_shared/db-typing.ts";
 import { deleteChatwootWebhooksByUrl, ensureChatwootWebhook } from "../_shared/chatwoot-webhooks.ts";
 import { tenantTableName } from "../_shared/tenant-safe-cw.ts";
 import { ensureChatwootLabels, ensureChatwootContactAttributes } from "../_shared/chatwoot-provisioning.ts";
@@ -32,7 +32,12 @@ import { resolveOrgPlanTier } from "../_shared/plan-tier.ts";
 import { resolveChatwootProfileAccess, resolveOrganizationChatwootBaseUrl } from "../_shared/chatwoot-instance.ts";
 import { N8N_BASE_URL, createOrUpdateN8nGoogleCalendarCredential } from "../_shared/n8n.ts";
 import { buildGoogleCalendarOAuthCallbackUrl, createGoogleOAuthState } from "../_shared/google-oauth-state.ts";
-import { requiresGoogleIntegration } from "../_shared/google-integration.ts";
+import { buildOAuthCallbackUrl, createOAuthState } from "../_shared/oauth-state.ts";
+import {
+    isSchedulingIntegrationSatisfied,
+    requiresSchedulingIntegration,
+    type IntegrationProvider,
+} from "../_shared/scheduling-integration.ts";
 import { getResendEnv, renderSimpliaEmail, sendResendEmail } from "../_shared/resend.ts";
 import { renderBillingTransactionalEmail } from "../_shared/billing-emails.ts";
 import { sendAuditedBillingEmail } from "../_shared/audited-billing-email.ts";
@@ -117,6 +122,13 @@ const ADMIN_ROLES = ["company_owner", "company_admin"];
 const SUBSCRIPTION_STATUSES = ["active", "past_due", "suspended", "canceled"];
 
 const cleanText = (value: unknown) => String(value ?? "").trim();
+const MICROSOFT_PROVIDER = "microsoft_graph";
+
+const normalizeIntegrationProvider = (value: unknown): IntegrationProvider =>
+    value === "microsoft" ? "microsoft" : "google";
+
+const buildMicrosoftOAuthCallbackUrl = (supabaseUrl: string): string =>
+    buildOAuthCallbackUrl(supabaseUrl, "microsoft-oauth-callback");
 
 // billing_settings.admin_notification_email guarda el/los correo(s) internos
 // de Simplia que reciben avisos (ej. "negocio listo para configuración
@@ -277,7 +289,8 @@ const getPendingMetaConfig = async (supabase: SupabaseClient, organizationId: st
 };
 
 // Resuelve el proyecto BRE más reciente del negocio y su objetivo operativo.
-// Tanto "appointments" como "meetings" requieren Google Calendar + Gmail.
+// Tanto "appointments" como "meetings" requieren un proveedor de correo; las
+// reuniones además requieren el proveedor activo de calendario.
 const getLatestBreProjectAndObjective = async (supabase: SupabaseClient, organizationId: string) => {
     const bre = supabase.schema("bre");
     const { data: project } = await bre
@@ -305,7 +318,22 @@ const getLatestBreProjectAndObjective = async (supabase: SupabaseClient, organiz
 };
 
 const getStatusForOrg = async (supabase: SupabaseClient, supabaseUrl: string, organizationId: string, appOrigin = "") => {
-    const [chatwootTokenSet, webhookSecretSet, openaiBotKeySet, openaiAppKeySet, gcalClientIdSet, gcalClientSecretSet, pendingMeta, breInfo, gcalIntegrationRow] = await Promise.all([
+    const [
+        chatwootTokenSet,
+        webhookSecretSet,
+        openaiBotKeySet,
+        openaiAppKeySet,
+        gcalClientIdSet,
+        gcalClientSecretSet,
+        microsoftClientIdSet,
+        microsoftClientSecretSet,
+        microsoftTenantIdSet,
+        pendingMeta,
+        breInfo,
+        gcalIntegrationRow,
+        microsoftIntegrationRow,
+        providersRow,
+    ] = await Promise.all([
         supabase.rpc("has_organization_secret", { p_organization_id: organizationId, p_secret_key: "chatwoot_api_token" }),
         supabase.rpc("has_organization_secret", { p_organization_id: organizationId, p_secret_key: "chatwoot_webhook_secret" }),
         // Dos claves de OpenAI con dueños de costo distintos (SL-PMO-010):
@@ -316,6 +344,9 @@ const getStatusForOrg = async (supabase: SupabaseClient, supabaseUrl: string, or
         supabase.rpc("has_organization_secret", { p_organization_id: organizationId, p_secret_key: "openai_api_key_app" }),
         supabase.rpc("has_organization_secret", { p_organization_id: organizationId, p_secret_key: "google_calendar_client_id" }),
         supabase.rpc("has_organization_secret", { p_organization_id: organizationId, p_secret_key: "google_calendar_client_secret" }),
+        supabase.rpc("has_organization_secret", { p_organization_id: organizationId, p_secret_key: "microsoft_client_id" }),
+        supabase.rpc("has_organization_secret", { p_organization_id: organizationId, p_secret_key: "microsoft_client_secret" }),
+        supabase.rpc("has_organization_secret", { p_organization_id: organizationId, p_secret_key: "microsoft_tenant_id" }),
         getPendingMetaConfig(supabase, organizationId),
         getLatestBreProjectAndObjective(supabase, organizationId),
         supabase
@@ -325,6 +356,19 @@ const getStatusForOrg = async (supabase: SupabaseClient, supabaseUrl: string, or
             .eq("integration", "google_calendar_oauth")
             .order("updated_at", { ascending: false })
             .limit(1)
+            .maybeSingle(),
+        supabase
+            .from("integration_project_ids")
+            .select("external_project_id, metadata")
+            .eq("organization_id", organizationId)
+            .eq("integration", "microsoft_graph_oauth")
+            .order("updated_at", { ascending: false })
+            .limit(1)
+            .maybeSingle(),
+        (supabase as any)
+            .from("organization_integration_providers")
+            .select("email_provider, calendar_provider")
+            .eq("organization_id", organizationId)
             .maybeSingle(),
     ]);
 
@@ -341,12 +385,31 @@ const getStatusForOrg = async (supabase: SupabaseClient, supabaseUrl: string, or
 
     const googleCalendarCredentialSaved = Boolean(gcalClientIdSet.data && gcalClientSecretSet.data);
     const googleCalendarConnected = cleanText((gcalIntegrationRow.data as UnknownRecord | null)?.metadata?.status) === "connected";
+    const microsoftCredentialSaved = Boolean(microsoftClientIdSet.data && microsoftClientSecretSet.data && microsoftTenantIdSet.data);
+    const microsoftMetadata = ((microsoftIntegrationRow.data as UnknownRecord | null)?.metadata ?? {}) as UnknownRecord;
+    const microsoftConnected = cleanText(microsoftMetadata.status) === "connected";
+    const providerRow = (providersRow.data as UnknownRecord | null) ?? {};
+    const emailProvider = normalizeIntegrationProvider(providerRow.email_provider);
+    const calendarProvider = normalizeIntegrationProvider(providerRow.calendar_provider);
     let googleCalendarClientId: string | null = null;
     let googleCalendarOAuthStateToken: string | null = null;
     if (googleCalendarCredentialSaved && !googleCalendarConnected) {
         const { data: clientIdValue } = await supabase.rpc("get_organization_secret", { p_organization_id: organizationId, p_secret_key: "google_calendar_client_id" });
         googleCalendarClientId = cleanText(clientIdValue) || null;
         googleCalendarOAuthStateToken = await createGoogleOAuthState(organizationId, appOrigin, Deno.env.get("GOOGLE_OAUTH_STATE_SECRET") ?? "");
+    }
+    let microsoftClientId: string | null = null;
+    let microsoftTenantId: string | null = null;
+    let microsoftOAuthStateToken: string | null = null;
+    if (microsoftCredentialSaved && !microsoftConnected) {
+        const [clientIdValue, tenantIdValue] = await Promise.all([
+            supabase.rpc("get_organization_secret", { p_organization_id: organizationId, p_secret_key: "microsoft_client_id" }),
+            supabase.rpc("get_organization_secret", { p_organization_id: organizationId, p_secret_key: "microsoft_tenant_id" }),
+        ]);
+        microsoftClientId = cleanText(clientIdValue.data) || null;
+        microsoftTenantId = cleanText(tenantIdValue.data) || null;
+        const stateSecret = Deno.env.get("OAUTH_STATE_SECRET") ?? Deno.env.get("GOOGLE_OAUTH_STATE_SECRET") ?? "";
+        microsoftOAuthStateToken = await createOAuthState(organizationId, appOrigin, stateSecret, MICROSOFT_PROVIDER);
     }
 
     // organization_has_operational_access() por sí sola NO basta aquí: es un
@@ -388,6 +451,16 @@ const getStatusForOrg = async (supabase: SupabaseClient, supabaseUrl: string, or
         googleCalendarClientId,
         googleCalendarOAuthStateToken,
         googleCalendarOAuthRedirectUrl: buildGoogleCalendarOAuthCallbackUrl(supabaseUrl),
+        microsoftCredentialSaved,
+        microsoftConfigured: microsoftConnected,
+        microsoftClientId,
+        microsoftTenantId,
+        microsoftConnectedMailbox: cleanText(microsoftMetadata.connectedMailbox) || null,
+        microsoftConnectedDisplayName: cleanText(microsoftMetadata.connectedDisplayName) || null,
+        microsoftOAuthStateToken,
+        microsoftOAuthRedirectUrl: buildMicrosoftOAuthCallbackUrl(supabaseUrl),
+        emailProvider,
+        calendarProvider,
     };
 };
 
@@ -454,6 +527,78 @@ const saveGoogleCalendarCredentialForOrg = async (
         p_secret_value: clientSecret,
     });
     if (clientSecretError) throw new Error(clientSecretError.message);
+};
+
+const isValidMicrosoftTenantId = (value: string): boolean => {
+    const tenant = value.trim().toLowerCase();
+    if (!tenant || tenant === "common" || tenant === "consumers" || tenant === "organizations") return false;
+    if (/^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(tenant)) return true;
+    return /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$/i.test(tenant);
+};
+
+const saveMicrosoftCredentialForOrg = async (
+    supabase: SupabaseClient,
+    organizationId: string,
+    breInfo: { projectId: string; projectName: string },
+    tenantId: string,
+    clientId: string,
+    clientSecret: string,
+) => {
+    const { data: existingRow } = await supabase
+        .from("integration_project_ids")
+        .select("id, metadata")
+        .eq("organization_id", organizationId)
+        .eq("integration", "microsoft_graph_oauth")
+        .order("updated_at", { ascending: false })
+        .limit(1)
+        .maybeSingle();
+
+    const metadata = {
+        ...(((existingRow as UnknownRecord | null)?.metadata ?? {}) as UnknownRecord),
+        status: "credential_saved_pending_connection",
+        tenantId,
+        projectName: breInfo.projectName,
+    };
+
+    if ((existingRow as UnknownRecord | null)?.id) {
+        const { error: updateError } = await supabase
+            .from("integration_project_ids")
+            .update({ external_project_id: clientId, bre_project_id: breInfo.projectId, metadata: toJson(metadata) })
+            .eq("id", (existingRow as UnknownRecord).id);
+        if (updateError) throw new Error(updateError.message);
+    } else {
+        const { error: insertError } = await supabase
+            .from("integration_project_ids")
+            .insert({
+                organization_id: organizationId,
+                bre_project_id: breInfo.projectId,
+                integration: "microsoft_graph_oauth",
+                external_project_id: clientId,
+                metadata: toJson(metadata),
+            });
+        if (insertError) throw new Error(insertError.message);
+    }
+
+    const writes = await Promise.all([
+        supabase.rpc("set_organization_secret", {
+            p_organization_id: organizationId,
+            p_secret_key: "microsoft_tenant_id",
+            p_secret_value: tenantId,
+        }),
+        supabase.rpc("set_organization_secret", {
+            p_organization_id: organizationId,
+            p_secret_key: "microsoft_client_id",
+            p_secret_value: clientId,
+        }),
+        supabase.rpc("set_organization_secret", {
+            p_organization_id: organizationId,
+            p_secret_key: "microsoft_client_secret",
+            p_secret_value: clientSecret,
+        }),
+    ]);
+    for (const result of writes) {
+        if (result.error) throw new Error(result.error.message);
+    }
 };
 
 // chatwoot-label-webhook verifies the "SimpliaLeads Sync" webhook Chatwoot
@@ -845,7 +990,7 @@ const assertTrialActivationReady = async (
 ) => {
     const status = await getStatusForOrg(supabase, supabaseUrl, organizationId);
     const accountId = normalizeAccountId(status.chatwootAccountId);
-    const googleRequired = requiresGoogleIntegration(status.operationalObjective);
+    const schedulingRequired = requiresSchedulingIntegration(status.operationalObjective);
     // Meta ya no entra aquí (SL-PMO-014): es opcional, así que su ausencia no
     // puede impedir que arranque la prueba de un negocio que no anuncia en Meta.
     // Si el negocio SÍ dejó configuración Meta en staging, la copia a cw.* ya
@@ -854,7 +999,7 @@ const assertTrialActivationReady = async (
         !accountId ||
         !status.chatwootConfigured ||
         !status.webhookConfigured ||
-        (googleRequired && !status.googleCalendarConfigured)
+        (schedulingRequired && !isSchedulingIntegrationSatisfied(status, status.operationalObjective))
     ) {
         throw new Error("La activación técnica sigue incompleta; vuelve a guardar las credenciales después de corregir las integraciones.");
     }
@@ -1302,7 +1447,7 @@ serve(async (req) => {
                     return { response: jsonResponse({ ok: false, error: "clientId y clientSecret son obligatorios." }, { status: 400 }) };
                 }
                 const breInfo = await getLatestBreProjectAndObjective(supabase, profile.organizationId);
-                if (!breInfo || !requiresGoogleIntegration(breInfo.objective)) {
+                if (!breInfo || !requiresSchedulingIntegration(breInfo.objective)) {
                     return { response: jsonResponse({ ok: false, error: "Selecciona primero un objetivo de citas o reuniones." }, { status: 400 }) };
                 }
                 await saveGoogleCalendarCredentialForOrg(supabase, profile.organizationId, breInfo, clientId, clientSecret);
@@ -1316,6 +1461,74 @@ serve(async (req) => {
                             googleCalendarConfigured: false,
                         },
                     }),
+                };
+            });
+        }
+
+        if (action === "save_microsoft_credential") {
+            return await auditedAction(orgActionAuditCtx(), async () => {
+                if (!requireOrgAdmin(profile)) {
+                    return { response: jsonResponse({ ok: false, error: "Solo el administrador del negocio puede configurar Microsoft 365." }, { status: 403 }) };
+                }
+                const tenantId = cleanText(body.tenantId);
+                const clientId = cleanText(body.clientId);
+                const clientSecret = cleanText(body.clientSecret);
+                if (!tenantId || !clientId || !clientSecret) {
+                    return { response: jsonResponse({ ok: false, error: "tenantId, clientId y clientSecret son obligatorios." }, { status: 400 }) };
+                }
+                if (!isValidMicrosoftTenantId(tenantId)) {
+                    return { response: jsonResponse({ ok: false, error: "Usa el Tenant ID real de Azure o un dominio verificado; common/consumers no se aceptan." }, { status: 400 }) };
+                }
+                const breInfo = await getLatestBreProjectAndObjective(supabase, profile.organizationId);
+                if (!breInfo || !requiresSchedulingIntegration(breInfo.objective)) {
+                    return { response: jsonResponse({ ok: false, error: "Selecciona primero un objetivo de citas o reuniones." }, { status: 400 }) };
+                }
+                await saveMicrosoftCredentialForOrg(supabase, profile.organizationId, breInfo, tenantId, clientId, clientSecret);
+                return {
+                    resourceType: "microsoft_graph_credential",
+                    newValue: { tenantId, clientId },
+                    response: jsonResponse({
+                        ok: true,
+                        status: {
+                            microsoftCredentialSaved: true,
+                            microsoftConfigured: false,
+                        },
+                    }),
+                };
+            });
+        }
+
+        if (action === "set_integration_providers") {
+            return await auditedAction(orgActionAuditCtx(), async () => {
+                if (!requireOrgAdmin(profile)) {
+                    return { response: jsonResponse({ ok: false, error: "Solo el administrador del negocio puede cambiar los proveedores activos." }, { status: 403 }) };
+                }
+                const emailProvider = normalizeIntegrationProvider(body.emailProvider);
+                const calendarProvider = normalizeIntegrationProvider(body.calendarProvider);
+                const orgStatus = await getStatusForOrg(supabase, supabaseUrl, profile.organizationId);
+                const connected: Record<IntegrationProvider, boolean> = {
+                    google: Boolean(orgStatus.googleCalendarConfigured),
+                    microsoft: Boolean(orgStatus.microsoftConfigured),
+                };
+                if (!connected[emailProvider]) {
+                    return { response: jsonResponse({ ok: false, error: "Conecta primero el proveedor que quieres usar para correo." }, { status: 400 }) };
+                }
+                if (orgStatus.operationalObjective === "meetings" && !connected[calendarProvider]) {
+                    return { response: jsonResponse({ ok: false, error: "Conecta primero el proveedor que quieres usar para calendario y reuniones." }, { status: 400 }) };
+                }
+                const { error: upsertError } = await (supabase as any)
+                    .from("organization_integration_providers")
+                    .upsert({
+                        organization_id: profile.organizationId,
+                        email_provider: emailProvider,
+                        calendar_provider: calendarProvider,
+                        updated_by: profile.userId,
+                    }, { onConflict: "organization_id" });
+                if (upsertError) throw new Error(upsertError.message);
+                return {
+                    resourceType: "integration_providers",
+                    newValue: { emailProvider, calendarProvider },
+                    response: jsonResponse({ ok: true, status: { emailProvider, calendarProvider } }),
                 };
             });
         }
@@ -1365,13 +1578,13 @@ serve(async (req) => {
                 return { response: jsonResponse({ ok: false, error: "Solo el administrador del negocio puede solicitar la activación." }, { status: 403 }) };
             }
             const orgStatus = await getStatusForOrg(supabase, supabaseUrl, profile.organizationId);
-            const requiresGoogleCalendar = requiresGoogleIntegration(orgStatus.operationalObjective);
+            const requiresEmailCalendar = requiresSchedulingIntegration(orgStatus.operationalObjective);
             if (
-                (requiresGoogleCalendar && !orgStatus.googleCalendarConfigured)
+                (requiresEmailCalendar && !isSchedulingIntegrationSatisfied(orgStatus, orgStatus.operationalObjective))
                 || !orgStatus.openaiBotConfigured
             ) {
-                const missingGoogleCalendar = requiresGoogleCalendar ? "Google Calendar + Gmail y " : "";
-                return { response: jsonResponse({ ok: false, error: `Completa ${missingGoogleCalendar}tu API key de OpenAI antes de solicitar la activación.` }, { status: 400 }) };
+                const missingEmailCalendar = requiresEmailCalendar ? "correo y calendario del negocio, y " : "";
+                return { response: jsonResponse({ ok: false, error: `Completa ${missingEmailCalendar}tu API key de OpenAI antes de solicitar la activación.` }, { status: 400 }) };
             }
 
             const { data: trialActivation, error: trialActivationError } = await supabase.rpc(
@@ -2077,7 +2290,7 @@ serve(async (req) => {
                     { data: trialState },
                     { data: lastActivationFailure },
                 ] = await Promise.all([
-                    supabase.from("organizations").select("name").eq("id", organizationId).maybeSingle(),
+                    supabase.from("organizations").select("name, metadata").eq("id", organizationId).maybeSingle(),
                     getOrganizationOwnerEmail(supabase, organizationId),
                     bre.from("technical_review_queue")
                         .select("review_status")
@@ -2088,7 +2301,7 @@ serve(async (req) => {
                     getStatusForOrg(supabase, supabaseUrl, organizationId),
                     supabase
                         .from("organization_trials")
-                        .select("status,trial_started_at")
+                        .select("status,activation_requested_at,trial_started_at")
                         .eq("organization_id", organizationId)
                         .maybeSingle(),
                     supabase
@@ -2106,6 +2319,13 @@ serve(async (req) => {
                 // starts the 120-hour trial. Legacy (non-trial) activations
                 // keep their previous token-based completion rule.
                 const typedTrial = (trialState as UnknownRecord | null);
+                const orgMetadata = (((org as UnknownRecord | null)?.metadata ?? {}) as UnknownRecord);
+                const activationRequested = typedTrial
+                    ? Boolean(typedTrial.activation_requested_at)
+                    : Boolean(orgMetadata.activation_requested_at);
+                if (!activationRequested) {
+                    continue;
+                }
                 if (
                     (typedTrial?.trial_started_at)
                     || ["trial_active", "converted"].includes(cleanText(typedTrial?.status))
@@ -2123,11 +2343,11 @@ serve(async (req) => {
                     completedAt: project.operational_completed_at ?? null,
                     reviewStatus: cleanText((reviewRow as UnknownRecord | null)?.review_status) || "pending_review",
                     // El cliente ya completó sus integraciones OBLIGATORIAS
-                    // (Google Calendar + Gmail y su propia API key de OpenAI
+                    // (correo/calendario activo y su propia API key de OpenAI
                     // para el bot). Meta salió de esta condición en SL-PMO-014:
                     // es opcional y no puede retener una activación.
                     clientIntegrationsReady: Boolean(
-                        (!requiresGoogleIntegration(orgStatus.operationalObjective) || orgStatus.googleCalendarConfigured)
+                        (!requiresSchedulingIntegration(orgStatus.operationalObjective) || isSchedulingIntegrationSatisfied(orgStatus, orgStatus.operationalObjective))
                         && orgStatus.openaiBotConfigured,
                     ),
                     // Informativo para Simplia: si el negocio dejó Meta listo en

@@ -28,6 +28,16 @@ export interface OrganizationIntegrationsStatus {
     googleCalendarOAuthStateToken: string | null;
     /** URL de callback a mostrar en "Authorized redirect URIs" de Google Cloud Console — calculada por el backend. */
     googleCalendarOAuthRedirectUrl: string;
+    microsoftCredentialSaved: boolean;
+    microsoftConfigured: boolean;
+    microsoftClientId: string | null;
+    microsoftTenantId: string | null;
+    microsoftConnectedMailbox: string | null;
+    microsoftConnectedDisplayName: string | null;
+    microsoftOAuthStateToken: string | null;
+    microsoftOAuthRedirectUrl: string;
+    emailProvider: "google" | "microsoft";
+    calendarProvider: "google" | "microsoft";
 }
 
 interface StatusResponse {
@@ -94,6 +104,27 @@ export const saveGoogleCalendarCredential = async (clientId: string, clientSecre
         clientSecret,
     });
     if (!result.ok) throw new Error(result.error || "No se pudieron guardar las credenciales de Google Calendar y Gmail.");
+};
+
+export const saveMicrosoftCredential = async (tenantId: string, clientId: string, clientSecret: string): Promise<void> => {
+    const result = await invokeAuthenticatedFunction<StatusResponse>(FUNCTION_NAME, {
+        action: "save_microsoft_credential",
+        tenantId,
+        clientId,
+        clientSecret,
+    });
+    if (!result.ok) throw new Error(result.error || "No se pudieron guardar las credenciales de Microsoft 365.");
+};
+
+export const setIntegrationProviders = async (providers: {
+    emailProvider: "google" | "microsoft";
+    calendarProvider: "google" | "microsoft";
+}): Promise<void> => {
+    const result = await invokeAuthenticatedFunction<StatusResponse>(FUNCTION_NAME, {
+        action: "set_integration_providers",
+        ...providers,
+    });
+    if (!result.ok) throw new Error(result.error || "No se pudieron cambiar los proveedores activos.");
 };
 
 /**

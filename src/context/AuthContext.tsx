@@ -297,6 +297,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         return { error };
     };
 
+    const updateEmail = async (newEmail: string) => {
+        // Supabase manda un correo de confirmación al NUEVO correo (plantilla
+        // AUTH-EMAIL-CHANGE) — auth.users.email no cambia hasta que se confirma.
+        const { error } = await supabase.auth.updateUser({ email: newEmail });
+        return { error };
+    };
+
     return (
         <AuthContext.Provider
             value={{
@@ -317,6 +324,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
                 signOut,
                 resetPassword,
                 updatePassword,
+                updateEmail,
                 refreshOnboardingStatus,
                 refreshAccessState: refreshOnboardingStatus,
             }}

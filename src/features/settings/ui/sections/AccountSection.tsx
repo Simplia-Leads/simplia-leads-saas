@@ -15,8 +15,13 @@ import { PASSWORD_MIN_LENGTH } from '@/domain/auth/passwordPolicy';
 import { PasswordInput } from '@/shared/ui/forms/PasswordInput';
 
 export const AccountSection = () => {
-    const { user, role, organizationId, signIn, updatePassword, isAdminViewingAs } = useAuth();
+    const { user, role, organizationId, signIn, updatePassword, updateEmail, isAdminViewingAs } = useAuth();
     const canManage = canManageOrganization(role) || isAdminViewingAs;
+
+    const [newEmail, setNewEmail] = useState('');
+    const [currentPasswordForEmail, setCurrentPasswordForEmail] = useState('');
+    const [savingEmail, setSavingEmail] = useState(false);
+    const [emailMessage, setEmailMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
     const [businessName, setBusinessName] = useState('');
     const [savedBusinessName, setSavedBusinessName] = useState('');
@@ -105,6 +110,45 @@ export const AccountSection = () => {
             setPasswordMessage({ type: 'success', text: 'Contraseña actualizada correctamente.' });
         } finally {
             setSavingPassword(false);
+        }
+    };
+
+    const handleChangeEmail = async (event: React.FormEvent) => {
+        event.preventDefault();
+        setEmailMessage(null);
+        const trimmedEmail = newEmail.trim();
+        if (!trimmedEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail)) {
+            setEmailMessage({ type: 'error', text: 'Ingresa un correo válido.' });
+            return;
+        }
+        if (trimmedEmail.toLowerCase() === (user?.email ?? '').toLowerCase()) {
+            setEmailMessage({ type: 'error', text: 'Ese ya es tu correo actual.' });
+            return;
+        }
+        if (!user?.email) {
+            setEmailMessage({ type: 'error', text: 'No se pudo identificar tu correo de acceso.' });
+            return;
+        }
+        setSavingEmail(true);
+        try {
+            // Re-autenticación: verifica la contraseña actual antes de permitir el cambio.
+            const { error: signInError } = await signIn(user.email, currentPasswordForEmail);
+            if (signInError) {
+                setEmailMessage({ type: 'error', text: 'La contraseña actual no es correcta.' });
+                return;
+            }
+            const { error } = await updateEmail(trimmedEmail);
+            if (error) {
+                setEmailMessage({ type: 'error', text: error.message });
+                return;
+            }
+            setCurrentPasswordForEmail('');
+            setEmailMessage({
+                type: 'success',
+                text: `Te enviamos un correo de confirmación a ${trimmedEmail} y otro a ${user.email}. Tu correo de acceso no cambia hasta que confirmes desde los DOS enlaces.`,
+            });
+        } finally {
+            setSavingEmail(false);
         }
     };
 
@@ -210,6 +254,43 @@ export const AccountSection = () => {
                         <Button type="submit" disabled={savingPassword}>
                             {savingPassword && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
                             Actualizar contraseña
+                        </Button>
+                    </form>
+                </CardContent>
+            </Card>
+
+            <Card>
+                <CardHeader>
+                    <CardTitle>Correo de acceso</CardTitle>
+                    <CardDescription>Cambia el correo con el que inicias sesión. Necesitas tu contraseña actual.</CardDescription>
+                </CardHeader>
+                <CardContent>
+                    <form onSubmit={(e) => void handleChangeEmail(e)} className="space-y-3">
+                        <div className="space-y-1">
+                            <Label htmlFor="new-email">Nuevo correo</Label>
+                            <Input
+                                id="new-email"
+                                type="email"
+                                autoComplete="email"
+                                value={newEmail}
+                                onChange={(e) => setNewEmail(e.target.value)}
+                                required
+                            />
+                        </div>
+                        <div className="space-y-1">
+                            <Label htmlFor="current-password-email">Contraseña actual</Label>
+                            <PasswordInput
+                                id="current-password-email"
+                                autoComplete="current-password"
+                                value={currentPasswordForEmail}
+                                onChange={(e) => setCurrentPasswordForEmail(e.target.value)}
+                                required
+                            />
+                        </div>
+                        {feedback(emailMessage)}
+                        <Button type="submit" disabled={savingEmail}>
+                            {savingEmail && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                            Actualizar correo
                         </Button>
                     </form>
                 </CardContent>

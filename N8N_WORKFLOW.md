@@ -614,8 +614,8 @@ También se comprobó que la query de `Resolve Business` devuelve exactamente lo
 ## 10. Google por negocio (Calendar + Gmail) + correo de notificación por negocio — APLICADO Y VERIFICADO
 
 **Objetivo:** que cada negocio (a) reciba los avisos internos del bot en SU correo, (b) los correos salgan
-DESDE SU Gmail y (c) las reuniones se agenden en SU Google Calendar — en vez de la única identidad Google de
-Simplia hardcodeada hoy.
+DESDE SU proveedor activo (Gmail u Outlook) y (c) las reuniones se agenden en SU calendario activo
+(Google Calendar/Meet o Outlook/Teams) — en vez de la única identidad Google de Simplia hardcodeada.
 
 > **Estado a 2026-08-03: cerrado y verificado en vivo.** Los nodos HTTP descritos aquí están aplicados en
 > ambos workflows, y la ejecución `414` lo demuestra de punta a punta: el evento se creó en el Calendar del
@@ -633,6 +633,28 @@ un **access token del propio negocio**, derivado en cada ejecución del `refresh
 (mismo tipo de reescritura que anota el ítem 8 de la sección 6 para OpenAI). Existe infra a medio construir que
 crea una credencial nativa de Calendar por negocio vía API e inyecta el token (`_shared/n8n.ts`,
 `google-calendar-oauth-callback`), pero **no se puede cablear al workflow** por ese muro — queda como legacy.
+
+### Microsoft 365 (2026-09-18): misma razón, mismo patrón
+
+Microsoft 365 se implementa como segunda rama dentro de los mismos nodos `Code`, no como nodos IF/Switch
+separados. Motivo concreto: varios nodos downstream leen por nombre `$('Create an event')`; si el evento de
+Google y el de Microsoft estuvieran en ramas excluyentes, la rama no ejecutada deja ese nombre sin datos y n8n
+revienta al leerlo. Por eso `Create an event`, `Delete an event` y los 10 nodos de correo bifurcan internamente
+por `Variables.calendar_provider` / `Variables.email_provider` y normalizan la salida.
+
+Campos nuevos resueltos en `Resolve Business` y copiados por `Variables`:
+
+- `microsoft_client_id`
+- `microsoft_client_secret`
+- `microsoft_tenant_id`
+- `microsoft_refresh_token`
+- `email_provider`
+- `calendar_provider`
+
+La rama Outlook usa `POST https://graph.microsoft.com/v1.0/me/sendMail`. Graph responde `202` con cuerpo vacío:
+nunca parsear la respuesta. La rama Teams crea eventos con `isOnlineMeeting: true` y
+`onlineMeetingProvider: 'teamsForBusiness'`, y devuelve aliases compatibles (`hangoutLink`, `htmlLink`,
+`organizer.email`) para no tocar `create new appointment`, `send link meeting id` ni los correos posteriores.
 
 ### Prerrequisitos del lado repo (ya hechos)
 

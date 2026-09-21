@@ -11,6 +11,8 @@ export const ORGANIZATION_ACTION_LABELS: Record<string, string> = {
     save_pending_meta_ads: 'Configuró Meta Ads Insights',
     save_pending_meta_capi: 'Configuró Meta CAPI',
     save_google_calendar_credential: 'Configuró Google Calendar y Gmail',
+    save_microsoft_credential: 'Configuró Microsoft 365',
+    set_integration_providers: 'Cambió proveedores de correo y calendario',
     save_bot_openai_key: 'Configuró la API key de OpenAI del bot',
     request_activation: 'Solicitó la activación del negocio',
     create_telegram_channel: 'Conectó un canal de Telegram',

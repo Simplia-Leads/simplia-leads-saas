@@ -136,6 +136,11 @@ export const CatalogEditor = ({
                         ¿Tienes más productos? Carga aquí los principales y sube el resto como documento en la sección de
                         abajo: el asistente igual los consulta.
                     </p>
+                    <p className="mt-1 text-xs text-[#5F6F8C]">
+                        Solo <strong>Nombre</strong> y <strong>Tipo</strong> son obligatorios (marcados con *). El resto,
+                        precio incluido, es opcional: puedes dar a conocer un producto o servicio sin indicar precio, y el
+                        asistente invitará al cliente a agendar una cita o reunión para conocer más detalles.
+                    </p>
                 </div>
 
                 {items.length === 0 ? (
@@ -150,7 +155,7 @@ export const CatalogEditor = ({
                             <CardContent className="space-y-4 pt-6">
                                 <div className="grid gap-4 md:grid-cols-[2fr,1fr,1fr]">
                                     <div className="space-y-2">
-                                        <Label>Nombre</Label>
+                                        <Label>Nombre <span className="text-destructive">*</span></Label>
                                         <Input
                                             value={item.name}
                                             disabled={disabled}
@@ -159,7 +164,7 @@ export const CatalogEditor = ({
                                         />
                                     </div>
                                     <div className="space-y-2">
-                                        <Label>Tipo</Label>
+                                        <Label>Tipo <span className="text-destructive">*</span></Label>
                                         <Select
                                             value={item.kind}
                                             disabled={disabled}
@@ -173,7 +178,7 @@ export const CatalogEditor = ({
                                         </Select>
                                     </div>
                                     <div className="space-y-2">
-                                        <Label>Categoría</Label>
+                                        <Label>Categoría <span className="text-xs text-[#5F6F8C]">(opcional)</span></Label>
                                         <Input
                                             value={item.category || ""}
                                             disabled={disabled}
@@ -185,7 +190,7 @@ export const CatalogEditor = ({
 
                                 <div className="grid gap-4 md:grid-cols-4">
                                     <div className="space-y-2">
-                                        <Label>Moneda</Label>
+                                        <Label>Moneda <span className="text-xs text-[#5F6F8C]">(opcional)</span></Label>
                                         <Select
                                             value={item.priceCurrency || "USD"}
                                             disabled={disabled}
@@ -200,7 +205,7 @@ export const CatalogEditor = ({
                                         </Select>
                                     </div>
                                     <div className="space-y-2">
-                                        <Label>Precio desde</Label>
+                                        <Label>Precio desde <span className="text-xs text-[#5F6F8C]">(opcional)</span></Label>
                                         <Input
                                             type="number" min={0} inputMode="decimal"
                                             value={item.priceAmount ?? ""}
@@ -222,7 +227,7 @@ export const CatalogEditor = ({
                                         />
                                     </div>
                                     <div className="space-y-2">
-                                        <Label>Nota de precio</Label>
+                                        <Label>Nota de precio <span className="text-xs text-[#5F6F8C]">(opcional)</span></Label>
                                         <Input
                                             value={item.priceNote || ""}
                                             disabled={disabled}
@@ -233,7 +238,7 @@ export const CatalogEditor = ({
                                 </div>
 
                                 <div className="space-y-2">
-                                    <Label>Detalle</Label>
+                                    <Label>Detalle <span className="text-xs text-[#5F6F8C]">(opcional)</span></Label>
                                     <Textarea
                                         value={item.description || ""}
                                         disabled={disabled}

@@ -56,6 +56,7 @@ export interface AuthContextType {
     signOut: () => Promise<void>;
     resetPassword: (email: string) => Promise<{ error: AuthError | null }>;
     updatePassword: (newPassword: string) => Promise<{ error: AuthError | null }>;
+    updateEmail: (newEmail: string) => Promise<{ error: AuthError | null }>;
     refreshOnboardingStatus: () => Promise<void>;
     refreshAccessState: () => Promise<void>;
 }

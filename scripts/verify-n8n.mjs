@@ -31,6 +31,64 @@ const CAMPAIGNS_ID = "ATNXwyxqaiQCwUWG";
 /** Cada regla dice qué debe cumplirse y por qué, para que un fallo se entienda sin buscar. */
 const REGLAS = [
     {
+        id: "§Microsoft proveedores de correo/calendario resueltos",
+        ambos: true,
+        porque: "Microsoft 365 se decide en runtime por organización. Sin estos campos en Resolve Business y Variables, el bot seguiría usando Google aunque el negocio haya activado Outlook o Teams.",
+        check: (w) => {
+            const q = nodo(w, "Resolve Business").parameters.query ?? "";
+            const variables = nodo(w, "Variables").parameters?.assignments?.assignments ?? [];
+            const names = variables.map((item) => item.name);
+            return [
+                "microsoft_client_id",
+                "microsoft_client_secret",
+                "microsoft_tenant_id",
+                "microsoft_refresh_token",
+                "email_provider",
+                "calendar_provider",
+            ].every((name) => q.includes(name) && names.includes(name))
+                && q.includes("organization_integration_providers");
+        },
+    },
+    {
+        id: "§Microsoft correo Outlook sin parsear respuesta vacía",
+        ambos: true,
+        porque: "Graph sendMail responde 202 sin cuerpo. Si el nodo intenta JSON.parse de esa respuesta, el correo se envía pero la ejecución falla y dispara recuperación innecesaria.",
+        check: (w) => {
+            const emailNodes = w.nodes.filter((node) =>
+                typeof node.parameters?.jsCode === "string"
+                && node.parameters.jsCode.includes("gmail.googleapis.com/gmail/v1/users/me/messages/send"));
+            return emailNodes.length === 5 && emailNodes.every((node) => {
+                const code = node.parameters.jsCode;
+                const graphIndex = code.indexOf("https://graph.microsoft.com/v1.0/me/sendMail");
+                const microsoftBlock = graphIndex >= 0 ? code.slice(Math.max(0, graphIndex - 1600), graphIndex + 1800) : "";
+                return graphIndex >= 0
+                    && code.includes("emailProvider === 'microsoft'")
+                    && code.includes("return [{ json: { sent: true, to, microsoft: true } }]")
+                    && !microsoftBlock.includes("JSON.parse(resp");
+            });
+        },
+        detalle: (w) => w.nodes
+            .filter((node) => typeof node.parameters?.jsCode === "string" && node.parameters.jsCode.includes("gmail.googleapis.com/gmail/v1/users/me/messages/send"))
+            .map((node) => node.name)
+            .join(", "),
+    },
+    {
+        id: "§Microsoft Teams normalizado como salida Calendar",
+        soloEn: "reuniones",
+        porque: "Los nodos aguas abajo leen $('Create an event').first().json.hangoutLink/htmlLink/organizer.email. La rama Teams debe normalizar esos alias para no romper el guardado ni los correos.",
+        check: (w) => {
+            const create = nodo(w, "Create an event").parameters.jsCode ?? "";
+            const del = nodo(w, "Delete an event").parameters.jsCode ?? "";
+            return create.includes("onlineMeetingProvider: 'teamsForBusiness'")
+                && create.includes("ev.onlineMeeting && ev.onlineMeeting.joinUrl")
+                && create.includes("hangoutLink")
+                && create.includes("htmlLink")
+                && create.includes("organizer")
+                && del.includes("https://graph.microsoft.com/v1.0/me/events/")
+                && del.includes("calendarProvider === 'microsoft'");
+        },
+    },
+    {
         id: "§9.1 horario por día",
         ambos: true,
         porque: "Sin esto el bot lee las columnas weekday_* (09:00-18:00 por defecto) en vez del horario que configuró el negocio, y deja de responder fuera de esa franja.",

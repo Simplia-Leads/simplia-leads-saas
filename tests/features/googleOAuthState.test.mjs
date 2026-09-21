@@ -7,7 +7,10 @@ const {
     verifyGoogleOAuthState,
     buildGoogleCalendarOAuthCallbackUrl,
 } = jiti("../../supabase/functions/_shared/google-oauth-state.ts");
-const { requiresGoogleIntegration } = jiti("../../supabase/functions/_shared/google-integration.ts");
+const {
+    requiresSchedulingIntegration,
+    isSchedulingIntegrationSatisfied,
+} = jiti("../../supabase/functions/_shared/scheduling-integration.ts");
 
 const test = (name, fn) => {
     fn().then(() => console.log(`ok - ${name}`)).catch((error) => {
@@ -58,9 +61,30 @@ test("buildGoogleCalendarOAuthCallbackUrl derives the callback path from the Sup
     );
 });
 
-test("Google Calendar and Gmail are required for appointments and meetings", async () => {
-    assert.equal(requiresGoogleIntegration("appointments"), true);
-    assert.equal(requiresGoogleIntegration("meetings"), true);
-    assert.equal(requiresGoogleIntegration(null), false);
-    assert.equal(requiresGoogleIntegration("other"), false);
+test("email/calendar integration is required for appointments and meetings", async () => {
+    assert.equal(requiresSchedulingIntegration("appointments"), true);
+    assert.equal(requiresSchedulingIntegration("meetings"), true);
+    assert.equal(requiresSchedulingIntegration(null), false);
+    assert.equal(requiresSchedulingIntegration("other"), false);
+});
+
+test("email/calendar satisfaction follows active providers", async () => {
+    assert.equal(isSchedulingIntegrationSatisfied({
+        googleCalendarConfigured: true,
+        microsoftConfigured: false,
+        emailProvider: "google",
+        calendarProvider: "google",
+    }, "meetings"), true);
+    assert.equal(isSchedulingIntegrationSatisfied({
+        googleCalendarConfigured: false,
+        microsoftConfigured: true,
+        emailProvider: "microsoft",
+        calendarProvider: "microsoft",
+    }, "meetings"), true);
+    assert.equal(isSchedulingIntegrationSatisfied({
+        googleCalendarConfigured: true,
+        microsoftConfigured: false,
+        emailProvider: "google",
+        calendarProvider: "microsoft",
+    }, "meetings"), false);
 });

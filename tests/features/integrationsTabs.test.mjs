@@ -20,9 +20,10 @@ const test = (name, fn) => {
     }
 };
 
-test("the page exposes exactly three tabs, channels first", () => {
-    assert.deepEqual(INTEGRATIONS_TABS, ["canales", "meta", "cobros"]);
+test("the page exposes the expected tabs, channels first", () => {
+    assert.deepEqual(INTEGRATIONS_TABS, ["canales", "correo", "meta", "cobros"]);
     assert.equal(integrationsTabLabel("canales"), "Canales");
+    assert.equal(integrationsTabLabel("correo"), "Correo y Calendario");
     assert.equal(integrationsTabLabel("meta"), "Meta Ads y CAPI");
     assert.equal(integrationsTabLabel("cobros"), "Cobros");
 });
@@ -31,6 +32,7 @@ test("the page exposes exactly three tabs, channels first", () => {
 // /integraciones?tab=meta, así que el parámetro es parte del contrato público.
 test("parseIntegrationsTab reads the query parameter", () => {
     assert.equal(INTEGRATIONS_TAB_PARAM, "tab");
+    assert.equal(parseIntegrationsTab("correo"), "correo");
     assert.equal(parseIntegrationsTab("meta"), "meta");
     assert.equal(parseIntegrationsTab("canales"), "canales");
 });

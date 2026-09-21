@@ -125,11 +125,12 @@ versionado/publicación/rollback del prompt.
 | `ESTADO_Y_PENDIENTES_AJUSTES.md` | Estado real por fase, checklists y siguiente hito | 🟢 |
 
 ## `integraciones/` — El módulo `/integraciones` (🟢 vivo)
-Dos pestañas. **Canales**: los 6 canales del negocio — WhatsApp, Telegram y Sitio web se conectan solos; Facebook, Instagram y TikTok los conecta Simplia a petición (SL-PMO-013); incluye salud por canal y reconexión. **Meta Ads y CAPI**: publicidad y eventos de conversión, ambos opcionales (SL-PMO-014). Son cosas distintas: Facebook/Instagram como canal de *conversación* está en la primera pestaña.
+Cuatro pestañas. **Canales**: los 6 canales del negocio — WhatsApp, Telegram y Sitio web se conectan solos; Facebook, Instagram y TikTok los conecta Simplia a petición (SL-PMO-013); incluye salud por canal y reconexión. **Correo y Calendario**: Google y/o Microsoft 365 para correos del bot y reuniones. **Meta Ads y CAPI**: publicidad y eventos de conversión, ambos opcionales (SL-PMO-014). **Cobros**: configuración de cobros al lead dentro del chat.
 
 | Documento | Qué es | Estado |
 |---|---|---|
 | `CANALES_DE_CHATWOOT.md` | Runbook: catálogo de canales, qué es autoservicio y qué asistido (con la evidencia del código fuente de Chatwoot), modelo de salud, reconexión y límites por tier | 🟢 |
+| `CORREO_Y_CALENDARIO_MICROSOFT365.md` | Contrato operativo de Google/Microsoft 365: OAuth, proveedores activos, n8n, Graph Mail/Calendar/Teams y riesgos conocidos | 🟢 |
 | `META_ADS_Y_CAPI.md` | Manual del módulo: qué es cada uno, dónde se configura, qué pasa si no se configura, gate de plan y el contrato con n8n (`META_CAPI_GATE`) | 🟢 |
 
 ## `conversaciones/` — Atención al lead desde el dashboard (🟢 vivos)

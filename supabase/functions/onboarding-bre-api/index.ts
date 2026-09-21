@@ -57,7 +57,7 @@ const buildQualifyingConfirmationLines = (
 
 const corsHeaders = {
     "Access-Control-Allow-Origin": "*",
-    "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type, x-bre-worker-secret",
+    "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type, x-bre-worker-secret, x-admin-view-account, x-admin-view-organization",
 };
 
 const dynamicFieldKeys = new Set([
@@ -6361,7 +6361,19 @@ serve(async (req) => {
             .single();
         if (profileError) throw profileError;
         const role = String(profile?.role || "operator");
-        const activeOrganizationId = String(profile?.current_organization_id || "").trim();
+        // "Entrar como administrador" (view-as, ver CLAUDE.md): un platform_admin
+        // no tiene organización propia, así que cuando manda
+        // x-admin-view-organization (solo esa sesión lo hace, y solo esta
+        // función y las ya listadas en ADMIN_VIEW_EDGE_FUNCTIONS la reciben) se
+        // resuelve la organización objetivo en vez de current_organization_id —
+        // mismo patrón que organization-integrations-api/support-api. Sin esto,
+        // Ajustes → Asistente de Ventas quedaba bloqueado para el admin viendo
+        // el negocio, incluso con el propósito explícito de ayudar al cliente.
+        const adminViewOrganizationId = role === "platform_admin"
+            ? String(req.headers.get("x-admin-view-organization") || "").trim() || null
+            : null;
+        const isAdminViewingAs = Boolean(adminViewOrganizationId);
+        const activeOrganizationId = adminViewOrganizationId || String(profile?.current_organization_id || "").trim();
 
         // Marcar completed/no_show a mano desde Seguimiento (DEFINICION_OPERATIVA_SQL_v1.0.md
         // §5): despachada ANTES del assert de abajo a propósito — ese assert es
@@ -7773,7 +7785,7 @@ serve(async (req) => {
         const settingsActions = new Set(["get_bot_settings", "update_bot_settings_module", "regenerate_bot_settings", "publish_prompt_version", "rollback_prompt_version", "compare_prompt_versions", "toggle_bot_enabled", "update_service_hours"]);
 
         if (settingsActions.has(action)) {
-            assert(role === "company_owner" || role === "company_admin", "Solo administradores del negocio pueden gestionar los ajustes del bot.", 403);
+            assert(role === "company_owner" || role === "company_admin" || isAdminViewingAs, "Solo administradores del negocio pueden gestionar los ajustes del bot.", 403);
             assert(activeOrganizationId, "Tu perfil no tiene una organización activa.", 403);
             const { data: settingsProject, error: settingsProjectError } = await bre.from("projects")
                 .select("*")

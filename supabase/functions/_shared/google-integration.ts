@@ -1,2 +1,5 @@
-export const requiresGoogleIntegration = (objective: unknown): boolean =>
-    objective === "appointments" || objective === "meetings";
+export {
+    requiresSchedulingIntegration as requiresGoogleIntegration,
+    requiresSchedulingIntegration,
+    isSchedulingIntegrationSatisfied,
+} from "./scheduling-integration.ts";

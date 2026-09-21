@@ -17,6 +17,7 @@ import {
     type IntegrationsTab,
 } from "../model/integrationsTabs";
 import { ChannelsTab } from "./ChannelsTab";
+import { EmailCalendarIntegrationsTab } from "./EmailCalendarIntegrationsTab";
 import { MetaIntegrationsTab } from "./MetaIntegrationsTab";
 import { CobrosTab } from "./CobrosTab";
 import { WidgetSnippetDialog } from "./WidgetSnippetDialog";
@@ -105,8 +106,8 @@ const IntegrationsPage = () => {
             />
 
             <Tabs value={activeTab} onValueChange={handleTabChange} className="space-y-6">
-                <TabsList className="grid h-auto w-full grid-cols-1 gap-1 sm:grid-cols-3 lg:w-auto">
-                    {(["canales", "meta", "cobros"] as IntegrationsTab[]).map((tab) => (
+                <TabsList className="grid h-auto w-full grid-cols-1 gap-1 sm:grid-cols-4 lg:w-auto">
+                    {(["canales", "correo", "meta", "cobros"] as IntegrationsTab[]).map((tab) => (
                         <TabsTrigger key={tab} value={tab}>
                             {integrationsTabLabel(tab)}
                         </TabsTrigger>
@@ -125,6 +126,10 @@ const IntegrationsPage = () => {
 
                 <TabsContent value="meta" className="space-y-6">
                     <MetaIntegrationsTab tier={tier} />
+                </TabsContent>
+
+                <TabsContent value="correo" className="space-y-6">
+                    <EmailCalendarIntegrationsTab />
                 </TabsContent>
 
                 <TabsContent value="cobros" className="space-y-6">

@@ -10,6 +10,7 @@ const {
     buildConnectStepRequirements,
     connectStepProgress,
     buildGoogleCalendarAuthUrl,
+    buildMicrosoftAuthUrl,
     CONTEXT_FIELD_LABELS,
     DEFAULT_LEAD_FIELDS,
     DYNAMIC_FIELD_PLACEHOLDERS,
@@ -223,31 +224,53 @@ const connectStatus = (overrides = {}) => ({
     metaAdsConfigured: false,
     metaCapiConfigured: false,
     googleCalendarConfigured: true,
+    microsoftConfigured: false,
+    emailProvider: "google",
+    calendarProvider: "google",
     notificationsConfigured: true,
     openaiBotConfigured: true,
     ...overrides,
 });
 
-test("connect step requirements include Google Calendar and Gmail for appointments", () => {
+test("connect step requirements include business email and calendar for appointments", () => {
     const incomplete = buildConnectStepRequirements(
         connectStatus({ googleCalendarConfigured: false }),
         "appointments",
     );
-    const gcal = incomplete.find((i) => i.key === "googleCalendar");
-    assert.equal(gcal.label, "Google Calendar y Gmail");
-    assert.equal(gcal.done, false);
-    assert.equal(gcal.optional, false);
+    const emailCalendar = incomplete.find((i) => i.key === "emailCalendar");
+    assert.equal(emailCalendar.label, "Correo y calendario del negocio");
+    assert.equal(emailCalendar.done, false);
+    assert.equal(emailCalendar.optional, false);
 
     const complete = buildConnectStepRequirements(connectStatus(), "appointments");
     assert.ok(complete.filter((item) => !item.optional).every((item) => item.done));
 });
 
-test("connect step requirements include Google Calendar and Gmail for meetings + notifications", () => {
-    const incomplete = buildConnectStepRequirements(
-        connectStatus({ googleCalendarConfigured: false, notificationsConfigured: false }),
+test("connect step requirements accept Microsoft as the active provider", () => {
+    const complete = buildConnectStepRequirements(
+        connectStatus({
+            googleCalendarConfigured: false,
+            microsoftConfigured: true,
+            emailProvider: "microsoft",
+            calendarProvider: "microsoft",
+        }),
         "meetings",
     );
-    assert.equal(incomplete.find((i) => i.key === "googleCalendar").label, "Google Calendar y Gmail");
+    assert.equal(complete.find((i) => i.key === "emailCalendar").done, true);
+});
+
+test("connect step requirements require the active calendar provider for meetings", () => {
+    const incomplete = buildConnectStepRequirements(
+        connectStatus({
+            googleCalendarConfigured: true,
+            microsoftConfigured: false,
+            emailProvider: "google",
+            calendarProvider: "microsoft",
+            notificationsConfigured: false,
+        }),
+        "meetings",
+    );
+    assert.equal(incomplete.find((i) => i.key === "emailCalendar").done, false);
     assert.equal(incomplete.find((i) => i.key === "notifications").done, false);
 
     const complete = buildConnectStepRequirements(connectStatus(), "meetings");
@@ -280,7 +303,7 @@ test("Meta Ads and Meta CAPI are optional requirements", () => {
     // Las obligatorias van primero: el acordeón abre por la primera pendiente y
     // no debe mandar al negocio a una tarjeta que puede saltarse.
     const requiredKeys = requirements.filter((item) => !item.optional).map((item) => item.key);
-    assert.deepEqual(requiredKeys, ["googleCalendar", "openaiBot", "notifications"]);
+    assert.deepEqual(requiredKeys, ["emailCalendar", "openaiBot", "notifications"]);
     assert.deepEqual(requirements.slice(0, 3).map((item) => item.key), requiredKeys);
 });
 
@@ -331,6 +354,23 @@ test("buildGoogleCalendarAuthUrl requests gmail.send + calendar for meetings", (
     const scope = new URL(url).searchParams.get("scope");
     assert.ok(scope.includes("https://www.googleapis.com/auth/gmail.send"));
     assert.ok(scope.includes("https://www.googleapis.com/auth/calendar"));
+});
+
+test("buildMicrosoftAuthUrl requests Graph mail calendar meetings and offline_access", () => {
+    const url = buildMicrosoftAuthUrl("tenant.example.com", "client-abc", "https://example.com/ms", "state-ms");
+    const parsed = new URL(url);
+    assert.equal(parsed.origin + parsed.pathname, "https://login.microsoftonline.com/tenant.example.com/oauth2/v2.0/authorize");
+    assert.equal(parsed.searchParams.get("client_id"), "client-abc");
+    assert.equal(parsed.searchParams.get("redirect_uri"), "https://example.com/ms");
+    assert.equal(parsed.searchParams.get("state"), "state-ms");
+    const scope = parsed.searchParams.get("scope");
+    assert.ok(scope.includes("offline_access"));
+    assert.ok(scope.includes("https://graph.microsoft.com/Mail.Send"));
+    assert.ok(scope.includes("https://graph.microsoft.com/Calendars.ReadWrite"));
+    assert.ok(scope.includes("https://graph.microsoft.com/OnlineMeetings.ReadWrite"));
+    assert.ok(scope.includes("https://graph.microsoft.com/User.Read"));
+    assert.equal(parsed.searchParams.get("response_type"), "code");
+    assert.equal(parsed.searchParams.get("response_mode"), "query");
 });
 
 test("BRE project creation accepts a trial inside its onboarding window", () => {

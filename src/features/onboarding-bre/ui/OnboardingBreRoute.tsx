@@ -47,8 +47,10 @@ import {
     requestActivation,
     saveBotOpenAiKey,
     saveGoogleCalendarCredential,
+    saveMicrosoftCredential,
     savePendingMetaAds,
     savePendingMetaCapi,
+    setIntegrationProviders,
     type OrganizationIntegrationsStatus,
 } from "@/infrastructure/supabase/OrganizationIntegrationsClient";
 import { CATALOG_DEFAULT_LIMITS, validateCatalogItems, type CatalogItem } from "@/domain/bre/catalog";
@@ -69,6 +71,11 @@ import { Textarea } from "@/components/ui/textarea";
 import { SectionCard } from "@/shared/ui/dashboard/SectionCard";
 import { PasswordInput } from "@/shared/ui/forms/PasswordInput";
 import { BrandPattern, BrandWordmark } from "@/shared/ui/brand";
+import {
+    EmailCalendarSetupPanel,
+    GoogleCalendarIntegrationCard as SharedGoogleCalendarIntegrationCard,
+    MicrosoftIntegrationCard,
+} from "@/shared/ui/integrations/EmailCalendarIntegrationCards";
 import { BUSINESS_DATA_CURRENCIES, emptyInternalBusinessData } from "@/domain/business/internalBusinessData";
 import type {
     BreAgendaConfigV1,
@@ -101,6 +108,7 @@ import {
     buildConnectStepRequirements,
     connectStepProgress,
     buildGoogleCalendarAuthUrl,
+    buildMicrosoftAuthUrl,
     buildSuggestedLocationsFromContext,
     emptyAgendaConfig,
     emptyLocation,
@@ -1228,7 +1236,7 @@ const BeforeStartStep = ({ onContinue }: { onContinue: () => void }) => (
                 { icon: Wifi, title: "Conexión estable", text: "El análisis público y la carga de documentos funcionan mejor con internet estable. Las redes sociales pueden tardar o bloquear lectura pública." },
                 { icon: Globe2, title: "Sitio web y redes públicas", text: "Ten listo tu sitio oficial y perfiles públicos. LinkedIn sigue marcado como Próximamente dentro del flujo." },
                 { icon: Receipt, title: "Datos internos", text: "Necesitarás ticket promedio, LTV, CAC y modelo de negocio. Estos datos no se pueden obtener de internet." },
-                { icon: CalendarDays, title: "Google", text: "Prepara una cuenta empresarial con Google Calendar y Gmail, además del cliente OAuth cuando llegues a Activación." },
+                { icon: CalendarDays, title: "Correo y calendario", text: "Prepara una cuenta empresarial de Google o Microsoft 365, además del cliente OAuth cuando llegues a Activación." },
                 { icon: Bot, title: "OpenAI del asistente", text: "Tu negocio debe traer su API key de OpenAI con saldo para que el asistente conversacional responda." },
                 { icon: Facebook, title: "Meta y WhatsApp", text: "Si usarás canales de Meta, prepara Business Manager, permisos de administrador, número de WhatsApp liberado y tokens permanentes." },
                 { icon: FileText, title: "Catálogo", text: "Si tienes productos o servicios, trae Excel, PDF, Word, CSV, TXT o MD con texto seleccionable, no escaneos." },
@@ -1646,6 +1654,8 @@ const GapsStep = ({ project, onContinue }: { project: OnboardingBreProjectV1; on
         </div>
     );
     const answeredCount = totalQuestions - project.dynamicQuestions.length;
+    const hasSuggestion = currentQuestion.suggestedValue !== null && currentQuestion.suggestedValue !== undefined && currentQuestion.reason !== "not_found";
+    const isSuggestionUnedited = hasSuggestion && (answers[currentQuestion.fieldKey] || "").trim() === valueToText(currentQuestion.suggestedValue).trim();
     return (
         <div className="mx-auto max-w-2xl space-y-6 animate-fade-in">
             {mutation.isPending && <LoadingOverlay label="Guardando respuesta..." />}
@@ -1668,9 +1678,16 @@ const GapsStep = ({ project, onContinue }: { project: OnboardingBreProjectV1; on
                         </div>
                     </div>
                     <div className="flex flex-wrap gap-2">
-                        {currentQuestion.suggestedValue !== null && currentQuestion.suggestedValue !== undefined && currentQuestion.reason !== "not_found" && <Button variant="outline" disabled={mutation.isPending} onClick={() => mutation.mutate({ fieldKey: currentQuestion.fieldKey, value: currentQuestion.suggestedValue, action: "confirm" })}><Check className="mr-2 h-4 w-4" />Confirmar sugerencia</Button>}
-                        <Button disabled={mutation.isPending || !answers[currentQuestion.fieldKey]?.trim()} onClick={() => mutation.mutate({ fieldKey: currentQuestion.fieldKey, value: editorValue(currentQuestion.suggestedValue, answers[currentQuestion.fieldKey]), action: "correct" })}>{mutation.isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Save className="mr-2 h-4 w-4" />}Guardar y continuar</Button>
+                        {hasSuggestion && <Button variant="outline" disabled={mutation.isPending || !isSuggestionUnedited} onClick={() => mutation.mutate({ fieldKey: currentQuestion.fieldKey, value: currentQuestion.suggestedValue, action: "confirm" })}><Check className="mr-2 h-4 w-4" />Confirmar sugerencia</Button>}
+                        <Button disabled={mutation.isPending || !answers[currentQuestion.fieldKey]?.trim() || isSuggestionUnedited} onClick={() => mutation.mutate({ fieldKey: currentQuestion.fieldKey, value: editorValue(currentQuestion.suggestedValue, answers[currentQuestion.fieldKey]), action: "correct" })}>{mutation.isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Save className="mr-2 h-4 w-4" />}Guardar y continuar</Button>
                     </div>
+                    {hasSuggestion && (
+                        <p className="text-xs text-muted-foreground">
+                            {isSuggestionUnedited
+                                ? "Este es el texto que encontramos automáticamente. Confírmalo tal cual, o corrígelo abajo para poder guardarlo."
+                                : "Modificaste el texto sugerido: guarda tu corrección para continuar."}
+                        </p>
+                    )}
                 </CardContent>
             </Card>
         </div>
@@ -3124,7 +3141,7 @@ const NotificationEmailsCard = ({
                 <CardTitle className="text-lg">Correos de notificación</CardTitle>
                 <CardDescription>
                     ¿A qué correo del negocio llega cada aviso del asistente? Puedes usar el mismo para los tres.
-                    Los avisos se envían desde el Gmail de tu negocio.
+                    Los avisos se envían desde el proveedor de correo activo de tu negocio.
                 </CardDescription>
             </CardHeader>
             <CardContent className="space-y-3">
@@ -3144,105 +3161,6 @@ const NotificationEmailsCard = ({
                     {saving ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Save className="mr-2 h-4 w-4" />}
                     Guardar correos
                 </Button>
-            </CardContent>
-        </Card>
-    );
-};
-
-const GoogleCalendarIntegrationCard = ({
-    objective,
-    configured,
-    credentialSaved,
-    savedClientId,
-    oauthStateToken,
-    oauthRedirectUrl,
-    onSaved,
-}: {
-    objective: BreOperationalObjective | null;
-    configured: boolean;
-    credentialSaved: boolean;
-    savedClientId: string | null;
-    oauthStateToken: string | null;
-    oauthRedirectUrl: string;
-    onSaved: () => void;
-}) => {
-    const [clientId, setClientId] = useState("");
-    const [clientSecret, setClientSecret] = useState("");
-    const [saving, setSaving] = useState(false);
-
-    const handleSave = async () => {
-        setSaving(true);
-        try {
-            await saveGoogleCalendarCredential(clientId.trim(), clientSecret.trim());
-            setClientId("");
-            setClientSecret("");
-            onSaved();
-            toast.success("Credenciales de Google guardadas");
-        } catch (err) {
-            toast.error(err instanceof Error ? err.message : "No se pudieron guardar las credenciales de Google.");
-        } finally {
-            setSaving(false);
-        }
-    };
-
-    const handleConnect = () => {
-        if (!savedClientId || !oauthStateToken) return;
-        window.location.assign(buildGoogleCalendarAuthUrl(savedClientId, oauthRedirectUrl, oauthStateToken, objective));
-    };
-
-    return (
-        <Card className="shadow-card animate-fade-in">
-            <CardHeader>
-                <CardTitle className="text-lg">Google Calendar y Gmail</CardTitle>
-                <CardDescription>
-                    Crea tu propio cliente OAuth2 de Google Cloud y comparte su Client ID y Client Secret. En Google Cloud Console habilita <strong>Google Calendar API y Gmail API en el mismo proyecto donde creaste tu cliente OAuth</strong>: así el asistente agenda tus citas o reuniones en Google Calendar y envía los correos desde tu propio Gmail.{" "}
-                    <a href="https://www.loom.com/share/55209fcdd3624b5ebe2bd6494ae81747" target="_blank" rel="noreferrer" className="underline">Ver video guía</a>
-                </CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-3">
-                {configured && (
-                    <Alert>
-                        <CheckCircle2 className="h-4 w-4" />
-                        <AlertTitle>Google conectado</AlertTitle>
-                    </Alert>
-                )}
-                {objective === "meetings" && (
-                    <Alert>
-                        <CalendarDays className="h-4 w-4" />
-                        <AlertTitle>Aquí se agendan tus reuniones</AlertTitle>
-                        <AlertDescription>Como tu objetivo es agendamiento de reuniones, la cuenta de Google que conectes aquí es la que usará el asistente: cada reunión se crea en el Google Calendar de esta cuenta y el link de Google Meet se genera automáticamente ahí.</AlertDescription>
-                    </Alert>
-                )}
-                <div className="space-y-2">
-                    <Label>OAuth Redirect URL</Label>
-                    <Input readOnly value={oauthRedirectUrl} onFocus={(event) => event.target.select()} />
-                    <p className="text-xs text-muted-foreground">
-                        Pega esta URL <span className="font-medium">tal cual</span> en Google Cloud Console → Credenciales → tu cliente OAuth,
-                        en <span className="font-medium">"URIs de redireccionamiento autorizados"</span> (no en "Orígenes autorizados de JavaScript"),
-                        sin barra al final. Si falta este paso, Google responde{" "}
-                        <span className="font-medium">Error 400: redirect_uri_mismatch</span> al conectar.
-                    </p>
-                </div>
-                <div className="space-y-2">
-                    <Label htmlFor="gcal-client-id">Client ID</Label>
-                    <Input id="gcal-client-id" value={clientId} onChange={(event) => setClientId(event.target.value)} placeholder={savedClientId || undefined} disabled={saving} />
-                </div>
-                <div className="space-y-2">
-                    <Label htmlFor="gcal-client-secret">Client Secret</Label>
-                    <PasswordInput id="gcal-client-secret" autoComplete="off" value={clientSecret} onChange={(event) => setClientSecret(event.target.value)} placeholder={credentialSaved ? "Reemplazar Client Secret" : undefined} disabled={saving} />
-                </div>
-                <Button size="sm" variant="outline" disabled={saving || !clientId.trim() || !clientSecret.trim()} onClick={handleSave}>
-                    {saving ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Save className="mr-2 h-4 w-4" />}
-                    Guardar credenciales de Google
-                </Button>
-                {credentialSaved && !configured && (
-                    <div className="space-y-2 rounded-lg border bg-muted/30 p-3">
-                        <p className="text-sm font-medium">Credencial guardada — falta conectar tu cuenta de Google para terminar.</p>
-                        <Button size="sm" disabled={!savedClientId || !oauthStateToken} onClick={handleConnect}>
-                            Conectar con Google
-                        </Button>
-                    </div>
-                )}
             </CardContent>
         </Card>
     );
@@ -3334,6 +3252,22 @@ const ConnectStep = ({ project }: { project: OnboardingBreProjectV1 }) => {
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
 
+    useEffect(() => {
+        const microsoftResult = searchParams.get("ms");
+        if (!microsoftResult) return;
+        if (microsoftResult === "connected") {
+            toast.success("Microsoft 365 conectado");
+            invalidateStatus();
+        } else if (microsoftResult === "error") {
+            toast.error("No se pudo conectar Microsoft 365. Intenta de nuevo.");
+        }
+        setManualActiveKey(null);
+        const next = new URLSearchParams(searchParams);
+        next.delete("ms");
+        setSearchParams(next, { replace: true });
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, []);
+
     const chatwootConfigured = Boolean(status?.chatwootConfigured);
     // hasOperationalDashboardAccess(accessState) used to be OR'd in here as a
     // fallback, but get_my_access_state() has the same billing-only shortcut
@@ -3348,6 +3282,9 @@ const ConnectStep = ({ project }: { project: OnboardingBreProjectV1 }) => {
     const metaAdsConfigured = Boolean(status?.metaAdsConfigured);
     const metaCapiConfigured = Boolean(status?.metaCapiConfigured);
     const googleCalendarConfigured = Boolean(status?.googleCalendarConfigured);
+    const microsoftConfigured = Boolean(status?.microsoftConfigured);
+    const emailProvider = status?.emailProvider ?? "google";
+    const calendarProvider = status?.calendarProvider ?? "google";
     const objective = project.operationalObjective?.objective ?? null;
     const notifQueryKey = ["onboarding-bre", "notification-emails"];
     const notifQuery = useQuery({
@@ -3360,7 +3297,16 @@ const ConnectStep = ({ project }: { project: OnboardingBreProjectV1 }) => {
     );
     const openaiBotConfigured = Boolean(status?.openaiBotConfigured);
     const requirements = buildConnectStepRequirements(
-        { metaAdsConfigured, metaCapiConfigured, googleCalendarConfigured, notificationsConfigured, openaiBotConfigured },
+        {
+            metaAdsConfigured,
+            metaCapiConfigured,
+            googleCalendarConfigured,
+            microsoftConfigured,
+            emailProvider,
+            calendarProvider,
+            notificationsConfigured,
+            openaiBotConfigured,
+        },
         objective,
     );
     // Solo las obligatorias deciden si el paso está completo: Meta Ads y Meta
@@ -3506,18 +3452,73 @@ const ConnectStep = ({ project }: { project: OnboardingBreProjectV1 }) => {
     const missingLabel = progress.missingLabels.length
         ? `Falta completar: ${progress.missingLabels.join(", ")}.`
         : "";
+    const handleConnectGoogle = () => {
+        if (!status?.googleCalendarClientId || !status.googleCalendarOAuthStateToken) return;
+        window.location.assign(buildGoogleCalendarAuthUrl(
+            status.googleCalendarClientId,
+            status.googleCalendarOAuthRedirectUrl,
+            status.googleCalendarOAuthStateToken,
+            objective,
+        ));
+    };
+    const handleConnectMicrosoft = () => {
+        if (!status?.microsoftTenantId || !status.microsoftClientId || !status.microsoftOAuthStateToken) return;
+        window.location.assign(buildMicrosoftAuthUrl(
+            status.microsoftTenantId,
+            status.microsoftClientId,
+            status.microsoftOAuthRedirectUrl,
+            status.microsoftOAuthStateToken,
+        ));
+    };
+    const googleIntegrationCard = (
+        <SharedGoogleCalendarIntegrationCard
+            objective={objective}
+            configured={googleCalendarConfigured}
+            credentialSaved={Boolean(status?.googleCalendarCredentialSaved)}
+            savedClientId={status?.googleCalendarClientId ?? null}
+            oauthRedirectUrl={status?.googleCalendarOAuthRedirectUrl ?? ""}
+            canConnect={Boolean(status?.googleCalendarClientId && status?.googleCalendarOAuthStateToken)}
+            onSave={async (clientId, clientSecret) => {
+                await saveGoogleCalendarCredential(clientId, clientSecret);
+                handleStepSaved();
+            }}
+            onConnect={handleConnectGoogle}
+        />
+    );
+    const microsoftIntegrationCard = (
+        <MicrosoftIntegrationCard
+            objective={objective}
+            configured={microsoftConfigured}
+            credentialSaved={Boolean(status?.microsoftCredentialSaved)}
+            savedClientId={status?.microsoftClientId ?? null}
+            savedTenantId={status?.microsoftTenantId ?? null}
+            connectedMailbox={status?.microsoftConnectedMailbox ?? null}
+            connectedDisplayName={status?.microsoftConnectedDisplayName ?? null}
+            oauthRedirectUrl={status?.microsoftOAuthRedirectUrl ?? ""}
+            canConnect={Boolean(status?.microsoftTenantId && status?.microsoftClientId && status?.microsoftOAuthStateToken)}
+            onSave={async (tenantId, clientId, clientSecret) => {
+                await saveMicrosoftCredential(tenantId, clientId, clientSecret);
+                handleStepSaved();
+            }}
+            onConnect={handleConnectMicrosoft}
+        />
+    );
     const stepBodies: Record<string, ReactNode> = {
         metaAds: <MetaAdsCard configured={metaAdsConfigured} onSaved={handleStepSaved} />,
         metaCapi: <MetaCapiCard project={project} adsConfigured={metaAdsConfigured} configured={metaCapiConfigured} onSaved={handleStepSaved} />,
-        googleCalendar: (
-            <GoogleCalendarIntegrationCard
+        emailCalendar: (
+            <EmailCalendarSetupPanel
                 objective={objective}
-                configured={googleCalendarConfigured}
-                credentialSaved={Boolean(status?.googleCalendarCredentialSaved)}
-                savedClientId={status?.googleCalendarClientId ?? null}
-                oauthStateToken={status?.googleCalendarOAuthStateToken ?? null}
-                oauthRedirectUrl={status?.googleCalendarOAuthRedirectUrl ?? ""}
-                onSaved={handleStepSaved}
+                googleConnected={googleCalendarConfigured}
+                microsoftConnected={microsoftConfigured}
+                emailProvider={emailProvider}
+                calendarProvider={calendarProvider}
+                googleCard={googleIntegrationCard}
+                microsoftCard={microsoftIntegrationCard}
+                onChangeProviders={async (providers) => {
+                    await setIntegrationProviders(providers);
+                    handleStepSaved();
+                }}
             />
         ),
         openaiBot: <OpenAiBotKeyCard configured={openaiBotConfigured} onSaved={handleStepSaved} />,

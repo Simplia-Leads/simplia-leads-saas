@@ -948,6 +948,9 @@ export interface ConnectStepIntegrationsStatus {
     metaAdsConfigured: boolean;
     metaCapiConfigured: boolean;
     googleCalendarConfigured: boolean;
+    microsoftConfigured: boolean;
+    emailProvider: "google" | "microsoft";
+    calendarProvider: "google" | "microsoft";
     /** Los 3 correos de aviso del bot (dudas/errores/cancelaciones) están configurados. */
     notificationsConfigured: boolean;
     /** API key de OpenAI del propio negocio: alimenta el bot conversacional de n8n. */
@@ -959,10 +962,10 @@ export interface ConnectStepIntegrationsStatus {
 // Todo lo de la app (dashboard, reportes, Asistente de Ventas) corre con una clave
 // aparte que crea y paga Simplia, y que se carga en /admin al activar; la IA de
 // esta configuración inicial usa la clave global de Simplia.
-// Google (OAuth propio del negocio) es obligatorio para AMBOS objetivos: el bot
-// envía los correos desde el Gmail del negocio y agenda citas o reuniones en su
-// Google Calendar. Una sola credencial OAuth cubre ambos usos (ver
-// buildGoogleCalendarAuthUrl).
+// El negocio debe conectar al menos un proveedor de correo/calendario para
+// ambos objetivos. Google y Microsoft pueden convivir; los interruptores
+// activos deciden qué cuenta envía correos y, para reuniones, qué calendario
+// crea el enlace.
 // Meta Ads Insights y Meta CAPI son OPCIONALES desde SL-PMO-014: un negocio que
 // no hace publicidad en Meta quedaba bloqueado sin poder entrar nunca al
 // dashboard. Se configuran cuando el negocio quiera desde /integraciones, que
@@ -971,12 +974,12 @@ export interface ConnectStepIntegrationsStatus {
 // primera pendiente, y no debe mandar al negocio a una tarjeta que puede saltarse.
 export const buildConnectStepRequirements = (
     status: ConnectStepIntegrationsStatus,
-    _objective: BreOperationalObjective | null | undefined,
+    objective: BreOperationalObjective | null | undefined,
 ): ConnectStepRequirement[] => [
     {
-        key: "googleCalendar",
-        label: "Google Calendar y Gmail",
-        done: status.googleCalendarConfigured,
+        key: "emailCalendar",
+        label: "Correo y calendario del negocio",
+        done: isEmailCalendarIntegrationSatisfied(status, objective),
         optional: false,
     },
     { key: "openaiBot", label: "API key de OpenAI", done: status.openaiBotConfigured, optional: false },
@@ -989,6 +992,20 @@ export const buildConnectStepRequirements = (
     { key: "metaAds", label: "Meta Ads Insights", done: status.metaAdsConfigured, optional: true },
     { key: "metaCapi", label: "Meta CAPI", done: status.metaCapiConfigured, optional: true },
 ];
+
+const isProviderConnected = (
+    status: Pick<ConnectStepIntegrationsStatus, "googleCalendarConfigured" | "microsoftConfigured">,
+    provider: "google" | "microsoft",
+): boolean => provider === "google" ? status.googleCalendarConfigured : status.microsoftConfigured;
+
+export const isEmailCalendarIntegrationSatisfied = (
+    status: Pick<ConnectStepIntegrationsStatus, "googleCalendarConfigured" | "microsoftConfigured" | "emailProvider" | "calendarProvider">,
+    objective: BreOperationalObjective | null | undefined,
+): boolean => {
+    if (!isProviderConnected(status, status.emailProvider)) return false;
+    if (objective === "meetings" && !isProviderConnected(status, status.calendarProvider)) return false;
+    return true;
+};
 
 export interface ConnectStepProgress {
     done: number;
@@ -1014,6 +1031,13 @@ export const connectStepProgress = (requirements: ConnectStepRequirement[]): Con
 
 const GOOGLE_GMAIL_SEND_SCOPE = "https://www.googleapis.com/auth/gmail.send";
 const GOOGLE_CALENDAR_OAUTH_SCOPE = "https://www.googleapis.com/auth/calendar";
+const MICROSOFT_GRAPH_SCOPES = [
+    "offline_access",
+    "https://graph.microsoft.com/Mail.Send",
+    "https://graph.microsoft.com/Calendars.ReadWrite",
+    "https://graph.microsoft.com/OnlineMeetings.ReadWrite",
+    "https://graph.microsoft.com/User.Read",
+];
 
 // Una sola credencial OAuth del negocio cubre el envío de correos del bot
 // (Gmail + Calendar para todos los objetivos) con el mismo redirect URI.
@@ -1043,4 +1067,22 @@ export const buildGoogleCalendarAuthUrl = (
         state: stateToken,
     });
     return `https://accounts.google.com/o/oauth2/v2/auth?${params.toString()}`;
+};
+
+export const buildMicrosoftAuthUrl = (
+    tenantId: string,
+    clientId: string,
+    redirectUri: string,
+    stateToken: string,
+): string => {
+    const params = new URLSearchParams({
+        client_id: clientId,
+        redirect_uri: redirectUri,
+        response_type: "code",
+        response_mode: "query",
+        scope: MICROSOFT_GRAPH_SCOPES.join(" "),
+        prompt: "select_account",
+        state: stateToken,
+    });
+    return `https://login.microsoftonline.com/${encodeURIComponent(tenantId)}/oauth2/v2.0/authorize?${params.toString()}`;
 };

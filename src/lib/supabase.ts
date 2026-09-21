@@ -18,10 +18,11 @@ if (!supabaseUrl || !supabaseAnonKey) {
 // the caller's own (chatwoot-proxy, organization-integrations-api,
 // generate-ai-report, invite-organization-member, payments-onboarding-api,
 // support-api, provider-status-api — las tres últimas permiten que
-// Facturación/Ayuda/avisos operativos funcionen bajo view-as
-// too, part of the CustomerAppShell reuse for the admin org view). Every
-// other Edge Function keeps its current CORS allow-list and behavior
-// untouched.
+// Facturación/Ayuda/avisos operativos funcionen bajo view-as too, part of the
+// CustomerAppShell reuse for the admin org view — and onboarding-bre-api,
+// añadida para que Ajustes → Asistente de Ventas también sea editable bajo
+// view-as, no solo visible). Every other Edge Function keeps its current
+// CORS allow-list and behavior untouched.
 const ADMIN_VIEW_EDGE_FUNCTIONS = [
   "chatwoot-proxy",
   "organization-integrations-api",
@@ -30,6 +31,7 @@ const ADMIN_VIEW_EDGE_FUNCTIONS = [
   "payments-onboarding-api",
   "support-api",
   "provider-status-api",
+  "onboarding-bre-api",
 ];
 const ADMIN_VIEW_HEADER_PATH_PATTERNS = [
   /\/rest\/v1\//,
