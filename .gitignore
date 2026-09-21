@@ -60,7 +60,13 @@ archive/
 docs/superpowers/
 
 # Claude Code local settings (puede contener historial de comandos con secretos)
-.claude/
+# Nota: se usa .claude/* (no .claude/) para no bloquear la recursión de git dentro del
+# directorio, o la excepción de abajo no podría re-incluir nada (regla de git: un
+# directorio ignorado por completo nunca se recorre, ni con patrones ! para su contenido).
+.claude/*
+# Excepción: skills del proyecto son documentación pura (sin credenciales), sí se versionan
+!.claude/skills/
+!.claude/skills/**
 
 # Supabase CLI local link/session state (se regenera con `supabase link`)
 supabase/.temp/
