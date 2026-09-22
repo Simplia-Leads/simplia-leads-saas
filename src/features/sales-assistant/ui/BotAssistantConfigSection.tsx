@@ -137,7 +137,7 @@ export const BotAssistantConfigSection = ({
                 </div>
                 <CardDescription>
                     Determina el flujo operativo y las integraciones de tu asistente. Puedes cambiarlo desde
-                    "Disponibilidad del asistente", pero implica volver a configurar {isAppointments ? 'agenda y datos del lead' : 'sedes, agenda y datos del lead'} y
+                    "Cuenta y objetivo", pero implica volver a configurar {isAppointments ? 'agenda y datos del lead' : 'sedes, agenda y datos del lead'} y
                     generar una versión nueva.
                 </CardDescription>
             </CardHeader>

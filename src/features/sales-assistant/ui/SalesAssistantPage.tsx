@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Bot, GitCompare, Loader2, Power, Undo2 } from 'lucide-react';
+import { Bot, GitCompare, KeyRound, Loader2, Power, Undo2 } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -257,13 +257,17 @@ export const SalesAssistantPage = () => {
                 propia pestaña para que se vea si el asistente está apagado sin tener que
                 entrar. */}
             <Tabs defaultValue="disponibilidad" className="space-y-6">
-                <TabsList className="grid h-auto w-full grid-cols-1 gap-1 sm:grid-cols-2 lg:w-auto">
+                <TabsList className="grid h-auto w-full grid-cols-1 gap-1 sm:grid-cols-3 lg:w-auto">
                     <TabsTrigger value="disponibilidad" className="gap-2">
                         <span
                             aria-hidden
                             className={`h-2 w-2 rounded-full ${settings.botEnabled ? 'bg-green-600' : 'bg-destructive'}`}
                         />
                         Disponibilidad del asistente
+                    </TabsTrigger>
+                    <TabsTrigger value="cuenta" className="gap-2">
+                        <KeyRound className="h-4 w-4" />
+                        Cuenta y objetivo
                     </TabsTrigger>
                     <TabsTrigger value="asistente" className="gap-2">
                         Configuración del asistente
@@ -327,6 +331,21 @@ export const SalesAssistantPage = () => {
                     saving={savingHours}
                     onSave={handleSaveServiceHours}
                 />
+            </TabsContent>
+
+            {/* SECCIÓN 2: cuenta y objetivo — la credencial de OpenAI del bot y el tipo de
+                flujo operativo (citas/reuniones) del negocio. Deliberadamente NO va dentro
+                de "Disponibilidad" (esa pestaña es solo encendido/horario, no cuentas ni
+                estructura) ni dentro de "Configuración del asistente" (bloqueada en trial —
+                una API key rota o un objetivo mal elegido son justo lo que un negocio en
+                prueba necesita poder arreglar; además cambiar el objetivo invalida
+                operational_completed_at, que es lo mismo que exige el guard de esa otra
+                pestaña — poner el botón ahí adentro lo autodestruiría al usarlo). */}
+            <TabsContent value="cuenta" className="space-y-4">
+                <p className="text-sm text-muted-foreground">
+                    La cuenta de OpenAI que paga las respuestas del asistente, y si tu negocio agenda
+                    citas presenciales o reuniones virtuales. Disponible también en prueba gratuita.
+                </p>
 
                 <OpenAiBotKeyCard configured={openaiBotConfigured} onSaved={loadOpenAiStatus} />
 
