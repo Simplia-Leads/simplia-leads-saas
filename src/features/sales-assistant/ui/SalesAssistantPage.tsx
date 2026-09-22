@@ -14,8 +14,10 @@ import {
 import { Switch } from '@/components/ui/switch';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { useAuth } from '@/context/useAuth';
+import { getIntegrationsStatus } from '@/infrastructure/supabase/OrganizationIntegrationsClient';
 import { PlanLockedOverlay } from '@/shared/ui/PlanLockedOverlay';
 import { PageHeader } from '@/shared/ui/brand';
+import { OpenAiBotKeyCard } from '@/shared/ui/integrations/OpenAiBotKeyCard';
 import {
     BLOCK_CHANGE_LABELS,
     canRollbackToVersion,
@@ -35,6 +37,7 @@ import {
     updateServiceHours,
 } from '../infrastructure/BotSettingsClient';
 import { BotAssistantConfigSection } from './BotAssistantConfigSection';
+import { ObjectiveSwitchCard } from './ObjectiveSwitchCard';
 import { ServiceHoursForm } from './ServiceHoursForm';
 
 interface SaveFeedback {
@@ -59,6 +62,17 @@ export const SalesAssistantPage = () => {
     const [diffVersionId, setDiffVersionId] = useState<string | null>(null);
     const [diff, setDiff] = useState<BotVersionComparison | null>(null);
     const [diffLoading, setDiffLoading] = useState(false);
+    const [openaiBotConfigured, setOpenaiBotConfigured] = useState(false);
+
+    const loadOpenAiStatus = useCallback(async () => {
+        try {
+            const status = await getIntegrationsStatus();
+            setOpenaiBotConfigured(Boolean(status.openaiBotConfigured));
+        } catch {
+            // Best-effort: si falla, la tarjeta simplemente se muestra como "no configurada"
+            // en vez de bloquear el resto de la pestaña de Disponibilidad.
+        }
+    }, []);
 
     const load = useCallback(async () => {
         setLoading(true);
@@ -81,7 +95,8 @@ export const SalesAssistantPage = () => {
 
     useEffect(() => {
         void load();
-    }, [load]);
+        void loadOpenAiStatus();
+    }, [load, loadOpenAiStatus]);
 
     const handleModuleSave = async (moduleKey: BotSettingsModuleKey, payload: Record<string, unknown>) => {
         setSaving(true);
@@ -308,6 +323,14 @@ export const SalesAssistantPage = () => {
                     serviceHours={settings.serviceHours}
                     saving={savingHours}
                     onSave={handleSaveServiceHours}
+                />
+
+                <OpenAiBotKeyCard configured={openaiBotConfigured} onSaved={loadOpenAiStatus} />
+
+                <ObjectiveSwitchCard
+                    projectId={settings.projectId}
+                    objective={settings.objective.objective}
+                    onChanged={load}
                 />
             </TabsContent>
 

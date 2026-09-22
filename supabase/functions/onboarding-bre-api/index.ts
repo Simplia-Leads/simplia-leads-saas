@@ -7138,6 +7138,15 @@ serve(async (req) => {
             assertDb(await bre.from("projects").update({
                 status: "objective_selected",
                 current_step: objective === "appointments" ? "locations" : "agenda",
+                // Cambiar el objetivo de un negocio YA activo borra sedes/agenda/
+                // campos del lead/estilo/prompt/matcher (invalidateFromObjective,
+                // arriba) — sin apagar el asistente, seguiría respondiendo con un
+                // prompt roto o inexistente hasta que alguien lo note. Apagarlo aquí
+                // es incondicional a propósito: durante el onboarding inicial el
+                // bot todavía no está encendido (no-op), y post-activación es
+                // exactamente el freno de seguridad que se necesita. Se reactiva a
+                // mano desde Asistente de Ventas una vez reconfigurado y publicado.
+                ...(changedObjective ? { bot_enabled: false } : {}),
             }).eq("id", project.id));
             assertDb(await bre.from("audit_logs").insert({
                 project_id: project.id,
