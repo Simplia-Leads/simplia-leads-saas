@@ -104,6 +104,17 @@ if (build.parameters.jsCode.includes(blockedW3TemplateGate)) {
   );
 }
 
+// Una misma conversacion/etapa solo puede entrar una vez al envio, aunque la
+// lectura de estados o signups devuelva items repetidos en el mismo tick.
+const dedupe = `const uniqueCandidates = new Map();
+for (const item of candidates) {
+  const value = item.json || {};
+  const key = String(value.state_id || value.contact_key || value.conversation_id || '') + ':' + String(value.action || '');
+  if (!uniqueCandidates.has(key)) uniqueCandidates.set(key, item);
+}
+return [...uniqueCandidates.values()];`;
+build.parameters.jsCode = build.parameters.jsCode.replace("return candidates;", dedupe);
+
 workflow.connections["Load Waitlist Signups"].main[0] = [{ node: "Load Giveaway Signups", type: "main", index: 0 }];
 workflow.connections["Load Giveaway Signups"] = { main: [[{ node: "Build Reminder Candidates", type: "main", index: 0 }]] };
 
