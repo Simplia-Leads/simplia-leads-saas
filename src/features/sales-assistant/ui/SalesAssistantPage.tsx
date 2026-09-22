@@ -212,6 +212,9 @@ export const SalesAssistantPage = () => {
                 <CardContent>
                     <p className="text-sm text-muted-foreground">
                         Podrás editar tu asistente desde aquí cuando esté generado y tu cuenta esté activada.
+                        Si acabas de cambiar el objetivo (citas ↔ reuniones), termina la configuración inicial
+                        —completar los datos del objetivo nuevo y generar la versión— y esta pantalla vuelve a
+                        habilitarse.
                     </p>
                 </CardContent>
             </Card>
@@ -330,7 +333,6 @@ export const SalesAssistantPage = () => {
                 <ObjectiveSwitchCard
                     projectId={settings.projectId}
                     objective={settings.objective.objective}
-                    onChanged={load}
                 />
             </TabsContent>
 

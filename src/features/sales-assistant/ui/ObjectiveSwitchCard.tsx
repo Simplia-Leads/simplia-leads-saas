@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { AlertTriangle, Loader2, RefreshCw } from 'lucide-react';
 import { toast } from 'sonner';
 import {
@@ -16,6 +17,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { onboardingProjectPath } from '@/app/routes';
 import { onboardingBreApiClient } from '@/features/onboarding-bre/infrastructure/OnboardingBreApiClient';
 
 type OperationalObjective = 'appointments' | 'meetings';
@@ -30,7 +32,6 @@ const CONFIRM_WORD = 'CAMBIAR';
 export interface ObjectiveSwitchCardProps {
     projectId: string;
     objective: OperationalObjective;
-    onChanged: () => void;
 }
 
 // Cambiar el objetivo operativo de un negocio YA activo estuvo, hasta ahora,
@@ -40,7 +41,8 @@ export interface ObjectiveSwitchCardProps {
 // ya existe y ya corre en producción dentro de save_operational_objective;
 // solo faltaba exponerla de forma segura y guiada en vez de dejarla
 // alcanzable en silencio por la URL vieja del wizard de onboarding.
-export const ObjectiveSwitchCard = ({ projectId, objective, onChanged }: ObjectiveSwitchCardProps) => {
+export const ObjectiveSwitchCard = ({ projectId, objective }: ObjectiveSwitchCardProps) => {
+    const navigate = useNavigate();
     const [open, setOpen] = useState(false);
     const [confirmText, setConfirmText] = useState('');
     const [saving, setSaving] = useState(false);
@@ -53,11 +55,20 @@ export const ObjectiveSwitchCard = ({ projectId, objective, onChanged }: Objecti
         try {
             await onboardingBreApiClient.saveOperationalObjective({ projectId, objective: nextObjective });
             toast.success(
-                `Objetivo cambiado a ${OBJECTIVE_LABEL[nextObjective]}. El asistente quedó desactivado — completa Sedes/Agenda/Campos del lead/Estilo para el nuevo objetivo en las demás pestañas y publica de nuevo antes de reactivarlo.`,
+                `Objetivo cambiado a ${OBJECTIVE_LABEL[nextObjective]}. Te llevamos a la configuración inicial para completar los datos del nuevo objetivo y generar la versión nueva.`,
             );
             setOpen(false);
             setConfirmText('');
-            onChanged();
+            // Hay que salir de esta página, no refrescarla: el cambio de objetivo
+            // deja `bre.projects.operational_completed_at` en null (cadena
+            // invalidateFromObjective -> ... -> invalidateGeneratedArtifacts), y el
+            // guard de TODAS las acciones de ajustes exige ese campo — así que
+            // Asistente de Ventas queda en 409 ("el bot aún no ha sido generado")
+            // hasta que se vuelva a generar. El wizard es el único flujo que pide
+            // los datos que faltan según el objetivo nuevo y regenera el prompt, y
+            // save_operational_objective ya dejó el proyecto posicionado en el paso
+            // correcto (`current_step` = locations para citas, agenda para reuniones).
+            navigate(onboardingProjectPath(projectId));
         } catch (err) {
             toast.error(err instanceof Error ? err.message : 'No se pudo cambiar el objetivo operativo.');
         } finally {
@@ -74,9 +85,10 @@ export const ObjectiveSwitchCard = ({ projectId, objective, onChanged }: Objecti
                 </CardTitle>
                 <CardDescription>
                     Tu asistente está configurado para <span className="font-medium">{OBJECTIVE_LABEL[objective]}</span>.
-                    Cambiarlo borra Sedes, Agenda, Campos del lead, Estilo y el prompt/matcher publicados — Catálogo,
-                    Preguntas filtro, Datos internos y el contexto analizado del negocio NO se tocan. El asistente se
-                    apaga automáticamente hasta que completes la configuración del nuevo objetivo y publiques de nuevo.
+                    Cambiarlo borra Sedes, Agenda, Campos del lead, Estilo y el prompt publicado — Catálogo,
+                    Preguntas filtro, Datos del negocio y el análisis de tu negocio NO se tocan. El asistente se apaga
+                    y te llevamos a la configuración inicial para completar los datos del nuevo objetivo y generar la
+                    versión nueva; esta pantalla vuelve a estar disponible cuando el asistente esté generado otra vez.
                 </CardDescription>
             </CardHeader>
             <CardContent>
@@ -97,11 +109,12 @@ export const ObjectiveSwitchCard = ({ projectId, objective, onChanged }: Objecti
                                     <p>Esto va a:</p>
                                     <ul className="list-disc space-y-1 pl-5">
                                         <li>Borrar Sedes, Agenda, Campos del lead y Estilo configurados para {OBJECTIVE_LABEL[objective]}.</li>
-                                        <li>Borrar el prompt y el matcher publicados — el asistente no tendrá una versión válida hasta que generes y publiques una nueva.</li>
+                                        <li>Borrar el prompt publicado — el asistente no tendrá una versión válida hasta que generes y publiques una nueva.</li>
                                         <li><span className="font-medium text-foreground">Apagar el asistente</span> de inmediato; no volverá a responder hasta que lo reactives a mano.</li>
                                         <li>Re-apuntar la conexión con Chatwoot al flujo de {OBJECTIVE_LABEL[nextObjective].toLowerCase()}.</li>
+                                        <li><span className="font-medium text-foreground">Llevarte a la configuración inicial</span>, que te irá pidiendo los datos que faltan para {OBJECTIVE_LABEL[nextObjective].toLowerCase()} y termina en el paso de generar la versión nueva.</li>
                                     </ul>
-                                    <p>Catálogo, Preguntas filtro, Datos internos y el contexto analizado del negocio no se borran.</p>
+                                    <p>Catálogo, Preguntas filtro, Datos del negocio y el análisis de tu negocio no se borran.</p>
                                     <div className="space-y-2 pt-2">
                                         <Label htmlFor="objective-confirm-word">
                                             Escribe <span className="font-mono font-semibold">{CONFIRM_WORD}</span> para confirmar

@@ -126,7 +126,9 @@ export const BotAssistantConfigSection = ({
             </div>
         )}
 
-        {/* Objetivo (inmutable) */}
+        {/* Objetivo: de solo lectura AQUÍ. Se cambia desde "Disponibilidad del asistente"
+            (ObjectiveSwitchCard), porque cambiarlo invalida sedes/agenda/campos del lead/
+            estilo/prompt y manda al negocio de vuelta a la configuración inicial. */}
         <Card>
             <CardHeader className="pb-3">
                 <div className="flex items-center gap-2">
@@ -134,8 +136,9 @@ export const BotAssistantConfigSection = ({
                     <Badge variant="secondary">{isAppointments ? 'Citas presenciales' : 'Reuniones virtuales'}</Badge>
                 </div>
                 <CardDescription>
-                    Definido al crear el proyecto; no se puede cambiar porque determina el flujo operativo y
-                    las integraciones de tu asistente.
+                    Determina el flujo operativo y las integraciones de tu asistente. Puedes cambiarlo desde
+                    "Disponibilidad del asistente", pero implica volver a configurar {isAppointments ? 'agenda y datos del lead' : 'sedes, agenda y datos del lead'} y
+                    generar una versión nueva.
                 </CardDescription>
             </CardHeader>
         </Card>
