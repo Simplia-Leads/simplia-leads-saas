@@ -343,7 +343,7 @@ export const SalesAssistantPage = () => {
                 pestaña — poner el botón ahí adentro lo autodestruiría al usarlo). */}
             <TabsContent value="cuenta" className="space-y-4">
                 <p className="text-sm text-muted-foreground">
-                    La cuenta de OpenAI que paga las respuestas del asistente, y si tu negocio agenda
+                    La cuenta de OpenAI que paga las respuestas de tu asistente, y si tu negocio agenda
                     citas presenciales o reuniones virtuales. Disponible también en prueba gratuita.
                 </p>
 
