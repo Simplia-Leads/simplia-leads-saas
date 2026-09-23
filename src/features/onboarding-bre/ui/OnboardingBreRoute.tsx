@@ -54,6 +54,7 @@ import {
 } from "@/infrastructure/supabase/OrganizationIntegrationsClient";
 import { CATALOG_DEFAULT_LIMITS, validateCatalogItems, type CatalogItem } from "@/domain/bre/catalog";
 import { emptyQualifyingTree, validateQualifyingTree, type QualifyingTree } from "@/domain/bre/qualifyingTree";
+import { collectQualifyingWarnings, qualifyingQuestionNumbering } from "@/domain/bre/qualifyingWarnings";
 import { CatalogEditor } from "@/shared/ui/catalog/CatalogEditor";
 import { QualifyingTreeEditor } from "@/shared/ui/qualifying/QualifyingTreeEditor";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -1860,6 +1861,8 @@ const QualifyingStep = ({ project, onSaved }: { project: OnboardingBreProjectV1;
     const queryClient = useQueryClient();
     const [tree, setTree] = useState<QualifyingTree>(project.qualifyingTree || emptyQualifyingTree());
     const [errors, setErrors] = useState<string[]>([]);
+    const numbering = useMemo(() => qualifyingQuestionNumbering(tree.questions), [tree.questions]);
+    const warnings = useMemo(() => collectQualifyingWarnings(tree), [tree]);
 
     const mutation = useMutation({
         mutationFn: () => onboardingBreApiClient.saveQualifyingTree(project.id, tree),
@@ -1900,10 +1903,23 @@ const QualifyingStep = ({ project, onSaved }: { project: OnboardingBreProjectV1;
                 </Alert>
             )}
 
+            {warnings.length > 0 && (
+                <Alert className="border-amber-200 bg-amber-50 text-amber-900">
+                    <AlertTitle>Avisos: esto no impide guardar, pero revísalo</AlertTitle>
+                    <AlertDescription>
+                        <ul className="list-disc space-y-1 pl-4">
+                            {warnings.map((warning) => <li key={warning.id}>{warning.message}</li>)}
+                        </ul>
+                    </AlertDescription>
+                </Alert>
+            )}
+
             <QualifyingTreeEditor
                 value={tree}
                 onChange={setTree}
                 catalogItemNames={(project.catalog?.items || []).map((item) => item.name).filter(Boolean)}
+                numbering={numbering}
+                warnings={warnings}
                 disabled={mutation.isPending}
             />
 

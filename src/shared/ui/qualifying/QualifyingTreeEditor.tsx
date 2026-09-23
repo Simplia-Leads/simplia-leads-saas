@@ -89,11 +89,33 @@ const ANSWER_KIND_HELP: Record<QualifyingEditorQuestion["answerKind"], string> =
     free_text: "Sin lista: el cliente escribe con sus palabras. Úsalo cuando no puedas prever las respuestas.",
 };
 
+/**
+ * Numeración real (P1..Pn) y avisos preventivos, calculados en el dominio
+ * (`src/domain/bre/qualifyingWarnings.ts`) y pasados como props porque este
+ * archivo vive en `shared/ui` y no puede importar de `domain/`. Los tipos se
+ * declaran aquí, estructuralmente iguales a los del dominio — igual que
+ * `QualifyingEditorValue` ya replica `QualifyingTree`.
+ */
+export interface QualifyingEditorNumbering {
+    number: number;
+    reachable: boolean;
+}
+
+export interface QualifyingEditorWarning {
+    id: string;
+    questionKey?: string;
+    message: string;
+}
+
 interface QualifyingTreeEditorProps {
     value: QualifyingEditorValue;
     onChange: (value: QualifyingEditorValue) => void;
     /** Nombres del catálogo, para sugerir valores de `producto_interes`. */
     catalogItemNames?: string[];
+    /** Numeración real por `nodeKey`. Sin ella, la tarjeta cae a la posición en la lista (comportamiento previo). */
+    numbering?: Record<string, QualifyingEditorNumbering>;
+    /** Avisos que no impiden guardar; los que traen `questionKey` se muestran dentro de esa tarjeta. */
+    warnings?: QualifyingEditorWarning[];
     disabled?: boolean;
 }
 
@@ -141,7 +163,7 @@ const uniqueKey = (base: string, taken: Set<string>): string => {
     return candidate;
 };
 
-export const QualifyingTreeEditor = ({ value, onChange, catalogItemNames = [], disabled }: QualifyingTreeEditorProps) => {
+export const QualifyingTreeEditor = ({ value, onChange, catalogItemNames = [], numbering, warnings, disabled }: QualifyingTreeEditorProps) => {
     const { config, questions } = value;
 
     const update = (patch: Partial<QualifyingEditorValue>) => onChange({ ...value, ...patch });
@@ -238,12 +260,19 @@ export const QualifyingTreeEditor = ({ value, onChange, catalogItemNames = [], d
             {config.enabled ? (
                 <>
                     <div className="space-y-4">
-                        {questions.map((question, questionIndex) => (
+                        {questions.map((question, questionIndex) => {
+                            const entry = numbering?.[question.nodeKey];
+                            const questionWarnings = warnings?.filter((warning) => warning.questionKey === question.nodeKey) ?? [];
+                            return (
                             <Card key={question.nodeKey} className="border-[#DFDDED]">
                                 <CardContent className="space-y-4 pt-6">
                                     <div className="flex items-center gap-2">
-                                        <Badge variant={question.isRoot ? "default" : "outline"}>
-                                            {question.isRoot ? "Primera pregunta" : `Pregunta ${questionIndex + 1}`}
+                                        <Badge variant={entry && !entry.reachable ? "destructive" : question.isRoot ? "default" : "outline"}>
+                                            {question.isRoot
+                                                ? "Primera pregunta"
+                                                : entry
+                                                    ? (entry.reachable ? `Pregunta ${entry.number}` : "No alcanzable")
+                                                    : `Pregunta ${questionIndex + 1}`}
                                         </Badge>
                                         {!question.isRoot ? (
                                             <Button type="button" variant="ghost" size="sm" disabled={disabled} onClick={() => setRoot(questionIndex)}>
@@ -260,6 +289,12 @@ export const QualifyingTreeEditor = ({ value, onChange, catalogItemNames = [], d
                                             </Button>
                                         </div>
                                     </div>
+
+                                    {questionWarnings.length > 0 ? (
+                                        <div className="space-y-1 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
+                                            {questionWarnings.map((warning) => <p key={warning.id}>{warning.message}</p>)}
+                                        </div>
+                                    ) : null}
 
                                     <div className="space-y-2">
                                         <Label>Pregunta</Label>
@@ -293,7 +328,7 @@ export const QualifyingTreeEditor = ({ value, onChange, catalogItemNames = [], d
                                                     </Label>
                                                     <p className="mt-1 text-xs text-[#5F6F8C]">
                                                         {question.isRequired
-                                                            ? "Activado: si el cliente contesta otra cosa, el asistente vuelve a preguntar y NO agenda hasta obtener una respuesta válida. Si insiste en algo que no encaja, responde con la plantilla de «no aplica» y no ofrece agenda."
+                                                            ? "Activado: si el cliente contesta otra cosa, el asistente reformula y repite las opciones. Solo al SEGUNDO intento fallido responde con la plantilla de «no aplica» y no agenda hasta ahí — nunca se traba para siempre. Eso sí: si el tope de preguntas (más abajo) no deja llegar a esta pregunta, deja de bloquear igual."
                                                             : "Desactivado: si el cliente contesta otra cosa, el asistente da la pregunta por perdida y continúa con el agendamiento, sin volver a preguntarla."}
                                                     </p>
                                                 </div>
@@ -490,7 +525,8 @@ export const QualifyingTreeEditor = ({ value, onChange, catalogItemNames = [], d
                                     )}
                                 </CardContent>
                             </Card>
-                        ))}
+                            );
+                        })}
                     </div>
 
                     {questions.length < 20 ? (
@@ -504,7 +540,12 @@ export const QualifyingTreeEditor = ({ value, onChange, catalogItemNames = [], d
                         un árbol que todavía no estaba armado. */}
                     {questions.length ? (
                         <div className="space-y-2 rounded-lg border border-[#DFDDED] bg-white p-4">
-                            <Label className="text-sm font-semibold text-[#071D4F]">¿Cuántas de estas preguntas puede hacer en una conversación?</Label>
+                            <Label className="text-sm font-semibold text-[#071D4F]">¿Cuántas preguntas, como máximo, le hace a UN cliente en UNA conversación?</Label>
+                            <p className="text-xs text-[#5F6F8C]">
+                                Tienes {questions.length} {questions.length === 1 ? "pregunta configurada" : "preguntas configuradas"} en total, pero no todas se le hacen a cada
+                                cliente — el asistente sigue el árbol según lo que va respondiendo. Este número es el tope: la cantidad máxima de esas
+                                preguntas que le hace a una misma persona antes de continuar con el agendamiento, así falten preguntas del árbol por hacer.
+                            </p>
                             <Select
                                 value={config.askAllQuestions ? ASK_ALL : String(Math.min(config.maxQuestionsPerConversation, questions.length))}
                                 disabled={disabled}
@@ -526,8 +567,8 @@ export const QualifyingTreeEditor = ({ value, onChange, catalogItemNames = [], d
                             </Select>
                             <p className="text-xs text-[#5F6F8C]">
                                 {config.askAllQuestions
-                                    ? "El asistente recorrerá el árbol completo por el camino que corresponda. Si añades preguntas, el tope sube solo."
-                                    : "Evita que la conversación se convierta en un interrogatorio. Si el tope impide llegar a una pregunta, esa pregunta deja de bloquear el agendamiento."}
+                                    ? "Sin límite: el asistente hace todas las preguntas que le correspondan según el camino del árbol, sin detenerse antes. Si agregas más preguntas después, el tope sube solo — no hay que volver a configurarlo."
+                                    : "El asistente se detiene en ese número y sigue con el agendamiento, aunque el árbol tuviera más preguntas por hacer. Evita que la conversación se sienta como un interrogatorio. Importante: si una pregunta marcada como \"bloqueante\" queda fuera de este tope (no le alcanzó tiempo de hacerla), esa pregunta deja de bloquear — el cliente nunca se queda trabado sin poder agendar por un tope bajo."}
                             </p>
                         </div>
                     ) : null}

@@ -2,8 +2,8 @@
 
 | | |
 |---|---|
-| **Versión** | 1.2 |
-| **Fecha** | 2026-08-24 |
+| **Versión** | 1.3 |
+| **Fecha** | 2026-09-22 |
 | **Estado** | Implantado y verificado en producción, ingesta de documentos incluida. |
 | **Alcance** | Onboarding, Ajustes → Asistente de Ventas, compilador de prompt, los dos workflows de n8n |
 
@@ -239,16 +239,27 @@ usuario": escribir "Clasificacion del lead: C" ahi seria ensenarle al cliente
 como lo puntuamos. Sigue en `QUALIFYING_CAPTURE_VARIABLES` y en el CHECK de la
 tabla para no romper arboles antiguos, pero el editor ya no la ofrece.
 
-**Limite conocido y aceptado: solo se guarda si el lead AGENDA.** El unico punto
-que n8n parsea es la confirmacion, asi que un lead que responde el arbol y se cae
-antes de agendar **no deja rastro** — incluido `producto_interes`, que ya
-funcionaba asi. Se evaluo enganchar `EXTRAER_DATOS_TEMPRANO`, que si corre en
-cada turno, y **no sirve**: trabaja con regex sobre el mensaje crudo del usuario,
-y una respuesta como «2» o «quiero el de vehiculo» no se puede resolver al valor
-canonico sin saber que pregunta estaba activa, cosa que solo sabe el modelo. La
-alternativa seria que el bot dejara una **nota privada** en Chatwoot por turno;
-esta descartada por ahora (un nodo mas por workflow y mas superficie de prompt,
-con el riesgo del 27), no por imposible.
+**Limite conocido y aceptado: solo se guarda si el lead AGENDA — con UNA
+excepcion.** El unico punto que n8n parsea para las otras tres variables es la
+confirmacion, asi que un lead que responde el arbol y se cae antes de agendar
+**no deja rastro** de `necesidad_principal`, `volumen_o_frecuencia` ni
+`rango_inversion`.
+
+**Correccion (2026-09-22): el parrafo anterior de esta seccion decia que
+enganchar `EXTRAER_DATOS_TEMPRANO` "no sirve" en general, y eso ya no es del
+todo cierto — `N8N_WORKFLOW.md` §40 lo hizo funcionar para `producto` desde
+2026-08-25.** La razon por la que SI funciona ahi y no se generaliza sola a las
+demas: `producto_valores` (la consulta en `Resolve Business`) une los
+`capture_value` del arbol con los nombres del catalogo, y el extractor compara
+el mensaje crudo del turno contra esa lista de **valores ya conocidos** —no
+necesita saber que pregunta estaba activa, solo si el texto menciona uno de esos
+valores. Eso resuelve «quiero el de vehiculo» sin contexto. Pero **no** resuelve
+un «2» a secas (sin la pregunta activa no hay a que se refiere), ni sirve para
+`necesidad_principal`/`volumen_o_frecuencia`/`rango_inversion`, que son texto
+libre sin una lista cerrada de valores contra la que emparejar. La alternativa
+seria que el bot dejara una **nota privada** en Chatwoot por turno para esas
+tres; sigue descartada por ahora (un nodo mas por workflow y mas superficie de
+prompt, con el riesgo del §27), no por imposible.
 
 **Paridad obligatoria.** `tests/features/qualifyingCapturesParity.test.mjs`
 comprueba que el dominio, su espejo Deno, el editor y el catalogo de atributos de
@@ -330,6 +341,85 @@ elegía sobre un árbol que todavía no estaba armado. "Responder todas" se guar
 como el booleano `ask_all_questions` y no como el conteo del momento — el negocio
 sigue añadiendo preguntas después de elegir, y un número guardado dejaría el tope
 desfasado en silencio en cuanto añadiera la siguiente.
+
+### 5.4 Numeración real (P1..Pn) y avisos preventivos en el editor (2026-09-22)
+
+**El bug**: el editor mostraba cada tarjeta como `Pregunta ${posición en la
+lista}`, pero el prompt numera P1..Pn por **recorrido desde la raíz** (BFS,
+`orderQualifyingQuestions` — ver §5.1). En cuanto el árbol se ramifica, esos dos
+órdenes **no coinciden**: la raíz enlaza a sus opciones en el orden en que están
+declaradas dentro de esa pregunta, no en el orden en que las preguntas destino
+aparecen en la lista del editor. Un negocio configurando el tope ("¿cuántas
+preguntas como máximo?") creía estar cortando después de una pregunta concreta
+que veía en pantalla, cuando el corte real caía en otra.
+
+**El fix**: `src/domain/bre/qualifyingWarnings.ts` (nuevo, solo frontend —
+**deliberadamente sin espejo en `supabase/functions/_shared/`**, porque el
+backend nunca lee esto; no lo repliques a Deno) expone
+`qualifyingQuestionNumbering()`, que reusa el mismo `orderQualifyingQuestions`
+que ya usa `buildQualifyingTreeBlock` para numerar el prompt — así el badge que
+ve el negocio es **siempre** el mismo número P que recibe el modelo. Una
+pregunta sin ningún camino desde la raíz (huérfana) se marca "No alcanzable" en
+vez de un número que confundiría más de lo que ayuda.
+
+`QualifyingTreeEditor.tsx` sigue sin poder importar de `src/domain/` (vive en
+`shared/ui`), así que la numeración y los avisos se calculan en los dos
+consumidores (`OnboardingBreRoute.tsx`, `BotCatalogForms.tsx`) y se pasan como
+props — mismo patrón que ya usaban los errores de `validateQualifyingTree`.
+
+**Avisos preventivos nuevos** (`collectQualifyingWarnings()`), deliberadamente
+**NO bloqueantes** — nunca aparecen en `validateQualifyingTree` ni impiden
+guardar, se muestran en un panel ámbar aparte:
+
+1. **Bloqueante fuera del alcance del tope**: la profundidad mínima (BFS) de una
+   pregunta `isRequired` supera el tope efectivo — esa pregunta nunca se
+   alcanza, pase lo que responda el cliente, y deja de bloquear nada.
+2. **Rama más larga que el tope**: `qualifyingTreeDepth > tope` con
+   `ask_all_questions` apagado — algunos clientes no llegan a las últimas
+   preguntas de su rama.
+3. **Pregunta de texto libre sin `captureVariable`**: se pregunta y la
+   respuesta se descarta.
+4. **Dos opciones con el mismo texto** dentro de una pregunta (comparado sin
+   mayúsculas ni espacios) — la validación solo detecta `optionKey` duplicada,
+   no que el cliente vea el mismo texto dos veces.
+5. **Captura a una variable que no se persiste** (hoy solo
+   `lead_clasificacion`, ver §5.1.1) — el dato se guarda a nivel de árbol pero
+   no llega a ningún lado, igual que si no se hubiera capturado.
+
+Con `ask_all_questions` activo, los avisos 1 y 2 nunca aplican: el tope
+efectivo es entonces el total de preguntas del árbol, que por construcción no
+puede ser menor que ninguna profundidad real.
+
+Cubierto por `tests/domain/qualifyingWarnings.test.mjs` — el primer caso es,
+a propósito, un árbol cuyo orden de lista difiere del BFS, para fijar el bug de
+raíz.
+
+### 5.5 Deuda conocida en el prompt compilado — no cerrada en esta pasada (2026-09-22)
+
+La corrección de §5.4 es **solo de interfaz**: no toca `buildQualifyingTreeBlock`
+ni el prompt que recibe el modelo, así que ningún negocio necesita regenerar su
+versión. Auditando las tres capas (prompt, editor, runtime) para ese trabajo
+salieron a la luz tres huecos reales en la lógica del prompt que quedan
+documentados aquí, sin cerrar, porque cerrarlos exige tocar el prompt y
+verificarlo con la batería conversacional (costo + aprobación explícita, ver
+`CLAUDE.md`):
+
+1. **Una pregunta NO bloqueante sin coincidencia puede calificar a un lead que
+   no contestó.** Sin coincidencia en una pregunta no bloqueante manda a
+   FIN DE RAMA de inmediato (§5.0); y toda rama que termina sin pasar por
+   `DESCALIFICA` dispara `PLANTILLA_LEAD_CALIFICADO` (§5.1, regla de
+   `DEFINICION_OPERATIVA_SQL_v1.0.md` §9). Combinadas: un lead que ignoró la
+   pregunta recibe el mismo mensaje que uno que sí calificó.
+2. **El tope cortando a mitad de rama no tiene regla explícita.** Cuando el
+   asistente se detiene por el tope (§5.4, aviso 2) no hay FIN DE RAMA, y
+   ninguna instrucción del bloque dice si corresponde enviar
+   `PLANTILLA_LEAD_CALIFICADO` en ese caso — queda al criterio del modelo, no
+   es determinista.
+3. **Contradicción en `multi_choice`** (§5.1): "manda la opción que aparezca
+   PRIMERO en la lista" compite con "solo descalifica si TODAS las elegidas
+   descalifican". Si la primera opción marcada descalifica y otra de las
+   elegidas continúa, las dos reglas piden desenlaces distintos y no hay
+   desempate.
 
 ## 6. n8n
 
