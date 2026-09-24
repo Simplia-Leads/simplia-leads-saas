@@ -1,6 +1,8 @@
-// Meta tokens al Vault (SL-PMO-009 C07, Release 1). cw.meta_ads_configs /
-// cw.meta_capi_configs siguen keyed por chatwoot account_id (bigint), pero el
-// Vault está keyed por organization_id — este módulo hace ese puente.
+// Meta tokens al Vault (SL-PMO-009 C07, Release 1). Todo va keyed por
+// organization_id: cw.meta_ads_configs / cw.meta_capi_configs también, desde el
+// incidente 2026-09-24 (antes iban por chatwoot account_id, que NO identifica a
+// un negocio: dos Chatwoot self-hosted pueden compartir la cuenta 1). El
+// negocio lo resuelve el llamador desde la sesión (_shared/request-organization.ts).
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import type { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import type { Database } from "./database.types.ts";
@@ -9,18 +11,6 @@ type SupabaseClient = ReturnType<typeof createClient<Database>>;
 export type MetaSecretKey = "meta_ads_access_token" | "meta_capi_access_token";
 
 const cleanText = (value: unknown) => String(value ?? "").trim();
-
-export const resolveOrganizationIdForAccount = async (
-    supabase: SupabaseClient,
-    accountId: number,
-): Promise<string | null> => {
-    const { data, error } = await supabase.rpc("organization_id_for_chatwoot_account", {
-        p_chatwoot_account_id: accountId,
-    });
-    if (error) return null;
-    const organizationId = cleanText(data);
-    return organizationId || null;
-};
 
 /**
  * Lectura vault-first con fallback a la columna en texto plano de

@@ -171,6 +171,17 @@ const REGLAS = [
         detalle: (w) => `alimentan a Variables: ${alimentadores(w, "Variables").join(", ") || "nadie"}`,
     },
     {
+        id: "§54 la configuración de Meta se une por negocio, no por account_id",
+        ambos: true,
+        porque: "cw.meta_capi_configs / cw.meta_ads_configs son únicas por organization_id desde el 2026-09-24. Unir por account_id hace que dos negocios en Chatwoot self-hosted distintos (ambos cuenta 1) lean el dataset y el token de Meta del otro.",
+        check: (w) => {
+            const q = nodo(w, "Resolve Business").parameters?.query ?? "";
+            return /mcc\.organization_id = oca\.organization_id/.test(q)
+                && /mac\.organization_id = oca\.organization_id/.test(q)
+                && !/mcc\.account_id|mac\.account_id/.test(q);
+        },
+    },
+    {
         id: "§5 el evento Meta sale de Variables, no de literales",
         ambos: true,
         porque: "Si el dataset o el token vuelven a quedar escritos a mano en el nodo, TODOS los negocios mandarían sus conversiones a la cuenta de Meta de uno solo.",

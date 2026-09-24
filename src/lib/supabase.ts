@@ -21,8 +21,11 @@ if (!supabaseUrl || !supabaseAnonKey) {
 // Facturación/Ayuda/avisos operativos funcionen bajo view-as too, part of the
 // CustomerAppShell reuse for the admin org view — and onboarding-bre-api,
 // añadida para que Ajustes → Asistente de Ventas también sea editable bajo
-// view-as, no solo visible). Every other Edge Function keeps its current
-// CORS allow-list and behavior untouched.
+// view-as, no solo visible). meta-capi y meta-campaign-insights se sumaron el
+// 2026-09-24: desde el incidente de colisión de account_id resuelven el
+// negocio por la sesión (o por este header), nunca por el accountId del
+// cliente. Every other Edge Function keeps its current CORS allow-list and
+// behavior untouched.
 const ADMIN_VIEW_EDGE_FUNCTIONS = [
   "chatwoot-proxy",
   "organization-integrations-api",
@@ -32,6 +35,8 @@ const ADMIN_VIEW_EDGE_FUNCTIONS = [
   "support-api",
   "provider-status-api",
   "onboarding-bre-api",
+  "meta-capi",
+  "meta-campaign-insights",
 ];
 const ADMIN_VIEW_HEADER_PATH_PATTERNS = [
   /\/rest\/v1\//,

@@ -2437,7 +2437,8 @@ serve(async (req) => {
 
             // El cliente PUDO guardar su Meta durante el onboarding en staging
             // (la cuenta de Chatwoot no existía todavía). Ahora que existe, se
-            // copia a las tablas reales keyed por account_id.
+            // copia a las tablas reales, keyed por NEGOCIO (nunca por account_id:
+            // dos Chatwoot self-hosted pueden compartir la cuenta 1, incidente 2026-09-24).
             //
             // Meta es opcional (SL-PMO-014): que no haya nada en staging es un
             // caso normal y no genera ni advertencia ni error. Lo que sí se
@@ -2459,17 +2460,19 @@ serve(async (req) => {
                 const cw = supabase.schema("cw");
                 if (cleanText(pendingMeta?.ad_account_id) && cleanText(pendingMeta?.access_token)) {
                     const { error: adsError } = await cw.from("meta_ads_configs").upsert({
+                        organization_id: targetOrganizationId,
                         account_id: accountId,
                         ad_account_id: cleanText(pendingMeta!.ad_account_id),
                         access_token: cleanText(pendingMeta!.access_token),
                         token_last_four: cleanText(pendingMeta!.access_token).slice(-4),
                         enabled: true,
                         configured_at: new Date().toISOString(),
-                    }, { onConflict: "account_id" });
+                    }, { onConflict: "organization_id" });
                     if (adsError) throw new Error(`Meta Ads: ${adsError.message}`);
                 }
                 if (cleanText(pendingMeta?.dataset_id) && cleanText(pendingMeta?.access_token)) {
                     const { error: capiError } = await cw.from("meta_capi_configs").upsert({
+                        organization_id: targetOrganizationId,
                         account_id: accountId,
                         dataset_id: cleanText(pendingMeta!.dataset_id),
                         access_token: cleanText(pendingMeta!.access_token),
@@ -2478,7 +2481,7 @@ serve(async (req) => {
                         system_name: cleanText(pendingMeta!.system_name) || "Simplia Leads",
                         enabled: true,
                         configured_at: new Date().toISOString(),
-                    }, { onConflict: "account_id" });
+                    }, { onConflict: "organization_id" });
                     if (capiError) throw new Error(`Meta CAPI: ${capiError.message}`);
                 }
             } catch (metaCopyError) {

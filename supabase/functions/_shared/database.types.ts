@@ -4762,6 +4762,7 @@ export type Database = {
           id: string
           token_last_four: string
           updated_at: string
+          organization_id: string
         }
         Insert: {
           access_token?: string | null
@@ -4775,6 +4776,7 @@ export type Database = {
           id?: string
           token_last_four?: string
           updated_at?: string
+          organization_id: string
         }
         Update: {
           access_token?: string | null
@@ -4788,6 +4790,7 @@ export type Database = {
           id?: string
           token_last_four?: string
           updated_at?: string
+          organization_id?: string
         }
         Relationships: []
       }
@@ -5014,6 +5017,7 @@ export type Database = {
           test_event_code: string
           token_last_four: string
           updated_at: string
+          organization_id: string
         }
         Insert: {
           access_token?: string | null
@@ -5036,6 +5040,7 @@ export type Database = {
           test_event_code?: string
           token_last_four?: string
           updated_at?: string
+          organization_id: string
         }
         Update: {
           access_token?: string | null
@@ -5058,6 +5063,7 @@ export type Database = {
           test_event_code?: string
           token_last_four?: string
           updated_at?: string
+          organization_id?: string
         }
         Relationships: []
       }
@@ -5077,6 +5083,7 @@ export type Database = {
           sent_at: string | null
           status: string
           test_mode: boolean
+          organization_id: string | null
         }
         Insert: {
           account_id?: number
@@ -5093,6 +5100,7 @@ export type Database = {
           sent_at?: string | null
           status?: string
           test_mode?: boolean
+          organization_id?: string | null
         }
         Update: {
           account_id?: number
@@ -5109,6 +5117,7 @@ export type Database = {
           sent_at?: string | null
           status?: string
           test_mode?: boolean
+          organization_id?: string | null
         }
         Relationships: []
       }

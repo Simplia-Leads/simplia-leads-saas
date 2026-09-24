@@ -6,14 +6,18 @@ import type { Database } from "../_shared/database.types.ts";
 import {
     deleteMetaAccessToken,
     getMetaAccessToken,
-    resolveOrganizationIdForAccount,
     setMetaAccessToken,
 } from "../_shared/meta-secrets.ts";
 import { isTrialOrganization } from "../_shared/plan-tier.ts";
+import {
+    accountIdMatchesOrganization,
+    hasOperationalOrganizationAccess,
+    resolveRequestOrganization,
+} from "../_shared/request-organization.ts";
 
 const corsHeaders = {
     "Access-Control-Allow-Origin": "*",
-    "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+    "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type, x-admin-view-account, x-admin-view-organization",
 };
 
 type SupabaseClient = ReturnType<typeof createClient<Database>>;
@@ -102,24 +106,6 @@ const sha256Hex = async (value: string) => {
         .join("");
 };
 
-const getAuthProfile = async (supabase: SupabaseClient, authHeader: string | null) => {
-    const jwt = cleanText(authHeader).replace(/^Bearer\s+/i, "");
-    if (!jwt) return null;
-
-    const { data: userData, error: userError } = await supabase.auth.getUser(jwt);
-    if (userError || !userData.user) return null;
-
-    const { data, error } = await supabase
-        .from("user_profiles")
-        .select("role")
-        .eq("id", userData.user.id)
-        .maybeSingle();
-
-    if (error) return null;
-    const role = cleanText((data as { role?: unknown } | null)?.role) || null;
-    return { userId: userData.user.id, role };
-};
-
 // Union con permissions.ts del frontend (que solo listaba company_owner) en
 // vez de reemplazo — evita que un negocio cuyo user_profiles.role sea
 // company_owner (en vez de company_admin, el valor que hoy pone
@@ -130,37 +116,14 @@ const canConfigureMetaCapi = (role: string | null) =>
 const canSendMetaCapi = (role: string | null) =>
     role === "platform_admin" || role === "company_owner" || role === "company_admin" || role === "operator";
 
-const hasOperationalAccountAccess = async (
-    supabase: SupabaseClient,
-    profile: { userId: string; role: string | null },
-    accountId: number,
-) => {
-    if (profile.role === "platform_admin") return true;
-    const { data: mapping } = await supabase
-        .from("organization_chatwoot_accounts")
-        .select("organization_id")
-        .eq("chatwoot_account_id", accountId)
-        .maybeSingle();
-    const organizationId = cleanText((mapping as UnknownRecord | null)?.organization_id);
-    if (!organizationId) return false;
-    const [{ count: memberships }, { data: operationalAccess }] = await Promise.all([
-        supabase
-            .from("organization_members")
-            .select("organization_id", { count: "exact", head: true })
-            .eq("organization_id", organizationId)
-            .eq("user_id", profile.userId)
-            .eq("status", "active"),
-        supabase.rpc("organization_has_operational_access", { p_organization_id: organizationId }),
-    ]);
-    return (memberships ?? 0) === 1 && operationalAccess === true;
-};
-
-const readMetaCapiConfig = async (supabase: SupabaseClient, accountId: number) => {
+// Por NEGOCIO, nunca por account_id: dos Chatwoot self-hosted pueden tener la
+// misma cuenta 1 (incidente 2026-09-24).
+const readMetaCapiConfig = async (supabase: SupabaseClient, organizationId: string) => {
     const { data, error } = await supabase
         .schema("cw")
         .from("meta_capi_configs")
         .select("*")
-        .eq("account_id", accountId)
+        .eq("organization_id", organizationId)
         .maybeSingle();
 
     if (error) throw error;
@@ -194,7 +157,7 @@ const saveMetaCapiConfig = async (
     supabase: SupabaseClient,
     params: {
         accountId: number;
-        organizationId: string | null;
+        organizationId: string;
         userId: string;
         graphVersion: unknown;
         datasetId: unknown;
@@ -211,7 +174,7 @@ const saveMetaCapiConfig = async (
         enabled: unknown;
     },
 ) => {
-    const existingConfig = await readMetaCapiConfig(supabase, params.accountId);
+    const existingConfig = await readMetaCapiConfig(supabase, params.organizationId);
     const incomingToken = normalizeAccessToken(params.accessToken);
     const accessToken = incomingToken || normalizeAccessToken(existingConfig?.access_token);
     const datasetId = cleanText(params.datasetId || existingConfig?.dataset_id);
@@ -241,6 +204,7 @@ const saveMetaCapiConfig = async (
 
     const now = new Date().toISOString();
     const row = {
+        organization_id: params.organizationId,
         account_id: params.accountId,
         graph_version: graphVersion,
         dataset_id: datasetId,
@@ -264,17 +228,15 @@ const saveMetaCapiConfig = async (
     const { error } = await supabase
         .schema("cw")
         .from("meta_capi_configs")
-        .upsert(row, { onConflict: "account_id" });
+        .upsert(row, { onConflict: "organization_id" });
 
     if (error) throw error;
 
     // Doble escritura durante la transición al Vault (Release 1, SL-PMO-009
     // C07): la columna en texto plano sigue siendo la fuente de verdad hasta
     // Release 2, pero cada guardado ya deja el token también en el Vault.
-    if (params.organizationId) {
-        await setMetaAccessToken(supabase, params.organizationId, "meta_capi_access_token", accessToken)
-            .catch((vaultError) => console.error("No se pudo espejar el token de Meta CAPI al Vault:", vaultError));
-    }
+    await setMetaAccessToken(supabase, params.organizationId, "meta_capi_access_token", accessToken)
+        .catch((vaultError) => console.error("No se pudo espejar el token de Meta CAPI al Vault:", vaultError));
 
     return toPublicConfig(row);
 };
@@ -380,6 +342,7 @@ const logCapiEvent = async (
     supabase: SupabaseClient,
     row: {
         accountId: number;
+        organizationId: string;
         eventKind: string;
         conversationId?: string;
         meetingId?: string;
@@ -397,6 +360,7 @@ const logCapiEvent = async (
         .from("meta_capi_events")
         .insert({
             account_id: row.accountId,
+            organization_id: row.organizationId,
             event_kind: row.eventKind,
             conversation_id: row.conversationId || null,
             meeting_id: row.meetingId || null,
@@ -437,14 +401,15 @@ const sendPayloadToMeta = async (config: UnknownRecord, payload: UnknownRecord) 
 const handleSendEvent = async (
     supabase: SupabaseClient,
     accountId: number,
-    organizationId: string | null,
+    organizationId: string,
     body: UnknownRecord,
     eventKind: "appointment" | "sale" | "test",
 ) => {
-    const config = await readMetaCapiConfig(supabase, accountId);
+    const config = await readMetaCapiConfig(supabase, organizationId);
     if (!config || config.enabled === false || !cleanText(config.dataset_id) || !normalizeAccessToken(config.access_token)) {
         await logCapiEvent(supabase, {
             accountId,
+            organizationId,
             eventKind,
             conversationId: cleanText(asObject(body.lead).id || body.conversationId || body.conversation_id),
             status: "skipped",
@@ -464,6 +429,7 @@ const handleSendEvent = async (
     if (!built.shouldSend || !built.payload) {
         await logCapiEvent(supabase, {
             accountId,
+            organizationId,
             eventKind,
             conversationId: built.conversationId,
             meetingId: built.meetingId,
@@ -485,6 +451,7 @@ const handleSendEvent = async (
         const responsePayload = await sendPayloadToMeta({ ...config, access_token: resolvedToken }, built.payload);
         await logCapiEvent(supabase, {
             accountId,
+            organizationId,
             eventKind,
             conversationId: built.conversationId,
             meetingId: built.meetingId,
@@ -508,6 +475,7 @@ const handleSendEvent = async (
         const message = errorMessage(error);
         await logCapiEvent(supabase, {
             accountId,
+            organizationId,
             eventKind,
             conversationId: built.conversationId,
             meetingId: built.meetingId,
@@ -540,24 +508,25 @@ serve(async (req) => {
 
         const supabase = createClient<Database>(supabaseUrl, serviceRoleKey, { auth: { persistSession: false } });
         const body = await req.json().catch(() => ({}));
-        const authProfile = await getAuthProfile(supabase, req.headers.get("Authorization"));
+        const authProfile = await resolveRequestOrganization(supabase, req);
         if (!authProfile?.role) return jsonResponse({ ok: false, error: "No autenticado." }, { status: 401 });
 
         const action = cleanText(body.action || "send_event") || "send_event";
-        const accountId = normalizeAccountId(body.accountId ?? body.account_id);
-        if (accountId <= 0) {
-            // account_id 0 is not a real Chatwoot account — it's what a
-            // frontend caller gets if it reads its account id before the
-            // async login resolution finishes. Silently operating on it
-            // previously wrote/read a garbage row instead of failing loudly.
-            return jsonResponse({ ok: false, error: "No se pudo resolver la cuenta de Chatwoot." }, { status: 400 });
+        // El negocio sale de la SESIÓN, nunca del accountId del cliente: dos
+        // Chatwoot self-hosted pueden compartir la cuenta 1 (incidente
+        // 2026-09-24). El accountId que aún manda el frontend solo se usa para
+        // detectar un desfase y rechazarlo.
+        const organizationId = authProfile.organizationId;
+        const accountId = authProfile.chatwootAccountId ?? 0;
+        if (!organizationId || accountId <= 0) {
+            return jsonResponse({ ok: false, error: "No se pudo resolver el negocio o su cuenta de Chatwoot." }, { status: 400 });
         }
-        if (!await hasOperationalAccountAccess(supabase, authProfile, accountId)) {
+        if (!accountIdMatchesOrganization(body.accountId ?? body.account_id, authProfile)) {
+            return jsonResponse({ ok: false, error: "La cuenta de Chatwoot no corresponde a tu negocio." }, { status: 409 });
+        }
+        if (!await hasOperationalOrganizationAccess(supabase, authProfile)) {
             return jsonResponse({ ok: false, error: "El acceso operativo de esta organización está bloqueado." }, { status: 403 });
         }
-        // Se resuelve para TODO rol (incluido platform_admin) porque el Vault
-        // está keyed por organización, no por cuenta de Chatwoot.
-        const organizationId = await resolveOrganizationIdForAccount(supabase, accountId);
 
         // Gate de plan REAL (SL-PMO-011 §4): el candado de /integraciones solo
         // evita que se intente. Bloquea escribir configuración y probar, nunca:
@@ -567,7 +536,7 @@ serve(async (req) => {
         //    TRIAL_PERSIST_GATE de n8n y del frontend; duplicarlo aquí rompería
         //    a un negocio que pasa de prueba a pagado a mitad de conversación.
         if (action === "save_config" || action === "test_event") {
-            if (organizationId && await isTrialOrganization(supabase, organizationId)) {
+            if (await isTrialOrganization(supabase, organizationId)) {
                 return jsonResponse(
                     { ok: false, error: "Meta CAPI se habilita en el plan completo." },
                     { status: 403 },
@@ -580,7 +549,7 @@ serve(async (req) => {
                 return jsonResponse({ ok: false, error: "No tienes permisos para configurar Meta CAPI." }, { status: 403 });
             }
 
-            const config = await readMetaCapiConfig(supabase, accountId);
+            const config = await readMetaCapiConfig(supabase, organizationId);
             return jsonResponse({ ok: true, config: toPublicConfig(config) });
         }
 
@@ -588,14 +557,12 @@ serve(async (req) => {
             if (!canConfigureMetaCapi(authProfile.role)) {
                 return jsonResponse({ ok: false, error: "No tienes permisos para configurar Meta CAPI." }, { status: 403 });
             }
-            if (organizationId) {
-                await deleteMetaAccessToken(supabase, organizationId, "meta_capi_access_token");
-            }
+            await deleteMetaAccessToken(supabase, organizationId, "meta_capi_access_token");
             const { error } = await supabase.schema("cw").from("meta_capi_configs")
                 .update({ access_token: null, token_last_four: "", enabled: false, updated_at: new Date().toISOString() })
-                .eq("account_id", accountId);
+                .eq("organization_id", organizationId);
             if (error) throw error;
-            return jsonResponse({ ok: true, config: toPublicConfig(await readMetaCapiConfig(supabase, accountId)) });
+            return jsonResponse({ ok: true, config: toPublicConfig(await readMetaCapiConfig(supabase, organizationId)) });
         }
 
         if (action === "save_config") {
@@ -629,7 +596,7 @@ serve(async (req) => {
             if (!canConfigureMetaCapi(authProfile.role)) {
                 return jsonResponse({ ok: false, error: "No tienes permisos para probar Meta CAPI." }, { status: 403 });
             }
-            const config = await readMetaCapiConfig(supabase, accountId);
+            const config = await readMetaCapiConfig(supabase, organizationId);
             const testEventCode = cleanText(body.testEventCode || body.test_event_code || config?.test_event_code);
             if (!testEventCode) {
                 return jsonResponse({ ok: false, error: "Configura un test_event_code antes de probar CAPI." }, { status: 400 });

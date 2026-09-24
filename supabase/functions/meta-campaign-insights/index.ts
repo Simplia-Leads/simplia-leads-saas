@@ -6,14 +6,18 @@ import { CwInsert, asInsert } from "../_shared/db-typing.ts";
 import {
     deleteMetaAccessToken,
     getMetaAccessToken,
-    resolveOrganizationIdForAccount,
     setMetaAccessToken,
 } from "../_shared/meta-secrets.ts";
 import { isTrialOrganization } from "../_shared/plan-tier.ts";
+import {
+    accountIdMatchesOrganization,
+    hasOperationalOrganizationAccess,
+    resolveRequestOrganization,
+} from "../_shared/request-organization.ts";
 
 const corsHeaders = {
     "Access-Control-Allow-Origin": "*",
-    "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+    "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type, x-admin-view-account, x-admin-view-organization",
 };
 
 type SupabaseClient = ReturnType<typeof createClient<Database>>;
@@ -134,61 +138,20 @@ const isoOrNull = (value: unknown) => {
     return Number.isNaN(date.getTime()) ? null : date.toISOString();
 };
 
-const getAuthProfile = async (supabase: SupabaseClient, authHeader: string | null) => {
-    const jwt = cleanText(authHeader).replace(/^Bearer\s+/i, "");
-    if (!jwt) return null;
-
-    const { data: userData, error: userError } = await supabase.auth.getUser(jwt);
-    if (userError || !userData.user) return null;
-
-    const { data, error } = await supabase
-        .from("user_profiles")
-        .select("role")
-        .eq("id", userData.user.id)
-        .maybeSingle();
-
-    if (error) return null;
-    const role = cleanText((data as { role?: unknown } | null)?.role) || null;
-    return { userId: userData.user.id, role };
-};
-
 const canReadMetaAds = (role: string | null) =>
     role === "platform_admin" || role === "company_owner" || role === "company_admin" || role === "marketing";
 
 const canConfigureMetaAds = (role: string | null) =>
     role === "platform_admin" || role === "company_owner" || role === "company_admin";
 
-const hasOperationalAccountAccess = async (
-    supabase: SupabaseClient,
-    profile: { userId: string; role: string | null },
-    accountId: number,
-) => {
-    if (profile.role === "platform_admin") return true;
-    const { data: mapping } = await supabase
-        .from("organization_chatwoot_accounts")
-        .select("organization_id")
-        .eq("chatwoot_account_id", accountId)
-        .maybeSingle();
-    const organizationId = cleanText((mapping as UnknownRecord | null)?.organization_id);
-    if (!organizationId) return false;
-    const [{ count: memberships }, { data: operationalAccess }] = await Promise.all([
-        supabase
-            .from("organization_members")
-            .select("organization_id", { count: "exact", head: true })
-            .eq("organization_id", organizationId)
-            .eq("user_id", profile.userId)
-            .eq("status", "active"),
-        supabase.rpc("organization_has_operational_access", { p_organization_id: organizationId }),
-    ]);
-    return (memberships ?? 0) === 1 && operationalAccess === true;
-};
-
-const readMetaAdsConfig = async (supabase: SupabaseClient, accountId: number) => {
+// Por NEGOCIO, nunca por account_id: dos Chatwoot self-hosted pueden tener la
+// misma cuenta 1 (incidente 2026-09-24).
+const readMetaAdsConfig = async (supabase: SupabaseClient, organizationId: string) => {
     const { data, error } = await supabase
         .schema("cw")
         .from("meta_ads_configs")
         .select("*")
-        .eq("account_id", accountId)
+        .eq("organization_id", organizationId)
         .eq("enabled", true)
         .maybeSingle();
 
@@ -213,46 +176,23 @@ const toPublicMetaConfig = (config: UnknownRecord | null, source?: "database" | 
     };
 };
 
-const resolveMetaAdsConfig = async (supabase: SupabaseClient, accountId: number, organizationId: string | null) => {
-    const savedConfig = await readMetaAdsConfig(supabase, accountId);
+// Sin respaldo global (META_AD_ACCOUNT_ID / META_SYSTEM_USER_TOKEN): era un
+// resto de la época de un solo negocio y, con esas variables definidas, TODO
+// negocio sin configuración propia habría visto las campañas de esa cuenta
+// global. Meta Ads es opcional (SL-PMO-014): sin configuración propia, no hay datos.
+const resolveMetaAdsConfig = async (supabase: SupabaseClient, accountId: number, organizationId: string) => {
+    const savedConfig = await readMetaAdsConfig(supabase, organizationId);
     const savedAdAccountId = savedConfig ? normalizeAdAccountId(savedConfig.ad_account_id) : "";
     const savedToken = savedConfig
         ? normalizeAccessToken(await getMetaAccessToken(supabase, organizationId, "meta_ads_access_token", savedConfig.access_token))
         : "";
-
-    if (savedAdAccountId && savedToken) {
-        return {
-            accountId,
-            adAccountId: savedAdAccountId,
-            token: savedToken,
-            version: normalizeVersion(cleanText(savedConfig?.graph_api_version) || Deno.env.get("META_GRAPH_API_VERSION") || undefined),
-            publicConfig: toPublicMetaConfig(savedConfig, "database"),
-        };
-    }
-
-    const secretAdAccountId = normalizeAdAccountId(Deno.env.get("META_AD_ACCOUNT_ID"));
-    const secretToken = normalizeAccessToken(Deno.env.get("META_SYSTEM_USER_TOKEN"));
-    if (secretAdAccountId && secretToken) {
-        return {
-            accountId,
-            adAccountId: secretAdAccountId,
-            token: secretToken,
-            version: normalizeVersion(Deno.env.get("META_GRAPH_API_VERSION") || undefined),
-            publicConfig: toPublicMetaConfig({
-                account_id: accountId,
-                ad_account_id: secretAdAccountId,
-                access_token: secretToken,
-                token_last_four: tokenLastFour(secretToken),
-                graph_api_version: normalizeVersion(Deno.env.get("META_GRAPH_API_VERSION") || undefined),
-            }, "secrets"),
-        };
-    }
+    const usable = Boolean(savedAdAccountId && savedToken);
 
     return {
         accountId,
-        adAccountId: "",
-        token: "",
-        version: normalizeVersion(Deno.env.get("META_GRAPH_API_VERSION") || undefined),
+        adAccountId: usable ? savedAdAccountId : "",
+        token: usable ? savedToken : "",
+        version: normalizeVersion(cleanText(savedConfig?.graph_api_version) || Deno.env.get("META_GRAPH_API_VERSION") || undefined),
         publicConfig: toPublicMetaConfig(savedConfig, savedConfig ? "database" : undefined),
     };
 };
@@ -261,17 +201,17 @@ const saveMetaAdsConfig = async (
     supabase: SupabaseClient,
     params: {
         accountId: number;
-        organizationId: string | null;
+        organizationId: string;
         userId: string;
         adAccountId: unknown;
         accessToken: unknown;
         graphApiVersion: unknown;
     },
 ) => {
-    const existingConfig = await readMetaAdsConfig(supabase, params.accountId);
-    const adAccountId = normalizeAdAccountId(params.adAccountId || existingConfig?.ad_account_id || Deno.env.get("META_AD_ACCOUNT_ID"));
+    const existingConfig = await readMetaAdsConfig(supabase, params.organizationId);
+    const adAccountId = normalizeAdAccountId(params.adAccountId || existingConfig?.ad_account_id);
     const incomingToken = normalizeAccessToken(params.accessToken);
-    const accessToken = incomingToken || normalizeAccessToken(existingConfig?.access_token || Deno.env.get("META_SYSTEM_USER_TOKEN"));
+    const accessToken = incomingToken || normalizeAccessToken(existingConfig?.access_token);
     const graphApiVersion = normalizeVersion(cleanText(params.graphApiVersion || existingConfig?.graph_api_version || Deno.env.get("META_GRAPH_API_VERSION")) || "v20.0");
 
     if (!adAccountId) throw new Error("Ingresa el ID de cuenta publicitaria de Meta.");
@@ -280,6 +220,7 @@ const saveMetaAdsConfig = async (
 
     const now = new Date().toISOString();
     const row = {
+        organization_id: params.organizationId,
         account_id: params.accountId,
         ad_account_id: adAccountId,
         access_token: accessToken,
@@ -294,15 +235,13 @@ const saveMetaAdsConfig = async (
     const { error } = await supabase
         .schema("cw")
         .from("meta_ads_configs")
-        .upsert(row, { onConflict: "account_id" });
+        .upsert(row, { onConflict: "organization_id" });
 
     if (error) throw error;
 
     // Doble escritura durante la transición al Vault (Release 1, SL-PMO-009 C07).
-    if (params.organizationId) {
-        await setMetaAccessToken(supabase, params.organizationId, "meta_ads_access_token", accessToken)
-            .catch((vaultError) => console.error("No se pudo espejar el token de Meta Ads al Vault:", vaultError));
-    }
+    await setMetaAccessToken(supabase, params.organizationId, "meta_ads_access_token", accessToken)
+        .catch((vaultError) => console.error("No se pudo espejar el token de Meta Ads al Vault:", vaultError));
 
     return toPublicMetaConfig(row, "database");
 };
@@ -686,25 +625,26 @@ serve(async (req) => {
 
         const supabase = createClient<Database>(supabaseUrl, serviceRoleKey, { auth: { persistSession: false } });
         const body = await req.json().catch(() => ({}));
-        const authProfile = await getAuthProfile(supabase, req.headers.get("Authorization"));
+        const authProfile = await resolveRequestOrganization(supabase, req);
         if (!authProfile?.role) return jsonResponse({ ok: false, error: "No autenticado." }, { status: 401 });
         if (!canReadMetaAds(authProfile.role)) return jsonResponse({ ok: false, error: "No tienes acceso a Meta Ads." }, { status: 403 });
 
-        const accountId = normalizeAccountId(body.accountId ?? body.account_id);
         const action = cleanText(body.action || "fetch_insights") || "fetch_insights";
-        if (accountId <= 0) {
-            // account_id 0 is not a real Chatwoot account — it's what a
-            // frontend caller gets if it reads its account id before the
-            // async login resolution finishes. Silently operating on it
-            // previously wrote/read a garbage row instead of failing loudly.
-            return jsonResponse({ ok: false, error: "No se pudo resolver la cuenta de Chatwoot." }, { status: 400 });
+        // El negocio sale de la SESIÓN, nunca del accountId del cliente: dos
+        // Chatwoot self-hosted pueden compartir la cuenta 1 (incidente
+        // 2026-09-24). El accountId que aún manda el frontend solo se usa para
+        // detectar un desfase y rechazarlo.
+        const organizationId = authProfile.organizationId;
+        const accountId = authProfile.chatwootAccountId ?? 0;
+        if (!organizationId || accountId <= 0) {
+            return jsonResponse({ ok: false, error: "No se pudo resolver el negocio o su cuenta de Chatwoot." }, { status: 400 });
         }
-        if (!await hasOperationalAccountAccess(supabase, authProfile, accountId)) {
+        if (!accountIdMatchesOrganization(body.accountId ?? body.account_id, authProfile)) {
+            return jsonResponse({ ok: false, error: "La cuenta de Chatwoot no corresponde a tu negocio." }, { status: 409 });
+        }
+        if (!await hasOperationalOrganizationAccess(supabase, authProfile)) {
             return jsonResponse({ ok: false, error: "El acceso operativo de esta organización está bloqueado." }, { status: 403 });
         }
-        // Se resuelve para TODO rol (incluido platform_admin) porque el Vault
-        // está keyed por organización, no por cuenta de Chatwoot.
-        const organizationId = await resolveOrganizationIdForAccount(supabase, accountId);
 
         // Gate de plan REAL (SL-PMO-011 §4): el candado de /integraciones solo
         // evita que se intente. Solo bloquea GUARDAR configuración; get_config,
@@ -713,7 +653,7 @@ serve(async (req) => {
         // credencial nunca debe impedirse, y el tercero porque una prueba sin
         // configuración ya devuelve su propio error explicativo.
         if (action === "save_config") {
-            if (organizationId && await isTrialOrganization(supabase, organizationId)) {
+            if (await isTrialOrganization(supabase, organizationId)) {
                 return jsonResponse(
                     { ok: false, error: "Meta Ads Insights se habilita en el plan completo." },
                     { status: 403 },
@@ -747,12 +687,10 @@ serve(async (req) => {
             if (!canConfigureMetaAds(authProfile.role)) {
                 return jsonResponse({ ok: false, error: "No tienes permisos para configurar Meta Ads." }, { status: 403 });
             }
-            if (organizationId) {
-                await deleteMetaAccessToken(supabase, organizationId, "meta_ads_access_token");
-            }
+            await deleteMetaAccessToken(supabase, organizationId, "meta_ads_access_token");
             const { error } = await supabase.schema("cw").from("meta_ads_configs")
                 .update({ access_token: null, token_last_four: "", enabled: false, updated_at: new Date().toISOString() })
-                .eq("account_id", accountId);
+                .eq("organization_id", organizationId);
             if (error) throw error;
             const refreshed = await resolveMetaAdsConfig(supabase, accountId, organizationId);
             return jsonResponse({ ok: true, config: refreshed.publicConfig });
