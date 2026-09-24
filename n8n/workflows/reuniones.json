@@ -1663,8 +1663,10 @@
         "name": "Get Chat History1",
         "parameters": {
           "operation": "executeQuery",
-          "options": {},
-          "query": "select message\nfrom public.n8n_chat_histories\nwhere bre_project_id = '{{ $('Variables').first().json.project_id }}'::uuid\n  and session_id = '{{ $('Variables').first().json.project_id + '::' + $('Variables').first().json.conversation_id.toString() }}'\n  and message->>'type' = 'ai'\norder by id desc\nlimit 1;"
+          "options": {
+            "queryReplacement": "={{ [ String($('Variables').first().json.project_id ?? ''), String($('Variables').first().json.project_id + '::' + $('Variables').first().json.conversation_id.toString() ?? '') ] }}"
+          },
+          "query": "select message\nfrom public.n8n_chat_histories\nwhere bre_project_id = $1::text::uuid\n  and session_id = $2::text\n  and message->>'type' = 'ai'\norder by id desc\nlimit 1;"
         },
         "position": [
           9680,
@@ -2341,8 +2343,10 @@
         "name": "bring all the client's scheduled appointments",
         "parameters": {
           "operation": "executeQuery",
-          "options": {},
-          "query": "with normalized as (\n  select\n    sa.*,\n    case\n      when exists (select 1 from pg_timezone_names tz where tz.name = nullif(trim(sa.appointment_timezone), ''))\n        then trim(sa.appointment_timezone)\n      when exists (select 1 from pg_timezone_names tz where tz.name = nullif(trim(sa.business_timezone), ''))\n        then trim(sa.business_timezone)\n      else 'America/Guayaquil'\n    end as resolved_timezone\n  from public.scheduled_appointments sa\n  where sa.bre_project_id = '{{ $(\"Variables\").first().json.project_id }}'::uuid\n    and sa.conversation_id = '{{ $(\"Variables\").first().json.conversation_id.toString() }}'\n    and sa.status = 'scheduled'\n)\nselect id, conversation_id, full_name, appointment_date, appointment_time, email, phone, product,\n       meeting_link, meeting_id, identification, age, city, business_timezone, requester_timezone\nfrom normalized n\nwhere (n.appointment_date::date + n.appointment_time::time) at time zone n.resolved_timezone >= now()\norder by (n.appointment_date::date + n.appointment_time::time) at time zone n.resolved_timezone asc;"
+          "options": {
+            "queryReplacement": "={{ [ String($(\"Variables\").first().json.project_id ?? ''), String($(\"Variables\").first().json.conversation_id.toString() ?? '') ] }}"
+          },
+          "query": "with normalized as (\n  select\n    sa.*,\n    case\n      when exists (select 1 from pg_timezone_names tz where tz.name = nullif(trim(sa.appointment_timezone), ''))\n        then trim(sa.appointment_timezone)\n      when exists (select 1 from pg_timezone_names tz where tz.name = nullif(trim(sa.business_timezone), ''))\n        then trim(sa.business_timezone)\n      else 'America/Guayaquil'\n    end as resolved_timezone\n  from public.scheduled_appointments sa\n  where sa.bre_project_id = $1::text::uuid\n    and sa.conversation_id = $2::text\n    and sa.status = 'scheduled'\n)\nselect id, conversation_id, full_name, appointment_date, appointment_time, email, phone, product,\n       meeting_link, meeting_id, identification, age, city, business_timezone, requester_timezone\nfrom normalized n\nwhere (n.appointment_date::date + n.appointment_time::time) at time zone n.resolved_timezone >= now()\norder by (n.appointment_date::date + n.appointment_time::time) at time zone n.resolved_timezone asc;"
         },
         "position": [
           7984,
@@ -2679,8 +2683,10 @@
         "name": "Bring records of all appointments already scheduled from the current date onwards",
         "parameters": {
           "operation": "executeQuery",
-          "options": {},
-          "query": "with normalized as (\n  select\n    sa.*,\n    case\n      when exists (select 1 from pg_timezone_names tz where tz.name = nullif(trim(sa.appointment_timezone), ''))\n        then trim(sa.appointment_timezone)\n      when exists (select 1 from pg_timezone_names tz where tz.name = nullif(trim(sa.business_timezone), ''))\n        then trim(sa.business_timezone)\n      else 'America/Guayaquil'\n    end as resolved_timezone\n  from public.scheduled_appointments sa\n  where sa.bre_project_id = '{{ $(\"Variables\").first().json.project_id }}'::uuid\n    and sa.status = 'scheduled'\n)\nselect *\nfrom normalized n\nwhere (n.appointment_date::date + n.appointment_time::time) at time zone n.resolved_timezone >= now()\norder by (n.appointment_date::date + n.appointment_time::time) at time zone n.resolved_timezone asc;"
+          "options": {
+            "queryReplacement": "={{ [ String($(\"Variables\").first().json.project_id ?? '') ] }}"
+          },
+          "query": "with normalized as (\n  select\n    sa.*,\n    case\n      when exists (select 1 from pg_timezone_names tz where tz.name = nullif(trim(sa.appointment_timezone), ''))\n        then trim(sa.appointment_timezone)\n      when exists (select 1 from pg_timezone_names tz where tz.name = nullif(trim(sa.business_timezone), ''))\n        then trim(sa.business_timezone)\n      else 'America/Guayaquil'\n    end as resolved_timezone\n  from public.scheduled_appointments sa\n  where sa.bre_project_id = $1::text::uuid\n    and sa.status = 'scheduled'\n)\nselect *\nfrom normalized n\nwhere (n.appointment_date::date + n.appointment_time::time) at time zone n.resolved_timezone >= now()\norder by (n.appointment_date::date + n.appointment_time::time) at time zone n.resolved_timezone asc;"
         },
         "position": [
           7952,
@@ -2843,9 +2849,9 @@
         "parameters": {
           "operation": "executeQuery",
           "options": {
-            "queryReplacement": "=[\n  \"{{ $('PIPELINE_STAGE_MATCHER').first().json.pipeline_stage }}\",\n  \"{{ $('Prepare webhook contact details').item.json.name }}\",\n  \"{{ $('Prepare webhook contact details').item.json.email }}\",\n  \"{{ $('Prepare webhook contact details').item.json.phone }}\",\n  \"{{ $('Prepare webhook contact details').item.json.channel }}\",\n  \"{{ $('Prepare webhook contact details').item.json.profile_url }}\",\n  \"{{ $('Variables').first().json.project_id + '::' + $('Variables').first().json.conversation_id.toString() }}\"\n]"
+            "queryReplacement": "=[\n  \"{{ $('PIPELINE_STAGE_MATCHER').first().json.pipeline_stage }}\",\n  \"{{ $('Prepare webhook contact details').item.json.name }}\",\n  \"{{ $('Prepare webhook contact details').item.json.email }}\",\n  \"{{ $('Prepare webhook contact details').item.json.phone }}\",\n  \"{{ $('Prepare webhook contact details').item.json.channel }}\",\n  \"{{ $('Prepare webhook contact details').item.json.profile_url }}\",\n  \"{{ $('Variables').first().json.project_id + '::' + $('Variables').first().json.conversation_id.toString() }}\",\n  \"{{ $('Variables').first().json.project_id }}\"\n]"
           },
-          "query": "update public.n8n_chat_histories\nset\n  pipeline_stage = $1,\n  full_name = coalesce($2, full_name),\n  email = coalesce($3, email),\n  phone = coalesce($4, phone),\n  channel = coalesce($5, channel),\n  profile_url = coalesce($6, profile_url)\nwhere bre_project_id = '{{ $(\"Variables\").first().json.project_id }}'::uuid\n  and session_id = $7;"
+          "query": "update public.n8n_chat_histories\nset\n  pipeline_stage = $1,\n  full_name = coalesce($2, full_name),\n  email = coalesce($3, email),\n  phone = coalesce($4, phone),\n  channel = coalesce($5, channel),\n  profile_url = coalesce($6, profile_url)\nwhere bre_project_id = $8::uuid\n  and session_id = $7;"
         },
         "position": [
           10768,
@@ -3257,8 +3263,10 @@
         "name": "Get Chat History3",
         "parameters": {
           "operation": "executeQuery",
-          "options": {},
-          "query": "SELECT message\nFROM n8n_chat_histories\nWHERE bre_project_id = '{{ $('Variables').first().json.project_id }}'::uuid\n  AND session_id = '{{ $('Variables').first().json.project_id + '::' + $('Variables').first().json.conversation_id.toString() }}'\n  AND message->>'type' = 'ai'\nORDER BY id DESC\nLIMIT 1"
+          "options": {
+            "queryReplacement": "={{ [ String($('Variables').first().json.project_id ?? ''), String($('Variables').first().json.project_id + '::' + $('Variables').first().json.conversation_id.toString() ?? '') ] }}"
+          },
+          "query": "SELECT message\nFROM n8n_chat_histories\nWHERE bre_project_id = $1::text::uuid\n  AND session_id = $2::text\n  AND message->>'type' = 'ai'\nORDER BY id DESC\nLIMIT 1"
         },
         "position": [
           7040,
@@ -3326,8 +3334,10 @@
         "name": "Get Chat History",
         "parameters": {
           "operation": "executeQuery",
-          "options": {},
-          "query": "SELECT message\nFROM n8n_chat_histories\nwhere bre_project_id = '{{ $('Variables').first().json.project_id }}'::uuid\n  and session_id = '{{ $('Variables').first().json.project_id + '::' + $('Variables').first().json.conversation_id.toString() }}'\n  AND message->>'type' = 'ai'\nORDER BY id DESC\nLIMIT 1"
+          "options": {
+            "queryReplacement": "={{ [ String($('Variables').first().json.project_id ?? ''), String($('Variables').first().json.project_id + '::' + $('Variables').first().json.conversation_id.toString() ?? '') ] }}"
+          },
+          "query": "SELECT message\nFROM n8n_chat_histories\nwhere bre_project_id = $1::text::uuid\n  and session_id = $2::text\n  AND message->>'type' = 'ai'\nORDER BY id DESC\nLIMIT 1"
         },
         "position": [
           11616,
@@ -3541,8 +3551,10 @@
         "name": "Does that appointment already exist?",
         "parameters": {
           "operation": "executeQuery",
-          "options": {},
-          "query": "with slot_capacity as (\n  select greatest(coalesce(nullif('{{ $('Variables').first().json.capacity_per_slot }}', '')::int, 1), 0) as capacity\n),\nslot_count as (\n  select count(*) as booked\n  from public.scheduled_appointments sa\n  where sa.bre_project_id = '{{ $('Variables').first().json.project_id }}'::uuid\n    and sa.status = 'scheduled'\n    and sa.appointment_date = nullif('{{ $('EXTRACT_CONFIRMATION_TEMPLATE').item.json.output.appointment_date }}', '')::date\n    and sa.appointment_time = nullif('{{ $('EXTRACT_CONFIRMATION_TEMPLATE').item.json.output.appointment_time }}', '')::time\n)\nselect (slot_capacity.capacity > 0 and slot_count.booked >= slot_capacity.capacity) as exists,\n  -- Replica EXACTA de la clave del indice scheduled_appointments_activa_unica.\n  -- `create new appointment` escribe SOLO conversation_id, asi que la clave de\n  -- la fila nueva es siempre 'v:' + conversacion; comparar por contact_id no\n  -- sirve, en produccion es siempre NULL (§31).\n  (select count(*) > 0\n     from public.scheduled_appointments sa2\n    where sa2.bre_project_id = '{{ $('Variables').first().json.project_id }}'::uuid\n      and sa2.status in ('scheduled', 'rescheduled')\n      and sa2.appointment_date = nullif('{{ $('EXTRACT_CONFIRMATION_TEMPLATE').item.json.output.appointment_date }}', '')::date\n      and sa2.appointment_time = nullif('{{ $('EXTRACT_CONFIRMATION_TEMPLATE').item.json.output.appointment_time }}', '')::time\n      and (case when sa2.contact_id is not null\n                then 'c:' || sa2.contact_id\n                else 'v:' || sa2.conversation_id end)\n          = 'v:' || nullif('{{ $('Variables').first().json.conversation_id }}', '')\n  ) as ya_tiene_cita\nfrom slot_capacity, slot_count;"
+          "options": {
+            "queryReplacement": "={{ [ String($('Variables').first().json.capacity_per_slot ?? ''), String($('Variables').first().json.project_id ?? ''), String($('EXTRACT_CONFIRMATION_TEMPLATE').item.json.output.appointment_date ?? ''), String($('EXTRACT_CONFIRMATION_TEMPLATE').item.json.output.appointment_time ?? ''), String($('Variables').first().json.conversation_id ?? '') ] }}"
+          },
+          "query": "with slot_capacity as (\n  select greatest(coalesce(nullif($1::text, '')::int, 1), 0) as capacity\n),\nslot_count as (\n  select count(*) as booked\n  from public.scheduled_appointments sa\n  where sa.bre_project_id = $2::text::uuid\n    and sa.status = 'scheduled'\n    and sa.appointment_date = nullif($3::text, '')::date\n    and sa.appointment_time = nullif($4::text, '')::time\n)\nselect (slot_capacity.capacity > 0 and slot_count.booked >= slot_capacity.capacity) as exists,\n  -- Replica EXACTA de la clave del indice scheduled_appointments_activa_unica.\n  -- `create new appointment` escribe SOLO conversation_id, asi que la clave de\n  -- la fila nueva es siempre 'v:' + conversacion; comparar por contact_id no\n  -- sirve, en produccion es siempre NULL (§31).\n  (select count(*) > 0\n     from public.scheduled_appointments sa2\n    where sa2.bre_project_id = $2::text::uuid\n      and sa2.status in ('scheduled', 'rescheduled')\n      and sa2.appointment_date = nullif($3::text, '')::date\n      and sa2.appointment_time = nullif($4::text, '')::time\n      and (case when sa2.contact_id is not null\n                then 'c:' || sa2.contact_id\n                else 'v:' || sa2.conversation_id end)\n          = 'v:' || nullif($5::text, '')\n  ) as ya_tiene_cita\nfrom slot_capacity, slot_count;"
         },
         "position": [
           14000,
@@ -3675,8 +3687,10 @@
         "name": "Does it have >=3 'human' conversations?",
         "parameters": {
           "operation": "executeQuery",
-          "options": {},
-          "query": "WITH human_msgs AS (\n  SELECT 1\n  FROM n8n_chat_histories\nwhere bre_project_id = '{{ $('Variables').first().json.project_id }}'::uuid\n  and session_id = '{{ $('Variables').first().json.project_id + '::' + $('Variables').first().json.conversation_id.toString() }}'\n    AND message->>'type' = 'human'\n  LIMIT 3\n)\nSELECT\n  COUNT(*)::int AS human_count,\n  (COUNT(*) >= 3) AS has_three_or_more\nFROM human_msgs;"
+          "options": {
+            "queryReplacement": "={{ [ String($('Variables').first().json.project_id ?? ''), String($('Variables').first().json.project_id + '::' + $('Variables').first().json.conversation_id.toString() ?? '') ] }}"
+          },
+          "query": "WITH human_msgs AS (\n  SELECT 1\n  FROM n8n_chat_histories\nwhere bre_project_id = $1::text::uuid\n  and session_id = $2::text\n    AND message->>'type' = 'human'\n  LIMIT 3\n)\nSELECT\n  COUNT(*)::int AS human_count,\n  (COUNT(*) >= 3) AS has_three_or_more\nFROM human_msgs;"
         },
         "position": [
           10240,
@@ -4382,8 +4396,10 @@
         "name": "delete quote",
         "parameters": {
           "operation": "executeQuery",
-          "options": {},
-          "query": "update public.scheduled_appointments\nset status = 'cancelled'\nwhere id = '{{ $json.appointment.id }}'::uuid\n  and bre_project_id = '{{ $(\"Variables\").first().json.project_id }}'::uuid\n  and conversation_id = '{{ $(\"Variables\").first().json.conversation_id.toString() }}'\nreturning id, full_name, appointment_date, appointment_time, meeting_id;"
+          "options": {
+            "queryReplacement": "={{ [ String($json.appointment.id ?? ''), String($(\"Variables\").first().json.project_id ?? ''), String($(\"Variables\").first().json.conversation_id.toString() ?? '') ] }}"
+          },
+          "query": "update public.scheduled_appointments\nset status = 'cancelled'\nwhere id = $1::text::uuid\n  and bre_project_id = $2::text::uuid\n  and conversation_id = $3::text\nreturning id, full_name, appointment_date, appointment_time, meeting_id;"
         },
         "position": [
           8576,
@@ -5280,8 +5296,10 @@
         "notes": "Historial de la conversación (equivale a Postgres Chat Memory1).",
         "parameters": {
           "operation": "executeQuery",
-          "options": {},
-          "query": "select message\nfrom public.n8n_chat_histories\nwhere session_id = '{{ $('Variables').first().json.project_id }}::{{ $('Variables').first().json.conversation_id }}'\norder by id desc\nlimit 30;"
+          "options": {
+            "queryReplacement": "={{ [ String($('Variables').first().json.project_id + '::' + $('Variables').first().json.conversation_id ?? '') ] }}"
+          },
+          "query": "select message\nfrom public.n8n_chat_histories\nwhere session_id = $1::text\norder by id desc\nlimit 30;"
         },
         "position": [
           8528,
@@ -6164,13 +6182,13 @@
     "workflowPublishHistory": [
       {
         "event": "activated",
-        "id": 1114,
+        "id": 1118,
         "userId": "f8b9e9bb-6918-40f2-a49c-27bd721a7e8a",
         "workflowId": "wPpki2jnvFZNInw3"
       }
     ]
   },
-  "activeVersionId": "e550e448-f02a-4025-9029-d0d79132df75",
+  "activeVersionId": "4e893bd6-d82d-4f08-89d8-a7185b7732ed",
   "connections": {
     "Agent?": {
       "main": [
@@ -7836,8 +7854,10 @@
       "name": "Get Chat History1",
       "parameters": {
         "operation": "executeQuery",
-        "options": {},
-        "query": "select message\nfrom public.n8n_chat_histories\nwhere bre_project_id = '{{ $('Variables').first().json.project_id }}'::uuid\n  and session_id = '{{ $('Variables').first().json.project_id + '::' + $('Variables').first().json.conversation_id.toString() }}'\n  and message->>'type' = 'ai'\norder by id desc\nlimit 1;"
+        "options": {
+          "queryReplacement": "={{ [ String($('Variables').first().json.project_id ?? ''), String($('Variables').first().json.project_id + '::' + $('Variables').first().json.conversation_id.toString() ?? '') ] }}"
+        },
+        "query": "select message\nfrom public.n8n_chat_histories\nwhere bre_project_id = $1::text::uuid\n  and session_id = $2::text\n  and message->>'type' = 'ai'\norder by id desc\nlimit 1;"
       },
       "position": [
         9680,
@@ -8514,8 +8534,10 @@
       "name": "bring all the client's scheduled appointments",
       "parameters": {
         "operation": "executeQuery",
-        "options": {},
-        "query": "with normalized as (\n  select\n    sa.*,\n    case\n      when exists (select 1 from pg_timezone_names tz where tz.name = nullif(trim(sa.appointment_timezone), ''))\n        then trim(sa.appointment_timezone)\n      when exists (select 1 from pg_timezone_names tz where tz.name = nullif(trim(sa.business_timezone), ''))\n        then trim(sa.business_timezone)\n      else 'America/Guayaquil'\n    end as resolved_timezone\n  from public.scheduled_appointments sa\n  where sa.bre_project_id = '{{ $(\"Variables\").first().json.project_id }}'::uuid\n    and sa.conversation_id = '{{ $(\"Variables\").first().json.conversation_id.toString() }}'\n    and sa.status = 'scheduled'\n)\nselect id, conversation_id, full_name, appointment_date, appointment_time, email, phone, product,\n       meeting_link, meeting_id, identification, age, city, business_timezone, requester_timezone\nfrom normalized n\nwhere (n.appointment_date::date + n.appointment_time::time) at time zone n.resolved_timezone >= now()\norder by (n.appointment_date::date + n.appointment_time::time) at time zone n.resolved_timezone asc;"
+        "options": {
+          "queryReplacement": "={{ [ String($(\"Variables\").first().json.project_id ?? ''), String($(\"Variables\").first().json.conversation_id.toString() ?? '') ] }}"
+        },
+        "query": "with normalized as (\n  select\n    sa.*,\n    case\n      when exists (select 1 from pg_timezone_names tz where tz.name = nullif(trim(sa.appointment_timezone), ''))\n        then trim(sa.appointment_timezone)\n      when exists (select 1 from pg_timezone_names tz where tz.name = nullif(trim(sa.business_timezone), ''))\n        then trim(sa.business_timezone)\n      else 'America/Guayaquil'\n    end as resolved_timezone\n  from public.scheduled_appointments sa\n  where sa.bre_project_id = $1::text::uuid\n    and sa.conversation_id = $2::text\n    and sa.status = 'scheduled'\n)\nselect id, conversation_id, full_name, appointment_date, appointment_time, email, phone, product,\n       meeting_link, meeting_id, identification, age, city, business_timezone, requester_timezone\nfrom normalized n\nwhere (n.appointment_date::date + n.appointment_time::time) at time zone n.resolved_timezone >= now()\norder by (n.appointment_date::date + n.appointment_time::time) at time zone n.resolved_timezone asc;"
       },
       "position": [
         7984,
@@ -8852,8 +8874,10 @@
       "name": "Bring records of all appointments already scheduled from the current date onwards",
       "parameters": {
         "operation": "executeQuery",
-        "options": {},
-        "query": "with normalized as (\n  select\n    sa.*,\n    case\n      when exists (select 1 from pg_timezone_names tz where tz.name = nullif(trim(sa.appointment_timezone), ''))\n        then trim(sa.appointment_timezone)\n      when exists (select 1 from pg_timezone_names tz where tz.name = nullif(trim(sa.business_timezone), ''))\n        then trim(sa.business_timezone)\n      else 'America/Guayaquil'\n    end as resolved_timezone\n  from public.scheduled_appointments sa\n  where sa.bre_project_id = '{{ $(\"Variables\").first().json.project_id }}'::uuid\n    and sa.status = 'scheduled'\n)\nselect *\nfrom normalized n\nwhere (n.appointment_date::date + n.appointment_time::time) at time zone n.resolved_timezone >= now()\norder by (n.appointment_date::date + n.appointment_time::time) at time zone n.resolved_timezone asc;"
+        "options": {
+          "queryReplacement": "={{ [ String($(\"Variables\").first().json.project_id ?? '') ] }}"
+        },
+        "query": "with normalized as (\n  select\n    sa.*,\n    case\n      when exists (select 1 from pg_timezone_names tz where tz.name = nullif(trim(sa.appointment_timezone), ''))\n        then trim(sa.appointment_timezone)\n      when exists (select 1 from pg_timezone_names tz where tz.name = nullif(trim(sa.business_timezone), ''))\n        then trim(sa.business_timezone)\n      else 'America/Guayaquil'\n    end as resolved_timezone\n  from public.scheduled_appointments sa\n  where sa.bre_project_id = $1::text::uuid\n    and sa.status = 'scheduled'\n)\nselect *\nfrom normalized n\nwhere (n.appointment_date::date + n.appointment_time::time) at time zone n.resolved_timezone >= now()\norder by (n.appointment_date::date + n.appointment_time::time) at time zone n.resolved_timezone asc;"
       },
       "position": [
         7952,
@@ -9016,9 +9040,9 @@
       "parameters": {
         "operation": "executeQuery",
         "options": {
-          "queryReplacement": "=[\n  \"{{ $('PIPELINE_STAGE_MATCHER').first().json.pipeline_stage }}\",\n  \"{{ $('Prepare webhook contact details').item.json.name }}\",\n  \"{{ $('Prepare webhook contact details').item.json.email }}\",\n  \"{{ $('Prepare webhook contact details').item.json.phone }}\",\n  \"{{ $('Prepare webhook contact details').item.json.channel }}\",\n  \"{{ $('Prepare webhook contact details').item.json.profile_url }}\",\n  \"{{ $('Variables').first().json.project_id + '::' + $('Variables').first().json.conversation_id.toString() }}\"\n]"
+          "queryReplacement": "=[\n  \"{{ $('PIPELINE_STAGE_MATCHER').first().json.pipeline_stage }}\",\n  \"{{ $('Prepare webhook contact details').item.json.name }}\",\n  \"{{ $('Prepare webhook contact details').item.json.email }}\",\n  \"{{ $('Prepare webhook contact details').item.json.phone }}\",\n  \"{{ $('Prepare webhook contact details').item.json.channel }}\",\n  \"{{ $('Prepare webhook contact details').item.json.profile_url }}\",\n  \"{{ $('Variables').first().json.project_id + '::' + $('Variables').first().json.conversation_id.toString() }}\",\n  \"{{ $('Variables').first().json.project_id }}\"\n]"
         },
-        "query": "update public.n8n_chat_histories\nset\n  pipeline_stage = $1,\n  full_name = coalesce($2, full_name),\n  email = coalesce($3, email),\n  phone = coalesce($4, phone),\n  channel = coalesce($5, channel),\n  profile_url = coalesce($6, profile_url)\nwhere bre_project_id = '{{ $(\"Variables\").first().json.project_id }}'::uuid\n  and session_id = $7;"
+        "query": "update public.n8n_chat_histories\nset\n  pipeline_stage = $1,\n  full_name = coalesce($2, full_name),\n  email = coalesce($3, email),\n  phone = coalesce($4, phone),\n  channel = coalesce($5, channel),\n  profile_url = coalesce($6, profile_url)\nwhere bre_project_id = $8::uuid\n  and session_id = $7;"
       },
       "position": [
         10768,
@@ -9430,8 +9454,10 @@
       "name": "Get Chat History3",
       "parameters": {
         "operation": "executeQuery",
-        "options": {},
-        "query": "SELECT message\nFROM n8n_chat_histories\nWHERE bre_project_id = '{{ $('Variables').first().json.project_id }}'::uuid\n  AND session_id = '{{ $('Variables').first().json.project_id + '::' + $('Variables').first().json.conversation_id.toString() }}'\n  AND message->>'type' = 'ai'\nORDER BY id DESC\nLIMIT 1"
+        "options": {
+          "queryReplacement": "={{ [ String($('Variables').first().json.project_id ?? ''), String($('Variables').first().json.project_id + '::' + $('Variables').first().json.conversation_id.toString() ?? '') ] }}"
+        },
+        "query": "SELECT message\nFROM n8n_chat_histories\nWHERE bre_project_id = $1::text::uuid\n  AND session_id = $2::text\n  AND message->>'type' = 'ai'\nORDER BY id DESC\nLIMIT 1"
       },
       "position": [
         7040,
@@ -9499,8 +9525,10 @@
       "name": "Get Chat History",
       "parameters": {
         "operation": "executeQuery",
-        "options": {},
-        "query": "SELECT message\nFROM n8n_chat_histories\nwhere bre_project_id = '{{ $('Variables').first().json.project_id }}'::uuid\n  and session_id = '{{ $('Variables').first().json.project_id + '::' + $('Variables').first().json.conversation_id.toString() }}'\n  AND message->>'type' = 'ai'\nORDER BY id DESC\nLIMIT 1"
+        "options": {
+          "queryReplacement": "={{ [ String($('Variables').first().json.project_id ?? ''), String($('Variables').first().json.project_id + '::' + $('Variables').first().json.conversation_id.toString() ?? '') ] }}"
+        },
+        "query": "SELECT message\nFROM n8n_chat_histories\nwhere bre_project_id = $1::text::uuid\n  and session_id = $2::text\n  AND message->>'type' = 'ai'\nORDER BY id DESC\nLIMIT 1"
       },
       "position": [
         11616,
@@ -9714,8 +9742,10 @@
       "name": "Does that appointment already exist?",
       "parameters": {
         "operation": "executeQuery",
-        "options": {},
-        "query": "with slot_capacity as (\n  select greatest(coalesce(nullif('{{ $('Variables').first().json.capacity_per_slot }}', '')::int, 1), 0) as capacity\n),\nslot_count as (\n  select count(*) as booked\n  from public.scheduled_appointments sa\n  where sa.bre_project_id = '{{ $('Variables').first().json.project_id }}'::uuid\n    and sa.status = 'scheduled'\n    and sa.appointment_date = nullif('{{ $('EXTRACT_CONFIRMATION_TEMPLATE').item.json.output.appointment_date }}', '')::date\n    and sa.appointment_time = nullif('{{ $('EXTRACT_CONFIRMATION_TEMPLATE').item.json.output.appointment_time }}', '')::time\n)\nselect (slot_capacity.capacity > 0 and slot_count.booked >= slot_capacity.capacity) as exists,\n  -- Replica EXACTA de la clave del indice scheduled_appointments_activa_unica.\n  -- `create new appointment` escribe SOLO conversation_id, asi que la clave de\n  -- la fila nueva es siempre 'v:' + conversacion; comparar por contact_id no\n  -- sirve, en produccion es siempre NULL (§31).\n  (select count(*) > 0\n     from public.scheduled_appointments sa2\n    where sa2.bre_project_id = '{{ $('Variables').first().json.project_id }}'::uuid\n      and sa2.status in ('scheduled', 'rescheduled')\n      and sa2.appointment_date = nullif('{{ $('EXTRACT_CONFIRMATION_TEMPLATE').item.json.output.appointment_date }}', '')::date\n      and sa2.appointment_time = nullif('{{ $('EXTRACT_CONFIRMATION_TEMPLATE').item.json.output.appointment_time }}', '')::time\n      and (case when sa2.contact_id is not null\n                then 'c:' || sa2.contact_id\n                else 'v:' || sa2.conversation_id end)\n          = 'v:' || nullif('{{ $('Variables').first().json.conversation_id }}', '')\n  ) as ya_tiene_cita\nfrom slot_capacity, slot_count;"
+        "options": {
+          "queryReplacement": "={{ [ String($('Variables').first().json.capacity_per_slot ?? ''), String($('Variables').first().json.project_id ?? ''), String($('EXTRACT_CONFIRMATION_TEMPLATE').item.json.output.appointment_date ?? ''), String($('EXTRACT_CONFIRMATION_TEMPLATE').item.json.output.appointment_time ?? ''), String($('Variables').first().json.conversation_id ?? '') ] }}"
+        },
+        "query": "with slot_capacity as (\n  select greatest(coalesce(nullif($1::text, '')::int, 1), 0) as capacity\n),\nslot_count as (\n  select count(*) as booked\n  from public.scheduled_appointments sa\n  where sa.bre_project_id = $2::text::uuid\n    and sa.status = 'scheduled'\n    and sa.appointment_date = nullif($3::text, '')::date\n    and sa.appointment_time = nullif($4::text, '')::time\n)\nselect (slot_capacity.capacity > 0 and slot_count.booked >= slot_capacity.capacity) as exists,\n  -- Replica EXACTA de la clave del indice scheduled_appointments_activa_unica.\n  -- `create new appointment` escribe SOLO conversation_id, asi que la clave de\n  -- la fila nueva es siempre 'v:' + conversacion; comparar por contact_id no\n  -- sirve, en produccion es siempre NULL (§31).\n  (select count(*) > 0\n     from public.scheduled_appointments sa2\n    where sa2.bre_project_id = $2::text::uuid\n      and sa2.status in ('scheduled', 'rescheduled')\n      and sa2.appointment_date = nullif($3::text, '')::date\n      and sa2.appointment_time = nullif($4::text, '')::time\n      and (case when sa2.contact_id is not null\n                then 'c:' || sa2.contact_id\n                else 'v:' || sa2.conversation_id end)\n          = 'v:' || nullif($5::text, '')\n  ) as ya_tiene_cita\nfrom slot_capacity, slot_count;"
       },
       "position": [
         14000,
@@ -9848,8 +9878,10 @@
       "name": "Does it have >=3 'human' conversations?",
       "parameters": {
         "operation": "executeQuery",
-        "options": {},
-        "query": "WITH human_msgs AS (\n  SELECT 1\n  FROM n8n_chat_histories\nwhere bre_project_id = '{{ $('Variables').first().json.project_id }}'::uuid\n  and session_id = '{{ $('Variables').first().json.project_id + '::' + $('Variables').first().json.conversation_id.toString() }}'\n    AND message->>'type' = 'human'\n  LIMIT 3\n)\nSELECT\n  COUNT(*)::int AS human_count,\n  (COUNT(*) >= 3) AS has_three_or_more\nFROM human_msgs;"
+        "options": {
+          "queryReplacement": "={{ [ String($('Variables').first().json.project_id ?? ''), String($('Variables').first().json.project_id + '::' + $('Variables').first().json.conversation_id.toString() ?? '') ] }}"
+        },
+        "query": "WITH human_msgs AS (\n  SELECT 1\n  FROM n8n_chat_histories\nwhere bre_project_id = $1::text::uuid\n  and session_id = $2::text\n    AND message->>'type' = 'human'\n  LIMIT 3\n)\nSELECT\n  COUNT(*)::int AS human_count,\n  (COUNT(*) >= 3) AS has_three_or_more\nFROM human_msgs;"
       },
       "position": [
         10240,
@@ -10555,8 +10587,10 @@
       "name": "delete quote",
       "parameters": {
         "operation": "executeQuery",
-        "options": {},
-        "query": "update public.scheduled_appointments\nset status = 'cancelled'\nwhere id = '{{ $json.appointment.id }}'::uuid\n  and bre_project_id = '{{ $(\"Variables\").first().json.project_id }}'::uuid\n  and conversation_id = '{{ $(\"Variables\").first().json.conversation_id.toString() }}'\nreturning id, full_name, appointment_date, appointment_time, meeting_id;"
+        "options": {
+          "queryReplacement": "={{ [ String($json.appointment.id ?? ''), String($(\"Variables\").first().json.project_id ?? ''), String($(\"Variables\").first().json.conversation_id.toString() ?? '') ] }}"
+        },
+        "query": "update public.scheduled_appointments\nset status = 'cancelled'\nwhere id = $1::text::uuid\n  and bre_project_id = $2::text::uuid\n  and conversation_id = $3::text\nreturning id, full_name, appointment_date, appointment_time, meeting_id;"
       },
       "position": [
         8576,
@@ -11453,8 +11487,10 @@
       "notes": "Historial de la conversación (equivale a Postgres Chat Memory1).",
       "parameters": {
         "operation": "executeQuery",
-        "options": {},
-        "query": "select message\nfrom public.n8n_chat_histories\nwhere session_id = '{{ $('Variables').first().json.project_id }}::{{ $('Variables').first().json.conversation_id }}'\norder by id desc\nlimit 30;"
+        "options": {
+          "queryReplacement": "={{ [ String($('Variables').first().json.project_id + '::' + $('Variables').first().json.conversation_id ?? '') ] }}"
+        },
+        "query": "select message\nfrom public.n8n_chat_histories\nwhere session_id = $1::text\norder by id desc\nlimit 30;"
       },
       "position": [
         8528,
@@ -12560,5 +12596,5 @@
   "sourceWorkflowId": null,
   "staticData": null,
   "tags": [],
-  "versionCounter": 242
+  "versionCounter": 243
 }

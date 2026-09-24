@@ -545,11 +545,32 @@ const REGLAS = [
         ambos: true,
         porque: "Reuniones tenia un EXISTS pelado por fecha+hora, sin mirar capacity_per_slot, asi que se comportaba SIEMPRE como cupo 1: Muebles Valencia, con cupo 3, rechazaba al segundo solicitante teniendo dos huecos libres. Ciudaris no lo notaba porque su cupo es 1 — que es justo lo que el nodo asumia. Citas ya contaba bien.",
         check: (w) => {
-            const q = nodo(w, "Does that appointment already exist?").parameters.query ?? "";
+            const node = nodo(w, "Does that appointment already exist?");
+            const q = node.parameters.query ?? "";
+            // Desde §55 el valor viaja por queryReplacement, no dentro del SQL.
+            const replacement = node.parameters.options?.queryReplacement ?? "";
             return /slot_capacity/.test(q)
                 && /count\(\*\)/.test(q)
-                && /capacity_per_slot/.test(q);
+                && /capacity_per_slot/.test(`${q}\n${replacement}`);
         },
+    },
+    {
+        id: "§55 ninguna consulta Postgres interpola valores con {{ }}",
+        ambos: true,
+        porque: "Fecha, hora y sede salen del texto del modelo: interpolarlas en el SQL deja que un cliente empuje por prompt una comilla hasta la base. Todo valor viaja por queryReplacement en forma de array (incidente 2026-09-24, Fase 3.2).",
+        check: (w) => w.nodes
+            .filter((n) => /postgres/i.test(n.type))
+            .every((n) => !/\{\{/.test(n.parameters?.query ?? "")),
+        detalle: (w) => w.nodes
+            .filter((n) => /postgres/i.test(n.type) && /\{\{/.test(n.parameters?.query ?? ""))
+            .map((n) => n.name)
+            .join(", "),
+    },
+    {
+        id: "§55 el cobro ya cumplido se busca dentro del negocio",
+        soloEn: "citas",
+        porque: "COBROS_CHECK_EXISTING buscaba citas solo por conversation_id: con ids de conversación repetidos entre dos Chatwoot self-hosted, la cita de un negocio le decía al otro que el cliente ya había pagado.",
+        check: (w) => /bre_project_id = \$1::text::uuid/.test(nodo(w, "COBROS_CHECK_EXISTING").parameters?.query ?? ""),
     },
     {
         id: "reuniones no filtra por sede, que no tiene",
