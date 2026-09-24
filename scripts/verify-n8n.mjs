@@ -162,13 +162,31 @@ const REGLAS = [
         id: "§53 sin negocio resuelto el flujo se detiene (y alerta solo en entrantes)",
         ambos: true,
         porque: "Un webhook sin negocio identificable nunca debe seguir con datos vacíos o ajenos. Solo un mensaje ENTRANTE sin negocio es alarma real: los salientes del propio bot también pasan por Resolve Business.",
+        // Desde §56 la rama true pasa por VERIFY_CHATWOOT_SIGNATURE antes de Variables.
         check: (w) => w.connections?.["Resolve Business"]?.main?.[0]?.[0]?.node === "BUSINESS_RESOLVED_GATE"
-            && w.connections?.BUSINESS_RESOLVED_GATE?.main?.[0]?.[0]?.node === "Variables"
+            && w.connections?.BUSINESS_RESOLVED_GATE?.main?.[0]?.[0]?.node === "VERIFY_CHATWOOT_SIGNATURE"
+            && w.connections?.VERIFY_CHATWOOT_SIGNATURE?.main?.[0]?.[0]?.node === "Variables"
             && w.connections?.BUSINESS_RESOLVED_GATE?.main?.[1]?.[0]?.node === "UNRESOLVED_INCOMING?"
             && w.connections?.["UNRESOLVED_INCOMING?"]?.main?.[0]?.[0]?.node === "Webhook sin negocio identificable"
             && (w.connections?.["UNRESOLVED_INCOMING?"]?.main?.[1] ?? []).length === 0
-            && alimentadores(w, "Variables").every((origen) => origen === "BUSINESS_RESOLVED_GATE"),
+            && alimentadores(w, "Variables").every((origen) => origen === "VERIFY_CHATWOOT_SIGNATURE"),
         detalle: (w) => `alimentan a Variables: ${alimentadores(w, "Variables").join(", ") || "nadie"}`,
+    },
+    {
+        id: "§56 la firma HMAC del webhook del bot se verifica",
+        ambos: true,
+        porque: "Sin verificar la firma, cualquiera que conozca la URL del webhook puede hacerse pasar por Chatwoot. El Webhook necesita rawBody (los bytes exactos firmados), Resolve Business el secreto del negocio, y VERIFY_CHATWOOT_SIGNATURE el HMAC en JS puro (el sandbox no tiene crypto). Mientras ENFORCE=false solo registra.",
+        check: (w) => {
+            const webhook = nodo(w, "Webhook");
+            const verify = nodo(w, "VERIFY_CHATWOOT_SIGNATURE").parameters?.jsCode ?? "";
+            return webhook.parameters?.options?.rawBody === true
+                && w.connections?.Webhook?.main?.[0]?.[0]?.node === "CAPTURE_RAW_BODY"
+                && /getBinaryDataBuffer/.test(nodo(w, "CAPTURE_RAW_BODY").parameters?.jsCode ?? "")
+                && /chatwoot_bot_webhook_secret/.test(nodo(w, "Resolve Business").parameters?.query ?? "")
+                && /function hmacSha256Hex/.test(verify)
+                && /const ENFORCE = (true|false);/.test(verify);
+        },
+        detalle: (w) => `ENFORCE: ${(/const ENFORCE = (true|false);/.exec(nodo(w, "VERIFY_CHATWOOT_SIGNATURE").parameters?.jsCode ?? "") ?? [])[1] ?? "?"}`,
     },
     {
         id: "§54 la configuración de Meta se une por negocio, no por account_id",
