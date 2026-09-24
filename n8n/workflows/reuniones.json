@@ -170,6 +170,24 @@
           ]
         ]
       },
+      "BUSINESS_RESOLVED_GATE": {
+        "main": [
+          [
+            {
+              "index": 0,
+              "node": "Variables",
+              "type": "main"
+            }
+          ],
+          [
+            {
+              "index": 0,
+              "node": "UNRESOLVED_INCOMING?",
+              "type": "main"
+            }
+          ]
+        ]
+      },
       "Bring BRE bot version": {
         "main": [
           [
@@ -868,7 +886,7 @@
           [
             {
               "index": 0,
-              "node": "Variables",
+              "node": "BUSINESS_RESOLVED_GATE",
               "type": "main"
             }
           ]
@@ -1029,6 +1047,18 @@
               "type": "main"
             }
           ]
+        ]
+      },
+      "UNRESOLVED_INCOMING?": {
+        "main": [
+          [
+            {
+              "index": 0,
+              "node": "Webhook sin negocio identificable",
+              "type": "main"
+            }
+          ],
+          []
         ]
       },
       "Variables": {
@@ -4789,6 +4819,7 @@
         "typeVersion": 1
       },
       {
+        "alwaysOutputData": true,
         "credentials": {
           "postgres": {
             "id": "0bbeSrwCut57D5Gb",
@@ -4799,8 +4830,10 @@
         "name": "Resolve Business",
         "parameters": {
           "operation": "executeQuery",
-          "options": {},
-          "query": "select\n  rtrim(coalesce(oca.chatwoot_base_url, 'https://app.chatwoot.com'), '/') || '/api/v1/accounts/' || oca.chatwoot_account_id || '/' as url_chatwoot,\n  p.id as project_id,\n  public.get_organization_secret(oca.organization_id, 'chatwoot_api_token') as chatwoot_api_token,\n  public.organization_plan_tier(oca.organization_id) as plan_tier,\n  public.get_organization_secret(oca.organization_id, 'openai_api_key_bot') as openai_api_key_bot,\n  public.get_organization_secret(oca.organization_id, 'chatwoot_webhook_secret') as chatwoot_webhook_secret,\n  mcc.dataset_id as meta_capi_dataset_id,\npublic.get_organization_secret(oca.organization_id, 'meta_capi_access_token') as meta_capi_access_token,\n  mcc.event_source_url as meta_event_source_url,\n  mcc.system_name as meta_system_name,\n  mac.ad_account_id as meta_ads_account_id,\npublic.get_organization_secret(oca.organization_id, 'meta_ads_access_token') as meta_ads_access_token,\n  oca.organization_id,\n  o.name as organization_name,\n  public.get_organization_secret(oca.organization_id, 'google_calendar_client_id')     as google_client_id,\n  public.get_organization_secret(oca.organization_id, 'google_calendar_client_secret') as google_client_secret,\n  public.get_organization_secret(oca.organization_id, 'google_oauth_refresh_token')    as google_refresh_token,\n  public.get_organization_secret(oca.organization_id, 'microsoft_client_id')          as microsoft_client_id,\n  public.get_organization_secret(oca.organization_id, 'microsoft_client_secret')      as microsoft_client_secret,\n  public.get_organization_secret(oca.organization_id, 'microsoft_tenant_id')          as microsoft_tenant_id,\n  public.get_organization_secret(oca.organization_id, 'microsoft_oauth_refresh_token') as microsoft_refresh_token,\n  coalesce(oip.email_provider, 'google')    as email_provider,\n  coalesce(oip.calendar_provider, 'google') as calendar_provider,\n  ons.bot_events_email                     as notification_email,\n  coalesce(ons.error_email, ons.bot_events_email, 'justin.gomezcoello@gmail.com')        as error_email,\n  coalesce(ons.doubts_email, ons.bot_events_email, 'justin.gomezcoello@gmail.com')       as doubts_email,\n  coalesce(ons.cancellation_email, ons.bot_events_email, 'justin.gomezcoello@gmail.com') as cancellation_email,\n  coalesce(ons.notify_appointments, true)  as notify_appointments,\n  coalesce(ons.notify_doubts, true)        as notify_doubts,\n  p.bot_enabled,\n  -- Zona horaria REAL del negocio (la que configuro en su agenda). NO confundir\n  -- con service_hours_timezone, que es la del horario de atencion del bot: usar\n  -- esa dejaba el evento de Calendar corrido varias horas cuando el negocio\n  -- opera en otro pais que el solicitante. Ver N8N_WORKFLOW.md 13.\n  -- Cupos por bloque configurados en el onboarding. Sin esta columna el nodo\n  -- \"Does that appointment already exist?\" no puede contar y se comporta como\n  -- si el cupo fuera 1 siempre, rechazando solicitantes con huecos libres.\n  coalesce(ac.capacity_per_slot, 1) as capacity_per_slot,\n  coalesce(ac.timezone, sh.timezone, 'America/Guayaquil') as business_timezone,\n  (sh.project_id is not null) as service_hours_configured,\n  coalesce(sh.timezone, 'America/Guayaquil') as service_hours_timezone,\n  coalesce(sh.monday_enabled, false) as service_hours_monday_enabled,\n  sh.monday_start as service_hours_monday_start,\n  sh.monday_end as service_hours_monday_end,\n  coalesce(sh.tuesday_enabled, false) as service_hours_tuesday_enabled,\n  sh.tuesday_start as service_hours_tuesday_start,\n  sh.tuesday_end as service_hours_tuesday_end,\n  coalesce(sh.wednesday_enabled, false) as service_hours_wednesday_enabled,\n  sh.wednesday_start as service_hours_wednesday_start,\n  sh.wednesday_end as service_hours_wednesday_end,\n  coalesce(sh.thursday_enabled, false) as service_hours_thursday_enabled,\n  sh.thursday_start as service_hours_thursday_start,\n  sh.thursday_end as service_hours_thursday_end,\n  coalesce(sh.friday_enabled, false) as service_hours_friday_enabled,\n  sh.friday_start as service_hours_friday_start,\n  sh.friday_end as service_hours_friday_end,\n  coalesce(sh.saturday_enabled, false) as service_hours_saturday_enabled,\n  sh.saturday_start as service_hours_saturday_start,\n  sh.saturday_end as service_hours_saturday_end,\n  coalesce(sh.sunday_enabled, false) as service_hours_sunday_enabled,\n  sh.sunday_start as service_hours_sunday_start,\n  sh.sunday_end as service_hours_sunday_end,\n  -- Valores canonicos que el arbol de preguntas filtro puede escribir en\n  -- producto_interes. Sin esta lista el extractor no tiene contra que\n  -- normalizar y acaba guardando la prosa del modelo. Ver N8N_WORKFLOW.md 23.\n  -- Se sirve como TEXTO (json_agg(...)::text) a proposito: una lista con comas\n  -- dentro de una expresion de n8n ya nos mordio una vez con queryReplacement.\n  -- Valores canonicos del negocio: los que captura el arbol de preguntas\n  -- filtro Y los nombres de las fichas activas del catalogo. La union cubre\n  -- los cuatro escenarios (catalogo+arbol, solo catalogo, solo arbol, ninguno):\n  -- sin ella, un negocio con catalogo pero sin arbol no tenia contra que\n  -- emparejar y su producto nunca se detectaba. Se sirve como TEXTO a\n  -- proposito: una lista con comas dentro de una expresion de n8n ya nos\n  -- mordio con queryReplacement.\n  coalesce((\n    select json_agg(distinct valor)::text from (\n      select trim(qo.capture_value) as valor\n        from bre.qualifying_options qo\n       where qo.project_id = p.id\n         and qo.capture_variable = 'producto_interes'\n         and nullif(trim(qo.capture_value), '') is not null\n      union\n      select trim(ci.name) as valor\n        from bre.catalog_items ci\n       where ci.project_id = p.id\n         and ci.is_active\n         and nullif(trim(ci.name), '') is not null\n    ) valores\n  ), '[]') as producto_valores,\n  exists (select 1 from bre.catalog_chunks cc where cc.project_id = p.id) as has_catalog\nfrom public.organization_chatwoot_accounts oca\njoin bre.projects p\n  on p.organization_id = oca.organization_id\njoin public.organizations o\n  on o.id = oca.organization_id\nleft join cw.meta_capi_configs mcc\n  on mcc.account_id = oca.chatwoot_account_id\nleft join cw.meta_ads_configs mac\n  on mac.account_id = oca.chatwoot_account_id\nleft join bre.service_hours sh\n  on sh.project_id = p.id\nleft join bre.agenda_configs ac\n  on ac.project_id = p.id\nleft join public.organization_notification_settings ons\n  on ons.organization_id = oca.organization_id\nleft join public.organization_integration_providers oip\n  on oip.organization_id = oca.organization_id\nwhere oca.chatwoot_account_id = {{ $('Webhook').first().json.body.account.id }}::bigint\norder by p.created_at asc\nlimit 1;\n"
+          "options": {
+            "queryReplacement": "={{ [ String($('Webhook').first().json.query?.integration ?? ''), String($('Webhook').first().json.body?.account?.id ?? '') ] }}"
+          },
+          "query": "select\n  rtrim(coalesce(oca.chatwoot_base_url, 'https://app.chatwoot.com'), '/') || '/api/v1/accounts/' || oca.chatwoot_account_id || '/' as url_chatwoot,\n  p.id as project_id,\n  public.get_organization_secret(oca.organization_id, 'chatwoot_api_token') as chatwoot_api_token,\n  public.organization_plan_tier(oca.organization_id) as plan_tier,\n  public.get_organization_secret(oca.organization_id, 'openai_api_key_bot') as openai_api_key_bot,\n  public.get_organization_secret(oca.organization_id, 'chatwoot_webhook_secret') as chatwoot_webhook_secret,\n  mcc.dataset_id as meta_capi_dataset_id,\npublic.get_organization_secret(oca.organization_id, 'meta_capi_access_token') as meta_capi_access_token,\n  mcc.event_source_url as meta_event_source_url,\n  mcc.system_name as meta_system_name,\n  mac.ad_account_id as meta_ads_account_id,\npublic.get_organization_secret(oca.organization_id, 'meta_ads_access_token') as meta_ads_access_token,\n  oca.organization_id,\n  o.name as organization_name,\n  public.get_organization_secret(oca.organization_id, 'google_calendar_client_id')     as google_client_id,\n  public.get_organization_secret(oca.organization_id, 'google_calendar_client_secret') as google_client_secret,\n  public.get_organization_secret(oca.organization_id, 'google_oauth_refresh_token')    as google_refresh_token,\n  public.get_organization_secret(oca.organization_id, 'microsoft_client_id')          as microsoft_client_id,\n  public.get_organization_secret(oca.organization_id, 'microsoft_client_secret')      as microsoft_client_secret,\n  public.get_organization_secret(oca.organization_id, 'microsoft_tenant_id')          as microsoft_tenant_id,\n  public.get_organization_secret(oca.organization_id, 'microsoft_oauth_refresh_token') as microsoft_refresh_token,\n  coalesce(oip.email_provider, 'google')    as email_provider,\n  coalesce(oip.calendar_provider, 'google') as calendar_provider,\n  ons.bot_events_email                     as notification_email,\n  coalesce(ons.error_email, ons.bot_events_email, 'justin.gomezcoello@gmail.com')        as error_email,\n  coalesce(ons.doubts_email, ons.bot_events_email, 'justin.gomezcoello@gmail.com')       as doubts_email,\n  coalesce(ons.cancellation_email, ons.bot_events_email, 'justin.gomezcoello@gmail.com') as cancellation_email,\n  coalesce(ons.notify_appointments, true)  as notify_appointments,\n  coalesce(ons.notify_doubts, true)        as notify_doubts,\n  p.bot_enabled,\n  -- Zona horaria REAL del negocio (la que configuro en su agenda). NO confundir\n  -- con service_hours_timezone, que es la del horario de atencion del bot: usar\n  -- esa dejaba el evento de Calendar corrido varias horas cuando el negocio\n  -- opera en otro pais que el solicitante. Ver N8N_WORKFLOW.md 13.\n  -- Cupos por bloque configurados en el onboarding. Sin esta columna el nodo\n  -- \"Does that appointment already exist?\" no puede contar y se comporta como\n  -- si el cupo fuera 1 siempre, rechazando solicitantes con huecos libres.\n  coalesce(ac.capacity_per_slot, 1) as capacity_per_slot,\n  coalesce(ac.timezone, sh.timezone, 'America/Guayaquil') as business_timezone,\n  (sh.project_id is not null) as service_hours_configured,\n  coalesce(sh.timezone, 'America/Guayaquil') as service_hours_timezone,\n  coalesce(sh.monday_enabled, false) as service_hours_monday_enabled,\n  sh.monday_start as service_hours_monday_start,\n  sh.monday_end as service_hours_monday_end,\n  coalesce(sh.tuesday_enabled, false) as service_hours_tuesday_enabled,\n  sh.tuesday_start as service_hours_tuesday_start,\n  sh.tuesday_end as service_hours_tuesday_end,\n  coalesce(sh.wednesday_enabled, false) as service_hours_wednesday_enabled,\n  sh.wednesday_start as service_hours_wednesday_start,\n  sh.wednesday_end as service_hours_wednesday_end,\n  coalesce(sh.thursday_enabled, false) as service_hours_thursday_enabled,\n  sh.thursday_start as service_hours_thursday_start,\n  sh.thursday_end as service_hours_thursday_end,\n  coalesce(sh.friday_enabled, false) as service_hours_friday_enabled,\n  sh.friday_start as service_hours_friday_start,\n  sh.friday_end as service_hours_friday_end,\n  coalesce(sh.saturday_enabled, false) as service_hours_saturday_enabled,\n  sh.saturday_start as service_hours_saturday_start,\n  sh.saturday_end as service_hours_saturday_end,\n  coalesce(sh.sunday_enabled, false) as service_hours_sunday_enabled,\n  sh.sunday_start as service_hours_sunday_start,\n  sh.sunday_end as service_hours_sunday_end,\n  -- Valores canonicos que el arbol de preguntas filtro puede escribir en\n  -- producto_interes. Sin esta lista el extractor no tiene contra que\n  -- normalizar y acaba guardando la prosa del modelo. Ver N8N_WORKFLOW.md 23.\n  -- Se sirve como TEXTO (json_agg(...)::text) a proposito: una lista con comas\n  -- dentro de una expresion de n8n ya nos mordio una vez con queryReplacement.\n  -- Valores canonicos del negocio: los que captura el arbol de preguntas\n  -- filtro Y los nombres de las fichas activas del catalogo. La union cubre\n  -- los cuatro escenarios (catalogo+arbol, solo catalogo, solo arbol, ninguno):\n  -- sin ella, un negocio con catalogo pero sin arbol no tenia contra que\n  -- emparejar y su producto nunca se detectaba. Se sirve como TEXTO a\n  -- proposito: una lista con comas dentro de una expresion de n8n ya nos\n  -- mordio con queryReplacement.\n  coalesce((\n    select json_agg(distinct valor)::text from (\n      select trim(qo.capture_value) as valor\n        from bre.qualifying_options qo\n       where qo.project_id = p.id\n         and qo.capture_variable = 'producto_interes'\n         and nullif(trim(qo.capture_value), '') is not null\n      union\n      select trim(ci.name) as valor\n        from bre.catalog_items ci\n       where ci.project_id = p.id\n         and ci.is_active\n         and nullif(trim(ci.name), '') is not null\n    ) valores\n  ), '[]') as producto_valores,\n  exists (select 1 from bre.catalog_chunks cc where cc.project_id = p.id) as has_catalog\nfrom public.organization_chatwoot_accounts oca\njoin bre.projects p\n  on p.organization_id = oca.organization_id\njoin public.organizations o\n  on o.id = oca.organization_id\nleft join cw.meta_capi_configs mcc\n  on mcc.account_id = oca.chatwoot_account_id\nleft join cw.meta_ads_configs mac\n  on mac.account_id = oca.chatwoot_account_id\nleft join bre.service_hours sh\n  on sh.project_id = p.id\nleft join bre.agenda_configs ac\n  on ac.project_id = p.id\nleft join public.organization_notification_settings ons\n  on ons.organization_id = oca.organization_id\nleft join public.organization_integration_providers oip\n  on oip.organization_id = oca.organization_id\nwhere oca.chatwoot_account_id = nullif($2::text, '')::bigint\n  and (\n    oca.webhook_route_token::text = nullif($1::text, '')\n    or (\n      nullif($1::text, '') is null\n      and (\n        select count(*)\n        from public.organization_chatwoot_accounts x\n        where x.chatwoot_account_id = nullif($2::text, '')::bigint\n      ) = 1\n    )\n  )\norder by p.created_at asc\nlimit 1;\n"
         },
         "position": [
           320,
@@ -6043,19 +6076,101 @@
         ],
         "type": "n8n-nodes-base.code",
         "typeVersion": 2
+      },
+      {
+        "id": "bizres01-node-4000-8000-resolvedgate1",
+        "name": "BUSINESS_RESOLVED_GATE",
+        "notes": "Incidente 2026-09-24: sin negocio resuelto no se sigue. Nunca adivinar el inquilino (antes: limit 1 sobre account_id compartido entre instancias).",
+        "parameters": {
+          "conditions": {
+            "combinator": "and",
+            "conditions": [
+              {
+                "id": "bizres01-0000-4000-8000-projectIdPres",
+                "leftValue": "={{ String($json.project_id ?? '').trim() }}",
+                "operator": {
+                  "operation": "notEmpty",
+                  "singleValue": true,
+                  "type": "string"
+                },
+                "rightValue": ""
+              }
+            ],
+            "options": {
+              "caseSensitive": true,
+              "leftValue": "",
+              "typeValidation": "strict",
+              "version": 3
+            }
+          },
+          "options": {}
+        },
+        "position": [
+          528,
+          3552
+        ],
+        "type": "n8n-nodes-base.if",
+        "typeVersion": 2.3
+      },
+      {
+        "id": "bizres01-node-4000-8000-unresincoming",
+        "name": "UNRESOLVED_INCOMING?",
+        "notes": "Solo un mensaje ENTRANTE sin negocio es alarma real. Los salientes del propio bot también pasan por Resolve Business.",
+        "parameters": {
+          "conditions": {
+            "combinator": "and",
+            "conditions": [
+              {
+                "id": "bizres01-0000-4000-8000-isIncomingMsg",
+                "leftValue": "={{ String($('Webhook').first().json.body?.message_type ?? '') }}",
+                "operator": {
+                  "operation": "equals",
+                  "type": "string"
+                },
+                "rightValue": "incoming"
+              }
+            ],
+            "options": {
+              "caseSensitive": true,
+              "leftValue": "",
+              "typeValidation": "strict",
+              "version": 3
+            }
+          },
+          "options": {}
+        },
+        "position": [
+          736,
+          3752
+        ],
+        "type": "n8n-nodes-base.if",
+        "typeVersion": 2.3
+      },
+      {
+        "id": "bizres01-node-4000-8000-stopunresolvd",
+        "name": "Webhook sin negocio identificable",
+        "parameters": {
+          "errorMessage": "={{ 'Webhook del bot sin negocio identificable: integration=' + String($('Webhook').first().json.query?.integration ?? '(sin token)') + ', account_id=' + String($('Webhook').first().json.body?.account?.id ?? '') + '. Revisar organization_chatwoot_accounts.webhook_route_token y la URL del webhook SimpliaLeads Bot en Chatwoot.' }}"
+        },
+        "position": [
+          944,
+          3752
+        ],
+        "type": "n8n-nodes-base.stopAndError",
+        "typeVersion": 1
       }
     ],
     "workflowId": "wPpki2jnvFZNInw3",
     "workflowPublishHistory": [
       {
         "event": "activated",
-        "id": 1066,
+        "id": 1110,
         "userId": "f8b9e9bb-6918-40f2-a49c-27bd721a7e8a",
         "workflowId": "wPpki2jnvFZNInw3"
       }
     ]
   },
-  "activeVersionId": "00a8f443-5973-48a3-b5ca-978b4bbe6868",
+  "activeVersionId": "2bdd49e8-3ac7-4052-b744-cc8f2af3acd6",
   "connections": {
     "Agent?": {
       "main": [
@@ -6218,6 +6333,24 @@
           {
             "index": 0,
             "node": "Prepare Text1",
+            "type": "main"
+          }
+        ]
+      ]
+    },
+    "BUSINESS_RESOLVED_GATE": {
+      "main": [
+        [
+          {
+            "index": 0,
+            "node": "Variables",
+            "type": "main"
+          }
+        ],
+        [
+          {
+            "index": 0,
+            "node": "UNRESOLVED_INCOMING?",
             "type": "main"
           }
         ]
@@ -6921,7 +7054,7 @@
         [
           {
             "index": 0,
-            "node": "Variables",
+            "node": "BUSINESS_RESOLVED_GATE",
             "type": "main"
           }
         ]
@@ -7082,6 +7215,18 @@
             "type": "main"
           }
         ]
+      ]
+    },
+    "UNRESOLVED_INCOMING?": {
+      "main": [
+        [
+          {
+            "index": 0,
+            "node": "Webhook sin negocio identificable",
+            "type": "main"
+          }
+        ],
+        []
       ]
     },
     "Variables": {
@@ -10847,6 +10992,7 @@
       "typeVersion": 1
     },
     {
+      "alwaysOutputData": true,
       "credentials": {
         "postgres": {
           "id": "0bbeSrwCut57D5Gb",
@@ -10857,8 +11003,10 @@
       "name": "Resolve Business",
       "parameters": {
         "operation": "executeQuery",
-        "options": {},
-        "query": "select\n  rtrim(coalesce(oca.chatwoot_base_url, 'https://app.chatwoot.com'), '/') || '/api/v1/accounts/' || oca.chatwoot_account_id || '/' as url_chatwoot,\n  p.id as project_id,\n  public.get_organization_secret(oca.organization_id, 'chatwoot_api_token') as chatwoot_api_token,\n  public.organization_plan_tier(oca.organization_id) as plan_tier,\n  public.get_organization_secret(oca.organization_id, 'openai_api_key_bot') as openai_api_key_bot,\n  public.get_organization_secret(oca.organization_id, 'chatwoot_webhook_secret') as chatwoot_webhook_secret,\n  mcc.dataset_id as meta_capi_dataset_id,\npublic.get_organization_secret(oca.organization_id, 'meta_capi_access_token') as meta_capi_access_token,\n  mcc.event_source_url as meta_event_source_url,\n  mcc.system_name as meta_system_name,\n  mac.ad_account_id as meta_ads_account_id,\npublic.get_organization_secret(oca.organization_id, 'meta_ads_access_token') as meta_ads_access_token,\n  oca.organization_id,\n  o.name as organization_name,\n  public.get_organization_secret(oca.organization_id, 'google_calendar_client_id')     as google_client_id,\n  public.get_organization_secret(oca.organization_id, 'google_calendar_client_secret') as google_client_secret,\n  public.get_organization_secret(oca.organization_id, 'google_oauth_refresh_token')    as google_refresh_token,\n  public.get_organization_secret(oca.organization_id, 'microsoft_client_id')          as microsoft_client_id,\n  public.get_organization_secret(oca.organization_id, 'microsoft_client_secret')      as microsoft_client_secret,\n  public.get_organization_secret(oca.organization_id, 'microsoft_tenant_id')          as microsoft_tenant_id,\n  public.get_organization_secret(oca.organization_id, 'microsoft_oauth_refresh_token') as microsoft_refresh_token,\n  coalesce(oip.email_provider, 'google')    as email_provider,\n  coalesce(oip.calendar_provider, 'google') as calendar_provider,\n  ons.bot_events_email                     as notification_email,\n  coalesce(ons.error_email, ons.bot_events_email, 'justin.gomezcoello@gmail.com')        as error_email,\n  coalesce(ons.doubts_email, ons.bot_events_email, 'justin.gomezcoello@gmail.com')       as doubts_email,\n  coalesce(ons.cancellation_email, ons.bot_events_email, 'justin.gomezcoello@gmail.com') as cancellation_email,\n  coalesce(ons.notify_appointments, true)  as notify_appointments,\n  coalesce(ons.notify_doubts, true)        as notify_doubts,\n  p.bot_enabled,\n  -- Zona horaria REAL del negocio (la que configuro en su agenda). NO confundir\n  -- con service_hours_timezone, que es la del horario de atencion del bot: usar\n  -- esa dejaba el evento de Calendar corrido varias horas cuando el negocio\n  -- opera en otro pais que el solicitante. Ver N8N_WORKFLOW.md 13.\n  -- Cupos por bloque configurados en el onboarding. Sin esta columna el nodo\n  -- \"Does that appointment already exist?\" no puede contar y se comporta como\n  -- si el cupo fuera 1 siempre, rechazando solicitantes con huecos libres.\n  coalesce(ac.capacity_per_slot, 1) as capacity_per_slot,\n  coalesce(ac.timezone, sh.timezone, 'America/Guayaquil') as business_timezone,\n  (sh.project_id is not null) as service_hours_configured,\n  coalesce(sh.timezone, 'America/Guayaquil') as service_hours_timezone,\n  coalesce(sh.monday_enabled, false) as service_hours_monday_enabled,\n  sh.monday_start as service_hours_monday_start,\n  sh.monday_end as service_hours_monday_end,\n  coalesce(sh.tuesday_enabled, false) as service_hours_tuesday_enabled,\n  sh.tuesday_start as service_hours_tuesday_start,\n  sh.tuesday_end as service_hours_tuesday_end,\n  coalesce(sh.wednesday_enabled, false) as service_hours_wednesday_enabled,\n  sh.wednesday_start as service_hours_wednesday_start,\n  sh.wednesday_end as service_hours_wednesday_end,\n  coalesce(sh.thursday_enabled, false) as service_hours_thursday_enabled,\n  sh.thursday_start as service_hours_thursday_start,\n  sh.thursday_end as service_hours_thursday_end,\n  coalesce(sh.friday_enabled, false) as service_hours_friday_enabled,\n  sh.friday_start as service_hours_friday_start,\n  sh.friday_end as service_hours_friday_end,\n  coalesce(sh.saturday_enabled, false) as service_hours_saturday_enabled,\n  sh.saturday_start as service_hours_saturday_start,\n  sh.saturday_end as service_hours_saturday_end,\n  coalesce(sh.sunday_enabled, false) as service_hours_sunday_enabled,\n  sh.sunday_start as service_hours_sunday_start,\n  sh.sunday_end as service_hours_sunday_end,\n  -- Valores canonicos que el arbol de preguntas filtro puede escribir en\n  -- producto_interes. Sin esta lista el extractor no tiene contra que\n  -- normalizar y acaba guardando la prosa del modelo. Ver N8N_WORKFLOW.md 23.\n  -- Se sirve como TEXTO (json_agg(...)::text) a proposito: una lista con comas\n  -- dentro de una expresion de n8n ya nos mordio una vez con queryReplacement.\n  -- Valores canonicos del negocio: los que captura el arbol de preguntas\n  -- filtro Y los nombres de las fichas activas del catalogo. La union cubre\n  -- los cuatro escenarios (catalogo+arbol, solo catalogo, solo arbol, ninguno):\n  -- sin ella, un negocio con catalogo pero sin arbol no tenia contra que\n  -- emparejar y su producto nunca se detectaba. Se sirve como TEXTO a\n  -- proposito: una lista con comas dentro de una expresion de n8n ya nos\n  -- mordio con queryReplacement.\n  coalesce((\n    select json_agg(distinct valor)::text from (\n      select trim(qo.capture_value) as valor\n        from bre.qualifying_options qo\n       where qo.project_id = p.id\n         and qo.capture_variable = 'producto_interes'\n         and nullif(trim(qo.capture_value), '') is not null\n      union\n      select trim(ci.name) as valor\n        from bre.catalog_items ci\n       where ci.project_id = p.id\n         and ci.is_active\n         and nullif(trim(ci.name), '') is not null\n    ) valores\n  ), '[]') as producto_valores,\n  exists (select 1 from bre.catalog_chunks cc where cc.project_id = p.id) as has_catalog\nfrom public.organization_chatwoot_accounts oca\njoin bre.projects p\n  on p.organization_id = oca.organization_id\njoin public.organizations o\n  on o.id = oca.organization_id\nleft join cw.meta_capi_configs mcc\n  on mcc.account_id = oca.chatwoot_account_id\nleft join cw.meta_ads_configs mac\n  on mac.account_id = oca.chatwoot_account_id\nleft join bre.service_hours sh\n  on sh.project_id = p.id\nleft join bre.agenda_configs ac\n  on ac.project_id = p.id\nleft join public.organization_notification_settings ons\n  on ons.organization_id = oca.organization_id\nleft join public.organization_integration_providers oip\n  on oip.organization_id = oca.organization_id\nwhere oca.chatwoot_account_id = {{ $('Webhook').first().json.body.account.id }}::bigint\norder by p.created_at asc\nlimit 1;\n"
+        "options": {
+          "queryReplacement": "={{ [ String($('Webhook').first().json.query?.integration ?? ''), String($('Webhook').first().json.body?.account?.id ?? '') ] }}"
+        },
+        "query": "select\n  rtrim(coalesce(oca.chatwoot_base_url, 'https://app.chatwoot.com'), '/') || '/api/v1/accounts/' || oca.chatwoot_account_id || '/' as url_chatwoot,\n  p.id as project_id,\n  public.get_organization_secret(oca.organization_id, 'chatwoot_api_token') as chatwoot_api_token,\n  public.organization_plan_tier(oca.organization_id) as plan_tier,\n  public.get_organization_secret(oca.organization_id, 'openai_api_key_bot') as openai_api_key_bot,\n  public.get_organization_secret(oca.organization_id, 'chatwoot_webhook_secret') as chatwoot_webhook_secret,\n  mcc.dataset_id as meta_capi_dataset_id,\npublic.get_organization_secret(oca.organization_id, 'meta_capi_access_token') as meta_capi_access_token,\n  mcc.event_source_url as meta_event_source_url,\n  mcc.system_name as meta_system_name,\n  mac.ad_account_id as meta_ads_account_id,\npublic.get_organization_secret(oca.organization_id, 'meta_ads_access_token') as meta_ads_access_token,\n  oca.organization_id,\n  o.name as organization_name,\n  public.get_organization_secret(oca.organization_id, 'google_calendar_client_id')     as google_client_id,\n  public.get_organization_secret(oca.organization_id, 'google_calendar_client_secret') as google_client_secret,\n  public.get_organization_secret(oca.organization_id, 'google_oauth_refresh_token')    as google_refresh_token,\n  public.get_organization_secret(oca.organization_id, 'microsoft_client_id')          as microsoft_client_id,\n  public.get_organization_secret(oca.organization_id, 'microsoft_client_secret')      as microsoft_client_secret,\n  public.get_organization_secret(oca.organization_id, 'microsoft_tenant_id')          as microsoft_tenant_id,\n  public.get_organization_secret(oca.organization_id, 'microsoft_oauth_refresh_token') as microsoft_refresh_token,\n  coalesce(oip.email_provider, 'google')    as email_provider,\n  coalesce(oip.calendar_provider, 'google') as calendar_provider,\n  ons.bot_events_email                     as notification_email,\n  coalesce(ons.error_email, ons.bot_events_email, 'justin.gomezcoello@gmail.com')        as error_email,\n  coalesce(ons.doubts_email, ons.bot_events_email, 'justin.gomezcoello@gmail.com')       as doubts_email,\n  coalesce(ons.cancellation_email, ons.bot_events_email, 'justin.gomezcoello@gmail.com') as cancellation_email,\n  coalesce(ons.notify_appointments, true)  as notify_appointments,\n  coalesce(ons.notify_doubts, true)        as notify_doubts,\n  p.bot_enabled,\n  -- Zona horaria REAL del negocio (la que configuro en su agenda). NO confundir\n  -- con service_hours_timezone, que es la del horario de atencion del bot: usar\n  -- esa dejaba el evento de Calendar corrido varias horas cuando el negocio\n  -- opera en otro pais que el solicitante. Ver N8N_WORKFLOW.md 13.\n  -- Cupos por bloque configurados en el onboarding. Sin esta columna el nodo\n  -- \"Does that appointment already exist?\" no puede contar y se comporta como\n  -- si el cupo fuera 1 siempre, rechazando solicitantes con huecos libres.\n  coalesce(ac.capacity_per_slot, 1) as capacity_per_slot,\n  coalesce(ac.timezone, sh.timezone, 'America/Guayaquil') as business_timezone,\n  (sh.project_id is not null) as service_hours_configured,\n  coalesce(sh.timezone, 'America/Guayaquil') as service_hours_timezone,\n  coalesce(sh.monday_enabled, false) as service_hours_monday_enabled,\n  sh.monday_start as service_hours_monday_start,\n  sh.monday_end as service_hours_monday_end,\n  coalesce(sh.tuesday_enabled, false) as service_hours_tuesday_enabled,\n  sh.tuesday_start as service_hours_tuesday_start,\n  sh.tuesday_end as service_hours_tuesday_end,\n  coalesce(sh.wednesday_enabled, false) as service_hours_wednesday_enabled,\n  sh.wednesday_start as service_hours_wednesday_start,\n  sh.wednesday_end as service_hours_wednesday_end,\n  coalesce(sh.thursday_enabled, false) as service_hours_thursday_enabled,\n  sh.thursday_start as service_hours_thursday_start,\n  sh.thursday_end as service_hours_thursday_end,\n  coalesce(sh.friday_enabled, false) as service_hours_friday_enabled,\n  sh.friday_start as service_hours_friday_start,\n  sh.friday_end as service_hours_friday_end,\n  coalesce(sh.saturday_enabled, false) as service_hours_saturday_enabled,\n  sh.saturday_start as service_hours_saturday_start,\n  sh.saturday_end as service_hours_saturday_end,\n  coalesce(sh.sunday_enabled, false) as service_hours_sunday_enabled,\n  sh.sunday_start as service_hours_sunday_start,\n  sh.sunday_end as service_hours_sunday_end,\n  -- Valores canonicos que el arbol de preguntas filtro puede escribir en\n  -- producto_interes. Sin esta lista el extractor no tiene contra que\n  -- normalizar y acaba guardando la prosa del modelo. Ver N8N_WORKFLOW.md 23.\n  -- Se sirve como TEXTO (json_agg(...)::text) a proposito: una lista con comas\n  -- dentro de una expresion de n8n ya nos mordio una vez con queryReplacement.\n  -- Valores canonicos del negocio: los que captura el arbol de preguntas\n  -- filtro Y los nombres de las fichas activas del catalogo. La union cubre\n  -- los cuatro escenarios (catalogo+arbol, solo catalogo, solo arbol, ninguno):\n  -- sin ella, un negocio con catalogo pero sin arbol no tenia contra que\n  -- emparejar y su producto nunca se detectaba. Se sirve como TEXTO a\n  -- proposito: una lista con comas dentro de una expresion de n8n ya nos\n  -- mordio con queryReplacement.\n  coalesce((\n    select json_agg(distinct valor)::text from (\n      select trim(qo.capture_value) as valor\n        from bre.qualifying_options qo\n       where qo.project_id = p.id\n         and qo.capture_variable = 'producto_interes'\n         and nullif(trim(qo.capture_value), '') is not null\n      union\n      select trim(ci.name) as valor\n        from bre.catalog_items ci\n       where ci.project_id = p.id\n         and ci.is_active\n         and nullif(trim(ci.name), '') is not null\n    ) valores\n  ), '[]') as producto_valores,\n  exists (select 1 from bre.catalog_chunks cc where cc.project_id = p.id) as has_catalog\nfrom public.organization_chatwoot_accounts oca\njoin bre.projects p\n  on p.organization_id = oca.organization_id\njoin public.organizations o\n  on o.id = oca.organization_id\nleft join cw.meta_capi_configs mcc\n  on mcc.account_id = oca.chatwoot_account_id\nleft join cw.meta_ads_configs mac\n  on mac.account_id = oca.chatwoot_account_id\nleft join bre.service_hours sh\n  on sh.project_id = p.id\nleft join bre.agenda_configs ac\n  on ac.project_id = p.id\nleft join public.organization_notification_settings ons\n  on ons.organization_id = oca.organization_id\nleft join public.organization_integration_providers oip\n  on oip.organization_id = oca.organization_id\nwhere oca.chatwoot_account_id = nullif($2::text, '')::bigint\n  and (\n    oca.webhook_route_token::text = nullif($1::text, '')\n    or (\n      nullif($1::text, '') is null\n      and (\n        select count(*)\n        from public.organization_chatwoot_accounts x\n        where x.chatwoot_account_id = nullif($2::text, '')::bigint\n      ) = 1\n    )\n  )\norder by p.created_at asc\nlimit 1;\n"
       },
       "position": [
         320,
@@ -12101,6 +12249,88 @@
       ],
       "type": "n8n-nodes-base.code",
       "typeVersion": 2
+    },
+    {
+      "id": "bizres01-node-4000-8000-resolvedgate1",
+      "name": "BUSINESS_RESOLVED_GATE",
+      "notes": "Incidente 2026-09-24: sin negocio resuelto no se sigue. Nunca adivinar el inquilino (antes: limit 1 sobre account_id compartido entre instancias).",
+      "parameters": {
+        "conditions": {
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "bizres01-0000-4000-8000-projectIdPres",
+              "leftValue": "={{ String($json.project_id ?? '').trim() }}",
+              "operator": {
+                "operation": "notEmpty",
+                "singleValue": true,
+                "type": "string"
+              },
+              "rightValue": ""
+            }
+          ],
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          }
+        },
+        "options": {}
+      },
+      "position": [
+        528,
+        3552
+      ],
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3
+    },
+    {
+      "id": "bizres01-node-4000-8000-unresincoming",
+      "name": "UNRESOLVED_INCOMING?",
+      "notes": "Solo un mensaje ENTRANTE sin negocio es alarma real. Los salientes del propio bot también pasan por Resolve Business.",
+      "parameters": {
+        "conditions": {
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "bizres01-0000-4000-8000-isIncomingMsg",
+              "leftValue": "={{ String($('Webhook').first().json.body?.message_type ?? '') }}",
+              "operator": {
+                "operation": "equals",
+                "type": "string"
+              },
+              "rightValue": "incoming"
+            }
+          ],
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          }
+        },
+        "options": {}
+      },
+      "position": [
+        736,
+        3752
+      ],
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3
+    },
+    {
+      "id": "bizres01-node-4000-8000-stopunresolvd",
+      "name": "Webhook sin negocio identificable",
+      "parameters": {
+        "errorMessage": "={{ 'Webhook del bot sin negocio identificable: integration=' + String($('Webhook').first().json.query?.integration ?? '(sin token)') + ', account_id=' + String($('Webhook').first().json.body?.account?.id ?? '') + '. Revisar organization_chatwoot_accounts.webhook_route_token y la URL del webhook SimpliaLeads Bot en Chatwoot.' }}"
+      },
+      "position": [
+        944,
+        3752
+      ],
+      "type": "n8n-nodes-base.stopAndError",
+      "typeVersion": 1
     }
   ],
   "pinData": {
@@ -12330,5 +12560,5 @@
   "sourceWorkflowId": null,
   "staticData": null,
   "tags": [],
-  "versionCounter": 240
+  "versionCounter": 241
 }

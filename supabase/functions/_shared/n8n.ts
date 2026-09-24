@@ -57,7 +57,7 @@ export const createOrUpdateN8nGoogleCalendarCredential = async (
 };
 
 // Misma instancia de n8n que usa organization-integrations-api y
-// onboarding-bre-api (N8N_BOT_WEBHOOK_URLS) — exportada aquí para que ambas
+// onboarding-bre-api (N8N_BOT_WEBHOOK_BASE_URLS en n8n-bot-webhook.ts) — exportada aquí para que ambas
 // (y el callback de OAuth) no tengan que mantener su propia copia sincronizada.
 export const N8N_BASE_URL = "https://primary-production-407f7.up.railway.app";
 

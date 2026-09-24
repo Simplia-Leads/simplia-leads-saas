@@ -4,6 +4,7 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import type { Database } from "../_shared/database.types.ts";
 import { PublicInsert, PublicUpdate, asInsert, toJson } from "../_shared/db-typing.ts";
 import { deleteChatwootWebhooksByUrl, ensureChatwootWebhook } from "../_shared/chatwoot-webhooks.ts";
+import { n8nBotWebhookBaseUrl, staleN8nBotWebhookUrls, withIntegrationToken } from "../_shared/n8n-bot-webhook.ts";
 import { tenantTableName } from "../_shared/tenant-safe-cw.ts";
 import { ensureChatwootLabels, ensureChatwootContactAttributes } from "../_shared/chatwoot-provisioning.ts";
 import {
@@ -690,7 +691,26 @@ const saveChatwootCredentialsForOrg = async (
     const n8nWebhookUrl = cleanText((n8nMapping as UnknownRecord | null)?.metadata && (n8nMapping as UnknownRecord).metadata.webhookUrl);
     if (n8nWebhookUrl) {
         try {
-            await ensureChatwootWebhook(chatwootBaseUrl, accountId, apiToken, n8nWebhookUrl, "SimpliaLeads Bot", ["message_created"]);
+            // The per-organization route token is what lets n8n tell apart two
+            // Chatwoot instances that both number their account as 1 (incident
+            // 2026-09-24). Without it, n8n resolved the business by account id
+            // alone and answered one business's leads as the other.
+            const botWebhookUrl = withIntegrationToken(n8nBotWebhookBaseUrl(n8nWebhookUrl), webhookRouteToken);
+            const { secret: botSecret } = await ensureChatwootWebhook(chatwootBaseUrl, accountId, apiToken, botWebhookUrl, "SimpliaLeads Bot", ["message_created"]);
+            const { error: botSecretError } = await supabase.rpc("set_organization_secret", {
+                p_organization_id: organizationId,
+                p_secret_key: "chatwoot_bot_webhook_secret",
+                p_secret_value: botSecret,
+            });
+            if (botSecretError) throw new Error(botSecretError.message);
+            // Only after the routed webhook exists: retire the legacy token-less
+            // URLs and the other objective's URL, or every message fires twice.
+            await deleteChatwootWebhooksByUrl(
+                chatwootBaseUrl,
+                accountId,
+                apiToken,
+                staleN8nBotWebhookUrls(botWebhookUrl, webhookRouteToken),
+            );
         } catch (n8nWebhookError) {
             warnings.push(`Webhook del bot: ${errorMessage(n8nWebhookError)}`);
         }

@@ -5,6 +5,7 @@ import type { Database } from "../_shared/database.types.ts";
 import { asInsert, BreInsert } from "../_shared/db-typing.ts";
 import { deleteChatwootWebhooksByUrl, ensureChatwootWebhook } from "../_shared/chatwoot-webhooks.ts";
 import { resolveOrganizationChatwootBaseUrl } from "../_shared/chatwoot-instance.ts";
+import { N8N_BOT_WEBHOOK_BASE_URLS, staleN8nBotWebhookUrls, withIntegrationToken } from "../_shared/n8n-bot-webhook.ts";
 import { canCreateBreProject, type BreProjectTrialAccess } from "../_shared/onboarding-access.ts";
 import { isValidIanaTimezone, resolveAppointmentTimezone } from "../_shared/timezone.ts";
 import { buildMatcherConfigFromTemplates } from "../_shared/bre-matcher.ts";
@@ -6639,18 +6640,16 @@ serve(async (req) => {
         // Fixed, shared n8n workflows — one for citas, one for reuniones.
         // No manual input needed; the right one is picked from the
         // project's operational objective the moment it's saved.
-        const N8N_BOT_WEBHOOK_URLS: Record<string, string> = {
-            appointments: "https://primary-production-407f7.up.railway.app/webhook/a78de2b5-d79a-458d-a7aa-29e6f7ad12be",
-            meetings: "https://primary-production-407f7.up.railway.app/webhook/d0a94982-0199-4cf8-9a10-fc517a470caa",
-        };
-
         // Best-effort: the business may not have connected Chatwoot yet
         // (that happens later in the wizard). If credentials already exist,
         // create the webhook now; otherwise organization-integrations-api
         // creates it automatically once Chatwoot gets connected (it reads
         // the same integration_project_ids row this writes).
+        // integration_project_ids.metadata.webhookUrl keeps the BASE URL: the
+        // per-organization route token only exists once Chatwoot is connected,
+        // so it is appended when the Chatwoot webhook itself is created.
         const ensureN8nBotWebhook = async (project: any, objective: string) => {
-            const webhookUrl = N8N_BOT_WEBHOOK_URLS[objective];
+            const webhookUrl = N8N_BOT_WEBHOOK_BASE_URLS[objective];
             if (!webhookUrl || !project.organization_id) return;
 
             const externalProjectId = new URL(webhookUrl).pathname.split("/").filter(Boolean).pop() || webhookUrl;
@@ -6670,33 +6669,40 @@ serve(async (req) => {
 
             try {
                 const { data: mapping } = await admin.from("organization_chatwoot_accounts")
-                    .select("chatwoot_account_id, chatwoot_base_url")
+                    .select("chatwoot_account_id, chatwoot_base_url, webhook_route_token")
                     .eq("organization_id", project.organization_id)
                     .maybeSingle();
                 const chatwootAccountId = Number((mapping as any)?.chatwoot_account_id || 0);
+                const routeToken = String((mapping as any)?.webhook_route_token || "");
                 const { data: chatwootApiToken } = await admin.rpc("get_organization_secret", {
                     p_organization_id: project.organization_id,
                     p_secret_key: "chatwoot_api_token",
                 });
-                if (chatwootAccountId && chatwootApiToken) {
+                if (chatwootAccountId && chatwootApiToken && routeToken) {
                     const chatwootBaseUrl = resolveOrganizationChatwootBaseUrl(
                         (mapping as any)?.chatwoot_base_url,
                         Deno.env.get("CHATWOOT_BASE_URL"),
                     );
-                    await ensureChatwootWebhook(chatwootBaseUrl, chatwootAccountId, String(chatwootApiToken), webhookUrl, "SimpliaLeads Bot", ["message_created"]);
-                    // Y se retira el del objetivo anterior. `ensureChatwootWebhook`
-                    // es idempotente POR URL, así que al cambiar de objetivo crea
-                    // el nuevo pero deja vivo el viejo: los dos quedan suscritos a
-                    // `message_created` y cada mensaje dispara LOS DOS workflows,
-                    // con el lead recibiendo dos respuestas contradictorias (una
-                    // pidiéndole sede y otra ofreciéndole videollamada).
-                    const obsoletos = Object.entries(N8N_BOT_WEBHOOK_URLS)
-                        .filter(([clave]) => clave !== objective)
-                        .map(([, url]) => url);
+                    // The route token is what lets n8n tell apart two Chatwoot
+                    // instances that both number their account as 1.
+                    const botWebhookUrl = withIntegrationToken(webhookUrl, routeToken);
+                    const { secret } = await ensureChatwootWebhook(chatwootBaseUrl, chatwootAccountId, String(chatwootApiToken), botWebhookUrl, "SimpliaLeads Bot", ["message_created"]);
+                    assertDb(await admin.rpc("set_organization_secret", {
+                        p_organization_id: project.organization_id,
+                        p_secret_key: "chatwoot_bot_webhook_secret",
+                        p_secret_value: secret,
+                    }));
+                    // Retire every other bot-webhook variant: the other objective
+                    // (both workflows subscribed to message_created = two
+                    // contradictory replies per message) and the legacy
+                    // token-less URLs (same double reply, plus misrouting).
                     const borrados = await deleteChatwootWebhooksByUrl(
-                        chatwootBaseUrl, chatwootAccountId, String(chatwootApiToken), obsoletos,
+                        chatwootBaseUrl, chatwootAccountId, String(chatwootApiToken),
+                        staleN8nBotWebhookUrls(botWebhookUrl, routeToken),
                     );
-                    if (borrados) console.log(`ensureN8nBotWebhook: retirados ${borrados} webhook(s) del objetivo anterior.`);
+                    if (borrados) console.log(`ensureN8nBotWebhook: retirados ${borrados} webhook(s) de bot obsoletos.`);
+                } else if (chatwootAccountId && chatwootApiToken) {
+                    console.error("ensureN8nBotWebhook: la organización no tiene webhook_route_token; no se crea un webhook de bot sin ruteo por negocio.");
                 }
             } catch (error) {
                 console.error("ensureN8nBotWebhook: failed to create Chatwoot webhook:", errorMessage(error));

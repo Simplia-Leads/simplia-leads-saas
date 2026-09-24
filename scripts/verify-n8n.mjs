@@ -146,6 +146,31 @@ const REGLAS = [
         detalle: (w) => `alimentan a payload Meta CAPI: ${alimentadores(w, "payload Meta CAPI").join(", ") || "nadie"}`,
     },
     {
+        id: "§53 el negocio se resuelve por el token de la URL, no por account_id",
+        ambos: true,
+        porque: "Incidente 2026-09-24: dos Chatwoot self-hosted numeran sus cuentas desde 1 y el filtro solo por account_id (con 'limit 1') hizo que el bot de un negocio respondiera con los datos, la clave OpenAI y la memoria del otro. La consulta debe filtrar por webhook_route_token, sin interpolar nada del request (el valor iba crudo al SQL de un webhook público).",
+        check: (w) => {
+            const rb = nodo(w, "Resolve Business");
+            const q = rb.parameters?.query ?? "";
+            return /oca\.webhook_route_token::text = nullif\(\$1::text, ''\)/.test(q)
+                && !/\{\{/.test(q)
+                && /json\.query\?\.integration/.test(rb.parameters?.options?.queryReplacement ?? "")
+                && rb.alwaysOutputData === true;
+        },
+    },
+    {
+        id: "§53 sin negocio resuelto el flujo se detiene (y alerta solo en entrantes)",
+        ambos: true,
+        porque: "Un webhook sin negocio identificable nunca debe seguir con datos vacíos o ajenos. Solo un mensaje ENTRANTE sin negocio es alarma real: los salientes del propio bot también pasan por Resolve Business.",
+        check: (w) => w.connections?.["Resolve Business"]?.main?.[0]?.[0]?.node === "BUSINESS_RESOLVED_GATE"
+            && w.connections?.BUSINESS_RESOLVED_GATE?.main?.[0]?.[0]?.node === "Variables"
+            && w.connections?.BUSINESS_RESOLVED_GATE?.main?.[1]?.[0]?.node === "UNRESOLVED_INCOMING?"
+            && w.connections?.["UNRESOLVED_INCOMING?"]?.main?.[0]?.[0]?.node === "Webhook sin negocio identificable"
+            && (w.connections?.["UNRESOLVED_INCOMING?"]?.main?.[1] ?? []).length === 0
+            && alimentadores(w, "Variables").every((origen) => origen === "BUSINESS_RESOLVED_GATE"),
+        detalle: (w) => `alimentan a Variables: ${alimentadores(w, "Variables").join(", ") || "nadie"}`,
+    },
+    {
         id: "§5 el evento Meta sale de Variables, no de literales",
         ambos: true,
         porque: "Si el dataset o el token vuelven a quedar escritos a mano en el nodo, TODOS los negocios mandarían sus conversiones a la cuenta de Meta de uno solo.",

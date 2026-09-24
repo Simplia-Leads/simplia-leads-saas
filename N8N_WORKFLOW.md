@@ -3220,3 +3220,38 @@ esta vez.
 **No cierra el 100% de los casos**: una confirmación detectada solo por `EXTRACT_CONFIRMATION_TEMPLATE`, en
 una ejecución donde el matcher no haya clasificado también `cita_agendada` en paralelo, seguiría sin fila —
 no se encontró ningún caso real así en las conversaciones probadas, pero no está descartado por diseño.
+
+## §53 — `Resolve Business` resolvía el negocio solo por `account_id`: un negocio respondía con los datos del otro · 2026-09-24
+
+Post-mortem completo: `docs/operacion/INCIDENTE_COLISION_ACCOUNT_ID_2026-09-24.md`.
+
+**Síntoma**: en Test 3 (citas) la bienvenida salió dos veces; en Test 4 (reuniones) el bot no respondió y
+el segundo chat "ni entró". **Causa**: el filtro era
+`where oca.chatwoot_account_id = {{ body.account.id }}::bigint order by p.created_at asc limit 1`. Test 3 y
+Test 4 viven en dos Chatwoot self-hosted distintos (`chatwoot-test1`/`chatwoot-test2`) y ambos numeran su
+cuenta como `1`, así que la consulta siempre elegía al más antiguo (Test 3). La ejecución 44289 (reuniones,
+mensaje "info" de Test 4) respondió "Bienvenido a Coriesgos" dentro de la conv #1 de **Test 3**, con la clave
+OpenAI y la memoria de Test 3; la 44292 hizo un PUT a un contacto de `chatwoot-test1` que no existía → 404 →
+Test 4 nunca recibió nada.
+
+**Arreglo** (`scripts/n8n_route_bot_by_integration_token.mjs`, aplicado a citas y luego a reuniones):
+
+- El webhook "SimpliaLeads Bot" de cada negocio lleva `?integration=<webhook_route_token>` (lo crean
+  `organization-integrations-api` y `onboarding-bre-api` vía `_shared/n8n-bot-webhook.ts`).
+- `Resolve Business` filtra `oca.webhook_route_token::text = $1 and oca.chatwoot_account_id = $2`, con los
+  dos valores por `queryReplacement` **en forma de array** (la consulta ya no tiene ningún `{{` — antes
+  `body.account.id` entraba crudo al SQL de un webhook público). Sin token, solo resuelve si **exactamente
+  una** organización tiene ese `account_id`; ambiguo ⇒ cero filas.
+- `alwaysOutputData: true` + `BUSINESS_RESOLVED_GATE` (IF sobre `project_id`): resuelto → `Variables`
+  (flujo intacto); no resuelto → `UNRESOLVED_INCOMING?`: si el mensaje es `incoming` → `Stop and Error`
+  "Webhook sin negocio identificable" (dispara Technical Support); si es saliente → fin silencioso, porque los
+  mensajes que el propio bot envía también pasan por `Resolve Business` y alertar por ellos sería spam.
+- Nodos: citas 168 → 171, reuniones 169 → 172. Reglas `§53` en `verify:n8n`.
+
+Verificado sin costo antes de aplicarlo, corriendo la cláusula nueva directo en la base: token de Test 3 +
+cuenta 1 → Test 3; token de Test 4 + cuenta 1 → Test 4; sin token + cuenta 1 → nada (ambiguo); token de
+Test 3 + cuenta 2 → nada; token basura → nada.
+
+**Trampa para quien vuelva a tocar esto**: `ensureChatwootWebhook` compara la URL **exacta**. Al cambiar la
+URL del bot hay que borrar todas las variantes viejas (sin token, y la del otro objetivo) o quedan dos
+webhooks del bot y cada mensaje recibe dos respuestas — `staleN8nBotWebhookUrls()` las enumera.
