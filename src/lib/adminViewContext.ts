@@ -1,11 +1,13 @@
 // "Ver dashboard" para platform_admin (/admin → Suscripciones): mientras está
 // activo, el cliente Supabase envía headers x-admin-view-* en las requests
-// que los necesitan. La migración 20260707150000 hace que
-// is_member_of_chatwoot_account() —el helper que usan TODAS las policies RLS
-// de cw.*— restrinja al platform_admin a exactamente ese account_id en vez de
-// su bypass habitual. chatwoot-proxy (la única Edge Function que resuelve la
-// organización del propio perfil en vez de confiar en lo que manda el
-// cliente) también honra x-admin-view-organization.
+// que los necesitan. Lo que acota los datos es x-admin-view-organization:
+// can_access_organization_data() —la RLS de todas las tablas cw.*_v2 y de las
+// demás tablas por negocio— restringe al platform_admin a exactamente ese
+// negocio, y las Edge Functions de ADMIN_VIEW_EDGE_FUNCTIONS resuelven el
+// negocio con ese mismo header. x-admin-view-account solo lo leía
+// is_member_of_chatwoot_account(), la RLS de las tablas cw.* legacy, que
+// desde 2026-09-24 ya no son accesibles para ningún cliente (incidente de
+// colisión de account_id): se sigue enviando pero ya no decide nada.
 //
 // Vive en un módulo aparte (no en React state) porque el cliente Supabase es
 // un singleton fuera del árbol de componentes; se limpia solo al recargar la
