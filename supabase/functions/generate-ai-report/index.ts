@@ -108,8 +108,12 @@ const fetchConversationRows = async (
     return rows;
 };
 
+// Vista _v2 y filtro por negocio: el id de conversación solo es único DENTRO
+// de un negocio (dos Chatwoot self-hosted numeran desde 1, incidente 2026-09-24),
+// y esta función usa service_role, así que ninguna RLS la acota por su cuenta.
 const fetchCommercialAuditEvents = async (
     supabase: ReturnType<typeof createClient<Database>>,
+    organizationId: string,
     range: { sinceIso: string; untilIso: string },
     conversationIds: number[],
 ) => {
@@ -119,8 +123,9 @@ const fetchCommercialAuditEvents = async (
     for (let index = 0; index < uniqueIds.length; index += 300) {
         const { data, error } = await supabase
             .schema("cw")
-            .from("commercial_audit_events")
+            .from("commercial_audit_events_v2")
             .select("*")
+            .eq("organization_id", organizationId)
             .in("chatwoot_conversation_id", uniqueIds.slice(index, index + 300))
             .gte("changed_at", range.sinceIso)
             .lte("changed_at", range.untilIso)
@@ -133,15 +138,16 @@ const fetchCommercialAuditEvents = async (
         .slice(0, 5000);
 };
 
+// dashboard_tag_settings es única por negocio; account_id es solo informativo.
 const fetchDashboardSettings = async (
     supabase: ReturnType<typeof createClient<Database>>,
-    accountId: number,
+    organizationId: string,
 ) => {
     const { data, error } = await supabase
         .schema("cw")
         .from("dashboard_tag_settings")
         .select("settings")
-        .eq("account_id", accountId)
+        .eq("organization_id", organizationId)
         .maybeSingle();
 
     if (error) throw error;
@@ -298,10 +304,11 @@ serve(async (req) => {
             const [auditEvents, settings] = await Promise.all([
                 fetchCommercialAuditEvents(
                     supabase,
+                    organizationId,
                     range,
                     rows.map((row) => Number(row.chatwoot_conversation_id)).filter(Number.isFinite),
                 ),
-                fetchDashboardSettings(supabase, accountId),
+                fetchDashboardSettings(supabase, organizationId),
             ]);
             const file = renderAiReportFileFromOpenAiResponse({
                 responseBody,
@@ -323,10 +330,11 @@ serve(async (req) => {
         const [auditEvents, settings] = await Promise.all([
             fetchCommercialAuditEvents(
                 supabase,
+                organizationId,
                 range,
                 rows.map((row) => Number(row.chatwoot_conversation_id)).filter(Number.isFinite),
             ),
-            fetchDashboardSettings(supabase, accountId),
+            fetchDashboardSettings(supabase, organizationId),
         ]);
 
         const responseBody = await createAiReportOpenAiResponse({

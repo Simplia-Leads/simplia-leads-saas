@@ -374,14 +374,15 @@ export const DashboardDataProvider = ({ children }: { children: ReactNode }) => 
     }, []);
 
     const fetchCommercialAuditEvents = useCallback(async () => {
+        const targetOrganizationId = organizationId || getAdminViewTarget()?.organizationId || '';
         try {
-            const events = await commercialAuditClient.fetchAuditEvents();
+            const events = await commercialAuditClient.fetchAuditEvents(targetOrganizationId);
             setCommercialAuditEvents(events);
         } catch (eventsError) {
             console.warn('[Dashboard] Could not load commercial audit events:', eventsError);
             setCommercialAuditEvents([]);
         }
-    }, []);
+    }, [organizationId]);
 
     const fetchSyncEvidence = useCallback(async () => {
         const targetOrganizationId = organizationId || getAdminViewTarget()?.organizationId || '';

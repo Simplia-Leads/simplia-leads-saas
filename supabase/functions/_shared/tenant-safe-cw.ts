@@ -36,9 +36,14 @@ export const stampOrganization = <T extends UnknownRow>(
 }));
 
 /**
- * Writes the tenant-safe model first and mirrors the legacy model for the
- * bounded rollback window. Legacy collisions are tolerated only after the v2
- * write has succeeded; callers never read legacy rows for tenant decisions.
+ * Writes the tenant-safe model (_v2). The legacy mirror is OFF by default
+ * since 2026-09-24 (docs/operacion/INCIDENTE_COLISION_ACCOUNT_ID_2026-09-24.md):
+ * legacy tables key on chatwoot_conversation_id alone, so two self-hosted
+ * Chatwoot instances sharing account 1 overwrote each other's rows there — and
+ * a legacy conflict error aborted the whole sync after the v2 write had already
+ * succeeded. Nothing reads legacy anymore (SQL functions, Edge Functions,
+ * frontend and n8n verified the same day); `writeLegacy: true` stays only as an
+ * explicit escape hatch.
  */
 export const dualUpsertCw = async (
     supabase: SupabaseClient,
@@ -60,7 +65,7 @@ export const dualUpsertCw = async (
     });
     throwIfError(v2Result, `upsert cw.${tenantTableName(legacyTable)}`);
 
-    if (options.writeLegacy !== false) {
+    if (options.writeLegacy === true) {
         const legacyResult = await cw.from(legacyTable).upsert(tenantRows.map(withoutOrganization), {
             onConflict: options.legacyConflict,
             ignoreDuplicates: options.ignoreDuplicates ?? false,
@@ -74,7 +79,7 @@ export const insertTenantCw = async (
     legacyTable: string,
     rows: UnknownRow | UnknownRow[],
     organizationId: string,
-    writeLegacy = true,
+    writeLegacy = false,
 ) => {
     const tenantRows = stampOrganization(rows, organizationId);
     const cw = supabase.schema("cw") as unknown as {

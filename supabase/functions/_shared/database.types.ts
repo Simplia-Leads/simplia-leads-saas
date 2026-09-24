@@ -5817,6 +5817,26 @@ export type Database = {
         }
         Relationships: []
       }
+      commercial_audit_events_v2: {
+        Row: {
+          attribute_key: string | null
+          business_impact: string | null
+          change_source: string | null
+          changed_at: string | null
+          chatwoot_conversation_id: number | null
+          current_value: Json | null
+          detected_at: string | null
+          event_key: string | null
+          event_type: string | null
+          field_name: string | null
+          historical_value: Json | null
+          id: number | null
+          organization_id: string | null
+          previous_value: Json | null
+          raw_payload: Json | null
+        }
+        Relationships: []
+      }
       sync_health: {
         Row: {
           contacts_count: number | null

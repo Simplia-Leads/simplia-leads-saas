@@ -3,6 +3,9 @@ import { toast } from "sonner";
 import { chatwootService } from "@/services/ChatwootService";
 import { supabase } from "@/lib/supabase";
 import { friendlyErrorMessage } from "@/lib/displayCopy";
+import { getAdminViewTarget } from "@/lib/adminViewContext";
+import { useAuth } from "@/context/useAuth";
+import { CW_DATA_PLANE } from "@/infrastructure/supabase/cwDataPlane";
 import {
     LOCAL_ATTRIBUTE_DEFINITIONS,
     inferAttributeDefinitionsFromConversations,
@@ -30,6 +33,7 @@ const ATTRIBUTE_DEFINITION_COLUMNS = [
 export const useFollowupAttributeDefinitions = ({
     conversations,
 }: UseFollowupAttributeDefinitionsParams) => {
+    const { organizationId } = useAuth();
     const [loadedAttributeDefinitions, setLoadedAttributeDefinitions] = useState<AttributeDefinition[]>([]);
     const [loadingAttributeDefinitions, setLoadingAttributeDefinitions] = useState(false);
 
@@ -38,14 +42,22 @@ export const useFollowupAttributeDefinitions = ({
 
         const loadAttributeDefinitions = async () => {
             setLoadingAttributeDefinitions(true);
+            // Respaldo desde la copia _v2 POR NEGOCIO. La tabla legacy
+            // (cw.attribute_definitions) no tiene organization_id y su RLS es
+            // por cuenta de Chatwoot, que dos Chatwoot self-hosted pueden
+            // compartir (incidente 2026-09-24).
+            const targetOrganizationId = organizationId || getAdminViewTarget()?.organizationId || "";
             try {
                 const [liveResult, fallbackResult] = await Promise.allSettled([
                     chatwootService.getAttributeDefinitions(),
-                    supabase
-                        .schema("cw")
-                        .from("attribute_definitions")
-                        .select(ATTRIBUTE_DEFINITION_COLUMNS)
-                        .order("attribute_display_name", { ascending: true }),
+                    targetOrganizationId
+                        ? supabase
+                            .schema("cw")
+                            .from(CW_DATA_PLANE.attributeDefinitions)
+                            .select(ATTRIBUTE_DEFINITION_COLUMNS)
+                            .eq("organization_id" as never, targetOrganizationId as never)
+                            .order("attribute_display_name", { ascending: true })
+                        : Promise.resolve({ data: [], error: null }),
                 ]);
                 const liveRawDefinitions =
                     liveResult.status === "fulfilled" ? liveResult.value : [];
@@ -54,31 +66,9 @@ export const useFollowupAttributeDefinitions = ({
                         ? (fallbackResult.value.data || []) as unknown[]
                         : [];
 
-                let catalogDefinitions: unknown[] = [];
-                if (fallbackDefinitions.length === 0) {
-                    const { data: catalogRows, error: catalogError } = await supabase
-                        .schema("cw")
-                        .from("attribute_key_catalog")
-                        .select("attribute_key, attribute_scope, source_names, raw_payload")
-                        .eq("account_id", 0)
-                        .in("attribute_scope", ["contact", "resolved"])
-                        .order("attribute_key", { ascending: true });
-
-                    if (!catalogError) {
-                        catalogDefinitions = (catalogRows || []).map((row: Record<string, unknown>) => ({
-                            attribute_key: row.attribute_key,
-                            attribute_display_name: row.attribute_key,
-                            attribute_display_type: "text",
-                            attribute_scope: row.attribute_scope === "resolved" ? "contact" : row.attribute_scope,
-                            raw_payload: row,
-                        }));
-                    }
-                }
-
                 const mergedDefinitions = mergeAttributeDefinitions(
                     normalizeAttributeDefinitions(liveRawDefinitions || []),
                     normalizeAttributeDefinitions(fallbackDefinitions as Record<string, unknown>[]),
-                    normalizeAttributeDefinitions(catalogDefinitions as Record<string, unknown>[]),
                 );
 
                 if (!cancelled) {
@@ -102,7 +92,7 @@ export const useFollowupAttributeDefinitions = ({
         return () => {
             cancelled = true;
         };
-    }, []);
+    }, [organizationId]);
 
     const inferredAttributeDefinitions = useMemo(
         () => inferAttributeDefinitionsFromConversations(conversations),

@@ -48,11 +48,16 @@ const mapAuditRow = (rowValue: unknown): CommercialAuditEvent => {
 };
 
 export const commercialAuditClient = {
-    async fetchAuditEvents(limit = 5000): Promise<CommercialAuditEvent[]> {
+    // Vista _v2 (por negocio) + filtro explícito: la vista legacy leía tablas
+    // sin organization_id cuya RLS es por cuenta de Chatwoot, y dos Chatwoot
+    // self-hosted pueden compartir la cuenta 1 (incidente 2026-09-24).
+    async fetchAuditEvents(organizationId: string, limit = 5000): Promise<CommercialAuditEvent[]> {
+        if (!organizationId) return [];
         const { data, error } = await supabase
             .schema("cw")
-            .from("commercial_audit_events")
+            .from("commercial_audit_events_v2")
             .select("*")
+            .eq("organization_id", organizationId)
             .order("changed_at", { ascending: false })
             .limit(limit);
 

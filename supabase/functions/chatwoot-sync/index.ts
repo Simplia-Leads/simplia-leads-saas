@@ -333,14 +333,9 @@ const upsertLabelCatalog = async (
             .eq("organization_id", organizationId)
             .in("normalized_title", staleNormalizedTitles);
         if (v2DeleteError) throw v2DeleteError;
-
-        const { error: legacyDeleteError } = await supabase
-            .schema("cw")
-            .from("label_catalog")
-            .delete()
-            .eq("account_id", dashboardAccountId)
-            .in("normalized_title", staleNormalizedTitles);
-        if (legacyDeleteError) throw legacyDeleteError;
+        // Ya no se borra también en cw.label_catalog (legacy): filtraba SOLO por
+        // account_id, así que con dos Chatwoot self-hosted en la cuenta 1
+        // borraba las etiquetas del otro negocio (incidente 2026-09-24).
     }
 
     if (rows.length === 0) return 0;

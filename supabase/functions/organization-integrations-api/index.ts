@@ -645,6 +645,27 @@ const saveChatwootCredentialsForOrg = async (
     const webhookUrl = buildWebhookUrl(supabaseUrl, webhookRouteToken);
     let webhookConfigured = false;
     const warnings: string[] = [];
+
+    // Compartir account_id con otro negocio está PERMITIDO (dos Chatwoot
+    // self-hosted numeran desde 1), pero es exactamente el escenario que causó
+    // el incidente 2026-09-24: se avisa para que quien activa lo sepa y cualquier
+    // camino que todavía resuelva por account_id salte a la vista.
+    const { data: sharedAccountRows } = await supabase
+        .from("organization_chatwoot_accounts")
+        .select("organization_id, chatwoot_base_url")
+        .eq("chatwoot_account_id", accountId)
+        .neq("organization_id", organizationId);
+    if ((sharedAccountRows ?? []).length > 0) {
+        const others = (sharedAccountRows ?? []).map((row) => cleanText(row.chatwoot_base_url) || "Chatwoot Cloud").join(", ");
+        const notice = `La cuenta de Chatwoot ${accountId} también la usa otro negocio (${others}). Es válido entre instancias distintas; el bot y la sincronización se enrutan por el token de cada negocio.`;
+        warnings.push(notice);
+        console.warn("[chatwoot-activation] account_id compartido entre negocios", {
+            organizationId,
+            accountId,
+            otherOrganizations: (sharedAccountRows ?? []).map((row) => row.organization_id),
+        });
+    }
+
     try {
         const { secret } = await ensureChatwootWebhook(chatwootBaseUrl, accountId, apiToken, webhookUrl, "SimpliaLeads Sync", WEBHOOK_SUBSCRIPTIONS);
         const { error: webhookSecretError } = await supabase.rpc("set_organization_secret", {
@@ -845,13 +866,18 @@ const loadChannelProviderStatus = async (
  */
 const loadLastInboundByInbox = async (
     supabase: SupabaseClient,
+    organizationId: string,
     chatwootAccountId: number,
 ): Promise<Record<number, string>> => {
     const lastInboundByInbox: Record<number, string> = {};
+    // organization_id además de la cuenta: dos Chatwoot self-hosted pueden
+    // compartir la cuenta 1 (incidente 2026-09-24) y sin este filtro la salud
+    // de canales de un negocio mezclaba los mensajes del otro.
     const { data: rows } = await supabase
         .schema("cw")
         .from(tenantTableName("messages") as never)
         .select("chatwoot_inbox_id, created_at")
+        .eq("organization_id", organizationId)
         .eq("chatwoot_account_id", chatwootAccountId)
         .eq("message_direction", "incoming")
         .order("created_at", { ascending: false })
@@ -1727,7 +1753,7 @@ serve(async (req) => {
 
             const [{ providerStatusBySlug, providerLastSuccessAt }, lastInboundByInbox, requests, planTier] = await Promise.all([
                 loadChannelProviderStatus(supabase),
-                loadLastInboundByInbox(supabase, access.accountId),
+                loadLastInboundByInbox(supabase, profile.organizationId, access.accountId),
                 loadOpenChannelRequests(supabase, profile.organizationId),
                 resolveOrgPlanTier(supabase, profile.organizationId),
             ]);

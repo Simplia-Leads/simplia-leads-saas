@@ -32,6 +32,8 @@ type AiScheduledJob = { format: ReportFormat; responseId: string; status: string
 type AiScheduledRun = {
     id: string;
     automated_report_id: string | null;
+    organization_id?: string | null;
+    chatwoot_account_id?: number | null;
     recipients: string;
     file_formats?: ReportFormat[];
     report_scope?: ReportScope;
@@ -358,14 +360,20 @@ const fetchConversationRows = async (supabase: any, report: any, range: { sinceI
     return rows;
 };
 
+// Vista _v2 filtrada por negocio. Antes se leía cw.commercial_audit_events
+// SOLO por fecha y con service_role: el reporte por correo de un negocio podía
+// llevar eventos comerciales de cualquier otro (incidente 2026-09-24).
 const fetchCommercialAuditEvents = async (
     supabase: any,
+    organizationId: string,
     range: { sinceIso: string; untilIso: string },
 ): Promise<Record<string, unknown>[]> => {
+    if (!organizationId) return [];
     const { data, error } = await supabase
         .schema("cw")
-        .from("commercial_audit_events")
+        .from("commercial_audit_events_v2")
         .select("*")
+        .eq("organization_id", organizationId)
         .gte("changed_at", range.sinceIso)
         .lte("changed_at", range.untilIso)
         .order("changed_at", { ascending: false })
@@ -379,12 +387,15 @@ const fetchCommercialAuditEvents = async (
     return data || [];
 };
 
-const fetchDashboardSettings = async (supabase: any) => {
+// Única por negocio. Antes buscaba account_id = 0, una fila que no existe, así
+// que todo reporte programado ignoraba la configuración real del negocio.
+const fetchDashboardSettings = async (supabase: any, organizationId: string) => {
+    if (!organizationId) return {};
     const { data, error } = await supabase
         .schema("cw")
         .from("dashboard_tag_settings")
         .select("settings")
-        .eq("account_id", 0)
+        .eq("organization_id", organizationId)
         .maybeSingle();
 
     if (error) throw error;
@@ -1500,7 +1511,26 @@ const finalizeAiScheduledRun = async (
         sinceIso: cleanText(range.sinceIso),
         untilIso: cleanText(range.untilIso),
     };
-    const reportForFetch = { filters: asObject(metadata.filters) };
+    // La corrida diferida también tiene que saber de QUÉ negocio es: sin esto
+    // fetchConversationRows filtraba por organization_id = undefined.
+    const runOrganizationId = cleanText(run.organization_id);
+    let runAccountId = Number(run.chatwoot_account_id) || 0;
+    if (runOrganizationId && runAccountId <= 0) {
+        const { data: mapping } = await supabase
+            .from("organization_chatwoot_accounts")
+            .select("chatwoot_account_id")
+            .eq("organization_id", runOrganizationId)
+            .maybeSingle();
+        runAccountId = Number(mapping?.chatwoot_account_id) || 0;
+    }
+    if (!runOrganizationId || runAccountId <= 0) {
+        throw new Error("La corrida del reporte IA no tiene negocio o cuenta de Chatwoot asociados.");
+    }
+    const reportForFetch = {
+        filters: asObject(metadata.filters),
+        organization_id: runOrganizationId,
+        chatwoot_account_id: runAccountId,
+    };
     const recipients = parseRecipients(run.recipients);
     const reportName = cleanText(metadata.report_name) || AI_REPORT_PROFILES[profileKey]?.label || "Reporte IA";
 
@@ -1535,7 +1565,7 @@ const finalizeAiScheduledRun = async (
         if (!rows || !auditEvents) {
             [rows, auditEvents] = await Promise.all([
                 fetchConversationRows(supabase, reportForFetch, rangeForFetch),
-                fetchCommercialAuditEvents(supabase, rangeForFetch),
+                fetchCommercialAuditEvents(supabase, runOrganizationId, rangeForFetch),
             ]);
         }
 
@@ -1695,6 +1725,7 @@ const processReport = async (supabase: any, report: any, env: { resendKey: strin
             .insert({
                 automated_report_id: report.id,
                 organization_id: report.organization_id,
+                chatwoot_account_id: report.chatwoot_account_id,
                 status: "running",
                 recipients: recipients.join(", "),
                 file_formats: formats,
@@ -1714,8 +1745,8 @@ const processReport = async (supabase: any, report: any, env: { resendKey: strin
         if (formats.length === 0) throw new Error("El reporte no tiene formatos permitidos configurados.");
 
         const rows = await fetchConversationRows(supabase, report, range);
-        const auditEvents = await fetchCommercialAuditEvents(supabase, range);
-        const dashboardSettings = await fetchDashboardSettings(supabase);
+        const auditEvents = await fetchCommercialAuditEvents(supabase, organizationId, range);
+        const dashboardSettings = await fetchDashboardSettings(supabase, organizationId);
         const isAiCriticalProfile = report.report_scope === "critical_profile"
             && report.critical_profile_key
             && AI_REPORT_PROFILES[report.critical_profile_key as keyof typeof AI_REPORT_PROFILES];
@@ -1778,6 +1809,8 @@ const processReport = async (supabase: any, report: any, env: { resendKey: strin
                 // El flujo solo llega aquí tras crear la corrida, así que runId existe.
                 id: String(runId),
                 automated_report_id: report.id,
+                organization_id: report.organization_id,
+                chatwoot_account_id: report.chatwoot_account_id,
                 recipients: recipients.join(", "),
                 file_formats: formats,
                 report_scope: report.report_scope,

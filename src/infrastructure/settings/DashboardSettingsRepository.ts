@@ -42,7 +42,10 @@ const normalizeRemoteSettings = (row: DashboardTagSettingsRow | null) => {
 };
 
 class SupabaseDashboardSettingsRepository implements DashboardSettingsPort {
-    async loadTagSettings(organizationId: string, accountId: number): Promise<TagConfig | null> {
+    // accountId se conserva en la firma del puerto pero NO filtra: la tabla es
+    // única por negocio y account_id solo es informativo. Filtrar por él dejó a
+    // Test 3 sin su configuración al reconectarlo a otra cuenta (4 → 1).
+    async loadTagSettings(organizationId: string, _accountId: number): Promise<TagConfig | null> {
         if (!organizationId) throw new Error("organizationId is required to load dashboard settings");
         try {
             const { data, error: cwError } = await supabase
@@ -50,7 +53,6 @@ class SupabaseDashboardSettingsRepository implements DashboardSettingsPort {
                 .from("dashboard_tag_settings")
                 .select("settings")
                 .eq("organization_id", organizationId)
-                .eq("account_id", accountId)
                 .maybeSingle();
 
             if (cwError) throw cwError;
