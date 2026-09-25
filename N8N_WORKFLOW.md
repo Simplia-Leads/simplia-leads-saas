@@ -3255,3 +3255,63 @@ Test 3 + cuenta 2 → nada; token basura → nada.
 **Trampa para quien vuelva a tocar esto**: `ensureChatwootWebhook` compara la URL **exacta**. Al cambiar la
 URL del bot hay que borrar todas las variantes viejas (sin token, y la del otro objetivo) o quedan dos
 webhooks del bot y cada mensaje recibe dos respuestas — `staleN8nBotWebhookUrls()` las enumera.
+
+## §54 — La configuración de Meta se une por negocio · 2026-09-24
+
+`cw.meta_capi_configs` / `cw.meta_ads_configs` pasaron a ser únicas por `organization_id` (migración
+`20260924130000`). `Resolve Business` une `mcc`/`mac` por `oca.organization_id`, no por
+`chatwoot_account_id`. Antes, Test 4 (cuenta 1 en su propio Chatwoot) leía el dataset y el token de Meta
+de Test 3 (cuenta 1 en el otro Chatwoot).
+
+- **Verificado** corriendo la consulta real con cada token: Test 3 recibe su dataset y sus tokens; Test 4,
+  nulos.
+- Script: `scripts/n8n_meta_joins_by_organization.mjs`.
+- Regla `§54`.
+
+## §55 — Ningún nodo Postgres interpola valores · 2026-09-24
+
+Los 21 nodos Postgres de citas y reuniones que metían `'{{ … }}'` dentro del SQL pasaron a `$n::text` +
+`queryReplacement` en forma de array (`scripts/n8n_parameterize_postgres_nodes.mjs`). Motivo: fecha, hora y
+sede salen del texto del modelo (`EXTRACT_CONFIRMATION_TEMPLATE`), así que un cliente podía empujar por
+prompt una comilla hasta la base.
+
+- **`COBROS_CHECK_EXISTING`:** buscaba citas solo por `conversation_id` y ahora filtra también por
+  `bre_project_id`, porque los ids de conversación se repiten entre instancias.
+- **`update data n8n_Chat_histories`:** ya tenía `$1..$7` en la forma string del array; el proyecto se
+  agregó como `$8`.
+- **Verificado:** las 21 consultas se ejecutaron con `PREPARE`/`EXECUTE` dentro de `begin`/`rollback`,
+  incluida una sede con comilla.
+- **Trampa:** la regla del cupo (§31) ya no puede buscar `capacity_per_slot` solo dentro del SQL; ahora
+  mira también `queryReplacement`.
+
+## §56 — Firma HMAC del webhook del bot (modo solo-registro) · 2026-09-24
+
+`Webhook` (`options.rawBody: true`) → `CAPTURE_RAW_BODY` → `Check if the message arrives…` … →
+`Resolve Business` (+ `chatwoot_bot_webhook_secret`) → `BUSINESS_RESOLVED_GATE` →
+`VERIFY_CHATWOOT_SIGNATURE` → `Variables`. Nodos: citas 171 → 173, reuniones 172 → 174.
+
+**Hallazgos del spike** (workflow desechable, creado y borrado):
+
+- `rawBody` conserva `json.body` igual y agrega los bytes exactos en `binary.data`, legibles solo con
+  `this.helpers.getBinaryDataBuffer(0, 'data')` desde el nodo que recibe ese item.
+- **El sandbox no tiene `crypto`, ni siquiera `crypto.subtle`**. El HMAC-SHA256 va en JS puro.
+- Re-serializar el JSON **no** reproduce los bytes que firmó Ruby.
+
+**Cómo funciona:**
+
+- `VERIFY_CHATWOOT_SIGNATURE` anota `signature_status` (`valid` | `invalid` | `no_secret` |
+  `missing_headers` | `no_raw_body`) y `signature_timestamp_stale` (ventana de 300 s).
+- Con `ENFORCE = false` no bloquea.
+- El código fuente está en `scripts/n8n/chatwoot-signature-code.mjs`, y
+  `tests/features/n8nChatwootSignatureCode.test.mjs` ejecuta ese mismo string contra `node:crypto`.
+
+**Verificado con tráfico real sin modelo:**
+
+- Una nota privada genera `message_created`, pero termina en `Incoming Message? → false` sin efectos.
+- Test 3 y Test 4 dieron `valid`, cada uno resuelto a su propio proyecto.
+
+**Exigirla** tras 24-48 h, una vez que `node scripts/n8n_set_signature_enforce.mjs --report` muestre solo
+`valid`:
+
+- `--on --apply citas`, verificar, y luego `--on --apply reuniones`.
+- Regla `§56` (el §53 ahora exige el nodo intermedio).

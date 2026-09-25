@@ -6,7 +6,7 @@
 | Negocios afectados | Test 3 Leads SaaS (citas) y Test 4 (reuniones), ambos de prueba |
 | Clientes reales afectados | Ninguno (a la fecha solo existen negocios de prueba) |
 | Tipo | Fuga entre inquilinos (datos y credenciales de un negocio usados para el tráfico de otro) |
-| Estado | Punto de entrada del bot **corregido y verificado**; resto de la misma clase de fallo **abierto** (ver §6) |
+| Estado | Fases 1, 2 y 3 **cerradas y verificadas** el mismo día. Pendientes explícitos: exigir la firma HMAC (hoy en solo-registro) y el DROP de las tablas legacy (ver §7) |
 
 ## 1. Qué vio el usuario
 
@@ -85,46 +85,107 @@ Efectos colaterales de 44289, todos sobre Test 3:
 - **Workflows**: `npm run verify:n8n` en verde, incluidas las reglas `§53`, y workflows exportados a
   `n8n/workflows/`.
 
-## 5. Por qué no se usa verificación HMAC todavía (hallazgo)
 
-El sandbox de n8n de esta instancia **no permite `require("crypto")`**. El nodo `payload Meta CAPI` ya
-implementa SHA-256 en JS puro por eso mismo. Verificar la firma de Chatwoot (`x-chatwoot-signature` =
-HMAC-SHA256 sobre `"<timestamp>.<cuerpo crudo>"`) exige:
+## 5. Fase 2 — el resto de la misma clase de fallo (cerrada)
 
-- el cuerpo **crudo** exacto;
-- un HMAC en JS puro, o un gateway en una Edge Function que reutilice `verifyChatwootSignature`
-  (`chatwoot-label-webhook`).
+La auditoría encontró más caminos que resolvían un negocio por `account_id` o leían las tablas `cw.*`
+legacy, cuya clave es `chatwoot_conversation_id` a secas. Con dos instancias en la cuenta 1, **las
+conversaciones 1 y 2 de Test 3 y de Test 4 ocupaban las mismas 2 filas legacy y se pisaban entre sí**
+(verificado en la base). Todo se movió a lo que ya era fuente de verdad desde `20260820130000`: tablas
+`_v2` y claves por `organization_id`.
 
-Antes de exigirla hace falta:
+| Punto | Qué pasaba | Arreglo | Commit |
+|---|---|---|---|
+| Meta CAPI / Ads | `cw.meta_*_configs` únicas por `account_id`: **Test 4 leía el dataset y el token de Meta de Test 3**, en el dashboard y en el bot | Migración `20260924130000` (`organization_id`, único por negocio; backfill inequívoco o con la evidencia del onboarding; filas huérfanas de la cuenta 4 vieja eliminadas). `meta-capi`/`meta-campaign-insights` resuelven el negocio desde la sesión (`_shared/request-organization.ts`) y rechazan un `accountId` ajeno con 409. n8n une `mcc`/`mac` por negocio (`§54`) | `a53ffd4` |
+| Respaldo global de Meta Ads | `META_AD_ACCOUNT_ID`/`META_SYSTEM_USER_TOKEN` se usaban para cualquier negocio sin configuración propia. No estaban definidos, pero habrían mostrado esa cuenta a todos | Eliminado | `a53ffd4` |
+| **Facturación de SQLs** | `run_qualified_leads_metering` sobre tablas legacy: **a Test 4 se le facturaron 2 SQLs "calificados" en julio**, dos meses antes de que existiera | Migración `20260924140000`: medición sobre `_v2` por negocio; se borraron los 2 SQLs espurios (calificación anterior a la creación del negocio + insertados después de la reconexión) | `4e4165a` |
+| Conteo de WhatsApp facturable | `count_whatsapp_messages(_for_subscriptions)` sobre legacy | Mismo cambio, las dos funciones alineadas línea a línea (test `tenantByOrganizationGuards`) | `4e4165a` |
+| Reportes por correo | `send-scheduled-reports` leía la auditoría comercial **solo por fecha** (eventos de todos los negocios en el correo de uno) y la configuración con `account_id = 0`, una fila inexistente. La corrida IA diferida no pasaba el negocio | Vista nueva `cw.commercial_audit_events_v2` (por negocio, `security_invoker`), lectura por negocio, `organization_id`/`chatwoot_account_id` en la corrida | `4e4165a` |
+| Reportes IA del dashboard | `generate-ai-report` leía la auditoría por id de conversación y la configuración por cuenta | Igual que arriba | `4e4165a` |
+| Configuración del embudo | El frontend filtraba `dashboard_tag_settings` por negocio **y** cuenta: Test 3 perdió su configuración al pasar de la cuenta 4 a la 1 | Solo por negocio (la tabla ya era única por negocio); `account_id` alineado | `4e4165a` |
+| Importaciones | RLS de `import_batches(_errors)` por cuenta de Chatwoot | RLS `can_access_organization_data` | `4e4165a` |
+| Salud de canales | `loadLastInboundByInbox` filtraba mensajes solo por cuenta | + filtro por negocio | `4e4165a` |
+| `label_catalog` | `chatwoot-sync` hacía `DELETE` en legacy filtrando solo por cuenta: borraba las etiquetas del otro negocio | Eliminado | `4e4165a` |
+| `organization_id_for_chatwoot_account()` | Devolvía una fila arbitraria con cuenta compartida | Falla explícitamente (`P0001`) si la cuenta tiene más de un dueño | `4e4165a` |
+| Activación | Nadie se enteraba de que otro negocio ya usaba la misma cuenta | Aviso en la respuesta de activación + log estructurado | `4e4165a` |
 
-- un spike con un workflow desechable;
-- un periodo en modo solo-registro.
+## 6. Fase 3 — endurecimiento (cerrada)
 
-Si el esquema de firma no coincidiera, exigirla de entrada dejaría mudos a todos los bots.
+**3.3 Tablas legacy congeladas, sin DROP** (`4e4165a` + `cea87f5`). Antes de tocar nada se verificó que
+nadie las lee: funciones SQL (tras la migración de facturación), Edge Functions, el bundle del frontend
+**ya desplegado** y los cuatro workflows de n8n. Después:
 
-## 6. Pendiente: el resto de la misma clase de fallo
+- se apagó la doble escritura (`dualUpsertCw`/`insertTenantCw` con `writeLegacy` en `false` por defecto);
+- se revocó `authenticated`/`anon` sobre las 22 relaciones legacy (migración `20260924150000`).
 
-La auditoría encontró más caminos que resuelven un negocio por `account_id` o leen tablas `cw.*` legacy
-indexadas por cuenta. Ninguno causó el síntoma reportado, pero son la misma falla.
+`service_role` conserva el acceso, porque la purga legacy todavía las limpia. El DROP queda para después
+de un periodo sin que nadie las eche de menos.
 
-**Pueden mezclar datos entre negocios:**
+**3.4 View-as por negocio.** `x-admin-view-account` solo lo leía `is_member_of_chatwoot_account()`, la RLS
+de las tablas legacy. Sin acceso de clientes a ellas, "Entrar como administrador" queda gobernado
+únicamente por `can_access_organization_data()` (por negocio). `meta-capi` y `meta-campaign-insights`
+se sumaron a `ADMIN_VIEW_EDGE_FUNCTIONS`.
 
-- `cw.meta_capi_configs` / `cw.meta_ads_configs` tienen `unique(account_id)` y no tienen `organization_id`.
-  Además, `hasOperationalAccountAccess` hace `.maybeSingle()` y falla con dos filas.
-- `send-scheduled-reports` lee `cw.commercial_audit_events` filtrando solo por fecha (con `service_role`).
-- `generate-ai-report` lee por `chatwoot_conversation_id` y lee `dashboard_tag_settings` por cuenta.
-- `run_qualified_leads_metering`, `count_whatsapp_messages` y `count_whatsapp_messages_for_subscriptions`
-  calculan sobre las tablas legacy. Esto afecta a la facturación.
-- `chatwoot-sync` hace un `DELETE` sobre el `label_catalog` legacy filtrando solo por `account_id`.
-- `organization_id_for_chatwoot_account()` devuelve una fila arbitraria cuando hay varias.
-- La RLS legacy `is_member_of_chatwoot_account` da acceso por cuenta, no por organización.
+**Verificado con sesiones reales** de los dueños de Test 3 y Test 4 (PostgREST + `meta-capi`):
 
-**Endurecimiento:**
+- cada uno ve solo sus conversaciones, su auditoría y su configuración;
+- las tablas legacy responden `42501`;
+- Test 3 ve su Meta, Test 4 no ve ninguno, y un `accountId` ajeno recibe 409.
 
-- 19 nodos Postgres de citas y reuniones todavía interpolan valores del request sin parametrizar.
-- La firma HMAC (ver §5).
-- El retiro de las tablas `cw.*` legacy.
+**3.2 SQL parametrizado en n8n** (`6a17649`). 21 nodos Postgres de citas y reuniones interpolaban
+valores dentro del SQL. Algunos de esos valores (fecha, hora y sede) salen del texto del modelo, así que
+un cliente podía empujar por prompt una comilla hasta la base.
 
-**Regla que deja este incidente:** *nunca adivinar el inquilino*. Ningún camino puede resolver un negocio
-desde `account_id` solo. Si la resolución es ambigua, no se resuelve y se avisa. Jamás un `limit 1` sobre
-un conjunto ambiguo.
+- Cada `'{{ E }}'` pasa a `$n::text` y los valores van en `queryReplacement` en forma de array.
+- De paso, `COBROS_CHECK_EXISTING` buscaba citas **solo por `conversation_id`**, así que la cita de un
+  negocio le decía al otro "ya pagó". Ahora filtra por negocio.
+- Verificado ejecutando las 21 consultas con `PREPARE`/`EXECUTE` dentro de `begin`/`rollback`, incluida
+  una sede con comilla.
+- Regla `§55`.
+
+**3.1 Firma HMAC del webhook del bot** (`c116474`), en **modo solo-registro**. Hallazgos del spike, hecho
+con un workflow desechable que se creó, se probó y se borró:
+
+- Chatwoot self-hosted **sí** firma: `x-chatwoot-signature` (`sha256=<hex>`) + `x-chatwoot-timestamp`.
+- El Webhook con `options.rawBody = true` conserva `json.body` igual y agrega los **bytes exactos** en
+  `binary.data`. Solo se leen con `getBinaryDataBuffer` desde el nodo que recibe ese item.
+- **En el sandbox del Code node no existe `crypto`, ni siquiera `crypto.subtle`**. Re-serializar el JSON
+  no sirve para verificar, porque no reproduce los bytes que firma Ruby.
+
+Implementación:
+
+- **Webhook:** `rawBody` activado → `CAPTURE_RAW_BODY`.
+- **`Resolve Business`:** trae `chatwoot_bot_webhook_secret`.
+- **`VERIFY_CHATWOOT_SIGNATURE`** (entre `BUSINESS_RESOLVED_GATE` y `Variables`): HMAC-SHA256 en JS
+  puro que anota `signature_status` y `signature_timestamp_stale` sin bloquear (`ENFORCE = false`).
+- **Código probado:** vive en `scripts/n8n/chatwoot-signature-code.mjs`, y
+  `tests/features/n8nChatwootSignatureCode.test.mjs` lo ejecuta tal cual contra `node:crypto`.
+- Regla `§56`.
+
+**Verificado con tráfico real sin gastar modelo:** una nota privada en la conversación 1 de cada
+instancia genera `message_created`, pero termina en `Incoming Message? → false`, sin efectos. Las dos
+dieron `signature_status = valid`, y cada una se resolvió a **su propio** proyecto: Test 4 a
+`c76756c2…`, no al de Test 3.
+
+## 7. Pendiente
+
+1. **Exigir la firma.** Tras 24-48 h de tráfico real:
+   - revisar `node scripts/n8n_set_signature_enforce.mjs --report`: todo debe ser `valid`;
+   - si lo es, aplicar `--on --apply citas`, verificar, y luego `--on --apply reuniones`;
+   - con `ENFORCE` activo, una firma inválida hace fallar la ejecución (alerta a Technical Support) y el
+     bot no responde.
+2. **DROP de las tablas legacy.** Ya están congeladas: sin acceso de clientes y sin escrituras. Antes del
+   DROP hay que migrar `purge_organization_data_legacy_20260820`, que todavía las limpia.
+3. **Prueba viva con mensaje entrante** (con modelo, la hace el usuario desde los widgets): comprobar que
+   Test 3 recibe la bienvenida de citas y Test 4 la de reuniones, una sola vez y en su propia conversación.
+
+## 8. Reglas que deja este incidente
+
+- **Nunca adivinar el inquilino.** Ningún camino puede resolver un negocio desde `account_id` solo. Si la
+  resolución es ambigua, no se resuelve y se avisa; jamás un `limit 1` sobre un conjunto ambiguo.
+- **Un id de conversación solo es único dentro de un negocio.** Toda consulta por `conversation_id` lleva
+  también `organization_id` o `bre_project_id`.
+- **Toda consulta con `service_role` filtra el negocio a mano**, porque la RLS no aplica.
+- **Nada del mensaje ni del modelo entra al SQL de n8n sin parámetro.**
+- Guardas automáticas: `tests/features/tenantByOrganizationGuards.test.mjs`, `n8nBotWebhookUrl.test.mjs`,
+  `n8nChatwootSignatureCode.test.mjs` y las reglas `§53`-`§56` de `verify:n8n`.
