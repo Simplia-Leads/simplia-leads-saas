@@ -95,7 +95,8 @@ export const MetaAdsConfigCard = () => {
                         </CardTitle>
                         <CardDescription>
                             Conecta tu cuenta publicitaria para ver el rendimiento de tus campañas de Meta dentro del
-                            dashboard, en la pestaña Tendencias.
+                            dashboard, en la pestaña Tendencias.{" "}
+                            <a href="https://www.loom.com/share/6f4e3e48acad444b86f8cb24f644701b" target="_blank" rel="noreferrer" className="underline">Ver video guía</a>
                         </CardDescription>
                     </div>
                     <Badge variant={config?.configured ? "default" : "outline"}>

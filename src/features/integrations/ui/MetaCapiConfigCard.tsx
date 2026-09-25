@@ -197,7 +197,8 @@ export const MetaCapiConfigCard = () => {
                         </CardTitle>
                         <CardDescription>
                             Avisa a Meta cada vez que un lead agenda una cita o cierra una venta, para que tus campañas
-                            aprendan a buscar clientes parecidos. Los datos del contacto viajan cifrados.
+                            aprendan a buscar clientes parecidos. Los datos del contacto viajan cifrados.{" "}
+                            <a href="https://www.loom.com/share/84096970899c429e84343a47f8c67c7a" target="_blank" rel="noreferrer" className="underline">Ver video guía</a>
                         </CardDescription>
                     </div>
                     <div className="flex flex-wrap items-center gap-2">
