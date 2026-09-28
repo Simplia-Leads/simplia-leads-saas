@@ -237,6 +237,13 @@ Static guards: `tests/features/tenantByOrganizationGuards.test.mjs` and `verify:
 
 **A module is not finished when the code works — it is finished when the code works, has been tested, AND the documentation reflects it.** Whenever a module, feature or fix is completed and verified, update the docs in the same session:
 
+**This is standing, unconditional, and applies to every session in this repo — never wait to be asked.** "Actualiza la documentación" is not a special request a user has to remember to make; it is step 0 of finishing any code change here, exactly like running `npm run check` before calling something done. Concretely:
+
+- **Never ask the user where a doc should go, or whether one is needed.** Rules 1-2 below already answer that: search `docs/**`/`CLAUDE.md`/`PROJECT_STATUS.md`/`N8N_WORKFLOW.md`/`ONBOARDING_BRE_MIGRATION.md` yourself, decide, and write it — the same way you decide which file to edit for the code itself, without asking permission first.
+- **Do it in the same turn the fix/feature lands**, not as a follow-up only triggered by an explicit "update the docs" message. If you already fixed the bug, deployed it, and reported it to the user without touching documentation, the task is not actually done — go back and do it before considering the turn closed.
+- **This applies to every kind of change this repo tracks in prose**: application code, Edge Functions, n8n workflow fixes (`N8N_WORKFLOW.md` and/or `CLAUDE.md`), migrations, scripts, infra/credentials changes, QA findings — not just "features." A one-line bug fix that contradicts something `CLAUDE.md` currently states still needs that line corrected.
+- **A new topic gets a new doc without being asked for one.** If no existing file covers what you just built or fixed, create it (placement rules in #2) — don't leave the only record of a decision in your own chat reply, where it evaporates once the conversation ends.
+
 1. **Update the existing doc if there is one.** Find it first (`docs/**`, `CLAUDE.md`, `PROJECT_STATUS.md`, `N8N_WORKFLOW.md`, `ONBOARDING_BRE_MIGRATION.md`) — do not create a second doc about a topic that already has one; that is how contradictory instructions get born.
 2. **Create a new `.md` only if no doc covers the topic.** Put it in the right place: `docs/architecture/` for technical/design, `docs/business/` for formal decisions (`SL-PMO-0NN` series), and a topic folder (`docs/ajustes/`, `docs/help-center/`, `docs/payments-qa/`, …) for module runbooks. Link it from `docs/README.md`.
 3. **Always update `CLAUDE.md`** when the change alters something this file states — routes, tab names, env vars, secret names, who pays for what, roles, cron jobs, gotchas. A stale `CLAUDE.md` actively misleads the next session.
