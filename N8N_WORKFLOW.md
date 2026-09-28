@@ -3316,3 +3316,63 @@ nodos quedaron con `ENFORCE = true`. Desde entonces una firma inválida o ausent
 (alerta a Technical Support) en vez de solo anotarse. Revertir con `--off --apply <workflow>` si hiciera
 falta.
 - Regla `§56` (el §53 ahora exige el nodo intermedio).
+
+## §57 — La reunión confirmaba con enlace correcto pero seguía diciendo "Google Meet" con Teams · 2026-09-28
+
+Reportado por el usuario probando en vivo: un negocio con `calendar_provider = 'microsoft'` (Teams) agenda
+una reunión, el evento y el enlace se crean bien (`Create an event`/`hangoutLink` ya normalizaban esto
+correctamente desde el §18 — ver el bullet "correo y calendario del negocio" de `CLAUDE.md`), pero tanto el
+mensaje del bot en el chat como el correo de confirmación seguían diciendo "Google Meet". La prueba QA del
+2026-09-18 solo había verificado la creación técnica del evento, nunca el texto.
+
+**Causa: dos literales hardcodeados que se anulaban entre sí, más un filtro y una lista blanca desalineados.**
+
+1. `PLANTILLA_CONFIRMACION_REUNION` (`buildMeetingTemplates`, `onboarding-bre-api/index.ts`) tenía
+   `🎥 Plataforma: Google Meet` escrito a mano — el modelo copia la plantilla character-por-character
+   (regla del §... de `CLAUDE.md`, "el negocio manda sobre el resto del prompt"), así que nunca podía decir
+   otra cosa.
+2. `EXTRACT_CONFIRMATION_TEMPLATE` (reuniones) devolvía `meeting_platform: "Google Meet"` como literal, en
+   las DOS ramas (la de datos completos y la de fallback vacío). Como es un string siempre truthy, el
+   fallback de `Meeting Email` (`meeting_platform || (calendar_provider === 'microsoft' ? 'Microsoft Teams'
+   : 'Google Meet')`) nunca llegaba a evaluarse — el correo también decía "Google Meet" sin importar el
+   proveedor.
+3. `RESPONSE_CHUNKER_FINAL` solo conservaba la línea "Plataforma: …" del mensaje final si contenía
+   literalmente el substring `"google meet"` — con la plantilla ya corregida, una línea
+   "Plataforma: Microsoft Teams" se habría descartado igual al recortar la respuesta.
+4. `RENDER_PROMPT_FROM_DB`'s `isAllowedRuntimeExpression` (el evaluador de bloques `{{ ... }}` dentro del
+   `compiled_prompt` — ver §12 y el mecanismo de `fecha_base_oficial`) no incluía `calendar_provider`/
+   `email_provider` en la lista blanca de campos permitidos tras `Variables`, así que un bloque runtime que
+   los usara habría quedado sin evaluar, literal, en el prompt.
+
+**Fix, los 4 puntos:**
+
+- La plantilla ahora dice `🎥 Plataforma: {{ $('Variables').first().json.calendar_provider === 'microsoft'
+  ? 'Microsoft Teams' : 'Google Meet' }}`.
+- `RENDER_PROMPT_FROM_DB` admite `calendar_provider`/`email_provider` en la lista blanca (junto a
+  `business_timezone`/`requester_timezone`/etc.).
+- `EXTRACT_CONFIRMATION_TEMPLATE` reemplaza los dos literales por un nuevo `getMeetingPlatformLabel()`
+  (misma forma que `getBusinessTimezone()`): lee `$('Variables').first().json.calendar_provider`, con
+  fallback a `'Google Meet'` si la lectura falla.
+- `RESPONSE_CHUNKER_FINAL` ya no exige el substring "google meet" — conserva cualquier línea que contenga
+  "plataforma".
+
+**Efecto por capa (importante para no confundirse verificando)**:
+
+- **Correo de confirmación**: corregido de inmediato para TODOS los negocios — `Meeting Email` lee
+  `EXTRACT_CONFIRMATION_TEMPLATE.output.meeting_platform` en runtime, sin depender de ningún prompt
+  publicado.
+- **Mensaje del bot en el chat**: depende del `compiled_prompt` ya publicado en `bre.prompt_versions`. Un
+  negocio con un prompt publicado ANTES de este fix sigue diciendo "Google Meet" en el chat hasta que
+  regenere ("Generar" en Asistente de Ventas) y publique una versión nueva — mismo comportamiento que
+  cualquier otro ajuste de plantilla de este repo (§ver el patrón ya documentado para la reclasificación
+  SQL/`interesado`).
+
+**Auditado y descartado como bug** (mismo pase de investigación): `citas.json`/`PLANTILLA_CONFIRMACION` no
+menciona ninguna plataforma de reunión (cita presencial, sin enlace de videollamada), y ningún correo de
+ninguno de los dos workflows muestra "Gmail"/"Outlook" en texto visible al cliente — los 5 nodos de correo
+por workflow ya bifurcan la llamada a la API correcta (Gmail vs Graph) dentro del mismo `Code`, sin texto
+distinto por proveedor, así que la elección de proveedor de correo ya era transparente para el cliente.
+
+Verificado con `npm run verify:n8n` (0 fallos), `typecheck:functions` y `typecheck:functions:full` (26/26)
+tras el cambio en `onboarding-bre-api`. `onboarding-bre-api` redesplegado (`--no-verify-jwt`). No se
+regeneró ni publicó el prompt de ningún negocio de prueba en esta sesión — el usuario lo hace manualmente.

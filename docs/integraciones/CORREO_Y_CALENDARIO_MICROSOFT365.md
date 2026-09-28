@@ -115,6 +115,32 @@ En `reuniones`, `Create an event` y `Delete an event` bifurcan por `calendar_pro
 - `onlineMeetingProvider: 'teamsForBusiness'`
 - salida normalizada a `hangoutLink`, `htmlLink` y `organizer.email`.
 
+## Wording de la plataforma en la confirmación (bug real, corregido 2026-09-28)
+
+La sección "n8n" de arriba describe correctamente que `Create an event`/`Delete an event` bifurcan por
+`calendar_provider` y que la rama Microsoft normaliza la salida a `hangoutLink`/`htmlLink`/`organizer.email`
+— eso siempre funcionó bien: el evento y el enlace se crean en la plataforma correcta. Lo que estaba roto
+era el TEXTO que el bot y el correo de confirmación le mostraban al cliente: tanto la plantilla del prompt
+(`PLANTILLA_CONFIRMACION_REUNION`) como el nodo `EXTRACT_CONFIRMATION_TEMPLATE` de `reuniones.json` tenían
+`"Google Meet"` escrito a mano, sin mirar `calendar_provider` — un negocio con Teams conectado seguía
+viendo "Plataforma: Google Meet" en el chat y en el correo, aunque el enlace real sí fuera de Teams.
+
+Corregido en 4 puntos (detalle técnico completo en `N8N_WORKFLOW.md` §57): la plantilla usa ahora un bloque
+runtime `{{ $('Variables').first().json.calendar_provider === 'microsoft' ? 'Microsoft Teams' : 'Google
+Meet' }}`; `RENDER_PROMPT_FROM_DB` admite `calendar_provider`/`email_provider` en su lista blanca de
+expresiones runtime; `EXTRACT_CONFIRMATION_TEMPLATE` calcula la plataforma con un nuevo
+`getMeetingPlatformLabel()` en vez de un literal; `RESPONSE_CHUNKER_FINAL` ya no exige el substring
+"google meet" para conservar la línea "Plataforma: …" al recortar la respuesta final del bot.
+
+**El correo de confirmación quedó corregido de inmediato para todos los negocios** (lee la plataforma en
+runtime). **El mensaje del bot en el chat depende del `compiled_prompt` ya publicado** — un negocio que
+publicó su prompt antes de este fix sigue diciendo "Google Meet" en el chat hasta que regenere y publique
+una versión nueva desde Asistente de Ventas.
+
+Auditado en el mismo pase y descartado como bug: `citas.json` no tiene este problema (cita presencial, la
+plantilla nunca menciona plataforma de reunión), y ningún correo de ninguno de los dos workflows muestra
+"Gmail"/"Outlook" en texto visible al cliente — la elección de proveedor de correo ya era transparente.
+
 ## Riesgos conocidos
 
 - Teams requiere licencia Microsoft 365 con Teams habilitado. Sin eso, Graph puede crear un evento sin poder crear la reunión online o responder 403.
