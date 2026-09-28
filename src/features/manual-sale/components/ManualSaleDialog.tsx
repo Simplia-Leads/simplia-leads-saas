@@ -24,11 +24,13 @@ import {
     AlertCircle,
 } from "lucide-react";
 import { toast } from "sonner";
-import { getGuayaquilDateString } from "@/lib/guayaquilTime";
+import { getGuayaquilDateString, getGuayaquilTimeString } from "@/lib/guayaquilTime";
 import { parseAmountValue } from "@/features/import/model/importNormalizers";
 import { useAuth } from "@/context/useAuth";
 import { manualSaleRepository } from "../infrastructure/ManualSaleRepository";
 import type { ManualSaleFormValues } from "../domain/manualSaleTypes";
+import { metaCapiClient } from "@/infrastructure/supabase/MetaCapiClient";
+import type { MetaCapiLeadPayload } from "@/domain/meta/metaCapiConfig";
 
 interface ManualSaleDialogProps {
     onSuccess?: () => void;
@@ -36,7 +38,7 @@ interface ManualSaleDialogProps {
 }
 
 export function ManualSaleDialog({ onSuccess, trigger }: ManualSaleDialogProps) {
-    const { user, organizationId } = useAuth();
+    const { user, organizationId, planTier } = useAuth();
     const [open, setOpen] = useState(false);
     const [step, setStep] = useState<"form" | "confirm" | "saving">("form");
     const [values, setValues] = useState<ManualSaleFormValues>(() => ({
@@ -94,7 +96,7 @@ export function ManualSaleDialog({ onSuccess, trigger }: ManualSaleDialogProps) 
         setStep("saving");
         try {
             const amountParsed = parseAmountValue(values.monto_operacion);
-            await manualSaleRepository.saveManualSale({
+            const saveResult = await manualSaleRepository.saveManualSale({
                 nombre_completo: values.nombre_completo.trim(),
                 cedula: values.cedula?.trim() || "",
                 celular: values.celular?.trim() || "",
@@ -110,6 +112,32 @@ export function ManualSaleDialog({ onSuccess, trigger }: ManualSaleDialogProps) 
             setOpen(false);
             handleReset();
             onSuccess?.();
+
+            // Meta CAPI: la venta manual no pasaba por aquí (SL-PMO gap conocido). No
+            // bloquea el guardado si falla, mismo criterio que "Venta exitosa" de la cola.
+            if (planTier !== "trial") {
+                const leadPayload: MetaCapiLeadPayload = {
+                    id: saveResult.conversationId,
+                    fullName: values.nombre_completo.trim(),
+                    phone: values.celular?.trim() || "",
+                    conversationId: saveResult.conversationId,
+                    meetingId: saveResult.conversationId,
+                };
+                metaCapiClient.sendEvent({
+                    eventKind: "sale",
+                    lead: leadPayload,
+                    channel: "Ingreso Manual",
+                    appointmentDate: values.fecha_monto_operacion.trim(),
+                    appointmentTime: getGuayaquilTimeString(),
+                }).then((result) => {
+                    if (!result.skipped) {
+                        toast.success(result.testMode ? "Meta CAPI enviado en modo test" : "Meta CAPI enviado correctamente");
+                    }
+                }).catch((capiError) => {
+                    console.error("Meta CAPI event failed after manual sale:", capiError);
+                    toast.error("La venta se guardó, pero Meta CAPI no pudo recibir el evento.");
+                });
+            }
         } catch (error: any) {
             console.error("Error guardando venta manual:", error);
             const errDetails = error?.message || error?.details || error?.hint || error?.error_description || (typeof error === "object" ? JSON.stringify(error) : String(error));

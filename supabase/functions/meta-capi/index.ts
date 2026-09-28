@@ -305,6 +305,7 @@ const buildCapiPayload = async (config: UnknownRecord, body: UnknownRecord, even
             custom_data: {
                 source: publicConfig.source,
                 system: publicConfig.systemName,
+                origin_system: "crm_saas",
                 appointment_status: publicConfig.appointmentStatus,
                 channel,
                 appointment_date: appointmentDate,
