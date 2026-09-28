@@ -1,4 +1,5 @@
 import * as XLSX from "xlsx";
+import { parseAmount } from "@/domain/lead";
 
 export const normalizeText = (value: unknown) =>
     String(value || "")
@@ -99,24 +100,7 @@ export const normalizeChannelValue = (value: unknown) => channelAlias(value);
 export const parseAmountValue = (value: unknown): { raw: string; number: number } => {
     const raw = normalizeCell(value);
     if (!raw) return { raw: "", number: 0 };
-
-    let clean = raw.replace(/[^0-9,.-]/g, "");
-    const lastComma = clean.lastIndexOf(",");
-    const lastDot = clean.lastIndexOf(".");
-
-    if (lastComma > -1 && lastDot > -1) {
-        const decimalSeparator = lastComma > lastDot ? "," : ".";
-        const groupSeparator = decimalSeparator === "," ? "." : ",";
-        clean = clean.replace(new RegExp(`\\${groupSeparator}`, "g"), "");
-        clean = clean.replace(decimalSeparator, ".");
-    } else if (lastComma > -1 && lastDot === -1) {
-        clean = clean.replace(",", ".");
-    } else {
-        clean = clean.replace(/,/g, "");
-    }
-
-    const parsed = Number.parseFloat(clean);
-    return { raw, number: Number.isFinite(parsed) ? parsed : 0 };
+    return { raw, number: parseAmount(raw) };
 };
 
 const pad2 = (value: number) => String(value).padStart(2, "0");

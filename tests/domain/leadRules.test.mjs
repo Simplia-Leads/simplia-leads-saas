@@ -25,6 +25,11 @@ const test = (name, fn) => {
 test("parseAmount normalizes common currency inputs", () => {
     assert.equal(parseAmount("$1,250.50"), 1250.5);
     assert.equal(parseAmount("1250,50"), 1250.5);
+    assert.equal(parseAmount("10.000"), 10000);
+    assert.equal(parseAmount("10,000"), 10000);
+    assert.equal(parseAmount("10.00"), 10);
+    assert.equal(parseAmount("10,00"), 10);
+    assert.equal(parseAmount("$2.379,99"), 2379.99);
     assert.equal(parseAmount("sin monto"), 0);
 });
 
