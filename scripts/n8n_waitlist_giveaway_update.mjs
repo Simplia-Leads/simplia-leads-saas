@@ -73,6 +73,13 @@ function patchPrompt(wf) {
   const agent = node(wf, "AI Agent Conversational");
   let prompt = agent.parameters.options.systemMessage;
 
+  // El waitlist requiere nombre, correo y telefono; el apellido es opcional.
+  prompt = prompt.replaceAll('nombre y apellido', 'nombre');
+  prompt = prompt.replaceAll('nombre completo', 'nombre');
+  if (!prompt.includes('Un solo nombre es valido para waitlist')) {
+    prompt += '\n\nREGLA DE DATOS DEL WAITLIST\n- Para registrar el waitlist basta con un nombre, correo y numero de WhatsApp validos. Un solo nombre es valido para waitlist; no pidas apellido ni empresa como requisito. Estos datos no son para agendar una reunion.';
+  }
+
   prompt = prompt.replace(
     "Si responde \"Ahora no\" o equivalente, confirma brevemente el rechazo, agrega al final la accion interna [[WAITLIST_REJECTED]] y continua con el flujo comercial sin aplicar desinteresado.",
     "Si responde \"Ahora no\" o equivalente, confirma brevemente el rechazo, agrega al final la accion interna [[WAITLIST_REJECTED]] y continua con el flujo comercial sin aplicar desinteresado.\n- Si el ultimo mensaje del asistente invito al giveaway de Simplia y el usuario responde con intencion afirmativa, no escribas texto al usuario. Devuelve unicamente la accion interna GIVEAWAY_REGISTER indicada abajo.\n- Si el ultimo mensaje del asistente invito al giveaway y el usuario responde que no desea, confirma brevemente y continua con el flujo comercial normal; no uses opciones numeradas."
@@ -85,7 +92,7 @@ function patchPrompt(wf) {
 
   prompt = prompt.replace(
     "PLANTILLA_BIENVENIDA_WAITLIST\nHola. Soy el asistente de Simplia Consulting.\\nUn dato antes de comenzar: responder a un lead en los primeros minutos aumenta considerablemente la posibilidad de conversion, y asi se pierden ventas todos los dias.\\nEso es justo lo que resuelve SimpliaLeads: capta, califica y da seguimiento a sus leads por WhatsApp sin que su equipo tenga que perseguirlos.\\nSimplia Waitlist sera el 28 de octubre y mostraremos la solucion en vivo.\\n¿Le reservo su cupo? Los espacios son limitados.\\n1. Si, reserveme mi cupo\\n2. Ahora no",
-    "PLANTILLA_BIENVENIDA_WAITLIST\nUn dato antes de comenzar: responder a un lead en los primeros minutos aumenta considerablemente la posibilidad de conversion, y asi se pierden ventas todos los dias.\\nEso es justo lo que resuelve SimpliaLeads: capta, califica y da seguimiento a sus leads por WhatsApp sin que su equipo tenga que perseguirlos.\\nSimplia Waitlist sera el 28 de octubre de 2026 a las 19:00, hora Ecuador, y mostraremos la solucion en vivo.\\n¿Le reservo su cupo? Responda con sus palabras, por ejemplo si desea reservarlo o si prefiere dejarlo para despues."
+    "PLANTILLA_BIENVENIDA_WAITLIST\n👋 Una pregunta rapida: cuando un lead escribe y nadie responde a tiempo, muchas oportunidades se pierden.\\n\\n🚀 SimpliaLeads ayuda a captar, responder y dar seguimiento automatico a tus leads por WhatsApp, sin que tu equipo tenga que perseguir cada conversacion.\\n\\nEl 28 de octubre de 2026 a las 19:00, hora Ecuador, mostraremos Simplia Waitlist en vivo 🗓️\\n\\n¿Quieres que reserve tu cupo? Puedes responder con tus propias palabras, por ejemplo: “si, quiero reservarlo” o “por ahora no”."
   );
 
   prompt = prompt.replace(
@@ -138,6 +145,7 @@ function configureSupabaseCreate(nodeRef, tableId, fields) {
 }
 
 function mainPatch(wf) {
+  wf.name = 'Simplia Chatwoot Leads Interno';
   configureSupabaseGetAll(node(wf, "Lookup Waitlist Signups"), "waitlist_signups");
   const lookupGiveaway = cloneNode(wf, "Lookup Waitlist Signups", "Lookup Giveaway Signups", {
     position: [22848, 7808],
@@ -305,10 +313,10 @@ if (context.is_form_lead) {
     ].join('\\n')
   } }];
 }
-const message = 'Un dato antes de comenzar: responder a un lead en los primeros minutos aumenta considerablemente la posibilidad de conversion, y asi se pierden ventas todos los dias.\\n\\n'
-  + 'Eso es justo lo que resuelve SimpliaLeads: capta, califica y da seguimiento a sus leads por WhatsApp sin que su equipo tenga que perseguirlos.\\n\\n'
-  + 'Simplia Waitlist sera el 28 de octubre de 2026 a las 19:00, hora Ecuador, y mostraremos la solucion en vivo.\\n\\n'
-  + '¿Le reservo su cupo? Responda con sus palabras, por ejemplo si desea reservarlo o si prefiere dejarlo para despues.';
+const message = '👋 Una pregunta rapida: cuando un lead escribe y nadie responde a tiempo, muchas oportunidades se pierden.\\n\\n'
+  + '🚀 SimpliaLeads ayuda a captar, responder y dar seguimiento automatico a tus leads por WhatsApp, sin que tu equipo tenga que perseguir cada conversacion.\\n\\n'
+  + 'El 28 de octubre de 2026 a las 19:00, hora Ecuador, mostraremos Simplia Waitlist en vivo 🗓️\\n\\n'
+  + '¿Quieres que reserve tu cupo? Puedes responder con tus propias palabras, por ejemplo: “si, quiero reservarlo” o “por ahora no”.';
 return [{ json: { ...$json, output: message + '\\n[[WAITLIST_W1]]' } }];
 `);
 
@@ -373,7 +381,7 @@ const accepted = String(action.accepted_privacy || '').toLowerCase() === 'true';
 const identityConfirmed = String(action.identity_confirmed || '').toLowerCase() === 'true';
 const source = String(action.source || '').trim().toLowerCase();
 const errors = [];
-if (fullName.split(/\\s+/).filter(Boolean).length < 2) errors.push('nombre y apellido');
+if (fullName.split(/\\s+/).filter(Boolean).length < 1) errors.push('nombre');
 if (!/^[a-z0-9._+-]+@[a-z0-9.-]+\\.[a-z]{2,63}$/.test(email)) errors.push('correo valido');
 if (whatsapp.length < 9 || whatsapp.length > 15) errors.push('telefono valido');
 if (!accepted) errors.push('consentimiento');
@@ -462,12 +470,14 @@ return [{ json: {
 const source = $input.first().json || {};
 const resolved = $('Resolve Waitlist Save').first().json || {};
 const error = source.error || null;
+const duplicateSave = /duplicate key value violates unique constraint .*?(waitlist_signups_(email|whatsapp)_key|email_key|whatsapp_key)/i.test(String(error || ''));
 return [{ json: {
   ...resolved,
   signup_id: source.id || resolved.signup_id || null,
-  waitlist_save_success: !error && Boolean(source.id || resolved.signup_id || resolved.save_mode === 'skip_duplicate'),
-  error_node: error ? 'Save Waitlist Signup' : null,
-  error_message: error ? String(error) : null,
+  waitlist_save_success: (!error || duplicateSave) && Boolean(source.id || resolved.signup_id || resolved.save_mode === 'skip_duplicate' || duplicateSave),
+  error_node: error && !duplicateSave ? 'Save Waitlist Signup' : null,
+  error_message: error && !duplicateSave ? String(error) : null,
+  duplicate_save: duplicateSave,
 } }];
 `);
 
@@ -475,15 +485,16 @@ return [{ json: {
 const data = $('Evaluate Waitlist Save').first().json || {};
 const firstName = String(data.full_name || '').trim().split(/\\s+/)[0] || '';
 if (data.registration_source === 'form') {
-  const part1 = '¡Gracias por registrarte en la waitlist de SimpliaLeads! Tu cupo queda reservado para el 28 de octubre de 2026 a las 19:00, hora Ecuador.\\n\\n'
-    + 'Además, puedes unirte al giveaway de Simplia: participarás por una consultoría gratuita y un curso de IA.\\n\\n'
-    + 'Para entrar al giveaway, respóndeme con algo como “sí quiero participar”. Si prefieres no participar, dime “no deseo” y seguimos.';
+  const part1 = '¡Perfecto, ' + (firstName || 'tu registro') + '! 🎉\\n\\n'
+    + 'Tu registro en la waitlist de SimpliaLeads quedo confirmado para el 28 de octubre de 2026 a las 19:00, hora Ecuador 🗓️\\n\\n'
+    + 'Ademas, puedes participar en el giveaway de Simplia y ganar una consultoria gratuita y un curso practico de IA 🎁🤖\\n\\n'
+    + '¿Quieres participar? Respondeme “si, quiero participar” o “no, gracias” 😊';
   return [{ json: { part_1: part1, part_2: '', part_3: '', part_4: '', part_5: '' } }];
 }
 const vars = $('Variables').first().json || {};
 const linkLine = vars.waitlist_event_url ? '\\nEnlace del evento: ' + vars.waitlist_event_url : '';
-const part1 = 'Listo' + (firstName ? ', ' + firstName : '') + '. Su cupo para Simplia Waitlist quedo reservado.\\nFecha: 28 de octubre de 2026\\nHora: 19:00, hora Ecuador\\nConfirmacion registrada para: ' + data.email + linkLine;
-const part2 = 'Una cosa mas' + (firstName ? ', ' + firstName : '') + ': si prefiere resolver sus dudas antes del evento, con gusto le agendamos una llamada breve con el equipo antes del 28 de octubre.\\n¿Le interesa? Puede responder con sus palabras.';
+const part1 = '¡Listo' + (firstName ? ', ' + firstName : '') + '! ✅\\n\\nSu cupo en Simplia Waitlist quedo confirmado para el 28 de octubre de 2026 a las 19:00, hora Ecuador 🗓️' + linkLine;
+const part2 = 'Ahora puedo mostrarte como Simplia ayuda a captar, atender y convertir mas oportunidades comerciales 🚀\\n\\n¿Que te interesa conocer primero: captacion de leads, automatizacion de WhatsApp o seguimiento comercial?';
 return [{ json: { part_1: part1, part_2: part2, part_3: '', part_4: '', part_5: '' } }];
 `);
 
@@ -576,8 +587,8 @@ const created = $input.first().json || {};
 const resolved = $('Resolve Giveaway Save').first().json || {};
 const ok = Boolean(created.id || resolved.giveaway_signup_id);
 const message = ok
-  ? '¡Listo! Ya quedó registrada tu participación en el giveaway de Simplia. Participas por una consultoría gratuita y un curso de IA.\\n\\nMientras tanto, seguimos por aquí si quieres conocer más sobre SimpliaLeads.'
-  : 'Gracias por confirmarlo. En este momento no pude registrar el giveaway, pero tu cupo de waitlist se mantiene reservado. Seguimos por aquí si quieres conocer más sobre SimpliaLeads.';
+  ? '¡Excelente! 🎉\\n\\nTu participacion en el giveaway quedo registrada correctamente ✅\\n\\nAhora cuentame, ¿que te interesa conocer primero sobre Simplia? 🚀\\n\\nPuedes preguntarme por captacion de leads, automatizacion de WhatsApp o seguimiento comercial.'
+  : 'Gracias por confirmarlo 😊\\n\\nTu cupo en la waitlist se mantiene reservado ✅\\n\\nAhora puedo ayudarte a conocer como Simplia puede mejorar el seguimiento comercial y automatizar conversaciones 🚀';
 return [{ json: { part_1: message, part_2: '', part_3: '', part_4: '', part_5: '' } }];
 `);
 
@@ -590,6 +601,13 @@ return [{ json: { part_1: message, part_2: '', part_3: '', part_4: '', part_5: '
   ]);
   connect(wf, "Create Giveaway Signup", [[{ node: "Compose Giveaway Confirmation", type: "main", index: 0 }]]);
   connect(wf, "Compose Giveaway Confirmation", [[{ node: "Waitlist Response Collector", type: "main", index: 0 }]]);
+
+  const controlledError = node(wf, "Build Waitlist Controlled Error");
+  controlledError.parameters.jsCode = String(controlledError.parameters.jsCode || '')
+    .replaceAll("workflow_name: 'Simplia Chatwoot'", "workflow_name: 'Simplia Chatwoot Leads Interno'");
+  const errorEmail = node(wf, "Notify Waitlist Error by Email");
+  errorEmail.parameters.subject = "=[SimpliaLeads] Error controlado en Simplia Chatwoot Leads Interno";
+  errorEmail.parameters.message = "=<p>Ocurrio un error controlado en <strong>Simplia Chatwoot Leads Interno</strong>.</p><p>Nodo: {{ $('Build Waitlist Controlled Error').item.json.node_name }}</p><p>Hora Ecuador: {{ $('Build Waitlist Controlled Error').item.json.local_time }}</p><p>Mensaje: {{ $('Build Waitlist Controlled Error').item.json.error_message }}</p>";
 
   patchPrompt(wf);
 }
