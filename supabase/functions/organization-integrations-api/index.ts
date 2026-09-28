@@ -628,7 +628,30 @@ const saveChatwootCredentialsForOrg = async (
         )
         .select("webhook_route_token")
         .single();
-    if (mappingError) throw new Error(mappingError.message);
+    if (mappingError) {
+        // organization_chatwoot_accounts_instance_account_key (migración
+        // 20260820130000) exige (base_url, account_id) único entre negocios —
+        // correcto (evita que dos organizaciones activas reclamen ambiguamente
+        // la misma instancia física a la vez), pero el onConflict de arriba solo
+        // cubre organization_id, así que esta pareja puede seguir ocupada por la
+        // fila de OTRO negocio (p. ej. uno ya desconectado cuya fila nunca se
+        // limpió). Sin este catch, quien activa recibe un 23505 crudo de
+        // Postgres en vez de saber qué negocio se lo está bloqueando.
+        if (mappingError.code === "23505" && mappingError.message.includes("organization_chatwoot_accounts_instance_account_key")) {
+            const { data: conflictingRow } = await supabase
+                .from("organization_chatwoot_accounts")
+                .select("organizations(name)")
+                .eq("chatwoot_account_id", accountId)
+                .neq("organization_id", organizationId)
+                .maybeSingle();
+            const conflictingName = cleanText(((conflictingRow as UnknownRecord | null)?.organizations as UnknownRecord | null)?.name) || "otro negocio";
+            throw new Error(
+                `Esta cuenta de Chatwoot (cuenta ${accountId} en ${chatwootBaseUrl}) ya está conectada a "${conflictingName}". ` +
+                    `Si ese negocio ya no usa esta instancia, desconéctalo primero antes de reintentar aquí.`,
+            );
+        }
+        throw new Error(mappingError.message);
+    }
 
     const { error: tokenError } = await supabase.rpc("set_organization_secret", {
         p_organization_id: organizationId,
