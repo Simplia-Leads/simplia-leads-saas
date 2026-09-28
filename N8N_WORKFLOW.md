@@ -3284,7 +3284,7 @@ prompt una comilla hasta la base.
 - **Trampa:** la regla del cupo (§31) ya no puede buscar `capacity_per_slot` solo dentro del SQL; ahora
   mira también `queryReplacement`.
 
-## §56 — Firma HMAC del webhook del bot (modo solo-registro) · 2026-09-24
+## §56 — Firma HMAC del webhook del bot, exigida desde el 2026-09-28 · 2026-09-24
 
 `Webhook` (`options.rawBody: true`) → `CAPTURE_RAW_BODY` → `Check if the message arrives…` … →
 `Resolve Business` (+ `chatwoot_bot_webhook_secret`) → `BUSINESS_RESOLVED_GATE` →
@@ -3310,8 +3310,9 @@ prompt una comilla hasta la base.
 - Una nota privada genera `message_created`, pero termina en `Incoming Message? → false` sin efectos.
 - Test 3 y Test 4 dieron `valid`, cada uno resuelto a su propio proyecto.
 
-**Exigirla** tras 24-48 h, una vez que `node scripts/n8n_set_signature_enforce.mjs --report` muestre solo
-`valid`:
-
-- `--on --apply citas`, verificar, y luego `--on --apply reuniones`.
+**Exigida el 2026-09-28**: `--report` mostró 28/28 y 44/44 ejecuciones en `valid`, ninguna inválida.
+`--on --apply citas` y `--on --apply reuniones` (`node scripts/n8n_set_signature_enforce.mjs`) — los dos
+nodos quedaron con `ENFORCE = true`. Desde entonces una firma inválida o ausente hace fallar la ejecución
+(alerta a Technical Support) en vez de solo anotarse. Revertir con `--off --apply <workflow>` si hiciera
+falta.
 - Regla `§56` (el §53 ahora exige el nodo intermedio).

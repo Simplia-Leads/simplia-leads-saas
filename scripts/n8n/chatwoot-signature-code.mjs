@@ -29,11 +29,24 @@ try {
 return [{ json: { ...item.json, rawBody } }];
 `;
 
-/** Tras resolver el negocio: verifica la firma con su secreto. */
+/**
+ * Tras resolver el negocio: verifica la firma con su secreto.
+ *
+ * Este es el código de PROVISIONAMIENTO (n8n_add_chatwoot_signature_check.mjs
+ * lo usa para crear el nodo en un workflow nuevo) — por eso arranca con
+ * ENFORCE = false, modo solo-registro: anota signature_status en la ejecución
+ * sin bloquear nada, hasta confirmar con tráfico real que da 'valid' de forma
+ * consistente (runbook en el post-mortem, §5/§7). citas/reuniones YA pasaron
+ * ese periodo y tienen ENFORCE = true en vivo desde el 2026-09-28
+ * (scripts/n8n_set_signature_enforce.mjs, sin tocar este archivo) — un
+ * workflow nuevo debe repetir el mismo periodo de observación antes de
+ * exigirla, no heredarla ya activa.
+ */
 export const VERIFY_SIGNATURE_CODE = `// Verificación HMAC del webhook del bot (incidente 2026-09-24).
-// ENFORCE = false: modo SOLO-REGISTRO. Anota signature_status en la ejecución
-// sin bloquear nada. Pasar a true solo cuando las ejecuciones reales muestren
-// 'valid' de forma consistente (runbook en el post-mortem, §5).
+// ENFORCE = true bloquea (lanza y alerta a Technical Support) un webhook cuya
+// firma no sea 'valid' o cuyo timestamp esté fuera de ventana; false solo
+// anota signature_status sin bloquear (modo solo-registro). Runbook completo
+// en docs/operacion/INCIDENTE_COLISION_ACCOUNT_ID_2026-09-24.md §5/§7.
 const ENFORCE = false;
 const MAX_SKEW_SECONDS = 300;
 

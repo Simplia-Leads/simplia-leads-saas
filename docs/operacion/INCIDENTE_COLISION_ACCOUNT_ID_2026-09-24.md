@@ -6,7 +6,7 @@
 | Negocios afectados | Test 3 Leads SaaS (citas) y Test 4 (reuniones), ambos de prueba |
 | Clientes reales afectados | Ninguno (a la fecha solo existen negocios de prueba) |
 | Tipo | Fuga entre inquilinos (datos y credenciales de un negocio usados para el tráfico de otro) |
-| Estado | Fases 1, 2 y 3 **cerradas y verificadas** el mismo día. Pendientes explícitos: exigir la firma HMAC (hoy en solo-registro) y el DROP de las tablas legacy (ver §7) |
+| Estado | **Cerrado por completo el 2026-09-28.** Fases 1-3 el 24-09; prueba viva con mensajes reales el 25-09; firma HMAC exigida y tablas legacy borradas el 28-09 (ver §7) |
 
 ## 1. Qué vio el usuario
 
@@ -167,17 +167,55 @@ instancia genera `message_created`, pero termina en `Incoming Message? → false
 dieron `signature_status = valid`, y cada una se resolvió a **su propio** proyecto: Test 4 a
 `c76756c2…`, no al de Test 3.
 
-## 7. Pendiente
+## 7. Cierre (2026-09-25 a 2026-09-28)
 
-1. **Exigir la firma.** Tras 24-48 h de tráfico real:
-   - revisar `node scripts/n8n_set_signature_enforce.mjs --report`: todo debe ser `valid`;
-   - si lo es, aplicar `--on --apply citas`, verificar, y luego `--on --apply reuniones`;
-   - con `ENFORCE` activo, una firma inválida hace fallar la ejecución (alerta a Technical Support) y el
-     bot no responde.
-2. **DROP de las tablas legacy.** Ya están congeladas: sin acceso de clientes y sin escrituras. Antes del
-   DROP hay que migrar `purge_organization_data_legacy_20260820`, que todavía las limpia.
-3. **Prueba viva con mensaje entrante** (con modelo, la hace el usuario desde los widgets): comprobar que
-   Test 3 recibe la bienvenida de citas y Test 4 la de reuniones, una sola vez y en su propia conversación.
+Los tres pendientes de la versión anterior de esta sección quedaron cerrados:
+
+**1. Prueba viva con mensaje entrante (2026-09-25).** El usuario escribió en los dos widgets reales.
+Revisado por lectura de las ejecuciones de n8n: Test 3 recibió su bienvenida de citas una sola vez y desde
+`chatwoot-test1`; Test 4 recibió la de reuniones, agrupó una ráfaga de mensajes sueltos en una sola
+respuesta y salió desde `chatwoot-test2`. Ningún mensaje se cruzó entre negocios. Test 3 no respondió a un
+segundo intento por estar fuera de su horario de atención configurado (comportamiento correcto, no un bug
+de este incidente).
+
+**2. Firma exigida (2026-09-28).** `node scripts/n8n_set_signature_enforce.mjs --report` mostró 28/28 y
+44/44 ejecuciones con `signature_status: valid`, ninguna inválida. Se aplicó `--on --apply citas` y
+`--on --apply reuniones`; `VERIFY_CHATWOOT_SIGNATURE` quedó con `ENFORCE = true` en los dos workflows
+(`verify:n8n §56` sigue en verde, exige explícitamente que el nodo declare `ENFORCE`, sea `true` o
+`false`). A partir de aquí una firma inválida o ausente hace fallar la ejecución y alerta a Technical
+Support; el bot no responde a un webhook que no pueda verificar.
+
+**3. DROP de las tablas legacy (2026-09-28, migración `20260928120000`).** Antes del DROP se verificó que
+`public.purge_organization_data_legacy_20260820` las descubre por `information_schema` en tiempo de
+ejecución (nunca por nombre fijo) y por lo tanto no necesitaba ningún cambio — se adaptó sola. Dos
+hallazgos reales durante el ensayo en transacción con rollback, ninguno de los dos documentado hasta ahora:
+
+- **Seis tablas `_v2` comparten la secuencia física de `id` con su par legacy** (`attribute_definitions`,
+  `contact_inboxes`, `conversation_attribute_history`, `label_catalog`, `raw_ingest`, `sync_runs`) — se
+  crearon con `LIKE ... INCLUDING DEFAULTS`, que copia el `nextval('cw.x_id_seq')` literal en vez de crear
+  una secuencia propia. Sin `ALTER SEQUENCE ... OWNED BY <tabla>_v2.id` antes del `DROP TABLE` de la
+  legacy, Postgres habría arrastrado la secuencia consigo y roto el `DEFAULT` de la tabla `_v2` que sigue
+  viva. Verificado tras el DROP real que las seis secuencias sobrevivieron y quedaron en manos de su `_v2`.
+- **Tres políticas RLS `tenant_isolation` (`contact_attribute_history`, `conversation_attribute_history`,
+  `conversation_label_events`) estaban escritas como un `EXISTS` contra `contacts_current`/
+  `conversations_current`**, así que Postgres bloqueaba el `DROP TABLE` de estas últimas mientras esas
+  políticas siguieran vivas en la otra tabla — hubo que reordenar `conversation_label_events` para que se
+  borrara antes que `conversations_current`, no en el lote de tablas independientes donde estaba
+  originalmente.
+
+Todo el DROP se probó primero dentro de `begin; … rollback;` (sin tocar datos) y luego se aplicó con
+`supabase db push`. Verificado después: 0 relaciones legacy quedan en el esquema `cw`, las 14 tablas `_v2`
+y sus 6 secuencias compartidas siguen intactas, `run_qualified_leads_metering()` y
+`count_whatsapp_messages()` siguen funcionando, y `npm run typecheck:functions:full` sigue en 26/26.
+`supabase/functions/_shared/database.types.ts` **no se regeneró a propósito**: nada en el repo referencia
+ya esas 22 relaciones (confirmado por grep antes del DROP), así que sus tipos quedan como código muerto
+inofensivo en el archivo committeado; regenerarlo con el MCP sin acotar esquemas arriesgaba perder los
+parches de nulabilidad ya aplicados a mano (ver la nota de `typecheck:functions` en `CLAUDE.md`).
+
+`docs/reference/supabase_replicacion_simpliale_solo_public_cw_actualizado_20260528.sql` sigue mencionando
+las dos funciones muertas que también se borraron (`cw.prune_deleted_label_references`,
+`cw.resolve_chatwoot_channel_label`) y el trigger `set_resolved_chatwoot_channel`: es un snapshot histórico
+para replicación externa, no código vivo, y se dejó intacto a propósito.
 
 ## 8. Reglas que deja este incidente
 
