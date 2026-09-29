@@ -5,6 +5,8 @@ export interface OrganizationIntegrationsStatus {
     chatwootConfigured: boolean;
     chatwootAccountId: number | null;
     chatwootBaseUrl: string | null;
+    /** Últimos 4 caracteres del token guardado, nunca el token completo — solo presente si chatwootConfigured. */
+    chatwootApiTokenLastFour: string | null;
     /** Fuente de verdad del servidor: prueba iniciada o suscripción operativa. */
     dashboardActive: boolean;
     webhookConfigured: boolean;

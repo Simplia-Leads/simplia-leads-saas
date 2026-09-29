@@ -425,10 +425,25 @@ const getStatusForOrg = async (supabase: SupabaseClient, supabaseUrl: string, or
     // reportar el dashboard como activo).
     const chatwootAccountMapped = Boolean((mapping as UnknownRecord | null)?.chatwoot_account_id);
 
+    // Solo los últimos 4 caracteres, nunca el token completo — mismo patrón
+    // que tokenLastFour en meta-capi/index.ts ("Termina en ZDZD"), para que
+    // /admin pueda mostrar CON QUÉ token está conectado un negocio sin
+    // exponer el secreto.
+    let chatwootApiTokenLastFour: string | null = null;
+    if (chatwootTokenSet.data) {
+        const { data: chatwootTokenValue } = await supabase.rpc("get_organization_secret", {
+            p_organization_id: organizationId,
+            p_secret_key: "chatwoot_api_token",
+        });
+        const cleanedToken = cleanText(chatwootTokenValue);
+        chatwootApiTokenLastFour = cleanedToken ? cleanedToken.slice(-4) : null;
+    }
+
     return {
         chatwootConfigured: Boolean(chatwootTokenSet.data),
         chatwootAccountId: (mapping as UnknownRecord | null)?.chatwoot_account_id ?? null,
         chatwootBaseUrl: cleanText((mapping as UnknownRecord | null)?.chatwoot_base_url) || null,
+        chatwootApiTokenLastFour,
         dashboardActive: Boolean(dashboardActive) && chatwootAccountMapped,
         webhookConfigured: Boolean(webhookSecretSet.data),
         webhookUrl: webhookSecretSet.data
@@ -2451,15 +2466,15 @@ serve(async (req) => {
             const accountId = normalizeAccountId(body.accountId);
             // Clave de OpenAI de la app: la crea Simplia en el Project propio
             // de este cliente (Simplia Leads SaaS - <Negocio>) y cubre reportes + Ajustes -> Bot.
-            // Obligatoria en la activación: sin ella el dashboard queda sin IA.
+            // Obligatoria SOLO en la primera activación (sin ella el dashboard
+            // queda sin IA); al reconectar Chatwoot de un negocio que ya la
+            // tiene guardada, se deja vacía y se conserva la existente sin
+            // volver a pedirla.
             const appOpenAiKey = cleanText(body.appOpenAiKey);
             if (!targetOrganizationId || !apiToken || !accountId) {
                 return jsonResponse({ ok: false, error: "targetOrganizationId, apiToken y accountId son obligatorios." }, { status: 400 });
             }
-            if (!appOpenAiKey) {
-                return jsonResponse({ ok: false, error: "La API key de OpenAI de la app es obligatoria para activar el negocio." }, { status: 400 });
-            }
-            if (!appOpenAiKey.startsWith("sk-") || appOpenAiKey.length < 20) {
+            if (appOpenAiKey && (!appOpenAiKey.startsWith("sk-") || appOpenAiKey.length < 20)) {
                 return jsonResponse({ ok: false, error: "La API key de OpenAI de la app no tiene el formato esperado (debe empezar con \"sk-\")." }, { status: 400 });
             }
 
@@ -2473,12 +2488,22 @@ serve(async (req) => {
                 return jsonResponse({ ok: false, error: "La organización no existe." }, { status: 404 });
             }
 
-            const { error: appKeyError } = await supabase.rpc("set_organization_secret", {
-                p_organization_id: targetOrganizationId,
-                p_secret_key: "openai_api_key_app",
-                p_secret_value: appOpenAiKey,
-            });
-            if (appKeyError) throw new Error(`OpenAI (app): ${appKeyError.message}`);
+            if (appOpenAiKey) {
+                const { error: appKeyError } = await supabase.rpc("set_organization_secret", {
+                    p_organization_id: targetOrganizationId,
+                    p_secret_key: "openai_api_key_app",
+                    p_secret_value: appOpenAiKey,
+                });
+                if (appKeyError) throw new Error(`OpenAI (app): ${appKeyError.message}`);
+            } else {
+                const { data: existingAppKey } = await supabase.rpc("get_organization_secret", {
+                    p_organization_id: targetOrganizationId,
+                    p_secret_key: "openai_api_key_app",
+                });
+                if (!existingAppKey) {
+                    return jsonResponse({ ok: false, error: "La API key de OpenAI de la app es obligatoria para activar el negocio." }, { status: 400 });
+                }
+            }
 
             const { webhookUrl, webhookConfigured, warnings } = await saveChatwootCredentialsForOrg(
                 supabase, supabaseUrl, targetOrganizationId, chatwootBaseUrl, apiToken, accountId,
