@@ -5,6 +5,7 @@ import type { Database } from "../_shared/database.types.ts";
 import { dualUpsertCw, insertTenantCw, tenantTableName } from "../_shared/tenant-safe-cw.ts";
 import { resolveOrganizationChatwootBaseUrl } from "../_shared/chatwoot-instance.ts";
 import { HUMAN_QUEUE_LABEL, syncLeadAssignment } from "../_shared/lead-assignment.ts";
+import { type ChatwootAccess, reconcileDuplicateOpenConversation } from "../_shared/conversation-dedup.ts";
 
 const corsHeaders = {
     "Access-Control-Allow-Origin": "*",
@@ -416,6 +417,38 @@ const buildMessageUpsertRow = (
     };
 };
 
+// Resuelve token + base URL de Chatwoot de la organización desde el vault.
+// Usado tanto por el reparto de leads como por la reconciliación de
+// conversaciones duplicadas (ver _shared/conversation-dedup.ts) — ambos son
+// efectos secundarios best-effort sobre la API en vivo de Chatwoot, no sobre
+// nuestras tablas.
+const resolveChatwootAccessForOrg = async (
+    supabase: ReturnType<typeof createClient<Database>>,
+    organizationId: string,
+    chatwootAccountId: number,
+): Promise<ChatwootAccess | null> => {
+    const { data: apiToken } = await supabase.rpc("get_organization_secret", {
+        p_organization_id: organizationId,
+        p_secret_key: "chatwoot_api_token",
+    });
+    if (!apiToken) return null;
+
+    const { data: accountRow } = await supabase
+        .from("organization_chatwoot_accounts")
+        .select("chatwoot_base_url")
+        .eq("organization_id", organizationId)
+        .maybeSingle();
+
+    return {
+        baseUrl: resolveOrganizationChatwootBaseUrl(
+            accountRow?.chatwoot_base_url,
+            Deno.env.get("CHATWOOT_BASE_URL"),
+        ),
+        accountId: chatwootAccountId,
+        apiToken: String(apiToken),
+    };
+};
+
 serve(async (req) => {
     if (req.method === "OPTIONS") {
         return new Response("ok", { headers: corsHeaders });
@@ -564,6 +597,16 @@ serve(async (req) => {
         const conversationId = conversation ? Number(conversation.id || body.conversation_id || body.chatwoot_conversation_id) : null;
         const standaloneContact = asObject(body.contact || body.data?.contact);
 
+        // writeLegacy=false: the legacy (non-_v2) cw.* tables, including
+        // cw.raw_ingest, were dropped 2026-09-28 (see tenant-safe-cw.ts's own
+        // header comment). This call kept passing `true` after that cutover —
+        // found 2026-09-30 while verifying the duplicate-conversation fix
+        // below: it threw on every single invocation (cw.raw_ingest no longer
+        // exists), aborting the whole webhook AFTER the raw_ingest_v2 insert
+        // had already succeeded, so real-time conversation/contact/message/
+        // label-event sync and lead assignment silently stopped working for
+        // every business the moment the table was dropped, papered over by
+        // chatwoot-sync's periodic batch reconciliation.
         await insertTenantCw(supabase, "raw_ingest", {
                 source_type: "webhook",
                 endpoint_name: "chatwoot-label-webhook",
@@ -571,7 +614,7 @@ serve(async (req) => {
                 entity_type: conversationId ? "conversation" : "other",
                 chatwoot_entity_id: conversationId,
                 payload: body,
-            }, organizationId, true);
+            }, organizationId, false);
 
         const standaloneContactRow = buildContactUpsertRow(standaloneContact);
         if (standaloneContactRow) {
@@ -677,6 +720,42 @@ serve(async (req) => {
             }
         }
 
+        // Red de seguridad contra el find-or-create no atómico de Chatwoot:
+        // varios mensajes casi simultáneos de un contacto SIN conversación
+        // abierta pueden crearle más de una. Solo tiene sentido comprobarlo
+        // quien acaba de nacer (conversation_created) -- ver
+        // _shared/conversation-dedup.ts para el incidente real que lo motivó.
+        if (eventName === "conversation_created" && Number.isFinite(inboxId) && inboxId > 0) {
+            try {
+                const dedupContactId = Number(conversation?.meta?.sender?.id ?? conversation?.contact_id);
+                if (Number.isFinite(dedupContactId) && dedupContactId > 0) {
+                    const chatwootAccess = await resolveChatwootAccessForOrg(supabase, organizationId, chatwootAccountId);
+                    if (chatwootAccess) {
+                        const createdAtIso = toIso(conversation?.created_at || conversation?.timestamp);
+                        const conversationCreatedAt = createdAtIso
+                            ? Math.floor(new Date(createdAtIso).getTime() / 1000)
+                            : Math.floor(Date.now() / 1000);
+                        const dedupResult = await reconcileDuplicateOpenConversation({
+                            chatwoot: chatwootAccess,
+                            contactId: dedupContactId,
+                            inboxId,
+                            conversationId,
+                            conversationCreatedAt,
+                        });
+                        if (dedupResult.action === "resolved_duplicate") {
+                            console.warn(
+                                `Conversación duplicada #${conversationId} resuelta automáticamente (canónica #${dedupResult.canonicalConversationId}).`,
+                            );
+                        }
+                    }
+                }
+            } catch (dedupError) {
+                // Nunca romper el webhook por esto: es un saneamiento best-effort,
+                // no la fuente de verdad del dashboard.
+                console.warn("Reconciliación de conversación duplicada falló (no bloqueante):", dedupError);
+            }
+        }
+
         const conversationUpsertRow = buildConversationUpsertRow(conversation, inboxForConversation);
 
         if (conversationUpsertRow) {
@@ -762,29 +841,11 @@ serve(async (req) => {
                     // El reflejo en Chatwoot es opcional: si no se puede
                     // resolver el acceso, el reparto se guarda igual en
                     // Postgres, que es la fuente de verdad de la cola.
-                    let chatwootAccess = null;
+                    let chatwootAccess: (ChatwootAccess & { contactId: number }) | null = null;
                     const contactId = Number(conversation?.meta?.sender?.id ?? conversation?.contact_id);
                     if (Number.isFinite(contactId) && contactId > 0) {
-                        const { data: apiToken } = await supabase.rpc("get_organization_secret", {
-                            p_organization_id: organizationId,
-                            p_secret_key: "chatwoot_api_token",
-                        });
-                        const { data: accountRow } = await supabase
-                            .from("organization_chatwoot_accounts")
-                            .select("chatwoot_base_url")
-                            .eq("organization_id", organizationId)
-                            .maybeSingle();
-                        if (apiToken) {
-                            chatwootAccess = {
-                                baseUrl: resolveOrganizationChatwootBaseUrl(
-                                    accountRow?.chatwoot_base_url,
-                                    Deno.env.get("CHATWOOT_BASE_URL"),
-                                ),
-                                accountId: chatwootAccountId,
-                                apiToken: String(apiToken),
-                                contactId,
-                            };
-                        }
+                        const access = await resolveChatwootAccessForOrg(supabase, organizationId, chatwootAccountId);
+                        if (access) chatwootAccess = { ...access, contactId };
                     }
 
                     const assignment = await syncLeadAssignment({
