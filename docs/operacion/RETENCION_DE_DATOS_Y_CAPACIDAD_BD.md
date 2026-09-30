@@ -1,13 +1,14 @@
 # Retención de datos y capacidad de la base de datos
 
-**Versión:** 1.0
+**Versión:** 1.1
 **Fecha:** 2026-09-30
-**Estado:** Desplegado en producción y verificado en vivo el 2026-09-30. La base bajó de **236 MB (47 %) a 82 MB (16 %)**. Ver §7.
+**Estado:** Desplegado en producción y verificado en vivo. La base bajó de **236 MB (47 %) a 82 MB (16 %)** (§7); los 3 pendientes del cierre inicial (jobs SQL sin latido de fallo, dato legal, tablas forenses) quedaron resueltos el mismo día (§8).
 
 ## Control de documento
 
 | Versión | Fecha | Cambio |
 |---|---|---|
+| 1.1 | 2026-09-30 | Cerrados los 3 pendientes: fix de los 6 jobs SQL que relanzaban (verificado antes con una prueba empírica), tablas forenses de agosto borradas (su único lector ya había terminado su trabajo), dato legal de retención confirmado como aún pendiente de legal, no del código. Ver §8. |
 | 1.0 | 2026-09-30 | Primera política de retención del proyecto. Barrido diario `log-retention-sweep`, alerta de capacidad en `cron-heartbeat-monitor` y test de protección `tests/features/logRetentionPolicy.test.mjs`. |
 
 ## 1. Por qué existe
@@ -55,7 +56,7 @@ Pregunta original: "¿los logs se guardan en la base y se usan buenas prácticas
 | **D. Evidencia de facturación y legal** | `billing_qualified_leads`, `lead_sql_classifications`, `cw.conversation_label_events_v2`, `billing_notification_deliveries`, `provider_webhook_events`, `lead_payment_*`, `tax_documents`, `terms_acceptances`, `legal_acceptances`, `organization_billing_periods` | **Nunca por antigüedad.** Se conserva el plazo que exija la ley tributaria del país del cliente. Referencia para Ecuador: 7 años, **pendiente de validar con legal** (ningún documento del repo lo fija todavía). No se escribe ninguna regla de país en el código |
 | **E. Estado vivo que parece log** | `n8n_chat_histories` (memoria del bot), `n8n_followups_sent` (su clave única evita reenvíos), `trial_lifecycle_events` (guardas "¿ya pasó esto?"), `bre.ai_runs` (decide si el geoenriquecedor ya corrió), `bre.scrape_runs` (en cascada a `source_documents`), `cw.archive_runs` (el archivador lee sus corridas exitosas), `cron_job_heartbeats`, archivos `cw.n8n_*` | **Nunca por antigüedad.** El código las lee para tomar decisiones |
 | Ya resuelto antes | `net._http_response` (pg_net la limpia sola, `pg_net.ttl` = 6 horas), `trial_registration_attempts` (30 días, en `cleanup-expired-trials`) | Sin cambios |
-| Pendiente de decisión | `cw.forensic_*_legacy_20260820` (7,4 MB) | Se crearon como evidencia inmutable al separar los datos de Chatwoot por negocio (v2). Se quedan hasta que alguien decida borrarlas a propósito |
+| Resuelto 2026-09-30 | `cw.forensic_*_legacy_20260820` (7,4 MB) | **Borradas** (ver §8) — su único lector ya había hecho su trabajo por completo |
 
 ## 4. Cómo está implementado
 
@@ -154,7 +155,7 @@ vacuum (full, analyze) cw.sync_runs_v2;
 - **No usar `TRUNCATE`** ni borrar sin la regla de "últimos N": deja vacía la evidencia de frescura del dashboard.
 - **No purgar las clases C, D ni E por antigüedad**, aunque pesen. Si alguna llega a pesar, se diseña una estrategia específica: archivar fuera de la base, particionar o anonimizar.
 - **No relanzar el error en el manejador de fallo de un job SQL que registra su latido.** Si se relanza, pg_cron aborta la transacción entera y **también revierte la escritura del latido de fallo**: `last_error` y `consecutive_failures` nunca se guardan, y el problema solo se detecta más tarde, por falta de latido (3 veces el intervalo). `run_log_retention` registra el fallo y devuelve el error sin relanzarlo.
-  - **Hallazgo:** los wrappers SQL anteriores sí siguen ese patrón (`close_due_billing_periods`, `expire_stale_bre_scrape_runs`, las funciones `*_with_heartbeat()`), así que en ellos el latido de fallo nunca llega a guardarse. Siguen protegidos por la detección de latido vencido, pero corregirlos es un pendiente aparte.
+  - **Hallazgo, corregido el mismo día** (`20260930140000_sql_heartbeat_no_reraise.sql`): los wrappers SQL anteriores sí seguían ese patrón (`close_due_billing_periods`, `expire_stale_bre_scrape_runs`, las funciones `*_with_heartbeat()`), así que en ellos el latido de fallo nunca llegaba a guardarse. **Probado antes de corregir, no solo razonado**: una función de prueba desechable con el patrón viejo (`perform record_cron_heartbeat(..., false, ...)` seguido de `raise;`) dejó **0 filas** en `cron_job_heartbeats` tras invocarla suelta y dejar que la excepción se propagara — confirma el mecanismo exacto de la pérdida. Las 6 funciones se corrigieron quitando el `raise;` final y devolviendo el conteo parcial (o 0). De paso se encontró y corrigió que `close_due_billing_periods` registraba su latido con el nombre de la función en vez del nombre real del job de cron (`billing-close-due-periods`).
 - **Todavía no particionar.** `pg_partman` (no instalado) con `DROP PARTITION` es la herramienta correcta cuando una tabla de log pasa de decenas de millones de filas o varios GB. A esta escala sería complejidad sin beneficio.
 - **El "por lotes" no divide la transacción.** Una función `plpgsql` corre en una sola transacción. Los lotes limitan el trabajo de cada corrida, pero no la duración de la transacción. A esta escala (~2.000 filas por día en estado estable) no importa. Si el volumen crece mucho, el siguiente paso es particionar, no un procedimiento con `COMMIT` (no se permite `COMMIT` en un procedimiento `SECURITY DEFINER`).
 
@@ -186,3 +187,13 @@ vacuum (full, analyze) cw.sync_runs_v2;
 - El latido `log-retention-sweep` quedó registrado con éxito y con los conteos en `last_result`.
 
 **Estado estable esperado:** unos 2.000 registros por día en `cron.job_run_details`, conservados 7 días (unos 17 MB). `sync_runs_v2` queda acotado a 3 días de éxitos y 14 de errores por negocio. La base deja de crecer por logs; lo que crezca desde ahora son datos de negocio.
+
+## 8. Cierre de los 3 pendientes (2026-09-30, mismo día)
+
+**1. Jobs SQL que relanzaban el error — corregido.** `supabase/migrations/20260930140000_sql_heartbeat_no_reraise.sql`. Antes de escribirlo se probó la hipótesis con una función desechable: registrar el latido de fallo y luego relanzar deja **0 filas** en `cron_job_heartbeats` (confirmado invocándola suelta, como lo hace pg_cron, y dejando que la excepción se propagara). Se corrigieron las 6 funciones (`close_due_billing_periods`, `expire_stale_bre_scrape_runs`, `expire_stale_payphone_intents_with_heartbeat`, `run_qualified_leads_metering_with_heartbeat`, `suspend_overdue_subscriptions_with_heartbeat`, `enforce_admin_session_max_duration_with_heartbeat`): ya no relanzan, devuelven el conteo parcial (o 0). Efecto: `cron.job_run_details` seguirá mostrando "succeeded" aunque haya habido un fallo real — eso es correcto por diseño, es exactamente para lo que existe `cron_job_heartbeats` (ver la cabecera de `20260829130000_cron_heartbeat_monitor.sql`). De paso se encontró y corrigió que `close_due_billing_periods` registraba su latido como `close_due_billing_periods` (nombre de función) en vez de `billing-close-due-periods` (nombre real del job) — inconsistente con el resto, aunque no rompía la alerta.
+
+**2. Dato legal de retención — sigue pendiente, y así debe quedar anotado.** No es un pendiente de código: ningún documento del repositorio fija cuántos años hay que conservar facturación/documentos fiscales para el país del cliente. La referencia de 7 años para Ecuador (§3, clase D) sigue sin validar con legal. Nada en este cierre lo resuelve — se deja anotado a propósito para que no se pierda, no porque falte trabajo técnico.
+
+**3. Tablas forenses de agosto — borradas.** `cw.forensic_conversations_legacy_20260820`, `_contacts_`, `_messages_`, `_label_events_` (creadas en `20260820130000` como evidencia inmutable del corte a tenant-safe v2) y la función `cw.isolate_legacy_qa_conversation_fixtures` que las leía, retiradas en `supabase/migrations/20260930150000_drop_legacy_forensic_tables.sql`. Verificado antes de borrar: su único lector real se había invocado una sola vez, con la lista cerrada de 12 IDs sintéticos del runbook de corte (`docs/operations/ESTABILIZACION_CHATWOOT_BACKUP_RUNBOOK.md` paso 5) — `cw.qa_conversation_fixtures` ya tenía exactamente esas 12 filas, sin ningún ID pendiente. Sin FKs de otras tablas hacia ellas, sin vistas dependientes, sin referencias en `src/`, `supabase/functions/` ni `scripts/`. Las entradas correspondientes en `supabase/functions/_shared/database.types.ts` también se retiraron a mano (el archivo no se regenera completo, ver CLAUDE.md).
+
+**Incidente aparte confirmado el mismo día, no resuelto por este cierre**: los 503 de Test 3/Test 4 en `cw.sync_runs_v2` desde el 2026-09-25 se deben a que sus instancias de Chatwoot self-hosted fueron recreadas/eliminadas. Test 3 ya fue reconectado; Test 4 todavía no. Ver `docs/operacion/CONFIABILIDAD_CRON_Y_SOPORTE.md` §10-11.
