@@ -61,6 +61,7 @@ Documentos de dirección/PMO. Códigos **SL-PMO**. Fuente canónica (antes viví
 | `METRICAS_FINANCIERAS_SIMPLIALEADS.md` | Finanzas → Métricas: MRR/ARR, tendencia de ingresos por ciclo real, cartera vencida, salud de suscripciones/trial, uso facturable y descuentos, documentos fiscales — fórmulas, fuentes de datos y limitaciones conocidas | 🟢 |
 | `CONEXION_CHATWOOT_NEGOCIO_ACTIVO.md` | Suscripciones → sección "Conexión de Chatwoot": revisar y reconectar la instancia/token de un negocio YA activo (antes solo existía para la primera activación), token mostrado por sus últimos 4 caracteres, API key de OpenAI ya no obligatoria al reconectar | 🟢 backend verificado en vivo · recorrido visual pendiente de confirmar |
 | `../campaigns/MARKETING_INTERNO_SIMPLIALEADS.md` | Fase E: plataforma de marketing por correo de Simplia hacia sus propios prospectos/clientes (contactos, segmentos, plantillas, campañas, aprobación de campañas masivas, webhook de Resend) — no confundir con `CAMPANAS_DE_SEGUIMIENTO.md`, que es del negocio cliente | 🟢 |
+| `PARTNERS_PROGRAMA_REFERIDOS.md` | Programa de referidos de partners: vincular un registro de partner (landing pública, proyecto Supabase externo) a un negocio, detección del 2º mes pagado, decisión de recompensa (maker/checker) y, desde v1.9, aprobación del perfil público antes de publicarse en `simpliaconsulting.com/partnernetwork` | 🟢 |
 
 ## `operacion/` — Operación de la plataforma (🟢 vivo)
 
