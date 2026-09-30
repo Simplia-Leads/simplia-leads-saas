@@ -620,6 +620,18 @@
         "id": 860,
         "userId": "f8b9e9bb-6918-40f2-a49c-27bd721a7e8a",
         "workflowId": "ATNXwyxqaiQCwUWG"
+      },
+      {
+        "event": "deactivated",
+        "id": 1148,
+        "userId": "f8b9e9bb-6918-40f2-a49c-27bd721a7e8a",
+        "workflowId": "ATNXwyxqaiQCwUWG"
+      },
+      {
+        "event": "activated",
+        "id": 1149,
+        "userId": "f8b9e9bb-6918-40f2-a49c-27bd721a7e8a",
+        "workflowId": "ATNXwyxqaiQCwUWG"
       }
     ]
   },
@@ -779,7 +791,7 @@
   "id": "ATNXwyxqaiQCwUWG",
   "isArchived": false,
   "meta": null,
-  "name": "Follow-up Campaigns",
+  "name": "Follow-up Campaigns SaaS",
   "nodeGroups": [],
   "nodes": [
     {
@@ -804,15 +816,14 @@
         "rule": {
           "interval": [
             {
-              "field": "minutes",
-              "minutesInterval": 5
+              "field": "minutes"
             }
           ]
         }
       },
       "position": [
-        120,
-        300
+        128,
+        304
       ],
       "type": "n8n-nodes-base.scheduleTrigger",
       "typeVersion": 1.2
@@ -832,8 +843,8 @@
         "query": "select * from public.claim_due_followups(200);"
       },
       "position": [
-        340,
-        300
+        352,
+        304
       ],
       "type": "n8n-nodes-base.postgres",
       "typeVersion": 2.6
@@ -865,7 +876,7 @@
       },
       "position": [
         560,
-        300
+        304
       ],
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2
@@ -899,8 +910,8 @@
         "options": {}
       },
       "position": [
-        780,
-        300
+        784,
+        304
       ],
       "type": "n8n-nodes-base.if",
       "typeVersion": 2.2
@@ -934,8 +945,8 @@
         "options": {}
       },
       "position": [
-        1000,
-        220
+        1008,
+        224
       ],
       "type": "n8n-nodes-base.if",
       "typeVersion": 2.2
@@ -969,8 +980,8 @@
         "options": {}
       },
       "position": [
-        1000,
-        440
+        1008,
+        448
       ],
       "type": "n8n-nodes-base.if",
       "typeVersion": 2.2
@@ -1034,7 +1045,7 @@
         }
       },
       "position": [
-        1220,
+        1232,
         160
       ],
       "type": "n8n-nodes-base.switch",
@@ -1093,7 +1104,7 @@
       },
       "position": [
         1440,
-        260
+        272
       ],
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2
@@ -1115,8 +1126,8 @@
         "query": "update public.n8n_chat_histories\nset pipeline_stage = 'seguimiento_humano'\nwhere bre_project_id = $1::uuid\n  and conversation_id = $2;"
       },
       "position": [
-        1660,
-        260
+        1664,
+        272
       ],
       "type": "n8n-nodes-base.postgres",
       "typeVersion": 2.6
@@ -1138,7 +1149,7 @@
         "query": "select public.release_followup_claim($1::uuid, 'sent');"
       },
       "position": [
-        1880,
+        1888,
         160
       ],
       "type": "n8n-nodes-base.postgres",
@@ -1161,8 +1172,8 @@
         "query": "select public.release_followup_claim($1::uuid, 'skipped', $2);"
       },
       "position": [
-        1220,
-        380
+        1232,
+        384
       ],
       "type": "n8n-nodes-base.postgres",
       "typeVersion": 2.6
@@ -1184,8 +1195,8 @@
         "query": "update public.n8n_chat_histories\nset pipeline_stage = 'conversation_missing'\nwhere bre_project_id = $1::uuid\n  and conversation_id = $2;"
       },
       "position": [
-        1220,
-        540
+        1232,
+        544
       ],
       "type": "n8n-nodes-base.postgres",
       "typeVersion": 2.6
@@ -1208,7 +1219,7 @@
       },
       "position": [
         1440,
-        540
+        544
       ],
       "type": "n8n-nodes-base.postgres",
       "typeVersion": 2.6
@@ -1230,15 +1241,16 @@
         "query": "select public.release_followup_claim($1::uuid, 'failed', $2);"
       },
       "position": [
-        1220,
-        700
+        1232,
+        704
       ],
       "type": "n8n-nodes-base.postgres",
       "typeVersion": 2.6
     }
   ],
-  "pinData": null,
+  "pinData": {},
   "settings": {
+    "binaryMode": "separate",
     "errorWorkflow": "lwvhKbhFCKEPXJth",
     "executionOrder": "v1",
     "timezone": "America/Guayaquil"
@@ -1255,5 +1267,5 @@
     }
   },
   "tags": [],
-  "versionCounter": 4
+  "versionCounter": 5
 }
