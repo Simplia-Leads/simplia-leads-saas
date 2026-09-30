@@ -85,3 +85,30 @@ export interface OrganizationSearchResult {
 }
 
 export type PartnerRewardDecision = "pending_payment" | "paid" | "rejected";
+
+// Perfil público del partner (foto/descripción que se muestra en
+// simpliaconsulting.com/partnernetwork) — asunto DISTINTO de PartnerSignup/
+// PartnerReferral arriba, que son sobre vincular el partner a un negocio de
+// SimpliaLeads. Ver docs/admin/PARTNERS_PROGRAMA_REFERIDOS.md §8.
+export type PartnerPublicProfileStatus = "pending_review" | "published" | "hidden" | "rejected";
+export type PartnerPublicProfileDecision = "published" | "hidden" | "rejected";
+
+export interface PartnerPublicProfile {
+    id: string;
+    partnerSignupId: string;
+    displayName: string;
+    description: string;
+    logoContentType: string;
+    logoSizeBytes: number;
+    logoAlt: string;
+    status: PartnerPublicProfileStatus;
+    submittedAt: string;
+    publishedAt: string | null;
+    reviewedAt: string | null;
+    reviewNotes: string | null;
+    // Del signup asociado (partner_signup_id), traído por el backend en la
+    // misma respuesta — para no obligar a la UI a cruzar con "Nuevos registros".
+    partnerCompany: string | null;
+    partnerContactName: string | null;
+    partnerEmail: string | null;
+}

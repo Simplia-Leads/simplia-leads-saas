@@ -2,6 +2,8 @@ import { invokeAuthenticatedFunction } from "@/infrastructure/supabase/EdgeFunct
 import { supabase } from "@/lib/supabase";
 import type {
     OrganizationSearchResult,
+    PartnerPublicProfile,
+    PartnerPublicProfileDecision,
     PartnerReferral,
     PartnerRewardDecision,
     PartnerSignup,
@@ -75,6 +77,24 @@ interface RawPartnerReferral {
     pending_approval_reward_status: string | null;
 }
 
+interface RawPartnerPublicProfile {
+    id: string;
+    partner_signup_id: string;
+    display_name: string;
+    description: string;
+    logo_content_type: string;
+    logo_size_bytes: number;
+    logo_alt: string;
+    status: PartnerPublicProfile["status"];
+    submitted_at: string;
+    published_at: string | null;
+    reviewed_at: string | null;
+    review_notes: string | null;
+    partner_company: string | null;
+    partner_contact_name: string | null;
+    partner_email: string | null;
+}
+
 const ensureOk = <T extends ApiBaseResponse>(response: T): T => {
     if (!response.ok) throw new Error(response.error || "No se pudo ejecutar la acción solicitada.");
     return response;
@@ -144,6 +164,24 @@ const mapReferral = (row: RawPartnerReferral): PartnerReferral => ({
     updatedAt: row.updated_at,
     pendingApprovalRequestId: row.pending_approval_request_id,
     pendingApprovalRewardStatus: (row.pending_approval_reward_status as PartnerRewardDecision | null) ?? null,
+});
+
+const mapPartnerPublicProfile = (row: RawPartnerPublicProfile): PartnerPublicProfile => ({
+    id: row.id,
+    partnerSignupId: row.partner_signup_id,
+    displayName: row.display_name,
+    description: row.description,
+    logoContentType: row.logo_content_type,
+    logoSizeBytes: row.logo_size_bytes,
+    logoAlt: row.logo_alt,
+    status: row.status,
+    submittedAt: row.submitted_at,
+    publishedAt: row.published_at,
+    reviewedAt: row.reviewed_at,
+    reviewNotes: row.review_notes,
+    partnerCompany: row.partner_company,
+    partnerContactName: row.partner_contact_name,
+    partnerEmail: row.partner_email,
 });
 
 export const partnersClient = {
@@ -258,6 +296,30 @@ export const partnersClient = {
             storagePath,
         }).then(ensureOk);
         return response.url;
+    },
+
+    // Perfil público (foto/descripción en simpliaconsulting.com/partnernetwork)
+    // — asunto distinto de "Nuevos registros"/"Vinculados" arriba. Ver
+    // docs/admin/PARTNERS_PROGRAMA_REFERIDOS.md §8.
+    async adminListPartnerPublicProfiles(): Promise<PartnerPublicProfile[]> {
+        const response = await invokeAuthenticatedFunction<ApiBaseResponse & { profiles: RawPartnerPublicProfile[] }>(FUNCTION_NAME, {
+            action: "admin_list_partner_public_profiles",
+        }).then(ensureOk);
+        return response.profiles.map(mapPartnerPublicProfile);
+    },
+
+    async adminDecidePartnerPublicProfile(input: {
+        partnerPublicProfileId: string;
+        decision: PartnerPublicProfileDecision;
+        reviewNotes?: string;
+    }): Promise<PartnerPublicProfile> {
+        const response = await invokeAuthenticatedFunction<ApiBaseResponse & { profile: RawPartnerPublicProfile }>(FUNCTION_NAME, {
+            action: "admin_decide_partner_public_profile",
+            partnerPublicProfileId: input.partnerPublicProfileId,
+            decision: input.decision,
+            reviewNotes: input.reviewNotes ?? "",
+        }).then(ensureOk);
+        return mapPartnerPublicProfile(response.profile);
     },
 
     async adminDecidePartnerRewardApprovalRequest(

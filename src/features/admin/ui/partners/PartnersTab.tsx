@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { AlertCircle, Link2, Loader2, RefreshCw } from "lucide-react";
+import { AlertCircle, Eye, Link2, Loader2, RefreshCw } from "lucide-react";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -8,9 +8,15 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { partnersClient } from "@/features/partners/infrastructure/PartnersClient";
-import type { PartnerReferral, PartnerSignup } from "@/features/partners/model/types";
-import { PARTNER_REWARD_STATUS_LABELS, partnerRewardStatusVariant } from "@/features/admin/model/statusLabels";
+import type { PartnerPublicProfile, PartnerReferral, PartnerSignup } from "@/features/partners/model/types";
+import {
+    PARTNER_PUBLIC_PROFILE_STATUS_LABELS,
+    PARTNER_REWARD_STATUS_LABELS,
+    partnerPublicProfileStatusVariant,
+    partnerRewardStatusVariant,
+} from "@/features/admin/model/statusLabels";
 import { PartnerLinkDialog } from "./PartnerLinkDialog";
+import { PartnerPublicProfileReviewDialog } from "./PartnerPublicProfileReviewDialog";
 import { PartnerReferralDialog } from "./PartnerReferralDialog";
 
 const dateFormatter = new Intl.DateTimeFormat("es-EC", { dateStyle: "medium" });
@@ -18,6 +24,7 @@ const money = new Intl.NumberFormat("es-EC", { style: "currency", currency: "USD
 
 const SIGNUPS_QUERY_KEY = ["admin", "partner-signups"];
 const REFERRALS_QUERY_KEY = ["admin", "partner-referrals"];
+const PUBLIC_PROFILES_QUERY_KEY = ["admin", "partner-public-profiles"];
 
 type SignupLinkFilter = "all" | "linked" | "unlinked";
 
@@ -249,15 +256,143 @@ const LinkedReferralsPanel = () => {
     );
 };
 
+type PublicProfileStatusFilter = "pending_review" | "published" | "rejected_or_hidden";
+
+const PublicProfilesPanel = () => {
+    const queryClient = useQueryClient();
+    const [reviewing, setReviewing] = useState<PartnerPublicProfile | null>(null);
+    const [statusFilter, setStatusFilter] = useState<PublicProfileStatusFilter>("pending_review");
+    const query = useQuery({ queryKey: PUBLIC_PROFILES_QUERY_KEY, queryFn: () => partnersClient.adminListPartnerPublicProfiles() });
+    const allRows = useMemo(() => query.data ?? [], [query.data]);
+    const pendingCount = useMemo(() => allRows.filter((row) => row.status === "pending_review").length, [allRows]);
+    const publishedCount = useMemo(() => allRows.filter((row) => row.status === "published").length, [allRows]);
+    const rejectedOrHiddenCount = allRows.length - pendingCount - publishedCount;
+    const rows = useMemo(() => {
+        if (statusFilter === "pending_review") return allRows.filter((row) => row.status === "pending_review");
+        if (statusFilter === "published") return allRows.filter((row) => row.status === "published");
+        return allRows.filter((row) => row.status === "hidden" || row.status === "rejected");
+    }, [allRows, statusFilter]);
+
+    if (query.isLoading) {
+        return (
+            <div className="flex items-center justify-center gap-2 py-16 text-muted-foreground">
+                <Loader2 className="h-5 w-5 animate-spin" /> Cargando perfiles públicos...
+            </div>
+        );
+    }
+
+    if (query.error) {
+        return (
+            <Alert variant="destructive">
+                <AlertCircle className="h-4 w-4" />
+                <AlertTitle>No se pudieron cargar los perfiles públicos</AlertTitle>
+                <AlertDescription>{query.error instanceof Error ? query.error.message : String(query.error)}</AlertDescription>
+            </Alert>
+        );
+    }
+
+    return (
+        <div className="space-y-4">
+            <div className="flex items-center justify-between">
+                <p className="text-sm text-muted-foreground">
+                    Foto y descripción que cada partner subió para su ficha pública en simpliaconsulting.com/partnernetwork. Apruébala para que se publique, o recházala — no se publica nada sin tu decisión.
+                </p>
+                <Button variant="outline" size="sm" disabled={query.isFetching} onClick={() => void query.refetch()}>
+                    <RefreshCw className="mr-2 h-4 w-4" /> Actualizar
+                </Button>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+                <Button size="sm" variant={statusFilter === "pending_review" ? "default" : "outline"} onClick={() => setStatusFilter("pending_review")}>
+                    Pendientes ({pendingCount})
+                </Button>
+                <Button size="sm" variant={statusFilter === "published" ? "default" : "outline"} onClick={() => setStatusFilter("published")}>
+                    Publicados ({publishedCount})
+                </Button>
+                <Button size="sm" variant={statusFilter === "rejected_or_hidden" ? "default" : "outline"} onClick={() => setStatusFilter("rejected_or_hidden")}>
+                    Rechazados u ocultos ({rejectedOrHiddenCount})
+                </Button>
+            </div>
+
+            {rows.length === 0 ? (
+                <Card>
+                    <CardContent className="py-10 text-center text-muted-foreground">
+                        {allRows.length === 0 ? "Todavía no hay perfiles públicos enviados." : "Ningún perfil coincide con este filtro."}
+                    </CardContent>
+                </Card>
+            ) : (
+                <Card>
+                    <CardContent className="overflow-x-auto pt-6">
+                        <Table>
+                            <TableHeader>
+                                <TableRow>
+                                    <TableHead>Logo</TableHead>
+                                    <TableHead>Perfil</TableHead>
+                                    <TableHead>Partner</TableHead>
+                                    <TableHead>Enviado</TableHead>
+                                    <TableHead>Estado</TableHead>
+                                    <TableHead className="text-right">Acción</TableHead>
+                                </TableRow>
+                            </TableHeader>
+                            <TableBody>
+                                {rows.map((row) => (
+                                    <TableRow key={row.id}>
+                                        <TableCell>
+                                            <img
+                                                src={`https://simpliaconsulting.com/api/partner-logo/${row.id}`}
+                                                alt={row.logoAlt}
+                                                className="h-10 w-10 rounded-md border object-contain p-1"
+                                            />
+                                        </TableCell>
+                                        <TableCell>
+                                            <p className="font-medium">{row.displayName}</p>
+                                            <p className="max-w-xs truncate text-xs text-muted-foreground">{row.description}</p>
+                                        </TableCell>
+                                        <TableCell className="text-sm text-muted-foreground">
+                                            {row.partnerCompany ?? "—"}
+                                        </TableCell>
+                                        <TableCell>{dateFormatter.format(new Date(row.submittedAt))}</TableCell>
+                                        <TableCell>
+                                            <Badge variant={partnerPublicProfileStatusVariant(row.status)}>
+                                                {PARTNER_PUBLIC_PROFILE_STATUS_LABELS[row.status]}
+                                            </Badge>
+                                        </TableCell>
+                                        <TableCell className="text-right">
+                                            <Button size="sm" variant="outline" onClick={() => setReviewing(row)}>
+                                                <Eye className="mr-2 h-4 w-4" /> Revisar
+                                            </Button>
+                                        </TableCell>
+                                    </TableRow>
+                                ))}
+                            </TableBody>
+                        </Table>
+                    </CardContent>
+                </Card>
+            )}
+
+            {reviewing && (
+                <PartnerPublicProfileReviewDialog
+                    profile={reviewing}
+                    open={Boolean(reviewing)}
+                    onOpenChange={(open) => { if (!open) setReviewing(null); }}
+                    onSaved={() => void queryClient.invalidateQueries({ queryKey: PUBLIC_PROFILES_QUERY_KEY })}
+                />
+            )}
+        </div>
+    );
+};
+
 export const PartnersTab = () => {
     return (
         <Tabs defaultValue="signups">
             <TabsList className="mb-5">
                 <TabsTrigger value="signups">Nuevos registros</TabsTrigger>
                 <TabsTrigger value="linked">Vinculados</TabsTrigger>
+                <TabsTrigger value="public-profile">Perfil público</TabsTrigger>
             </TabsList>
             <TabsContent value="signups"><NewSignupsPanel /></TabsContent>
             <TabsContent value="linked"><LinkedReferralsPanel /></TabsContent>
+            <TabsContent value="public-profile"><PublicProfilesPanel /></TabsContent>
         </Tabs>
     );
 };

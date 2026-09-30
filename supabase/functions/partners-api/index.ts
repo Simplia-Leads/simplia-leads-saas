@@ -21,12 +21,19 @@ import { getResendEnv, renderSimpliaEmail, sendResendEmail } from "../_shared/re
 //
 // Los registros de partners (`partner_signups`) viven en OTRO proyecto de
 // Supabase (bojwhgsmqfybvrikrowp, landing pública separada) — esta función
-// es la ÚNICA que habla con ese proyecto, y solo para LEER signups nuevos
-// sin vincular. Todo lo demás (detección del 2º mes, decisión de
-// recompensa, correos) trabaja exclusivamente contra `partner_referrals`
-// (proyecto principal), que guarda un snapshot cacheado del partner al
-// vincular — así un problema en el proyecto externo nunca bloquea la
-// detección de recompensas ni el envío de un correo a un partner ya vinculado.
+// es la ÚNICA que habla con ese proyecto. Todo lo del programa de recompensas
+// (detección del 2º mes, decisión de recompensa, correos) trabaja
+// exclusivamente contra `partner_referrals` (proyecto principal), que guarda
+// un snapshot cacheado del partner al vincular — así un problema en el
+// proyecto externo nunca bloquea la detección de recompensas ni el envío de
+// un correo a un partner ya vinculado.
+//
+// Desde 2026-09-29 esta función también ESCRIBE en el proyecto externo, pero
+// solo sobre `partner_public_profiles.status` (aprobar/ocultar/rechazar el
+// perfil público que se muestra en simpliaconsulting.com/partnernetwork —
+// ver docs/admin/PARTNERS_PROGRAMA_REFERIDOS.md §8). Es un asunto distinto de
+// vincular un partner a un negocio: un signup puede necesitar una decisión
+// sin la otra.
 
 const corsHeaders = {
     "Access-Control-Allow-Origin": "*",
@@ -79,6 +86,8 @@ const ADMIN_ACTIONS = new Set([
     "admin_get_partner_reward_proof_url",
     "admin_request_partner_reward_decision",
     "admin_decide_approval_request",
+    "admin_list_partner_public_profiles",
+    "admin_decide_partner_public_profile",
 ]);
 
 // Cron diario (partner-rewards-second-period-scan), autenticado por su
@@ -99,9 +108,33 @@ const PARTNERS_ADMIN_ACTION_CAPABILITIES: Record<string, InternalCapability[]> =
     admin_get_partner_reward_proof_url: ["manage_partners"],
     admin_request_partner_reward_decision: ["manage_partners"],
     admin_decide_approval_request: ["approve_critical_action"],
+    admin_list_partner_public_profiles: ["manage_partners"],
+    admin_decide_partner_public_profile: ["manage_partners"],
 };
 
 const REWARD_DECISION_STATUSES = new Set(["pending_payment", "paid", "rejected"]);
+
+// Máquina de estado de partner_public_profiles en el proyecto externo — ver
+// docs/admin/PARTNERS_PROGRAMA_REFERIDOS.md §8. pending_review es el default
+// real de la columna; partner-assets.js (simpliaconsultingcom) dejó de
+// esquivarlo escribiendo 'published' directo, así que ahora sí llega vivo.
+const PARTNER_PUBLIC_PROFILE_DECISIONS = new Set(["published", "hidden", "rejected"]);
+
+interface PartnerPublicProfileRow {
+    id: string;
+    partner_signup_id: string;
+    display_name: string;
+    description: string;
+    logo_key: string;
+    logo_content_type: string;
+    logo_size_bytes: number;
+    logo_alt: string;
+    status: string;
+    submitted_at: string;
+    published_at: string | null;
+    reviewed_at: string | null;
+    review_notes: string | null;
+}
 
 const jsonResponse = (payload: UnknownRecord, init?: ResponseInit) =>
     new Response(JSON.stringify(payload), {
@@ -554,6 +587,108 @@ serve(async (req) => {
                         };
                     }),
                 });
+            }
+
+            // Perfil público del partner (foto/descripción que se muestra en
+            // simpliaconsulting.com/partnernetwork) — asunto DISTINTO de
+            // "Nuevos registros" arriba (que es sobre vincular el partner a un
+            // negocio de SimpliaLeads). Ver docs/admin/PARTNERS_PROGRAMA_REFERIDOS.md §8.
+            if (action === "admin_list_partner_public_profiles") {
+                const external = await partnerNetworkClient(supabase);
+                const { data: profilesData, error: profilesError } = await external
+                    .from("partner_public_profiles")
+                    .select("id, partner_signup_id, display_name, description, logo_key, logo_content_type, logo_size_bytes, logo_alt, status, submitted_at, published_at, reviewed_at, review_notes")
+                    .order("submitted_at", { ascending: false })
+                    .limit(200);
+                if (profilesError) throw new Error(profilesError.message);
+                const profiles = (profilesData ?? []) as PartnerPublicProfileRow[];
+
+                // Dos consultas planas, no un embed anidado — mismo motivo que
+                // admin_list_partner_signups de arriba (el embed de PostgREST
+                // llegó a devolver el nombre vacío en producción, ver §7.1 del doc).
+                const signupIds = Array.from(new Set(profiles.map((row) => row.partner_signup_id).filter(Boolean)));
+                const signupById = new Map<string, { company: string; contactName: string; email: string }>();
+                if (signupIds.length) {
+                    const { data: signupsData, error: signupsError } = await external
+                        .from("partner_signups")
+                        .select("id, company, contact_name, email")
+                        .in("id", signupIds);
+                    if (signupsError) throw new Error(signupsError.message);
+                    for (const row of (signupsData ?? []) as UnknownRecord[]) {
+                        signupById.set(cleanText(row.id), {
+                            company: cleanText(row.company),
+                            contactName: cleanText(row.contact_name),
+                            email: cleanText(row.email),
+                        });
+                    }
+                }
+
+                return jsonResponse({
+                    ok: true,
+                    profiles: profiles.map((row) => {
+                        const signup = signupById.get(row.partner_signup_id) ?? null;
+                        return {
+                            ...row,
+                            partner_company: signup?.company ?? null,
+                            partner_contact_name: signup?.contactName ?? null,
+                            partner_email: signup?.email ?? null,
+                        };
+                    }),
+                });
+            }
+
+            // Aprobar/ocultar/rechazar el perfil público — un solo admin decide
+            // (mismo nivel de confianza que admin_link_partner_referral: reversible
+            // con un clic, no mueve dinero, sin maker/checker ni step-up). Los dos
+            // triggers existentes en el proyecto externo (sync_partner_signup_assets_status,
+            // sync_partner_signup_public_profile_fields) denormalizan el cambio
+            // hacia partner_signups por su cuenta — no hace falta escribir ahí.
+            if (action === "admin_decide_partner_public_profile") {
+                const partnerPublicProfileId = cleanText(body.partnerPublicProfileId);
+                const decision = cleanText(body.decision);
+                const reviewNotes = cleanText(body.reviewNotes) || null;
+                if (!partnerPublicProfileId) throw new Error("Falta el perfil público del partner.");
+                if (!PARTNER_PUBLIC_PROFILE_DECISIONS.has(decision)) throw new Error("Decisión de perfil público inválida.");
+
+                const external = await partnerNetworkClient(supabase);
+                const { data: existingData, error: existingError } = await external
+                    .from("partner_public_profiles")
+                    .select("id, published_at")
+                    .eq("id", partnerPublicProfileId)
+                    .maybeSingle();
+                if (existingError) throw new Error(existingError.message);
+                const existing = existingData as UnknownRecord | null;
+                if (!existing) throw new Error("No se encontró ese perfil público de partner.");
+
+                const now = new Date().toISOString();
+                const updatePayload: UnknownRecord = {
+                    status: decision,
+                    reviewed_at: now,
+                    review_notes: reviewNotes,
+                };
+                if (decision === "published" && !existing.published_at) {
+                    updatePayload.published_at = now;
+                }
+
+                const { data: updatedData, error: updateError } = await external
+                    .from("partner_public_profiles")
+                    .update(updatePayload)
+                    .eq("id", partnerPublicProfileId)
+                    .select("id, partner_signup_id, display_name, description, logo_key, logo_content_type, logo_size_bytes, logo_alt, status, submitted_at, published_at, reviewed_at, review_notes")
+                    .single();
+                if (updateError) throw new Error(updateError.message);
+
+                await logAuditEvent(supabase, {
+                    actorUserId: profile.userId,
+                    action: `partner_public_profile.${decision}`,
+                    resourceType: "partner_public_profile",
+                    resourceId: partnerPublicProfileId,
+                    newValue: { decision, reviewNotes },
+                    riskLevel: "N1",
+                    ip: resolveClientIp(req),
+                });
+
+                return jsonResponse({ ok: true, profile: updatedData });
             }
 
             if (action === "admin_search_organizations") {
