@@ -11649,6 +11649,7 @@ export type Database = {
         Returns: string
       }
       current_organization_id: { Args: never; Returns: string }
+      database_capacity_status: { Args: never; Returns: Json }
       delete_organization_secret: {
         Args: { p_organization_id: string; p_secret_key: string }
         Returns: undefined
@@ -11872,6 +11873,7 @@ export type Database = {
         }[]
       }
       revoke_my_session: { Args: { p_session_id: string }; Returns: boolean }
+      run_log_retention: { Args: { p_dry_run?: boolean }; Returns: Json }
       run_qualified_leads_metering: { Args: never; Returns: number }
       run_qualified_leads_metering_with_heartbeat: {
         Args: never

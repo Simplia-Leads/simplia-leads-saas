@@ -19,6 +19,79 @@ const corsHeaders = {
 
 const errorMessage = (error: unknown) => error instanceof Error ? error.message : String(error ?? "");
 const cleanText = (value: unknown) => String(value ?? "").trim();
+const toMegabytes = (bytes: unknown) => (Number(bytes ?? 0) / (1024 * 1024)).toFixed(1);
+
+type MonitorClient = ReturnType<typeof createClient<Database>>;
+
+const resolveAlertRecipients = async (supabase: MonitorClient) => {
+    const { data: targets } = await supabase.rpc("n8n_alert_targets");
+    const targetRow = (Array.isArray(targets) ? targets[0] : targets) as UnknownRecord | null;
+    const emailsCsv = cleanText(targetRow?.emails);
+    return emailsCsv ? emailsCsv.split(",").map((e) => e.trim()).filter(Boolean) : [];
+};
+
+// Sin estado propio: "warning" avisa una vez al día (primera corrida de las
+// 13:00 UTC) y "critical" en la primera corrida de cada hora. El monitor corre
+// en el minuto 9 de cada cuarto de hora, así que "minuto < 15" es la primera.
+const shouldSendCapacityAlert = (level: string, now: Date, force: boolean) => {
+    if (level !== "warning" && level !== "critical") return false;
+    if (force) return true;
+    if (now.getUTCMinutes() >= 15) return false;
+    return level === "critical" || now.getUTCHours() === 13;
+};
+
+// Avisa antes de que la base llegue al límite del plan (Supabase Free: 500 MB,
+// y pasarlo puede dejarla en solo lectura). Ver
+// docs/operacion/RETENCION_DE_DATOS_Y_CAPACIDAD_BD.md. Un fallo aquí nunca debe
+// tumbar la revisión de latidos ni el ping a healthchecks.io.
+const checkDatabaseCapacity = async (supabase: MonitorClient, force: boolean) => {
+    try {
+        const { data, error } = await supabase.rpc("database_capacity_status");
+        if (error) throw new Error(error.message);
+        const status = (data ?? {}) as UnknownRecord;
+        const level = cleanText(status.level);
+        if (!shouldSendCapacityAlert(level, new Date(), force)) return { level, alerted: false };
+
+        const recipients = await resolveAlertRecipients(supabase);
+        const resendEnv = getResendEnv();
+        if (!resendEnv || recipients.length === 0) {
+            console.error("cron-heartbeat-monitor: base de datos en nivel", level, "pero sin RESEND_API_KEY o sin destinatarios");
+            return { level, alerted: false };
+        }
+
+        const usedPct = Number(status.used_pct ?? 0);
+        const topTables = (Array.isArray(status.top_tables) ? status.top_tables : []) as UnknownRecord[];
+        const tablesHtml = topTables
+            .map((row) => `<li><code>${cleanText(row.table)}</code> — ${toMegabytes(row.bytes)} MB</li>`)
+            .join("");
+
+        await sendResendEmail({
+            apiKey: resendEnv.apiKey,
+            from: resendEnv.from,
+            to: recipients,
+            subject: `[SimpliaLeads][Infra] Base de datos al ${usedPct}% del límite`,
+            html: renderSimpliaEmail({
+                templateId: "INFRA-DB-CAPACITY",
+                audience: "internal",
+                senderRole: "operations",
+                brandMode: "internal",
+                preheader: `La base de datos usa ${toMegabytes(status.size_bytes)} MB de ${toMegabytes(status.limit_bytes)} MB.`,
+                eyebrow: "INFRAESTRUCTURA · CAPACIDAD DE BASE DE DATOS",
+                title: level === "critical" ? "La base de datos está cerca de su límite" : "La base de datos superó el umbral de aviso",
+                paragraphsHtml: [
+                    `La base de datos de producción ocupa <strong>${toMegabytes(status.size_bytes)} MB</strong> de un límite de <strong>${toMegabytes(status.limit_bytes)} MB</strong> (${usedPct}%). Umbral de aviso: ${cleanText(status.warning_pct)}%, crítico: ${cleanText(status.critical_pct)}%.`,
+                    "Si la base pasa el límite del plan, Supabase puede dejarla en solo lectura: el bot y la app dejarían de guardar datos.",
+                    `Tablas más grandes:<ul>${tablesHtml}</ul>`,
+                    "Qué revisar: el latido de <code>log-retention-sweep</code> en <code>cron_job_heartbeats</code>, las ventanas de <code>billing_settings.log_retention</code>, y el runbook <code>docs/operacion/RETENCION_DE_DATOS_Y_CAPACIDAD_BD.md</code>.",
+                ],
+            }),
+        });
+        return { level, alerted: true };
+    } catch (capacityError) {
+        console.error("cron-heartbeat-monitor: no se pudo revisar la capacidad de la base", errorMessage(capacityError));
+        return { level: "unknown", alerted: false };
+    }
+};
 
 // "Quién vigila al vigilante": este es el único job de la plataforma que no
 // puede detectar su propia muerte con cron_job_heartbeats (si ÉL deja de
@@ -52,6 +125,8 @@ serve(async (req) => {
         }
 
         const supabase = createClient<Database>(supabaseUrl, serviceRoleKey, { auth: { persistSession: false } });
+        const body = (await req.json().catch(() => ({}))) as UnknownRecord;
+        const forceCapacityCheck = body?.forceCapacityCheck === true;
 
         const { data: rows, error: checkError } = await supabase.rpc("check_cron_heartbeats", {});
         if (checkError) throw new Error(checkError.message);
@@ -59,10 +134,7 @@ serve(async (req) => {
         const toAlert = ((rows ?? []) as UnknownRecord[]).filter((row) => row.should_alert === true);
 
         if (toAlert.length > 0) {
-            const { data: targets } = await supabase.rpc("n8n_alert_targets");
-            const targetRow = (Array.isArray(targets) ? targets[0] : targets) as UnknownRecord | null;
-            const emailsCsv = cleanText(targetRow?.emails);
-            const recipients = emailsCsv ? emailsCsv.split(",").map((e) => e.trim()).filter(Boolean) : [];
+            const recipients = await resolveAlertRecipients(supabase);
 
             const resendEnv = getResendEnv();
             if (resendEnv && recipients.length > 0) {
@@ -108,8 +180,10 @@ serve(async (req) => {
             }
         }
 
+        const capacity = await checkDatabaseCapacity(supabase, forceCapacityCheck);
+
         await pingHealthchecks("");
-        return new Response(JSON.stringify({ ok: true, checked: (rows ?? []).length, alerted: toAlert.length }), {
+        return new Response(JSON.stringify({ ok: true, checked: (rows ?? []).length, alerted: toAlert.length, capacity }), {
             headers: { ...corsHeaders, "Content-Type": "application/json" },
         });
     } catch (error) {

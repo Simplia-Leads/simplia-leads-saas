@@ -1,8 +1,8 @@
 # Confiabilidad operativa — dead man's switch de cron y expiración de aprobaciones
 
-**Versión:** 1.6
-**Fecha:** 2026-08-31 / 2026-09-01 / 2026-09-14
-**Estado:** Desplegado en producción y verificado en vivo. **19 de 19 `cron.job` reales cubiertos — cobertura 100%** (18 vía `cron_job_heartbeats`, 1 — `cron-heartbeat-monitor` mismo — vía healthchecks.io). Incidente de "thundering herd" del 2026-09-10/14 cerrado — ver §10.
+**Versión:** 1.7
+**Fecha:** 2026-08-31 / 2026-09-01 / 2026-09-14 / 2026-09-30
+**Estado:** Desplegado en producción y verificado en vivo. **22 de 22 `cron.job` reales cubiertos — cobertura 100%** (21 vía `cron_job_heartbeats`, 1 — `cron-heartbeat-monitor` mismo — vía healthchecks.io). Incidente de "thundering herd" del 2026-09-10/14 cerrado — ver §10. Retención de logs y alerta de capacidad de la base — ver §11.
 
 ## Control de documento
 
@@ -15,6 +15,7 @@
 | 1.4 | 2026-08-31 | **"Quién vigila al vigilante" CERRADO**: cuenta healthchecks.io creada (`gerencia@simpliaconsulting.com`), check `cron-heartbeat-monitor` (período 15 min, gracia 10 min), `cron-heartbeat-monitor/index.ts` pingea esa URL (Supabase secret `HEALTHCHECKS_PING_URL`) en éxito y en `/fail` explícito. Verificado con una invocación real (`checked:17, alerted:0`). Ver §6 (nota actualizada) y §9. |
 | 1.5 | 2026-09-01 | **Corrección de conteo + auditoría de huérfanos, a pedido del usuario tras recibir una alerta real de `cron-heartbeat-monitor` sobre `chatwoot-sync`**. Investigado: la alerta era real pero de una falsa causa — al dividir `chatwoot-sync` en dos nombres (§6) la fila vieja quedó huérfana en `cron_job_heartbeats` y se venció sola horas después; borrada, documentado en §6. **De paso se encontró que las versiones 1.2-1.4 tenían mal el TOTAL de `cron.job`** ("20 de 21"/"21 de 21") — el conteo real, verificado en vivo (`select jobname from cron.job`), es **19 filas**, no 21. Los deltas relativos de cada extensión (cuántos jobs se sumaron en cada tanda) seguían siendo correctos; solo la suma final estaba mal. Auditoría completa contra `cron.job` en vivo: sin más huérfanos, sin destinos duplicados en Cloudflare (los intentos fallidos al descubrir el shape de la API de destinos OTLP, ver `Decision_Tecnica_Observabilidad_OpenTelemetry_2026-08-28.md` §9, nunca crearon nada — esperado, un `400` de validación no inserta fila), `check_cron_heartbeats()` devuelve `should_alert:false` en las 16 filas activas ahora mismo. Dos jobs diarios (`billing-suspend-overdue`, `sync-chatwoot-diario`) no tienen fila todavía porque no han corrido desde que su código cambió hoy — no son huérfanos, van a aparecer solos en su próxima corrida (~05:0x UTC). |
 | 1.6 | 2026-09-14 | **Incidente "thundering herd" (correos "job(s) sin latido"/Gateway Timeout, 2026-09-10 al 14) cerrado.** Causa raíz real, agenda y reintento de código — ver §10. |
+| 1.7 | 2026-09-30 | Conteo corregido contra `cron.job` en vivo: después del 14-sep se sumaron `bre-scrape-stall-sweep` (2026-09-16) y `partner-rewards-second-period-scan` (2026-09-15), ambos con latido desde su creación, y hoy `log-retention-sweep`. Total: 22. Alerta de capacidad de la base agregada a `cron-heartbeat-monitor`. Hallazgo: los jobs SQL que relanzan el error en su manejador de fallo nunca llegan a guardar su latido de fallo. Ver §11. |
 
 ## 1. Por qué existe
 
@@ -24,7 +25,7 @@ Pregunta original: "¿qué pasa si algo queda inactivo, se quedó en espera infi
 
 Cada job instrumentado registra un heartbeat real (éxito/fallo, con detalle) al terminar. Un cron nuevo, `cron-heartbeat-monitor` (cada 15 min), revisa cuáles llevan más de `expected_interval_minutes × 3` sin un heartbeat exitoso, o 3+ fallos consecutivos, y avisa por correo a los destinatarios técnicos de Simplia — reusando `n8n_alert_targets()`/`n8n_alert_recipients` (la lista ya existente de a quién avisar cuando algo de la plataforma se rompe).
 
-**18 de 19 `cron.job` reportan aquí** (5 en el corte inicial de esta fase + 4 en la extensión §5 + 9 en la extensión §6 + 1 nuevo en §8) — el 19° es `cron-heartbeat-monitor` mismo, que **no** puede reportar en su propia tabla (ver §9) y en cambio se vigila desde un servicio externo (healthchecks.io):
+**21 de 22 `cron.job` reportan aquí** (5 en el corte inicial de esta fase + 4 en la extensión §5 + 9 en la extensión §6 + 1 nuevo en §8 + 3 creados después con latido desde el primer día: `partner-rewards-second-period-scan`, `bre-scrape-stall-sweep` y `log-retention-sweep`, §11). El 22° es `cron-heartbeat-monitor` mismo, que **no** puede reportar en su propia tabla (ver §9) y en cambio se vigila desde un servicio externo (healthchecks.io):
 
 | Job | Patrón | Intervalo esperado |
 |---|---|---|
@@ -46,6 +47,9 @@ Cada job instrumentado registra un heartbeat real (éxito/fallo, con detalle) al
 | `marketing-campaign-sender` | Edge Function (Deno, `marketing-api`, §6) | 5 min |
 | `provider-status-chatwoot` | Edge Function (Deno, `provider-status-api`, §6) | 5 min |
 | `send-scheduled-reports` | Edge Function (Deno, §6) | 5 min |
+| `partner-rewards-second-period-scan` | Edge Function (Deno, `partners-api`) | 1440 min (diario) |
+| `bre-scrape-stall-sweep` | SQL puro (`expire_stale_bre_scrape_runs`) | 15 min |
+| `log-retention-sweep` | SQL puro (`run_log_retention`, §11) | 1440 min (diario) |
 
 Dos patrones de instrumentación quedan como referencia reutilizable: `_shared/cron-heartbeat.ts` (`recordCronHeartbeat()`) para Edge Functions Deno, y `perform public.record_cron_heartbeat(...)` directo dentro de una función PL/pgSQL cuando no hay Edge Function de por medio.
 
@@ -161,3 +165,18 @@ Entre el 10 y el 14 de septiembre llegaron varios correos de `cron-heartbeat-mon
 **Tercer caso real encontrado al re-verificar el fix (mismo día, `20260914090000_fix_billing_generate_invoices_schedule_collision.sql`)**: `billing-generate-invoices` (diario, `20 5 * * *`) tiene el mismo problema — `20 mod 5 = 0`, el residuo de `marketing-campaign-sender` — y `cron_job_heartbeats` mostró `consecutive_failures: 1`, `last_error: "Gateway Timeout"` para la corrida de esa misma mañana (2026-09-14 05:20 UTC). No es hipotético: es el tercer job, con el mismo error literal, que se atribuye a la misma causa raíz. Movido a `29 5 * * *` (residuo 4 mod 5, sin colisión exacta con ningún otro job a esa hora). No se le agregó `withPostgrestRetry` (la acción `generate_pending_invoices` de `payments-onboarding-api` no se tocó) — si vuelve a fallar de forma sostenida tras este reagendado, ese es el siguiente paso.
 
 **Cuarta vuelta, mismo día — correo real de alerta recibido (`20260914100000_fix_edge_function_cron_schedule_collisions.sql`)**: llegó un correo real de `cron-heartbeat-monitor` avisando "1 job(s) sin latido: marketing-campaign-sender" (2 fallos consecutivos, `Gateway Timeout`, ~09:00 UTC). Al revisar, ese job ya se había autorrecuperado solo (`consecutive_failures` vuelto a 0 para cuando se verificó) — pero revisando el resto de `cron_job_heartbeats` en el mismo momento apareció `cleanup-expired-trials` con 1 fallo reciente, mismo error literal: su minuto (`:53`, offset 8 mod 5 = 3) coincide siempre con `send-scheduled-reports` (offset 3, mismo residuo), exactamente el mismo patrón ya cerrado para `support-sla-sweep`/`billing-generate-invoices`. **Refinamiento importante encontrado al revisar los 7 jobs del grupo `*/15 * * * *` uno por uno**: sólo 3 de ellos pasan por `net.http_post` → Edge Function → PostgREST (`cleanup-expired-trials`, `cron-heartbeat-monitor`, `usage-alerts-sweep`); los otros 4 (`approval-requests-expire`, `billing-expire-payphone-intents`, `billing-qualified-leads-metering`, `enforce-admin-session-max-duration`) son `select public.fn(...)` directo dentro de la misma sesión de `pg_cron`, sin pasar por el gateway/PostgREST en absoluto — **estructuralmente no pueden fallar con este "Gateway Timeout" en particular**, así que su colisión de residuo mod 5 (documentada arriba como "riesgo conocido, no tocado") en realidad no es un riesgo para esta causa raíz específica y se dejaron donde están. De los 3 sí vulnerables, `cron-heartbeat-monitor` ya estaba en un residuo libre (9 mod 5 = 4) por casualidad; `cleanup-expired-trials` (offset 8) y `usage-alerts-sweep` (offset 11) se movieron ambos a `4-59/15` (residuo 4 mod 5, libre de los 4 jobs de 5 min, sin colisión exacta con `cron-heartbeat-monitor` en :09 ni con `support-sla-sweep` en :14/:44) — comparten minuto entre sí, mismo trade-off ya aceptado desde el primer fix (2 jobs coincidiendo, nunca 11). **Con esto, los 3 únicos jobs de 15 min genuinamente expuestos a este bug quedan en residuo seguro — el hallazgo "6 de 7 colisionan" del primer fix queda revisado: en la práctica sólo 3 de esos 7 podían fallar por esta causa, y los 3 ya están resueltos.**
+
+## 11. Retención de logs y capacidad de la base (2026-09-30)
+
+Todo el detalle está en [`RETENCION_DE_DATOS_Y_CAPACIDAD_BD.md`](RETENCION_DE_DATOS_Y_CAPACIDAD_BD.md). Aquí va solo lo que afecta a este runbook:
+
+- **Job nuevo `log-retention-sweep`** (`29 7 * * *`, SQL puro, `public.run_log_retention(false)`, latido de 1440 min). El minuto :29 es el único de residuo 4 que ningún job recurrente usa (reglas del §10), y ningún job diario corre a las 07 UTC.
+- **`cron.job_run_details` era el 54 % de la base.** Es el historial que pg_cron escribe por cada ejecución de cada job de esta tabla, con el texto completo del comando, y nadie lo recortaba. Ahora se conservan 7 días de éxitos y 30 de fallos.
+- **`cron-heartbeat-monitor` también vigila la capacidad** mediante `public.database_capacity_status()`: aviso diario al 70 % del límite del plan y aviso cada hora al 85 %. Para probarlo sin esperar al horario se invoca con `{"forceCapacityCheck": true}`. Un fallo de esa revisión no afecta la revisión de latidos ni el ping a healthchecks.io.
+- **Hallazgo: el latido de fallo de los jobs SQL nunca se guarda.** `close_due_billing_periods`, `expire_stale_bre_scrape_runs` y los wrappers `*_with_heartbeat()` (§5) hacen `record_cron_heartbeat(..., false, ...)` en su manejador de errores y **después relanzan el error**. Al relanzarlo, pg_cron aborta la transacción entera y **revierte también la escritura del latido de fallo**. Consecuencias:
+  - En esos jobs, `last_error` y `consecutive_failures` nunca se llenan.
+  - Una falla solo se detecta por latido vencido, después de 3 veces el intervalo esperado. Siguen protegidos, pero se enteran más tarde y sin el mensaje de error.
+  - Los jobs que pasan por Edge Function no tienen este problema, porque el latido se escribe en otra transacción.
+  - `run_log_retention` registra el fallo y no relanza, y el test `logRetentionPolicy.test.mjs` lo exige.
+  - Corregir los wrappers anteriores queda pendiente.
+- **Observado en vivo al verificar (2026-09-30 ~14:50 UTC):** `reconcile-chatwoot-inventory` llevaba **220 fallos consecutivos** (último éxito: 2026-09-29 20:27 UTC) y `sync-chatwoot-diario` falló la corrida de hoy. En `cw.sync_runs_v2`, Test 3 y Test 4 devuelven `Chatwoot /inboxes failed: 503 no available server` desde el 2026-09-25. Es un incidente aparte, abierto al cierre de esta sección.
