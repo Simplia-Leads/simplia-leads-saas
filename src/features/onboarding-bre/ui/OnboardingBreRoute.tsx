@@ -3592,7 +3592,12 @@ const ProjectWizard = ({ projectId }: { projectId: string }) => {
     }, [project?.id, project?.status, project?.contextFields.length, project?.dynamicQuestions.length, project?.internalData, project?.completionEvent]);
 
     if (projectQuery.isLoading) return <AppShell><div className="flex items-center justify-center gap-2 py-24 text-muted-foreground"><Loader2 className="h-5 w-5 animate-spin" /> Cargando onboarding...</div></AppShell>;
-    if (projectQuery.error || !project) return <AppShell><Alert variant="destructive"><AlertCircle className="h-4 w-4" /><AlertTitle>No se pudo abrir el proyecto</AlertTitle><AlertDescription>{toSpanishError(projectQuery.error?.message || "Proyecto no encontrado")}</AlertDescription></Alert></AppShell>;
+    // El projectId de la URL puede ser de OTRO negocio (pestaña vieja de una
+    // sesión anterior, link copiado, etc.) — en vez de un callejón sin salida,
+    // se autocorrige hacia el proyecto real del usuario que quedó logueado en
+    // esta pestaña, igual que ya hace la URL sin id (SingleProjectRedirect /
+    // ProjectList, mismo criterio que usa OnboardingBreRoute más abajo).
+    if (projectQuery.error || !project) return isPlatformAdmin ? <ProjectList /> : <SingleProjectRedirect />;
 
     const canVisitStage = (target: WizardStage) => {
         const baseDone = Boolean(project.completionEvent);
