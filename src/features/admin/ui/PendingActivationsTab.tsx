@@ -485,8 +485,9 @@ export const PendingActivationsTab = ({ orgFilter, onClearOrgFilter }: PendingAc
                     <CardHeader>
                         <CardTitle className="text-lg">Activar {row.organizationName}</CardTitle>
                         <CardDescription>
-                            Dos cosas para dejar operativo el negocio: la cuenta de <strong>Chatwoot</strong> que creó Simplia
-                            y la API key de <strong>OpenAI</strong> de la app. Ambas son obligatorias.
+                            La activación técnica conecta la cuenta de <strong>Chatwoot</strong> y la API key de{" "}
+                            <strong>OpenAI</strong> de la app. El grupo de <strong>WhatsApp</strong> puede agregarse aquí
+                            o administrarse después desde Conexiones técnicas.
                         </CardDescription>
                     </CardHeader>
                     <CardContent>

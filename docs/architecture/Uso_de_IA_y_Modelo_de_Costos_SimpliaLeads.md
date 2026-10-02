@@ -29,7 +29,7 @@ Desde el 2026-07-30 el producto usa **tres claves de OpenAI distintas, con dueñ
 | Clave | Quién la crea y la paga | Qué alimenta | Dónde vive | Dónde se carga |
 | --- | --- | --- | --- | --- |
 | **Global** (`OPENAI_API_KEY`) | **Simplia** | Toda la IA de la **configuración inicial** (onboarding) | Supabase Secrets + GCP Secret Manager | Por consola, ver §5 |
-| **App** (`openai_api_key_app`) | **Simplia** — Project propio por cliente | Todo lo de la **app**: reportes del dashboard y Asistente de Ventas. Y cualquier IA futura de la plataforma. | Vault por organización | `/admin` → Empresas → Activaciones → **Chatwoot y OpenAI** |
+| **App** (`openai_api_key_app`) | **Simplia** — Project propio por cliente | Todo lo de la **app**: reportes del dashboard y Asistente de Ventas. Y cualquier IA futura de la plataforma. | Vault por organización | `/admin` → Empresas → Activaciones → **Conexiones técnicas** |
 | **Bot** (`openai_api_key_bot`) | **EL NEGOCIO**, en su propia cuenta de OpenAI | El **bot conversacional de n8n** (citas y reuniones) | Vault por organización | El negocio, en su configuración inicial, paso **"API key de OpenAI"** |
 
 Regla de oro para código nuevo: **si corre en la app, usa la clave `app` con la global como respaldo; si corre en n8n, usa la clave `bot`.** La IA del onboarding se queda en la global porque ocurre *antes* de que exista ninguna de las otras dos.
@@ -160,7 +160,7 @@ Vive en **2 lugares** y los dos deben quedar con el valor nuevo.
 
 ### 4.2 Clave APP de un negocio
 
-Se rota **por negocio**, sin afectar a los demás: en OpenAI se crea la clave nueva dentro del Project `Simplia Leads SaaS - <Negocio>` y se vuelve a guardar desde `/admin` → Activaciones → **Chatwoot y OpenAI** (el formulario la sobrescribe en el Vault). Aplica de inmediato, sin redeploy.
+Se rota **por negocio**, sin afectar a los demás: en OpenAI se crea la clave nueva dentro del Project `Simplia Leads SaaS - <Negocio>` y se vuelve a guardar desde `/admin` → Empresas → Suscripciones → Detalle → **Cambiar conexiones** (el formulario la sobrescribe en el Vault). Aplica de inmediato, sin redeploy.
 
 ### 4.3 Clave BOT de un negocio
 
@@ -305,7 +305,7 @@ Con *Service account* la clave pertenece al Project, no a una persona: sobrevive
 1. Crear el Project `Simplia Leads SaaS - <Negocio>` en la organización de OpenAI de Simplia.
 2. Ponerle un **límite de gasto mensual** acorde al plan contratado.
 3. Crear la clave `Simplia Leads SaaS - <Negocio> - App` con `Owned by: Service account`.
-4. Cargarla en `/admin` → Activaciones → **Chatwoot y OpenAI**, junto con las credenciales de Chatwoot. El formulario muestra ambos nombres ya calculados para ese negocio.
+4. Cargarla en `/admin` → Empresas → Suscripciones → Detalle → **Cambiar conexiones** → OpenAI. El formulario muestra ambos nombres ya calculados para ese negocio.
 
 **Baja (churn):** revocar la clave y **archivar** el Project. Los Projects de OpenAI no se eliminan (la plataforma conserva el histórico de facturación), así que el consumo pasado queda disponible para auditoría.
 
@@ -349,7 +349,7 @@ Con el modelo de 3 claves, el costo por negocio ya es visible en el panel de Ope
 | Reportes resuelven la clave `app` con respaldo global | `generate-ai-report/index.ts`, `send-scheduled-reports/index.ts` |
 | Ajustes → Sedes resuelve la clave `app` | `onboarding-bre-api/index.ts` |
 | Paso nuevo "API key de OpenAI" en la configuración inicial, con instrucciones | `src/features/onboarding-bre/ui/OnboardingBreRoute.tsx`, `.../model/onboardingBreModel.ts` |
-| Pestaña `/admin` renombrada a **"Chatwoot y OpenAI"** + campo de la clave `app` con el estándar de nombres | `src/features/admin/ui/ActivationsTab.tsx`, `PendingActivationsTab.tsx` |
+| Pestaña `/admin` renombrada a **"Conexiones técnicas"**; la clave `app` se puede rotar también desde el detalle del negocio | `src/features/admin/ui/ActivationsTab.tsx`, `OrganizationConnectionsSection.tsx` |
 | Bot de n8n reconstruido con HTTP + clave del negocio (ambos workflows) | `scripts/n8n_rebuild_bot_openai_key.py`, `N8N_WORKFLOW.md §11` |
 | Cobertura de tests del paso nuevo | `tests/features/onboardingBreModel.test.mjs` |
 

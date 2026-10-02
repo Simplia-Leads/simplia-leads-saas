@@ -87,6 +87,9 @@ const ORG_INTEGRATIONS_ACTION_CAPABILITIES: Record<string, InternalCapability[]>
     admin_list_pending_activations: CLIENTS_READ,
     admin_get_status: CLIENTS_READ,
     admin_save_chatwoot_credentials: CLIENTS_WRITE_OR_TECHNICAL,
+    admin_save_app_openai_key: CLIENTS_WRITE_OR_TECHNICAL,
+    admin_save_whatsapp_group: CLIENTS_WRITE_OR_TECHNICAL,
+    admin_remove_whatsapp_group: CLIENTS_WRITE_OR_TECHNICAL,
     admin_list_subscriptions: CLIENTS_READ,
     admin_delete_organization: CLIENTS_WRITE,
     admin_update_subscription: CLIENTS_WRITE,
@@ -334,6 +337,7 @@ const getStatusForOrg = async (supabase: SupabaseClient, supabaseUrl: string, or
         gcalIntegrationRow,
         microsoftIntegrationRow,
         providersRow,
+        whatsappGroupRow,
     ] = await Promise.all([
         supabase.rpc("has_organization_secret", { p_organization_id: organizationId, p_secret_key: "chatwoot_api_token" }),
         supabase.rpc("has_organization_secret", { p_organization_id: organizationId, p_secret_key: "chatwoot_webhook_secret" }),
@@ -370,6 +374,13 @@ const getStatusForOrg = async (supabase: SupabaseClient, supabaseUrl: string, or
             .from("organization_integration_providers")
             .select("email_provider, calendar_provider")
             .eq("organization_id", organizationId)
+            .maybeSingle(),
+        supabase
+            .from("support_channels")
+            .select("id, label, destination, status")
+            .eq("organization_id", organizationId)
+            .eq("channel_type", "whatsapp_group")
+            .eq("status", "active")
             .maybeSingle(),
     ]);
 
@@ -453,6 +464,14 @@ const getStatusForOrg = async (supabase: SupabaseClient, supabaseUrl: string, or
         openaiBotConfigured: Boolean(openaiBotKeySet.data),
         // Clave de la app: la carga Simplia en /admin junto con Chatwoot.
         openaiAppConfigured: Boolean(openaiAppKeySet.data),
+        whatsappGroup: whatsappGroupRow.data
+            ? {
+                id: cleanText((whatsappGroupRow.data as UnknownRecord).id),
+                label: cleanText((whatsappGroupRow.data as UnknownRecord).label),
+                destination: cleanText((whatsappGroupRow.data as UnknownRecord).destination),
+                status: cleanText((whatsappGroupRow.data as UnknownRecord).status) as "active" | "migrated" | "archived",
+            }
+            : null,
         // Meta del cliente: se guarda en staging por organización y se copia a
         // cw.* cuando Simplia activa la cuenta de Chatwoot.
         metaAdsConfigured: Boolean(pendingMeta?.ad_account_id && pendingMeta?.access_token),
@@ -2458,6 +2477,88 @@ serve(async (req) => {
             }
             const status = await getStatusForOrg(supabase, supabaseUrl, targetOrganizationId);
             return jsonResponse({ ok: true, status });
+        }
+
+        if (action === "admin_save_app_openai_key") {
+            const targetOrganizationId = cleanText(body.targetOrganizationId);
+            const apiKey = cleanText(body.apiKey);
+            if (!targetOrganizationId || !apiKey) {
+                return jsonResponse({ ok: false, error: "targetOrganizationId y apiKey son obligatorios." }, { status: 400 });
+            }
+            if (!apiKey.startsWith("sk-") || apiKey.length < 20) {
+                return jsonResponse({ ok: false, error: "La API key de OpenAI no tiene el formato esperado (debe empezar con \"sk-\")." }, { status: 400 });
+            }
+            const { data: organization } = await supabase
+                .from("organizations")
+                .select("id")
+                .eq("id", targetOrganizationId)
+                .maybeSingle();
+            if (!organization) return jsonResponse({ ok: false, error: "La organización no existe." }, { status: 404 });
+
+            const { error } = await supabase.rpc("set_organization_secret", {
+                p_organization_id: targetOrganizationId,
+                p_secret_key: "openai_api_key_app",
+                p_secret_value: apiKey,
+            });
+            if (error) throw new Error(`OpenAI (app): ${error.message}`);
+            return jsonResponse({ ok: true });
+        }
+
+        if (action === "admin_save_whatsapp_group") {
+            const targetOrganizationId = cleanText(body.targetOrganizationId);
+            const destination = cleanText(body.destination);
+            if (!targetOrganizationId || !destination) {
+                return jsonResponse({ ok: false, error: "targetOrganizationId y destination son obligatorios." }, { status: 400 });
+            }
+            if (!/^https:\/\//i.test(destination)) {
+                return jsonResponse({ ok: false, error: "El grupo de WhatsApp debe usar un enlace HTTPS." }, { status: 400 });
+            }
+
+            const { data: organization } = await supabase
+                .from("organizations")
+                .select("id, name")
+                .eq("id", targetOrganizationId)
+                .maybeSingle();
+            if (!organization) return jsonResponse({ ok: false, error: "La organización no existe." }, { status: 404 });
+
+            const { data: currentGroup, error: currentGroupError } = await supabase
+                .from("support_channels")
+                .select("id")
+                .eq("organization_id", targetOrganizationId)
+                .eq("channel_type", "whatsapp_group")
+                .eq("status", "active")
+                .maybeSingle();
+            if (currentGroupError) throw new Error(currentGroupError.message);
+
+            const payload = {
+                organization_id: targetOrganizationId,
+                channel_type: "whatsapp_group",
+                label: `Grupo de WhatsApp · ${cleanText((organization as UnknownRecord).name) || "negocio"}`,
+                destination,
+                status: "active",
+                migrated_at: null,
+            };
+            const query = currentGroup
+                ? supabase.from("support_channels").update(payload).eq("id", currentGroup.id)
+                : supabase.from("support_channels").insert(payload);
+            const { error } = await query;
+            if (error) throw new Error(error.message);
+            return jsonResponse({ ok: true });
+        }
+
+        if (action === "admin_remove_whatsapp_group") {
+            const targetOrganizationId = cleanText(body.targetOrganizationId);
+            if (!targetOrganizationId) {
+                return jsonResponse({ ok: false, error: "targetOrganizationId es obligatorio." }, { status: 400 });
+            }
+            const { error } = await supabase
+                .from("support_channels")
+                .update({ status: "archived", migrated_at: new Date().toISOString() })
+                .eq("organization_id", targetOrganizationId)
+                .eq("channel_type", "whatsapp_group")
+                .eq("status", "active");
+            if (error) throw new Error(error.message);
+            return jsonResponse({ ok: true });
         }
 
         if (action === "admin_save_chatwoot_credentials") {

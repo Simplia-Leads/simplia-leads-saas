@@ -14,7 +14,7 @@ export const ActivationsTab = ({ orgFilter, onClearOrgFilter, subTab, onSubTabCh
     <Tabs value={subTab} onValueChange={(value) => onSubTabChange(value as ActivationsSubTab)}>
         <TabsList className="mb-4">
             <TabsTrigger value="payments">Revisión de pago</TabsTrigger>
-            <TabsTrigger value="chatwoot">Chatwoot y OpenAI</TabsTrigger>
+            <TabsTrigger value="chatwoot">Conexiones técnicas</TabsTrigger>
         </TabsList>
         <TabsContent value="payments">
             <PaymentsReviewTab orgFilter={orgFilter} onClearOrgFilter={onClearOrgFilter} />

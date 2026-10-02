@@ -15,6 +15,13 @@ export interface OrganizationIntegrationsStatus {
     openaiBotConfigured: boolean;
     /** Clave de OpenAI de la APP: la crea Simplia en su Project por cliente y la carga en /admin al activar. */
     openaiAppConfigured: boolean;
+    /** Grupo de WhatsApp interno de Simplia para este negocio. */
+    whatsappGroup: {
+        id: string;
+        label: string;
+        destination: string;
+        status: "active" | "migrated" | "archived";
+    } | null;
     /** Meta del cliente en staging por organización (se copia a cw.* al activar Chatwoot). */
     metaAdsConfigured: boolean;
     metaCapiConfigured: boolean;

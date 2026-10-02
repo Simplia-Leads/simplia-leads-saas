@@ -39,7 +39,7 @@ import {
 } from "@/components/ui/sheet";
 import { Textarea } from "@/components/ui/textarea";
 import { StepUpDialog } from "@/shared/ui/security/StepUpDialog";
-import { ChatwootConnectionSection } from "@/features/admin/ui/ChatwootConnectionSection";
+import { OrganizationConnectionsSection } from "@/features/admin/ui/OrganizationConnectionsSection";
 import type { SubscriptionPlan } from "@/infrastructure/supabase/SubscriptionPlansClient";
 import { adminDeleteOrganization, adminUpdateSubscription } from "@/infrastructure/supabase/AdminPortalClient";
 import {
@@ -396,7 +396,7 @@ export const SubscriptionDetailSheet = ({
 
                         <Separator />
 
-                        <ChatwootConnectionSection
+                        <OrganizationConnectionsSection
                             organizationId={row.organizationId}
                             organizationName={row.organizationName}
                             onChanged={onChanged}

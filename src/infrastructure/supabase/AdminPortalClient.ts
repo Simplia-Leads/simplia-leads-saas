@@ -180,11 +180,7 @@ export const adminSaveChatwootCredentials = async (
     apiToken: string,
     accountId: number,
     chatwootBaseUrl?: string | null,
-    /**
-     * Clave de OpenAI de la APP (la de Simplia, del Project `Simplia Leads SaaS - <Negocio>`): cubre
-     * dashboard, reportes y Asistente de Ventas. Obligatoria para activar. Es distinta
-     * de la clave del bot, que trae y paga el propio negocio en su onboarding.
-     */
+    /** Solo se usa durante la primera activación desde Activaciones. */
     appOpenAiKey?: string,
 ): Promise<{ warning: string | null; dashboardActive: boolean }> => {
     const result = await invokeAuthenticatedFunction<BaseResponse & {
@@ -205,6 +201,41 @@ export const adminSaveChatwootCredentials = async (
         warning: result.warning ?? null,
         dashboardActive: Boolean(result.status?.dashboardActive),
     };
+};
+
+/** Guarda o reemplaza únicamente la clave OpenAI de la aplicación de Simplia. */
+export const adminSaveAppOpenAiKey = async (
+    targetOrganizationId: string,
+    apiKey: string,
+): Promise<void> => {
+    const result = await invokeAuthenticatedFunction<BaseResponse>(FUNCTION_NAME, {
+        action: "admin_save_app_openai_key",
+        targetOrganizationId,
+        apiKey,
+    });
+    if (!result.ok) throw new Error(result.error || "No se pudo guardar la API key de OpenAI de la app.");
+};
+
+/** Guarda o reemplaza el enlace del grupo de WhatsApp de soporte de la empresa. */
+export const adminSaveWhatsappGroup = async (
+    targetOrganizationId: string,
+    destination: string,
+): Promise<void> => {
+    const result = await invokeAuthenticatedFunction<BaseResponse>(FUNCTION_NAME, {
+        action: "admin_save_whatsapp_group",
+        targetOrganizationId,
+        destination,
+    });
+    if (!result.ok) throw new Error(result.error || "No se pudo guardar el grupo de WhatsApp.");
+};
+
+/** Archiva el grupo actual; conserva el registro para auditoría e historial. */
+export const adminRemoveWhatsappGroup = async (targetOrganizationId: string): Promise<void> => {
+    const result = await invokeAuthenticatedFunction<BaseResponse>(FUNCTION_NAME, {
+        action: "admin_remove_whatsapp_group",
+        targetOrganizationId,
+    });
+    if (!result.ok) throw new Error(result.error || "No se pudo retirar el grupo de WhatsApp.");
 };
 
 /**

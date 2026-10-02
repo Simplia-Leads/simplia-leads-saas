@@ -75,7 +75,7 @@ Los dos flujos (Citas y Reuniones) usan **`o3-mini`** para conversar y **Whisper
 
 ### Lo que hace Simplia
 
-Al activar un negocio, en `/admin` → Activaciones (pestaña ahora llamada **"Chatwoot y OpenAI"**), además de las credenciales de Chatwoot se carga la **clave de la app**. El estándar:
+Al activar un negocio, en `/admin` → Activaciones (pestaña ahora llamada **"Conexiones técnicas"**), además de las credenciales de Chatwoot se carga la **clave de la app**. El estándar:
 
 | Elemento | Formato | Ejemplo |
 | --- | --- | --- |

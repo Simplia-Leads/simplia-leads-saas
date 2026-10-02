@@ -45,7 +45,6 @@ export const ChatwootConnectionSection = ({ organizationId, organizationName, on
     const [chatwootUrl, setChatwootUrl] = useState("");
     const [manualAccountId, setManualAccountId] = useState("");
     const [apiToken, setApiToken] = useState("");
-    const [appOpenAiKey, setAppOpenAiKey] = useState("");
     const [error, setError] = useState("");
 
     const resolution = resolveChatwootActivationInput(chatwootUrl, manualAccountId);
@@ -54,9 +53,6 @@ export const ChatwootConnectionSection = ({ organizationId, organizationName, on
     const accountIdFieldValue = isSelfHosted
         ? (resolution.accountId !== null ? String(resolution.accountId) : "")
         : manualAccountId;
-
-    const appOpenAiKeyValid = appOpenAiKey.trim().length === 0
-        || (appOpenAiKey.trim().startsWith("sk-") && appOpenAiKey.trim().length >= 20);
 
     const mutation = useMutation({
         mutationFn: () => {
@@ -68,7 +64,6 @@ export const ChatwootConnectionSection = ({ organizationId, organizationName, on
                 apiToken.trim(),
                 resolution.accountId,
                 resolution.baseUrl,
-                appOpenAiKey.trim() || undefined,
             );
         },
         onSuccess: ({ warning }) => {
@@ -78,7 +73,6 @@ export const ChatwootConnectionSection = ({ organizationId, organizationName, on
             setChatwootUrl("");
             setManualAccountId("");
             setApiToken("");
-            setAppOpenAiKey("");
             setError("");
             void queryClient.invalidateQueries({ queryKey });
             onChanged();
@@ -88,7 +82,6 @@ export const ChatwootConnectionSection = ({ organizationId, organizationName, on
 
     const canSubmit =
         apiToken.trim().length > 0 &&
-        appOpenAiKeyValid &&
         resolution.accountId !== null &&
         resolution.error === null &&
         !mutation.isPending;
@@ -137,10 +130,6 @@ export const ChatwootConnectionSection = ({ organizationId, organizationName, on
                     <div>
                         <p className="text-muted-foreground">Webhook</p>
                         <p className="font-medium">{status.webhookConfigured ? "Configurado" : "Sin configurar"}</p>
-                    </div>
-                    <div>
-                        <p className="text-muted-foreground">OpenAI (app)</p>
-                        <p className="font-medium">{status.openaiAppConfigured ? "Configurada" : "Sin configurar"}</p>
                     </div>
                 </div>
             ) : null}
@@ -204,26 +193,6 @@ export const ChatwootConnectionSection = ({ organizationId, organizationName, on
                             disabled={isSelfHosted || mutation.isPending}
                             readOnly={isSelfHosted}
                         />
-                    </div>
-                    <div className="space-y-2">
-                        <Label htmlFor={`reconnect-openai-${organizationId}`}>
-                            API key de OpenAI de la app <span className="text-muted-foreground font-normal">(opcional)</span>
-                        </Label>
-                        <PasswordInput
-                            id={`reconnect-openai-${organizationId}`}
-                            autoComplete="off"
-                            placeholder="sk-..."
-                            value={appOpenAiKey}
-                            onChange={(event) => setAppOpenAiKey(event.target.value)}
-                            disabled={mutation.isPending}
-                            revealLabel="Mostrar API key"
-                            hideLabel="Ocultar API key"
-                        />
-                        <p className="text-xs text-muted-foreground">
-                            {status?.openaiAppConfigured
-                                ? "Ya está configurada — déjalo vacío para conservarla."
-                                : "Este negocio todavía no tiene una — obligatoria para dejarlo operativo."}
-                        </p>
                     </div>
                     <AlertDialog>
                         <AlertDialogTrigger asChild>

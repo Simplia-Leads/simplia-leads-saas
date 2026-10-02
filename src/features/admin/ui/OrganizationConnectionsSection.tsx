@@ -1,0 +1,239 @@
+import { useState } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { AlertCircle, KeyRound, Link2, Loader2, MessageCircle, Settings2 } from "lucide-react";
+import { toast } from "sonner";
+import {
+    AlertDialog,
+    AlertDialogAction,
+    AlertDialogCancel,
+    AlertDialogContent,
+    AlertDialogDescription,
+    AlertDialogFooter,
+    AlertDialogHeader,
+    AlertDialogTitle,
+    AlertDialogTrigger,
+} from "@/components/ui/alert-dialog";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { PasswordInput } from "@/shared/ui/forms/PasswordInput";
+import {
+    adminRemoveWhatsappGroup,
+    adminSaveAppOpenAiKey,
+    adminSaveWhatsappGroup,
+    getOrganizationStatus,
+} from "@/infrastructure/supabase/AdminPortalClient";
+import { ChatwootConnectionSection } from "@/features/admin/ui/ChatwootConnectionSection";
+
+interface OrganizationConnectionsSectionProps {
+    organizationId: string;
+    organizationName: string;
+    onChanged: () => void;
+}
+
+const statusQueryKey = (organizationId: string) => ["admin", "organization-status", organizationId];
+
+const StatusBadge = ({ configured, label }: { configured: boolean; label: string }) => (
+    <Badge variant={configured ? "default" : "secondary"}>
+        {configured ? `${label} configurada` : `${label} pendiente`}
+    </Badge>
+);
+
+const OpenAiAppConnection = ({ organizationId, organizationName, onChanged }: OrganizationConnectionsSectionProps) => {
+    const queryClient = useQueryClient();
+    const queryKey = statusQueryKey(organizationId);
+    const statusQuery = useQuery({ queryKey, queryFn: () => getOrganizationStatus(organizationId) });
+    const [apiKey, setApiKey] = useState("");
+    const mutation = useMutation({
+        mutationFn: () => adminSaveAppOpenAiKey(organizationId, apiKey.trim()),
+        onSuccess: () => {
+            setApiKey("");
+            void queryClient.invalidateQueries({ queryKey });
+            onChanged();
+            toast.success(`API key de OpenAI actualizada para ${organizationName}`);
+        },
+    });
+    const valid = apiKey.trim().startsWith("sk-") && apiKey.trim().length >= 20;
+
+    return (
+        <Card>
+            <CardHeader className="pb-3">
+                <div className="flex items-start justify-between gap-3">
+                    <div className="flex gap-3">
+                        <div className="rounded-md bg-primary/10 p-2 text-primary"><KeyRound className="h-4 w-4" /></div>
+                        <div>
+                            <CardTitle className="text-sm">OpenAI de Simplia</CardTitle>
+                            <CardDescription>Clave de la aplicación para reportes y Asistente de Ventas.</CardDescription>
+                        </div>
+                    </div>
+                    {statusQuery.data && <StatusBadge configured={statusQuery.data.openaiAppConfigured} label="Clave" />}
+                </div>
+            </CardHeader>
+            <CardContent className="space-y-3">
+                {statusQuery.isLoading && <p className="text-xs text-muted-foreground">Cargando estado...</p>}
+                {statusQuery.error && <ConnectionError error={statusQuery.error} />}
+                {statusQuery.data && (
+                    <>
+                        <p className="text-xs text-muted-foreground">
+                            {statusQuery.data.openaiAppConfigured
+                                ? "Ya existe una clave guardada. Al guardar aquí se reemplazará por la nueva."
+                                : "Todavía no hay una clave guardada para este negocio."}
+                        </p>
+                        <div className="space-y-2">
+                            <Label htmlFor={`app-openai-key-${organizationId}`}>Nueva API key de OpenAI</Label>
+                            <PasswordInput
+                                id={`app-openai-key-${organizationId}`}
+                                autoComplete="off"
+                                placeholder="sk-..."
+                                value={apiKey}
+                                onChange={(event) => setApiKey(event.target.value)}
+                                disabled={mutation.isPending}
+                                revealLabel="Mostrar API key"
+                                hideLabel="Ocultar API key"
+                            />
+                        </div>
+                        {mutation.error && <ConnectionError error={mutation.error} />}
+                        <Button size="sm" disabled={!valid || mutation.isPending} onClick={() => mutation.mutate()}>
+                            {mutation.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                            {statusQuery.data.openaiAppConfigured ? "Cambiar API key" : "Guardar API key"}
+                        </Button>
+                    </>
+                )}
+            </CardContent>
+        </Card>
+    );
+};
+
+const WhatsappGroupConnection = ({ organizationId, organizationName, onChanged }: OrganizationConnectionsSectionProps) => {
+    const queryClient = useQueryClient();
+    const queryKey = statusQueryKey(organizationId);
+    const statusQuery = useQuery({ queryKey, queryFn: () => getOrganizationStatus(organizationId) });
+    const [destination, setDestination] = useState("");
+    const saveMutation = useMutation({
+        mutationFn: () => adminSaveWhatsappGroup(organizationId, destination.trim()),
+        onSuccess: () => {
+            setDestination("");
+            void queryClient.invalidateQueries({ queryKey });
+            onChanged();
+            toast.success(`Grupo de WhatsApp actualizado para ${organizationName}`);
+        },
+    });
+    const removeMutation = useMutation({
+        mutationFn: () => adminRemoveWhatsappGroup(organizationId),
+        onSuccess: () => {
+            void queryClient.invalidateQueries({ queryKey });
+            onChanged();
+            toast.success("Grupo de WhatsApp retirado");
+        },
+    });
+    const group = statusQuery.data?.whatsappGroup;
+    const valid = /^https:\/\//i.test(destination.trim());
+
+    return (
+        <Card>
+            <CardHeader className="pb-3">
+                <div className="flex items-start justify-between gap-3">
+                    <div className="flex gap-3">
+                        <div className="rounded-md bg-primary/10 p-2 text-primary"><MessageCircle className="h-4 w-4" /></div>
+                        <div>
+                            <CardTitle className="text-sm">Grupo de WhatsApp</CardTitle>
+                            <CardDescription>Canal de acompañamiento de Simplia para este negocio.</CardDescription>
+                        </div>
+                    </div>
+                    {statusQuery.data && <StatusBadge configured={Boolean(group)} label="Grupo" />}
+                </div>
+            </CardHeader>
+            <CardContent className="space-y-3">
+                {statusQuery.isLoading && <p className="text-xs text-muted-foreground">Cargando estado...</p>}
+                {statusQuery.error && <ConnectionError error={statusQuery.error} />}
+                {statusQuery.data && (
+                    <>
+                        {group ? (
+                            <div className="rounded-md border bg-muted/30 p-3 text-xs">
+                                <p className="font-medium">{group.label}</p>
+                                <p className="mt-1 break-all text-muted-foreground">{group.destination}</p>
+                            </div>
+                        ) : (
+                            <p className="text-xs text-muted-foreground">No hay un grupo activo registrado.</p>
+                        )}
+                        <div className="space-y-2">
+                            <Label htmlFor={`whatsapp-group-${organizationId}`}>{group ? "Nuevo enlace del grupo" : "Enlace del grupo"}</Label>
+                            <Input
+                                id={`whatsapp-group-${organizationId}`}
+                                type="url"
+                                placeholder="https://chat.whatsapp.com/..."
+                                value={destination}
+                                onChange={(event) => setDestination(event.target.value)}
+                                disabled={saveMutation.isPending || removeMutation.isPending}
+                            />
+                            <p className="text-xs text-muted-foreground">Debe ser un enlace HTTPS de invitación de WhatsApp.</p>
+                        </div>
+                        {(saveMutation.error || removeMutation.error) && <ConnectionError error={saveMutation.error || removeMutation.error} />}
+                        <div className="flex flex-wrap gap-2">
+                            <Button size="sm" disabled={!valid || saveMutation.isPending || removeMutation.isPending} onClick={() => saveMutation.mutate()}>
+                                {saveMutation.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                                {group ? "Cambiar grupo" : "Agregar grupo"}
+                            </Button>
+                            {group && (
+                                <AlertDialog>
+                                    <AlertDialogTrigger asChild>
+                                        <Button size="sm" variant="outline" disabled={saveMutation.isPending || removeMutation.isPending}>Retirar grupo</Button>
+                                    </AlertDialogTrigger>
+                                    <AlertDialogContent>
+                                        <AlertDialogHeader>
+                                            <AlertDialogTitle>¿Retirar el grupo de WhatsApp?</AlertDialogTitle>
+                                            <AlertDialogDescription>
+                                                El grupo se archivará para conservar el historial, pero dejará de aparecer como canal activo de este negocio.
+                                            </AlertDialogDescription>
+                                        </AlertDialogHeader>
+                                        <AlertDialogFooter>
+                                            <AlertDialogCancel>Cancelar</AlertDialogCancel>
+                                            <AlertDialogAction onClick={() => removeMutation.mutate()}>Retirar grupo</AlertDialogAction>
+                                        </AlertDialogFooter>
+                                    </AlertDialogContent>
+                                </AlertDialog>
+                            )}
+                        </div>
+                    </>
+                )}
+            </CardContent>
+        </Card>
+    );
+};
+
+const ConnectionError = ({ error }: { error: unknown }) => (
+    <Alert variant="destructive">
+        <AlertCircle className="h-4 w-4" />
+        <AlertTitle>No se pudo actualizar</AlertTitle>
+        <AlertDescription>{error instanceof Error ? error.message : String(error)}</AlertDescription>
+    </Alert>
+);
+
+export const OrganizationConnectionsSection = (props: OrganizationConnectionsSectionProps) => {
+    const [open, setOpen] = useState(false);
+
+    return (
+        <section className="space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                    <h3 className="flex items-center gap-2 text-sm font-semibold"><Settings2 className="h-4 w-4" /> Conexiones técnicas</h3>
+                    <p className="mt-1 text-xs text-muted-foreground">Chatwoot, OpenAI de Simplia y grupo de WhatsApp se administran por separado.</p>
+                </div>
+                <Button variant="outline" size="sm" onClick={() => setOpen((current) => !current)}>
+                    <Link2 className="mr-2 h-4 w-4" />
+                    {open ? "Cerrar conexiones" : "Cambiar conexiones"}
+                </Button>
+            </div>
+            {open && (
+                <div className="space-y-4 rounded-lg border bg-muted/10 p-4">
+                    <ChatwootConnectionSection {...props} />
+                    <OpenAiAppConnection {...props} />
+                    <WhatsappGroupConnection {...props} />
+                </div>
+            )}
+        </section>
+    );
+};

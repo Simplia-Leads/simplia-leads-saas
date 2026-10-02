@@ -363,7 +363,7 @@ Si falta alguna, la sesión es **parcial** y se agenda un seguimiento de 30 minu
 
 | # | Acción | Dónde | Responsable |
 |---|---|---|---|
-| 1 | Conectar Chatwoot del negocio y cargar la clave de OpenAI de la aplicación | `/admin` → Activaciones → "Chatwoot y OpenAI" | Implementación |
+| 1 | Conectar Chatwoot del negocio y cargar la clave de OpenAI de la aplicación | `/admin` → Activaciones → "Conexiones técnicas" | Implementación |
 | 2 | Verificar que se crearon las etiquetas, los atributos de contacto y los webhooks | Misma pantalla, al guardar | Implementación |
 | 3 | Registrar el grupo de WhatsApp de soporte del negocio | Misma pantalla | Implementación |
 | 4 | Conectar los canales asistidos solicitados (Facebook, Instagram, TikTok) | Ticket de soporte abierto en la sesión | Soporte |
