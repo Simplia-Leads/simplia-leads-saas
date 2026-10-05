@@ -51,6 +51,24 @@ Las dos reconexiones se hacen desde `/admin` con la sesión y el MFA del dueño.
    - Nota: el asistente no pudo ejecutar este cambio porque el clasificador de seguridad lo denegó (escritura en el almacén de secretos).
 3. Cuando ambos estén guardados: correr `node scripts/n8n_repoint_chatwoot_bot_webhooks.mjs` (dry-run) y, si lista webhooks, luego con `--apply`. Después apagar `reuniones` y `soporte-tecnico` en Railway y verificar que las ejecuciones nuevas aparecen en `n8n-padre` y ninguna en Railway.
 4. Tokens que se pegaron en el chat durante la migración: conviene rotarlos en Chatwoot una vez terminada la migración.
+### 4.bis Causa raíz del fallo de Vault y cómo evitarlo
+
+**Qué falló.** El guardado de la clave de OpenAI de PRODESEG respondió `duplicate key value violates unique constraint "secrets_name_idx"`. Hay tres cosas mal en la base, medidas con `scripts/check_organization_secrets_integrity.mjs` (solo lectura):
+
+1. **Dos huérfanos de PRODESEG** en `vault.secrets` (`chatwoot_api_token`, `chatwoot_webhook_secret`, creados 2026-09-18 20:37:09) sin fila en `organization_integration_secrets`. Nada los referencia, pero ocupan el nombre `org:<id>:<clave>`.
+2. **Un desajuste:** la fila de `openai_api_key_app` de **Test 4** (`50721c72`) apunta a un secreto de Vault llamado `org:9defe45f…` (PRODESEG). El valor es el de Test 4 y funciona; solo el nombre es de otro negocio. Creado el mismo segundo que los huérfanos (20:37:08), lo que sugiere un SQL manual de ese día que no quedó en el repo. El historial no se puede reconstruir desde la base.
+3. **El diseño lo permite:** `set_organization_secret` decide crear o actualizar por la fila de mapeo, pero el nombre en Vault es único. Cualquier secreto con ese nombre que no esté mapeado bloquea el guardado para siempre, sin mensaje útil.
+
+**Qué lo corrige de raíz.** La migración que cambia `set_organization_secret` para que el nombre de los secretos nuevos lleve un sufijo `gen_random_uuid()` (el nombre deja de ser una restricción). La versión aplicada a mano está en el SQL Editor; falta versionarla. Ver punto 5 abajo.
+
+**Qué queda pendiente y por qué no se hizo aquí.** Borrar los dos huérfanos y renombrar el secreto de Test 4 son escrituras sobre el almacén de secretos, y el clasificador de seguridad las denegó dos veces. No se intentaron por otra vía. Lo que se necesita del dueño:
+- Borrar los huérfanos: `delete from vault.secrets where id in ('d2c27447-43cf-415c-93b8-80c912e274fa','c107b705-66b3-4d87-9221-d7ab33fd890d');` (o darle permiso al asistente para ejecutarlo).
+- Renombrar el de Test 4 a `org:50721c72-15b7-446d-991c-91b8eba96b64:openai_api_key_app` (solo nombre, valor intacto). Es cosmético: la clave funciona.
+
+**Prevención.** Reglas nuevas para esta área:
+- Nunca editar `organization_integration_secrets` a mano ni mover un `vault_secret_id` entre organizaciones. Usar `set_organization_secret` / `delete_organization_secret`, que siempre borran el secreto y su mapeo juntos.
+- Antes de desplegar cambios de secretos, correr `node scripts/check_organization_secrets_integrity.mjs`; debe salir con `OK`.
+
 5. **Migración de la función `set_organization_secret` pendiente de versionar.** Se aplicó a producción a mano desde el SQL Editor (no como archivo en `supabase/migrations/`): ahora los secretos nuevos llevan un sufijo `gen_random_uuid()` en su nombre de Vault, para que no choquen con nombres huérfanos. El archivo de migración no se pudo escribir en el repo por una restricción del entorno. Hay que añadirlo a `supabase/migrations/` con el mismo contenido, o el siguiente `db push` puede revertir la función.
 6. Quedan dos secretos de Vault de PRODESEG huérfanos (`chatwoot_api_token` y `chatwoot_webhook_secret`, sin fila de mapeo y con el nombre viejo). Ya no bloquean nada, pero conviene limpiarlos en una tarea aparte.
 
