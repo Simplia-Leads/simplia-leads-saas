@@ -103,7 +103,7 @@ En los 8 sin IA el flujo es: escribir en tablas → `createSettingsCandidate()`,
 
 ### 3.4 Bot conversacional en n8n — punto 9
 
-Instancia externa: `https://primary-production-407f7.up.railway.app`
+Instancia externa: `https://n8n-padre.simpliaconsulting.com`
 
 | Workflow | ID | Nodos |
 | --- | --- | --- |

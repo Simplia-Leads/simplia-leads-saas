@@ -64,7 +64,7 @@ TOKEN = os.environ.get("N8N_API_TOKEN", "").strip()
 if not TOKEN:
     sys.exit("Falta N8N_API_TOKEN en el entorno. Ver N8N_WORKFLOW.md §0.")
 
-BASE = os.environ.get("N8N_HOST", "https://primary-production-407f7.up.railway.app").rstrip("/")
+BASE = os.environ.get("N8N_HOST", "https://n8n-padre.simpliaconsulting.com").rstrip("/")
 
 WORKFLOWS = [
     ("citas", "AxLLw9gXslVlv4Mn"),

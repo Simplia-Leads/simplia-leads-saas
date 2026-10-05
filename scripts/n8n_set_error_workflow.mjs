@@ -22,7 +22,7 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { TECHNICAL_SUPPORT_WORKFLOW_ID } from "./n8n_followup_campaigns_workflow.mjs";
 
-const BASE = process.env.N8N_BASE_URL || "https://primary-production-407f7.up.railway.app";
+const BASE = process.env.N8N_BASE_URL || "https://n8n-padre.simpliaconsulting.com";
 const TOKEN = process.env.N8N_API_TOKEN;
 
 const TARGETS = [

@@ -22,8 +22,8 @@ const H = { apikey: SR, Authorization: `Bearer ${SR}`, "Content-Type": "applicat
 /** Negocio -> su proyecto BRE. La cuenta y el token se resuelven en caliente. */
 /** Webhooks de n8n, uno por objetivo (N8N_WORKFLOW.md). */
 const WEBHOOKS = {
-    appointments: "https://primary-production-407f7.up.railway.app/webhook/a78de2b5-d79a-458d-a7aa-29e6f7ad12be",
-    meetings: "https://primary-production-407f7.up.railway.app/webhook/d0a94982-0199-4cf8-9a10-fc517a470caa",
+    appointments: "https://n8n-padre.simpliaconsulting.com/webhook/a78de2b5-d79a-458d-a7aa-29e6f7ad12be",
+    meetings: "https://n8n-padre.simpliaconsulting.com/webhook/d0a94982-0199-4cf8-9a10-fc517a470caa",
 };
 
 /**

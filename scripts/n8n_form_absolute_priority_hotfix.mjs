@@ -1,6 +1,6 @@
 import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
-const BASE=(process.env.N8N_BASE_URL||"https://primary-production-407f7.up.railway.app").replace(/\/$/,"");
+const BASE=(process.env.N8N_BASE_URL||"https://n8n-padre.simpliaconsulting.com").replace(/\/$/,"");
 const TOKEN=process.env.N8N_API_TOKEN||""; const ID="iyNiZMuWGmkmiRaY"; const APPLY=process.argv.includes("--apply");
 if(!TOKEN) throw new Error("Falta N8N_API_TOKEN");
 async function api(route,opt={}){const r=await fetch(`${BASE}/api/v1${route}`,{...opt,headers:{"X-N8N-API-KEY":TOKEN,"Content-Type":"application/json",...(opt.headers||{})}});const t=await r.text();let b;try{b=t?JSON.parse(t):null}catch{b=t}if(!r.ok)throw new Error(`${r.status}: ${t}`);return b}

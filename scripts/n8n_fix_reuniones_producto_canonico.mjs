@@ -36,7 +36,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { randomUUID } from "node:crypto";
 
-const HOST = process.env.N8N_HOST || "https://primary-production-407f7.up.railway.app";
+const HOST = process.env.N8N_HOST || "https://n8n-padre.simpliaconsulting.com";
 const KEY = process.env.N8N_API_KEY;
 
 const REUNIONES_ID = "wPpki2jnvFZNInw3";

@@ -39,7 +39,7 @@ import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import path from "node:path";
 
-const BASE = (process.env.N8N_BASE_URL || "https://primary-production-407f7.up.railway.app").replace(/\/$/, "");
+const BASE = (process.env.N8N_BASE_URL || "https://n8n-padre.simpliaconsulting.com").replace(/\/$/, "");
 const TOKEN = process.env.N8N_API_TOKEN || "";
 const OUT_DIR = path.resolve(process.cwd(), "n8n", "workflows");
 

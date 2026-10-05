@@ -2,7 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 
 const APPLY = process.argv.includes("--apply");
-const BASE = (process.env.N8N_BASE_URL || process.env.N8N_HOST || "https://primary-production-407f7.up.railway.app").replace(/\/$/, "");
+const BASE = (process.env.N8N_BASE_URL || process.env.N8N_HOST || "https://n8n-padre.simpliaconsulting.com").replace(/\/$/, "");
 const TOKEN = process.env.N8N_API_TOKEN || process.env.N8N_API_KEY || "";
 
 const TARGETS = [

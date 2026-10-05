@@ -53,7 +53,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { ANCLA_SQL, COLUMNA_SQL, HELPERS_JS } from "./n8n_fix_reuniones_producto_canonico.mjs";
 
-const HOST = process.env.N8N_HOST || "https://primary-production-407f7.up.railway.app";
+const HOST = process.env.N8N_HOST || "https://n8n-padre.simpliaconsulting.com";
 const KEY = process.env.N8N_API_KEY;
 if (!KEY) {
     console.error("Falta N8N_API_KEY en el entorno.");

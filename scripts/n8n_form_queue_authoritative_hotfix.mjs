@@ -1,6 +1,6 @@
 import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
-const base=(process.env.N8N_BASE_URL||"https://primary-production-407f7.up.railway.app").replace(/\/$/,"");const token=process.env.N8N_API_TOKEN||"";const id="iyNiZMuWGmkmiRaY";const apply=process.argv.includes("--apply");
+const base=(process.env.N8N_BASE_URL||"https://n8n-padre.simpliaconsulting.com").replace(/\/$/,"");const token=process.env.N8N_API_TOKEN||"";const id="iyNiZMuWGmkmiRaY";const apply=process.argv.includes("--apply");
 async function api(route,opt={}){const r=await fetch(base+"/api/v1"+route,{...opt,headers:{"X-N8N-API-KEY":token,"Content-Type":"application/json",...(opt.headers||{})}});const t=await r.text();const b=t?JSON.parse(t):null;if(!r.ok)throw Error(`${r.status}: ${t}`);return b}
 const wf=await api(`/workflows/${id}`);const gate=wf.nodes.find(x=>x.name==="Form Lead Priority Gate?");const form=wf.nodes.find(x=>x.name==="Compose Form Waitlist Registration");if(!gate||!form)throw Error("Faltan nodos de formulario");
 gate.parameters.conditions.conditions=[{id:"form-lead-queue-authoritative",leftValue:"={{ String(/full\\s+name\\s*:/i.test(String($('Message & Date').first().json.message || '')) && /phone\\s+number\\s*:/i.test(String($('Message & Date').first().json.message || '')) && /email\\s*:/i.test(String($('Message & Date').first().json.message || '')) && /inbox\\s+url\\s*:/i.test(String($('Message & Date').first().json.message || ''))) }}",rightValue:"true",operator:{type:"string",operation:"equals"}}];

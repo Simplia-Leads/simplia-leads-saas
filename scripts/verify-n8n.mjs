@@ -13,7 +13,7 @@
 //
 // Uso:  N8N_API_TOKEN=... npm run verify:n8n
 
-const BASE = process.env.N8N_BASE_URL || "https://primary-production-407f7.up.railway.app";
+const BASE = process.env.N8N_BASE_URL || "https://n8n-padre.simpliaconsulting.com";
 const TOKEN = process.env.N8N_API_TOKEN;
 
 if (!TOKEN) {

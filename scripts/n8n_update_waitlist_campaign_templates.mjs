@@ -1,7 +1,7 @@
 import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 
-const BASE = 'https://primary-production-407f7.up.railway.app';
+const BASE = 'https://n8n-padre.simpliaconsulting.com';
 const TOKEN = process.env.N8N_API_TOKEN || '';
 const ID = 'Bxn74jUny6sLrAa6';
 if (!TOKEN) throw new Error('Falta N8N_API_TOKEN');

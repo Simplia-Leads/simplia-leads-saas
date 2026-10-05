@@ -10,7 +10,7 @@ Este documento existe porque el workflow que describe **no vive en este reposito
 
 Los workflows viven en una instancia n8n en Railway y se pueden **leer** (y en teoría escribir) por su **REST API pública**. No hay MCP de n8n; se usa `curl` con el token. Verificado 2026-07-17.
 
-- **Host**: `https://primary-production-407f7.up.railway.app`
+- **Host**: `https://n8n-padre.simpliaconsulting.com`
 - **Base API**: `/api/v1/` — auth por header **`X-N8N-API-KEY: <token>`**.
 - **Token**: es una **n8n API key** propia (distinta del token de Chatwoot y de Supabase). Es secreta — **no** se commitea en este repo. Guárdala en tu entorno local como `N8N_API_TOKEN` (o pídela al dueño de la instancia). La key que se usó en jul-2026 se compartió por chat y **debe rotarse**.
 - **IDs de workflow**: citas = `AxLLw9gXslVlv4Mn`, reuniones = `wPpki2jnvFZNInw3`, campañas de seguimiento = `ATNXwyxqaiQCwUWG`, manejador de errores = `lwvhKbhFCKEPXJth` (ver §19).
@@ -18,7 +18,7 @@ Los workflows viven en una instancia n8n en Railway y se pueden **leer** (y en t
 
 **Leer / auditar (GET) — recomendado, sin riesgo:**
 ```sh
-export N8N_HOST="https://primary-production-407f7.up.railway.app"
+export N8N_HOST="https://n8n-padre.simpliaconsulting.com"
 export N8N_TOKEN="<n8n api key>"
 # Descarga un workflow completo (nodos, conexiones, settings)
 curl -s -H "X-N8N-API-KEY: $N8N_TOKEN" "$N8N_HOST/api/v1/workflows/AxLLw9gXslVlv4Mn" -o citas.json

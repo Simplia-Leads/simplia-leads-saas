@@ -27,7 +27,7 @@
  *   N8N_API_TOKEN=... node scripts/n8n_technical_support_workflow.mjs --apply
  */
 
-const BASE = process.env.N8N_BASE_URL || "https://primary-production-407f7.up.railway.app";
+const BASE = process.env.N8N_BASE_URL || "https://n8n-padre.simpliaconsulting.com";
 const TOKEN = process.env.N8N_API_TOKEN;
 
 export const WORKFLOW_ID = "lwvhKbhFCKEPXJth";

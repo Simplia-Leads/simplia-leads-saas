@@ -1,0 +1,63 @@
+# Migración de n8n: Railway → n8n-padre.simpliaconsulting.com
+
+**Fecha de inicio:** 2026-10-05. **Estado:** en curso (ver §3).
+**Instrucción del dueño:** migrar todo el SaaS a `n8n-padre.simpliaconsulting.com` y dejar de usar `primary-production-407f7.up.railway.app`.
+
+## 1. Qué es el cambio
+
+Los workflows del SaaS (citas, reuniones, campañas de seguimiento y soporte técnico) corrían en la instancia de Railway. Tienen los mismos IDs, webhook UUIDs y credenciales en `n8n-padre`, así que la migración es un cambio de dominio, no una reimportación. Los webhooks de Chatwoot de cada negocio incluyen el dominio, por eso hay que repuntarlos.
+
+## 2. Qué se cambió en el repo
+
+- `supabase/functions/_shared/n8n.ts`: `N8N_BASE_URL` apunta al dominio nuevo. Lo usan `_shared/n8n-bot-webhook.ts`, `organization-integrations-api` y `google-calendar-oauth-callback`.
+- `supabase/functions/cleanup-expired-trials/index.ts`: fallback al dominio nuevo.
+- `scripts/` y `supabase/`: la URL de Railway se reemplazó por la nueva (fallbacks de `process.env.N8N_BASE_URL`).
+- `N8N_WORKFLOW.md`, `CLAUDE.md` y `docs/architecture/Uso_de_IA_y_Modelo_de_Costos_SimpliaLeads.md`: host actual.
+- `n8n/workflows/*.json`: re-exportados desde `n8n-padre` con `scripts/n8n_export_workflows.mjs` (173/174/16/8 nodos, todos activos).
+- `scripts/n8n_repoint_chatwoot_bot_webhooks.mjs` (nuevo): repunta los webhooks de bot en Chatwoot. Sin `--apply` solo muestra cambios.
+- `docs/architecture/Decision_Tecnica_Docker_Microservicios_2026-08-28.md`: se dejó con la URL de Railway a propósito, es una decisión histórica.
+
+## 3. Operaciones en vivo
+
+| Paso | Estado |
+|---|---|
+| Activar citas, reuniones y errores técnicos en `n8n-padre` | Hecho |
+| Secreto `N8N_API_KEY` de Supabase con el token de `n8n-padre` | Hecho |
+| `.env.qa` con el token y la URL nuevos (archivo ignorado por git) | Hecho |
+| Desplegar `organization-integrations-api`, `google-calendar-oauth-callback` y `cleanup-expired-trials` | Hecho (`verify_jwt` verificado: `true`, `false`, `false`) |
+| UPDATE de `integration_project_ids.metadata.webhookUrl` (5 filas) | Hecho (0 filas con la URL vieja) |
+| Repuntar webhooks de Chatwoot de citas (3 negocios) | Hecho |
+| Apagar en Railway `citas` (`AxLLw9gXslVlv4Mn`) | Hecho |
+| Activar en `n8n-padre` y apagar en Railway la campaña de seguimiento (`ATNXwyxqaiQCwUWG`) | Hecho |
+| Reconectar Test 3 (`d9df8297`) a `chatwoot-test1` cuenta 1 con token nuevo | Hecho (guardado 2026-10-05 18:29 UTC, token termina en `bYoi`) |
+| Reconectar Test 4 (`50721c72`) a `chatwoot-test2` cuenta **2** | Hecho (token termina en `duZ9`, cuenta 2) |
+| Conectar PRODESEG (`9defe45f`) a Chatwoot Cloud, cuenta `186609` | **Bloqueado**: choque de nombres en Vault (ver §4.2) |
+| Apagar en Railway `reuniones` (`wPpki2jnvFZNInw3`) y `errores técnicos` (`lwvhKbhFCKEPXJth`) | **Pendiente**: siguen activos en Railway hasta cerrar lo anterior |
+
+Mapeo de negocios verificado contra la base el 2026-10-05: Test 3 Leads SaaS = `d9df8297`, Test 4 = `50721c72`, Bolsa De Valores Quito = `f2a8bf27`, Seguros Suarez = `edd92cc3`, PRODESEG = `9defe45f`.
+
+## 4. Pendientes y cómo resolverlos
+
+Las dos reconexiones se hacen desde `/admin` con la sesión y el MFA del dueño. El flujo es el mismo que ya funcionó con Test 3, y como las Edge Functions están desplegadas con la URL nueva, los webhooks se crean apuntando a `n8n-padre`.
+
+1. **Test 4.** `/admin` → Empresas → Suscripciones → Test 4 → "Conexión de Chatwoot" → "Cambiar conexión". URL: `https://chatwoot-test2.simpliaconsulting.com/app/accounts/2/profile/settings`. Token: el token de Test 4 que se entregó para esta migración. Si la UI rechaza el guardado, copiar el mensaje exacto de error.
+2. **PRODESEG (bloqueado).** Mismo flujo con la instancia por defecto de Cloud (URL vacía), account ID `186609` y el token de Cloud. Al guardar falla con `duplicate key value violates unique constraint "secrets_name_idx"`. Causa, verificada en la base el 2026-10-05:
+   - Los nombres de secretos en Vault son `org:<organization_id>:<clave>` y son únicos. El secreto `org:9defe45f…:openai_api_key_app` (creado 2026-09-18) está mapeado a **Test 4** (`50721c72`), no a PRODESEG. Por eso PRODESEG no puede crear el suyo.
+   - Dos secretos huérfanos de PRODESEG (`chatwoot_api_token` y `chatwoot_webhook_secret`, sin fila de mapeo) ocupan sus nombres y bloquearán el paso de Chatwoot aunque la clave de OpenAI se resuelva.
+   - Arreglo propuesto, solo metadatos (no cambia valores), a ejecutar por el dueño en el SQL Editor de Supabase: renombrar el secreto mapeado a Test 4 con su nombre correcto, y renombrar los dos huérfanos con prefijo `orphan:` y la fecha, para conservarlos. Después, repetir el guardado en `/admin`.
+   - Nota: el asistente no pudo ejecutar este cambio porque el clasificador de seguridad lo denegó (escritura en el almacén de secretos).
+3. Cuando ambos estén guardados: correr `node scripts/n8n_repoint_chatwoot_bot_webhooks.mjs` (dry-run) y, si lista webhooks, luego con `--apply`. Después apagar `reuniones` y `soporte-tecnico` en Railway y verificar que las ejecuciones nuevas aparecen en `n8n-padre` y ninguna en Railway.
+4. Tokens que se pegaron en el chat durante la migración: conviene rotarlos en Chatwoot una vez terminada la migración.
+
+## 5. Negativos y lecciones
+
+- **Instancias de Chatwoot caídas**: `chatwoot-test2/3/4` respondieron 503 "no available server" al inicio. Mientras estuvieron caídas no se pudo repuntar nada. No apagar Railway antes de repuntar.
+- **Token de Chatwoot recreado**: al recrear el contenedor cambió el token, y el repuntado devuelve 401. Es el caso documentado en `CLAUDE.md` (reconectar desde `/admin`).
+- **Forma de respuesta de Chatwoot**: `GET /webhooks` devuelve `payload.webhooks`, no un arreglo en la raíz.
+
+## 6. Verificación
+
+- `npm run verify:n8n` contra `n8n-padre`: todos los checks en verde en citas, reuniones, campañas y soporte.
+- `npm run test:unit`: pasa.
+- `npm run typecheck:functions`: pasa (99 archivos).
+- Pendiente tras cerrar §4: confirmar con un mensaje real de prueba que la respuesta sale desde `n8n-padre`.

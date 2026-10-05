@@ -6234,25 +6234,13 @@
     "workflowPublishHistory": [
       {
         "event": "activated",
-        "id": 1145,
-        "userId": "f8b9e9bb-6918-40f2-a49c-27bd721a7e8a",
-        "workflowId": "wPpki2jnvFZNInw3"
-      },
-      {
-        "event": "deactivated",
-        "id": 1146,
-        "userId": "f8b9e9bb-6918-40f2-a49c-27bd721a7e8a",
-        "workflowId": "wPpki2jnvFZNInw3"
-      },
-      {
-        "event": "activated",
-        "id": 1147,
+        "id": 1049,
         "userId": "f8b9e9bb-6918-40f2-a49c-27bd721a7e8a",
         "workflowId": "wPpki2jnvFZNInw3"
       }
     ]
   },
-  "activeVersionId": "6c173b69-6c7a-43f9-8355-252d248ce92e",
+  "activeVersionId": "cbbb1b27-2ecf-4c47-b18f-47ac48124ca5",
   "connections": {
     "Agent?": {
       "main": [
@@ -12703,5 +12691,5 @@
   "sourceWorkflowId": null,
   "staticData": null,
   "tags": [],
-  "versionCounter": 250
+  "versionCounter": 239
 }

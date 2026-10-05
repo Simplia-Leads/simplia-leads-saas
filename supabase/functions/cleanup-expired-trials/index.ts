@@ -460,7 +460,7 @@ serve(async (req) => {
                 if (googleCredentialId && n8nApiKey) {
                     try {
                         const deleteCredentialResponse = await fetch(
-                            `${cleanText(Deno.env.get("N8N_BASE_URL")) || "https://primary-production-407f7.up.railway.app"}/api/v1/credentials/${googleCredentialId}`,
+                            `${cleanText(Deno.env.get("N8N_BASE_URL")) || "https://n8n-padre.simpliaconsulting.com"}/api/v1/credentials/${googleCredentialId}`,
                             {
                                 method: "DELETE",
                                 headers: { "X-N8N-API-KEY": n8nApiKey },

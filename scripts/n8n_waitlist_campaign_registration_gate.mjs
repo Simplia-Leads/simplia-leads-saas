@@ -1,7 +1,7 @@
 import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 
-const base = (process.env.N8N_BASE_URL || "https://primary-production-407f7.up.railway.app").replace(/\/$/, "");
+const base = (process.env.N8N_BASE_URL || "https://n8n-padre.simpliaconsulting.com").replace(/\/$/, "");
 const token = process.env.N8N_API_TOKEN || "";
 const id = "Bxn74jUny6sLrAa6";
 const apply = process.argv.includes("--apply");

@@ -44,7 +44,7 @@ import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
 
-const BASE = process.env.N8N_BASE_URL || "https://primary-production-407f7.up.railway.app";
+const BASE = process.env.N8N_BASE_URL || "https://n8n-padre.simpliaconsulting.com";
 const TOKEN = process.env.N8N_API_TOKEN;
 const WORKFLOW_ID = "AxLLw9gXslVlv4Mn"; // citas
 const BACKUP_DIR = path.join(import.meta.dirname, ".n8n_backups");

@@ -19,7 +19,7 @@ import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { CAPTURE_RAW_BODY_CODE, VERIFY_SIGNATURE_CODE } from "./n8n/chatwoot-signature-code.mjs";
 
-const BASE = process.env.N8N_BASE_URL || "https://primary-production-407f7.up.railway.app";
+const BASE = process.env.N8N_BASE_URL || "https://n8n-padre.simpliaconsulting.com";
 const TOKEN = process.env.N8N_API_TOKEN;
 const WORKFLOWS = { citas: "AxLLw9gXslVlv4Mn", reuniones: "wPpki2jnvFZNInw3" };
 const TECHNICAL_SUPPORT_ID = "lwvhKbhFCKEPXJth";
