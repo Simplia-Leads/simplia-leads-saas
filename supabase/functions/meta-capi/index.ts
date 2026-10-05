@@ -2,6 +2,10 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { toJson } from "../_shared/db-typing.ts";
+import {
+    buildCapiPayload as buildSharedCapiPayload,
+    type MetaEventKind,
+} from "../_shared/meta-capi-payload.ts";
 import type { Database } from "../_shared/database.types.ts";
 import {
     deleteMetaAccessToken,
@@ -24,6 +28,7 @@ type SupabaseClient = ReturnType<typeof createClient<Database>>;
 type UnknownRecord = Record<string, any>;
 
 const DEFAULT_ACCOUNT_ID = 0;
+const ORIGIN_SYSTEM = "crm_saas";
 
 const cleanText = (value: unknown) => String(value ?? "").trim();
 
@@ -67,35 +72,6 @@ const normalizeChannel = (value: unknown, fallback: string) => {
         .replace(/\s+/g, "_")
         .toLowerCase();
     return text || fallback;
-};
-
-const normalizeEmail = (value: unknown) =>
-    cleanText(value).toLowerCase();
-
-const normalizePhone = (value: unknown) => {
-    let text = cleanText(value).replace(/\D/g, "");
-    if (text.startsWith("09") && text.length === 10) {
-        text = `593${text.slice(1)}`;
-    }
-    return text;
-};
-
-const normalizeNameText = (value: unknown) =>
-    cleanText(value)
-        .toLowerCase()
-        .normalize("NFD")
-        .replace(/[\u0300-\u036f]/g, "");
-
-const splitFullName = (value: unknown) => {
-    const clean = normalizeNameText(value)
-        .replace(/[^a-zñ\s]/g, "")
-        .replace(/\s+/g, " ")
-        .trim();
-    const parts = clean.split(" ").filter(Boolean);
-    return {
-        firstName: parts[0] || "",
-        lastName: parts.length > 1 ? parts.slice(1).join(" ") : "",
-    };
 };
 
 const sha256Hex = async (value: string) => {
@@ -145,8 +121,12 @@ const toPublicConfig = (config: UnknownRecord | null) => {
         appointmentStatus: cleanText(config?.appointment_status) || "scheduled",
         actionSource: cleanText(config?.action_source) || "website",
         defaultChannel: cleanText(config?.default_channel) || "whatsapp",
-        clientUserAgent: cleanText(config?.client_user_agent) || "Mozilla/5.0",
+        clientUserAgent: cleanText(config?.client_user_agent),
         testEventCode: cleanText(config?.test_event_code),
+        whatsappBusinessAccountId: cleanText(config?.whatsapp_business_account_id),
+        pageId: cleanText(config?.page_id),
+        messagingDatasetId: cleanText(config?.messaging_dataset_id),
+        originSystem: ORIGIN_SYSTEM,
         enabled: config?.enabled !== false,
         configuredAt: cleanText(config?.configured_at),
         updatedAt: cleanText(config?.updated_at),
@@ -253,90 +233,140 @@ const extractLead = (body: UnknownRecord) => {
     };
 };
 
-const buildCapiPayload = async (config: UnknownRecord, body: UnknownRecord, eventKind: string) => {
-    const publicConfig = toPublicConfig(config);
-    const lead = extractLead(body);
-    const normalizedEmail = normalizeEmail(lead.email);
-    const normalizedPhone = normalizePhone(lead.phone);
-    const nameParts = splitFullName(lead.fullName);
-    const channel = normalizeChannel(body.channel || body.canal || body.sourceChannel, publicConfig.defaultChannel);
-    const appointmentDate = cleanText(body.appointmentDate || body.appointment_date || body.fecha_visita || body.fecha_monto_operacion);
-    const appointmentTime = cleanText(body.appointmentTime || body.appointment_time || body.hora_visita);
-    const meetingId = cleanText(lead.meetingId || lead.conversationId || crypto.randomUUID());
-    const eventName = cleanText(body.eventName || body.event_name || publicConfig.eventName) || "Schedule";
+const CONVERSATION_COLUMNS = [
+    "chatwoot_conversation_id",
+    "external_lead_id",
+    "nombre_completo",
+    "celular",
+    "correo",
+    "ciudad",
+    "canal",
+    "channel_type",
+    "monto_operacion",
+    "fecha_monto_operacion",
+    "fecha_visita",
+    "hora_visita",
+].join(",");
 
-    const userData: UnknownRecord = {};
-    if (normalizedEmail) userData.em = [await sha256Hex(normalizedEmail)];
-    if (normalizedPhone) userData.ph = [await sha256Hex(normalizedPhone)];
-    if (nameParts.firstName) userData.fn = [await sha256Hex(nameParts.firstName)];
-    if (nameParts.lastName) userData.ln = [await sha256Hex(nameParts.lastName)];
-    userData.client_user_agent = cleanText(lead.clientUserAgent || publicConfig.clientUserAgent) || "Mozilla/5.0";
-    if (lead.conversationId) userData.external_id = [await sha256Hex(lead.conversationId)];
+const asConversationId = (value: unknown) => {
+    const numeric = Number(cleanText(value));
+    return Number.isFinite(numeric) ? numeric : null;
+};
 
-    if (!userData.em && !userData.ph && !userData.fn && !userData.ln) {
-        return {
-            shouldSend: false,
-            reason: "Not enough user data for Meta CAPI. Missing email, phone, or full name.",
-            eventId: "",
-            payload: null,
-            conversationId: lead.conversationId,
-            meetingId,
-            testMode: false,
-        };
+// El navegador manda muy pocos datos del lead. Leer la conversacion del negocio aqui es lo
+// que permite enviar monto, ciudad, fecha real e identidad. Siempre filtrado por
+// organization_id: dos Chatwoot self-hosted pueden repetir el mismo chatwoot_conversation_id.
+const readConversationContext = async (
+    supabase: SupabaseClient,
+    organizationId: string,
+    conversationId: unknown,
+) => {
+    const numericId = asConversationId(conversationId);
+    if (numericId === null || !cleanText(organizationId)) return {} as UnknownRecord;
+
+    const { data, error } = await supabase
+        .schema("cw")
+        .from("conversations_current_v2")
+        .select(CONVERSATION_COLUMNS)
+        .eq("organization_id", organizationId)
+        .eq("chatwoot_conversation_id", numericId)
+        .maybeSingle();
+
+    if (error) {
+        console.error("No se pudo leer la conversacion para Meta CAPI:", error);
+        return {} as UnknownRecord;
     }
 
-    const dateKey = appointmentDate || new Date().toISOString().slice(0, 10);
-    const eventId = [
-        eventName.toLowerCase(),
-        publicConfig.systemName.toLowerCase().replace(/\s+/g, "_"),
-        channel,
-        dateKey,
-        meetingId,
-    ].join("_");
+    return asObject(data);
+};
 
-    const payload: UnknownRecord = {
-        data: [{
-            event_name: eventName,
-            event_time: Math.floor(Date.now() / 1000),
-            action_source: publicConfig.actionSource,
-            event_source_url: publicConfig.eventSourceUrl,
-            event_id: eventId,
-            user_data: userData,
-            custom_data: {
-                source: publicConfig.source,
-                system: publicConfig.systemName,
-                origin_system: "crm_saas",
-                appointment_status: publicConfig.appointmentStatus,
-                channel,
-                appointment_date: appointmentDate,
-                appointment_time: appointmentTime,
-                conversation_id: lead.conversationId,
-                meeting_id: meetingId,
-                event_kind: eventKind,
-            },
-        }],
-    };
+// Chatwoot guarda el identificador del clic del anuncio (`ctwa_clid`) en el primer mensaje
+// entrante de la conversacion. Es la senal de match mas fuerte cuando el lead llego de un
+// anuncio de Click-to-WhatsApp.
+const readAdReferral = async (
+    supabase: SupabaseClient,
+    organizationId: string,
+    conversationId: unknown,
+) => {
+    const numericId = asConversationId(conversationId);
+    if (numericId === null || !cleanText(organizationId)) return {} as UnknownRecord;
 
-    // El test_event_code existe SOLO para el botón "Probar test". Antes se
-    // aplicaba también a las citas y ventas reales con solo estar guardado en la
-    // config, así que un negocio que lo pegó una vez para probar dejaba TODAS sus
-    // conversiones reales entrando al Test Events Tool de Meta en vez de contar
-    // como conversiones de producción — silenciosamente y para siempre.
-    // Un evento real nunca lleva test_event_code, esté o no guardado.
-    const testEventCode = eventKind === "test"
-        ? cleanText(body.testEventCode || body.test_event_code || publicConfig.testEventCode)
-        : "";
-    if (testEventCode) payload.test_event_code = testEventCode;
+    const { data, error } = await supabase
+        .schema("cw")
+        .from("messages_v2")
+        .select("content_attributes")
+        .eq("organization_id", organizationId)
+        .eq("chatwoot_conversation_id", numericId)
+        .not("content_attributes->referral->>ctwa_clid", "is", null)
+        .order("created_at_chatwoot", { ascending: true })
+        .limit(1)
+        .maybeSingle();
 
-    return {
-        shouldSend: true,
-        reason: "",
-        eventId,
-        payload,
-        conversationId: lead.conversationId,
-        meetingId,
-        testMode: Boolean(testEventCode),
-    };
+    if (error) {
+        console.error("No se pudo leer el referral del anuncio para Meta CAPI:", error);
+        return {} as UnknownRecord;
+    }
+
+    return asObject(asObject(asObject(data).content_attributes).referral);
+};
+
+const buildCapiPayload = async (
+    supabase: SupabaseClient,
+    organizationId: string,
+    config: UnknownRecord,
+    body: UnknownRecord,
+    eventKind: MetaEventKind,
+) => {
+    const publicConfig = toPublicConfig(config);
+    const lead = extractLead(body);
+    const conversation = await readConversationContext(supabase, organizationId, lead.conversationId);
+    const referral = eventKind === "test"
+        ? {} as UnknownRecord
+        : await readAdReferral(supabase, organizationId, lead.conversationId);
+
+    return await buildSharedCapiPayload({
+        kind: eventKind,
+        config: publicConfig,
+        lead: {
+            conversationId: lead.conversationId,
+            meetingId: lead.meetingId,
+            identityKey: conversation.external_lead_id,
+            fullName: lead.fullName || conversation.nombre_completo,
+            email: lead.email || conversation.correo,
+            phone: lead.phone || conversation.celular,
+            city: conversation.ciudad,
+            channel: normalizeChannel(
+                body.channel || body.canal || body.sourceChannel || conversation.canal || conversation.channel_type,
+                publicConfig.defaultChannel,
+            ),
+        },
+        sale: {
+            amountRaw: body.amountRaw ?? body.monto_operacion ?? conversation.monto_operacion,
+            amountNumber: body.value ?? body.amount,
+            date: body.saleDate
+                ?? body.fecha_monto_operacion
+                ?? conversation.fecha_monto_operacion
+                ?? body.appointmentDate,
+        },
+        appointment: {
+            date: body.appointmentDate ?? body.appointment_date ?? body.fecha_visita ?? conversation.fecha_visita,
+            time: body.appointmentTime ?? body.appointment_time ?? body.hora_visita ?? conversation.hora_visita,
+        },
+        attribution: {
+            ctwaClid: referral.ctwa_clid,
+            adSourceId: referral.source_id,
+            adSourceUrl: referral.source_url,
+            adHeadline: referral.headline,
+            clientUserAgent: lead.clientUserAgent,
+            fbp: body.fbp,
+            fbc: body.fbc,
+        },
+        occurredAt: body.occurredAt ?? body.occurred_at,
+        explicitEventName: body.eventName ?? body.event_name,
+        // El test_event_code existe SOLO para el boton "Probar test": un evento real nunca lo
+        // lleva, este o no guardado en la config (el modulo compartido lo garantiza).
+        testEventCode: body.testEventCode ?? body.test_event_code,
+    });
 };
 
 const logCapiEvent = async (
@@ -404,7 +434,7 @@ const handleSendEvent = async (
     accountId: number,
     organizationId: string,
     body: UnknownRecord,
-    eventKind: "appointment" | "sale" | "test",
+    eventKind: MetaEventKind,
 ) => {
     const config = await readMetaCapiConfig(supabase, organizationId);
     if (!config || config.enabled === false || !cleanText(config.dataset_id) || !normalizeAccessToken(config.access_token)) {
@@ -426,7 +456,7 @@ const handleSendEvent = async (
         });
     }
 
-    const built = await buildCapiPayload(config, body, eventKind);
+    const built = await buildCapiPayload(supabase, organizationId, config, body, eventKind);
     if (!built.shouldSend || !built.payload) {
         await logCapiEvent(supabase, {
             accountId,
@@ -449,7 +479,7 @@ const handleSendEvent = async (
 
     try {
         const resolvedToken = await getMetaAccessToken(supabase, organizationId, "meta_capi_access_token", config.access_token);
-        const responsePayload = await sendPayloadToMeta({ ...config, access_token: resolvedToken }, built.payload);
+        const responsePayload = await sendPayloadToMeta({ ...config, access_token: resolvedToken }, built.payload, built.datasetId);
         await logCapiEvent(supabase, {
             accountId,
             organizationId,
