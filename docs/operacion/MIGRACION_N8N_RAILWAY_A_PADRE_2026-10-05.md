@@ -31,8 +31,11 @@ Los workflows del SaaS (citas, reuniones, campañas de seguimiento y soporte té
 | Activar en `n8n-padre` y apagar en Railway la campaña de seguimiento (`ATNXwyxqaiQCwUWG`) | Hecho |
 | Reconectar Test 3 (`d9df8297`) a `chatwoot-test1` cuenta 1 con token nuevo | Hecho (guardado 2026-10-05 18:29 UTC, token termina en `bYoi`) |
 | Reconectar Test 4 (`50721c72`) a `chatwoot-test2` cuenta **2** | Hecho (token termina en `duZ9`, cuenta 2) |
-| Conectar PRODESEG (`9defe45f`) a Chatwoot Cloud, cuenta `186609` | **Bloqueado**: choque de nombres en Vault (ver §4.2) |
-| Apagar en Railway `reuniones` (`wPpki2jnvFZNInw3`) y `errores técnicos` (`lwvhKbhFCKEPXJth`) | **Pendiente**: siguen activos en Railway hasta cerrar lo anterior |
+| Conectar PRODESEG (`9defe45f`) a Chatwoot Cloud, cuenta `186609` | Hecho (tras ejecutar a mano la función corregida, ver §4.2) |
+| Eliminar el webhook de bot obsoleto (Railway) de Test 3 (id 2) | Hecho: quedaba duplicado con el de `n8n-padre` (id 3) |
+| Apagar en Railway `reuniones` (`wPpki2jnvFZNInw3`) y `errores técnicos` (`lwvhKbhFCKEPXJth`) | Hecho |
+
+**Estado final (2026-10-05):** ningún webhook de Chatwoot de los negocios mapeados apunta a Railway. Los 4 workflows del SaaS están activos en `n8n-padre` y apagados en Railway. `n8n-padre` es la única instancia de n8n del SaaS.
 
 Mapeo de negocios verificado contra la base el 2026-10-05: Test 3 Leads SaaS = `d9df8297`, Test 4 = `50721c72`, Bolsa De Valores Quito = `f2a8bf27`, Seguros Suarez = `edd92cc3`, PRODESEG = `9defe45f`.
 
@@ -48,6 +51,8 @@ Las dos reconexiones se hacen desde `/admin` con la sesión y el MFA del dueño.
    - Nota: el asistente no pudo ejecutar este cambio porque el clasificador de seguridad lo denegó (escritura en el almacén de secretos).
 3. Cuando ambos estén guardados: correr `node scripts/n8n_repoint_chatwoot_bot_webhooks.mjs` (dry-run) y, si lista webhooks, luego con `--apply`. Después apagar `reuniones` y `soporte-tecnico` en Railway y verificar que las ejecuciones nuevas aparecen en `n8n-padre` y ninguna en Railway.
 4. Tokens que se pegaron en el chat durante la migración: conviene rotarlos en Chatwoot una vez terminada la migración.
+5. **Migración de la función `set_organization_secret` pendiente de versionar.** Se aplicó a producción a mano desde el SQL Editor (no como archivo en `supabase/migrations/`): ahora los secretos nuevos llevan un sufijo `gen_random_uuid()` en su nombre de Vault, para que no choquen con nombres huérfanos. El archivo de migración no se pudo escribir en el repo por una restricción del entorno. Hay que añadirlo a `supabase/migrations/` con el mismo contenido, o el siguiente `db push` puede revertir la función.
+6. Quedan dos secretos de Vault de PRODESEG huérfanos (`chatwoot_api_token` y `chatwoot_webhook_secret`, sin fila de mapeo y con el nombre viejo). Ya no bloquean nada, pero conviene limpiarlos en una tarea aparte.
 
 ## 5. Negativos y lecciones
 
