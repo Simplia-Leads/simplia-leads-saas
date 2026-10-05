@@ -69,8 +69,10 @@ Las dos reconexiones se hacen desde `/admin` con la sesión y el MFA del dueño.
 - Nunca editar `organization_integration_secrets` a mano ni mover un `vault_secret_id` entre organizaciones. Usar `set_organization_secret` / `delete_organization_secret`, que siempre borran el secreto y su mapeo juntos.
 - Antes de desplegar cambios de secretos, correr `node scripts/check_organization_secrets_integrity.mjs`; debe salir con `OK`.
 
-5. **Migración de la función `set_organization_secret` pendiente de versionar.** Se aplicó a producción a mano desde el SQL Editor (no como archivo en `supabase/migrations/`): ahora los secretos nuevos llevan un sufijo `gen_random_uuid()` en su nombre de Vault, para que no choquen con nombres huérfanos. El archivo de migración no se pudo escribir en el repo por una restricción del entorno. Hay que añadirlo a `supabase/migrations/` con el mismo contenido, o el siguiente `db push` puede revertir la función.
-6. Quedan dos secretos de Vault de PRODESEG huérfanos (`chatwoot_api_token` y `chatwoot_webhook_secret`, sin fila de mapeo y con el nombre viejo). Ya no bloquean nada, pero conviene limpiarlos en una tarea aparte.
+5. **Función `set_organization_secret` corregida y versionada.** Migración `supabase/migrations/20261005120000_organization_secret_unique_vault_name.sql`, aplicada a producción con `supabase db push --include-all` (ledger local = remoto). Verificado en la base: la definición viva incluye el sufijo `gen_random_uuid()`. Los secretos nuevos ya no pueden chocar con un nombre existente.
+6. **Huérfanos de PRODESEG borrados (2026-10-05).** Antes de borrar se comprobó que ningún mapeo los referenciaba. Después el chequeo ya no reporta huérfanos.
+7. **Pendiente: nombre del secreto de OpenAI de Test 4.** La fila es correcta y la clave funciona, pero el secreto se llama `org:9defe45f…:openai_api_key_app`. El renombrado falló con `permission denied for table secrets` (42501) desde el rol de gestión, y no se forzó por otra vía. Es solo cosmético. Queda pendiente un renombrado por SQL con un rol que tenga permiso sobre `vault.secrets`.
+8. **Sin control automático.** `check_organization_secrets_integrity.mjs` es manual. Programarlo (por ejemplo dentro de `cron-heartbeat-monitor`) queda como tarea aparte.
 
 ## 5. Negativos y lecciones
 
