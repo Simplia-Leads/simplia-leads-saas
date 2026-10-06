@@ -4619,12 +4619,22 @@ export type Database = {
           token_last_four: string
           updated_at: string
           organization_id: string
+          whatsapp_business_account_id: string | null
+          page_id: string | null
+          messaging_dataset_id: string | null
+          sweeper_enabled: boolean
+          sweeper_lead_enabled: boolean
         }
         Insert: {
           access_token?: string | null
           account_id?: number
           action_source?: string
           appointment_status?: string
+          whatsapp_business_account_id?: string | null
+          page_id?: string | null
+          messaging_dataset_id?: string | null
+          sweeper_enabled?: boolean
+          sweeper_lead_enabled?: boolean
           client_user_agent?: string
           configured_at?: string
           configured_by?: string | null

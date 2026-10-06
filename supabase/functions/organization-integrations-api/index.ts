@@ -287,7 +287,7 @@ const WEBHOOK_SUBSCRIPTIONS = [
 const getPendingMetaConfig = async (supabase: SupabaseClient, organizationId: string) => {
     const { data } = await supabase
         .from("organization_pending_meta_configs")
-        .select("ad_account_id, access_token, dataset_id, event_source_url, system_name")
+        .select("ad_account_id, access_token, dataset_id, event_source_url, system_name, whatsapp_business_account_id")
         .eq("organization_id", organizationId)
         .maybeSingle();
     return (data as UnknownRecord | null) ?? null;
