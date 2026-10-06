@@ -56,6 +56,7 @@ import { CATALOG_DEFAULT_LIMITS, validateCatalogItems, type CatalogItem } from "
 import { emptyQualifyingTree, validateQualifyingTree, type QualifyingTree } from "@/domain/bre/qualifyingTree";
 import { collectQualifyingWarnings, qualifyingQuestionNumbering } from "@/domain/bre/qualifyingWarnings";
 import { CatalogEditor } from "@/shared/ui/catalog/CatalogEditor";
+import { MetaWhatsAppAttributionInfo } from "@/components/meta/MetaWhatsAppAttributionInfo";
 import { QualifyingTreeEditor } from "@/shared/ui/qualifying/QualifyingTreeEditor";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
@@ -2962,6 +2963,9 @@ const MetaCapiCard = ({
     onSaved: () => void;
 }) => {
     const [datasetId, setDatasetId] = useState("");
+    // La cuenta de WhatsApp es opcional: es lo que luego permite saber de que anuncio vino
+    // cada cliente. Si se deja vacia, el negocio la puede agregar despues desde Integraciones.
+    const [whatsappAccountId, setWhatsappAccountId] = useState("");
     const [saving, setSaving] = useState(false);
     const websiteUrl = project.sources.find((source) => source.type === "website")?.url || "";
 
@@ -2969,7 +2973,7 @@ const MetaCapiCard = ({
         if (!websiteUrl) return;
         setSaving(true);
         try {
-            await savePendingMetaCapi(datasetId.trim(), websiteUrl, project.name);
+            await savePendingMetaCapi(datasetId.trim(), websiteUrl, project.name, whatsappAccountId.trim());
             toast.success("Meta CAPI guardado");
             onSaved();
         } catch (err) {
@@ -3006,6 +3010,24 @@ const MetaCapiCard = ({
                     <div className="space-y-2">
                         <Label htmlFor="meta-dataset-id">Dataset ID</Label>
                         <Input id="meta-dataset-id" value={datasetId} onChange={(event) => setDatasetId(event.target.value)} disabled={!websiteUrl || saving} />
+                    </div>
+                    <div className="space-y-2">
+                        <div className="flex items-center gap-1.5">
+                            <Label htmlFor="meta-waba-id">Cuenta de WhatsApp</Label>
+                            <Badge variant="outline" className="text-[10px] font-normal">Opcional</Badge>
+                            <MetaWhatsAppAttributionInfo />
+                        </div>
+                        <Input
+                            id="meta-waba-id"
+                            value={whatsappAccountId}
+                            onChange={(event) => setWhatsappAccountId(event.target.value)}
+                            placeholder="Ejemplo: 1373881631540826"
+                            disabled={!websiteUrl || saving}
+                        />
+                        <p className="text-xs text-muted-foreground">
+                            Si la llenas, Meta puede relacionar cada cita y cada venta con el anuncio del que
+                            salió el cliente. La puedes agregar o cambiar después desde Integraciones.
+                        </p>
                     </div>
                     <p className="text-xs text-muted-foreground">
                         event_source_url y system_name se completan automáticamente: {websiteUrl || "sin sitio web"} / {project.name}.

@@ -13,6 +13,7 @@ import { PasswordInput } from "@/shared/ui/forms/PasswordInput";
 import { getGuayaquilDateString } from "@/lib/guayaquilTime";
 import { useChatwootAccountId } from "@/hooks/useChatwootAccountId";
 import { useMetaCapiConfig } from "@/hooks/useMetaCapiConfig";
+import { MetaWhatsAppAttributionInfo } from "@/components/meta/MetaWhatsAppAttributionInfo";
 import {
     META_CAPI_DEFAULT_CONFIG,
     META_CAPI_DEFAULT_TEST_EVENT,
@@ -324,16 +325,20 @@ export const MetaCapiConfigCard = () => {
                         <div className="flex items-start gap-2">
                             <MessageCircle className="mt-0.5 h-4 w-4 text-emerald-600" />
                             <div>
-                                <p className="text-sm font-medium">Atribución de anuncios de WhatsApp (opcional)</p>
+                                <div className="flex items-center gap-1.5">
+                                    <p className="text-sm font-medium">Saber qué anuncio trajo a cada cliente (opcional)</p>
+                                    <MetaWhatsAppAttributionInfo />
+                                </div>
                                 <p className="mt-1 text-xs text-muted-foreground">
-                                    Llénalos solo si haces anuncios de clic a WhatsApp. Sin esto los eventos igual
-                                    llegan a Meta, pero no se pueden atribuir al anuncio que trajo al cliente.
+                                    Si llenas la cuenta de WhatsApp, Meta puede relacionar cada cita y cada venta con
+                                    el anuncio del que salió el cliente. Si lo dejas vacío funciona igual que hoy: las
+                                    citas y ventas se le avisan a Meta, pero sin saber de qué anuncio vinieron.
                                 </p>
                             </div>
                         </div>
                         <div className="mt-3 grid gap-4 lg:grid-cols-3">
                             <div className={fieldClassName}>
-                                <Label htmlFor="meta-capi-waba-id">ID de la cuenta de WhatsApp Business</Label>
+                                <Label htmlFor="meta-capi-waba-id">Cuenta de WhatsApp</Label>
                                 <Input
                                     id="meta-capi-waba-id"
                                     value={form.whatsappBusinessAccountId || ""}
@@ -342,11 +347,11 @@ export const MetaCapiConfigCard = () => {
                                     disabled={configLoading || savingConfig}
                                 />
                                 <p className="text-xs text-muted-foreground">
-                                    En Meta Business Suite → Configuración → Cuentas de WhatsApp.
+                                    Meta Business Suite → Configuración del negocio → Cuentas de WhatsApp.
                                 </p>
                             </div>
                             <div className={fieldClassName}>
-                                <Label htmlFor="meta-capi-page-id">ID de la página de Facebook</Label>
+                                <Label htmlFor="meta-capi-page-id">Página de Facebook</Label>
                                 <Input
                                     id="meta-capi-page-id"
                                     value={form.pageId || ""}
@@ -359,13 +364,12 @@ export const MetaCapiConfigCard = () => {
                                 </p>
                             </div>
                             <div className={fieldClassName}>
-                                <Label>Conjunto de datos de WhatsApp</Label>
+                                <Label>Conexión con Meta</Label>
                                 <div className="flex h-10 items-center rounded-md border bg-muted/40 px-3 text-sm">
-                                    {effectiveConfig.messagingDatasetId || "Se crea al guardar"}
+                                    {effectiveConfig.messagingDatasetId ? "Lista" : "Se arma sola al guardar"}
                                 </div>
                                 <p className="text-xs text-muted-foreground">
-                                    Lo creamos nosotros sobre tu cuenta de WhatsApp Business al guardar; no se puede
-                                    crear desde Events Manager.
+                                    La preparamos nosotros con la cuenta que pusiste; no hay nada que escribir aquí.
                                 </p>
                             </div>
                         </div>

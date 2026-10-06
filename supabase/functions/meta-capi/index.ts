@@ -199,9 +199,9 @@ const saveMetaCapiConfig = async (
         if (resolved.datasetId) {
             messagingDatasetId = resolved.datasetId;
             messagingDatasetNotice = resolved.created
-                ? `Se creó el conjunto de datos de WhatsApp ${resolved.datasetId}. `
-                    + "Desde ahora las conversiones de WhatsApp se pueden atribuir al anuncio."
-                : `Se vinculó el conjunto de datos de WhatsApp que ya existía (${resolved.datasetId}).`;
+                ? "Listo. Desde ahora Meta puede saber de qué anuncio salió cada cliente que te "
+                    + "escribe por WhatsApp."
+                : "Listo. Enlazamos la cuenta de WhatsApp que ya tenías preparada en Meta.";
         } else {
             // No se bloquea el guardado: el negocio queda como estaba, enviando como `chat`.
             messagingDatasetNotice = resolved.error;

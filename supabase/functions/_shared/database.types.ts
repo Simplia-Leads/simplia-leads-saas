@@ -8936,6 +8936,7 @@ export type Database = {
           organization_id: string
           system_name: string
           updated_at: string
+          whatsapp_business_account_id: string
         }
         Insert: {
           access_token?: string
@@ -8946,6 +8947,7 @@ export type Database = {
           organization_id: string
           system_name?: string
           updated_at?: string
+          whatsapp_business_account_id?: string
         }
         Update: {
           access_token?: string
@@ -8956,6 +8958,7 @@ export type Database = {
           organization_id?: string
           system_name?: string
           updated_at?: string
+          whatsapp_business_account_id?: string
         }
         Relationships: [
           {

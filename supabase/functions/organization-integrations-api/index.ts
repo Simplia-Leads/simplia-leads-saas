@@ -6,6 +6,7 @@ import { PublicInsert, PublicUpdate, asInsert, toJson } from "../_shared/db-typi
 import { deleteChatwootWebhooksByUrl, ensureChatwootWebhook } from "../_shared/chatwoot-webhooks.ts";
 import { n8nBotWebhookBaseUrl, staleN8nBotWebhookUrls, withIntegrationToken } from "../_shared/n8n-bot-webhook.ts";
 import { tenantTableName } from "../_shared/tenant-safe-cw.ts";
+import { ensureMessagingDataset } from "../_shared/meta-capi-transport.ts";
 import { ensureChatwootLabels, ensureChatwootContactAttributes } from "../_shared/chatwoot-provisioning.ts";
 import {
     listChatwootInboxes,
@@ -1516,6 +1517,9 @@ serve(async (req) => {
                 const datasetId = cleanText(body.datasetId);
                 const eventSourceUrl = cleanText(body.eventSourceUrl);
                 const systemName = cleanText(body.systemName);
+                // Opcional: sin esto todo funciona igual, solo que Meta no sabra de que anuncio
+                // vino cada cliente de WhatsApp. Se puede llenar despues desde Integraciones.
+                const whatsappBusinessAccountId = cleanText(body.whatsappBusinessAccountId);
                 if (!datasetId || !eventSourceUrl) {
                     return { response: jsonResponse({ ok: false, error: "datasetId y eventSourceUrl son obligatorios." }, { status: 400 }) };
                 }
@@ -1525,12 +1529,22 @@ serve(async (req) => {
                 }
                 const { error: updateError } = await supabase
                     .from("organization_pending_meta_configs")
-                    .update({ dataset_id: datasetId, event_source_url: eventSourceUrl, system_name: systemName || "Simplia Leads" })
+                    .update({
+                        dataset_id: datasetId,
+                        event_source_url: eventSourceUrl,
+                        system_name: systemName || "Simplia Leads",
+                        whatsapp_business_account_id: whatsappBusinessAccountId,
+                    })
                     .eq("organization_id", profile.organizationId);
                 if (updateError) throw new Error(updateError.message);
                 return {
                     resourceType: "meta_capi_pending_config",
-                    newValue: { datasetId, eventSourceUrl, systemName: systemName || "Simplia Leads" },
+                    newValue: {
+                        datasetId,
+                        eventSourceUrl,
+                        systemName: systemName || "Simplia Leads",
+                        whatsappBusinessAccountId,
+                    },
                     response: jsonResponse({ ok: true }),
                 };
             });
@@ -2646,6 +2660,22 @@ serve(async (req) => {
                     if (adsError) throw new Error(`Meta Ads: ${adsError.message}`);
                 }
                 if (cleanText(pendingMeta?.dataset_id) && cleanText(pendingMeta?.access_token)) {
+                    // Si el negocio dejo su cuenta de WhatsApp en el onboarding, aqui se resuelve
+                    // su conjunto de datos de mensajeria: es el momento en que ya existe el token
+                    // y la cuenta de Chatwoot. Que falle no debe tumbar la activacion, asi que
+                    // solo se avisa; desde Integraciones se puede reintentar guardando de nuevo.
+                    const whatsappBusinessAccountId = cleanText(pendingMeta!.whatsapp_business_account_id);
+                    let messagingDatasetId = "";
+                    if (whatsappBusinessAccountId) {
+                        const resolved = await ensureMessagingDataset({
+                            accessToken: cleanText(pendingMeta!.access_token),
+                            whatsappBusinessAccountId,
+                        });
+                        messagingDatasetId = resolved.datasetId;
+                        if (!resolved.datasetId && resolved.error) {
+                            warnings.push(`Atribucion de WhatsApp: ${resolved.error}`);
+                        }
+                    }
                     const { error: capiError } = await cw.from("meta_capi_configs").upsert({
                         organization_id: targetOrganizationId,
                         account_id: accountId,
@@ -2654,6 +2684,8 @@ serve(async (req) => {
                         token_last_four: cleanText(pendingMeta!.access_token).slice(-4),
                         event_source_url: cleanText(pendingMeta!.event_source_url),
                         system_name: cleanText(pendingMeta!.system_name) || "Simplia Leads",
+                        whatsapp_business_account_id: whatsappBusinessAccountId,
+                        messaging_dataset_id: messagingDatasetId,
                         enabled: true,
                         configured_at: new Date().toISOString(),
                     }, { onConflict: "organization_id" });

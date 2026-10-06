@@ -94,12 +94,20 @@ export const savePendingMetaAds = async (adAccountId: string, token: string): Pr
     if (!result.ok) throw new Error(result.error || "No se pudo guardar Meta Ads Insights.");
 };
 
-export const savePendingMetaCapi = async (datasetId: string, eventSourceUrl: string, systemName: string): Promise<void> => {
+export const savePendingMetaCapi = async (
+    datasetId: string,
+    eventSourceUrl: string,
+    systemName: string,
+    // Opcional: la cuenta de WhatsApp Business del negocio. Con ella, al activar la
+    // organizacion se deja lista la atribucion de los anuncios de clic a WhatsApp.
+    whatsappBusinessAccountId = "",
+): Promise<void> => {
     const result = await invokeAuthenticatedFunction<StatusResponse>(FUNCTION_NAME, {
         action: "save_pending_meta_capi",
         datasetId,
         eventSourceUrl,
         systemName,
+        whatsappBusinessAccountId,
     });
     if (!result.ok) throw new Error(result.error || "No se pudo guardar Meta CAPI.");
 };

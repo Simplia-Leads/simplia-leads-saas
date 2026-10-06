@@ -118,20 +118,24 @@ export const ensureMessagingDataset = async (params: {
     }
 };
 
+// Los mensajes los lee el dueno del negocio en el panel, no un tecnico: dicen que paso y que
+// hacer. Los unicos terminos en ingles son los que va a tener que buscar dentro de Meta.
 const describeDatasetError = (text: string) => {
     const raw = cleanText(text).slice(0, 500);
     if (/whatsapp_business_management/i.test(raw)) {
-        return "El token de Meta no tiene el permiso whatsapp_business_management, "
-            + "asi que no se pudo crear el conjunto de datos de WhatsApp.";
+        return "No se pudo activar: al token de Meta le falta el permiso whatsapp_business_management. "
+            + "Genera un token nuevo con ese permiso (mira la ayuda del campo) y pegalo aqui arriba. "
+            + "Mientras tanto, tus citas y ventas se siguen avisando a Meta como hasta ahora.";
     }
     if (/does not exist|cannot be loaded|#803/i.test(raw)) {
-        return "Meta no encontro esa cuenta de WhatsApp Business, o el token no tiene acceso a ella. "
-            + "Revisa el ID.";
+        return "Meta no encontro esa cuenta de WhatsApp. Revisa el numero: se copia desde Meta Business "
+            + "Suite, en Configuracion del negocio -> Cuentas de WhatsApp.";
     }
     if (/permission|#200|#10\b/i.test(raw)) {
-        return "El token de Meta no tiene permiso sobre esa cuenta de WhatsApp Business.";
+        return "El token de Meta no tiene permiso sobre esa cuenta de WhatsApp. Asignale la cuenta al "
+            + "usuario del sistema con control total y genera el token otra vez.";
     }
-    return `Meta no pudo crear el conjunto de datos de WhatsApp: ${raw}`;
+    return `Meta no pudo activarlo: ${raw}`;
 };
 
 export interface MetaCapiLogRow {
