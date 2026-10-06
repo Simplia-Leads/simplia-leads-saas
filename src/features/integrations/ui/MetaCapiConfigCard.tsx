@@ -1,5 +1,5 @@
 import { FormEvent, useEffect, useMemo, useState } from "react";
-import { Database, KeyRound, Save, Send, ShieldCheck, TestTube2 } from "lucide-react";
+import { Database, KeyRound, MessageCircle, Save, Send, ShieldCheck, TestTube2 } from "lucide-react";
 import { toast } from "sonner";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -97,6 +97,9 @@ export const MetaCapiConfigCard = () => {
             defaultChannel: effectiveConfig.defaultChannel,
             clientUserAgent: effectiveConfig.clientUserAgent,
             testEventCode: effectiveConfig.testEventCode,
+            whatsappBusinessAccountId: effectiveConfig.whatsappBusinessAccountId,
+            pageId: effectiveConfig.pageId,
+            messagingDatasetId: effectiveConfig.messagingDatasetId,
             enabled: effectiveConfig.enabled,
         });
     }, [effectiveConfig]);
@@ -154,6 +157,9 @@ export const MetaCapiConfigCard = () => {
                 defaultChannel: form.defaultChannel.trim() || "whatsapp",
                 clientUserAgent: form.clientUserAgent.trim() || "Mozilla/5.0",
                 testEventCode: form.testEventCode?.trim(),
+                whatsappBusinessAccountId: form.whatsappBusinessAccountId?.trim(),
+                pageId: form.pageId?.trim(),
+                messagingDatasetId: form.messagingDatasetId?.trim(),
                 enabled: form.enabled,
             });
             toast.success("Configuración de Meta CAPI guardada");
@@ -302,6 +308,68 @@ export const MetaCapiConfigCard = () => {
                             <p className="text-xs text-muted-foreground">
                                 Opcional. Solo se usa al pulsar "Enviar evento de prueba", nunca en un evento real.
                             </p>
+                        </div>
+                    </div>
+
+                    {/*
+                      * Atribución de WhatsApp. Un evento que nace en una conversación de WhatsApp
+                      * solo se puede atribuir al anuncio de clic a WhatsApp si viaja a un conjunto
+                      * de datos creado sobre la cuenta de WhatsApp Business. Sin estos dos campos
+                      * el evento se envía igual, pero como `chat` al conjunto de datos web y Meta
+                      * no lo puede cruzar con la campaña.
+                      */}
+                    <div className="rounded-lg border bg-muted/10 p-3">
+                        <div className="flex items-start gap-2">
+                            <MessageCircle className="mt-0.5 h-4 w-4 text-emerald-600" />
+                            <div>
+                                <p className="text-sm font-medium">Atribución de anuncios de WhatsApp (opcional)</p>
+                                <p className="mt-1 text-xs text-muted-foreground">
+                                    Llénalos solo si haces anuncios de clic a WhatsApp. Sin esto los eventos igual
+                                    llegan a Meta, pero no se pueden atribuir al anuncio que trajo al cliente.
+                                </p>
+                            </div>
+                        </div>
+                        <div className="mt-3 grid gap-4 lg:grid-cols-3">
+                            <div className={fieldClassName}>
+                                <Label htmlFor="meta-capi-messaging-dataset-id">Conjunto de datos de WhatsApp</Label>
+                                <Input
+                                    id="meta-capi-messaging-dataset-id"
+                                    value={form.messagingDatasetId || ""}
+                                    onChange={(event) => updateForm("messagingDatasetId", event.target.value)}
+                                    placeholder="1076589395252699"
+                                    disabled={configLoading || savingConfig}
+                                />
+                                <p className="text-xs text-muted-foreground">
+                                    Es el conjunto de datos creado sobre tu cuenta de WhatsApp Business, distinto del
+                                    conjunto web de arriba. Si no lo tienes, escríbenos a Soporte.
+                                </p>
+                            </div>
+                            <div className={fieldClassName}>
+                                <Label htmlFor="meta-capi-waba-id">ID de la cuenta de WhatsApp Business</Label>
+                                <Input
+                                    id="meta-capi-waba-id"
+                                    value={form.whatsappBusinessAccountId || ""}
+                                    onChange={(event) => updateForm("whatsappBusinessAccountId", event.target.value)}
+                                    placeholder="1373881631540826"
+                                    disabled={configLoading || savingConfig}
+                                />
+                                <p className="text-xs text-muted-foreground">
+                                    En Meta Business Suite → Configuración → Cuentas de WhatsApp.
+                                </p>
+                            </div>
+                            <div className={fieldClassName}>
+                                <Label htmlFor="meta-capi-page-id">ID de la página de Facebook</Label>
+                                <Input
+                                    id="meta-capi-page-id"
+                                    value={form.pageId || ""}
+                                    onChange={(event) => updateForm("pageId", event.target.value)}
+                                    placeholder="671071499428013"
+                                    disabled={configLoading || savingConfig}
+                                />
+                                <p className="text-xs text-muted-foreground">
+                                    Solo para conversaciones de Instagram o Messenger.
+                                </p>
+                            </div>
                         </div>
                     </div>
 

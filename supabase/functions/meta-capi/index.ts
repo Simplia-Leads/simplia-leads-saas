@@ -151,6 +151,9 @@ const saveMetaCapiConfig = async (
         defaultChannel: unknown;
         clientUserAgent: unknown;
         testEventCode: unknown;
+        whatsappBusinessAccountId: unknown;
+        pageId: unknown;
+        messagingDatasetId: unknown;
         enabled: unknown;
     },
 ) => {
@@ -168,6 +171,14 @@ const saveMetaCapiConfig = async (
     const clientUserAgent = cleanText(params.clientUserAgent || existingConfig?.client_user_agent || "Mozilla/5.0");
     const graphVersion = normalizeVersion(params.graphVersion || existingConfig?.graph_version || "v20.0");
     const testEventCode = cleanText(params.testEventCode);
+    // Identificadores de mensajeria: solo con el dataset creado sobre la cuenta de WhatsApp
+    // Business (POST /{waba-id}/dataset) Meta puede atribuir la conversion al anuncio de clic a
+    // WhatsApp. Sin el, los eventos de WhatsApp salen como `chat` al dataset web.
+    const whatsappBusinessAccountId = cleanText(
+        params.whatsappBusinessAccountId ?? existingConfig?.whatsapp_business_account_id,
+    );
+    const pageId = cleanText(params.pageId ?? existingConfig?.page_id);
+    const messagingDatasetId = cleanText(params.messagingDatasetId ?? existingConfig?.messaging_dataset_id);
 
     if (!datasetId) throw new Error("Ingresa el dataset_id de Meta CAPI.");
     if (!accessToken) throw new Error("Ingresa el access_token de Meta CAPI.");
@@ -199,6 +210,9 @@ const saveMetaCapiConfig = async (
         default_channel: defaultChannel,
         client_user_agent: clientUserAgent,
         test_event_code: testEventCode,
+        whatsapp_business_account_id: whatsappBusinessAccountId,
+        page_id: pageId,
+        messaging_dataset_id: messagingDatasetId,
         enabled: params.enabled === undefined ? true : params.enabled !== false,
         configured_by: params.userId,
         configured_at: now,
@@ -617,6 +631,9 @@ serve(async (req) => {
                 defaultChannel: body.defaultChannel ?? body.default_channel,
                 clientUserAgent: body.clientUserAgent ?? body.client_user_agent,
                 testEventCode: body.testEventCode ?? body.test_event_code,
+                whatsappBusinessAccountId: body.whatsappBusinessAccountId ?? body.whatsapp_business_account_id,
+                pageId: body.pageId ?? body.page_id,
+                messagingDatasetId: body.messagingDatasetId ?? body.messaging_dataset_id,
                 enabled: body.enabled,
             });
 

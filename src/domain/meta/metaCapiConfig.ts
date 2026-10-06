@@ -13,6 +13,11 @@ export interface MetaCapiConfig {
     defaultChannel: string;
     clientUserAgent: string;
     testEventCode: string;
+    // Atribución de WhatsApp: el dataset creado sobre la cuenta de WhatsApp Business es lo que
+    // permite a Meta cerrar el circulo anuncio de clic a WhatsApp -> conversacion -> conversion.
+    whatsappBusinessAccountId: string;
+    pageId: string;
+    messagingDatasetId: string;
     enabled: boolean;
     configuredAt?: string;
     updatedAt?: string;
@@ -36,6 +41,9 @@ export interface SaveMetaCapiConfigParams {
     defaultChannel?: string;
     clientUserAgent?: string;
     testEventCode?: string;
+    whatsappBusinessAccountId?: string;
+    pageId?: string;
+    messagingDatasetId?: string;
     enabled?: boolean;
     accountId?: number;
 }
@@ -94,6 +102,9 @@ export const META_CAPI_DEFAULT_CONFIG: MetaCapiConfig = {
     defaultChannel: "whatsapp",
     clientUserAgent: "Mozilla/5.0",
     testEventCode: "",
+    whatsappBusinessAccountId: "",
+    pageId: "",
+    messagingDatasetId: "",
     enabled: true,
 };
 
