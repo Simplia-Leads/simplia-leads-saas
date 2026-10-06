@@ -198,7 +198,11 @@ export const resolveActionSource = (params: {
     const configured = cleanText(params.configured);
 
     if (messagingChannel) {
-        if (params.messagingEnabled === true) {
+        // El dataset de mensajeria cuelga de la cuenta de WhatsApp Business, asi que solo sirve
+        // para WhatsApp: mandar ahi un evento de Instagram o Messenger es pedirle a Meta que lo
+        // rechace por el mismo motivo del subcodigo 2804132, pero al reves. Esos dos canales se
+        // quedan como conversacion hasta que exista un dataset vinculado a la pagina.
+        if (params.messagingEnabled === true && messagingChannel === "whatsapp") {
             return { actionSource: "business_messaging", messagingChannel };
         }
         const fallback = configured && configured !== "business_messaging" ? configured : "chat";

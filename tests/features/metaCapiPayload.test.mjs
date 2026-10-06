@@ -178,9 +178,10 @@ test("resolveActionSource usa mensajeria solo si hay dataset de WhatsApp", () =>
         actionSource: "business_messaging",
         messagingChannel: "whatsapp",
     });
+    // El dataset de mensajeria es de la cuenta de WhatsApp: Instagram y Messenger no caben ahi.
     assert.deepEqual(resolveActionSource({ channel: "Instagram", messagingEnabled: true }), {
-        actionSource: "business_messaging",
-        messagingChannel: "instagram",
+        actionSource: "chat",
+        messagingChannel: "",
     });
 
     // Sin dataset de mensajeria Meta rechaza el evento, asi que viaja como conversacion.
@@ -285,7 +286,7 @@ test("buildCapiPayload manda la cita de WhatsApp como QualifiedLead con el WABA"
     assert.equal(event.custom_data.value, undefined, "una cita no lleva valor");
 });
 
-test("buildCapiPayload usa page_id en Instagram y Schedule fuera de mensajeria", async () => {
+test("buildCapiPayload deja Instagram como chat y Schedule fuera de mensajeria", async () => {
     const instagram = await buildCapiPayload({
         kind: "appointment",
         config: messagingConfig,
@@ -293,8 +294,15 @@ test("buildCapiPayload usa page_id en Instagram y Schedule fuera de mensajeria",
         appointment: { date: "2026-10-04" },
         now: NOW,
     });
-    assert.equal(instagram.payload.data[0].user_data.page_id, "614789555053092");
-    assert.equal(instagram.payload.data[0].user_data.whatsapp_business_account_id, undefined);
+    const instagramEvent = instagram.payload.data[0];
+    assert.equal(instagramEvent.action_source, "chat");
+    assert.equal(instagramEvent.messaging_channel, undefined);
+    assert.equal(
+        instagram.datasetId,
+        "",
+        "un evento de Instagram no puede ir al dataset de la cuenta de WhatsApp",
+    );
+    assert.equal(instagramEvent.user_data.whatsapp_business_account_id, undefined);
 
     const manual = await buildCapiPayload({
         kind: "appointment",
