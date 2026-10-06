@@ -35,6 +35,8 @@ Los workflows del SaaS (citas, reuniones, campañas de seguimiento y soporte té
 | Eliminar el webhook de bot obsoleto (Railway) de Test 3 (id 2) | Hecho: quedaba duplicado con el de `n8n-padre` (id 3) |
 | Apagar en Railway `reuniones` (`wPpki2jnvFZNInw3`) y `errores técnicos` (`lwvhKbhFCKEPXJth`) | Hecho |
 
+**Verificación de tráfico (2026-10-06 01:46 UTC):** citas y campañas tienen ejecuciones exitosas en `n8n-padre`, y Railway no tiene ninguna desde el cambio. Reuniones no tiene tráfico en ninguna de las dos instancias (la última en Railway es del 25 de septiembre), así que su procesamiento en `n8n-padre` queda por confirmar con el primer mensaje real de reunión.
+
 **Estado final (2026-10-05):** ningún webhook de Chatwoot de los negocios mapeados apunta a Railway. Los 4 workflows del SaaS están activos en `n8n-padre` y apagados en Railway. `n8n-padre` es la única instancia de n8n del SaaS.
 
 Mapeo de negocios verificado contra la base el 2026-10-05: Test 3 Leads SaaS = `d9df8297`, Test 4 = `50721c72`, Bolsa De Valores Quito = `f2a8bf27`, Seguros Suarez = `edd92cc3`, PRODESEG = `9defe45f`.
