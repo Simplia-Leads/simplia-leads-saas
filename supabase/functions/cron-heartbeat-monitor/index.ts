@@ -93,6 +93,64 @@ const checkDatabaseCapacity = async (supabase: MonitorClient, force: boolean) =>
     }
 };
 
+// Huérfanos y desajustes en los secretos por organización (Vault con nombre de
+// otro negocio o sin mapeo) bloquean guardados sin mensaje útil. Ver
+// docs/operacion/MIGRACION_N8N_RAILWAY_A_PADRE_2026-10-05.md (§4.bis). Avisa una
+// vez al día, como la capacidad; el forzado sirve para probarlo a mano.
+const shouldSendIntegrityAlert = (problemCount: number, now: Date, force: boolean) => {
+    if (problemCount <= 0) return false;
+    if (force) return true;
+    return now.getUTCMinutes() < 15 && now.getUTCHours() === 13;
+};
+
+const checkOrganizationSecretsIntegrity = async (supabase: MonitorClient, force: boolean) => {
+    try {
+        const { data, error } = await supabase.rpc("organization_secrets_integrity_problems");
+        if (error) throw new Error(error.message);
+        const problems = (data ?? []) as UnknownRecord[];
+        if (!shouldSendIntegrityAlert(problems.length, new Date(), force)) return { problems: problems.length, alerted: false };
+
+        const recipients = await resolveAlertRecipients(supabase);
+        const resendEnv = getResendEnv();
+        if (!resendEnv || recipients.length === 0) {
+            console.error("cron-heartbeat-monitor: problemas de integridad en secretos pero sin RESEND_API_KEY o sin destinatarios", problems.length);
+            return { problems: problems.length, alerted: false };
+        }
+
+        const rowsHtml = problems.map((row) => {
+            const detail = cleanText(row.kind) === "orphan"
+                ? `secreto huérfano <code>${cleanText(row.vault_name)}</code>`
+                : `organización <code>${cleanText(row.organization_id)}</code> clave <code>${cleanText(row.secret_key)}</code> apunta a un secreto llamado <code>${cleanText(row.vault_name)}</code>`;
+            return `<li>${detail}</li>`;
+        }).join("");
+
+        await sendResendEmail({
+            apiKey: resendEnv.apiKey,
+            from: resendEnv.from,
+            to: recipients,
+            subject: `[SimpliaLeads][Infra] ${problems.length} problema(s) de integridad en secretos de organización`,
+            html: renderSimpliaEmail({
+                templateId: "INFRA-SECRETS-INTEGRITY",
+                audience: "internal",
+                senderRole: "operations",
+                brandMode: "internal",
+                preheader: "Hay secretos de Vault que no coinciden con su organización.",
+                eyebrow: "INFRAESTRUCTURA · INTEGRIDAD DE SECRETOS",
+                title: "Secretos de organización desalineados",
+                paragraphsHtml: [
+                    "Estos secretos no coinciden con su organización. Un nombre ocupado puede bloquear el próximo guardado de una clave o token de ese negocio.",
+                    `<ul>${rowsHtml}</ul>`,
+                    "Qué hacer: ver el runbook <code>docs/operacion/MIGRACION_N8N_RAILWAY_A_PADRE_2026-10-05.md</code> (§4.bis). Los huérfanos se pueden borrar después de confirmar que nada los referencia; los desajustes se corrigen renombrando el secreto.",
+                ],
+            }),
+        });
+        return { problems: problems.length, alerted: true };
+    } catch (integrityError) {
+        console.error("cron-heartbeat-monitor: no se pudo revisar la integridad de los secretos", errorMessage(integrityError));
+        return { problems: -1, alerted: false };
+    }
+};
+
 // "Quién vigila al vigilante": este es el único job de la plataforma que no
 // puede detectar su propia muerte con cron_job_heartbeats (si ÉL deja de
 // correr, nada dentro del sistema lo notaría). healthchecks.io es un
@@ -127,6 +185,7 @@ serve(async (req) => {
         const supabase = createClient<Database>(supabaseUrl, serviceRoleKey, { auth: { persistSession: false } });
         const body = (await req.json().catch(() => ({}))) as UnknownRecord;
         const forceCapacityCheck = body?.forceCapacityCheck === true;
+        const forceIntegrityCheck = body?.forceIntegrityCheck === true;
 
         const { data: rows, error: checkError } = await supabase.rpc("check_cron_heartbeats", {});
         if (checkError) throw new Error(checkError.message);
@@ -181,9 +240,10 @@ serve(async (req) => {
         }
 
         const capacity = await checkDatabaseCapacity(supabase, forceCapacityCheck);
+        const integrity = await checkOrganizationSecretsIntegrity(supabase, forceIntegrityCheck);
 
         await pingHealthchecks("");
-        return new Response(JSON.stringify({ ok: true, checked: (rows ?? []).length, alerted: toAlert.length, capacity }), {
+        return new Response(JSON.stringify({ ok: true, checked: (rows ?? []).length, alerted: toAlert.length, capacity, integrity }), {
             headers: { ...corsHeaders, "Content-Type": "application/json" },
         });
     } catch (error) {

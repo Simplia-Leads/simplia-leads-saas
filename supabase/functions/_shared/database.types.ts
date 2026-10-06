@@ -11251,6 +11251,15 @@ export type Database = {
         Args: { p_organization_id: string; p_secret_key: string }
         Returns: undefined
       }
+      organization_secrets_integrity_problems: {
+        Args: never
+        Returns: {
+          kind: string
+          organization_id: string | null
+          secret_key: string | null
+          vault_name: string | null
+        }[]
+      }
       enforce_admin_session_max_duration: {
         Args: { p_max_hours?: number }
         Returns: number
