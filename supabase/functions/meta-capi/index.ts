@@ -2,6 +2,7 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { toJson } from "../_shared/db-typing.ts";
+import { ensureMessagingDataset } from "../_shared/meta-capi-transport.ts";
 import {
     buildCapiPayload as buildSharedCapiPayload,
     type MetaEventKind,
@@ -178,7 +179,34 @@ const saveMetaCapiConfig = async (
         params.whatsappBusinessAccountId ?? existingConfig?.whatsapp_business_account_id,
     );
     const pageId = cleanText(params.pageId ?? existingConfig?.page_id);
-    const messagingDatasetId = cleanText(params.messagingDatasetId ?? existingConfig?.messaging_dataset_id);
+    // El conjunto de datos de mensajeria no se puede crear desde Events Manager: cuelga de la
+    // cuenta de WhatsApp Business. Por eso el panel pide solo el id de la cuenta y aqui se
+    // resuelve el dataset. Si la cuenta cambia, el dataset anterior ya no sirve (pertenece a
+    // otra cuenta) y se vuelve a resolver; si se borra el id, se borra el dataset con el.
+    const previousWabaId = cleanText(existingConfig?.whatsapp_business_account_id);
+    let messagingDatasetId = cleanText(params.messagingDatasetId)
+        || (whatsappBusinessAccountId && whatsappBusinessAccountId === previousWabaId
+            ? cleanText(existingConfig?.messaging_dataset_id)
+            : "");
+    let messagingDatasetNotice = "";
+
+    if (whatsappBusinessAccountId && !messagingDatasetId) {
+        const resolved = await ensureMessagingDataset({
+            graphVersion,
+            accessToken,
+            whatsappBusinessAccountId,
+        });
+        if (resolved.datasetId) {
+            messagingDatasetId = resolved.datasetId;
+            messagingDatasetNotice = resolved.created
+                ? `Se creó el conjunto de datos de WhatsApp ${resolved.datasetId}. `
+                    + "Desde ahora las conversiones de WhatsApp se pueden atribuir al anuncio."
+                : `Se vinculó el conjunto de datos de WhatsApp que ya existía (${resolved.datasetId}).`;
+        } else {
+            // No se bloquea el guardado: el negocio queda como estaba, enviando como `chat`.
+            messagingDatasetNotice = resolved.error;
+        }
+    }
 
     if (!datasetId) throw new Error("Ingresa el dataset_id de Meta CAPI.");
     if (!accessToken) throw new Error("Ingresa el access_token de Meta CAPI.");
@@ -232,7 +260,7 @@ const saveMetaCapiConfig = async (
     await setMetaAccessToken(supabase, params.organizationId, "meta_capi_access_token", accessToken)
         .catch((vaultError) => console.error("No se pudo espejar el token de Meta CAPI al Vault:", vaultError));
 
-    return toPublicConfig(row);
+    return { ...toPublicConfig(row), messagingDatasetNotice };
 };
 
 const extractLead = (body: UnknownRecord) => {

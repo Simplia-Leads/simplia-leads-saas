@@ -82,6 +82,9 @@ export const MetaCapiConfigCard = () => {
         appointmentDate: getGuayaquilDateString(),
     });
     const [lastTestResult, setLastTestResult] = useState("");
+    // Resultado de resolver el conjunto de datos de WhatsApp al guardar: se creo, ya existia,
+    // o no se pudo. Solo lo sabe la respuesta del guardado.
+    const [messagingDatasetNotice, setMessagingDatasetNotice] = useState("");
 
     useEffect(() => {
         setForm({
@@ -99,7 +102,6 @@ export const MetaCapiConfigCard = () => {
             testEventCode: effectiveConfig.testEventCode,
             whatsappBusinessAccountId: effectiveConfig.whatsappBusinessAccountId,
             pageId: effectiveConfig.pageId,
-            messagingDatasetId: effectiveConfig.messagingDatasetId,
             enabled: effectiveConfig.enabled,
         });
     }, [effectiveConfig]);
@@ -144,7 +146,7 @@ export const MetaCapiConfigCard = () => {
         if (!canSave || savingConfig) return;
 
         try {
-            await saveConfig({
+            const saved = await saveConfig({
                 graphVersion: form.graphVersion.trim() || "v20.0",
                 datasetId: form.datasetId.trim(),
                 accessToken: form.accessToken.trim() || undefined,
@@ -159,9 +161,9 @@ export const MetaCapiConfigCard = () => {
                 testEventCode: form.testEventCode?.trim(),
                 whatsappBusinessAccountId: form.whatsappBusinessAccountId?.trim(),
                 pageId: form.pageId?.trim(),
-                messagingDatasetId: form.messagingDatasetId?.trim(),
                 enabled: form.enabled,
             });
+            setMessagingDatasetNotice(saved?.messagingDatasetNotice || "");
             toast.success("Configuración de Meta CAPI guardada");
         } catch {
             // El error ya se muestra vía saveConfigError/errorMessage debajo del form.
@@ -331,20 +333,6 @@ export const MetaCapiConfigCard = () => {
                         </div>
                         <div className="mt-3 grid gap-4 lg:grid-cols-3">
                             <div className={fieldClassName}>
-                                <Label htmlFor="meta-capi-messaging-dataset-id">Conjunto de datos de WhatsApp</Label>
-                                <Input
-                                    id="meta-capi-messaging-dataset-id"
-                                    value={form.messagingDatasetId || ""}
-                                    onChange={(event) => updateForm("messagingDatasetId", event.target.value)}
-                                    placeholder="1076589395252699"
-                                    disabled={configLoading || savingConfig}
-                                />
-                                <p className="text-xs text-muted-foreground">
-                                    Es el conjunto de datos creado sobre tu cuenta de WhatsApp Business, distinto del
-                                    conjunto web de arriba. Si no lo tienes, escríbenos a Soporte.
-                                </p>
-                            </div>
-                            <div className={fieldClassName}>
                                 <Label htmlFor="meta-capi-waba-id">ID de la cuenta de WhatsApp Business</Label>
                                 <Input
                                     id="meta-capi-waba-id"
@@ -370,7 +358,22 @@ export const MetaCapiConfigCard = () => {
                                     Solo para conversaciones de Instagram o Messenger.
                                 </p>
                             </div>
+                            <div className={fieldClassName}>
+                                <Label>Conjunto de datos de WhatsApp</Label>
+                                <div className="flex h-10 items-center rounded-md border bg-muted/40 px-3 text-sm">
+                                    {effectiveConfig.messagingDatasetId || "Se crea al guardar"}
+                                </div>
+                                <p className="text-xs text-muted-foreground">
+                                    Lo creamos nosotros sobre tu cuenta de WhatsApp Business al guardar; no se puede
+                                    crear desde Events Manager.
+                                </p>
+                            </div>
                         </div>
+                        {messagingDatasetNotice ? (
+                            <Alert className="mt-3">
+                                <AlertDescription>{messagingDatasetNotice}</AlertDescription>
+                            </Alert>
+                        ) : null}
                     </div>
 
                     <Accordion type="single" collapsible>

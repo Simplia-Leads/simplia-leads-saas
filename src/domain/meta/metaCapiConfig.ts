@@ -25,7 +25,9 @@ export interface MetaCapiConfig {
 
 export interface MetaCapiConfigResponse {
     ok: boolean;
-    config: MetaCapiConfig;
+    // `messagingDatasetNotice` solo viene al guardar: dice si el conjunto de datos de WhatsApp
+    // se creo, ya existia, o no se pudo (por ejemplo, token sin el permiso necesario).
+    config: MetaCapiConfig & { messagingDatasetNotice?: string };
 }
 
 export interface SaveMetaCapiConfigParams {
@@ -43,7 +45,6 @@ export interface SaveMetaCapiConfigParams {
     testEventCode?: string;
     whatsappBusinessAccountId?: string;
     pageId?: string;
-    messagingDatasetId?: string;
     enabled?: boolean;
     accountId?: number;
 }

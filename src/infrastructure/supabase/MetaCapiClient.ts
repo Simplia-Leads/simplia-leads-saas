@@ -73,6 +73,8 @@ export const metaCapiClient = {
                 defaultChannel: params.defaultChannel,
                 clientUserAgent: params.clientUserAgent,
                 testEventCode: params.testEventCode,
+                whatsappBusinessAccountId: params.whatsappBusinessAccountId,
+                pageId: params.pageId,
                 enabled: params.enabled,
             },
         });
