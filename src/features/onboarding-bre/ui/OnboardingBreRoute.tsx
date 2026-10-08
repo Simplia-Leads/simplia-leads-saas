@@ -1097,7 +1097,28 @@ const AppShell = ({ children, projectName }: { children: React.ReactNode; projec
                         </div>
                     </div>
                     <div className="flex items-center gap-2">
-                        <Button variant="ghost" size="icon" onClick={() => signOut().then(() => navigate("/login"))} aria-label="Cerrar sesión">
+                        <Button
+                            variant="ghost"
+                            size="icon"
+                            onClick={() => {
+                                // Navegar ANTES de signOut() a propósito: si se
+                                // espera a que termine, el ProtectedRoute de esta
+                                // misma página sigue montado el tiempo suficiente
+                                // para ver user=null primero y disparar su propio
+                                // <Navigate to="/login" state={{from: location}}/>
+                                // -- con la URL de ESTE onboarding -- que puede
+                                // ganarle al navigate("/login") explícito de abajo.
+                                // Si eso pasa, quien inicie sesión después en la
+                                // misma pestaña (p. ej. un admin) hereda ese
+                                // "from" ajeno y termina aterrizando en el
+                                // onboarding de otro negocio en vez de en /admin.
+                                // Navegar primero desmonta este árbol antes de que
+                                // exista ese "from" que heredar.
+                                navigate("/login", { replace: true });
+                                void signOut();
+                            }}
+                            aria-label="Cerrar sesión"
+                        >
                             <LogOut className="h-4 w-4" />
                         </Button>
                     </div>
