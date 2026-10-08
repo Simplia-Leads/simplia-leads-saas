@@ -34,10 +34,15 @@ export const createOrUpdateN8nGoogleCalendarCredential = async (
             body: JSON.stringify({ name, data }),
         });
         if (patchResponse.ok) return { credentialId: existingCredentialId, created: false };
-        if (patchResponse.status !== 404) {
+        // 404: the stored id was deleted on n8n's side. 405: confirmed live
+        // 2026-10-08 against n8n-padre — its public API only allows GET/POST
+        // on /credentials, PATCH/PUT/DELETE all answer "method not allowed"
+        // for every credential, not just this one. Neither case is worth
+        // failing the save over: fall through and create a fresh credential,
+        // orphaning the old one (n8n's API gives no way to delete it either).
+        if (patchResponse.status !== 404 && patchResponse.status !== 405) {
             throw new Error(`No se pudo actualizar la credencial de Google Calendar en n8n (HTTP ${patchResponse.status}).`);
         }
-        // Stored id was deleted on n8n's side — fall through and create a new one.
     }
 
     const createResponse = await fetch(`${n8nBaseUrl}/api/v1/credentials`, {

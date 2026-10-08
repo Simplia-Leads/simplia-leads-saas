@@ -137,15 +137,32 @@ serve(async (req) => {
             if (refreshError) return await redirectToApp(breProjectId, "error", "save_refresh_token_failed", { message: refreshError.message });
         }
 
+        // Best-effort: confirmed live 2026-10-08 that n8n-padre's public API
+        // rejects PATCH on /credentials/:id for every credential (405 "method
+        // not allowed", not specific to this one) — attaching the token to
+        // the native n8n credential object can never succeed on this
+        // instance. That object is vestigial anyway: per the comment above,
+        // the bot workflows read google_oauth_refresh_token straight from
+        // Vault via an HTTP Request node, never through this credential. The
+        // refresh token save above (the part that actually matters) already
+        // succeeded, so a failure here must never block marking the
+        // connection as done.
+        let n8nAttachWarning: string | null = null;
         try {
             await attachN8nGoogleCalendarOAuthToken(N8N_BASE_URL, n8nApiKey, credentialId, credentialName, clientId, clientSecret, oauthTokenData);
         } catch (n8nError) {
-            return await redirectToApp(breProjectId, "error", "n8n_attach_failed", { message: n8nError instanceof Error ? n8nError.message : String(n8nError), hadRefreshToken: Boolean(refreshToken) });
+            n8nAttachWarning = n8nError instanceof Error ? n8nError.message : String(n8nError);
         }
 
         const { error: updateError } = await supabase
             .from("integration_project_ids")
-            .update({ metadata: { ...existingMetadata, status: "connected" } })
+            .update({
+                metadata: {
+                    ...existingMetadata,
+                    status: "connected",
+                    ...(n8nAttachWarning ? { n8n_attach_warning: { message: n8nAttachWarning, at: new Date().toISOString() } } : {}),
+                },
+            })
             .eq("organization_id", verified.organizationId)
             .eq("integration", "google_calendar_oauth");
         if (updateError) return await redirectToApp(breProjectId, "error", "mark_connected_failed", { message: updateError.message });
