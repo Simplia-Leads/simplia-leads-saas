@@ -3,7 +3,7 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import type { Database, Json } from "../_shared/database.types.ts";
 import { renderBillingTransactionalEmail, renderInitialPaymentReceiptEmail, renderInvoiceAvailableEmail } from "../_shared/billing-emails.ts";
 import { sendAuditedBillingEmail } from "../_shared/audited-billing-email.ts";
-import { getResendEnv, renderSimpliaEmail, sendResendEmail } from "../_shared/resend.ts";
+import { hasEmailCredentials, renderSimpliaEmail, sendSimpliaEmail } from "../_shared/ses-email.ts";
 import { normalizeAntiAbuseEmail, isDisposableEmailDomain } from "../_shared/anti-abuse-email.ts";
 import { trialEmailFingerprint } from "../_shared/trial-identity.ts";
 import { evaluateTrialRegistrationGate } from "../_shared/trial-registration-gate.ts";
@@ -438,11 +438,9 @@ const sendBestEffortEmail = async (params: {
     eyebrow?: string;
 }) => {
     try {
-        const resendEnv = getResendEnv();
-        if (!resendEnv || !params.to.length) return;
-        await sendResendEmail({
-            apiKey: resendEnv.apiKey,
-            from: resendEnv.from,
+        if (!hasEmailCredentials() || !params.to.length) return;
+        await sendSimpliaEmail({
+            role: params.senderRole ?? "default",
             to: Array.from(new Set(params.to.filter(Boolean))),
             subject: params.subject,
             html: renderSimpliaEmail({
@@ -457,10 +455,6 @@ const sendBestEffortEmail = async (params: {
                 cta: params.cta,
                 footnote: "Si tienes dudas, responde a este correo o contacta a tu asesor de Simplia.",
             }),
-            templateId: params.templateId,
-            audience: params.audience ?? "customer",
-            senderRole: params.senderRole ?? "default",
-            brandMode: params.brandMode ?? (params.audience === "internal" ? "internal" : "customer"),
         });
     } catch (error) {
         console.error("payments-onboarding-api email warning:", errorMessage(error));
@@ -556,18 +550,12 @@ const sendBestEffortRenderedEmail = async (params: {
     brandMode?: "customer" | "internal" | "billing";
 }) => {
     try {
-        const resendEnv = getResendEnv();
-        if (!resendEnv || !params.to.length) return;
-        await sendResendEmail({
-            apiKey: resendEnv.apiKey,
-            from: resendEnv.from,
+        if (!hasEmailCredentials() || !params.to.length) return;
+        await sendSimpliaEmail({
+            role: params.senderRole ?? "billing",
             to: Array.from(new Set(params.to.filter(Boolean))),
             subject: params.subject,
             html: params.html,
-            templateId: params.templateId,
-            audience: params.audience ?? "customer",
-            senderRole: params.senderRole ?? "billing",
-            brandMode: params.brandMode ?? "billing",
         });
     } catch (error) {
         console.error("payments-onboarding-api email warning:", errorMessage(error));

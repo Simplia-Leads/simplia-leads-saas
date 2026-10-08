@@ -2,10 +2,10 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { toJson } from "../_shared/db-typing.ts";
 import type { Database } from "../_shared/database.types.ts";
 import {
-    getResendEnv,
+    hasEmailCredentials,
     renderSimpliaEmail,
-    sendResendEmail,
-} from "../_shared/resend.ts";
+    sendSimpliaEmail,
+} from "../_shared/ses-email.ts";
 import {
     classifyIncidentNotification,
     hasExpectedServiceRoleClaims,
@@ -218,7 +218,6 @@ const processNotificationOutbox = async (supabase: SupabaseClient, sourceId: str
         .order("created_at")
         .limit(20);
     if (error) throw new Error(error.message);
-    const resend = getResendEnv();
 
     for (const raw of data ?? []) {
         const delivery = raw as UnknownRecord;
@@ -228,14 +227,14 @@ const processNotificationOutbox = async (supabase: SupabaseClient, sourceId: str
             .update({ status: "sending", attempts, last_error: null })
             .eq("id", id);
         try {
-            if (!resend) throw new Error("RESEND_API_KEY no está configurada.");
+            if (!hasEmailCredentials()) throw new Error("Faltan credenciales SMTP.");
             const payload = asRecord(delivery.payload);
             const templateId = providerTemplateId(cleanText(delivery.event_type));
             const recipients = asArray(delivery.recipients).map((item) => cleanText(item)).filter(Boolean);
             if (recipients.length === 0) throw new Error("No hay destinatarios técnicos activos.");
             const bodyParagraphs = legacyEmailBodyToParagraphs(cleanText(payload.bodyHtml, 30000));
-            const result = await sendResendEmail({
-                ...resend,
+            const result = await sendSimpliaEmail({
+                role: "operations",
                 to: recipients,
                 subject: cleanText(payload.subject, 240),
                 html: renderSimpliaEmail({
@@ -249,12 +248,6 @@ const processNotificationOutbox = async (supabase: SupabaseClient, sourceId: str
                     paragraphsHtml: bodyParagraphs,
                     footnote: "Aviso interno del monitor de proveedores de SimpliaLeads.",
                 }),
-                templateId,
-                audience: "internal",
-                senderRole: "operations",
-                brandMode: "internal",
-                idempotencyKey: `provider-${(await sha256(cleanText(delivery.event_key))).slice(0, 40)}`,
-                tags: [{ name: "category", value: "provider-status" }, { name: "event", value: cleanText(delivery.event_type) }],
             });
             await supabase.from("provider_status_notification_deliveries").update({
                 status: "sent",

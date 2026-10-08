@@ -1,7 +1,8 @@
 # Meta Ads Insights y Meta CAPI
 
 > Manual del módulo. Decisión de producto: `docs/business/SL-PMO-014_Meta_Ads_y_CAPI_Opcionales_v1.0.md`.
-> Última actualización: 2026-10-06.
+> Última actualización: 2026-10-07.
+> Versión simple para el cliente: `docs/onboarding-cliente/guias-simples-integraciones/GUIA_META_ADS.html` y `GUIA_META_CAPI.html`.
 
 **No confundir con los canales de Meta.** Facebook e Instagram como canales de *conversación* se conectan en `/integraciones` → pestaña **Canales** y se documentan en `CANALES_DE_CHATWOOT.md`. Este documento trata la **publicidad**: el rendimiento de las campañas y los eventos de conversión.
 
@@ -53,6 +54,17 @@ La pestaña se ve, con `PlanLockedOverlay` («Disponible en el plan completo»),
 
 El tier sale de `public.organization_plan_tier(organization_id)` a través de `supabase/functions/_shared/plan-tier.ts`, el mismo helper que usa el gate de canales.
 
+## 4bis. Qué dispara un envío, y el campo `origin_system`
+
+Un negocio ya configurado puede recibir un evento CAPI por **cuatro caminos**. Todos pasan por `buildCapiPayload` (`_shared/meta-capi-payload.ts`), así que todos comparten el mismo `origin_system` fijo (`crm_saas` en este repo — otros despliegues del CRM usan su propio valor, p. ej. `crm_quski_oro`) y la misma lógica de `event_id` determinista, para que Meta deduplique si dos caminos tocan la misma conversión.
+
+| Camino | Dónde | Estado |
+|---|---|---|
+| Marcar "Cita Agendada" / "Venta exitosa" desde la cola | `LeadActionQueue.tsx` y `ConversationsLayer.tsx` | ✅ En producción desde antes de esta sección |
+| **"Registrar Venta Manual"** | `src/features/manual-sale/components/ManualSaleDialog.tsx` | ✅ Conectado — antes **no disparaba Meta CAPI en absoluto** (gap conocido, ya cerrado). Envía `eventKind: "sale"` con `channel: "Ingreso Manual"` (así se distingue en Meta Events Manager de una venta nacida en la cola, que lleva el canal real de Chatwoot), respeta el gate de prueba gratuita (`if (planTier !== "trial")`) y es *best-effort*: si Meta falla, la venta queda guardada igual, solo cambia el toast. **Limitación**: el formulario no pide correo (solo cédula/celular), así que `user_data` llega sin `em`, solo `ph`/`fn` hasheados — el evento se marca `skipped` únicamente si faltan *todos* los campos de identificación |
+| `meta-capi-sweeper` (cron, §8) | Edge Function, cada 15 min | ✅ En producción — es la red de seguridad para lo que los dos caminos de clic no alcanzan a cubrir (etiquetas puestas por el bot, n8n, un agente, o la sincronización nocturna) |
+| n8n (workflows Citas/Reuniones) | Ver §5 | ⏸️ Código listo, nodo de envío **desactivado a propósito** |
+
 ## 5. Contrato con n8n
 
 `Resolve Business` resuelve estos campos con `LEFT JOIN` (intencionales: un negocio puede no tener Meta) y `Variables` los propaga:
@@ -75,6 +87,8 @@ create new appointment
 
 `npm run verify:n8n` comprueba que el gate sigue ahí y que el evento se construye desde `Variables` y no desde literales.
 
+**El nodo `CAPI meta` está desactivado a propósito en Citas y Reuniones** (desde antes del 28-sep-2026; el workflow sigue `active: true`, solo ese nodo HTTP puntual está apagado). El código de `payload Meta CAPI` ya está listo y ya tagea `origin_system: "n8n_citas"` / `"n8n_reuniones"` respectivamente — reactivarlo es solo destildar ese nodo en n8n, sin tocar nada más. Mientras siga apagado, un negocio que agenda vía el bot de n8n **no** recibe un envío inmediato por esta vía: lo cubre igual `meta-capi-sweeper` (§8) en el siguiente barrido de 15 minutos, apenas la etiqueta de la cita quede escrita en `cw.conversations_current_v2`. (El único workflow de n8n que sí envía en vivo hoy es el CRM interno de Simplia, fuera de este repo, con el mismo patrón pero el token en texto plano en el nodo — no aplica al SaaS.)
+
 ## 6. Rotar un token
 
 1. Generar el token nuevo en Meta (no revocar el viejo todavía).
@@ -93,6 +107,7 @@ create new appointment
 | Tipos puros | `src/domain/meta/metaAdsConfig.ts`, `src/domain/meta/metaCapiConfig.ts` |
 | Hooks compartidos | `src/hooks/useMetaAdsCampaignConfig.ts`, `src/hooks/useMetaCapiConfig.ts` |
 | Clientes | `src/infrastructure/supabase/MetaAdsInsightsClient.ts`, `MetaCapiClient.ts` |
+| Otro disparador (venta manual) | `src/features/manual-sale/components/ManualSaleDialog.tsx` — ver §4bis |
 | Informe (solo lectura) | `src/features/meta-ads/components/MetaCampaignInsightsTable.tsx` |
 | Ayuda del campo de WhatsApp | `src/components/meta/MetaWhatsAppAttributionInfo.tsx` (idéntico en los 4 repos del CRM) |
 | Backend | `supabase/functions/meta-campaign-insights/`, `meta-capi/`, `meta-capi-sweeper/`, `_shared/meta-capi-payload.ts`, `_shared/meta-capi-transport.ts`, `_shared/plan-tier.ts`, `_shared/meta-secrets.ts` |

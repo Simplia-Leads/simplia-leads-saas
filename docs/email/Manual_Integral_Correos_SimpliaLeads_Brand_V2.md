@@ -6,7 +6,7 @@
 
 ## 1. Arquitectura general de comunicaciones
 
-- **Resend / Edge Functions:** renderizador canónico `renderSimpliaEmailV2` produce HTML compatible y texto plano. `sendResendEmail` normaliza remitentes y añade etiquetas no sensibles.
+- **Amazon SES / Edge Functions (migrado desde Resend el 2026-10-07, ver `docs/email/MIGRACION_RESEND_A_SES.md`):** renderizador canónico `renderSimpliaEmailV2` produce HTML compatible y texto plano. `sendSimpliaEmail` (antes `sendResendEmail`) resuelve el remitente fijo por rol y envía por SMTP contra Amazon SES, sin equivalente de "tags" (SMTP no los tiene).
 - **Supabase Auth/GoTrue:** plantillas versionadas en el repositorio y aplicadas con un PATCH limitado a claves `mailer_subjects_*` y `mailer_templates_*`.
 - **n8n/Gmail:** los workflows conservan credenciales, conexiones, `binaryMode`, `errorWorkflow`, Calendar y estado activo. Las comunicaciones al lead usan co-branding del negocio y el pie “Gestionado con SimpliaLeads”.
 - **Evidencia:** 68/68 variantes tienen entrega QA confirmada por el proveedor. Las capturas son del payload exacto enviado, con datos sintéticos; el manifiesto conserva solo hashes y fechas.

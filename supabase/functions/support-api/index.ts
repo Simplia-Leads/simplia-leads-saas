@@ -2,7 +2,7 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { PublicUpdate, asInsert } from "../_shared/db-typing.ts";
 import type { Database } from "../_shared/database.types.ts";
-import { getResendEnv, renderSimpliaEmail, sendResendEmail } from "../_shared/resend.ts";
+import { hasEmailCredentials, renderSimpliaEmail, sendSimpliaEmail } from "../_shared/ses-email.ts";
 import { isServiceRoleRequest } from "../_shared/service-role-auth.ts";
 import { recordCronHeartbeat } from "../_shared/cron-heartbeat.ts";
 import { withPostgrestRetry } from "../_shared/postgrest-retry.ts";
@@ -348,11 +348,9 @@ const submitSupportRequest = async (
     const supportEmail = cleanText(channels.email?.destination, 240) || SUPPORT_EMAIL_FALLBACK;
     let emailSent = false;
     try {
-        const resendEnv = getResendEnv();
-        if (!resendEnv) throw new Error("RESEND_API_KEY no está configurada.");
-        await sendResendEmail({
-            apiKey: resendEnv.apiKey,
-            from: resendEnv.from,
+        if (!hasEmailCredentials()) throw new Error("Faltan credenciales SMTP.");
+        await sendSimpliaEmail({
+            role: "support",
             to: [supportEmail],
             subject: `[SimpliaLeads][Soporte][Nuevo] ${ticket.ticket_number} · ${organizationName}`,
             html: renderSimpliaEmail({
@@ -372,10 +370,6 @@ const submitSupportRequest = async (
                 footnote: "La solicitud también quedó registrada en el módulo interno de Soporte.",
                 supportEmail,
             }),
-            templateId: "SUP-INTERNAL-NEW",
-            audience: "internal",
-            senderRole: "support",
-            brandMode: "internal",
         });
         emailSent = true;
     } catch (error) {
@@ -414,11 +408,9 @@ const notifyTicketContact = async (
     }
     if (!recipient) return false;
     try {
-        const resendEnv = getResendEnv();
-        if (!resendEnv) throw new Error("RESEND_API_KEY no está configurada.");
-        await sendResendEmail({
-            apiKey: resendEnv.apiKey,
-            from: resendEnv.from,
+        if (!hasEmailCredentials()) throw new Error("Faltan credenciales SMTP.");
+        await sendSimpliaEmail({
+            role: "support",
             to: [recipient],
             subject: content.subject,
             html: renderSimpliaEmail({
@@ -433,10 +425,6 @@ const notifyTicketContact = async (
                 footnote: "Puedes revisar el detalle en el Centro de Ayuda de SimpliaLeads, en Mis solicitudes.",
                 supportEmail: SUPPORT_EMAIL_FALLBACK,
             }),
-            templateId: content.templateId,
-            audience: "customer",
-            senderRole: "support",
-            brandMode: "support",
         });
         return true;
     } catch {
@@ -572,11 +560,9 @@ const replyToTicket = async (supabase: SupabaseClient, profile: AuthProfile, bod
         ]);
         const organizationName = cleanText((organization as UnknownRecord | null)?.name) || "Negocio sin nombre";
         const supportEmail = cleanText(channels.email?.destination, 240) || SUPPORT_EMAIL_FALLBACK;
-        const resendEnv = getResendEnv();
-        if (!resendEnv) throw new Error("RESEND_API_KEY no está configurada.");
-        await sendResendEmail({
-            apiKey: resendEnv.apiKey,
-            from: resendEnv.from,
+        if (!hasEmailCredentials()) throw new Error("Faltan credenciales SMTP.");
+        await sendSimpliaEmail({
+            role: "support",
             to: [supportEmail],
             subject: `[SimpliaLeads][Soporte][${wasClosed ? "Reabierto" : "Respuesta"}] ${cleanText(ticket.ticket_number)} · ${organizationName}`,
             html: renderSimpliaEmail({
@@ -593,10 +579,6 @@ const replyToTicket = async (supabase: SupabaseClient, profile: AuthProfile, bod
                 footnote: "Revisa y responde desde /admin > Soporte.",
                 supportEmail: SUPPORT_EMAIL_FALLBACK,
             }),
-            templateId: wasClosed ? "SUP-INTERNAL-REOPENED" : "SUP-INTERNAL-CUSTOMER-REPLY",
-            audience: "internal",
-            senderRole: "support",
-            brandMode: "internal",
         });
         emailSent = true;
     } catch {

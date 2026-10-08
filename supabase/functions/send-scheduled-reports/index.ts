@@ -14,7 +14,7 @@ import {
     renderAiReportFileFromOpenAiResponse,
     retrieveOpenAiReportResponse,
 } from "../_shared/ai-reporting.ts";
-import { renderSimpliaEmail, sendResendEmail } from "../_shared/resend.ts";
+import { hasEmailCredentials, renderSimpliaEmail, sendSimpliaEmail } from "../_shared/ses-email.ts";
 import { recordCronHeartbeat } from "../_shared/cron-heartbeat.ts";
 
 const corsHeaders = {
@@ -1449,19 +1449,17 @@ const buildAttachments = (report: any, rows: any[], rangeLabel: string, auditEve
 };
 
 const sendEmail = async (params: {
-    apiKey: string;
-    from: string;
     to: string[];
     subject: string;
     html: string;
     attachments: Array<{ filename: string; content: string }>;
     templateId: "RPT-SCHEDULED" | "RPT-SCHEDULED-AI";
-}) => sendResendEmail({
-    ...params,
-    audience: "customer",
-    senderRole: "report",
-    brandMode: "report",
-    tags: [{ name: "category", value: "reports" }],
+}) => sendSimpliaEmail({
+    role: "report",
+    to: params.to,
+    subject: params.subject,
+    html: params.html,
+    attachments: params.attachments,
 });
 
 const parseRecipients = (value: unknown) => cleanText(value)
@@ -1500,7 +1498,6 @@ const resolveAppOpenAiKey = async (supabase: SupabaseEdgeClient, organizationId:
 const finalizeAiScheduledRun = async (
     supabase: SupabaseEdgeClient,
     run: AiScheduledRun,
-    env: { resendKey: string; fromEmail: string },
 ) => {
     const metadata = asObject(run.metadata);
     const jobs = normalizeAiJobs(metadata);
@@ -1595,8 +1592,6 @@ const finalizeAiScheduledRun = async (
     }
 
     const response = await sendEmail({
-        apiKey: env.resendKey,
-        from: env.fromEmail,
         to: recipients,
         subject: `${reportName} · ${rangeLabel}`,
         html: renderSimpliaEmail({
@@ -1623,7 +1618,7 @@ const finalizeAiScheduledRun = async (
         .update({
             status: "success",
             finished_at: new Date().toISOString(),
-            metadata: toJson({ ...metadata, ai_jobs: nextJobs, resend: response, finished_ai_report: true  }),
+            metadata: toJson({ ...metadata, ai_jobs: nextJobs, email_result: response, finished_ai_report: true  }),
         })
         .eq("id", run.id);
 
@@ -1644,7 +1639,6 @@ const finalizeAiScheduledRun = async (
 
 const processPendingAiRuns = async (
     supabase: any,
-    env: { resendKey: string; fromEmail: string },
 ) => {
     const { data } = await supabase
         .schema("cw")
@@ -1658,7 +1652,7 @@ const processPendingAiRuns = async (
     const results: Array<{ id: string | null; run_id?: string; status: string; error?: string }> = [];
     for (const run of runs) {
         try {
-            results.push(await finalizeAiScheduledRun(supabase, run, env));
+            results.push(await finalizeAiScheduledRun(supabase, run));
         } catch (error) {
             const message = errorMessage(error);
             await supabase
@@ -1679,7 +1673,7 @@ const processPendingAiRuns = async (
     return results;
 };
 
-const processReport = async (supabase: any, report: any, env: { resendKey: string; fromEmail: string }, now: Date, force = false) => {
+const processReport = async (supabase: any, report: any, now: Date, force = false) => {
     if (!force && !isScheduleDue(report, now)) return { id: report.id, status: "skipped" };
 
     // A billing suspension must stop every customer-facing automation. The
@@ -1816,7 +1810,7 @@ const processReport = async (supabase: any, report: any, env: { resendKey: strin
                 report_scope: report.report_scope,
                 critical_profile_key: report.critical_profile_key,
                 metadata: aiMetadata,
-            }, env);
+            });
         }
 
         const reportWithDiscoveredSettings = {
@@ -1829,8 +1823,6 @@ const processReport = async (supabase: any, report: any, env: { resendKey: strin
         const attachments = buildAttachments(reportWithDiscoveredSettings, rows, range.label, auditEvents);
         const subject = `${report.name} · ${range.label}`;
         const response = await sendEmail({
-            apiKey: env.resendKey,
-            from: env.fromEmail,
             to: recipients,
             subject,
             html: renderSimpliaEmail({
@@ -1857,7 +1849,7 @@ const processReport = async (supabase: any, report: any, env: { resendKey: strin
             .update({
                 status: "success",
                 finished_at: new Date().toISOString(),
-                metadata: { range, resend: response, conversations: rows.length, commercial_audit_events: auditEvents.length, ai_report: Boolean(isAiCriticalProfile) },
+                metadata: { range, email_result: response, conversations: rows.length, commercial_audit_events: auditEvents.length, ai_report: Boolean(isAiCriticalProfile) },
             })
             .eq("id", runId);
 
@@ -1897,11 +1889,9 @@ serve(async (req) => {
     try {
         const supabaseUrl = Deno.env.get("SUPABASE_URL");
         const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
-        const resendKey = Deno.env.get("RESEND_API_KEY");
-        const fromEmail = Deno.env.get("RESEND_FROM_EMAIL") || "Simplia Reportes <onboarding@resend.dev>";
 
         if (!supabaseUrl || !serviceRoleKey) throw new Error("Missing Supabase service role environment variables.");
-        if (!resendKey) throw new Error("Missing RESEND_API_KEY.");
+        if (!hasEmailCredentials()) throw new Error("Faltan credenciales SMTP (SMTP_USERNAME/SMTP_PASSWORD).");
 
         const payload = await req.json().catch(() => ({}));
         const force = payload.force === true;
@@ -1920,9 +1910,9 @@ serve(async (req) => {
         if (error) throw error;
 
         const now = new Date();
-        const results = await processPendingAiRuns(supabase, { resendKey, fromEmail });
+        const results = await processPendingAiRuns(supabase);
         for (const report of reports || []) {
-            results.push(await processReport(supabase, report, { resendKey, fromEmail }, now, force));
+            results.push(await processReport(supabase, report, now, force));
         }
 
         await recordCronHeartbeat(supabase, "send-scheduled-reports", 5, true, null, { processed: results.length });

@@ -1,32 +1,42 @@
-// Shared Resend sender and canonical Brand V2 renderer for SimpliaLeads.
+// Shared Amazon SES sender and canonical Brand V2 renderer for SimpliaLeads.
+// Replaces the former `resend.ts` (Resend API-based sender) — same renderer,
+// same role-based sender-identity model, different transport underneath
+// (Amazon SES over SMTP, via `ses-smtp.ts`, instead of `https://api.resend.com`).
 //
 // The markup intentionally uses presentation tables and inline CSS so the
 // message remains readable in Gmail, Outlook and mobile clients. Product
 // logic stays in each caller; this module only owns presentation, sender
-// identity, plain-text parity and provider metadata.
+// identity, plain-text parity and the SMTP send itself.
+//
+// Sender identity model: each role has its OWN fixed mailbox, overridable via
+// an `EMAIL_FROM_<ROLE>` secret. There is deliberately NO cross-role fallback
+// (a flow that can't resolve its role's address fails loudly) and NO fallback
+// to a provider sandbox/placeholder address — both existed in the old Resend
+// module and are exactly the kind of silent misconfiguration this rewrite
+// closes. See docs/email/MIGRACION_RESEND_A_SES.md.
+import {
+    missingSmtpCredentials,
+    probeSesSenderIdentity,
+    sendSesSmtpEmail,
+    type SesEmailAttachment,
+    type SesSmtpCredentials,
+} from "./ses-smtp.ts";
 
-const RESEND_API_URL = "https://api.resend.com/emails";
 const DEFAULT_SUPPORT_EMAIL = "soporte@simpliaconsulting.com";
 const DEFAULT_ASSET_BASE_URL = "https://leads.simpliaconsulting.com";
+const DEFAULT_SMTP_HOST = "email-smtp.us-east-2.amazonaws.com";
+const DEFAULT_SMTP_PORT = 587;
 
 export type EmailAudience = "customer" | "lead" | "internal";
-export type EmailSenderRole = "default" | "billing" | "support" | "report" | "operations" | "marketing";
+/**
+ * `default` and `operations` intentionally stay separate (same mailbox,
+ * different display name) — `default` is used for customer/external mail
+ * with no specific department, `operations` for purely internal/staff
+ * alerts. `partners` is new (2026-10, Resend→SES migration): partner-facing
+ * mail used to fall back to `default`'s reportes@ address by omission.
+ */
+export type EmailSenderRole = "default" | "billing" | "support" | "report" | "operations" | "partners" | "marketing";
 export type EmailBrandMode = "customer" | "internal" | "billing" | "support" | "report" | "security" | "cobrand";
-
-export interface ResendEnv {
-    apiKey: string;
-    from: string;
-}
-
-export interface ResendTag {
-    name: string;
-    value: string;
-}
-
-export interface ResendSendResult {
-    id: string;
-    [key: string]: unknown;
-}
 
 export interface SimpliaEmailContent {
     /** Stable catalog identifier, for example COB-01 or SUP-CUSTOMER-CREATED. */
@@ -81,17 +91,27 @@ export const htmlToPlainText = (html: string): string => decodeEntities(html
     .replace(/\n{3,}/g, "\n\n")
     .trim());
 
-const senderNames: Record<EmailSenderRole, string> = {
+const ROLE_DISPLAY_NAMES: Record<EmailSenderRole, string> = {
     default: "SimpliaLeads",
     billing: "SimpliaLeads Facturación",
     support: "SimpliaLeads Soporte",
     report: "SimpliaLeads Reportes",
     operations: "SimpliaLeads Operación",
+    partners: "SimpliaLeads Partners",
     // Nunca se lee en la práctica: normalizeSenderIdentity corta antes para
-    // "marketing" y usa el nombre real del remitente. Existe solo porque el
-    // Record exige las 6 claves; es el único fallback si algún día un
-    // remitente de marketing llegara sin nombre visible parseable.
+    // "marketing" y usa el nombre real del remitente de la campaña. Existe
+    // solo porque el Record exige las 7 claves.
     marketing: "SimpliaLeads",
+};
+
+/** Fixed per-role mailbox. Overridable via `EMAIL_FROM_<ROLE>` — never falls back to another role's address. */
+const ROLE_DEFAULT_ADDRESS: Record<Exclude<EmailSenderRole, "marketing">, string> = {
+    default: "reportes@simpliaconsulting.com",
+    billing: "facturacion@simpliaconsulting.com",
+    support: "soporte@simpliaconsulting.com",
+    report: "reportes@simpliaconsulting.com",
+    operations: "reportes@simpliaconsulting.com",
+    partners: "partners@simpliaconsulting.com",
 };
 
 export const normalizeSenderIdentity = (from: string, role: EmailSenderRole = "default") => {
@@ -99,38 +119,22 @@ export const normalizeSenderIdentity = (from: string, role: EmailSenderRole = "d
     const angleAddress = trimmed.match(/<([^<>]+)>\s*$/)?.[1]?.trim();
     const address = angleAddress || (trimmed.includes("@") ? trimmed : "");
     if (!address) return trimmed;
-    // `marketing` es la UNICA excepcion a la marca fija por rol: el nombre
-    // visible de un correo de campana lo elige el admin al crear el
-    // remitente (`mkt_sender_domains.display_name`), verificado antes de
-    // poder enviarse -- forzarlo a "SimpliaLeads" aqui lo volvia decorativo
-    // sin que nadie lo notara, porque el envio igual salia y se entregaba.
-    // Los demas roles SI deben forzarse: son branding interno fijo
-    // (facturacion, soporte, reportes...) que no depende de config de negocio.
+    // `marketing` es la ÚNICA excepción a la marca fija por rol: el nombre
+    // visible de un correo de campaña lo elige el admin al crear el
+    // remitente (`mkt_sender_domains.display_name`). Los demás roles SÍ se
+    // fuerzan: son branding interno fijo que no depende de config de negocio.
     if (role === "marketing") {
         const displayName = trimmed.match(/^(.*?)\s*<[^<>]+>\s*$/)?.[1]?.trim();
         return displayName ? `${displayName} <${address}>` : `SimpliaLeads <${address}>`;
     }
-    return `${senderNames[role]} <${address}>`;
+    return `${ROLE_DISPLAY_NAMES[role]} <${address}>`;
 };
 
-export const getResendEnv = (): ResendEnv | null => {
-    const apiKey = Deno.env.get("RESEND_API_KEY") ?? "";
-    if (!apiKey) return null;
-    return {
-        apiKey,
-        from: Deno.env.get("RESEND_FROM_EMAIL") || "SimpliaLeads <onboarding@resend.dev>",
-    };
-};
-
-/** Dedicated billing address; it does not change report/support domains. */
-export const getBillingResendEnv = (): ResendEnv | null => {
-    const apiKey = Deno.env.get("RESEND_API_KEY") ?? "";
-    if (!apiKey) return null;
-    return {
-        apiKey,
-        from: Deno.env.get("BILLING_FROM_EMAIL")
-            || "SimpliaLeads Facturación <facturacion@notificaciones.simpliaconsulting.com>",
-    };
+/** Resolves a role's "from" address: `EMAIL_FROM_<ROLE>` secret if set, else its fixed default. Never for "marketing" — that role always requires an explicit `from`. */
+export const resolveRoleFromAddress = (role: Exclude<EmailSenderRole, "marketing">): string => {
+    const envKey = `EMAIL_FROM_${role.toUpperCase()}`;
+    const override = typeof Deno === "undefined" ? "" : cleanText(Deno.env.get(envKey));
+    return override || ROLE_DEFAULT_ADDRESS[role];
 };
 
 const wordmarkUrl = () => {
@@ -207,70 +211,84 @@ export const renderSimpliaEmailV2 = (content: SimpliaEmailContent): RenderedSimp
     return { html, text: textParts.join("\n\n") };
 };
 
-/** Compatibility wrapper for existing call sites during the Brand V2 migration. */
+/** Compatibility wrapper kept for call sites that only need the HTML body. */
 export const renderSimpliaEmail = (content: SimpliaEmailContent): string => renderSimpliaEmailV2(content).html;
 
-const normalizeTags = (params: {
-    tags?: ResendTag[];
-    templateId?: string;
-    audience?: EmailAudience;
-    brandMode?: EmailBrandMode;
-}) => {
-    const values = new Map<string, string>();
-    for (const tag of params.tags ?? []) {
-        if (["organization_id", "recipient", "email"].includes(tag.name)) continue;
-        values.set(tag.name, tag.value);
-    }
-    if (params.templateId) {
-        values.set("template_id", params.templateId);
-        values.set("family", familyFromTemplateId(params.templateId));
-    }
-    if (params.audience) values.set("audience", params.audience);
-    if (params.brandMode) values.set("brand_mode", params.brandMode);
-    return Array.from(values, ([name, value]) => ({ name, value: cleanText(value).slice(0, 256) }));
-};
+function getSmtpCredentialsFromEnv(): SesSmtpCredentials {
+    return {
+        host: cleanText(Deno.env.get("SMTP_HOST")) || DEFAULT_SMTP_HOST,
+        port: Number(cleanText(Deno.env.get("SMTP_PORT")) || String(DEFAULT_SMTP_PORT)),
+        username: cleanText(Deno.env.get("SMTP_USERNAME")),
+        password: cleanText(Deno.env.get("SMTP_PASSWORD")),
+        helo: "simpliaconsulting.com",
+    };
+}
 
-export const sendResendEmail = async (params: {
-    apiKey: string;
-    from: string;
+/** True once SMTP_USERNAME/SMTP_PASSWORD are configured. Mirrors the old `getResendEnv() !== null` check used to gate optional notifications. */
+export function hasEmailCredentials(): boolean {
+    return missingSmtpCredentials(getSmtpCredentialsFromEnv()).length === 0;
+}
+
+export interface SendSimpliaEmailParams {
+    /** Which fixed identity sends this — resolves the "from" address and the enforced display name. */
+    role: EmailSenderRole;
     to: string[];
     subject: string;
     html: string;
     text?: string;
-    templateId?: string;
-    audience?: EmailAudience;
-    senderRole?: EmailSenderRole;
-    brandMode?: EmailBrandMode;
-    attachments?: Array<{ filename: string; content: string }>;
-    replyTo?: string | string[];
-    tags?: ResendTag[];
-    idempotencyKey?: string;
+    replyTo?: string;
+    attachments?: SesEmailAttachment[];
+    /** Required when role is "marketing" (per-campaign sender); optional override for any other role. */
+    from?: string;
+    /** Extra MIME headers, e.g. `{ "List-Unsubscribe": "<...>" }`. */
     headers?: Record<string, string>;
-}): Promise<ResendSendResult> => {
-    const tags = normalizeTags(params);
-    const response = await fetch(RESEND_API_URL, {
-        method: "POST",
-        headers: {
-            Authorization: `Bearer ${params.apiKey}`,
-            "Content-Type": "application/json",
-            ...(params.idempotencyKey ? { "Idempotency-Key": params.idempotencyKey } : {}),
-        },
-        body: JSON.stringify({
-            from: normalizeSenderIdentity(params.from, params.senderRole),
-            to: params.to,
-            subject: params.subject,
-            html: params.html,
-            text: params.text || htmlToPlainText(params.html),
-            ...(params.attachments ? { attachments: params.attachments } : {}),
-            ...(params.replyTo ? { reply_to: params.replyTo } : {}),
-            ...(tags.length ? { tags } : {}),
-            ...(params.headers ? { headers: params.headers } : {}),
-        }),
-    });
+}
 
-    const body = await response.json().catch(() => ({})) as Record<string, unknown>;
-    if (!response.ok) throw new Error(`Resend ${response.status}: ${JSON.stringify(body)}`);
-    const id = typeof body.id === "string" ? body.id : "";
-    if (!id) throw new Error("Resend no devolvió el identificador del correo.");
-    return { ...body, id };
-};
+export interface SendSimpliaEmailResult {
+    /** Amazon SES's own Message ID. Stored historically in columns still named `resend_email_id`/`resend_domain_id` — see docs/email/MIGRACION_RESEND_A_SES.md. */
+    id: string;
+}
+
+/**
+ * Sends one email through Amazon SES SMTP using a role's fixed sender
+ * identity. Throws if SMTP credentials are missing or the SMTP session
+ * fails — callers that want "skip quietly if unconfigured" semantics should
+ * check `hasEmailCredentials()` first (several already do, to match the
+ * previous Resend-based behavior of degrading alerts without breaking the
+ * caller's main flow).
+ */
+export async function sendSimpliaEmail(params: SendSimpliaEmailParams): Promise<SendSimpliaEmailResult> {
+    if (params.role === "marketing" && !cleanText(params.from)) {
+        throw new Error("sendSimpliaEmail: el rol 'marketing' requiere un `from` explícito (remitente de la campaña).");
+    }
+    const creds = getSmtpCredentialsFromEnv();
+    const missing = missingSmtpCredentials(creds);
+    if (missing.length) throw new Error(`Faltan credenciales SMTP (${missing.join(", ")}).`);
+
+    const rawFrom = cleanText(params.from) || resolveRoleFromAddress(params.role as Exclude<EmailSenderRole, "marketing">);
+    const from = normalizeSenderIdentity(rawFrom, params.role);
+    const result = await sendSesSmtpEmail(creds, {
+        from,
+        to: params.to,
+        subject: params.subject,
+        html: params.html,
+        text: params.text || htmlToPlainText(params.html),
+        replyTo: params.replyTo,
+        attachments: params.attachments,
+        extraHeaders: params.headers,
+    });
+    return { id: result.id };
+}
+
+/**
+ * Side-effect-free check of whether SES will currently accept `address` as a
+ * sender (verified identity + authorized in the SMTP user's IAM policy),
+ * without sending an email. Used by Marketing's manual sender-domain flow
+ * (an admin verifies the domain by hand in AWS, per
+ * docs/email/MIGRACION_RESEND_A_SES.md) to confirm the identity really works
+ * before letting a campaign send from it.
+ */
+export async function probeEmailSenderIdentity(address: string): Promise<{ ok: true } | { ok: false; reason: string }> {
+    const creds = getSmtpCredentialsFromEnv();
+    return probeSesSenderIdentity(creds, address);
+}

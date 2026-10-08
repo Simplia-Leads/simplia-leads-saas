@@ -46,23 +46,28 @@ test("el outbox y la auditoría financiera tienen las tablas y barreras idempote
     assert.match(migration, /tax_documents_billing_period_uidx/);
 });
 
-test("el dispatcher revalida pago y hold antes de enviar y usa idempotencia Resend", () => {
+test("el dispatcher revalida pago y hold antes de enviar por Amazon SES", () => {
     assert.match(dispatcher, /billing_has_active_hold/);
     assert.match(dispatcher, /period_settled/);
     assert.match(dispatcher, /claim_billing_notification_deliveries/);
-    assert.match(dispatcher, /idempotencyKey:\s*cleanText\(raw\.idempotency_key\)/);
+    assert.match(dispatcher, /sendSimpliaEmail/);
     assert.match(dispatcher, /pago\+\$\{replyToken\}@\$\{replyDomain\}/);
 });
 
-test("el inbound verifica Svix, limita adjuntos, valida magic bytes y reanuda eventos fallidos", () => {
-    assert.match(webhook, /verifySvix\(rawBody, req\.headers, webhookSecret\)/);
-    assert.match(webhook, /MAX_ATTACHMENTS = 5/);
-    assert.match(webhook, /MAX_FILE_BYTES = 10 \* 1024 \* 1024/);
-    assert.match(webhook, /MAX_TOTAL_BYTES = 20 \* 1024 \* 1024/);
-    assert.match(webhook, /isValidMagic/);
-    assert.match(webhook, /resumed_at/);
+// Migrado de Resend a SES (2026-10): la recepción de comprobantes por
+// respuesta de correo (handleInbound, verificación Svix) se eliminó por
+// completo — notificaciones.simpliaconsulting.com nunca tuvo MX, así que
+// nunca recibió nada en producción. El webhook ahora solo procesa eventos
+// de entrega de SES vía SNS. Ver docs/email/MIGRACION_RESEND_A_SES.md.
+test("el webhook de SES verifica la firma SNS, confirma suscripciones y mapea eventos de entrega", () => {
+    assert.match(webhook, /verifySnsEnvelope\(rawBody\)/);
+    assert.match(webhook, /SubscriptionConfirmation/);
+    assert.match(webhook, /envelope\.SubscribeURL/);
+    assert.match(webhook, /parseSesEventMessage/);
+    for (const sesEventType of ["Send", "Delivery", "Bounce", "Complaint", "Reject", "DeliveryDelay"]) {
+        assert.match(webhook, new RegExp(`event\\.eventType === "${sesEventType}"`));
+    }
     assert.match(webhook, /provider_event_id/);
-    assert.match(webhook, /content_hash/);
 });
 
 test("PayPhone recurrente está preparado pero exige flag y confirmación server-side", () => {
@@ -101,5 +106,4 @@ test("las alertas internas cubren comprobantes, pagos confirmados y casos D+15/D
     assert.match(dispatcher, /BILLING-INTERNAL-ESCALATION/);
     assert.match(dispatcher, /BILLING-INTERNAL-CANCELLATION-REVIEW/);
     assert.match(dispatcher, /internal_alert_sent_at/);
-    assert.match(dispatcher, /billing-case\/\$\{cleanText\(item\.id\)\}\/internal-alert/);
 });

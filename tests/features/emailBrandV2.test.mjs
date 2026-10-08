@@ -9,9 +9,9 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..")
 const read = (relative) => readFileSync(path.join(root, relative), "utf8");
 const catalog = JSON.parse(read("docs/email/email-catalog.json"));
 const manifest = JSON.parse(read("docs/email/email-evidence-manifest.json"));
-const resendSource = read("supabase/functions/_shared/resend.ts");
+const sesEmailSource = read("supabase/functions/_shared/ses-email.ts");
 const productionEmailSources = [
-  "supabase/functions/_shared/resend.ts",
+  "supabase/functions/_shared/ses-email.ts",
   "supabase/functions/_shared/billing-emails.ts",
   "supabase/functions/_shared/audited-billing-email.ts",
   "supabase/functions/cleanup-expired-trials/index.ts",
@@ -41,15 +41,19 @@ test("billing and usage contracts COB-01..14 and CON-01..04 are complete", () =>
   for (let index = 1; index <= 4; index += 1) assert.ok(ids.has(`CON-${String(index).padStart(2, "0")}`));
 });
 
-test("Brand V2 email renderer owns HTML, text, responsive CTA and non-sensitive tags", () => {
-  for (const token of ["#F5F5F8", "#FFFFFF", "#071D4F", "#773AFB", "#8F64F4", "#DFDDED", "#5F6F8C"]) assert.match(resendSource, new RegExp(token, "i"));
-  assert.match(resendSource, /htmlToPlainText/);
-  assert.match(resendSource, /text:\s*params\.text\s*\|\|\s*htmlToPlainText/);
-  assert.match(resendSource, /min-height:44px/);
-  assert.match(resendSource, /organization_id.*continue/);
-  assert.match(resendSource, /simplia-email-wordmark\.png/);
-  assert.match(resendSource, /alt="Simplia"/);
-  assert.doesNotMatch(resendSource, /#152252|#203885|#f8c630/i);
+test("Brand V2 email renderer owns HTML, text, responsive CTA and per-role sender identity", () => {
+  for (const token of ["#F5F5F8", "#FFFFFF", "#071D4F", "#773AFB", "#8F64F4", "#DFDDED", "#5F6F8C"]) assert.match(sesEmailSource, new RegExp(token, "i"));
+  assert.match(sesEmailSource, /htmlToPlainText/);
+  assert.match(sesEmailSource, /text:\s*params\.text\s*\|\|\s*htmlToPlainText/);
+  assert.match(sesEmailSource, /min-height:44px/);
+  // Migrado de Resend a SES (2026-10): el concepto de "tags" de Resend
+  // desapareció (SMTP no tiene equivalente); la garantía equivalente ahora
+  // es que cada rol resuelve su propio remitente fijo, sin fallback cruzado.
+  assert.match(sesEmailSource, /ROLE_DEFAULT_ADDRESS/);
+  assert.doesNotMatch(sesEmailSource, /onboarding@resend\.dev/);
+  assert.match(sesEmailSource, /simplia-email-wordmark\.png/);
+  assert.match(sesEmailSource, /alt="Simplia"/);
+  assert.doesNotMatch(sesEmailSource, /#152252|#203885|#f8c630/i);
   assert.doesNotMatch(productionEmailSources, /simplialeads-email-wordmark\.png|alt="SimpliaLeads"/i);
 });
 

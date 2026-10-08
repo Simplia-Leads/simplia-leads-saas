@@ -11,7 +11,7 @@ import { resolveClientIp } from "../_shared/client-ip.ts";
 import { hasExpectedServiceRoleClaims } from "../_shared/service-role-jwt.ts";
 import { recordCronHeartbeat } from "../_shared/cron-heartbeat.ts";
 import { resolveAdminNotificationEmails } from "../_shared/admin-notification-email.ts";
-import { getResendEnv, renderSimpliaEmail, sendResendEmail } from "../_shared/resend.ts";
+import { hasEmailCredentials, renderSimpliaEmail, sendSimpliaEmail } from "../_shared/ses-email.ts";
 
 // Programa de partners — Fase 1 (alcance acotado, ver
 // docs/admin/PARTNERS_PROGRAMA_REFERIDOS.md): vincular un negocio a un
@@ -233,11 +233,9 @@ const sendSecondPeriodFlaggedAlert = async (params: {
     partnerCompany: string;
     periodStart: string;
 }) => {
-    const resendEnv = getResendEnv();
-    if (!resendEnv || !params.to.length) return;
-    await sendResendEmail({
-        apiKey: resendEnv.apiKey,
-        from: resendEnv.from,
+    if (!hasEmailCredentials() || !params.to.length) return;
+    await sendSimpliaEmail({
+        role: "operations",
         to: params.to,
         subject: `[SimpliaLeads][Partners] ${params.organizationName} completó su 2º mes pagado`,
         html: renderSimpliaEmail({
@@ -293,8 +291,7 @@ const sendPartnerDecisionEmail = async (params: {
 }) => {
     const copy = PARTNER_REWARD_EMAIL_COPY[params.rewardStatus];
     if (!copy || !params.to) return;
-    const resendEnv = getResendEnv();
-    if (!resendEnv) return;
+    if (!hasEmailCredentials()) return;
 
     const orgText = params.organizationName ? escapeHtml(params.organizationName) : "el negocio que nos presentaste";
     let bodyLine: string;
@@ -308,15 +305,14 @@ const sendPartnerDecisionEmail = async (params: {
         bodyLine = `Revisamos ${orgText} y, en este caso, no cumple los requisitos para la recompensa del programa de partners.`;
     }
 
-    await sendResendEmail({
-        apiKey: resendEnv.apiKey,
-        from: resendEnv.from,
+    await sendSimpliaEmail({
+        role: "partners",
         to: [params.to],
         subject: copy.subject,
         html: renderSimpliaEmail({
             templateId: copy.templateId,
             audience: "customer",
-            senderRole: "default",
+            senderRole: "partners",
             brandMode: "customer",
             preheader: bodyLine,
             eyebrow: "PROGRAMA DE PARTNERS",

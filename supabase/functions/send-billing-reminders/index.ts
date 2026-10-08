@@ -3,14 +3,14 @@
 // El cron diario conserva el slug histórico `send-billing-reminders`, pero la función ahora:
 //   1) solicita a Postgres encolar la etapa correspondiente de la política v2;
 //   2) reclama el outbox de forma atómica (FOR UPDATE SKIP LOCKED);
-//   3) envía por Resend con idempotencia y Reply-To firmado;
+//   3) envía por Amazon SES con Reply-To firmado;
 //   4) registra resultado/reintento sin usar reminders_sent.
 
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import type { Database, Json } from "../_shared/database.types.ts";
 import { renderBillingDunningEmail, renderUsageAlertEmail } from "../_shared/billing-emails.ts";
-import { getBillingResendEnv, renderSimpliaEmail, sendResendEmail } from "../_shared/resend.ts";
+import { hasEmailCredentials, renderSimpliaEmail, sendSimpliaEmail } from "../_shared/ses-email.ts";
 import { recordCronHeartbeat } from "../_shared/cron-heartbeat.ts";
 
 type UnknownRecord = Record<string, unknown>;
@@ -153,7 +153,6 @@ const resolveAdminNotificationEmails = async (supabase: SupabaseClient) => {
 
 const sendInternalCollectionCaseAlerts = async (
     supabase: SupabaseClient,
-    resendEnv: { apiKey: string; from: string },
     appBaseUrl: string,
 ) => {
     const recipients = await resolveAdminNotificationEmails(supabase);
@@ -188,9 +187,8 @@ const sendInternalCollectionCaseAlerts = async (
             : `[SimpliaLeads][Cobranza][D+15] ${businessName} · ${amount}`;
 
         try {
-            await sendResendEmail({
-                apiKey: resendEnv.apiKey,
-                from: resendEnv.from,
+            await sendSimpliaEmail({
+                role: "billing",
                 to: recipients,
                 subject,
                 html: renderSimpliaEmail({
@@ -211,15 +209,6 @@ const sendInternalCollectionCaseAlerts = async (
                     ].filter(Boolean),
                     ...(appBaseUrl ? { cta: { label: "Abrir Facturas en /admin", url: `${appBaseUrl.replace(/\/$/, "")}/admin` } } : {}),
                 }),
-                templateId: urgent ? "BILLING-INTERNAL-CANCELLATION-REVIEW" : "BILLING-INTERNAL-ESCALATION",
-                audience: "internal",
-                senderRole: "billing",
-                brandMode: "internal",
-                tags: [
-                    { name: "category", value: "billing" },
-                    { name: "event", value: stage },
-                ],
-                idempotencyKey: `billing-case/${cleanText(item.id)}/internal-alert`,
             });
 
             await supabase
@@ -289,8 +278,7 @@ serve(async (req) => {
             });
         }
 
-        const resendEnv = getBillingResendEnv();
-        if (!resendEnv) throw new Error("Missing RESEND_API_KEY.");
+        if (!hasEmailCredentials()) throw new Error("Faltan credenciales SMTP (SMTP_USERNAME/SMTP_PASSWORD).");
         const replySecret = cleanText(Deno.env.get("BILLING_REPLY_TOKEN_SECRET"));
         const replyDomain = cleanText(Deno.env.get("BILLING_REPLY_DOMAIN")) || "recepcion.simpliaconsulting.com";
         if (!replySecret) throw new Error("Missing BILLING_REPLY_TOKEN_SECRET.");
@@ -307,7 +295,7 @@ serve(async (req) => {
         const bank = ((bankRow as UnknownRecord | null)?.value as UnknownRecord | undefined) ?? null;
         const internalCaseAlerts = onlyUsageAlerts
             ? []
-            : await sendInternalCollectionCaseAlerts(supabase, resendEnv, appBaseUrl)
+            : await sendInternalCollectionCaseAlerts(supabase, appBaseUrl)
                 .catch((alertError) => [{ status: "failed", error: errorMessage(alertError) }]);
 
         const results: UnknownRecord[] = [];
@@ -368,22 +356,12 @@ serve(async (req) => {
                     })
                     .eq("id", deliveryId);
 
-                const response = await sendResendEmail({
-                    apiKey: resendEnv.apiKey,
-                    from: resendEnv.from,
+                const response = await sendSimpliaEmail({
+                    role: "billing",
                     to: [cleanText(raw.recipient_email)],
                     subject: rendered.subject,
                     html: rendered.html,
-                    templateId: templateCode,
-                    audience: "customer",
-                    senderRole: "billing",
-                    brandMode: "billing",
                     replyTo,
-                    idempotencyKey: cleanText(raw.idempotency_key),
-                    tags: [
-                        { name: "category", value: "billing" },
-                        { name: "event", value: cleanText(raw.event_code) },
-                    ],
                     headers: { "X-Entity-Ref-ID": deliveryId },
                 });
 
@@ -398,7 +376,7 @@ serve(async (req) => {
                         last_error: null,
                     })
                     .eq("id", deliveryId);
-                results.push({ id: deliveryId, status: "sent", resendEmailId: response.id });
+                results.push({ id: deliveryId, status: "sent", emailId: response.id });
             } catch (error) {
                 const message = errorMessage(error);
                 await markFailed(supabase, raw, message);

@@ -1,7 +1,7 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import type { Database, Json } from "../_shared/database.types.ts";
-import { getResendEnv, renderSimpliaEmail, sendResendEmail } from "../_shared/resend.ts";
+import { hasEmailCredentials, renderSimpliaEmail, sendSimpliaEmail } from "../_shared/ses-email.ts";
 import { isServiceRoleRequest } from "../_shared/service-role-auth.ts";
 import { parsePurgeStorageTargets } from "../_shared/organization-purge.ts";
 import { recordCronHeartbeat } from "../_shared/cron-heartbeat.ts";
@@ -86,8 +86,7 @@ const removeSimpliaChatwootWebhooks = async (params: {
 };
 
 const sendLifecycleReminders = async (supabase: SupabaseClient) => {
-    const resend = getResendEnv();
-    if (!resend) return 0;
+    if (!hasEmailCredentials()) return 0;
     const { data: setting } = await supabase
         .from("billing_settings")
         .select("value")
@@ -181,9 +180,8 @@ const sendLifecycleReminders = async (supabase: SupabaseClient) => {
                     `<strong>Transferencia:</strong> ${cleanText(bank.bank_name)} · ${cleanText(bank.account_type)} · cuenta ${cleanText(bank.account_number)} · ${cleanText(bank.holder_name)} · RUC ${cleanText(bank.holder_tax_id)} · ${cleanText(bank.email)} · ${cleanText(bank.phone)}.`,
                 );
             }
-            await sendResendEmail({
-                apiKey: resend.apiKey,
-                from: resend.from,
+            await sendSimpliaEmail({
+                role: "default",
                 to: [email],
                 subject: `${rule.subject} — ${organizationName}`,
                 html: renderSimpliaEmail({
@@ -196,10 +194,6 @@ const sendLifecycleReminders = async (supabase: SupabaseClient) => {
                     paragraphsHtml,
                     ...(appBaseUrl ? { cta: { label: "Continuar en SimpliaLeads", url: `${appBaseUrl}${rule.ctaPath}` } } : {}),
                 }),
-                templateId: rule.templateId,
-                audience: "customer",
-                senderRole: "default",
-                brandMode: "customer",
             });
             await supabase
                 .from("organization_trials")

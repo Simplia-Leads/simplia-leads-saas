@@ -11,7 +11,7 @@ import type { Database } from "./database.types.ts";
 import { asInsert, type PublicInsert } from "./db-typing.ts";
 import { computePayloadHash } from "./step-up.ts";
 import { hasInternalCapability, INTERNAL_ROLE_CODES, type InternalRoleCode } from "./internal-permissions.ts";
-import { getResendEnv, renderSimpliaEmail, sendResendEmail } from "./resend.ts";
+import { hasEmailCredentials, renderSimpliaEmail, sendSimpliaEmail } from "./ses-email.ts";
 
 // deno-lint-ignore no-explicit-any
 type UnknownRecord = Record<string, any>;
@@ -110,12 +110,10 @@ async function notifyApprovers(supabase: SupabaseClient, request: { id: string; 
             .filter(Boolean)));
         if (emails.length === 0) return;
 
-        const resendEnv = getResendEnv();
-        if (!resendEnv) return;
+        if (!hasEmailCredentials()) return;
 
-        await sendResendEmail({
-            apiKey: resendEnv.apiKey,
-            from: resendEnv.from,
+        await sendSimpliaEmail({
+            role: "operations",
             to: emails,
             subject: `[SimpliaLeads][Aprobación pendiente] ${request.actionType}`,
             html: renderSimpliaEmail({

@@ -7,7 +7,7 @@ import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import type { Database } from "../_shared/database.types.ts";
 import { isServiceRoleRequest } from "../_shared/service-role-auth.ts";
-import { getResendEnv, renderSimpliaEmail, sendResendEmail } from "../_shared/resend.ts";
+import { hasEmailCredentials, renderSimpliaEmail, sendSimpliaEmail } from "../_shared/ses-email.ts";
 
 type UnknownRecord = Record<string, unknown>;
 
@@ -53,9 +53,8 @@ const checkDatabaseCapacity = async (supabase: MonitorClient, force: boolean) =>
         if (!shouldSendCapacityAlert(level, new Date(), force)) return { level, alerted: false };
 
         const recipients = await resolveAlertRecipients(supabase);
-        const resendEnv = getResendEnv();
-        if (!resendEnv || recipients.length === 0) {
-            console.error("cron-heartbeat-monitor: base de datos en nivel", level, "pero sin RESEND_API_KEY o sin destinatarios");
+        if (!hasEmailCredentials() || recipients.length === 0) {
+            console.error("cron-heartbeat-monitor: base de datos en nivel", level, "pero sin credenciales SMTP o sin destinatarios");
             return { level, alerted: false };
         }
 
@@ -65,9 +64,8 @@ const checkDatabaseCapacity = async (supabase: MonitorClient, force: boolean) =>
             .map((row) => `<li><code>${cleanText(row.table)}</code> — ${toMegabytes(row.bytes)} MB</li>`)
             .join("");
 
-        await sendResendEmail({
-            apiKey: resendEnv.apiKey,
-            from: resendEnv.from,
+        await sendSimpliaEmail({
+            role: "operations",
             to: recipients,
             subject: `[SimpliaLeads][Infra] Base de datos al ${usedPct}% del límite`,
             html: renderSimpliaEmail({
@@ -111,9 +109,8 @@ const checkOrganizationSecretsIntegrity = async (supabase: MonitorClient, force:
         if (!shouldSendIntegrityAlert(problems.length, new Date(), force)) return { problems: problems.length, alerted: false };
 
         const recipients = await resolveAlertRecipients(supabase);
-        const resendEnv = getResendEnv();
-        if (!resendEnv || recipients.length === 0) {
-            console.error("cron-heartbeat-monitor: problemas de integridad en secretos pero sin RESEND_API_KEY o sin destinatarios", problems.length);
+        if (!hasEmailCredentials() || recipients.length === 0) {
+            console.error("cron-heartbeat-monitor: problemas de integridad en secretos pero sin credenciales SMTP o sin destinatarios", problems.length);
             return { problems: problems.length, alerted: false };
         }
 
@@ -124,9 +121,8 @@ const checkOrganizationSecretsIntegrity = async (supabase: MonitorClient, force:
             return `<li>${detail}</li>`;
         }).join("");
 
-        await sendResendEmail({
-            apiKey: resendEnv.apiKey,
-            from: resendEnv.from,
+        await sendSimpliaEmail({
+            role: "operations",
             to: recipients,
             subject: `[SimpliaLeads][Infra] ${problems.length} problema(s) de integridad en secretos de organización`,
             html: renderSimpliaEmail({
@@ -195,8 +191,7 @@ serve(async (req) => {
         if (toAlert.length > 0) {
             const recipients = await resolveAlertRecipients(supabase);
 
-            const resendEnv = getResendEnv();
-            if (resendEnv && recipients.length > 0) {
+            if (hasEmailCredentials() && recipients.length > 0) {
                 const rowsHtml = toAlert.map((row) => {
                     const minutes = Number(row.minutes_since_success ?? 0);
                     const hours = (minutes / 60).toFixed(1);
@@ -207,9 +202,8 @@ serve(async (req) => {
                 }).join("");
 
                 try {
-                    await sendResendEmail({
-                        apiKey: resendEnv.apiKey,
-                        from: resendEnv.from,
+                    await sendSimpliaEmail({
+                        role: "operations",
                         to: recipients,
                         subject: `[SimpliaLeads][Infra] ${toAlert.length} job(s) sin latido: ${toAlert.map((r) => cleanText(r.job_name)).join(", ")}`,
                         html: renderSimpliaEmail({
@@ -231,7 +225,7 @@ serve(async (req) => {
                     console.error("cron-heartbeat-monitor: no se pudo enviar el aviso", errorMessage(emailError));
                 }
             } else {
-                console.error("cron-heartbeat-monitor: jobs sin latido pero sin RESEND_API_KEY o sin destinatarios configurados", toAlert.map((r) => r.job_name));
+                console.error("cron-heartbeat-monitor: jobs sin latido pero sin credenciales SMTP o sin destinatarios configurados", toAlert.map((r) => r.job_name));
             }
 
             for (const row of toAlert) {

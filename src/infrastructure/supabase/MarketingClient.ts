@@ -63,24 +63,17 @@ export interface TemplateRow {
     created_at: string;
 }
 
-export interface ResendDnsRecord {
-    record: string;
-    type: string;
-    name: string;
-    value: string;
-    priority?: number;
-    status: string;
-}
-
 export interface SenderDomainRow {
     id: string;
     from_address: string;
     display_name: string;
     is_verified: boolean;
     domain: string | null;
-    resend_domain_id: string | null;
+    // provider_status es historico de Resend; desde la migracion a Amazon SES
+    // (2026-10-07, ver docs/email/MIGRACION_RESEND_A_SES.md) "pending_dns"
+    // significa "el dominio todavia no esta verificado a mano en la consola
+    // de AWS SES" — ya no hay registros DNS que el backend pueda devolver.
     provider_status: "unchecked" | "pending_dns" | "verified" | "failed";
-    dns_records: ResendDnsRecord[];
     last_checked_at: string | null;
     created_at: string;
 }
@@ -182,14 +175,15 @@ export const deleteTemplate = (templateId: string) => unwrap(call<Record<string,
 
 // ---- Remitentes ----
 export const listSenderDomains = () => unwrap(call<{ items: SenderDomainRow[] }>("list_sender_domains"), "No se pudieron cargar los remitentes.").then((r) => r.items);
+/** Crea el remitente y lo prueba contra Amazon SES por SMTP (sin enviar correo). Si el dominio no está verificado a mano en AWS todavía, queda "pending_dns". */
 export const createSenderDomain = (fromAddress: string, displayName: string) =>
-    unwrap(call<{ senderDomainId: string; providerStatus: SenderDomainRow["provider_status"]; isVerified: boolean; dnsRecords: ResendDnsRecord[] }>("create_sender_domain", { fromAddress, displayName }), "No se pudo crear el remitente.");
-/** Vuelve a preguntarle a Resend el estado real de un remitente — la verificación de Resend es asíncrona. */
+    unwrap(call<{ senderDomainId: string; providerStatus: SenderDomainRow["provider_status"]; isVerified: boolean }>("create_sender_domain", { fromAddress, displayName }), "No se pudo crear el remitente.");
+/** Vuelve a probar el remitente contra Amazon SES por SMTP — úsalo después de verificar el dominio a mano en la consola de AWS SES. */
 export const refreshSenderDomainStatus = (senderDomainId: string) =>
-    unwrap(call<{ providerStatus: SenderDomainRow["provider_status"]; isVerified: boolean; dnsRecords: ResendDnsRecord[] }>("refresh_sender_domain_status", { senderDomainId }), "No se pudo comprobar el estado del remitente.");
-/** Crea los registros DNS en Cloudflare (si hay credencial y el dominio está en su zona) y dispara la re-verificación. Exige step-up. */
+    unwrap(call<{ providerStatus: SenderDomainRow["provider_status"]; isVerified: boolean }>("refresh_sender_domain_status", { senderDomainId }), "No se pudo comprobar el estado del remitente.");
+/** Re-confirma el remitente contra Amazon SES con reautenticación reforzada (deja auditoría N2) — para cuando un admin acaba de terminar el alta manual en AWS. Exige step-up. */
 export const provisionSenderDns = (senderDomainId: string, stepUpChallengeId: string) =>
-    unwrap(call<{ provisioned: Array<{ type: string; name: string; created: boolean; error?: string }>; providerStatus: SenderDomainRow["provider_status"]; isVerified: boolean; dnsRecords: ResendDnsRecord[] }>("provision_sender_dns", { senderDomainId, stepUpChallengeId }), "No se pudieron crear los registros DNS.");
+    unwrap(call<{ providerStatus: SenderDomainRow["provider_status"]; isVerified: boolean }>("provision_sender_dns", { senderDomainId, stepUpChallengeId }), "No se pudo volver a comprobar el remitente.");
 /** Anulación manual de emergencia (solo platform_owner) — el camino normal es la verificación automática de arriba. Exige step-up. */
 export const overrideSenderDomainVerification = (senderDomainId: string, isVerified: boolean, stepUpChallengeId: string) =>
     unwrap(call<Record<string, never>>("update_sender_domain", { senderDomainId, isVerified, stepUpChallengeId }), "No se pudo actualizar el remitente.");

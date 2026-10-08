@@ -30,7 +30,7 @@ import {
 } from "../_shared/internal-permissions.ts";
 import { computePayloadHash, hasFreshStepUpAssurance, requireVerifiedStepUp } from "../_shared/step-up.ts";
 import { createApprovalRequest, decideApprovalRequest, isSoleActiveApprover, listApprovalRequests, registerApprovalExecutor } from "../_shared/approvals.ts";
-import { getResendEnv, renderSimpliaEmail, sendResendEmail } from "../_shared/resend.ts";
+import { hasEmailCredentials, renderSimpliaEmail, sendSimpliaEmail } from "../_shared/ses-email.ts";
 
 /** Capacidades que break-glass puede conceder — jamás las que controlan quién tiene poder sobre el propio sistema. */
 const BREAK_GLASS_ELIGIBLE_CAPABILITIES: InternalCapability[] = [
@@ -545,11 +545,10 @@ async function notifyBreakGlassGranted(supabase: SupabaseClient, params: { reque
         const recipients = ((profiles ?? []) as UnknownRecord[]).map((row) => cleanText(row.email)).filter(Boolean);
         if (!recipients.length) return;
 
-        const resend = getResendEnv();
-        if (!resend) return;
+        if (!hasEmailCredentials()) return;
 
-        await sendResendEmail({
-            ...resend,
+        await sendSimpliaEmail({
+            role: "default",
             to: recipients,
             subject: `Acceso de emergencia activado: ${params.requesterEmail}`,
             html: renderSimpliaEmail({
@@ -567,11 +566,6 @@ async function notifyBreakGlassGranted(supabase: SupabaseClient, params: { reque
                 ],
                 footnote: "Aviso automático de SimpliaLeads — RBAC interno.",
             }),
-            templateId: "SEC-BREAK-GLASS-GRANTED",
-            audience: "internal",
-            senderRole: "default",
-            brandMode: "security",
-            tags: [{ name: "category", value: "break-glass" }],
         });
     } catch (error) {
         console.error("notifyBreakGlassGranted: no se pudo enviar el aviso", error instanceof Error ? error.message : String(error));

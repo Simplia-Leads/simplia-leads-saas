@@ -4,9 +4,24 @@ import path from "node:path";
 import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 import { AUTH_EMAIL_TEMPLATES, renderAuthEmail } from "../../supabase/templates/email/auth-email-templates.mjs";
-import { renderSimpliaEmailV2 } from "../../supabase/functions/_shared/resend.ts";
+import { renderSimpliaEmailV2 } from "../../supabase/functions/_shared/ses-email.ts";
 import { EMAIL_HTML as TECHNICAL_N8N_HTML } from "../n8n_technical_support_workflow.mjs";
 import { EMAIL_CATALOG_ENTRIES } from "./email_catalog_source.mjs";
+
+// MIGRADO 2026-10-07 (Resend -> Amazon SES, ver docs/email/MIGRACION_RESEND_A_SES.md):
+// solo se corrigió el import de arriba (rompía con un "module not found" real,
+// ya que _shared/resend.ts fue eliminado). El comando "send" de este script MÁS
+// ABAJO sigue hablando con la API HTTP de Resend (`https://api.resend.com/emails`,
+// `RESEND_API_KEY`) para mandar el correo QA y confirmar entrega — eso NO fue
+// portado a SES todavía. SES no tiene un endpoint HTTP equivalente con API key;
+// el transporte nuevo es SMTP puro (`_shared/ses-smtp.ts`/`sendSimpliaEmail`), que
+// no da un "GET /emails/{id}" para releer el envío después. El catálogo de 68
+// variantes ya está cerrado (evidencia congelada, `deliveryProvider: "resend"` a
+// propósito en el manifiesto — ver la regla "Closure rules" en CLAUDE.md), así que
+// este script no se ha vuelto a ejecutar desde ese cierre. Si se necesita volver a
+// capturar evidencia (p. ej. una variante nueva), reescribir el comando "send" para
+// enviar por `sendSimpliaEmail` y decidir cómo verificar la entrega sin la API de
+// Resend (p. ej. leyendo la bandeja QA real, o confiando en el 250 Ok de SMTP).
 
 const require = createRequire(import.meta.url);
 const { chromium } = require("playwright");

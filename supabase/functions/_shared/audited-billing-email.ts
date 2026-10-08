@@ -1,6 +1,6 @@
 import type { Database } from "./database.types.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
-import { getBillingResendEnv, sendResendEmail } from "./resend.ts";
+import { hasEmailCredentials, sendSimpliaEmail } from "./ses-email.ts";
 
 type UnknownRecord = Record<string, unknown>;
 type SupabaseClient = ReturnType<typeof createClient<Database>>;
@@ -135,8 +135,7 @@ export const sendAuditedBillingEmail = async (params: {
     if (!delivery) throw new Error("No se pudo crear la auditoría del correo de cobranza.");
     if (!notificationsEnabled) return delivery;
 
-    const env = getBillingResendEnv();
-    if (!env) throw new Error("Missing RESEND_API_KEY.");
+    if (!hasEmailCredentials()) throw new Error("Missing SMTP_USERNAME/SMTP_PASSWORD.");
     try {
         const token = await replyToken(cleanText(delivery.id));
         const replyDomain = cleanText(Deno.env.get("BILLING_REPLY_DOMAIN")) || "recepcion.simpliaconsulting.com";
@@ -146,22 +145,12 @@ export const sendAuditedBillingEmail = async (params: {
                 reply_token_expires_at: new Date(Date.now() + 60 * 86_400_000).toISOString(),
             }).eq("id", delivery.id);
         }
-        const result = await sendResendEmail({
-            apiKey: env.apiKey,
-            from: env.from,
+        const result = await sendSimpliaEmail({
+            role: "billing",
             to: [recipient],
             replyTo: token ? `pago+${token}@${replyDomain}` : "facturacion@simpliaconsulting.com",
             subject: params.subject,
             html: params.html,
-            templateId: params.templateCode,
-            audience: "customer",
-            senderRole: "billing",
-            brandMode: "billing",
-            idempotencyKey: params.idempotencyKey,
-            tags: [
-                { name: "category", value: "billing" },
-                { name: "event", value: params.eventCode },
-            ],
         });
         const { data: updated } = await params.supabase
             .from("billing_notification_deliveries")

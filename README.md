@@ -69,7 +69,7 @@ Sistema de control comercial operativo sobre **Chatwoot** (CRM conversacional) y
 |---|---|
 | **Supabase** | Auth, Postgres (multi-schema: `public`/`cw`/`bre`), Vault, Edge Functions (Deno) |
 | **Chatwoot** | CRM conversacional — fuente principal de datos de leads, por-negocio |
-| **Resend** | Envío de correos (reportes + Auth de Supabase con plantillas de marca) |
+| **Amazon SES** | Envío de correos (reportes + Auth de Supabase con plantillas de marca; migrado desde Resend el 2026-10-07, ver `docs/email/MIGRACION_RESEND_A_SES.md`) |
 | **Python (Playwright + Scrapy)** | Worker de onboarding BRE (`workers/onboarding-bre/`) |
 | **Google Cloud Run Jobs** | Despliegue on-demand del worker (código listo, ver PROJECT_STATUS.md) |
 | **IndexedDB** | Cache local de snapshots de conversaciones |

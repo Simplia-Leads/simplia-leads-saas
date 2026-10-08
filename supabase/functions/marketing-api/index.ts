@@ -17,13 +17,12 @@ import { requireCapabilityForAction, resolveEffectiveCapabilities } from "../_sh
 import type { InternalCapability } from "../_shared/internal-permissions.ts";
 import { requireVerifiedStepUp } from "../_shared/step-up.ts";
 import { createApprovalRequest, decideApprovalRequest, registerApprovalExecutor } from "../_shared/approvals.ts";
-import { buildUnsubscribeUrl, ResendMarketingAdapter, verifyResendWebhookSignature, verifyUnsubscribeToken, type MarketingEmailProvider } from "../_shared/marketing/email-provider.ts";
+import { buildUnsubscribeUrl, SesMarketingAdapter, verifyUnsubscribeToken, type MarketingEmailProvider } from "../_shared/marketing/email-provider.ts";
+import { verifySnsEnvelope, parseSesEventMessage } from "../_shared/aws-sns.ts";
 import { detectUsedVariables, interpolateMarketingTemplate, type MarketingContactFields } from "../_shared/marketing/template-variables.ts";
 import { hasExpectedServiceRoleClaims } from "../_shared/service-role-jwt.ts";
 import { recordCronHeartbeat } from "../_shared/cron-heartbeat.ts";
-import { getResendEnv } from "../_shared/resend.ts";
-import { createResendDomain, findResendDomain, getResendDomain, verifyResendDomain, type ResendDomain } from "../_shared/marketing/resend-domains.ts";
-import { findCloudflareZoneId, isCloudflareDnsConfigured, upsertCloudflareDnsRecord } from "../_shared/cloudflare-dns.ts";
+import { hasEmailCredentials, probeEmailSenderIdentity } from "../_shared/ses-email.ts";
 
 /** Único action de pg_cron — autenticado por JWT de service_role real, nunca por sesión de usuario (ver más abajo). */
 const CRON_ACTIONS = new Set(["sweep_scheduled_campaigns"]);
@@ -207,38 +206,28 @@ async function isMassCampaign(supabase: SupabaseClient, recipientCount: number):
 }
 
 interface SenderDomainCheck {
-    resendDomainId: string | null;
     providerStatus: "unchecked" | "pending_dns" | "verified" | "failed";
     isVerified: boolean;
-    dnsRecords: ResendDomain["records"];
 }
 
 /**
- * Resuelve el estado REAL de un dominio de remitente contra Resend — el
- * núcleo de por qué `is_verified` dejó de ser una casilla manual el
- * 2026-09-02. Sin `RESEND_API_KEY` configurada degrada a "unchecked" en vez
- * de fallar: crear el remitente no debe romperse solo porque el entorno no
- * tenga la clave (nunca debería pasar en producción, pero un entorno de
- * pruebas sin secretos no tiene por qué tumbar la función entera).
- *
- * Si el dominio ya existe en la cuenta de Resend con `sending: enabled` y
- * `status: verified`, queda verificado al instante — es el caso normal
- * (99% de las veces: una dirección nueva en un dominio que ya se usa para
- * el resto de correo de Simplia). Si no existe, se registra por API y
- * Resend devuelve los 3 registros DNS a crear.
+ * Resuelve el estado REAL de un remitente probándolo contra Amazon SES por
+ * SMTP (`MAIL FROM` sin `DATA` — ver `probeEmailSenderIdentity` en
+ * ses-email.ts, no envía ningún correo). Reemplaza la consulta a la API de
+ * dominios de Resend (2026-10, migración Resend→SES): SES no tiene una API
+ * de alta de dominio sin credenciales AWS adicionales (decisión del
+ * proyecto: sin clave IAM nueva), así que el dominio se verifica A MANO en
+ * la consola de AWS (docs/email/MIGRACION_RESEND_A_SES.md, procedimiento
+ * manual) antes de registrar el remitente aquí. Sin credenciales SMTP
+ * configuradas degrada a "unchecked" en vez de fallar — crear el remitente
+ * no debe romperse solo porque el entorno no tenga el secreto.
  */
-async function checkSenderDomainAgainstResend(domain: string): Promise<SenderDomainCheck> {
-    const resendEnv = getResendEnv();
-    if (!resendEnv) return { resendDomainId: null, providerStatus: "unchecked", isVerified: false, dnsRecords: [] };
-    let resendDomain = await findResendDomain(resendEnv.apiKey, domain);
-    if (!resendDomain) resendDomain = await createResendDomain(resendEnv.apiKey, domain);
-    const verified = resendDomain.status === "verified" && resendDomain.sendingEnabled;
-    return {
-        resendDomainId: resendDomain.id,
-        providerStatus: verified ? "verified" : "pending_dns",
-        isVerified: verified,
-        dnsRecords: resendDomain.records,
-    };
+async function checkSenderIdentityViaSes(fromAddress: string): Promise<SenderDomainCheck> {
+    if (!hasEmailCredentials()) return { providerStatus: "unchecked", isVerified: false };
+    const probe = await probeEmailSenderIdentity(fromAddress);
+    return probe.ok
+        ? { providerStatus: "verified", isVerified: true }
+        : { providerStatus: "pending_dns", isVerified: false };
 }
 
 // La sustitución vive en _shared/marketing/template-variables.ts (fuente
@@ -249,7 +238,7 @@ async function checkSenderDomainAgainstResend(domain: string): Promise<SenderDom
 const interpolateTemplate = (text: string, contact: UnknownRecord): string =>
     interpolateMarketingTemplate(text, contact as MarketingContactFields);
 
-const provider: MarketingEmailProvider = new ResendMarketingAdapter();
+const provider: MarketingEmailProvider = new SesMarketingAdapter();
 
 /**
  * Ejecuta un envío real de una campaña: re-resuelve la audiencia AHORA
@@ -389,38 +378,35 @@ Deno.serve(async (req) => {
         }
     }
 
-    // Webhook de entregabilidad de Resend — público (Resend no manda ningún
-    // JWT nuestro), verificado por firma Svix, nunca por sesión. Necesita el
-    // body CRUDO para la firma, así que se procesa antes de cualquier
-    // `req.json()` genérico de más abajo.
-    if (req.method === "POST" && url.searchParams.get("action") === "resend_webhook") {
+    // Webhook de entregabilidad de SES vía SNS — público (SNS no manda ningún
+    // JWT nuestro), verificado por firma RSA del propio mensaje (ver
+    // _shared/aws-sns.ts), nunca por sesión. Necesita el body CRUDO para la
+    // firma, así que se procesa antes de cualquier `req.json()` genérico de
+    // más abajo. Acepta el nombre de acción histórico `resend_webhook`
+    // (sin romper la URL del endpoint ya dada de alta en SNS cuando se
+    // complete el aprovisionamiento — ver Fase 3 de la migración) y el
+    // nuevo `ses_webhook`.
+    if (req.method === "POST" && ["resend_webhook", "ses_webhook"].includes(url.searchParams.get("action") ?? "")) {
         try {
             const rawBody = await req.text();
-            // Resend firma CADA endpoint de webhook con un signing secret
-            // distinto, y este proyecto tiene dos endpoints: el de
-            // facturación (`billing-email-webhook`) y este. Ambos leían
-            // `RESEND_WEBHOOK_SECRET`, así que era imposible tener los dos
-            // funcionando a la vez — guardar el secreto de uno rechazaba
-            // en silencio (401, fail-closed) todos los eventos del otro.
-            // Marketing usa su propia variable; el fallback al nombre viejo
-            // queda solo por compatibilidad con despliegues previos.
-            const secret = Deno.env.get("RESEND_MARKETING_WEBHOOK_SECRET")
-                || Deno.env.get("RESEND_WEBHOOK_SECRET")
-                || "";
-            const verified = await verifyResendWebhookSignature({
-                secret,
-                svixId: req.headers.get("svix-id") ?? "",
-                svixTimestamp: req.headers.get("svix-timestamp") ?? "",
-                svixSignature: req.headers.get("svix-signature") ?? "",
-                rawBody,
-            });
-            if (!verified) return jsonResponse({ ok: false, error: "Firma inválida." }, { status: 401 });
+            const envelope = await verifySnsEnvelope(rawBody);
 
-            const payload = JSON.parse(rawBody) as UnknownRecord;
-            const eventType = cleanText(payload.type).replace(/^email\./, "");
-            const EVENT_TYPE_MAP: Record<string, string> = { sent: "sent", delivered: "delivered", opened: "opened", clicked: "clicked", bounced: "bounced", complained: "complained" };
-            const mappedType = EVENT_TYPE_MAP[eventType];
-            const providerMessageId = cleanText(asRecord(payload.data).email_id);
+            // SNS exige confirmar la suscripción visitando `SubscribeURL` una
+            // sola vez al crearla — sin esto, SNS nunca empieza a entregar
+            // notificaciones reales a este endpoint.
+            if (envelope.Type === "SubscriptionConfirmation") {
+                if (envelope.SubscribeURL) await fetch(envelope.SubscribeURL, { signal: AbortSignal.timeout(10_000) });
+                return jsonResponse({ ok: true, subscriptionConfirmed: true });
+            }
+            if (envelope.Type !== "Notification") return jsonResponse({ ok: true, ignored: true });
+
+            const sesEvent = parseSesEventMessage(envelope.Message);
+            const EVENT_TYPE_MAP: Record<string, string> = {
+                Send: "sent", Delivery: "delivered", Open: "opened", Click: "clicked",
+                Bounce: "bounced", Complaint: "complained",
+            };
+            const mappedType = EVENT_TYPE_MAP[sesEvent.eventType];
+            const providerMessageId = cleanText(sesEvent.mail?.messageId);
             if (!mappedType || !providerMessageId) return jsonResponse({ ok: true, ignored: true });
 
             const supabaseUrl = Deno.env.get("SUPABASE_URL") ?? "";
@@ -432,7 +418,7 @@ Deno.serve(async (req) => {
             const messageRow = message as UnknownRecord;
 
             await supabase.from("mkt_email_events").insert(asInsert<PublicInsert<"mkt_email_events">>({
-                campaign_message_id: cleanText(messageRow.id), event_type: mappedType, payload: toJson(payload.data ?? {}),
+                campaign_message_id: cleanText(messageRow.id), event_type: mappedType, payload: toJson(sesEvent as unknown as UnknownRecord),
             }));
 
             if (mappedType === "bounced" || mappedType === "complained") {
@@ -449,7 +435,7 @@ Deno.serve(async (req) => {
 
             return jsonResponse({ ok: true });
         } catch (error) {
-            console.error("[marketing-api] resend_webhook", error);
+            console.error("[marketing-api] ses_webhook", error);
             return jsonResponse({ ok: false, error: error instanceof Error ? error.message : String(error) }, { status: 400 });
         }
     }
@@ -808,24 +794,24 @@ Deno.serve(async (req) => {
             const displayName = nullableText(body.displayName, 200);
             if (!isValidEmail(fromAddress) || !displayName) throw new Error("fromAddress y displayName son obligatorios.");
             const domain = fromAddress.split("@")[1] ?? "";
-            const check = await checkSenderDomainAgainstResend(domain);
+            const check = await checkSenderIdentityViaSes(fromAddress);
             const { data, error } = await supabase.from("mkt_sender_domains").insert(asInsert<PublicInsert<"mkt_sender_domains">>({
                 from_address: fromAddress, display_name: displayName, created_by: profile.userId,
-                domain, resend_domain_id: check.resendDomainId, provider_status: check.providerStatus,
-                is_verified: check.isVerified, dns_records: toJson(check.dnsRecords), last_checked_at: new Date().toISOString(),
+                domain, provider_status: check.providerStatus,
+                is_verified: check.isVerified, last_checked_at: new Date().toISOString(),
             })).select("id").single();
             if (error) {
                 if (String(error.message).toLowerCase().includes("duplicate")) throw new Error("Ya existe ese remitente.");
                 throw new Error(error.message);
             }
             await logAuditEvent(supabase, { actorUserId: profile.userId, action: "marketing.sender_domain_created", resourceType: "mkt_sender_domain", resourceId: cleanText((data as UnknownRecord).id), newValue: { fromAddress, domain, providerStatus: check.providerStatus }, riskLevel: "N1", ip });
-            return jsonResponse({ ok: true, senderDomainId: cleanText((data as UnknownRecord).id), providerStatus: check.providerStatus, isVerified: check.isVerified, dnsRecords: check.dnsRecords });
+            return jsonResponse({ ok: true, senderDomainId: cleanText((data as UnknownRecord).id), providerStatus: check.providerStatus, isVerified: check.isVerified });
         }
 
-        // Re-consulta el estado real contra Resend para un remitente que ya
-        // existe — para el botón "Comprobar verificación" (verificación de
-        // Resend es asíncrona: puede tardar minutos u horas por TTL de DNS,
-        // así que el usuario vuelve a pedirla cuando ya puso los registros).
+        // Re-prueba el remitente contra SES de verdad — para el botón
+        // "Comprobar verificación", usado después de que un admin terminó a
+        // mano el alta del dominio en la consola de AWS (ver el procedimiento
+        // manual de docs/email/MIGRACION_RESEND_A_SES.md).
         if (action === "refresh_sender_domain_status") {
             const senderDomainId = cleanText(body.senderDomainId);
             if (!senderDomainId) throw new Error("senderDomainId es obligatorio.");
@@ -833,87 +819,52 @@ Deno.serve(async (req) => {
             if (senderError) throw new Error(senderError.message);
             if (!senderRow) throw new Error("El remitente no existe.");
             const sender = senderRow as UnknownRecord;
-            const resendEnv = getResendEnv();
-            if (!resendEnv) throw new Error("RESEND_API_KEY no está configurada — no se puede comprobar el estado real.");
-            const existingId = cleanText(sender.resend_domain_id);
-            const resendDomain = existingId ? await getResendDomain(resendEnv.apiKey, existingId) : await findResendDomain(resendEnv.apiKey, cleanText(sender.domain));
-            if (!resendDomain) throw new Error("Ese dominio ya no existe en Resend.");
-            const verified = resendDomain.status === "verified" && resendDomain.sendingEnabled;
-            const providerStatus = verified ? "verified" : "pending_dns";
+            const check = await checkSenderIdentityViaSes(cleanText(sender.from_address));
             const { error: updateError } = await supabase.from("mkt_sender_domains").update({
-                resend_domain_id: resendDomain.id, provider_status: providerStatus, is_verified: verified,
-                dns_records: toJson(resendDomain.records), last_checked_at: new Date().toISOString(),
+                provider_status: check.providerStatus, is_verified: check.isVerified, last_checked_at: new Date().toISOString(),
             }).eq("id", senderDomainId);
             if (updateError) throw new Error(updateError.message);
-            return jsonResponse({ ok: true, providerStatus, isVerified: verified, dnsRecords: resendDomain.records });
+            return jsonResponse({ ok: true, providerStatus: check.providerStatus, isVerified: check.isVerified });
         }
 
-        // Crea en Cloudflare los 3 registros DNS que Resend exige para un
-        // dominio nuevo, y dispara la re-verificación. Requiere step-up
-        // (la "confirmación" que se le pidió a esta automatización): toca
-        // el DNS público real de un dominio de Simplia, así que merece la
-        // misma reautenticación que cualquier otra escritura sensible.
-        // Degrada con un mensaje claro si no hay credencial de Cloudflare
-        // o si el dominio no está en la zona que esa credencial administra
-        // — en ambos casos la UI debe caer a mostrar los registros con
-        // botón de copiar, nunca fallar en silencio.
+        // Alta manual de dominio de envío (2026-10, migración Resend→SES):
+        // ya NO automatiza nada de DNS — por decisión del proyecto, no se creó
+        // ninguna clave IAM para la API de identidades de SES, así que un
+        // admin de Simplia verifica el dominio A MANO en la consola de AWS
+        // (Amazon SES → Identities → Create identity, DKIM + MAIL FROM,
+        // registros publicados en Cloudflare, y el dominio agregado a la
+        // política IAM del usuario SMTP — procedimiento completo en
+        // docs/email/MIGRACION_RESEND_A_SES.md). Esta acción se queda solo
+        // para no romper el botón ya existente en el panel: simplemente
+        // vuelve a probar la identidad contra SES, igual que
+        // refresh_sender_domain_status. Sigue exigiendo step-up porque
+        // confirma una identidad de envío real para campañas masivas.
         if (action === "provision_sender_dns") {
             const senderDomainId = cleanText(body.senderDomainId);
             const stepUpChallengeId = cleanText(body.stepUpChallengeId);
             if (!senderDomainId) throw new Error("senderDomainId es obligatorio.");
             if (!stepUpChallengeId) throw new Error("Falta la reautenticación reforzada para esta acción.");
             await requireVerifiedStepUp(supabase, profile.userId, stepUpChallengeId, { actionType: "provision_sender_dns", resourceType: "mkt_sender_domain", resourceId: senderDomainId, payload: {} });
-            if (!isCloudflareDnsConfigured()) throw Object.assign(new Error("No hay credencial de Cloudflare configurada — crea los registros a mano con los datos mostrados."), { status: 422 });
 
             const { data: senderRow, error: senderError } = await supabase.from("mkt_sender_domains").select("*").eq("id", senderDomainId).maybeSingle();
             if (senderError) throw new Error(senderError.message);
             if (!senderRow) throw new Error("El remitente no existe.");
             const sender = senderRow as UnknownRecord;
-            const domain = cleanText(sender.domain);
-            const resendDomainId = cleanText(sender.resend_domain_id);
-            if (!domain || !resendDomainId) throw new Error("Este remitente no tiene un dominio nuevo pendiente de verificar.");
-
-            const cfToken = (Deno.env.get("CLOUDFLARE_DNS_API_TOKEN") ?? "").trim();
-            const zoneId = await findCloudflareZoneId(cfToken, domain);
-            if (!zoneId) throw Object.assign(new Error(`El dominio ${domain} no está en la zona de Cloudflare de esta cuenta — crea los registros a mano con los datos mostrados.`), { status: 422 });
-
-            const records = Array.isArray(sender.dns_records) ? sender.dns_records as UnknownRecord[] : [];
-            const provisioned = [];
-            for (const record of records) {
-                const type = cleanText(record.type).toUpperCase();
-                if (type !== "TXT" && type !== "MX" && type !== "CNAME") continue;
-                const name = `${cleanText(record.name)}.${domain}`.replace(/\.$/, "");
-                const result = await upsertCloudflareDnsRecord(cfToken, zoneId, {
-                    type: type as "TXT" | "MX" | "CNAME", name, content: cleanText(record.value),
-                    priority: typeof record.priority === "number" ? record.priority : undefined,
-                });
-                provisioned.push(result);
-            }
-
-            const resendEnv = getResendEnv();
-            let providerStatus = cleanText(sender.provider_status) as "unchecked" | "pending_dns" | "verified" | "failed";
-            let isVerified = Boolean(sender.is_verified);
-            let dnsRecords: unknown = sender.dns_records;
-            if (resendEnv) {
-                const refreshed = await verifyResendDomain(resendEnv.apiKey, resendDomainId);
-                isVerified = refreshed.status === "verified" && refreshed.sendingEnabled;
-                providerStatus = isVerified ? "verified" : "pending_dns";
-                dnsRecords = refreshed.records;
-                await supabase.from("mkt_sender_domains").update({
-                    provider_status: providerStatus, is_verified: isVerified, dns_records: toJson(refreshed.records), last_checked_at: new Date().toISOString(),
-                }).eq("id", senderDomainId);
-            }
-            await logAuditEvent(supabase, { actorUserId: profile.userId, action: "marketing.sender_domain_dns_provisioned", resourceType: "mkt_sender_domain", resourceId: senderDomainId, newValue: { domain, recordsCreated: provisioned.filter((p) => p.created).length, providerStatus }, riskLevel: "N2", ip });
-            return jsonResponse({ ok: true, provisioned, providerStatus, isVerified, dnsRecords });
+            const check = await checkSenderIdentityViaSes(cleanText(sender.from_address));
+            await supabase.from("mkt_sender_domains").update({
+                provider_status: check.providerStatus, is_verified: check.isVerified, last_checked_at: new Date().toISOString(),
+            }).eq("id", senderDomainId);
+            await logAuditEvent(supabase, { actorUserId: profile.userId, action: "marketing.sender_domain_dns_provisioned", resourceType: "mkt_sender_domain", resourceId: senderDomainId, newValue: { domain: cleanText(sender.domain), providerStatus: check.providerStatus }, riskLevel: "N2", ip });
+            return jsonResponse({ ok: true, provisioned: [], providerStatus: check.providerStatus, isVerified: check.isVerified });
         }
 
         // Anulación manual de emergencia — el camino normal es que
         // create_sender_domain/refresh_sender_domain_status escriban
-        // is_verified ELLOS MISMOS, contra Resend real. Esto solo existe
-        // por si Resend estuviera caído; por eso exige la capacidad de
-        // aprobador de última instancia (ver MARKETING_ACTION_CAPABILITIES)
-        // y step-up, igual que cualquier otro bypass de un control real en
-        // este repo.
+        // is_verified ELLOS MISMOS, contra SES real (sonda SMTP). Esto solo
+        // existe por si SES/la red estuvieran caídos; por eso exige la
+        // capacidad de aprobador de última instancia (ver
+        // MARKETING_ACTION_CAPABILITIES) y step-up, igual que cualquier otro
+        // bypass de un control real en este repo.
         if (action === "update_sender_domain") {
             const senderDomainId = cleanText(body.senderDomainId);
             const stepUpChallengeId = cleanText(body.stepUpChallengeId);
@@ -1004,18 +955,15 @@ Deno.serve(async (req) => {
                 to: testEmail, fromAddress: cleanText(sender.from_address), fromDisplayName: cleanText(sender.display_name),
                 subject: `[PRUEBA] ${interpolateTemplate(cleanText(template.subject), fakeContact)}`,
                 html: interpolateTemplate(cleanText(template.html_body), fakeContact),
-                // `contactId` sólo alimenta la clave de idempotencia del
-                // proveedor (`marketing/<campaña>/<contacto>`). Para un envío
-                // REAL esa clave tiene que ser estable: es la garantía de que
-                // un contacto no recibe dos veces la misma campaña. Para una
-                // PRUEBA es justo al revés — el botón existe para reenviarse
-                // el correo mientras se ajusta la plantilla, y con un valor
-                // fijo (`"test"`) Resend devolvía 409
-                // `invalid_idempotent_request` durante 24 h en cuanto el
-                // contenido cambiaba, o reenviaba en silencio la versión
-                // vieja si no cambiaba. Un identificador por intento hace que
-                // cada prueba sea un envío nuevo, sin tocar la garantía del
-                // envío real.
+                // Histórico: con Resend, `contactId` alimentaba su clave de
+                // idempotencia (`marketing/<campaña>/<contacto>`), y una
+                // prueba con un valor fijo (`"test"`) devolvía 409 durante
+                // 24h en cuanto cambiaba el contenido. SMTP/SES no tiene
+                // idempotencia de proveedor — la garantía de "un contacto no
+                // recibe dos veces la misma campaña" vive por completo en
+                // `mkt_campaign_messages` (upsert por campaign_id+contact_id
+                // antes de enviar). Se mantiene un id por intento aquí solo
+                // para no reusar la misma fila de prueba entre reenvíos.
                 campaignId, contactId: `test-${crypto.randomUUID()}`, unsubscribeUrl,
             });
             return jsonResponse({ ok: true, providerMessageId: result.providerMessageId });

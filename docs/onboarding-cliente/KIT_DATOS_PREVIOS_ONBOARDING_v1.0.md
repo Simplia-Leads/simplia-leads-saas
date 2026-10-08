@@ -3,13 +3,13 @@
 | Campo | Valor |
 |-------|-------|
 | Código | SL-ONB-001 |
-| Versión | 1.2 |
+| Versión | 1.3 |
 | Estado | **Vigente** |
-| Fecha | 27 de agosto de 2026 |
+| Fecha | 7 de octubre de 2026 |
 | Responsable | Simplia — Implementación |
 | Audiencia | Cliente (negocio que acaba de contratar SimpliaLeads) |
 | Archivo adjunto | `Plantilla_Catalogo_SimpliaLeads.xlsx` — solo productos y servicios |
-| Videos guía | Anexo B — los 4 videos que ya existen dentro de la plataforma |
+| Videos guía | Anexo B — los 5 videos que ya existen dentro de la plataforma |
 
 ## Control documental
 
@@ -18,6 +18,7 @@
 | 1.0 | 2026-08-20 | Primera edición. Cubre el asistente de agendamiento de citas y el de reuniones. |
 | 1.1 | 2026-08-20 | Se incorporan los 4 videos guía que ya existen en el paso "Activación", cada uno enlazado desde su propia sección y listados en el Anexo B. La plantilla de Excel se reduce a productos y servicios, que es el único archivo que se sube dentro de la configuración; sedes, preguntas filtro y datos internos se llenan aquí. Se detallan los requisitos reales de Meta y Chatwoot para conectar WhatsApp, Facebook e Instagram. |
 | 1.2 | 2026-08-27 | La plataforma muestra una pantalla inicial "Antes de empezar" con prerequisitos prácticos y el análisis de sitio/redes corre en segundo plano mientras el cliente avanza a Datos internos. |
+| 1.3 | 2026-10-07 | **Vacío real corregido**: desde el 18-sep-2026 la plataforma también acepta Microsoft 365 (Outlook + Teams) como alternativa a Google para correo y calendario, y este kit solo mencionaba Google. La sección 11.1 pasa a cubrir ambos proveedores, con la misma lógica de "correo" y "calendario/reuniones" como dos decisiones independientes que ya usa el producto. Se agrega el 5° video guía (Microsoft 365) al Anexo B y se ajusta el ítem 17 del checklist final. |
 
 ---
 
@@ -32,7 +33,7 @@ Si llegas con este kit lleno, la sesión alcanza de sobra. Si llegas sin él, no
 | Momento | Qué pasa | Responsable |
 |---|---|---|
 | **T-7 días** | Recibes este kit y la plantilla de productos y servicios. Se agenda la sesión. | Simplia |
-| **T-3 días** | Devuelves el kit y la plantilla llenos. Tus cuentas de Google y de OpenAI ya deben estar **creadas** (no hace falta que nos envíes las claves). | Tu negocio |
+| **T-3 días** | Devuelves el kit y la plantilla llenos. Tu cuenta de correo/calendario (Google o Microsoft 365) y la de OpenAI ya deben estar **creadas** (no hace falta que nos envíes las claves). | Tu negocio |
 | **T-2 días** | Entras a la plataforma y registras tu sitio web y redes; lanzas el análisis automático. Tarda unos minutos y trabaja solo. | Tu negocio |
 | **T-1 día** | Revisamos que todo esté completo y confirmamos la sesión. Si falta algo crítico, se reprograma. | Simplia |
 | **T-0** | Sesión de configuración inicial, 2 horas, por videollamada con pantalla compartida. | Ambos |
@@ -47,7 +48,7 @@ Antes de iniciar la configuración en SimpliaLeads, prepara:
 - Computadora de escritorio o laptop para la configuración inicial; celular solo para revisión puntual.
 - Conexión estable. El análisis de sitio web y redes queda trabajando en segundo plano. Como referencia, el sitio web suele tomar 1-2 minutos y las redes sociales 2-5 minutos si la plataforma no bloquea lectura pública.
 - Sitio web oficial público y redes públicas con contenido real.
-- Cuenta Google del negocio si usarás reuniones o calendarios.
+- Cuenta de Google **o** Microsoft 365 del negocio, para correo y calendario (sección 11.1).
 - Cuenta OpenAI con saldo para la clave del bot, si corresponde a tu configuración.
 - Datos internos: ticket promedio, LTV, CAC y modelo de negocio.
 - Acceso a Meta Business si usarás Facebook, Instagram o WhatsApp.
@@ -511,9 +512,20 @@ Si operas en otro país, el sistema te propondrá un texto según tu jurisdicci�
 
 > **Seguridad:** Simplia nunca te pedirá una clave por correo, por WhatsApp ni en un Excel. Si alguien lo hace, no es Simplia.
 
-### 11.1 Google: Calendar y Gmail *(Obligatorio, para citas y para reuniones)*
+### 11.1 Correo y calendario del negocio: Google o Microsoft 365 *(Obligatorio, para citas y para reuniones)*
 
-Tu asistente envía los correos **desde tu propio Gmail** y crea los eventos **en tu propio Google Calendar**. Para eso, tu negocio conecta su propia cuenta de Google.
+Tu asistente necesita una cuenta real desde la que enviar correos y, si agendas reuniones, un calendario real donde crear los eventos. SimpliaLeads no tiene su propio correo ni su propio calendario — usa el tuyo. Desde el 18 de septiembre de 2026 tienes **dos proveedores posibles, y son dos decisiones independientes**:
+
+| Decisión | Opciones |
+|---|---|
+| ¿Desde dónde salen los correos de tu asistente? | ☐ Gmail ☐ Outlook |
+| ¿Dónde se crean las reuniones? *(solo si tu objetivo es reuniones)* | ☐ Google Calendar (enlace de Google Meet) ☐ Outlook Calendar (enlace de Microsoft Teams) |
+
+No tienen que coincidir: puedes enviar correos por Outlook y agendar con Google Meet, o cualquier otra combinación — lo único obligatorio es que el proveedor elegido para cada cosa esté conectado. La mayoría de negocios elige uno solo y lo usa para ambas, pero no es obligatorio.
+
+> Recomendación, para cualquiera de los dos: usa una cuenta **de la empresa** (por ejemplo `agenda@tuempresa.com`), no la cuenta personal de alguien del equipo. Si esa persona sale de la empresa y se cierra su cuenta, tu asistente deja de agendar y de enviar correos.
+
+#### Opción A — Google: Calendar y Gmail
 
 **Decisión previa (tómala con tu equipo):**
 
@@ -523,17 +535,15 @@ Tu asistente envía los correos **desde tu propio Gmail** y crea los eventos **e
 | ¿Ese es el calendario donde quieres ver todas las citas o reuniones? | ☐ Sí ☐ No, quiero otro: __________ |
 | ¿Desde ese correo quieres que salgan los mensajes a tus clientes? | ☐ Sí ☐ No |
 
-> Recomendación: usa una cuenta **de la empresa** (por ejemplo `agenda@tuempresa.com`), no la cuenta personal de alguien del equipo. Si esa persona sale de la empresa y se cierra su cuenta, tu asistente deja de agendar y de enviar correos.
-
 > **▶ Ver video guía:** [Conectar Google Calendar y Gmail](https://www.loom.com/share/55209fcdd3624b5ebe2bd6494ae81747) — el mismo que verás dentro de la plataforma, en la tarjeta "Google Calendar y Gmail".
 
 **Pasos a completar antes de la sesión:**
 
-1. Entra a Google Cloud Console con la cuenta elegida y crea un proyecto.
-2. Habilita **Gmail API**.
-3. Habilita **Google Calendar API**. **Las dos deben estar en el mismo proyecto.**
+1. Entra a [Google Cloud Console](https://console.cloud.google.com/) con la cuenta elegida y crea un proyecto.
+2. Habilita [Gmail API](https://console.cloud.google.com/apis/library/gmail.googleapis.com).
+3. Habilita [Google Calendar API](https://console.cloud.google.com/apis/library/calendar-json.googleapis.com). **Las dos deben estar en el mismo proyecto.**
 4. Configura la pantalla de consentimiento con los datos de tu empresa.
-5. Crea unas credenciales de tipo **ID de cliente de OAuth 2.0**, para aplicación web.
+5. En [Credenciales](https://console.cloud.google.com/apis/credentials), crea unas credenciales de tipo **ID de cliente de OAuth 2.0**, para aplicación web.
 6. En "URIs de redireccionamiento autorizados", pega la dirección que te muestra la plataforma SimpliaLeads en la pantalla de Activación. **Cópiala exacta, sin agregar una barra `/` al final** — si le sobra la barra, Google rechaza la conexión con el error `redirect_uri_mismatch`.
 7. Guarda el **Client ID** y el **Client Secret** en un lugar seguro. Los pegarás tú en la sesión.
 
@@ -544,6 +554,31 @@ Tu asistente envía los correos **desde tu propio Gmail** y crea los eventos **e
 | ☐ | Google Calendar API habilitada |
 | ☐ | Cliente OAuth creado y URL de redirección pegada sin barra final |
 | ☐ | Client ID y Client Secret guardados |
+
+#### Opción B — Microsoft 365: Outlook y Teams
+
+Si tu negocio ya vive en Microsoft 365, no hace falta abrir una cuenta de Google solo para esto.
+
+> **▶ Ver video guía:** [Integración Microsoft 365 con Outlook y Teams](https://www.loom.com/share/ca4d5fcf042c40f8bac497715a183942) — el mismo que verás dentro de la plataforma, en la tarjeta "Microsoft 365 Outlook".
+
+**Pasos a completar antes de la sesión:**
+
+1. Entra a [Azure Portal](https://portal.azure.com/) con la cuenta de Microsoft 365 del negocio y busca **"App registrations"** (registro de aplicaciones) en el buscador superior.
+2. Registra una aplicación nueva.
+3. En **Authentication**, agrega la URL que te muestra SimpliaLeads como **Redirect URI de tipo Web** — no SPA, o Microsoft la rechaza.
+4. En **API permissions**, agrega el permiso de envío de correo (`Mail.Send`) y, si usarás reuniones, los de calendario (`Calendars.ReadWrite`).
+5. En **Certificates & secrets**, crea un **Client Secret** nuevo y cópialo de inmediato — Microsoft solo lo muestra una vez.
+6. Anota el **Tenant ID** (o el dominio verificado de tu empresa) y el **Application (client) ID**.
+
+| Listo | Elemento |
+|---|---|
+| ☐ | Aplicación registrada en Azure, tipo Web |
+| ☐ | Redirect URI pegada en Authentication (tipo Web) |
+| ☐ | Permisos de correo (y de calendario, si aplica) agregados |
+| ☐ | Tenant ID, Application Client ID y Client Secret guardados |
+| ☐ | *(Solo reuniones)* Licencia de Microsoft 365 con Teams habilitado en el buzón que se va a conectar |
+
+> **Para producción, no uses solo el dominio `...onmicrosoft.com`.** Sirve para probar la conexión, pero la entrega final de correos debe hacerse desde un dominio propio de tu empresa, con SPF, DKIM y DMARC configurados en Microsoft 365 Admin Center — si no, algunos correos pueden rebotar con el código `550 5.7.708`.
 
 ### 11.2 OpenAI: la inteligencia de tu asistente *(Obligatorio)*
 
@@ -750,7 +785,7 @@ Revísala antes de T-3. Es la misma lista que usa tu ejecutivo para confirmar o 
 | 14 | Datos a pedir al lead decididos | **Sí** | Ambos | | ☐ | |
 | 15 | Estilo de emojis elegido | **Sí** | Ambos | | ☐ | |
 | 16 | Texto de protección de datos | **Sí** | Fuera de Ecuador | | ☐ | |
-| 17 | Cuenta de Google decidida y cliente OAuth creado | **Sí** | Ambos | | ☐ | |
+| 17 | Correo y calendario decididos (Google y/o Microsoft 365) y credenciales creadas (sección 11.1) | **Sí** | Ambos | | ☐ | |
 | 18 | Cuenta de OpenAI con saldo y secret key | **Sí** | Ambos | | ☐ | |
 | 19 | Los 3 correos de notificación definidos | **Sí** | Ambos | | ☐ | |
 | 20 | Portafolio comercial de Meta con la página y el Instagram vinculados | **Sí** *(si usas canales de Meta)* | Ambos | | ☐ | |
@@ -780,6 +815,8 @@ Revísala antes de T-3. Es la misma lista que usa tu ejecutivo para confirmar o 
 | **OAuth** | El mecanismo por el que autorizas a una aplicación a usar tu cuenta sin darle tu contraseña |
 | **Portafolio comercial (Business Manager)** | La cuenta de Meta donde viven tu página, tu Instagram y tu WhatsApp Business |
 | **WABA** | Cuenta de WhatsApp Business. Es el "contenedor" de Meta al que pertenece tu número |
+| **Azure / Azure Portal** | El panel de administración de Microsoft donde se registran las aplicaciones que pueden usar tu cuenta de Microsoft 365 |
+| **Tenant ID** | El identificador de tu organización dentro de Microsoft 365 (equivalente al "portafolio comercial" de Meta, pero de Microsoft) |
 | **Zona horaria** | La hora local de tu operación, en formato internacional (`America/Guayaquil`) |
 
 ---
@@ -791,13 +828,14 @@ Estos son los videos que **ya están dentro de la plataforma**, en el paso "Acti
 | Video | Sección de este kit | Dónde aparece en la plataforma | Enlace |
 |---|---|---|---|
 | **Conectar Google Calendar y Gmail** | §11.1 | Paso "Activación" → tarjeta *Google Calendar y Gmail* | [Ver video](https://www.loom.com/share/55209fcdd3624b5ebe2bd6494ae81747) |
+| **Integración Microsoft 365 con Outlook y Teams** | §11.1 | Paso "Activación" → tarjeta *Microsoft 365 Outlook* | [Ver video](https://www.loom.com/share/ca4d5fcf042c40f8bac497715a183942) |
 | **Crear tu API key de OpenAI** | §11.2 | Paso "Activación" → tarjeta *API key de OpenAI* | [Ver video](https://www.loom.com/share/095af5878e1a45de9d501a3b3dfeac5f) |
 | **Meta Ads Insights** *(opcional)* | §11.4 | Paso "Activación" → tarjeta *Meta Ads Insights* | [Ver video](https://www.loom.com/share/6f4e3e48acad444b86f8cb24f644701b) |
 | **Meta CAPI** *(opcional)* | §11.5 | Paso "Activación" → tarjeta *Meta CAPI* | [Ver video](https://www.loom.com/share/84096970899c429e84343a47f8c67c7a) |
 
-**Los dos primeros son los importantes.** Míralos apenas recibas este kit: son las dos cuentas que tienen que estar creadas antes de la sesión, y las que más tiempo toman.
+**Los dos primeros (elige uno) y el de OpenAI son los importantes.** Míralos apenas recibas este kit: es la cuenta de correo/calendario (Google *o* Microsoft 365, no hace falta ver los dos si ya sabes cuál usarás) y la de OpenAI, que tienen que estar creadas antes de la sesión y son las que más tiempo toman.
 
-Los otros dos solo aplican si haces publicidad en Meta. Si no anuncias, sáltatelos: no bloquean nada y se pueden configurar después desde el módulo Integraciones.
+Los últimos dos solo aplican si haces publicidad en Meta. Si no anuncias, sáltatelos: no bloquean nada y se pueden configurar después desde el módulo Integraciones.
 
 **Para el resto de las secciones no hay video todavía.** Lo que necesitas saber está escrito en este documento, y en la sesión te guiamos paso a paso. Si al leer alguna sección te queda una duda, anótala y la resolvemos ahí: esas dudas son las que nos dicen qué video grabar después.
 

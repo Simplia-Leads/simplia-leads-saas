@@ -1,5 +1,7 @@
 # Correo y calendario: Google + Microsoft 365
 
+> Versión simple para el cliente: `docs/onboarding-cliente/guias-simples-integraciones/GUIA_GMAIL.html` y `GUIA_OUTLOOK.html`.
+
 ## Alcance
 
 SimpliaLeads permite que cada negocio conecte Google y/o Microsoft 365 para las superficies que usa el bot:

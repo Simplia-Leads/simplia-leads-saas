@@ -8,6 +8,10 @@ la llena. Cubre el tramo que va desde *pago aprobado* hasta *asistente generado 
 | `KIT_DATOS_PREVIOS_ONBOARDING_v1.0.md` / `.docx` | **Cliente** | SL-ONB-001 v1.1. **El paquete completo que recibe el negocio**: qué preparar bloque por bloque, las ramas citas/reuniones, la guía de cálculo de ticket/LTV/CAC, los requisitos reales de Meta para WhatsApp/Facebook/Instagram, los checklists de credenciales y —en el Anexo B— los guiones de los 5 videos guía | 🟢 |
 | `GUION_Y_ACTA_REUNION_CONFIGURACION_INICIAL_v1.0.md` / `.docx` | **Interna** | SL-ONB-002 v1.1. Gate de entrada, agenda de los 120 minutos, guion de conducción con plan B por bloque, acta que se llena en vivo (con el registro de preguntas **y respuestas** del cliente) y métricas de mejora continua | 🟢 |
 | `../../public/plantillas/Plantilla_Catalogo_SimpliaLeads.xlsx` | **Cliente** | Solo productos y servicios, en el formato exacto que consume el producto | 🟢 |
+| `guias-simples-integraciones/` (8 `.html`) | **Cliente** | Una página simple por integración (Meta Ads, Meta CAPI, Gmail, Outlook, WhatsApp, Facebook, Instagram, TikTok) — qué es, para qué sirve, qué tener listo y paso a paso, en lenguaje llano. Ver el `README.md` de esa carpeta | 🟢 |
+| `Future_1_Meta_Campaigns_Insights_Guia.md` / `.docx` | **Interna** | Validación técnica (Postman) de Meta Ads/Insights: cuenta publicitaria, token de larga duración, endpoints `/campaigns` e `/insights`. Fuente de `GUIA_META_ADS.html` | 🟢 |
+| `Future_2_Meta_CAPI_Email_Events_Guia.md` / `.docx` | **Interna** | Validación técnica (Postman) de Meta CAPI: dataset, evento `Schedule`, hashing de `user_data`, Test Events. Fuente de `GUIA_META_CAPI.html` | 🟢 |
+| `Guia_Chatwoot_Cloud_Integraciones_RedesSociales_General.md` / `.docx` | **Interna** | Runbook operativo de Chatwoot Cloud para conectar Facebook/Instagram/WhatsApp/TikTok. Fuente de las 4 guías de canales sociales | 🟢 |
 
 ## Por qué la plantilla vive en `public/` y no aquí
 
@@ -91,6 +95,10 @@ cuando ya está atascado en la pantalla.
 `.md` del kit, y **nada verifica que coincidan**. Si se cambia un video en la app, hay que cambiarlo
 también en el kit y regenerar el `.docx`.
 
+**Desde 2026-10-07 también están duplicadas una tercera vez**, en las 4 de las 8
+`guias-simples-integraciones/*.html` que sí tienen video (Meta Ads, Meta CAPI, Gmail, Outlook) —
+mismo riesgo de desincronización, sin verificación automática tampoco ahí.
+
 Las áreas sin video (canales de Meta, cómo llenar el kit, preguntas filtro, datos internos) están
 listadas en el Anexo A del guion interno, con el criterio para decidir cuál grabar primero: el que más
 aparezca en las actas, no el que parezca más obvio.
@@ -114,6 +122,7 @@ aparezca en las actas, no el que parezca más obvio.
   Instagram y TikTok cuando el cliente los pide en la sesión, y la explicación de por qué esos tres no
   se pueden crear por API.
 - `docs/integraciones/META_ADS_Y_CAPI.md` — configuración de Meta Ads y CAPI después del alta.
+- `docs/integraciones/CORREO_Y_CALENDARIO_MICROSOFT365.md` — Google vs. Microsoft 365 para correo/calendario, entregabilidad de Outlook.
 - `docs/help-center/` — los videos del producto y la operación de soporte posterior al alta.
 - `docs/business/SL-PMO-013` y `SL-PMO-014` — por qué los canales de Meta son asistidos y por qué Meta
   Ads/CAPI son opcionales.

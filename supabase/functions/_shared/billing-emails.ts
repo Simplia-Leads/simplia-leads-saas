@@ -1,4 +1,4 @@
-import { renderSimpliaEmail } from "./resend.ts";
+import { renderSimpliaEmail } from "./ses-email.ts";
 
 type UnknownRecord = Record<string, unknown>;
 

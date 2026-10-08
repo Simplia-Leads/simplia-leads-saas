@@ -24,7 +24,7 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import type { Database, Json } from "../_shared/database.types.ts";
-import { getResendEnv, renderSimpliaEmail, sendResendEmail, type ResendEnv } from "../_shared/resend.ts";
+import { hasEmailCredentials, renderSimpliaEmail, sendSimpliaEmail } from "../_shared/ses-email.ts";
 import { recordCronHeartbeat } from "../_shared/cron-heartbeat.ts";
 import { resolveAdminNotificationEmails } from "../_shared/admin-notification-email.ts";
 
@@ -77,7 +77,7 @@ interface SweepResultEntry {
 async function sweepStuckActivations(
     supabase: SupabaseClient,
     recipients: string[],
-    resendEnv: ResendEnv | null,
+    canSendEmail: boolean,
     appBaseUrl: string,
     config: ReminderConfig,
     now: Date,
@@ -106,10 +106,9 @@ async function sweepStuckActivations(
         const reminderCount = Number(reminder.count ?? 0) + 1;
 
         try {
-            if (resendEnv && recipients.length) {
-                await sendResendEmail({
-                    apiKey: resendEnv.apiKey,
-                    from: resendEnv.from,
+            if (canSendEmail && recipients.length) {
+                await sendSimpliaEmail({
+                    role: "operations",
                     to: recipients,
                     subject: `[SimpliaLeads][Activación][Recordatorio ${reminderCount}] ${orgName} lleva ${elapsedHours}h esperando`,
                     html: renderSimpliaEmail({
@@ -129,10 +128,6 @@ async function sweepStuckActivations(
                         ],
                         ...(appBaseUrl ? { cta: { label: "Abrir portal de activaciones", url: `${appBaseUrl}/admin` } } : {}),
                     }),
-                    templateId: "ACT-INTERNAL-REMINDER",
-                    audience: "internal",
-                    senderRole: "operations",
-                    brandMode: "internal",
                 });
             }
             await supabase
@@ -150,7 +145,7 @@ async function sweepStuckActivations(
 async function sweepStuckPaymentReviews(
     supabase: SupabaseClient,
     recipients: string[],
-    resendEnv: ResendEnv | null,
+    canSendEmail: boolean,
     appBaseUrl: string,
     config: ReminderConfig,
     now: Date,
@@ -180,10 +175,9 @@ async function sweepStuckPaymentReviews(
         const providerLabel = cleanText(row.provider) === "payphone" ? "PayPhone" : "transferencia bancaria";
 
         try {
-            if (resendEnv && recipients.length) {
-                await sendResendEmail({
-                    apiKey: resendEnv.apiKey,
-                    from: resendEnv.from,
+            if (canSendEmail && recipients.length) {
+                await sendSimpliaEmail({
+                    role: "billing",
                     to: recipients,
                     subject: `[SimpliaLeads][Pago][Recordatorio ${reminderCount}] ${orgName} · ${amount} lleva ${elapsedHours}h en revisión`,
                     html: renderSimpliaEmail({
@@ -203,10 +197,6 @@ async function sweepStuckPaymentReviews(
                         ],
                         ...(appBaseUrl ? { cta: { label: "Revisar en /admin", url: `${appBaseUrl}/admin` } } : {}),
                     }),
-                    templateId: "PAY-INTERNAL-REVIEW-REMINDER",
-                    audience: "internal",
-                    senderRole: "billing",
-                    brandMode: "internal",
                 });
             }
             await supabase
@@ -246,12 +236,12 @@ serve(async (req) => {
         };
 
         const recipients = await resolveAdminNotificationEmails(supabase);
-        const resendEnv = getResendEnv();
+        const canSendEmail = hasEmailCredentials();
         const appBaseUrl = (Deno.env.get("APP_BASE_URL") ?? "").replace(/\/$/, "");
 
         const [activationResults, paymentResults] = await Promise.all([
-            sweepStuckActivations(supabase, recipients, resendEnv, appBaseUrl, config, now),
-            sweepStuckPaymentReviews(supabase, recipients, resendEnv, appBaseUrl, config, now),
+            sweepStuckActivations(supabase, recipients, canSendEmail, appBaseUrl, config, now),
+            sweepStuckPaymentReviews(supabase, recipients, canSendEmail, appBaseUrl, config, now),
         ]);
 
         const allResults = [...activationResults, ...paymentResults];
