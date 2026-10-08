@@ -302,19 +302,137 @@ export const deleteChatwootInbox = async (
     }
 };
 
-export const listChatwootAgentIds = async (
+export interface ChatwootAgentSummary {
+    id: number;
+    email: string;
+    name: string;
+    role: "agent" | "administrator";
+    /** false mientras el agente nuevo no acepta la invitación de Chatwoot. */
+    confirmed: boolean;
+}
+
+const toAgentSummary = (raw: UnknownRecord): ChatwootAgentSummary => ({
+    id: Number(raw.id),
+    email: String(raw.email ?? ""),
+    name: String(raw.name ?? ""),
+    role: raw.role === "administrator" ? "administrator" : "agent",
+    confirmed: raw.confirmed === true,
+});
+
+export const listChatwootAgents = async (
     baseUrl: string,
     accountId: number,
     apiToken: string,
-): Promise<number[]> => {
+): Promise<ChatwootAgentSummary[]> => {
     const response = await timedFetch(`${baseUrl}/api/v1/accounts/${accountId}/agents`, {
         headers: { api_access_token: apiToken },
     });
     if (!response.ok) return [];
-    return extractArray(await response.json().catch(() => []))
-        .map((agent) => Number(agent.id))
-        .filter((id) => Number.isFinite(id));
+    return extractArray(await response.json().catch(() => [])).map(toAgentSummary);
 };
+
+export const listChatwootAgentIds = async (
+    baseUrl: string,
+    accountId: number,
+    apiToken: string,
+): Promise<number[]> =>
+    (await listChatwootAgents(baseUrl, accountId, apiToken))
+        .map((agent) => agent.id)
+        .filter((id) => Number.isFinite(id));
+
+export const findChatwootAgentByEmail = async (
+    baseUrl: string,
+    accountId: number,
+    apiToken: string,
+    email: string,
+): Promise<ChatwootAgentSummary | null> => {
+    const target = email.trim().toLowerCase();
+    const agents = await listChatwootAgents(baseUrl, accountId, apiToken);
+    return agents.find((agent) => agent.email.trim().toLowerCase() === target) ?? null;
+};
+
+/**
+ * Crea un agente de Chatwoot por API. Chatwoot NO pide contraseña aquí: el
+ * agente queda `confirmed: false` y recibe su propio correo de invitación
+ * para fijarla — es el mismo flujo de alta que usaría cualquier agente nuevo,
+ * no uno nuestro.
+ */
+export const createChatwootAgent = async (
+    baseUrl: string,
+    accountId: number,
+    apiToken: string,
+    params: { name: string; email: string; role: "agent" | "administrator" },
+): Promise<ChatwootAgentSummary> => {
+    let response: Response;
+    try {
+        response = await timedFetch(`${baseUrl}/api/v1/accounts/${accountId}/agents`, {
+            method: "POST",
+            headers: jsonHeaders(apiToken),
+            body: JSON.stringify({ name: params.name, email: params.email, role: params.role }),
+        });
+    } catch (error) {
+        throw new ChatwootChannelsError(
+            "unreachable",
+            `No se pudo contactar a Chatwoot para crear el agente (${describeError(error)}).`,
+        );
+    }
+    if (!response.ok) {
+        const body = await response.json().catch(() => ({} as UnknownRecord));
+        throw new ChatwootChannelsError(
+            classifyStatus(response.status),
+            `Chatwoot rechazó la creación del agente: ${cleanFirstMessage(body) || `HTTP ${response.status}`}.`,
+            response.status,
+        );
+    }
+    return toAgentSummary(asRecord(await response.json().catch(() => ({}))));
+};
+
+/**
+ * Cambia el rol de un agente existente. Se usa para elevar a "administrator"
+ * justo antes de mandar al negocio a conectar un canal por OAuth (crear una
+ * bandeja es una acción de Configuración, que Chatwoot restringe a
+ * administradores) y para degradarlo de vuelta a "agent" apenas se reclama el
+ * canal nuevo — la ventana de privilegio alto dura solo esos minutos.
+ */
+export const updateChatwootAgentRole = async (
+    baseUrl: string,
+    accountId: number,
+    apiToken: string,
+    agentId: number,
+    role: "agent" | "administrator",
+): Promise<ChatwootAgentSummary> => {
+    let response: Response;
+    try {
+        response = await timedFetch(`${baseUrl}/api/v1/accounts/${accountId}/agents/${agentId}`, {
+            method: "PUT",
+            headers: jsonHeaders(apiToken),
+            body: JSON.stringify({ role }),
+        });
+    } catch (error) {
+        throw new ChatwootChannelsError(
+            "unreachable",
+            `No se pudo contactar a Chatwoot para actualizar el rol del agente (${describeError(error)}).`,
+        );
+    }
+    if (!response.ok) {
+        const body = await response.json().catch(() => ({} as UnknownRecord));
+        throw new ChatwootChannelsError(
+            classifyStatus(response.status),
+            `Chatwoot rechazó el cambio de rol del agente: ${cleanFirstMessage(body) || `HTTP ${response.status}`}.`,
+            response.status,
+        );
+    }
+    return toAgentSummary(asRecord(await response.json().catch(() => ({}))));
+};
+
+/**
+ * Pantalla real de Chatwoot donde se agrega una bandeja (Settings > Inboxes
+ * > Add Inbox). Es la ruta estable del Vue Router de Chatwoot, documentada en
+ * sus propias guías de ayuda — no un endpoint de API, así que esto solo
+ * construye el enlace; la sesión y el OAuth los hace el navegador del negocio.
+ */
+export const buildInboxWizardUrl = (baseUrl: string, accountId: number): string =>
+    `${baseUrl}/app/accounts/${accountId}/settings/inboxes/new`;
 
 // Best-effort: an inbox with no assigned agents still works (conversations
 // just start unassigned), so a failure here must never fail channel creation.

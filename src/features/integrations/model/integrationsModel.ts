@@ -1,4 +1,4 @@
-import type { ChatwootChannel, ChannelConnectionRequest, ChannelsSnapshot } from "../../../infrastructure/supabase/OrganizationIntegrationsClient";
+import type { ChatwootChannel, ChannelsSnapshot } from "../../../infrastructure/supabase/OrganizationIntegrationsClient";
 import {
     CHANNEL_CATALOG,
     findChannelEntry,
@@ -17,9 +17,21 @@ export interface ChannelCardModel {
     health: ChannelHealth;
     locked: boolean;
     quotaReached: boolean;
-    /** Solicitud de conexión asistida abierta, si la hay. */
-    openRequest: ChannelConnectionRequest | null;
+    /**
+     * Si la Meta App/TikTok App que exige el enlace a Chatwoot (Facebook,
+     * Instagram, TikTok, y WhatsApp como alternativa a Embedded Signup) ya
+     * está lista. Siempre true en Cloud compartido; en self-hosted depende de
+     * que Simplia la haya registrado en esa instancia.
+     */
+    oauthHandoffReady: boolean;
 }
+
+/** Facebook/Instagram/TikTok no se crean por API: usan el enlace a Chatwoot. */
+export const isOauthHandoffChannel = (slug: ChannelSlug): boolean =>
+    slug === "facebook" || slug === "instagram" || slug === "tiktok";
+
+const resolveOauthHandoffReady = (snapshot: ChannelsSnapshot, slug: ChannelSlug): boolean =>
+    slug === "tiktok" ? snapshot.tiktokOauthAppReady : snapshot.metaOauthAppReady;
 
 export const channelsOfType = (channels: ChatwootChannel[], slug: ChannelSlug): ChatwootChannel[] =>
     channels.filter((channel) => channel.channelType === slug);
@@ -65,7 +77,7 @@ export const buildChannelCardModel = (
         }, nowMs),
         locked: isChannelLockedForTier(tier, entry.slug),
         quotaReached: isChannelQuotaReached(tier, entry.slug, channels.length),
-        openRequest: snapshot.requests.find((request) => request.slug === entry.slug) ?? null,
+        oauthHandoffReady: resolveOauthHandoffReady(snapshot, entry.slug),
     };
 };
 
@@ -84,18 +96,6 @@ export const resolveEffectiveTier = (snapshot: ChannelsSnapshot, fallback: PlanT
     snapshot.planTier ?? fallback;
 
 export const channelLabel = (slug: ChannelSlug): string => findChannelEntry(slug).label;
-
-/** Módulo con el que se etiqueta el ticket de una conexión asistida. */
-export const channelRequestModule = (slug: ChannelSlug): string => `integraciones:${slug}`;
-
-export const buildChannelRequestDescription = (slug: ChannelSlug, businessDetail: string): string => {
-    const label = findChannelEntry(slug).label;
-    const detail = businessDetail.trim();
-    return [
-        `Solicitud de conexión del canal ${label} desde /integraciones.`,
-        detail ? `Datos que aporta el negocio: ${detail}` : "El negocio no añadió datos adicionales.",
-    ].join("\n\n");
-};
 
 // El snippet de instalación embebe el widget de Chatwoot en la página del
 // negocio. baseUrl viene de la Edge Function (la instancia REAL de ese

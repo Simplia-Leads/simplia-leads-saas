@@ -4,9 +4,7 @@ import createJiti from "jiti";
 const jiti = createJiti(import.meta.url);
 const {
     isFeatureLockedForTier,
-    isChannelQuotaExceededForTrial,
     resolvePlanTierFromAccessStatus,
-    MAX_TELEGRAM_CHANNELS_TRIAL,
 } = jiti("../../src/domain/billing/planTier.ts");
 
 const test = (name, fn) => {
@@ -25,18 +23,6 @@ test("isFeatureLockedForTier locks every trial-gated feature only for trial", ()
         assert.equal(isFeatureLockedForTier("trial", feature), true);
         assert.equal(isFeatureLockedForTier("paid", feature), false);
     }
-});
-
-test("MAX_TELEGRAM_CHANNELS_TRIAL is 1", () => {
-    assert.equal(MAX_TELEGRAM_CHANNELS_TRIAL, 1);
-});
-
-test("isChannelQuotaExceededForTrial caps trial at 1 Telegram channel, paid never caps", () => {
-    assert.equal(isChannelQuotaExceededForTrial("trial", 0), false);
-    assert.equal(isChannelQuotaExceededForTrial("trial", 1), true);
-    assert.equal(isChannelQuotaExceededForTrial("trial", 5), true);
-    assert.equal(isChannelQuotaExceededForTrial("paid", 0), false);
-    assert.equal(isChannelQuotaExceededForTrial("paid", 50), false);
 });
 
 test("resolvePlanTierFromAccessStatus treats only trial_active as trial", () => {

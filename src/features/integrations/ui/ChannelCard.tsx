@@ -11,7 +11,8 @@ import type { ChannelCardModel } from "../model/integrationsModel";
 import { ChannelHealthBadge } from "./ChannelHealthBadge";
 import { ChannelConnectDialog } from "./ChannelConnectDialog";
 import { ChannelReconnectDialog } from "./ChannelReconnectDialog";
-import { ChannelRequestDialog } from "./ChannelRequestDialog";
+import { ChannelOAuthHandoffDialog } from "./ChannelOAuthHandoffDialog";
+import { isOauthHandoffChannel } from "../model/integrationsModel";
 
 const CHANNEL_ICONS: Record<ChannelSlug, typeof Globe> = {
     whatsapp: MessageCircle,
@@ -34,13 +35,14 @@ const getErrorMessage = (error: unknown) =>
 
 const ChannelCardContent = ({ model, onChanged, onWidgetSnippet }: ChannelCardProps) => {
     const [connectOpen, setConnectOpen] = useState(false);
-    const [requestOpen, setRequestOpen] = useState(false);
+    const [handoffOpen, setHandoffOpen] = useState(false);
     const [reconnecting, setReconnecting] = useState<ChatwootChannel | null>(null);
     const [deletingId, setDeletingId] = useState<number | null>(null);
 
-    const { entry, channels, health, quotaReached, openRequest } = model;
+    const { entry, channels, health, quotaReached, oauthHandoffReady } = model;
     const Icon = CHANNEL_ICONS[entry.slug];
     const selfService = entry.connection === "self_service";
+    const isHandoff = isOauthHandoffChannel(entry.slug);
 
     const handleDelete = async (channel: ChatwootChannel) => {
         setDeletingId(channel.id);
@@ -81,17 +83,32 @@ const ChannelCardContent = ({ model, onChanged, onWidgetSnippet }: ChannelCardPr
                         <Button
                             size="sm"
                             variant={channels.length ? "outline" : "default"}
-                            onClick={() => setRequestOpen(true)}
-                            disabled={Boolean(openRequest)}
+                            onClick={() => setHandoffOpen(true)}
+                            disabled={!oauthHandoffReady}
+                            title={oauthHandoffReady ? undefined : "Todavía no está habilitado para tu cuenta. Escríbenos desde Ayuda."}
                         >
-                            {openRequest ? `Solicitud ${openRequest.ticketNumber} en curso` : "Solicitar conexión"}
+                            <Plus className="mr-1 h-4 w-4" />
+                            Conectar
                         </Button>
                     )}
                 </div>
                 <CardDescription>
                     {entry.description}
                     {quotaReached && selfService && " La prueba gratuita permite un solo canal."}
+                    {isHandoff && !oauthHandoffReady && " Este canal todavía no está habilitado para tu cuenta."}
                 </CardDescription>
+                {entry.slug === "whatsapp" && (
+                    <Button
+                        type="button"
+                        variant="link"
+                        size="sm"
+                        className="h-auto justify-start p-0 text-xs"
+                        onClick={() => setHandoffOpen(true)}
+                        disabled={!oauthHandoffReady}
+                    >
+                        o conectar más fácil con Embedded Signup
+                    </Button>
+                )}
             </CardHeader>
 
             <CardContent className="space-y-2">
@@ -150,13 +167,13 @@ const ChannelCardContent = ({ model, onChanged, onWidgetSnippet }: ChannelCardPr
                     onConnected={handleConnected}
                 />
             )}
-            {!selfService && (
-                <ChannelRequestDialog
+            {(isHandoff || entry.slug === "whatsapp") && (
+                <ChannelOAuthHandoffDialog
                     slug={entry.slug}
                     label={entry.label}
-                    open={requestOpen}
-                    onOpenChange={setRequestOpen}
-                    onRequested={onChanged}
+                    open={handoffOpen}
+                    onOpenChange={setHandoffOpen}
+                    onConnected={onChanged}
                 />
             )}
             <ChannelReconnectDialog

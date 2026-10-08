@@ -135,7 +135,7 @@ Cuatro pestañas. **Canales**: los 6 canales del negocio — WhatsApp, Telegram 
 
 | Documento | Qué es | Estado |
 |---|---|---|
-| `CANALES_DE_CHATWOOT.md` | Runbook: catálogo de canales, qué es autoservicio y qué asistido (con la evidencia del código fuente de Chatwoot), modelo de salud, reconexión y límites por tier | 🟢 |
+| `CANALES_DE_CHATWOOT.md` | Runbook: catálogo de canales, los dos mecanismos de autoservicio (API directa y enlace OAuth a Chatwoot, sin tickets desde v3.0), modelo de salud, reconexión y límites por tier | 🟢 |
 | `CORREO_Y_CALENDARIO_MICROSOFT365.md` | Contrato operativo de Google/Microsoft 365: OAuth, proveedores activos, n8n, Graph Mail/Calendar/Teams y riesgos conocidos | 🟢 |
 | `META_ADS_Y_CAPI.md` | Manual del módulo: qué es cada uno, dónde se configura, qué pasa si no se configura, gate de plan y el contrato con n8n (`META_CAPI_GATE`) | 🟢 |
 
@@ -158,6 +158,8 @@ que era de 45-60 min y anterior al wizard actual.
 | `KIT_DATOS_PREVIOS_ONBOARDING_v1.0.md` / `.docx` | SL-ONB-001 | Entregable al **cliente** y paquete completo: qué preparar bloque por bloque, ramas citas/reuniones, guía de cálculo de ticket/LTV/CAC, los requisitos reales de Meta para WhatsApp/Facebook/Instagram, los checklists de credenciales y los guiones de los 5 videos guía (Anexo B) | 🟢 |
 | `GUION_Y_ACTA_REUNION_CONFIGURACION_INICIAL_v1.0.md` / `.docx` | SL-ONB-002 | **Interno**: gate de entrada, agenda de los 120 minutos, guion de conducción con plan B por bloque, acta que se llena en vivo (preguntas **y respuestas** del cliente) y métricas de mejora continua | 🟢 |
 | `public/plantillas/Plantilla_Catalogo_SimpliaLeads.xlsx` | — | **Solo productos y servicios**: es el archivo que el negocio sube en ese paso del wizard. Vive en `public/` porque la app lo ofrece como descarga desde el editor de catálogo | 🟢 |
+| `guias-simples-integraciones/` (8 `.html`) | — | **Cliente**: una página simple por integración (Meta Ads, Meta CAPI, Gmail, Outlook, WhatsApp, Facebook, Instagram, TikTok) — qué es, para qué sirve, checklist y pasos, en lenguaje llano, mismo tono que el deck comercial de referencia | 🟢 |
+| `Future_1_Meta_Campaigns_Insights_Guia.md` / `.docx`, `Future_2_Meta_CAPI_Email_Events_Guia.md` / `.docx`, `Guia_Chatwoot_Cloud_Integraciones_RedesSociales_General.md` / `.docx` | — | **Interno**: validaciones técnicas (Postman/Chatwoot Cloud) que son la fuente de las guías simples de Meta Ads, Meta CAPI y los 4 canales sociales | 🟢 |
 
 Los `.md` son la fuente: los `.docx` se regeneran con `scripts/docs_generation/generate_onboarding_cliente_docs.py`
 y el `.xlsx` con `scripts/docs_generation/build_catalog_template_xlsx.py`. Ver el `README.md` de la carpeta.

@@ -13,8 +13,7 @@ const {
     buildChannelCardModels,
     resolveEffectiveTier,
     channelLabel,
-    channelRequestModule,
-    buildChannelRequestDescription,
+    isOauthHandoffChannel,
     buildWebsiteWidgetSnippet,
 } = jiti("../../src/features/integrations/model/integrationsModel.ts");
 const { findChannelEntry } = jiti("../../src/domain/channels/channelCatalog.ts");
@@ -56,7 +55,8 @@ const snapshot = (overrides = {}) => ({
     planTier: "paid",
     providerStatusBySlug: {},
     providerLastSuccessAt: agoMs(2 * MINUTE),
-    requests: [],
+    metaOauthAppReady: true,
+    tiktokOauthAppReady: true,
     failure: null,
     failureMessage: null,
     ...overrides,
@@ -146,15 +146,26 @@ test("en trial se bloquea todo menos Telegram, y Telegram tras el primero", () =
     assert.equal(bySlug.facebook.locked, true);
 });
 
-test("una solicitud asistida abierta se asocia a su canal", () => {
+test("isOauthHandoffChannel marca solo Facebook, Instagram y TikTok", () => {
+    assert.equal(isOauthHandoffChannel("facebook"), true);
+    assert.equal(isOauthHandoffChannel("instagram"), true);
+    assert.equal(isOauthHandoffChannel("tiktok"), true);
+    assert.equal(isOauthHandoffChannel("whatsapp"), false);
+    assert.equal(isOauthHandoffChannel("telegram"), false);
+    assert.equal(isOauthHandoffChannel("web_widget"), false);
+});
+
+test("oauthHandoffReady refleja el flag correcto por canal (TikTok tiene el suyo propio)", () => {
     const models = buildChannelCardModels(
-        snapshot({ requests: [{ slug: "facebook", ticketNumber: "SUP-000123", status: "new", createdAt: null }] }),
+        snapshot({ metaOauthAppReady: false, tiktokOauthAppReady: true }),
         "paid",
         NOW,
     );
     const bySlug = Object.fromEntries(models.map((m) => [m.entry.slug, m]));
-    assert.equal(bySlug.facebook.openRequest.ticketNumber, "SUP-000123");
-    assert.equal(bySlug.instagram.openRequest, null);
+    assert.equal(bySlug.facebook.oauthHandoffReady, false);
+    assert.equal(bySlug.instagram.oauthHandoffReady, false);
+    assert.equal(bySlug.whatsapp.oauthHandoffReady, false);
+    assert.equal(bySlug.tiktok.oauthHandoffReady, true);
 });
 
 test("el tier del backend manda sobre el de AuthContext", () => {
@@ -164,15 +175,9 @@ test("el tier del backend manda sobre el de AuthContext", () => {
     assert.equal(resolveEffectiveTier(snapshot({ planTier: null }), "trial"), "trial");
 });
 
-test("etiquetas y módulo del ticket de conexión asistida", () => {
+test("channelLabel resuelve la etiqueta del catálogo", () => {
     assert.equal(channelLabel("whatsapp"), "WhatsApp");
     assert.equal(channelLabel("otro"), "Otros canales");
-    assert.equal(channelRequestModule("facebook"), "integraciones:facebook");
-    const description = buildChannelRequestDescription("facebook", "facebook.com/mi-negocio");
-    assert.match(description, /Facebook/);
-    assert.match(description, /facebook\.com\/mi-negocio/);
-    // Sin detalle sigue siendo un texto válido para el ticket.
-    assert.match(buildChannelRequestDescription("instagram", "   "), /no añadió datos/);
 });
 
 test("el snippet del widget usa la instancia real del negocio", () => {

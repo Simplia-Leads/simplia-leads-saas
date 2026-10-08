@@ -203,6 +203,24 @@ export const adminSaveChatwootCredentials = async (
     };
 };
 
+/**
+ * Marca que Simplia ya registró la Meta App/TikTok App de una instancia
+ * self-hosted en su propio /super_admin -- habilita el enlace a Chatwoot para
+ * Facebook/Instagram/TikTok/WhatsApp Embedded Signup en /integraciones. En
+ * Cloud compartido no hace falta nunca marcarlo (ya viene listo).
+ */
+export const adminUpdateChatwootOauthAppsStatus = async (
+    targetOrganizationId: string,
+    flags: { metaOauthAppReady?: boolean; tiktokOauthAppReady?: boolean },
+): Promise<void> => {
+    const result = await invokeAuthenticatedFunction<BaseResponse>(FUNCTION_NAME, {
+        action: "admin_update_chatwoot_oauth_apps_status",
+        targetOrganizationId,
+        ...flags,
+    });
+    if (!result.ok) throw new Error(result.error || "No se pudo actualizar el estado de las Apps de OAuth.");
+};
+
 /** Guarda o reemplaza únicamente la clave OpenAI de la aplicación de Simplia. */
 export const adminSaveAppOpenAiKey = async (
     targetOrganizationId: string,

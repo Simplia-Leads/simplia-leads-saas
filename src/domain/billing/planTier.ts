@@ -28,15 +28,6 @@ export type TrialLockedFeature =
 export const isFeatureLockedForTier = (tier: PlanTier, _feature: TrialLockedFeature): boolean =>
     tier === "trial";
 
-// Free trials may connect exactly one Telegram channel from /integraciones.
-// Paid organizations have no cap (enforced only by Chatwoot itself).
-export const MAX_TELEGRAM_CHANNELS_TRIAL = 1;
-
-export const isChannelQuotaExceededForTrial = (
-    tier: PlanTier,
-    existingTelegramChannelCount: number,
-): boolean => tier === "trial" && existingTelegramChannelCount >= MAX_TELEGRAM_CHANNELS_TRIAL;
-
 // Fallback used only when the organization_plan_tier RPC hasn't resolved yet
 // or returned null (e.g. transient auth state right after login — see the
 // AuthContext gotcha for organizationId re-resolution documented in

@@ -47,6 +47,10 @@ export interface OrganizationIntegrationsStatus {
     microsoftOAuthRedirectUrl: string;
     emailProvider: "google" | "microsoft";
     calendarProvider: "google" | "microsoft";
+    /** Solo importa en self-hosted; en Cloud compartido siempre true. Habilita el enlace a Chatwoot para Facebook/Instagram/WhatsApp Embedded Signup. */
+    metaOauthAppReady: boolean;
+    /** Igual que metaOauthAppReady, pero para la TikTok Developer App. */
+    tiktokOauthAppReady: boolean;
 }
 
 interface StatusResponse {
@@ -196,14 +200,6 @@ export interface ChatwootChannel {
     lastInboundAt: string | null;
 }
 
-/** Solicitud de conexión asistida abierta (ticket de soporte). */
-export interface ChannelConnectionRequest {
-    slug: string;
-    ticketNumber: string;
-    status: string;
-    createdAt: string | null;
-}
-
 /** Por qué no se pudieron leer los canales, cuando el fallo es de Chatwoot. */
 export type ChannelsFailure = "credentials_rejected" | "unreachable" | "provider_error";
 
@@ -213,7 +209,10 @@ export interface ChannelsSnapshot {
     planTier: "trial" | "paid" | null;
     providerStatusBySlug: Partial<Record<ChannelSlug, ChannelProviderStatus | null>>;
     providerLastSuccessAt: string | null;
-    requests: ChannelConnectionRequest[];
+    /** Si la Meta App necesaria para Facebook/Instagram/WhatsApp Embedded Signup ya está lista (self-hosted) o no aplica (Cloud compartido). */
+    metaOauthAppReady: boolean;
+    /** Igual que metaOauthAppReady, pero para la TikTok Developer App. */
+    tiktokOauthAppReady: boolean;
     /** Presente solo si Chatwoot rechazó o no respondió la petición. */
     failure: ChannelsFailure | null;
     failureMessage: string | null;
@@ -228,7 +227,8 @@ interface ListChannelsResponse {
     planTier?: "trial" | "paid";
     providerStatusBySlug?: Partial<Record<ChannelSlug, ChannelProviderStatus | null>>;
     providerLastSuccessAt?: string | null;
-    requests?: ChannelConnectionRequest[];
+    metaOauthAppReady?: boolean;
+    tiktokOauthAppReady?: boolean;
 }
 
 export const listChannels = async (): Promise<ChannelsSnapshot> => {
@@ -246,7 +246,8 @@ export const listChannels = async (): Promise<ChannelsSnapshot> => {
             planTier: null,
             providerStatusBySlug: {},
             providerLastSuccessAt: null,
-            requests: [],
+            metaOauthAppReady: true,
+            tiktokOauthAppReady: true,
             failure: result.failure,
             failureMessage: result.error ?? null,
         };
@@ -259,7 +260,8 @@ export const listChannels = async (): Promise<ChannelsSnapshot> => {
         planTier: result.planTier ?? null,
         providerStatusBySlug: result.providerStatusBySlug ?? {},
         providerLastSuccessAt: result.providerLastSuccessAt ?? null,
-        requests: result.requests ?? [],
+        metaOauthAppReady: result.metaOauthAppReady ?? true,
+        tiktokOauthAppReady: result.tiktokOauthAppReady ?? true,
         failure: null,
         failureMessage: null,
     };
@@ -341,4 +343,38 @@ export const deleteChannel = async (inboxId: number): Promise<void> => {
         inboxId,
     });
     if (!result.ok) throw new Error(result.error || "No se pudo eliminar el canal.");
+};
+
+interface PrepareChannelOauthHandoffResponse {
+    ok: boolean;
+    error?: string;
+    inboxWizardUrl: string;
+    agentEmail: string;
+    isNewAgent: boolean;
+}
+
+/** Paso 1 del enlace a Chatwoot: eleva al usuario y devuelve a dónde abrir la pestaña. */
+export const prepareChannelOauthHandoff = async (channelType: ChannelSlug) => {
+    const result = await invokeAuthenticatedFunction<PrepareChannelOauthHandoffResponse>(FUNCTION_NAME, {
+        action: "prepare_channel_oauth_handoff",
+        channelType,
+    });
+    if (!result.ok) throw new Error(result.error || "No se pudo preparar la conexión.");
+    return { inboxWizardUrl: result.inboxWizardUrl, agentEmail: result.agentEmail, isNewAgent: result.isNewAgent };
+};
+
+interface ClaimChannelOauthHandoffResponse {
+    ok: boolean;
+    error?: string;
+    claimed: Array<{ id: number; name: string; channelType: ChannelSlug }>;
+}
+
+/** Paso 2: relee los inboxes, reclama los nuevos y degrada al usuario de vuelta. */
+export const claimChannelOauthHandoff = async (channelType: ChannelSlug) => {
+    const result = await invokeAuthenticatedFunction<ClaimChannelOauthHandoffResponse>(FUNCTION_NAME, {
+        action: "claim_channel_oauth_handoff",
+        channelType,
+    });
+    if (!result.ok) throw new Error(result.error || "No se pudo verificar la conexión.");
+    return result.claimed;
 };

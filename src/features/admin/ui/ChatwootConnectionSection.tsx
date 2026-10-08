@@ -18,8 +18,13 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Switch } from "@/components/ui/switch";
 import { PasswordInput } from "@/shared/ui/forms/PasswordInput";
-import { adminSaveChatwootCredentials, getOrganizationStatus } from "@/infrastructure/supabase/AdminPortalClient";
+import {
+    adminSaveChatwootCredentials,
+    adminUpdateChatwootOauthAppsStatus,
+    getOrganizationStatus,
+} from "@/infrastructure/supabase/AdminPortalClient";
 import { resolveChatwootActivationInput, SELF_HOSTED_URL_EXAMPLE } from "@/features/admin/model/chatwootConnectionInput";
 
 interface ChatwootConnectionSectionProps {
@@ -80,6 +85,19 @@ export const ChatwootConnectionSection = ({ organizationId, organizationName, on
         onError: (err) => setError(err instanceof Error ? err.message : "No se pudo reconectar Chatwoot."),
     });
 
+    // Solo self-hosted necesita esto: Cloud compartido ya trae su propia Meta
+    // App/TikTok App lista, así que estos flags no se muestran para esos
+    // negocios (el backend los trata siempre como "listo" de todas formas).
+    const oauthAppsMutation = useMutation({
+        mutationFn: (flags: { metaOauthAppReady?: boolean; tiktokOauthAppReady?: boolean }) =>
+            adminUpdateChatwootOauthAppsStatus(organizationId, flags),
+        onSuccess: () => {
+            toast.success("Estado de las Apps de OAuth actualizado.");
+            void queryClient.invalidateQueries({ queryKey });
+        },
+        onError: (err) => toast.error(err instanceof Error ? err.message : "No se pudo actualizar el estado de las Apps de OAuth."),
+    });
+
     const canSubmit =
         apiToken.trim().length > 0 &&
         resolution.accountId !== null &&
@@ -131,6 +149,38 @@ export const ChatwootConnectionSection = ({ organizationId, organizationName, on
                         <p className="text-muted-foreground">Webhook</p>
                         <p className="font-medium">{status.webhookConfigured ? "Configurado" : "Sin configurar"}</p>
                     </div>
+                    {status.chatwootBaseUrl && (
+                        <div className="col-span-2 space-y-2 rounded-md border p-3">
+                            <p className="text-xs text-muted-foreground">
+                                Self-hosted no trae la Meta App / TikTok App de Chatwoot Cloud. Márcalo solo después de
+                                registrarla a mano en el <code>/super_admin</code> de esta instancia — mientras esté
+                                apagado, el negocio ve Facebook/Instagram/TikTok/WhatsApp Embedded Signup como
+                                "No disponible todavía" en /integraciones.
+                            </p>
+                            <div className="flex items-center justify-between gap-3">
+                                <Label htmlFor={`meta-oauth-ready-${organizationId}`} className="text-sm font-normal">
+                                    Meta App lista (Facebook, Instagram, WhatsApp Embedded Signup)
+                                </Label>
+                                <Switch
+                                    id={`meta-oauth-ready-${organizationId}`}
+                                    checked={status.metaOauthAppReady}
+                                    disabled={oauthAppsMutation.isPending}
+                                    onCheckedChange={(checked) => oauthAppsMutation.mutate({ metaOauthAppReady: checked })}
+                                />
+                            </div>
+                            <div className="flex items-center justify-between gap-3">
+                                <Label htmlFor={`tiktok-oauth-ready-${organizationId}`} className="text-sm font-normal">
+                                    TikTok App lista
+                                </Label>
+                                <Switch
+                                    id={`tiktok-oauth-ready-${organizationId}`}
+                                    checked={status.tiktokOauthAppReady}
+                                    disabled={oauthAppsMutation.isPending}
+                                    onCheckedChange={(checked) => oauthAppsMutation.mutate({ tiktokOauthAppReady: checked })}
+                                />
+                            </div>
+                        </div>
+                    )}
                 </div>
             ) : null}
 

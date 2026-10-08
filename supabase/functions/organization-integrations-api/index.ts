@@ -17,6 +17,10 @@ import {
     deleteChatwootInbox,
     listChatwootAgentIds,
     assignInboxAgents,
+    findChatwootAgentByEmail,
+    createChatwootAgent,
+    updateChatwootAgentRole,
+    buildInboxWizardUrl,
     ChatwootChannelsError,
 } from "../_shared/chatwoot-channels.ts";
 import {
@@ -40,7 +44,7 @@ import {
     requiresSchedulingIntegration,
     type IntegrationProvider,
 } from "../_shared/scheduling-integration.ts";
-import { getResendEnv, renderSimpliaEmail, sendResendEmail } from "../_shared/resend.ts";
+import { hasEmailCredentials, renderSimpliaEmail, sendSimpliaEmail } from "../_shared/ses-email.ts";
 import { renderBillingTransactionalEmail } from "../_shared/billing-emails.ts";
 import { sendAuditedBillingEmail } from "../_shared/audited-billing-email.ts";
 import { normalizeAntiAbuseEmail } from "../_shared/anti-abuse-email.ts";
@@ -88,6 +92,7 @@ const ORG_INTEGRATIONS_ACTION_CAPABILITIES: Record<string, InternalCapability[]>
     admin_list_pending_activations: CLIENTS_READ,
     admin_get_status: CLIENTS_READ,
     admin_save_chatwoot_credentials: CLIENTS_WRITE_OR_TECHNICAL,
+    admin_update_chatwoot_oauth_apps_status: CLIENTS_WRITE_OR_TECHNICAL,
     admin_save_app_openai_key: CLIENTS_WRITE_OR_TECHNICAL,
     admin_save_whatsapp_group: CLIENTS_WRITE_OR_TECHNICAL,
     admin_remove_whatsapp_group: CLIENTS_WRITE_OR_TECHNICAL,
@@ -168,6 +173,7 @@ const jsonResponse = (payload: Record<string, unknown>, init?: ResponseInit) =>
 
 interface AuthProfile {
     userId: string;
+    email: string;
     organizationId: string | null;
     role: string | null;
     isPlatformAdmin: boolean;
@@ -216,6 +222,7 @@ const getAuthProfile = async (
 
     return {
         userId: userData.user.id,
+        email: cleanText(userData.user.email),
         organizationId,
         role: membershipRole || profileRole,
         isPlatformAdmin,
@@ -388,7 +395,7 @@ const getStatusForOrg = async (supabase: SupabaseClient, supabaseUrl: string, or
     const [{ data: mapping }, { data: dashboardActive }] = await Promise.all([
         supabase
             .from("organization_chatwoot_accounts")
-            .select("chatwoot_account_id, chatwoot_base_url, webhook_route_token")
+            .select("chatwoot_account_id, chatwoot_base_url, webhook_route_token, meta_oauth_app_ready, tiktok_oauth_app_ready")
             .eq("organization_id", organizationId)
             .maybeSingle(),
         supabase.rpc("organization_has_operational_access", {
@@ -456,6 +463,10 @@ const getStatusForOrg = async (supabase: SupabaseClient, supabaseUrl: string, or
         chatwootAccountId: (mapping as UnknownRecord | null)?.chatwoot_account_id ?? null,
         chatwootBaseUrl: cleanText((mapping as UnknownRecord | null)?.chatwoot_base_url) || null,
         chatwootApiTokenLastFour,
+        // Solo importan para self-hosted (chatwootBaseUrl != null); Cloud
+        // compartido siempre trae su propia Meta App/TikTok App lista.
+        metaOauthAppReady: !cleanText((mapping as UnknownRecord | null)?.chatwoot_base_url) || (mapping as UnknownRecord | null)?.meta_oauth_app_ready === true,
+        tiktokOauthAppReady: !cleanText((mapping as UnknownRecord | null)?.chatwoot_base_url) || (mapping as UnknownRecord | null)?.tiktok_oauth_app_ready === true,
         dashboardActive: Boolean(dashboardActive) && chatwootAccountMapped,
         webhookConfigured: Boolean(webhookSecretSet.data),
         webhookUrl: webhookSecretSet.data
@@ -827,7 +838,7 @@ const saveChatwootCredentialsForOrg = async (
 const resolveOrgChatwootAccess = async (supabase: SupabaseClient, organizationId: string) => {
     const { data: mapping } = await supabase
         .from("organization_chatwoot_accounts")
-        .select("chatwoot_account_id, chatwoot_base_url")
+        .select("chatwoot_account_id, chatwoot_base_url, meta_oauth_app_ready, tiktok_oauth_app_ready")
         .eq("organization_id", organizationId)
         .maybeSingle();
     const accountId = normalizeAccountId((mapping as UnknownRecord | null)?.chatwoot_account_id);
@@ -840,13 +851,19 @@ const resolveOrgChatwootAccess = async (supabase: SupabaseClient, organizationId
     const apiToken = cleanText(apiTokenValue);
     if (!apiToken) return null;
 
+    const rawBaseUrl = (mapping as UnknownRecord | null)?.chatwoot_base_url;
+    // Cloud compartido (sin base_url propia) ya trae la Meta App/TikTok App de
+    // Chatwoot -- los flags solo importan para self-hosted, donde hay que
+    // registrarlas a mano en esa instancia antes de que el OAuth exista.
+    const isSelfHosted = cleanText(rawBaseUrl).length > 0;
+
     return {
         accountId,
         apiToken,
-        baseUrl: resolveOrganizationChatwootBaseUrl(
-            (mapping as UnknownRecord | null)?.chatwoot_base_url,
-            Deno.env.get("CHATWOOT_BASE_URL"),
-        ),
+        baseUrl: resolveOrganizationChatwootBaseUrl(rawBaseUrl, Deno.env.get("CHATWOOT_BASE_URL")),
+        isSelfHosted,
+        metaOauthAppReady: !isSelfHosted || (mapping as UnknownRecord)?.meta_oauth_app_ready === true,
+        tiktokOauthAppReady: !isSelfHosted || (mapping as UnknownRecord)?.tiktok_oauth_app_ready === true,
     };
 };
 
@@ -991,35 +1008,20 @@ const enforceChannelPlanGate = async (
     return null;
 };
 
-/** Prefijo con el que se marca un ticket de soporte de conexión asistida. */
-const CHANNEL_REQUEST_MODULE_PREFIX = "integraciones:";
-const OPEN_TICKET_STATUSES = ["new", "in_review", "waiting_customer", "escalated_technical", "escalated_commercial"];
-
 /**
- * Solicitudes de conexión asistida todavía abiertas. Se leen de los tickets
- * de soporte existentes (module = "integraciones:<slug>") en vez de crear una
- * tabla nueva: el ticket ya da número, SLA, correo a Simplia y seguimiento en
- * Ayuda -> Mis solicitudes.
+ * Canales que no se crean por API (Facebook, Instagram, TikTok, y WhatsApp
+ * vía Embedded Signup) y por eso usan el mecanismo de "enlace a Chatwoot":
+ * se eleva temporalmente a un agente del negocio, hace el OAuth él mismo en
+ * la pantalla real de Chatwoot, y al volver se reclama el inbox nuevo. Nunca
+ * hay ticket de soporte de por medio.
  */
-const loadOpenChannelRequests = async (
-    supabase: SupabaseClient,
-    organizationId: string,
-): Promise<Array<{ slug: string; ticketNumber: string; status: string; createdAt: string | null }>> => {
-    const { data: rows } = await supabase
-        .from("support_tickets")
-        .select("ticket_number, status, module, created_at")
-        .eq("organization_id", organizationId)
-        .like("module", `${CHANNEL_REQUEST_MODULE_PREFIX}%`)
-        .in("status", OPEN_TICKET_STATUSES)
-        .order("created_at", { ascending: false });
+const OAUTH_HANDOFF_SLUGS: ReadonlySet<ChannelSlug> = new Set(["facebook", "instagram", "tiktok", "whatsapp"]);
 
-    return ((rows ?? []) as UnknownRecord[]).map((row) => ({
-        slug: cleanText(row.module).slice(CHANNEL_REQUEST_MODULE_PREFIX.length),
-        ticketNumber: cleanText(row.ticket_number),
-        status: cleanText(row.status),
-        createdAt: cleanText(row.created_at) || null,
-    })).filter((request) => request.slug.length > 0);
-};
+/** Si la Meta App/TikTok App necesaria para ese canal ya está lista en esta cuenta. */
+const isOauthHandoffReady = (
+    access: { metaOauthAppReady: boolean; tiktokOauthAppReady: boolean },
+    slug: ChannelSlug,
+): boolean => (slug === "tiktok" ? access.tiktokOauthAppReady : access.metaOauthAppReady);
 
 const getOrganizationOwnerEmail = async (supabase: SupabaseClient, organizationId: string): Promise<string> => {
     const { data: ownerRow } = await supabase
@@ -1727,8 +1729,7 @@ serve(async (req) => {
             if (markError) throw new Error(markError.message);
 
             try {
-                const resendEnv = getResendEnv();
-                if (resendEnv) {
+                if (hasEmailCredentials()) {
                     const { data: notifSetting } = await supabase
                         .from("billing_settings").select("value").eq("key", "admin_notification_email").maybeSingle();
                     const notifyEmails = parseNotificationEmails((notifSetting as UnknownRecord | null)?.value);
@@ -1736,9 +1737,8 @@ serve(async (req) => {
                     const ownerEmail = await getOrganizationOwnerEmail(supabase, profile.organizationId);
                     const orgName = cleanText((org as UnknownRecord | null)?.name) || "Negocio sin nombre";
                     const appBaseUrl = (Deno.env.get("APP_BASE_URL") ?? "").replace(/\/$/, "");
-                    await sendResendEmail({
-                        apiKey: resendEnv.apiKey,
-                        from: resendEnv.from,
+                    await sendSimpliaEmail({
+                        role: "operations",
                         to: recipients,
                         subject: `[SimpliaLeads][Activación][Pendiente] ${orgName}`,
                         html: renderSimpliaEmail({
@@ -1756,10 +1756,6 @@ serve(async (req) => {
                             ],
                             ...(appBaseUrl ? { cta: { label: "Abrir portal de activaciones", url: `${appBaseUrl}/admin` } } : {}),
                         }),
-                        templateId: "ACT-INTERNAL-READY",
-                        audience: "internal",
-                        senderRole: "operations",
-                        brandMode: "internal",
                     });
                 }
             } catch (emailError) {
@@ -1788,7 +1784,7 @@ serve(async (req) => {
             }
             const access = await resolveOrgChatwootAccess(supabase, profile.organizationId);
             if (!access) {
-                return jsonResponse({ ok: true, channels: [], chatwootConfigured: false, planTier: "paid", requests: [] });
+                return jsonResponse({ ok: true, channels: [], chatwootConfigured: false, planTier: "paid", metaOauthAppReady: true, tiktokOauthAppReady: true });
             }
 
             let inboxes;
@@ -1822,10 +1818,9 @@ serve(async (req) => {
                 .eq("chatwoot_account_id", access.accountId);
             const provenanceInboxIds = new Set(((provenanceRows ?? []) as UnknownRecord[]).map((row) => Number(row.chatwoot_inbox_id)));
 
-            const [{ providerStatusBySlug, providerLastSuccessAt }, lastInboundByInbox, requests, planTier] = await Promise.all([
+            const [{ providerStatusBySlug, providerLastSuccessAt }, lastInboundByInbox, planTier] = await Promise.all([
                 loadChannelProviderStatus(supabase),
                 loadLastInboundByInbox(supabase, profile.organizationId, access.accountId),
-                loadOpenChannelRequests(supabase, profile.organizationId),
                 resolveOrgPlanTier(supabase, profile.organizationId),
             ]);
 
@@ -1856,7 +1851,8 @@ serve(async (req) => {
                 planTier,
                 providerStatusBySlug,
                 providerLastSuccessAt,
-                requests,
+                metaOauthAppReady: access.metaOauthAppReady,
+                tiktokOauthAppReady: access.tiktokOauthAppReady,
             });
         }
 
@@ -2133,6 +2129,133 @@ serve(async (req) => {
             });
         }
 
+        // Facebook, Instagram, TikTok y WhatsApp Embedded Signup no se crean
+        // por API: Chatwoot exige su propio OAuth. "prepare" eleva temporalmente
+        // al agente del negocio a administrator (única forma de que Chatwoot le
+        // deje crear una bandeja) y devuelve el enlace real a Chatwoot; "claim"
+        // relee los inboxes al volver, reclama los nuevos y degrada el agente de
+        // vuelta — la ventana de privilegio alto dura solo esos minutos.
+        if (action === "prepare_channel_oauth_handoff") {
+            return await auditedAction(orgActionAuditCtx(), async () => {
+                if (!requireOrgAdmin(profile)) {
+                    return { response: jsonResponse({ ok: false, error: "Solo el administrador del negocio puede conectar canales." }, { status: 403 }) };
+                }
+                const slug = cleanText(body.channelType) as ChannelSlug;
+                if (!OAUTH_HANDOFF_SLUGS.has(slug)) {
+                    return { response: jsonResponse({ ok: false, error: "Ese canal no usa este mecanismo de conexión." }, { status: 400 }) };
+                }
+                const handoffGate = await enforceChannelPlanGate(supabase, profile.organizationId, slug);
+                if (handoffGate) return { response: handoffGate };
+
+                const access = await resolveOrgChatwootAccess(supabase, profile.organizationId);
+                if (!access) {
+                    return { response: jsonResponse({ ok: false, error: "Tu cuenta de Chatwoot todavía no está activada." }, { status: 409 }) };
+                }
+                if (!isOauthHandoffReady(access, slug)) {
+                    return {
+                        response: jsonResponse({
+                            ok: false,
+                            error: "Este canal todavía no está habilitado para tu cuenta. Escríbenos desde Ayuda para activarlo.",
+                        }, { status: 409 }),
+                    };
+                }
+                const email = profile.email;
+                if (!email) {
+                    return { response: jsonResponse({ ok: false, error: "No se pudo identificar tu correo para conectar el canal." }, { status: 400 }) };
+                }
+
+                let agent = await findChatwootAgentByEmail(access.baseUrl, access.accountId, access.apiToken, email);
+                let isNewAgent = false;
+                if (!agent) {
+                    agent = await createChatwootAgent(access.baseUrl, access.accountId, access.apiToken, {
+                        name: email,
+                        email,
+                        role: "administrator",
+                    });
+                    isNewAgent = true;
+                } else if (agent.role !== "administrator") {
+                    agent = await updateChatwootAgentRole(access.baseUrl, access.accountId, access.apiToken, agent.id, "administrator");
+                }
+
+                return {
+                    resourceType: "channel_oauth_handoff",
+                    resourceId: slug,
+                    newValue: { agentEmail: email, isNewAgent },
+                    response: jsonResponse({
+                        ok: true,
+                        inboxWizardUrl: buildInboxWizardUrl(access.baseUrl, access.accountId),
+                        agentEmail: email,
+                        isNewAgent,
+                    }),
+                };
+            });
+        }
+
+        if (action === "claim_channel_oauth_handoff") {
+            return await auditedAction(orgActionAuditCtx(), async () => {
+                if (!requireOrgAdmin(profile)) {
+                    return { response: jsonResponse({ ok: false, error: "Solo el administrador del negocio puede conectar canales." }, { status: 403 }) };
+                }
+                const slug = cleanText(body.channelType) as ChannelSlug;
+                if (!OAUTH_HANDOFF_SLUGS.has(slug)) {
+                    return { response: jsonResponse({ ok: false, error: "Ese canal no usa este mecanismo de conexión." }, { status: 400 }) };
+                }
+                const access = await resolveOrgChatwootAccess(supabase, profile.organizationId);
+                if (!access) {
+                    return { response: jsonResponse({ ok: false, error: "Tu cuenta de Chatwoot todavía no está activada." }, { status: 409 }) };
+                }
+
+                const inboxes = await listChatwootInboxes(access.baseUrl, access.accountId, access.apiToken);
+                const { data: provenanceRows } = await supabase
+                    .from("organization_channels")
+                    .select("chatwoot_inbox_id")
+                    .eq("organization_id", profile.organizationId)
+                    .eq("chatwoot_account_id", access.accountId);
+                const provenanceInboxIds = new Set(((provenanceRows ?? []) as UnknownRecord[]).map((row) => Number(row.chatwoot_inbox_id)));
+
+                const newlyFound = inboxes.filter((inbox) =>
+                    resolveChannelSlug(inbox.channelType) === slug && !provenanceInboxIds.has(inbox.id));
+
+                if (newlyFound.length) {
+                    const { error: insertError } = await supabase.from("organization_channels").insert(
+                        newlyFound.map((inbox) => ({
+                            organization_id: profile.organizationId,
+                            chatwoot_account_id: access.accountId,
+                            chatwoot_inbox_id: inbox.id,
+                            channel_type: slug,
+                            created_by: profile.userId,
+                        })),
+                    );
+                    if (insertError) throw new Error(insertError.message);
+                    for (const inbox of newlyFound) {
+                        const agentIds = await listChatwootAgentIds(access.baseUrl, access.accountId, access.apiToken);
+                        await assignInboxAgents(access.baseUrl, access.accountId, access.apiToken, inbox.id, agentIds);
+                    }
+                }
+
+                // Degradar siempre, haya o no canal nuevo: si el negocio abrió
+                // Chatwoot y no terminó el OAuth, la cuenta no debe quedar con un
+                // administrador de más hasta la próxima vez que lo intente.
+                const email = profile.email;
+                if (email) {
+                    const agent = await findChatwootAgentByEmail(access.baseUrl, access.accountId, access.apiToken, email);
+                    if (agent && agent.role === "administrator") {
+                        await updateChatwootAgentRole(access.baseUrl, access.accountId, access.apiToken, agent.id, "agent");
+                    }
+                }
+
+                return {
+                    resourceType: "channel_oauth_handoff",
+                    resourceId: slug,
+                    newValue: { claimedCount: newlyFound.length },
+                    response: jsonResponse({
+                        ok: true,
+                        claimed: newlyFound.map((inbox) => ({ id: inbox.id, name: inbox.name, channelType: slug })),
+                    }),
+                };
+            });
+        }
+
         // ------------------------------------------------------------------
         // Internal portal actions (Simplia staff only)
         // ------------------------------------------------------------------
@@ -2314,9 +2437,8 @@ serve(async (req) => {
             await assertTrialActivationReady(supabase, supabaseUrl, targetOrganizationId);
             const trial = await syncAndStartTrial(supabase, supabaseUrl, serviceRoleKey, targetOrganizationId);
             try {
-                const resendEnv = getResendEnv();
                 const ownerEmail = await getOrganizationOwnerEmail(supabase, targetOrganizationId);
-                if (resendEnv && ownerEmail && trial?.trialEndsAt) {
+                if (hasEmailCredentials() && ownerEmail && trial?.trialEndsAt) {
                     const { data: organization } = await supabase
                         .from("organizations")
                         .select("name")
@@ -2324,9 +2446,8 @@ serve(async (req) => {
                         .maybeSingle();
                     const organizationName = cleanText((organization as UnknownRecord | null)?.name) || "tu negocio";
                     const appBaseUrl = cleanText(Deno.env.get("APP_BASE_URL")).replace(/\/$/, "");
-                    await sendResendEmail({
-                        apiKey: resendEnv.apiKey,
-                        from: resendEnv.from,
+                    await sendSimpliaEmail({
+                        role: "default",
                         to: [ownerEmail],
                         subject: `Tu prueba ya comenzó — ${organizationName}`,
                         html: renderSimpliaEmail({
@@ -2342,10 +2463,6 @@ serve(async (req) => {
                             ],
                             ...(appBaseUrl ? { cta: { label: "Entrar a mi dashboard", url: `${appBaseUrl}/login` } } : {}),
                         }),
-                        templateId: "TRL-STARTED",
-                        audience: "customer",
-                        senderRole: "default",
-                        brandMode: "customer",
                     });
                 }
             } catch (emailError) {
@@ -2752,8 +2869,7 @@ serve(async (req) => {
             // Tell the business their dashboard is live. Never fail the
             // activation because of the email.
             try {
-                const resendEnv = getResendEnv();
-                if (resendEnv) {
+                if (hasEmailCredentials()) {
                     const ownerEmail = await getOrganizationOwnerEmail(supabase, targetOrganizationId);
                     const { data: billingProfile } = await supabase
                         .from("organization_billing_profiles")
@@ -2766,9 +2882,8 @@ serve(async (req) => {
                     if (recipients.length) {
                         const orgName = cleanText((org as UnknownRecord).name) || "tu negocio";
                         const appBaseUrl = (Deno.env.get("APP_BASE_URL") ?? "").replace(/\/$/, "");
-                        await sendResendEmail({
-                            apiKey: resendEnv.apiKey,
-                            from: resendEnv.from,
+                        await sendSimpliaEmail({
+                            role: "default",
                             to: recipients,
                             subject: `Tu dashboard ya está activo — ${orgName}`,
                             html: renderSimpliaEmail({
@@ -2787,10 +2902,6 @@ serve(async (req) => {
                                 ...(appBaseUrl ? { cta: { label: "Entrar a mi dashboard", url: `${appBaseUrl}/login` } } : {}),
                                 footnote: "Si algo no se ve como esperabas, respóndenos a este correo y lo revisamos.",
                             }),
-                            templateId: "ACT-DASHBOARD-ACTIVE",
-                            audience: "customer",
-                            senderRole: "default",
-                            brandMode: "customer",
                         });
                     }
                 }
@@ -2811,6 +2922,29 @@ serve(async (req) => {
                 },
                 warning: warnings.length ? warnings.join(" ") : undefined,
             });
+        }
+
+        // Marca que Simplia ya registró la Meta App/TikTok App de una instancia
+        // self-hosted en su propio /super_admin -- es el único lugar donde eso
+        // se registra. Para Cloud compartido no hace falta nunca marcarlo (ya
+        // viene listo). No hay llamada a Chatwoot aquí: es solo el flag.
+        if (action === "admin_update_chatwoot_oauth_apps_status") {
+            const targetOrganizationId = cleanText(body.targetOrganizationId);
+            if (!targetOrganizationId) {
+                return jsonResponse({ ok: false, error: "targetOrganizationId es obligatorio." }, { status: 400 });
+            }
+            const update: UnknownRecord = {};
+            if (typeof body.metaOauthAppReady === "boolean") update.meta_oauth_app_ready = body.metaOauthAppReady;
+            if (typeof body.tiktokOauthAppReady === "boolean") update.tiktok_oauth_app_ready = body.tiktokOauthAppReady;
+            if (!Object.keys(update).length) {
+                return jsonResponse({ ok: false, error: "metaOauthAppReady y/o tiktokOauthAppReady son obligatorios." }, { status: 400 });
+            }
+            const { error } = await supabase
+                .from("organization_chatwoot_accounts")
+                .update(update as never)
+                .eq("organization_id", targetOrganizationId);
+            if (error) throw new Error(error.message);
+            return jsonResponse({ ok: true });
         }
 
         if (action === "admin_list_subscriptions") {
