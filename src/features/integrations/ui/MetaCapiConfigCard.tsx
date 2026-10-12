@@ -184,7 +184,11 @@ export const MetaCapiConfigCard = () => {
             setLastTestResult(`Meta CAPI omitido: ${result.reason || "No se envio el evento de prueba."}`);
             return;
         }
-        setLastTestResult(result.eventId ? `Evento enviado: ${result.eventId}` : "Evento de prueba enviado a Meta CAPI.");
+        const received = Number((result.response as { events_received?: unknown } | undefined)?.events_received);
+        const confirmation = Number.isFinite(received) && received > 0
+            ? `Meta confirmó ${received} evento${received === 1 ? "" : "s"} recibido${received === 1 ? "" : "s"}.`
+            : "Meta aceptó el evento de prueba.";
+        setLastTestResult(result.eventId ? `${confirmation} ID: ${result.eventId}` : confirmation);
     };
 
     const handleRevoke = async () => {
@@ -513,6 +517,9 @@ export const MetaCapiConfigCard = () => {
                             <p className="text-xs text-muted-foreground">
                                 Esta prueba va al conjunto principal {effectiveConfig.datasetId || "configurado arriba"}.
                                 Abre ese conjunto en Eventos de prueba de Meta y copia su código.
+                                {effectiveConfig.actionSource === "website"
+                                    ? " Para verla, selecciona Sitio web y activa el filtro Eventos estándar: el evento Schedule no aparecerá en Mensajería → WhatsApp."
+                                    : null}
                                 {effectiveConfig.messagingDatasetId
                                     ? " Para atribuir una cita a un anuncio de WhatsApp hace falta una conversación real iniciada desde ese anuncio; esta prueba ficticia no tiene ese clic."
                                     : null}

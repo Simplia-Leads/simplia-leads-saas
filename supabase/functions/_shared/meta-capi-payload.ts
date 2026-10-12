@@ -455,11 +455,16 @@ export const buildCapiPayload = async (
     });
     const testEventCode = cleanText(input.testEventCode)
         || (input.kind === "test" ? cleanText(config.testEventCode) : "");
-    const eventId = buildEventId({
+    const stableEventId = buildEventId({
         kind: input.kind,
         conversationId,
         dateKey: input.kind === "lead" ? "" : eventTime.dateKey,
     });
+    // Una conversión real conserva su ID estable para deduplicar navegador/cron.
+    // Cada clic en «Enviar prueba» representa un ensayo nuevo en Events Manager.
+    const eventId = input.kind === "test" && stableEventId
+        ? `${stableEventId}_${crypto.randomUUID()}`
+        : stableEventId;
 
     const fail = (skipCode: MetaCapiBuildResult["skipCode"], reason: string): MetaCapiBuildResult => ({
         shouldSend: false,

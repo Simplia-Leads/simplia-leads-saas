@@ -489,6 +489,14 @@ test("buildCapiPayload aplica el test_event_code solo en pruebas", async () => {
     assert.equal(prueba.datasetId, "", "sin vínculo WABA la prueba usa el conjunto web principal");
     assert.equal(prueba.payload.data[0].action_source, "chat");
     assert.equal(prueba.payload.data[0].event_name, "Schedule");
+    const otroEnsayo = await buildCapiPayload({
+        kind: "test",
+        config: { ...baseConfig, eventName: "Schedule" },
+        lead: { conversationId: "1", fullName: "Prueba Meta", phone: "0991112225", channel: "whatsapp" },
+        now: NOW,
+    });
+    assert.notEqual(prueba.eventId, otroEnsayo.eventId, "cada clic de prueba debe ser visible como evento nuevo");
+    assert.equal(prueba.payload.data[0].event_id, prueba.eventId);
 });
 
 test("la prueba ficticia de WhatsApp usa el conjunto principal aunque exista vínculo WABA", async () => {

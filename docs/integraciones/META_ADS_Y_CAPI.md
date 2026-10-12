@@ -111,6 +111,12 @@ create new appointment
 
 ## 6. Rotar un token
 
+### Leer el resultado de «Enviar prueba»
+
+El botón manda un evento ficticio al **conjunto principal**, incluso si la cuenta de WhatsApp está vinculada a otro conjunto de mensajería. La respuesta `events_received: 1` confirma que la API de Meta recibió el evento; no certifica que se haya atribuido una cita a un anuncio de WhatsApp. En el caso verificado el 12-oct-2026, el evento `Schedule` se envió con `action_source: website`, por lo que se busca en **Eventos de prueba → Sitio web**, con **Eventos estándar** habilitado, usando el código de prueba del conjunto principal. La vista **Mensajería → WhatsApp** corresponde al conjunto de mensajería y a conversiones con un clic real (`ctwa_clid`); una prueba ficticia no genera ese clic.
+
+Cada pulsación del botón ahora usa un `event_id` nuevo, para que repetir la prueba no reutilice el identificador del ensayo anterior. Los eventos comerciales reales conservan su ID determinista para deduplicar los envíos del dashboard y del barrido automático. El mensaje de éxito muestra el número de eventos que confirmó Meta y el ID enviado; si no aparece en Events Manager, primero se comprueban conjunto, canal, código y filtros.
+
 1. Generar el token nuevo en Meta (no revocar el viejo todavía).
 2. `/integraciones` → «Meta Ads y CAPI» → pegar el token nuevo en la tarjeta correspondiente → Guardar. Dejar el campo vacío **conserva** el token guardado; solo se escribe si se escribe algo.
 3. Verificar: Ads → que Tendencias cargue campañas; CAPI → «Enviar prueba» con un `test_event_code` de Meta Events Manager.
