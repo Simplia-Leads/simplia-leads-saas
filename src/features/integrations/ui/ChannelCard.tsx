@@ -74,7 +74,23 @@ const ChannelCardContent = ({ model, onChanged, onWidgetSnippet }: ChannelCardPr
                         <ChannelHealthBadge health={health} />
                     </div>
 
-                    {selfService ? (
+                    {entry.slug === "whatsapp" ? (
+                        // WhatsApp es el único canal con dos caminos reales: igual que en
+                        // Chatwoot, el principal es iniciar sesión con Facebook (Embedded
+                        // Signup, misma pantalla real de Chatwoot) — el formulario manual
+                        // con IDs de Meta Cloud API queda como alternativa, no al revés.
+                        // Si el enlace a Chatwoot no está listo (self-hosted sin la Meta
+                        // App registrada todavía), el botón principal cae al formulario
+                        // manual, que no depende de eso.
+                        <Button
+                            size="sm"
+                            onClick={() => (oauthHandoffReady ? setHandoffOpen(true) : setConnectOpen(true))}
+                            disabled={quotaReached}
+                        >
+                            <Plus className="mr-1 h-4 w-4" />
+                            Conectar
+                        </Button>
+                    ) : selfService ? (
                         <Button size="sm" onClick={() => setConnectOpen(true)} disabled={quotaReached}>
                             <Plus className="mr-1 h-4 w-4" />
                             Conectar
@@ -97,16 +113,15 @@ const ChannelCardContent = ({ model, onChanged, onWidgetSnippet }: ChannelCardPr
                     {quotaReached && selfService && " La prueba gratuita permite un solo canal."}
                     {isHandoff && !oauthHandoffReady && " Este canal todavía no está habilitado para tu cuenta."}
                 </CardDescription>
-                {entry.slug === "whatsapp" && (
+                {entry.slug === "whatsapp" && oauthHandoffReady && (
                     <Button
                         type="button"
                         variant="link"
                         size="sm"
                         className="h-auto justify-start p-0 text-xs"
-                        onClick={() => setHandoffOpen(true)}
-                        disabled={!oauthHandoffReady}
+                        onClick={() => setConnectOpen(true)}
                     >
-                        o conectar más fácil con Embedded Signup
+                        o ingresa tus credenciales de Meta Cloud API manualmente
                     </Button>
                 )}
             </CardHeader>
