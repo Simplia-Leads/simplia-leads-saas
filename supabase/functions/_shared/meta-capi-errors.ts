@@ -12,7 +12,8 @@ export const describeMetaCapiError = (status: number, responseText: string): str
                     + "para este conjunto de datos, pégalo de nuevo en Token de acceso, guarda y repite la prueba. "
                     + "El código de evento de prueba no causa este error.";
             }
-            if (status === 400 && /permission|not authorized/i.test(message)) {
+            if ((Number(meta.code) === 200 || Number(meta.code) === 10)
+                && /permission|not authorized/i.test(message)) {
                 return "Meta rechazó el acceso al conjunto de datos. Verifica que el token tenga permisos "
                     + "para enviar eventos a este conjunto de datos y vuelve a probar.";
             }

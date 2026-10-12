@@ -19,6 +19,7 @@ const { normalizeMetaEventSourceUrl: normalizeFrontendUrl } = jiti("../../src/do
 const { normalizeMetaEventSourceUrl: normalizeBackendUrl } = jiti("../../supabase/functions/_shared/meta-event-source-url.ts");
 const { resolveMetaToken } = jiti("../../supabase/functions/_shared/meta-token-resolution.ts");
 const { describeMetaCapiError } = jiti("../../supabase/functions/_shared/meta-capi-errors.ts");
+const { resolveMetaDatasetId, sendPayloadToMeta } = jiti("../../supabase/functions/_shared/meta-capi-transport.ts");
 
 const pending = [];
 
@@ -68,6 +69,19 @@ test("Meta CAPI explica un token rechazado sin mostrar el JSON ni el identificad
     assert.match(message, /token de acceso/);
     assert.match(message, /código de evento de prueba no causa/);
     assert.doesNotMatch(message, /fbtrace_id|sensible|Bad signature/);
+});
+
+test("el envío web conserva el dataset principal y WhatsApp vinculado usa su dataset propio", () => {
+    assert.equal(resolveMetaDatasetId("1284299760404128", ""), "1284299760404128");
+    assert.equal(resolveMetaDatasetId("1284299760404128", "9988776655"), "9988776655");
+    assert.equal(resolveMetaDatasetId("", ""), "");
+});
+
+test("un error Graph genérico no se presenta como problema de permisos", () => {
+    const message = describeMetaCapiError(400, JSON.stringify({
+        error: { code: 100, message: "Unsupported post request. Object does not exist or permissions are missing." },
+    }));
+    assert.doesNotMatch(message, /rechazó el acceso/);
 });
 
 const HEX64 = /^[0-9a-f]{64}$/;
@@ -222,6 +236,10 @@ test("resolveActionSource usa mensajeria solo si hay dataset de WhatsApp", () =>
     // Sin dataset de mensajeria Meta rechaza el evento, asi que viaja como conversacion.
     assert.deepEqual(resolveActionSource({ channel: "whatsapp" }), {
         actionSource: "chat",
+        messagingChannel: "",
+    });
+    assert.deepEqual(resolveActionSource({ channel: "whatsapp", configured: "website" }), {
+        actionSource: "website",
         messagingChannel: "",
     });
     assert.deepEqual(
@@ -452,3 +470,25 @@ test("buildCapiPayload aplica el test_event_code solo en pruebas", async () => {
 });
 
 await Promise.all(pending);
+
+// Esta prueba usa un fetch falso y se ejecuta después de las demás para no
+// alterar el transporte global mientras corren los casos de payload.
+const originalFetch = globalThis.fetch;
+try {
+    const destinations = [];
+    globalThis.fetch = async (url) => {
+        destinations.push(new URL(String(url)).pathname);
+        return new Response(JSON.stringify({ events_received: 1 }), { status: 200 });
+    };
+    const config = { graph_version: "v20.0", dataset_id: "1284299760404128", access_token: "token-ficticio" };
+    await sendPayloadToMeta(config, { data: [] }, "");
+    await sendPayloadToMeta(config, { data: [] }, "9988776655");
+    assert.deepEqual(destinations, ["/v20.0/1284299760404128/events", "/v20.0/9988776655/events"]);
+    console.log("ok - el transporte envía web al dataset de Postman y mensajería al conjunto vinculado");
+} catch (error) {
+    console.error("not ok - el transporte elige el conjunto de datos correcto");
+    console.error(error);
+    process.exitCode = 1;
+} finally {
+    globalThis.fetch = originalFetch;
+}

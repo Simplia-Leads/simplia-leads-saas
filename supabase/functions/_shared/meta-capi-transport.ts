@@ -17,6 +17,9 @@ export const normalizeVersion = (value: unknown) => {
 export const normalizeAccessToken = (value: unknown) =>
     cleanText(value).replace(/^Bearer\s+/i, "").trim();
 
+export const resolveMetaDatasetId = (configuredId: unknown, messagingOverride: unknown) =>
+    cleanText(messagingOverride) || cleanText(configuredId);
+
 // Meta rechaza con este subcodigo los eventos de mas de 7 dias. No es un fallo del envio:
 // la fila no debe reintentarse.
 export const META_TOO_OLD_SUBCODE = 2804003;
@@ -34,7 +37,8 @@ export const sendPayloadToMeta = async (
     datasetOverride?: unknown,
 ) => {
     const version = normalizeVersion(config.graph_version);
-    const datasetId = cleanText(datasetOverride) || cleanText(config.dataset_id);
+    const datasetId = resolveMetaDatasetId(config.dataset_id, datasetOverride);
+    if (!datasetId) throw new Error("Falta el ID del conjunto de datos de Meta CAPI.");
     const token = normalizeAccessToken(config.access_token);
     const url = new URL(`https://graph.facebook.com/${version}/${datasetId}/events`);
     url.searchParams.set("access_token", token);

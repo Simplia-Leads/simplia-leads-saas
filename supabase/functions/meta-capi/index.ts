@@ -2,9 +2,8 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { toJson } from "../_shared/db-typing.ts";
-import { ensureMessagingDataset } from "../_shared/meta-capi-transport.ts";
+import { ensureMessagingDataset, sendPayloadToMeta } from "../_shared/meta-capi-transport.ts";
 import { normalizeMetaEventSourceUrl } from "../_shared/meta-event-source-url.ts";
-import { describeMetaCapiError } from "../_shared/meta-capi-errors.ts";
 import {
     buildCapiPayload as buildSharedCapiPayload,
     type MetaEventKind,
@@ -446,27 +445,6 @@ const logCapiEvent = async (
     if (error) console.error("Could not log Meta CAPI event:", error);
 };
 
-const sendPayloadToMeta = async (config: UnknownRecord, payload: UnknownRecord) => {
-    const version = normalizeVersion(config.graph_version);
-    const datasetId = cleanText(config.dataset_id);
-    const token = normalizeAccessToken(config.access_token);
-    const url = new URL(`https://graph.facebook.com/${version}/${datasetId}/events`);
-    url.searchParams.set("access_token", token);
-
-    const response = await fetch(url.toString(), {
-        method: "POST",
-        headers: { "Content-Type": "application/json", Accept: "application/json" },
-        body: JSON.stringify(payload),
-    });
-
-    const text = await response.text();
-    const body = text ? JSON.parse(text) : {};
-    if (!response.ok) {
-        throw new Error(describeMetaCapiError(response.status, text));
-    }
-    return body;
-};
-
 const handleSendEvent = async (
     supabase: SupabaseClient,
     accountId: number,
@@ -517,7 +495,9 @@ const handleSendEvent = async (
 
     try {
         const resolvedToken = await getMetaAccessToken(supabase, organizationId, "meta_capi_access_token", config.access_token);
-        const responsePayload = await sendPayloadToMeta({ ...config, dataset_id: built.datasetId, access_token: resolvedToken }, built.payload);
+        // El ID de built solo existe cuando WhatsApp usa su conjunto de mensajería.
+        // Para web/chat, el transporte conserva el dataset principal de la config.
+        const responsePayload = await sendPayloadToMeta({ ...config, access_token: resolvedToken }, built.payload, built.datasetId);
         await logCapiEvent(supabase, {
             accountId,
             organizationId,

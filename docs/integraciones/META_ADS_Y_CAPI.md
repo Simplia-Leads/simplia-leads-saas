@@ -43,6 +43,12 @@ También había una inconsistencia local durante la migración al Vault: el guar
 
 La prueba por WhatsApp usa `QualifiedLead` cuando está activo el conjunto de datos de mensajería; el anterior nombre `Schedule` de la configuración web era rechazado para ese tipo de conjunto. No se cambian los nombres de los eventos reales de cita o venta. **La prueba solo confirma recepción si Meta responde satisfactoriamente**; sin un nuevo clic de un usuario autenticado no puede certificarse el token real desde el repositorio.
 
+### Comparación con Postman: destino equivocado del evento (12-oct-2026)
+
+El negocio envió en Postman `POST /v20.0/{dataset-web}/events` con `Schedule`, `action_source: website` y un `test_event_code`; Meta respondió `200` y `events_received: 1`. El formulario del SaaS construía un payload más rico, pero el fallo determinante estaba en la **URL de envío**, antes de que Meta evaluara esos campos: `buildCapiPayload` devuelve `datasetId: ""` cuando no hay conjunto de mensajería vinculado (correcto, significa «usar el conjunto principal»). El handler `meta-capi/index.ts` hacía `{ ...config, dataset_id: built.datasetId }`, borraba así el ID web guardado y enviaba a `/v20.0//events` en lugar de `/{dataset-web}/events`. El texto «verifica permisos» provenía además de una clasificación demasiado amplia de cualquier error 400 que mencionara `permissions`; no probaba que el token careciera de permisos. Esta causa explica la diferencia entre Postman y SaaS incluso usando exactamente el mismo token.
+
+El handler ahora usa el transporte compartido `sendPayloadToMeta(config, payload, built.datasetId)`: solo un ID de mensajería no vacío sustituye al ID web. El transporte rechaza localmente la ausencia de ambos IDs y una prueba con `fetch` simulado comprueba la ruta web y la de mensajería. La clasificación de permisos exige ahora los códigos Graph 200 o 10; el error Graph 100 deja de culpar al token. El anterior `Bad signature` indica que Meta rechazó el token recibido **en aquel intento**, pero no prueba que ese valor fuera idéntico al usado después en Postman; no se conservó una huella verificable de ambos. La ruta equivocada es un fallo adicional comprobado por el código. La prueba real en el SaaS tras el despliegue será la verificación definitiva.
+
 Lo que **ya no existe**: el diálogo «Configurar campañas» de Tendencias (ahora es un enlace aquí) y el acordeón «Configurar API CAPI» de Seguimiento → «Configurar flujo humano».
 
 ## 3. Qué pasa si no se configura
