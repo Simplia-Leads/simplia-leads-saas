@@ -6,6 +6,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { CATALOG_DEFAULT_LIMITS, validateCatalogItems, type CatalogItem } from '@/domain/bre/catalog';
 import { emptyQualifyingTree, validateQualifyingTree, type QualifyingTree } from '@/domain/bre/qualifyingTree';
 import { collectQualifyingWarnings, qualifyingQuestionNumbering } from '@/domain/bre/qualifyingWarnings';
+import { enumerateQualifyingRoutes } from '@/domain/bre/qualifyingRoutes';
 import { CatalogEditor } from '@/shared/ui/catalog/CatalogEditor';
 import { QualifyingTreeEditor } from '@/shared/ui/qualifying/QualifyingTreeEditor';
 import type { BotSettings, BotSettingsModuleKey } from '../domain/botSettings';
@@ -79,8 +80,8 @@ export const CatalogForm = ({ settings, saving, onSave, onDocumentsChanged }: Mo
             <CardHeader>
                 <CardTitle>Productos y servicios</CardTitle>
                 <CardDescription>
-                    Lo que el asistente sabe que vendes. Los nombres y precios entran en su contexto; el detalle y los
-                    documentos se consultan cuando el cliente pregunta.
+                    Lo que el asistente sabe que vendes. Responde con el detalle pertinente cuando el cliente pregunta;
+                    no envía el catálogo entero por defecto ni inventa precios o condiciones ausentes.
                 </CardDescription>
             </CardHeader>
             <CardContent className="space-y-6">
@@ -135,8 +136,8 @@ export const QualifyingForm = ({ settings, saving, onSave }: ModuleFormProps) =>
             <CardHeader>
                 <CardTitle>Preguntas filtro</CardTitle>
                 <CardDescription>
-                    Preguntas de calificación antes de agendar. La respuesta se guarda en la ficha del lead, así sabes
-                    para qué se agendó cada cita.
+                    Árbol de calificación previo a la agenda. Cada respuesta elige la siguiente pregunta o termina
+                    la rama. Nombre, teléfono y correo se configuran en «Datos del lead».
                 </CardDescription>
             </CardHeader>
             <CardContent className="space-y-6">
@@ -167,6 +168,7 @@ export const QualifyingForm = ({ settings, saving, onSave }: ModuleFormProps) =>
                     catalogItemNames={(settings.catalog?.items || []).map((item) => item.name).filter(Boolean)}
                     numbering={numbering}
                     warnings={warnings}
+                    routePreviews={enumerateQualifyingRoutes(tree)}
                     disabled={saving}
                 />
 

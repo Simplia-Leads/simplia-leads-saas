@@ -39,7 +39,7 @@ const test = (name, fn) => {
 const option = (overrides = {}) => ({
     optionKey: "op",
     label: "Opción",
-    outcome: "end_branch",
+    outcome: "handoff",
     ...overrides,
 });
 
@@ -70,10 +70,11 @@ const arbolConcesionaria = () => ({
             question: "¿Cuál es tu presupuesto aproximado?",
             isRoot: false,
             isRequired: false,
+            fallbackOutcome: "handoff",
             answerKind: "single_choice",
             displayOrder: 1,
             options: [
-                option({ optionKey: "alto", label: "Más de 30.000", outcome: "end_branch" }),
+                option({ optionKey: "alto", label: "Más de 30.000", outcome: "qualify" }),
                 option({ optionKey: "bajo", label: "Menos de 5.000", outcome: "disqualify" }),
             ],
         },
@@ -107,7 +108,7 @@ test("un árbol válido no reporta errores", () => {
     assert.deepEqual(validateQualifyingTree(arbolConcesionaria()), []);
 });
 
-test("el bloque numera en anchura desde la raíz", () => {
+test("el bloque numera desde la raíz y conserva el orden configurado", () => {
     const block = buildQualifyingTreeBlock(arbolConcesionaria());
     assert.match(block, /P1\. ¿Qué tipo de vehículo/);
     assert.match(block, /P2\. ¿Cuál es tu presupuesto/);
@@ -124,7 +125,7 @@ test("toda pregunta con opciones ofrece salida SIN COINCIDENCIA", () => {
     assert.equal(salidas, 2, "sin escape explícito el modelo repite la pregunta en bucle");
 });
 
-test("el arbol tiene prioridad explicita sobre pedir datos", () => {
+test("el arbol va después de la captura inicial y antes de los datos para agendar", () => {
     // MEDIDO (2026-08-16, Dentalgreen): con la MISMA entrada, en una corrida el
     // bot pregunto "¿Que tratamiento le interesa?" y en otra se salto el arbol y
     // pidio correo, fecha y hora. El `ORDEN FINAL OBLIGATORIO DEL FLUJO` ya
@@ -133,22 +134,24 @@ test("el arbol tiene prioridad explicita sobre pedir datos", () => {
     // datos" competia de tu a tu con la pregunta filtro.
     const block = buildQualifyingTreeBlock(arbolConcesionaria());
     assert.match(block, /PRIORIDAD/);
-    assert.match(block, /antes que pedir datos/i);
+    assert.match(block, /datos configurados AL INICIO/);
+    assert.match(block, /ANTES de ofrecer horarios o reservar/);
 });
 
-test("FIN DE RAMA sin descalificar instruye usar PLANTILLA_LEAD_CALIFICADO (DEFINICION_OPERATIVA_SQL_v1.0.md §9)", () => {
+test("solo CALIFICA permite avanzar a agenda", () => {
     const block = buildQualifyingTreeBlock(arbolConcesionaria());
     assert.match(block, /PLANTILLA_LEAD_CALIFICADO/);
     // Sin objetivo explícito, cae al genérico — no asume citas ni reuniones.
     assert.match(block, /coordinar la cita o reunión/);
-    assert.match(block, /No apliques la etiqueta interesado solo por enviarla/);
+    assert.match(block, /no apliques una etiqueta SQL solo por mostrar esa plantilla/);
+    assert.match(block, /Si responde «1» o «Más de 30.000» -> CALIFICA/);
 });
 
 test("el objetivo cambia cita/reunión en la instrucción de PLANTILLA_LEAD_CALIFICADO", () => {
     const bloqueCitas = buildQualifyingTreeBlock(arbolConcesionaria(), "appointments");
     const bloqueReuniones = buildQualifyingTreeBlock(arbolConcesionaria(), "meetings");
-    assert.match(bloqueCitas, /coordinar la cita antes de pedir/);
-    assert.match(bloqueReuniones, /coordinar la reunión antes de pedir/);
+    assert.match(bloqueCitas, /propone coordinar la cita/);
+    assert.match(bloqueReuniones, /propone coordinar la reunión/);
 });
 
 test("la captura se escribe como literal exacto y se resume al final", () => {
@@ -201,8 +204,7 @@ test("una pregunta de varias opciones se lo dice al cliente", () => {
     assert.match(block, /puede escoger más de una/);
     // Una respuesta múltiple puede activar transiciones incompatibles: sin
     // regla explícita el modelo elegía una al azar.
-    assert.match(block, /aplica la transición de la que aparezca PRIMERO/);
-    assert.match(block, /Solo DESCALIFICA si TODAS las opciones elegidas descalifican/);
+    assert.match(block, /Si las opciones elegidas llevan a destinos distintos, pregunta cuál atender primero/);
 });
 
 test("un no-bloqueante da la pregunta por perdida de inmediato; un bloqueante insiste", () => {
@@ -213,8 +215,9 @@ test("un no-bloqueante da la pregunta por perdida de inmediato; un bloqueante in
     tree.questions[0].isRequired = true;
     tree.questions[1].isRequired = false;
     const block = buildQualifyingTreeBlock(tree);
-    assert.match(block, /Esta pregunta es BLOQUEANTE: no pidas datos del lead, sede, fecha ni hora/);
-    assert.match(block, /no insistas ni reformules: da la pregunta por no respondida ahora mismo/);
+    assert.match(block, /Tras el segundo intento sin respuesta clara, DERIVA A HUMANO/);
+    assert.match(block, /no insistas: sigue la flecha explícita/);
+    assert.match(block, /sigue la flecha explícita «sin respuesta»: DERIVA A HUMANO/);
     assert.doesNotMatch(block, /reformulando.*UNA sola vez/);
 });
 
@@ -226,10 +229,12 @@ test("un segundo agendamiento vuelve a recorrer el árbol", () => {
     assert.match(block, /vuelve a recorrer el árbol desde P1/);
 });
 
-test("el tope de preguntas por conversación viaja al prompt", () => {
+test("el tope legacy no corta una rama antes de su fin", () => {
     const tree = arbolConcesionaria();
     tree.config.maxQuestionsPerConversation = 1;
-    assert.match(buildQualifyingTreeBlock(tree), /Máximo 1 pregunta de este árbol/);
+    tree.config.askAllQuestions = false;
+    assert.match(buildQualifyingTreeBlock(tree), /Sin tope de preguntas por conversación/);
+    assert.doesNotMatch(buildQualifyingTreeBlock(tree), /Máximo 1 pregunta/);
 });
 
 test("responder todas quita el tope en vez de fijar un número", () => {
@@ -239,7 +244,7 @@ test("responder todas quita el tope en vez de fijar un número", () => {
     tree.config.askAllQuestions = true;
     tree.config.maxQuestionsPerConversation = 1;
     const block = buildQualifyingTreeBlock(tree);
-    assert.match(block, /Sin tope de preguntas/);
+    assert.match(block, /Sin tope de preguntas por conversación/);
     assert.doesNotMatch(block, /Máximo 1 pregunta/);
 });
 
@@ -303,19 +308,21 @@ test("capturar exige un valor concreto", () => {
     assert.ok(validateQualifyingTree(tree).some((error) => /indica qué valor se guarda/.test(error)));
 });
 
-test("rechaza árboles más profundos de 5 niveles", () => {
+test("acepta una rama de siete preguntas consecutivas", () => {
     const questions = [];
     for (let i = 0; i < 7; i += 1) {
         questions.push({
             nodeKey: `n${i}`, question: `¿Pregunta número ${i}?`, isRoot: i === 0, isRequired: false,
             answerKind: "free_text", displayOrder: i,
             nextQuestionKey: i < 6 ? `n${i + 1}` : null,
+            completionOutcome: i === 6 ? "qualify" : null,
+            fallbackOutcome: "handoff",
             options: [],
         });
     }
     assert.equal(qualifyingTreeDepth(questions), 7);
     const errors = validateQualifyingTree({ config: { enabled: true, maxQuestionsPerConversation: 3 }, questions });
-    assert.ok(errors.some((error) => /demasiado profundo/.test(error)));
+    assert.deepEqual(errors, []);
 });
 
 test("una pregunta abierta puede encadenar con la siguiente", () => {
@@ -333,6 +340,7 @@ test("una pregunta abierta puede encadenar con la siguiente", () => {
             {
                 nodeKey: "urgencia", question: "¿Para cuándo lo necesitas?", isRoot: false, isRequired: false,
                 answerKind: "single_choice", displayOrder: 1,
+                fallbackOutcome: "handoff",
                 options: [
                     option({ optionKey: "ya", label: "Cuanto antes" }),
                     option({ optionKey: "mes", label: "Este mes" }),

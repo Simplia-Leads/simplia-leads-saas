@@ -168,6 +168,7 @@ export const BillingPeriodsSection = ({ periods, bank, subscriptionStatus, payme
                                 <div className="mt-2 grid gap-x-6 gap-y-0.5 text-xs text-muted-foreground sm:grid-cols-2">
                                     <span>Base: {money.format(Number(period.base_price_usd))}</span>
                                     <span>SQLs: {period.qualified_leads_count}/{period.included_qualified_leads} ({period.extra_leads} adicionales, {money.format(Number(period.extras_amount_usd))})</span>
+                                    {period.qualificationRuleBreakdown && <span>Regla anterior: {period.qualificationRuleBreakdown.legacy} · Nueva regla: {period.qualificationRuleBreakdown.explicit}</span>}
                                     <span>WhatsApp: {period.whatsapp_messages_count}/{period.included_whatsapp_messages} ({period.extra_whatsapp_messages} adicionales, {money.format(Number(period.whatsapp_extras_amount_usd))})</span>
                                     {period.paid_at && <span>Pagado el {fmtDate(period.paid_at)}</span>}
                                 </div>

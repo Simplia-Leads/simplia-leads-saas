@@ -1,0 +1,106 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import createJiti from "jiti";
+
+const { advanceQualifyingTurn } = createJiti(import.meta.url)("../../src/domain/bre/qualifyingRuntime.ts");
+
+const tree = {
+    config: { enabled: true, maxQuestionsPerConversation: 1 },
+    questions: [
+        {
+            nodeKey: "tipo", question: "¿Qué seguro necesita?", isRoot: true,
+            isRequired: true, answerKind: "single_choice", options: [
+                { optionKey: "auto", label: "Auto", outcome: "continue", nextQuestionKey: "placa" },
+                { optionKey: "otro", label: "Otro", outcome: "handoff" },
+            ],
+        },
+        {
+            nodeKey: "placa", question: "¿Qué cobertura necesita?", isRoot: false,
+            isRequired: true, answerKind: "single_choice", options: [
+                { optionKey: "total", label: "Cobertura total", outcome: "qualify" },
+                { optionKey: "sin", label: "Sin cobertura", outcome: "disqualify" },
+            ],
+        },
+    ],
+};
+
+test("una consulta informativa aislada no arranca P1", () => {
+    assert.equal(advanceQualifyingTurn(tree, null, { text: "¿Venden seguro de auto?", intent: "information" }).action, "idle");
+});
+
+test("un interés comercial inicia P1 y sigue las flechas sin tope", () => {
+    const p1 = advanceQualifyingTurn(tree, null, { text: "Quiero cotizar", intent: "advance" });
+    assert.equal(p1.question.nodeKey, "tipo");
+    const p2 = advanceQualifyingTurn(tree, p1.state, { text: "1", intent: "answer" });
+    assert.equal(p2.question.nodeKey, "placa");
+    const done = advanceQualifyingTurn(tree, p2.state, { text: "Cobertura total", intent: "answer" });
+    assert.equal(done.action, "qualified");
+    assert.equal(done.state.status, "qualified");
+    assert.equal(advanceQualifyingTurn(tree, done.state, { text: "¿Qué cubre?", intent: "information" }).action, "answer_catalog");
+    assert.equal(advanceQualifyingTurn(tree, done.state, { text: "Sí", intent: "advance" }).action, "idle");
+});
+
+test("Otro deriva y ninguna salida antigua califica automáticamente", () => {
+    const p1 = advanceQualifyingTurn(tree, null, { text: "Quiero cotizar", intent: "advance" });
+    assert.equal(advanceQualifyingTurn(tree, p1.state, { text: "2", intent: "answer" }).action, "handoff");
+    const legacy = structuredClone(tree);
+    legacy.questions[0].options[1].outcome = "end_branch";
+    assert.equal(advanceQualifyingTurn(legacy, p1.state, { text: "2", intent: "answer" }).action, "handoff");
+});
+
+test("respuesta inválida reformula una vez y luego deriva sin agenda", () => {
+    const p1 = advanceQualifyingTurn(tree, null, { text: "Quiero cotizar", intent: "advance" });
+    const retry = advanceQualifyingTurn(tree, p1.state, { text: "9", intent: "answer" });
+    assert.equal(retry.action, "clarify");
+    assert.equal(advanceQualifyingTurn(tree, retry.state, { text: "1 fuera de rango", intent: "answer" }).action, "handoff");
+});
+
+test("una pregunta de catálogo intercalada conserva el nodo pendiente", () => {
+    const p1 = advanceQualifyingTurn(tree, null, { text: "Quiero cotizar", intent: "advance" });
+    const info = advanceQualifyingTurn(tree, p1.state, { text: "¿Qué cubre?", intent: "information" });
+    assert.equal(info.action, "answer_catalog");
+    assert.deepEqual(info.state, p1.state);
+});
+
+test("la IA no puede seleccionar una opción inexistente", () => {
+    const p1 = advanceQualifyingTurn(tree, null, { text: "Quiero cotizar", intent: "advance" });
+    assert.equal(advanceQualifyingTurn(tree, p1.state, {
+        text: "1", intent: "answer", selectedOptionKeys: ["inventada"],
+    }).action, "clarify");
+});
+
+test("varias opciones con destinos incompatibles piden prioridad", () => {
+    const multi = structuredClone(tree);
+    multi.questions[0].answerKind = "multi_choice";
+    const p1 = advanceQualifyingTurn(multi, null, { text: "Quiero cotizar", intent: "advance" });
+    const priority = advanceQualifyingTurn(multi, p1.state, { text: "1, 2", intent: "answer" });
+    assert.equal(priority.action, "ask_priority");
+    assert.deepEqual(priority.state.pendingOptionKeys, ["auto", "otro"]);
+    const p2 = advanceQualifyingTurn(multi, priority.state, { text: "1", intent: "answer" });
+    assert.equal(p2.question.nodeKey, "placa");
+});
+
+test("una pregunta opcional sigue su salida explícita sin respuesta", () => {
+    const optional = structuredClone(tree);
+    optional.questions[0].isRequired = false;
+    optional.questions[0].fallbackOutcome = "continue";
+    optional.questions[0].fallbackQuestionKey = "placa";
+    const p1 = advanceQualifyingTurn(optional, null, { text: "Quiero cotizar", intent: "advance" });
+    assert.equal(advanceQualifyingTurn(optional, p1.state, { text: "no sé", intent: "answer" }).action, "clarify");
+    assert.equal(advanceQualifyingTurn(optional, p1.state, { text: "prefiero no responder", intent: "answer" }).question.nodeKey, "placa");
+});
+
+test("un número suelto no completa una pregunta abierta", () => {
+    const free = structuredClone(tree);
+    free.questions = [{
+        nodeKey: "necesidad", question: "Describa su necesidad", isRoot: true, isRequired: true,
+        answerKind: "free_text", completionOutcome: "qualify", options: [],
+    }];
+    const p1 = advanceQualifyingTurn(free, null, { text: "Quiero cotizar", intent: "advance" });
+    assert.equal(advanceQualifyingTurn(free, p1.state, { text: "1", intent: "answer" }).action, "clarify");
+});
+
+test("sin árbol se permite continuar con los datos de agenda", () => {
+    const empty = { config: { enabled: false, maxQuestionsPerConversation: 1 }, questions: [] };
+    assert.equal(advanceQualifyingTurn(empty, null, { text: "Agendar", intent: "advance" }).action, "bypass");
+});

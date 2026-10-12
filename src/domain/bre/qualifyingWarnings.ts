@@ -1,22 +1,18 @@
 /**
  * Avisos preventivos (NUNCA bloqueantes) sobre configuraciones del árbol de
  * preguntas filtro que son válidas pero producen un resultado sorprendente en
- * la práctica — p. ej. una pregunta bloqueante que el tope nunca deja
- * alcanzar. Se muestran aparte de `validateQualifyingTree`, que sigue siendo
+ * la práctica. Se muestran aparte de `validateQualifyingTree`, que sigue siendo
  * la única fuente de errores que impiden guardar.
  *
  * Deliberadamente separado de `qualifyingTree.ts` y SIN espejo en
  * supabase/functions/_shared/: el backend nunca lee estos avisos, son solo
  * para la pantalla del negocio. No lo repliques a Deno.
  *
- * `successorsOf`/la caminata por profundidad mínima se reimplementan aquí a
- * propósito, en vez de exportarlas desde `qualifyingTree.ts`, para no tocar
- * ese archivo: está cubierto por tests/features/qualifyingTreeParity.test.mjs
- * y cualquier cambio ahí obliga a mantener el espejo Deno en sincronía.
+ * `successorsOf`/la caminata por profundidad mínima se reimplementan aquí
+ * para mantener este cálculo de UI fuera del espejo Deno del compilador.
  */
 
 import {
-    effectiveMaxQuestions,
     orderQualifyingQuestions,
     qualifyingTreeDepth,
     QUALIFYING_PERSISTED_CAPTURES,
@@ -39,11 +35,12 @@ export interface QualifyingWarning {
 
 const successorsOf = (question: QualifyingQuestion): string[] => {
     if (question.answerKind === "free_text") {
-        return question.nextQuestionKey ? [question.nextQuestionKey] : [];
+        return [question.nextQuestionKey, question.fallbackQuestionKey].filter((key): key is string => Boolean(key));
     }
     return question.options
         .filter((option) => option.outcome === "continue" && option.nextQuestionKey)
-        .map((option) => option.nextQuestionKey as string);
+        .map((option) => option.nextQuestionKey as string)
+        .concat(question.fallbackQuestionKey ? [question.fallbackQuestionKey] : []);
 };
 
 /**
@@ -76,8 +73,7 @@ const minDepthFromRoot = (questions: QualifyingQuestion[]): Map<string, number> 
  * Numeración real de cada pregunta (la que ve el modelo, P1..Pn) más si el
  * árbol de verdad puede llegar a ella. Reusa `orderQualifyingQuestions` para
  * que el número mostrado en el editor sea SIEMPRE el mismo que compila el
- * prompt — nunca el de la posición en la lista del editor, que puede diferir
- * en cuanto el árbol se ramifica.
+ * prompt, incluso si se cambia la primera pregunta.
  */
 export const qualifyingQuestionNumbering = (
     questions: QualifyingQuestion[],
@@ -107,41 +103,32 @@ export const collectQualifyingWarnings = (tree: QualifyingTree): QualifyingWarni
 
     const warnings: QualifyingWarning[] = [];
     const numbering = qualifyingQuestionNumbering(questions);
-    const depths = minDepthFromRoot(questions);
-    const cap = effectiveMaxQuestions(tree);
-    const deepestBranch = qualifyingTreeDepth(questions);
     const persistedVariables = new Set<string>(QUALIFYING_PERSISTED_CAPTURES.map((entry) => entry.variable));
+    const depth = qualifyingTreeDepth(questions);
+    if (depth >= 7) warnings.push({
+        id: "long-path",
+        message: `Una ruta puede exigir ${depth} preguntas. Revisa si cada una cambia una decisión comercial; las rutas largas suelen aumentar abandonos.`,
+    });
 
-    // 1) Bloqueante que el tope nunca deja alcanzar, responda lo que responda el cliente.
-    if (!config.askAllQuestions) {
-        for (const question of questions) {
-            if (!question.isRequired) continue;
-            const minDepth = depths.get(question.nodeKey);
-            if (minDepth !== undefined && minDepth > cap) {
-                warnings.push({
-                    id: `unreachable-required:${question.nodeKey}`,
-                    questionKey: question.nodeKey,
-                    message: `${questionLabel(question, numbering)} está marcada como bloqueante, pero con el tope actual (${cap}) el asistente nunca llega a hacerla — deja de bloquear el agendamiento para todos los clientes.`,
-                });
-            }
-        }
-    }
-
-    // 2) Alguna rama es más larga que el tope: no todos los clientes reciben el árbol completo.
-    if (!config.askAllQuestions && deepestBranch > cap) {
-        warnings.push({
-            id: "branch-longer-than-cap",
-            message: `Al menos una rama del árbol tiene ${deepestBranch} preguntas de profundidad, pero el tope es ${cap}. Los clientes que caigan en esa rama no llegarán a las últimas preguntas.`,
-        });
-    }
-
-    // 3) Pregunta abierta sin dónde guardar la respuesta: se pregunta y se descarta.
+    // Pregunta abierta sin dónde guardar la respuesta: se pregunta y se descarta.
     for (const question of questions) {
         if (question.answerKind === "free_text" && !question.captureVariable) {
             warnings.push({
                 id: `free-text-no-capture:${question.nodeKey}`,
                 questionKey: question.nodeKey,
                 message: `${questionLabel(question, numbering)} es de texto libre pero no tiene dónde guardar la respuesta — el asistente la pregunta y la respuesta se pierde.`,
+            });
+        }
+    }
+
+    // La captura personal pertenece al módulo de Datos del lead. Es un aviso
+    // porque el texto es libre y no podemos clasificarlo con certeza total.
+    for (const question of questions) {
+        if (/nombre completo|apellidos?|correo electr[oó]nico|e-?mail|tel[eé]fono|celular|c[eé]dula|documento de identidad/i.test(question.question)) {
+            warnings.push({
+                id: `personal-data-question:${question.nodeKey}`,
+                questionKey: question.nodeKey,
+                message: `${questionLabel(question, numbering)} parece pedir un dato personal. Configúralo en «Datos del lead»; aquí deja solo preguntas que decidan si el cliente encaja y hacia dónde continúa.`,
             });
         }
     }

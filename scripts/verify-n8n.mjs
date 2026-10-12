@@ -214,20 +214,20 @@ const REGLAS = [
     {
         id: "§21 el RAG degrada en vez de dejar mudo al bot",
         ambos: true,
-        porque: "La consulta del catálogo está en el camino de CADA mensaje. Si un fallo de embeddings o cero resultados cortaran el flujo, el bot dejaría de responder a todo el mundo. Por eso el gate salta el RAG sin catálogo, la rama de error del embedding va directa a BOT_BUILD_REQUEST y RAG_SEARCH tiene alwaysOutputData.",
+        porque: "El RAG solo corre cuando aporta a la consulta. Su bypass y su rama de error convergen en QUALIFICATION_OFFER_GATE antes de BOT_BUILD_REQUEST; un error de embeddings no puede dejar mudo al bot.",
         check: (w) => {
             const embed = nodo(w, "RAG_EMBED_QUERY");
             const search = nodo(w, "RAG_SEARCH");
             const gate = w.connections?.RAG_GATE?.main ?? [];
             return gate?.[0]?.[0]?.node === "RAG_EMBED_QUERY"
-                && gate?.[1]?.[0]?.node === "BOT_BUILD_REQUEST"
+                && gate?.[1]?.[0]?.node === "QUALIFICATION_OFFER_GATE"
                 && embed.onError === "continueErrorOutput"
-                && w.connections?.RAG_EMBED_QUERY?.main?.[1]?.[0]?.node === "BOT_BUILD_REQUEST"
+                && w.connections?.RAG_EMBED_QUERY?.main?.[1]?.[0]?.node === "QUALIFICATION_OFFER_GATE"
                 && search.alwaysOutputData === true
-                && alimentadores(w, "BOT_BUILD_REQUEST").every((origen) =>
+                && alimentadores(w, "QUALIFICATION_OFFER_GATE").every((origen) =>
                     ["RAG_GATE", "RAG_EMBED_QUERY", "RAG_SEARCH"].includes(origen));
         },
-        detalle: (w) => `alimentan a BOT_BUILD_REQUEST: ${alimentadores(w, "BOT_BUILD_REQUEST").join(", ") || "nadie"}`,
+        detalle: (w) => `alimentan a QUALIFICATION_OFFER_GATE: ${alimentadores(w, "QUALIFICATION_OFFER_GATE").join(", ") || "nadie"}`,
     },
     {
         id: "§21 el embedding lo paga el negocio, no Simplia",
@@ -454,10 +454,10 @@ const REGLAS = [
             const encadenados = nombres.slice(0, 3).every((n, i) =>
                 (w.connections[n]?.main?.[0] ?? [])[0]?.node === nombres[i + 1]);
             const desdeElInsert = (w.connections["create new appointment"]?.main?.[0] ?? []).map((s) => s.node);
-            // La rama de CAPI va PRIMERA a proposito: el orden de ejecucion v1
-            // respeta el array, asi que un fallo de Gmail no puede abortar la
-            // ejecucion antes de que salga el evento de conversion.
-            const ordenCorrecto = desdeElInsert[0] === "META_CAPI_GATE" && desdeElInsert.includes(nombres[0]);
+            const trasConfirmar = (w.connections["QUALIFICATION_CONFIRM_BOOKING"]?.main?.[0] ?? []).map((s) => s.node);
+            const ordenCorrecto = desdeElInsert.length === 1
+                && desdeElInsert[0] === "QUALIFICATION_CONFIRM_BOOKING"
+                && trasConfirmar[0] === "META_CAPI_GATE" && trasConfirmar.includes(nombres[0]);
             // Citas emite plano; copiar `.output.` de reuniones dejaria todos
             // los campos del correo vacios sin ningun error.
             const plano = nombres.slice(0, 3).every((n) =>
@@ -704,8 +704,10 @@ const REGLAS = [
             const pg = nodo(w, "QUALIFYING_BLOQUEANTE_NODES");
             const buildRequest = nodo(w, "BOT_BUILD_REQUEST").parameters.jsCode ?? "";
             const loadMemoryTargets = alimentadores(w, "QUALIFYING_BLOQUEANTE_NODES");
-            const gateTargets = alimentadores(w, "RAG_GATE");
-            const ragGateStillFeedsBuildRequest = alimentadores(w, "BOT_BUILD_REQUEST").includes("RAG_GATE");
+            const gateTargets = alimentadores(w, "QUALIFICATION_RUNTIME_ADVANCE");
+            const runtimeRoute = w.connections?.QUALIFICATION_RUNTIME_ROUTE?.main ?? [];
+            const ragGateStillFeedsBuildRequest = runtimeRoute?.[1]?.[0]?.node === "RAG_GATE"
+                && alimentadores(w, "BOT_BUILD_REQUEST").includes("QUALIFICATION_OFFER_GATE");
             return pg.type === "n8n-nodes-base.postgres"
                 && gate.type === "n8n-nodes-base.code"
                 && /qualifying_reinforcement/.test(gate.parameters.jsCode ?? "")
@@ -714,6 +716,7 @@ const REGLAS = [
                 && loadMemoryTargets.includes("BOT_LOAD_MEMORY") // cadena unica, no rama paralela
                 && !alimentadores(w, "RAG_GATE").includes("BOT_LOAD_MEMORY") // ya no conecta directo
                 && gateTargets.includes("QUALIFYING_ENFORCE_GATE")
+                && alimentadores(w, "QUALIFICATION_RUNTIME_ROUTE").includes("QUALIFICATION_RUNTIME_ADVANCE")
                 && ragGateStillFeedsBuildRequest; // la rama original sigue intacta
         },
     },

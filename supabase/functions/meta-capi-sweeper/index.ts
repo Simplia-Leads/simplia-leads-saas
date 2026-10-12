@@ -13,6 +13,7 @@
 
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import type { Database } from "../_shared/database.types.ts";
 import {
     buildCapiPayload,
     cleanText,
@@ -27,8 +28,9 @@ import {
 import { getMetaAccessToken } from "../_shared/meta-secrets.ts";
 import { isServiceRoleRequest } from "../_shared/service-role-auth.ts";
 
-type SupabaseClient = ReturnType<typeof createClient>;
+type SupabaseClient = ReturnType<typeof createClient<Database>>;
 type UnknownRecord = Record<string, any>;
+type ConversationUpdate = Database["cw"]["Tables"]["conversations_current_v2"]["Update"];
 
 const corsHeaders = {
     "Access-Control-Allow-Origin": "*",
@@ -227,7 +229,7 @@ const updateRowStatus = async (
     const { error } = await supabase
         .schema("cw")
         .from("conversations_current_v2")
-        .update(patch)
+        .update(patch as ConversationUpdate)
         .eq("organization_id", organizationId)
         .eq("chatwoot_conversation_id", Number(cleanText(conversationId)));
 
@@ -312,7 +314,7 @@ const requeueRetriableRows = async (
     const { error } = await supabase
         .schema("cw")
         .from("conversations_current_v2")
-        .update({ [plan.statusColumn]: null })
+        .update({ [plan.statusColumn]: null } as ConversationUpdate)
         .eq("organization_id", organizationId)
         .eq(plan.statusColumn, "error_meta")
         .lt("meta_capi_attempts", MAX_ATTEMPTS);
@@ -459,7 +461,7 @@ serve(async (req) => {
             return jsonResponse({ ok: false, error: "Solo el cron puede ejecutar el barrido." }, { status: 401 });
         }
 
-        const supabase = createClient(supabaseUrl, serviceRoleKey, { auth: { persistSession: false } });
+        const supabase = createClient<Database>(supabaseUrl, serviceRoleKey, { auth: { persistSession: false } });
         const body = await req.json().catch(() => ({})) as UnknownRecord;
         const organizationId = cleanText(body.organizationId ?? body.organization_id);
         const batchLimit = Math.min(

@@ -138,6 +138,7 @@ const HEADER = [
     "CATÁLOGO DE PRODUCTOS Y SERVICIOS",
     "",
     "Este es el índice COMPLETO de lo que vende el negocio: si el usuario pregunta por algo que no está en esta lista, el negocio no lo ofrece.",
+    "Usa este catálogo para responder la consulta concreta del usuario. Si pregunta qué ofrecen, resume las opciones pertinentes y pide que elija; no envíes todo el catálogo ni interrumpas una pregunta filtro pendiente para hacer una presentación no solicitada.",
     "Los detalles (precios exactos, requisitos, condiciones, plazos) NO están aquí: llegan en el bloque CATALOGO_RELEVANTE cuando la consulta del usuario los necesita.",
     "Si CATALOGO_RELEVANTE viene vacío y el usuario pide un detalle que no está confirmado en este índice, dilo con claridad y ofrece agendar. Nunca inventes precio, plazo ni condición.",
 ].join("\n");

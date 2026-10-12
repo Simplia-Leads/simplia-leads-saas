@@ -100,6 +100,12 @@ export const PlanUsageSection = ({ subscription, estimate }: {
             </div>
         )}
 
+        {estimate?.qualificationRuleBreakdown && (
+            <p className="text-sm text-muted-foreground">
+                SQLs de este período: {estimate.qualificationRuleBreakdown.legacy} por la regla anterior y {estimate.qualificationRuleBreakdown.explicit} por la nueva.
+            </p>
+        )}
+
         {estimate && (
             <Card>
                 <CardHeader className="pb-3"><CardTitle className="text-base">Próximo pago</CardTitle></CardHeader>

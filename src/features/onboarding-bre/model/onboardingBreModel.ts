@@ -922,7 +922,15 @@ export const validateLeadCaptureFields = (fields: BreLeadCaptureFieldV1[], objec
     enabled.forEach((field) => {
         if (!field.label.trim()) errors.push("Cada campo activo necesita una etiqueta visible.");
         if (field.fieldKey === "custom" && !field.customKey?.trim()) errors.push("El campo personalizado necesita una clave interna.");
+        if (field.fieldKey === "custom" && field.customKey && !/^[a-z][a-z0-9_]{1,39}$/.test(field.customKey)) {
+            errors.push(`La clave «${field.customKey}» debe tener de 2 a 40 letras minúsculas, números o guion bajo.`);
+        }
+        if (field.valueType === "choice" && (field.choiceOptions?.filter(Boolean).length ?? 0) < 2) {
+            errors.push(`El campo «${field.label}» necesita al menos dos opciones.`);
+        }
     });
+    const keys = enabled.map((field) => field.fieldKey === "custom" ? field.customKey : field.fieldKey);
+    if (new Set(keys).size !== keys.length) errors.push("No repitas la clave de un dato del lead.");
     return errors;
 };
 

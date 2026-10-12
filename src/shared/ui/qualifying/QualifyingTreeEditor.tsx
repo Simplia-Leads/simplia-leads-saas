@@ -1,4 +1,5 @@
-import { ArrowRight, Plus, Trash2 } from "lucide-react";
+import { useState } from "react";
+import { ArrowRight, ChevronDown, ChevronRight, Plus, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -13,8 +14,7 @@ import { Badge } from "@/components/ui/badge";
  *
  * Deliberadamente aburrido: una lista de tarjetas-pregunta y, en cada opción, un
  * desplegable "¿y después?". Sin lienzo ni arrastrar-y-soltar — un editor de
- * grafos es mucho más caro de construir y de usar, y el árbol tiene un tope de
- * 5 niveles y 20 nodos justamente para que no haga falta.
+ * grafos es mucho más caro de construir y de usar. El árbol admite 20 nodos.
  *
  * Presentacional (vive en `shared/ui`): recibe el árbol, los errores ya
  * calculados por el dominio y los intents. Lo comparten el paso del onboarding y
@@ -59,7 +59,7 @@ export interface QualifyingEditorOption {
     optionKey: string;
     label: string;
     nextQuestionKey?: string | null;
-    outcome: "continue" | "end_branch" | "disqualify";
+    outcome: "continue" | "qualify" | "handoff" | "disqualify" | "end_branch";
     captureVariable?: QualifyingCaptureKey | null;
     captureValue?: string | null;
 }
@@ -72,6 +72,9 @@ export interface QualifyingEditorQuestion {
     answerKind: "single_choice" | "multi_choice" | "free_text";
     captureVariable?: QualifyingCaptureKey | null;
     nextQuestionKey?: string | null;
+    completionOutcome?: "qualify" | "handoff" | "disqualify" | null;
+    fallbackOutcome?: "continue" | "qualify" | "handoff" | "disqualify" | null;
+    fallbackQuestionKey?: string | null;
     options: QualifyingEditorOption[];
 }
 
@@ -80,12 +83,9 @@ export interface QualifyingEditorValue {
     questions: QualifyingEditorQuestion[];
 }
 
-/** Sentinela del desplegable de tope: "todas" no es un número. */
-const ASK_ALL = "__todas__";
-
 const ANSWER_KIND_HELP: Record<QualifyingEditorQuestion["answerKind"], string> = {
     single_choice: "El asistente muestra la lista numerada y el cliente elige UNA. Sirve para bifurcar: cada opción puede llevar a otra pregunta distinta.",
-    multi_choice: "El asistente avisa al cliente de que puede escoger VARIAS y acepta más de una en el mismo mensaje. Úsalo para sumar intereses; si varias llevan a preguntas distintas, se sigue la primera de la lista.",
+    multi_choice: "El asistente acepta varias respuestas. Si llevan a ramas distintas, pregunta cuál atender primero.",
     free_text: "Sin lista: el cliente escribe con sus palabras. Úsalo cuando no puedas prever las respuestas.",
 };
 
@@ -107,6 +107,12 @@ export interface QualifyingEditorWarning {
     message: string;
 }
 
+export interface QualifyingEditorRoutePreview {
+    id: string;
+    steps: Array<{ nodeKey: string; question: string; answer: string }>;
+    result: "qualify" | "handoff" | "disqualify";
+}
+
 interface QualifyingTreeEditorProps {
     value: QualifyingEditorValue;
     onChange: (value: QualifyingEditorValue) => void;
@@ -116,6 +122,7 @@ interface QualifyingTreeEditorProps {
     numbering?: Record<string, QualifyingEditorNumbering>;
     /** Avisos que no impiden guardar; los que traen `questionKey` se muestran dentro de esa tarjeta. */
     warnings?: QualifyingEditorWarning[];
+    routePreviews?: { routes: QualifyingEditorRoutePreview[]; truncated: boolean };
     disabled?: boolean;
 }
 
@@ -140,6 +147,8 @@ const captureOptionsFor = (
 
 const NO_CAPTURE = "__sin_captura__";
 const END_BRANCH = "__fin_de_rama__";
+const QUALIFY = "__califica__";
+const HANDOFF = "__deriva__";
 const DISQUALIFY = "__descalifica__";
 
 /**
@@ -163,8 +172,23 @@ const uniqueKey = (base: string, taken: Set<string>): string => {
     return candidate;
 };
 
-export const QualifyingTreeEditor = ({ value, onChange, catalogItemNames = [], numbering, warnings, disabled }: QualifyingTreeEditorProps) => {
+export const QualifyingTreeEditor = ({ value, onChange, catalogItemNames = [], numbering, warnings, routePreviews, disabled }: QualifyingTreeEditorProps) => {
     const { config, questions } = value;
+    const [expandedKeys, setExpandedKeys] = useState<Set<string>>(
+        () => new Set(questions.filter((question) => question.isRoot).map((question) => question.nodeKey)),
+    );
+    const [selectedRouteId, setSelectedRouteId] = useState<string>("ruta_1");
+    const selectedRoute = routePreviews?.routes.find((route) => route.id === selectedRouteId)
+        ?? routePreviews?.routes[0];
+    const orderedQuestions = questions.map((question, index) => ({ question, index }))
+        .sort((left, right) => (numbering?.[left.question.nodeKey]?.number ?? left.index + 1)
+            - (numbering?.[right.question.nodeKey]?.number ?? right.index + 1));
+    const toggleExpanded = (nodeKey: string) => setExpandedKeys((current) => {
+        const next = new Set(current);
+        if (next.has(nodeKey)) next.delete(nodeKey);
+        else next.add(nodeKey);
+        return next;
+    });
 
     const update = (patch: Partial<QualifyingEditorValue>) => onChange({ ...value, ...patch });
 
@@ -182,6 +206,7 @@ export const QualifyingTreeEditor = ({ value, onChange, catalogItemNames = [], n
     const addQuestion = () => {
         const taken = new Set(questions.map((question) => question.nodeKey));
         const nodeKey = uniqueKey(`pregunta_${questions.length + 1}`, taken);
+        setExpandedKeys((current) => new Set([...current, nodeKey]));
         update({
             questions: [...questions, {
                 nodeKey,
@@ -189,11 +214,11 @@ export const QualifyingTreeEditor = ({ value, onChange, catalogItemNames = [], n
                 // La primera pregunta que se crea es la raíz: sin raíz el árbol
                 // no valida, y pedirlo como un paso aparte sobra.
                 isRoot: questions.length === 0,
-                isRequired: false,
+                isRequired: true,
                 answerKind: "single_choice",
                 options: [
-                    { optionKey: "opcion_1", label: "", outcome: "end_branch" },
-                    { optionKey: "opcion_2", label: "", outcome: "end_branch" },
+                    { optionKey: "opcion_1", label: "", outcome: "handoff" },
+                    { optionKey: "opcion_2", label: "", outcome: "handoff" },
                 ],
             }],
         });
@@ -202,13 +227,15 @@ export const QualifyingTreeEditor = ({ value, onChange, catalogItemNames = [], n
     const removeQuestion = (index: number) => {
         const removed = questions[index];
         const remaining = questions.filter((_, position) => position !== index)
-            // Las aristas que apuntaban a la pregunta borrada pasan a fin de rama,
-            // en vez de quedar apuntando a la nada.
+            // Un destino borrado deriva para revisión; nunca califica por accidente.
             .map((question) => ({
                 ...question,
                 nextQuestionKey: question.nextQuestionKey === removed.nodeKey ? null : question.nextQuestionKey,
+                fallbackQuestionKey: question.fallbackQuestionKey === removed.nodeKey ? null : question.fallbackQuestionKey,
+                fallbackOutcome: question.fallbackQuestionKey === removed.nodeKey ? "handoff" as const : question.fallbackOutcome,
+                completionOutcome: question.nextQuestionKey === removed.nodeKey ? "handoff" as const : question.completionOutcome,
                 options: question.options.map((option) => option.nextQuestionKey === removed.nodeKey
-                    ? { ...option, nextQuestionKey: null, outcome: "end_branch" as const }
+                    ? { ...option, nextQuestionKey: null, outcome: "handoff" as const }
                     : option),
             }));
         // Si se borró la raíz, la primera que quede toma el relevo.
@@ -223,6 +250,8 @@ export const QualifyingTreeEditor = ({ value, onChange, catalogItemNames = [], n
     };
 
     const destinationValue = (option: QualifyingEditorOption): string => {
+        if (option.outcome === "qualify") return QUALIFY;
+        if (option.outcome === "handoff") return HANDOFF;
         if (option.outcome === "disqualify") return DISQUALIFY;
         if (option.outcome === "continue" && option.nextQuestionKey) return option.nextQuestionKey;
         return END_BRANCH;
@@ -231,6 +260,10 @@ export const QualifyingTreeEditor = ({ value, onChange, catalogItemNames = [], n
     const applyDestination = (questionIndex: number, optionIndex: number, selected: string) => {
         if (selected === END_BRANCH) {
             updateOption(questionIndex, optionIndex, { outcome: "end_branch", nextQuestionKey: null });
+            return;
+        }
+        if (selected === QUALIFY || selected === HANDOFF) {
+            updateOption(questionIndex, optionIndex, { outcome: selected === QUALIFY ? "qualify" : "handoff", nextQuestionKey: null });
             return;
         }
         if (selected === DISQUALIFY) {
@@ -246,8 +279,9 @@ export const QualifyingTreeEditor = ({ value, onChange, catalogItemNames = [], n
                 <div>
                     <Label className="text-base font-semibold text-[#071D4F]">¿Quieres que el asistente haga preguntas filtro?</Label>
                     <p className="mt-1 text-sm text-[#5F6F8C]">
-                        Son preguntas de calificación antes de agendar: sirven para saber qué busca el cliente y
-                        guardar esa intención. Si no las activas, el asistente agenda directamente.
+                        Definen si el lead encaja y cuál es el siguiente paso. El asistente empieza en la primera
+                        pregunta y sigue solo las flechas de las respuestas. Nombre, teléfono y correo se configuran
+                        en Datos del lead.
                     </p>
                 </div>
                 <Switch
@@ -259,21 +293,33 @@ export const QualifyingTreeEditor = ({ value, onChange, catalogItemNames = [], n
 
             {config.enabled ? (
                 <>
+                    <p className="text-sm text-[#5F6F8C]">
+                        Las tarjetas conservan el orden P1, P2… en que las creaste. El recorrido del cliente depende
+                        de las flechas de cada respuesta: puede saltar de P1 a P3 sin hacer P2. Abre una pregunta con
+                        la flecha para editarla y conecta cada pregunta nueva con la rama que corresponda.
+                    </p>
                     <div className="space-y-4">
-                        {questions.map((question, questionIndex) => {
+                        {orderedQuestions.map(({ question, index: questionIndex }) => {
                             const entry = numbering?.[question.nodeKey];
                             const questionWarnings = warnings?.filter((warning) => warning.questionKey === question.nodeKey) ?? [];
+                            const expanded = expandedKeys.has(question.nodeKey);
                             return (
                             <Card key={question.nodeKey} className="border-[#DFDDED]">
                                 <CardContent className="space-y-4 pt-6">
                                     <div className="flex items-center gap-2">
+                                        <Button type="button" variant="ghost" size="icon" aria-label={`${expanded ? "Cerrar" : "Abrir"} ${question.question || `pregunta ${entry?.number ?? questionIndex + 1}`}`} aria-expanded={expanded} onClick={() => toggleExpanded(question.nodeKey)}>
+                                            {expanded ? <ChevronDown className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}
+                                        </Button>
                                         <Badge variant={entry && !entry.reachable ? "destructive" : question.isRoot ? "default" : "outline"}>
                                             {question.isRoot
-                                                ? "Primera pregunta"
+                                                ? "Pregunta 1 · inicio"
                                                 : entry
                                                     ? (entry.reachable ? `Pregunta ${entry.number}` : "No alcanzable")
                                                     : `Pregunta ${questionIndex + 1}`}
                                         </Badge>
+                                        <button type="button" className="min-w-0 flex-1 truncate text-left text-sm font-medium text-[#071D4F]" onClick={() => toggleExpanded(question.nodeKey)}>
+                                            {question.question || "Pregunta sin texto"}
+                                        </button>
                                         {!question.isRoot ? (
                                             <Button type="button" variant="ghost" size="sm" disabled={disabled} onClick={() => setRoot(questionIndex)}>
                                                 Hacer que sea la primera
@@ -290,6 +336,7 @@ export const QualifyingTreeEditor = ({ value, onChange, catalogItemNames = [], n
                                         </div>
                                     </div>
 
+                                    {expanded && <div className="space-y-4">
                                     {questionWarnings.length > 0 ? (
                                         <div className="space-y-1 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
                                             {questionWarnings.map((warning) => <p key={warning.id}>{warning.message}</p>)}
@@ -298,6 +345,7 @@ export const QualifyingTreeEditor = ({ value, onChange, catalogItemNames = [], n
 
                                     <div className="space-y-2">
                                         <Label>Pregunta</Label>
+                                            <p className="text-xs text-[#5F6F8C]">Ejemplo: «¿Qué tipo de cobertura necesita?»; evita pedir nombre, correo o teléfono aquí.</p>
                                         <Input
                                             value={question.question}
                                             disabled={disabled}
@@ -320,7 +368,10 @@ export const QualifyingTreeEditor = ({ value, onChange, catalogItemNames = [], n
                                                     className="mt-0.5"
                                                     checked={question.isRequired}
                                                     disabled={disabled}
-                                                    onCheckedChange={(checked) => updateQuestion(questionIndex, { isRequired: checked === true })}
+                                                    onCheckedChange={(checked) => updateQuestion(questionIndex, {
+                                                        isRequired: checked === true,
+                                                        fallbackOutcome: checked === true ? null : (question.fallbackOutcome || "handoff"),
+                                                    })}
                                                 />
                                                 <div>
                                                     <Label htmlFor={`required-${question.nodeKey}`} className="text-sm font-medium">
@@ -328,8 +379,8 @@ export const QualifyingTreeEditor = ({ value, onChange, catalogItemNames = [], n
                                                     </Label>
                                                     <p className="mt-1 text-xs text-[#5F6F8C]">
                                                         {question.isRequired
-                                                            ? "Activado: si el cliente contesta otra cosa, el asistente reformula y repite las opciones. Solo al SEGUNDO intento fallido responde con la plantilla de «no aplica» y no agenda hasta ahí — nunca se traba para siempre. Eso sí: si el tope de preguntas (más abajo) no deja llegar a esta pregunta, deja de bloquear igual."
-                                                            : "Desactivado: si el cliente contesta otra cosa, el asistente da la pregunta por perdida y continúa con el agendamiento, sin volver a preguntarla."}
+                                                            ? "Si no hay respuesta clara, reformula una vez. Un segundo intento fallido deriva a una persona y pausa la agenda."
+                                                            : "Si no hay respuesta clara, sigue la salida «sin respuesta» configurada abajo."}
                                                     </p>
                                                 </div>
                                             </div>
@@ -345,11 +396,12 @@ export const QualifyingTreeEditor = ({ value, onChange, catalogItemNames = [], n
                                                     // Cambiar de tipo reubica dónde vive la captura y la
                                                     // continuación, así que se limpia lo que ya no aplica.
                                                     options: selected === "free_text" ? [] : (question.options.length ? question.options : [
-                                                        { optionKey: "opcion_1", label: "", outcome: "end_branch" },
-                                                        { optionKey: "opcion_2", label: "", outcome: "end_branch" },
+                                                        { optionKey: "opcion_1", label: "", outcome: "handoff" },
+                                                        { optionKey: "opcion_2", label: "", outcome: "handoff" },
                                                     ]),
                                                     captureVariable: selected === "free_text" ? question.captureVariable : null,
                                                     nextQuestionKey: selected === "free_text" ? question.nextQuestionKey : null,
+                                                    completionOutcome: selected === "free_text" ? (question.completionOutcome || "handoff") : null,
                                                 })}
                                             >
                                                 <SelectTrigger className="w-full md:w-80"><SelectValue /></SelectTrigger>
@@ -366,7 +418,7 @@ export const QualifyingTreeEditor = ({ value, onChange, catalogItemNames = [], n
                                     {question.answerKind === "free_text" ? (
                                         <div className="grid gap-4 md:grid-cols-2">
                                             <div className="space-y-2">
-                                                <Label>Guardar la respuesta en</Label>
+                                                <Label>Guardar esta respuesta comercial como</Label>
                                                 <Select
                                                     value={question.captureVariable || NO_CAPTURE}
                                                     disabled={disabled}
@@ -376,7 +428,7 @@ export const QualifyingTreeEditor = ({ value, onChange, catalogItemNames = [], n
                                                 >
                                                     <SelectTrigger><SelectValue /></SelectTrigger>
                                                     <SelectContent>
-                                                        <SelectItem value={NO_CAPTURE}>No guardar</SelectItem>
+                                                        <SelectItem value={NO_CAPTURE}>No guardar en la ficha</SelectItem>
                                                         {captureOptionsFor(question.captureVariable).map((variable) => (
                                                             <SelectItem key={variable.value} value={variable.value}>{variable.label}</SelectItem>
                                                         ))}
@@ -386,15 +438,23 @@ export const QualifyingTreeEditor = ({ value, onChange, catalogItemNames = [], n
                                             <div className="space-y-2">
                                                 <Label>¿Y después?</Label>
                                                 <Select
-                                                    value={question.nextQuestionKey || END_BRANCH}
+                                                    value={question.nextQuestionKey || (
+                                                        question.completionOutcome === "qualify" ? QUALIFY
+                                                            : question.completionOutcome === "disqualify" ? DISQUALIFY : HANDOFF
+                                                    )}
                                                     disabled={disabled}
                                                     onValueChange={(selected) => updateQuestion(questionIndex, {
-                                                        nextQuestionKey: selected === END_BRANCH ? null : selected,
+                                                        nextQuestionKey: selected === QUALIFY || selected === HANDOFF || selected === DISQUALIFY ? null : selected,
+                                                        completionOutcome: selected === QUALIFY ? "qualify"
+                                                            : selected === DISQUALIFY ? "disqualify"
+                                                                : selected === HANDOFF ? "handoff" : null,
                                                     })}
                                                 >
                                                     <SelectTrigger><SelectValue /></SelectTrigger>
                                                     <SelectContent>
-                                                        <SelectItem value={END_BRANCH}>Continuar con el agendamiento</SelectItem>
+                                                        <SelectItem value={QUALIFY}>Califica y puede agendar</SelectItem>
+                                                        <SelectItem value={HANDOFF}>Derivar a una persona</SelectItem>
+                                                        <SelectItem value={DISQUALIFY}>No aplica</SelectItem>
                                                         {questions.filter((_, position) => position !== questionIndex).map((target) => (
                                                             <SelectItem key={target.nodeKey} value={target.nodeKey}>
                                                                 Ir a: {target.question || target.nodeKey}
@@ -440,8 +500,10 @@ export const QualifyingTreeEditor = ({ value, onChange, catalogItemNames = [], n
                                                         >
                                                             <SelectTrigger><SelectValue /></SelectTrigger>
                                                             <SelectContent>
-                                                                <SelectItem value={END_BRANCH}>Continuar con el agendamiento</SelectItem>
+                                                                <SelectItem value={QUALIFY}>Califica y puede agendar</SelectItem>
+                                                                <SelectItem value={HANDOFF}>Derivar a una persona</SelectItem>
                                                                 <SelectItem value={DISQUALIFY}>No aplica: no ofrecer agenda</SelectItem>
+                                                                {option.outcome === "end_branch" ? <SelectItem value={END_BRANCH}>Fin antiguo: derivar hasta revisión</SelectItem> : null}
                                                                 {questions.filter((_, position) => position !== questionIndex).map((target) => (
                                                                     <SelectItem key={target.nodeKey} value={target.nodeKey}>
                                                                         Ir a: {target.question || target.nodeKey}
@@ -462,7 +524,7 @@ export const QualifyingTreeEditor = ({ value, onChange, catalogItemNames = [], n
                                                         >
                                                             <SelectTrigger><SelectValue placeholder="Guardar en…" /></SelectTrigger>
                                                             <SelectContent>
-                                                                <SelectItem value={NO_CAPTURE}>No guardar</SelectItem>
+                                                                <SelectItem value={NO_CAPTURE}>No guardar en la ficha</SelectItem>
                                                                 {captureOptionsFor(option.captureVariable).map((variable) => (
                                                                     <SelectItem key={variable.value} value={variable.value}>{variable.label}</SelectItem>
                                                                 ))}
@@ -514,7 +576,7 @@ export const QualifyingTreeEditor = ({ value, onChange, catalogItemNames = [], n
                                                                 new Set(question.options.map((item) => item.optionKey)),
                                                             ),
                                                             label: "",
-                                                            outcome: "end_branch",
+                                                            outcome: "handoff",
                                                         }],
                                                     })}
                                                 >
@@ -523,6 +585,37 @@ export const QualifyingTreeEditor = ({ value, onChange, catalogItemNames = [], n
                                             ) : null}
                                         </div>
                                     )}
+                                    {!question.isRequired ? (
+                                        <div className="space-y-2 rounded-lg border border-[#DFDDED] bg-[#F5F5F8] p-3">
+                                            <Label>Si no hay respuesta clara</Label>
+                                            <Select
+                                                value={question.fallbackOutcome === "continue"
+                                                    ? (question.fallbackQuestionKey || HANDOFF)
+                                                    : question.fallbackOutcome === "qualify" ? QUALIFY
+                                                        : question.fallbackOutcome === "disqualify" ? DISQUALIFY : HANDOFF}
+                                                disabled={disabled}
+                                                onValueChange={(selected) => updateQuestion(questionIndex, {
+                                                    fallbackOutcome: selected === QUALIFY ? "qualify"
+                                                        : selected === DISQUALIFY ? "disqualify"
+                                                            : selected === HANDOFF ? "handoff" : "continue",
+                                                    fallbackQuestionKey: [QUALIFY, DISQUALIFY, HANDOFF].includes(selected) ? null : selected,
+                                                })}
+                                            >
+                                                <SelectTrigger><SelectValue /></SelectTrigger>
+                                                <SelectContent>
+                                                    <SelectItem value={HANDOFF}>Derivar a una persona</SelectItem>
+                                                    <SelectItem value={DISQUALIFY}>No aplica</SelectItem>
+                                                    <SelectItem value={QUALIFY}>Califica y puede agendar</SelectItem>
+                                                    {questions.filter((_, position) => position !== questionIndex).map((target) => (
+                                                        <SelectItem key={target.nodeKey} value={target.nodeKey}>
+                                                            Ir a: {target.question || target.nodeKey}
+                                                        </SelectItem>
+                                                    ))}
+                                                </SelectContent>
+                                            </Select>
+                                        </div>
+                                    ) : null}
+                                    </div>}
                                 </CardContent>
                             </Card>
                             );
@@ -535,41 +628,46 @@ export const QualifyingTreeEditor = ({ value, onChange, catalogItemNames = [], n
                         </Button>
                     ) : null}
 
-                    {/* El tope va AL FINAL, no arriba: sus opciones dependen de
-                        cuántas preguntas existan, así que arriba se elegía sobre
-                        un árbol que todavía no estaba armado. */}
                     {questions.length ? (
                         <div className="space-y-2 rounded-lg border border-[#DFDDED] bg-white p-4">
-                            <Label className="text-sm font-semibold text-[#071D4F]">¿Cuántas preguntas, como máximo, le hace a UN cliente en UNA conversación?</Label>
+                            <Label className="text-sm font-semibold text-[#071D4F]">¿Cuándo termina la calificación?</Label>
                             <p className="text-xs text-[#5F6F8C]">
-                                Tienes {questions.length} {questions.length === 1 ? "pregunta configurada" : "preguntas configuradas"} en total, pero no todas se le hacen a cada
-                                cliente — el asistente sigue el árbol según lo que va respondiendo. Este número es el tope: la cantidad máxima de esas
-                                preguntas que le hace a una misma persona antes de continuar con el agendamiento, así falten preguntas del árbol por hacer.
+                                Cada salida debe decir si va a otra pregunta, califica, deriva o no aplica.
+                                Solo «Califica» permite la agenda automática. Una salida antigua queda en revisión humana.
+                                Se hacen todas las preguntas de la rama elegida, sin un corte por cantidad.
+                                Hay {questions.length} {questions.length === 1 ? "pregunta configurada" : "preguntas configuradas"} en el árbol, pero cada cliente ve solo su camino.
                             </p>
-                            <Select
-                                value={config.askAllQuestions ? ASK_ALL : String(Math.min(config.maxQuestionsPerConversation, questions.length))}
-                                disabled={disabled}
-                                onValueChange={(selected) => update({
-                                    config: selected === ASK_ALL
-                                        ? { ...config, askAllQuestions: true }
-                                        : { ...config, askAllQuestions: false, maxQuestionsPerConversation: Number(selected) },
-                                })}
-                            >
-                                <SelectTrigger className="w-full md:w-80"><SelectValue /></SelectTrigger>
+                        </div>
+                    ) : null}
+
+                    {routePreviews && routePreviews.routes.length > 0 ? (
+                        <div className="space-y-3 rounded-lg border border-[#DFDDED] bg-white p-4">
+                            <div>
+                                <Label className="text-sm font-semibold text-[#071D4F]">Simulador privado de rutas</Label>
+                                <p className="mt-1 text-xs text-[#5F6F8C]">Mira qué preguntas recibe una persona según cada respuesta. Esta vista no envía mensajes ni cambia el bot activo.</p>
+                            </div>
+                            <Select value={selectedRoute?.id} onValueChange={setSelectedRouteId}>
+                                <SelectTrigger><SelectValue placeholder="Elegir una ruta" /></SelectTrigger>
                                 <SelectContent>
-                                    <SelectItem value={ASK_ALL}>Responder todas ({questions.length})</SelectItem>
-                                    {Array.from({ length: questions.length }, (_, index) => index + 1).map((option) => (
-                                        <SelectItem key={option} value={String(option)}>
-                                            {option === 1 ? "Solo 1 pregunta" : `Hasta ${option} preguntas`}
+                                    {routePreviews.routes.map((route, index) => (
+                                        <SelectItem key={route.id} value={route.id}>
+                                            Ruta {index + 1} · {route.steps.length} preguntas · {route.result === "qualify" ? "Califica" : route.result === "disqualify" ? "No aplica" : "Derivar"}
                                         </SelectItem>
                                     ))}
                                 </SelectContent>
                             </Select>
-                            <p className="text-xs text-[#5F6F8C]">
-                                {config.askAllQuestions
-                                    ? "Sin límite: el asistente hace todas las preguntas que le correspondan según el camino del árbol, sin detenerse antes. Si agregas más preguntas después, el tope sube solo — no hay que volver a configurarlo."
-                                    : "El asistente se detiene en ese número y sigue con el agendamiento, aunque el árbol tuviera más preguntas por hacer. Evita que la conversación se sienta como un interrogatorio. Importante: si una pregunta marcada como \"bloqueante\" queda fuera de este tope (no le alcanzó tiempo de hacerla), esa pregunta deja de bloquear — el cliente nunca se queda trabado sin poder agendar por un tope bajo."}
-                            </p>
+                            {selectedRoute && (
+                                <ol className="space-y-2 text-sm">
+                                    {selectedRoute.steps.map((step, index) => (
+                                        <li key={`${step.nodeKey}-${index}`} className="rounded-md bg-[#F5F5F8] p-3">
+                                            <span className="font-semibold text-[#071D4F]">P{numbering?.[step.nodeKey]?.number ?? index + 1}: {step.question || "Pregunta sin texto"}</span>
+                                            <span className="mt-1 block text-[#5F6F8C]">Respuesta: {step.answer || "Opción sin texto"}</span>
+                                        </li>
+                                    ))}
+                                    <li className="font-semibold text-[#071D4F]">Resultado: {selectedRoute.result === "qualify" ? "Califica y puede pasar a datos de agenda" : selectedRoute.result === "disqualify" ? "No aplica" : "Derivar a una persona"}</li>
+                                </ol>
+                            )}
+                            {routePreviews.truncated && <p className="text-xs text-amber-700">Hay más rutas. Simplifica el árbol o revisa sus ramas por partes.</p>}
                         </div>
                     ) : null}
                 </>

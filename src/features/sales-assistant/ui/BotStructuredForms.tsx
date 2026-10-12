@@ -38,7 +38,9 @@ export const LeadFieldsForm = ({
             <CardHeader>
                 <CardTitle className="text-base">Datos del lead</CardTitle>
                 <CardDescription>
-                    Qué datos pide el asistente, cuáles son obligatorios y en qué momento se capturan.
+                    Se pide cada dato por separado y se guarda al recibirlo. Una duda concreta se responde primero.
+                    Los datos «Al inicio» se solicitan antes de recorrer productos y preguntas filtro; solo
+                    «Bloquea inicio» pausa el avance comercial. Los datos «Al agendar» se piden antes de reservar.
                 </CardDescription>
             </CardHeader>
             <CardContent>
@@ -51,8 +53,17 @@ export const LeadFieldsForm = ({
                 >
                     <div className="space-y-2">
                         {rows.map((row, index) => (
-                            <div key={`${row.fieldKey}-${row.customKey ?? index}`} className="flex flex-wrap items-center gap-3 rounded-lg border p-3 text-sm">
-                                <span className="w-40 font-medium">{row.label}</span>
+                            <div key={index} className="flex flex-wrap items-center gap-3 rounded-lg border p-3 text-sm">
+                                {row.fieldKey === 'custom' ? (
+                                    <div className="grid gap-2 sm:grid-cols-2">
+                                        <Input aria-label="Nombre del dato personalizado" value={row.label}
+                                            placeholder="Nombre visible" onChange={(event) => updateRow(index, { label: event.target.value })} />
+                                        <Input aria-label="Clave interna del dato" value={row.customKey || ''}
+                                            placeholder="clave_interna" onChange={(event) => updateRow(index, {
+                                                customKey: event.target.value.toLowerCase().replace(/[^a-z0-9_]/g, '').slice(0, 40),
+                                            })} />
+                                    </div>
+                                ) : <span className="w-40 font-medium">{row.label}</span>}
                                 <label className="flex items-center gap-2 text-xs">
                                     <Switch checked={row.enabled} onCheckedChange={(checked) => updateRow(index, { enabled: checked })} />
                                     Activo
@@ -75,6 +86,32 @@ export const LeadFieldsForm = ({
                                         <SelectItem value="conversation_start">Al inicio</SelectItem>
                                     </SelectContent>
                                 </Select>
+                                {row.fieldKey === 'custom' && (
+                                    <Select value={row.valueType || 'text'} onValueChange={(value) => updateRow(index, {
+                                        valueType: value as BotLeadField['valueType'],
+                                        choiceOptions: value === 'choice' ? (row.choiceOptions || []) : [],
+                                    })}>
+                                        <SelectTrigger className="w-36"><SelectValue /></SelectTrigger>
+                                        <SelectContent>
+                                            <SelectItem value="text">Texto</SelectItem>
+                                            <SelectItem value="number">Número</SelectItem>
+                                            <SelectItem value="choice">Opciones</SelectItem>
+                                            <SelectItem value="date">Fecha</SelectItem>
+                                            <SelectItem value="file">Archivo</SelectItem>
+                                        </SelectContent>
+                                    </Select>
+                                )}
+                                {row.fieldKey === 'custom' && row.valueType === 'choice' && (
+                                    <Input className="min-w-56 flex-1" aria-label="Opciones separadas por coma"
+                                        placeholder="Opciones separadas por coma"
+                                        value={(row.choiceOptions || []).join(', ')}
+                                        onChange={(event) => updateRow(index, {
+                                            choiceOptions: event.target.value.split(',').map((option) => option.trim()),
+                                        })} />
+                                )}
+                                {row.fieldKey === 'custom' && row.valueType === 'file' && (
+                                    <span className="text-xs text-muted-foreground">PDF o imagen · hasta 3 archivos de 10 MB. Identificación y salud: enlace privado.</span>
+                                )}
                                 {row.captureTiming === 'conversation_start' && row.required && (
                                     <label className="flex items-center gap-2 text-xs">
                                         <Switch
@@ -84,9 +121,22 @@ export const LeadFieldsForm = ({
                                         Bloquea inicio
                                     </label>
                                 )}
+                                {row.fieldKey === 'custom' && (
+                                    <Button type="button" variant="ghost" size="icon" aria-label="Eliminar dato personalizado"
+                                        onClick={() => setRows((current) => current.filter((_, position) => position !== index))}>
+                                        <Trash2 className="h-4 w-4" />
+                                    </Button>
+                                )}
                             </div>
                         ))}
                     </div>
+                    <Button type="button" variant="outline" size="sm" onClick={() => setRows((current) => [...current, {
+                        fieldKey: 'custom', customKey: `dato_${current.filter((row) => row.fieldKey === 'custom').length + 1}`,
+                        label: '', enabled: true, required: false, captureTiming: 'when_scheduling',
+                        blocksEarlyFlow: false, reason: null, valueType: 'text', choiceOptions: [], isSensitive: false,
+                    }])}>
+                        <Plus className="mr-2 h-4 w-4" /> Agregar dato personalizado
+                    </Button>
                     <SaveButton saving={saving} disabled={!rows.some((row) => row.enabled)} />
                 </form>
             </CardContent>

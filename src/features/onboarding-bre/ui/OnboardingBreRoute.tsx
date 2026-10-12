@@ -55,6 +55,7 @@ import {
 import { CATALOG_DEFAULT_LIMITS, validateCatalogItems, type CatalogItem } from "@/domain/bre/catalog";
 import { emptyQualifyingTree, validateQualifyingTree, type QualifyingTree } from "@/domain/bre/qualifyingTree";
 import { collectQualifyingWarnings, qualifyingQuestionNumbering } from "@/domain/bre/qualifyingWarnings";
+import { enumerateQualifyingRoutes } from "@/domain/bre/qualifyingRoutes";
 import { CatalogEditor } from "@/shared/ui/catalog/CatalogEditor";
 import { MetaWhatsAppAttributionInfo } from "@/components/meta/MetaWhatsAppAttributionInfo";
 import { QualifyingTreeEditor } from "@/shared/ui/qualifying/QualifyingTreeEditor";
@@ -1841,8 +1842,9 @@ const CatalogStep = ({ project, onSaved }: { project: OnboardingBreProjectV1; on
             <div>
                 <h2 className="text-2xl font-bold">Productos y servicios</h2>
                 <p className="mt-1 text-muted-foreground">
-                    Aquí le dices al asistente qué vendes. Con esto responde preguntas concretas sobre precios y
-                    características, y sabe decir cuándo algo no lo ofreces. Es opcional, pero mejora mucho las respuestas.
+                    Aquí le dices al asistente qué vendes. Usa el catálogo para responder consultas sobre productos,
+                    servicios, precios y condiciones cuando el lead las hace; no envía toda la lista automáticamente
+                    ni sustituye las preguntas filtro. Si un detalle no está confirmado, no debe inventarlo.
                 </p>
             </div>
 
@@ -1910,8 +1912,9 @@ const QualifyingStep = ({ project, onSaved }: { project: OnboardingBreProjectV1;
             <div>
                 <h2 className="text-2xl font-bold">Preguntas filtro</h2>
                 <p className="mt-1 text-muted-foreground">
-                    Preguntas que el asistente hace antes de agendar para entender qué busca el cliente. La respuesta
-                    se guarda y viaja contigo hasta la ficha del lead, así sabes para qué se agendó cada cita.
+                    Este árbol califica al lead antes de agendar: cada respuesta decide la siguiente pregunta, si
+                    continúa a la agenda o si no aplica. Solo se recorren las preguntas de la rama elegida. Para
+                    pedir nombre, teléfono, correo u otros datos personales, usa «Datos del lead».
                 </p>
             </div>
 
@@ -1942,6 +1945,7 @@ const QualifyingStep = ({ project, onSaved }: { project: OnboardingBreProjectV1;
                 catalogItemNames={(project.catalog?.items || []).map((item) => item.name).filter(Boolean)}
                 numbering={numbering}
                 warnings={warnings}
+                routePreviews={enumerateQualifyingRoutes(tree)}
                 disabled={mutation.isPending}
             />
 
@@ -2315,7 +2319,8 @@ const LeadFieldsStep = ({ project, onSaved }: { project: OnboardingBreProjectV1;
     return (
         <div className="space-y-6">
             {mutation.isPending && <LoadingOverlay />}
-            <div><h2 className="text-2xl font-bold">Datos que pedirá el asistente al lead</h2><p className="mt-1 text-muted-foreground">Fecha y hora son variables operativas de agenda; aquí se definen datos personales o comerciales del lead.</p></div>
+            <div><h2 className="text-2xl font-bold">Datos que pedirá el asistente al lead</h2><p className="mt-1 text-muted-foreground">Aquí se configuran nombre, teléfono, correo y otros datos del lead. Fecha y hora se piden en el flujo de agenda.</p></div>
+            <Alert><FileText className="h-4 w-4" /><AlertTitle>Orden del diálogo</AlertTitle><AlertDescription>Una duda concreta sobre productos se responde primero. Los datos «Al inicio» se piden después, uno por uno; solo «Bloquear flujo» pausa el avance comercial, sin impedir respuestas informativas. Si el lead pide cotización, asesoría o agenda, recorre la rama de preguntas filtro. Los datos «Cuando vaya a agendar» se solicitan antes de reservar. Un dato ya recibido no se repite.</AlertDescription></Alert>
             <Alert><FileText className="h-4 w-4" /><AlertTitle>Regla por canal</AlertTitle><AlertDescription>Si el lead viene de WhatsApp, el asistente no pedirá teléfono salvo que lo marques estrictamente obligatorio.</AlertDescription></Alert>
             <Card className="shadow-card animate-fade-in"><CardHeader><div className="flex items-start justify-between"><div><CardTitle>Campos de captura</CardTitle><CardDescription>Activa campos, define si son obligatorios y cuándo deben bloquear el flujo.</CardDescription></div><InfoSeal info={OPERATIONAL_INFO_SEALS.leadFields} /></div></CardHeader><CardContent className="space-y-3">{fields.map((field, index) => {
                 const isCustom = field.fieldKey === "custom";
@@ -2330,6 +2335,30 @@ const LeadFieldsStep = ({ project, onSaved }: { project: OnboardingBreProjectV1;
                             disabled={!isCustom}
                             onChange={(event) => updateField(index, { label: event.target.value })}
                         />
+                        {isCustom && <div className="md:col-span-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
+                            <Input aria-label="Clave interna" value={field.customKey || ""} placeholder="clave_interna"
+                                onChange={(event) => updateField(index, {
+                                    customKey: event.target.value.toLowerCase().replace(/[^a-z0-9_]/g, "").slice(0, 40),
+                                })} />
+                            <Select value={field.valueType || "text"} onValueChange={(value) => updateField(index, {
+                                valueType: value as BreLeadCaptureFieldV1["valueType"],
+                                choiceOptions: value === "choice" ? (field.choiceOptions || []) : [],
+                            })}>
+                                <SelectTrigger><SelectValue /></SelectTrigger>
+                                <SelectContent>
+                                    <SelectItem value="text">Texto</SelectItem><SelectItem value="number">Número</SelectItem>
+                                    <SelectItem value="choice">Opciones</SelectItem><SelectItem value="date">Fecha</SelectItem>
+                                    <SelectItem value="file">Archivo</SelectItem>
+                                </SelectContent>
+                            </Select>
+                            {field.valueType === "choice" && <Input aria-label="Opciones separadas por coma"
+                                placeholder="Opciones separadas por coma" value={(field.choiceOptions || []).join(", ")}
+                                onChange={(event) => updateField(index, {
+                                    choiceOptions: event.target.value.split(",").map((option) => option.trim()),
+                                })} />}
+                            <Button type="button" variant="ghost" onClick={() => setFields((current) => current.filter((_, position) => position !== index))}>Quitar dato</Button>
+                            {field.valueType === "file" && <p className="sm:col-span-2 lg:col-span-4 text-xs text-muted-foreground">PDF o imagen, máximo 3 archivos de 10 MB. Identificación y salud se reciben solo mediante enlace privado.</p>}
+                        </div>}
                         <label className="flex items-center gap-2 text-sm"><Checkbox checked={field.enabled} disabled={isLocked} onCheckedChange={(checked) => updateField(index, { enabled: Boolean(checked), required: checked ? field.required : false })} />Activo</label>
                         <label className="flex items-center gap-2 text-sm"><Checkbox checked={field.required} disabled={!field.enabled || isLocked} onCheckedChange={(checked) => updateField(index, { required: Boolean(checked) })} />Obligatorio</label>
                         <p className="md:col-span-3 text-xs text-muted-foreground">{field.reason}{isLocked && " Obligatorio para reuniones: no se puede desactivar."}</p>
@@ -2344,7 +2373,7 @@ const LeadFieldsStep = ({ project, onSaved }: { project: OnboardingBreProjectV1;
                                             <SelectItem value="conversation_start">Al inicio de la conversación</SelectItem>
                                         </SelectContent>
                                     </Select>
-                                    <p className="text-xs text-muted-foreground">Si se pide al agendar, bloquea solo antes de confirmar la cita o reunión.</p>
+                                    <p className="text-xs text-muted-foreground">Al inicio se pide en la bienvenida, antes de las preguntas filtro. Si se pide al agendar, llega después de la rama de calificación y solo bloquea la confirmación cuando es obligatorio.</p>
                                 </div>
                                 {asksAtStart && field.required ? (
                                     <div className="rounded-lg border bg-background p-3">
@@ -2369,7 +2398,11 @@ const LeadFieldsStep = ({ project, onSaved }: { project: OnboardingBreProjectV1;
                         )}
                     </div>
                 );
-            })}</CardContent></Card>
+            })}<Button type="button" variant="outline" onClick={() => setFields((current) => [...current, {
+                fieldKey: "custom", customKey: `dato_${current.filter((field) => field.fieldKey === "custom").length + 1}`,
+                label: "", enabled: true, required: false, captureTiming: "when_scheduling", blocksEarlyFlow: false,
+                valueType: "text", choiceOptions: [], isSensitive: false,
+            }])}><Plus className="mr-2 h-4 w-4" />Agregar dato personalizado</Button></CardContent></Card>
             {errors.length > 0 && <Alert variant="destructive"><AlertCircle className="h-4 w-4" /><AlertTitle>Revisa los campos</AlertTitle><AlertDescription>{errors.join(" ")}</AlertDescription></Alert>}
             <div className="flex justify-end"><Button size="lg" disabled={mutation.isPending} onClick={submit}>{mutation.isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Save className="mr-2 h-4 w-4" />}Guardar datos del lead</Button></div>
         </div>

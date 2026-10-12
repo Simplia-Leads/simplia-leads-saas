@@ -2,15 +2,15 @@
  * Numeración real y avisos preventivos del árbol de preguntas filtro.
  *
  * El caso que motiva este archivo: el editor numeraba las preguntas por su
- * posición en la lista, pero el prompt las numera por recorrido desde la raíz
- * (BFS) — cuando el árbol se ramifica, esos dos órdenes NO coinciden, y el
- * negocio configuraba el tope creyendo que cortaba en un punto cuando cortaba
- * en otro. `qualifyingQuestionNumbering` debe devolver siempre el número REAL
+ * posición en la lista, pero el prompt pone la raíz primero y luego respeta
+ * el orden configurado. Si se cambia la primera pregunta, esas posiciones
+ * pueden diferir.
+ * `qualifyingQuestionNumbering` debe devolver siempre el número REAL
  * (el mismo que compila `buildQualifyingTreeBlock`), nunca la posición en el
  * array.
  *
- * `collectQualifyingWarnings` son avisos, nunca errores: ninguno de estos
- * casos debe aparecer en `validateQualifyingTree`.
+ * Algunos avisos, como datos personales dentro del árbol, también bloquean
+ * publicación mediante `validateQualifyingTree`.
  */
 import assert from "node:assert/strict";
 import createJiti from "jiti";
@@ -42,19 +42,17 @@ const question = (overrides = {}) => ({
     question: "¿Pregunta?",
     isRoot: false,
     isRequired: false,
+    fallbackOutcome: "handoff",
     answerKind: "single_choice",
     options: [option({ optionKey: "a", label: "A" }), option({ optionKey: "b", label: "B" })],
     ...overrides,
 });
 
 // ---------------------------------------------------------------------------
-// Numeración: el orden de la lista NO es el orden real del prompt.
+// Numeración estable: conectar ramas no cambia P2/P3.
 // ---------------------------------------------------------------------------
 
-test("la numeración sigue el recorrido real (BFS), no la posición en el array", () => {
-    // Orden del array: root, second, third — pero la raíz enlaza PRIMERO a
-    // "third" y DESPUÉS a "second", así que el prompt (y por tanto el número
-    // real) visita third antes que second.
+test("la numeración conserva el orden configurado aunque la primera flecha salte a P3", () => {
     const tree = {
         config: { enabled: true, maxQuestionsPerConversation: 3 },
         questions: [
@@ -71,8 +69,8 @@ test("la numeración sigue el recorrido real (BFS), no la posición en el array"
     };
     const numbering = qualifyingQuestionNumbering(tree.questions);
     assert.equal(numbering.root.number, 1);
-    assert.equal(numbering.third.number, 2, "third es la 2da en el recorrido real, aunque esté 3ra en el array");
-    assert.equal(numbering.second.number, 3, "second es la 3ra en el recorrido real, aunque esté 2da en el array");
+    assert.equal(numbering.second.number, 2);
+    assert.equal(numbering.third.number, 3);
     assert.ok(numbering.root.reachable && numbering.second.reachable && numbering.third.reachable);
 });
 
@@ -89,11 +87,24 @@ test("una pregunta sin camino desde la raíz queda marcada como no alcanzable", 
     assert.equal(numbering.huerfana.reachable, false);
 });
 
+test("la raíz se muestra primero aunque se haya creado después", () => {
+    const questions = [
+        question({ nodeKey: "anterior" }),
+        question({ nodeKey: "inicio", isRoot: true, options: [
+            option({ optionKey: "a", label: "A", outcome: "continue", nextQuestionKey: "anterior" }),
+            option({ optionKey: "b", label: "B" }),
+        ] }),
+    ];
+    const numbering = qualifyingQuestionNumbering(questions);
+    assert.equal(numbering.inicio.number, 1);
+    assert.equal(numbering.anterior.number, 2);
+});
+
 // ---------------------------------------------------------------------------
-// Aviso 1: bloqueante que el tope nunca deja alcanzar.
+// El límite conversacional antiguo no debe generar avisos ni cortar ramas.
 // ---------------------------------------------------------------------------
 
-test("bloqueante fuera del alcance del tope genera aviso", () => {
+test("un tope antiguo no marca como inalcanzable una pregunta de la rama", () => {
     const tree = {
         config: { enabled: true, maxQuestionsPerConversation: 1, askAllQuestions: false },
         questions: [
@@ -115,10 +126,9 @@ test("bloqueante fuera del alcance del tope genera aviso", () => {
         ],
     };
     const warnings = collectQualifyingWarnings(tree);
-    const found = warnings.find((warning) => warning.id === "unreachable-required:p3");
-    assert.ok(found, "debe avisar que p3 (bloqueante) nunca se alcanza con tope=1");
-    assert.match(found.message, /P3/);
-    assert.deepEqual(validateQualifyingTree(tree), [], "esto es válido para guardar: es un aviso, no un error");
+    assert.ok(!warnings.some((warning) => warning.id.startsWith("unreachable-required")));
+    assert.ok(!warnings.some((warning) => warning.id === "branch-longer-than-cap"));
+    assert.deepEqual(validateQualifyingTree(tree), []);
 });
 
 test("con 'responder todas' el aviso de bloqueante inalcanzable no aplica", () => {
@@ -148,10 +158,10 @@ test("con 'responder todas' el aviso de bloqueante inalcanzable no aplica", () =
 });
 
 // ---------------------------------------------------------------------------
-// Aviso 2: alguna rama es más profunda que el tope.
+// Las ramas largas tampoco producen avisos sobre el tope histórico.
 // ---------------------------------------------------------------------------
 
-test("rama más larga que el tope genera aviso, sin preguntas bloqueantes de por medio", () => {
+test("una rama más larga que el tope histórico sigue siendo válida", () => {
     const tree = {
         config: { enabled: true, maxQuestionsPerConversation: 1, askAllQuestions: false },
         questions: [
@@ -166,8 +176,7 @@ test("rama más larga que el tope genera aviso, sin preguntas bloqueantes de por
         ],
     };
     const warnings = collectQualifyingWarnings(tree);
-    const found = warnings.find((warning) => warning.id === "branch-longer-than-cap");
-    assert.ok(found, "el árbol tiene 2 niveles pero el tope es 1");
+    assert.ok(!warnings.some((warning) => warning.id === "branch-longer-than-cap"));
     assert.deepEqual(validateQualifyingTree(tree), []);
     assert.ok(!warnings.some((warning) => warning.id.startsWith("unreachable-required")), "ninguna pregunta es bloqueante aquí");
 });
@@ -196,6 +205,15 @@ test("pregunta de texto libre CON captureVariable no genera ese aviso", () => {
     };
     const warnings = collectQualifyingWarnings(tree);
     assert.ok(!warnings.some((warning) => warning.id === "free-text-no-capture:p1"));
+});
+
+test("avisa si una pregunta filtro parece pedir datos personales", () => {
+    const tree = {
+        config: { enabled: true, maxQuestionsPerConversation: 3 },
+        questions: [question({ nodeKey: "p1", isRoot: true, question: "¿Cuál es su nombre completo?" })],
+    };
+    assert.ok(collectQualifyingWarnings(tree).some((warning) => warning.id === "personal-data-question:p1"));
+    assert.ok(validateQualifyingTree(tree).some((error) => /datos personales/.test(error)));
 });
 
 // ---------------------------------------------------------------------------

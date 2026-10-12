@@ -521,7 +521,7 @@ const handleSendEvent = async (
 
     try {
         const resolvedToken = await getMetaAccessToken(supabase, organizationId, "meta_capi_access_token", config.access_token);
-        const responsePayload = await sendPayloadToMeta({ ...config, access_token: resolvedToken }, built.payload, built.datasetId);
+        const responsePayload = await sendPayloadToMeta({ ...config, dataset_id: built.datasetId, access_token: resolvedToken }, built.payload);
         await logCapiEvent(supabase, {
             accountId,
             organizationId,

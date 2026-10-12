@@ -628,6 +628,7 @@ export interface MyBillingPeriod {
     whatsapp_extras_amount_usd: number | string;
     paid_at: string | null;
     payment_note: string | null;
+    qualificationRuleBreakdown?: { legacy: number; explicit: number; effectiveAt: string } | null;
 }
 
 export interface MyBillingOverview {
@@ -665,6 +666,7 @@ export interface MyBillingOverview {
         lead_extras_usd: number;
         whatsapp_extras_usd: number;
         estimated_amount_usd: number;
+        qualificationRuleBreakdown?: { legacy: number; explicit: number; effectiveAt: string } | null;
     } | null;
     paymentMethods: {
         manualBank: boolean;
