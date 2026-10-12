@@ -102,7 +102,7 @@ export const ChannelOAuthHandoffDialog = ({ slug, label, open, onOpenChange, onC
                         <ol className="list-decimal space-y-2 pl-4 text-muted-foreground">
                             <li>Pulsa "Abrir Chatwoot" — se abre una pestaña nueva.</li>
                             <li>Ve a <strong>Configuración → Bandejas → Agregar bandeja</strong> y elige {label}.</li>
-                            <li>Inicia sesión y autoriza con tu propia cuenta de {slug === "tiktok" ? "TikTok" : "Facebook/Instagram"}.</li>
+                            <li>Inicia sesión y autoriza con tu propia cuenta de {slug === "tiktok" ? "TikTok" : slug === "whatsapp" ? "Facebook (elige tu WhatsApp Business al final)" : "Facebook/Instagram"}.</li>
                             <li>Vuelve aquí y pulsa "Ya conecté, verificar".</li>
                         </ol>
                     )}
