@@ -20,6 +20,7 @@ import {
     type SaveMetaCapiConfigParams,
     type TestMetaCapiEventParams,
 } from "@/domain/meta/metaCapiConfig";
+import { normalizeMetaEventSourceUrl } from "@/domain/meta/metaEventSourceUrl";
 
 const getErrorMessage = (error: unknown) => {
     if (!error) return "";
@@ -108,10 +109,11 @@ export const MetaCapiConfigCard = () => {
     }, [effectiveConfig]);
 
     const hasStoredToken = Boolean(effectiveConfig.tokenLast4);
+    const normalizedSiteUrl = normalizeMetaEventSourceUrl(form.eventSourceUrl);
     const canSave = Boolean(
         form.graphVersion.trim()
         && form.datasetId.trim()
-        && form.eventSourceUrl.trim()
+        && normalizedSiteUrl
         && form.systemName.trim()
         && (form.accessToken.trim() || hasStoredToken)
     );
@@ -144,14 +146,14 @@ export const MetaCapiConfigCard = () => {
 
     const handleSave = async (event: FormEvent<HTMLFormElement>) => {
         event.preventDefault();
-        if (!canSave || savingConfig) return;
+        if (!canSave || !normalizedSiteUrl || savingConfig) return;
 
         try {
             const saved = await saveConfig({
                 graphVersion: form.graphVersion.trim() || "v20.0",
                 datasetId: form.datasetId.trim(),
                 accessToken: form.accessToken.trim() || undefined,
-                eventSourceUrl: form.eventSourceUrl.trim(),
+                eventSourceUrl: normalizedSiteUrl,
                 eventName: form.eventName.trim() || "Schedule",
                 source: form.source.trim() || "chatwoot",
                 systemName: form.systemName.trim(),
@@ -279,10 +281,13 @@ export const MetaCapiConfigCard = () => {
                                 id="meta-capi-event-source-url"
                                 value={form.eventSourceUrl}
                                 onChange={(event) => updateForm("eventSourceUrl", event.target.value)}
+                                onBlur={() => { if (normalizedSiteUrl) updateForm("eventSourceUrl", normalizedSiteUrl); }}
                                 placeholder="https://tunegocio.com/"
                                 disabled={configLoading || savingConfig}
                             />
-                            <p className="text-xs text-muted-foreground">Va como origen del evento (event_source_url).</p>
+                            {form.eventSourceUrl.trim() && !normalizedSiteUrl
+                                ? <p className="text-xs text-destructive">Ingresa un sitio web válido, por ejemplo www.tunegocio.com.</p>
+                                : <p className="text-xs text-muted-foreground">Puedes escribir www.tunegocio.com; añadiremos https:// al guardar.</p>}
                         </div>
                     </div>
 

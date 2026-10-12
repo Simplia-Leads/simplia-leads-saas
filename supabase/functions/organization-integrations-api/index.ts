@@ -7,6 +7,7 @@ import { deleteChatwootWebhooksByUrl, ensureChatwootWebhook } from "../_shared/c
 import { n8nBotWebhookBaseUrl, staleN8nBotWebhookUrls, withIntegrationToken } from "../_shared/n8n-bot-webhook.ts";
 import { tenantTableName } from "../_shared/tenant-safe-cw.ts";
 import { ensureMessagingDataset } from "../_shared/meta-capi-transport.ts";
+import { normalizeMetaEventSourceUrl } from "../_shared/meta-event-source-url.ts";
 import { ensureChatwootLabels, ensureChatwootContactAttributes } from "../_shared/chatwoot-provisioning.ts";
 import {
     listChatwootInboxes,
@@ -1517,14 +1518,13 @@ serve(async (req) => {
                     return { response: jsonResponse({ ok: false, error: "Solo el administrador del negocio puede configurar Meta." }, { status: 403 }) };
                 }
                 const datasetId = cleanText(body.datasetId);
-                const eventSourceUrl = cleanText(body.eventSourceUrl);
+                const eventSourceUrl = normalizeMetaEventSourceUrl(body.eventSourceUrl);
                 const systemName = cleanText(body.systemName);
                 // Opcional: sin esto todo funciona igual, solo que Meta no sabra de que anuncio
                 // vino cada cliente de WhatsApp. Se puede llenar despues desde Integraciones.
                 const whatsappBusinessAccountId = cleanText(body.whatsappBusinessAccountId);
-                if (!datasetId || !eventSourceUrl) {
-                    return { response: jsonResponse({ ok: false, error: "datasetId y eventSourceUrl son obligatorios." }, { status: 400 }) };
-                }
+                if (!datasetId) return { response: jsonResponse({ ok: false, error: "Ingresa el ID del conjunto de datos." }, { status: 400 }) };
+                if (!eventSourceUrl) return { response: jsonResponse({ ok: false, error: "Ingresa un sitio web válido, por ejemplo www.tunegocio.com." }, { status: 400 }) };
                 const pending = await getPendingMetaConfig(supabase, profile.organizationId);
                 if (!cleanText(pending?.access_token)) {
                     return { response: jsonResponse({ ok: false, error: "Guarda primero Meta Ads Insights: Meta CAPI usa ese mismo token." }, { status: 400 }) };
@@ -2777,6 +2777,8 @@ serve(async (req) => {
                     if (adsError) throw new Error(`Meta Ads: ${adsError.message}`);
                 }
                 if (cleanText(pendingMeta?.dataset_id) && cleanText(pendingMeta?.access_token)) {
+                    const pendingEventSourceUrl = normalizeMetaEventSourceUrl(pendingMeta!.event_source_url);
+                    if (!pendingEventSourceUrl) throw new Error("El sitio web de Meta CAPI no es válido; revísalo en Integraciones.");
                     // Si el negocio dejo su cuenta de WhatsApp en el onboarding, aqui se resuelve
                     // su conjunto de datos de mensajeria: es el momento en que ya existe el token
                     // y la cuenta de Chatwoot. Que falle no debe tumbar la activacion, asi que
@@ -2799,7 +2801,7 @@ serve(async (req) => {
                         dataset_id: cleanText(pendingMeta!.dataset_id),
                         access_token: cleanText(pendingMeta!.access_token),
                         token_last_four: cleanText(pendingMeta!.access_token).slice(-4),
-                        event_source_url: cleanText(pendingMeta!.event_source_url),
+                        event_source_url: pendingEventSourceUrl,
                         system_name: cleanText(pendingMeta!.system_name) || "Simplia Leads",
                         whatsapp_business_account_id: whatsappBusinessAccountId,
                         messaging_dataset_id: messagingDatasetId,

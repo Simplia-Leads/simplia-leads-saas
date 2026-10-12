@@ -1,7 +1,7 @@
 # Meta Ads Insights y Meta CAPI
 
 > Manual del módulo. Decisión de producto: `docs/business/SL-PMO-014_Meta_Ads_y_CAPI_Opcionales_v1.0.md`.
-> Última actualización: 2026-10-07.
+> Última actualización: 2026-10-12.
 > Versión simple para el cliente: `docs/onboarding-cliente/guias-simples-integraciones/GUIA_META_ADS.html` y `GUIA_META_CAPI.html`.
 
 **No confundir con los canales de Meta.** Facebook e Instagram como canales de *conversación* se conectan en `/integraciones` → pestaña **Canales** y se documentan en `CANALES_DE_CHATWOOT.md`. Este documento trata la **publicidad**: el rendimiento de las campañas y los eventos de conversión.
@@ -28,6 +28,12 @@
 Quién puede: `company_owner` y `company_admin` (la ruta ya está limitada a esos roles), más `platform_admin` en modo *Entrar como administrador*.
 
 Hay un **segundo punto de entrada, solo durante la configuración inicial**: las tarjetas «Meta Ads Insights» y «Meta CAPI» del paso «Activa tu dashboard», marcadas **Opcional**. Ahí la configuración se guarda en `public.organization_pending_meta_configs` (staging) porque la cuenta de Chatwoot aún no existe, y se copia a las tablas `cw.*` cuando Simplia activa Chatwoot. En ese paso, CAPI reutiliza el token que se guardó en Ads. La tarjeta de CAPI pide también, como dato opcional, la **cuenta de WhatsApp** (§9): viaja en la misma fila de staging y el conjunto de datos de mensajería se resuelve al activar.
+
+### Sitio web de Meta CAPI
+
+El campo acepta `www.tunegocio.com`, `tunegocio.com/ruta` o una URL completa `https://tunegocio.com/`. Si falta el protocolo, la interfaz y el servidor añaden `https://` y guardan la URL absoluta (por ejemplo, `www.simpliaconsulting.com` → `https://www.simpliaconsulting.com/`). Se conservan ruta y parámetros; se quita el fragmento `#...`. Protocolos distintos de HTTP/HTTPS, direcciones sin dominio y URLs con usuario/contraseña se rechazan con un mensaje comprensible. **No se comprueba la existencia ni titularidad del sitio:** el guardado valida la forma de la URL, mientras que «Enviar evento de prueba» comprueba por separado la conexión con Meta.
+
+Esto corrige el error «El event_source_url debe ser una URL válida» que aparecía al escribir un dominio sin `https://`. Antes el formulario lo admitía visualmente y `meta-capi` ejecutaba `new URL()` sobre el texto sin completarlo. La misma normalización se aplica al dato pendiente del onboarding y al copiarlo durante la activación. El servidor valida antes de intentar crear el conjunto de datos de WhatsApp para evitar efectos externos si el sitio es inválido. La regla pura está en `src/domain/meta/metaEventSourceUrl.ts` y su espejo Edge en `_shared/meta-event-source-url.ts`, con casos de paridad en `tests/features/metaCapiPayload.test.mjs`.
 
 Lo que **ya no existe**: el diálogo «Configurar campañas» de Tendencias (ahora es un enlace aquí) y el acordeón «Configurar API CAPI» de Seguimiento → «Configurar flujo humano».
 
@@ -104,14 +110,14 @@ create new appointment
 |---|---|
 | Pestaña y tarjetas | `src/features/integrations/ui/MetaIntegrationsTab.tsx`, `MetaAdsConfigCard.tsx`, `MetaCapiConfigCard.tsx` |
 | Pestañas de la página | `src/features/integrations/model/integrationsTabs.ts` (+ `tests/features/integrationsTabs.test.mjs`) |
-| Tipos puros | `src/domain/meta/metaAdsConfig.ts`, `src/domain/meta/metaCapiConfig.ts` |
+| Tipos y validación puros | `src/domain/meta/metaAdsConfig.ts`, `src/domain/meta/metaCapiConfig.ts`, `src/domain/meta/metaEventSourceUrl.ts` |
 | Hooks compartidos | `src/hooks/useMetaAdsCampaignConfig.ts`, `src/hooks/useMetaCapiConfig.ts` |
 | Clientes | `src/infrastructure/supabase/MetaAdsInsightsClient.ts`, `MetaCapiClient.ts` |
 | Otro disparador (venta manual) | `src/features/manual-sale/components/ManualSaleDialog.tsx` — ver §4bis |
 | Informe (solo lectura) | `src/features/meta-ads/components/MetaCampaignInsightsTable.tsx` |
 | Ayuda del campo de WhatsApp | `src/components/meta/MetaWhatsAppAttributionInfo.tsx` (idéntico en los 4 repos del CRM) |
-| Backend | `supabase/functions/meta-campaign-insights/`, `meta-capi/`, `meta-capi-sweeper/`, `_shared/meta-capi-payload.ts`, `_shared/meta-capi-transport.ts`, `_shared/plan-tier.ts`, `_shared/meta-secrets.ts` |
-| Pruebas del armado del evento | `tests/features/metaCapiPayload.test.mjs` (21 casos, `npm run test:features`) |
+| Backend | `supabase/functions/meta-campaign-insights/`, `meta-capi/`, `meta-capi-sweeper/`, `organization-integrations-api/`, `_shared/meta-event-source-url.ts`, `_shared/meta-capi-payload.ts`, `_shared/meta-capi-transport.ts`, `_shared/plan-tier.ts`, `_shared/meta-secrets.ts` |
+| Pruebas del evento y del sitio web | `tests/features/metaCapiPayload.test.mjs` (`npm run test:features`) |
 | Gate de n8n | `scripts/n8n_add_meta_capi_gate.mjs`, reglas en `scripts/verify-n8n.mjs` |
 
 ---

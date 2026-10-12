@@ -3,6 +3,7 @@ import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { toJson } from "../_shared/db-typing.ts";
 import { ensureMessagingDataset } from "../_shared/meta-capi-transport.ts";
+import { normalizeMetaEventSourceUrl } from "../_shared/meta-event-source-url.ts";
 import {
     buildCapiPayload as buildSharedCapiPayload,
     type MetaEventKind,
@@ -162,7 +163,8 @@ const saveMetaCapiConfig = async (
     const incomingToken = normalizeAccessToken(params.accessToken);
     const accessToken = incomingToken || normalizeAccessToken(existingConfig?.access_token);
     const datasetId = cleanText(params.datasetId || existingConfig?.dataset_id);
-    const eventSourceUrl = cleanText(params.eventSourceUrl || existingConfig?.event_source_url);
+    const rawEventSourceUrl = cleanText(params.eventSourceUrl || existingConfig?.event_source_url);
+    const eventSourceUrl = normalizeMetaEventSourceUrl(rawEventSourceUrl);
     const eventName = cleanText(params.eventName || existingConfig?.event_name || "Schedule");
     const source = cleanText(params.source || existingConfig?.source || "chatwoot");
     const systemName = cleanText(params.systemName || existingConfig?.system_name || "Simplia Leads");
@@ -172,6 +174,12 @@ const saveMetaCapiConfig = async (
     const clientUserAgent = cleanText(params.clientUserAgent || existingConfig?.client_user_agent || "Mozilla/5.0");
     const graphVersion = normalizeVersion(params.graphVersion || existingConfig?.graph_version || "v20.0");
     const testEventCode = cleanText(params.testEventCode);
+    if (!datasetId) throw new Error("Ingresa el dataset_id de Meta CAPI.");
+    if (!accessToken) throw new Error("Ingresa el access_token de Meta CAPI.");
+    if (accessToken.length < 20) throw new Error("El access_token de Meta CAPI parece incompleto.");
+    if (!rawEventSourceUrl) throw new Error("Ingresa el sitio web del negocio.");
+    if (!eventSourceUrl) throw new Error("Ingresa un sitio web válido, por ejemplo www.tunegocio.com.");
+    if (!systemName) throw new Error("Ingresa el system_name.");
     // Identificadores de mensajeria: solo con el dataset creado sobre la cuenta de WhatsApp
     // Business (POST /{waba-id}/dataset) Meta puede atribuir la conversion al anuncio de clic a
     // WhatsApp. Sin el, los eventos de WhatsApp salen como `chat` al dataset web.
@@ -206,19 +214,6 @@ const saveMetaCapiConfig = async (
             // No se bloquea el guardado: el negocio queda como estaba, enviando como `chat`.
             messagingDatasetNotice = resolved.error;
         }
-    }
-
-    if (!datasetId) throw new Error("Ingresa el dataset_id de Meta CAPI.");
-    if (!accessToken) throw new Error("Ingresa el access_token de Meta CAPI.");
-    if (accessToken.length < 20) throw new Error("El access_token de Meta CAPI parece incompleto.");
-    if (!eventSourceUrl) throw new Error("Ingresa el event_source_url.");
-    if (!systemName) throw new Error("Ingresa el system_name.");
-
-    try {
-        const parsedUrl = new URL(eventSourceUrl);
-        if (!["http:", "https:"].includes(parsedUrl.protocol)) throw new Error("URL inválida");
-    } catch {
-        throw new Error("El event_source_url debe ser una URL valida.");
     }
 
     const now = new Date().toISOString();

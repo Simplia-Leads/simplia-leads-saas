@@ -15,6 +15,8 @@ const {
     resolveEventName,
     resolveEventTime,
 } = jiti("../../supabase/functions/_shared/meta-capi-payload.ts");
+const { normalizeMetaEventSourceUrl: normalizeFrontendUrl } = jiti("../../src/domain/meta/metaEventSourceUrl.ts");
+const { normalizeMetaEventSourceUrl: normalizeBackendUrl } = jiti("../../supabase/functions/_shared/meta-event-source-url.ts");
 
 const pending = [];
 
@@ -30,6 +32,23 @@ const test = (name, fn) => {
         }
     })());
 };
+
+for (const [input, expected] of [
+    ["www.simpliaconsulting.com", "https://www.simpliaconsulting.com/"],
+    [" simpliaconsulting.com/servicios ", "https://simpliaconsulting.com/servicios"],
+    ["https://www.simpliaconsulting.com/landing?x=1#detalle", "https://www.simpliaconsulting.com/landing?x=1"],
+    ["http://ejemplo.com", "http://ejemplo.com/"],
+    ["ejemplo.com:8080", "https://ejemplo.com:8080/"],
+    ["ftp://ejemplo.com", null],
+    ["javascript:alert(1)", null],
+    ["https://usuario:clave@ejemplo.com", null],
+    ["sitio sin dominio", null],
+] ) {
+    test(`Meta CAPI normaliza el sitio en frontend y servidor: ${input}`, () => {
+        assert.equal(normalizeFrontendUrl(input), expected);
+        assert.equal(normalizeBackendUrl(input), expected);
+    });
+}
 
 const HEX64 = /^[0-9a-f]{64}$/;
 

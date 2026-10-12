@@ -4,6 +4,12 @@ Documento de referencia completo: qué es este proyecto, cómo está construido,
 
 > Para instrucciones operativas del día a día (comandos, cómo levantar el proyecto) ver [README.md](README.md). Este documento es el "por qué" y el "hasta dónde".
 
+## Estado reciente — 12 de octubre de 2026
+
+- **Calificación comercial:** el motor con versiones publicadas, recorrido por ramas y datos del lead está activo en **Prodeseg Test**. El mapa del editor permite zoom, desplazamiento y mover cajas solo para inspección. La derivación asigna el caso a un equipo, pausa la agenda e intenta avisar al correo configurado. Los archivos de leads siguen deshabilitados. Detalle y límites: [`docs/qualification/COMPORTAMIENTO_Y_CAMBIOS_2026-10-12.md`](docs/qualification/COMPORTAMIENTO_Y_CAMBIOS_2026-10-12.md).
+- **Otros negocios y cobro SQL nuevo:** PRODESEG real y Coriesgos aún requieren revisión comercial de las salidas antes de activar el motor/corte de facturación; no se ha recalculado consumo anterior. La función **Cobros en el chat** permanece en «Próximamente», mientras el checkout y la facturación del SaaS siguen operativos.
+- **Meta CAPI:** el campo «Sitio web del negocio» acepta un dominio sin protocolo y lo guarda como URL HTTPS absoluta. La misma regla rige el onboarding pendiente y la activación; los valores inválidos se rechazan antes de crear recursos externos. Esto soluciona el rechazo de `www.simpliaconsulting.com` por `new URL()` sin `https://`. El guardado valida la URL, no confirma que el token o el sitio funcionen en Meta; eso se comprueba con «Enviar evento de prueba». Contrato y guía: [`docs/integraciones/META_ADS_Y_CAPI.md`](docs/integraciones/META_ADS_Y_CAPI.md).
+
 ---
 
 ## 1. Qué es este proyecto
