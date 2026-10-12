@@ -187,14 +187,13 @@ const MESSAGING_CHANNEL_BY_CHANNEL: Record<string, string> = {
     messenger: "messenger",
 };
 
-// Un lead que llego por WhatsApp/IG/Messenger solo puede viajar como `business_messaging` si
-// hay un dataset vinculado a la cuenta de WhatsApp Business: Meta rechaza esos eventos en un
-// dataset normal con el subcodigo 2804132. Sin ese dataset se envia como conversacion
-// (`chat`), que si acepta el dataset existente aunque pierda la atribucion al anuncio.
+// La ruta de atribucion de WhatsApp exige el conjunto WABA y el identificador real del clic.
+// Un test con datos ficticios o una conversacion organica no tienen ctwa_clid.
 export const resolveActionSource = (params: {
     channel?: unknown;
     configured?: unknown;
     messagingEnabled?: boolean;
+    hasAdClickId?: boolean;
 }) => {
     const channel = normalizeChannel(params.channel, "");
     const messagingChannel = MESSAGING_CHANNEL_BY_CHANNEL[channel];
@@ -205,7 +204,7 @@ export const resolveActionSource = (params: {
         // para WhatsApp: mandar ahi un evento de Instagram o Messenger es pedirle a Meta que lo
         // rechace por el mismo motivo del subcodigo 2804132, pero al reves. Esos dos canales se
         // quedan como conversacion hasta que exista un dataset vinculado a la pagina.
-        if (params.messagingEnabled === true && messagingChannel === "whatsapp") {
+        if (params.messagingEnabled === true && params.hasAdClickId === true && messagingChannel === "whatsapp") {
             return { actionSource: "business_messaging", messagingChannel };
         }
         const fallback = configured && configured !== "business_messaging" ? configured : "chat";
@@ -431,10 +430,12 @@ export const buildCapiPayload = async (
     const meetingId = cleanText(lead.meetingId) || conversationId;
     const channel = normalizeChannel(lead.channel, cleanText(config.defaultChannel) || "whatsapp");
     const messagingDatasetId = cleanText(config.messagingDatasetId);
+    const ctwaClid = cleanText(attribution.ctwaClid);
     const { actionSource, messagingChannel } = resolveActionSource({
         channel,
         configured: config.actionSource,
         messagingEnabled: Boolean(messagingDatasetId),
+        hasAdClickId: Boolean(ctwaClid),
     });
     const messaging = actionSource === "business_messaging";
     const datasetId = messaging ? messagingDatasetId : "";
@@ -484,7 +485,6 @@ export const buildCapiPayload = async (
     const normalizedPhone = normalizePhone(lead.phone);
     const nameParts = splitFullName(lead.fullName);
     const city = normalizeNameText(lead.city).replace(/[^a-z\s]/g, "").replace(/\s+/g, "");
-    const ctwaClid = cleanText(attribution.ctwaClid);
 
     const userData: UnknownRecord = {};
     if (normalizedEmail) userData.em = [await sha256Hex(normalizedEmail)];

@@ -54,6 +54,9 @@ export const sendPayloadToMeta = async (
     if (!response.ok) {
         throw new Error(describeMetaCapiError(response.status, text));
     }
+    if (!(Number(body?.events_received) > 0)) {
+        throw new Error("Meta respondió sin registrar el evento. Comprueba el conjunto de datos y repite la prueba.");
+    }
     return body;
 };
 

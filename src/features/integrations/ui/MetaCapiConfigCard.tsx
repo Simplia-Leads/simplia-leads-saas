@@ -118,10 +118,6 @@ export const MetaCapiConfigCard = () => {
         && (form.accessToken.trim() || hasStoredToken)
     );
     const canRunTest = Boolean(effectiveConfig.configured && (form.testEventCode || effectiveConfig.testEventCode));
-    const testUsesWhatsAppDataset = Boolean(
-        effectiveConfig.messagingDatasetId
-        && ["whatsapp", "wa"].includes(testForm.channel.trim().toLowerCase()),
-    );
     const errorMessage = getErrorMessage(saveConfigError || configError);
     const testErrorMessage = getErrorMessage(testEventError);
 
@@ -492,8 +488,7 @@ export const MetaCapiConfigCard = () => {
                         <AccordionContent className="space-y-4 pt-2">
                             <div className="flex flex-col gap-2 md:flex-row md:items-center md:justify-between">
                                 <p className="text-sm text-muted-foreground">
-                                    Manda un evento con datos ficticios para comprobar que llega a Meta Events Manager.
-                                    No afecta a tus campañas.
+                                    Envía un evento ficticio para comprobar la conexión con Meta.
                                 </p>
                                 <div className="flex flex-col items-start gap-1 md:items-end">
                                     <Button
@@ -516,9 +511,11 @@ export const MetaCapiConfigCard = () => {
                                 </div>
                             </div>
                             <p className="text-xs text-muted-foreground">
-                                {testUsesWhatsAppDataset
-                                    ? `Esta prueba va al conjunto de WhatsApp ${effectiveConfig.messagingDatasetId}. En Meta, abre ese conjunto en Eventos de prueba → Mensajería → WhatsApp y copia su código de prueba.`
-                                    : `Esta prueba va al conjunto principal ${effectiveConfig.datasetId || "configurado arriba"}. En Meta, abre ese conjunto en Eventos de prueba y copia su código de prueba.`}
+                                Esta prueba va al conjunto principal {effectiveConfig.datasetId || "configurado arriba"}.
+                                Abre ese conjunto en Eventos de prueba de Meta y copia su código.
+                                {effectiveConfig.messagingDatasetId
+                                    ? " Para atribuir una cita a un anuncio de WhatsApp hace falta una conversación real iniciada desde ese anuncio; esta prueba ficticia no tiene ese clic."
+                                    : null}
                             </p>
 
                             {testErrorMessage ? (
