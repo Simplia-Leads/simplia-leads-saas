@@ -3,8 +3,8 @@
 | Campo | Valor |
 |-------|-------|
 | Estado | Implementado y desplegado en producción |
-| Versión | 3.0 |
-| Fecha | 7 de octubre de 2026 |
+| Versión | 3.1 |
+| Fecha | 12 de octubre de 2026 |
 | Responsable | Simplia — Producto y Tecnología |
 | Audiencia | Producto, Soporte/Operaciones, Desarrollo |
 | Decisión de producto | `docs/business/SL-PMO-013_Conexion_Asistida_Canales_Meta_v1.0.md` (el modelo de ticket que describía quedó superado — ver §0) |
@@ -22,6 +22,7 @@ Módulo cliente en `/integraciones` (sidebar, solo `company_owner` / `company_ad
 | 2.0 | 2026-08-12 | Catálogo de 6 canales, descubrimiento de inboxes desconocidos, WhatsApp autoservicio, conexión asistida de Facebook/Instagram/TikTok (vía ticket de soporte + Simplia), salud por canal y reconexión. |
 | 2.1 | 2026-08-12 | Runbook operativo de la conexión asistida, requisitos por canal, guía de diagnóstico, receta para añadir un canal nuevo y contrato de la API. |
 | **3.0** | **2026-10-07** | **Se retira el modelo de ticket.** Facebook, Instagram y TikTok (y WhatsApp como alternativa a su formulario manual) pasan a un mecanismo de **enlace directo a Chatwoot**: el negocio hace el OAuth él mismo en la pantalla real de Chatwoot, sin que Simplia intervenga. Nuevo prerequisito documentado para self-hosted (Meta App/TikTok App por instancia) y los dos flags que lo controlan. |
+| **3.1** | **2026-10-12** | **Se invierte la prioridad de WhatsApp.** El botón principal "Conectar" ahora abre el enlace a Chatwoot (Embedded Signup, misma pantalla real) primero — igual que Facebook/Instagram/TikTok — y el formulario manual con IDs de Meta Cloud API queda como alternativa con su propio enlace. Antes era al revés. Si el enlace no está listo (self-hosted sin la Meta App registrada), el botón principal cae automáticamente al formulario manual. |
 
 ---
 
@@ -47,7 +48,7 @@ Canales: **WhatsApp** (Phone Number ID + Business Account ID + token permanente)
 
 El negocio pulsa **«Conectar»**. Nuestro backend prepara el acceso (ver §2.2) y abre una pestaña nueva directo en la pantalla real de Chatwoot — el negocio hace login con su propia cuenta de Facebook/Instagram/TikTok y completa el OAuth ahí mismo, sin salir de su propia sesión. Al volver y pulsar «Ya conecté, verificar», reclamamos el canal nuevo y queda disponible exactamente igual que cualquier otro — con su estado de salud, su botón de eliminar, todo.
 
-Canales: **Facebook, Instagram, TikTok**. **WhatsApp** además ofrece este camino como alternativa más simple a su formulario manual (Embedded Signup: inicias sesión con Facebook y Meta te deja elegir el número, sin copiar IDs a mano) — el formulario manual sigue existiendo tal cual.
+Canales: **Facebook, Instagram, TikTok**. **WhatsApp** también usa este camino como opción principal desde 2026-10-12 (Embedded Signup: inicias sesión con Facebook y Meta te deja elegir el número, sin copiar IDs a mano) — el formulario manual con Phone Number ID/Business Account ID/token sigue existiendo como alternativa, con su propio enlace, para quien ya tiene esos datos a mano. Si el enlace a Chatwoot no está listo (self-hosted sin la Meta App registrada, §3), el botón principal cae automáticamente al formulario manual, que no depende de eso.
 
 > **Lo que NO cambia respecto al canal una vez conectado**: funciona exactamente igual sin importar cómo se conectó — el bot responde, las conversaciones entran al dashboard y el estado se monitorea igual. Lo único distinto es el mecanismo de alta.
 
