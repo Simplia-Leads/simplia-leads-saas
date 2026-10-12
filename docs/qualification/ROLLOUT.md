@@ -12,6 +12,8 @@
 
 Ninguna salida histórica `end_branch` se transforma en SQL. La conversión por la nueva regla requiere una salida `qualify`, intención comercial y contacto utilizable. El alta de `qualification_billing_cutovers` se hace por negocio tras revisar el árbol y observar conversaciones reales; aplicar las migraciones no establece una hora de corte.
 
+La lectura de equipos de Chatwoot del 12 oct 2026 devolvió una lista vacía para PRODESEG y Prodeseg Test. La instancia de Coriesgos respondió HTTP 503. No hay un equipo de derivación verificable que pueda asignarse automáticamente a estos tres negocios; crear un equipo sin agentes tampoco resolvería la atención humana.
+
 ## Orden de despliegue
 
 1. Ejecutar `npm run check`, pruebas de paridad y grafo n8n, y `npm run verify:n8n` contra los flujos actuales.
