@@ -267,7 +267,7 @@ const Register = () => {
                                 ["1", "Confirma tu correo", "Desde ahí tienes 7 días para completar el onboarding."],
                                 ["2", "Simplia activa tu operación", "La espera de configuración no consume tu tiempo."],
                                 ["3", "Usa el dashboard 5 días", "Son 120 horas exactas desde la sincronización inicial."],
-                                ["4", "Elige cómo continuar", "Selecciona plan y paga por transferencia o PayPhone."],
+                                ["4", "Elige cómo continuar", "Los pagos desde la app estarán disponibles próximamente."],
                             ].map(([step, title, detail]) => (
                                 <div key={step} className="flex gap-3">
                                     <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[#773AFB] text-xs font-bold text-white">{step}</span>

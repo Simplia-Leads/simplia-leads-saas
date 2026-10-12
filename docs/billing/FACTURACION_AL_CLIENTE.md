@@ -7,6 +7,15 @@
 | Decisión de producto | `docs/business/SL-PMO-012_Antiabuso_Prueba_Gratuita_Sin_Identificacion_Fiscal_v1.0.md` |
 | Migración | `supabase/migrations/20260807140000_customer_invoice_documents.sql` |
 
+**Actualización 2026-10-12:** la iniciación de pagos de clientes desde el SaaS
+(transferencia y PayPhone) está temporalmente deshabilitada y se presenta como
+«Próximamente» en checkout, elección de plan y cobro de períodos. El historial,
+los documentos fiscales, las confirmaciones de transacciones ya iniciadas y la
+revisión administrativa siguen operativos. El backend solo reabre nuevas
+iniciaciones con `CUSTOMER_PAYMENT_COLLECTION_ENABLED=true`; no está activada.
+Esto no detiene por sí mismo la generación de períodos ni las reglas de
+cobranza. Ver [comportamiento y cambios](../qualification/COMPORTAMIENTO_Y_CAMBIOS_2026-10-12.md).
+
 ## 1. Qué es y qué no es
 
 El documento que ve el cliente **no es una factura del SRI**. Es un comprobante de cobro propio de

@@ -9,9 +9,9 @@ import { BrandMonogram } from "@/shared/ui/brand";
 
 const Login = lazy(() => import("@/pages/Login"));
 const Register = lazy(() => import("@/pages/Register"));
-const CheckoutPage = lazy(() => import("@/pages/CheckoutPage"));
-const ActivatePlanPage = lazy(() => import("@/pages/CheckoutPage")
-    .then((module) => ({ default: module.ActivatePlanPage })));
+const CheckoutPage = lazy(() => import("@/pages/CheckoutComingSoonPage"));
+const ActivatePlanPage = lazy(() => import("@/pages/CheckoutComingSoonPage")
+    .then((module) => ({ default: module.ActivatePlanComingSoonPage })));
 const CheckoutLookupPage = lazy(() => import("@/pages/CheckoutLookupPage"));
 const CheckoutStatusPage = lazy(() => import("@/pages/CheckoutStatusPage"));
 const TermsPage = lazy(() => import("@/pages/TermsPage"));

@@ -2348,7 +2348,7 @@ const LeadFieldsStep = ({ project, onSaved }: { project: OnboardingBreProjectV1;
                                 <SelectContent>
                                     <SelectItem value="text">Texto</SelectItem><SelectItem value="number">Número</SelectItem>
                                     <SelectItem value="choice">Opciones</SelectItem><SelectItem value="date">Fecha</SelectItem>
-                                    <SelectItem value="file">Archivo</SelectItem>
+                                    {field.valueType === "file" && <SelectItem value="file" disabled>Archivo (no disponible)</SelectItem>}
                                 </SelectContent>
                             </Select>
                             {field.valueType === "choice" && <Input aria-label="Opciones separadas por coma"
@@ -2357,9 +2357,9 @@ const LeadFieldsStep = ({ project, onSaved }: { project: OnboardingBreProjectV1;
                                     choiceOptions: event.target.value.split(",").map((option) => option.trim()),
                                 })} />}
                             <Button type="button" variant="ghost" onClick={() => setFields((current) => current.filter((_, position) => position !== index))}>Quitar dato</Button>
-                            {field.valueType === "file" && <p className="sm:col-span-2 lg:col-span-4 text-xs text-muted-foreground">PDF o imagen, máximo 3 archivos de 10 MB. Identificación y salud se reciben solo mediante enlace privado.</p>}
+                            {field.valueType === "file" && <p className="sm:col-span-2 lg:col-span-4 text-xs text-muted-foreground">La recepción de archivos está deshabilitada. Desactiva este campo o cambia su tipo antes de continuar.</p>}
                         </div>}
-                        <label className="flex items-center gap-2 text-sm"><Checkbox checked={field.enabled} disabled={isLocked} onCheckedChange={(checked) => updateField(index, { enabled: Boolean(checked), required: checked ? field.required : false })} />Activo</label>
+                        <label className="flex items-center gap-2 text-sm"><Checkbox checked={field.enabled} disabled={isLocked || (field.valueType === "file" && !field.enabled)} onCheckedChange={(checked) => updateField(index, { enabled: Boolean(checked), required: checked ? field.required : false })} />Activo</label>
                         <label className="flex items-center gap-2 text-sm"><Checkbox checked={field.required} disabled={!field.enabled || isLocked} onCheckedChange={(checked) => updateField(index, { required: Boolean(checked) })} />Obligatorio</label>
                         <p className="md:col-span-3 text-xs text-muted-foreground">{field.reason}{isLocked && " Obligatorio para reuniones: no se puede desactivar."}</p>
                         {showTiming && (

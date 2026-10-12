@@ -1,0 +1,64 @@
+# Asistente de ventas: comportamiento acordado y estado de producción
+
+Actualizado: 12 de octubre de 2026. Este documento explica el recorrido comercial para una persona que configura el negocio y registra qué se activó realmente. El código del motor está en `supabase/functions/qualification-runtime-api/`; la interfaz está en onboarding y Asistente de Ventas.
+
+## Qué hace cada sección
+
+| Sección | Para qué sirve | Cuándo interviene |
+| --- | --- | --- |
+| Productos y servicios | Fichas con descripción, alcance, requisitos, condiciones y precios confirmados. | Responde una consulta concreta del visitante. Una pregunta aislada sobre un producto no inicia P1. |
+| Preguntas filtro | Decide qué información comercial cambia la ruta y si el caso califica, se deriva o no aplica. | Empieza en P1 cuando el visitante pide cotización, recomendación, asesoría, agenda o acepta avanzar. Cada opción tiene una flecha. |
+| Datos del lead | Captura datos de contacto, identificación y otros datos, uno por mensaje, con validación y persistencia. | Se piden al inicio o al preparar la agenda según la configuración. Un dato ya recibido no se repite. |
+| Agenda | Ofrece horarios y confirma una reserva. | Solo después de una rama que califica, o sin árbol, cuando se cumplen los campos obligatorios y el motor autoriza ambas acciones. |
+
+Una duda factual se responde primero. Después se solicitan los datos marcados **Al inicio**, uno por uno. Un dato temprano con **Bloquear flujo** pausa el avance comercial, pero no impide responder dudas informativas. Si el visitante quiere avanzar, comienza P1 y se siguen únicamente las flechas de la rama seleccionada. Los datos **Al agendar** llegan después de calificar y antes de confirmar la reserva. El catálogo puede consultarse entre preguntas sin perder el nodo pendiente.
+
+P1 es la raíz visible. El editor reordena y numera las tarjetas cuando cambia la raíz; las tarjetas son plegables y muestran las salidas. No existe un máximo conversacional que trunque la rama: esta termina al llegar a **califica**, **derivar** o **no aplica**. Se conserva un límite técnico de 20 nodos y se advierte sobre rutas largas. Una respuesta confusa a una pregunta obligatoria se reformula una vez y después se deriva; la salida de una pregunta opcional se configura expresamente como **sin respuesta**.
+
+Una salida **derivar** asigna la conversación al equipo humano y pausa la agenda automática. **No aplica** cierra esa solicitud sin reserva. **Califica** permite pedir datos y agendar, pero solo genera un SQL bajo la regla nueva si hay intención de avanzar y un contacto utilizable. Una rama terminada o una opción heredada `end_branch` no equivale a SQL. Sin árbol, una reserva confirmada o una marca humana autorizada puede generar SQL después de la hora de corte. Cada conversación se cobra a lo sumo una vez.
+
+## Prodeseg Test: corrección aplicada
+
+El 12 de octubre se publicó la versión **v2** solo para **Prodeseg Test**. La versión anterior v1 quedó archivada. La bienvenida «Hola, ¿cómo puedo ayudarte?» y «¿Cómo te puedo ayudar?» salieron del árbol. La raíz visible es ahora:
+
+```text
+P1 ¿Qué tipo de seguro estás interesado en contratar?
+ ├─ Seguro Vehicular → ¿Cuál es el valor aproximado por el que desea asegurar el vehículo? → derivar
+ ├─ Seguro Médico → ¿Para quién estás buscando el seguro?
+ │   ├─ Para mí → ¿Qué cobertura o necesidad médica le interesa atender? → derivar
+ │   ├─ Para mí y mi cónyuge / familia → ¿Cuántas personas desea incluir en el seguro médico? → derivar
+ │   └─ Otro → derivar
+ └─ Vida / Hogar / Accidentes Personales / Otro → derivar
+```
+
+Las preguntas sobre placa, cédula, correo, ciudad, edad y género ya no aparecen como bloque de texto libre. En esta configuración, correo y ciudad están activos y obligatorios **Al agendar**; identificación y edad siguen desactivadas hasta que el negocio confirme que son necesarias. La placa no se ha hecho obligatoria globalmente porque se preguntaría también a quien busca un seguro médico. Para pedirla solo en el ramo vehicular hace falta un dato condicional por rama; hasta implementarlo, un humano puede solicitarla en la derivación.
+
+Todas las salidas comerciales de Prodeseg Test quedaron en **derivar** de forma conservadora: nadie ha definido aún cuáles deben autorizar agenda o producir SQL. La pregunta sobre valor asegurado y las dos preguntas médicas capturan contexto comercial, pero no deciden elegibilidad por sí solas. Ninguna salida antigua se convirtió en `qualify`. El equipo de derivación «Calificación de leads» de su cuenta de Chatwoot tiene un administrador asignado. La versión v2 y la instantánea del árbol están publicadas; el motor de Prodeseg Test está en **observe**, por lo que compara decisiones sin controlar todavía la respuesta del bot ni cambiar el cobro. El prompt publicado sí refleja ya las nuevas preguntas.
+
+La comprobación sintética abrió una solicitud con v2, raíz P1, y obtuvo `qualification_incomplete` al pedir autorización para agendar sin terminar la rama. La solicitud sintética se eliminó después de la prueba. No se ha creado una hora de corte de cobro ni eventos SQL de la nueva regla.
+
+**PRODESEG real y Coriesgos no se editaron.** PRODESEG conserva sus salidas ambiguas hasta que el negocio decida cuáles califican, derivan o no aplican. En Coriesgos, «Solo SOAT» y la salida de la pregunta abierta requieren la misma decisión. La cuenta de Chatwoot de Coriesgos respondió HTTP 503 al consultar equipos, por lo que tampoco hay derivación verificable allí. En PRODESEG real se creó y verificó el equipo «Calificación de leads» con un administrador; su motor sigue en `off`.
+
+## Archivos del lead: deshabilitados
+
+El campo personalizado **Archivo** permitiría recibir PDF o imágenes del visitante como dato de una solicitud, por ejemplo una foto de la placa o un documento. Guardarlos en Cloudflare R2 o Supabase Storage solo almacena bytes; no comprueba si el contenido es malicioso. El plan preveía un enlace privado, cuarentena, escaneo automático, acceso temporal y borrado a los 90 días. No hay un servicio de escaneo disponible, y el usuario pidió dejar los archivos deshabilitados por ahora.
+
+Por eso la interfaz ya no ofrece **Archivo** para campos nuevos, el servidor rechaza guardar un campo de archivo activo y la API de carga devuelve indisponible por defecto. Los campos de archivo heredados, si aparecen, se pueden desactivar o cambiar de tipo. La carga de documentos del **catálogo del negocio** y el historial de **comprobantes de pago existentes** son procesos distintos; esta decisión se refiere a archivos enviados por leads durante la conversación. Los datos de texto, número, opción y fecha siguen disponibles.
+
+## Cobros desde el SaaS: próximamente
+
+La selección de **transferencia bancaria** y **PayPhone** se retiró temporalmente de `/checkout`, de `/ajustes/elegir-plan` y de los botones de cobro de períodos en `/ajustes/facturacion`; esas pantallas indican **Próximamente**. El backend rechaza nuevas iniciaciones de checkout, transferencia y PayPhone salvo que Simplia active expresamente `CUSTOMER_PAYMENT_COLLECTION_ENABLED=true`. No se ha activado esa variable. Las confirmaciones y webhooks de pagos que ya estaban iniciados, las consultas de estado y la revisión administrativa permanecen disponibles para conciliar operaciones en curso. El historial de períodos, consumo, documentos y datos fiscales continúa visible.
+
+Mientras la iniciación de pagos esté cerrada, el proceso de limpieza de pruebas **omite la eliminación por falta de pago** y deja de enviar recordatorios automáticos de fin de prueba o pago con enlaces a una pantalla deshabilitada. La limpieza por registro sin confirmar o onboarding abandonado sigue operativa. Antes de reabrir pagos hay que extender las ventanas de gracia de pruebas afectadas para evitar que se eliminen inmediatamente al quitar el bloqueo.
+
+Este cambio **no elimina la deuda, cancela facturas ni detiene automáticamente el calendario de cobranza de suscripciones pagadas**. Una cuenta con saldo pendiente debe contactar a Simplia mediante Ayuda; el equipo interno puede manejarla desde el portal administrativo. Antes de reabrir pagos, Simplia debe revisar la experiencia de activación de nuevos clientes, los cobros recurrentes, las notificaciones y la política de suspensión para que ningún cliente quede bloqueado sin una vía de regularización.
+
+## Qué falta para activar el motor y el cobro nuevo
+
+1. Definir con PRODESEG y Coriesgos el resultado comercial exacto de cada salida. No convertir una opción antigua a SQL por inferencia.
+2. Probar en conversaciones reales Prodeseg Test en observación. Activar `enforce` solo cuando las rutas y el equipo humano respondan como se espera. Sus ramas actuales derivan; por tanto, `enforce` detendría la agenda automática para todas ellas.
+3. Publicar versiones revisadas con instantáneas en PRODESEG real y Coriesgos; verificar la disponibilidad de Chatwoot de Coriesgos.
+4. Revisar datos por producto, especialmente placa vehicular, y decidir si se construye captura condicional por rama.
+5. Crear una hora de corte de facturación por negocio únicamente después de revisar las salidas SQL. Las facturas cerradas y los consumos anteriores no se recalculan.
+
+Los pasos de activación y reversión operativa están en [ROLLOUT.md](./ROLLOUT.md).

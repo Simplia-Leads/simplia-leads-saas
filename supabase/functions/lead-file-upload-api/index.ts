@@ -26,6 +26,9 @@ const detectType = (bytes: Uint8Array): string | null => {
 
 serve(async (req) => {
     if (req.method !== "GET" && req.method !== "POST") return page("<p>Método no permitido.</p>", 405);
+    if (Deno.env.get("LEAD_FILE_UPLOADS_ENABLED") !== "true") {
+        return page("<p>La recepción de archivos está deshabilitada.</p>", 503);
+    }
     const secret = Deno.env.get("LEAD_FILE_LINK_SECRET") || "";
     if (!secret) return page("<p>La carga no está disponible.</p>", 503);
     const token = new URL(req.url).searchParams.get("token") || "";

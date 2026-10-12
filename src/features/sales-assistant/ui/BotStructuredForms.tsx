@@ -65,7 +65,8 @@ export const LeadFieldsForm = ({
                                     </div>
                                 ) : <span className="w-40 font-medium">{row.label}</span>}
                                 <label className="flex items-center gap-2 text-xs">
-                                    <Switch checked={row.enabled} onCheckedChange={(checked) => updateRow(index, { enabled: checked })} />
+                                    <Switch checked={row.enabled} disabled={row.valueType === 'file' && !row.enabled}
+                                        onCheckedChange={(checked) => updateRow(index, { enabled: checked })} />
                                     Activo
                                 </label>
                                 <label className="flex items-center gap-2 text-xs">
@@ -97,7 +98,7 @@ export const LeadFieldsForm = ({
                                             <SelectItem value="number">Número</SelectItem>
                                             <SelectItem value="choice">Opciones</SelectItem>
                                             <SelectItem value="date">Fecha</SelectItem>
-                                            <SelectItem value="file">Archivo</SelectItem>
+                                            {row.valueType === 'file' && <SelectItem value="file" disabled>Archivo (no disponible)</SelectItem>}
                                         </SelectContent>
                                     </Select>
                                 )}
@@ -110,7 +111,7 @@ export const LeadFieldsForm = ({
                                         })} />
                                 )}
                                 {row.fieldKey === 'custom' && row.valueType === 'file' && (
-                                    <span className="text-xs text-muted-foreground">PDF o imagen · hasta 3 archivos de 10 MB. Identificación y salud: enlace privado.</span>
+                                    <span className="text-xs text-muted-foreground">La recepción de archivos está deshabilitada. Desactiva este campo o cambia su tipo antes de guardar.</span>
                                 )}
                                 {row.captureTiming === 'conversation_start' && row.required && (
                                     <label className="flex items-center gap-2 text-xs">

@@ -3529,6 +3529,14 @@ serve(async (req) => {
         if (!PUBLIC_ACTIONS.has(action) && !ADMIN_ACTIONS.has(action) && !MEMBER_ACTIONS.has(action) && !CRON_ACTIONS.has(action)) {
             return jsonResponse({ ok: false, error: `Acción desconocida: ${action}` }, { status: 400 });
         }
+        const paymentInitiationActions = new Set([
+            "start_trial_conversion_checkout", "start_recurring_payment", "prepare_recurring_payphone_payment",
+            "create_checkout_intent", "create_manual_bank_payment", "prepare_payphone_payment",
+            "create_payphone_link", "prepare_payphone_cajita",
+        ]);
+        if (paymentInitiationActions.has(action) && Deno.env.get("CUSTOMER_PAYMENT_COLLECTION_ENABLED") !== "true") {
+            return jsonResponse({ ok: false, error: "Los pagos desde la app estarán disponibles próximamente." }, { status: 503 });
+        }
 
         const supabase = serviceClient();
 

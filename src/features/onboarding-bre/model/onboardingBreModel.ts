@@ -920,6 +920,7 @@ export const validateLeadCaptureFields = (fields: BreLeadCaptureFieldV1[], objec
     const enabled = fields.filter((field) => field.enabled);
     if (!enabled.length) errors.push("Activa al menos un dato para capturar.");
     enabled.forEach((field) => {
+        if (field.valueType === "file") errors.push("La recepción de archivos está deshabilitada por ahora.");
         if (!field.label.trim()) errors.push("Cada campo activo necesita una etiqueta visible.");
         if (field.fieldKey === "custom" && !field.customKey?.trim()) errors.push("El campo personalizado necesita una clave interna.");
         if (field.fieldKey === "custom" && field.customKey && !/^[a-z][a-z0-9_]{1,39}$/.test(field.customKey)) {

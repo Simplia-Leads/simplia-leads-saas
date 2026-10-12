@@ -1,27 +1,11 @@
-import { useEffect, useState } from "react";
-import { Clock3, CreditCard, ShieldCheck } from "lucide-react";
+import { CreditCard, ShieldCheck } from "lucide-react";
 import { Link } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import type { OrganizationAccessState } from "@/domain/billing/trialLifecycle";
 import { BrandPattern, BrandWordmark } from "@/shared/ui/brand";
 
-const remainingLabel = (until?: string | null) => {
-    if (!until) return "00:00:00";
-    const remaining = Math.max(0, new Date(until).getTime() - Date.now());
-    const hours = Math.floor(remaining / 3_600_000);
-    const minutes = Math.floor((remaining % 3_600_000) / 60_000);
-    const seconds = Math.floor((remaining % 60_000) / 1_000);
-    return [hours, minutes, seconds].map((value) => String(value).padStart(2, "0")).join(":");
-};
-
 const TrialPaymentRequired = ({ accessState }: { accessState: OrganizationAccessState }) => {
-    const [, setTick] = useState(0);
-    useEffect(() => {
-        const interval = window.setInterval(() => setTick((value) => value + 1), 1_000);
-        return () => window.clearInterval(interval);
-    }, []);
-
     const reviewing = accessState.status === "payment_review";
 
     return (
@@ -50,15 +34,8 @@ const TrialPaymentRequired = ({ accessState }: { accessState: OrganizationAccess
                     ) : (
                         <>
                             <p className="text-sm leading-relaxed text-muted-foreground">
-                                El dashboard operativo está bloqueado. Activa un plan antes de que termine la ventana de protección para conservar la configuración y los datos de <strong>{accessState.businessName}</strong>.
+                                El dashboard operativo está bloqueado para <strong>{accessState.businessName}</strong>. Los pagos desde la app estarán disponibles próximamente; contacta a Simplia desde el Centro de ayuda para revisar tu activación.
                             </p>
-                            <div className="rounded-xl border border-amber-200 bg-amber-50 p-5 text-center">
-                                <Clock3 className="mx-auto h-5 w-5 text-amber-700" />
-                                <p className="mt-2 text-xs font-semibold uppercase tracking-wider text-amber-800">Tiempo restante para iniciar el pago</p>
-                                <p className="mt-2 font-mono text-4xl font-bold tabular-nums text-amber-950">
-                                    {remainingLabel(accessState.paymentGraceEndsAt)}
-                                </p>
-                            </div>
                         </>
                     )}
                     <Button asChild size="lg" className="w-full">
@@ -68,7 +45,7 @@ const TrialPaymentRequired = ({ accessState }: { accessState: OrganizationAccess
                         <Link to="/ayuda">Ir al centro de ayuda</Link>
                     </Button>
                     <p className="text-center text-xs text-muted-foreground">
-                        Puedes pagar por transferencia bancaria o tarjeta PayPhone cuando esté disponible.
+                        Los pagos desde la app estarán disponibles próximamente. Para activar tu plan, contacta a Simplia desde el Centro de ayuda.
                     </p>
                 </CardContent>
             </Card>

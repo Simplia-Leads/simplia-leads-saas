@@ -553,6 +553,7 @@ const validateLeadFieldsPayload = (fields: any[], objective: string) => {
         const blocksEarlyFlow = normalizeLeadFieldBlocksEarlyFlow(field, required, captureTiming);
         const valueType = fieldKey === "custom" && ["text", "number", "choice", "date", "file"].includes(field?.valueType)
             ? field.valueType : fieldKey === "age" ? "number" : "text";
+        assert(!enabled || valueType !== "file", "La recepción de archivos está deshabilitada por ahora.", 400);
         const choiceOptions: string[] = valueType === "choice" && Array.isArray(field?.choiceOptions)
             ? [...new Set<string>(field.choiceOptions.map((option: unknown) => String(option).trim()).filter(Boolean))]
             : [];
@@ -7434,10 +7435,11 @@ serve(async (req) => {
         if (action === "save_lead_capture_fields") {
             const project = await assertProjectAccess(String(body.projectId || ""));
             assertBaseCompleted(project);
-            await invalidateFromLeadFields(bre, project.id);
             const { data: objective, error: objectiveError } = await bre.from("operational_objectives").select("objective").eq("project_id", project.id).single();
             if (objectiveError) throw objectiveError;
             const fields = validateLeadFieldsPayload(Array.isArray(body.fields) ? body.fields : [], objective.objective);
+            // Un payload inválido no debe borrar la versión publicada del bot.
+            await invalidateFromLeadFields(bre, project.id);
             assertDb(await bre.from("lead_capture_fields").delete().eq("project_id", project.id));
             assertDb(await bre.from("lead_capture_fields").insert(fields.map((field, index) => ({
                 project_id: project.id,
