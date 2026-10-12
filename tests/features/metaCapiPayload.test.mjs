@@ -460,13 +460,34 @@ test("buildCapiPayload descarta eventos de mas de 7 dias", async () => {
 test("buildCapiPayload aplica el test_event_code solo en pruebas", async () => {
     const prueba = await buildCapiPayload({
         kind: "test",
-        config: baseConfig,
+        config: { ...baseConfig, eventName: "Schedule" },
         lead: { conversationId: "1", fullName: "Prueba Meta", phone: "0991112225", channel: "whatsapp" },
         now: NOW,
     });
 
     assert.equal(prueba.testMode, true);
     assert.equal(prueba.payload.test_event_code, "TEST123");
+    assert.equal(prueba.datasetId, "", "sin vínculo WABA la prueba usa el conjunto web principal");
+    assert.equal(prueba.payload.data[0].action_source, "chat");
+    assert.equal(prueba.payload.data[0].event_name, "Schedule");
+});
+
+test("la prueba de WhatsApp vinculado va al conjunto de mensajería", async () => {
+    const prueba = await buildCapiPayload({
+        kind: "test",
+        config: messagingConfig,
+        lead: { conversationId: "2", fullName: "Prueba Meta", phone: "0991112225", channel: "whatsapp" },
+        now: NOW,
+    });
+
+    assert.equal(prueba.shouldSend, true);
+    assert.equal(prueba.datasetId, "9988776655");
+    assert.equal(prueba.payload.test_event_code, "TEST123");
+    assert.equal(prueba.payload.data[0].event_name, "QualifiedLead");
+    assert.equal(prueba.payload.data[0].action_source, "business_messaging");
+    assert.equal(prueba.payload.data[0].messaging_channel, "whatsapp");
+    assert.equal(prueba.payload.data[0].user_data.whatsapp_business_account_id, "1534181464370181");
+    assert.equal(prueba.payload.data[0].event_source_url, undefined);
 });
 
 await Promise.all(pending);

@@ -118,6 +118,10 @@ export const MetaCapiConfigCard = () => {
         && (form.accessToken.trim() || hasStoredToken)
     );
     const canRunTest = Boolean(effectiveConfig.configured && (form.testEventCode || effectiveConfig.testEventCode));
+    const testUsesWhatsAppDataset = Boolean(
+        effectiveConfig.messagingDatasetId
+        && ["whatsapp", "wa"].includes(testForm.channel.trim().toLowerCase()),
+    );
     const errorMessage = getErrorMessage(saveConfigError || configError);
     const testErrorMessage = getErrorMessage(testEventError);
 
@@ -166,7 +170,7 @@ export const MetaCapiConfigCard = () => {
                 pageId: form.pageId?.trim(),
                 enabled: form.enabled,
             });
-            setMessagingDatasetNotice(saved?.messagingDatasetNotice || "");
+            setMessagingDatasetNotice(saved?.messagingDatasetId ? "" : saved?.messagingDatasetNotice || "");
             toast.success("Configuración de Meta CAPI guardada");
         } catch {
             // El error ya se muestra vía saveConfigError/errorMessage debajo del form.
@@ -319,13 +323,6 @@ export const MetaCapiConfigCard = () => {
                         </div>
                     </div>
 
-                    {/*
-                      * Atribución de WhatsApp. Un evento que nace en una conversación de WhatsApp
-                      * solo se puede atribuir al anuncio de clic a WhatsApp si viaja a un conjunto
-                      * de datos creado sobre la cuenta de WhatsApp Business. Sin ese vínculo
-                      * el evento se envía igual, pero como `chat` al conjunto de datos web y Meta
-                      * no lo puede cruzar con la campaña.
-                      */}
                     <div className="rounded-lg border bg-muted/10 p-3">
                         <div className="flex items-start gap-2">
                             <MessageCircle className="mt-0.5 h-4 w-4 text-emerald-600" />
@@ -335,14 +332,12 @@ export const MetaCapiConfigCard = () => {
                                     <MetaWhatsAppAttributionInfo />
                                 </div>
                                 <p className="mt-1 text-xs text-muted-foreground">
-                                    Para atribuir citas y ventas a anuncios que abren WhatsApp, escribe el ID de tu
-                                    cuenta de WhatsApp Business. Es distinto del ID del portafolio empresarial, del
-                                    número de teléfono y del ID de la página. Puedes dejarlo vacío: los eventos se
-                                    siguen enviando, aunque sin esa atribución.
+                                    Vincula tu cuenta de WhatsApp Business para relacionar citas y ventas con los
+                                    anuncios que iniciaron la conversación. Puedes dejar este campo vacío.
                                 </p>
                             </div>
                         </div>
-                        <div className="mt-3 grid gap-4 lg:grid-cols-2">
+                        <div className="mt-3 space-y-2">
                             <div className={fieldClassName}>
                                 <Label htmlFor="meta-capi-waba-id">ID de la cuenta de WhatsApp Business</Label>
                                 <Input
@@ -357,28 +352,15 @@ export const MetaCapiConfigCard = () => {
                                     Selecciona la cuenta y copia el ID que aparece bajo su nombre.
                                 </p>
                             </div>
-                            <div className="rounded-md border bg-background p-3 text-sm">
-                                <p className="font-medium">Estado de la atribución de WhatsApp</p>
-                                <p className="mt-1 text-muted-foreground">
+                            {form.whatsappBusinessAccountId?.trim() ? (
+                                <p className="text-xs text-muted-foreground" role="status">
                                     {effectiveConfig.messagingDatasetId
-                                        && form.whatsappBusinessAccountId?.trim() === effectiveConfig.whatsappBusinessAccountId
-                                        ? `Vinculada al conjunto de datos ${effectiveConfig.messagingDatasetId} de tu cuenta en Meta.`
-                                        : form.whatsappBusinessAccountId?.trim()
-                                            ? "Aún sin vincular. Guarda los cambios y revisa el resultado que aparece aquí."
-                                            : "Opcional y sin vincular. El envío básico a Meta sigue disponible."}
+                                        && form.whatsappBusinessAccountId.trim() === effectiveConfig.whatsappBusinessAccountId
+                                        ? `Cuenta vinculada · conjunto de datos ${effectiveConfig.messagingDatasetId}`
+                                        : "Guarda para vincular esta cuenta."}
                                 </p>
-                                <p className="text-xs text-muted-foreground">
-                                    Al guardar, buscamos o creamos el conjunto de datos en tu cuenta de WhatsApp Business
-                                    de Meta. Si quitas el ID y guardas, dejamos de usarlo; esto no elimina el activo en
-                                    Meta. Puedes revisar tus conjuntos en el Administrador de eventos de Meta.
-                                </p>
-                            </div>
+                            ) : null}
                         </div>
-                        <p className="mt-3 text-xs text-muted-foreground">
-                            La página de Facebook no es necesaria para esta atribución de WhatsApp. Su ID se encuentra
-                            en Meta Business Suite → Configuración del negocio → Cuentas → Páginas; actualmente no se
-                            utiliza para vincular eventos de Instagram o Messenger en esta integración.
-                        </p>
                         {messagingDatasetNotice ? (
                             <Alert className="mt-3">
                                 <AlertDescription>{messagingDatasetNotice}</AlertDescription>
@@ -533,6 +515,11 @@ export const MetaCapiConfigCard = () => {
                                     ) : null}
                                 </div>
                             </div>
+                            <p className="text-xs text-muted-foreground">
+                                {testUsesWhatsAppDataset
+                                    ? `Esta prueba va al conjunto de WhatsApp ${effectiveConfig.messagingDatasetId}. En Meta, abre ese conjunto en Eventos de prueba → Mensajería → WhatsApp y copia su código de prueba.`
+                                    : `Esta prueba va al conjunto principal ${effectiveConfig.datasetId || "configurado arriba"}. En Meta, abre ese conjunto en Eventos de prueba y copia su código de prueba.`}
+                            </p>
 
                             {testErrorMessage ? (
                                 <Alert variant="destructive">
