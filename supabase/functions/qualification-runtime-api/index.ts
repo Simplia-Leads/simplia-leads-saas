@@ -567,6 +567,7 @@ serve(async (req) => {
                     handoffTeamId,
                     requestId: request.id, promptVersionId: (committed.request as Record<string, unknown>).prompt_version_id,
                     action: decision.action, status: decision.state?.status || "active",
+                    notifyHuman: decision.action === "handoff" && request.status !== "handoff",
                     question: decision.question ? {
                         nodeKey: decision.question.nodeKey, text: decision.question.question,
                         options: decision.question.options.map((option) => option.label),

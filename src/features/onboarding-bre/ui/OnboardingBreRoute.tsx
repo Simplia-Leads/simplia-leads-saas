@@ -1130,7 +1130,7 @@ const AppShell = ({ children, projectName }: { children: React.ReactNode; projec
                     <div className="mx-auto flex w-full max-w-[1800px] items-center gap-2 sm:px-2 lg:px-6">
                         <CalendarClock className="h-4 w-4 shrink-0" />
                         {activationPaused ? (
-                            <span><strong>Tu parte está completa.</strong> El reloj está pausado mientras Simplia configura Chatwoot y ejecuta la sincronización inicial.</span>
+                            <span><strong>Tu parte está completa.</strong> El reloj está pausado mientras Simplia conecta la bandeja de conversaciones y completa la sincronización inicial.</span>
                         ) : onboardingExpired ? (
                             <span><strong>El plazo de onboarding venció.</strong> Tu información quedó bloqueada; contacta a Simplia para una reactivación administrativa.</span>
                         ) : (
@@ -2737,8 +2737,8 @@ const N8nBotWebhookCard = ({ project }: { project: OnboardingBreProjectV1 }) => 
             <CardHeader>
                 <CardTitle className="text-lg">Webhook del bot (n8n)</CardTitle>
                 <CardDescription>
-                    Se crea automáticamente en la cuenta de Chatwoot del negocio, según el objetivo elegido ({objectiveLabel}) — no requiere ningún dato manual.
-                    Si Chatwoot aún no está conectado, se crea en cuanto se conecte.
+                    Se crea automáticamente en la bandeja de conversaciones del negocio, según el objetivo elegido ({objectiveLabel}) — no requiere ningún dato manual.
+                    Si la bandeja aún no está conectada, se crea en cuanto se conecte.
                 </CardDescription>
             </CardHeader>
             <CardContent>
@@ -3377,7 +3377,7 @@ const ConnectStep = ({ project }: { project: OnboardingBreProjectV1 }) => {
                     <AlertCircle className="h-4 w-4" />
                     <AlertTitle>Se gestiona desde el portal interno</AlertTitle>
                     <AlertDescription>
-                        La conexión de Chatwoot y las integraciones de este negocio se activan desde el portal interno de Simplia.
+                        La bandeja de conversaciones y las integraciones de este negocio se activan desde el portal interno de Simplia.
                     </AlertDescription>
                 </Alert>
                 <Button asChild>
@@ -3425,7 +3425,7 @@ const ConnectStep = ({ project }: { project: OnboardingBreProjectV1 }) => {
                                     {dashboardActive
                                         ? "El equipo de Simplia terminó de configurar tu plataforma."
                                         : chatwootConfigured
-                                            ? "Chatwoot ya está conectado; falta completar la sincronización inicial."
+                                            ? "La bandeja de conversaciones ya está conectada; falta completar la sincronización inicial."
                                             : "Nuestros técnicos están configurando tu dashboard."}
                                 </CardDescription>
                             </div>

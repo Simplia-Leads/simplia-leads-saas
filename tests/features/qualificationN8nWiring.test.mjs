@@ -30,7 +30,13 @@ for (const flow of workflows) {
     assert(!workflow.nodes.some((node) => node.parameters?.jsCode?.includes('$env.BOT_RUNTIME_SECRET')));
     assert.deepEqual(outgoing('QUALIFYING_ENFORCE_GATE'), ['QUALIFICATION_RUNTIME_ADVANCE']);
     assert.deepEqual(incoming('BOT_BUILD_REQUEST'), ['QUALIFICATION_OFFER_GATE']);
-    assert(incoming('BOT_SAVE_MEMORY').includes('QUALIFICATION_DIRECT_REPLY'));
+    assert.deepEqual(outgoing('QUALIFICATION_DIRECT_REPLY'), ['QUALIFICATION_HANDOFF_EMAIL']);
+    assert(incoming('BOT_SAVE_MEMORY').includes('QUALIFICATION_HANDOFF_EMAIL'));
+    new AsyncFunction(nodes.get('QUALIFICATION_HANDOFF_EMAIL').parameters.jsCode);
+    assert(nodes.get('QUALIFICATION_HANDOFF_EMAIL').parameters.jsCode.includes('reply.notifyHuman !== true'));
+    assert(nodes.get('QUALIFICATION_HANDOFF_EMAIL').parameters.jsCode.includes('v.handoff_email'));
+    assert(nodes.get('QUALIFICATION_HANDOFF_EMAIL').parameters.jsCode.includes('v.notify_doubts === false'));
+    assert(nodes.get('Resolve Business').parameters.query.includes('as handoff_email'));
     assert(incoming('create new appointment').every((name) => name.endsWith('_IF')),
         `${flow}: every appointment insert must pass a final gate`);
     assert(outgoing('create new appointment').includes('QUALIFICATION_CONFIRM_BOOKING'));

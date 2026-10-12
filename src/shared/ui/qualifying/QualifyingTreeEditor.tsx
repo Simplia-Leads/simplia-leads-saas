@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { useState } from "react";
 import { ArrowRight, ChevronDown, ChevronRight, Plus, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -8,13 +8,14 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import { Badge } from "@/components/ui/badge";
+import { QualifyingMapDiagram } from "./QualifyingMapDiagram";
 
 /**
  * Editor del árbol de preguntas filtro.
  *
  * Deliberadamente aburrido: una lista de tarjetas-pregunta y, en cada opción, un
- * desplegable "¿y después?". Sin lienzo ni arrastrar-y-soltar — un editor de
- * grafos es mucho más caro de construir y de usar. El árbol admite 20 nodos.
+ * desplegable "¿y después?". El mapa de lectura muestra nodos y flechas, sin
+ * imponer arrastrar-y-soltar en el editor. El árbol admite 20 nodos.
  *
  * Presentacional (vive en `shared/ui`): recibe el árbol, los errores ya
  * calculados por el dominio y los intents. Lo comparten el paso del onboarding y
@@ -179,7 +180,6 @@ export const QualifyingTreeEditor = ({ value, onChange, catalogItemNames = [], n
     );
     const [selectedRouteId, setSelectedRouteId] = useState<string>("ruta_1");
     const [mapOpen, setMapOpen] = useState(false);
-    const [mapExpanded, setMapExpanded] = useState<Set<string>>(() => new Set(questions.filter((question) => question.isRoot).map((question) => question.nodeKey)));
     const selectedRoute = routePreviews?.routes.find((route) => route.id === selectedRouteId)
         ?? routePreviews?.routes[0];
     const orderedQuestions = questions.map((question, index) => ({ question, index }))
@@ -191,41 +191,6 @@ export const QualifyingTreeEditor = ({ value, onChange, catalogItemNames = [], n
         else next.add(nodeKey);
         return next;
     });
-    const toggleMapNode = (nodeKey: string) => setMapExpanded((current) => {
-        const next = new Set(current);
-        if (next.has(nodeKey)) next.delete(nodeKey);
-        else next.add(nodeKey);
-        return next;
-    });
-    const resultLabel = (outcome?: string | null) => outcome === "qualify" ? "Puede continuar hacia la agenda"
-        : outcome === "disqualify" ? "No aplica: no ofrecer agenda"
-        : "Pasa al equipo humano: agenda automática pausada";
-    const mapRoot = questions.find((question) => question.isRoot);
-    const renderMapNode = (question: QualifyingEditorQuestion, trail: Set<string> = new Set()): ReactNode => {
-        const expanded = mapExpanded.has(question.nodeKey);
-        const cyclic = trail.has(question.nodeKey);
-        const nextTrail = new Set([...trail, question.nodeKey]);
-        const edges = question.answerKind === "free_text"
-            ? [{ label: "Cuando responde", outcome: question.completionOutcome, nextQuestionKey: question.nextQuestionKey }]
-            : question.options.map((option) => ({ label: option.label || "Opción sin texto", outcome: option.outcome, nextQuestionKey: option.nextQuestionKey }));
-        return <div className="rounded-xl border border-[#DFDDED] bg-white p-3 shadow-sm">
-            <button type="button" className="flex w-full items-start gap-2 text-left" onClick={() => toggleMapNode(question.nodeKey)} aria-expanded={expanded}>
-                {expanded ? <ChevronDown className="mt-0.5 h-4 w-4 shrink-0" /> : <ChevronRight className="mt-0.5 h-4 w-4 shrink-0" />}
-                <span><strong className="text-[#773AFB]">P{numbering?.[question.nodeKey]?.number ?? "?"}</strong> · {question.question || "Pregunta sin texto"}</span>
-            </button>
-            {expanded && !cyclic && <div className="ml-2 mt-3 space-y-3 border-l-2 border-[#DFDDED] pl-4">
-                {edges.map((edge, index) => {
-                    const target = edge.nextQuestionKey ? questions.find((item) => item.nodeKey === edge.nextQuestionKey) : null;
-                    return <div key={`${question.nodeKey}-${index}`} className="space-y-2">
-                        <div className="text-sm text-[#5F6F8C]"><span className="font-medium text-[#071D4F]">Si dice «{edge.label}»</span> ↓</div>
-                        {target && !nextTrail.has(target.nodeKey) ? renderMapNode(target, nextTrail)
-                            : <div className="rounded-lg bg-[#F5F5F8] px-3 py-2 text-sm font-medium text-[#071D4F]">{target ? `Vuelve a P${numbering?.[target.nodeKey]?.number ?? "?"} (revisa el ciclo)` : resultLabel(edge.outcome)}</div>}
-                    </div>;
-                })}
-                {!question.isRequired && <div className="rounded-lg bg-[#F5F5F8] px-3 py-2 text-sm">Si no responde → {question.fallbackQuestionKey ? `ir a P${numbering?.[question.fallbackQuestionKey]?.number ?? "?"}` : resultLabel(question.fallbackOutcome)}</div>}
-            </div>}
-        </div>;
-    };
 
     const update = (patch: Partial<QualifyingEditorValue>) => onChange({ ...value, ...patch });
 
@@ -337,10 +302,10 @@ export const QualifyingTreeEditor = ({ value, onChange, catalogItemNames = [], n
                     </p>
                     <div className="space-y-2 rounded-lg border border-[#DFDDED] bg-white p-4 text-sm text-[#5F6F8C]">
                         <strong className="text-[#071D4F]">Qué significa cada resultado</strong>
-                        <p><strong>Puede continuar hacia la agenda:</strong> terminó su rama; el bot pide los datos obligatorios y luego ofrece horarios.</p>
-                        <p><strong>Pasa al equipo humano:</strong> el bot dice «Voy a pedir a nuestro equipo que revise tu caso». Internamente asigna el chat al equipo configurado en Chatwoot, lo deja abierto en su bandeja y pausa la reserva automática. Un agente de ese equipo debe entrar al chat y responder. No se envía un correo desde Notificaciones del SaaS ni se garantiza una alerta individual: eso depende de los avisos que cada agente tenga activados en Chatwoot.</p>
-                        <p><strong>No aplica:</strong> el bot informa que esta solicitud no encaja y no ofrece reserva.</p>
-                        <p className="rounded-md bg-[#F5F5F8] p-2"><strong>Ejemplo:</strong> alguien pide un seguro de salud para su pareja y la rama acaba en «Pasa al equipo humano». El visitante recibe el aviso, el chat queda abierto para el equipo de calificación y el bot deja de ofrecer horarios. El asesor continúa desde esa conversación.</p>
+                        <p><strong>Puede continuar hacia la agenda:</strong> terminó su rama; el asistente pide los datos obligatorios y luego ofrece horarios.</p>
+                        <p><strong>Pasa al equipo humano:</strong> el asistente avisa al visitante que un asesor revisará su caso, asigna la conversación al equipo de atención y pausa la reserva automática. También envía un aviso al correo de <strong>Ajustes → Notificaciones → Leads con dudas / piden asesor</strong>, si está configurado y el correo del negocio está conectado. Una persona del equipo abre la conversación y continúa el seguimiento.</p>
+                        <p><strong>No aplica:</strong> el asistente informa que esta solicitud no encaja y no ofrece reserva.</p>
+                        <p className="rounded-md bg-[#F5F5F8] p-2"><strong>Ejemplo:</strong> alguien pide un seguro de salud para su pareja y la rama acaba en «Pasa al equipo humano». El visitante recibe un mensaje; el equipo recibe la conversación y un correo con un enlace para abrirla. El asistente deja de ofrecer horarios y un asesor continúa el seguimiento.</p>
                     </div>
                     <div className="space-y-4">
                         {orderedQuestions.map(({ question, index: questionIndex }) => {
@@ -687,7 +652,7 @@ export const QualifyingTreeEditor = ({ value, onChange, catalogItemNames = [], n
                         <div className="space-y-3 rounded-lg border border-[#DFDDED] bg-white p-4">
                             <div>
                                 <Label className="text-sm font-semibold text-[#071D4F]">Simulador privado de rutas</Label>
-                                <p className="mt-1 text-xs text-[#5F6F8C]">Mira qué preguntas recibe una persona según cada respuesta. Esta vista no envía mensajes ni cambia el bot activo.</p>
+                                <p className="mt-1 text-xs text-[#5F6F8C]">Mira qué preguntas recibe una persona según cada respuesta. Esta vista no envía mensajes ni cambia el asistente activo.</p>
                             </div>
                             <Select value={selectedRoute?.id} onValueChange={setSelectedRouteId}>
                                 <SelectTrigger><SelectValue placeholder="Elegir una ruta" /></SelectTrigger>
@@ -717,11 +682,8 @@ export const QualifyingTreeEditor = ({ value, onChange, catalogItemNames = [], n
                         <Button type="button" variant="outline" onClick={() => setMapOpen((current) => !current)} aria-expanded={mapOpen}>
                             {mapOpen ? "Ocultar mapa de preguntas" : "Ver mapa de preguntas"}
                         </Button>
-                        <p className="text-xs text-[#5F6F8C]">Abre cada pregunta para ver visualmente a dónde lleva cada respuesta. El simulador de arriba muestra una ruta a la vez.</p>
-                        {mapOpen && <div className="max-h-[650px] overflow-auto rounded-lg bg-white p-4 text-sm text-[#071D4F]">
-                            {mapRoot ? renderMapNode(mapRoot) : <p>Marca una pregunta como inicio para ver el mapa.</p>}
-                            {questions.filter((question) => numbering?.[question.nodeKey]?.reachable === false).length > 0 && <p className="mt-3 text-amber-700">Hay preguntas sin conexión desde P1. Conéctalas o elimínalas antes de publicar.</p>}
-                        </div>}
+                        <p className="text-xs text-[#5F6F8C]">Mapa de cajas y flechas, desde P1 hasta cada resultado. Haz clic en una pregunta para leerla completa; el simulador de arriba muestra una ruta a la vez.</p>
+                        {mapOpen && <QualifyingMapDiagram questions={questions} numbering={numbering} />}
                     </div>}
                 </>
             ) : null}

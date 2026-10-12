@@ -69,7 +69,7 @@ if (r.action === 'ask_field') {
   output = 'Gracias, ya tengo tu información. Voy a pedir a un asesor del equipo que revise tu caso por este mismo chat. Mientras tanto, si tienes dudas sobre nuestros productos, puedo ayudarte.';
 }
 if (!output.trim()) throw new Error('Qualification runtime did not provide a question.');
-return [{ json: { output, qualification_request_id: r.requestId || null } }];`;
+return [{ json: { output, qualification_request_id: r.requestId || null, notifyHuman: r.notifyHuman === true } }];`;
 
 const routeNode = {
   parameters: {
