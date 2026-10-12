@@ -135,8 +135,6 @@ const sendLifecycleReminders = async (supabase: SupabaseClient) => {
     const appBaseUrl = cleanText(Deno.env.get("APP_BASE_URL")).replace(/\/$/, "");
     let sent = 0;
     for (const rule of rules) {
-        // No enviar urgencias de pago a una pantalla que ahora dice «Próximamente».
-        if (Deno.env.get("CUSTOMER_PAYMENT_COLLECTION_ENABLED") !== "true" && rule.status !== "onboarding") continue;
         const { data: rows } = await supabase
             .from("organization_trials")
             .select("organization_id,metadata,onboarding_due_at,trial_ends_at,payment_grace_ends_at,organizations(name)")
@@ -362,9 +360,7 @@ serve(async (req) => {
         } else {
             const { data, error } = await supabase.rpc("list_trial_cleanup_candidates");
             if (error) throw new Error(error.message);
-            candidates = ((data ?? []) as UnknownRecord[]).filter((candidate) =>
-                Deno.env.get("CUSTOMER_PAYMENT_COLLECTION_ENABLED") === "true"
-                || cleanText(candidate.reason) !== "trial_unpaid");
+            candidates = (data ?? []) as UnknownRecord[];
         }
 
         const results: UnknownRecord[] = [];

@@ -31,6 +31,20 @@ const CAMPAIGNS_ID = "ATNXwyxqaiQCwUWG";
 /** Cada regla dice qué debe cumplirse y por qué, para que un fallo se entienda sin buscar. */
 const REGLAS = [
     {
+        id: "Cobros en el chat pausado sin afectar citas normales",
+        soloEn: "citas",
+        porque: "El tab Cobros está en Próximamente. El bot no debe volver a pedir anticipos por una configuración o prompt publicado antiguo.",
+        check: (w) => {
+            const resolve = nodo(w, "Resolve Business").parameters.query ?? "";
+            const gate = nodo(w, "PAYMENT_GATE").parameters.conditions.conditions[0];
+            const renderer = nodo(w, "RENDER_PROMPT_FROM_DB").parameters.jsCode ?? "";
+            return resolve.includes("false as payment_enabled")
+                && gate.leftValue === "={{ false }}"
+                && renderer.includes("CHAT_COBROS_PAUSED_2026_10_12")
+                && renderer.includes("withoutChatCobros(promptBase)");
+        },
+    },
+    {
         id: "§Microsoft proveedores de correo/calendario resueltos",
         ambos: true,
         porque: "Microsoft 365 se decide en runtime por organización. Sin estos campos en Resolve Business y Variables, el bot seguiría usando Google aunque el negocio haya activado Outlook o Teams.",

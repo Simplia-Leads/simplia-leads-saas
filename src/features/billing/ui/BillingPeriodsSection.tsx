@@ -14,8 +14,6 @@ import {
 import { fmtDate, fmtDateTime, money } from './billingFormat';
 
 const STATUS_LABELS: Record<string, string> = { pending: 'Pendiente', paid: 'Pagado', waived: 'Condonado' };
-// La cobranza de clientes en la app permanece cerrada hasta aprobar el flujo completo.
-const CUSTOMER_PAYMENT_COLLECTION_ENABLED = false;
 const STATUS_VARIANTS: Record<string, 'default' | 'secondary' | 'outline'> = { pending: 'default', paid: 'secondary', waived: 'outline' };
 const NOTIFICATION_LABELS: Record<string, string> = {
     COB01: 'Aviso D-7',
@@ -39,8 +37,8 @@ const nextActionLabel = (period: MyBillingPeriod, subscriptionStatus?: string) =
     if (period.activeHold?.hold_type === 'proof_pending') return 'Próxima acción: Simplia revisará tu comprobante.';
     if (period.activeHold?.hold_type === 'requires_information') return 'Próxima acción: responde la información solicitada dentro de 48 horas.';
     if (period.activeHold?.hold_type === 'rejected_correction') return 'Próxima acción: corrige el comprobante dentro de 24 horas.';
-    if (subscriptionStatus === 'suspended') return 'Contacta a Simplia desde el Centro de ayuda para regularizar tu saldo.';
-    return 'El pago desde la app estará disponible próximamente.';
+    if (subscriptionStatus === 'suspended') return 'Próxima acción: envía el pago; reactivaremos al confirmarlo.';
+    return 'Próxima acción: realiza la transferencia y adjunta el comprobante.';
 };
 
 export const BillingPeriodsSection = ({ periods, bank, subscriptionStatus, paymentMethods, isLoading, error }: {
@@ -125,15 +123,11 @@ export const BillingPeriodsSection = ({ periods, bank, subscriptionStatus, payme
             <div>
                 <h2 className="font-display text-xl font-bold text-[#071D4F]">Pagos e historial</h2>
                 <p className="mt-1 text-sm text-muted-foreground">
-                    Consulta el historial de tus períodos. Los pagos desde la app estarán disponibles próximamente.
+                    Paga por transferencia y carga hasta cinco comprobantes, o responde al correo de Facturación adjuntando PNG, JPG o PDF.
                 </p>
             </div>
 
-            <div className="rounded-lg border border-dashed bg-muted/40 p-4 text-sm text-muted-foreground">
-                La selección de transferencia bancaria y PayPhone está temporalmente deshabilitada. Si necesitas regularizar un saldo, usa el Centro de ayuda.
-            </div>
-
-            {CUSTOMER_PAYMENT_COLLECTION_ENABLED && bank && (
+            {bank && (
                 <div className="rounded-lg border bg-muted/40 p-4 text-sm">
                     <p className="font-semibold text-foreground">Datos para transferencia</p>
                     <div className="mt-2 grid gap-x-6 gap-y-1 sm:grid-cols-2">
@@ -207,7 +201,7 @@ export const BillingPeriodsSection = ({ periods, bank, subscriptionStatus, payme
                                 <p className="flex items-center gap-2 text-sm text-emerald-700"><CheckCircle2 className="h-4 w-4" />Pago confirmado.</p>
                             )}
 
-                            {CUSTOMER_PAYMENT_COLLECTION_ENABLED && period.payment_status === 'pending' && (
+                            {period.payment_status === 'pending' && (
                                 <div>
                                     {period.payment?.status === 'pending_review' ? (
                                         <p className="text-sm text-amber-700">Comprobante en revisión por Simplia. Los avisos y la suspensión están pausados.</p>

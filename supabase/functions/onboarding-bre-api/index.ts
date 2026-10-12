@@ -4278,10 +4278,9 @@ const buildOperationalAssets = (params: {
     const qualifyingBlockContent = qualifyingTree
         ? buildQualifyingTreeBlock(qualifyingTree, isAppointments ? "appointments" : "meetings")
         : null;
-    // Cobros (SL-PMO-016 §5.5): mismo principio de ausencia que el árbol de
-    // preguntas — si el negocio no tiene organization_payment_settings.enabled,
-    // paymentBlockContent es null y el prompt queda byte a byte igual a hoy.
-    const paymentBlockContent = buildPaymentBlock(params.paymentSettings);
+    // Cobros en el chat está pausado. No incluir instrucciones de anticipo
+    // en nuevas versiones, aunque una configuración antigua siga guardada.
+    const paymentBlockContent = buildPaymentBlock(null);
     const qualifyingEnabled = Boolean(qualifyingBlockContent);
     const qualifyingHasRequired = Boolean(
         qualifyingEnabled && qualifyingTree?.questions.some((question) => question.isRequired),
