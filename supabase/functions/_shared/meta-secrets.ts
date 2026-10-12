@@ -6,6 +6,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import type { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import type { Database } from "./database.types.ts";
+import { resolveMetaToken } from "./meta-token-resolution.ts";
 
 type SupabaseClient = ReturnType<typeof createClient<Database>>;
 export type MetaSecretKey = "meta_ads_access_token" | "meta_capi_access_token";
@@ -13,11 +14,9 @@ export type MetaSecretKey = "meta_ads_access_token" | "meta_capi_access_token";
 const cleanText = (value: unknown) => String(value ?? "").trim();
 
 /**
- * Lectura vault-first con fallback a la columna en texto plano de
- * cw.meta_*_configs (todavía viva mientras dure la Release 1). Si el valor
- * solo existe en la columna, se auto-cura escribiéndolo también al Vault —
- * así la migración a Release 2 (vaciar la columna) no depende de que cada
- * negocio vuelva a guardar su token manualmente.
+ * La columna de cw.meta_*_configs es la fuente operativa durante Release 1.
+ * Si Vault conserva una versión anterior, se usa la columna y se repara Vault.
+ * Cuando la columna se vacíe en Release 2, Vault pasa a ser la fuente.
  */
 export const getMetaAccessToken = async (
     supabase: SupabaseClient,
@@ -31,30 +30,18 @@ export const getMetaAccessToken = async (
             p_secret_key: secretKey,
         });
         const vaultValue = cleanText(data);
-        if (vaultValue) return vaultValue;
+        const resolution = resolveMetaToken(legacyColumnValue, vaultValue);
+        if (resolution.needsVaultSync) {
+            try {
+                await setMetaAccessToken(supabase, organizationId, secretKey, resolution.token);
+            } catch (error) {
+                console.error("No se pudo sincronizar el token de Meta con Vault:", error);
+            }
+        }
+        return resolution.token;
     }
 
-    const legacyValue = cleanText(legacyColumnValue);
-    if (legacyValue && organizationId) {
-        // Auto-curación best-effort: un fallo aquí no debe romper la lectura
-        // en curso, solo significa que la próxima vez se repite el fallback.
-        // NUNCA encadenar .catch() directo sobre supabase.rpc(...): el
-        // PostgrestBuilder que devuelve solo implementa PromiseLike.then(),
-        // no .catch() (ver node_modules/@supabase/postgrest-js/src/
-        // PostgrestBuilder.ts) — .catch() ahí lanza "X.catch is not a
-        // function" de forma síncrona, antes de que el await llegue a
-        // ejecutarse. Usar try/catch alrededor de un await normal en su lugar.
-        try {
-            await supabase.rpc("set_organization_secret", {
-                p_organization_id: organizationId,
-                p_secret_key: secretKey,
-                p_secret_value: legacyValue,
-            });
-        } catch {
-            // best-effort, ver comentario arriba
-        }
-    }
-    return legacyValue;
+    return cleanText(legacyColumnValue);
 };
 
 export const setMetaAccessToken = async (

@@ -5,6 +5,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
 import { cleanText } from "./meta-capi-payload.ts";
+import { describeMetaCapiError } from "./meta-capi-errors.ts";
 
 type UnknownRecord = Record<string, any>;
 
@@ -47,7 +48,7 @@ export const sendPayloadToMeta = async (
     const text = await response.text();
     const body = text ? JSON.parse(text) : {};
     if (!response.ok) {
-        throw new Error(`Meta CAPI falló: ${response.status} ${text.slice(0, 700)}`);
+        throw new Error(describeMetaCapiError(response.status, text));
     }
     return body;
 };

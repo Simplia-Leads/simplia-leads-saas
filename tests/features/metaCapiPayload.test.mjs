@@ -17,6 +17,8 @@ const {
 } = jiti("../../supabase/functions/_shared/meta-capi-payload.ts");
 const { normalizeMetaEventSourceUrl: normalizeFrontendUrl } = jiti("../../src/domain/meta/metaEventSourceUrl.ts");
 const { normalizeMetaEventSourceUrl: normalizeBackendUrl } = jiti("../../supabase/functions/_shared/meta-event-source-url.ts");
+const { resolveMetaToken } = jiti("../../supabase/functions/_shared/meta-token-resolution.ts");
+const { describeMetaCapiError } = jiti("../../supabase/functions/_shared/meta-capi-errors.ts");
 
 const pending = [];
 
@@ -49,6 +51,24 @@ for (const [input, expected] of [
         assert.equal(normalizeBackendUrl(input), expected);
     });
 }
+
+test("Meta CAPI usa el token recién guardado aunque Vault conserve uno anterior", () => {
+    assert.deepEqual(resolveMetaToken("token-nuevo", "token-anterior"), {
+        token: "token-nuevo", needsVaultSync: true,
+    });
+    assert.deepEqual(resolveMetaToken("", "token-del-vault"), {
+        token: "token-del-vault", needsVaultSync: false,
+    });
+});
+
+test("Meta CAPI explica un token rechazado sin mostrar el JSON ni el identificador de rastreo", () => {
+    const message = describeMetaCapiError(400, JSON.stringify({
+        error: { message: "Bad signature", type: "OAuthException", code: 190, fbtrace_id: "sensible" },
+    }));
+    assert.match(message, /token de acceso/);
+    assert.match(message, /código de evento de prueba no causa/);
+    assert.doesNotMatch(message, /fbtrace_id|sensible|Bad signature/);
+});
 
 const HEX64 = /^[0-9a-f]{64}$/;
 
@@ -94,11 +114,7 @@ test("resolveEventName usa los nombres que Meta acepta en mensajeria", () => {
     assert.equal(resolveEventName({ kind: "sale", messaging: true }), "Purchase");
     assert.equal(resolveEventName({ kind: "appointment", messaging: true }), "QualifiedLead");
     assert.equal(resolveEventName({ kind: "lead", messaging: true }), "LeadSubmitted");
-    assert.equal(
-        resolveEventName({ kind: "test", configured: "Schedule", messaging: true }),
-        "Schedule",
-        "un nombre explicito de la config se respeta, aunque Meta lo rechace: es decision del operador",
-    );
+    assert.equal(resolveEventName({ kind: "test", configured: "Schedule", messaging: true }), "QualifiedLead");
 });
 
 test("parseAmount interpreta los formatos de monto del dashboard", () => {

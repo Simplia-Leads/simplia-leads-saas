@@ -4,6 +4,7 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { toJson } from "../_shared/db-typing.ts";
 import { ensureMessagingDataset } from "../_shared/meta-capi-transport.ts";
 import { normalizeMetaEventSourceUrl } from "../_shared/meta-event-source-url.ts";
+import { describeMetaCapiError } from "../_shared/meta-capi-errors.ts";
 import {
     buildCapiPayload as buildSharedCapiPayload,
     type MetaEventKind,
@@ -461,7 +462,7 @@ const sendPayloadToMeta = async (config: UnknownRecord, payload: UnknownRecord) 
     const text = await response.text();
     const body = text ? JSON.parse(text) : {};
     if (!response.ok) {
-        throw new Error(`Meta CAPI falló: ${response.status} ${text.slice(0, 700)}`);
+        throw new Error(describeMetaCapiError(response.status, text));
     }
     return body;
 };

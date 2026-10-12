@@ -35,6 +35,14 @@ El campo acepta `www.tunegocio.com`, `tunegocio.com/ruta` o una URL completa `ht
 
 Esto corrige el error «El event_source_url debe ser una URL válida» que aparecía al escribir un dominio sin `https://`. Antes el formulario lo admitía visualmente y `meta-capi` ejecutaba `new URL()` sobre el texto sin completarlo. La misma normalización se aplica al dato pendiente del onboarding y al copiarlo durante la activación. El servidor valida antes de intentar crear el conjunto de datos de WhatsApp para evitar efectos externos si el sitio es inválido. La regla pura está en `src/domain/meta/metaEventSourceUrl.ts` y su espejo Edge en `_shared/meta-event-source-url.ts`, con casos de paridad en `tests/features/metaCapiPayload.test.mjs`.
 
+### Prueba que devuelve «Bad signature»
+
+`OAuthException` código 190 y mensaje «Bad signature» es una negativa de Meta al **token de acceso** que recibió en `/{dataset-id}/events`. No indica que el código de evento de prueba sea incorrecto. El guardado antiguo solo comprobaba que el token tuviera más de 20 caracteres, así que podía marcar la configuración como guardada sin verificar sus credenciales.
+
+También había una inconsistencia local durante la migración al Vault: el guardado escribía la columna `cw.meta_capi_configs.access_token` y luego intentaba sincronizar el secreto en Vault sin bloquear el éxito si fallaba; el envío leía primero Vault, por lo que podía usar un token anterior. Mientras la columna siga activa (Release 1), el envío ahora prefiere el valor de esa columna y repara Vault cuando difieren. Si Meta aún responde 190, se muestra un mensaje claro para volver a pegar el token de Conversions API del conjunto de datos indicado y probar. La interfaz no muestra la respuesta JSON ni el identificador de rastreo de Meta. Esto también protege el barrido automático, que comparte la resolución del token.
+
+La prueba por WhatsApp usa `QualifiedLead` cuando está activo el conjunto de datos de mensajería; el anterior nombre `Schedule` de la configuración web era rechazado para ese tipo de conjunto. No se cambian los nombres de los eventos reales de cita o venta. **La prueba solo confirma recepción si Meta responde satisfactoriamente**; sin un nuevo clic de un usuario autenticado no puede certificarse el token real desde el repositorio.
+
 Lo que **ya no existe**: el diálogo «Configurar campañas» de Tendencias (ahora es un enlace aquí) y el acordeón «Configurar API CAPI» de Seguimiento → «Configurar flujo humano».
 
 ## 3. Qué pasa si no se configura
@@ -152,13 +160,15 @@ Por eso el panel pide **un solo dato opcional, la cuenta de WhatsApp**, y el ser
 |---|---|
 | `whatsapp_business_account_id` | la cuenta que escribe el negocio; viaja además dentro de `user_data` |
 | `messaging_dataset_id` | el conjunto resuelto; vacío = todo sale al conjunto web, como antes |
-| `page_id` | solo para Instagram y Messenger |
+| `page_id` | campo heredado que permanece guardado, pero no interviene en el envío actual de Instagram o Messenger; se retiró del formulario del negocio para no pedir un dato sin efecto |
 
 Reglas que impone Meta y que el código ya respeta:
 
 - En mensajería los nombres de evento son otros: `Purchase`, `LeadSubmitted`, `QualifiedLead`, `ViewContent`. **`Schedule` se rechaza** (subcódigo 2804066), así que una cita de WhatsApp sale como `QualifiedLead`.
 - `ctwa_clid` viaja **sin hashear** (es el identificador del clic, no un dato personal), junto con `whatsapp_business_account_id`.
 - **Instagram y Messenger se quedan en el conjunto web**: ese conjunto cuelga de la cuenta de WhatsApp y no tiene página vinculada.
+- El ID que se pide es el de la **cuenta de WhatsApp Business (WABA)**: en Meta Business Suite → Configuración del negocio → Cuentas → Cuentas de WhatsApp → seleccionar cuenta → copiar ID. No es el ID del portafolio empresarial ni el número de teléfono. El ID de una página se consulta en Configuración del negocio → Cuentas → Páginas, pero no hace falta para la atribución de WhatsApp ni habilita hoy la atribución de Instagram/Messenger.
+- La interfaz muestra el estado y, si existe, el ID del conjunto vinculado. Al guardar se consulta o crea ese conjunto dentro de la cuenta WABA de Meta. Quitar el ID de WABA y guardar deja de usarlo en SimpliaLeads, **sin eliminar el activo de Meta**. El negocio puede revisar sus fuentes en el Administrador de eventos de Meta. Desactivar «Enviar eventos a Meta» o revocar el token detiene el envío desde esta integración.
 - Una venta de WhatsApp sin monto no puede ser `Purchase`; cae al conjunto web en lugar de perderse.
 
 La ayuda del campo (el botón ⓘ) vive en `src/components/meta/MetaWhatsAppAttributionInfo.tsx` y es **el mismo texto en los cuatro despliegues del CRM**, para que Soporte explique una sola cosa: para qué sirve, con un ejemplo; de dónde se copia el número; y los tres pasos en Meta Business Suite si falta el permiso del token.

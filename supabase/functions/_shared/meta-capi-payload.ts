@@ -164,6 +164,9 @@ export const resolveEventName = (params: {
     const explicit = normalizeEventName(params.explicit, messaging);
     if (explicit) return explicit;
 
+    // «Schedule» es válido para web, pero Meta lo rechaza en mensajería.
+    if (params.kind === "test" && messaging) return "QualifiedLead";
+
     const mapped = messaging
         ? MESSAGING_EVENT_BY_KIND[params.kind]
         : STANDARD_EVENT_BY_KIND[params.kind];

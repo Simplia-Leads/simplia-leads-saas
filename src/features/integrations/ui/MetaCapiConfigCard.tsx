@@ -322,7 +322,7 @@ export const MetaCapiConfigCard = () => {
                     {/*
                       * Atribución de WhatsApp. Un evento que nace en una conversación de WhatsApp
                       * solo se puede atribuir al anuncio de clic a WhatsApp si viaja a un conjunto
-                      * de datos creado sobre la cuenta de WhatsApp Business. Sin estos dos campos
+                      * de datos creado sobre la cuenta de WhatsApp Business. Sin ese vínculo
                       * el evento se envía igual, pero como `chat` al conjunto de datos web y Meta
                       * no lo puede cruzar con la campaña.
                       */}
@@ -335,15 +335,16 @@ export const MetaCapiConfigCard = () => {
                                     <MetaWhatsAppAttributionInfo />
                                 </div>
                                 <p className="mt-1 text-xs text-muted-foreground">
-                                    Si llenas la cuenta de WhatsApp, Meta puede relacionar cada cita y cada venta con
-                                    el anuncio del que salió el cliente. Si lo dejas vacío funciona igual que hoy: las
-                                    citas y ventas se le avisan a Meta, pero sin saber de qué anuncio vinieron.
+                                    Para atribuir citas y ventas a anuncios que abren WhatsApp, escribe el ID de tu
+                                    cuenta de WhatsApp Business. Es distinto del ID del portafolio empresarial, del
+                                    número de teléfono y del ID de la página. Puedes dejarlo vacío: los eventos se
+                                    siguen enviando, aunque sin esa atribución.
                                 </p>
                             </div>
                         </div>
-                        <div className="mt-3 grid gap-4 lg:grid-cols-3">
+                        <div className="mt-3 grid gap-4 lg:grid-cols-2">
                             <div className={fieldClassName}>
-                                <Label htmlFor="meta-capi-waba-id">Cuenta de WhatsApp</Label>
+                                <Label htmlFor="meta-capi-waba-id">ID de la cuenta de WhatsApp Business</Label>
                                 <Input
                                     id="meta-capi-waba-id"
                                     value={form.whatsappBusinessAccountId || ""}
@@ -352,32 +353,32 @@ export const MetaCapiConfigCard = () => {
                                     disabled={configLoading || savingConfig}
                                 />
                                 <p className="text-xs text-muted-foreground">
-                                    Meta Business Suite → Configuración del negocio → Cuentas de WhatsApp.
+                                    Meta Business Suite → Configuración del negocio → Cuentas → Cuentas de WhatsApp.
+                                    Selecciona la cuenta y copia el ID que aparece bajo su nombre.
                                 </p>
                             </div>
-                            <div className={fieldClassName}>
-                                <Label htmlFor="meta-capi-page-id">Página de Facebook</Label>
-                                <Input
-                                    id="meta-capi-page-id"
-                                    value={form.pageId || ""}
-                                    onChange={(event) => updateForm("pageId", event.target.value)}
-                                    placeholder="671071499428013"
-                                    disabled={configLoading || savingConfig}
-                                />
-                                <p className="text-xs text-muted-foreground">
-                                    Solo para conversaciones de Instagram o Messenger.
+                            <div className="rounded-md border bg-background p-3 text-sm">
+                                <p className="font-medium">Estado de la atribución de WhatsApp</p>
+                                <p className="mt-1 text-muted-foreground">
+                                    {effectiveConfig.messagingDatasetId
+                                        && form.whatsappBusinessAccountId?.trim() === effectiveConfig.whatsappBusinessAccountId
+                                        ? `Vinculada al conjunto de datos ${effectiveConfig.messagingDatasetId} de tu cuenta en Meta.`
+                                        : form.whatsappBusinessAccountId?.trim()
+                                            ? "Aún sin vincular. Guarda los cambios y revisa el resultado que aparece aquí."
+                                            : "Opcional y sin vincular. El envío básico a Meta sigue disponible."}
                                 </p>
-                            </div>
-                            <div className={fieldClassName}>
-                                <Label>Conexión con Meta</Label>
-                                <div className="flex h-10 items-center rounded-md border bg-muted/40 px-3 text-sm">
-                                    {effectiveConfig.messagingDatasetId ? "Lista" : "Se arma sola al guardar"}
-                                </div>
                                 <p className="text-xs text-muted-foreground">
-                                    La preparamos nosotros con la cuenta que pusiste; no hay nada que escribir aquí.
+                                    Al guardar, buscamos o creamos el conjunto de datos en tu cuenta de WhatsApp Business
+                                    de Meta. Si quitas el ID y guardas, dejamos de usarlo; esto no elimina el activo en
+                                    Meta. Puedes revisar tus conjuntos en el Administrador de eventos de Meta.
                                 </p>
                             </div>
                         </div>
+                        <p className="mt-3 text-xs text-muted-foreground">
+                            La página de Facebook no es necesaria para esta atribución de WhatsApp. Su ID se encuentra
+                            en Meta Business Suite → Configuración del negocio → Cuentas → Páginas; actualmente no se
+                            utiliza para vincular eventos de Instagram o Messenger en esta integración.
+                        </p>
                         {messagingDatasetNotice ? (
                             <Alert className="mt-3">
                                 <AlertDescription>{messagingDatasetNotice}</AlertDescription>
