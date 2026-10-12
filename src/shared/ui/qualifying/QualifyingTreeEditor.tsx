@@ -303,9 +303,9 @@ export const QualifyingTreeEditor = ({ value, onChange, catalogItemNames = [], n
                     <div className="space-y-2 rounded-lg border border-[#DFDDED] bg-white p-4 text-sm text-[#5F6F8C]">
                         <strong className="text-[#071D4F]">Qué significa cada resultado</strong>
                         <p><strong>Puede continuar hacia la agenda:</strong> terminó su rama; el asistente pide los datos obligatorios y luego ofrece horarios.</p>
-                        <p><strong>Pasa al equipo humano:</strong> el asistente avisa al visitante que un asesor revisará su caso, asigna la conversación al equipo de atención y pausa la reserva automática. También envía un aviso al correo de <strong>Ajustes → Notificaciones → Leads con dudas / piden asesor</strong>, si está configurado y el correo del negocio está conectado. Una persona del equipo abre la conversación y continúa el seguimiento.</p>
+                        <p><strong>Pasa al equipo humano:</strong> el asistente avisa al visitante, asigna la conversación al equipo y pausa la reserva automática. También envía un aviso al correo configurado para que una persona del equipo abra la conversación y continúe el seguimiento.</p>
                         <p><strong>No aplica:</strong> el asistente informa que esta solicitud no encaja y no ofrece reserva.</p>
-                        <p className="rounded-md bg-[#F5F5F8] p-2"><strong>Ejemplo:</strong> alguien pide un seguro de salud para su pareja y la rama acaba en «Pasa al equipo humano». El visitante recibe un mensaje; el equipo recibe la conversación y un correo con un enlace para abrirla. El asistente deja de ofrecer horarios y un asesor continúa el seguimiento.</p>
+                        <p className="rounded-md bg-[#F5F5F8] p-2"><strong>Ejemplo:</strong> si un caso necesita revisión, el visitante recibe un mensaje y el equipo recibe un aviso para continuar la conversación.</p>
                     </div>
                     <div className="space-y-4">
                         {orderedQuestions.map(({ question, index: questionIndex }) => {
