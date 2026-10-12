@@ -298,6 +298,13 @@ export const QualifyingTreeEditor = ({ value, onChange, catalogItemNames = [], n
                         de las flechas de cada respuesta: puede saltar de P1 a P3 sin hacer P2. Abre una pregunta con
                         la flecha para editarla y conecta cada pregunta nueva con la rama que corresponda.
                     </p>
+                    <p className="rounded-lg border border-[#DFDDED] bg-white p-3 text-sm text-[#5F6F8C]">
+                        <strong className="text-[#071D4F]">¿Qué hace «Derivar a una persona»?</strong> Cuando este árbol
+                        esté publicado y su motor activo, el asistente avisa al visitante, asigna la conversación al
+                        equipo humano configurado en Chatwoot y la deja abierta. La agenda automática se detiene.
+                        Esta salida no envía un correo a las direcciones de Notificaciones;
+                        las alertas que reciba cada agente dependen de sus ajustes en Chatwoot.
+                    </p>
                     <div className="space-y-4">
                         {orderedQuestions.map(({ question, index: questionIndex }) => {
                             const entry = numbering?.[question.nodeKey];

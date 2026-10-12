@@ -41,6 +41,8 @@ export const LeadFieldsForm = ({
                     Se pide cada dato por separado y se guarda al recibirlo. Una duda concreta se responde primero.
                     Los datos «Al inicio» se solicitan antes de recorrer productos y preguntas filtro; solo
                     «Bloquea inicio» pausa el avance comercial. Los datos «Al agendar» se piden antes de reservar.
+                    La fecha y hora de la cita o reunión se eligen en la agenda. Al agendar, el motor pregunta los
+                    datos obligatorios; un dato opcional de esta etapa no se solicita automáticamente.
                 </CardDescription>
             </CardHeader>
             <CardContent>
@@ -55,13 +57,59 @@ export const LeadFieldsForm = ({
                         {rows.map((row, index) => (
                             <div key={index} className="flex flex-wrap items-center gap-3 rounded-lg border p-3 text-sm">
                                 {row.fieldKey === 'custom' ? (
-                                    <div className="grid gap-2 sm:grid-cols-2">
-                                        <Input aria-label="Nombre del dato personalizado" value={row.label}
-                                            placeholder="Nombre visible" onChange={(event) => updateRow(index, { label: event.target.value })} />
-                                        <Input aria-label="Clave interna del dato" value={row.customKey || ''}
-                                            placeholder="clave_interna" onChange={(event) => updateRow(index, {
-                                                customKey: event.target.value.toLowerCase().replace(/[^a-z0-9_]/g, '').slice(0, 40),
-                                            })} />
+                                    <div className="w-full space-y-3">
+                                        <div className="grid gap-1.5">
+                                            <Label htmlFor={`bot-lead-label-${index}`}>Nombre del dato que verá el cliente</Label>
+                                            <Input id={`bot-lead-label-${index}`} value={row.label}
+                                                placeholder="Ej. la cantidad de vehículos o la fecha de vencimiento de la póliza"
+                                                onChange={(event) => updateRow(index, { label: event.target.value })} />
+                                            <p className="text-xs text-muted-foreground">Escribe el dato que quieres conocer; el asistente formulará la pregunta.</p>
+                                        </div>
+                                        <div className="grid gap-3 sm:grid-cols-[minmax(220px,360px)_1fr]">
+                                            <div className="grid gap-1.5">
+                                                <Label>Tipo de respuesta</Label>
+                                                <Select value={row.valueType || 'text'} onValueChange={(value) => updateRow(index, {
+                                                    valueType: value as BotLeadField['valueType'],
+                                                    choiceOptions: value === 'choice' ? (row.choiceOptions || []) : [],
+                                                })}>
+                                                    <SelectTrigger aria-label="Tipo de respuesta"><SelectValue /></SelectTrigger>
+                                                    <SelectContent>
+                                                        <SelectItem value="text">Texto libre</SelectItem>
+                                                        <SelectItem value="number">Número</SelectItem>
+                                                        <SelectItem value="choice">Opciones predefinidas</SelectItem>
+                                                        <SelectItem value="date">Fecha de un dato del lead</SelectItem>
+                                                        {row.valueType === 'file' && <SelectItem value="file" disabled>Archivo (no disponible)</SelectItem>}
+                                                    </SelectContent>
+                                                </Select>
+                                            </div>
+                                            <p className="self-end text-xs text-muted-foreground">
+                                                {row.valueType === 'number' ? 'Para cantidades, como vehículos o personas. No lo uses para teléfonos o identificaciones.'
+                                                    : row.valueType === 'choice' ? 'Para guardar una respuesta de una lista cerrada; no cambia la ruta de preguntas filtro.'
+                                                    : row.valueType === 'date' ? 'Para una fecha del lead, como el vencimiento de una póliza. Se guarda como AAAA-MM-DD; no es la fecha de la cita o reunión.'
+                                                    : 'Para respuestas abiertas, como profesión o motivo de consulta.'}
+                                            </p>
+                                        </div>
+                                        {row.valueType === 'choice' && <div className="grid gap-1.5">
+                                            <Label htmlFor={`bot-lead-options-${index}`}>Respuestas permitidas</Label>
+                                            <Input id={`bot-lead-options-${index}`} placeholder="Ej. Individual, Familiar, Empresarial"
+                                                value={(row.choiceOptions || []).join(', ')}
+                                                onChange={(event) => updateRow(index, {
+                                                    choiceOptions: event.target.value.split(',').map((option) => option.trim()),
+                                                })} />
+                                            <p className="text-xs text-muted-foreground">Sepáralas con comas. Para dirigir a otra pregunta según la respuesta, usa Preguntas filtro.</p>
+                                        </div>}
+                                        <details className="text-xs text-muted-foreground">
+                                            <summary className="cursor-pointer">Identificador interno (avanzado)</summary>
+                                            <div className="mt-2 grid gap-1.5">
+                                                <Label htmlFor={`bot-lead-key-${index}`}>Clave para guardar el dato</Label>
+                                                <Input id={`bot-lead-key-${index}`} value={row.customKey || ''}
+                                                    placeholder="dato_1" onChange={(event) => updateRow(index, {
+                                                        customKey: event.target.value.toLowerCase().replace(/[^a-z0-9_]/g, '').slice(0, 40),
+                                                    })} />
+                                                <p>Se genera automáticamente y el cliente no la ve. Evita cambiarla después de usar el campo.</p>
+                                            </div>
+                                        </details>
+                                        {row.valueType === 'file' && <p className="text-xs text-muted-foreground">La recepción de archivos está deshabilitada. Desactiva este campo o cambia su tipo antes de guardar.</p>}
                                     </div>
                                 ) : <span className="w-40 font-medium">{row.label}</span>}
                                 <label className="flex items-center gap-2 text-xs">
@@ -87,32 +135,6 @@ export const LeadFieldsForm = ({
                                         <SelectItem value="conversation_start">Al inicio</SelectItem>
                                     </SelectContent>
                                 </Select>
-                                {row.fieldKey === 'custom' && (
-                                    <Select value={row.valueType || 'text'} onValueChange={(value) => updateRow(index, {
-                                        valueType: value as BotLeadField['valueType'],
-                                        choiceOptions: value === 'choice' ? (row.choiceOptions || []) : [],
-                                    })}>
-                                        <SelectTrigger className="w-36"><SelectValue /></SelectTrigger>
-                                        <SelectContent>
-                                            <SelectItem value="text">Texto</SelectItem>
-                                            <SelectItem value="number">Número</SelectItem>
-                                            <SelectItem value="choice">Opciones</SelectItem>
-                                            <SelectItem value="date">Fecha</SelectItem>
-                                            {row.valueType === 'file' && <SelectItem value="file" disabled>Archivo (no disponible)</SelectItem>}
-                                        </SelectContent>
-                                    </Select>
-                                )}
-                                {row.fieldKey === 'custom' && row.valueType === 'choice' && (
-                                    <Input className="min-w-56 flex-1" aria-label="Opciones separadas por coma"
-                                        placeholder="Opciones separadas por coma"
-                                        value={(row.choiceOptions || []).join(', ')}
-                                        onChange={(event) => updateRow(index, {
-                                            choiceOptions: event.target.value.split(',').map((option) => option.trim()),
-                                        })} />
-                                )}
-                                {row.fieldKey === 'custom' && row.valueType === 'file' && (
-                                    <span className="text-xs text-muted-foreground">La recepción de archivos está deshabilitada. Desactiva este campo o cambia su tipo antes de guardar.</span>
-                                )}
                                 {row.captureTiming === 'conversation_start' && row.required && (
                                     <label className="flex items-center gap-2 text-xs">
                                         <Switch
@@ -127,6 +149,9 @@ export const LeadFieldsForm = ({
                                         onClick={() => setRows((current) => current.filter((_, position) => position !== index))}>
                                         <Trash2 className="h-4 w-4" />
                                     </Button>
+                                )}
+                                {row.fieldKey === 'custom' && row.enabled && !row.required && row.captureTiming === 'when_scheduling' && (
+                                    <p className="w-full text-xs text-amber-800">Este dato opcional no se preguntará automáticamente al agendar. Márcalo obligatorio si necesitas obtenerlo en esa etapa.</p>
                                 )}
                             </div>
                         ))}

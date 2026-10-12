@@ -15,7 +15,20 @@ Una duda factual se responde primero. Después se solicitan los datos marcados *
 
 P1 es la raíz visible. El editor reordena y numera las tarjetas cuando cambia la raíz; las tarjetas son plegables y muestran las salidas. No existe un máximo conversacional que trunque la rama: esta termina al llegar a **califica**, **derivar** o **no aplica**. Se conserva un límite técnico de 20 nodos y se advierte sobre rutas largas. Una respuesta confusa a una pregunta obligatoria se reformula una vez y después se deriva; la salida de una pregunta opcional se configura expresamente como **sin respuesta**.
 
-Una salida **derivar** asigna la conversación al equipo humano y pausa la agenda automática. **No aplica** cierra esa solicitud sin reserva. **Califica** permite pedir datos y agendar, pero solo genera un SQL bajo la regla nueva si hay intención de avanzar y un contacto utilizable. Una rama terminada o una opción heredada `end_branch` no equivale a SQL. Sin árbol, una reserva confirmada o una marca humana autorizada puede generar SQL después de la hora de corte. Cada conversación se cobra a lo sumo una vez.
+Con el motor publicado y activo, una salida **derivar** envía al visitante un mensaje de traspaso, asigna la conversación al equipo humano configurado en Chatwoot y deja la conversación **abierta**. La agenda automática se pausa. La salida **no envía un correo propio** a los destinatarios configurados en Notificaciones del SaaS; cualquier aviso individual depende de la configuración de Chatwoot de los agentes del equipo. Si falla la asignación o falta un equipo válido, el workflow falla y debe revisarse en operación: no se debe prometer que alguien recibió un correo. A 2026-10-12, Prodeseg Test está en `enforce` con equipo configurado; PRODESEG real está en `off` y Coriesgos no tiene un equipo verificado. **No aplica** cierra esa solicitud sin reserva. **Califica** permite pedir datos y agendar, pero solo genera un SQL bajo la regla nueva si hay intención de avanzar y un contacto utilizable. Una rama terminada o una opción heredada `end_branch` no equivale a SQL. Sin árbol, una reserva confirmada o una marca humana autorizada puede generar SQL después de la hora de corte. Cada conversación se cobra a lo sumo una vez.
+
+### Datos personalizados: qué significa cada campo
+
+El **nombre visible** es el dato que el asistente pide al visitante, por ejemplo «la cantidad de vehículos». El **identificador interno** (`dato_1`, etc.) se genera automáticamente, solo sirve para guardar y reconocer el valor, y el visitante no lo ve. Se movió a «Avanzado» en onboarding y ajustes; conviene no cambiarlo después de usar el dato.
+
+| Tipo | Uso | Relación con el árbol y la agenda |
+| --- | --- | --- |
+| Texto libre | Profesión o motivo de consulta. | Guarda una respuesta abierta. |
+| Número | Cantidad de vehículos o personas. | No usar para teléfono, cédula u otros identificadores; esos son texto. |
+| Opciones predefinidas | Una lista cerrada como «Individual, Familiar, Empresarial». | Guarda una selección, pero **no** cambia de pregunta ni califica. Para dirigir ramas se usan Preguntas filtro. |
+| Fecha de un dato del lead | Vencimiento de póliza o fecha de nacimiento, en formato `AAAA-MM-DD`. | Es independiente de la fecha y hora de la cita o reunión, que se eligen en Agenda. |
+
+El motor solicita automáticamente los datos **obligatorios** antes de reservar. Un dato opcional marcado «Al inicio» sí se pregunta sin bloquear; uno opcional marcado «Cuando vaya a agendar» **todavía no se pregunta automáticamente**. Ambas pantallas advierten de esta limitación. Si el negocio necesita ese dato para reservar, debe marcarlo obligatorio. Los campos Archivo siguen deshabilitados.
 
 ## Prodeseg Test: corrección aplicada
 

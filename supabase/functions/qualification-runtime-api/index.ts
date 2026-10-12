@@ -43,6 +43,8 @@ const fieldQuestion = (field: LeadField) => field.valueType === "file"
     ? `Para continuar, sube ${fieldLabel(field)} mediante el enlace privado que te enviaré.`
     : field.valueType === "choice"
     ? `¿Cuál es ${fieldLabel(field)}? Opciones: ${(field.choiceOptions || []).join(", ")}.`
+    : field.valueType === "date"
+    ? `¿Cuál es ${fieldLabel(field)}? Indica la fecha en formato AAAA-MM-DD.`
     : `¿Cuál es ${fieldLabel(field)}?`;
 const validateLeadValue = (field: LeadField, value: string): string | null => {
     const key = leadFieldKey(field);

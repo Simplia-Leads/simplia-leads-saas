@@ -2319,7 +2319,7 @@ const LeadFieldsStep = ({ project, onSaved }: { project: OnboardingBreProjectV1;
     return (
         <div className="space-y-6">
             {mutation.isPending && <LoadingOverlay />}
-            <div><h2 className="text-2xl font-bold">Datos que pedirá el asistente al lead</h2><p className="mt-1 text-muted-foreground">Aquí se configuran nombre, teléfono, correo y otros datos del lead. Fecha y hora se piden en el flujo de agenda.</p></div>
+            <div><h2 className="text-2xl font-bold">Datos que pedirá el asistente al lead</h2><p className="mt-1 text-muted-foreground">Aquí se configuran nombre, teléfono, correo y otros datos del lead. La fecha y hora de la cita o reunión se eligen aparte, en la agenda. Al agendar, el motor pregunta los datos obligatorios; un dato opcional de esta etapa no se solicita automáticamente.</p></div>
             <Alert><FileText className="h-4 w-4" /><AlertTitle>Orden del diálogo</AlertTitle><AlertDescription>Una duda concreta sobre productos se responde primero. Los datos «Al inicio» se piden después, uno por uno; solo «Bloquear flujo» pausa el avance comercial, sin impedir respuestas informativas. Si el lead pide cotización, asesoría o agenda, recorre la rama de preguntas filtro. Los datos «Cuando vaya a agendar» se solicitan antes de reservar. Un dato ya recibido no se repite.</AlertDescription></Alert>
             <Alert><FileText className="h-4 w-4" /><AlertTitle>Regla por canal</AlertTitle><AlertDescription>Si el lead viene de WhatsApp, el asistente no pedirá teléfono salvo que lo marques estrictamente obligatorio.</AlertDescription></Alert>
             <Card className="shadow-card animate-fade-in"><CardHeader><div className="flex items-start justify-between"><div><CardTitle>Campos de captura</CardTitle><CardDescription>Activa campos, define si son obligatorios y cuándo deben bloquear el flujo.</CardDescription></div><InfoSeal info={OPERATIONAL_INFO_SEALS.leadFields} /></div></CardHeader><CardContent className="space-y-3">{fields.map((field, index) => {
@@ -2329,36 +2329,59 @@ const LeadFieldsStep = ({ project, onSaved }: { project: OnboardingBreProjectV1;
                 const asksAtStart = field.captureTiming === "conversation_start";
                 return (
                     <div key={`${field.fieldKey}-${index}`} className="grid animate-fade-in gap-3 rounded-lg border p-3 shadow-card transition-all duration-300 hover:shadow-card-hover md:grid-cols-[1fr_120px_140px]" style={staggerDelay(index)}>
-                        <Input
-                            value={field.label}
-                            readOnly={!isCustom}
-                            disabled={!isCustom}
-                            onChange={(event) => updateField(index, { label: event.target.value })}
-                        />
-                        {isCustom && <div className="md:col-span-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
-                            <Input aria-label="Clave interna" value={field.customKey || ""} placeholder="clave_interna"
-                                onChange={(event) => updateField(index, {
-                                    customKey: event.target.value.toLowerCase().replace(/[^a-z0-9_]/g, "").slice(0, 40),
-                                })} />
-                            <Select value={field.valueType || "text"} onValueChange={(value) => updateField(index, {
-                                valueType: value as BreLeadCaptureFieldV1["valueType"],
-                                choiceOptions: value === "choice" ? (field.choiceOptions || []) : [],
-                            })}>
-                                <SelectTrigger><SelectValue /></SelectTrigger>
-                                <SelectContent>
-                                    <SelectItem value="text">Texto</SelectItem><SelectItem value="number">Número</SelectItem>
-                                    <SelectItem value="choice">Opciones</SelectItem><SelectItem value="date">Fecha</SelectItem>
-                                    {field.valueType === "file" && <SelectItem value="file" disabled>Archivo (no disponible)</SelectItem>}
-                                </SelectContent>
-                            </Select>
-                            {field.valueType === "choice" && <Input aria-label="Opciones separadas por coma"
-                                placeholder="Opciones separadas por coma" value={(field.choiceOptions || []).join(", ")}
-                                onChange={(event) => updateField(index, {
-                                    choiceOptions: event.target.value.split(",").map((option) => option.trim()),
-                                })} />}
+                        {isCustom ? <div className="md:col-span-3 space-y-3">
+                            <div className="grid gap-1.5">
+                                <Label htmlFor={`lead-label-${index}`}>Nombre del dato que verá el cliente</Label>
+                                <Input id={`lead-label-${index}`} value={field.label}
+                                    placeholder="Ej. la cantidad de vehículos o la fecha de vencimiento de la póliza"
+                                    onChange={(event) => updateField(index, { label: event.target.value })} />
+                                <p className="text-xs text-muted-foreground">Escribe solo el dato que quieres conocer; el asistente formulará la pregunta.</p>
+                            </div>
+                            <div className="grid gap-3 sm:grid-cols-[minmax(220px,360px)_1fr]">
+                                <div className="grid gap-1.5">
+                                    <Label>Tipo de respuesta</Label>
+                                    <Select value={field.valueType || "text"} onValueChange={(value) => updateField(index, {
+                                        valueType: value as BreLeadCaptureFieldV1["valueType"],
+                                        choiceOptions: value === "choice" ? (field.choiceOptions || []) : [],
+                                    })}>
+                                        <SelectTrigger aria-label="Tipo de respuesta"><SelectValue /></SelectTrigger>
+                                        <SelectContent>
+                                            <SelectItem value="text">Texto libre</SelectItem><SelectItem value="number">Número</SelectItem>
+                                            <SelectItem value="choice">Opciones predefinidas</SelectItem><SelectItem value="date">Fecha de un dato del lead</SelectItem>
+                                            {field.valueType === "file" && <SelectItem value="file" disabled>Archivo (no disponible)</SelectItem>}
+                                        </SelectContent>
+                                    </Select>
+                                </div>
+                                <p className="self-end text-xs text-muted-foreground">
+                                    {field.valueType === "number" ? "Para cantidades, como número de vehículos o personas. No lo uses para teléfonos o identificaciones."
+                                        : field.valueType === "choice" ? "Para guardar una respuesta de una lista cerrada; no cambia la ruta de preguntas filtro."
+                                        : field.valueType === "date" ? "Para una fecha propia del lead, como el vencimiento de una póliza. Se guarda como AAAA-MM-DD; no es la fecha de la cita o reunión."
+                                        : "Para respuestas abiertas, como profesión o motivo de consulta."}
+                                </p>
+                            </div>
+                            {field.valueType === "choice" && <div className="grid gap-1.5">
+                                <Label htmlFor={`lead-options-${index}`}>Respuestas permitidas</Label>
+                                <Input id={`lead-options-${index}`} placeholder="Ej. Individual, Familiar, Empresarial"
+                                    value={(field.choiceOptions || []).join(", ")}
+                                    onChange={(event) => updateField(index, {
+                                        choiceOptions: event.target.value.split(",").map((option) => option.trim()),
+                                    })} />
+                                <p className="text-xs text-muted-foreground">Sepáralas con comas. El cliente elegirá una; si la respuesta decide otra ruta, usa Preguntas filtro.</p>
+                            </div>}
+                            <details className="text-xs text-muted-foreground">
+                                <summary className="cursor-pointer">Identificador interno (avanzado)</summary>
+                                <div className="mt-2 grid gap-1.5">
+                                    <Label htmlFor={`lead-key-${index}`}>Clave para guardar el dato</Label>
+                                    <Input id={`lead-key-${index}`} value={field.customKey || ""} placeholder="dato_1"
+                                        onChange={(event) => updateField(index, {
+                                            customKey: event.target.value.toLowerCase().replace(/[^a-z0-9_]/g, "").slice(0, 40),
+                                        })} />
+                                    <p>Se genera automáticamente y el cliente no la ve. Evita cambiarla después de usar el campo.</p>
+                                </div>
+                            </details>
                             <Button type="button" variant="ghost" onClick={() => setFields((current) => current.filter((_, position) => position !== index))}>Quitar dato</Button>
-                            {field.valueType === "file" && <p className="sm:col-span-2 lg:col-span-4 text-xs text-muted-foreground">La recepción de archivos está deshabilitada. Desactiva este campo o cambia su tipo antes de continuar.</p>}
-                        </div>}
+                            {field.valueType === "file" && <p className="text-xs text-muted-foreground">La recepción de archivos está deshabilitada. Desactiva este campo o cambia su tipo antes de continuar.</p>}
+                        </div> : <Input value={field.label} readOnly disabled aria-label={field.label} />}
                         <label className="flex items-center gap-2 text-sm"><Checkbox checked={field.enabled} disabled={isLocked || (field.valueType === "file" && !field.enabled)} onCheckedChange={(checked) => updateField(index, { enabled: Boolean(checked), required: checked ? field.required : false })} />Activo</label>
                         <label className="flex items-center gap-2 text-sm"><Checkbox checked={field.required} disabled={!field.enabled || isLocked} onCheckedChange={(checked) => updateField(index, { required: Boolean(checked) })} />Obligatorio</label>
                         <p className="md:col-span-3 text-xs text-muted-foreground">{field.reason}{isLocked && " Obligatorio para reuniones: no se puede desactivar."}</p>
@@ -2385,9 +2408,13 @@ const LeadFieldsStep = ({ project, onSaved }: { project: OnboardingBreProjectV1;
                                             </span>
                                         </label>
                                     </div>
-                                ) : !field.required ? (
+                                ) : !field.required && asksAtStart ? (
                                     <div className="rounded-lg border bg-background p-3 text-sm text-muted-foreground">
                                         Este dato se pedirá al inicio como dato opcional. Si el usuario no lo entrega, el asistente continuará el flujo y no lo usará como bloqueo.
+                                    </div>
+                                ) : !field.required ? (
+                                    <div className="rounded-lg border bg-background p-3 text-sm text-muted-foreground">
+                                        Un dato opcional configurado «Cuando vaya a agendar» no se pregunta automáticamente. Si necesitas obtenerlo en esa etapa, márcalo como obligatorio.
                                     </div>
                                 ) : (
                                     <div className="rounded-lg border bg-background p-3 text-sm text-muted-foreground">
