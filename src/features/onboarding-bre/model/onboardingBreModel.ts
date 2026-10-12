@@ -109,8 +109,10 @@ export const EMOJI_MODE_OPTIONS = [
 
 export const normalizeLeadCaptureFieldLabel = (field: BreLeadCaptureFieldV1): BreLeadCaptureFieldV1 => ({
     ...field,
-    captureTiming: field.enabled && field.captureTiming === "conversation_start" ? "conversation_start" : "when_scheduling",
-    blocksEarlyFlow: Boolean(field.enabled && field.required && field.captureTiming === "conversation_start" && field.blocksEarlyFlow),
+    captureTiming: field.enabled && ["full_name", "national_id"].includes(field.fieldKey) && field.captureTiming === "conversation_start" ? "conversation_start" : "when_scheduling",
+    blocksEarlyFlow: Boolean(field.enabled && field.required && ["full_name", "national_id"].includes(field.fieldKey) && field.captureTiming === "conversation_start" && field.blocksEarlyFlow),
+    valueType: field.fieldKey === "custom" && !["text", "number"].includes(field.valueType || "text") ? "text" : field.valueType,
+    choiceOptions: field.fieldKey === "custom" ? [] : field.choiceOptions,
     label: field.fieldKey === "full_name"
         ? "Nombre completo"
         : field.fieldKey === "phone"

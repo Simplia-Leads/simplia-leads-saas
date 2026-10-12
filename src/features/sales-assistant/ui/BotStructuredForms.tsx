@@ -27,7 +27,13 @@ export const LeadFieldsForm = ({
     saving,
     onSave,
 }: { leadFields: BotLeadField[]; saving: boolean; onSave: SaveHandler }) => {
-    const [rows, setRows] = useState<BotLeadField[]>(leadFields);
+    const [rows, setRows] = useState<BotLeadField[]>(() => leadFields.map((row) => ({
+        ...row,
+        captureTiming: ['full_name', 'national_id'].includes(row.fieldKey) ? row.captureTiming : 'when_scheduling',
+        blocksEarlyFlow: ['full_name', 'national_id'].includes(row.fieldKey) ? row.blocksEarlyFlow : false,
+        valueType: row.fieldKey === 'custom' && !['text', 'number'].includes(row.valueType || 'text') ? 'text' : row.valueType,
+        choiceOptions: row.fieldKey === 'custom' ? [] : row.choiceOptions,
+    })));
 
     const updateRow = (index: number, patch: Partial<BotLeadField>) => {
         setRows((prev) => prev.map((row, i) => (i === index ? { ...row, ...patch } : row)));
@@ -39,7 +45,7 @@ export const LeadFieldsForm = ({
                 <CardTitle className="text-base">Datos del lead</CardTitle>
                 <CardDescription>
                     Se pide cada dato por separado y se guarda al recibirlo. Una duda concreta se responde primero.
-                    Los datos «Al inicio» se solicitan antes de recorrer productos y preguntas filtro; solo
+                    Solo nombre completo e identificación pueden pedirse «Al inicio», antes de las preguntas filtro; solo
                     «Bloquea inicio» pausa el avance comercial. Los datos «Al agendar» se piden antes de reservar.
                     La fecha y hora de la cita o reunión se eligen en la agenda. Al agendar, el motor pregunta los
                     datos obligatorios; un dato opcional de esta etapa no se solicita automáticamente.
@@ -61,7 +67,7 @@ export const LeadFieldsForm = ({
                                         <div className="grid gap-1.5">
                                             <Label htmlFor={`bot-lead-label-${index}`}>Nombre del dato que verá el cliente</Label>
                                             <Input id={`bot-lead-label-${index}`} value={row.label}
-                                                placeholder="Ej. la cantidad de vehículos o la fecha de vencimiento de la póliza"
+                                                placeholder="Ej. profesión o cantidad de vehículos"
                                                 onChange={(event) => updateRow(index, { label: event.target.value })} />
                                             <p className="text-xs text-muted-foreground">Escribe el dato que quieres conocer; el asistente formulará la pregunta.</p>
                                         </div>
@@ -76,40 +82,14 @@ export const LeadFieldsForm = ({
                                                     <SelectContent>
                                                         <SelectItem value="text">Texto libre</SelectItem>
                                                         <SelectItem value="number">Número</SelectItem>
-                                                        <SelectItem value="choice">Opciones predefinidas</SelectItem>
-                                                        <SelectItem value="date">Fecha de un dato del lead</SelectItem>
-                                                        {row.valueType === 'file' && <SelectItem value="file" disabled>Archivo (no disponible)</SelectItem>}
                                                     </SelectContent>
                                                 </Select>
                                             </div>
                                             <p className="self-end text-xs text-muted-foreground">
                                                 {row.valueType === 'number' ? 'Para cantidades, como vehículos o personas. No lo uses para teléfonos o identificaciones.'
-                                                    : row.valueType === 'choice' ? 'Para guardar una respuesta de una lista cerrada; no cambia la ruta de preguntas filtro.'
-                                                    : row.valueType === 'date' ? 'Para una fecha del lead, como el vencimiento de una póliza. Se guarda como AAAA-MM-DD; no es la fecha de la cita o reunión.'
                                                     : 'Para respuestas abiertas, como profesión o motivo de consulta.'}
                                             </p>
                                         </div>
-                                        {row.valueType === 'choice' && <div className="grid gap-1.5">
-                                            <Label htmlFor={`bot-lead-options-${index}`}>Respuestas permitidas</Label>
-                                            <Input id={`bot-lead-options-${index}`} placeholder="Ej. Individual, Familiar, Empresarial"
-                                                value={(row.choiceOptions || []).join(', ')}
-                                                onChange={(event) => updateRow(index, {
-                                                    choiceOptions: event.target.value.split(',').map((option) => option.trim()),
-                                                })} />
-                                            <p className="text-xs text-muted-foreground">Sepáralas con comas. Para dirigir a otra pregunta según la respuesta, usa Preguntas filtro.</p>
-                                        </div>}
-                                        <details className="text-xs text-muted-foreground">
-                                            <summary className="cursor-pointer">Identificador interno (avanzado)</summary>
-                                            <div className="mt-2 grid gap-1.5">
-                                                <Label htmlFor={`bot-lead-key-${index}`}>Clave para guardar el dato</Label>
-                                                <Input id={`bot-lead-key-${index}`} value={row.customKey || ''}
-                                                    placeholder="dato_1" onChange={(event) => updateRow(index, {
-                                                        customKey: event.target.value.toLowerCase().replace(/[^a-z0-9_]/g, '').slice(0, 40),
-                                                    })} />
-                                                <p>Se genera automáticamente y el cliente no la ve. Evita cambiarla después de usar el campo.</p>
-                                            </div>
-                                        </details>
-                                        {row.valueType === 'file' && <p className="text-xs text-muted-foreground">La recepción de archivos está deshabilitada. Desactiva este campo o cambia su tipo antes de guardar.</p>}
                                     </div>
                                 ) : <span className="w-40 font-medium">{row.label}</span>}
                                 <label className="flex items-center gap-2 text-xs">
@@ -125,7 +105,7 @@ export const LeadFieldsForm = ({
                                     />
                                     Obligatorio
                                 </label>
-                                <Select
+                                {['full_name', 'national_id'].includes(row.fieldKey) ? <Select
                                     value={row.captureTiming}
                                     onValueChange={(value) => updateRow(index, { captureTiming: value as BotLeadField['captureTiming'] })}
                                 >
@@ -134,8 +114,8 @@ export const LeadFieldsForm = ({
                                         <SelectItem value="when_scheduling">Al agendar</SelectItem>
                                         <SelectItem value="conversation_start">Al inicio</SelectItem>
                                     </SelectContent>
-                                </Select>
-                                {row.captureTiming === 'conversation_start' && row.required && (
+                                </Select> : <span className="text-xs text-muted-foreground">Se pide al avanzar hacia la agenda si es obligatorio.</span>}
+                                {['full_name', 'national_id'].includes(row.fieldKey) && row.captureTiming === 'conversation_start' && row.required && (
                                     <label className="flex items-center gap-2 text-xs">
                                         <Switch
                                             checked={row.blocksEarlyFlow}
@@ -156,11 +136,16 @@ export const LeadFieldsForm = ({
                             </div>
                         ))}
                     </div>
-                    <Button type="button" variant="outline" size="sm" onClick={() => setRows((current) => [...current, {
-                        fieldKey: 'custom', customKey: `dato_${current.filter((row) => row.fieldKey === 'custom').length + 1}`,
-                        label: '', enabled: true, required: false, captureTiming: 'when_scheduling',
-                        blocksEarlyFlow: false, reason: null, valueType: 'text', choiceOptions: [], isSensitive: false,
-                    }])}>
+                    <Button type="button" variant="outline" size="sm" onClick={() => setRows((current) => {
+                        const taken = new Set(current.map((row) => row.customKey));
+                        let number = 1;
+                        while (taken.has(`dato_${number}`)) number += 1;
+                        return [...current, {
+                            fieldKey: 'custom', customKey: `dato_${number}`,
+                            label: '', enabled: true, required: false, captureTiming: 'when_scheduling',
+                            blocksEarlyFlow: false, reason: null, valueType: 'text', choiceOptions: [], isSensitive: false,
+                        }];
+                    })}>
                         <Plus className="mr-2 h-4 w-4" /> Agregar dato personalizado
                     </Button>
                     <SaveButton saving={saving} disabled={!rows.some((row) => row.enabled)} />

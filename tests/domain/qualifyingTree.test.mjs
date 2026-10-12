@@ -184,16 +184,14 @@ test("bloqueante detiene el agendamiento solo si la conversación llegó al nodo
     assert.match(block, /detienen el agendamiento SOLO si llegaste a ellas/);
 });
 
-test("las opciones se presentan numeradas y se aceptan por número o por texto", () => {
-    // El bloque prohibía el menú numerado y dejaba al modelo redactar la
-    // pregunta a su aire: cada corrida enumeraba distinto, o no enumeraba, y el
-    // cliente no tenía forma barata de contestar.
+test("las opciones se presentan sin números y se aceptan números escritos espontáneamente", () => {
     const block = buildQualifyingTreeBlock(arbolConcesionaria());
-    assert.match(block, /lista de opciones NUMERADA/);
+    assert.match(block, /Preséntalas en una frase o con viñetas SIN números/);
+    assert.match(block, /Nunca digas «responde con el número o el nombre de la opción»/);
     assert.match(block, /^ {6}1\. SUV$/m);
     assert.match(block, /^ {6}2\. Sedán$/m);
     assert.match(block, /- Si responde «1» o «SUV»/);
-    assert.doesNotMatch(block, /menú numerado/);
+    assert.doesNotMatch(block, /lista de opciones NUMERADA/);
 });
 
 test("una pregunta de varias opciones se lo dice al cliente", () => {
@@ -201,7 +199,7 @@ test("una pregunta de varias opciones se lo dice al cliente", () => {
     tree.questions[0].answerKind = "multi_choice";
     const block = buildQualifyingTreeBlock(tree);
     assert.match(block, /VARIAS opciones a la vez/);
-    assert.match(block, /puede escoger más de una/);
+    assert.match(block, /puede mencionar más de una/);
     // Una respuesta múltiple puede activar transiciones incompatibles: sin
     // regla explícita el modelo elegía una al azar.
     assert.match(block, /Si las opciones elegidas llevan a destinos distintos, pregunta cuál atender primero/);

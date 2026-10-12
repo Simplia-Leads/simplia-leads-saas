@@ -147,8 +147,8 @@ se llama **"Bloqueante si no responde ni escoge una de las opciones"**:
 
 | | El cliente responde algo que no encaja |
 |---|---|
-| **Bloqueante** | El asistente reformula, repite la lista numerada y **no pide datos, sede, fecha ni hora ni confirma** hasta obtener una respuesta válida. Si tras dos intentos deja claro que ninguna opción le sirve, responde con `PLANTILLA_NO_APLICA` y no ofrece agenda. |
-| **No bloqueante** | **No reformula ni insiste**: da la pregunta por perdida de inmediato y continúa con el agendamiento (revisado 2026-08-24: reformular una vez antes de rendirse la hacía indistinguible de una bloqueante para el cliente). |
+| **Bloqueante** | El asistente reformula una vez y vuelve a mencionar las alternativas sin numerarlas. Tras un segundo intento sin respuesta clara, pasa al equipo humano y **no ofrece agenda automática**. |
+| **No bloqueante** | **No reformula ni insiste**: sigue la flecha explícita «sin respuesta» (otra pregunta, agenda, equipo humano o no aplica). |
 
 La columna sigue llamándose `is_required` en `bre.qualifying_questions`: renombrarla
 habría tocado el compilador, el espejo Deno y tres tests para no cambiar ningún
@@ -183,30 +183,29 @@ usa el resto de este prompt.
 ```
 P1. ¿Qué tratamiento te interesa?   [BLOQUEANTE]
     Tipo de respuesta: UNA sola opción.
-    Muéstrale esta lista tal cual, numerada y en este orden:
+    Alternativas internas, en este orden. Preséntalas en una frase o con viñetas sin números:
       1. Ortodoncia invisible
       2. Limpieza dental
     Transiciones:
     - Si responde «1» o «Ortodoncia invisible» -> producto_interes = "Ortodoncia invisible" -> ir a P2
-    - Si responde «2» o «Limpieza dental» -> producto_interes = "Limpieza dental profunda" -> FIN DE RAMA
-    - SIN COINCIDENCIA -> vuelve a preguntar reformulando y repite la lista numerada. Esta pregunta es BLOQUEANTE: …
+    - Si responde «2» o «Limpieza dental» -> producto_interes = "Limpieza dental profunda" -> CALIFICA o pasa al equipo humano, según la salida configurada
+    - SIN COINCIDENCIA -> reformula una vez sin números; tras el segundo intento, pasa al equipo humano
 ```
 
-**Las opciones se muestran numeradas y se aceptan por número o por intención**
-(revisado 2026-08-24). El bloque decía literalmente *"nunca muestres las opciones
-como un menú numerado"* y dejaba al modelo redactar la pregunta a su manera:
-cada corrida enumeraba distinto —o no enumeraba—, y el cliente no tenía forma
-barata de contestar. Ahora la lista va numerada, en el orden del editor, y el
-bloque acepta por igual `«2»`, `«la 2»`, el texto exacto, una abreviatura o una
-frase que exprese esa intención. Un número que no existe en la lista es
-`SIN COINCIDENCIA`, no una opción inventada.
+**Presentación comercial (revisada 2026-10-12).** Los números de arriba son claves
+internas del prompt, no texto para el visitante. El bot conversa como un asesor:
+«¿Te interesa cuidar tu salud, tu vehículo o tu hogar?»; si la lista es larga,
+usa viñetas. No pide responder con un número ni con el nombre de una opción.
+El motor todavía acepta `«2»`, `«la 2»`, el texto exacto, abreviaturas o frases
+equivalentes cuando el visitante los escribe espontáneamente. Un número fuera
+de rango es `SIN COINCIDENCIA`.
 
 **Opción múltiple.** Una respuesta con varias opciones puede activar transiciones
 incompatibles, así que hay tres reglas explícitas: se guardan las capturas de
 todas las elegidas separadas por `", "`; solo descalifica si **todas** las
 elegidas descalifican; entre las opciones que no descalifican manda la
-**primera** de la lista. Así un lead que también marcó una opción válida no se
-descarta por el orden de otra respuesta.
+persona cuál desea atender primero si los destinos son incompatibles. Así un
+lead que también marcó una opción válida no se descarta por el orden del editor.
 
 **Segundo agendamiento.** Si ya se confirmó una cita y el cliente pide otra en la
 misma conversación, el árbol se recorre **de nuevo desde P1**: las respuestas

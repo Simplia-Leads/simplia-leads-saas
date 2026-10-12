@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { ArrowRight, ChevronDown, ChevronRight, Plus, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -84,7 +84,7 @@ export interface QualifyingEditorValue {
 }
 
 const ANSWER_KIND_HELP: Record<QualifyingEditorQuestion["answerKind"], string> = {
-    single_choice: "El asistente muestra la lista numerada y el cliente elige UNA. Sirve para bifurcar: cada opción puede llevar a otra pregunta distinta.",
+    single_choice: "El asistente propone las alternativas de forma natural y el cliente elige una. Cada opción puede llevar a otra pregunta.",
     multi_choice: "El asistente acepta varias respuestas. Si llevan a ramas distintas, pregunta cuál atender primero.",
     free_text: "Sin lista: el cliente escribe con sus palabras. Úsalo cuando no puedas prever las respuestas.",
 };
@@ -178,6 +178,8 @@ export const QualifyingTreeEditor = ({ value, onChange, catalogItemNames = [], n
         () => new Set(questions.filter((question) => question.isRoot).map((question) => question.nodeKey)),
     );
     const [selectedRouteId, setSelectedRouteId] = useState<string>("ruta_1");
+    const [mapOpen, setMapOpen] = useState(false);
+    const [mapExpanded, setMapExpanded] = useState<Set<string>>(() => new Set(questions.filter((question) => question.isRoot).map((question) => question.nodeKey)));
     const selectedRoute = routePreviews?.routes.find((route) => route.id === selectedRouteId)
         ?? routePreviews?.routes[0];
     const orderedQuestions = questions.map((question, index) => ({ question, index }))
@@ -189,6 +191,41 @@ export const QualifyingTreeEditor = ({ value, onChange, catalogItemNames = [], n
         else next.add(nodeKey);
         return next;
     });
+    const toggleMapNode = (nodeKey: string) => setMapExpanded((current) => {
+        const next = new Set(current);
+        if (next.has(nodeKey)) next.delete(nodeKey);
+        else next.add(nodeKey);
+        return next;
+    });
+    const resultLabel = (outcome?: string | null) => outcome === "qualify" ? "Puede continuar hacia la agenda"
+        : outcome === "disqualify" ? "No aplica: no ofrecer agenda"
+        : "Pasa al equipo humano: agenda automática pausada";
+    const mapRoot = questions.find((question) => question.isRoot);
+    const renderMapNode = (question: QualifyingEditorQuestion, trail: Set<string> = new Set()): ReactNode => {
+        const expanded = mapExpanded.has(question.nodeKey);
+        const cyclic = trail.has(question.nodeKey);
+        const nextTrail = new Set([...trail, question.nodeKey]);
+        const edges = question.answerKind === "free_text"
+            ? [{ label: "Cuando responde", outcome: question.completionOutcome, nextQuestionKey: question.nextQuestionKey }]
+            : question.options.map((option) => ({ label: option.label || "Opción sin texto", outcome: option.outcome, nextQuestionKey: option.nextQuestionKey }));
+        return <div className="rounded-xl border border-[#DFDDED] bg-white p-3 shadow-sm">
+            <button type="button" className="flex w-full items-start gap-2 text-left" onClick={() => toggleMapNode(question.nodeKey)} aria-expanded={expanded}>
+                {expanded ? <ChevronDown className="mt-0.5 h-4 w-4 shrink-0" /> : <ChevronRight className="mt-0.5 h-4 w-4 shrink-0" />}
+                <span><strong className="text-[#773AFB]">P{numbering?.[question.nodeKey]?.number ?? "?"}</strong> · {question.question || "Pregunta sin texto"}</span>
+            </button>
+            {expanded && !cyclic && <div className="ml-2 mt-3 space-y-3 border-l-2 border-[#DFDDED] pl-4">
+                {edges.map((edge, index) => {
+                    const target = edge.nextQuestionKey ? questions.find((item) => item.nodeKey === edge.nextQuestionKey) : null;
+                    return <div key={`${question.nodeKey}-${index}`} className="space-y-2">
+                        <div className="text-sm text-[#5F6F8C]"><span className="font-medium text-[#071D4F]">Si dice «{edge.label}»</span> ↓</div>
+                        {target && !nextTrail.has(target.nodeKey) ? renderMapNode(target, nextTrail)
+                            : <div className="rounded-lg bg-[#F5F5F8] px-3 py-2 text-sm font-medium text-[#071D4F]">{target ? `Vuelve a P${numbering?.[target.nodeKey]?.number ?? "?"} (revisa el ciclo)` : resultLabel(edge.outcome)}</div>}
+                    </div>;
+                })}
+                {!question.isRequired && <div className="rounded-lg bg-[#F5F5F8] px-3 py-2 text-sm">Si no responde → {question.fallbackQuestionKey ? `ir a P${numbering?.[question.fallbackQuestionKey]?.number ?? "?"}` : resultLabel(question.fallbackOutcome)}</div>}
+            </div>}
+        </div>;
+    };
 
     const update = (patch: Partial<QualifyingEditorValue>) => onChange({ ...value, ...patch });
 
@@ -298,13 +335,13 @@ export const QualifyingTreeEditor = ({ value, onChange, catalogItemNames = [], n
                         de las flechas de cada respuesta: puede saltar de P1 a P3 sin hacer P2. Abre una pregunta con
                         la flecha para editarla y conecta cada pregunta nueva con la rama que corresponda.
                     </p>
-                    <p className="rounded-lg border border-[#DFDDED] bg-white p-3 text-sm text-[#5F6F8C]">
-                        <strong className="text-[#071D4F]">¿Qué hace «Derivar a una persona»?</strong> Cuando este árbol
-                        esté publicado y su motor activo, el asistente avisa al visitante, asigna la conversación al
-                        equipo humano configurado en Chatwoot y la deja abierta. La agenda automática se detiene.
-                        Esta salida no envía un correo a las direcciones de Notificaciones;
-                        las alertas que reciba cada agente dependen de sus ajustes en Chatwoot.
-                    </p>
+                    <div className="space-y-2 rounded-lg border border-[#DFDDED] bg-white p-4 text-sm text-[#5F6F8C]">
+                        <strong className="text-[#071D4F]">Qué significa cada resultado</strong>
+                        <p><strong>Puede continuar hacia la agenda:</strong> terminó su rama; el bot pide los datos obligatorios y luego ofrece horarios.</p>
+                        <p><strong>Pasa al equipo humano:</strong> el bot dice «Voy a pedir a nuestro equipo que revise tu caso». Internamente asigna el chat al equipo configurado en Chatwoot, lo deja abierto en su bandeja y pausa la reserva automática. Un agente de ese equipo debe entrar al chat y responder. No se envía un correo desde Notificaciones del SaaS ni se garantiza una alerta individual: eso depende de los avisos que cada agente tenga activados en Chatwoot.</p>
+                        <p><strong>No aplica:</strong> el bot informa que esta solicitud no encaja y no ofrece reserva.</p>
+                        <p className="rounded-md bg-[#F5F5F8] p-2"><strong>Ejemplo:</strong> alguien pide un seguro de salud para su pareja y la rama acaba en «Pasa al equipo humano». El visitante recibe el aviso, el chat queda abierto para el equipo de calificación y el bot deja de ofrecer horarios. El asesor continúa desde esa conversación.</p>
+                    </div>
                     <div className="space-y-4">
                         {orderedQuestions.map(({ question, index: questionIndex }) => {
                             const entry = numbering?.[question.nodeKey];
@@ -459,8 +496,8 @@ export const QualifyingTreeEditor = ({ value, onChange, catalogItemNames = [], n
                                                 >
                                                     <SelectTrigger><SelectValue /></SelectTrigger>
                                                     <SelectContent>
-                                                        <SelectItem value={QUALIFY}>Califica y puede agendar</SelectItem>
-                                                        <SelectItem value={HANDOFF}>Derivar a una persona</SelectItem>
+                                                        <SelectItem value={QUALIFY}>Puede continuar hacia la agenda</SelectItem>
+                                                        <SelectItem value={HANDOFF}>Pasa al equipo humano</SelectItem>
                                                         <SelectItem value={DISQUALIFY}>No aplica</SelectItem>
                                                         {questions.filter((_, position) => position !== questionIndex).map((target) => (
                                                             <SelectItem key={target.nodeKey} value={target.nodeKey}>
@@ -480,12 +517,11 @@ export const QualifyingTreeEditor = ({ value, onChange, catalogItemNames = [], n
                                                 // reasignaba los valores a la fila equivocada.
                                                 <div key={option.optionKey} className="rounded-lg border border-[#DFDDED] p-3">
                                                     <div className="flex items-center gap-2 pb-2 text-xs font-medium text-[#5F6F8C]">
-                                                        {/* El número es el que verá el cliente en el chat:
-                                                            el prompt numera las opciones en este mismo orden. */}
+                                                        {/* El número sirve para ordenar el editor, no se muestra al cliente. */}
                                                         <span className="flex h-5 w-5 items-center justify-center rounded-full bg-[#EFECFB] text-[#773AFB]">
                                                             {optionIndex + 1}
                                                         </span>
-                                                        <span>El cliente podrá responder «{optionIndex + 1}» o el texto de la opción.</span>
+                                                        <span>El cliente verá la alternativa en lenguaje natural. También se aceptan números si los escribe espontáneamente.</span>
                                                     </div>
                                                     <div className="grid gap-3 md:grid-cols-[1fr,auto,1fr]">
                                                         <Input
@@ -507,8 +543,8 @@ export const QualifyingTreeEditor = ({ value, onChange, catalogItemNames = [], n
                                                         >
                                                             <SelectTrigger><SelectValue /></SelectTrigger>
                                                             <SelectContent>
-                                                                <SelectItem value={QUALIFY}>Califica y puede agendar</SelectItem>
-                                                                <SelectItem value={HANDOFF}>Derivar a una persona</SelectItem>
+                                                                <SelectItem value={QUALIFY}>Puede continuar hacia la agenda</SelectItem>
+                                                                <SelectItem value={HANDOFF}>Pasa al equipo humano</SelectItem>
                                                                 <SelectItem value={DISQUALIFY}>No aplica: no ofrecer agenda</SelectItem>
                                                                 {option.outcome === "end_branch" ? <SelectItem value={END_BRANCH}>Fin antiguo: derivar hasta revisión</SelectItem> : null}
                                                                 {questions.filter((_, position) => position !== questionIndex).map((target) => (
@@ -610,9 +646,9 @@ export const QualifyingTreeEditor = ({ value, onChange, catalogItemNames = [], n
                                             >
                                                 <SelectTrigger><SelectValue /></SelectTrigger>
                                                 <SelectContent>
-                                                    <SelectItem value={HANDOFF}>Derivar a una persona</SelectItem>
+                                                    <SelectItem value={HANDOFF}>Pasa al equipo humano</SelectItem>
                                                     <SelectItem value={DISQUALIFY}>No aplica</SelectItem>
-                                                    <SelectItem value={QUALIFY}>Califica y puede agendar</SelectItem>
+                                                    <SelectItem value={QUALIFY}>Puede continuar hacia la agenda</SelectItem>
                                                     {questions.filter((_, position) => position !== questionIndex).map((target) => (
                                                         <SelectItem key={target.nodeKey} value={target.nodeKey}>
                                                             Ir a: {target.question || target.nodeKey}
@@ -658,7 +694,7 @@ export const QualifyingTreeEditor = ({ value, onChange, catalogItemNames = [], n
                                 <SelectContent>
                                     {routePreviews.routes.map((route, index) => (
                                         <SelectItem key={route.id} value={route.id}>
-                                            Ruta {index + 1} · {route.steps.length} preguntas · {route.result === "qualify" ? "Califica" : route.result === "disqualify" ? "No aplica" : "Derivar"}
+                                            Ruta {index + 1} · {route.steps.length} preguntas · {route.result === "qualify" ? "Agenda" : route.result === "disqualify" ? "No aplica" : "Equipo humano"}
                                         </SelectItem>
                                     ))}
                                 </SelectContent>
@@ -671,12 +707,22 @@ export const QualifyingTreeEditor = ({ value, onChange, catalogItemNames = [], n
                                             <span className="mt-1 block text-[#5F6F8C]">Respuesta: {step.answer || "Opción sin texto"}</span>
                                         </li>
                                     ))}
-                                    <li className="font-semibold text-[#071D4F]">Resultado: {selectedRoute.result === "qualify" ? "Califica y puede pasar a datos de agenda" : selectedRoute.result === "disqualify" ? "No aplica" : "Derivar a una persona"}</li>
+                                    <li className="font-semibold text-[#071D4F]">Resultado: {selectedRoute.result === "qualify" ? "Puede continuar hacia la agenda" : selectedRoute.result === "disqualify" ? "No aplica" : "Pasa al equipo humano"}</li>
                                 </ol>
                             )}
                             {routePreviews.truncated && <p className="text-xs text-amber-700">Hay más rutas. Simplifica el árbol o revisa sus ramas por partes.</p>}
                         </div>
                     ) : null}
+                    {questions.length > 0 && <div className="space-y-3 rounded-lg border border-[#DFDDED] bg-[#F5F5F8] p-4">
+                        <Button type="button" variant="outline" onClick={() => setMapOpen((current) => !current)} aria-expanded={mapOpen}>
+                            {mapOpen ? "Ocultar mapa de preguntas" : "Ver mapa de preguntas"}
+                        </Button>
+                        <p className="text-xs text-[#5F6F8C]">Abre cada pregunta para ver visualmente a dónde lleva cada respuesta. El simulador de arriba muestra una ruta a la vez.</p>
+                        {mapOpen && <div className="max-h-[650px] overflow-auto rounded-lg bg-white p-4 text-sm text-[#071D4F]">
+                            {mapRoot ? renderMapNode(mapRoot) : <p>Marca una pregunta como inicio para ver el mapa.</p>}
+                            {questions.filter((question) => numbering?.[question.nodeKey]?.reachable === false).length > 0 && <p className="mt-3 text-amber-700">Hay preguntas sin conexión desde P1. Conéctalas o elimínalas antes de publicar.</p>}
+                        </div>}
+                    </div>}
                 </>
             ) : null}
         </div>

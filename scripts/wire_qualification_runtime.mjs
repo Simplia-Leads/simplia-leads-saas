@@ -57,15 +57,16 @@ let output = '';
 if (r.action === 'ask_field') {
   output = [r.error || '', r.field?.question || 'Necesito un dato para continuar.'].filter(Boolean).join('\\n\\n');
 } else if (r.action === 'ask' || r.action === 'clarify' || r.action === 'ask_priority') {
-  const options = (q.options || []).map((label, index) => (index + 1) + '. ' + label);
+  // Option keys and numeric replies remain supported internally, but the visitor sees a human-readable list.
+  const options = (q.options || []).map((label) => '- ' + label);
   const prefix = r.action === 'ask_priority'
     ? 'Para continuar, ¿cuál de estas opciones atendemos primero?'
     : r.action === 'clarify' ? 'Para orientarte bien, aclaremos esta pregunta:' : '';
-  output = [prefix, String(q.text || ''), ...options].filter(Boolean).join('\\n\\n');
+  output = [prefix, String(q.text || ''), options.join('\\n')].filter(Boolean).join('\\n\\n');
 } else if (r.action === 'disqualified') {
   output = 'Gracias por la información. Por ahora esta solicitud no corresponde a los criterios de atención configurados. Si tienes otra consulta sobre nuestros productos, te ayudo.';
 } else {
-  output = 'Gracias por la información. Voy a derivar tu solicitud a una persona del equipo para que la revise. Mientras tanto, puedo responder tus dudas sobre los productos.';
+  output = 'Gracias, ya tengo tu información. Voy a pedir a un asesor del equipo que revise tu caso por este mismo chat. Mientras tanto, si tienes dudas sobre nuestros productos, puedo ayudarte.';
 }
 if (!output.trim()) throw new Error('Qualification runtime did not provide a question.');
 return [{ json: { output, qualification_request_id: r.requestId || null } }];`;

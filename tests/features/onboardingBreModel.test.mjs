@@ -18,6 +18,7 @@ const {
     emptyLocation,
     enforceMeetingRequiredLeadFields,
     isMeetingRequiredLeadField,
+    normalizeLeadCaptureFieldsForUi,
     validateAgendaConfig,
     validateInternalBusinessData,
     validateLeadCaptureFields,
@@ -189,6 +190,24 @@ test("lead fields let the user decide which enabled fields are mandatory", () =>
     const configurableFields = DEFAULT_LEAD_FIELDS.map((field) => ({ ...field, required: false }));
     assert.deepEqual(validateLeadCaptureFields(configurableFields, "meetings"), []);
     assert.deepEqual(validateLeadCaptureFields(configurableFields, "appointments"), []);
+});
+
+test("only name and identification can be requested at conversation start", () => {
+    const rows = normalizeLeadCaptureFieldsForUi([
+        { ...DEFAULT_LEAD_FIELDS[0], captureTiming: "conversation_start", required: true, blocksEarlyFlow: true },
+        { ...DEFAULT_LEAD_FIELDS[2], captureTiming: "conversation_start", required: true, blocksEarlyFlow: true },
+        { ...DEFAULT_LEAD_FIELDS[3], enabled: true, captureTiming: "conversation_start" },
+        { fieldKey: "custom", customKey: "dato_1", label: "profesión", enabled: true,
+            required: true, captureTiming: "conversation_start", blocksEarlyFlow: true,
+            valueType: "choice", choiceOptions: ["A", "B"] },
+    ]);
+    assert.equal(rows[0].captureTiming, "conversation_start");
+    assert.equal(rows[2].captureTiming, "conversation_start");
+    assert.equal(rows[1].captureTiming, "when_scheduling");
+    assert.equal(rows[1].blocksEarlyFlow, false);
+    assert.equal(rows[3].captureTiming, "when_scheduling");
+    assert.equal(rows[3].valueType, "text");
+    assert.deepEqual(rows[3].choiceOptions, []);
 });
 
 test("only email and city are locked required for meetings", () => {

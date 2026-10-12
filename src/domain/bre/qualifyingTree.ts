@@ -429,7 +429,7 @@ const noMatchArm = (question: QualifyingQuestion, hasOptions: boolean, numberOf:
     const label = hasOptions ? "SIN COINCIDENCIA" : "SIN RESPUESTA CLARA";
     if (question.isRequired) {
         const retry = hasOptions
-            ? "vuelve a preguntar reformulando y repite la lista numerada"
+            ? "vuelve a preguntar con empatía y menciona las alternativas sin numerarlas"
             : "vuelve a preguntar reformulando con otras palabras";
         return `    - ${label} -> ${retry}. Tras el segundo intento sin respuesta clara, DERIVA A HUMANO; no confundas una respuesta ambigua con «no aplica» ni permitas agenda.`;
     }
@@ -480,11 +480,8 @@ export const buildQualifyingTreeBlock = (
         // `producto` se queda vacio, en silencio.
         "- PRIORIDAD: responde primero una consulta factual con el catálogo. Después pide, uno por uno, los datos configurados AL INICIO; solo un bloqueo temprano explícito pausa el avance comercial. Si el usuario pide cotización, asesoría, recomendación o agenda, o acepta avanzar, inicia P1 y completa su rama ANTES de ofrecer horarios o reservar.",
         "- Empieza siempre por P1 y avanza solo por la transición que corresponda a lo que respondió el usuario.",
-        // El bloque decía "nunca muestres las opciones como un menú numerado" y
-        // dejaba al modelo redactar la pregunta a su manera: cada corrida
-        // enumeraba distinto (o no enumeraba) y el usuario no tenía forma barata
-        // de contestar. Con la lista numerada, responder es escribir un número.
-        "- CÓMO PRESENTAR UNA PREGUNTA CON OPCIONES: escribe la pregunta y debajo la lista de opciones NUMERADA (1., 2., 3., …), una opción por línea, en el mismo orden y con el mismo texto que aparecen aquí. Cierra invitándole a responder con el número o con el nombre de la opción.",
+        "- TONO COMERCIAL: conversa como un asesor amable y claro. Ayuda a elegir sin presionar; si pregunta por precio, cobertura u objeta el costo, responde primero con lo confirmado en el catálogo y retoma la pregunta pendiente. No inventes precios, requisitos ni promesas.",
+        "- CÓMO PRESENTAR UNA PREGUNTA CON OPCIONES: integra las alternativas en una frase natural (por ejemplo: «¿Sería para ti, tu pareja o tu familia?»). Si son muchas, usa viñetas sin números. Nunca digas «responde con el número o el nombre de la opción», «opción 1» ni lenguaje de formulario. Una pregunta por mensaje.",
         "- CÓMO LEER LA RESPUESTA: vale por igual el número («2», «la 2», «opción 2»), el texto exacto de la opción, una abreviatura, un sinónimo o una frase que exprese esa intención. Elige la opción por lo que el usuario quiso decir, no por coincidencia literal de palabras. Un número que no exista en la lista se trata como SIN COINCIDENCIA.",
         "- Nunca inventes opciones que no estén en la lista de esa pregunta, ni mezcles opciones de preguntas distintas.",
         "- No repitas una pregunta ya respondida en esta conversación. No adelantes preguntas de otra rama. Si el usuario ya expresó espontáneamente lo que pregunta un nodo, dalo por respondido y no lo repitas.",
@@ -545,9 +542,9 @@ export const buildQualifyingTreeBlock = (
             // "Puede elegir varias" hacía sonar la coma como obligatoria; la
             // regla general de más arriba (CÓMO LEER LA RESPUESTA) ya cubre
             // un número suelto, pero aquí compite con esa frase y perdía.
-            ? "    Tipo de respuesta: puede elegir VARIAS opciones a la vez, pero UN SOLO número sin coma («1») también es una respuesta completa y válida: significa que eligió solo esa opción. Al hacer la pregunta dile explícitamente que puede escoger más de una (por ejemplo: «puede elegir varias, indíqueme los números separados por comas»)."
+            ? "    Tipo de respuesta: puede elegir VARIAS opciones a la vez. Aclara de forma natural que puede mencionar más de una; acepta también un solo número si el cliente lo escribe espontáneamente, sin pedirle que use números."
             : "    Tipo de respuesta: UNA sola opción.");
-        lines.push("    Muéstrale esta lista tal cual, numerada y en este orden:");
+        lines.push("    Alternativas internas, en este orden. Preséntalas en una frase o con viñetas SIN números:");
         const options = sortByOrder(question.options);
         options.forEach((option, position) => {
             lines.push(`      ${position + 1}. ${option.label.trim()}`);

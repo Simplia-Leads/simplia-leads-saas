@@ -19,18 +19,28 @@ Con el motor publicado y activo, una salida **derivar** envía al visitante un m
 
 ### Datos personalizados: qué significa cada campo
 
-El **nombre visible** es el dato que el asistente pide al visitante, por ejemplo «la cantidad de vehículos». El **identificador interno** (`dato_1`, etc.) se genera automáticamente, solo sirve para guardar y reconocer el valor, y el visitante no lo ve. Se movió a «Avanzado» en onboarding y ajustes; conviene no cambiarlo después de usar el dato.
+El **nombre visible** es el dato que el asistente pide al visitante, por ejemplo «profesión» o «cantidad de vehículos». El **identificador interno** (`dato_1`, etc.) se genera automáticamente, solo sirve para guardar y reconocer el valor, y el visitante no lo ve. En onboarding solo se muestra a quien entra como administrador de plataforma; el negocio nunca tiene que escribirlo. En ajustes tampoco se muestra.
 
 | Tipo | Uso | Relación con el árbol y la agenda |
 | --- | --- | --- |
 | Texto libre | Profesión o motivo de consulta. | Guarda una respuesta abierta. |
 | Número | Cantidad de vehículos o personas. | No usar para teléfono, cédula u otros identificadores; esos son texto. |
-| Opciones predefinidas | Una lista cerrada como «Individual, Familiar, Empresarial». | Guarda una selección, pero **no** cambia de pregunta ni califica. Para dirigir ramas se usan Preguntas filtro. |
-| Fecha de un dato del lead | Vencimiento de póliza o fecha de nacimiento, en formato `AAAA-MM-DD`. | Es independiente de la fecha y hora de la cita o reunión, que se eligen en Agenda. |
 
-El motor solicita automáticamente los datos **obligatorios** antes de reservar. Un dato opcional marcado «Al inicio» sí se pregunta sin bloquear; uno opcional marcado «Cuando vaya a agendar» **todavía no se pregunta automáticamente**. Ambas pantallas advierten de esta limitación. Si el negocio necesita ese dato para reservar, debe marcarlo obligatorio. Los campos Archivo siguen deshabilitados.
+La interfaz para nuevos datos personalizados solo ofrece **Texto libre** y **Número**. Las opciones y fechas heredadas se convierten a texto al volver a guardar la configuración; los recorridos publicados previamente conservan su instantánea hasta publicar una versión nueva. El momento «Al inicio» o «Al agendar» solo se puede elegir para **Nombre completo** e **Identificación**. Teléfono, correo, edad, ciudad y campos personalizados quedan fijos para la etapa de agenda.
 
-## Prodeseg Test: corrección aplicada
+El motor solicita automáticamente los datos **obligatorios** antes de reservar. Nombre o identificación opcionales marcados «Al inicio» sí se preguntan sin bloquear; un dato opcional de la etapa de agenda **todavía no se pregunta automáticamente**. Ambas pantallas advierten de esta limitación. Si el negocio necesita ese dato para reservar, debe marcarlo obligatorio. Los campos Archivo siguen deshabilitados.
+
+### Vocabulario y ejemplo de derivación
+
+- **Puede continuar hacia la agenda:** terminó la rama comercial; el asistente pide los datos obligatorios y ofrece horarios.
+- **Pasa al equipo humano:** el visitante recibe un mensaje que indica que un asesor revisará el caso. El workflow asigna la conversación al **equipo** configurado en Chatwoot, la deja abierta y bloquea la reserva automática. Aparece en la bandeja del equipo; una persona del equipo debe abrirla y responder. **No se manda un correo desde Notificaciones del SaaS**. Un agente puede recibir una alerta de Chatwoot si activó esos avisos allí; el sistema no garantiza un correo individual.
+- **No aplica:** el bot informa que esta solicitud no encaja y no ofrece horarios.
+
+Ejemplo: si un cliente busca seguro médico para su pareja y la salida elegida es «Pasa al equipo humano», el bot le escribe que un asesor revisará su caso en ese chat. El chat queda asignado al equipo de calificación, abierto y sin reserva automática. El asesor continúa manualmente desde Chatwoot. La salida no crea una cita ni un SQL facturable por sí sola.
+
+El editor ofrece un **mapa visual desplegable**: al abrir P1 se ven sus alternativas y destinos; al abrir cada pregunta hija se ve la siguiente parte de la rama. El simulador de rutas sigue mostrando una trayectoria en texto. Las opciones se presentan en conversación o con viñetas, sin pedir un número; si el visitante escribe «2» espontáneamente, el motor aún puede interpretarlo por compatibilidad. Los prompts y los dos workflows se ajustaron para un tono comercial amable, con una pregunta por turno, respuesta factual antes de retomar la calificación y sin inventar precios.
+
+## Prodeseg Test: corrección aplicada y versión comercial
 
 El 12 de octubre se publicó la versión **v2** solo para **Prodeseg Test**. La versión anterior v1 quedó archivada. La bienvenida «Hola, ¿cómo puedo ayudarte?» y «¿Cómo te puedo ayudar?» salieron del árbol. La raíz visible es ahora:
 
@@ -46,9 +56,9 @@ P1 ¿Qué tipo de seguro estás interesado en contratar?
 
 Las preguntas sobre placa, cédula, correo, ciudad, edad y género ya no aparecen como bloque de texto libre. En esta configuración, correo y ciudad están activos y obligatorios **Al agendar**; identificación y edad siguen desactivadas hasta que el negocio confirme que son necesarias. La placa no se ha hecho obligatoria globalmente porque se preguntaría también a quien busca un seguro médico. Para pedirla solo en el ramo vehicular hace falta un dato condicional por rama; hasta implementarlo, un humano puede solicitarla en la derivación.
 
-Todas las salidas comerciales de Prodeseg Test quedaron en **derivar** de forma conservadora: nadie ha definido aún cuáles deben autorizar agenda o producir SQL. La pregunta sobre valor asegurado y las dos preguntas médicas capturan contexto comercial, pero no deciden elegibilidad por sí solas. Ninguna salida antigua se convirtió en `qualify`. El equipo de derivación «Calificación de leads» de su cuenta de Chatwoot tiene un administrador asignado. La versión v2 y la instantánea del árbol están publicadas; el motor de Prodeseg Test está en **enforce**, de modo que estas ramas se derivan y no pueden abrir agenda automática. Esto es deliberado para el negocio de prueba hasta que se definan sus salidas positivas. El cobro nuevo sigue apagado.
+La **v2** dejó todas las salidas en derivación de forma conservadora. Por indicación posterior del negocio, se publicó **v3 solo en Prodeseg Test**: conserva cinco nodos y sus ramas, cambia las preguntas a un tono más cercano y convierte todas las salidas terminadas, incluido «Otro», en **Puede continuar hacia la agenda**. Tras la última respuesta se piden correo y ciudad, que son obligatorios para reuniones, y se puede ofrecer horario. Esto no modifica PRODESEG real ni Coriesgos. El cobro nuevo sigue apagado: no hay hora de corte para Prodeseg Test y la publicación no recalcula consumo. Si «Otro» requiere revisión en el futuro, hay que cambiar esa salida explícitamente a «Pasa al equipo humano».
 
-La comprobación sintética abrió una solicitud con v2, raíz P1, y obtuvo `qualification_incomplete` al pedir autorización para agendar sin terminar la rama, también después de activar `enforce`. Una simulación del motor confirmó que un «1» en la pregunta abierta no completa el dato: aclara una vez y luego deriva; «Otro» deriva directamente. Las solicitudes sintéticas se eliminaron después de las pruebas. No se ha creado una hora de corte de cobro ni eventos SQL de la nueva regla.
+La comprobación sintética de v2 abrió una solicitud con raíz P1 y obtuvo `qualification_incomplete` al pedir autorización para agendar sin terminar la rama. Una simulación del motor confirmó que un «1» en una pregunta abierta no completa el dato: aclara una vez y luego deriva. Las solicitudes sintéticas se eliminaron después de las pruebas. La v3 se verificó por lectura de la instantánea publicada: cinco preguntas, ocho salidas `qualify`, nuevo bloque comercial y cero filas de corte de facturación.
 
 **PRODESEG real y Coriesgos no se editaron.** PRODESEG conserva sus salidas ambiguas hasta que el negocio decida cuáles califican, derivan o no aplican. En Coriesgos, «Solo SOAT» y la salida de la pregunta abierta requieren la misma decisión. La cuenta de Chatwoot de Coriesgos respondió HTTP 503 al consultar equipos, por lo que tampoco hay derivación verificable allí. En PRODESEG real se creó y verificó el equipo «Calificación de leads» con un administrador; su motor sigue en `off`.
 
@@ -56,7 +66,7 @@ La comprobación sintética abrió una solicitud con v2, raíz P1, y obtuvo `qua
 
 El campo personalizado **Archivo** permitiría recibir PDF o imágenes del visitante como dato de una solicitud, por ejemplo una foto de la placa o un documento. Guardarlos en Cloudflare R2 o Supabase Storage solo almacena bytes; no comprueba si el contenido es malicioso. El plan preveía un enlace privado, cuarentena, escaneo automático, acceso temporal y borrado a los 90 días. No hay un servicio de escaneo disponible, y el usuario pidió dejar los archivos deshabilitados por ahora.
 
-Por eso la interfaz ya no ofrece **Archivo** para campos nuevos, el servidor rechaza guardar un campo de archivo activo y la API de carga devuelve indisponible por defecto. Los campos de archivo heredados, si aparecen, se pueden desactivar o cambiar de tipo. La carga de documentos del **catálogo del negocio** y el historial de **comprobantes de pago existentes** son procesos distintos; esta decisión se refiere a archivos enviados por leads durante la conversación. Los datos de texto, número, opción y fecha siguen disponibles.
+Por eso la interfaz ya no ofrece **Archivo** para campos nuevos, el servidor no permite crear nuevos campos de archivo y la API de carga devuelve indisponible por defecto. Los campos heredados se normalizan a texto al volver a guardar. La carga de documentos del **catálogo del negocio** y el historial de **comprobantes de pago existentes** son procesos distintos; esta decisión se refiere a archivos enviados por leads durante la conversación. Para nuevos datos personalizados solo se ofrecen texto y número.
 
 ## Cobros en el chat: próximamente
 
@@ -67,7 +77,7 @@ Por eso la interfaz ya no ofrece **Archivo** para campos nuevos, el servidor rec
 ## Qué falta para activar el motor y el cobro nuevo
 
 1. Definir con PRODESEG y Coriesgos el resultado comercial exacto de cada salida. No convertir una opción antigua a SQL por inferencia.
-2. Probar en conversaciones reales Prodeseg Test ya bajo `enforce` y comprobar la asignación humana. Sus ramas actuales derivan y detienen la agenda automática; definir cuáles califican antes de reabrir reservas automáticas en este negocio de prueba.
+2. Probar en conversaciones reales Prodeseg Test v3 bajo `enforce`: verificar el tono, la captura de correo y ciudad, la oferta de horarios y la reserva. Sus ocho salidas terminadas ahora permiten agenda; la derivación humana queda disponible para ramas que el negocio decida cambiar.
 3. Publicar versiones revisadas con instantáneas en PRODESEG real y Coriesgos; verificar la disponibilidad de Chatwoot de Coriesgos.
 4. Revisar datos por producto, especialmente placa vehicular, y decidir si se construye captura condicional por rama.
 5. Crear una hora de corte de facturación por negocio únicamente después de revisar las salidas SQL. Las facturas cerradas y los consumos anteriores no se recalculan.

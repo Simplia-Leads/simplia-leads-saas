@@ -38,6 +38,16 @@ for (const flow of workflows) {
         ['QUALIFICATION_CONFIRM_BOOKING']);
     assert(nodes.get('QUALIFICATION_DIRECT_REPLY').parameters.jsCode.includes("'/assignments'"),
         `${flow}: human handoff must assign the Chatwoot conversation`);
+    assert(nodes.get('QUALIFICATION_DIRECT_REPLY').parameters.jsCode.includes("map((label) => '- ' + label)"),
+        `${flow}: qualification options must be shown as bullets`);
+    assert(!nodes.get('QUALIFICATION_DIRECT_REPLY').parameters.jsCode.includes("(index + 1) + '. '"),
+        `${flow}: qualification reply must not number options`);
+    const reply = await new AsyncFunction('$input', nodes.get('QUALIFICATION_DIRECT_REPLY').parameters.jsCode)({
+        first: () => ({ json: { action: 'ask', question: { text: '¿Qué te gustaría proteger?',
+            options: ['Salud', 'Vehículo', 'Hogar'] } } }),
+    });
+    assert.match(reply[0].json.output, /- Salud\n- Vehículo\n- Hogar/);
+    assert.doesNotMatch(reply[0].json.output, /^\d+\./m);
     if (flow === 'citas') {
         assert.deepEqual(incoming('PAYMENT_GATE'), ['QUALIFICATION_PREPAY_GATE_IF']);
         assert(outgoing('QUALIFICATION_CONFIRM_BOOKING').includes('Appointment Email'));

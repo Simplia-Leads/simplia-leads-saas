@@ -549,9 +549,9 @@ const validateLeadFieldsPayload = (fields: any[], objective: string) => {
         const isMeetingRequired = objective === "meetings" && MEETING_REQUIRED_LEAD_FIELD_KEYS.has(fieldKey);
         const enabled = isMeetingRequired ? true : Boolean(field?.enabled);
         const required = isMeetingRequired ? true : Boolean(enabled && field?.required);
-        const captureTiming = enabled ? normalizeLeadFieldCaptureTiming(field) : "when_scheduling";
+        const captureTiming = enabled && ["full_name", "national_id"].includes(fieldKey) ? normalizeLeadFieldCaptureTiming(field) : "when_scheduling";
         const blocksEarlyFlow = normalizeLeadFieldBlocksEarlyFlow(field, required, captureTiming);
-        const valueType = fieldKey === "custom" && ["text", "number", "choice", "date", "file"].includes(field?.valueType)
+        const valueType = fieldKey === "custom" && ["text", "number"].includes(field?.valueType)
             ? field.valueType : fieldKey === "age" ? "number" : "text";
         assert(!enabled || valueType !== "file", "La recepción de archivos está deshabilitada por ahora.", 400);
         const choiceOptions: string[] = valueType === "choice" && Array.isArray(field?.choiceOptions)
@@ -587,7 +587,7 @@ const validateLeadFieldsPayload = (fields: any[], objective: string) => {
 
 const leadCaptureFieldRowToDto = (field: any) => {
     const required = Boolean(field.required);
-    const captureTiming = field.enabled ? normalizeLeadFieldCaptureTiming(field) : "when_scheduling";
+    const captureTiming = field.enabled && ["full_name", "national_id"].includes(field.field_key) ? normalizeLeadFieldCaptureTiming(field) : "when_scheduling";
     return {
         fieldKey: field.field_key,
         label: normalizeLeadFieldLabel(field.field_key, field.label),
