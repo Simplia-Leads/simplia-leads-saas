@@ -77,7 +77,7 @@ export const ChannelOAuthHandoffDialog = ({ slug, label, open, onOpenChange, onC
                 onOpenChange(false);
                 onConnected();
             } else {
-                setError("Todavía no encontramos un canal nuevo. Si ya terminaste de conectarlo en Chatwoot, espera unos segundos y vuelve a intentar.");
+                setError("Todavía no encontramos un canal nuevo. Si ya terminaste de conectarlo, espera unos segundos y vuelve a intentar.");
             }
         } catch (err) {
             setError(getErrorMessage(err));
@@ -92,16 +92,15 @@ export const ChannelOAuthHandoffDialog = ({ slug, label, open, onOpenChange, onC
                 <DialogHeader>
                     <DialogTitle>Conectar {label}</DialogTitle>
                     <DialogDescription>
-                        {label} se conecta directamente en Chatwoot, iniciando sesión con tu propia cuenta — nosotros
-                        solo te llevamos a esa pantalla.
+                        {label} se conecta iniciando sesión con tu propia cuenta — se abre una pestaña nueva para eso.
                     </DialogDescription>
                 </DialogHeader>
 
                 <div className="min-h-0 flex-1 space-y-4 overflow-y-auto py-2 text-sm">
                     {step === "intro" && (
                         <ol className="list-decimal space-y-2 pl-4 text-muted-foreground">
-                            <li>Pulsa "Abrir Chatwoot" — se abre una pestaña nueva.</li>
-                            <li>Ve a <strong>Configuración → Bandejas → Agregar bandeja</strong> y elige {label}.</li>
+                            <li>Pulsa "Conectar cuenta" — se abre una pestaña nueva.</li>
+                            <li>Ahí, ve a <strong>Configuración → Bandejas → Agregar bandeja</strong> y elige {label}.</li>
                             <li>Inicia sesión y autoriza con tu propia cuenta de {slug === "tiktok" ? "TikTok" : slug === "whatsapp" ? "Facebook (elige tu WhatsApp Business al final)" : "Facebook/Instagram"}.</li>
                             <li>Vuelve aquí y pulsa "Ya conecté, verificar".</li>
                         </ol>
@@ -111,12 +110,12 @@ export const ChannelOAuthHandoffDialog = ({ slug, label, open, onOpenChange, onC
                         <div className="space-y-3">
                             <p className="text-muted-foreground">
                                 Termina de conectar {label} en la pestaña que abrimos, con la cuenta correcta y
-                                completando el inicio de sesión que pida Chatwoot.
+                                completando el inicio de sesión que te pida.
                             </p>
                             {isNewAgent && (
                                 <Alert>
                                     <AlertDescription>
-                                        Es la primera vez que conectas un canal así: Chatwoot te mandó un correo de
+                                        Es la primera vez que conectas un canal así: te llegó un correo de
                                         invitación a <strong>{agentEmail}</strong>. Acéptalo y crea tu contraseña antes
                                         de continuar — después de eso, la sesión queda guardada en esa pestaña.
                                     </AlertDescription>
@@ -130,7 +129,7 @@ export const ChannelOAuthHandoffDialog = ({ slug, label, open, onOpenChange, onC
                                 disabled={preparing}
                             >
                                 <ExternalLink className="mr-1 h-4 w-4" />
-                                Abrir Chatwoot de nuevo
+                                Abrir de nuevo
                             </Button>
                         </div>
                     )}
@@ -149,7 +148,7 @@ export const ChannelOAuthHandoffDialog = ({ slug, label, open, onOpenChange, onC
                     {step === "intro" ? (
                         <Button type="button" onClick={() => void handleOpenChatwoot()} disabled={preparing}>
                             {preparing && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-                            Abrir Chatwoot
+                            Conectar cuenta
                         </Button>
                     ) : (
                         <Button type="button" onClick={() => void handleVerify()} disabled={verifying}>

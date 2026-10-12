@@ -72,7 +72,7 @@ export const CHANNEL_CATALOG: readonly ChannelCatalogEntry[] = [
     {
         slug: "facebook",
         label: "Facebook",
-        description: "Recibe los mensajes de tu página de Facebook. Lo conecta Simplia por ti.",
+        description: "Conecta la página de Facebook de tu negocio para recibir sus mensajes.",
         chatwootChannelTypes: ["Channel::FacebookPage"],
         connection: "assisted",
         trial: { allowed: false, maxChannels: null },
@@ -81,7 +81,7 @@ export const CHANNEL_CATALOG: readonly ChannelCatalogEntry[] = [
     {
         slug: "instagram",
         label: "Instagram",
-        description: "Recibe los mensajes directos de tu cuenta de Instagram. Lo conecta Simplia por ti.",
+        description: "Conecta tu cuenta de Instagram para recibir sus mensajes directos.",
         chatwootChannelTypes: ["Channel::Instagram"],
         connection: "assisted",
         trial: { allowed: false, maxChannels: null },
@@ -90,7 +90,7 @@ export const CHANNEL_CATALOG: readonly ChannelCatalogEntry[] = [
     {
         slug: "tiktok",
         label: "TikTok",
-        description: "Recibe los mensajes de tu cuenta de TikTok. Lo conecta Simplia por ti.",
+        description: "Conecta tu cuenta de TikTok Business para recibir sus mensajes.",
         chatwootChannelTypes: ["Channel::Tiktok"],
         connection: "assisted",
         trial: { allowed: false, maxChannels: null },
@@ -101,7 +101,7 @@ export const CHANNEL_CATALOG: readonly ChannelCatalogEntry[] = [
 export const UNKNOWN_CHANNEL_ENTRY: ChannelCatalogEntry = {
     slug: "otro",
     label: "Otros canales",
-    description: "Canales conectados en Chatwoot que SimpliaLeads todavía no sabe configurar desde aquí.",
+    description: "Canales conectados que SimpliaLeads todavía no sabe configurar desde aquí.",
     chatwootChannelTypes: [],
     connection: "assisted",
     trial: { allowed: false, maxChannels: null },
