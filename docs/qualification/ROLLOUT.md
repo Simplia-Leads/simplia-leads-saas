@@ -15,7 +15,7 @@ Ninguna salida histórica `end_branch` se transforma en SQL. La conversión por 
 ## Orden de despliegue
 
 1. Ejecutar `npm run check`, pruebas de paridad y grafo n8n, y `npm run verify:n8n` contra los flujos actuales.
-2. Aplicar las migraciones `20261008120000` y `20261011120000` a `20261011170000`. El valor de `stage` es `off` si no existe una fila de rollout.
+2. Aplicar las migraciones `20261008120000`, `20261011120000` a `20261011170000` y `20261012100000`. El valor de `stage` es `off` si no existe una fila de rollout. La última migración audita las decisiones humanas con motivo comercial y exige que ya esté vigente la hora de corte.
 3. Desplegar `qualification-runtime-api` y `lead-file-upload-api` con `--no-verify-jwt`: cada una valida su propio secreto o enlace firmado. Desplegar `lead-file-maintenance-api` con la verificación JWT normal y actualizar `onboarding-bre-api` con su configuración previa `--no-verify-jwt`. La carga de archivos exige `LEAD_FILE_LINK_SECRET`, `LEAD_FILE_SCANNER_URL` y `LEAD_FILE_SCANNER_TOKEN` como secretos de Edge. Sin escáner, publicar campos de archivo falla expresamente.
 4. Importar los flujos locales de citas y reuniones después de comprobar sus credenciales, activar sus versiones nuevas y repetir `verify:n8n`. El nodo `Resolve Business` obtiene el secreto interno de Vault: la credencial PostgreSQL del flujo necesita permiso de lectura sobre `vault.decrypted_secrets` para ese secreto. No copiar el secreto a un nodo ni al repositorio.
 5. Publicar versiones revisadas de los árboles activos. Configurar `qualification_runtime_rollouts.handoff_team_id` con un equipo real de la misma cuenta de Chatwoot. El `CHECK` impide `enforce` sin equipo de derivación.
@@ -33,6 +33,7 @@ El enlace privado admite PDF, JPEG, PNG o WebP, hasta tres archivos de 10 MB por
 - Derivación: asigna la conversación al equipo configurado y la deja abierta. Sin equipo, `enforce` no se puede habilitar.
 - Reserva: consulta autorización antes de ofrecer horarios y antes de insertar; solo confirma al cliente tras persistir y confirmar la solicitud. En reuniones, el evento de calendario precede al registro porque aporta el enlace; si falla el registro, el flujo cancela el evento y avisa al visitante y al equipo.
 - Cobro: un solo SQL por conversación, con regla histórica antes del corte y evento explícito después. El período que cruza el corte muestra ambos conteos.
+- Calificación humana: un miembro autorizado abre el historial, indica el motivo comercial y confirma. Requiere contacto utilizable, versión publicada y hora de corte vigente; si aún no hay solicitud, la crea con la única configuración del negocio. Si hay varios proyectos y ninguno está vinculado de forma inequívoca a la conversación, la acción no aparece. El motivo y el evento se guardan en la misma transacción.
 
 ## Reversión
 

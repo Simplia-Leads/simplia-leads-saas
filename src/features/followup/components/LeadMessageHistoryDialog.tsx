@@ -1,5 +1,11 @@
-import { ExternalLink, MessageSquare } from "lucide-react";
+import { useState } from "react";
+import { ExternalLink, Loader2, MessageSquare } from "lucide-react";
+import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import {
+    AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
+    AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import {
     Dialog,
     DialogContent,
@@ -15,6 +21,7 @@ import { ConversationComposer } from "@/shared/ui/conversation/ConversationCompo
 import { ConversationMessageList } from "@/shared/ui/conversation/ConversationMessageList";
 import { isAgentHandoffEnabled } from "@/shared/conversation/composerModel";
 import { getChatwootUrl, getLeadName, getLeadNameHint, isWhatsappChannel } from "@/lib/leadDisplay";
+import { useHumanQualification } from "../hooks/useHumanQualification";
 
 type HistoryLead = Parameters<typeof getLeadName>[0] & {
     id: number;
@@ -53,6 +60,23 @@ export const LeadMessageHistoryDialog = ({
     onChangeLabel,
 }: LeadMessageHistoryDialogProps) => {
     const chatwootUrl = lead ? getChatwootUrl(lead) : "";
+    const [humanConfirmOpen, setHumanConfirmOpen] = useState(false);
+    const [humanReason, setHumanReason] = useState("");
+    const humanQualification = useHumanQualification(lead?.id ?? null, isOpen);
+
+    const markHumanQualified = async () => {
+        try {
+            const result = await humanQualification.mark(humanReason.trim());
+            if (!result.recorded && !result.alreadyRecorded) {
+                throw new Error("No se pudo registrar la decisión comercial.");
+            }
+            toast.success(result.recorded ? "Calificación humana registrada y auditada." : "Este lead ya estaba calificado.");
+            setHumanConfirmOpen(false);
+            setHumanReason("");
+        } catch (error) {
+            toast.error(error instanceof Error ? error.message : "No se pudo calificar el lead.");
+        }
+    };
 
     return (
         <Dialog open={isOpen} onOpenChange={onOpenChange}>
@@ -102,6 +126,11 @@ export const LeadMessageHistoryDialog = ({
                 </div>
 
                 <DialogFooter className="shrink-0 flex-row justify-end gap-2 border-t px-4 py-3 sm:px-6">
+                    {humanQualification.available && (
+                        <Button variant="outline" size="sm" onClick={() => setHumanConfirmOpen(true)}>
+                            Marcar SQL
+                        </Button>
+                    )}
                     <Button variant="ghost" size="sm" onClick={() => onOpenChange(false)}>Cerrar</Button>
                     {chatwootUrl ? (
                         <a href={chatwootUrl} target="_blank" rel="noreferrer">
@@ -120,6 +149,34 @@ export const LeadMessageHistoryDialog = ({
                     )}
                 </DialogFooter>
             </DialogContent>
+            <AlertDialog open={humanConfirmOpen} onOpenChange={setHumanConfirmOpen}>
+                <AlertDialogContent>
+                    <AlertDialogHeader>
+                        <AlertDialogTitle>Confirmar SQL facturable</AlertDialogTitle>
+                        <AlertDialogDescription>
+                            Esta decisión registra un lead calificado según la nueva regla del negocio.
+                            Indica el motivo comercial; no incluyas datos personales.
+                        </AlertDialogDescription>
+                    </AlertDialogHeader>
+                    <textarea
+                        value={humanReason}
+                        onChange={(event) => setHumanReason(event.target.value.slice(0, 500))}
+                        aria-label="Motivo de calificación"
+                        placeholder="Ej.: confirmó necesidad, presupuesto y disposición para avanzar"
+                        className="min-h-24 w-full rounded-md border bg-background px-3 py-2 text-sm"
+                    />
+                    <AlertDialogFooter>
+                        <AlertDialogCancel disabled={humanQualification.marking}>Cancelar</AlertDialogCancel>
+                        <AlertDialogAction
+                            disabled={humanReason.trim().length < 10 || humanQualification.marking}
+                            onClick={(event) => { event.preventDefault(); void markHumanQualified(); }}
+                        >
+                            {humanQualification.marking && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                            Confirmar calificación
+                        </AlertDialogAction>
+                    </AlertDialogFooter>
+                </AlertDialogContent>
+            </AlertDialog>
         </Dialog>
     );
 };
