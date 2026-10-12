@@ -1,14 +1,14 @@
 # Recorrido comercial: activación y revisión
 
-**Estado al 12 oct 2026:** esquema, funciones Edge, interfaz y ambos flujos n8n instalados en producción. Hay dos filas de `qualification_runtime_rollouts`: PRODESEG real en `off` y Prodeseg Test en `observe`; `qualification_billing_cutovers` no tiene filas, por lo que el cobro nuevo permanece desactivado. Prodeseg Test publicó v2 con instantánea y raíz P1. El secreto interno se resuelve desde Vault en ambos flujos. Los archivos del lead se deshabilitaron por decisión del usuario hasta disponer de escáner. Ver [comportamiento y cambios](./COMPORTAMIENTO_Y_CAMBIOS_2026-10-12.md).
+**Estado al 12 oct 2026:** esquema, funciones Edge, interfaz y ambos flujos n8n instalados en producción. Hay dos filas de `qualification_runtime_rollouts`: PRODESEG real en `off` y Prodeseg Test en `enforce`; `qualification_billing_cutovers` no tiene filas, por lo que el cobro nuevo permanece desactivado. Prodeseg Test publicó v2 con instantánea y raíz P1; todas sus ramas derivan y no abren agenda automática hasta definir salidas positivas. El secreto interno se resuelve desde Vault en ambos flujos. Los archivos del lead se deshabilitaron por decisión del usuario hasta disponer de escáner. Ver [comportamiento y cambios](./COMPORTAMIENTO_Y_CAMBIOS_2026-10-12.md).
 
 ## Estado de los tres árboles activos (lectura de producción, 12 oct 2026)
 
-| Negocio | Raíz actual | Hallazgo | Resolución previa a `enforce` |
+| Negocio | Raíz actual | Hallazgo | Estado y siguiente paso |
 | --- | --- | --- | --- |
 | Coriesgos Corredores de Seguros | Tipo de seguro | «Solo SOAT» termina sin resultado comercial; la pregunta abierta de inversión/plazo tampoco tiene salida explícita. Tiene versión publicada anterior al esquema de instantáneas. | El negocio decide si cada salida califica, deriva o no aplica; publicar una versión revisada con instantánea. |
 | PRODESEG | «Hola, ¿cómo puedo ayudarte?» | La raíz fue creada después de la pregunta de producto. Tres preguntas de texto libre piden cédula, correo, ciudad, placa, edad o género junto a datos comerciales. «Otro» y otros finales son ambiguos. Solo hay candidato. | Quitar la bienvenida del árbol; hacer P1 «¿Qué tipo de seguro…?»; mover datos personales a Datos del lead; pedir al negocio el resultado de cada salida y publicar una versión revisada. |
-| Prodeseg Test | Tipo de seguro (P1) | Publicada v2 con cinco nodos, sin preguntas personales agrupadas. Todas las salidas terminan en derivación hasta recibir criterios comerciales. | Observar conversaciones reales antes de pasar de `observe` a `enforce`; no hay hora de corte SQL. |
+| Prodeseg Test | Tipo de seguro (P1) | Publicada v2 con cinco nodos, sin preguntas personales agrupadas. Todas las salidas terminan en derivación hasta recibir criterios comerciales. | `enforce` activo en Test; comprobar conversaciones reales y asignación humana. No hay hora de corte SQL. |
 
 Ninguna salida histórica `end_branch` se transforma en SQL. La conversión por la nueva regla requiere una salida `qualify`, intención comercial y contacto utilizable. El alta de `qualification_billing_cutovers` se hace por negocio tras revisar el árbol y observar conversaciones reales; aplicar las migraciones no establece una hora de corte.
 
