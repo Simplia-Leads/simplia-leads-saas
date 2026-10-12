@@ -317,11 +317,16 @@ export const resolveEventTime = (params: {
                 { millis: parseBusinessDate(params.saleDate), source: "sale" },
                 { millis: parseInstant(params.occurredAt), source: "occurred_at" },
             ]
+            : params.kind === "appointment"
+            ? [
+                // La conversión sucede al confirmar la reserva, no en la fecha
+                // futura de la visita. Ambos caminos usan la misma hora para
+                // conservar un event_id estable aunque el cron corra después.
+                { millis: parseInstant(params.occurredAt), source: "occurred_at" },
+                { millis: parseBusinessDate(params.appointmentDate, params.appointmentTime), source: "appointment" },
+            ]
             : [
-                {
-                    millis: parseBusinessDate(params.appointmentDate, params.appointmentTime),
-                    source: "appointment",
-                },
+                { millis: parseBusinessDate(params.appointmentDate, params.appointmentTime), source: "appointment" },
                 { millis: parseInstant(params.occurredAt), source: "occurred_at" },
             ];
 

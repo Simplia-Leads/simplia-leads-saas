@@ -146,16 +146,18 @@ const REGLAS = [
     {
         id: "§20 Meta CAPI solo se llama si está configurado",
         ambos: true,
-        porque: "Meta CAPI es OPCIONAL (SL-PMO-014). Sin este IF, 'CAPI meta' se dispara igual para un negocio sin configurar: la URL sale '.../v20.0/null/events', Meta responde 400, el nodo revienta y salta una alerta falsa de soporte en CADA cita.",
+        porque: "Meta CAPI es opcional por negocio. El gate debe comprobar configuración activa y conjunto principal; el endpoint vuelve a verificar token, plan y estado antes de enviar.",
         check: (w) => {
             const gate = nodo(w, "META_CAPI_GATE");
             const expresiones = JSON.stringify(gate.parameters?.conditions?.conditions ?? []);
-            // El gate mira los dos campos, y es el único que alimenta al payload.
+            // El gate mira el conjunto y el estado del negocio, nunca un token expuesto a n8n.
             return /meta_capi_dataset_id/.test(expresiones)
-                && /meta_capi_access_token/.test(expresiones)
+                && /meta_capi_enabled/.test(expresiones)
                 && w.connections?.META_CAPI_GATE?.main?.[0]?.[0]?.node === "payload Meta CAPI"
                 && (w.connections?.META_CAPI_GATE?.main?.[1] ?? []).length === 0
-                && alimentadores(w, "payload Meta CAPI").every((origen) => origen === "META_CAPI_GATE");
+                && alimentadores(w, "payload Meta CAPI").every((origen) => origen === "META_CAPI_GATE")
+                && nodo(w, "CAPI meta").disabled !== true
+                && nodo(w, "CAPI meta").onError === "continueRegularOutput";
         },
         detalle: (w) => `alimentan a payload Meta CAPI: ${alimentadores(w, "payload Meta CAPI").join(", ") || "nadie"}`,
     },
@@ -216,13 +218,17 @@ const REGLAS = [
     {
         id: "§5 el evento Meta sale de Variables, no de literales",
         ambos: true,
-        porque: "Si el dataset o el token vuelven a quedar escritos a mano en el nodo, TODOS los negocios mandarían sus conversiones a la cuenta de Meta de uno solo.",
+        porque: "El workflow debe enviar la identidad del negocio a la función interna. Esta resuelve el token, el conjunto de datos y el clic de WhatsApp sin exponer credenciales de Meta en n8n.",
         check: (w) => {
             const url = nodo(w, "CAPI meta").parameters.url ?? "";
             const payload = nodo(w, "payload Meta CAPI").parameters.jsCode ?? "";
-            return /meta_capi_dataset_id/.test(url)
-                && /meta_event_source_url/.test(payload)
-                && /meta_system_name/.test(payload);
+            const headers = JSON.stringify(nodo(w, "CAPI meta").parameters.headerParameters ?? {});
+            const query = nodo(w, "Resolve Business").parameters.query ?? "";
+            return /\/functions\/v1\/meta-capi-bot$/.test(url)
+                && /organizationId/.test(payload) && /conversationId/.test(payload)
+                && /x-bot-runtime-secret/.test(headers)
+                && /mcc\.enabled/.test(query)
+                && !/meta_capi_access_token/.test(query);
         },
     },
     {

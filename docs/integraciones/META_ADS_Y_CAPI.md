@@ -57,7 +57,7 @@ Lo que **ya no existe**: el diálogo «Configurar campañas» de Tendencias (aho
 |---|---|
 | Configuración inicial | El contador es `3/3` y cuenta solo las obligatorias. `request_activation` no exige Meta. |
 | Tendencias | La tabla se pinta con KPIs en cero y una alerta explicando que Meta Ads no está configurado, con enlace a `/integraciones?tab=meta`. |
-| Bot de n8n (cita agendada) | El nodo **`META_CAPI_GATE`** corta antes de `payload Meta CAPI`. No se llama a Meta, no hay error y no salta ninguna alerta. Ver `N8N_WORKFLOW.md §20`. |
+| Bot de n8n (cita agendada) | El nodo **`META_CAPI_GATE`** comprueba el conjunto principal y `enabled` del negocio; si falta cualquiera, corta sin alerta. La función interna vuelve a comprobar plan, estado, token y datos antes de llamar a Meta. Ver `N8N_WORKFLOW.md §20`. |
 | Cita o venta marcada a mano | `meta-capi` responde `200 { sent:false, skipped:true }` y deja una fila `status='skipped'` en `cw.meta_capi_events`. La interfaz **no** muestra aviso: es un caso normal, no un fallo. |
 
 ## 4. Prueba gratuita
@@ -91,23 +91,26 @@ Un negocio ya configurado puede recibir un evento CAPI por **cuatro caminos**. T
 
 | Campo | Origen |
 |---|---|
-| `meta_capi_dataset_id` | `cw.meta_capi_configs` |
-| `meta_capi_access_token` | Vault `meta_capi_access_token` |
-| `meta_event_source_url`, `meta_system_name` | `cw.meta_capi_configs` |
+| `meta_capi_dataset_id`, `meta_capi_enabled` | `cw.meta_capi_configs` — únicamente para el gate por negocio |
+| `bot_runtime_secret` | Vault, secreto interno compartido con `qualification-runtime-api` |
 | `meta_ads_account_id`, `meta_ads_access_token` | `cw.meta_ads_configs` + Vault — **ningún nodo los consume**: Meta Ads Insights vive en el dashboard, no en n8n |
 
 Cadena en ambos workflows:
 
 ```
 create new appointment
-      → META_CAPI_GATE   (IF: dataset_id y token no vacíos)
-          ├─ true  → payload Meta CAPI → CAPI meta
+      → META_CAPI_GATE   (IF: dataset_id presente y enabled=true)
+          ├─ true  → payload Meta CAPI → CAPI meta → meta-capi-bot
           └─ false → (nada: fin limpio)
 ```
 
-`npm run verify:n8n` comprueba que el gate sigue ahí y que el evento se construye desde `Variables` y no desde literales.
+`npm run verify:n8n` comprueba el gate, el endpoint interno y que n8n ya no lea ni envíe el token de Meta. `meta-capi-bot` autentica el secreto interno, resuelve la organización, verifica plan y suscripción, recupera el token y la configuración desde Supabase, consulta el clic del anuncio en mensajes sincronizados o Chatwoot en vivo y usa el constructor compartido de payload. Una cita de WhatsApp con `ctwa_clid` real y conjunto WABA usa `business_messaging`/`QualifiedLead`; sin clic utiliza el conjunto principal y no se atribuye al anuncio. Los intentos de envío y las omisiones posteriores al armado del evento quedan en `cw.meta_capi_events`; un `events_received: 0` o rechazo de Graph es error, no éxito. El ID de conversión es estable y el barrido reconoce los envíos exitosos de n8n.
 
-**El nodo `CAPI meta` está desactivado a propósito en Citas y Reuniones** (desde antes del 28-sep-2026; el workflow sigue `active: true`, solo ese nodo HTTP puntual está apagado). El código de `payload Meta CAPI` ya está listo y ya tagea `origin_system: "n8n_citas"` / `"n8n_reuniones"` respectivamente — reactivarlo es solo destildar ese nodo en n8n, sin tocar nada más. Mientras siga apagado, un negocio que agenda vía el bot de n8n **no** recibe un envío inmediato por esta vía: lo cubre igual `meta-capi-sweeper` (§8) en el siguiente barrido de 15 minutos, apenas la etiqueta de la cita quede escrita en `cw.conversations_current_v2`. (El único workflow de n8n que sí envía en vivo hoy es el CRM interno de Simplia, fuera de este repo, con el mismo patrón pero el token en texto plano en el nodo — no aplica al SaaS.)
+**Citas y Reuniones tienen el nodo `CAPI meta` activo**, detrás del gate por organización y de la confirmación de reserva. El nodo hace un POST al endpoint interno, no directamente a Graph. No se activa por haber escrito solamente un WABA: exige una configuración CAPI activa con conjunto principal y token válido. El WABA añade atribución cuando exista un clic real. Las ramas de correo siguen independientes del resultado de Meta; un fallo CAPI no revierte la reserva ni impide sus correos, y queda en `cw.meta_capi_events` para revisión. El barrido automático (`meta-capi-sweeper`) continúa como respaldo por negocio para etiquetas puestas fuera de esos workflows; su bandera no se enciende indiscriminadamente para toda la base, porque podría procesar conversiones históricas.
+
+**Despliegue y verificación del 12-oct-2026:** `meta-capi-bot`, `meta-capi` y `meta-capi-sweeper` se publicaron en el proyecto Supabase de producción. El endpoint nuevo rechazó una solicitud sin secreto con 401 y una solicitud autenticada para una organización inexistente terminó en `skipped`, sin llamar a Graph. Una prueba autenticada `dryRun` con datos ficticios comprobó ambas rutas: sin clic, `Schedule`/`website` al conjunto principal; con `ctwa_clid`, `QualifiedLead`/`business_messaging` al conjunto de WhatsApp. `dryRun` no envía a Meta ni registra un evento. Citas y Reuniones se actualizaron por separado con respaldo previo, conservaron `active=true` y pasaron `verify:n8n`. Para la cuenta Chatwoot `165009` se comprobó plan `paid`, automatización permitida y **0 conversiones pendientes** antes de activar `sweeper_enabled`; el `dryRun` posterior siguió mostrando 0. La primera conversión real desde un anuncio aún debe comprobarse en `cw.meta_capi_events`: la prueba ficticia del botón solo certifica el conjunto web, y Meta puede rechazar un clic concreto por restricciones del activo o la región.
+
+**Reversión:** los JSON anteriores a cada cambio están en `scripts/.n8n_backups/` (archivos locales no versionados). Restaurar primero los dos workflows por API, poner `sweeper_enabled=false` en la configuración de esa cuenta y volver a ejecutar `verify:n8n`. Los errores de Meta se consultan en `cw.meta_capi_events` por organización y `test_mode=false`.
 
 ## 6. Rotar un token
 

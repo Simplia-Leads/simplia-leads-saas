@@ -127,11 +127,11 @@ Campos que trae hoy:
 | `conversation_id`, `contact_id` | Webhook | Identifican la conversación dentro del negocio |
 | `chatwoot_api_token` | Vault (`get_organization_secret`) | Header `api_access_token` en llamadas a Chatwoot |
 | `meta_capi_dataset_id` | `cw.meta_capi_configs` | Envío de eventos CAPI |
-| `meta_capi_access_token` | **Vault** (`get_organization_secret(oca.organization_id, 'meta_capi_access_token')`) desde 2026-07-29 | Envío de eventos CAPI |
-| `meta_event_source_url`, `meta_system_name` | `cw.meta_capi_configs` | Payload del evento CAPI |
+| `meta_capi_enabled` | `cw.meta_capi_configs.enabled` | Gate por negocio; el token nunca viaja por n8n |
+| `bot_runtime_secret` | Vault (`qualification_runtime_shared_secret`) | Autenticación del POST interno a `meta-capi-bot` |
 | `meta_ads_access_token` | **Vault** (`get_organization_secret(oca.organization_id, 'meta_ads_access_token')`) desde 2026-07-29 | Resuelto por consistencia con el patrón; ningún nodo de n8n lo consume todavía (Meta Ads Insights vive en el dashboard React, no aquí) |
 
-**Meta tokens → Vault (2026-07-29, ver `docs/business/SL-PMO-009_...md` §C07)**: `Resolve Business` ya no lee `mcc.access_token`/`mac.access_token` en texto plano de `cw.meta_capi_configs`/`cw.meta_ads_configs` — ambas líneas se reemplazaron por `public.get_organization_secret(oca.organization_id, 'meta_capi_access_token'|'meta_ads_access_token')`, mismo patrón que `chatwoot_api_token`. Aplicado a mano en la UI de n8n en ambos workflows (en su momento se creyó que la API lo bloqueaba; desde 2026-08-03 se sabe que sí se puede por API, ver sección 0) y verificado por lectura (`GET`) el 2026-07-29: `settings`, número de nodos y nodos deshabilitados quedaron idénticos en ambos. Las columnas `access_token` de esas dos tablas siguen existiendo (nullable) como fallback/lectura de otros consumidores — no se vaciaron ni se eliminaron en este cambio.
+**Meta tokens → Vault:** Meta Ads conserva su lectura histórica en `Resolve Business`, pero CAPI dejó de leer el token en n8n el 12-oct-2026. `meta-capi-bot` lo resuelve por organización desde Supabase y usa la columna legacy solo como respaldo de transición. El workflow lleva únicamente estado, conjunto principal y secreto interno de servicio.
 
 **Pendiente (no agregado todavía)**: `meta_ads_account_id` — "Resolve Business" ya lo trae (alias `mac.ad_account_id`) pero el nodo Variables no lo copia. Sigue siendo inconsecuente porque ningún nodo de n8n lo consume.
 
@@ -203,8 +203,8 @@ Bug real que esto causó (encontrado 2026-07-09, ver `ONBOARDING_BRE_MIGRATION.m
 ## 5. Meta CAPI: flujo de eventos de conversión
 
 - `META_CAPI_GATE` (nodo IF): decide si hay algo que enviar. Ver **§20**.
-- `payload Meta CAPI` (nodo Code): construye el body del evento para la Conversions API.
-- `CAPI meta` (nodo HTTP Request): hace el POST a `https://graph.facebook.com/v{version}/{dataset_id}/events`.
+- `payload Meta CAPI` (nodo Code): entrega organización, conversación y reserva al endpoint interno.
+- `CAPI meta` (nodo HTTP Request): llama a `meta-capi-bot`, que construye el evento y llama a Graph con la configuración del negocio.
 
 Cadena completa en ambos workflows:
 
@@ -215,7 +215,7 @@ create new appointment
           └─ false → (sin conectar: fin limpio)
 ```
 
-**Estado (verificado 2026-08-13)**: los tres nodos leen de `Variables`, es decir, cada negocio envía con SUS credenciales. `npm run verify:n8n` lo comprueba con la regla «§5 el evento Meta sale de Variables, no de literales», puesta precisamente porque un literal ahí haría que todos los negocios mandaran sus conversiones a la cuenta de Meta de uno solo.
+**Estado actual (12-oct-2026):** los tres nodos están activos y el gate toma `meta_capi_enabled` y `meta_capi_dataset_id` desde `Resolve Business`/`Variables`. n8n no lee el token de Meta: `meta-capi-bot` lo resuelve desde la organización, verifica plan y suscripción, consulta el clic de WhatsApp y registra cada respuesta. `npm run verify:n8n` comprueba esta ruta. El evento ficticio del botón del SaaS es independiente.
 
 > El párrafo que ocupaba este lugar decía que `payload Meta CAPI`/`CAPI meta` seguían con las credenciales de Simplia hardcodeadas. Eso se resolvió el 2026-07-08 (§6 punto 2) y la nota había quedado desactualizada.
 
@@ -224,7 +224,7 @@ create new appointment
 ## 6. Pendientes conocidos (última auditoría: 2026-07-08)
 
 1. ~~`Postgres Chat Memory1` con `Table Name` = `n8n_chat_histories_test`~~ — **Resuelto** (verificado 2026-07-08): el campo ya dice `n8n_chat_histories`.
-2. ~~`payload Meta CAPI`/`CAPI meta` no leían de `Variables`~~ — **Resuelto** (verificado 2026-07-08): ambos ya leen `meta_capi_dataset_id`/`meta_capi_access_token`/`meta_event_source_url`/`meta_system_name` desde `Variables`.
+2. ~~`payload Meta CAPI`/`CAPI meta` no leían del negocio~~ — **Resuelto**: el gate lee estado y conjunto desde `Variables`; el endpoint interno resuelve el resto sin exponer el token a n8n (§5, actualización del 12-oct-2026).
 3. ~~`Variables` sin `meta_ads_account_id`/`meta_ads_access_token`~~ — **Resuelto** (verificado 2026-07-08): ya están presentes.
 4. ~~Confirmar si las dos credenciales de Postgres apuntan al mismo proyecto Supabase~~ — **Resuelto** (verificado 2026-07-08): todos los nodos Postgres del workflow usan ya una sola credencial (`USjqlUaoL4zXCXFl`), confirmada contra `imfgvtcqisknzuyzhsur` vía MCP.
 5. **Sticky Notes 11/36/37** — describen el flujo manual viejo ("cambiar url_chatwoot/project_id a mano") o dicen que Meta CAPI está "fuera de alcance", ya no es cierto — limpieza cosmética, no bloqueante. **Desde 2026-08-13 desinforman por partida doble**: Meta CAPI no solo está dentro de alcance, además tiene su propio gate (§20).
@@ -313,9 +313,7 @@ select
   public.get_organization_secret(oca.organization_id, 'chatwoot_api_token') as chatwoot_api_token,
   public.get_organization_secret(oca.organization_id, 'chatwoot_webhook_secret') as chatwoot_webhook_secret,
   mcc.dataset_id as meta_capi_dataset_id,
-  public.get_organization_secret(oca.organization_id, 'meta_capi_access_token') as meta_capi_access_token,
-  mcc.event_source_url as meta_event_source_url,
-  mcc.system_name as meta_system_name,
+  coalesce(mcc.enabled, false) as meta_capi_enabled,
   mac.ad_account_id as meta_ads_account_id,
   public.get_organization_secret(oca.organization_id, 'meta_ads_access_token')  as meta_ads_access_token,
   oca.organization_id,
@@ -1624,6 +1622,8 @@ problema de conexión de n8n: verificar primero el usuario/rol de la credencial 
 ---
 
 ## 20. `META_CAPI_GATE`: Meta CAPI solo se llama si está configurado (2026-08-13)
+
+**Actualización 12-oct-2026:** el segundo control del gate es ahora `meta_capi_enabled`, no la presencia del token en `Variables`. `CAPI meta` está activo y llama al endpoint interno `meta-capi-bot`; este comprueba el token y selecciona el conjunto web o el de WhatsApp según el clic real. La función registra los rechazos de Graph en `cw.meta_capi_events`; por eso el nodo puede continuar ante un error HTTP sin interrumpir los correos de una reserva ya confirmada. El procedimiento y las expresiones que siguen documentan la versión inicial de agosto; la implementación vigente se verifica con `npm run verify:n8n` y `scripts/n8n_enable_meta_capi_bot.mjs`.
 
 **Contexto: SL-PMO-014.** Meta Ads Insights y Meta CAPI dejaron de ser obligatorios en la
 configuración inicial y pasaron a configurarse desde `/integraciones` → pestaña «Meta Ads y CAPI».

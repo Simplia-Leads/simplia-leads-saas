@@ -176,6 +176,15 @@ test("resolveEventTime usa la fecha real del negocio, no la hora de envio", () =
     );
 });
 
+test("una reserva usa la hora de confirmación y no la fecha futura de la cita", () => {
+    const result = resolveEventTime({
+        kind: "appointment", appointmentDate: "2026-11-20", appointmentTime: "15:00",
+        occurredAt: "2026-10-03T10:00:00-05:00", now: NOW,
+    });
+    assert.equal(result.source, "occurred_at");
+    assert.equal(result.dateKey, "2026-10-03");
+});
+
 // `fecha_visita` es texto libre: en Ecuador se escribe dia primero, asi que `01/10/2026` es
 // el 1 de octubre y no el 10 de enero (que es como lo leia Date.parse).
 test("resolveEventTime lee las fechas con el dia primero y descarta las imposibles", () => {
