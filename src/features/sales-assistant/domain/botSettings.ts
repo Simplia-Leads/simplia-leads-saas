@@ -142,6 +142,7 @@ export interface BotSettings {
     versions: BotPromptVersionSummary[];
     publishedVersion: BotPromptVersionSummary | null;
     pendingCandidate: BotPromptVersionSummary | null;
+    candidateOutdated?: boolean;
 }
 
 export interface BotSettingsUpdateResult {

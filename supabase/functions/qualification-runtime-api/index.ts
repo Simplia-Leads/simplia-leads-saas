@@ -3,6 +3,7 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { advanceQualifyingTurn, type QualifyingRuntimeState, type QualifyingTurn } from "../_shared/qualifying-runtime.ts";
 import type { QualifyingTree } from "../_shared/qualifying-tree.ts";
 import { signLeadFileLink } from "../_shared/lead-file-token.ts";
+import { acceptsHumanHandoff, classifyGlobalConversationIntent } from "../_shared/qualification-intent.ts";
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), {
     status, headers: { "content-type": "application/json; charset=utf-8" },
@@ -74,9 +75,12 @@ const classifyTurn = async (
     advanceOffered = false,
 ): Promise<QualifyingTurn> => {
     const folded = message.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+    if (classifyGlobalConversationIntent(message) === "human_request") {
+        return { text: message, intent: "human_request" };
+    }
     if (!state) return {
         text: message,
-        intent: /\b(cotiz|agend|reserv|asesor|recomend|quiero avanzar|me interesa|contrat|horarios? disponible)/.test(folded)
+        intent: /\b(cotiz|agend|reserv|asesoria|recomend|quiero avanzar|me interesa|contrat|horarios? disponible)/.test(folded)
             || (advanceOffered && /^(si|sip|sipi|claro|de acuerdo|adelante|ok|vale|va|dale|continuemos|por favor)[.!\s]*$/.test(folded.trim()))
             ? "advance" : "information",
     };
@@ -381,7 +385,7 @@ serve(async (req) => {
             const messageId = text(body?.messageId, 200);
             const message = text(body?.message, 2000);
             const turnIntent = text(body?.intent, 20);
-            if (!messageId || !message || (turnIntent && !["advance", "information", "answer", "cancel"].includes(turnIntent))) {
+            if (!messageId || !message || (turnIntent && !["advance", "information", "answer", "cancel", "human_request"].includes(turnIntent))) {
                 return json({ error: "Turno inválido." }, 400);
             }
             let turn: QualifyingTurn | null = turnIntent ? {
@@ -392,16 +396,48 @@ serve(async (req) => {
                 interpretedFreeText: typeof body?.interpretedFreeText === "string"
                     ? text(body.interpretedFreeText, 500) : undefined,
             } : null;
+            const globalIntent = classifyGlobalConversationIntent(message);
+            const { data: priorOffer, error: offerError } = await db.from("qualification_handoff_offers")
+                .select("message_id,offered_at").eq("organization_id", organizationId)
+                .eq("conversation_id", conversationId).maybeSingle();
+            if (offerError) throw offerError;
+            const offerRecent = priorOffer && Date.now() - new Date(priorOffer.offered_at).getTime() < 30 * 60_000;
+            if (globalIntent === "human_request" || (offerRecent && acceptsHumanHandoff(message))) {
+                turn = { text: message, intent: "human_request" };
+                if (priorOffer) await db.from("qualification_handoff_offers").delete()
+                    .eq("organization_id", organizationId).eq("conversation_id", conversationId);
+            }
+            if (globalIntent === "human_doubt") {
+                if (!priorOffer || priorOffer.message_id !== messageId) {
+                    const { error } = await db.from("qualification_handoff_offers").upsert({
+                        organization_id: organizationId, conversation_id: conversationId,
+                        message_id: messageId, offered_at: new Date().toISOString(),
+                    });
+                    if (error) throw error;
+                }
+                return json({ stage, action: "offer_handoff", bookingAllowed: false,
+                    duplicate: priorOffer?.message_id === messageId });
+            }
+            if (offerRecent && /^(no|no gracias|prefiero seguir|sigamos)$/i.test(message.trim())) {
+                await db.from("qualification_handoff_offers").delete()
+                    .eq("organization_id", organizationId).eq("conversation_id", conversationId);
+                const { data: pending } = await db.from("qualification_requests").select("state,tree_snapshot")
+                    .eq("organization_id", organizationId).eq("project_id", projectId)
+                    .eq("conversation_id", conversationId).is("closed_at", null).maybeSingle();
+                const question = pending?.tree_snapshot?.questions?.find((item: { nodeKey: string }) =>
+                    item.nodeKey === pending?.state?.nodeKey);
+                return json({ stage, action: "offer_declined", bookingAllowed: false,
+                    question: question ? { text: question.question,
+                        options: question.options.map((option: { label: string }) => option.label) } : null });
+            }
             if (!turn || turn.intent === "information") {
                 const { data: active, error: activeError } = await db.from("qualification_requests")
                     .select("id").eq("organization_id", organizationId).eq("project_id", projectId)
                     .eq("conversation_id", conversationId).is("closed_at", null).maybeSingle();
                 if (activeError) throw activeError;
-                if (!active) {
-                    turn ||= await classifyTurn(resolveBotKey, { config: { enabled: false, maxQuestionsPerConversation: 1 }, questions: [] }, null, message,
-                        body?.advanceOffered === true);
-                    if (turn.intent === "information") return json({ stage, action: "answer_catalog", requestId: null, bookingAllowed: false });
-                }
+                if (!active) turn ||= await classifyTurn(resolveBotKey,
+                    { config: { enabled: false, maxQuestionsPerConversation: 1 }, questions: [] }, null,
+                    message, body?.advanceOffered === true);
             }
             for (let retry = 0; retry < 4; retry += 1) {
                 const { data: opened, error: openError } = await db.rpc("open_qualification_request", {
@@ -416,6 +452,16 @@ serve(async (req) => {
                 }
                 const request = opened?.request as RequestRow | undefined;
                 if (!request) throw new Error("No se pudo abrir la solicitud.");
+                if (request.status === "handoff") {
+                    const { data: handled, error: handledError } = await db.from("qualification_turns")
+                        .select("id").eq("request_id", request.id)
+                        .eq("inbound_message_id", messageId).maybeSingle();
+                    if (handledError) throw handledError;
+                    const factual = /[?¿]/.test(message) && /\b(que|cuanto|como|precio|cubre|requisito|venden|tienen|ofrecen)\b/i.test(message);
+                    return json({ stage, requestId: request.id, status: "handoff",
+                        action: factual ? "answer_catalog" : "handoff_pending",
+                        duplicate: Boolean(handled), bookingAllowed: false });
+                }
                 const [{ data: priorField, error: priorFieldError }, { data: priorTurn, error: priorTurnError }] =
                     await Promise.all([
                         db.from("qualification_field_turns").select("field_key")
@@ -459,7 +505,8 @@ serve(async (req) => {
                     body?.advanceOffered === true);
                 if (request.state === null && request.status === "active") {
                     const earlyField = await earlyFieldProgress(request);
-                    if (earlyField && !request.early_capture_started && turn.intent === "advance") {
+                    if (earlyField && !request.early_capture_started
+                        && ["advance", "information"].includes(turn.intent)) {
                         const { data: committed, error: commitError } = await db.rpc("commit_qualification_turn", {
                             p_request_id: request.id, p_message_id: messageId,
                             p_expected_revision: request.revision, p_state: null,
@@ -467,8 +514,27 @@ serve(async (req) => {
                         });
                         if (commitError) throw commitError;
                         if (committed?.status === "conflict") { turn = null; continue; }
-                        return json({ stage, requestId: request.id, action: "ask_field", bookingAllowed: false,
-                            field: await presentField(request, earlyField) });
+                        return json({ stage, requestId: request.id,
+                            action: turn.intent === "information" && globalIntent !== "greeting"
+                                ? "answer_catalog" : globalIntent === "greeting" ? "welcome_field" : "ask_field",
+                            bookingAllowed: false, field: await presentField(request, earlyField) });
+                    }
+                    if (!earlyField && globalIntent === "greeting") {
+                        if (request.revision > 0 || body?.welcomeSent === true) {
+                            return json({ stage, requestId: request.id, action: "welcome_repeat", bookingAllowed: false });
+                        }
+                        const { data: welcomed, error: welcomeError } = await db.rpc("commit_qualification_turn", {
+                            p_request_id: request.id, p_message_id: messageId,
+                            p_expected_revision: request.revision, p_state: null,
+                            p_action: "welcome", p_selected_option_keys: [], p_response_value: null,
+                        });
+                        if (welcomeError) throw welcomeError;
+                        if (welcomed?.status === "conflict") { turn = null; continue; }
+                        return json({ stage, requestId: request.id, action: "welcome",
+                            duplicate: welcomed?.status === "duplicate", bookingAllowed: false });
+                    }
+                    if (!earlyField && turn.intent === "information") {
+                        return json({ stage, requestId: request.id, action: "answer_catalog", bookingAllowed: false });
                     }
                     if (earlyField && request.early_capture_started) {
                         if (turn.intent === "information") return json({ stage,
@@ -476,13 +542,13 @@ serve(async (req) => {
                             field: await presentField(request, earlyField),
                         });
                         const skip = /^(prefiero no|no quiero|omitir|saltar|no tengo|no aplica)$/i.test(message.trim());
-                        if (skip && earlyField.blocksEarlyFlow === true) {
+                        if (skip && (earlyField.blocksEarlyFlow === true || earlyField.required === true)) {
                             return json({ stage, requestId: request.id,
                                 action: "ask_field", bookingAllowed: false,
                                 error: "Para continuar necesito este dato. Si prefieres, puedo avisar a una persona del equipo.",
                                 field: await presentField(request, earlyField) });
                         }
-                        if (skip && earlyField.blocksEarlyFlow !== true) {
+                        if (skip && earlyField.blocksEarlyFlow !== true && earlyField.required !== true) {
                             const { data: skipped, error: skipError } = await db.rpc("skip_qualification_early_field", {
                                 p_request_id: request.id, p_message_id: messageId,
                                 p_field_key: leadFieldKey(earlyField),

@@ -68,6 +68,11 @@ export const BotAssistantConfigSection = ({
                         Cambios sin publicar (v{settings.pendingCandidate.versionNumber})
                     </Badge>
                 )}
+                {settings.candidateOutdated && (
+                    <span className="text-sm text-amber-800">
+                        Cambiaste datos del onboarding. Regenera el candidato y publícalo para actualizar el asistente en vivo.
+                    </span>
+                )}
                 <div className="ml-auto flex gap-2">
                     <Button variant="outline" size="sm" onClick={onOpenHistory}>
                         <History className="mr-1 h-4 w-4" />

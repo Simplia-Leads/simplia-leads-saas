@@ -104,3 +104,13 @@ test("sin árbol se permite continuar con los datos de agenda", () => {
     const empty = { config: { enabled: false, maxQuestionsPerConversation: 1 }, questions: [] };
     assert.equal(advanceQualifyingTurn(empty, null, { text: "Agendar", intent: "advance" }).action, "bypass");
 });
+
+test("pedir una persona deriva desde cualquier pregunta sin elegir opción ni abrir agenda", () => {
+    const first = advanceQualifyingTurn(tree, null, { text: "Quiero hablar con un asesor", intent: "human_request" });
+    assert.equal(first.action, "handoff");
+    assert.equal(first.state.status, "handoff");
+    const p1 = advanceQualifyingTurn(tree, null, { text: "Quiero cotizar", intent: "advance" });
+    const middle = advanceQualifyingTurn(tree, p1.state, { text: "Quiero hablar con alguien", intent: "human_request" });
+    assert.equal(middle.action, "handoff");
+    assert.equal(middle.state.nodeKey, null);
+});

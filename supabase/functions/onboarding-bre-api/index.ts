@@ -422,7 +422,9 @@ const invalidateFromStyle = async (bre: any, projectId: string) => {
 
 const invalidateFromLeadFields = async (bre: any, projectId: string) => {
     await invalidateGeneratedArtifacts(bre, projectId);
-    assertDb(await bre.from("style_preferences").delete().eq("project_id", projectId));
+    // Editing a lead field makes the candidate stale, but the chosen voice and
+    // emoji policy remain valid. Deleting the style made regeneration fail and
+    // silently changed the published assistant's behavior.
 };
 
 const invalidateFromAgenda = async (bre: any, projectId: string) => {
@@ -3387,8 +3389,8 @@ const buildMeetingTemplates = (
         // queda vacío aunque el árbol lo haya capturado.
         + buildQualifyingConfirmationLines(options?.capturedVariables || [], false);
     const welcomeContent = welcomeFields.length
-        ? `${withTemplateEmoji(options?.emojiMode, "welcome", `Bienvenido a ${businessName}.`)}\\n\nPara brindarle información detallada y coordinar una reunión útil, necesitamos estos datos iniciales:\\n\n${welcomeFieldLines}`
-        : `${withTemplateEmoji(options?.emojiMode, "welcome", `¡Qué gusto saludarle! Muchas gracias por ponerse en contacto con ${businessName}.`)}\\n\nPuedo ayudarle a entender qué solución se adapta mejor a su empresa y, si tiene sentido, agendar una reunión con nuestro equipo comercial.\\n\n¿Desea revisar la solución que mejor encaja con su empresa?\\n`;
+        ? `${withTemplateEmoji(options?.emojiMode, "welcome", `Hola, soy el asistente virtual de ${businessName}.`)}\\n\nPuedo ayudarte a encontrar lo que necesitas. Para comenzar, compárteme:\\n\n${welcomeFieldLines}`
+        : `${withTemplateEmoji(options?.emojiMode, "welcome", `Hola, soy el asistente virtual de ${businessName}.`)}\\n\nTe ayudo a conocer nuestras opciones y, si quieres avanzar, a coordinar una reunión.\\n\n¿Qué te gustaría saber?\\n`;
     const welcomeMissingContent = welcomeBlockingFields.length
         ? `¡Gracias por compartir su información!\\n\nPara continuar, aún necesito:\\n\n${welcomeBlockingMissingLines}\\nCuando tenga esa información, compártala por aquí.\\n`
         : `¡Gracias por compartir su información!\\n\nNo existen datos bloqueantes pendientes al inicio. Puedo continuar con información del negocio y volver a pedir los datos obligatorios antes de confirmar la reunión.\\n`;
@@ -4315,7 +4317,7 @@ const buildOperationalAssets = (params: {
         ? "No usar emojis."
         : params.style.emoji_mode === "commercial_only"
             ? "Usar emojis solo en bienvenida o mensajes comerciales de alto impacto."
-            : "Usar emojis de forma moderada: cada plantilla de respuesta debe incluir al menos 1 emoji, y puedes agregar más solo cuando aporte claridad sin saturar.";
+            : "Usar al menos un emoji apropiado en cada mensaje, también al responder dudas y pedir datos. Varía el emoji y su posición según el tema; evita repetir el mismo en mensajes consecutivos.";
     const manualLegalText = String(params.legalTextOverride || "").trim();
     const lopdpText = manualLegalText
         || dataProtectionRecommendation?.legalText
@@ -4712,7 +4714,7 @@ const buildOperationalAssets = (params: {
                 leadFieldLines || "No se configuraron campos adicionales. Fecha y hora siguen siendo variables operativas obligatorias.",
                 "",
                 "REGLA DE CAPTURA POR ETAPA",
-                "- Captura al inicio + bloquea el flujo inicial: pedir el dato en bienvenida y no responder preguntas del negocio ni avanzar hasta recibirlo.",
+                "- Captura al inicio + bloquea el flujo inicial: pedir el dato en bienvenida; responder siempre una duda factual, pero no iniciar preguntas filtro ni agenda hasta recibirlo.",
                 "- Captura al inicio + no bloquea el flujo inicial: pedir el dato una vez; si el usuario no lo entrega, responder su pregunta o continuar el flujo y volver a pedirlo antes de confirmar.",
                 "- Orden explícito: bienvenida y captura inicial configurada; resolver la consulta concreta sobre productos o servicios con el catálogo cuando exista; completar la rama de PREGUNTAS FILTRO si está activa; pedir los demás datos al agendar. Un dato inicial no bloqueante no retrasa el árbol ni la respuesta a la consulta.",
                 "- Captura cuando vaya a agendar: no pedir el dato en bienvenida; pedirlo en la plantilla de datos y bloquear solo antes de confirmar si es obligatorio.",
@@ -7864,7 +7866,13 @@ serve(async (req) => {
                 .maybeSingle();
             if (settingsProjectError) throw settingsProjectError;
             assert(settingsProject, "Tu negocio no tiene un proyecto de onboarding.", 404);
-            assert(settingsProject.operational_completed_at, "El bot aún no ha sido generado; completa primero el onboarding.", 409);
+            if (!settingsProject.operational_completed_at) {
+                const { data: priorPublished, error: priorPublishedError } = await bre.from("prompt_versions")
+                    .select("id").eq("project_id", settingsProject.id).eq("status", "published")
+                    .limit(1).maybeSingle();
+                if (priorPublishedError) throw priorPublishedError;
+                assert(priorPublished, "El bot aún no ha sido generado; completa primero el onboarding.", 409);
+            }
             const { data: activation, error: activationError } = await admin.from("organization_chatwoot_accounts")
                 .select("chatwoot_account_id")
                 .eq("organization_id", activeOrganizationId)
@@ -7896,7 +7904,7 @@ serve(async (req) => {
                     bre.from("locations").select("*").eq("project_id", project.id).order("display_order"),
                     bre.from("agenda_configs").select("*").eq("project_id", project.id).single(),
                     bre.from("lead_capture_fields").select("*").eq("project_id", project.id).order("display_order"),
-                    bre.from("style_preferences").select("*").eq("project_id", project.id).single(),
+                    bre.from("style_preferences").select("*").eq("project_id", project.id).maybeSingle(),
                     bre.from("context_fields").select("*").eq("project_id", project.id),
                     bre.from("section_answers").select("*").eq("project_id", project.id).eq("section_key", "internal_data"),
                     bre.from("lopdp_config").select("*").eq("project_id", project.id).maybeSingle(),
@@ -7914,7 +7922,7 @@ serve(async (req) => {
                 // todos los consumidores reciban el tipo ya sin null.
                 assert(objectiveResult.data, "No se encontró el objetivo del proyecto.");
                 assert(agendaResult.data, "No se encontró la configuración de agenda del proyecto.");
-                assert(styleResult.data, "No se encontraron las preferencias de estilo del proyecto.");
+                const style = styleResult.data || { emoji_mode: "moderate" };
                 const catalogAndQualifying = await loadCatalogAndQualifying(project.id);
                 // Cobros (SL-PMO-016): bre_project_id no es 1:1 con organization_id
                 // (mismo motivo que record_appointment_status_event más arriba en
@@ -7948,7 +7956,7 @@ serve(async (req) => {
                     locations: mergeLocationReferencesIntoRows(locationsResult.data || [], referenceRows || []),
                     agenda: agendaResult.data,
                     leadFieldRows: leadFieldsResult.data || [],
-                    style: styleResult.data,
+                    style,
                     fields: fieldsResult.data || [],
                     internalData: internalAnswer?.value ?? null,
                     lopdp: lopdpResult.data || null,
@@ -8262,7 +8270,9 @@ serve(async (req) => {
                     templates,
                     versions,
                     publishedVersion: versions.find((version: any) => version.status === "published") || null,
-                    pendingCandidate: versions.find((version: any) => version.status === "candidate" && version.source === "settings") || null,
+                    pendingCandidate: versions.find((version: any) => version.status === "candidate") || null,
+                    candidateOutdated: !project.operational_completed_at
+                        && !versions.some((version: any) => version.status === "candidate"),
                 };
             };
 

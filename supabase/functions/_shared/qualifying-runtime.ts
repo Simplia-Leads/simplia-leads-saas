@@ -21,7 +21,7 @@ export interface QualifyingRuntimeState {
 export interface QualifyingTurn {
     text: string;
     /** The classifier may express intent, but cannot choose a destination. */
-    intent: "advance" | "information" | "answer" | "cancel";
+    intent: "advance" | "information" | "answer" | "cancel" | "human_request";
     /** Semantic interpretation is accepted only if every key belongs to the active node. */
     selectedOptionKeys?: string[];
     interpretedFreeText?: string | null;
@@ -138,6 +138,9 @@ export const advanceQualifyingTurn = (
     current: QualifyingRuntimeState | null,
     turn: QualifyingTurn,
 ): QualifyingDecision => {
+    if (turn.intent === "human_request") return terminal(current ?? {
+        status: "active", nodeKey: null, attempts: 0, pendingOptionKeys: [], captures: {},
+    }, tree, "handoff");
     if (turn.intent === "cancel") return current
         ? terminal(current, tree, "handoff")
         : decision("idle", null, tree);

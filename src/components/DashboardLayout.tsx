@@ -57,7 +57,10 @@ const TabFallback = () => (
 
 const DashboardLayout = () => {
     const { role, isAdminViewingAs } = useAuth();
-    const [activeTab, setActiveTab] = useState(() => getDefaultTab(role));
+    const [activeTab, setActiveTab] = useState<TabId>(() => {
+        const requested = new URLSearchParams(window.location.search).get('tab') as TabId | null;
+        return requested && getVisibleTabs(role).includes(requested) ? requested : getDefaultTab(role);
+    });
     const {
         dataSource,
         globalFilters,
@@ -82,6 +85,11 @@ const DashboardLayout = () => {
 
     useEffect(() => {
         const visibleTabs = getVisibleTabs(role);
+        const requested = new URLSearchParams(window.location.search).get('tab') as TabId | null;
+        if (requested && visibleTabs.includes(requested) && requested !== activeTab) {
+            setActiveTab(requested);
+            return;
+        }
         if (role && !visibleTabs.includes(activeTab)) {
             setActiveTab(getDefaultTab(role));
         }
@@ -150,7 +158,13 @@ const DashboardLayout = () => {
                 <Tabs
                     defaultValue="overview"
                     value={activeTab}
-                    onValueChange={(value) => setActiveTab(value as TabId)}
+                    onValueChange={(value) => {
+                        const params = new URLSearchParams(window.location.search);
+                        params.set('tab', value);
+                        if (value !== 'chats') params.delete('conversation');
+                        window.history.replaceState(null, '', `${window.location.pathname}?${params}${window.location.hash}`);
+                        setActiveTab(value as TabId);
+                    }}
                     className="space-y-8"
                 >
                     <div className="overflow-x-auto pb-2 -mx-1 px-1">

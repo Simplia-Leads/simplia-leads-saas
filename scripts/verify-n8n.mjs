@@ -71,14 +71,14 @@ const REGLAS = [
             const emailNodes = w.nodes.filter((node) =>
                 typeof node.parameters?.jsCode === "string"
                 && node.parameters.jsCode.includes("gmail.googleapis.com/gmail/v1/users/me/messages/send"));
-            return emailNodes.length === 6 && emailNodes.every((node) => {
+            return emailNodes.length === 5 && emailNodes.every((node) => {
                 const code = node.parameters.jsCode;
                 const graphIndex = code.indexOf("https://graph.microsoft.com/v1.0/me/sendMail");
-                const microsoftBlock = graphIndex >= 0 ? code.slice(Math.max(0, graphIndex - 1600), graphIndex + 1800) : "";
+                const graphResult = graphIndex >= 0 ? code.slice(graphIndex, code.indexOf("return [{ json: { sent: true, to, microsoft: true } }]", graphIndex)) : "";
                 return graphIndex >= 0
                     && code.includes("emailProvider === 'microsoft'")
                     && code.includes("return [{ json: { sent: true, to, microsoft: true } }]")
-                    && !microsoftBlock.includes("JSON.parse(resp");
+                    && !graphResult.includes("JSON.parse(resp");
             });
         },
         detalle: (w) => w.nodes

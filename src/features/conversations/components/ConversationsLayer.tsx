@@ -582,6 +582,19 @@ const ConversationsLayer = () => {
         }
     };
 
+    // Notification links carry only a conversation id. Resolve it within the
+    // authenticated organization's own snapshot before opening the dialog.
+    useEffect(() => {
+        const id = new URLSearchParams(window.location.search).get('conversation');
+        if (!id || !/^\d+$/.test(id) || !conversations.length) return;
+        const lead = conversations.find((item) => String(item.id) === id);
+        if (!lead) return;
+        const params = new URLSearchParams(window.location.search);
+        params.delete('conversation');
+        window.history.replaceState(null, '', `${window.location.pathname}?${params}${window.location.hash}`);
+        void handleOpenHistory(lead);
+    }, [conversations]);
+
     return (
         <div className="space-y-6">
             <Card className="border-border bg-card">

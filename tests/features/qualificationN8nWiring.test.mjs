@@ -40,25 +40,24 @@ for (const flow of workflows) {
     assert(incoming('BOT_SAVE_MEMORY').includes('QUALIFICATION_HANDOFF_EMAIL'));
     new AsyncFunction(nodes.get('QUALIFICATION_HANDOFF_EMAIL').parameters.jsCode);
     assert(nodes.get('QUALIFICATION_HANDOFF_EMAIL').parameters.jsCode.includes('reply.notifyHuman !== true'));
-    assert(nodes.get('QUALIFICATION_HANDOFF_EMAIL').parameters.jsCode.includes('v.handoff_email'));
-    assert(nodes.get('QUALIFICATION_HANDOFF_EMAIL').parameters.jsCode.includes('v.notify_doubts === false'));
-    assert(nodes.get('Resolve Business').parameters.query.includes('as handoff_email'));
+    assert(nodes.get('QUALIFICATION_HANDOFF_EMAIL').parameters.jsCode.includes('qualification-handoff-dispatcher'));
+    assert(nodes.get('QUALIFICATION_HANDOFF_EMAIL').parameters.jsCode.includes('queued for retry'));
     assert(incoming('create new appointment').every((name) => name.endsWith('_IF')),
         `${flow}: every appointment insert must pass a final gate`);
     assert(outgoing('create new appointment').includes('QUALIFICATION_CONFIRM_BOOKING'));
     assert.deepEqual(workflow.connections['create new appointment'].main[0].map((edge) => edge.node),
         ['QUALIFICATION_CONFIRM_BOOKING']);
-    assert(nodes.get('QUALIFICATION_DIRECT_REPLY').parameters.jsCode.includes("'/assignments'"),
-        `${flow}: human handoff must assign the Chatwoot conversation`);
-    assert(nodes.get('QUALIFICATION_DIRECT_REPLY').parameters.jsCode.includes("map((label) => '- ' + label)"),
+    assert(!nodes.get('QUALIFICATION_DIRECT_REPLY').parameters.jsCode.includes("'/assignments'"),
+        `${flow}: handoff must not depend on a Chatwoot team`);
+    assert(nodes.get('QUALIFICATION_DIRECT_REPLY').parameters.jsCode.includes("map((label) => '• ' + label)"),
         `${flow}: qualification options must be shown as bullets`);
     assert(!nodes.get('QUALIFICATION_DIRECT_REPLY').parameters.jsCode.includes("(index + 1) + '. '"),
         `${flow}: qualification reply must not number options`);
-    const reply = await new AsyncFunction('$input', nodes.get('QUALIFICATION_DIRECT_REPLY').parameters.jsCode)({
+    const reply = await new AsyncFunction('$input', '$', nodes.get('QUALIFICATION_DIRECT_REPLY').parameters.jsCode)({
         first: () => ({ json: { action: 'ask', question: { text: '¿Qué te gustaría proteger?',
             options: ['Salud', 'Vehículo', 'Hogar'] } } }),
-    });
-    assert.match(reply[0].json.output, /- Salud\n- Vehículo\n- Hogar/);
+    }, () => ({ first: () => ({ json: { organization_name: 'Prodeseg Test' } }) }));
+    assert.match(reply[0].json.output, /• Salud\n• Vehículo\n• Hogar/);
     assert.doesNotMatch(reply[0].json.output, /^\d+\./m);
     const chunkCode = nodes.get('RESPONSE_CHUNKER_FINAL').parameters.jsCode;
     for (const [mode, raw, shouldHaveEmoji] of [
