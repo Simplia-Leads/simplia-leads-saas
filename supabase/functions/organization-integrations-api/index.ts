@@ -2221,31 +2221,30 @@ serve(async (req) => {
                 if (!access) {
                     return { response: jsonResponse({ ok: false, error: "Tu cuenta de Chatwoot todavía no está activada." }, { status: 409 }) };
                 }
-                // Solo puede borrar canales que él mismo creó desde /integraciones —
-                // nunca el inbox de WhatsApp u otros que Simplia provisionó a mano.
-                const { data: provenance } = await supabase
+                // Decisión explícita del negocio (2026-10-13): se puede eliminar
+                // CUALQUIER bandeja listada en /integraciones, sin importar cómo
+                // se haya conectado — incluido el WhatsApp que Simplia provisiona
+                // a mano. Ya no exige fila de procedencia; si existe una, se borra
+                // también (best-effort, no bloquea el borrado real en Chatwoot).
+                await deleteChatwootInbox(access.baseUrl, access.accountId, access.apiToken, inboxId);
+                await supabase
                     .from("organization_channels")
-                    .select("id")
+                    .delete()
                     .eq("organization_id", profile.organizationId)
                     .eq("chatwoot_account_id", access.accountId)
-                    .eq("chatwoot_inbox_id", inboxId)
-                    .maybeSingle();
-                if (!provenance) {
-                    return { response: jsonResponse({ ok: false, error: "Ese canal no fue creado desde SimpliaLeads y no se puede eliminar aquí." }, { status: 403 }) };
-                }
-                await deleteChatwootInbox(access.baseUrl, access.accountId, access.apiToken, inboxId);
-                const { error: deleteError } = await supabase.from("organization_channels").delete().eq("id", (provenance as UnknownRecord).id);
-                if (deleteError) throw new Error(deleteError.message);
+                    .eq("chatwoot_inbox_id", inboxId);
                 return { resourceType: "channel", resourceId: String(inboxId), response: jsonResponse({ ok: true }) };
             });
         }
 
         // Facebook, Instagram, TikTok y WhatsApp Embedded Signup no se crean
-        // por API: Chatwoot exige su propio OAuth. "prepare" eleva temporalmente
-        // al agente del negocio a administrator (única forma de que Chatwoot le
-        // deje crear una bandeja) y devuelve el enlace real a Chatwoot; "claim"
-        // relee los inboxes al volver, reclama los nuevos y degrada el agente de
-        // vuelta — la ventana de privilegio alto dura solo esos minutos.
+        // por API: Chatwoot exige su propio OAuth. "prepare" entrega un enlace
+        // que ya deja al navegador con sesión activa en la cuenta administradora
+        // que Simplia ya tiene en ese Chatwoot (SSO de Platform API en
+        // self-hosted, sin password; esa misma cuenta reutilizada/elevada como
+        // agente en Cloud — nunca se crea un agente nuevo) y devuelve el enlace
+        // real a Chatwoot; "claim" relee los inboxes al volver y reclama los
+        // nuevos.
         if (action === "prepare_channel_oauth_handoff") {
             return await auditedAction(orgActionAuditCtx(), async () => {
                 if (!requireOrgAdmin(profile)) {

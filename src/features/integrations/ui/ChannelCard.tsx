@@ -160,8 +160,8 @@ const ChannelCardContent = ({ model, onChanged, onWidgetSnippet }: ChannelCardPr
                             <Button
                                 variant="ghost"
                                 size="sm"
-                                disabled={deletingId === channel.id || !channel.createdBySimpliaLeads}
-                                title={channel.createdBySimpliaLeads ? "Eliminar canal" : "Este canal lo gestiona Simplia"}
+                                disabled={deletingId === channel.id}
+                                title="Eliminar canal"
                                 onClick={() => void handleDelete(channel)}
                             >
                                 {deletingId === channel.id
