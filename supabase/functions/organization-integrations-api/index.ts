@@ -38,7 +38,7 @@ import {
     type PlanTier,
 } from "../_shared/channel-catalog.ts";
 import { resolveOrgPlanTier } from "../_shared/plan-tier.ts";
-import { resolveChatwootProfileAccess, resolveOrganizationChatwootBaseUrl } from "../_shared/chatwoot-instance.ts";
+import { isSelfHostedChatwootInstance, resolveChatwootProfileAccess, resolveOrganizationChatwootBaseUrl } from "../_shared/chatwoot-instance.ts";
 import { N8N_BASE_URL, createOrUpdateN8nGoogleCalendarCredential } from "../_shared/n8n.ts";
 import { buildGoogleCalendarOAuthCallbackUrl, createGoogleOAuthState } from "../_shared/google-oauth-state.ts";
 import { buildOAuthCallbackUrl, createOAuthState } from "../_shared/oauth-state.ts";
@@ -403,7 +403,7 @@ const getStatusForOrg = async (supabase: SupabaseClient, supabaseUrl: string, or
     ]);
 
     const chatwootAdminEmail = cleanText((mapping as UnknownRecord | null)?.chatwoot_admin_email) || null;
-    const isSelfHostedOrg = Boolean(cleanText((mapping as UnknownRecord | null)?.chatwoot_base_url));
+    const isSelfHostedOrg = isSelfHostedChatwootInstance((mapping as UnknownRecord | null)?.chatwoot_base_url);
     const { data: chatwootAdminLoginSecretSet } = await supabase.rpc("has_organization_secret", {
         p_organization_id: organizationId,
         p_secret_key: isSelfHostedOrg ? "chatwoot_platform_api_key" : "chatwoot_admin_password",
@@ -469,10 +469,10 @@ const getStatusForOrg = async (supabase: SupabaseClient, supabaseUrl: string, or
         chatwootAccountId: (mapping as UnknownRecord | null)?.chatwoot_account_id ?? null,
         chatwootBaseUrl: cleanText((mapping as UnknownRecord | null)?.chatwoot_base_url) || null,
         chatwootApiTokenLastFour,
-        // Solo importan para self-hosted (chatwootBaseUrl != null); Cloud
-        // compartido siempre trae su propia Meta App/TikTok App lista.
-        metaOauthAppReady: !cleanText((mapping as UnknownRecord | null)?.chatwoot_base_url) || (mapping as UnknownRecord | null)?.meta_oauth_app_ready === true,
-        tiktokOauthAppReady: !cleanText((mapping as UnknownRecord | null)?.chatwoot_base_url) || (mapping as UnknownRecord | null)?.tiktok_oauth_app_ready === true,
+        // Cloud puede guardar app.chatwoot.com explícitamente. Los flags
+        // solo importan para una instancia propia.
+        metaOauthAppReady: !isSelfHostedOrg || (mapping as UnknownRecord | null)?.meta_oauth_app_ready === true,
+        tiktokOauthAppReady: !isSelfHostedOrg || (mapping as UnknownRecord | null)?.tiktok_oauth_app_ready === true,
         // Correo de la cuenta administradora que Simplia ya usa en este
         // Chatwoot, y si ya se guardó el password (Cloud) o la clave de
         // Platform API (self-hosted) que ese correo necesita.
@@ -907,7 +907,7 @@ const resolveOrgChatwootAccess = async (supabase: SupabaseClient, organizationId
     // Cloud compartido (sin base_url propia) ya trae la Meta App/TikTok App de
     // Chatwoot -- los flags solo importan para self-hosted, donde hay que
     // registrarlas a mano en esa instancia antes de que el OAuth exista.
-    const isSelfHosted = cleanText(rawBaseUrl).length > 0;
+    const isSelfHosted = isSelfHostedChatwootInstance(rawBaseUrl);
 
     return {
         accountId,

@@ -25,6 +25,12 @@ export const resolveOrganizationChatwootBaseUrl = (
     return DEFAULT_CHATWOOT_BASE_URL;
 };
 
+/** La URL de Cloud puede estar guardada explícitamente en conexiones nuevas. */
+export const isSelfHostedChatwootInstance = (storedBaseUrl: unknown): boolean => {
+    const raw = cleanText(storedBaseUrl);
+    return Boolean(raw) && resolveOrganizationChatwootBaseUrl(raw) !== DEFAULT_CHATWOOT_BASE_URL;
+};
+
 export const resolveChatwootProfileAccess = (
     profileValue: unknown,
     accountId: number,

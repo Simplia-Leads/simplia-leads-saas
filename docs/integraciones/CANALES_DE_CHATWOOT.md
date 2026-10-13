@@ -3,7 +3,7 @@
 | Campo | Valor |
 |-------|-------|
 | Estado | Implementado y desplegado en producción |
-| Versión | 4.0 |
+| Versión | 4.1 |
 | Fecha | 13 de octubre de 2026 |
 | Responsable | Simplia — Producto y Tecnología |
 | Audiencia | Producto, Soporte/Operaciones, Desarrollo |
@@ -13,6 +13,8 @@
 | Versión simple para el cliente | `docs/onboarding-cliente/guias-simples-integraciones/GUIA_WHATSAPP.html`, `GUIA_FACEBOOK.html`, `GUIA_INSTAGRAM.html`, `GUIA_TIKTOK.html` — actualizadas en esta versión: ya no describen un ticket de soporte. |
 
 Módulo cliente en `/integraciones` (sidebar, solo `company_owner` / `company_admin`). Deja al negocio **conectar y desconectar él mismo** los seis canales — WhatsApp, Telegram, Sitio web, Facebook, Instagram y TikTok — sin pedir ayuda a Simplia ni abrir un ticket.
+
+**Auditoría del 13 oct 2026:** el código de los seis canales y su interfaz siguen publicados. Una URL explícita `https://app.chatwoot.com` ahora se clasifica correctamente como Chatwoot Cloud; antes se confundía con una instancia propia y bloqueaba el enlace de Meta/TikTok si los flags de self-hosted eran falsos. La disponibilidad del código no implica que el alta OAuth esté lista en cada negocio: las cuatro conexiones revisadas aún no tienen `chatwoot_admin_email`. Prodeseg Test tiene los flags de Meta y TikTok activos, pero carece de `chatwoot_platform_api_key` para su SSO self-hosted; Prodeseg Cloud no necesita esa clave. Esos datos deben completarse en la activación administrativa antes de probar la conexión de una red nueva. Las conexiones existentes no se borraron ni modificaron durante esta auditoría.
 
 ## Control documental
 

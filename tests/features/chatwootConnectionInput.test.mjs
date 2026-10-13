@@ -5,7 +5,7 @@ const jiti = createJiti(import.meta.url);
 const { parseChatwootConnectionUrl, resolveChatwootActivationInput, SELF_HOSTED_URL_EXAMPLE } = jiti(
     "../../src/features/admin/model/chatwootConnectionInput.ts",
 );
-const { resolveChatwootProfileAccess, resolveOrganizationChatwootBaseUrl } = jiti(
+const { isSelfHostedChatwootInstance, resolveChatwootProfileAccess, resolveOrganizationChatwootBaseUrl } = jiti(
     "../../supabase/functions/_shared/chatwoot-instance.ts",
 );
 
@@ -136,6 +136,12 @@ test("runtime Chatwoot resolution falls back to the shared instance for legacy r
         resolveOrganizationChatwootBaseUrl(null, "https://legacy-chatwoot.example.com/"),
         "https://legacy-chatwoot.example.com",
     );
+});
+
+test("Cloud remains shared when its URL is stored explicitly", () => {
+    assert.equal(isSelfHostedChatwootInstance(null), false);
+    assert.equal(isSelfHostedChatwootInstance("https://app.chatwoot.com/app/accounts/1"), false);
+    assert.equal(isSelfHostedChatwootInstance("https://chatwoot-test3.simpliaconsulting.com/app/accounts/1"), true);
 });
 
 test("Chatwoot activation accepts an administrator of the requested account", () => {
