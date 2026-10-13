@@ -29,6 +29,7 @@ type RequestRow = {
     objective: "appointments" | "meetings";
     early_capture_started: boolean;
     early_skipped_fields: string[];
+    skipped_fields: string[];
 };
 
 type LeadField = Record<string, unknown> & { fieldKey?: string; customKey?: string;
@@ -41,6 +42,11 @@ const fieldLabel = (field: LeadField) => text(field.label || ({
 } as Record<string, string>)[leadFieldKey(field) || ""] || leadFieldKey(field), 100);
 const fieldQuestion = (field: LeadField) => field.valueType === "file"
     ? `Para continuar, sube ${fieldLabel(field)} mediante el enlace privado que te enviaré.`
+    : leadFieldKey(field) === "full_name" ? "¿Con qué nombre completo te registro?"
+    : leadFieldKey(field) === "phone" ? "¿A qué número te podemos contactar?"
+    : leadFieldKey(field) === "email" ? "¿A qué correo te enviamos la información y la invitación?"
+    : leadFieldKey(field) === "city" ? "¿En qué ciudad te encuentras?"
+    : leadFieldKey(field) === "national_id" ? "¿Cuál es tu número de identificación?"
     : field.valueType === "choice"
     ? `¿Cuál es ${fieldLabel(field)}? Opciones: ${(field.choiceOptions || []).join(", ")}.`
     : field.valueType === "date"
@@ -55,6 +61,9 @@ const validateLeadValue = (field: LeadField, value: string): string | null => {
     if (field.valueType === "date" && !/^\d{4}-\d{2}-\d{2}$/.test(value)) return "Usa el formato AAAA-MM-DD.";
     if (field.valueType === "choice" && !(field.choiceOptions || []).includes(value)) return "Elige una de las opciones indicadas.";
     if (field.valueType === "file") return "Este dato requiere el enlace privado.";
+    if (key === "full_name" && !/^\p{L}[\p{L}'-]*(?:\s+\p{L}[\p{L}'-]*)+$/u.test(value.trim())) {
+        return "¿Me compartes tu nombre y apellido?";
+    }
     if (value.length < 2 || /^\d$/.test(value)) return "Necesito el dato completo.";
     return null;
 };
@@ -67,8 +76,8 @@ const classifyTurn = async (
     const folded = message.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
     if (!state) return {
         text: message,
-        intent: /\b(cotiz|agend|reserv|asesor|recomend|quiero avanzar|me interesa|contrat)/.test(folded)
-            || (advanceOffered && /^(si|claro|de acuerdo|adelante|ok|vale|continuemos|por favor)[.!\s]*$/.test(folded))
+        intent: /\b(cotiz|agend|reserv|asesor|recomend|quiero avanzar|me interesa|contrat|horarios? disponible)/.test(folded)
+            || (advanceOffered && /^(si|sip|sipi|claro|de acuerdo|adelante|ok|vale|va|dale|continuemos|por favor)[.!\s]*$/.test(folded.trim()))
             ? "advance" : "information",
     };
     if (state.status !== "active") return {
@@ -301,12 +310,14 @@ serve(async (req) => {
             if (error) throw error;
             const received = new Set((data || []).map((row: { field_key: string }) => row.field_key));
             const fields = (request.lead_fields_snapshot || []) as LeadField[];
-            const required = fields.filter((field) => field.enabled === true && field.required === true);
+            const enabled = fields.filter((field) => field.enabled === true);
+            const required = enabled.filter((field) => field.required === true);
             if (request.objective === "meetings") {
                 for (const key of ["email", "city"]) {
                     if (!required.some((field) => leadFieldKey(field) === key)) {
-                        required.push(fields.find((field) => leadFieldKey(field) === key)
-                            || { fieldKey: key, enabled: true, required: true, valueType: "text" });
+                        const field = enabled.find((item) => leadFieldKey(item) === key);
+                        if (field) required.push(field);
+                        else required.push({ fieldKey: key, enabled: true, required: true, valueType: "text" });
                     }
                 }
             }
@@ -316,7 +327,13 @@ serve(async (req) => {
                     && ["email", "phone"].includes(leadFieldKey(field) || ""));
                 if (contact) required.push(contact);
             }
-            return { received, nextField: required.find((field) => !received.has(leadFieldKey(field) || "")) || null };
+            const skipped = new Set(request.skipped_fields || []);
+            const requiredKeys = new Set(required.map((field) => leadFieldKey(field)));
+            const ordered = [...enabled, ...required.filter((field) => !enabled.includes(field))];
+            const nextField = ordered.find((field) =>
+                !received.has(leadFieldKey(field) || "") && !skipped.has(leadFieldKey(field) || "")) || null;
+            return { received, nextField: nextField && requiredKeys.has(leadFieldKey(nextField))
+                ? { ...nextField, required: true } : nextField };
         };
         const earlyFieldProgress = async (request: RequestRow) => {
             const { data, error } = await db.from("lead_request_values")
@@ -428,6 +445,16 @@ serve(async (req) => {
                         });
                     }
                 }
+                // A completed branch has no active question node. Interpret a city,
+                // name or email as the answer to the pending lead field, rather than
+                // classifying it as an unrelated catalogue query.
+                if (!turn && (request.status === "qualified" || request.status === "bypass"
+                    || request.early_capture_started)) {
+                    const folded = message.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+                    turn = { text: message, intent: /[?¿]/.test(message)
+                        && /\b(que|cuanto|como|precio|cubre|requisito|venden|tienen)\b/.test(folded)
+                        ? "information" : "answer" };
+                }
                 turn ||= await classifyTurn(resolveBotKey, request.tree_snapshot, request.state, message,
                     body?.advanceOffered === true);
                 if (request.state === null && request.status === "active") {
@@ -449,6 +476,12 @@ serve(async (req) => {
                             field: await presentField(request, earlyField),
                         });
                         const skip = /^(prefiero no|no quiero|omitir|saltar|no tengo|no aplica)$/i.test(message.trim());
+                        if (skip && earlyField.blocksEarlyFlow === true) {
+                            return json({ stage, requestId: request.id,
+                                action: "ask_field", bookingAllowed: false,
+                                error: "Para continuar necesito este dato. Si prefieres, puedo avisar a una persona del equipo.",
+                                field: await presentField(request, earlyField) });
+                        }
                         if (skip && earlyField.blocksEarlyFlow !== true) {
                             const { data: skipped, error: skipError } = await db.rpc("skip_qualification_early_field", {
                                 p_request_id: request.id, p_message_id: messageId,
@@ -507,6 +540,28 @@ serve(async (req) => {
                             requestId: request.id, action: "answer_catalog", bookingAllowed: false,
                             field: await presentField(request, nextField),
                         });
+                        const skip = /^(prefiero no|no quiero|omitir|saltar|no tengo|no aplica|paso|seguir sin ese dato)$/i
+                            .test(message.trim());
+                        if (skip && nextField.required === true) {
+                            return json({ stage, requestId: request.id, action: "ask_field",
+                                bookingAllowed: false,
+                                error: "Para agendar necesito este dato. Si prefieres, puedo avisar a una persona del equipo.",
+                                field: await presentField(request, nextField) });
+                        }
+                        if (skip && nextField.required !== true) {
+                            const { data: skipped, error: skipError } = await db.rpc("skip_qualification_lead_field", {
+                                p_request_id: request.id, p_message_id: messageId,
+                                p_field_key: leadFieldKey(nextField),
+                            });
+                            if (skipError) throw skipError;
+                            if (!["skipped", "duplicate"].includes(skipped?.status)) {
+                                return json({ stage, requestId: request.id, action: "ask_field",
+                                    bookingAllowed: false, field: await presentField(request, nextField) });
+                            }
+                            const updated = await getRequest(request.id);
+                            if (!updated) throw new Error("Solicitud desaparecida.");
+                            return json(await presentLeadStep(updated));
+                        }
                         const error = validateLeadValue(nextField, message);
                         if (error) return json({ stage, requestId: request.id,
                             action: "ask_field", bookingAllowed: false, error,

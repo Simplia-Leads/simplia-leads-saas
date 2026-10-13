@@ -22,10 +22,16 @@ for (const flow of workflows) {
     }
     assert(nodes.get('Resolve Business').parameters.query.includes('qualification_runtime_shared_secret'));
     assert(nodes.get('Resolve Business').parameters.query.includes('qualification_runtime_rollouts'));
+    assert(nodes.get('Resolve Business').parameters.query.includes('as emoji_mode'));
     assert(nodes.get('Variables').parameters.assignments.assignments.some((item) =>
         item.name === 'bot_runtime_secret'));
     assert(nodes.get('Variables').parameters.assignments.assignments.some((item) =>
         item.name === 'qualification_stage'));
+    assert(nodes.get('Variables').parameters.assignments.assignments.some((item) =>
+        item.name === 'emoji_mode'));
+    assert(nodes.get('QUALIFICATION_RUNTIME_ADVANCE').parameters.jsCode.includes('desea|'));
+    assert(!nodes.get('BOT_PARSE_RESPONSE').parameters.jsCode.includes(
+        'Antes de ofrecer horarios, necesito completar las preguntas y datos pendientes.'));
     assert(nodes.get('QUALIFICATION_RUNTIME_ADVANCE').parameters.jsCode.includes("qualification_stage || 'off'"));
     assert(!workflow.nodes.some((node) => node.parameters?.jsCode?.includes('$env.BOT_RUNTIME_SECRET')));
     assert.deepEqual(outgoing('QUALIFYING_ENFORCE_GATE'), ['QUALIFICATION_RUNTIME_ADVANCE']);
@@ -54,6 +60,24 @@ for (const flow of workflows) {
     });
     assert.match(reply[0].json.output, /- Salud\n- Vehículo\n- Hogar/);
     assert.doesNotMatch(reply[0].json.output, /^\d+\./m);
+    const chunkCode = nodes.get('RESPONSE_CHUNKER_FINAL').parameters.jsCode;
+    for (const [mode, raw, shouldHaveEmoji] of [
+        ['moderate', '¿En qué ciudad te encuentras?', true],
+        ['none', 'Hola ✨', false],
+        ['commercial_only', 'Hola, ¿cómo estás?', true],
+        ['commercial_only', '¿En qué ciudad te encuentras? 📍', false],
+    ]) {
+        const item = { output: raw };
+        const chunks = await new AsyncFunction('$json', '$', '$input', chunkCode)(item,
+            () => ({ first: () => ({ json: { emoji_mode: mode } }) }),
+            { first: () => ({ json: item }) });
+        const parts = Object.values(chunks[0].json).filter(Boolean);
+        assert(parts.length > 0, `${flow}/${mode}: must send a message`);
+        for (const part of parts) {
+            assert.equal(/\p{Extended_Pictographic}/u.test(part), shouldHaveEmoji,
+                `${flow}/${mode}: unexpected emoji policy in ${part}`);
+        }
+    }
     if (flow === 'citas') {
         assert.deepEqual(incoming('PAYMENT_GATE'), ['QUALIFICATION_PREPAY_GATE_IF']);
         assert(outgoing('QUALIFICATION_CONFIRM_BOOKING').includes('Appointment Email'));

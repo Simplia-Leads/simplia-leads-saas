@@ -396,9 +396,18 @@ const assertBaseCompleted = (project: any) => {
 };
 
 const invalidateGeneratedArtifacts = async (bre: any, projectId: string) => {
-    assertDb(await bre.from("technical_review_queue").delete().eq("project_id", projectId));
-    assertDb(await bre.from("matcher_versions").delete().eq("project_id", projectId));
-    assertDb(await bre.from("prompt_versions").delete().eq("project_id", projectId));
+    // An onboarding edit creates a draft. Keep published and archived versions
+    // so active requests retain their snapshots until an explicit publication.
+    const { data: candidates, error } = await bre.from("prompt_versions")
+        .select("id,version_number").eq("project_id", projectId).eq("status", "candidate");
+    if (error) throw error;
+    for (const candidate of candidates || []) {
+        assertDb(await bre.from("technical_review_queue").delete().eq("prompt_version_id", candidate.id));
+        assertDb(await bre.from("matcher_versions").delete()
+            .eq("project_id", projectId).eq("version_number", candidate.version_number)
+            .eq("status", "candidate"));
+        assertDb(await bre.from("prompt_versions").delete().eq("id", candidate.id));
+    }
     assertDb(await bre.from("filter_rules").delete().eq("project_id", projectId));
     assertDb(await bre.from("lopdp_config").delete().eq("project_id", projectId));
     assertDb(await bre.from("projects").update({
@@ -2056,7 +2065,7 @@ const buildMemoryAndStyleBlock = (params: { tone: string; emojiRule: string; isA
     "ESTILO DE COMUNICACIÓN",
     "",
     `* Tono base: ${params.tone}.`,
-    `* Las plantillas ya fueron redactadas respetando la decisión de emojis del onboarding. No agregues emojis extra fuera de las plantillas.`,
+    `* ${params.emojiRule} Aplica esta regla también a respuestas de catálogo, preguntas filtro, datos del lead y respuestas redactadas libremente.`,
     "* Responde con calidez, claridad, profesionalismo y orientación comercial.",
     "* Prioriza preguntas cerradas con opciones concretas cuando el flujo lo permita.",
     "* Si el usuario necesita más tiempo, respeta su ritmo y deja la conversación abierta sin presión.",
