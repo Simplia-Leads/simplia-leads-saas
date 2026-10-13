@@ -1,0 +1,667 @@
+import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { advanceQualifyingTurn, type QualifyingRuntimeState, type QualifyingTurn } from "../_shared/qualifying-runtime.ts";
+import type { QualifyingTree } from "../_shared/qualifying-tree.ts";
+import { signLeadFileLink } from "../_shared/lead-file-token.ts";
+
+const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), {
+    status, headers: { "content-type": "application/json; charset=utf-8" },
+});
+
+const text = (value: unknown, max = 500): string => String(value ?? "").trim().slice(0, max);
+const uuid = (value: unknown): string | null => {
+    const candidate = text(value, 36);
+    return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(candidate)
+        ? candidate : null;
+};
+
+type RequestRow = {
+    id: string;
+    organization_id: string;
+    project_id: string;
+    conversation_id: string;
+    prompt_version_id: string;
+    tree_snapshot: QualifyingTree;
+    lead_fields_snapshot: Array<Record<string, unknown>>;
+    state: QualifyingRuntimeState | null;
+    status: string;
+    revision: number;
+    objective: "appointments" | "meetings";
+    early_capture_started: boolean;
+    early_skipped_fields: string[];
+};
+
+type LeadField = Record<string, unknown> & { fieldKey?: string; customKey?: string;
+    label?: string; valueType?: string; choiceOptions?: string[]; required?: boolean;
+    enabled?: boolean; captureTiming?: string; blocksEarlyFlow?: boolean };
+const leadFieldKey = (field: LeadField) => field.fieldKey === "custom" ? field.customKey : field.fieldKey;
+const fieldLabel = (field: LeadField) => text(field.label || ({
+    full_name: "nombre completo", email: "correo electrónico", phone: "teléfono",
+    identification: "identificación", city: "ciudad", age: "edad",
+} as Record<string, string>)[leadFieldKey(field) || ""] || leadFieldKey(field), 100);
+const fieldQuestion = (field: LeadField) => field.valueType === "file"
+    ? `Para continuar, sube ${fieldLabel(field)} mediante el enlace privado que te enviaré.`
+    : field.valueType === "choice"
+    ? `¿Cuál es ${fieldLabel(field)}? Opciones: ${(field.choiceOptions || []).join(", ")}.`
+    : field.valueType === "date"
+    ? `¿Cuál es ${fieldLabel(field)}? Indica la fecha en formato AAAA-MM-DD.`
+    : `¿Cuál es ${fieldLabel(field)}?`;
+const validateLeadValue = (field: LeadField, value: string): string | null => {
+    const key = leadFieldKey(field);
+    if (!value || value.length > 500) return "Necesito una respuesta para este dato.";
+    if (key === "email" && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value)) return "Ese correo no parece válido.";
+    if (key === "phone" && !/^\+?[0-9\s()\-]{7,25}$/.test(value)) return "Ese teléfono no parece válido.";
+    if (field.valueType === "number" && !Number.isFinite(Number(value))) return "Necesito un número válido.";
+    if (field.valueType === "date" && !/^\d{4}-\d{2}-\d{2}$/.test(value)) return "Usa el formato AAAA-MM-DD.";
+    if (field.valueType === "choice" && !(field.choiceOptions || []).includes(value)) return "Elige una de las opciones indicadas.";
+    if (field.valueType === "file") return "Este dato requiere el enlace privado.";
+    if (value.length < 2 || /^\d$/.test(value)) return "Necesito el dato completo.";
+    return null;
+};
+
+const classifyTurn = async (
+    resolveApiKey: () => Promise<string | null>,
+    tree: QualifyingTree, state: QualifyingRuntimeState | null, message: string,
+    advanceOffered = false,
+): Promise<QualifyingTurn> => {
+    const folded = message.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+    if (!state) return {
+        text: message,
+        intent: /\b(cotiz|agend|reserv|asesor|recomend|quiero avanzar|me interesa|contrat)/.test(folded)
+            || (advanceOffered && /^(si|claro|de acuerdo|adelante|ok|vale|continuemos|por favor)[.!\s]*$/.test(folded))
+            ? "advance" : "information",
+    };
+    if (state.status !== "active") return {
+        text: message,
+        intent: /[?¿]/.test(message) && /\b(que|cuanto|como|precio|cubre|requisito|venden|tienen)\b/.test(folded)
+            ? "information" : "answer",
+    };
+    if (/\b(que cubre|cuanto cuesta|precio|requisito|condicion|venden|tienen|ofrecen)\b/.test(folded)
+        && /[?¿]/.test(message)) return { text: message, intent: "information" };
+    const question = tree.questions.find((item) => item.nodeKey === state.nodeKey);
+    if (!question || question.answerKind === "free_text" || /^\s*(?:opci[oó]n\s+|la\s+)?\d/.test(folded)) {
+        return { text: message, intent: "answer" };
+    }
+    if (question.options.some((option) => option.label.normalize("NFD")
+        .replace(/[\u0300-\u036f]/g, "").toLowerCase() === folded.trim())) {
+        return { text: message, intent: "answer" };
+    }
+    const apiKey = await resolveApiKey();
+    if (!apiKey) return { text: message, intent: "answer" };
+    try {
+        const response = await fetch("https://api.openai.com/v1/chat/completions", {
+            method: "POST",
+            headers: { Authorization: `Bearer ${apiKey}`, "content-type": "application/json" },
+            body: JSON.stringify({
+                model: "o3-mini",
+                messages: [
+                    { role: "system", content: "Interpreta solo la respuesta a la pregunta activa. Devuelve JSON puro: {\"keys\": [claves válidas]}. Si es ambigua, devuelve []. No inventes claves ni destinos." },
+                    { role: "user", content: JSON.stringify({
+                        question: question.question,
+                        options: question.options.map((option) => ({ key: option.optionKey, label: option.label })),
+                        answer: message,
+                    }) },
+                ],
+            }),
+            signal: AbortSignal.timeout(12000),
+        });
+        if (!response.ok) return { text: message, intent: "answer" };
+        const payload = await response.json();
+        const raw = String(payload?.choices?.[0]?.message?.content || "").trim()
+            .replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, "");
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed.keys) && parsed.keys.every((key: unknown) =>
+            typeof key === "string" && question.options.some((option) => option.optionKey === key))) {
+            return { text: message, intent: "answer", selectedOptionKeys: parsed.keys };
+        }
+    } catch { /* unclear answers follow the retry or handoff path */ }
+    return { text: message, intent: "answer" };
+};
+
+serve(async (req) => {
+    if (req.method !== "POST") return json({ error: "Método no permitido." }, 405);
+    const url = Deno.env.get("SUPABASE_URL") || "";
+    const key = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || "";
+    if (!url || !key) return json({ error: "Runtime no configurado." }, 503);
+    const db = createClient(url, key, { auth: { persistSession: false } });
+    let body: Record<string, unknown>;
+    try { body = await req.json(); } catch { return json({ error: "JSON inválido." }, 400); }
+    const requestedAction = text(body?.action, 40);
+    if (requestedAction === "human_eligibility" || requestedAction === "mark_human_sql") {
+        const token = (req.headers.get("authorization") || "").replace(/^Bearer\s+/i, "").trim();
+        if (!token) return json({ error: "No autorizado." }, 401);
+        const { data: identity, error: identityError } = await db.auth.getUser(token);
+        if (identityError || !identity.user) return json({ error: "No autorizado." }, 401);
+        const organizationId = uuid(body.organizationId);
+        const conversationId = text(body.conversationId, 30);
+        if (!organizationId || !/^\d+$/.test(conversationId)) {
+            return json({ error: "Conversación inválida." }, 400);
+        }
+        const [{ data: member, error: memberError }, { data: profile, error: profileError }] = await Promise.all([
+            db.from("organization_members").select("role,status")
+                .eq("organization_id", organizationId).eq("user_id", identity.user.id)
+                .eq("status", "active").maybeSingle(),
+            db.from("user_profiles").select("role").eq("id", identity.user.id).maybeSingle(),
+        ]);
+        if (memberError || profileError) return json({ error: "No se pudo verificar el permiso." }, 500);
+        const allowed = ["company_owner", "company_admin", "project_admin", "operator"].includes(member?.role || "")
+            || profile?.role === "platform_admin";
+        if (!allowed) return json({ error: "Sin permiso para calificar este lead." }, 403);
+        try {
+            const { data: cutover, error: cutoverError } = await db.from("qualification_billing_cutovers")
+                .select("effective_at").eq("organization_id", organizationId).maybeSingle();
+            if (cutoverError) throw cutoverError;
+            if (!cutover || new Date(cutover.effective_at).getTime() > Date.now()) {
+                return json({ eligible: false, reason: "new_rule_not_active" });
+            }
+            const { data: billed, error: billedError } = await db.from("billing_qualified_leads")
+                .select("chatwoot_conversation_id").eq("organization_id", organizationId)
+                .eq("chatwoot_conversation_id", conversationId).maybeSingle();
+            if (billedError) throw billedError;
+            if (billed) return json({ eligible: false, reason: "already_billed" });
+            const { data: priorEvent, error: priorEventError } = await db.from("qualification_billing_events")
+                .select("id").eq("organization_id", organizationId)
+                .eq("conversation_id", conversationId).limit(1).maybeSingle();
+            if (priorEventError) throw priorEventError;
+            if (priorEvent) return json({ eligible: false, reason: "already_qualified" });
+            const { data: existingRequest, error: requestError } = await db.from("qualification_requests")
+                .select("id,prompt_version_id").eq("organization_id", organizationId)
+                .eq("conversation_id", conversationId).is("closed_at", null)
+                .limit(1).maybeSingle();
+            if (requestError) throw requestError;
+            let request = existingRequest;
+            let newRequestProjectId: string | null = null;
+            if (!request) {
+                const { data: projects, error: projectsError } = await db.schema("bre").from("projects")
+                    .select("id").eq("organization_id", organizationId).limit(2);
+                if (projectsError) throw projectsError;
+                if (projects?.length !== 1) return json({ eligible: false,
+                    reason: projects?.length ? "ambiguous_project" : "no_project" });
+                newRequestProjectId = projects[0].id;
+                const { data: published, error: publishedError } = await db.schema("bre").from("prompt_versions")
+                    .select("id,qualifying_tree_snapshot,lead_fields_snapshot")
+                    .eq("project_id", newRequestProjectId).eq("status", "published")
+                    .order("version_number", { ascending: false }).limit(1).maybeSingle();
+                if (publishedError) throw publishedError;
+                if (!published?.qualifying_tree_snapshot || !published?.lead_fields_snapshot) {
+                    return json({ eligible: false, reason: "no_published_snapshot" });
+                }
+            }
+            const { data: values, error: valuesError } = request
+                ? await db.from("lead_request_values").select("field_key")
+                    .eq("request_id", request.id).in("field_key", ["email", "phone"])
+                : { data: [], error: null };
+            if (valuesError) throw valuesError;
+            let contact = (values || []).length > 0;
+            let email: string | null = null;
+            let phone: string | null = null;
+            if (!contact) {
+                const { data: conversation, error: conversationError } = await db.schema("cw")
+                    .from("conversations_current_v2")
+                    .select("chatwoot_contact_id,correo,celular")
+                    .eq("organization_id", organizationId).eq("chatwoot_conversation_id", conversationId)
+                    .maybeSingle();
+                if (conversationError) throw conversationError;
+                if (conversation?.chatwoot_contact_id) {
+                    const { data: person, error: personError } = await db.schema("cw")
+                        .from("contacts_current_v2").select("email,phone_number")
+                        .eq("organization_id", organizationId)
+                        .eq("chatwoot_contact_id", conversation.chatwoot_contact_id).maybeSingle();
+                    if (personError) throw personError;
+                    email = text(person?.email || conversation.correo, 200) || null;
+                    phone = text(person?.phone_number || conversation.celular, 30) || null;
+                } else {
+                    email = text(conversation?.correo, 200) || null;
+                    phone = text(conversation?.celular, 30) || null;
+                }
+                if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) email = null;
+                if (phone && !/^\+?[0-9\s()\-]{7,25}$/.test(phone)) phone = null;
+                contact = Boolean(email || phone);
+            }
+            if (!contact) return json({ eligible: false, reason: "no_contact" });
+            if (requestedAction === "human_eligibility") {
+                return json({ eligible: true, requestId: request?.id || null });
+            }
+            const reason = text(body.reason, 500);
+            if (reason.length < 10) return json({ error: "Explica el motivo comercial (mínimo 10 caracteres)." }, 400);
+            if (!request && newRequestProjectId) {
+                const { data: opened, error: openError } = await db.rpc("open_qualification_request", {
+                    p_organization_id: organizationId, p_project_id: newRequestProjectId,
+                    p_conversation_id: conversationId, p_new_request: false,
+                });
+                if (openError) throw openError;
+                if (opened?.status !== "ok" || !opened.request?.id) {
+                    return json({ error: "Falta una versión publicada para esta solicitud." }, 409);
+                }
+                request = opened.request as { id: string; prompt_version_id: string };
+            }
+            if (!request) return json({ error: "No se pudo abrir la solicitud." }, 409);
+            if (email || phone) {
+                const { error: insertError } = await db.from("lead_request_values").upsert({
+                    request_id: request.id, field_key: email ? "email" : "phone",
+                    field_value: email || phone, source: "integration",
+                    prompt_version_id: request.prompt_version_id,
+                }, { onConflict: "request_id,field_key", ignoreDuplicates: true });
+                if (insertError) throw insertError;
+            }
+            const { data: result, error: markError } = await db.rpc("record_human_qualification", {
+                p_request_id: request.id, p_actor_id: identity.user.id, p_reason: reason,
+            });
+            if (markError) throw markError;
+            return json({ eligible: false, recorded: result?.recorded === true,
+                alreadyRecorded: result?.alreadyRecorded === true || result?.reason === "already_qualified" });
+        } catch (error) {
+            console.error("[qualification-runtime] human action failed", error instanceof Error ? error.name : "unknown");
+            return json({ error: "No se pudo registrar la calificación humana." }, 500);
+        }
+    }
+    const { data: secret, error: secretError } = await db.rpc("get_qualification_runtime_secret");
+    if (secretError || !secret || req.headers.get("x-bot-runtime-secret") !== secret) {
+        return json({ error: "No autorizado." }, 401);
+    }
+
+    try {
+        const action = text(body?.action, 40);
+        const organizationId = uuid(body?.organizationId);
+        const projectId = uuid(body?.projectId);
+        const conversationId = text(body?.conversationId, 100);
+        if (!organizationId || !projectId || !conversationId) return json({ error: "Identidad de conversación inválida." }, 400);
+        const { data: rollout, error: rolloutError } = await db.from("qualification_runtime_rollouts")
+            .select("stage,handoff_team_id").eq("organization_id", organizationId).maybeSingle();
+        if (rolloutError) throw rolloutError;
+        const stage = rollout?.stage === "observe" || rollout?.stage === "enforce" ? rollout.stage : "off";
+        const handoffTeamId = Number.isSafeInteger(Number(rollout?.handoff_team_id))
+            && Number(rollout?.handoff_team_id) > 0 ? Number(rollout?.handoff_team_id) : null;
+        if (stage === "off") return json({ stage, action: "disabled", bookingAllowed: null });
+
+        const getRequest = async (requestId: string): Promise<RequestRow | null> => {
+            const { data, error } = await db.from("qualification_requests").select("*")
+                .eq("id", requestId).eq("organization_id", organizationId)
+                .eq("project_id", projectId).eq("conversation_id", conversationId)
+                .maybeSingle();
+            if (error) throw error;
+            return data as RequestRow | null;
+        };
+        const resolveBotKey = async (): Promise<string | null> => {
+            const { data, error } = await db.rpc("get_organization_secret", {
+                p_organization_id: organizationId, p_secret_key: "openai_api_key_bot",
+            });
+            return error ? null : typeof data === "string" ? data : null;
+        };
+        const recordQualifiedBranch = async (requestId: string) => {
+            const { data, error } = await db.rpc("record_qualification_billing_event", {
+                p_request_id: requestId, p_cause: "qualified_branch",
+            });
+            if (error) throw error;
+            return data;
+        };
+        const leadFieldProgress = async (request: RequestRow) => {
+            const { data, error } = await db.from("lead_request_values")
+                .select("field_key").eq("request_id", request.id);
+            if (error) throw error;
+            const received = new Set((data || []).map((row: { field_key: string }) => row.field_key));
+            const fields = (request.lead_fields_snapshot || []) as LeadField[];
+            const required = fields.filter((field) => field.enabled === true && field.required === true);
+            if (request.objective === "meetings") {
+                for (const key of ["email", "city"]) {
+                    if (!required.some((field) => leadFieldKey(field) === key)) {
+                        required.push(fields.find((field) => leadFieldKey(field) === key)
+                            || { fieldKey: key, enabled: true, required: true, valueType: "text" });
+                    }
+                }
+            }
+            if (!received.has("email") && !received.has("phone")
+                && !required.some((field) => ["email", "phone"].includes(leadFieldKey(field) || ""))) {
+                const contact = fields.find((field) => field.enabled === true
+                    && ["email", "phone"].includes(leadFieldKey(field) || ""));
+                if (contact) required.push(contact);
+            }
+            return { received, nextField: required.find((field) => !received.has(leadFieldKey(field) || "")) || null };
+        };
+        const earlyFieldProgress = async (request: RequestRow) => {
+            const { data, error } = await db.from("lead_request_values")
+                .select("field_key").eq("request_id", request.id);
+            if (error) throw error;
+            const received = new Set((data || []).map((row: { field_key: string }) => row.field_key));
+            const skipped = new Set(request.early_skipped_fields || []);
+            const fields = (request.lead_fields_snapshot || []) as LeadField[];
+            return fields.find((field) => field.enabled === true
+                && field.captureTiming === "conversation_start"
+                && !received.has(leadFieldKey(field) || "")
+                && !skipped.has(leadFieldKey(field) || "")) || null;
+        };
+        const presentField = async (request: RequestRow, field: LeadField) => {
+            const payload: Record<string, unknown> = {
+                key: leadFieldKey(field), label: fieldLabel(field),
+                valueType: field.valueType || "text", question: fieldQuestion(field),
+            };
+            if (field.valueType === "file") {
+                const linkSecret = Deno.env.get("LEAD_FILE_LINK_SECRET") || "";
+                if (!linkSecret) throw new Error("Private file link is not configured.");
+                const token = await signLeadFileLink({
+                    requestId: request.id, organizationId, fieldKey: leadFieldKey(field) || "",
+                    expiresAt: Date.now() + 20 * 60_000,
+                }, linkSecret);
+                payload.question = `${fieldQuestion(field)}\n${url}/functions/v1/lead-file-upload-api?token=${encodeURIComponent(token)}`;
+            }
+            return payload;
+        };
+        const presentLeadStep = async (request: RequestRow, duplicate = false) => {
+            const { nextField } = await leadFieldProgress(request);
+            if (nextField) return {
+                stage, requestId: request.id, status: request.status,
+                action: "ask_field", duplicate, bookingAllowed: false,
+                field: await presentField(request, nextField),
+            };
+            const { data, error } = await db.rpc("authorize_qualification_booking", { p_request_id: request.id });
+            if (error) throw error;
+            return { stage, requestId: request.id, status: request.status,
+                action: "ready_to_book", duplicate, bookingAllowed: data?.allowed === true,
+                missingFields: data?.missingFields || [] };
+        };
+
+        if (action === "advance") {
+            const messageId = text(body?.messageId, 200);
+            const message = text(body?.message, 2000);
+            const turnIntent = text(body?.intent, 20);
+            if (!messageId || !message || (turnIntent && !["advance", "information", "answer", "cancel"].includes(turnIntent))) {
+                return json({ error: "Turno inválido." }, 400);
+            }
+            let turn: QualifyingTurn | null = turnIntent ? {
+                text: message,
+                intent: turnIntent as QualifyingTurn["intent"],
+                selectedOptionKeys: Array.isArray(body?.selectedOptionKeys)
+                    ? body.selectedOptionKeys.map((key: unknown) => text(key, 40)).slice(0, 8) : undefined,
+                interpretedFreeText: typeof body?.interpretedFreeText === "string"
+                    ? text(body.interpretedFreeText, 500) : undefined,
+            } : null;
+            if (!turn || turn.intent === "information") {
+                const { data: active, error: activeError } = await db.from("qualification_requests")
+                    .select("id").eq("organization_id", organizationId).eq("project_id", projectId)
+                    .eq("conversation_id", conversationId).is("closed_at", null).maybeSingle();
+                if (activeError) throw activeError;
+                if (!active) {
+                    turn ||= await classifyTurn(resolveBotKey, { config: { enabled: false, maxQuestionsPerConversation: 1 }, questions: [] }, null, message,
+                        body?.advanceOffered === true);
+                    if (turn.intent === "information") return json({ stage, action: "answer_catalog", requestId: null, bookingAllowed: false });
+                }
+            }
+            for (let retry = 0; retry < 4; retry += 1) {
+                const { data: opened, error: openError } = await db.rpc("open_qualification_request", {
+                    p_organization_id: organizationId,
+                    p_project_id: projectId,
+                    p_conversation_id: conversationId,
+                    p_new_request: body?.newRequest === true && retry === 0,
+                });
+                if (openError) throw openError;
+                if (opened?.status === "handoff_configuration") {
+                    return json({ stage, action: "handoff_configuration", bookingAllowed: false, handoffTeamId });
+                }
+                const request = opened?.request as RequestRow | undefined;
+                if (!request) throw new Error("No se pudo abrir la solicitud.");
+                const [{ data: priorField, error: priorFieldError }, { data: priorTurn, error: priorTurnError }] =
+                    await Promise.all([
+                        db.from("qualification_field_turns").select("field_key")
+                            .eq("request_id", request.id).eq("inbound_message_id", messageId).maybeSingle(),
+                        db.from("qualification_turns").select("action")
+                            .eq("request_id", request.id).eq("inbound_message_id", messageId).maybeSingle(),
+                    ]);
+                if (priorFieldError) throw priorFieldError;
+                if (priorTurnError) throw priorTurnError;
+                if (priorField || (priorTurn && priorTurn.action === "ask_field")) {
+                    if (request.status === "qualified" || request.status === "bypass") {
+                        return json(await presentLeadStep(request, true));
+                    }
+                    const nextEarly = await earlyFieldProgress(request);
+                    if (nextEarly) return json({ stage, requestId: request.id,
+                        action: "ask_field", duplicate: true, bookingAllowed: false,
+                        field: await presentField(request, nextEarly),
+                    });
+                    if (request.state?.nodeKey) {
+                        const active = request.tree_snapshot.questions.find((item) =>
+                            item.nodeKey === request.state?.nodeKey);
+                        if (active) return json({ stage, requestId: request.id,
+                            action: "ask", duplicate: true, bookingAllowed: false,
+                            question: { nodeKey: active.nodeKey, text: active.question,
+                                options: active.options.map((option) => option.label),
+                                answerKind: active.answerKind },
+                        });
+                    }
+                }
+                turn ||= await classifyTurn(resolveBotKey, request.tree_snapshot, request.state, message,
+                    body?.advanceOffered === true);
+                if (request.state === null && request.status === "active") {
+                    const earlyField = await earlyFieldProgress(request);
+                    if (earlyField && !request.early_capture_started && turn.intent === "advance") {
+                        const { data: committed, error: commitError } = await db.rpc("commit_qualification_turn", {
+                            p_request_id: request.id, p_message_id: messageId,
+                            p_expected_revision: request.revision, p_state: null,
+                            p_action: "ask_field", p_selected_option_keys: [], p_response_value: null,
+                        });
+                        if (commitError) throw commitError;
+                        if (committed?.status === "conflict") { turn = null; continue; }
+                        return json({ stage, requestId: request.id, action: "ask_field", bookingAllowed: false,
+                            field: await presentField(request, earlyField) });
+                    }
+                    if (earlyField && request.early_capture_started) {
+                        if (turn.intent === "information") return json({ stage,
+                            requestId: request.id, action: "answer_catalog", bookingAllowed: false,
+                            field: await presentField(request, earlyField),
+                        });
+                        const skip = /^(prefiero no|no quiero|omitir|saltar|no tengo|no aplica)$/i.test(message.trim());
+                        if (skip && earlyField.blocksEarlyFlow !== true) {
+                            const { data: skipped, error: skipError } = await db.rpc("skip_qualification_early_field", {
+                                p_request_id: request.id, p_message_id: messageId,
+                                p_field_key: leadFieldKey(earlyField),
+                            });
+                            if (skipError) throw skipError;
+                            if (skipped?.status !== "skipped" && skipped?.status !== "duplicate") {
+                                return json({ stage, action: "handoff", bookingAllowed: false, handoffTeamId }, 409);
+                            }
+                        } else {
+                            const error = validateLeadValue(earlyField, message);
+                            if (error) return json({ stage, requestId: request.id,
+                                action: "ask_field", bookingAllowed: false, error,
+                                field: await presentField(request, earlyField),
+                            });
+                            const { data: captured, error: captureError } = await db.rpc("record_qualification_field_turn", {
+                                p_request_id: request.id, p_message_id: messageId,
+                                p_field_key: leadFieldKey(earlyField), p_value: message, p_source: "chat",
+                            });
+                            if (captureError) throw captureError;
+                            if (captured?.status === "field_already_present") { turn = null; continue; }
+                            if (!["captured", "duplicate"].includes(captured?.status)) {
+                                return json({ stage, action: "handoff", bookingAllowed: false, handoffTeamId }, 409);
+                            }
+                        }
+                        const updated = await getRequest(request.id);
+                        if (!updated) throw new Error("Solicitud desaparecida.");
+                        const nextEarly = await earlyFieldProgress(updated);
+                        if (nextEarly) return json({ stage, requestId: request.id,
+                            action: "ask_field", bookingAllowed: false,
+                            field: await presentField(request, nextEarly),
+                        });
+                        const start = advanceQualifyingTurn(updated.tree_snapshot, null,
+                            { text: message, intent: "advance" });
+                        const { data: started, error: startError } = await db.rpc("commit_qualification_turn", {
+                            p_request_id: request.id, p_message_id: `${messageId}:start`,
+                            p_expected_revision: updated.revision, p_state: start.state,
+                            p_action: start.action, p_selected_option_keys: [], p_response_value: null,
+                        });
+                        if (startError) throw startError;
+                        if (started?.status === "conflict") { turn = null; continue; }
+                        if (start.action === "bypass") return json(await presentLeadStep(started.request as RequestRow));
+                        return json({ stage, requestId: request.id, action: start.action,
+                            status: "active", bookingAllowed: false,
+                            question: start.question ? { nodeKey: start.question.nodeKey,
+                                text: start.question.question,
+                                options: start.question.options.map((option) => option.label),
+                                answerKind: start.question.answerKind } : null,
+                        });
+                    }
+                }
+                if (request.status === "qualified" || request.status === "bypass") {
+                    const { nextField } = await leadFieldProgress(request);
+                    if (nextField) {
+                        if (turn.intent === "information") return json({ stage,
+                            requestId: request.id, action: "answer_catalog", bookingAllowed: false,
+                            field: await presentField(request, nextField),
+                        });
+                        const error = validateLeadValue(nextField, message);
+                        if (error) return json({ stage, requestId: request.id,
+                            action: "ask_field", bookingAllowed: false, error,
+                            field: await presentField(request, nextField),
+                        });
+                        const { data: captured, error: captureError } = await db.rpc("record_qualification_field_turn", {
+                            p_request_id: request.id, p_message_id: messageId,
+                            p_field_key: leadFieldKey(nextField), p_value: message, p_source: "chat",
+                        });
+                        if (captureError) throw captureError;
+                        if (captured?.status === "field_already_present") continue;
+                        if (!["captured", "duplicate"].includes(captured?.status)) {
+                            return json({ stage, action: "handoff", bookingAllowed: false, handoffTeamId }, 409);
+                        }
+                        await recordQualifiedBranch(request.id);
+                        return json(await presentLeadStep(request, captured.status === "duplicate"));
+                    }
+                    return json(await presentLeadStep(request));
+                }
+                const decision = advanceQualifyingTurn(request.tree_snapshot, request.state, turn);
+                const { data: committed, error: commitError } = await db.rpc("commit_qualification_turn", {
+                    p_request_id: request.id,
+                    p_message_id: messageId,
+                    p_expected_revision: request.revision,
+                    p_state: decision.state,
+                    p_action: decision.action,
+                    p_selected_option_keys: decision.selectedOptionKeys,
+                    p_response_value: decision.action === "ask" || decision.action === "answer_catalog" ? null : message,
+                });
+                if (commitError) throw commitError;
+                if (committed?.status === "conflict") { turn = null; continue; }
+                if (committed?.status === "duplicate") {
+                    const latest = committed.request as RequestRow;
+                    if (latest.status === "qualified") await recordQualifiedBranch(latest.id);
+                    if (latest.status === "qualified" || latest.status === "bypass") {
+                        return json(await presentLeadStep(latest, true));
+                    }
+                    const active = latest.tree_snapshot.questions.find((item) =>
+                        item.nodeKey === latest.state?.nodeKey);
+                    return json({ stage,
+                        requestId: latest.id,
+                        handoffTeamId,
+                        action: latest.status === "active" && active ? "ask" : latest.status,
+                        duplicate: true,
+                        status: latest.status, nodeKey: latest.state?.nodeKey ?? null,
+                        bookingAllowed: false,
+                        question: active ? { nodeKey: active.nodeKey, text: active.question,
+                            options: active.options.map((option) => option.label),
+                            answerKind: active.answerKind } : null,
+                    });
+                }
+                if (committed?.status !== "ok") return json({ stage, action: "handoff", bookingAllowed: false, handoffTeamId }, 409);
+                if (decision.action === "qualified") await recordQualifiedBranch(request.id);
+                if (decision.action === "qualified" || decision.action === "bypass") {
+                    return json(await presentLeadStep(committed.request as RequestRow));
+                }
+                return json({ stage,
+                    handoffTeamId,
+                    requestId: request.id, promptVersionId: (committed.request as Record<string, unknown>).prompt_version_id,
+                    action: decision.action, status: decision.state?.status || "active",
+                    notifyHuman: decision.action === "handoff" && request.status !== "handoff",
+                    question: decision.question ? {
+                        nodeKey: decision.question.nodeKey, text: decision.question.question,
+                        options: decision.question.options.map((option) => option.label),
+                        answerKind: decision.question.answerKind,
+                    } : null,
+                    selectedOptionKeys: decision.selectedOptionKeys,
+                    captures: decision.state?.captures || {},
+                    bookingAllowed: false,
+                });
+            }
+            return json({ error: "La conversación recibió mensajes simultáneos. Reintente el turno." }, 409);
+        }
+
+        const requestId = uuid(body?.requestId);
+        if (!requestId) return json({ error: "requestId inválido." }, 400);
+        const request = await getRequest(requestId);
+        if (!request) return json({ error: "Solicitud no encontrada." }, 404);
+
+        if (action === "authorize_booking") {
+            const { data, error } = await db.rpc("authorize_qualification_booking", { p_request_id: requestId });
+            if (error) throw error;
+            return json({ stage, ...data });
+        }
+        if (action === "confirm_booking") {
+            const externalBookingId = text(body?.externalBookingId, 200);
+            if (!externalBookingId) return json({ error: "Falta la reserva externa." }, 400);
+            const { data, error } = await db.rpc("confirm_qualification_booking", {
+                p_request_id: requestId, p_external_booking_id: externalBookingId,
+            });
+            if (error) throw error;
+            return json({ stage, ...data });
+        }
+
+        if (action === "create_file_link") {
+            const fieldKey = text(body?.fieldKey, 80);
+            const field = request.lead_fields_snapshot.find((item) =>
+                (item.fieldKey === "custom" ? item.customKey : item.fieldKey) === fieldKey
+                && item.enabled === true && item.valueType === "file");
+            if (!field) return json({ error: "Campo de archivo no configurado." }, 400);
+            const linkSecret = Deno.env.get("LEAD_FILE_LINK_SECRET") || "";
+            if (!linkSecret) return json({ error: "Carga privada no configurada." }, 503);
+            const token = await signLeadFileLink({
+                requestId, organizationId, fieldKey, expiresAt: Date.now() + 20 * 60_000,
+            }, linkSecret);
+            return json({
+                stage, url: `${url}/functions/v1/lead-file-upload-api?token=${encodeURIComponent(token)}`,
+                expiresInSeconds: 1200,
+            });
+        }
+
+        if (action === "capture_field") {
+            const fieldKey = text(body?.fieldKey, 80);
+            const source = text(body?.source, 30);
+            const value = text(body?.value, 500);
+            if (!fieldKey || !value || !["chat", "secure_link", "human", "integration"].includes(source)) {
+                return json({ error: "Dato inválido." }, 400);
+            }
+            const field = request.lead_fields_snapshot.find((item) => {
+                const key = item.fieldKey === "custom" ? item.customKey : item.fieldKey;
+                return key === fieldKey && item.enabled === true;
+            });
+            if (!field || field.valueType === "file") return json({ error: "Campo no configurado para texto." }, 400);
+            if (fieldKey === "email" && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value)) {
+                return json({ error: "Correo inválido." }, 400);
+            }
+            if (fieldKey === "phone" && !/^\+?[0-9\s()\-]{7,25}$/.test(value)) {
+                return json({ error: "Teléfono inválido." }, 400);
+            }
+            if (field.valueType === "number" && !Number.isFinite(Number(value))) {
+                return json({ error: "Número inválido." }, 400);
+            }
+            if (field.valueType === "date" && !/^\d{4}-\d{2}-\d{2}$/.test(value)) {
+                return json({ error: "Fecha inválida." }, 400);
+            }
+            if (field.valueType === "choice" && !(Array.isArray(field.choiceOptions) && field.choiceOptions.includes(value))) {
+                return json({ error: "Opción inválida." }, 400);
+            }
+            const { data: existing, error: existingError } = await db.from("lead_request_values")
+                .select("field_value").eq("request_id", requestId).eq("field_key", fieldKey).maybeSingle();
+            if (existingError) throw existingError;
+            if (existing) return json({ captured: true, alreadyPresent: true });
+            const { error } = await db.from("lead_request_values").insert({
+                request_id: requestId, field_key: fieldKey, field_value: value,
+                source_message_id: text(body?.messageId, 200) || null, source,
+                prompt_version_id: request.prompt_version_id,
+            });
+            if (error?.code === "23505") return json({ captured: true, alreadyPresent: true });
+            if (error) throw error;
+            if (request.status === "qualified") await recordQualifiedBranch(requestId);
+            return json({ captured: true, alreadyPresent: false });
+        }
+        return json({ error: "Acción desconocida." }, 400);
+    } catch (error) {
+        console.error("[qualification-runtime] request failed", error instanceof Error ? error.name : "unknown");
+        return json({ error: "No se pudo procesar la solicitud." }, 500);
+    }
+});
