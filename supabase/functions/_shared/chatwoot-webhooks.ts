@@ -41,13 +41,17 @@ export const deleteChatwootWebhooksByUrl = async (
     accountId: number,
     apiToken: string,
     staleUrls: string[],
+    strict = false,
 ): Promise<number> => {
     if (!staleUrls.length) return 0;
     const listResponse = await fetch(`${baseUrl}/api/v1/accounts/${accountId}/webhooks`, {
         headers: { api_access_token: apiToken },
         signal: AbortSignal.timeout(WEBHOOK_TIMEOUT_MS),
     });
-    if (!listResponse.ok) return 0;
+    if (!listResponse.ok) {
+        if (strict) throw new Error(`No se pudieron consultar los webhooks antiguos (HTTP ${listResponse.status}).`);
+        return 0;
+    }
 
     const listPayload = await listResponse.json().catch(() => ({} as UnknownRecord));
     const webhooks = (listPayload?.payload?.webhooks as UnknownRecord[] | undefined) || [];
@@ -62,6 +66,7 @@ export const deleteChatwootWebhooksByUrl = async (
             signal: AbortSignal.timeout(WEBHOOK_TIMEOUT_MS),
         });
         if (response.ok) deleted += 1;
+        else if (strict) throw new Error(`No se pudo retirar un webhook antiguo (HTTP ${response.status}).`);
     }
     return deleted;
 };

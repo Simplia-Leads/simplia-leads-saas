@@ -231,6 +231,10 @@ export const ChatwootConnectionSection = ({ organizationId, organizationName, on
                             revealLabel="Mostrar token"
                             hideLabel="Ocultar token"
                         />
+                        <p className="text-xs text-muted-foreground">
+                            Cópialo desde Perfil → Access Token de un usuario que pueda administrar
+                            Configuración de la cuenta → Integraciones → Webhooks en esta cuenta.
+                        </p>
                     </div>
                     <div className="space-y-2">
                         <Label htmlFor={`reconnect-account-${organizationId}`}>Account ID de Chatwoot</Label>

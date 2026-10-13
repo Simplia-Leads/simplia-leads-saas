@@ -4,7 +4,7 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import type { Database } from "../_shared/database.types.ts";
 import { PublicInsert, PublicUpdate, asInsert, toJson } from "../_shared/db-typing.ts";
 import { deleteChatwootWebhooksByUrl, ensureChatwootWebhook } from "../_shared/chatwoot-webhooks.ts";
-import { n8nBotWebhookBaseUrl, staleN8nBotWebhookUrls, withIntegrationToken } from "../_shared/n8n-bot-webhook.ts";
+import { N8N_BOT_WEBHOOK_BASE_URLS, n8nBotWebhookBaseUrl, staleN8nBotWebhookUrls, withIntegrationToken } from "../_shared/n8n-bot-webhook.ts";
 import { tenantTableName } from "../_shared/tenant-safe-cw.ts";
 import { ensureMessagingDataset } from "../_shared/meta-capi-transport.ts";
 import { normalizeMetaEventSourceUrl } from "../_shared/meta-event-source-url.ts";
@@ -252,26 +252,21 @@ const validateChatwootCredentials = async (baseUrl: string, accountId: number, a
     }
     const profile = await response.json().catch(() => ({} as UnknownRecord));
     const access = resolveChatwootProfileAccess(profile, accountId);
-    if (!access.belongsToAccount) {
-        throw new Error(
-            `El token no pertenece a la cuenta ${accountId}. Copia el API access token desde Perfil → Access Token del administrador de esa cuenta.`,
-        );
-    }
-    if (!access.isAdministrator) {
-        throw new Error(
-            "El token pertenece a la cuenta, pero no tiene permisos de administrador. Usa el API access token de un administrador de Chatwoot.",
-        );
-    }
-
-    // A valid profile token is not enough: activation needs permission to
-    // list/create account webhooks. Verify that before persisting anything.
+    // Chatwoot versions represent profile roles and permissions differently.
+    // The account webhook endpoint is the effective capability check.
     const webhookAccess = await fetch(`${baseUrl}/api/v1/accounts/${accountId}/webhooks`, {
-        headers: { api_access_token: apiToken },
+        headers: { api_access_token: apiToken, Accept: "application/json" },
         signal: AbortSignal.timeout(15000),
     });
     if (!webhookAccess.ok) {
+        if (!access.belongsToAccount) {
+            throw new Error(
+                `El token no pertenece a la cuenta ${accountId}. Copia el API access token desde Perfil → Access Token del administrador de esa cuenta.`,
+            );
+        }
         throw new Error(
-            `Chatwoot no permitió administrar los webhooks de la cuenta ${accountId} (HTTP ${webhookAccess.status}). Usa el API access token de Perfil → Access Token, no un token de inbox ni de Platform App.`,
+            `Chatwoot no permitió administrar los webhooks de la cuenta ${accountId} (HTTP ${webhookAccess.status}). ` +
+                `El usuario del token debe ser administrador de esa cuenta; compruébalo en Chatwoot → Configuración de la cuenta → Agentes y copia su token desde Perfil → Access Token.`,
         );
     }
     return profile;
@@ -664,6 +659,27 @@ const saveChatwootCredentialsForOrg = async (
 ) => {
     await validateChatwootCredentials(chatwootBaseUrl, accountId, apiToken);
 
+    // Keep the previous connection before overwriting it. Its webhooks carry
+    // the same route token and would keep triggering unresolved-business errors.
+    const { data: previousMapping, error: previousMappingError } = await supabase
+        .from("organization_chatwoot_accounts")
+        .select("chatwoot_account_id,chatwoot_base_url,webhook_route_token")
+        .eq("organization_id", organizationId)
+        .maybeSingle();
+    if (previousMappingError) throw new Error(previousMappingError.message);
+    const oldAccountId = normalizeAccountId((previousMapping as UnknownRecord | null)?.chatwoot_account_id);
+    const oldBaseUrl = resolveOrganizationChatwootBaseUrl((previousMapping as UnknownRecord | null)?.chatwoot_base_url);
+    const connectionChanged = Boolean(oldAccountId && (oldAccountId !== accountId || oldBaseUrl !== chatwootBaseUrl));
+    let oldApiToken = "";
+    if (connectionChanged) {
+        const { data: storedToken, error: storedTokenError } = await supabase.rpc("get_organization_secret", {
+            p_organization_id: organizationId,
+            p_secret_key: "chatwoot_api_token",
+        });
+        if (storedTokenError) throw new Error(storedTokenError.message);
+        oldApiToken = cleanText(storedToken);
+    }
+
     const { data: mapping, error: mappingError } = await supabase
         .from("organization_chatwoot_accounts")
         // Persist the instance base URL so the n8n bot (Resolve Business) and the
@@ -780,6 +796,7 @@ const saveChatwootCredentialsForOrg = async (
         .limit(1)
         .maybeSingle();
     const n8nWebhookUrl = cleanText((n8nMapping as UnknownRecord | null)?.metadata && (n8nMapping as UnknownRecord).metadata.webhookUrl);
+    let botWebhookConfigured = false;
     if (n8nWebhookUrl) {
         try {
             // The per-organization route token is what lets n8n tell apart two
@@ -802,6 +819,7 @@ const saveChatwootCredentialsForOrg = async (
                 apiToken,
                 staleN8nBotWebhookUrls(botWebhookUrl, webhookRouteToken),
             );
+            botWebhookConfigured = true;
         } catch (n8nWebhookError) {
             warnings.push(`Webhook del bot: ${errorMessage(n8nWebhookError)}`);
         }
@@ -827,6 +845,24 @@ const saveChatwootCredentialsForOrg = async (
         }
     } catch (attributeError) {
         warnings.push(`Atributos: ${errorMessage(attributeError)}`);
+    }
+
+    if (connectionChanged && oldAccountId && oldApiToken && webhookConfigured && (!n8nWebhookUrl || botWebhookConfigured)) {
+        const oldRouteToken = cleanText((previousMapping as UnknownRecord | null)?.webhook_route_token);
+        const oldWebhookUrls = [
+            buildWebhookUrl(supabaseUrl, oldRouteToken),
+            buildWebhookUrl(supabaseUrl),
+            ...Object.values(N8N_BOT_WEBHOOK_BASE_URLS).flatMap((url) => [url, withIntegrationToken(url, oldRouteToken)]),
+        ];
+        try {
+            await deleteChatwootWebhooksByUrl(oldBaseUrl, oldAccountId, oldApiToken, oldWebhookUrls, true);
+        } catch (oldWebhookError) {
+            warnings.push(`La conexión anterior conserva webhooks: ${errorMessage(oldWebhookError)}`);
+        }
+    } else if (connectionChanged && (!webhookConfigured || (n8nWebhookUrl && !botWebhookConfigured))) {
+        warnings.push("La nueva conexión quedó guardada, pero falta verificar sus webhooks; los de la instancia anterior no se retiraron.");
+    } else if (connectionChanged && !oldApiToken) {
+        warnings.push("La conexión anterior no tenía un token guardado; revisa y retira manualmente sus webhooks de SimpliaLeads.");
     }
 
     return { webhookUrl, webhookConfigured, warnings };
