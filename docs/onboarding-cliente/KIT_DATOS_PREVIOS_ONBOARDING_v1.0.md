@@ -633,6 +633,7 @@ Solo si haces publicidad en Meta y quieres que las conversiones reales (citas ag
 | Dato | Formato | Tu valor |
 |---|---|---|
 | Dataset ID | El identificador del conjunto de datos de Conversions API | |
+| Sitio web del negocio | Tu dominio, por ejemplo `www.tunegocio.com`; SimpliaLeads añadirá `https://` al guardar | |
 
 *Meta Ads y Meta CAPI son opcionales: si no anuncias en Meta, no bloquean nada. Se pueden configurar después desde el módulo Integraciones de tu panel.*
 

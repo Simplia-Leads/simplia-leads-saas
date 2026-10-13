@@ -13,6 +13,7 @@
 
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import type { Database } from "../_shared/database.types.ts";
 import {
     buildCapiPayload,
     cleanText,
@@ -27,8 +28,9 @@ import {
 import { getMetaAccessToken } from "../_shared/meta-secrets.ts";
 import { isServiceRoleRequest } from "../_shared/service-role-auth.ts";
 
-type SupabaseClient = ReturnType<typeof createClient>;
+type SupabaseClient = ReturnType<typeof createClient<Database>>;
 type UnknownRecord = Record<string, any>;
+type ConversationUpdate = Database["cw"]["Tables"]["conversations_current_v2"]["Update"];
 
 const corsHeaders = {
     "Access-Control-Allow-Origin": "*",
@@ -227,7 +229,7 @@ const updateRowStatus = async (
     const { error } = await supabase
         .schema("cw")
         .from("conversations_current_v2")
-        .update(patch)
+        .update(patch as ConversationUpdate)
         .eq("organization_id", organizationId)
         .eq("chatwoot_conversation_id", Number(cleanText(conversationId)));
 
@@ -312,7 +314,7 @@ const requeueRetriableRows = async (
     const { error } = await supabase
         .schema("cw")
         .from("conversations_current_v2")
-        .update({ [plan.statusColumn]: null })
+        .update({ [plan.statusColumn]: null } as ConversationUpdate)
         .eq("organization_id", organizationId)
         .eq(plan.statusColumn, "error_meta")
         .lt("meta_capi_attempts", MAX_ATTEMPTS);
@@ -392,6 +394,25 @@ const sweepKind = async (
                 continue;
             }
 
+            // n8n puede haber enviado la reserva antes de que la réplica de
+            // conversaciones tenga esta fila. Al llegar luego al barrido,
+            // reconocer el event_id registrado evita un segundo intento.
+            const { data: prior, error: priorError } = await supabase.schema("cw")
+                .from("meta_capi_events").select("id")
+                .eq("organization_id", organizationId).eq("event_id", built.eventId)
+                .eq("status", "success").limit(1).maybeSingle();
+            if (priorError) throw priorError;
+            if (prior) {
+                await updateRowStatus(supabase, organizationId, conversationId, {
+                    [plan.statusColumn]: "sent",
+                    [plan.sentAtColumn]: new Date().toISOString(),
+                    [plan.eventIdColumn]: built.eventId,
+                    meta_capi_last_error: null,
+                });
+                stats.skipped += 1;
+                continue;
+            }
+
             const responsePayload = await sendPayloadToMeta(
                 { ...config, access_token: accessToken },
                 built.payload,
@@ -459,7 +480,7 @@ serve(async (req) => {
             return jsonResponse({ ok: false, error: "Solo el cron puede ejecutar el barrido." }, { status: 401 });
         }
 
-        const supabase = createClient(supabaseUrl, serviceRoleKey, { auth: { persistSession: false } });
+        const supabase = createClient<Database>(supabaseUrl, serviceRoleKey, { auth: { persistSession: false } });
         const body = await req.json().catch(() => ({})) as UnknownRecord;
         const organizationId = cleanText(body.organizationId ?? body.organization_id);
         const batchLimit = Math.min(
@@ -482,6 +503,15 @@ serve(async (req) => {
         for (const config of configs) {
             const orgId = cleanText(config.organization_id);
             const accountId = Number(config.account_id ?? 0) || 0;
+            const [access, tier] = await Promise.all([
+                supabase.rpc("can_run_organization_automation", { p_organization_id: orgId }),
+                supabase.rpc("organization_plan_tier", { p_organization_id: orgId }),
+            ]);
+            if (access.error || tier.error) throw new Error("No se pudo comprobar el plan del negocio para Meta CAPI.");
+            if (access.data !== true || tier.data === "trial") {
+                results[orgId] = { skipped: "plan o suscripción sin automatización comercial" };
+                continue;
+            }
             const settings = await readTagSettings(supabase, orgId);
             const plans = buildPlans(settings, config.sweeper_lead_enabled === true);
             const perOrg: UnknownRecord = {};

@@ -1123,7 +1123,11 @@ serve(async (req) => {
 
         // Toda otra acción es máquina-a-máquina (n8n).
         requireWorkerSecret(req);
-        if (action === "create_intent") return jsonResponse(await createIntent(supabase, body));
+        // Cobros en el chat está en «Próximamente». Se conservan webhooks,
+        // revisión y conciliación de intenciones creadas antes de la pausa.
+        if (action === "create_intent") {
+            throw httpError(503, "Cobros en el chat estará disponible próximamente.");
+        }
         if (action === "select_bank_transfer") return jsonResponse(await selectBankTransfer(supabase, body));
         if (action === "create_payphone_link") return jsonResponse(await createPayphoneLink(supabase, body));
         if (action === "submit_proof") return jsonResponse(await submitProof(supabase, body));

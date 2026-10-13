@@ -1,14 +1,12 @@
 import { useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Loader2, Plug } from "lucide-react";
+import { CreditCard, Loader2, Plug } from "lucide-react";
 import { Card, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useAuth } from "@/context/useAuth";
 import { listChannels } from "@/infrastructure/supabase/OrganizationIntegrationsClient";
 import { PageHeader } from "@/shared/ui/brand";
-import { isFeatureLockedForTier } from "@/domain/billing/planTier";
-import { PlanLockedOverlay } from "@/shared/ui/PlanLockedOverlay";
 import { resolveEffectiveTier } from "../model/integrationsModel";
 import {
     INTEGRATIONS_TAB_PARAM,
@@ -19,7 +17,6 @@ import {
 import { ChannelsTab } from "./ChannelsTab";
 import { EmailCalendarIntegrationsTab } from "./EmailCalendarIntegrationsTab";
 import { MetaIntegrationsTab } from "./MetaIntegrationsTab";
-import { CobrosTab } from "./CobrosTab";
 import { WidgetSnippetDialog } from "./WidgetSnippetDialog";
 
 const CHANNELS_QUERY_KEY = ["integrations", "channels"];
@@ -133,22 +130,18 @@ const IntegrationsPage = () => {
                 </TabsContent>
 
                 <TabsContent value="cobros" className="space-y-6">
-                    {/*
-                      El candado es solo la vista bloqueada: el control real es
-                      la RLS de organization_payment_settings, que rechaza la
-                      escritura de una organización en prueba aunque llame
-                      directo a PostgREST.
-                    */}
-                    {isFeatureLockedForTier(tier, "lead_payments") ? (
-                        <PlanLockedOverlay
-                            title="Cobros en el chat"
-                            description="Cobrar a tus clientes dentro de la conversación se habilita en el plan completo."
-                        >
-                            <CobrosTab />
-                        </PlanLockedOverlay>
-                    ) : (
-                        <CobrosTab />
-                    )}
+                    <Card>
+                        <CardHeader className="space-y-3">
+                            <div className="flex items-center gap-2">
+                                <CreditCard className="h-5 w-5 text-[#773AFB]" aria-hidden="true" />
+                                <CardTitle>Cobros en el chat</CardTitle>
+                            </div>
+                            <CardDescription>
+                                Próximamente podrás configurar anticipos para tus clientes desde la conversación.
+                                Esta función está deshabilitada por ahora; las citas se agendan sin cobrar un anticipo en el chat.
+                            </CardDescription>
+                        </CardHeader>
+                    </Card>
                 </TabsContent>
             </Tabs>
 

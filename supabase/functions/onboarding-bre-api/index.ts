@@ -1,7 +1,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
-import type { Database } from "../_shared/database.types.ts";
+import type { Database, Json } from "../_shared/database.types.ts";
 import { asInsert, BreInsert } from "../_shared/db-typing.ts";
 import { deleteChatwootWebhooksByUrl, ensureChatwootWebhook } from "../_shared/chatwoot-webhooks.ts";
 import { resolveOrganizationChatwootBaseUrl } from "../_shared/chatwoot-instance.ts";
@@ -17,6 +17,7 @@ import {
 } from "../_shared/catalog-summary.ts";
 import {
     buildQualifyingTreeBlock,
+    emptyQualifyingTree,
     qualifyingCapturedVariables,
     QUALIFYING_PERSISTED_CAPTURES,
     validateQualifyingTree,
@@ -548,10 +549,21 @@ const validateLeadFieldsPayload = (fields: any[], objective: string) => {
         const isMeetingRequired = objective === "meetings" && MEETING_REQUIRED_LEAD_FIELD_KEYS.has(fieldKey);
         const enabled = isMeetingRequired ? true : Boolean(field?.enabled);
         const required = isMeetingRequired ? true : Boolean(enabled && field?.required);
-        const captureTiming = enabled ? normalizeLeadFieldCaptureTiming(field) : "when_scheduling";
+        const captureTiming = enabled && ["full_name", "national_id"].includes(fieldKey) ? normalizeLeadFieldCaptureTiming(field) : "when_scheduling";
         const blocksEarlyFlow = normalizeLeadFieldBlocksEarlyFlow(field, required, captureTiming);
+        const valueType = fieldKey === "custom" && ["text", "number"].includes(field?.valueType)
+            ? field.valueType : fieldKey === "age" ? "number" : "text";
+        assert(!enabled || valueType !== "file", "La recepción de archivos está deshabilitada por ahora.", 400);
+        const choiceOptions: string[] = valueType === "choice" && Array.isArray(field?.choiceOptions)
+            ? [...new Set<string>(field.choiceOptions.map((option: unknown) => String(option).trim()).filter(Boolean))]
+            : [];
+        const isSensitive = fieldKey === "national_id" || Boolean(field?.isSensitive);
         assert(!enabled || label, `El campo ${index + 1} requiere etiqueta.`);
         assert(fieldKey !== "custom" || !enabled || customKey, "El campo personalizado requiere una clave interna.");
+        assert(fieldKey !== "custom" || !enabled || /^[a-z][a-z0-9_]{1,39}$/.test(customKey || ""),
+            "La clave interna debe tener de 2 a 40 letras minúsculas, números o guion bajo.");
+        assert(valueType !== "choice" || !enabled || (choiceOptions.length >= 2 && choiceOptions.length <= 20),
+            "Un campo de opciones necesita entre 2 y 20 valores distintos.");
         return {
             fieldKey,
             label,
@@ -561,16 +573,21 @@ const validateLeadFieldsPayload = (fields: any[], objective: string) => {
             blocksEarlyFlow,
             reason: String(field?.reason || "").trim() || null,
             customKey,
+            valueType,
+            choiceOptions,
+            isSensitive,
         };
     });
     const enabled = normalized.filter((field: any) => field.enabled);
     assert(enabled.length > 0, "Activa al menos un dato para capturar.");
+    const keys = enabled.map((field: any) => field.fieldKey === "custom" ? field.customKey : field.fieldKey);
+    assert(new Set(keys).size === keys.length, "Hay dos datos del lead con la misma clave interna.");
     return normalized;
 };
 
 const leadCaptureFieldRowToDto = (field: any) => {
     const required = Boolean(field.required);
-    const captureTiming = field.enabled ? normalizeLeadFieldCaptureTiming(field) : "when_scheduling";
+    const captureTiming = field.enabled && ["full_name", "national_id"].includes(field.field_key) ? normalizeLeadFieldCaptureTiming(field) : "when_scheduling";
     return {
         fieldKey: field.field_key,
         label: normalizeLeadFieldLabel(field.field_key, field.label),
@@ -580,6 +597,9 @@ const leadCaptureFieldRowToDto = (field: any) => {
         blocksEarlyFlow: normalizeLeadFieldBlocksEarlyFlow(field, required, captureTiming),
         reason: field.reason,
         customKey: field.custom_key,
+        valueType: field.value_type || "text",
+        choiceOptions: Array.isArray(field.choice_options) ? field.choice_options : [],
+        isSensitive: Boolean(field.is_sensitive),
     };
 };
 
@@ -3721,7 +3741,7 @@ const buildAppointmentCompiledPrompt = (input: {
         "",
         "Árbol de decisión:",
         "1. En primera interacción, si el usuario ya compartió al menos un dato personal, usar PLANTILLA_BIENVENIDA_CON_DATOS. Esta plantilla incluye PLANTILLA_LOPDP.",
-        "2. En primera interacción, si el usuario no compartió datos personales, usar PLANTILLA_BIENVENIDA. Esta plantilla solo pide los campos activos configurados con Cuándo pedir este dato = Al inicio de la conversación.",
+        "2. En primera interacción, si el usuario no compartió datos personales, usar PLANTILLA_BIENVENIDA. Esta plantilla solo pide los campos activos configurados con Cuándo pedir este dato = Al inicio de la conversación. Los pide una vez; solo los marcados como bloqueantes detienen el avance.",
         `3. Si después de PLANTILLA_BIENVENIDA faltan datos bloqueantes al inicio (${input.earlyBlockingLeadFieldLabels || "ninguno"}), usar PLANTILLA_BIENVENIDA_FALTAN_DATOS y no avanzar hasta recibirlos.`,
         `4. Si faltan datos de inicio no bloqueantes (${input.earlyNonBlockingLeadFieldLabels || "ninguno"}), NO uses PLANTILLA_BIENVENIDA_FALTAN_DATOS como bloqueo. Usa PLANTILLA_BIENVENIDA_SIN_DATOS si necesitas continuar sin datos personales, responde la consulta con la plantilla específica o continúa al siguiente paso útil.`,
         `5. Los datos obligatorios no entregados al inicio se vuelven a pedir antes de confirmar en ${plantillasDeDatos}.`,
@@ -3734,7 +3754,7 @@ const buildAppointmentCompiledPrompt = (input: {
         // debe INFERIR de su propio historial, no un campo que ningún nodo
         // calcule, así que hay que pedirle esa revisión explícitamente.
         "6. El aviso legal se envía UNA SOLA VEZ en toda la conversación. Va embebido dentro de PLANTILLA_BIENVENIDA_CON_DATOS cuando el usuario comparte un dato personal desde el primer mensaje. Si no fue el caso y llegas a pedir datos o a confirmar sin haberlo enviado todavía, envía PLANTILLA_LOPDP suelta en ese momento. Nunca lo envíes dos veces.",
-        "7. Si no hay pregunta directa ni intención pendiente, continuar flujo normal hacia sede, datos y cita.",
+        "7. Si no hay pregunta directa ni intención pendiente, después de resolver la bienvenida y sus datos bloqueantes, continuar con PREGUNTAS FILTRO si existen; luego sede, datos para agendar y cita.",
         "",
         "Regla anti-mezcla para bienvenida:",
         "- PLANTILLA_BIENVENIDA solo pide los datos configurados al inicio.",
@@ -3957,7 +3977,7 @@ const buildAppointmentCompiledPrompt = (input: {
             "Resolver pregunta directa si aplica.",
             ...(input.qualifyingTreeBlock
                 ? [
-                    "Aplicar el árbol de PREGUNTAS FILTRO. Va antes de pedir datos del lead y antes de pedir fecha y hora.",
+                    "Aplicar el árbol de PREGUNTAS FILTRO después de los datos configurados al inicio (esperar solo los bloqueantes). Va antes de pedir los demás datos del lead, sede, fecha y hora.",
                     "Si una pregunta del árbol es BLOQUEANTE y la respuesta no coincide con ninguna opción, NO la trates como una consulta fuera del negocio y NO te despidas: eso es exactamente el caso SIN COINCIDENCIA de esa pregunta, así que reformula y repite sus opciones (PLANTILLA_NO_APLICA solo aplica ahí tras dos intentos fallidos, nunca en el primero).",
                 ]
                 : []),
@@ -4197,7 +4217,7 @@ const buildMeetingCompiledPrompt = (input: any) => {
             "Saludo e identificación de intención.",
             ...(input.qualifyingTreeBlock
                 ? [
-                    "Aplicar el árbol de PREGUNTAS FILTRO. Va antes de pedir datos del lead y antes de pedir fecha y hora.",
+                    "Aplicar el árbol de PREGUNTAS FILTRO después de los datos configurados al inicio (esperar solo los bloqueantes). Va antes de pedir los demás datos del lead, fecha y hora.",
                     "Si una pregunta del árbol es BLOQUEANTE y la respuesta no coincide con ninguna opción, NO la trates como una consulta fuera del negocio y NO te despidas: eso es exactamente el caso SIN COINCIDENCIA de esa pregunta, así que reformula y repite sus opciones (PLANTILLA_NO_APLICA solo aplica ahí tras dos intentos fallidos, nunca en el primero).",
                 ]
                 : []),
@@ -4258,10 +4278,9 @@ const buildOperationalAssets = (params: {
     const qualifyingBlockContent = qualifyingTree
         ? buildQualifyingTreeBlock(qualifyingTree, isAppointments ? "appointments" : "meetings")
         : null;
-    // Cobros (SL-PMO-016 §5.5): mismo principio de ausencia que el árbol de
-    // preguntas — si el negocio no tiene organization_payment_settings.enabled,
-    // paymentBlockContent es null y el prompt queda byte a byte igual a hoy.
-    const paymentBlockContent = buildPaymentBlock(params.paymentSettings);
+    // Cobros en el chat está pausado. No incluir instrucciones de anticipo
+    // en nuevas versiones, aunque una configuración antigua siga guardada.
+    const paymentBlockContent = buildPaymentBlock(null);
     const qualifyingEnabled = Boolean(qualifyingBlockContent);
     const qualifyingHasRequired = Boolean(
         qualifyingEnabled && qualifyingTree?.questions.some((question) => question.isRequired),
@@ -4686,6 +4705,7 @@ const buildOperationalAssets = (params: {
                 "REGLA DE CAPTURA POR ETAPA",
                 "- Captura al inicio + bloquea el flujo inicial: pedir el dato en bienvenida y no responder preguntas del negocio ni avanzar hasta recibirlo.",
                 "- Captura al inicio + no bloquea el flujo inicial: pedir el dato una vez; si el usuario no lo entrega, responder su pregunta o continuar el flujo y volver a pedirlo antes de confirmar.",
+                "- Orden explícito: bienvenida y captura inicial configurada; resolver la consulta concreta sobre productos o servicios con el catálogo cuando exista; completar la rama de PREGUNTAS FILTRO si está activa; pedir los demás datos al agendar. Un dato inicial no bloqueante no retrasa el árbol ni la respuesta a la consulta.",
                 "- Captura cuando vaya a agendar: no pedir el dato en bienvenida; pedirlo en la plantilla de datos y bloquear solo antes de confirmar si es obligatorio.",
                 "- Los campos opcionales pueden pedirse dentro de la plantilla de datos, pero nunca bloquean la confirmación si el usuario no los entrega.",
                 "",
@@ -4732,8 +4752,7 @@ const buildOperationalAssets = (params: {
                     enabled: true,
                     questionCount: qualifyingTree?.questions.length || 0,
                     hasRequired: qualifyingHasRequired,
-                    maxQuestionsPerConversation: qualifyingTree?.config.maxQuestionsPerConversation || 3,
-                    askAllQuestions: Boolean(qualifyingTree?.config.askAllQuestions),
+                    askAllQuestions: true,
                 },
             }]
             : []),
@@ -5580,6 +5599,9 @@ serve(async (req) => {
                     answerKind: row.answer_kind as QualifyingQuestion["answerKind"],
                     captureVariable: row.capture_variable as QualifyingQuestion["captureVariable"],
                     nextQuestionKey: row.next_question_id ? keyById.get(row.next_question_id) ?? null : null,
+                    completionOutcome: row.completion_outcome as QualifyingQuestion["completionOutcome"],
+                    fallbackOutcome: row.fallback_outcome as QualifyingQuestion["fallbackOutcome"],
+                    fallbackQuestionKey: row.fallback_question_id ? keyById.get(row.fallback_question_id) ?? null : null,
                     displayOrder: row.display_order,
                     options: optionsByQuestion.get(row.id) || [],
                 }));
@@ -5587,7 +5609,7 @@ serve(async (req) => {
                     config: {
                         enabled: config.enabled,
                         maxQuestionsPerConversation: config.max_questions_per_conversation,
-                        askAllQuestions: Boolean(config.ask_all_questions),
+                        askAllQuestions: true,
                     },
                     questions,
                 };
@@ -5738,11 +5760,9 @@ serve(async (req) => {
             return {
                 config: {
                     enabled: Boolean(config.enabled),
-                    // El techo sube de 5 a QUALIFYING_MAX_NODES: el desplegable
-                    // ahora ofrece hasta tantas opciones como preguntas tenga el
-                    // árbol, y el árbol admite 20.
+                    // Se conserva la columna legacy, pero ya no corta el árbol.
                     maxQuestionsPerConversation: Math.min(Math.max(Number(config.maxQuestionsPerConversation || 3), 1), 20),
-                    askAllQuestions: Boolean(config.askAllQuestions),
+                    askAllQuestions: true,
                 },
                 questions: questions.map((question: any): QualifyingQuestion => ({
                     nodeKey: String(question?.nodeKey || "").trim(),
@@ -5755,6 +5775,11 @@ serve(async (req) => {
                         : "single_choice",
                     captureVariable: question?.captureVariable || null,
                     nextQuestionKey: question?.nextQuestionKey || null,
+                    completionOutcome: ["qualify", "handoff", "disqualify"].includes(question?.completionOutcome)
+                        ? question.completionOutcome : null,
+                    fallbackOutcome: ["continue", "qualify", "handoff", "disqualify"].includes(question?.fallbackOutcome)
+                        ? question.fallbackOutcome : null,
+                    fallbackQuestionKey: question?.fallbackQuestionKey || null,
                     displayOrder: Number(question?.displayOrder || 0),
                     options: Array.isArray(question?.options)
                         ? question.options.map((option: any): QualifyingOption => ({
@@ -5762,7 +5787,7 @@ serve(async (req) => {
                             label: String(option?.label || "").trim(),
                             displayOrder: Number(option?.displayOrder || 0),
                             nextQuestionKey: option?.nextQuestionKey || null,
-                            outcome: ["continue", "end_branch", "disqualify"].includes(option?.outcome)
+                            outcome: ["continue", "qualify", "handoff", "disqualify", "end_branch"].includes(option?.outcome)
                                 ? option.outcome
                                 : "end_branch",
                             captureVariable: option?.captureVariable || null,
@@ -5786,7 +5811,7 @@ serve(async (req) => {
                 project_id: projectId,
                 enabled: tree.config.enabled,
                 max_questions_per_conversation: tree.config.maxQuestionsPerConversation,
-                ask_all_questions: Boolean(tree.config.askAllQuestions),
+                ask_all_questions: true,
                 updated_by: updatedBy,
                 updated_at: new Date().toISOString(),
             }, { onConflict: "project_id" }));
@@ -5805,6 +5830,10 @@ serve(async (req) => {
                     is_required: question.isRequired,
                     answer_kind: question.answerKind,
                     capture_variable: question.answerKind === "free_text" ? question.captureVariable || null : null,
+                    completion_outcome: question.answerKind === "free_text" && !question.nextQuestionKey
+                        ? question.completionOutcome || null : null,
+                    fallback_outcome: question.isRequired || question.fallbackOutcome === "continue"
+                        ? null : question.fallbackOutcome || null,
                     display_order: index,
                 })))
                 .select("id,node_key");
@@ -5813,9 +5842,16 @@ serve(async (req) => {
             const idByKey = new Map((insertedQuestions || []).map((row) => [row.node_key, row.id]));
 
             for (const question of tree.questions) {
-                if (question.answerKind !== "free_text" || !question.nextQuestionKey) continue;
+                if (!question.nextQuestionKey && !question.fallbackQuestionKey) continue;
                 assertDb(await bre.from("qualifying_questions")
-                    .update({ next_question_id: idByKey.get(question.nextQuestionKey) ?? null })
+                    .update({
+                        next_question_id: question.answerKind === "free_text" && question.nextQuestionKey
+                            ? idByKey.get(question.nextQuestionKey) ?? null : null,
+                        fallback_question_id: !question.isRequired && question.fallbackQuestionKey
+                            ? idByKey.get(question.fallbackQuestionKey) ?? null : null,
+                        fallback_outcome: !question.isRequired && question.fallbackOutcome === "continue"
+                            ? "continue" : question.isRequired ? null : question.fallbackOutcome || null,
+                    })
                     .eq("project_id", projectId).eq("node_key", question.nodeKey));
             }
 
@@ -7398,10 +7434,11 @@ serve(async (req) => {
         if (action === "save_lead_capture_fields") {
             const project = await assertProjectAccess(String(body.projectId || ""));
             assertBaseCompleted(project);
-            await invalidateFromLeadFields(bre, project.id);
             const { data: objective, error: objectiveError } = await bre.from("operational_objectives").select("objective").eq("project_id", project.id).single();
             if (objectiveError) throw objectiveError;
             const fields = validateLeadFieldsPayload(Array.isArray(body.fields) ? body.fields : [], objective.objective);
+            // Un payload inválido no debe borrar la versión publicada del bot.
+            await invalidateFromLeadFields(bre, project.id);
             assertDb(await bre.from("lead_capture_fields").delete().eq("project_id", project.id));
             assertDb(await bre.from("lead_capture_fields").insert(fields.map((field, index) => ({
                 project_id: project.id,
@@ -7414,6 +7451,9 @@ serve(async (req) => {
                 capture_timing: field.captureTiming,
                 blocks_early_flow: field.blocksEarlyFlow,
                 reason: field.reason,
+                value_type: field.valueType,
+                choice_options: field.choiceOptions,
+                is_sensitive: field.isSensitive,
                 updated_by: user.id,
             }))));
             assertDb(await bre.from("projects").update({ status: "lead_fields_configured", current_step: "style" }).eq("id", project.id));
@@ -7479,6 +7519,9 @@ serve(async (req) => {
                 blocksEarlyFlow: field.blocks_early_flow,
                 reason: field.reason,
                 customKey: field.custom_key,
+                valueType: field.value_type || "text",
+                choiceOptions: field.choice_options || [],
+                isSensitive: Boolean(field.is_sensitive),
             })), objective.objective);
             const country = getContextValue(fieldsResult.data || [], "country");
             const legalTextOverride = String(body.legalTextOverride || "").trim();
@@ -7596,6 +7639,8 @@ serve(async (req) => {
                 status: "candidate",
                 compiled_prompt: assets.compiledPrompt,
                 input_snapshot: inputSnapshot,
+                qualifying_tree_snapshot: JSON.parse(JSON.stringify(catalogAndQualifying.qualifying || emptyQualifyingTree())) as Json,
+                lead_fields_snapshot: normalizedLeadFields,
                 created_by: user.id,
             }).select("*").single();
             if (promptError) throw promptError;
@@ -7916,6 +7961,9 @@ serve(async (req) => {
                     blocksEarlyFlow: field.blocks_early_flow,
                     reason: field.reason,
                     customKey: field.custom_key,
+                    valueType: field.value_type || "text",
+                    choiceOptions: field.choice_options || [],
+                    isSensitive: Boolean(field.is_sensitive),
                 }));
                 const baseline = buildOperationalAssets({
                     project,
@@ -8055,6 +8103,19 @@ serve(async (req) => {
                     source: "settings",
                     compiled_prompt: assets.compiledPrompt,
                     input_snapshot: { settingsModule: moduleKey, ...moduleSummary },
+                    qualifying_tree_snapshot: JSON.parse(JSON.stringify(data.qualifying || emptyQualifyingTree())) as Json,
+                    lead_fields_snapshot: data.leadFieldRows.map((field: any) => ({
+                        fieldKey: field.field_key,
+                        customKey: field.custom_key,
+                        label: field.label,
+                        enabled: field.enabled,
+                        required: field.required,
+                        captureTiming: field.capture_timing,
+                        blocksEarlyFlow: field.blocks_early_flow,
+                        valueType: field.value_type || "text",
+                        choiceOptions: field.choice_options || [],
+                        isSensitive: Boolean(field.is_sensitive),
+                    })),
                     created_by: user.id,
                 }).select("*").single();
                 if (promptError) throw promptError;
@@ -8169,6 +8230,9 @@ serve(async (req) => {
                         blocksEarlyFlow: field.blocks_early_flow,
                         reason: field.reason,
                         customKey: field.custom_key,
+                        valueType: field.value_type || "text",
+                        choiceOptions: field.choice_options || [],
+                        isSensitive: Boolean(field.is_sensitive),
                     })),
                     locations: (data.locations || []).map((location: any) => ({
                         id: location.id,
@@ -8391,6 +8455,9 @@ serve(async (req) => {
                         capture_timing: field.captureTiming,
                         blocks_early_flow: field.blocksEarlyFlow,
                         reason: field.reason,
+                        value_type: field.valueType,
+                        choice_options: field.choiceOptions,
+                        is_sensitive: field.isSensitive,
                         updated_by: user.id,
                     }))));
                     summary.leadFieldCount = fields.length;
@@ -8511,6 +8578,17 @@ serve(async (req) => {
                 if (candidateError) throw candidateError;
                 assert(candidate.status === "candidate", "Solo se puede publicar un borrador pendiente.");
                 assert(String(candidate.compiled_prompt || "").trim().length >= 100, "El borrador no tiene un prompt válido.");
+                assert(candidate.qualifying_tree_snapshot !== null,
+                    "Este borrador no tiene una instantánea del árbol. Genera uno nuevo y revisa sus salidas antes de publicarlo.");
+                const treeErrors = validateQualifyingTree(candidate.qualifying_tree_snapshot as unknown as QualifyingTree);
+                assert(treeErrors.length === 0, treeErrors.join(" "), 400);
+                assert(Array.isArray(candidate.lead_fields_snapshot),
+                    "Este borrador no tiene instantánea de datos del lead. Genera uno nuevo antes de publicarlo.");
+                if ((candidate.lead_fields_snapshot as Array<Record<string, unknown>>).some((field) =>
+                    field.enabled === true && field.valueType === "file")) {
+                    assert(Boolean(Deno.env.get("LEAD_FILE_SCANNER_URL") && Deno.env.get("LEAD_FILE_SCANNER_TOKEN")),
+                        "Antes de publicar campos de archivo, configura el escáner automático de documentos.");
+                }
                 const publishedAt = new Date().toISOString();
                 assertDb(await bre.from("prompt_versions")
                     .update({ status: "archived" })
@@ -8614,6 +8692,15 @@ serve(async (req) => {
                     .select("*").eq("id", promptVersionId).eq("project_id", project.id).single();
                 if (targetError) throw targetError;
                 assert(target.status === "archived", "Solo se puede restaurar una versión archivada.");
+                assert(target.qualifying_tree_snapshot !== null && Array.isArray(target.lead_fields_snapshot),
+                    "Esta versión antigua no conserva instantáneas verificables; genera un borrador nuevo para publicarla.");
+                const rollbackTreeErrors = validateQualifyingTree(target.qualifying_tree_snapshot as unknown as QualifyingTree);
+                assert(rollbackTreeErrors.length === 0, rollbackTreeErrors.join(" "), 400);
+                if ((target.lead_fields_snapshot as Array<Record<string, unknown>>).some((field) =>
+                    field.enabled === true && field.valueType === "file")) {
+                    assert(Boolean(Deno.env.get("LEAD_FILE_SCANNER_URL") && Deno.env.get("LEAD_FILE_SCANNER_TOKEN")),
+                        "Antes de restaurar campos de archivo, configura el escáner automático de documentos.");
+                }
                 const publishedAt = new Date().toISOString();
                 assertDb(await bre.from("prompt_versions")
                     .update({ status: "archived" })

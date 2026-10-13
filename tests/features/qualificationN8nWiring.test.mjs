@@ -1,0 +1,72 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+
+const AsyncFunction = Object.getPrototypeOf(async function () {}).constructor;
+const workflows = ['citas', 'reuniones'];
+for (const flow of workflows) {
+    const workflow = JSON.parse(readFileSync(new URL(`../../n8n/workflows/${flow}.json`, import.meta.url)));
+    const nodes = new Map(workflow.nodes.map((node) => [node.name, node]));
+    const outgoing = (name) => (workflow.connections[name]?.main || []).flat().map((edge) => edge.node);
+    const incoming = (name) => Object.entries(workflow.connections).flatMap(([from, edges]) =>
+        (edges.main || []).flat().filter((edge) => edge.node === name).map(() => from));
+    for (const [from, edges] of Object.entries(workflow.connections)) {
+        for (const edge of (edges.main || []).flat()) {
+            assert(nodes.has(edge.node), `${flow}: ${from} points to missing node ${edge.node}`);
+        }
+    }
+    for (const name of ['QUALIFICATION_RUNTIME_ADVANCE', 'QUALIFICATION_DIRECT_REPLY',
+        'QUALIFICATION_OFFER_GATE', 'QUALIFICATION_FINAL_BOOKING_GATE',
+        'QUALIFICATION_CONFIRM_BOOKING']) {
+        assert(nodes.has(name), `${flow}: ${name} is missing`);
+        new AsyncFunction(nodes.get(name).parameters.jsCode);
+    }
+    assert(nodes.get('Resolve Business').parameters.query.includes('qualification_runtime_shared_secret'));
+    assert(nodes.get('Resolve Business').parameters.query.includes('qualification_runtime_rollouts'));
+    assert(nodes.get('Variables').parameters.assignments.assignments.some((item) =>
+        item.name === 'bot_runtime_secret'));
+    assert(nodes.get('Variables').parameters.assignments.assignments.some((item) =>
+        item.name === 'qualification_stage'));
+    assert(nodes.get('QUALIFICATION_RUNTIME_ADVANCE').parameters.jsCode.includes("qualification_stage || 'off'"));
+    assert(!workflow.nodes.some((node) => node.parameters?.jsCode?.includes('$env.BOT_RUNTIME_SECRET')));
+    assert.deepEqual(outgoing('QUALIFYING_ENFORCE_GATE'), ['QUALIFICATION_RUNTIME_ADVANCE']);
+    assert.deepEqual(incoming('BOT_BUILD_REQUEST'), ['QUALIFICATION_OFFER_GATE']);
+    assert.deepEqual(outgoing('QUALIFICATION_DIRECT_REPLY'), ['QUALIFICATION_HANDOFF_EMAIL']);
+    assert(incoming('BOT_SAVE_MEMORY').includes('QUALIFICATION_HANDOFF_EMAIL'));
+    new AsyncFunction(nodes.get('QUALIFICATION_HANDOFF_EMAIL').parameters.jsCode);
+    assert(nodes.get('QUALIFICATION_HANDOFF_EMAIL').parameters.jsCode.includes('reply.notifyHuman !== true'));
+    assert(nodes.get('QUALIFICATION_HANDOFF_EMAIL').parameters.jsCode.includes('v.handoff_email'));
+    assert(nodes.get('QUALIFICATION_HANDOFF_EMAIL').parameters.jsCode.includes('v.notify_doubts === false'));
+    assert(nodes.get('Resolve Business').parameters.query.includes('as handoff_email'));
+    assert(incoming('create new appointment').every((name) => name.endsWith('_IF')),
+        `${flow}: every appointment insert must pass a final gate`);
+    assert(outgoing('create new appointment').includes('QUALIFICATION_CONFIRM_BOOKING'));
+    assert.deepEqual(workflow.connections['create new appointment'].main[0].map((edge) => edge.node),
+        ['QUALIFICATION_CONFIRM_BOOKING']);
+    assert(nodes.get('QUALIFICATION_DIRECT_REPLY').parameters.jsCode.includes("'/assignments'"),
+        `${flow}: human handoff must assign the Chatwoot conversation`);
+    assert(nodes.get('QUALIFICATION_DIRECT_REPLY').parameters.jsCode.includes("map((label) => '- ' + label)"),
+        `${flow}: qualification options must be shown as bullets`);
+    assert(!nodes.get('QUALIFICATION_DIRECT_REPLY').parameters.jsCode.includes("(index + 1) + '. '"),
+        `${flow}: qualification reply must not number options`);
+    const reply = await new AsyncFunction('$input', nodes.get('QUALIFICATION_DIRECT_REPLY').parameters.jsCode)({
+        first: () => ({ json: { action: 'ask', question: { text: '¿Qué te gustaría proteger?',
+            options: ['Salud', 'Vehículo', 'Hogar'] } } }),
+    });
+    assert.match(reply[0].json.output, /- Salud\n- Vehículo\n- Hogar/);
+    assert.doesNotMatch(reply[0].json.output, /^\d+\./m);
+    if (flow === 'citas') {
+        assert.deepEqual(incoming('PAYMENT_GATE'), ['QUALIFICATION_PREPAY_GATE_IF']);
+        assert(outgoing('QUALIFICATION_CONFIRM_BOOKING').includes('Appointment Email'));
+    } else {
+        assert.deepEqual(incoming('Create an event'), ['QUALIFICATION_FINAL_BOOKING_GATE_IF']);
+        assert.deepEqual(outgoing('Create an event'), ['TRIAL_PERSIST_GATE']);
+        assert(outgoing('QUALIFICATION_CONFIRM_BOOKING').includes('Meeting Email'));
+        assert.deepEqual(outgoing('retrieve values ​​from custom attributes'), []);
+        assert.equal(nodes.get('create new appointment').onError, 'continueErrorOutput');
+        assert.deepEqual(workflow.connections['create new appointment'].main[1].map((edge) => edge.node),
+            ['QUALIFICATION_ROLLBACK_EVENT']);
+        new AsyncFunction(nodes.get('QUALIFICATION_ROLLBACK_EVENT').parameters.jsCode);
+        new AsyncFunction(nodes.get('QUALIFICATION_BOOKING_INSERT_FAILURE').parameters.jsCode);
+    }
+    console.log(`ok - ${flow}: qualification engine and all booking side effects are gated`);
+}

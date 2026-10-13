@@ -5,6 +5,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
 import { cleanText } from "./meta-capi-payload.ts";
+import { describeMetaCapiError } from "./meta-capi-errors.ts";
 
 type UnknownRecord = Record<string, any>;
 
@@ -15,6 +16,9 @@ export const normalizeVersion = (value: unknown) => {
 
 export const normalizeAccessToken = (value: unknown) =>
     cleanText(value).replace(/^Bearer\s+/i, "").trim();
+
+export const resolveMetaDatasetId = (configuredId: unknown, messagingOverride: unknown) =>
+    cleanText(messagingOverride) || cleanText(configuredId);
 
 // Meta rechaza con este subcodigo los eventos de mas de 7 dias. No es un fallo del envio:
 // la fila no debe reintentarse.
@@ -33,7 +37,8 @@ export const sendPayloadToMeta = async (
     datasetOverride?: unknown,
 ) => {
     const version = normalizeVersion(config.graph_version);
-    const datasetId = cleanText(datasetOverride) || cleanText(config.dataset_id);
+    const datasetId = resolveMetaDatasetId(config.dataset_id, datasetOverride);
+    if (!datasetId) throw new Error("Falta el ID del conjunto de datos de Meta CAPI.");
     const token = normalizeAccessToken(config.access_token);
     const url = new URL(`https://graph.facebook.com/${version}/${datasetId}/events`);
     url.searchParams.set("access_token", token);
@@ -47,7 +52,10 @@ export const sendPayloadToMeta = async (
     const text = await response.text();
     const body = text ? JSON.parse(text) : {};
     if (!response.ok) {
-        throw new Error(`Meta CAPI falló: ${response.status} ${text.slice(0, 700)}`);
+        throw new Error(describeMetaCapiError(response.status, text));
+    }
+    if (!(Number(body?.events_received) > 0)) {
+        throw new Error("Meta respondió sin registrar el evento. Comprueba el conjunto de datos y repite la prueba.");
     }
     return body;
 };

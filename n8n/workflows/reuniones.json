@@ -270,7 +270,7 @@
           [
             {
               "index": 0,
-              "node": "Meeting Email",
+              "node": "TRIAL_PERSIST_GATE",
               "type": "main"
             }
           ]
@@ -801,6 +801,142 @@
           ]
         ]
       },
+      "QUALIFICATION_CONFIRM_BOOKING": {
+        "main": [
+          [
+            {
+              "index": 0,
+              "node": "META_CAPI_GATE",
+              "type": "main"
+            },
+            {
+              "index": 0,
+              "node": "Meeting Email",
+              "type": "main"
+            }
+          ]
+        ]
+      },
+      "QUALIFICATION_DIRECT_REPLY": {
+        "main": [
+          [
+            {
+              "index": 0,
+              "node": "BOT_SAVE_MEMORY",
+              "type": "main"
+            }
+          ]
+        ]
+      },
+      "QUALIFICATION_FINAL_BOOKING_GATE": {
+        "main": [
+          [
+            {
+              "index": 0,
+              "node": "QUALIFICATION_FINAL_BOOKING_GATE_IF",
+              "type": "main"
+            }
+          ]
+        ]
+      },
+      "QUALIFICATION_FINAL_BOOKING_GATE_IF": {
+        "main": [
+          [
+            {
+              "index": 0,
+              "node": "Create an event",
+              "type": "main"
+            }
+          ],
+          [
+            {
+              "index": 0,
+              "node": "QUALIFICATION_BOOKING_BLOCKED",
+              "type": "main"
+            }
+          ]
+        ]
+      },
+      "QUALIFICATION_FINAL_STORAGE_GATE": {
+        "main": [
+          [
+            {
+              "index": 0,
+              "node": "QUALIFICATION_FINAL_STORAGE_GATE_IF",
+              "type": "main"
+            }
+          ]
+        ]
+      },
+      "QUALIFICATION_FINAL_STORAGE_GATE_IF": {
+        "main": [
+          [
+            {
+              "index": 0,
+              "node": "create new appointment",
+              "type": "main"
+            }
+          ],
+          [
+            {
+              "index": 0,
+              "node": "QUALIFICATION_BOOKING_BLOCKED",
+              "type": "main"
+            }
+          ]
+        ]
+      },
+      "QUALIFICATION_OFFER_GATE": {
+        "main": [
+          [
+            {
+              "index": 0,
+              "node": "BOT_BUILD_REQUEST",
+              "type": "main"
+            }
+          ]
+        ]
+      },
+      "QUALIFICATION_ROLLBACK_EVENT": {
+        "main": [
+          [
+            {
+              "index": 0,
+              "node": "QUALIFICATION_BOOKING_INSERT_FAILURE",
+              "type": "main"
+            }
+          ]
+        ]
+      },
+      "QUALIFICATION_RUNTIME_ADVANCE": {
+        "main": [
+          [
+            {
+              "index": 0,
+              "node": "QUALIFICATION_RUNTIME_ROUTE",
+              "type": "main"
+            }
+          ]
+        ]
+      },
+      "QUALIFICATION_RUNTIME_ROUTE": {
+        "main": [
+          [
+            {
+              "index": 0,
+              "node": "QUALIFICATION_DIRECT_REPLY",
+              "type": "main"
+            }
+          ],
+          [
+            {
+              "index": 0,
+              "node": "RAG_GATE",
+              "type": "main"
+            }
+          ]
+        ]
+      },
       "QUALIFYING_BLOQUEANTE_NODES": {
         "main": [
           [
@@ -817,7 +953,7 @@
           [
             {
               "index": 0,
-              "node": "RAG_GATE",
+              "node": "QUALIFICATION_RUNTIME_ADVANCE",
               "type": "main"
             }
           ]
@@ -835,7 +971,7 @@
           [
             {
               "index": 0,
-              "node": "BOT_BUILD_REQUEST",
+              "node": "QUALIFICATION_OFFER_GATE",
               "type": "main"
             }
           ]
@@ -853,7 +989,7 @@
           [
             {
               "index": 0,
-              "node": "BOT_BUILD_REQUEST",
+              "node": "QUALIFICATION_OFFER_GATE",
               "type": "main"
             }
           ]
@@ -864,7 +1000,7 @@
           [
             {
               "index": 0,
-              "node": "BOT_BUILD_REQUEST",
+              "node": "QUALIFICATION_OFFER_GATE",
               "type": "main"
             }
           ]
@@ -1035,7 +1171,7 @@
           [
             {
               "index": 0,
-              "node": "create new appointment",
+              "node": "QUALIFICATION_FINAL_STORAGE_GATE",
               "type": "main"
             }
           ],
@@ -1054,7 +1190,7 @@
           [
             {
               "index": 0,
-              "node": "Create an event",
+              "node": "QUALIFICATION_FINAL_BOOKING_GATE",
               "type": "main"
             }
           ]
@@ -1264,7 +1400,14 @@
           [
             {
               "index": 0,
-              "node": "META_CAPI_GATE",
+              "node": "QUALIFICATION_CONFIRM_BOOKING",
+              "type": "main"
+            }
+          ],
+          [
+            {
+              "index": 0,
+              "node": "QUALIFICATION_ROLLBACK_EVENT",
               "type": "main"
             }
           ]
@@ -1478,13 +1621,7 @@
       },
       "retrieve values ​​from custom attributes": {
         "main": [
-          [
-            {
-              "index": 0,
-              "node": "TRIAL_PERSIST_GATE",
-              "type": "main"
-            }
-          ]
+          []
         ]
       },
       "retrieve values ​​from custom attributes1": {
@@ -4162,6 +4299,7 @@
         },
         "id": "64836c1a-37fb-4b00-9ea2-00819243b5b5",
         "name": "create new appointment",
+        "onError": "continueErrorOutput",
         "parameters": {
           "fieldsUi": {
             "fieldValues": [
@@ -4831,6 +4969,18 @@
                 "name": "calendar_provider",
                 "type": "string",
                 "value": "={{ $('Resolve Business').first().json.calendar_provider }}"
+              },
+              {
+                "id": "qualification-runtime-secret-variable",
+                "name": "bot_runtime_secret",
+                "type": "string",
+                "value": "={{ $('Resolve Business').first().json.bot_runtime_secret }}"
+              },
+              {
+                "id": "qualification-runtime-stage-variable",
+                "name": "qualification_stage",
+                "type": "string",
+                "value": "={{ $('Resolve Business').first().json.qualification_stage || 'off' }}"
               }
             ]
           },
@@ -4873,7 +5023,7 @@
           "options": {
             "queryReplacement": "={{ [ String($('Webhook').first().json.query?.integration ?? ''), String($('Webhook').first().json.body?.account?.id ?? '') ] }}"
           },
-          "query": "select\n  rtrim(coalesce(oca.chatwoot_base_url, 'https://app.chatwoot.com'), '/') || '/api/v1/accounts/' || oca.chatwoot_account_id || '/' as url_chatwoot,\n  p.id as project_id,\n  public.get_organization_secret(oca.organization_id, 'chatwoot_api_token') as chatwoot_api_token,\n  public.get_organization_secret(oca.organization_id, 'chatwoot_bot_webhook_secret') as chatwoot_bot_webhook_secret,\n  public.organization_plan_tier(oca.organization_id) as plan_tier,\n  public.get_organization_secret(oca.organization_id, 'openai_api_key_bot') as openai_api_key_bot,\n  public.get_organization_secret(oca.organization_id, 'chatwoot_webhook_secret') as chatwoot_webhook_secret,\n  mcc.dataset_id as meta_capi_dataset_id,\npublic.get_organization_secret(oca.organization_id, 'meta_capi_access_token') as meta_capi_access_token,\n  mcc.event_source_url as meta_event_source_url,\n  mcc.system_name as meta_system_name,\n  mac.ad_account_id as meta_ads_account_id,\npublic.get_organization_secret(oca.organization_id, 'meta_ads_access_token') as meta_ads_access_token,\n  oca.organization_id,\n  o.name as organization_name,\n  public.get_organization_secret(oca.organization_id, 'google_calendar_client_id')     as google_client_id,\n  public.get_organization_secret(oca.organization_id, 'google_calendar_client_secret') as google_client_secret,\n  public.get_organization_secret(oca.organization_id, 'google_oauth_refresh_token')    as google_refresh_token,\n  public.get_organization_secret(oca.organization_id, 'microsoft_client_id')          as microsoft_client_id,\n  public.get_organization_secret(oca.organization_id, 'microsoft_client_secret')      as microsoft_client_secret,\n  public.get_organization_secret(oca.organization_id, 'microsoft_tenant_id')          as microsoft_tenant_id,\n  public.get_organization_secret(oca.organization_id, 'microsoft_oauth_refresh_token') as microsoft_refresh_token,\n  coalesce(oip.email_provider, 'google')    as email_provider,\n  coalesce(oip.calendar_provider, 'google') as calendar_provider,\n  ons.bot_events_email                     as notification_email,\n  coalesce(ons.error_email, ons.bot_events_email, 'justin.gomezcoello@gmail.com')        as error_email,\n  coalesce(ons.doubts_email, ons.bot_events_email, 'justin.gomezcoello@gmail.com')       as doubts_email,\n  coalesce(ons.cancellation_email, ons.bot_events_email, 'justin.gomezcoello@gmail.com') as cancellation_email,\n  coalesce(ons.notify_appointments, true)  as notify_appointments,\n  coalesce(ons.notify_doubts, true)        as notify_doubts,\n  p.bot_enabled,\n  -- Zona horaria REAL del negocio (la que configuro en su agenda). NO confundir\n  -- con service_hours_timezone, que es la del horario de atencion del bot: usar\n  -- esa dejaba el evento de Calendar corrido varias horas cuando el negocio\n  -- opera en otro pais que el solicitante. Ver N8N_WORKFLOW.md 13.\n  -- Cupos por bloque configurados en el onboarding. Sin esta columna el nodo\n  -- \"Does that appointment already exist?\" no puede contar y se comporta como\n  -- si el cupo fuera 1 siempre, rechazando solicitantes con huecos libres.\n  coalesce(ac.capacity_per_slot, 1) as capacity_per_slot,\n  coalesce(ac.timezone, sh.timezone, 'America/Guayaquil') as business_timezone,\n  (sh.project_id is not null) as service_hours_configured,\n  coalesce(sh.timezone, 'America/Guayaquil') as service_hours_timezone,\n  coalesce(sh.monday_enabled, false) as service_hours_monday_enabled,\n  sh.monday_start as service_hours_monday_start,\n  sh.monday_end as service_hours_monday_end,\n  coalesce(sh.tuesday_enabled, false) as service_hours_tuesday_enabled,\n  sh.tuesday_start as service_hours_tuesday_start,\n  sh.tuesday_end as service_hours_tuesday_end,\n  coalesce(sh.wednesday_enabled, false) as service_hours_wednesday_enabled,\n  sh.wednesday_start as service_hours_wednesday_start,\n  sh.wednesday_end as service_hours_wednesday_end,\n  coalesce(sh.thursday_enabled, false) as service_hours_thursday_enabled,\n  sh.thursday_start as service_hours_thursday_start,\n  sh.thursday_end as service_hours_thursday_end,\n  coalesce(sh.friday_enabled, false) as service_hours_friday_enabled,\n  sh.friday_start as service_hours_friday_start,\n  sh.friday_end as service_hours_friday_end,\n  coalesce(sh.saturday_enabled, false) as service_hours_saturday_enabled,\n  sh.saturday_start as service_hours_saturday_start,\n  sh.saturday_end as service_hours_saturday_end,\n  coalesce(sh.sunday_enabled, false) as service_hours_sunday_enabled,\n  sh.sunday_start as service_hours_sunday_start,\n  sh.sunday_end as service_hours_sunday_end,\n  -- Valores canonicos que el arbol de preguntas filtro puede escribir en\n  -- producto_interes. Sin esta lista el extractor no tiene contra que\n  -- normalizar y acaba guardando la prosa del modelo. Ver N8N_WORKFLOW.md 23.\n  -- Se sirve como TEXTO (json_agg(...)::text) a proposito: una lista con comas\n  -- dentro de una expresion de n8n ya nos mordio una vez con queryReplacement.\n  -- Valores canonicos del negocio: los que captura el arbol de preguntas\n  -- filtro Y los nombres de las fichas activas del catalogo. La union cubre\n  -- los cuatro escenarios (catalogo+arbol, solo catalogo, solo arbol, ninguno):\n  -- sin ella, un negocio con catalogo pero sin arbol no tenia contra que\n  -- emparejar y su producto nunca se detectaba. Se sirve como TEXTO a\n  -- proposito: una lista con comas dentro de una expresion de n8n ya nos\n  -- mordio con queryReplacement.\n  coalesce((\n    select json_agg(distinct valor)::text from (\n      select trim(qo.capture_value) as valor\n        from bre.qualifying_options qo\n       where qo.project_id = p.id\n         and qo.capture_variable = 'producto_interes'\n         and nullif(trim(qo.capture_value), '') is not null\n      union\n      select trim(ci.name) as valor\n        from bre.catalog_items ci\n       where ci.project_id = p.id\n         and ci.is_active\n         and nullif(trim(ci.name), '') is not null\n    ) valores\n  ), '[]') as producto_valores,\n  exists (select 1 from bre.catalog_chunks cc where cc.project_id = p.id) as has_catalog\nfrom public.organization_chatwoot_accounts oca\njoin bre.projects p\n  on p.organization_id = oca.organization_id\njoin public.organizations o\n  on o.id = oca.organization_id\nleft join cw.meta_capi_configs mcc\n  on mcc.organization_id = oca.organization_id\nleft join cw.meta_ads_configs mac\n  on mac.organization_id = oca.organization_id\nleft join bre.service_hours sh\n  on sh.project_id = p.id\nleft join bre.agenda_configs ac\n  on ac.project_id = p.id\nleft join public.organization_notification_settings ons\n  on ons.organization_id = oca.organization_id\nleft join public.organization_integration_providers oip\n  on oip.organization_id = oca.organization_id\nwhere oca.chatwoot_account_id = nullif($2::text, '')::bigint\n  and (\n    oca.webhook_route_token::text = nullif($1::text, '')\n    or (\n      nullif($1::text, '') is null\n      and (\n        select count(*)\n        from public.organization_chatwoot_accounts x\n        where x.chatwoot_account_id = nullif($2::text, '')::bigint\n      ) = 1\n    )\n  )\norder by p.created_at asc\nlimit 1;\n"
+          "query": "select\n  rtrim(coalesce(oca.chatwoot_base_url, 'https://app.chatwoot.com'), '/') || '/api/v1/accounts/' || oca.chatwoot_account_id || '/' as url_chatwoot,\n  p.id as project_id,\n  public.get_organization_secret(oca.organization_id, 'chatwoot_api_token') as chatwoot_api_token,\n  public.get_organization_secret(oca.organization_id, 'chatwoot_bot_webhook_secret') as chatwoot_bot_webhook_secret,\n  public.organization_plan_tier(oca.organization_id) as plan_tier,\n  public.get_organization_secret(oca.organization_id, 'openai_api_key_bot') as openai_api_key_bot,\n  public.get_organization_secret(oca.organization_id, 'chatwoot_webhook_secret') as chatwoot_webhook_secret,\n  mcc.dataset_id as meta_capi_dataset_id,\npublic.get_organization_secret(oca.organization_id, 'meta_capi_access_token') as meta_capi_access_token,\n  mcc.event_source_url as meta_event_source_url,\n  mcc.system_name as meta_system_name,\n  mac.ad_account_id as meta_ads_account_id,\npublic.get_organization_secret(oca.organization_id, 'meta_ads_access_token') as meta_ads_access_token,\n  oca.organization_id,\n  o.name as organization_name,\n  public.get_organization_secret(oca.organization_id, 'google_calendar_client_id')     as google_client_id,\n  public.get_organization_secret(oca.organization_id, 'google_calendar_client_secret') as google_client_secret,\n  public.get_organization_secret(oca.organization_id, 'google_oauth_refresh_token')    as google_refresh_token,\n  public.get_organization_secret(oca.organization_id, 'microsoft_client_id')          as microsoft_client_id,\n  public.get_organization_secret(oca.organization_id, 'microsoft_client_secret')      as microsoft_client_secret,\n  public.get_organization_secret(oca.organization_id, 'microsoft_tenant_id')          as microsoft_tenant_id,\n  public.get_organization_secret(oca.organization_id, 'microsoft_oauth_refresh_token') as microsoft_refresh_token,\n  coalesce(oip.email_provider, 'google')    as email_provider,\n  coalesce(oip.calendar_provider, 'google') as calendar_provider,\n  ons.bot_events_email                     as notification_email,\n  coalesce(ons.error_email, ons.bot_events_email, 'justin.gomezcoello@gmail.com')        as error_email,\n  coalesce(ons.doubts_email, ons.bot_events_email, 'justin.gomezcoello@gmail.com')       as doubts_email,\n  coalesce(ons.cancellation_email, ons.bot_events_email, 'justin.gomezcoello@gmail.com') as cancellation_email,\n  coalesce(ons.notify_appointments, true)  as notify_appointments,\n  coalesce(ons.notify_doubts, true)        as notify_doubts,\n  p.bot_enabled,\n  -- Zona horaria REAL del negocio (la que configuro en su agenda). NO confundir\n  -- con service_hours_timezone, que es la del horario de atencion del bot: usar\n  -- esa dejaba el evento de Calendar corrido varias horas cuando el negocio\n  -- opera en otro pais que el solicitante. Ver N8N_WORKFLOW.md 13.\n  -- Cupos por bloque configurados en el onboarding. Sin esta columna el nodo\n  -- \"Does that appointment already exist?\" no puede contar y se comporta como\n  -- si el cupo fuera 1 siempre, rechazando solicitantes con huecos libres.\n  coalesce(ac.capacity_per_slot, 1) as capacity_per_slot,\n  coalesce(ac.timezone, sh.timezone, 'America/Guayaquil') as business_timezone,\n  (sh.project_id is not null) as service_hours_configured,\n  coalesce(sh.timezone, 'America/Guayaquil') as service_hours_timezone,\n  coalesce(sh.monday_enabled, false) as service_hours_monday_enabled,\n  sh.monday_start as service_hours_monday_start,\n  sh.monday_end as service_hours_monday_end,\n  coalesce(sh.tuesday_enabled, false) as service_hours_tuesday_enabled,\n  sh.tuesday_start as service_hours_tuesday_start,\n  sh.tuesday_end as service_hours_tuesday_end,\n  coalesce(sh.wednesday_enabled, false) as service_hours_wednesday_enabled,\n  sh.wednesday_start as service_hours_wednesday_start,\n  sh.wednesday_end as service_hours_wednesday_end,\n  coalesce(sh.thursday_enabled, false) as service_hours_thursday_enabled,\n  sh.thursday_start as service_hours_thursday_start,\n  sh.thursday_end as service_hours_thursday_end,\n  coalesce(sh.friday_enabled, false) as service_hours_friday_enabled,\n  sh.friday_start as service_hours_friday_start,\n  sh.friday_end as service_hours_friday_end,\n  coalesce(sh.saturday_enabled, false) as service_hours_saturday_enabled,\n  sh.saturday_start as service_hours_saturday_start,\n  sh.saturday_end as service_hours_saturday_end,\n  coalesce(sh.sunday_enabled, false) as service_hours_sunday_enabled,\n  sh.sunday_start as service_hours_sunday_start,\n  sh.sunday_end as service_hours_sunday_end,\n  -- Valores canonicos que el arbol de preguntas filtro puede escribir en\n  -- producto_interes. Sin esta lista el extractor no tiene contra que\n  -- normalizar y acaba guardando la prosa del modelo. Ver N8N_WORKFLOW.md 23.\n  -- Se sirve como TEXTO (json_agg(...)::text) a proposito: una lista con comas\n  -- dentro de una expresion de n8n ya nos mordio una vez con queryReplacement.\n  -- Valores canonicos del negocio: los que captura el arbol de preguntas\n  -- filtro Y los nombres de las fichas activas del catalogo. La union cubre\n  -- los cuatro escenarios (catalogo+arbol, solo catalogo, solo arbol, ninguno):\n  -- sin ella, un negocio con catalogo pero sin arbol no tenia contra que\n  -- emparejar y su producto nunca se detectaba. Se sirve como TEXTO a\n  -- proposito: una lista con comas dentro de una expresion de n8n ya nos\n  -- mordio con queryReplacement.\n  coalesce((\n    select json_agg(distinct valor)::text from (\n      select trim(qo.capture_value) as valor\n        from bre.qualifying_options qo\n       where qo.project_id = p.id\n         and qo.capture_variable = 'producto_interes'\n         and nullif(trim(qo.capture_value), '') is not null\n      union\n      select trim(ci.name) as valor\n        from bre.catalog_items ci\n       where ci.project_id = p.id\n         and ci.is_active\n         and nullif(trim(ci.name), '') is not null\n    ) valores\n  ), '[]') as producto_valores,\n  exists (select 1 from bre.catalog_chunks cc where cc.project_id = p.id) as has_catalog,\n  (select decrypted_secret from vault.decrypted_secrets\n   where name = 'qualification_runtime_shared_secret') as bot_runtime_secret,\n  (select stage from public.qualification_runtime_rollouts qrr\n   where qrr.organization_id = oca.organization_id) as qualification_stage\nfrom public.organization_chatwoot_accounts oca\njoin bre.projects p\n  on p.organization_id = oca.organization_id\njoin public.organizations o\n  on o.id = oca.organization_id\nleft join cw.meta_capi_configs mcc\n  on mcc.organization_id = oca.organization_id\nleft join cw.meta_ads_configs mac\n  on mac.organization_id = oca.organization_id\nleft join bre.service_hours sh\n  on sh.project_id = p.id\nleft join bre.agenda_configs ac\n  on ac.project_id = p.id\nleft join public.organization_notification_settings ons\n  on ons.organization_id = oca.organization_id\nleft join public.organization_integration_providers oip\n  on oip.organization_id = oca.organization_id\nwhere oca.chatwoot_account_id = nullif($2::text, '')::bigint\n  and (\n    oca.webhook_route_token::text = nullif($1::text, '')\n    or (\n      nullif($1::text, '') is null\n      and (\n        select count(*)\n        from public.organization_chatwoot_accounts x\n        where x.chatwoot_account_id = nullif($2::text, '')::bigint\n      ) = 1\n    )\n  )\norder by p.created_at asc\nlimit 1;\n"
         },
         "position": [
           320,
@@ -5157,7 +5307,7 @@
         "id": "1972ea31-4aec-4489-94a2-ec110abf4780",
         "name": "Sticky Note36",
         "parameters": {
-          "content": "cloudefare token\naccount id: 49f2a1da093b45e368fa986bd804cb8d\n\ntoken: cfat_Ao9hHQbnUnt5n2kB16c9626DUzKBAiBAxIdG7ONid45112d8",
+          "content": "cloudefare token\naccount id: 49f2a1da093b45e368fa986bd804cb8d\n\ntoken: [TOKEN RETIRADO: usar credenciales del gestor]",
           "height": 272,
           "width": 608
         },
@@ -5338,7 +5488,7 @@
         "name": "BOT_BUILD_REQUEST",
         "notes": "Arma system + historial + turno actual para OpenAI.",
         "parameters": {
-          "jsCode": "// =====================================================\n// BOT_BUILD_REQUEST\n// Arma el cuerpo para POST /v1/chat/completions.\n//\n// Reemplaza lo que antes hacía el nodo \"AI Agent Conversational\"\n// junto con \"Postgres Chat Memory1\": el prompt de sistema es el\n// compiled_prompt del negocio y el historial se reconstruye a\n// mano desde n8n_chat_histories (ver BOT_LOAD_MEMORY).\n// Mode: Run Once for All Items\n// =====================================================\n\nconst MODEL = 'o3-mini';\nconst MAX_TURNS = 30; // equivalente a contextWindowLength del nodo de memoria\n\nfunction nodeJson(name) {\n  try { return $(name).first().json ?? {}; } catch (e) { return {}; }\n}\n\nconst compiledPrompt = nodeJson('RENDER_PROMPT_FROM_DB').compiled_prompt;\nif (!compiledPrompt) {\n  throw new Error('BOT_BUILD_REQUEST: RENDER_PROMPT_FROM_DB no entregó compiled_prompt.');\n}\n\nconst apiKey = nodeJson('Variables').openai_api_key_bot;\nif (!apiKey) {\n  // Falla explícita y en español: es un problema de configuración del negocio,\n  // no un error técnico. El negocio carga su clave en el paso \"API key de\n  // OpenAI\" de su configuración inicial.\n  throw new Error(\n    'El negocio no tiene configurada su API key de OpenAI (openai_api_key_bot). ' +\n    'Debe cargarla en su configuración inicial antes de que el asistente pueda responder.'\n  );\n}\n\nconst currentMessage = nodeJson('Message & Date').message;\nif (!currentMessage) {\n  throw new Error('BOT_BUILD_REQUEST: no hay mensaje entrante que responder.');\n}\n\n// BOT_LOAD_MEMORY devuelve los turnos MÁS NUEVOS PRIMERO (order by id desc)\n// y con alwaysOutputData puede venir un item vacío si no hay historial.\n// Se lee POR NOMBRE DE NODO, no de $input: entre BOT_LOAD_MEMORY y este nodo\n// viven los del RAG (§21), y tomar los items de entrada devolvia la fila\n// agregada de RAG_SEARCH — sin campo `message` — dejando al bot SIN MEMORIA\n// en cada turno. Por nombre es inmune a que se inserten nodos en medio.\nconst rows = $('BOT_LOAD_MEMORY').all()\n  .map(i => i.json)\n  .filter(r => r && r.message);\n\nconst history = rows.slice(0, MAX_TURNS).reverse(); // a orden cronológico\n\n\n// ---- CATALOGO_RELEVANTE (RAG) ----------------------------------------\n// Fragmentos del catálogo del negocio que aplican a la consulta actual.\n// Si RAG_SEARCH no corrió (sin catálogo, fallo de embedding o cero\n// coincidencias) esto queda vacío y el bot responde exactamente igual que\n// antes: la ausencia de catálogo NUNCA puede dejarlo mudo.\nlet catalogoRelevante = '';\ntry {\n  catalogoRelevante = String(nodeJson('RAG_SEARCH').catalogo_relevante || '').trim();\n} catch (e) {\n  catalogoRelevante = '';\n}\nconst systemContent = catalogoRelevante\n  ? String(compiledPrompt) + '\\n\\nCATALOGO_RELEVANTE\\n' +\n    'Fragmentos del catálogo de este negocio que aplican a lo que el usuario acaba de preguntar. ' +\n    'Úsalos como fuente de verdad para precios, requisitos y condiciones. ' +\n    'Si algo no está aquí ni en el índice del catálogo, no lo inventes: dilo y ofrece agendar.\\n\\n' +\n    catalogoRelevante\n  : String(compiledPrompt);\n\nlet qualifyingReinforcement = '';\ntry {\n  qualifyingReinforcement = String(nodeJson('QUALIFYING_ENFORCE_GATE').qualifying_reinforcement || '').trim();\n} catch (e) {\n  qualifyingReinforcement = '';\n}\nconst finalSystemContent = qualifyingReinforcement\n  ? systemContent + '\\n\\n' + qualifyingReinforcement\n  : systemContent;\n\nconst messages = [{ role: 'system', content: finalSystemContent }];\n\nfor (const row of history) {\n  const m = row.message || {};\n  const content = (m.data && m.data.content) || m.content || '';\n  if (!content) continue;\n  const type = m.type;\n  if (type === 'human') messages.push({ role: 'user', content: String(content) });\n  else if (type === 'ai') messages.push({ role: 'assistant', content: String(content) });\n}\n\nmessages.push({ role: 'user', content: String(currentMessage) });\n\nreturn [{ json: { model: MODEL, messages } }];"
+          "jsCode": "// =====================================================\n// BOT_BUILD_REQUEST\n// Arma el cuerpo para POST /v1/chat/completions.\n//\n// Reemplaza lo que antes hacía el nodo \"AI Agent Conversational\"\n// junto con \"Postgres Chat Memory1\": el prompt de sistema es el\n// compiled_prompt del negocio y el historial se reconstruye a\n// mano desde n8n_chat_histories (ver BOT_LOAD_MEMORY).\n// Mode: Run Once for All Items\n// =====================================================\n\nconst MODEL = 'o3-mini';\nconst MAX_TURNS = 30; // equivalente a contextWindowLength del nodo de memoria\n\nfunction nodeJson(name) {\n  try { return $(name).first().json ?? {}; } catch (e) { return {}; }\n}\n\nconst compiledPrompt = nodeJson('RENDER_PROMPT_FROM_DB').compiled_prompt;\nif (!compiledPrompt) {\n  throw new Error('BOT_BUILD_REQUEST: RENDER_PROMPT_FROM_DB no entregó compiled_prompt.');\n}\n\nconst apiKey = nodeJson('Variables').openai_api_key_bot;\nif (!apiKey) {\n  // Falla explícita y en español: es un problema de configuración del negocio,\n  // no un error técnico. El negocio carga su clave en el paso \"API key de\n  // OpenAI\" de su configuración inicial.\n  throw new Error(\n    'El negocio no tiene configurada su API key de OpenAI (openai_api_key_bot). ' +\n    'Debe cargarla en su configuración inicial antes de que el asistente pueda responder.'\n  );\n}\n\nconst currentMessage = nodeJson('Message & Date').message;\nif (!currentMessage) {\n  throw new Error('BOT_BUILD_REQUEST: no hay mensaje entrante que responder.');\n}\n\n// BOT_LOAD_MEMORY devuelve los turnos MÁS NUEVOS PRIMERO (order by id desc)\n// y con alwaysOutputData puede venir un item vacío si no hay historial.\n// Se lee POR NOMBRE DE NODO, no de $input: entre BOT_LOAD_MEMORY y este nodo\n// viven los del RAG (§21), y tomar los items de entrada devolvia la fila\n// agregada de RAG_SEARCH — sin campo `message` — dejando al bot SIN MEMORIA\n// en cada turno. Por nombre es inmune a que se inserten nodos en medio.\nconst rows = $('BOT_LOAD_MEMORY').all()\n  .map(i => i.json)\n  .filter(r => r && r.message);\n\nconst history = rows.slice(0, MAX_TURNS).reverse(); // a orden cronológico\n\n\n// ---- CATALOGO_RELEVANTE (RAG) ----------------------------------------\n// Fragmentos del catálogo del negocio que aplican a la consulta actual.\n// Si RAG_SEARCH no corrió (sin catálogo, fallo de embedding o cero\n// coincidencias) esto queda vacío y el bot responde exactamente igual que\n// antes: la ausencia de catálogo NUNCA puede dejarlo mudo.\nlet catalogoRelevante = '';\ntry {\n  catalogoRelevante = String(nodeJson('RAG_SEARCH').catalogo_relevante || '').trim();\n} catch (e) {\n  catalogoRelevante = '';\n}\nconst systemContent = catalogoRelevante\n  ? String(compiledPrompt) + '\\n\\nCATALOGO_RELEVANTE\\n' +\n    'Fragmentos del catálogo de este negocio que aplican a lo que el usuario acaba de preguntar. ' +\n    'Úsalos como fuente de verdad para precios, requisitos y condiciones. ' +\n    'Si algo no está aquí ni en el índice del catálogo, no lo inventes: dilo y ofrece agendar.\\n\\n' +\n    catalogoRelevante\n  : String(compiledPrompt);\n\nlet qualifyingReinforcement = '';\ntry {\n  qualifyingReinforcement = nodeJson('QUALIFICATION_RUNTIME_ADVANCE').stage === 'enforce'\n    ? '' : String(nodeJson('QUALIFYING_ENFORCE_GATE').qualifying_reinforcement || '').trim();\n} catch (e) {\n  qualifyingReinforcement = '';\n}\nconst finalSystemContent = qualifyingReinforcement\n  ? systemContent + '\\n\\n' + qualifyingReinforcement\n  : systemContent;\n\nconst runtime = nodeJson('QUALIFICATION_RUNTIME_ADVANCE');\nconst runtimeReminder = runtime.stage === 'enforce' && runtime.action === 'answer_catalog' && runtime.question\n  ? '\\n\\nResponde la consulta factual y luego recuerda que sigue pendiente esta pregunta: ' + runtime.question.text\n  : '';\nconst offerGate = nodeJson('QUALIFICATION_OFFER_GATE');\nconst noSlots = offerGate.stage === 'enforce' && offerGate.allowed !== true\n  ? '\\n\\nAún no está autorizada la agenda: no ofrezcas fechas ni horas disponibles, ni confirmes reservas. Responde la duda y continúa la pregunta o dato pendiente.' : '';\nconst directFactInstruction = runtime.stage === 'enforce' && runtime.action === 'answer_catalog' && !runtime.requestId\n  ? '\\n\\nEn esta respuesta contesta solo la duda factual. No inicies preguntas filtro ni solicites datos personales.' : '';\nconst fieldReminder = runtime.stage === 'enforce' && runtime.action === 'answer_catalog' && runtime.field\n  ? '\\n\\nDespués de responder la duda, retoma únicamente este dato pendiente: ' + runtime.field.question : '';\nconst messages = [{ role: 'system', content: finalSystemContent + runtimeReminder + noSlots + directFactInstruction + fieldReminder }];\n\nfor (const row of history) {\n  const m = row.message || {};\n  const content = (m.data && m.data.content) || m.content || '';\n  if (!content) continue;\n  const type = m.type;\n  if (type === 'human') messages.push({ role: 'user', content: String(content) });\n  else if (type === 'ai') messages.push({ role: 'assistant', content: String(content) });\n}\n\nmessages.push({ role: 'user', content: String(currentMessage) });\n\nreturn [{ json: { model: MODEL, messages } }];"
         },
         "position": [
           8736,
@@ -5391,7 +5541,7 @@
         "name": "BOT_PARSE_RESPONSE",
         "notes": "Emite { output }, el contrato que espera RESPONSE_CHUNKER_FINAL.",
         "parameters": {
-          "jsCode": "// =====================================================\n// BOT_PARSE_RESPONSE\n// Extrae el texto de la respuesta de OpenAI y lo emite como\n// { output }, que es EXACTAMENTE lo que espera\n// RESPONSE_CHUNKER_FINAL (lee item.output ?? item.text ?? item.message).\n// Mode: Run Once for All Items\n// =====================================================\n\nconst resp = $input.first().json ?? {};\n\nif (resp.error) {\n  const msg = resp.error.message || JSON.stringify(resp.error);\n  throw new Error('OpenAI rechazó la petición: ' + msg);\n}\n\nconst choice = (resp.choices && resp.choices[0]) || {};\nconst content = (choice.message && choice.message.content) || '';\n\nif (!content || !String(content).trim()) {\n  throw new Error('OpenAI devolvió una respuesta vacía (finish_reason: ' + (choice.finish_reason || 'desconocido') + ').');\n}\n\nreturn [{ json: { output: String(content).trim() } }];"
+          "jsCode": "// =====================================================\n// BOT_PARSE_RESPONSE\n// Extrae el texto de la respuesta de OpenAI y lo emite como\n// { output }, que es EXACTAMENTE lo que espera\n// RESPONSE_CHUNKER_FINAL (lee item.output ?? item.text ?? item.message).\n// Mode: Run Once for All Items\n// =====================================================\n\nconst resp = $input.first().json ?? {};\n\nif (resp.error) {\n  const msg = resp.error.message || JSON.stringify(resp.error);\n  throw new Error('OpenAI rechazó la petición: ' + msg);\n}\n\nconst choice = (resp.choices && resp.choices[0]) || {};\nconst content = (choice.message && choice.message.content) || '';\n\nif (!content || !String(content).trim()) {\n  throw new Error('OpenAI devolvió una respuesta vacía (finish_reason: ' + (choice.finish_reason || 'desconocido') + ').');\n}\n\nconst offerGate = $('QUALIFICATION_OFFER_GATE').first().json;\nconst runtime = $('QUALIFICATION_RUNTIME_ADVANCE').first().json;\nlet output = String(content).trim();\nif (offerGate.stage === 'enforce' && offerGate.allowed !== true\n    && /(?:disponib|reserv|agend|cita|reuni[oó]n)/i.test(output)\n    && /(?:\\b\\d{1,2}:\\d{2}\\b|\\b(?:lunes|martes|mi[eé]rcoles|jueves|viernes|s[aá]bado|domingo)\\b|\\b(?:hoy|ma[nñ]ana)\\b)/i.test(output)) {\n  output = runtime.field?.question || runtime.question?.text ||\n    'Antes de ofrecer horarios, necesito completar las preguntas y datos pendientes.';\n}\nreturn [{ json: { output } }];"
         },
         "position": [
           9136,
@@ -5615,7 +5765,7 @@
             "conditions": [
               {
                 "id": "rag-gate-has-catalog",
-                "leftValue": "={{ $('Variables').first().json.has_catalog }}",
+                "leftValue": "={{ Boolean($('Variables').first().json.has_catalog && (\n    /[?¿]/.test(String($('Message & Date').first().json.message || '')) ||\n    /\\b(precio|costo|cu[aá]nto|cubre|incluye|requisitos?|condiciones?|cat[aá]logo|productos?|servicios?|informaci[oó]n|detalles?|tienen|venden|ofrecen)\\b/i\n        .test(String($('Message & Date').first().json.message || ''))\n)) }}",
                 "operator": {
                   "operation": "true",
                   "singleValue": true,
@@ -6228,19 +6378,252 @@
         ],
         "type": "n8n-nodes-base.code",
         "typeVersion": 2
+      },
+      {
+        "id": "qualification-runtime-advance",
+        "name": "QUALIFICATION_RUNTIME_ADVANCE",
+        "parameters": {
+          "jsCode": "// In observation mode we record decisions without changing the visitor flow.\nconst v = $('Variables').first().json;\nif (String(v.qualification_stage || 'off') === 'off') {\n  return [{ json: { stage: 'off', action: 'disabled', bookingAllowed: null, direct: false } }];\n}\nlet secret = '';\ntry { secret = String($('Variables').first().json.bot_runtime_secret || '').trim(); } catch (_) {}\nif (!secret) throw new Error('Qualification runtime: bot_runtime_secret missing.');\nconst webhook = $('Webhook').first().json;\nconst inbound = webhook.body?.conversation?.messages?.[0] || {};\nconst messageId = String(inbound.id || webhook.body?.id || '').trim();\nif (!messageId) throw new Error('Qualification runtime: inbound message id is required.');\nconst priorAssistant = $('BOT_LOAD_MEMORY').all()\n  .map((item) => item.json?.message || {})\n  .find((item) => item.type === 'ai');\nconst priorText = String(priorAssistant?.data?.content || priorAssistant?.content || '')\n  .normalize('NFD').replace(/[\\u0300-\\u036f]/g, '').toLowerCase().slice(-600);\nconst advanceOffered = /(?:quieres|deseas|te gustaria|podemos).{0,100}(?:cotiz|agend|reserv|asesor|avanz)|\\b(?:agendamos|avanzamos|continuamos)\\b/.test(priorText);\nconst raw = await this.helpers.httpRequest({\n  method: 'POST', url: 'https://imfgvtcqisknzuyzhsur.supabase.co/functions/v1/qualification-runtime-api',\n  headers: { 'Content-Type': 'application/json', 'x-bot-runtime-secret': secret },\n  body: JSON.stringify({ action: 'advance', organizationId: v.organization_id,\n    projectId: v.project_id, conversationId: String(v.conversation_id),\n    messageId, message: String($('Message & Date').first().json.message || ''), advanceOffered }),\n});\nconst result = typeof raw === 'string' ? JSON.parse(raw) : raw;\nif (!result || typeof result !== 'object' || !result.stage) {\n  throw new Error('Qualification runtime returned an invalid response.');\n}\nconst directActions = ['ask', 'clarify', 'ask_priority', 'ask_field', 'handoff', 'disqualified', 'handoff_configuration'];\nreturn [{ json: { ...result, direct: result.stage === 'enforce' && directActions.includes(result.action) } }];"
+        },
+        "position": [
+          9242,
+          3200
+        ],
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2
+      },
+      {
+        "id": "qualification-runtime-route",
+        "name": "QUALIFICATION_RUNTIME_ROUTE",
+        "parameters": {
+          "conditions": {
+            "combinator": "and",
+            "conditions": [
+              {
+                "id": "qualification-runtime-direct-condition",
+                "leftValue": "={{ $json.direct }}",
+                "operator": {
+                  "operation": "true",
+                  "singleValue": true,
+                  "type": "boolean"
+                },
+                "rightValue": ""
+              }
+            ],
+            "options": {
+              "caseSensitive": true,
+              "leftValue": "",
+              "typeValidation": "strict",
+              "version": 3
+            }
+          },
+          "options": {}
+        },
+        "position": [
+          9492,
+          3200
+        ],
+        "type": "n8n-nodes-base.if",
+        "typeVersion": 2.2
+      },
+      {
+        "id": "qualification-direct-reply",
+        "name": "QUALIFICATION_DIRECT_REPLY",
+        "parameters": {
+          "jsCode": "const r = $input.first().json;\nconst q = r.question || {};\nif (r.action === 'handoff' || r.action === 'handoff_configuration') {\n  const teamId = Number(r.handoffTeamId);\n  if (!Number.isSafeInteger(teamId) || teamId <= 0) {\n    throw new Error('Qualification handoff needs a configured Chatwoot team.');\n  }\n  const v = $('Variables').first().json;\n  const base = String(v.url_chatwoot || '').replace(/\\/+$/, '');\n  const conversationId = String(v.conversation_id || '').trim();\n  const token = String(v.chatwoot_api_token || '').trim();\n  if (!base || !conversationId || !token) throw new Error('Chatwoot handoff is not configured.');\n  const path = base + '/conversations/' + encodeURIComponent(conversationId);\n  await this.helpers.httpRequest({ method: 'POST', url: path + '/assignments',\n    headers: { api_access_token: token, 'Content-Type': 'application/json' },\n    body: JSON.stringify({ team_id: teamId }) });\n  await this.helpers.httpRequest({ method: 'POST', url: path + '/toggle_status',\n    headers: { api_access_token: token, 'Content-Type': 'application/json' },\n    body: JSON.stringify({ status: 'open' }) });\n}\nlet output = '';\nif (r.action === 'ask_field') {\n  output = [r.error || '', r.field?.question || 'Necesito un dato para continuar.'].filter(Boolean).join('\\n\\n');\n} else if (r.action === 'ask' || r.action === 'clarify' || r.action === 'ask_priority') {\n  const options = (q.options || []).map((label, index) => (index + 1) + '. ' + label);\n  const prefix = r.action === 'ask_priority'\n    ? 'Para continuar, ¿cuál de estas opciones atendemos primero?'\n    : r.action === 'clarify' ? 'Para orientarte bien, aclaremos esta pregunta:' : '';\n  output = [prefix, String(q.text || ''), ...options].filter(Boolean).join('\\n\\n');\n} else if (r.action === 'disqualified') {\n  output = 'Gracias por la información. Por ahora esta solicitud no corresponde a los criterios de atención configurados. Si tienes otra consulta sobre nuestros productos, te ayudo.';\n} else {\n  output = 'Gracias por la información. Voy a derivar tu solicitud a una persona del equipo para que la revise. Mientras tanto, puedo responder tus dudas sobre los productos.';\n}\nif (!output.trim()) throw new Error('Qualification runtime did not provide a question.');\nreturn [{ json: { output, qualification_request_id: r.requestId || null } }];"
+        },
+        "position": [
+          9742,
+          3050
+        ],
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2
+      },
+      {
+        "id": "qualification-booking-blocked",
+        "name": "QUALIFICATION_BOOKING_BLOCKED",
+        "parameters": {
+          "headerParameters": {
+            "parameters": [
+              {
+                "name": "api_access_token",
+                "value": "={{ $('Variables').first().json.chatwoot_api_token }}"
+              }
+            ]
+          },
+          "jsonBody": "={\n  \"content\": {{ JSON.stringify('Antes de reservar, necesito completar la calificación y los datos pendientes: ' + (($json.missingFields || []).join(', ') || 'continuar con las preguntas pendientes') + '. Puedo ayudarte con eso ahora.') }},\n  \"message_type\": \"outgoing\", \"private\": false\n}",
+          "method": "POST",
+          "options": {},
+          "sendBody": true,
+          "sendHeaders": true,
+          "specifyBody": "json",
+          "url": "={{ $('Variables').first().json.url_chatwoot }}conversations/{{ $('Variables').first().json.conversation_id }}/messages"
+        },
+        "position": [
+          15000,
+          4750
+        ],
+        "type": "n8n-nodes-base.httpRequest",
+        "typeVersion": 4.2
+      },
+      {
+        "id": "qualification_final_booking_gate-id",
+        "name": "QUALIFICATION_FINAL_BOOKING_GATE",
+        "parameters": {
+          "jsCode": "const runtime = $('QUALIFICATION_RUNTIME_ADVANCE').first().json;\nif (runtime.stage === 'off') return [{ json: { allowed: true, stage: 'off' } }];\nconst requestId = runtime.requestId;\nif (!requestId) return [{ json: { allowed: runtime.stage === 'observe',\n  stage: runtime.stage, reason: 'qualification_not_started', missingFields: [] } }];\nlet secret = '';\ntry { secret = String($('Variables').first().json.bot_runtime_secret || '').trim(); } catch (_) {}\nif (!secret) throw new Error('Qualification booking gate: bot_runtime_secret missing.');\nconst v = $('Variables').first().json;\nconst raw = await this.helpers.httpRequest({ method: 'POST', url: 'https://imfgvtcqisknzuyzhsur.supabase.co/functions/v1/qualification-runtime-api',\n  headers: { 'Content-Type': 'application/json', 'x-bot-runtime-secret': secret },\n  body: JSON.stringify({ action: 'authorize_booking', organizationId: v.organization_id,\n    projectId: v.project_id, conversationId: String(v.conversation_id), requestId }) });\nconst result = typeof raw === 'string' ? JSON.parse(raw) : raw;\nif (!result || typeof result.allowed !== 'boolean') throw new Error('Qualification booking gate returned an invalid response.');\nreturn [{ json: { ...result, allowed: runtime.stage === 'observe' ? true : result.allowed,\n  observedAllowed: result.allowed } }];"
+        },
+        "position": [
+          14500,
+          4200
+        ],
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2
+      },
+      {
+        "id": "qualification_final_booking_gate_if-id",
+        "name": "QUALIFICATION_FINAL_BOOKING_GATE_IF",
+        "parameters": {
+          "conditions": {
+            "combinator": "and",
+            "conditions": [
+              {
+                "id": "QUALIFICATION_FINAL_BOOKING_GATE_IF-condition",
+                "leftValue": "={{ $json.allowed }}",
+                "operator": {
+                  "operation": "true",
+                  "singleValue": true,
+                  "type": "boolean"
+                },
+                "rightValue": ""
+              }
+            ],
+            "options": {
+              "caseSensitive": true,
+              "leftValue": "",
+              "typeValidation": "strict",
+              "version": 3
+            }
+          },
+          "options": {}
+        },
+        "position": [
+          14690,
+          4200
+        ],
+        "type": "n8n-nodes-base.if",
+        "typeVersion": 2.2
+      },
+      {
+        "id": "qualification_final_storage_gate-id",
+        "name": "QUALIFICATION_FINAL_STORAGE_GATE",
+        "parameters": {
+          "jsCode": "const runtime = $('QUALIFICATION_RUNTIME_ADVANCE').first().json;\nif (runtime.stage === 'off') return [{ json: { allowed: true, stage: 'off' } }];\nconst requestId = runtime.requestId;\nif (!requestId) return [{ json: { allowed: runtime.stage === 'observe',\n  stage: runtime.stage, reason: 'qualification_not_started', missingFields: [] } }];\nlet secret = '';\ntry { secret = String($('Variables').first().json.bot_runtime_secret || '').trim(); } catch (_) {}\nif (!secret) throw new Error('Qualification booking gate: bot_runtime_secret missing.');\nconst v = $('Variables').first().json;\nconst raw = await this.helpers.httpRequest({ method: 'POST', url: 'https://imfgvtcqisknzuyzhsur.supabase.co/functions/v1/qualification-runtime-api',\n  headers: { 'Content-Type': 'application/json', 'x-bot-runtime-secret': secret },\n  body: JSON.stringify({ action: 'authorize_booking', organizationId: v.organization_id,\n    projectId: v.project_id, conversationId: String(v.conversation_id), requestId }) });\nconst result = typeof raw === 'string' ? JSON.parse(raw) : raw;\nif (!result || typeof result.allowed !== 'boolean') throw new Error('Qualification booking gate returned an invalid response.');\nreturn [{ json: { ...result, allowed: runtime.stage === 'observe' ? true : result.allowed,\n  observedAllowed: result.allowed } }];"
+        },
+        "position": [
+          14900,
+          4290
+        ],
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2
+      },
+      {
+        "id": "qualification_final_storage_gate_if-id",
+        "name": "QUALIFICATION_FINAL_STORAGE_GATE_IF",
+        "parameters": {
+          "conditions": {
+            "combinator": "and",
+            "conditions": [
+              {
+                "id": "QUALIFICATION_FINAL_STORAGE_GATE_IF-condition",
+                "leftValue": "={{ $json.allowed }}",
+                "operator": {
+                  "operation": "true",
+                  "singleValue": true,
+                  "type": "boolean"
+                },
+                "rightValue": ""
+              }
+            ],
+            "options": {
+              "caseSensitive": true,
+              "leftValue": "",
+              "typeValidation": "strict",
+              "version": 3
+            }
+          },
+          "options": {}
+        },
+        "position": [
+          15090,
+          4290
+        ],
+        "type": "n8n-nodes-base.if",
+        "typeVersion": 2.2
+      },
+      {
+        "id": "qualification-confirm-booking",
+        "name": "QUALIFICATION_CONFIRM_BOOKING",
+        "parameters": {
+          "jsCode": "const runtime = $('QUALIFICATION_RUNTIME_ADVANCE').first().json;\nif (runtime.stage === 'off' || !runtime.requestId) return [{ json: { confirmed: false, stage: 'off' } }];\nlet secret = '';\ntry { secret = String($('Variables').first().json.bot_runtime_secret || '').trim(); } catch (_) {}\nif (!secret) throw new Error('Qualification booking confirmation: bot_runtime_secret missing.');\nconst v = $('Variables').first().json;\nconst appointment = $input.first().json;\nconst externalBookingId = String(appointment.id || appointment.meeting_id || '').trim();\nif (!externalBookingId) throw new Error('Qualification booking confirmation: appointment id missing.');\nconst raw = await this.helpers.httpRequest({ method: 'POST', url: 'https://imfgvtcqisknzuyzhsur.supabase.co/functions/v1/qualification-runtime-api',\n  headers: { 'Content-Type': 'application/json', 'x-bot-runtime-secret': secret },\n  body: JSON.stringify({ action: 'confirm_booking', organizationId: v.organization_id,\n    projectId: v.project_id, conversationId: String(v.conversation_id),\n    requestId: runtime.requestId, externalBookingId }) });\nconst result = typeof raw === 'string' ? JSON.parse(raw) : raw;\nif (runtime.stage === 'enforce' && result?.confirmed !== true) {\n  throw new Error('Qualification booking could not be confirmed after persistence.');\n}\nreturn [{ json: { ...result, externalBookingId } }];"
+        },
+        "position": [
+          15200,
+          4290
+        ],
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2
+      },
+      {
+        "id": "qualification-offer-gate",
+        "name": "QUALIFICATION_OFFER_GATE",
+        "parameters": {
+          "jsCode": "const runtime = $('QUALIFICATION_RUNTIME_ADVANCE').first().json;\nif (runtime.stage === 'off') return [{ json: { stage: 'off', allowed: true } }];\nif (!runtime.requestId) return [{ json: { stage: runtime.stage,\n  allowed: runtime.stage === 'observe', reason: 'qualification_not_started' } }];\nlet secret = '';\ntry { secret = String($('Variables').first().json.bot_runtime_secret || '').trim(); } catch (_) {}\nif (!secret) throw new Error('Qualification offer gate: bot_runtime_secret missing.');\nconst v = $('Variables').first().json;\nconst raw = await this.helpers.httpRequest({ method: 'POST', url: 'https://imfgvtcqisknzuyzhsur.supabase.co/functions/v1/qualification-runtime-api',\n  headers: { 'Content-Type': 'application/json', 'x-bot-runtime-secret': secret },\n  body: JSON.stringify({ action: 'authorize_booking', organizationId: v.organization_id,\n    projectId: v.project_id, conversationId: String(v.conversation_id), requestId: runtime.requestId }) });\nconst result = typeof raw === 'string' ? JSON.parse(raw) : raw;\nif (!result || typeof result.allowed !== 'boolean') throw new Error('Qualification offer gate returned an invalid response.');\nreturn [{ json: { ...result, allowed: runtime.stage === 'observe' ? true : result.allowed,\n  observedAllowed: result.allowed } }];"
+        },
+        "position": [
+          8546,
+          3402
+        ],
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2
+      },
+      {
+        "id": "qualification-rollback-event",
+        "name": "QUALIFICATION_ROLLBACK_EVENT",
+        "parameters": {
+          "jsCode": "try {\n// Borra el evento en el proveedor activo del negocio. No rompe la rama si el evento ya no existe.\nconst v = $('Variables').first().json;\nconst calendarProvider = (v.calendar_provider || 'google').toString().trim();\nconst eventId = $('Create an event').first().json.id;\nif (!eventId) {\n  return [{ json: { deleted: false, reason: 'sin meeting_id' } }];\n}\nif (calendarProvider === 'microsoft') {\n  const tenantId = (v.microsoft_tenant_id || '').toString().trim();\n  const clientId = (v.microsoft_client_id || '').toString().trim();\n  const clientSecret = (v.microsoft_client_secret || '').toString().trim();\n  const refreshToken = (v.microsoft_refresh_token || '').toString().trim();\n  if (!tenantId || !clientId || !clientSecret || !refreshToken) {\n    throw new Error('Microsoft del negocio no está conectado (faltan credenciales OAuth en Variables).');\n  }\n  const tokenRaw = await this.helpers.httpRequest({\n    method: 'POST',\n    url: 'https://login.microsoftonline.com/' + encodeURIComponent(tenantId) + '/oauth2/v2.0/token',\n    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },\n    body: 'client_id=' + encodeURIComponent(clientId) + '&client_secret=' + encodeURIComponent(clientSecret) + '&refresh_token=' + encodeURIComponent(refreshToken) + '&grant_type=refresh_token' + '&scope=' + encodeURIComponent('offline_access https://graph.microsoft.com/Mail.Send https://graph.microsoft.com/Calendars.ReadWrite https://graph.microsoft.com/OnlineMeetings.ReadWrite https://graph.microsoft.com/User.Read'),\n  });\n  const token = typeof tokenRaw === 'string' ? JSON.parse(tokenRaw) : tokenRaw;\n  const accessToken = token.access_token;\n  try {\n    await this.helpers.httpRequest({\n      method: 'DELETE',\n      url: 'https://graph.microsoft.com/v1.0/me/events/' + encodeURIComponent(eventId),\n      headers: { Authorization: 'Bearer ' + accessToken },\n    });\n    return [{ json: { deleted: true, eventId, provider: 'microsoft' } }];\n  } catch (e) {\n    return [{ json: { deleted: false, eventId, provider: 'microsoft', error: (e && e.message) ? e.message : String(e) } }];\n  }\n}\n\nconst clientId = (v.google_client_id || '').toString().trim();\nconst clientSecret = (v.google_client_secret || '').toString().trim();\nconst refreshToken = (v.google_refresh_token || '').toString().trim();\nif (!clientId || !clientSecret || !refreshToken) {\n  throw new Error('Google del negocio no está conectado (faltan credenciales OAuth en Variables).');\n}\nconst tokenRaw = await this.helpers.httpRequest({\n  method: 'POST',\n  url: 'https://oauth2.googleapis.com/token',\n  headers: { 'Content-Type': 'application/x-www-form-urlencoded' },\n  body: 'client_id=' + encodeURIComponent(clientId) + '&client_secret=' + encodeURIComponent(clientSecret) + '&refresh_token=' + encodeURIComponent(refreshToken) + '&grant_type=refresh_token',\n});\nconst token = typeof tokenRaw === 'string' ? JSON.parse(tokenRaw) : tokenRaw;\nconst accessToken = token.access_token;\ntry {\n  await this.helpers.httpRequest({\n    method: 'DELETE',\n    url: 'https://www.googleapis.com/calendar/v3/calendars/primary/events/' + encodeURIComponent(eventId),\n    headers: { Authorization: 'Bearer ' + accessToken },\n  });\n  return [{ json: { deleted: true, eventId, provider: 'google' } }];\n} catch (e) {\n  return [{ json: { deleted: false, eventId, provider: 'google', error: (e && e.message) ? e.message : String(e) } }];\n}\n\n} catch (error) {\n  return [{ json: { deleted: false, error: String(error?.message || error) } }];\n}"
+        },
+        "position": [
+          15176,
+          4548
+        ],
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2
+      },
+      {
+        "id": "qualification-booking-insert-failure",
+        "name": "QUALIFICATION_BOOKING_INSERT_FAILURE",
+        "parameters": {
+          "jsCode": "const v = $('Variables').first().json;\nconst rollback = $input.first().json;\nconst base = String(v.url_chatwoot || '').replace(/\\/+$/, '');\nconst conversationId = String(v.conversation_id || '').trim();\nconst token = String(v.chatwoot_api_token || '').trim();\nif (!base || !conversationId || !token) throw new Error('Chatwoot booking failure notice is not configured.');\nconst endpoint = base + '/conversations/' + encodeURIComponent(conversationId) + '/messages';\nconst headers = { api_access_token: token, 'Content-Type': 'application/json' };\nawait this.helpers.httpRequest({ method: 'POST', url: endpoint, headers,\n  body: JSON.stringify({ content: 'No pude confirmar la reserva por un problema técnico. Un asesor revisará tu solicitud; todavía no tienes una reunión confirmada.', message_type: 'outgoing', private: false }) });\nawait this.helpers.httpRequest({ method: 'POST', url: endpoint, headers,\n  body: JSON.stringify({ content: 'Falló el registro de una reunión. Evento cancelado: ' + Boolean(rollback.deleted) + '. Revisar esta conversación y el calendario.', message_type: 'outgoing', private: true }) });\nif (!rollback.deleted) throw new Error('Calendar event could not be canceled after booking insert failure.');\nreturn [{ json: { notified: true, eventCanceled: true } }];"
+        },
+        "position": [
+          15456,
+          4548
+        ],
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2
       }
     ],
     "workflowId": "wPpki2jnvFZNInw3",
     "workflowPublishHistory": [
       {
         "event": "activated",
-        "id": 1049,
+        "id": 1084,
         "userId": "f8b9e9bb-6918-40f2-a49c-27bd721a7e8a",
         "workflowId": "wPpki2jnvFZNInw3"
       }
     ]
   },
-  "activeVersionId": "cbbb1b27-2ecf-4c47-b18f-47ac48124ca5",
+  "activeVersionId": "8fea5a7f-11f5-4311-862e-7f713b2ce6c2",
   "connections": {
     "Agent?": {
       "main": [
@@ -6508,7 +6891,7 @@
         [
           {
             "index": 0,
-            "node": "Meeting Email",
+            "node": "TRIAL_PERSIST_GATE",
             "type": "main"
           }
         ]
@@ -7039,6 +7422,142 @@
         ]
       ]
     },
+    "QUALIFICATION_CONFIRM_BOOKING": {
+      "main": [
+        [
+          {
+            "index": 0,
+            "node": "META_CAPI_GATE",
+            "type": "main"
+          },
+          {
+            "index": 0,
+            "node": "Meeting Email",
+            "type": "main"
+          }
+        ]
+      ]
+    },
+    "QUALIFICATION_DIRECT_REPLY": {
+      "main": [
+        [
+          {
+            "node": "QUALIFICATION_HANDOFF_EMAIL",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "QUALIFICATION_FINAL_BOOKING_GATE": {
+      "main": [
+        [
+          {
+            "index": 0,
+            "node": "QUALIFICATION_FINAL_BOOKING_GATE_IF",
+            "type": "main"
+          }
+        ]
+      ]
+    },
+    "QUALIFICATION_FINAL_BOOKING_GATE_IF": {
+      "main": [
+        [
+          {
+            "index": 0,
+            "node": "Create an event",
+            "type": "main"
+          }
+        ],
+        [
+          {
+            "index": 0,
+            "node": "QUALIFICATION_BOOKING_BLOCKED",
+            "type": "main"
+          }
+        ]
+      ]
+    },
+    "QUALIFICATION_FINAL_STORAGE_GATE": {
+      "main": [
+        [
+          {
+            "index": 0,
+            "node": "QUALIFICATION_FINAL_STORAGE_GATE_IF",
+            "type": "main"
+          }
+        ]
+      ]
+    },
+    "QUALIFICATION_FINAL_STORAGE_GATE_IF": {
+      "main": [
+        [
+          {
+            "index": 0,
+            "node": "create new appointment",
+            "type": "main"
+          }
+        ],
+        [
+          {
+            "index": 0,
+            "node": "QUALIFICATION_BOOKING_BLOCKED",
+            "type": "main"
+          }
+        ]
+      ]
+    },
+    "QUALIFICATION_OFFER_GATE": {
+      "main": [
+        [
+          {
+            "index": 0,
+            "node": "BOT_BUILD_REQUEST",
+            "type": "main"
+          }
+        ]
+      ]
+    },
+    "QUALIFICATION_ROLLBACK_EVENT": {
+      "main": [
+        [
+          {
+            "index": 0,
+            "node": "QUALIFICATION_BOOKING_INSERT_FAILURE",
+            "type": "main"
+          }
+        ]
+      ]
+    },
+    "QUALIFICATION_RUNTIME_ADVANCE": {
+      "main": [
+        [
+          {
+            "index": 0,
+            "node": "QUALIFICATION_RUNTIME_ROUTE",
+            "type": "main"
+          }
+        ]
+      ]
+    },
+    "QUALIFICATION_RUNTIME_ROUTE": {
+      "main": [
+        [
+          {
+            "index": 0,
+            "node": "QUALIFICATION_DIRECT_REPLY",
+            "type": "main"
+          }
+        ],
+        [
+          {
+            "index": 0,
+            "node": "RAG_GATE",
+            "type": "main"
+          }
+        ]
+      ]
+    },
     "QUALIFYING_BLOQUEANTE_NODES": {
       "main": [
         [
@@ -7055,7 +7574,7 @@
         [
           {
             "index": 0,
-            "node": "RAG_GATE",
+            "node": "QUALIFICATION_RUNTIME_ADVANCE",
             "type": "main"
           }
         ]
@@ -7073,7 +7592,7 @@
         [
           {
             "index": 0,
-            "node": "BOT_BUILD_REQUEST",
+            "node": "QUALIFICATION_OFFER_GATE",
             "type": "main"
           }
         ]
@@ -7091,7 +7610,7 @@
         [
           {
             "index": 0,
-            "node": "BOT_BUILD_REQUEST",
+            "node": "QUALIFICATION_OFFER_GATE",
             "type": "main"
           }
         ]
@@ -7102,7 +7621,7 @@
         [
           {
             "index": 0,
-            "node": "BOT_BUILD_REQUEST",
+            "node": "QUALIFICATION_OFFER_GATE",
             "type": "main"
           }
         ]
@@ -7273,7 +7792,7 @@
         [
           {
             "index": 0,
-            "node": "create new appointment",
+            "node": "QUALIFICATION_FINAL_STORAGE_GATE",
             "type": "main"
           }
         ],
@@ -7292,7 +7811,7 @@
         [
           {
             "index": 0,
-            "node": "Create an event",
+            "node": "QUALIFICATION_FINAL_BOOKING_GATE",
             "type": "main"
           }
         ]
@@ -7502,7 +8021,14 @@
         [
           {
             "index": 0,
-            "node": "META_CAPI_GATE",
+            "node": "QUALIFICATION_CONFIRM_BOOKING",
+            "type": "main"
+          }
+        ],
+        [
+          {
+            "index": 0,
+            "node": "QUALIFICATION_ROLLBACK_EVENT",
             "type": "main"
           }
         ]
@@ -7716,13 +8242,7 @@
     },
     "retrieve values ​​from custom attributes": {
       "main": [
-        [
-          {
-            "index": 0,
-            "node": "TRIAL_PERSIST_GATE",
-            "type": "main"
-          }
-        ]
+        []
       ]
     },
     "retrieve values ​​from custom attributes1": {
@@ -7821,6 +8341,17 @@
             "index": 0,
             "node": "have doubts?",
             "type": "main"
+          }
+        ]
+      ]
+    },
+    "QUALIFICATION_HANDOFF_EMAIL": {
+      "main": [
+        [
+          {
+            "node": "BOT_SAVE_MEMORY",
+            "type": "main",
+            "index": 0
           }
         ]
       ]
@@ -8094,7 +8625,7 @@
       "id": "22b106b9-9522-4879-b652-2ea6e1252241",
       "name": "Wait_0s",
       "parameters": {
-        "amount": 90
+        "amount": "={{ Math.max(10, Math.min(180, Number($('Resolve Business').first().json.response_wait_seconds) || 90)) }}"
       },
       "position": [
         5360,
@@ -10405,6 +10936,7 @@
       },
       "id": "64836c1a-37fb-4b00-9ea2-00819243b5b5",
       "name": "create new appointment",
+      "onError": "continueErrorOutput",
       "parameters": {
         "fieldsUi": {
           "fieldValues": [
@@ -10920,12 +11452,6 @@
               "value": "={{ $('Resolve Business').first().json.meta_system_name }}"
             },
             {
-              "id": "813da9aa-3f1f-4982-98de-5b81a54a079b",
-              "name": "meta_capi_access_token",
-              "type": "string",
-              "value": "={{ $('Resolve Business').first().json.meta_capi_access_token }}"
-            },
-            {
               "id": "65773ad8-56b4-4e22-b92d-0d32d641211c",
               "name": "meta_ads_account_id",
               "type": "string",
@@ -11074,6 +11600,36 @@
               "name": "calendar_provider",
               "type": "string",
               "value": "={{ $('Resolve Business').first().json.calendar_provider }}"
+            },
+            {
+              "id": "qualification-runtime-secret-variable",
+              "name": "bot_runtime_secret",
+              "type": "string",
+              "value": "={{ $('Resolve Business').first().json.bot_runtime_secret }}"
+            },
+            {
+              "id": "qualification-runtime-stage-variable",
+              "name": "qualification_stage",
+              "type": "string",
+              "value": "={{ $('Resolve Business').first().json.qualification_stage || 'off' }}"
+            },
+            {
+              "id": "qualification-handoff-email",
+              "name": "handoff_email",
+              "type": "string",
+              "value": "={{ $('Resolve Business').first().json.handoff_email }}"
+            },
+            {
+              "id": "qualification-notify-doubts",
+              "name": "notify_doubts",
+              "type": "boolean",
+              "value": "={{ $('Resolve Business').first().json.notify_doubts }}"
+            },
+            {
+              "id": "meta-capi-enabled-per-organization",
+              "name": "meta_capi_enabled",
+              "type": "boolean",
+              "value": "={{ $('Resolve Business').first().json.meta_capi_enabled === true }}"
             }
           ]
         },
@@ -11116,7 +11672,7 @@
         "options": {
           "queryReplacement": "={{ [ String($('Webhook').first().json.query?.integration ?? ''), String($('Webhook').first().json.body?.account?.id ?? '') ] }}"
         },
-        "query": "select\n  rtrim(coalesce(oca.chatwoot_base_url, 'https://app.chatwoot.com'), '/') || '/api/v1/accounts/' || oca.chatwoot_account_id || '/' as url_chatwoot,\n  p.id as project_id,\n  public.get_organization_secret(oca.organization_id, 'chatwoot_api_token') as chatwoot_api_token,\n  public.get_organization_secret(oca.organization_id, 'chatwoot_bot_webhook_secret') as chatwoot_bot_webhook_secret,\n  public.organization_plan_tier(oca.organization_id) as plan_tier,\n  public.get_organization_secret(oca.organization_id, 'openai_api_key_bot') as openai_api_key_bot,\n  public.get_organization_secret(oca.organization_id, 'chatwoot_webhook_secret') as chatwoot_webhook_secret,\n  mcc.dataset_id as meta_capi_dataset_id,\npublic.get_organization_secret(oca.organization_id, 'meta_capi_access_token') as meta_capi_access_token,\n  mcc.event_source_url as meta_event_source_url,\n  mcc.system_name as meta_system_name,\n  mac.ad_account_id as meta_ads_account_id,\npublic.get_organization_secret(oca.organization_id, 'meta_ads_access_token') as meta_ads_access_token,\n  oca.organization_id,\n  o.name as organization_name,\n  public.get_organization_secret(oca.organization_id, 'google_calendar_client_id')     as google_client_id,\n  public.get_organization_secret(oca.organization_id, 'google_calendar_client_secret') as google_client_secret,\n  public.get_organization_secret(oca.organization_id, 'google_oauth_refresh_token')    as google_refresh_token,\n  public.get_organization_secret(oca.organization_id, 'microsoft_client_id')          as microsoft_client_id,\n  public.get_organization_secret(oca.organization_id, 'microsoft_client_secret')      as microsoft_client_secret,\n  public.get_organization_secret(oca.organization_id, 'microsoft_tenant_id')          as microsoft_tenant_id,\n  public.get_organization_secret(oca.organization_id, 'microsoft_oauth_refresh_token') as microsoft_refresh_token,\n  coalesce(oip.email_provider, 'google')    as email_provider,\n  coalesce(oip.calendar_provider, 'google') as calendar_provider,\n  ons.bot_events_email                     as notification_email,\n  coalesce(ons.error_email, ons.bot_events_email, 'justin.gomezcoello@gmail.com')        as error_email,\n  coalesce(ons.doubts_email, ons.bot_events_email, 'justin.gomezcoello@gmail.com')       as doubts_email,\n  coalesce(ons.cancellation_email, ons.bot_events_email, 'justin.gomezcoello@gmail.com') as cancellation_email,\n  coalesce(ons.notify_appointments, true)  as notify_appointments,\n  coalesce(ons.notify_doubts, true)        as notify_doubts,\n  p.bot_enabled,\n  -- Zona horaria REAL del negocio (la que configuro en su agenda). NO confundir\n  -- con service_hours_timezone, que es la del horario de atencion del bot: usar\n  -- esa dejaba el evento de Calendar corrido varias horas cuando el negocio\n  -- opera en otro pais que el solicitante. Ver N8N_WORKFLOW.md 13.\n  -- Cupos por bloque configurados en el onboarding. Sin esta columna el nodo\n  -- \"Does that appointment already exist?\" no puede contar y se comporta como\n  -- si el cupo fuera 1 siempre, rechazando solicitantes con huecos libres.\n  coalesce(ac.capacity_per_slot, 1) as capacity_per_slot,\n  coalesce(ac.timezone, sh.timezone, 'America/Guayaquil') as business_timezone,\n  (sh.project_id is not null) as service_hours_configured,\n  coalesce(sh.timezone, 'America/Guayaquil') as service_hours_timezone,\n  coalesce(sh.monday_enabled, false) as service_hours_monday_enabled,\n  sh.monday_start as service_hours_monday_start,\n  sh.monday_end as service_hours_monday_end,\n  coalesce(sh.tuesday_enabled, false) as service_hours_tuesday_enabled,\n  sh.tuesday_start as service_hours_tuesday_start,\n  sh.tuesday_end as service_hours_tuesday_end,\n  coalesce(sh.wednesday_enabled, false) as service_hours_wednesday_enabled,\n  sh.wednesday_start as service_hours_wednesday_start,\n  sh.wednesday_end as service_hours_wednesday_end,\n  coalesce(sh.thursday_enabled, false) as service_hours_thursday_enabled,\n  sh.thursday_start as service_hours_thursday_start,\n  sh.thursday_end as service_hours_thursday_end,\n  coalesce(sh.friday_enabled, false) as service_hours_friday_enabled,\n  sh.friday_start as service_hours_friday_start,\n  sh.friday_end as service_hours_friday_end,\n  coalesce(sh.saturday_enabled, false) as service_hours_saturday_enabled,\n  sh.saturday_start as service_hours_saturday_start,\n  sh.saturday_end as service_hours_saturday_end,\n  coalesce(sh.sunday_enabled, false) as service_hours_sunday_enabled,\n  sh.sunday_start as service_hours_sunday_start,\n  sh.sunday_end as service_hours_sunday_end,\n  -- Valores canonicos que el arbol de preguntas filtro puede escribir en\n  -- producto_interes. Sin esta lista el extractor no tiene contra que\n  -- normalizar y acaba guardando la prosa del modelo. Ver N8N_WORKFLOW.md 23.\n  -- Se sirve como TEXTO (json_agg(...)::text) a proposito: una lista con comas\n  -- dentro de una expresion de n8n ya nos mordio una vez con queryReplacement.\n  -- Valores canonicos del negocio: los que captura el arbol de preguntas\n  -- filtro Y los nombres de las fichas activas del catalogo. La union cubre\n  -- los cuatro escenarios (catalogo+arbol, solo catalogo, solo arbol, ninguno):\n  -- sin ella, un negocio con catalogo pero sin arbol no tenia contra que\n  -- emparejar y su producto nunca se detectaba. Se sirve como TEXTO a\n  -- proposito: una lista con comas dentro de una expresion de n8n ya nos\n  -- mordio con queryReplacement.\n  coalesce((\n    select json_agg(distinct valor)::text from (\n      select trim(qo.capture_value) as valor\n        from bre.qualifying_options qo\n       where qo.project_id = p.id\n         and qo.capture_variable = 'producto_interes'\n         and nullif(trim(qo.capture_value), '') is not null\n      union\n      select trim(ci.name) as valor\n        from bre.catalog_items ci\n       where ci.project_id = p.id\n         and ci.is_active\n         and nullif(trim(ci.name), '') is not null\n    ) valores\n  ), '[]') as producto_valores,\n  exists (select 1 from bre.catalog_chunks cc where cc.project_id = p.id) as has_catalog\nfrom public.organization_chatwoot_accounts oca\njoin bre.projects p\n  on p.organization_id = oca.organization_id\njoin public.organizations o\n  on o.id = oca.organization_id\nleft join cw.meta_capi_configs mcc\n  on mcc.organization_id = oca.organization_id\nleft join cw.meta_ads_configs mac\n  on mac.organization_id = oca.organization_id\nleft join bre.service_hours sh\n  on sh.project_id = p.id\nleft join bre.agenda_configs ac\n  on ac.project_id = p.id\nleft join public.organization_notification_settings ons\n  on ons.organization_id = oca.organization_id\nleft join public.organization_integration_providers oip\n  on oip.organization_id = oca.organization_id\nwhere oca.chatwoot_account_id = nullif($2::text, '')::bigint\n  and (\n    oca.webhook_route_token::text = nullif($1::text, '')\n    or (\n      nullif($1::text, '') is null\n      and (\n        select count(*)\n        from public.organization_chatwoot_accounts x\n        where x.chatwoot_account_id = nullif($2::text, '')::bigint\n      ) = 1\n    )\n  )\norder by p.created_at asc\nlimit 1;\n"
+        "query": "select\n  rtrim(coalesce(oca.chatwoot_base_url, 'https://app.chatwoot.com'), '/') || '/api/v1/accounts/' || oca.chatwoot_account_id || '/' as url_chatwoot,\n  p.id as project_id,\n  public.get_organization_secret(oca.organization_id, 'chatwoot_api_token') as chatwoot_api_token,\n  public.get_organization_secret(oca.organization_id, 'chatwoot_bot_webhook_secret') as chatwoot_bot_webhook_secret,\n  public.organization_plan_tier(oca.organization_id) as plan_tier,\n  public.get_organization_secret(oca.organization_id, 'openai_api_key_bot') as openai_api_key_bot,\n  public.get_organization_secret(oca.organization_id, 'chatwoot_webhook_secret') as chatwoot_webhook_secret,\n  mcc.dataset_id as meta_capi_dataset_id,\n  coalesce(mcc.enabled, false) as meta_capi_enabled,\n  mcc.event_source_url as meta_event_source_url,\n  mcc.system_name as meta_system_name,\n  mac.ad_account_id as meta_ads_account_id,\npublic.get_organization_secret(oca.organization_id, 'meta_ads_access_token') as meta_ads_access_token,\n  oca.organization_id,\n  o.name as organization_name,\n  public.get_organization_secret(oca.organization_id, 'google_calendar_client_id')     as google_client_id,\n  public.get_organization_secret(oca.organization_id, 'google_calendar_client_secret') as google_client_secret,\n  public.get_organization_secret(oca.organization_id, 'google_oauth_refresh_token')    as google_refresh_token,\n  public.get_organization_secret(oca.organization_id, 'microsoft_client_id')          as microsoft_client_id,\n  public.get_organization_secret(oca.organization_id, 'microsoft_client_secret')      as microsoft_client_secret,\n  public.get_organization_secret(oca.organization_id, 'microsoft_tenant_id')          as microsoft_tenant_id,\n  public.get_organization_secret(oca.organization_id, 'microsoft_oauth_refresh_token') as microsoft_refresh_token,\n  coalesce(oip.email_provider, 'google')    as email_provider,\n  coalesce(oip.calendar_provider, 'google') as calendar_provider,\n  ons.bot_events_email                     as notification_email,\n  coalesce(ons.error_email, ons.bot_events_email, 'justin.gomezcoello@gmail.com')        as error_email,\n  coalesce(nullif(ons.doubts_email, ''), nullif(ons.bot_events_email, '')) as handoff_email,\n  coalesce(ons.doubts_email, ons.bot_events_email, 'justin.gomezcoello@gmail.com')       as doubts_email,\n  coalesce(ons.cancellation_email, ons.bot_events_email, 'justin.gomezcoello@gmail.com') as cancellation_email,\n  coalesce(ons.notify_appointments, true)  as notify_appointments,\n  coalesce(ons.notify_doubts, true)        as notify_doubts,\n  p.bot_enabled,\n  coalesce(p.response_wait_seconds, 90) as response_wait_seconds,\n  -- Zona horaria REAL del negocio (la que configuro en su agenda). NO confundir\n  -- con service_hours_timezone, que es la del horario de atencion del bot: usar\n  -- esa dejaba el evento de Calendar corrido varias horas cuando el negocio\n  -- opera en otro pais que el solicitante. Ver N8N_WORKFLOW.md 13.\n  -- Cupos por bloque configurados en el onboarding. Sin esta columna el nodo\n  -- \"Does that appointment already exist?\" no puede contar y se comporta como\n  -- si el cupo fuera 1 siempre, rechazando solicitantes con huecos libres.\n  coalesce(ac.capacity_per_slot, 1) as capacity_per_slot,\n  coalesce(ac.timezone, sh.timezone, 'America/Guayaquil') as business_timezone,\n  (sh.project_id is not null) as service_hours_configured,\n  coalesce(sh.timezone, 'America/Guayaquil') as service_hours_timezone,\n  coalesce(sh.monday_enabled, false) as service_hours_monday_enabled,\n  sh.monday_start as service_hours_monday_start,\n  sh.monday_end as service_hours_monday_end,\n  coalesce(sh.tuesday_enabled, false) as service_hours_tuesday_enabled,\n  sh.tuesday_start as service_hours_tuesday_start,\n  sh.tuesday_end as service_hours_tuesday_end,\n  coalesce(sh.wednesday_enabled, false) as service_hours_wednesday_enabled,\n  sh.wednesday_start as service_hours_wednesday_start,\n  sh.wednesday_end as service_hours_wednesday_end,\n  coalesce(sh.thursday_enabled, false) as service_hours_thursday_enabled,\n  sh.thursday_start as service_hours_thursday_start,\n  sh.thursday_end as service_hours_thursday_end,\n  coalesce(sh.friday_enabled, false) as service_hours_friday_enabled,\n  sh.friday_start as service_hours_friday_start,\n  sh.friday_end as service_hours_friday_end,\n  coalesce(sh.saturday_enabled, false) as service_hours_saturday_enabled,\n  sh.saturday_start as service_hours_saturday_start,\n  sh.saturday_end as service_hours_saturday_end,\n  coalesce(sh.sunday_enabled, false) as service_hours_sunday_enabled,\n  sh.sunday_start as service_hours_sunday_start,\n  sh.sunday_end as service_hours_sunday_end,\n  -- Valores canonicos que el arbol de preguntas filtro puede escribir en\n  -- producto_interes. Sin esta lista el extractor no tiene contra que\n  -- normalizar y acaba guardando la prosa del modelo. Ver N8N_WORKFLOW.md 23.\n  -- Se sirve como TEXTO (json_agg(...)::text) a proposito: una lista con comas\n  -- dentro de una expresion de n8n ya nos mordio una vez con queryReplacement.\n  -- Valores canonicos del negocio: los que captura el arbol de preguntas\n  -- filtro Y los nombres de las fichas activas del catalogo. La union cubre\n  -- los cuatro escenarios (catalogo+arbol, solo catalogo, solo arbol, ninguno):\n  -- sin ella, un negocio con catalogo pero sin arbol no tenia contra que\n  -- emparejar y su producto nunca se detectaba. Se sirve como TEXTO a\n  -- proposito: una lista con comas dentro de una expresion de n8n ya nos\n  -- mordio con queryReplacement.\n  coalesce((\n    select json_agg(distinct valor)::text from (\n      select trim(qo.capture_value) as valor\n        from bre.qualifying_options qo\n       where qo.project_id = p.id\n         and qo.capture_variable = 'producto_interes'\n         and nullif(trim(qo.capture_value), '') is not null\n      union\n      select trim(ci.name) as valor\n        from bre.catalog_items ci\n       where ci.project_id = p.id\n         and ci.is_active\n         and nullif(trim(ci.name), '') is not null\n    ) valores\n  ), '[]') as producto_valores,\n  exists (select 1 from bre.catalog_chunks cc where cc.project_id = p.id) as has_catalog,\n  (select decrypted_secret from vault.decrypted_secrets\n   where name = 'qualification_runtime_shared_secret') as bot_runtime_secret,\n  (select stage from public.qualification_runtime_rollouts qrr\n   where qrr.organization_id = oca.organization_id) as qualification_stage\nfrom public.organization_chatwoot_accounts oca\njoin bre.projects p\n  on p.organization_id = oca.organization_id\njoin public.organizations o\n  on o.id = oca.organization_id\nleft join cw.meta_capi_configs mcc\n  on mcc.organization_id = oca.organization_id\nleft join cw.meta_ads_configs mac\n  on mac.organization_id = oca.organization_id\nleft join bre.service_hours sh\n  on sh.project_id = p.id\nleft join bre.agenda_configs ac\n  on ac.project_id = p.id\nleft join public.organization_notification_settings ons\n  on ons.organization_id = oca.organization_id\nleft join public.organization_integration_providers oip\n  on oip.organization_id = oca.organization_id\nwhere oca.chatwoot_account_id = nullif($2::text, '')::bigint\n  and (\n    oca.webhook_route_token::text = nullif($1::text, '')\n    or (\n      nullif($1::text, '') is null\n      and (\n        select count(*)\n        from public.organization_chatwoot_accounts x\n        where x.chatwoot_account_id = nullif($2::text, '')::bigint\n      ) = 1\n    )\n  )\norder by p.created_at asc\nlimit 1;\n"
       },
       "position": [
         320,
@@ -11274,7 +11830,7 @@
       "typeVersion": 4.2
     },
     {
-      "disabled": true,
+      "disabled": false,
       "id": "a06d902b-91c6-4bad-8a81-f609f0479512",
       "name": "CAPI meta",
       "parameters": {
@@ -11283,38 +11839,35 @@
             {
               "name": "Content-Type",
               "value": "application/json"
+            },
+            {
+              "name": "x-bot-runtime-secret",
+              "value": "={{ $('Variables').first().json.bot_runtime_secret }}"
             }
           ]
         },
-        "jsonBody": "={{ $json.payload }}",
+        "jsonBody": "={{ $json }}",
         "method": "POST",
         "options": {},
-        "queryParameters": {
-          "parameters": [
-            {
-              "name": "access_token",
-              "value": "={{ $('Variables').first().json.meta_capi_access_token }}"
-            }
-          ]
-        },
         "sendBody": true,
         "sendHeaders": true,
-        "sendQuery": true,
+        "sendQuery": false,
         "specifyBody": "json",
-        "url": "={{ \"https://graph.facebook.com/v20.0/\" + $('Variables').first().json.meta_capi_dataset_id + \"/events\" }}"
+        "url": "https://imfgvtcqisknzuyzhsur.supabase.co/functions/v1/meta-capi-bot"
       },
       "position": [
         15296,
         4288
       ],
       "type": "n8n-nodes-base.httpRequest",
-      "typeVersion": 4.4
+      "typeVersion": 4.4,
+      "onError": "continueRegularOutput"
     },
     {
       "id": "73d1dc8d-f437-44fa-b594-b96073ea1d72",
       "name": "payload Meta CAPI",
       "parameters": {
-        "jsCode": "// =====================================================\n// META CAPI PAYLOAD BUILDER - PRODUCTION VERSION\n// n8n Code Node\n// Mode: Run Once for All Items\n// Language: JavaScript\n//\n// WHAT THIS NODE DOES:\n// 1. Reads the appointment data from the current input item.\n// 2. Reads the channel from a Chatwoot/custom attributes node.\n// 3. Normalizes and hashes user data for Meta CAPI.\n// 4. Builds the final Meta Conversions API payload.\n// 5. Returns \"payload\", which must be sent in the HTTP Request node.\n//\n// NEXT HTTP REQUEST NODE:\n// Body JSON must be: {{ $json.payload }}\n//\n// IMPORTANT:\n// This code does NOT use require(\"crypto\").\n// This code does NOT use crypto.subtle.\n// It uses pure JavaScript SHA-256.\n// Every hash generated must have exactly 64 characters.\n// =====================================================\n\n\n// =====================================================\n// CONFIGURATION AREA - Change these values for each business\n// =====================================================\n\n// Node used ONLY to get the channel/canal value dynamically\nconst CHANNEL_NODE_NAME = 'retrieve values ​​from custom attributes';\nconst CHANNEL_FIELD_PATH = ['meta', 'sender', 'custom_attributes', 'canal'];\n\n// Meta event configuration\n// You can change these per business or per type of event\nconst META_EVENT_NAME = 'Schedule';                     // Example: \"Schedule\", \"Lead\", \"Purchase\"\nconst META_EVENT_SOURCE_URL = $('Variables').first().json.meta_event_source_url;\n//const META_EVENT_SOURCE_URL = 'https://www.simpliaconsulting.com/';\nconst META_SOURCE = 'chatwoot';                         // The system/origin of the event\n//const META_SYSTEM_NAME = 'Simplia Leads';              // Name of your system/project\n\nconst META_SYSTEM_NAME = $('Variables').first().json.meta_system_name;\nconst META_APPOINTMENT_STATUS = 'scheduled';           // Status of the event\nconst ORIGIN_SYSTEM = 'n8n_reuniones';       // Identifies which n8n workflow sent the event\n\n// Default values for optional data\nconst DEFAULT_CLIENT_USER_AGENT = 'Mozilla/5.0';       // Fixed, does not need hash\nconst DEFAULT_CHANNEL = 'whatsapp';                   // Fallback if dynamic channel not found\n\n// Debug output\n// Set to true to show original values and hashes for testing\nconst INCLUDE_DEBUG_FIELDS = true;\n\n\n// =====================================================\n// SHA-256 FUNCTIONS (Pure JavaScript, Produces 64-char hashes)\n// Do not modify\n// =====================================================\n\nfunction rightRotate(value, amount) { return (value >>> amount) | (value << (32 - amount)); }\n\nfunction sha256Ascii(ascii) {\n  const mathPow = Math.pow;\n  const maxWord = mathPow(2, 32);\n\n  let i,j,result='';\n  const words=[]; \n  const asciiBitLength = ascii.length*8;\n  const initialHash=[]; const k=[]; const isComposite={};\n  let primeCounter=0;\n\n  for (let candidate=2; primeCounter<64; candidate++){\n    if(!isComposite[candidate]){\n      for(i=0;i<313;i+=candidate){ isComposite[i]=true; }\n      if(primeCounter<8){ initialHash[primeCounter]=(mathPow(candidate,0.5)*maxWord)|0; }\n      k[primeCounter]=(mathPow(candidate,1/3)*maxWord)|0;\n      primeCounter++;\n    }\n  }\n\n  let hash=initialHash.slice();\n  ascii+='\\x80';\n  while(ascii.length%64-56){ ascii+='\\x00'; }\n  for(i=0;i<ascii.length;i++){ j=ascii.charCodeAt(i); words[i>>2]|=j<<(((3-i)%4)*8); }\n  words[words.length]=((asciiBitLength/maxWord)|0);\n  words[words.length]=asciiBitLength;\n\n  for(j=0;j<words.length;){\n    const w=words.slice(j,j+=16); const oldHash=hash.slice();\n    let a=hash[0],b=hash[1],c=hash[2],d=hash[3],e=hash[4],f=hash[5],g=hash[6],h=hash[7];\n    for(i=0;i<64;i++){\n      const w15=w[i-15]; const w2=w[i-2];\n      const temp1=h+(rightRotate(e,6)^rightRotate(e,11)^rightRotate(e,25))+((e&f)^((~e)&g))+k[i]+\n        (w[i]=i<16?w[i]:(w[i-16]+(rightRotate(w15,7)^rightRotate(w15,18)^(w15>>>3))+w[i-7]+(rightRotate(w2,17)^rightRotate(w2,19)^(w2>>>10)))|0);\n      const temp2=(rightRotate(a,2)^rightRotate(a,13)^rightRotate(a,22))+((a&b)^(a&c)^(b&c));\n      h=g; g=f; f=e; e=(d+temp1)|0; d=c; c=b; b=a; a=(temp1+temp2)|0;\n    }\n    hash[0]=(oldHash[0]+a)|0; hash[1]=(oldHash[1]+b)|0; hash[2]=(oldHash[2]+c)|0; hash[3]=(oldHash[3]+d)|0;\n    hash[4]=(oldHash[4]+e)|0; hash[5]=(oldHash[5]+f)|0; hash[6]=(oldHash[6]+g)|0; hash[7]=(oldHash[7]+h)|0;\n  }\n\n  for(i=0;i<8;i++){ for(j=3;j+1;j--){ const byte=(hash[i]>>(j*8))&255; result+=((byte<16)?'0':'')+byte.toString(16); } }\n  return result;\n}\n\nfunction sha256Utf8(value){ return sha256Ascii(unescape(encodeURIComponent(String(value||'')))); }\n\n\n// =====================================================\n// HELPER FUNCTIONS\n// =====================================================\n\nfunction cleanText(value){ return String(value||'').trim().toLowerCase().normalize('NFD').replace(/[\\u0300-\\u036f]/g,''); }\nfunction normalizeEmail(email){ return cleanText(email); }\nfunction normalizePhone(phone){ let v=String(phone||'').trim(); v=v.replace(/\\D/g,''); if(v.startsWith('09')&&v.length===10){v='593'+v.substring(1);} return v; }\nfunction splitFullName(fullName){ const c=cleanText(fullName).replace(/[^a-zñ\\s]/g,'').replace(/\\s+/g,' ').trim(); const p=c.split(' '); return {firstName:p[0]||'', lastName:p.length>1?p.slice(1).join(' '):''}; }\nfunction getValue(...values){ for(const v of values){ if(v!==undefined&&v!==null&&String(v).trim()!==''){ return v; } } return ''; }\nfunction getNestedValue(obj,path){ let cur=obj; for(const k of path){ if(!cur) return ''; cur=cur[k]; } return cur??''; }\nfunction getNodeJsonSafe(name){ try{ return $(name).first().json; }catch(e){ return {}; } }\n\n\n// =====================================================\n// READ INPUT DATA\n// =====================================================\n\nconst appointment = $input.first().json;\n\n// =====================================================\n// READ DYNAMIC CHANNEL FROM NODE\n// =====================================================\n\nconst channelNodeJson = getNodeJsonSafe(CHANNEL_NODE_NAME);\nconst channelFromCustomAttributes = getNestedValue(channelNodeJson, CHANNEL_FIELD_PATH);\nconst channelRaw = getValue(channelFromCustomAttributes, DEFAULT_CHANNEL);\nconst channel = String(channelRaw).replace('Channel::','').trim().toLowerCase();\n\n\n// =====================================================\n// EXTRACT APPOINTMENT DATA\n// =====================================================\n\nconst email = getValue(appointment.email);\nconst phone = getValue(appointment.phone);\nconst fullName = getValue(appointment.full_name);\nconst appointmentDate = getValue(appointment.appointment_date);\nconst appointmentTime = getValue(appointment.appointment_time);\nconst conversationId = getValue(appointment.conversation_id);\nconst meetingId = getValue(appointment.meeting_id, appointment.id, conversationId);\n\n\n// =====================================================\n// NORMALIZE AND HASH USER DATA\n// =====================================================\n\nconst normalizedEmail = normalizeEmail(email);\nconst normalizedPhone = normalizePhone(phone);\nconst nameParts = splitFullName(fullName);\n\nconst userData = {};\nif(normalizedEmail) userData.em=[sha256Utf8(normalizedEmail)];\nif(normalizedPhone) userData.ph=[sha256Utf8(normalizedPhone)];\nif(nameParts.firstName) userData.fn=[sha256Utf8(nameParts.firstName)];\nif(nameParts.lastName) userData.ln=[sha256Utf8(nameParts.lastName)];\nuserData.client_user_agent = DEFAULT_CLIENT_USER_AGENT;\nif(conversationId) userData.external_id=[sha256Utf8(String(conversationId))];\n\n// =====================================================\n// VALIDATION\n// =====================================================\n\nif(!userData.em && !userData.ph && !userData.fn && !userData.ln){\n  return [{json:{should_send_to_meta:false,error:'Not enough user data for Meta CAPI. Missing email, phone, or full name.', debug_original_email:email, debug_original_phone:phone, debug_original_full_name:fullName}}];\n}\n\n// =====================================================\n// BUILD META CAPI PAYLOAD\n// =====================================================\n\nconst eventTime = Math.floor(Date.now()/1000);\nconst eventId = [META_EVENT_NAME.toLowerCase(), META_SYSTEM_NAME.toLowerCase().replace(/\\s+/g,'_'), channel, appointmentDate||new Date().toISOString().slice(0,10), meetingId].join('_');\n\nconst payload = {\n  data:[{\n    event_name: META_EVENT_NAME,\n    event_time: eventTime,\n    action_source: 'website',\n    event_source_url: META_EVENT_SOURCE_URL,\n    event_id: eventId,\n    user_data: userData,\n    custom_data:{\n      source: META_SOURCE,\n      system: META_SYSTEM_NAME,\n      origin_system: ORIGIN_SYSTEM,\n      appointment_status: META_APPOINTMENT_STATUS,\n      channel: channel,\n      appointment_date: appointmentDate,\n      appointment_time: appointmentTime,\n      conversation_id: conversationId,\n      meeting_id: meetingId\n    }\n  }]\n};\n\n// =====================================================\n// OUTPUT FOR HTTP REQUEST NODE\n// =====================================================\n\nreturn [{json:{\n  should_send_to_meta:true,\n  payload:payload,\n  event_id:eventId,\n  event_name:META_EVENT_NAME,\n  appointment_date:appointmentDate,\n  appointment_time:appointmentTime,\n  channel:channel,\n  conversation_id:conversationId,\n  meeting_id:meetingId,\n  debug_hash_lengths:{em:userData.em?.[0]?.length||0, ph:userData.ph?.[0]?.length||0, fn:userData.fn?.[0]?.length||0, ln:userData.ln?.[0]?.length||0, external_id:userData.external_id?.[0]?.length||0},\n  debug_original_email:email,\n  debug_original_phone:phone,\n  debug_original_full_name:fullName,\n  debug_channel_node_name_used:CHANNEL_NODE_NAME,\n  debug_channel_raw:channelRaw,\n  debug_origin_system: ORIGIN_SYSTEM\n}}];"
+        "jsCode": "const v = $('Variables').first().json;\nconst booking = $('create new appointment').first().json;\nconst webhook = $('Webhook').first().json;\nlet conversation = {};\ntry { conversation = $('retrieve values ​​from custom attributes').first().json; } catch (_) {}\nconst referralCandidates = [\n  webhook?.body?.content_attributes?.referral,\n  webhook?.body?.message?.content_attributes?.referral,\n  webhook?.body?.conversation?.messages?.[0]?.content_attributes?.referral,\n  conversation?.content_attributes?.referral,\n  conversation?.meta?.sender?.custom_attributes?.referral,\n];\nconst referral = referralCandidates.find((value) => value && typeof value === 'object' && value.ctwa_clid) || {};\nconst channel = conversation?.meta?.sender?.custom_attributes?.canal || webhook?.body?.conversation?.meta?.sender?.custom_attributes?.canal || '';\nreturn [{ json: {\n  organizationId: String(v.organization_id || ''),\n  conversationId: String(booking.conversation_id || v.conversation_id || ''),\n  meetingId: String(booking.meeting_id || booking.id || v.conversation_id || ''),\n  lead: { fullName: booking.full_name || '', email: booking.email || '', phone: booking.phone || '' },\n  appointmentDate: booking.appointment_date || '',\n  appointmentTime: booking.appointment_time || '',\n  occurredAt: booking.created_at || new Date().toISOString(),\n  channel: String(channel),\n  referral,\n} }];"
       },
       "position": [
         15088,
@@ -11400,7 +11953,7 @@
       "id": "1972ea31-4aec-4489-94a2-ec110abf4780",
       "name": "Sticky Note36",
       "parameters": {
-        "content": "cloudefare token\naccount id: 49f2a1da093b45e368fa986bd804cb8d\n\ntoken: cfat_Ao9hHQbnUnt5n2kB16c9626DUzKBAiBAxIdG7ONid45112d8",
+        "content": "cloudefare token\naccount id: 49f2a1da093b45e368fa986bd804cb8d\n\ntoken: [TOKEN RETIRADO: usar credenciales del gestor]",
         "height": 272,
         "width": 608
       },
@@ -11581,7 +12134,7 @@
       "name": "BOT_BUILD_REQUEST",
       "notes": "Arma system + historial + turno actual para OpenAI.",
       "parameters": {
-        "jsCode": "// =====================================================\n// BOT_BUILD_REQUEST\n// Arma el cuerpo para POST /v1/chat/completions.\n//\n// Reemplaza lo que antes hacía el nodo \"AI Agent Conversational\"\n// junto con \"Postgres Chat Memory1\": el prompt de sistema es el\n// compiled_prompt del negocio y el historial se reconstruye a\n// mano desde n8n_chat_histories (ver BOT_LOAD_MEMORY).\n// Mode: Run Once for All Items\n// =====================================================\n\nconst MODEL = 'o3-mini';\nconst MAX_TURNS = 30; // equivalente a contextWindowLength del nodo de memoria\n\nfunction nodeJson(name) {\n  try { return $(name).first().json ?? {}; } catch (e) { return {}; }\n}\n\nconst compiledPrompt = nodeJson('RENDER_PROMPT_FROM_DB').compiled_prompt;\nif (!compiledPrompt) {\n  throw new Error('BOT_BUILD_REQUEST: RENDER_PROMPT_FROM_DB no entregó compiled_prompt.');\n}\n\nconst apiKey = nodeJson('Variables').openai_api_key_bot;\nif (!apiKey) {\n  // Falla explícita y en español: es un problema de configuración del negocio,\n  // no un error técnico. El negocio carga su clave en el paso \"API key de\n  // OpenAI\" de su configuración inicial.\n  throw new Error(\n    'El negocio no tiene configurada su API key de OpenAI (openai_api_key_bot). ' +\n    'Debe cargarla en su configuración inicial antes de que el asistente pueda responder.'\n  );\n}\n\nconst currentMessage = nodeJson('Message & Date').message;\nif (!currentMessage) {\n  throw new Error('BOT_BUILD_REQUEST: no hay mensaje entrante que responder.');\n}\n\n// BOT_LOAD_MEMORY devuelve los turnos MÁS NUEVOS PRIMERO (order by id desc)\n// y con alwaysOutputData puede venir un item vacío si no hay historial.\n// Se lee POR NOMBRE DE NODO, no de $input: entre BOT_LOAD_MEMORY y este nodo\n// viven los del RAG (§21), y tomar los items de entrada devolvia la fila\n// agregada de RAG_SEARCH — sin campo `message` — dejando al bot SIN MEMORIA\n// en cada turno. Por nombre es inmune a que se inserten nodos en medio.\nconst rows = $('BOT_LOAD_MEMORY').all()\n  .map(i => i.json)\n  .filter(r => r && r.message);\n\nconst history = rows.slice(0, MAX_TURNS).reverse(); // a orden cronológico\n\n\n// ---- CATALOGO_RELEVANTE (RAG) ----------------------------------------\n// Fragmentos del catálogo del negocio que aplican a la consulta actual.\n// Si RAG_SEARCH no corrió (sin catálogo, fallo de embedding o cero\n// coincidencias) esto queda vacío y el bot responde exactamente igual que\n// antes: la ausencia de catálogo NUNCA puede dejarlo mudo.\nlet catalogoRelevante = '';\ntry {\n  catalogoRelevante = String(nodeJson('RAG_SEARCH').catalogo_relevante || '').trim();\n} catch (e) {\n  catalogoRelevante = '';\n}\nconst systemContent = catalogoRelevante\n  ? String(compiledPrompt) + '\\n\\nCATALOGO_RELEVANTE\\n' +\n    'Fragmentos del catálogo de este negocio que aplican a lo que el usuario acaba de preguntar. ' +\n    'Úsalos como fuente de verdad para precios, requisitos y condiciones. ' +\n    'Si algo no está aquí ni en el índice del catálogo, no lo inventes: dilo y ofrece agendar.\\n\\n' +\n    catalogoRelevante\n  : String(compiledPrompt);\n\nlet qualifyingReinforcement = '';\ntry {\n  qualifyingReinforcement = String(nodeJson('QUALIFYING_ENFORCE_GATE').qualifying_reinforcement || '').trim();\n} catch (e) {\n  qualifyingReinforcement = '';\n}\nconst finalSystemContent = qualifyingReinforcement\n  ? systemContent + '\\n\\n' + qualifyingReinforcement\n  : systemContent;\n\nconst messages = [{ role: 'system', content: finalSystemContent }];\n\nfor (const row of history) {\n  const m = row.message || {};\n  const content = (m.data && m.data.content) || m.content || '';\n  if (!content) continue;\n  const type = m.type;\n  if (type === 'human') messages.push({ role: 'user', content: String(content) });\n  else if (type === 'ai') messages.push({ role: 'assistant', content: String(content) });\n}\n\nmessages.push({ role: 'user', content: String(currentMessage) });\n\nreturn [{ json: { model: MODEL, messages } }];"
+        "jsCode": "// =====================================================\n// BOT_BUILD_REQUEST\n// Arma el cuerpo para POST /v1/chat/completions.\n//\n// Reemplaza lo que antes hacía el nodo \"AI Agent Conversational\"\n// junto con \"Postgres Chat Memory1\": el prompt de sistema es el\n// compiled_prompt del negocio y el historial se reconstruye a\n// mano desde n8n_chat_histories (ver BOT_LOAD_MEMORY).\n// Mode: Run Once for All Items\n// =====================================================\n\nconst MODEL = 'o3-mini';\nconst MAX_TURNS = 30; // equivalente a contextWindowLength del nodo de memoria\n\nfunction nodeJson(name) {\n  try { return $(name).first().json ?? {}; } catch (e) { return {}; }\n}\n\nconst compiledPrompt = nodeJson('RENDER_PROMPT_FROM_DB').compiled_prompt;\nif (!compiledPrompt) {\n  throw new Error('BOT_BUILD_REQUEST: RENDER_PROMPT_FROM_DB no entregó compiled_prompt.');\n}\n\nconst apiKey = nodeJson('Variables').openai_api_key_bot;\nif (!apiKey) {\n  // Falla explícita y en español: es un problema de configuración del negocio,\n  // no un error técnico. El negocio carga su clave en el paso \"API key de\n  // OpenAI\" de su configuración inicial.\n  throw new Error(\n    'El negocio no tiene configurada su API key de OpenAI (openai_api_key_bot). ' +\n    'Debe cargarla en su configuración inicial antes de que el asistente pueda responder.'\n  );\n}\n\nconst currentMessage = nodeJson('Message & Date').message;\nif (!currentMessage) {\n  throw new Error('BOT_BUILD_REQUEST: no hay mensaje entrante que responder.');\n}\n\n// BOT_LOAD_MEMORY devuelve los turnos MÁS NUEVOS PRIMERO (order by id desc)\n// y con alwaysOutputData puede venir un item vacío si no hay historial.\n// Se lee POR NOMBRE DE NODO, no de $input: entre BOT_LOAD_MEMORY y este nodo\n// viven los del RAG (§21), y tomar los items de entrada devolvia la fila\n// agregada de RAG_SEARCH — sin campo `message` — dejando al bot SIN MEMORIA\n// en cada turno. Por nombre es inmune a que se inserten nodos en medio.\nconst rows = $('BOT_LOAD_MEMORY').all()\n  .map(i => i.json)\n  .filter(r => r && r.message);\n\nconst history = rows.slice(0, MAX_TURNS).reverse(); // a orden cronológico\n\n\n// ---- CATALOGO_RELEVANTE (RAG) ----------------------------------------\n// Fragmentos del catálogo del negocio que aplican a la consulta actual.\n// Si RAG_SEARCH no corrió (sin catálogo, fallo de embedding o cero\n// coincidencias) esto queda vacío y el bot responde exactamente igual que\n// antes: la ausencia de catálogo NUNCA puede dejarlo mudo.\nlet catalogoRelevante = '';\ntry {\n  catalogoRelevante = String(nodeJson('RAG_SEARCH').catalogo_relevante || '').trim();\n} catch (e) {\n  catalogoRelevante = '';\n}\nconst systemContent = catalogoRelevante\n  ? String(compiledPrompt) + '\\n\\nCATALOGO_RELEVANTE\\n' +\n    'Fragmentos del catálogo de este negocio que aplican a lo que el usuario acaba de preguntar. ' +\n    'Úsalos como fuente de verdad para precios, requisitos y condiciones. ' +\n    'Si algo no está aquí ni en el índice del catálogo, no lo inventes: dilo y ofrece agendar.\\n\\n' +\n    catalogoRelevante\n  : String(compiledPrompt);\n\nlet qualifyingReinforcement = '';\ntry {\n  qualifyingReinforcement = nodeJson('QUALIFICATION_RUNTIME_ADVANCE').stage === 'enforce'\n    ? '' : String(nodeJson('QUALIFYING_ENFORCE_GATE').qualifying_reinforcement || '').trim();\n} catch (e) {\n  qualifyingReinforcement = '';\n}\nconst finalSystemContent = qualifyingReinforcement\n  ? systemContent + '\\n\\n' + qualifyingReinforcement\n  : systemContent;\n\nconst runtime = nodeJson('QUALIFICATION_RUNTIME_ADVANCE');\nconst runtimeReminder = runtime.stage === 'enforce' && runtime.action === 'answer_catalog' && runtime.question\n  ? '\\n\\nResponde la consulta factual y luego recuerda que sigue pendiente esta pregunta: ' + runtime.question.text\n  : '';\nconst offerGate = nodeJson('QUALIFICATION_OFFER_GATE');\nconst noSlots = offerGate.stage === 'enforce' && offerGate.allowed !== true\n  ? '\\n\\nAún no está autorizada la agenda: no ofrezcas fechas ni horas disponibles, ni confirmes reservas. Responde la duda y continúa la pregunta o dato pendiente.' : '';\nconst directFactInstruction = runtime.stage === 'enforce' && runtime.action === 'answer_catalog' && !runtime.requestId\n  ? '\\n\\nEn esta respuesta contesta solo la duda factual. No inicies preguntas filtro ni solicites datos personales.' : '';\nconst fieldReminder = runtime.stage === 'enforce' && runtime.action === 'answer_catalog' && runtime.field\n  ? '\\n\\nDespués de responder la duda, retoma únicamente este dato pendiente: ' + runtime.field.question : '';\nconst messages = [{ role: 'system', content: finalSystemContent + runtimeReminder + noSlots + directFactInstruction + fieldReminder }];\n\nfor (const row of history) {\n  const m = row.message || {};\n  const content = (m.data && m.data.content) || m.content || '';\n  if (!content) continue;\n  const type = m.type;\n  if (type === 'human') messages.push({ role: 'user', content: String(content) });\n  else if (type === 'ai') messages.push({ role: 'assistant', content: String(content) });\n}\n\nmessages.push({ role: 'user', content: String(currentMessage) });\n\nreturn [{ json: { model: MODEL, messages } }];"
       },
       "position": [
         8736,
@@ -11634,7 +12187,7 @@
       "name": "BOT_PARSE_RESPONSE",
       "notes": "Emite { output }, el contrato que espera RESPONSE_CHUNKER_FINAL.",
       "parameters": {
-        "jsCode": "// =====================================================\n// BOT_PARSE_RESPONSE\n// Extrae el texto de la respuesta de OpenAI y lo emite como\n// { output }, que es EXACTAMENTE lo que espera\n// RESPONSE_CHUNKER_FINAL (lee item.output ?? item.text ?? item.message).\n// Mode: Run Once for All Items\n// =====================================================\n\nconst resp = $input.first().json ?? {};\n\nif (resp.error) {\n  const msg = resp.error.message || JSON.stringify(resp.error);\n  throw new Error('OpenAI rechazó la petición: ' + msg);\n}\n\nconst choice = (resp.choices && resp.choices[0]) || {};\nconst content = (choice.message && choice.message.content) || '';\n\nif (!content || !String(content).trim()) {\n  throw new Error('OpenAI devolvió una respuesta vacía (finish_reason: ' + (choice.finish_reason || 'desconocido') + ').');\n}\n\nreturn [{ json: { output: String(content).trim() } }];"
+        "jsCode": "// =====================================================\n// BOT_PARSE_RESPONSE\n// Extrae el texto de la respuesta de OpenAI y lo emite como\n// { output }, que es EXACTAMENTE lo que espera\n// RESPONSE_CHUNKER_FINAL (lee item.output ?? item.text ?? item.message).\n// Mode: Run Once for All Items\n// =====================================================\n\nconst resp = $input.first().json ?? {};\n\nif (resp.error) {\n  const msg = resp.error.message || JSON.stringify(resp.error);\n  throw new Error('OpenAI rechazó la petición: ' + msg);\n}\n\nconst choice = (resp.choices && resp.choices[0]) || {};\nconst content = (choice.message && choice.message.content) || '';\n\nif (!content || !String(content).trim()) {\n  throw new Error('OpenAI devolvió una respuesta vacía (finish_reason: ' + (choice.finish_reason || 'desconocido') + ').');\n}\n\nconst offerGate = $('QUALIFICATION_OFFER_GATE').first().json;\nconst runtime = $('QUALIFICATION_RUNTIME_ADVANCE').first().json;\nlet output = String(content).trim();\nif (offerGate.stage === 'enforce' && offerGate.allowed !== true\n    && /(?:disponib|reserv|agend|cita|reuni[oó]n)/i.test(output)\n    && /(?:\\b\\d{1,2}:\\d{2}\\b|\\b(?:lunes|martes|mi[eé]rcoles|jueves|viernes|s[aá]bado|domingo)\\b|\\b(?:hoy|ma[nñ]ana)\\b)/i.test(output)) {\n  output = runtime.field?.question || runtime.question?.text ||\n    'Antes de ofrecer horarios, necesito completar las preguntas y datos pendientes.';\n}\nreturn [{ json: { output } }];"
       },
       "position": [
         9136,
@@ -11807,7 +12360,7 @@
     {
       "id": "m3tacap1-node-4000-8000-metacapigate01",
       "name": "META_CAPI_GATE",
-      "notes": "Meta CAPI es OPCIONAL (SL-PMO-014). Sin dataset_id y token el evento no se intenta: la rama false no conecta con nada y el flujo termina limpio. Antes se llamaba siempre y un negocio sin Meta producía .../v20.0/null/events -> 400 -> alerta falsa de soporte.",
+      "notes": "Envía solo si este negocio activó Meta CAPI y tiene un conjunto principal. El servidor vuelve a verificar el plan, el estado, el token y el origen del anuncio.",
       "parameters": {
         "conditions": {
           "combinator": "and",
@@ -11823,12 +12376,12 @@
               "rightValue": ""
             },
             {
-              "id": "m3tacap1-0000-4000-8000-tokenPresent00",
-              "leftValue": "={{ String($('Variables').first().json.meta_capi_access_token ?? '').trim() }}",
+              "id": "meta-capi-enabled-check",
+              "leftValue": "={{ $('Variables').first().json.meta_capi_enabled === true ? 'active' : '' }}",
               "operator": {
+                "type": "string",
                 "operation": "notEmpty",
-                "singleValue": true,
-                "type": "string"
+                "singleValue": true
               },
               "rightValue": ""
             }
@@ -11858,7 +12411,7 @@
           "conditions": [
             {
               "id": "rag-gate-has-catalog",
-              "leftValue": "={{ $('Variables').first().json.has_catalog }}",
+              "leftValue": "={{ Boolean($('Variables').first().json.has_catalog && (\n    /[?¿]/.test(String($('Message & Date').first().json.message || '')) ||\n    /\\b(precio|costo|cu[aá]nto|cubre|incluye|requisitos?|condiciones?|cat[aá]logo|productos?|servicios?|informaci[oó]n|detalles?|tienen|venden|ofrecen)\\b/i\n        .test(String($('Message & Date').first().json.message || ''))\n)) }}",
               "operator": {
                 "operation": "true",
                 "singleValue": true,
@@ -12471,6 +13024,252 @@
       ],
       "type": "n8n-nodes-base.code",
       "typeVersion": 2
+    },
+    {
+      "id": "qualification-runtime-advance",
+      "name": "QUALIFICATION_RUNTIME_ADVANCE",
+      "parameters": {
+        "jsCode": "// In observation mode we record decisions without changing the visitor flow.\nconst v = $('Variables').first().json;\nif (String(v.qualification_stage || 'off') === 'off') {\n  return [{ json: { stage: 'off', action: 'disabled', bookingAllowed: null, direct: false } }];\n}\nlet secret = '';\ntry { secret = String($('Variables').first().json.bot_runtime_secret || '').trim(); } catch (_) {}\nif (!secret) throw new Error('Qualification runtime: bot_runtime_secret missing.');\nconst webhook = $('Webhook').first().json;\nconst inbound = webhook.body?.conversation?.messages?.[0] || {};\nconst messageId = String(inbound.id || webhook.body?.id || '').trim();\nif (!messageId) throw new Error('Qualification runtime: inbound message id is required.');\nconst priorAssistant = $('BOT_LOAD_MEMORY').all()\n  .map((item) => item.json?.message || {})\n  .find((item) => item.type === 'ai');\nconst priorText = String(priorAssistant?.data?.content || priorAssistant?.content || '')\n  .normalize('NFD').replace(/[\\u0300-\\u036f]/g, '').toLowerCase().slice(-600);\nconst advanceOffered = /(?:quieres|deseas|te gustaria|podemos).{0,100}(?:cotiz|agend|reserv|asesor|avanz)|\\b(?:agendamos|avanzamos|continuamos)\\b/.test(priorText);\nconst raw = await this.helpers.httpRequest({\n  method: 'POST', url: 'https://imfgvtcqisknzuyzhsur.supabase.co/functions/v1/qualification-runtime-api',\n  headers: { 'Content-Type': 'application/json', 'x-bot-runtime-secret': secret },\n  body: JSON.stringify({ action: 'advance', organizationId: v.organization_id,\n    projectId: v.project_id, conversationId: String(v.conversation_id),\n    messageId, message: String($('Message & Date').first().json.message || ''), advanceOffered }),\n});\nconst result = typeof raw === 'string' ? JSON.parse(raw) : raw;\nif (result && typeof result === 'object' && result.action === 'answer_catalog'\n  && result.requestId === null && result.bookingAllowed === false && !result.stage\n  && ['observe', 'enforce'].includes(String(v.qualification_stage))) {\n  result.stage = v.qualification_stage;\n}\nif (!result || typeof result !== 'object' || !result.stage) {\n  throw new Error('Qualification runtime returned an invalid response.');\n}\nconst directActions = ['ask', 'clarify', 'ask_priority', 'ask_field', 'handoff', 'disqualified', 'handoff_configuration'];\nreturn [{ json: { ...result, direct: result.stage === 'enforce' && directActions.includes(result.action) } }];"
+      },
+      "position": [
+        9242,
+        3200
+      ],
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2
+    },
+    {
+      "id": "qualification-runtime-route",
+      "name": "QUALIFICATION_RUNTIME_ROUTE",
+      "parameters": {
+        "conditions": {
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "qualification-runtime-direct-condition",
+              "leftValue": "={{ $json.direct }}",
+              "operator": {
+                "operation": "true",
+                "singleValue": true,
+                "type": "boolean"
+              },
+              "rightValue": ""
+            }
+          ],
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          }
+        },
+        "options": {}
+      },
+      "position": [
+        9492,
+        3200
+      ],
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2
+    },
+    {
+      "id": "qualification-direct-reply",
+      "name": "QUALIFICATION_DIRECT_REPLY",
+      "parameters": {
+        "jsCode": "const r = $input.first().json;\nconst q = r.question || {};\nif (r.action === 'handoff' || r.action === 'handoff_configuration') {\n  const teamId = Number(r.handoffTeamId);\n  if (!Number.isSafeInteger(teamId) || teamId <= 0) {\n    throw new Error('Qualification handoff needs a configured Chatwoot team.');\n  }\n  const v = $('Variables').first().json;\n  const base = String(v.url_chatwoot || '').replace(/\\/+$/, '');\n  const conversationId = String(v.conversation_id || '').trim();\n  const token = String(v.chatwoot_api_token || '').trim();\n  if (!base || !conversationId || !token) throw new Error('Chatwoot handoff is not configured.');\n  const path = base + '/conversations/' + encodeURIComponent(conversationId);\n  await this.helpers.httpRequest({ method: 'POST', url: path + '/assignments',\n    headers: { api_access_token: token, 'Content-Type': 'application/json' },\n    body: JSON.stringify({ team_id: teamId }) });\n  await this.helpers.httpRequest({ method: 'POST', url: path + '/toggle_status',\n    headers: { api_access_token: token, 'Content-Type': 'application/json' },\n    body: JSON.stringify({ status: 'open' }) });\n}\nlet output = '';\nif (r.action === 'ask_field') {\n  output = [r.error || '', r.field?.question || 'Necesito un dato para continuar.'].filter(Boolean).join('\\n\\n');\n} else if (r.action === 'ask' || r.action === 'clarify' || r.action === 'ask_priority') {\n  // Option keys and numeric replies remain supported internally, but the visitor sees a human-readable list.\n  const options = (q.options || []).map((label) => '- ' + label);\n  const prefix = r.action === 'ask_priority'\n    ? 'Para continuar, ¿cuál de estas opciones atendemos primero?'\n    : r.action === 'clarify' ? 'Para orientarte bien, aclaremos esta pregunta:' : '';\n  output = [prefix, String(q.text || ''), options.join('\\n')].filter(Boolean).join('\\n\\n');\n} else if (r.action === 'disqualified') {\n  output = 'Gracias por la información. Por ahora esta solicitud no corresponde a los criterios de atención configurados. Si tienes otra consulta sobre nuestros productos, te ayudo.';\n} else {\n  output = 'Gracias, ya tengo tu información. Voy a pedir a un asesor del equipo que revise tu caso por este mismo chat. Mientras tanto, si tienes dudas sobre nuestros productos, puedo ayudarte.';\n}\nif (!output.trim()) throw new Error('Qualification runtime did not provide a question.');\nreturn [{ json: { output, qualification_request_id: r.requestId || null, notifyHuman: r.notifyHuman === true } }];"
+      },
+      "position": [
+        9742,
+        3050
+      ],
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2
+    },
+    {
+      "id": "qualification-booking-blocked",
+      "name": "QUALIFICATION_BOOKING_BLOCKED",
+      "parameters": {
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "api_access_token",
+              "value": "={{ $('Variables').first().json.chatwoot_api_token }}"
+            }
+          ]
+        },
+        "jsonBody": "={\n  \"content\": {{ JSON.stringify('Antes de reservar, necesito completar la calificación y los datos pendientes: ' + (($json.missingFields || []).join(', ') || 'continuar con las preguntas pendientes') + '. Puedo ayudarte con eso ahora.') }},\n  \"message_type\": \"outgoing\", \"private\": false\n}",
+        "method": "POST",
+        "options": {},
+        "sendBody": true,
+        "sendHeaders": true,
+        "specifyBody": "json",
+        "url": "={{ $('Variables').first().json.url_chatwoot }}conversations/{{ $('Variables').first().json.conversation_id }}/messages"
+      },
+      "position": [
+        15000,
+        4750
+      ],
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2
+    },
+    {
+      "id": "qualification_final_booking_gate-id",
+      "name": "QUALIFICATION_FINAL_BOOKING_GATE",
+      "parameters": {
+        "jsCode": "const runtime = $('QUALIFICATION_RUNTIME_ADVANCE').first().json;\nif (runtime.stage === 'off') return [{ json: { allowed: true, stage: 'off' } }];\nconst requestId = runtime.requestId;\nif (!requestId) return [{ json: { allowed: runtime.stage === 'observe',\n  stage: runtime.stage, reason: 'qualification_not_started', missingFields: [] } }];\nlet secret = '';\ntry { secret = String($('Variables').first().json.bot_runtime_secret || '').trim(); } catch (_) {}\nif (!secret) throw new Error('Qualification booking gate: bot_runtime_secret missing.');\nconst v = $('Variables').first().json;\nconst raw = await this.helpers.httpRequest({ method: 'POST', url: 'https://imfgvtcqisknzuyzhsur.supabase.co/functions/v1/qualification-runtime-api',\n  headers: { 'Content-Type': 'application/json', 'x-bot-runtime-secret': secret },\n  body: JSON.stringify({ action: 'authorize_booking', organizationId: v.organization_id,\n    projectId: v.project_id, conversationId: String(v.conversation_id), requestId }) });\nconst result = typeof raw === 'string' ? JSON.parse(raw) : raw;\nif (!result || typeof result.allowed !== 'boolean') throw new Error('Qualification booking gate returned an invalid response.');\nreturn [{ json: { ...result, allowed: runtime.stage === 'observe' ? true : result.allowed,\n  observedAllowed: result.allowed } }];"
+      },
+      "position": [
+        14500,
+        4200
+      ],
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2
+    },
+    {
+      "id": "qualification_final_booking_gate_if-id",
+      "name": "QUALIFICATION_FINAL_BOOKING_GATE_IF",
+      "parameters": {
+        "conditions": {
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "QUALIFICATION_FINAL_BOOKING_GATE_IF-condition",
+              "leftValue": "={{ $json.allowed }}",
+              "operator": {
+                "operation": "true",
+                "singleValue": true,
+                "type": "boolean"
+              },
+              "rightValue": ""
+            }
+          ],
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          }
+        },
+        "options": {}
+      },
+      "position": [
+        14690,
+        4200
+      ],
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2
+    },
+    {
+      "id": "qualification_final_storage_gate-id",
+      "name": "QUALIFICATION_FINAL_STORAGE_GATE",
+      "parameters": {
+        "jsCode": "const runtime = $('QUALIFICATION_RUNTIME_ADVANCE').first().json;\nif (runtime.stage === 'off') return [{ json: { allowed: true, stage: 'off' } }];\nconst requestId = runtime.requestId;\nif (!requestId) return [{ json: { allowed: runtime.stage === 'observe',\n  stage: runtime.stage, reason: 'qualification_not_started', missingFields: [] } }];\nlet secret = '';\ntry { secret = String($('Variables').first().json.bot_runtime_secret || '').trim(); } catch (_) {}\nif (!secret) throw new Error('Qualification booking gate: bot_runtime_secret missing.');\nconst v = $('Variables').first().json;\nconst raw = await this.helpers.httpRequest({ method: 'POST', url: 'https://imfgvtcqisknzuyzhsur.supabase.co/functions/v1/qualification-runtime-api',\n  headers: { 'Content-Type': 'application/json', 'x-bot-runtime-secret': secret },\n  body: JSON.stringify({ action: 'authorize_booking', organizationId: v.organization_id,\n    projectId: v.project_id, conversationId: String(v.conversation_id), requestId }) });\nconst result = typeof raw === 'string' ? JSON.parse(raw) : raw;\nif (!result || typeof result.allowed !== 'boolean') throw new Error('Qualification booking gate returned an invalid response.');\nreturn [{ json: { ...result, allowed: runtime.stage === 'observe' ? true : result.allowed,\n  observedAllowed: result.allowed } }];"
+      },
+      "position": [
+        14900,
+        4290
+      ],
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2
+    },
+    {
+      "id": "qualification_final_storage_gate_if-id",
+      "name": "QUALIFICATION_FINAL_STORAGE_GATE_IF",
+      "parameters": {
+        "conditions": {
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "QUALIFICATION_FINAL_STORAGE_GATE_IF-condition",
+              "leftValue": "={{ $json.allowed }}",
+              "operator": {
+                "operation": "true",
+                "singleValue": true,
+                "type": "boolean"
+              },
+              "rightValue": ""
+            }
+          ],
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          }
+        },
+        "options": {}
+      },
+      "position": [
+        15090,
+        4290
+      ],
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2
+    },
+    {
+      "id": "qualification-confirm-booking",
+      "name": "QUALIFICATION_CONFIRM_BOOKING",
+      "parameters": {
+        "jsCode": "const runtime = $('QUALIFICATION_RUNTIME_ADVANCE').first().json;\nif (runtime.stage === 'off' || !runtime.requestId) return [{ json: { confirmed: false, stage: 'off' } }];\nlet secret = '';\ntry { secret = String($('Variables').first().json.bot_runtime_secret || '').trim(); } catch (_) {}\nif (!secret) throw new Error('Qualification booking confirmation: bot_runtime_secret missing.');\nconst v = $('Variables').first().json;\nconst appointment = $input.first().json;\nconst externalBookingId = String(appointment.id || appointment.meeting_id || '').trim();\nif (!externalBookingId) throw new Error('Qualification booking confirmation: appointment id missing.');\nconst raw = await this.helpers.httpRequest({ method: 'POST', url: 'https://imfgvtcqisknzuyzhsur.supabase.co/functions/v1/qualification-runtime-api',\n  headers: { 'Content-Type': 'application/json', 'x-bot-runtime-secret': secret },\n  body: JSON.stringify({ action: 'confirm_booking', organizationId: v.organization_id,\n    projectId: v.project_id, conversationId: String(v.conversation_id),\n    requestId: runtime.requestId, externalBookingId }) });\nconst result = typeof raw === 'string' ? JSON.parse(raw) : raw;\nif (runtime.stage === 'enforce' && result?.confirmed !== true) {\n  throw new Error('Qualification booking could not be confirmed after persistence.');\n}\nreturn [{ json: { ...result, externalBookingId } }];"
+      },
+      "position": [
+        15200,
+        4290
+      ],
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2
+    },
+    {
+      "id": "qualification-offer-gate",
+      "name": "QUALIFICATION_OFFER_GATE",
+      "parameters": {
+        "jsCode": "const runtime = $('QUALIFICATION_RUNTIME_ADVANCE').first().json;\nif (runtime.stage === 'off') return [{ json: { stage: 'off', allowed: true } }];\nif (!runtime.requestId) return [{ json: { stage: runtime.stage,\n  allowed: runtime.stage === 'observe', reason: 'qualification_not_started' } }];\nlet secret = '';\ntry { secret = String($('Variables').first().json.bot_runtime_secret || '').trim(); } catch (_) {}\nif (!secret) throw new Error('Qualification offer gate: bot_runtime_secret missing.');\nconst v = $('Variables').first().json;\nconst raw = await this.helpers.httpRequest({ method: 'POST', url: 'https://imfgvtcqisknzuyzhsur.supabase.co/functions/v1/qualification-runtime-api',\n  headers: { 'Content-Type': 'application/json', 'x-bot-runtime-secret': secret },\n  body: JSON.stringify({ action: 'authorize_booking', organizationId: v.organization_id,\n    projectId: v.project_id, conversationId: String(v.conversation_id), requestId: runtime.requestId }) });\nconst result = typeof raw === 'string' ? JSON.parse(raw) : raw;\nif (!result || typeof result.allowed !== 'boolean') throw new Error('Qualification offer gate returned an invalid response.');\nreturn [{ json: { ...result, allowed: runtime.stage === 'observe' ? true : result.allowed,\n  observedAllowed: result.allowed } }];"
+      },
+      "position": [
+        8546,
+        3402
+      ],
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2
+    },
+    {
+      "id": "qualification-rollback-event",
+      "name": "QUALIFICATION_ROLLBACK_EVENT",
+      "parameters": {
+        "jsCode": "try {\n// Borra el evento en el proveedor activo del negocio. No rompe la rama si el evento ya no existe.\nconst v = $('Variables').first().json;\nconst calendarProvider = (v.calendar_provider || 'google').toString().trim();\nconst eventId = $('Create an event').first().json.id;\nif (!eventId) {\n  return [{ json: { deleted: false, reason: 'sin meeting_id' } }];\n}\nif (calendarProvider === 'microsoft') {\n  const tenantId = (v.microsoft_tenant_id || '').toString().trim();\n  const clientId = (v.microsoft_client_id || '').toString().trim();\n  const clientSecret = (v.microsoft_client_secret || '').toString().trim();\n  const refreshToken = (v.microsoft_refresh_token || '').toString().trim();\n  if (!tenantId || !clientId || !clientSecret || !refreshToken) {\n    throw new Error('Microsoft del negocio no está conectado (faltan credenciales OAuth en Variables).');\n  }\n  const tokenRaw = await this.helpers.httpRequest({\n    method: 'POST',\n    url: 'https://login.microsoftonline.com/' + encodeURIComponent(tenantId) + '/oauth2/v2.0/token',\n    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },\n    body: 'client_id=' + encodeURIComponent(clientId) + '&client_secret=' + encodeURIComponent(clientSecret) + '&refresh_token=' + encodeURIComponent(refreshToken) + '&grant_type=refresh_token' + '&scope=' + encodeURIComponent('offline_access https://graph.microsoft.com/Mail.Send https://graph.microsoft.com/Calendars.ReadWrite https://graph.microsoft.com/OnlineMeetings.ReadWrite https://graph.microsoft.com/User.Read'),\n  });\n  const token = typeof tokenRaw === 'string' ? JSON.parse(tokenRaw) : tokenRaw;\n  const accessToken = token.access_token;\n  try {\n    await this.helpers.httpRequest({\n      method: 'DELETE',\n      url: 'https://graph.microsoft.com/v1.0/me/events/' + encodeURIComponent(eventId),\n      headers: { Authorization: 'Bearer ' + accessToken },\n    });\n    return [{ json: { deleted: true, eventId, provider: 'microsoft' } }];\n  } catch (e) {\n    return [{ json: { deleted: false, eventId, provider: 'microsoft', error: (e && e.message) ? e.message : String(e) } }];\n  }\n}\n\nconst clientId = (v.google_client_id || '').toString().trim();\nconst clientSecret = (v.google_client_secret || '').toString().trim();\nconst refreshToken = (v.google_refresh_token || '').toString().trim();\nif (!clientId || !clientSecret || !refreshToken) {\n  throw new Error('Google del negocio no está conectado (faltan credenciales OAuth en Variables).');\n}\nconst tokenRaw = await this.helpers.httpRequest({\n  method: 'POST',\n  url: 'https://oauth2.googleapis.com/token',\n  headers: { 'Content-Type': 'application/x-www-form-urlencoded' },\n  body: 'client_id=' + encodeURIComponent(clientId) + '&client_secret=' + encodeURIComponent(clientSecret) + '&refresh_token=' + encodeURIComponent(refreshToken) + '&grant_type=refresh_token',\n});\nconst token = typeof tokenRaw === 'string' ? JSON.parse(tokenRaw) : tokenRaw;\nconst accessToken = token.access_token;\ntry {\n  await this.helpers.httpRequest({\n    method: 'DELETE',\n    url: 'https://www.googleapis.com/calendar/v3/calendars/primary/events/' + encodeURIComponent(eventId),\n    headers: { Authorization: 'Bearer ' + accessToken },\n  });\n  return [{ json: { deleted: true, eventId, provider: 'google' } }];\n} catch (e) {\n  return [{ json: { deleted: false, eventId, provider: 'google', error: (e && e.message) ? e.message : String(e) } }];\n}\n\n} catch (error) {\n  return [{ json: { deleted: false, error: String(error?.message || error) } }];\n}"
+      },
+      "position": [
+        15176,
+        4548
+      ],
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2
+    },
+    {
+      "id": "qualification-booking-insert-failure",
+      "name": "QUALIFICATION_BOOKING_INSERT_FAILURE",
+      "parameters": {
+        "jsCode": "const v = $('Variables').first().json;\nconst rollback = $input.first().json;\nconst base = String(v.url_chatwoot || '').replace(/\\/+$/, '');\nconst conversationId = String(v.conversation_id || '').trim();\nconst token = String(v.chatwoot_api_token || '').trim();\nif (!base || !conversationId || !token) throw new Error('Chatwoot booking failure notice is not configured.');\nconst endpoint = base + '/conversations/' + encodeURIComponent(conversationId) + '/messages';\nconst headers = { api_access_token: token, 'Content-Type': 'application/json' };\nawait this.helpers.httpRequest({ method: 'POST', url: endpoint, headers,\n  body: JSON.stringify({ content: 'No pude confirmar la reserva por un problema técnico. Un asesor revisará tu solicitud; todavía no tienes una reunión confirmada.', message_type: 'outgoing', private: false }) });\nawait this.helpers.httpRequest({ method: 'POST', url: endpoint, headers,\n  body: JSON.stringify({ content: 'Falló el registro de una reunión. Evento cancelado: ' + Boolean(rollback.deleted) + '. Revisar esta conversación y el calendario.', message_type: 'outgoing', private: true }) });\nif (!rollback.deleted) throw new Error('Calendar event could not be canceled after booking insert failure.');\nreturn [{ json: { notified: true, eventCanceled: true } }];"
+      },
+      "position": [
+        15456,
+        4548
+      ],
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2
+    },
+    {
+      "id": "qualification-handoff-email-notification",
+      "name": "QUALIFICATION_HANDOFF_EMAIL",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        9972,
+        3050
+      ],
+      "parameters": {
+        "jsCode": "const reply = $input.first().json;\nconst v = $('Variables').first().json;\nif (reply.notifyHuman !== true || v.notify_doubts === false) return [{ json: reply }];\nconst escapeHtml = (value) => String(value || '').replace(/[&<>\"']/g, (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '\"': '&quot;', \"'\": '&#39;' })[char]);\nconst to = String(v.handoff_email || '').trim();\nif (!to) { console.error('Qualification handoff: no business notification email configured'); return [{ json: reply }]; }\nconst accountUrl = String(v.url_chatwoot || '').replace('/api/v1/accounts/', '/app/accounts/');\nconst link = accountUrl + 'conversations/' + encodeURIComponent(String(v.conversation_id || ''));\nconst name = escapeHtml(v.full_name || 'Visitante');\nconst phone = escapeHtml(v.telephone || v.cellphone || 'No registrado');\nconst message = {\n  to,\n  subject: '[SimpliaLeads] Un lead necesita seguimiento',\n  html: '<p>Un lead necesita atención de tu equipo.</p><p><strong>Contacto:</strong> ' + name + '</p><p><strong>Teléfono:</strong> ' + phone + '</p><p>La agenda automática se pausó. <a href=\"' + escapeHtml(link) + '\">Abrir conversación</a> para revisar el caso y responder.</p>',\n};\ntry {\n  const sendHandoffMail = async () => { // Envía un correo DESDE el Gmail del negocio (API Gmail, MIME base64url).\n// - to/subject/html vienen del nodo Set inmediatamente anterior ($input).\n// - Las credenciales OAuth del negocio (client_id/secret/refresh_token) de Variables.\n// Reemplaza a los nodos nativos Gmail (que quedaban atados a una credencial fija).\n// Degradación elegante: si el negocio no conectó Google o no hay destinatario,\n// NO lanza error (para no cortar la conversación) — solo no envía.\nconst v = $('Variables').first().json;\nconst clientId = (v.google_client_id || '').toString().trim();\nconst clientSecret = (v.google_client_secret || '').toString().trim();\nconst refreshToken = (v.google_refresh_token || '').toString().trim();\nconst emailProvider = (v.email_provider || 'google').toString().trim();\nconst msTenantId = (v.microsoft_tenant_id || '').toString().trim();\nconst msClientId = (v.microsoft_client_id || '').toString().trim();\nconst msClientSecret = (v.microsoft_client_secret || '').toString().trim();\nconst msRefreshToken = (v.microsoft_refresh_token || '').toString().trim();\nconst m = message;\nconst to = (m.to || '').toString().trim();\nif (!to) return [{ json: { sent: false, reason: 'sin destinatario configurado' } }];\nif (emailProvider === 'microsoft') {\n  if (!msTenantId || !msClientId || !msClientSecret || !msRefreshToken) return [{ json: { sent: false, reason: 'microsoft del negocio no conectado' } }];\n  try {\n    const tokenRaw = await this.helpers.httpRequest({\n      method: 'POST',\n      url: 'https://login.microsoftonline.com/' + encodeURIComponent(msTenantId) + '/oauth2/v2.0/token',\n      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },\n      body: 'client_id=' + encodeURIComponent(msClientId) + '&client_secret=' + encodeURIComponent(msClientSecret) + '&refresh_token=' + encodeURIComponent(msRefreshToken) + '&grant_type=refresh_token' + '&scope=' + encodeURIComponent('offline_access https://graph.microsoft.com/Mail.Send https://graph.microsoft.com/Calendars.ReadWrite https://graph.microsoft.com/OnlineMeetings.ReadWrite https://graph.microsoft.com/User.Read'),\n    });\n    const token = typeof tokenRaw === 'string' ? JSON.parse(tokenRaw) : tokenRaw;\n    const accessToken = token.access_token;\n    if (!accessToken) return [{ json: { sent: false, reason: 'microsoft no access_token', to } }];\n    await this.helpers.httpRequest({\n      method: 'POST',\n      url: 'https://graph.microsoft.com/v1.0/me/sendMail',\n      headers: { Authorization: 'Bearer ' + accessToken, 'Content-Type': 'application/json' },\n      body: JSON.stringify({\n        message: {\n          subject: (m.subject || '').toString(),\n          body: { contentType: 'HTML', content: (m.html || '').toString() },\n          toRecipients: [{ emailAddress: { address: to } }],\n        },\n        saveToSentItems: true,\n      }),\n    });\n    return [{ json: { sent: true, to, microsoft: true } }];\n  } catch (e) {\n    return [{ json: { sent: false, provider: 'microsoft', to, reason: (e && e.message) ? e.message : String(e) } }];\n  }\n}\nif (!clientId || !clientSecret || !refreshToken) return [{ json: { sent: false, reason: 'google del negocio no conectado' } }];\n\nconst tokenRaw = await this.helpers.httpRequest({\n  method: 'POST',\n  url: 'https://oauth2.googleapis.com/token',\n  headers: { 'Content-Type': 'application/x-www-form-urlencoded' },\n  body: 'client_id=' + encodeURIComponent(clientId) + '&client_secret=' + encodeURIComponent(clientSecret) + '&refresh_token=' + encodeURIComponent(refreshToken) + '&grant_type=refresh_token',\n});\nconst token = typeof tokenRaw === 'string' ? JSON.parse(tokenRaw) : tokenRaw;\nconst accessToken = token.access_token;\nif (!accessToken) return [{ json: { sent: false, reason: 'no access_token', to } }];\n\nconst subject = (m.subject || '').toString();\nconst html = (m.html || '').toString();\nconst mime = [\n  'To: ' + to,\n  'Subject: =?UTF-8?B?' + Buffer.from(subject, 'utf8').toString('base64') + '?=',\n  'MIME-Version: 1.0',\n  'Content-Type: text/html; charset=\"UTF-8\"',\n  'Content-Transfer-Encoding: base64',\n  '',\n  Buffer.from(html, 'utf8').toString('base64'),\n].join('\\r\\n');\nconst raw = Buffer.from(mime, 'utf8').toString('base64').replace(/\\+/g, '-').replace(/\\//g, '_').replace(/=+$/, '');\nconst resp = await this.helpers.httpRequest({\n  method: 'POST',\n  url: 'https://gmail.googleapis.com/gmail/v1/users/me/messages/send',\n  headers: { Authorization: 'Bearer ' + accessToken, 'Content-Type': 'application/json' },\n  body: JSON.stringify({ raw }),\n});\nreturn [{ json: { sent: true, to, gmail: typeof resp === 'string' ? JSON.parse(resp) : resp } }];\n };\n  const result = await sendHandoffMail();\n  if (result?.[0]?.json?.sent !== true) console.error('Qualification handoff email could not be sent: ' + String(result?.[0]?.json?.reason || 'provider unavailable'));\n} catch (error) { console.error('Qualification handoff email failed: ' + String(error?.message || error)); }\nreturn [{ json: reply }];"
+      }
     }
   ],
   "pinData": {
@@ -12691,5 +13490,5 @@
   "sourceWorkflowId": null,
   "staticData": null,
   "tags": [],
-  "versionCounter": 239
+  "versionCounter": 240
 }

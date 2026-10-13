@@ -595,6 +595,7 @@ export type Database = {
         Row: {
           blocks_early_flow: boolean
           capture_timing: string
+          choice_options: Json
           created_at: string
           custom_key: string | null
           display_order: number
@@ -602,15 +603,18 @@ export type Database = {
           field_key: string
           id: string
           label: string
+          is_sensitive: boolean
           project_id: string
           reason: string | null
           required: boolean
+          value_type: string
           updated_at: string
           updated_by: string | null
         }
         Insert: {
           blocks_early_flow?: boolean
           capture_timing?: string
+          choice_options?: Json
           created_at?: string
           custom_key?: string | null
           display_order?: number
@@ -618,15 +622,18 @@ export type Database = {
           field_key: string
           id?: string
           label: string
+          is_sensitive?: boolean
           project_id: string
           reason?: string | null
           required?: boolean
+          value_type?: string
           updated_at?: string
           updated_by?: string | null
         }
         Update: {
           blocks_early_flow?: boolean
           capture_timing?: string
+          choice_options?: Json
           created_at?: string
           custom_key?: string | null
           display_order?: number
@@ -634,9 +641,11 @@ export type Database = {
           field_key?: string
           id?: string
           label?: string
+          is_sensitive?: boolean
           project_id?: string
           reason?: string | null
           required?: boolean
+          value_type?: string
           updated_at?: string
           updated_by?: string | null
         }
@@ -1012,9 +1021,11 @@ export type Database = {
           created_by: string | null
           id: string
           input_snapshot: Json
+          lead_fields_snapshot: Json | null
           project_id: string
           published_at: string | null
           published_by: string | null
+          qualifying_tree_snapshot: Json | null
           source: string
           status: string
           version_number: number
@@ -1025,9 +1036,11 @@ export type Database = {
           created_by?: string | null
           id?: string
           input_snapshot?: Json
+          lead_fields_snapshot?: Json | null
           project_id: string
           published_at?: string | null
           published_by?: string | null
+          qualifying_tree_snapshot?: Json | null
           source?: string
           status?: string
           version_number: number
@@ -1038,9 +1051,11 @@ export type Database = {
           created_by?: string | null
           id?: string
           input_snapshot?: Json
+          lead_fields_snapshot?: Json | null
           project_id?: string
           published_at?: string | null
           published_by?: string | null
+          qualifying_tree_snapshot?: Json | null
           source?: string
           status?: string
           version_number?: number
@@ -1164,8 +1179,11 @@ export type Database = {
         Row: {
           answer_kind: string
           capture_variable: string | null
+          completion_outcome: string | null
           created_at: string
           display_order: number
+          fallback_outcome: string | null
+          fallback_question_id: string | null
           help_text: string | null
           id: string
           is_required: boolean
@@ -1179,8 +1197,11 @@ export type Database = {
         Insert: {
           answer_kind?: string
           capture_variable?: string | null
+          completion_outcome?: string | null
           created_at?: string
           display_order?: number
+          fallback_outcome?: string | null
+          fallback_question_id?: string | null
           help_text?: string | null
           id?: string
           is_required?: boolean
@@ -1194,8 +1215,11 @@ export type Database = {
         Update: {
           answer_kind?: string
           capture_variable?: string | null
+          completion_outcome?: string | null
           created_at?: string
           display_order?: number
+          fallback_outcome?: string | null
+          fallback_question_id?: string | null
           help_text?: string | null
           id?: string
           is_required?: boolean
@@ -1207,6 +1231,13 @@ export type Database = {
           updated_at?: string
         }
         Relationships: [
+          {
+            foreignKeyName: "qualifying_questions_fallback_question_id_fkey"
+            columns: ["fallback_question_id"]
+            isOneToOne: false
+            referencedRelation: "qualifying_questions"
+            referencedColumns: ["id"]
+          },
           {
             foreignKeyName: "qualifying_questions_next_question_id_fkey"
             columns: ["next_question_id"]
@@ -11057,11 +11088,47 @@ export type Database = {
           },
         ]
       }
+      qualification_billing_cutovers: {
+        Row: {
+          organization_id: string
+          effective_at: string
+          reviewed_at: string
+          reviewed_by: string | null
+          notes: string | null
+        }
+        Insert: {
+          organization_id: string
+          effective_at: string
+          reviewed_at?: string
+          reviewed_by?: string | null
+          notes?: string | null
+        }
+        Update: {
+          organization_id?: string
+          effective_at?: string
+          reviewed_at?: string
+          reviewed_by?: string | null
+          notes?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "qualification_billing_cutovers_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: true
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
     }
     Views: {
       [_ in never]: never
     }
     Functions: {
+      qualified_leads_rule_breakdown: {
+        Args: { p_organization_id: string; p_from: string; p_to: string }
+        Returns: { rule_source: string; lead_count: number }[]
+      }
       approve_recurring_billing_payment: {
         Args: {
           p_internal_comment?: string

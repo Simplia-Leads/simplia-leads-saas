@@ -41,7 +41,9 @@ const test = (name, fn) => {
     }
 };
 
-const migrationSql = readFileSync(TERMS_MIGRATION_PATH, "utf8");
+// Git puede materializar la migración con CRLF en Windows; el contrato compara
+// contenido legal, no la convención de salto de línea del checkout local.
+const migrationSql = readFileSync(TERMS_MIGRATION_PATH, "utf8").replace(/\r\n?/g, "\n");
 const sourceRaw = readFileSync(TERMS_SOURCE_PATH, "utf8");
 const termsContent = readTermsContent();
 

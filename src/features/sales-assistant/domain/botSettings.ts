@@ -51,6 +51,9 @@ export interface BotLeadField {
     blocksEarlyFlow: boolean;
     reason: string | null;
     customKey: string | null;
+    valueType?: 'text' | 'number' | 'choice' | 'date' | 'file';
+    choiceOptions?: string[];
+    isSensitive?: boolean;
 }
 
 export interface BotLocation {

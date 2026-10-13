@@ -111,7 +111,7 @@ export const ObjectiveSwitchCard = ({ projectId, objective }: ObjectiveSwitchCar
                                         <li>Borrar Sedes, Agenda, Campos del lead y Estilo configurados para {OBJECTIVE_LABEL[objective]}.</li>
                                         <li>Borrar el prompt publicado — el asistente no tendrá una versión válida hasta que generes y publiques una nueva.</li>
                                         <li><span className="font-medium text-foreground">Apagar el asistente</span> de inmediato; no volverá a responder hasta que lo reactives a mano.</li>
-                                        <li>Re-apuntar la conexión con Chatwoot al flujo de {OBJECTIVE_LABEL[nextObjective].toLowerCase()}.</li>
+                                        <li>Conectar la bandeja de conversaciones al flujo de {OBJECTIVE_LABEL[nextObjective].toLowerCase()}.</li>
                                         <li><span className="font-medium text-foreground">Llevarte a la configuración inicial</span>, que te irá pidiendo los datos que faltan para {OBJECTIVE_LABEL[nextObjective].toLowerCase()} y termina en el paso de generar la versión nueva.</li>
                                     </ul>
                                     <p>Catálogo, Preguntas filtro, Datos del negocio y el análisis de tu negocio no se borran.</p>

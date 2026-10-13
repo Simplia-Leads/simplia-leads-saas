@@ -26,27 +26,26 @@ export const MetaWhatsAppAttributionInfo = () => (
                 <div>
                     <p className="font-medium">¿Para qué sirve?</p>
                     <p className="mt-1 text-muted-foreground">
-                        Para saber qué anuncio te trajo a cada cliente. Si alguien ve tu anuncio en Facebook o
-                        Instagram, toca "Enviar mensaje" y después te compra, Meta puede contar esa venta como
-                        resultado de ese anuncio.
+                        Para ayudar a Meta a relacionar una cita o venta con el anuncio que llevó a la persona a
+                        escribirte por WhatsApp. La relación depende también de que Meta reciba los datos del clic.
                     </p>
                 </div>
 
                 <div className="rounded-md bg-muted/50 p-2 text-xs text-muted-foreground">
-                    <span className="font-medium text-foreground">Ejemplo:</span> este mes cerraste 10 ventas. Sin
-                    esto, Meta solo sabe que fueron 10. Con esto, Meta sabe que 7 salieron del anuncio que pusiste
-                    el lunes y 3 del otro, y puede buscarte más clientes parecidos a los que sí te compran.
+                    <span className="font-medium text-foreground">Ejemplo:</span> si una persona llega desde un
+                    anuncio que abre WhatsApp y luego agenda, Meta puede atribuir esa cita al anuncio cuando conserva
+                    el identificador del clic. No todas las conversaciones tendrán esa información.
                 </div>
 
                 <div>
                     <p className="font-medium">¿De dónde lo saco?</p>
                     <p className="mt-1 text-muted-foreground">
-                        Es el número de la cuenta de WhatsApp con la que atiendes a tus clientes, la misma donde
-                        agregaste tu número. En Meta Business Suite:
+                        Es el ID de la cuenta de WhatsApp Business (WABA) donde registraste tu número. No es el
+                        número telefónico ni el ID del portafolio empresarial. En Meta Business Suite:
                     </p>
                     <p className="mt-1 text-muted-foreground">
-                        Configuración del negocio → Cuentas de WhatsApp → elige tu cuenta. El ID aparece debajo del
-                        nombre: son unos 15 números seguidos.
+                        Configuración del negocio → Cuentas → Cuentas de WhatsApp → elige tu cuenta. Copia el ID
+                        que aparece debajo del nombre.
                     </p>
                 </div>
 

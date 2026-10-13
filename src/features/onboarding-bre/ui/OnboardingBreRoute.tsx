@@ -55,6 +55,7 @@ import {
 import { CATALOG_DEFAULT_LIMITS, validateCatalogItems, type CatalogItem } from "@/domain/bre/catalog";
 import { emptyQualifyingTree, validateQualifyingTree, type QualifyingTree } from "@/domain/bre/qualifyingTree";
 import { collectQualifyingWarnings, qualifyingQuestionNumbering } from "@/domain/bre/qualifyingWarnings";
+import { enumerateQualifyingRoutes } from "@/domain/bre/qualifyingRoutes";
 import { CatalogEditor } from "@/shared/ui/catalog/CatalogEditor";
 import { MetaWhatsAppAttributionInfo } from "@/components/meta/MetaWhatsAppAttributionInfo";
 import { QualifyingTreeEditor } from "@/shared/ui/qualifying/QualifyingTreeEditor";
@@ -1129,7 +1130,7 @@ const AppShell = ({ children, projectName }: { children: React.ReactNode; projec
                     <div className="mx-auto flex w-full max-w-[1800px] items-center gap-2 sm:px-2 lg:px-6">
                         <CalendarClock className="h-4 w-4 shrink-0" />
                         {activationPaused ? (
-                            <span><strong>Tu parte está completa.</strong> El reloj está pausado mientras Simplia configura Chatwoot y ejecuta la sincronización inicial.</span>
+                            <span><strong>Tu parte está completa.</strong> El reloj está pausado mientras Simplia conecta la bandeja de conversaciones y completa la sincronización inicial.</span>
                         ) : onboardingExpired ? (
                             <span><strong>El plazo de onboarding venció.</strong> Tu información quedó bloqueada; contacta a Simplia para una reactivación administrativa.</span>
                         ) : (
@@ -1841,8 +1842,9 @@ const CatalogStep = ({ project, onSaved }: { project: OnboardingBreProjectV1; on
             <div>
                 <h2 className="text-2xl font-bold">Productos y servicios</h2>
                 <p className="mt-1 text-muted-foreground">
-                    Aquí le dices al asistente qué vendes. Con esto responde preguntas concretas sobre precios y
-                    características, y sabe decir cuándo algo no lo ofreces. Es opcional, pero mejora mucho las respuestas.
+                    Aquí le dices al asistente qué vendes. Usa el catálogo para responder consultas sobre productos,
+                    servicios, precios y condiciones cuando el lead las hace; no envía toda la lista automáticamente
+                    ni sustituye las preguntas filtro. Si un detalle no está confirmado, no debe inventarlo.
                 </p>
             </div>
 
@@ -1910,8 +1912,9 @@ const QualifyingStep = ({ project, onSaved }: { project: OnboardingBreProjectV1;
             <div>
                 <h2 className="text-2xl font-bold">Preguntas filtro</h2>
                 <p className="mt-1 text-muted-foreground">
-                    Preguntas que el asistente hace antes de agendar para entender qué busca el cliente. La respuesta
-                    se guarda y viaja contigo hasta la ficha del lead, así sabes para qué se agendó cada cita.
+                    Este árbol califica al lead antes de agendar: cada respuesta decide la siguiente pregunta, si
+                    continúa a la agenda o si no aplica. Solo se recorren las preguntas de la rama elegida. Para
+                    pedir nombre, teléfono, correo u otros datos personales, usa «Datos del lead».
                 </p>
             </div>
 
@@ -1942,6 +1945,7 @@ const QualifyingStep = ({ project, onSaved }: { project: OnboardingBreProjectV1;
                 catalogItemNames={(project.catalog?.items || []).map((item) => item.name).filter(Boolean)}
                 numbering={numbering}
                 warnings={warnings}
+                routePreviews={enumerateQualifyingRoutes(tree)}
                 disabled={mutation.isPending}
             />
 
@@ -2263,6 +2267,8 @@ const AgendaStep = ({ project, onSaved }: { project: OnboardingBreProjectV1; onS
 };
 
 const LeadFieldsStep = ({ project, onSaved }: { project: OnboardingBreProjectV1; onSaved: () => void }) => {
+    const { role, isAdminViewingAs } = useAuth();
+    const showInternalKey = role === "platform_admin" && !isAdminViewingAs;
     const queryClient = useQueryClient();
     const objective = project.operationalObjective?.objective;
     const initialFields = useMemo(
@@ -2315,24 +2321,59 @@ const LeadFieldsStep = ({ project, onSaved }: { project: OnboardingBreProjectV1;
     return (
         <div className="space-y-6">
             {mutation.isPending && <LoadingOverlay />}
-            <div><h2 className="text-2xl font-bold">Datos que pedirá el asistente al lead</h2><p className="mt-1 text-muted-foreground">Fecha y hora son variables operativas de agenda; aquí se definen datos personales o comerciales del lead.</p></div>
+            <div><h2 className="text-2xl font-bold">Datos que pedirá el asistente al lead</h2><p className="mt-1 text-muted-foreground">Elige qué datos pedir antes de confirmar la cita o reunión. Solo el nombre completo y la identificación pueden pedirse al inicio. Los demás se piden al avanzar hacia la agenda si son obligatorios.</p></div>
+            <Alert><FileText className="h-4 w-4" /><AlertTitle>Orden del diálogo</AlertTitle><AlertDescription>Una duda concreta sobre productos se responde primero. Los datos «Al inicio» se piden después, uno por uno; solo «Bloquear flujo» pausa el avance comercial, sin impedir respuestas informativas. Si el lead pide cotización, asesoría o agenda, recorre la rama de preguntas filtro. Los datos «Cuando vaya a agendar» se solicitan antes de reservar. Un dato ya recibido no se repite.</AlertDescription></Alert>
             <Alert><FileText className="h-4 w-4" /><AlertTitle>Regla por canal</AlertTitle><AlertDescription>Si el lead viene de WhatsApp, el asistente no pedirá teléfono salvo que lo marques estrictamente obligatorio.</AlertDescription></Alert>
             <Card className="shadow-card animate-fade-in"><CardHeader><div className="flex items-start justify-between"><div><CardTitle>Campos de captura</CardTitle><CardDescription>Activa campos, define si son obligatorios y cuándo deben bloquear el flujo.</CardDescription></div><InfoSeal info={OPERATIONAL_INFO_SEALS.leadFields} /></div></CardHeader><CardContent className="space-y-3">{fields.map((field, index) => {
                 const isCustom = field.fieldKey === "custom";
                 const isLocked = isMeetingRequiredLeadField(field.fieldKey, objective);
-                const showTiming = field.enabled;
+                const showTiming = field.enabled && ["full_name", "national_id"].includes(field.fieldKey);
                 const asksAtStart = field.captureTiming === "conversation_start";
                 return (
                     <div key={`${field.fieldKey}-${index}`} className="grid animate-fade-in gap-3 rounded-lg border p-3 shadow-card transition-all duration-300 hover:shadow-card-hover md:grid-cols-[1fr_120px_140px]" style={staggerDelay(index)}>
-                        <Input
-                            value={field.label}
-                            readOnly={!isCustom}
-                            disabled={!isCustom}
-                            onChange={(event) => updateField(index, { label: event.target.value })}
-                        />
-                        <label className="flex items-center gap-2 text-sm"><Checkbox checked={field.enabled} disabled={isLocked} onCheckedChange={(checked) => updateField(index, { enabled: Boolean(checked), required: checked ? field.required : false })} />Activo</label>
+                        {isCustom ? <div className="md:col-span-3 space-y-3">
+                            <div className="grid gap-1.5">
+                                <Label htmlFor={`lead-label-${index}`}>Nombre del dato que verá el cliente</Label>
+                                <Input id={`lead-label-${index}`} value={field.label}
+                                    placeholder="Ej. profesión o cantidad de vehículos"
+                                    onChange={(event) => updateField(index, { label: event.target.value })} />
+                                <p className="text-xs text-muted-foreground">Escribe solo el dato que quieres conocer; el asistente formulará la pregunta.</p>
+                            </div>
+                            <div className="grid gap-3 sm:grid-cols-[minmax(220px,360px)_1fr]">
+                                <div className="grid gap-1.5">
+                                    <Label>Tipo de respuesta</Label>
+                                    <Select value={field.valueType || "text"} onValueChange={(value) => updateField(index, {
+                                        valueType: value as BreLeadCaptureFieldV1["valueType"],
+                                        choiceOptions: value === "choice" ? (field.choiceOptions || []) : [],
+                                    })}>
+                                        <SelectTrigger aria-label="Tipo de respuesta"><SelectValue /></SelectTrigger>
+                                        <SelectContent>
+                                            <SelectItem value="text">Texto libre</SelectItem><SelectItem value="number">Número</SelectItem>
+                                        </SelectContent>
+                                    </Select>
+                                </div>
+                                <p className="self-end text-xs text-muted-foreground">
+                                    {field.valueType === "number" ? "Para cantidades, como número de vehículos o personas. No lo uses para teléfonos o identificaciones."
+                                        : "Para respuestas abiertas, como profesión o motivo de consulta."}
+                                </p>
+                            </div>
+                            {showInternalKey && <details className="text-xs text-muted-foreground">
+                                <summary className="cursor-pointer">Identificador interno (avanzado)</summary>
+                                <div className="mt-2 grid gap-1.5">
+                                    <Label htmlFor={`lead-key-${index}`}>Clave para guardar el dato</Label>
+                                    <Input id={`lead-key-${index}`} value={field.customKey || ""} placeholder="dato_1"
+                                        onChange={(event) => updateField(index, {
+                                            customKey: event.target.value.toLowerCase().replace(/[^a-z0-9_]/g, "").slice(0, 40),
+                                        })} />
+                                    <p>Se genera automáticamente y el cliente no la ve. Evita cambiarla después de usar el campo.</p>
+                                </div>
+                            </details>}
+                            <Button type="button" variant="ghost" onClick={() => setFields((current) => current.filter((_, position) => position !== index))}>Quitar dato</Button>
+                        </div> : <Input value={field.label} readOnly disabled aria-label={field.label} />}
+                        <label className="flex items-center gap-2 text-sm"><Checkbox checked={field.enabled} disabled={isLocked || (field.valueType === "file" && !field.enabled)} onCheckedChange={(checked) => updateField(index, { enabled: Boolean(checked), required: checked ? field.required : false })} />Activo</label>
                         <label className="flex items-center gap-2 text-sm"><Checkbox checked={field.required} disabled={!field.enabled || isLocked} onCheckedChange={(checked) => updateField(index, { required: Boolean(checked) })} />Obligatorio</label>
                         <p className="md:col-span-3 text-xs text-muted-foreground">{field.reason}{isLocked && " Obligatorio para reuniones: no se puede desactivar."}</p>
+                        {field.enabled && !showTiming && <p className="md:col-span-3 text-xs text-muted-foreground">Momento de captura fijo: al avanzar hacia la agenda. Si es opcional, no se solicitará automáticamente.</p>}
                         {showTiming && (
                             <div className="md:col-span-3 grid animate-fade-in gap-3 rounded-lg bg-muted/35 p-3 md:grid-cols-[minmax(240px,360px)_1fr]">
                                 <div className="space-y-1">
@@ -2344,7 +2385,7 @@ const LeadFieldsStep = ({ project, onSaved }: { project: OnboardingBreProjectV1;
                                             <SelectItem value="conversation_start">Al inicio de la conversación</SelectItem>
                                         </SelectContent>
                                     </Select>
-                                    <p className="text-xs text-muted-foreground">Si se pide al agendar, bloquea solo antes de confirmar la cita o reunión.</p>
+                                    <p className="text-xs text-muted-foreground">Al inicio se pide en la bienvenida, antes de las preguntas filtro. Si se pide al agendar, llega después de la rama de calificación y solo bloquea la confirmación cuando es obligatorio.</p>
                                 </div>
                                 {asksAtStart && field.required ? (
                                     <div className="rounded-lg border bg-background p-3">
@@ -2356,9 +2397,13 @@ const LeadFieldsStep = ({ project, onSaved }: { project: OnboardingBreProjectV1;
                                             </span>
                                         </label>
                                     </div>
-                                ) : !field.required ? (
+                                ) : !field.required && asksAtStart ? (
                                     <div className="rounded-lg border bg-background p-3 text-sm text-muted-foreground">
                                         Este dato se pedirá al inicio como dato opcional. Si el usuario no lo entrega, el asistente continuará el flujo y no lo usará como bloqueo.
+                                    </div>
+                                ) : !field.required ? (
+                                    <div className="rounded-lg border bg-background p-3 text-sm text-muted-foreground">
+                                        Un dato opcional configurado «Cuando vaya a agendar» no se pregunta automáticamente. Si necesitas obtenerlo en esa etapa, márcalo como obligatorio.
                                     </div>
                                 ) : (
                                     <div className="rounded-lg border bg-background p-3 text-sm text-muted-foreground">
@@ -2369,7 +2414,16 @@ const LeadFieldsStep = ({ project, onSaved }: { project: OnboardingBreProjectV1;
                         )}
                     </div>
                 );
-            })}</CardContent></Card>
+            })}<Button type="button" variant="outline" onClick={() => setFields((current) => {
+                const taken = new Set(current.map((field) => field.customKey));
+                let number = 1;
+                while (taken.has(`dato_${number}`)) number += 1;
+                return [...current, {
+                    fieldKey: "custom", customKey: `dato_${number}`,
+                    label: "", enabled: true, required: false, captureTiming: "when_scheduling", blocksEarlyFlow: false,
+                    valueType: "text", choiceOptions: [], isSensitive: false,
+                }];
+            })}><Plus className="mr-2 h-4 w-4" />Agregar dato personalizado</Button></CardContent></Card>
             {errors.length > 0 && <Alert variant="destructive"><AlertCircle className="h-4 w-4" /><AlertTitle>Revisa los campos</AlertTitle><AlertDescription>{errors.join(" ")}</AlertDescription></Alert>}
             <div className="flex justify-end"><Button size="lg" disabled={mutation.isPending} onClick={submit}>{mutation.isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Save className="mr-2 h-4 w-4" />}Guardar datos del lead</Button></div>
         </div>
@@ -2683,8 +2737,8 @@ const N8nBotWebhookCard = ({ project }: { project: OnboardingBreProjectV1 }) => 
             <CardHeader>
                 <CardTitle className="text-lg">Webhook del bot (n8n)</CardTitle>
                 <CardDescription>
-                    Se crea automáticamente en la cuenta de Chatwoot del negocio, según el objetivo elegido ({objectiveLabel}) — no requiere ningún dato manual.
-                    Si Chatwoot aún no está conectado, se crea en cuanto se conecte.
+                    Se crea automáticamente en la bandeja de conversaciones del negocio, según el objetivo elegido ({objectiveLabel}) — no requiere ningún dato manual.
+                    Si la bandeja aún no está conectada, se crea en cuanto se conecte.
                 </CardDescription>
             </CardHeader>
             <CardContent>
@@ -3323,7 +3377,7 @@ const ConnectStep = ({ project }: { project: OnboardingBreProjectV1 }) => {
                     <AlertCircle className="h-4 w-4" />
                     <AlertTitle>Se gestiona desde el portal interno</AlertTitle>
                     <AlertDescription>
-                        La conexión de Chatwoot y las integraciones de este negocio se activan desde el portal interno de Simplia.
+                        La bandeja de conversaciones y las integraciones de este negocio se activan desde el portal interno de Simplia.
                     </AlertDescription>
                 </Alert>
                 <Button asChild>
@@ -3371,7 +3425,7 @@ const ConnectStep = ({ project }: { project: OnboardingBreProjectV1 }) => {
                                     {dashboardActive
                                         ? "El equipo de Simplia terminó de configurar tu plataforma."
                                         : chatwootConfigured
-                                            ? "Chatwoot ya está conectado; falta completar la sincronización inicial."
+                                            ? "La bandeja de conversaciones ya está conectada; falta completar la sincronización inicial."
                                             : "Nuestros técnicos están configurando tu dashboard."}
                                 </CardDescription>
                             </div>

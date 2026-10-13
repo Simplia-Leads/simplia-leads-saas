@@ -1,5 +1,7 @@
 # Cobros
 
+> **Estado desde 2026-10-12: Próximamente.** La integración `/integraciones?tab=cobros` está deshabilitada para nuevas conversaciones y nuevas intenciones de anticipo. La migración `20261012110000_pause_cobros_en_el_chat.sql` pone `organization_payment_settings.enabled=false` y evita reactivarla; el workflow de citas omite la compuerta y las instrucciones antiguas de anticipo. Webhooks y revisión siguen disponibles para los cobros ya iniciados. Este cambio **no afecta** el checkout, PayPhone ni las transferencias de la suscripción que el negocio paga a Simplia. La historia de construcción que sigue documenta el estado anterior a la pausa.
+
 Todo lo relativo a **cobrar al cliente final por cuenta del negocio**: dentro de la conversación del bot, con el dinero yendo directo a la cuenta del negocio.
 
 > **No confundir con la facturación de Simplia.** En este producto hay dos flujos de dinero opuestos:

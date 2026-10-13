@@ -15,6 +15,11 @@ const {
     resolveEventName,
     resolveEventTime,
 } = jiti("../../supabase/functions/_shared/meta-capi-payload.ts");
+const { normalizeMetaEventSourceUrl: normalizeFrontendUrl } = jiti("../../src/domain/meta/metaEventSourceUrl.ts");
+const { normalizeMetaEventSourceUrl: normalizeBackendUrl } = jiti("../../supabase/functions/_shared/meta-event-source-url.ts");
+const { resolveMetaToken } = jiti("../../supabase/functions/_shared/meta-token-resolution.ts");
+const { describeMetaCapiError } = jiti("../../supabase/functions/_shared/meta-capi-errors.ts");
+const { resolveMetaDatasetId, sendPayloadToMeta } = jiti("../../supabase/functions/_shared/meta-capi-transport.ts");
 
 const pending = [];
 
@@ -30,6 +35,67 @@ const test = (name, fn) => {
         }
     })());
 };
+
+for (const [input, expected] of [
+    ["www.simpliaconsulting.com", "https://www.simpliaconsulting.com/"],
+    [" simpliaconsulting.com/servicios ", "https://simpliaconsulting.com/servicios"],
+    ["https://www.simpliaconsulting.com/landing?x=1#detalle", "https://www.simpliaconsulting.com/landing?x=1"],
+    ["http://ejemplo.com", "http://ejemplo.com/"],
+    ["ejemplo.com:8080", "https://ejemplo.com:8080/"],
+    ["ftp://ejemplo.com", null],
+    ["javascript:alert(1)", null],
+    ["https://usuario:clave@ejemplo.com", null],
+    ["sitio sin dominio", null],
+] ) {
+    test(`Meta CAPI normaliza el sitio en frontend y servidor: ${input}`, () => {
+        assert.equal(normalizeFrontendUrl(input), expected);
+        assert.equal(normalizeBackendUrl(input), expected);
+    });
+}
+
+test("Meta CAPI usa el token recién guardado aunque Vault conserve uno anterior", () => {
+    assert.deepEqual(resolveMetaToken("token-nuevo", "token-anterior"), {
+        token: "token-nuevo", needsVaultSync: true,
+    });
+    assert.deepEqual(resolveMetaToken("", "token-del-vault"), {
+        token: "token-del-vault", needsVaultSync: false,
+    });
+});
+
+test("Meta CAPI explica un token rechazado sin mostrar el JSON ni el identificador de rastreo", () => {
+    const message = describeMetaCapiError(400, JSON.stringify({
+        error: { message: "Bad signature", type: "OAuthException", code: 190, fbtrace_id: "sensible" },
+    }));
+    assert.match(message, /token de acceso/);
+    assert.match(message, /código de evento de prueba no causa/);
+    assert.doesNotMatch(message, /fbtrace_id|sensible|Bad signature/);
+});
+
+test("el envío web conserva el dataset principal y WhatsApp vinculado usa su dataset propio", () => {
+    assert.equal(resolveMetaDatasetId("1284299760404128", ""), "1284299760404128");
+    assert.equal(resolveMetaDatasetId("1284299760404128", "9988776655"), "9988776655");
+    assert.equal(resolveMetaDatasetId("", ""), "");
+});
+
+test("un error Graph genérico no se presenta como problema de permisos", () => {
+    const message = describeMetaCapiError(400, JSON.stringify({
+        error: { code: 100, message: "Unsupported post request. Object does not exist or permissions are missing." },
+    }));
+    assert.doesNotMatch(message, /rechazó el acceso/);
+});
+
+test("Meta CAPI explica los rechazos observados de clic ausente y restricción regional", () => {
+    const missingClick = describeMetaCapiError(400, JSON.stringify({
+        error: { code: 100, error_subcode: 2804069, message: "Invalid parameter" },
+    }));
+    assert.match(missingClick, /clic real/);
+    assert.doesNotMatch(missingClick, /token y el ID/);
+
+    const restricted = describeMetaCapiError(400, JSON.stringify({
+        error: { code: 100, error_subcode: 2804110, message: "Invalid parameter" },
+    }));
+    assert.match(restricted, /restricción regional/);
+});
 
 const HEX64 = /^[0-9a-f]{64}$/;
 
@@ -75,11 +141,7 @@ test("resolveEventName usa los nombres que Meta acepta en mensajeria", () => {
     assert.equal(resolveEventName({ kind: "sale", messaging: true }), "Purchase");
     assert.equal(resolveEventName({ kind: "appointment", messaging: true }), "QualifiedLead");
     assert.equal(resolveEventName({ kind: "lead", messaging: true }), "LeadSubmitted");
-    assert.equal(
-        resolveEventName({ kind: "test", configured: "Schedule", messaging: true }),
-        "Schedule",
-        "un nombre explicito de la config se respeta, aunque Meta lo rechace: es decision del operador",
-    );
+    assert.equal(resolveEventName({ kind: "test", configured: "Schedule", messaging: true }), "QualifiedLead");
 });
 
 test("parseAmount interpreta los formatos de monto del dashboard", () => {
@@ -112,6 +174,15 @@ test("resolveEventTime usa la fecha real del negocio, no la hora de envio", () =
         appointment.unixSeconds,
         Math.floor(Date.parse("2026-10-03T15:30:00-05:00") / 1000),
     );
+});
+
+test("una reserva usa la hora de confirmación y no la fecha futura de la cita", () => {
+    const result = resolveEventTime({
+        kind: "appointment", appointmentDate: "2026-11-20", appointmentTime: "15:00",
+        occurredAt: "2026-10-03T10:00:00-05:00", now: NOW,
+    });
+    assert.equal(result.source, "occurred_at");
+    assert.equal(result.dateKey, "2026-10-03");
 });
 
 // `fecha_visita` es texto libre: en Ecuador se escribe dia primero, asi que `01/10/2026` es
@@ -173,10 +244,14 @@ test("buildEventId es determinista y vacio sin conversacion", () => {
     assert.equal(buildEventId({ kind: "lead", conversationId: "" }), "");
 });
 
-test("resolveActionSource usa mensajeria solo si hay dataset de WhatsApp", () => {
-    assert.deepEqual(resolveActionSource({ channel: "whatsapp", messagingEnabled: true }), {
+test("resolveActionSource usa mensajeria solo si hay dataset y clic real de WhatsApp", () => {
+    assert.deepEqual(resolveActionSource({ channel: "whatsapp", messagingEnabled: true, hasAdClickId: true }), {
         actionSource: "business_messaging",
         messagingChannel: "whatsapp",
+    });
+    assert.deepEqual(resolveActionSource({ channel: "whatsapp", messagingEnabled: true }), {
+        actionSource: "chat",
+        messagingChannel: "",
     });
     // El dataset de mensajeria es de la cuenta de WhatsApp: Instagram y Messenger no caben ahi.
     assert.deepEqual(resolveActionSource({ channel: "Instagram", messagingEnabled: true }), {
@@ -187,6 +262,10 @@ test("resolveActionSource usa mensajeria solo si hay dataset de WhatsApp", () =>
     // Sin dataset de mensajeria Meta rechaza el evento, asi que viaja como conversacion.
     assert.deepEqual(resolveActionSource({ channel: "whatsapp" }), {
         actionSource: "chat",
+        messagingChannel: "",
+    });
+    assert.deepEqual(resolveActionSource({ channel: "whatsapp", configured: "website" }), {
+        actionSource: "website",
         messagingChannel: "",
     });
     assert.deepEqual(
@@ -274,6 +353,7 @@ test("buildCapiPayload manda la cita de WhatsApp como QualifiedLead con el WABA"
         config: messagingConfig,
         lead: { conversationId: "77", fullName: "Juan Lopez", phone: "0987654321", channel: "whatsapp" },
         appointment: { date: "2026-10-04", time: "09:15" },
+        attribution: { ctwaClid: "ARClicRealDePrueba" },
         now: NOW,
     });
 
@@ -321,6 +401,7 @@ test("buildCapiPayload no manda un Purchase de mensajeria sin monto", async () =
         config: messagingConfig,
         lead: { conversationId: "80", fullName: "Luis Mora", phone: "0991112226", channel: "whatsapp" },
         sale: { amountRaw: "", date: "2026-10-02" },
+        attribution: { ctwaClid: "ARClicRealDePrueba" },
         now: NOW,
     });
 
@@ -407,13 +488,64 @@ test("buildCapiPayload descarta eventos de mas de 7 dias", async () => {
 test("buildCapiPayload aplica el test_event_code solo en pruebas", async () => {
     const prueba = await buildCapiPayload({
         kind: "test",
-        config: baseConfig,
+        config: { ...baseConfig, eventName: "Schedule" },
         lead: { conversationId: "1", fullName: "Prueba Meta", phone: "0991112225", channel: "whatsapp" },
         now: NOW,
     });
 
     assert.equal(prueba.testMode, true);
     assert.equal(prueba.payload.test_event_code, "TEST123");
+    assert.equal(prueba.datasetId, "", "sin vínculo WABA la prueba usa el conjunto web principal");
+    assert.equal(prueba.payload.data[0].action_source, "chat");
+    assert.equal(prueba.payload.data[0].event_name, "Schedule");
+    const otroEnsayo = await buildCapiPayload({
+        kind: "test",
+        config: { ...baseConfig, eventName: "Schedule" },
+        lead: { conversationId: "1", fullName: "Prueba Meta", phone: "0991112225", channel: "whatsapp" },
+        now: NOW,
+    });
+    assert.notEqual(prueba.eventId, otroEnsayo.eventId, "cada clic de prueba debe ser visible como evento nuevo");
+    assert.equal(prueba.payload.data[0].event_id, prueba.eventId);
+});
+
+test("la prueba ficticia de WhatsApp usa el conjunto principal aunque exista vínculo WABA", async () => {
+    const prueba = await buildCapiPayload({
+        kind: "test",
+        config: messagingConfig,
+        lead: { conversationId: "2", fullName: "Prueba Meta", phone: "0991112225", channel: "whatsapp" },
+        now: NOW,
+    });
+
+    assert.equal(prueba.shouldSend, true);
+    assert.equal(prueba.datasetId, "");
+    assert.equal(prueba.payload.test_event_code, "TEST123");
+    assert.equal(prueba.payload.data[0].action_source, "chat");
+    assert.equal(prueba.payload.data[0].messaging_channel, undefined);
+    assert.equal(prueba.payload.data[0].user_data.whatsapp_business_account_id, undefined);
 });
 
 await Promise.all(pending);
+
+// Esta prueba usa un fetch falso y se ejecuta después de las demás para no
+// alterar el transporte global mientras corren los casos de payload.
+const originalFetch = globalThis.fetch;
+try {
+    const destinations = [];
+    globalThis.fetch = async (url) => {
+        destinations.push(new URL(String(url)).pathname);
+        return new Response(JSON.stringify({ events_received: 1 }), { status: 200 });
+    };
+    const config = { graph_version: "v20.0", dataset_id: "1284299760404128", access_token: "token-ficticio" };
+    await sendPayloadToMeta(config, { data: [] }, "");
+    await sendPayloadToMeta(config, { data: [] }, "9988776655");
+    assert.deepEqual(destinations, ["/v20.0/1284299760404128/events", "/v20.0/9988776655/events"]);
+    globalThis.fetch = async () => new Response(JSON.stringify({ events_received: 0 }), { status: 200 });
+    await assert.rejects(sendPayloadToMeta(config, { data: [] }), /sin registrar el evento/);
+    console.log("ok - el transporte envía web al dataset de Postman y mensajería al conjunto vinculado");
+} catch (error) {
+    console.error("not ok - el transporte elige el conjunto de datos correcto");
+    console.error(error);
+    process.exitCode = 1;
+} finally {
+    globalThis.fetch = originalFetch;
+}

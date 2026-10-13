@@ -20,6 +20,7 @@ import {
     type SaveMetaCapiConfigParams,
     type TestMetaCapiEventParams,
 } from "@/domain/meta/metaCapiConfig";
+import { normalizeMetaEventSourceUrl } from "@/domain/meta/metaEventSourceUrl";
 
 const getErrorMessage = (error: unknown) => {
     if (!error) return "";
@@ -108,10 +109,11 @@ export const MetaCapiConfigCard = () => {
     }, [effectiveConfig]);
 
     const hasStoredToken = Boolean(effectiveConfig.tokenLast4);
+    const normalizedSiteUrl = normalizeMetaEventSourceUrl(form.eventSourceUrl);
     const canSave = Boolean(
         form.graphVersion.trim()
         && form.datasetId.trim()
-        && form.eventSourceUrl.trim()
+        && normalizedSiteUrl
         && form.systemName.trim()
         && (form.accessToken.trim() || hasStoredToken)
     );
@@ -144,14 +146,14 @@ export const MetaCapiConfigCard = () => {
 
     const handleSave = async (event: FormEvent<HTMLFormElement>) => {
         event.preventDefault();
-        if (!canSave || savingConfig) return;
+        if (!canSave || !normalizedSiteUrl || savingConfig) return;
 
         try {
             const saved = await saveConfig({
                 graphVersion: form.graphVersion.trim() || "v20.0",
                 datasetId: form.datasetId.trim(),
                 accessToken: form.accessToken.trim() || undefined,
-                eventSourceUrl: form.eventSourceUrl.trim(),
+                eventSourceUrl: normalizedSiteUrl,
                 eventName: form.eventName.trim() || "Schedule",
                 source: form.source.trim() || "chatwoot",
                 systemName: form.systemName.trim(),
@@ -164,7 +166,7 @@ export const MetaCapiConfigCard = () => {
                 pageId: form.pageId?.trim(),
                 enabled: form.enabled,
             });
-            setMessagingDatasetNotice(saved?.messagingDatasetNotice || "");
+            setMessagingDatasetNotice(saved?.messagingDatasetId ? "" : saved?.messagingDatasetNotice || "");
             toast.success("Configuración de Meta CAPI guardada");
         } catch {
             // El error ya se muestra vía saveConfigError/errorMessage debajo del form.
@@ -182,7 +184,11 @@ export const MetaCapiConfigCard = () => {
             setLastTestResult(`Meta CAPI omitido: ${result.reason || "No se envio el evento de prueba."}`);
             return;
         }
-        setLastTestResult(result.eventId ? `Evento enviado: ${result.eventId}` : "Evento de prueba enviado a Meta CAPI.");
+        const received = Number((result.response as { events_received?: unknown } | undefined)?.events_received);
+        const confirmation = Number.isFinite(received) && received > 0
+            ? `Meta confirmó ${received} evento${received === 1 ? "" : "s"} recibido${received === 1 ? "" : "s"}.`
+            : "Meta aceptó el evento de prueba.";
+        setLastTestResult(result.eventId ? `${confirmation} ID: ${result.eventId}` : confirmation);
     };
 
     const handleRevoke = async () => {
@@ -279,10 +285,13 @@ export const MetaCapiConfigCard = () => {
                                 id="meta-capi-event-source-url"
                                 value={form.eventSourceUrl}
                                 onChange={(event) => updateForm("eventSourceUrl", event.target.value)}
+                                onBlur={() => { if (normalizedSiteUrl) updateForm("eventSourceUrl", normalizedSiteUrl); }}
                                 placeholder="https://tunegocio.com/"
                                 disabled={configLoading || savingConfig}
                             />
-                            <p className="text-xs text-muted-foreground">Va como origen del evento (event_source_url).</p>
+                            {form.eventSourceUrl.trim() && !normalizedSiteUrl
+                                ? <p className="text-xs text-destructive">Ingresa un sitio web válido, por ejemplo www.tunegocio.com.</p>
+                                : <p className="text-xs text-muted-foreground">Puedes escribir www.tunegocio.com; añadiremos https:// al guardar.</p>}
                         </div>
                     </div>
 
@@ -314,13 +323,6 @@ export const MetaCapiConfigCard = () => {
                         </div>
                     </div>
 
-                    {/*
-                      * Atribución de WhatsApp. Un evento que nace en una conversación de WhatsApp
-                      * solo se puede atribuir al anuncio de clic a WhatsApp si viaja a un conjunto
-                      * de datos creado sobre la cuenta de WhatsApp Business. Sin estos dos campos
-                      * el evento se envía igual, pero como `chat` al conjunto de datos web y Meta
-                      * no lo puede cruzar con la campaña.
-                      */}
                     <div className="rounded-lg border bg-muted/10 p-3">
                         <div className="flex items-start gap-2">
                             <MessageCircle className="mt-0.5 h-4 w-4 text-emerald-600" />
@@ -330,15 +332,14 @@ export const MetaCapiConfigCard = () => {
                                     <MetaWhatsAppAttributionInfo />
                                 </div>
                                 <p className="mt-1 text-xs text-muted-foreground">
-                                    Si llenas la cuenta de WhatsApp, Meta puede relacionar cada cita y cada venta con
-                                    el anuncio del que salió el cliente. Si lo dejas vacío funciona igual que hoy: las
-                                    citas y ventas se le avisan a Meta, pero sin saber de qué anuncio vinieron.
+                                    Vincula tu cuenta de WhatsApp Business para relacionar citas y ventas con los
+                                    anuncios que iniciaron la conversación. Puedes dejar este campo vacío.
                                 </p>
                             </div>
                         </div>
-                        <div className="mt-3 grid gap-4 lg:grid-cols-3">
+                        <div className="mt-3 space-y-2">
                             <div className={fieldClassName}>
-                                <Label htmlFor="meta-capi-waba-id">Cuenta de WhatsApp</Label>
+                                <Label htmlFor="meta-capi-waba-id">ID de la cuenta de WhatsApp Business</Label>
                                 <Input
                                     id="meta-capi-waba-id"
                                     value={form.whatsappBusinessAccountId || ""}
@@ -347,31 +348,18 @@ export const MetaCapiConfigCard = () => {
                                     disabled={configLoading || savingConfig}
                                 />
                                 <p className="text-xs text-muted-foreground">
-                                    Meta Business Suite → Configuración del negocio → Cuentas de WhatsApp.
+                                    Meta Business Suite → Configuración del negocio → Cuentas → Cuentas de WhatsApp.
+                                    Selecciona la cuenta y copia el ID que aparece bajo su nombre.
                                 </p>
                             </div>
-                            <div className={fieldClassName}>
-                                <Label htmlFor="meta-capi-page-id">Página de Facebook</Label>
-                                <Input
-                                    id="meta-capi-page-id"
-                                    value={form.pageId || ""}
-                                    onChange={(event) => updateForm("pageId", event.target.value)}
-                                    placeholder="671071499428013"
-                                    disabled={configLoading || savingConfig}
-                                />
-                                <p className="text-xs text-muted-foreground">
-                                    Solo para conversaciones de Instagram o Messenger.
+                            {form.whatsappBusinessAccountId?.trim() ? (
+                                <p className="text-xs text-muted-foreground" role="status">
+                                    {effectiveConfig.messagingDatasetId
+                                        && form.whatsappBusinessAccountId.trim() === effectiveConfig.whatsappBusinessAccountId
+                                        ? `Cuenta vinculada · conjunto de datos ${effectiveConfig.messagingDatasetId}`
+                                        : "Guarda para vincular esta cuenta."}
                                 </p>
-                            </div>
-                            <div className={fieldClassName}>
-                                <Label>Conexión con Meta</Label>
-                                <div className="flex h-10 items-center rounded-md border bg-muted/40 px-3 text-sm">
-                                    {effectiveConfig.messagingDatasetId ? "Lista" : "Se arma sola al guardar"}
-                                </div>
-                                <p className="text-xs text-muted-foreground">
-                                    La preparamos nosotros con la cuenta que pusiste; no hay nada que escribir aquí.
-                                </p>
-                            </div>
+                            ) : null}
                         </div>
                         {messagingDatasetNotice ? (
                             <Alert className="mt-3">
@@ -504,8 +492,7 @@ export const MetaCapiConfigCard = () => {
                         <AccordionContent className="space-y-4 pt-2">
                             <div className="flex flex-col gap-2 md:flex-row md:items-center md:justify-between">
                                 <p className="text-sm text-muted-foreground">
-                                    Manda un evento con datos ficticios para comprobar que llega a Meta Events Manager.
-                                    No afecta a tus campañas.
+                                    Envía un evento ficticio para comprobar la conexión con Meta.
                                 </p>
                                 <div className="flex flex-col items-start gap-1 md:items-end">
                                     <Button
@@ -527,6 +514,16 @@ export const MetaCapiConfigCard = () => {
                                     ) : null}
                                 </div>
                             </div>
+                            <p className="text-xs text-muted-foreground">
+                                Esta prueba va al conjunto principal {effectiveConfig.datasetId || "configurado arriba"}.
+                                Abre ese conjunto en Eventos de prueba de Meta y copia su código.
+                                {effectiveConfig.actionSource === "website"
+                                    ? " Para verla, selecciona Sitio web y activa el filtro Eventos estándar: el evento Schedule no aparecerá en Mensajería → WhatsApp."
+                                    : null}
+                                {effectiveConfig.messagingDatasetId
+                                    ? " Para atribuir una cita a un anuncio de WhatsApp hace falta una conversación real iniciada desde ese anuncio; esta prueba ficticia no tiene ese clic."
+                                    : null}
+                            </p>
 
                             {testErrorMessage ? (
                                 <Alert variant="destructive">

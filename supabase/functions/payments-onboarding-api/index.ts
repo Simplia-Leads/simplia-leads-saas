@@ -2619,10 +2619,43 @@ const listMyBillingPeriods = async (supabase: SupabaseClient, member: { organiza
             estimated_amount_usd: money(basePriceUsd + leadExtrasUsd + whatsappExtrasUsd),
         };
     }
+    const { data: cutover, error: cutoverError } = await supabase
+        .from("qualification_billing_cutovers")
+        .select("effective_at")
+        .eq("organization_id", member.organizationId)
+        .maybeSingle();
+    if (cutoverError) throw new Error(cutoverError.message);
+    const effectiveAt = cleanText((cutover as UnknownRecord | null)?.effective_at);
+    const crossesCutover = (start: unknown, end: unknown) => Boolean(effectiveAt
+        && cleanText(start) < effectiveAt && effectiveAt < cleanText(end));
+    const breakdownFor = async (start: unknown, end: unknown) => {
+        const { data, error: breakdownError } = await supabase.rpc("qualified_leads_rule_breakdown", {
+            p_organization_id: member.organizationId,
+            p_from: cleanText(start), p_to: cleanText(end),
+        });
+        if (breakdownError) throw new Error(breakdownError.message);
+        const rows = (data || []) as UnknownRecord[];
+        return {
+            legacy: asNumber(rows.find((row) => row.rule_source === "legacy_label")?.lead_count),
+            explicit: asNumber(rows.find((row) => row.rule_source === "qualification_event")?.lead_count),
+            effectiveAt,
+        };
+    };
+    if (currentEstimate && typedSubscription
+        && crossesCutover(typedSubscription.current_period_start, typedSubscription.next_renewal_at)) {
+        currentEstimate.qualificationRuleBreakdown = await breakdownFor(
+            typedSubscription.current_period_start, typedSubscription.next_renewal_at);
+    }
+    const periodsWithBreakdown = await Promise.all(((periods ?? []) as UnknownRecord[]).map(async (period) => ({
+        ...period,
+        id: cleanText(period.id),
+        qualificationRuleBreakdown: crossesCutover(period.period_start, period.period_end)
+            ? await breakdownFor(period.period_start, period.period_end) : null,
+    })));
     const collectionFeatures = (settings.get("billing_collection_features") ?? {}) as UnknownRecord;
     return {
         ok: true,
-        periods: ((periods ?? []) as UnknownRecord[]).map((p) => ({
+        periods: periodsWithBreakdown.map((p) => ({
             ...p,
             payment: ((payments ?? []) as UnknownRecord[]).find(
                 (pi) => cleanText(pi.billing_period_id) === cleanText(p.id) && openStatuses.includes(cleanText(pi.status)),

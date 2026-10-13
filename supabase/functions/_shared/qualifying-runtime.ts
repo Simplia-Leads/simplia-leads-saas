@@ -5,16 +5,6 @@ import type {
     QualifyingTree,
 } from "./qualifying-tree.ts";
 
-// The published tree snapshot has explicit terminal outcomes and optional
-// fallbacks. The editor's legacy tree type still models the older values.
-// Keep this adapter local to the runtime until the editor model is migrated.
-type RuntimeOutcome = QualifyingOutcome | "qualify" | "handoff";
-type RuntimeQuestion = QualifyingQuestion & {
-    fallbackOutcome?: RuntimeOutcome | null;
-    fallbackQuestionKey?: string | null;
-    completionOutcome?: RuntimeOutcome | null;
-};
-
 export type QualifyingStatus = "active" | "qualified" | "handoff" | "disqualified";
 export type QualifyingAction =
     | "idle" | "ask" | "answer_catalog" | "clarify" | "ask_priority"
@@ -51,8 +41,8 @@ const fold = (value: string): string => value.normalize("NFD")
 const orderedOptions = (question: QualifyingQuestion) =>
     [...question.options].sort((a, b) => (a.displayOrder ?? 0) - (b.displayOrder ?? 0));
 
-const findQuestion = (tree: QualifyingTree, key: string | null): RuntimeQuestion | null =>
-    (tree.questions.find((question) => question.nodeKey === key) as RuntimeQuestion | undefined) ?? null;
+const findQuestion = (tree: QualifyingTree, key: string | null) =>
+    tree.questions.find((question) => question.nodeKey === key) ?? null;
 
 const decision = (
     action: QualifyingAction,
@@ -69,7 +59,7 @@ const decision = (
 const terminal = (
     state: QualifyingRuntimeState,
     tree: QualifyingTree,
-    outcome: RuntimeOutcome | null | undefined,
+    outcome: QualifyingOutcome | null | undefined,
 ): QualifyingDecision => {
     const status: QualifyingStatus = outcome === "qualify" ? "qualified"
         : outcome === "disqualify" ? "disqualified" : "handoff";
@@ -81,7 +71,7 @@ const terminal = (
 const transition = (
     tree: QualifyingTree,
     state: QualifyingRuntimeState,
-    outcome: RuntimeOutcome | null | undefined,
+    outcome: QualifyingOutcome | null | undefined,
     nextQuestionKey: string | null | undefined,
 ): QualifyingDecision => {
     if (outcome !== "continue") return terminal(state, tree, outcome);
@@ -126,7 +116,7 @@ const capture = (state: QualifyingRuntimeState, options: QualifyingOption[]) => 
 const noMatch = (
     tree: QualifyingTree,
     state: QualifyingRuntimeState,
-    question: RuntimeQuestion,
+    question: QualifyingQuestion,
     response: string,
 ): QualifyingDecision => {
     const omitted = /^(?:prefiero no(?: responder)?|no quiero responder|omitir|saltar|sin respuesta|no tengo|no aplica)$/i

@@ -2,9 +2,9 @@
 
 | | |
 |---|---|
-| **Versión** | 1.3 |
-| **Fecha** | 2026-09-22 |
-| **Estado** | Implantado y verificado en producción, ingesta de documentos incluida. |
+| **Versión** | 1.4 |
+| **Fecha** | 2026-10-08 |
+| **Estado** | Cambios de recorrido y UX implementados en el repositorio; requieren migración, despliegue y republicación de prompts para entrar en producción. |
 | **Alcance** | Onboarding, Ajustes → Asistente de Ventas, compilador de prompt, los dos workflows de n8n |
 
 ## 1. Qué problema resuelve
@@ -35,6 +35,12 @@ Esta es la decisión central y conviene no invertirla.
 - **En el RAG** va el **detalle**: descripciones, fichas, condiciones y los
   documentos que sube el negocio. Llega como bloque `CATALOGO_RELEVANTE` sólo
   cuando la consulta del usuario lo necesita.
+
+El catálogo responde una consulta concreta; si alguien pregunta qué ofrecen,
+se resumen las opciones pertinentes. No es una campaña de difusión ni una
+pregunta filtro: no se envía entero al abrir la conversación. Si el cliente
+interrumpe la calificación con una duda, se responde y se retoma la pregunta
+pendiente.
 
 El índice se construye **determinísticamente, sin IA**. No es estética:
 `computeChangedBlocks` decide qué bloques cambiaron comparando su contenido, así
@@ -113,7 +119,7 @@ descalificar. Una opción puede guardar su respuesta en una variable — sobre t
 
 Reglas del modelo, todas con motivo:
 
-- **Una sola raíz**, sin ciclos, sin huérfanos, profundidad ≤ 5, ≤ 20 nodos,
+- **Una sola raíz**, sin ciclos, sin huérfanos, profundidad ≤ 20, ≤ 20 nodos,
   2-8 opciones por nodo. Se valida en TypeScript sobre el payload completo, no en
   SQL: un trigger recursivo no ve el árbol entero a media transacción.
 - **Las aristas entre inquilinos sí se validan en SQL**, con un trigger. Es lo
@@ -121,9 +127,12 @@ Reglas del modelo, todas con motivo:
 - **"Bloqueante" bloquea sólo si la conversación llegó al nodo.** Si bloqueara
   siempre, un nodo bloqueante en una rama muerta dejaría colgada a toda
   conversación que tomó la otra rama.
-- **Tope de preguntas por agendamiento** (1 … número de preguntas, o "responder
-  todas"; por defecto 3): sin él, un árbol de 5 niveles convierte al bot en un
-  interrogatorio.
+- **Sin tope conversacional**: se recorre solo la rama escogida hasta
+  `FIN DE RAMA` o `DESCALIFICA`. El límite de 20 nodos es técnico, del tamaño
+  total de la configuración, y no interrumpe una conversación.
+- **Numeración estable**: P1 es la raíz; las demás siguen el orden configurado.
+  Conectar una flecha a P3 no convierte a P3 en P2 ni obliga a pasar por P2.
+  El editor muestra las tarjetas en este mismo orden y permite plegarlas.
 
 ### 5.0 Qué significa "bloqueante" (revisado 2026-08-24)
 
@@ -138,18 +147,32 @@ se llama **"Bloqueante si no responde ni escoge una de las opciones"**:
 
 | | El cliente responde algo que no encaja |
 |---|---|
-| **Bloqueante** | El asistente reformula, repite la lista numerada y **no pide datos, sede, fecha ni hora ni confirma** hasta obtener una respuesta válida. Si tras dos intentos deja claro que ninguna opción le sirve, responde con `PLANTILLA_NO_APLICA` y no ofrece agenda. |
-| **No bloqueante** | **No reformula ni insiste**: da la pregunta por perdida de inmediato y continúa con el agendamiento (revisado 2026-08-24: reformular una vez antes de rendirse la hacía indistinguible de una bloqueante para el cliente). |
+| **Bloqueante** | El asistente reformula una vez y vuelve a mencionar las alternativas sin numerarlas. Tras un segundo intento sin respuesta clara, pasa al equipo humano y **no ofrece agenda automática**. |
+| **No bloqueante** | **No reformula ni insiste**: sigue la flecha explícita «sin respuesta» (otra pregunta, agenda, equipo humano o no aplica). |
 
 La columna sigue llamándose `is_required` en `bre.qualifying_questions`: renombrarla
 habría tocado el compilador, el espejo Deno y tres tests para no cambiar ningún
 comportamiento. El `COMMENT` de la columna dice lo que significa hoy.
 
-**Tope y bloqueo se contradecían.** Un nodo bloqueante al que el tope impide
-llegar dejaría la conversación colgada para siempre, así que el bloque lo
-resuelve explícitamente: *"el tope limita cuántas preguntas haces, no cuáles
-bloquean: si el tope te impide hacer una pregunta, esa pregunta ya no bloquea
-nada"*.
+El antiguo tope creaba una contradicción: podía mandar a agenda antes de una
+pregunta comercial necesaria. El campo `max_questions_per_conversation` queda
+solo por compatibilidad y ya no participa en el prompt. Un nodo bloqueante solo
+aplica si el recorrido llega a él.
+
+### 5.0.1 Orden con catálogo y datos del lead
+
+1. Bienvenida. Se piden una vez los datos configurados «Al inicio»; solo los
+   marcados «Bloquear flujo» impiden avanzar hasta recibirlos.
+2. Si el cliente pregunta por un producto o servicio, se responde la consulta
+   concreta usando catálogo/RAG; no se inventan detalles.
+3. Al avanzar comercialmente, se empieza en P1 y se sigue la rama configurada
+   hasta fin o descarte. No se salta a agenda por número de preguntas.
+4. Tras una rama que califica, se piden los datos «Cuando vaya a agendar» que
+   falten y se comprueba disponibilidad. No se repite un dato ya entregado.
+
+Nombre, teléfono, correo e identificación pertenecen a «Datos del lead». Las
+capturas del árbol son atributos comerciales como producto de interés o rango
+de inversión; no sustituyen los campos personales de agenda.
 
 ### 5.1 Cómo se le presenta al modelo
 
@@ -160,34 +183,33 @@ usa el resto de este prompt.
 ```
 P1. ¿Qué tratamiento te interesa?   [BLOQUEANTE]
     Tipo de respuesta: UNA sola opción.
-    Muéstrale esta lista tal cual, numerada y en este orden:
+    Alternativas internas, en este orden. Preséntalas en una frase o con viñetas sin números:
       1. Ortodoncia invisible
       2. Limpieza dental
     Transiciones:
     - Si responde «1» o «Ortodoncia invisible» -> producto_interes = "Ortodoncia invisible" -> ir a P2
-    - Si responde «2» o «Limpieza dental» -> producto_interes = "Limpieza dental profunda" -> FIN DE RAMA
-    - SIN COINCIDENCIA -> vuelve a preguntar reformulando y repite la lista numerada. Esta pregunta es BLOQUEANTE: …
+    - Si responde «2» o «Limpieza dental» -> producto_interes = "Limpieza dental profunda" -> CALIFICA o pasa al equipo humano, según la salida configurada
+    - SIN COINCIDENCIA -> reformula una vez sin números; tras el segundo intento, pasa al equipo humano
 ```
 
-**Las opciones se muestran numeradas y se aceptan por número o por intención**
-(revisado 2026-08-24). El bloque decía literalmente *"nunca muestres las opciones
-como un menú numerado"* y dejaba al modelo redactar la pregunta a su manera:
-cada corrida enumeraba distinto —o no enumeraba—, y el cliente no tenía forma
-barata de contestar. Ahora la lista va numerada, en el orden del editor, y el
-bloque acepta por igual `«2»`, `«la 2»`, el texto exacto, una abreviatura o una
-frase que exprese esa intención. Un número que no existe en la lista es
-`SIN COINCIDENCIA`, no una opción inventada.
+**Presentación comercial (revisada 2026-10-12).** Los números de arriba son claves
+internas del prompt, no texto para el visitante. El bot conversa como un asesor:
+«¿Te interesa cuidar tu salud, tu vehículo o tu hogar?»; si la lista es larga,
+usa viñetas. No pide responder con un número ni con el nombre de una opción.
+El motor todavía acepta `«2»`, `«la 2»`, el texto exacto, abreviaturas o frases
+equivalentes cuando el visitante los escribe espontáneamente. Un número fuera
+de rango es `SIN COINCIDENCIA`.
 
 **Opción múltiple.** Una respuesta con varias opciones puede activar transiciones
 incompatibles, así que hay tres reglas explícitas: se guardan las capturas de
-todas las elegidas separadas por `", "`; si llevan a destinos distintos manda la
-que aparezca **primero** en la lista; y sólo descalifica si **todas** las
-elegidas descalifican — descartar un lead que además marcó algo válido es el peor
-de los desenlaces posibles.
+todas las elegidas separadas por `", "`; solo descalifica si **todas** las
+elegidas descalifican; entre las opciones que no descalifican manda la
+persona cuál desea atender primero si los destinos son incompatibles. Así un
+lead que también marcó una opción válida no se descarta por el orden del editor.
 
 **Segundo agendamiento.** Si ya se confirmó una cita y el cliente pide otra en la
-misma conversación, el árbol se recorre **de nuevo desde P1** y el tope vuelve a
-contar desde cero: las respuestas anteriores pertenecen a la cita ya confirmada.
+misma conversación, el árbol se recorre **de nuevo desde P1**: las respuestas
+anteriores pertenecen a la cita ya confirmada.
 Sin esa regla el modelo las daba por buenas y agendaba la segunda a ciegas.
 
 **`DESCALIFICA` apunta a `PLANTILLA_NO_APLICA`**, no a texto libre. Antes decía
@@ -335,32 +357,24 @@ equivocada al quitar una opción intermedia, y `optionKey` se genera con
 `uniqueKey` porque tras borrar una opción `length + 1` vuelve a dar una clave ya
 usada.
 
-**El tope va al final del formulario**, después de la lista de preguntas: sus
-opciones son `1 … número de preguntas` más "Responder todas", así que arriba se
-elegía sobre un árbol que todavía no estaba armado. "Responder todas" se guarda
-como el booleano `ask_all_questions` y no como el conteo del momento — el negocio
-sigue añadiendo preguntas después de elegir, y un número guardado dejaría el tope
-desfasado en silencio en cuanto añadiera la siguiente.
+El editor ya no ofrece un tope. Muestra al final la regla de terminación por
+transición explícita. `ask_all_questions` se conserva como columna legacy y
+queda siempre en `true` mediante la migración de 2026-10-08.
 
-### 5.4 Numeración real (P1..Pn) y avisos preventivos en el editor (2026-09-22)
+### 5.4 Numeración estable y avisos preventivos en el editor (2026-10-08)
 
-**El bug**: el editor mostraba cada tarjeta como `Pregunta ${posición en la
-lista}`, pero el prompt numera P1..Pn por **recorrido desde la raíz** (BFS,
-`orderQualifyingQuestions` — ver §5.1). En cuanto el árbol se ramifica, esos dos
-órdenes **no coinciden**: la raíz enlaza a sus opciones en el orden en que están
-declaradas dentro de esa pregunta, no en el orden en que las preguntas destino
-aparecen en la lista del editor. Un negocio configurando el tope ("¿cuántas
-preguntas como máximo?") creía estar cortando después de una pregunta concreta
-que veía en pantalla, cuando el corte real caía en otra.
+Antes el prompt numeraba por recorrido en anchura: conectar la primera opción
+de P1 a una pregunta creada después podía renombrar P3 como P2. El editor además
+mostraba las tarjetas en el orden del array, por lo que podían verse P2, P1,
+P3. `orderQualifyingQuestions()` ahora pone la raíz en P1 y conserva el orden
+configurado de las demás. Las flechas siguen decidiendo qué pregunta se hace:
+la numeración no impone un recorrido lineal. El editor ordena las tarjetas por
+esa misma numeración y permite plegarlas individualmente.
 
-**El fix**: `src/domain/bre/qualifyingWarnings.ts` (nuevo, solo frontend —
-**deliberadamente sin espejo en `supabase/functions/_shared/`**, porque el
-backend nunca lee esto; no lo repliques a Deno) expone
-`qualifyingQuestionNumbering()`, que reusa el mismo `orderQualifyingQuestions`
-que ya usa `buildQualifyingTreeBlock` para numerar el prompt — así el badge que
-ve el negocio es **siempre** el mismo número P que recibe el modelo. Una
-pregunta sin ningún camino desde la raíz (huérfana) se marca "No alcanzable" en
-vez de un número que confundiría más de lo que ayuda.
+`src/domain/bre/qualifyingWarnings.ts` (solo frontend, sin espejo Deno) expone
+`qualifyingQuestionNumbering()`. Reusa `orderQualifyingQuestions()`, de modo
+que el badge y el prompt coinciden. Una pregunta sin camino desde la raíz se
+marca «No alcanzable» y la validación impide guardar ese árbol.
 
 `QualifyingTreeEditor.tsx` sigue sin poder importar de `src/domain/` (vive en
 `shared/ui`), así que la numeración y los avisos se calculan en los dos
@@ -371,55 +385,44 @@ props — mismo patrón que ya usaban los errores de `validateQualifyingTree`.
 **NO bloqueantes** — nunca aparecen en `validateQualifyingTree` ni impiden
 guardar, se muestran en un panel ámbar aparte:
 
-1. **Bloqueante fuera del alcance del tope**: la profundidad mínima (BFS) de una
-   pregunta `isRequired` supera el tope efectivo — esa pregunta nunca se
-   alcanza, pase lo que responda el cliente, y deja de bloquear nada.
-2. **Rama más larga que el tope**: `qualifyingTreeDepth > tope` con
-   `ask_all_questions` apagado — algunos clientes no llegan a las últimas
-   preguntas de su rama.
-3. **Pregunta de texto libre sin `captureVariable`**: se pregunta y la
+1. **Pregunta de texto libre sin `captureVariable`**: se pregunta y la
    respuesta se descarta.
-4. **Dos opciones con el mismo texto** dentro de una pregunta (comparado sin
+2. **Pregunta que parece pedir un dato personal**: recuerda moverla a «Datos
+   del lead». Es un aviso, porque el texto libre no se puede clasificar con
+   certeza total.
+3. **Dos opciones con el mismo texto** dentro de una pregunta (comparado sin
    mayúsculas ni espacios) — la validación solo detecta `optionKey` duplicada,
    no que el cliente vea el mismo texto dos veces.
-5. **Captura a una variable que no se persiste** (hoy solo
+4. **Captura a una variable que no se persiste** (hoy solo
    `lead_clasificacion`, ver §5.1.1) — el dato se guarda a nivel de árbol pero
    no llega a ningún lado, igual que si no se hubiera capturado.
 
-Con `ask_all_questions` activo, los avisos 1 y 2 nunca aplican: el tope
-efectivo es entonces el total de preguntas del árbol, que por construcción no
-puede ser menor que ninguna profundidad real.
+Cubierto por `tests/domain/qualifyingWarnings.test.mjs`.
 
-Cubierto por `tests/domain/qualifyingWarnings.test.mjs` — el primer caso es,
-a propósito, un árbol cuyo orden de lista difiere del BFS, para fijar el bug de
-raíz.
+### 5.5 Correcciones del prompt pendientes de prueba conversacional (2026-10-08)
 
-### 5.5 Deuda conocida en el prompt compilado — no cerrada en esta pasada (2026-09-22)
+El bloque de prompt ahora distingue una salida `SIN COINCIDENCIA` no bloqueante
+de un `FIN DE RAMA` con respuesta válida: puede seguir a agenda sin calificar,
+pero no debe enviar `PLANTILLA_LEAD_CALIFICADO`. También eliminó el corte por
+tope y resolvió el desempate de opción múltiple: solo descalifica si todas las
+opciones elegidas descalifican; entre las demás manda la primera de la lista.
 
-La corrección de §5.4 es **solo de interfaz**: no toca `buildQualifyingTreeBlock`
-ni el prompt que recibe el modelo, así que ningún negocio necesita regenerar su
-versión. Auditando las tres capas (prompt, editor, runtime) para ese trabajo
-salieron a la luz tres huecos reales en la lógica del prompt que quedan
-documentados aquí, sin cerrar, porque cerrarlos exige tocar el prompt y
-verificarlo con la batería conversacional (costo + aprobación explícita, ver
-`CLAUDE.md`):
+Estas reglas tienen pruebas del texto compilado y paridad TypeScript/Deno.
+**Aún falta una batería conversacional con casos reales**, en particular una
+respuesta inválida no bloqueante, una mezcla de opción descalificante y válida,
+una rama de siete preguntas y una consulta de catálogo intercalada con el árbol.
+Publicar el prompt por sí solo no demuestra que el modelo lo cumpla en todos
+los turnos.
 
-1. **Una pregunta NO bloqueante sin coincidencia puede calificar a un lead que
-   no contestó.** Sin coincidencia en una pregunta no bloqueante manda a
-   FIN DE RAMA de inmediato (§5.0); y toda rama que termina sin pasar por
-   `DESCALIFICA` dispara `PLANTILLA_LEAD_CALIFICADO` (§5.1, regla de
-   `DEFINICION_OPERATIVA_SQL_v1.0.md` §9). Combinadas: un lead que ignoró la
-   pregunta recibe el mismo mensaje que uno que sí calificó.
-2. **El tope cortando a mitad de rama no tiene regla explícita.** Cuando el
-   asistente se detiene por el tope (§5.4, aviso 2) no hay FIN DE RAMA, y
-   ninguna instrucción del bloque dice si corresponde enviar
-   `PLANTILLA_LEAD_CALIFICADO` en ese caso — queda al criterio del modelo, no
-   es determinista.
-3. **Contradicción en `multi_choice`** (§5.1): "manda la opción que aparezca
-   PRIMERO en la lista" compite con "solo descalifica si TODAS las elegidas
-   descalifican". Si la primera opción marcada descalifica y otra de las
-   elegidas continúa, las dos reglas piden desenlaces distintos y no hay
-   desempate.
+**Límite de arquitectura:** hoy las transiciones se ejecutan por instrucción
+al modelo, no por un estado persistido que verifique cada respuesta antes de
+permitir agenda. `bre.lead_qualifying_answers` registra capturas confirmadas,
+pero no es el controlador del árbol. Para una garantía fuerte de que P1 →
+destino → fin/descarte se cumpla en cada turno, el siguiente cambio debe mover
+el cursor de pregunta y la selección de opción a un orquestador determinista
+en runtime, persistido por conversación y por solicitud de agendamiento. La IA
+puede interpretar respuestas libres y redactar mensajes; el orquestador debe
+decidir la transición y bloquear la agenda mientras una rama siga pendiente.
 
 ## 6. n8n
 

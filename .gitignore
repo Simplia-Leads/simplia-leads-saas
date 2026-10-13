@@ -77,6 +77,7 @@ supabase/.temp/
 # Respaldos locales de workflows n8n descargados antes de editarlos por API
 # (scripts/n8n_*.py) — pueden contener tokens/config operativa, no se versionan.
 scripts/.n8n_backups/
+scripts/.qualification_backups/
 
 # Renders y salidas intermedias de la generación de documentos (scripts de
 # docs_generation): se regeneran desde el script, no aportan nada versionadas y

@@ -109,8 +109,10 @@ export const EMOJI_MODE_OPTIONS = [
 
 export const normalizeLeadCaptureFieldLabel = (field: BreLeadCaptureFieldV1): BreLeadCaptureFieldV1 => ({
     ...field,
-    captureTiming: field.enabled && field.captureTiming === "conversation_start" ? "conversation_start" : "when_scheduling",
-    blocksEarlyFlow: Boolean(field.enabled && field.required && field.captureTiming === "conversation_start" && field.blocksEarlyFlow),
+    captureTiming: field.enabled && ["full_name", "national_id"].includes(field.fieldKey) && field.captureTiming === "conversation_start" ? "conversation_start" : "when_scheduling",
+    blocksEarlyFlow: Boolean(field.enabled && field.required && ["full_name", "national_id"].includes(field.fieldKey) && field.captureTiming === "conversation_start" && field.blocksEarlyFlow),
+    valueType: field.fieldKey === "custom" && !["text", "number"].includes(field.valueType || "text") ? "text" : field.valueType,
+    choiceOptions: field.fieldKey === "custom" ? [] : field.choiceOptions,
     label: field.fieldKey === "full_name"
         ? "Nombre completo"
         : field.fieldKey === "phone"
@@ -920,9 +922,18 @@ export const validateLeadCaptureFields = (fields: BreLeadCaptureFieldV1[], objec
     const enabled = fields.filter((field) => field.enabled);
     if (!enabled.length) errors.push("Activa al menos un dato para capturar.");
     enabled.forEach((field) => {
+        if (field.valueType === "file") errors.push("La recepción de archivos está deshabilitada por ahora.");
         if (!field.label.trim()) errors.push("Cada campo activo necesita una etiqueta visible.");
         if (field.fieldKey === "custom" && !field.customKey?.trim()) errors.push("El campo personalizado necesita una clave interna.");
+        if (field.fieldKey === "custom" && field.customKey && !/^[a-z][a-z0-9_]{1,39}$/.test(field.customKey)) {
+            errors.push(`La clave «${field.customKey}» debe tener de 2 a 40 letras minúsculas, números o guion bajo.`);
+        }
+        if (field.valueType === "choice" && (field.choiceOptions?.filter(Boolean).length ?? 0) < 2) {
+            errors.push(`El campo «${field.label}» necesita al menos dos opciones.`);
+        }
     });
+    const keys = enabled.map((field) => field.fieldKey === "custom" ? field.customKey : field.fieldKey);
+    if (new Set(keys).size !== keys.length) errors.push("No repitas la clave de un dato del lead.");
     return errors;
 };
 

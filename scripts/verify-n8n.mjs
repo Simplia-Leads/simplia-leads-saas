@@ -31,6 +31,20 @@ const CAMPAIGNS_ID = "ATNXwyxqaiQCwUWG";
 /** Cada regla dice qué debe cumplirse y por qué, para que un fallo se entienda sin buscar. */
 const REGLAS = [
     {
+        id: "Cobros en el chat pausado sin afectar citas normales",
+        soloEn: "citas",
+        porque: "El tab Cobros está en Próximamente. El bot no debe volver a pedir anticipos por una configuración o prompt publicado antiguo.",
+        check: (w) => {
+            const resolve = nodo(w, "Resolve Business").parameters.query ?? "";
+            const gate = nodo(w, "PAYMENT_GATE").parameters.conditions.conditions[0];
+            const renderer = nodo(w, "RENDER_PROMPT_FROM_DB").parameters.jsCode ?? "";
+            return resolve.includes("false as payment_enabled")
+                && gate.leftValue === "={{ false }}"
+                && renderer.includes("CHAT_COBROS_PAUSED_2026_10_12")
+                && renderer.includes("withoutChatCobros(promptBase)");
+        },
+    },
+    {
         id: "§Microsoft proveedores de correo/calendario resueltos",
         ambos: true,
         porque: "Microsoft 365 se decide en runtime por organización. Sin estos campos en Resolve Business y Variables, el bot seguiría usando Google aunque el negocio haya activado Outlook o Teams.",
@@ -57,7 +71,7 @@ const REGLAS = [
             const emailNodes = w.nodes.filter((node) =>
                 typeof node.parameters?.jsCode === "string"
                 && node.parameters.jsCode.includes("gmail.googleapis.com/gmail/v1/users/me/messages/send"));
-            return emailNodes.length === 5 && emailNodes.every((node) => {
+            return emailNodes.length === 6 && emailNodes.every((node) => {
                 const code = node.parameters.jsCode;
                 const graphIndex = code.indexOf("https://graph.microsoft.com/v1.0/me/sendMail");
                 const microsoftBlock = graphIndex >= 0 ? code.slice(Math.max(0, graphIndex - 1600), graphIndex + 1800) : "";
@@ -132,16 +146,18 @@ const REGLAS = [
     {
         id: "§20 Meta CAPI solo se llama si está configurado",
         ambos: true,
-        porque: "Meta CAPI es OPCIONAL (SL-PMO-014). Sin este IF, 'CAPI meta' se dispara igual para un negocio sin configurar: la URL sale '.../v20.0/null/events', Meta responde 400, el nodo revienta y salta una alerta falsa de soporte en CADA cita.",
+        porque: "Meta CAPI es opcional por negocio. El gate debe comprobar configuración activa y conjunto principal; el endpoint vuelve a verificar token, plan y estado antes de enviar.",
         check: (w) => {
             const gate = nodo(w, "META_CAPI_GATE");
             const expresiones = JSON.stringify(gate.parameters?.conditions?.conditions ?? []);
-            // El gate mira los dos campos, y es el único que alimenta al payload.
+            // El gate mira el conjunto y el estado del negocio, nunca un token expuesto a n8n.
             return /meta_capi_dataset_id/.test(expresiones)
-                && /meta_capi_access_token/.test(expresiones)
+                && /meta_capi_enabled/.test(expresiones)
                 && w.connections?.META_CAPI_GATE?.main?.[0]?.[0]?.node === "payload Meta CAPI"
                 && (w.connections?.META_CAPI_GATE?.main?.[1] ?? []).length === 0
-                && alimentadores(w, "payload Meta CAPI").every((origen) => origen === "META_CAPI_GATE");
+                && alimentadores(w, "payload Meta CAPI").every((origen) => origen === "META_CAPI_GATE")
+                && nodo(w, "CAPI meta").disabled !== true
+                && nodo(w, "CAPI meta").onError === "continueRegularOutput";
         },
         detalle: (w) => `alimentan a payload Meta CAPI: ${alimentadores(w, "payload Meta CAPI").join(", ") || "nadie"}`,
     },
@@ -202,32 +218,36 @@ const REGLAS = [
     {
         id: "§5 el evento Meta sale de Variables, no de literales",
         ambos: true,
-        porque: "Si el dataset o el token vuelven a quedar escritos a mano en el nodo, TODOS los negocios mandarían sus conversiones a la cuenta de Meta de uno solo.",
+        porque: "El workflow debe enviar la identidad del negocio a la función interna. Esta resuelve el token, el conjunto de datos y el clic de WhatsApp sin exponer credenciales de Meta en n8n.",
         check: (w) => {
             const url = nodo(w, "CAPI meta").parameters.url ?? "";
             const payload = nodo(w, "payload Meta CAPI").parameters.jsCode ?? "";
-            return /meta_capi_dataset_id/.test(url)
-                && /meta_event_source_url/.test(payload)
-                && /meta_system_name/.test(payload);
+            const headers = JSON.stringify(nodo(w, "CAPI meta").parameters.headerParameters ?? {});
+            const query = nodo(w, "Resolve Business").parameters.query ?? "";
+            return /\/functions\/v1\/meta-capi-bot$/.test(url)
+                && /organizationId/.test(payload) && /conversationId/.test(payload)
+                && /x-bot-runtime-secret/.test(headers)
+                && /mcc\.enabled/.test(query)
+                && !/meta_capi_access_token/.test(query);
         },
     },
     {
         id: "§21 el RAG degrada en vez de dejar mudo al bot",
         ambos: true,
-        porque: "La consulta del catálogo está en el camino de CADA mensaje. Si un fallo de embeddings o cero resultados cortaran el flujo, el bot dejaría de responder a todo el mundo. Por eso el gate salta el RAG sin catálogo, la rama de error del embedding va directa a BOT_BUILD_REQUEST y RAG_SEARCH tiene alwaysOutputData.",
+        porque: "El RAG solo corre cuando aporta a la consulta. Su bypass y su rama de error convergen en QUALIFICATION_OFFER_GATE antes de BOT_BUILD_REQUEST; un error de embeddings no puede dejar mudo al bot.",
         check: (w) => {
             const embed = nodo(w, "RAG_EMBED_QUERY");
             const search = nodo(w, "RAG_SEARCH");
             const gate = w.connections?.RAG_GATE?.main ?? [];
             return gate?.[0]?.[0]?.node === "RAG_EMBED_QUERY"
-                && gate?.[1]?.[0]?.node === "BOT_BUILD_REQUEST"
+                && gate?.[1]?.[0]?.node === "QUALIFICATION_OFFER_GATE"
                 && embed.onError === "continueErrorOutput"
-                && w.connections?.RAG_EMBED_QUERY?.main?.[1]?.[0]?.node === "BOT_BUILD_REQUEST"
+                && w.connections?.RAG_EMBED_QUERY?.main?.[1]?.[0]?.node === "QUALIFICATION_OFFER_GATE"
                 && search.alwaysOutputData === true
-                && alimentadores(w, "BOT_BUILD_REQUEST").every((origen) =>
+                && alimentadores(w, "QUALIFICATION_OFFER_GATE").every((origen) =>
                     ["RAG_GATE", "RAG_EMBED_QUERY", "RAG_SEARCH"].includes(origen));
         },
-        detalle: (w) => `alimentan a BOT_BUILD_REQUEST: ${alimentadores(w, "BOT_BUILD_REQUEST").join(", ") || "nadie"}`,
+        detalle: (w) => `alimentan a QUALIFICATION_OFFER_GATE: ${alimentadores(w, "QUALIFICATION_OFFER_GATE").join(", ") || "nadie"}`,
     },
     {
         id: "§21 el embedding lo paga el negocio, no Simplia",
@@ -454,10 +474,10 @@ const REGLAS = [
             const encadenados = nombres.slice(0, 3).every((n, i) =>
                 (w.connections[n]?.main?.[0] ?? [])[0]?.node === nombres[i + 1]);
             const desdeElInsert = (w.connections["create new appointment"]?.main?.[0] ?? []).map((s) => s.node);
-            // La rama de CAPI va PRIMERA a proposito: el orden de ejecucion v1
-            // respeta el array, asi que un fallo de Gmail no puede abortar la
-            // ejecucion antes de que salga el evento de conversion.
-            const ordenCorrecto = desdeElInsert[0] === "META_CAPI_GATE" && desdeElInsert.includes(nombres[0]);
+            const trasConfirmar = (w.connections["QUALIFICATION_CONFIRM_BOOKING"]?.main?.[0] ?? []).map((s) => s.node);
+            const ordenCorrecto = desdeElInsert.length === 1
+                && desdeElInsert[0] === "QUALIFICATION_CONFIRM_BOOKING"
+                && trasConfirmar[0] === "META_CAPI_GATE" && trasConfirmar.includes(nombres[0]);
             // Citas emite plano; copiar `.output.` de reuniones dejaria todos
             // los campos del correo vacios sin ningun error.
             const plano = nombres.slice(0, 3).every((n) =>
@@ -704,8 +724,10 @@ const REGLAS = [
             const pg = nodo(w, "QUALIFYING_BLOQUEANTE_NODES");
             const buildRequest = nodo(w, "BOT_BUILD_REQUEST").parameters.jsCode ?? "";
             const loadMemoryTargets = alimentadores(w, "QUALIFYING_BLOQUEANTE_NODES");
-            const gateTargets = alimentadores(w, "RAG_GATE");
-            const ragGateStillFeedsBuildRequest = alimentadores(w, "BOT_BUILD_REQUEST").includes("RAG_GATE");
+            const gateTargets = alimentadores(w, "QUALIFICATION_RUNTIME_ADVANCE");
+            const runtimeRoute = w.connections?.QUALIFICATION_RUNTIME_ROUTE?.main ?? [];
+            const ragGateStillFeedsBuildRequest = runtimeRoute?.[1]?.[0]?.node === "RAG_GATE"
+                && alimentadores(w, "BOT_BUILD_REQUEST").includes("QUALIFICATION_OFFER_GATE");
             return pg.type === "n8n-nodes-base.postgres"
                 && gate.type === "n8n-nodes-base.code"
                 && /qualifying_reinforcement/.test(gate.parameters.jsCode ?? "")
@@ -714,6 +736,7 @@ const REGLAS = [
                 && loadMemoryTargets.includes("BOT_LOAD_MEMORY") // cadena unica, no rama paralela
                 && !alimentadores(w, "RAG_GATE").includes("BOT_LOAD_MEMORY") // ya no conecta directo
                 && gateTargets.includes("QUALIFYING_ENFORCE_GATE")
+                && alimentadores(w, "QUALIFICATION_RUNTIME_ROUTE").includes("QUALIFICATION_RUNTIME_ADVANCE")
                 && ragGateStillFeedsBuildRequest; // la rama original sigue intacta
         },
     },
