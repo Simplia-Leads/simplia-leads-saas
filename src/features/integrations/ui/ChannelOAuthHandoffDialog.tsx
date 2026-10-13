@@ -27,20 +27,18 @@ const getErrorMessage = (error: unknown) =>
 
 /**
  * Conexión de Facebook, Instagram, TikTok (y WhatsApp Embedded Signup como
- * alternativa al formulario manual). Chatwoot no permite crear esos canales
- * por API — el alta es un OAuth que solo existe en su propia pantalla de
- * "Agregar bandeja". Este diálogo no hace ese OAuth: prepara el acceso
- * (eleva al usuario a administrador en Chatwoot, solo mientras dura esto),
- * lo manda a hacerlo él mismo en una pestaña nueva, y al volver reclama el
- * canal que haya creado y degrada el acceso de vuelta. Nunca hay ticket de
- * soporte de por medio.
+ * alternativa al formulario manual). No hay OAuth creable por API — el alta
+ * solo existe en la pantalla de "Agregar bandeja" de la propia plataforma.
+ * Este diálogo no hace ese OAuth: pide al backend un enlace que ya deja al
+ * navegador con una sesión activa (SSO sin password en self-hosted; la
+ * sesión ya guardada de la cuenta administradora en Cloud), lo abre en una
+ * pestaña nueva, y al volver reclama el canal que haya creado. Nunca se crea
+ * una cuenta nueva por conexión ni hay ticket de soporte de por medio.
  */
 export const ChannelOAuthHandoffDialog = ({ slug, label, open, onOpenChange, onConnected }: ChannelOAuthHandoffDialogProps) => {
     const [step, setStep] = useState<"intro" | "waiting">("intro");
     const [preparing, setPreparing] = useState(false);
     const [verifying, setVerifying] = useState(false);
-    const [agentEmail, setAgentEmail] = useState("");
-    const [isNewAgent, setIsNewAgent] = useState(false);
     const [error, setError] = useState("");
 
     const handleOpenChange = (next: boolean) => {
@@ -56,8 +54,6 @@ export const ChannelOAuthHandoffDialog = ({ slug, label, open, onOpenChange, onC
         setError("");
         try {
             const result = await prepareChannelOauthHandoff(slug);
-            setAgentEmail(result.agentEmail);
-            setIsNewAgent(result.isNewAgent);
             window.open(result.inboxWizardUrl, "_blank", "noopener,noreferrer");
             setStep("waiting");
         } catch (err) {
@@ -109,18 +105,9 @@ export const ChannelOAuthHandoffDialog = ({ slug, label, open, onOpenChange, onC
                     {step === "waiting" && (
                         <div className="space-y-3">
                             <p className="text-muted-foreground">
-                                Termina de conectar {label} en la pestaña que abrimos, con la cuenta correcta y
-                                completando el inicio de sesión que te pida.
+                                Termina de conectar {label} en la pestaña que abrimos. Si te pide iniciar sesión,
+                                espera unos segundos — normalmente queda resuelto solo.
                             </p>
-                            {isNewAgent && (
-                                <Alert>
-                                    <AlertDescription>
-                                        Es la primera vez que conectas un canal así: te llegó un correo de
-                                        invitación a <strong>{agentEmail}</strong>. Acéptalo y crea tu contraseña antes
-                                        de continuar — después de eso, la sesión queda guardada en esa pestaña.
-                                    </AlertDescription>
-                                </Alert>
-                            )}
                             <Button
                                 type="button"
                                 variant="outline"

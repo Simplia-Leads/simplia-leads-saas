@@ -434,6 +434,107 @@ export const updateChatwootAgentRole = async (
 export const buildInboxWizardUrl = (baseUrl: string, accountId: number): string =>
     `${baseUrl}/app/accounts/${accountId}/settings/inboxes/new`;
 
+// ---------------------------------------------------------------------------
+// Platform API (self-hosted ONLY) — SSO sin password para la cuenta
+// administradora que Simplia ya usa en cada Chatwoot del negocio.
+//
+// Verificado contra el código fuente real de Chatwoot (no contra su
+// documentación pública, que no detalla esto):
+//   - developers.chatwoot.com/contributing-guide/chatwoot-platform-apis.md
+//     dice textualmente "These APIs are available only on self-hosted
+//     Chatwoot installations" — Chatwoot Cloud (app.chatwoot.com) nunca
+//     expone esto a sus clientes porque ES Chatwoot Inc. quien es Super
+//     Admin de esa infraestructura compartida, no nosotros.
+//   - platform_controller.rb + access_token_auth_helper.rb: la Platform API
+//     se autentica con el MISMO header `api_access_token` que la API de
+//     cuenta normal (confirmado leyendo access_token_auth_helper.rb).
+//   - platform/api/v1/users_controller.rb: POST .../users busca el correo
+//     con `User.from_email` antes de crear nada — si YA existe un usuario
+//     con ese correo (el caso siempre, aquí: es el admin que Simplia ya
+//     tiene en ese Chatwoot), lo ADOPTA a esta Platform App sin duplicarlo
+//     ni mandarle ninguna invitación nueva. GET .../users/{id}/login
+//     devuelve `{url: user.generate_sso_link}` — un enlace de un solo uso
+//     que autentica el navegador sin pasar nunca por la pantalla de login.
+export interface ChatwootPlatformUser {
+    id: number;
+    email: string;
+}
+
+const toPlatformUser = (raw: UnknownRecord): ChatwootPlatformUser => ({
+    id: Number(raw.id),
+    email: String(raw.email ?? ""),
+});
+
+/**
+ * Adopta (o crea, si de verdad no existiera) el usuario de Platform API con
+ * este correo — nunca manda invitación cuando el correo ya existe, que es
+ * siempre el caso real aquí (es el admin que Simplia ya tiene en ese
+ * Chatwoot self-hosted).
+ */
+export const ensurePlatformUser = async (
+    baseUrl: string,
+    platformApiKey: string,
+    email: string,
+): Promise<ChatwootPlatformUser> => {
+    let response: Response;
+    try {
+        response = await timedFetch(`${baseUrl}/platform/api/v1/users`, {
+            method: "POST",
+            headers: jsonHeaders(platformApiKey),
+            body: JSON.stringify({ email, name: email }),
+        });
+    } catch (error) {
+        throw new ChatwootChannelsError(
+            "unreachable",
+            `No se pudo contactar la Platform API de Chatwoot (${describeError(error)}).`,
+        );
+    }
+    if (!response.ok) {
+        const body = await response.json().catch(() => ({} as UnknownRecord));
+        throw new ChatwootChannelsError(
+            classifyStatus(response.status),
+            `La Platform API de Chatwoot rechazó la solicitud: ${cleanFirstMessage(body) || `HTTP ${response.status}`}.`,
+            response.status,
+        );
+    }
+    return toPlatformUser(asRecord(await response.json().catch(() => ({}))));
+};
+
+/**
+ * Enlace de un solo uso que autentica el navegador como este usuario sin
+ * password. `platformUserId` es el id devuelto por `ensurePlatformUser` —
+ * un id de Platform API, distinto del id de agente de la API de cuenta.
+ */
+export const getPlatformSsoLoginUrl = async (
+    baseUrl: string,
+    platformApiKey: string,
+    platformUserId: number,
+): Promise<string> => {
+    let response: Response;
+    try {
+        response = await timedFetch(`${baseUrl}/platform/api/v1/users/${platformUserId}/login`, {
+            headers: { api_access_token: platformApiKey },
+        });
+    } catch (error) {
+        throw new ChatwootChannelsError(
+            "unreachable",
+            `No se pudo obtener el enlace de acceso de la Platform API de Chatwoot (${describeError(error)}).`,
+        );
+    }
+    if (!response.ok) {
+        const body = await response.json().catch(() => ({} as UnknownRecord));
+        throw new ChatwootChannelsError(
+            classifyStatus(response.status),
+            `La Platform API de Chatwoot rechazó la solicitud de acceso: ${cleanFirstMessage(body) || `HTTP ${response.status}`}.`,
+            response.status,
+        );
+    }
+    const parsed = asRecord(await response.json().catch(() => ({})));
+    const ssoUrl = String(parsed.url ?? "");
+    if (!ssoUrl) throw new Error("La Platform API de Chatwoot no devolvió un enlace de acceso.");
+    return ssoUrl;
+};
+
 // Best-effort: an inbox with no assigned agents still works (conversations
 // just start unassigned), so a failure here must never fail channel creation.
 export const assignInboxAgents = async (

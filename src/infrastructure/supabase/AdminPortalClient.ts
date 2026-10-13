@@ -221,6 +221,28 @@ export const adminUpdateChatwootOauthAppsStatus = async (
     if (!result.ok) throw new Error(result.error || "No se pudo actualizar el estado de las Apps de OAuth.");
 };
 
+/**
+ * Guarda el correo (y, según el tipo de instancia, el password de Cloud o la
+ * clave de Platform API de self-hosted) de la cuenta administradora que
+ * Simplia YA tiene en el Chatwoot de este negocio — nunca crea una cuenta
+ * nueva. Habilita /integraciones a conectar Facebook/Instagram/TikTok/
+ * WhatsApp Embedded Signup sin crear ningún agente de Chatwoot.
+ */
+export const adminSaveChatwootAdminLogin = async (
+    targetOrganizationId: string,
+    adminEmail: string,
+    secrets: { adminPassword?: string; platformApiKey?: string },
+): Promise<void> => {
+    const result = await invokeAuthenticatedFunction<BaseResponse>(FUNCTION_NAME, {
+        action: "admin_save_chatwoot_admin_login",
+        targetOrganizationId,
+        adminEmail,
+        ...(secrets.adminPassword ? { adminPassword: secrets.adminPassword } : {}),
+        ...(secrets.platformApiKey ? { platformApiKey: secrets.platformApiKey } : {}),
+    });
+    if (!result.ok) throw new Error(result.error || "No se pudo guardar la cuenta administradora de Chatwoot.");
+};
+
 /** Guarda o reemplaza únicamente la clave OpenAI de la aplicación de Simplia. */
 export const adminSaveAppOpenAiKey = async (
     targetOrganizationId: string,

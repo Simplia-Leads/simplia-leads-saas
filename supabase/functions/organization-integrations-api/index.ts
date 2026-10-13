@@ -21,6 +21,8 @@ import {
     createChatwootAgent,
     updateChatwootAgentRole,
     buildInboxWizardUrl,
+    ensurePlatformUser,
+    getPlatformSsoLoginUrl,
     ChatwootChannelsError,
 } from "../_shared/chatwoot-channels.ts";
 import {
@@ -93,6 +95,7 @@ const ORG_INTEGRATIONS_ACTION_CAPABILITIES: Record<string, InternalCapability[]>
     admin_get_status: CLIENTS_READ,
     admin_save_chatwoot_credentials: CLIENTS_WRITE_OR_TECHNICAL,
     admin_update_chatwoot_oauth_apps_status: CLIENTS_WRITE_OR_TECHNICAL,
+    admin_save_chatwoot_admin_login: CLIENTS_WRITE_OR_TECHNICAL,
     admin_save_app_openai_key: CLIENTS_WRITE_OR_TECHNICAL,
     admin_save_whatsapp_group: CLIENTS_WRITE_OR_TECHNICAL,
     admin_remove_whatsapp_group: CLIENTS_WRITE_OR_TECHNICAL,
@@ -395,13 +398,20 @@ const getStatusForOrg = async (supabase: SupabaseClient, supabaseUrl: string, or
     const [{ data: mapping }, { data: dashboardActive }] = await Promise.all([
         supabase
             .from("organization_chatwoot_accounts")
-            .select("chatwoot_account_id, chatwoot_base_url, webhook_route_token, meta_oauth_app_ready, tiktok_oauth_app_ready")
+            .select("chatwoot_account_id, chatwoot_base_url, chatwoot_admin_email, webhook_route_token, meta_oauth_app_ready, tiktok_oauth_app_ready")
             .eq("organization_id", organizationId)
             .maybeSingle(),
         supabase.rpc("organization_has_operational_access", {
             p_organization_id: organizationId,
         }),
     ]);
+
+    const chatwootAdminEmail = cleanText((mapping as UnknownRecord | null)?.chatwoot_admin_email) || null;
+    const isSelfHostedOrg = Boolean(cleanText((mapping as UnknownRecord | null)?.chatwoot_base_url));
+    const { data: chatwootAdminLoginSecretSet } = await supabase.rpc("has_organization_secret", {
+        p_organization_id: organizationId,
+        p_secret_key: isSelfHostedOrg ? "chatwoot_platform_api_key" : "chatwoot_admin_password",
+    });
 
     const googleCalendarCredentialSaved = Boolean(gcalClientIdSet.data && gcalClientSecretSet.data);
     const googleCalendarConnected = cleanText((gcalIntegrationRow.data as UnknownRecord | null)?.metadata?.status) === "connected";
@@ -467,6 +477,11 @@ const getStatusForOrg = async (supabase: SupabaseClient, supabaseUrl: string, or
         // compartido siempre trae su propia Meta App/TikTok App lista.
         metaOauthAppReady: !cleanText((mapping as UnknownRecord | null)?.chatwoot_base_url) || (mapping as UnknownRecord | null)?.meta_oauth_app_ready === true,
         tiktokOauthAppReady: !cleanText((mapping as UnknownRecord | null)?.chatwoot_base_url) || (mapping as UnknownRecord | null)?.tiktok_oauth_app_ready === true,
+        // Correo de la cuenta administradora que Simplia ya usa en este
+        // Chatwoot, y si ya se guardó el password (Cloud) o la clave de
+        // Platform API (self-hosted) que ese correo necesita.
+        chatwootAdminEmail,
+        chatwootAdminLoginConfigured: Boolean(chatwootAdminEmail) && Boolean(chatwootAdminLoginSecretSet),
         dashboardActive: Boolean(dashboardActive) && chatwootAccountMapped,
         webhookConfigured: Boolean(webhookSecretSet.data),
         webhookUrl: webhookSecretSet.data
@@ -838,7 +853,7 @@ const saveChatwootCredentialsForOrg = async (
 const resolveOrgChatwootAccess = async (supabase: SupabaseClient, organizationId: string) => {
     const { data: mapping } = await supabase
         .from("organization_chatwoot_accounts")
-        .select("chatwoot_account_id, chatwoot_base_url, meta_oauth_app_ready, tiktok_oauth_app_ready")
+        .select("chatwoot_account_id, chatwoot_base_url, chatwoot_admin_email, meta_oauth_app_ready, tiktok_oauth_app_ready")
         .eq("organization_id", organizationId)
         .maybeSingle();
     const accountId = normalizeAccountId((mapping as UnknownRecord | null)?.chatwoot_account_id);
@@ -864,6 +879,10 @@ const resolveOrgChatwootAccess = async (supabase: SupabaseClient, organizationId
         isSelfHosted,
         metaOauthAppReady: !isSelfHosted || (mapping as UnknownRecord)?.meta_oauth_app_ready === true,
         tiktokOauthAppReady: !isSelfHosted || (mapping as UnknownRecord)?.tiktok_oauth_app_ready === true,
+        // Correo de la cuenta administradora que Simplia ya usa en este
+        // Chatwoot — la misma con la que se aprovisionaron etiquetas/
+        // atributos/webhooks al activar. Null hasta que /admin la capture.
+        adminEmail: cleanText((mapping as UnknownRecord | null)?.chatwoot_admin_email) || null,
     };
 };
 
@@ -2159,17 +2178,64 @@ serve(async (req) => {
                         }, { status: 409 }),
                     };
                 }
-                const email = profile.email;
-                if (!email) {
-                    return { response: jsonResponse({ ok: false, error: "No se pudo identificar tu correo para conectar el canal." }, { status: 400 }) };
+                // Reutiliza SIEMPRE la cuenta administradora que Simplia ya
+                // tiene en este Chatwoot (la misma con la que se aprovisionaron
+                // etiquetas/atributos/webhooks al activar) — nunca se crea un
+                // agente nuevo por conexión ni se liga a quien pulsó el botón.
+                const adminEmail = access.adminEmail;
+                if (!adminEmail) {
+                    return {
+                        response: jsonResponse({
+                            ok: false,
+                            error: "Falta configurar el correo del administrador de Chatwoot de este negocio. Escríbenos desde Ayuda.",
+                        }, { status: 409 }),
+                    };
                 }
 
-                let agent = await findChatwootAgentByEmail(access.baseUrl, access.accountId, access.apiToken, email);
+                // Self-hosted: SSO de Platform API, sin password — Chatwoot
+                // documenta esto como exclusivo de self-hosted (no existe para
+                // Cloud compartido).
+                if (access.isSelfHosted) {
+                    const { data: platformApiKeyValue } = await supabase.rpc("get_organization_secret", {
+                        p_organization_id: profile.organizationId,
+                        p_secret_key: "chatwoot_platform_api_key",
+                    });
+                    const platformApiKey = cleanText(platformApiKeyValue);
+                    if (!platformApiKey) {
+                        return {
+                            response: jsonResponse({
+                                ok: false,
+                                error: "Falta configurar el acceso de Platform API de esta instancia de Chatwoot. Escríbenos desde Ayuda.",
+                            }, { status: 409 }),
+                        };
+                    }
+                    const platformUser = await ensurePlatformUser(access.baseUrl, platformApiKey, adminEmail);
+                    const ssoUrl = await getPlatformSsoLoginUrl(access.baseUrl, platformApiKey, platformUser.id);
+                    return {
+                        resourceType: "channel_oauth_handoff",
+                        resourceId: slug,
+                        newValue: { mechanism: "platform_sso", adminEmail },
+                        response: jsonResponse({
+                            ok: true,
+                            inboxWizardUrl: ssoUrl,
+                            agentEmail: adminEmail,
+                            isNewAgent: false,
+                        }),
+                    };
+                }
+
+                // Cloud: no hay Platform API. Se asegura que esa cuenta
+                // administradora ya sea agente de ESTE account (puede no
+                // serlo si Simplia nunca la añadió a este sub-account en
+                // particular) y se queda como administrador de forma
+                // permanente — nunca se degrada ni se crea una cuenta nueva
+                // en conexiones futuras.
+                let agent = await findChatwootAgentByEmail(access.baseUrl, access.accountId, access.apiToken, adminEmail);
                 let isNewAgent = false;
                 if (!agent) {
                     agent = await createChatwootAgent(access.baseUrl, access.accountId, access.apiToken, {
-                        name: email,
-                        email,
+                        name: adminEmail,
+                        email: adminEmail,
                         role: "administrator",
                     });
                     isNewAgent = true;
@@ -2180,11 +2246,11 @@ serve(async (req) => {
                 return {
                     resourceType: "channel_oauth_handoff",
                     resourceId: slug,
-                    newValue: { agentEmail: email, isNewAgent },
+                    newValue: { mechanism: "cloud_admin_login", adminEmail, isNewAgent },
                     response: jsonResponse({
                         ok: true,
                         inboxWizardUrl: buildInboxWizardUrl(access.baseUrl, access.accountId),
-                        agentEmail: email,
+                        agentEmail: adminEmail,
                         isNewAgent,
                     }),
                 };
@@ -2233,16 +2299,11 @@ serve(async (req) => {
                     }
                 }
 
-                // Degradar siempre, haya o no canal nuevo: si el negocio abrió
-                // Chatwoot y no terminó el OAuth, la cuenta no debe quedar con un
-                // administrador de más hasta la próxima vez que lo intente.
-                const email = profile.email;
-                if (email) {
-                    const agent = await findChatwootAgentByEmail(access.baseUrl, access.accountId, access.apiToken, email);
-                    if (agent && agent.role === "administrator") {
-                        await updateChatwootAgentRole(access.baseUrl, access.accountId, access.apiToken, agent.id, "agent");
-                    }
-                }
+                // No se degrada ningún rol: la cuenta administradora que se usó
+                // para conectar es la MISMA que Simplia ya tiene siempre en
+                // este Chatwoot (self-hosted no crea agente alguno — usa SSO de
+                // Platform API; Cloud la deja de administrador para siempre),
+                // así que no hay ninguna ventana de privilegio temporal que cerrar.
 
                 return {
                     resourceType: "channel_oauth_handoff",
@@ -2944,6 +3005,45 @@ serve(async (req) => {
                 .update(update as never)
                 .eq("organization_id", targetOrganizationId);
             if (error) throw new Error(error.message);
+            return jsonResponse({ ok: true });
+        }
+
+        // Guarda el correo (y, según el tipo de instancia, el password o la
+        // clave de Platform API) de la cuenta administradora que Simplia YA
+        // tiene en el Chatwoot de este negocio — la misma con la que se
+        // aprovisionaron etiquetas/atributos/webhooks al activar. Nunca se
+        // crea una cuenta nueva: esto solo registra la que ya existe para que
+        // /integraciones pueda usarla al conectar Facebook/Instagram/TikTok/
+        // WhatsApp Embedded Signup sin crear ningún agente.
+        if (action === "admin_save_chatwoot_admin_login") {
+            const targetOrganizationId = cleanText(body.targetOrganizationId);
+            const adminEmail = cleanText(body.adminEmail).toLowerCase();
+            const adminPassword = cleanText(body.adminPassword);
+            const platformApiKey = cleanText(body.platformApiKey);
+            if (!targetOrganizationId || !adminEmail) {
+                return jsonResponse({ ok: false, error: "targetOrganizationId y adminEmail son obligatorios." }, { status: 400 });
+            }
+            const { error: emailError } = await supabase
+                .from("organization_chatwoot_accounts")
+                .update({ chatwoot_admin_email: adminEmail } as never)
+                .eq("organization_id", targetOrganizationId);
+            if (emailError) throw new Error(emailError.message);
+            if (adminPassword) {
+                const { error } = await supabase.rpc("set_organization_secret", {
+                    p_organization_id: targetOrganizationId,
+                    p_secret_key: "chatwoot_admin_password",
+                    p_secret_value: adminPassword,
+                });
+                if (error) throw new Error(`Password del admin de Chatwoot: ${error.message}`);
+            }
+            if (platformApiKey) {
+                const { error } = await supabase.rpc("set_organization_secret", {
+                    p_organization_id: targetOrganizationId,
+                    p_secret_key: "chatwoot_platform_api_key",
+                    p_secret_value: platformApiKey,
+                });
+                if (error) throw new Error(`Clave de Platform API: ${error.message}`);
+            }
             return jsonResponse({ ok: true });
         }
 

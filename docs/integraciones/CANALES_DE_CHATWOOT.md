@@ -3,8 +3,8 @@
 | Campo | Valor |
 |-------|-------|
 | Estado | Implementado y desplegado en producción |
-| Versión | 3.1 |
-| Fecha | 12 de octubre de 2026 |
+| Versión | 4.0 |
+| Fecha | 13 de octubre de 2026 |
 | Responsable | Simplia — Producto y Tecnología |
 | Audiencia | Producto, Soporte/Operaciones, Desarrollo |
 | Decisión de producto | `docs/business/SL-PMO-013_Conexion_Asistida_Canales_Meta_v1.0.md` (el modelo de ticket que describía quedó superado — ver §0) |
@@ -22,7 +22,8 @@ Módulo cliente en `/integraciones` (sidebar, solo `company_owner` / `company_ad
 | 2.0 | 2026-08-12 | Catálogo de 6 canales, descubrimiento de inboxes desconocidos, WhatsApp autoservicio, conexión asistida de Facebook/Instagram/TikTok (vía ticket de soporte + Simplia), salud por canal y reconexión. |
 | 2.1 | 2026-08-12 | Runbook operativo de la conexión asistida, requisitos por canal, guía de diagnóstico, receta para añadir un canal nuevo y contrato de la API. |
 | **3.0** | **2026-10-07** | **Se retira el modelo de ticket.** Facebook, Instagram y TikTok (y WhatsApp como alternativa a su formulario manual) pasan a un mecanismo de **enlace directo a Chatwoot**: el negocio hace el OAuth él mismo en la pantalla real de Chatwoot, sin que Simplia intervenga. Nuevo prerequisito documentado para self-hosted (Meta App/TikTok App por instancia) y los dos flags que lo controlan. |
-| **3.1** | **2026-10-12** | **Se invierte la prioridad de WhatsApp.** El botón principal "Conectar" ahora abre el enlace a Chatwoot (Embedded Signup, misma pantalla real) primero — igual que Facebook/Instagram/TikTok — y el formulario manual con IDs de Meta Cloud API queda como alternativa con su propio enlace. Antes era al revés. Si el enlace no está listo (self-hosted sin la Meta App registrada), el botón principal cae automáticamente al formulario manual. |
+| 3.1 | 2026-10-12 | Se invierte la prioridad de WhatsApp. El botón principal "Conectar" ahora abre el enlace a Chatwoot (Embedded Signup, misma pantalla real) primero — igual que Facebook/Instagram/TikTok — y el formulario manual con IDs de Meta Cloud API queda como alternativa con su propio enlace. Antes era al revés. Si el enlace no está listo (self-hosted sin la Meta App registrada), el botón principal cae automáticamente al formulario manual. |
+| **4.0** | **2026-10-13** | **Se retira la creación/elevación de agentes.** El negocio pidió explícitamente no crear ningún agente nuevo (ni ligado a quien conecta, ni "de servicio") al pulsar "Conectar" — en su lugar, se reutiliza la cuenta administradora que Simplia YA tiene en cada Chatwoot del negocio (la misma con la que se aprovisionaron etiquetas/atributos/webhooks al activar). **Self-hosted**: SSO sin password vía Platform API de Chatwoot (`GET /platform/api/v1/users/{id}/login`) — documentado por Chatwoot como exclusivo de self-hosted; solo necesita el correo del admin, nunca el password. **Cloud**: no hay Platform API, así que se reutiliza/eleva esa misma cuenta como agente (nunca se crea una nueva por conexión, nunca se degrada) y se guarda su password solo como respaldo para el caso raro de que la sesión del navegador haya expirado. Esto también cierra el bug real "Account limit exceeded" (Chatwoot rechazando crear un agente nuevo por límite de licencias) — nunca se consume un cupo nuevo. Nuevos campos: `organization_chatwoot_accounts.chatwoot_admin_email` + vault `chatwoot_admin_password`/`chatwoot_platform_api_key`, capturados desde `/admin` → Suscripciones → Conexión de Chatwoot. |
 
 ---
 
@@ -81,17 +82,23 @@ La v2.1 descartó construir esto porque "el negocio nunca ve Chatwoot" era un pr
 | **Seguir con el ticket de Simplia** | Es exactamente lo que se pidió eliminar: el negocio no podía conectar ni desconectar por sí mismo. |
 | **Enlazar al negocio a la pantalla real de Chatwoot (lo que se construyó)** | Reutiliza el OAuth YA aprobado de Chatwoot (Cloud) sin esperar ninguna revisión externa. El costo es mostrar una pantalla de Chatwoot al negocio — mitigado en §2.2. |
 
-### 2.2 Mecanismo y su mitigación de seguridad
+### 2.2 Mecanismo (v4.0): reutilizar la cuenta administradora que Simplia ya tiene — nunca crear un agente nuevo
 
-Crear una bandeja en Chatwoot es una acción de **Configuración**, que Chatwoot restringe al rol `administrator` — un agente normal (`agent`) no puede. El negocio no tiene ningún usuario de Chatwoot propio (nunca lo tuvo). El mecanismo:
+Crear una bandeja en Chatwoot es una acción de **Configuración**, que Chatwoot restringe al rol `administrator`. La versión 3.x resolvía esto creando/elevando un agente ligado al correo de quien pulsaba "Conectar" — el negocio pidió explícitamente eliminar eso: ni un agente ligado al usuario del negocio, ni un agente "de servicio" desechable. En su lugar se reutiliza la **cuenta administradora que Simplia YA tiene** en ese Chatwoot — la misma con la que se aprovisionaron etiquetas/atributos/webhooks al activar — guardada ahora en `organization_chatwoot_accounts.chatwoot_admin_email`.
 
-1. **`prepare_channel_oauth_handoff({channelType})`**: busca un agente de Chatwoot con el correo del usuario que llama; si no existe, lo crea con rol `administrator` (Chatwoot le manda su propio correo de invitación para fijar contraseña — primera vez únicamente); si existe con un rol menor, lo eleva a `administrator`. Devuelve la URL real de la pantalla de Chatwoot donde se agrega una bandeja.
-2. El negocio abre esa pantalla en una pestaña nueva, inicia sesión (la primera vez, acepta la invitación de Chatwoot) y hace el OAuth del canal él mismo.
-3. **`claim_channel_oauth_handoff({channelType})`**: relee los inboxes de esa cuenta, encuentra los del tipo pedido que todavía no tienen fila de procedencia en `organization_channels`, los reclama (misma tabla que usan WhatsApp/Telegram/Sitio web) — y **siempre**, haya o no canal nuevo, degrada ese agente de vuelta a `agent`.
+El mecanismo real se bifurca por tipo de instancia, verificado contra el código fuente oficial de Chatwoot (no contra supuestos):
 
-La ventana en la que ese usuario tiene privilegios de administrador en Chatwoot dura solo los minutos entre `prepare` y `claim` — nunca queda abierta. Una vez reclamado, el canal es indistinguible de uno autoservicio por API: tiene fila de procedencia, así que el botón de eliminar ya funciona sin tocar esa lógica (§7).
+**Self-hosted — SSO sin password, 100% invisible.** Chatwoot documenta textualmente (`developers.chatwoot.com/contributing-guide/chatwoot-platform-apis.md`): *"These APIs are available only on self-hosted Chatwoot installations."* No es que a Cloud le falte una función — Chatwoot Inc. es el Super Admin de su propia infraestructura compartida, y un cliente de Cloud nunca recibe ese nivel de acceso sobre la instancia de otro cliente (igual que un cliente de RDS no tiene SSH root al servidor). Confirmado en el código real (`platform/api/v1/users_controller.rb`): `POST /platform/api/v1/users` con un correo que **ya existe** no crea un agente duplicado ni manda invitación — lo busca por correo (`User.from_email`) y lo **adopta** a la Platform App de Simplia (creada una vez por instancia, vía `/super_admin/platform_apps`). `GET /platform/api/v1/users/{id}/login` devuelve entonces una URL de un solo uso (`generate_sso_link`) que autentica el navegador sin pasar nunca por la pantalla de login. Solo se necesita el **correo** del admin — nunca su password.
 
-> **Nunca se construyó, ni se necesitó, ningún mecanismo de SSO/Platform API de Chatwoot** para esto — ese camino existe en Chatwoot (`GET /platform/api/v1/users/{id}/login`) pero solo en self-hosted con acceso Super Admin, y solo sobre cuentas/usuarios creados por esa misma Platform API — no sirve para una cuenta ya existente creada por la vía normal. El mecanismo de arriba (crear/elevar un agente con la API normal de cuenta) funciona igual en Cloud y en self-hosted, sin ese requisito.
+1. `prepare_channel_oauth_handoff({channelType})`: `ensurePlatformUser()` adopta el correo administrador a la Platform App (sin duplicar, sin invitar) → `getPlatformSsoLoginUrl()` devuelve el enlace de un solo uso.
+2. El negocio abre esa pestaña, queda autenticado automáticamente, y navega a Configuración → Bandejas → Agregar bandeja (la misma pantalla de siempre) para hacer el OAuth del canal él mismo.
+3. `claim_channel_oauth_handoff({channelType})`: igual que antes — relee inboxes, reclama los nuevos. **Ya no degrada ningún rol**, porque nunca se creó ni se elevó ningún agente.
+
+**Cloud — se reutiliza/eleva la misma cuenta, nunca se crea una nueva por conexión.** Chatwoot Cloud no expone Platform API a sus clientes. Se busca el correo administrador como agente de esa cuenta (`findChatwootAgentByEmail`); si de verdad no es agente todavía de ese sub-account en particular, se añade UNA VEZ con rol `administrator` (evento de alta normal de un agente humano, no una creación recurrente); si ya existe con un rol menor, se eleva. A partir de ahí **se queda como administrador para siempre** — nunca se degrada, porque es la cuenta real de Simplia, no una prestada. `chatwoot_admin_password` se guarda solo como **respaldo** para el caso poco frecuente en que la sesión del navegador del negocio haya expirado (Chatwoot pide login de nuevo) — la credencial nunca se muestra al negocio en la UI, se resuelve del backend justo en el momento.
+
+> **Hallazgo real que esto cierra de raíz**: la v3.x, al crear un agente nuevo en CADA conexión, chocó en vivo con el límite de licencias de Chatwoot Cloud ("Account limit exceeded. Please purchase more licenses."). Como ahora nunca se crea un agente nuevo por conexión (solo se reutiliza/eleva una vez la misma cuenta administradora ya existente), ese bug desaparece estructuralmente, no se parchea.
+
+> **Verificación de device-verification de Chatwoot Cloud**: Chatwoot Cloud reta con un código de un solo uso enviado por correo cualquier login desde un navegador nunca visto (`spec/enterprise/controllers/enterprise/devise_overrides/device_verification_spec.rb`, activado de fábrica vía `DEVICE_VERIFICATION_ENABLED`). El código llega al correo de Simplia, no al del negocio. Una vez redimido, Chatwoot deja una cookie de dispositivo confiable (`cw_dv_<user_id>`) en ESE navegador que no vuelve a pedirlo — es un roce de **una sola vez por navegador del negocio**, no por conexión: la primera vez que un negocio usa un navegador nuevo, un agente de Simplia completa ese código junto con el negocio (2 minutos); después de eso, toda conexión futura desde esa misma máquina es 100% autoservicio. Self-hosted (Platform API) nunca dispara este reto.
 
 ---
 
@@ -187,11 +194,12 @@ Todas las acciones viven en `organization-integrations-api` (reutiliza `requireO
 |---|---|
 | `list_channels` | Todos los inboxes + salud + tier + `metaOauthAppReady`/`tiktokOauthAppReady` |
 | `create_telegram_channel` / `create_website_channel` / `create_whatsapp_channel` | API directa (`POST /inboxes`) |
-| `prepare_channel_oauth_handoff` | Eleva/crea el agente del negocio a `administrator`, devuelve la URL de "Agregar bandeja" |
-| `claim_channel_oauth_handoff` | Relee inboxes, reclama los nuevos del tipo pedido, degrada el agente de vuelta a `agent` |
+| `prepare_channel_oauth_handoff` | Self-hosted: SSO de Platform API con la cuenta admin (sin password). Cloud: reutiliza/eleva esa misma cuenta como agente (nunca crea una nueva por conexión). Devuelve la URL de acceso. |
+| `claim_channel_oauth_handoff` | Relee inboxes, reclama los nuevos del tipo pedido — ya no degrada ningún rol |
 | `reconnect_channel` | `PATCH /inboxes/{id}` — solo Telegram y WhatsApp manual, solo con procedencia propia |
 | `delete_channel` | `DELETE /inboxes/{id}` — cualquier canal con procedencia propia, sin importar si se creó por API o por enlace a Chatwoot |
 | `admin_update_chatwoot_oauth_apps_status` *(solo `/admin`)* | Marca que Simplia ya registró la Meta App/TikTok App de una instancia self-hosted |
+| `admin_save_chatwoot_admin_login` *(solo `/admin`)* | Guarda el correo (siempre) y el password de Cloud o la clave de Platform API de self-hosted (según corresponda) de la cuenta administradora que Simplia ya tiene en ese Chatwoot |
 
 Respuesta de `list_channels` (forma actual — ya sin `requests`):
 
@@ -231,7 +239,9 @@ Sin cambios — `ChatwootChannelsError` clasifica el fallo en `credentials_rejec
 
 `public.organization_channels` sigue respondiendo solo **«¿este inbox tiene procedencia desde SimpliaLeads?»** — nunca guarda nombre, URL ni credenciales. La diferencia con la v2.1: ahora un canal conectado por enlace a Chatwoot **también** obtiene su fila de procedencia (al reclamarlo), así que el botón de eliminar funciona para los seis canales por igual, sin ninguna excepción por cómo se conectaron.
 
-`public.organization_chatwoot_accounts.meta_oauth_app_ready` / `.tiktok_oauth_app_ready` (migración `20261007120000`) son los únicos datos nuevos — dos flags, sin secretos.
+`public.organization_chatwoot_accounts.meta_oauth_app_ready` / `.tiktok_oauth_app_ready` (migración `20261007120000`) — dos flags, sin secretos.
+
+`public.organization_chatwoot_accounts.chatwoot_admin_email` (migración `20261013120000`) — el correo de la cuenta administradora que Simplia ya tiene en ese Chatwoot, no es secreto. Vault `chatwoot_admin_password` (Cloud, respaldo poco frecuente) / `chatwoot_platform_api_key` (self-hosted, el `access_token` de la Platform App) — misma mecánica que `chatwoot_api_token`, capturados desde `/admin` → Suscripciones → Conexión de Chatwoot (acción `admin_save_chatwoot_admin_login`).
 
 ---
 
@@ -243,7 +253,7 @@ npm run check
 
 Tests propios: `tests/domain/channelCatalog.test.mjs`, `tests/domain/channelHealth.test.mjs`, `tests/features/channelCatalogParity.test.mjs`, `tests/features/integrationsModel.test.mjs`, `tests/domain/planTier.test.mjs`.
 
-**Verificación en vivo bloqueada el 2026-10-07**: antes de construir esto se intentó confirmar contra Test 3/Test 4 (self-hosted) que elevar un agente a `administrator` por API realmente habilita crear una bandeja (y que `agent` no puede), y la URL real de la pantalla de "Agregar bandeja" en la versión de Chatwoot que corren esas instancias. **Ambas instancias estaban caídas** (503 "no available server" hasta en la raíz del dominio — problema de infraestructura ajeno a este cambio) y el token de Railway disponible tampoco autenticó contra su API para reiniciarlas. Lo construido se apoya en la documentación oficial de Chatwoot (confirmada por dos fuentes independientes: la referencia de API y los artículos de ayuda — "Administrator: acceso completo a configuración" vs "Agent: solo gestiona conversaciones"), y la URL del wizard apunta a la pantalla general de Configuración → Bandejas (no a un sub-path con el canal preseleccionado, precisamente para no depender de adivinar una ruta exacta). **Pendiente**: la primera verificación real en navegador contra una instancia viva, y reiniciar Test 3/Test 4.
+**Verificación en vivo bloqueada el 2026-10-07 y todavía pendiente el 2026-10-13**: Test 3/Test 4 (self-hosted) estaban caídas (503 "no available server") cuando se construyó la v3.x, y el mecanismo v4.0 (Platform API/SSO self-hosted, agente reutilizado en Cloud) tampoco se ha probado contra una instancia real todavía. Lo construido se apoya en el código fuente oficial de Chatwoot, leído directamente (no en su documentación pública, que no detalla el header de autenticación de la Platform API ni el comportamiento exacto de adopción-por-correo): `platform_controller.rb`, `access_token_auth_helper.rb`, `platform/api/v1/users_controller.rb` y `sso_authenticatable.rb` del repositorio `chatwoot/chatwoot`. **Pendiente**: la primera verificación real en navegador contra una instancia self-hosted viva (crear la Platform App en `/super_admin/platform_apps`, guardar su `access_token` desde `/admin` → Conexión de Chatwoot, y confirmar que el enlace de SSO deja el navegador autenticado) y contra una cuenta Cloud real (confirmar que reutilizar/elevar el agente existente resuelve el error de licencias sin crear uno nuevo).
 
 ## 10. Pendiente
 

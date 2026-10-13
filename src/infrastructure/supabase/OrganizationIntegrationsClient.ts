@@ -51,6 +51,10 @@ export interface OrganizationIntegrationsStatus {
     metaOauthAppReady: boolean;
     /** Igual que metaOauthAppReady, pero para la TikTok Developer App. */
     tiktokOauthAppReady: boolean;
+    /** Correo de la cuenta administradora que Simplia ya usa en este Chatwoot — nunca una cuenta nueva por conexión. */
+    chatwootAdminEmail: string | null;
+    /** true si además del correo ya se guardó el password (Cloud) o la clave de Platform API (self-hosted) que ese correo necesita. */
+    chatwootAdminLoginConfigured: boolean;
 }
 
 interface StatusResponse {

@@ -21,6 +21,7 @@ import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { PasswordInput } from "@/shared/ui/forms/PasswordInput";
 import {
+    adminSaveChatwootAdminLogin,
     adminSaveChatwootCredentials,
     adminUpdateChatwootOauthAppsStatus,
     getOrganizationStatus,
@@ -51,6 +52,11 @@ export const ChatwootConnectionSection = ({ organizationId, organizationName, on
     const [manualAccountId, setManualAccountId] = useState("");
     const [apiToken, setApiToken] = useState("");
     const [error, setError] = useState("");
+
+    const [adminLoginOpen, setAdminLoginOpen] = useState(false);
+    const [adminEmail, setAdminEmail] = useState("");
+    const [adminPassword, setAdminPassword] = useState("");
+    const [platformApiKey, setPlatformApiKey] = useState("");
 
     const resolution = resolveChatwootActivationInput(chatwootUrl, manualAccountId);
     const isSelfHosted = resolution.mode === "self_hosted";
@@ -96,6 +102,28 @@ export const ChatwootConnectionSection = ({ organizationId, organizationName, on
             void queryClient.invalidateQueries({ queryKey });
         },
         onError: (err) => toast.error(err instanceof Error ? err.message : "No se pudo actualizar el estado de las Apps de OAuth."),
+    });
+
+    // Correo (siempre) + password de Cloud o clave de Platform API de
+    // self-hosted (según con qué instancia esté conectado este negocio) de
+    // la cuenta administradora que Simplia YA tiene en su Chatwoot — la
+    // misma con la que se aprovisionaron etiquetas/atributos/webhooks al
+    // activar. /integraciones la usa para conectar Facebook/Instagram/TikTok/
+    // WhatsApp Embedded Signup sin crear nunca un agente nuevo.
+    const adminLoginMutation = useMutation({
+        mutationFn: () => adminSaveChatwootAdminLogin(organizationId, adminEmail.trim(), {
+            ...(adminPassword.trim() ? { adminPassword: adminPassword.trim() } : {}),
+            ...(platformApiKey.trim() ? { platformApiKey: platformApiKey.trim() } : {}),
+        }),
+        onSuccess: () => {
+            toast.success("Cuenta administradora de Chatwoot guardada.");
+            setAdminLoginOpen(false);
+            setAdminEmail("");
+            setAdminPassword("");
+            setPlatformApiKey("");
+            void queryClient.invalidateQueries({ queryKey });
+        },
+        onError: (err) => toast.error(err instanceof Error ? err.message : "No se pudo guardar la cuenta administradora de Chatwoot."),
     });
 
     const canSubmit =
@@ -183,6 +211,94 @@ export const ChatwootConnectionSection = ({ organizationId, organizationName, on
                     )}
                 </div>
             ) : null}
+
+            {status?.chatwootConfigured && (
+                <div className="space-y-2 rounded-md border p-3 text-sm">
+                    <p className="text-xs text-muted-foreground">
+                        Cuenta administradora que Simplia ya usa en este Chatwoot (la misma con la que se
+                        aprovisionaron etiquetas/atributos/webhooks al activar). <code>/integraciones</code> la
+                        reutiliza para conectar Facebook/Instagram/TikTok/WhatsApp Embedded Signup sin crear nunca un
+                        agente nuevo.
+                    </p>
+                    <div className="flex items-center justify-between">
+                        <div>
+                            <p className="text-muted-foreground">Correo del administrador</p>
+                            <p className="font-medium">{status.chatwootAdminEmail || "—"}</p>
+                        </div>
+                        <Badge variant={status.chatwootAdminLoginConfigured ? "default" : "secondary"}>
+                            {status.chatwootAdminLoginConfigured ? "Configurada" : "Falta configurar"}
+                        </Badge>
+                    </div>
+                    <Button variant="outline" size="sm" onClick={() => setAdminLoginOpen((current) => !current)}>
+                        {status.chatwootAdminLoginConfigured ? "Cambiar cuenta administradora" : "Configurar cuenta administradora"}
+                    </Button>
+                    {adminLoginOpen && (
+                        <div className="space-y-3 rounded-md border p-3">
+                            <div className="space-y-2">
+                                <Label htmlFor={`admin-login-email-${organizationId}`}>Correo del administrador</Label>
+                                <Input
+                                    id={`admin-login-email-${organizationId}`}
+                                    type="email"
+                                    placeholder="admin@simpliaconsulting.com"
+                                    value={adminEmail}
+                                    onChange={(event) => setAdminEmail(event.target.value)}
+                                    disabled={adminLoginMutation.isPending}
+                                />
+                            </div>
+                            {status.chatwootBaseUrl ? (
+                                <div className="space-y-2">
+                                    <Label htmlFor={`admin-login-platform-key-${organizationId}`}>
+                                        Clave de Platform API (self-hosted)
+                                    </Label>
+                                    <PasswordInput
+                                        id={`admin-login-platform-key-${organizationId}`}
+                                        autoComplete="off"
+                                        value={platformApiKey}
+                                        onChange={(event) => setPlatformApiKey(event.target.value)}
+                                        disabled={adminLoginMutation.isPending}
+                                        revealLabel="Mostrar clave"
+                                        hideLabel="Ocultar clave"
+                                    />
+                                    <p className="text-xs text-muted-foreground">
+                                        El <code>access_token</code> de una Platform App creada una sola vez en el{" "}
+                                        <code>/super_admin/platform_apps</code> de esta instancia. Deja vacío si ya
+                                        está guardada y solo quieres cambiar el correo.
+                                    </p>
+                                </div>
+                            ) : (
+                                <div className="space-y-2">
+                                    <Label htmlFor={`admin-login-password-${organizationId}`}>
+                                        Password (solo respaldo para Cloud)
+                                    </Label>
+                                    <PasswordInput
+                                        id={`admin-login-password-${organizationId}`}
+                                        autoComplete="off"
+                                        value={adminPassword}
+                                        onChange={(event) => setAdminPassword(event.target.value)}
+                                        disabled={adminLoginMutation.isPending}
+                                        revealLabel="Mostrar password"
+                                        hideLabel="Ocultar password"
+                                    />
+                                    <p className="text-xs text-muted-foreground">
+                                        Solo se usa en el caso raro de que la sesión del navegador del negocio haya
+                                        expirado — nunca se le muestra al negocio. Deja vacío si ya está guardado y
+                                        solo quieres cambiar el correo.
+                                    </p>
+                                </div>
+                            )}
+                            <Button
+                                type="button"
+                                size="sm"
+                                disabled={!adminEmail.trim() || adminLoginMutation.isPending}
+                                onClick={() => adminLoginMutation.mutate()}
+                            >
+                                {adminLoginMutation.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                                Guardar
+                            </Button>
+                        </div>
+                    )}
+                </div>
+            )}
 
             <Button variant="outline" size="sm" onClick={() => setFormOpen((current) => !current)}>
                 <RefreshCw className="mr-2 h-4 w-4" />
