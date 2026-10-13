@@ -25,6 +25,7 @@ import { PasswordInput } from "@/shared/ui/forms/PasswordInput";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import {
     adminRetryTrialActivation,
+    adminSaveChatwootAdminLogin,
     adminSaveChatwootCredentials,
     listPendingActivations,
 } from "@/infrastructure/supabase/AdminPortalClient";
@@ -40,6 +41,9 @@ const ActivationForm = ({ row, onActivated }: { row: PendingActivationRow; onAct
     const [chatwootUrl, setChatwootUrl] = useState("");
     const [manualAccountId, setManualAccountId] = useState("");
     const [apiToken, setApiToken] = useState("");
+    const [adminEmail, setAdminEmail] = useState("");
+    const [adminPassword, setAdminPassword] = useState("");
+    const [platformApiKey, setPlatformApiKey] = useState("");
     // Clave de OpenAI de la APP: la crea Simplia en el Project propio de este
     // cliente (Simplia Leads SaaS - <Negocio>) y cubre reportes + Asistente de Ventas.
     // Es distinta de la clave del bot, que trae y paga el propio negocio.
@@ -73,6 +77,25 @@ const ActivationForm = ({ row, onActivated }: { row: PendingActivationRow; onAct
             if (dashboardActive) {
                 toast.success(`Dashboard de ${row.organizationName} activado`);
                 if (saveWarning) toast.warning(saveWarning, { duration: 12000 });
+                // Best-effort: si se dejó cargada la cuenta administradora que
+                // Simplia ya usa en este Chatwoot, se guarda ahora — habilita
+                // de inmediato el enlace sin agentes en /integraciones. No
+                // bloquea la activación si falta (se puede cargar después
+                // desde Suscripciones → Conexión de Chatwoot).
+                if (adminEmail.trim()) {
+                    try {
+                        await adminSaveChatwootAdminLogin(row.organizationId, adminEmail.trim(), {
+                            ...(adminPassword.trim() ? { adminPassword: adminPassword.trim() } : {}),
+                            ...(platformApiKey.trim() ? { platformApiKey: platformApiKey.trim() } : {}),
+                        });
+                    } catch (adminLoginError) {
+                        toast.error(
+                            adminLoginError instanceof Error
+                                ? `No se pudo guardar la cuenta administradora de Chatwoot: ${adminLoginError.message}`
+                                : "No se pudo guardar la cuenta administradora de Chatwoot.",
+                        );
+                    }
+                }
                 // Best-effort: si se pegó el link del grupo de WhatsApp dedicado,
                 // se registra como canal de soporte de esta empresa. Un fallo
                 // aquí no debe bloquear la activación, que ya ocurrió.
@@ -233,6 +256,78 @@ const ActivationForm = ({ row, onActivated }: { row: PendingActivationRow; onAct
                         ? "Se toma automáticamente de la URL self-hosted. Para cambiarlo, corrige la URL de arriba."
                         : "Chatwoot Cloud: escribe solo el número de la cuenta (por ejemplo, 1)."}
                 </p>
+            </div>
+            <div className="flex items-center gap-2 pt-2">
+                <h4 className="text-sm font-semibold text-foreground">Cuenta administradora</h4>
+                <span className="h-px flex-1 bg-border" />
+            </div>
+            <div className="space-y-3 rounded-lg border border-dashed p-3">
+                <p className="text-xs text-muted-foreground">
+                    La cuenta que Simplia ya usa como administradora de ESTE Chatwoot — la misma con la que se acaban
+                    de crear las etiquetas/atributos/webhooks de arriba. <code>/integraciones</code> la reutiliza para
+                    dejar al negocio conectar Facebook/Instagram/TikTok/WhatsApp Embedded Signup él mismo, sin que
+                    Simplia cree ningún agente nuevo. <strong>Opcional aquí</strong> — si no la tienes a mano ahora, el
+                    negocio queda igual activado y puedes cargarla después desde Suscripciones → Conexión de Chatwoot.
+                </p>
+                <div className="space-y-2">
+                    <Label htmlFor={`adminLoginEmail-${row.organizationId}`}>Correo del administrador</Label>
+                    <Input
+                        id={`adminLoginEmail-${row.organizationId}`}
+                        type="email"
+                        placeholder="admin@simpliaconsulting.com"
+                        value={adminEmail}
+                        onChange={(event) => setAdminEmail(event.target.value)}
+                        disabled={isPending}
+                    />
+                </div>
+                {isSelfHosted ? (
+                    <div className="space-y-2">
+                        <Label htmlFor={`platformApiKey-${row.organizationId}`}>Clave de Platform API</Label>
+                        <PasswordInput
+                            id={`platformApiKey-${row.organizationId}`}
+                            autoComplete="off"
+                            value={platformApiKey}
+                            onChange={(event) => setPlatformApiKey(event.target.value)}
+                            disabled={isPending}
+                            revealLabel="Mostrar clave"
+                            hideLabel="Ocultar clave"
+                        />
+                        <div className="text-xs text-muted-foreground space-y-1">
+                            <p>
+                                <strong className="text-foreground">No es una contraseña.</strong> Es un token que solo
+                                existe en Chatwoot self-hosted (Chatwoot Cloud no lo ofrece) y que deja autenticar al
+                                navegador del negocio sin pedirle nunca ni correo ni contraseña — ni código de
+                                verificación.
+                            </p>
+                            <p>
+                                <strong className="text-foreground">Dónde se consigue</strong>: entra con tu usuario
+                                Super Admin a <code>{resolution.baseUrl || "https://esa-instancia.com"}/super_admin/platform_apps</code>,
+                                crea una Platform App (un nombre cualquiera) si todavía no existe una para esta
+                                instancia, y copia el <code>access_token</code> que te muestra. Es <strong>uno por
+                                instancia</strong> — si dos negocios comparten la misma instancia self-hosted, es la
+                                misma clave para ambos, y solo hace falta crearla una vez.
+                            </p>
+                        </div>
+                    </div>
+                ) : (
+                    <div className="space-y-2">
+                        <Label htmlFor={`adminLoginPassword-${row.organizationId}`}>Password (solo respaldo)</Label>
+                        <PasswordInput
+                            id={`adminLoginPassword-${row.organizationId}`}
+                            autoComplete="off"
+                            value={adminPassword}
+                            onChange={(event) => setAdminPassword(event.target.value)}
+                            disabled={isPending}
+                            revealLabel="Mostrar password"
+                            hideLabel="Ocultar password"
+                        />
+                        <p className="text-xs text-muted-foreground">
+                            Chatwoot Cloud no ofrece el token de Platform API (es exclusivo de self-hosted), así que
+                            aquí sí se guarda el password real de esa cuenta — pero solo se usa en el caso raro de que
+                            la sesión del navegador del negocio haya expirado. Nunca se le muestra al negocio.
+                        </p>
+                    </div>
+                )}
             </div>
             <div className="flex items-center gap-2 pt-2">
                 <h4 className="text-sm font-semibold text-foreground">OpenAI</h4>

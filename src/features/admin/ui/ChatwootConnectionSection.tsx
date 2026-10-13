@@ -259,11 +259,23 @@ export const ChatwootConnectionSection = ({ organizationId, organizationName, on
                                         revealLabel="Mostrar clave"
                                         hideLabel="Ocultar clave"
                                     />
-                                    <p className="text-xs text-muted-foreground">
-                                        El <code>access_token</code> de una Platform App creada una sola vez en el{" "}
-                                        <code>/super_admin/platform_apps</code> de esta instancia. Deja vacío si ya
-                                        está guardada y solo quieres cambiar el correo.
-                                    </p>
+                                    <div className="text-xs text-muted-foreground space-y-1">
+                                        <p>
+                                            <strong className="text-foreground">No es una contraseña.</strong> Es un
+                                            token que solo existe en Chatwoot self-hosted (Chatwoot Cloud no lo
+                                            ofrece) y que deja autenticar al navegador del negocio sin pedirle nunca
+                                            ni correo ni contraseña.
+                                        </p>
+                                        <p>
+                                            <strong className="text-foreground">Dónde se consigue</strong>: entra con
+                                            tu usuario Super Admin a{" "}
+                                            <code>{status.chatwootBaseUrl}/super_admin/platform_apps</code>, crea una
+                                            Platform App si todavía no existe una para esta instancia, y copia el{" "}
+                                            <code>access_token</code> que te muestra. Es <strong>uno por
+                                            instancia</strong> (no por negocio) — solo hace falta crearla una vez. Deja
+                                            vacío si ya está guardada y solo quieres cambiar el correo.
+                                        </p>
+                                    </div>
                                 </div>
                             ) : (
                                 <div className="space-y-2">
@@ -280,8 +292,10 @@ export const ChatwootConnectionSection = ({ organizationId, organizationName, on
                                         hideLabel="Ocultar password"
                                     />
                                     <p className="text-xs text-muted-foreground">
-                                        Solo se usa en el caso raro de que la sesión del navegador del negocio haya
-                                        expirado — nunca se le muestra al negocio. Deja vacío si ya está guardado y
+                                        Chatwoot Cloud no ofrece el token de Platform API (es exclusivo de
+                                        self-hosted), así que aquí sí se guarda el password real de esa cuenta — pero
+                                        solo se usa en el caso raro de que la sesión del navegador del negocio haya
+                                        expirado. Nunca se le muestra al negocio. Deja vacío si ya está guardado y
                                         solo quieres cambiar el correo.
                                     </p>
                                 </div>
