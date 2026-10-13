@@ -35,10 +35,12 @@ import {
     toggleBotEnabled,
     updateBotSettingsModule,
     updateServiceHours,
+    updateResponseWait,
 } from '../infrastructure/BotSettingsClient';
 import { BotAssistantConfigSection } from './BotAssistantConfigSection';
 import { ObjectiveSwitchCard } from './ObjectiveSwitchCard';
 import { ServiceHoursForm } from './ServiceHoursForm';
+import { ResponseWaitForm } from './ResponseWaitForm';
 
 interface SaveFeedback {
     changedBlocks: string[];
@@ -59,6 +61,7 @@ export const SalesAssistantPage = () => {
     const [killSwitchOpen, setKillSwitchOpen] = useState(false);
     const [togglingBot, setTogglingBot] = useState(false);
     const [savingHours, setSavingHours] = useState(false);
+    const [savingWait, setSavingWait] = useState(false);
     const [diffVersionId, setDiffVersionId] = useState<string | null>(null);
     const [diff, setDiff] = useState<BotVersionComparison | null>(null);
     const [diffLoading, setDiffLoading] = useState(false);
@@ -187,6 +190,18 @@ export const SalesAssistantPage = () => {
             throw err;
         } finally {
             setSavingHours(false);
+        }
+    };
+
+    const handleSaveResponseWait = async (seconds: number) => {
+        setSavingWait(true);
+        setError('');
+        try {
+            setSettings(await updateResponseWait(seconds));
+        } catch (err) {
+            setError(err instanceof Error ? err.message : 'No se pudo guardar la espera.');
+        } finally {
+            setSavingWait(false);
         }
     };
 
@@ -330,6 +345,11 @@ export const SalesAssistantPage = () => {
                     serviceHours={settings.serviceHours}
                     saving={savingHours}
                     onSave={handleSaveServiceHours}
+                />
+                <ResponseWaitForm
+                    seconds={settings.responseWaitSeconds}
+                    saving={savingWait}
+                    onSave={handleSaveResponseWait}
                 />
             </TabsContent>
 

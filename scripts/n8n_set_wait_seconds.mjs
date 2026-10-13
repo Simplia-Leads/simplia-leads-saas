@@ -7,7 +7,7 @@
  *
  * ⚠️ `--pruebas` NO debe quedarse puesto con clientes reales.
  *
- * `Wait_0s` (90 s en produccion) es el buffer que AGRUPA los mensajes seguidos
+ * `Wait_0s` (90 s por defecto en produccion, configurable por negocio) es el buffer que AGRUPA los mensajes seguidos
  * del usuario: cuando alguien escribe en tres mensajes cortos, el bot espera y
  * responde UNA vez a todo junto en lugar de tres veces. Bajarlo a 1 s hace que
  * conteste casi al instante — util para probar — pero rompe esa agrupacion: cada
@@ -30,7 +30,7 @@ const WORKFLOWS = { citas: "AxLLw9gXslVlv4Mn", reuniones: "wPpki2jnvFZNInw3" };
 /** Valores por nodo. El buffer y los trozos tienen proposito distinto. */
 const PERFILES = {
     pruebas:    { "Wait_0s": 1, "Wait 7": 1, "Wait 8": 1, "Wait 9": 1, "Wait 1": 1 },
-    produccion: { "Wait_0s": 90, "Wait 7": 2.00, "Wait 8": 2.05, "Wait 9": 2.10, "Wait 1": 2.15 },
+    produccion: { "Wait_0s": "={{ Math.max(10, Math.min(180, Number($('Resolve Business').first().json.response_wait_seconds) || 90)) }}", "Wait 7": 2.00, "Wait 8": 2.05, "Wait 9": 2.10, "Wait 1": 2.15 },
 };
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");

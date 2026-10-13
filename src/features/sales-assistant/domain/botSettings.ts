@@ -111,6 +111,8 @@ export interface BotServiceHours extends BotServiceHoursDays {
 export interface BotSettings {
     /** Kill switch: false = el bot no responde nada hasta reactivarse. Es runtime, no pasa por prompt_versions. */
     botEnabled: boolean;
+    /** Buffer de mensajes entrantes antes de responder, en segundos. Cambio inmediato. */
+    responseWaitSeconds: number;
     /** Horario de atención: runtime, evaluado por n8n en cada mensaje. No pasa por prompt_versions. */
     serviceHours: BotServiceHours;
     objective: {

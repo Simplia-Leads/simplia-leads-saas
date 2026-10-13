@@ -146,3 +146,11 @@ export async function updateServiceHours(
     });
     return settings;
 }
+
+export async function updateResponseWait(seconds: number): Promise<BotSettings> {
+    const { settings } = await invoke<{ settings: BotSettings }>({
+        action: 'update_response_wait',
+        seconds,
+    });
+    return settings;
+}

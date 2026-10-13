@@ -912,6 +912,7 @@ export type Database = {
       projects: {
         Row: {
           bot_enabled: boolean
+          response_wait_seconds: number
           completed_at: string | null
           completion_payload: Json | null
           created_at: string
@@ -927,6 +928,7 @@ export type Database = {
         }
         Insert: {
           bot_enabled?: boolean
+          response_wait_seconds?: number
           completed_at?: string | null
           completion_payload?: Json | null
           created_at?: string
@@ -942,6 +944,7 @@ export type Database = {
         }
         Update: {
           bot_enabled?: boolean
+          response_wait_seconds?: number
           completed_at?: string | null
           completion_payload?: Json | null
           created_at?: string

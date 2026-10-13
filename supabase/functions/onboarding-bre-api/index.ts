@@ -7797,7 +7797,7 @@ serve(async (req) => {
         // negocio; solo tras activación de Chatwoot; las ediciones NUNCA invalidan artefactos
         // (a diferencia del wizard) — crean una nueva versión candidate source='settings'.
 
-        const settingsActions = new Set(["get_bot_settings", "update_bot_settings_module", "regenerate_bot_settings", "publish_prompt_version", "rollback_prompt_version", "compare_prompt_versions", "toggle_bot_enabled", "update_service_hours"]);
+        const settingsActions = new Set(["get_bot_settings", "update_bot_settings_module", "regenerate_bot_settings", "publish_prompt_version", "rollback_prompt_version", "compare_prompt_versions", "toggle_bot_enabled", "update_service_hours", "update_response_wait"]);
 
         if (settingsActions.has(action)) {
             assert(role === "company_owner" || role === "company_admin" || isAdminViewingAs, "Solo administradores del negocio pueden gestionar los ajustes del bot.", 403);
@@ -8120,6 +8120,7 @@ serve(async (req) => {
                 });
                 return {
                     botEnabled: project.bot_enabled !== false,
+                    responseWaitSeconds: project.response_wait_seconds ?? 90,
                     serviceHours: {
                         configured: Boolean(serviceHours),
                         timezone: serviceHours?.timezone || "America/Guayaquil",
@@ -8656,6 +8657,24 @@ serve(async (req) => {
                     entity_type: "project",
                     entity_id: project.id,
                     payload: { enabled },
+                }));
+                return json({ settings: await buildBotSettingsPayload() });
+            }
+
+            if (action === "update_response_wait") {
+                const seconds = body.seconds;
+                assert(typeof seconds === "number" && Number.isInteger(seconds) && seconds >= 10 && seconds <= 180,
+                    "La espera debe ser un número entero entre 10 y 180 segundos.");
+                assertDb(await bre.from("projects").update({ response_wait_seconds: seconds }).eq("id", project.id));
+                project.response_wait_seconds = seconds;
+                assertDb(await bre.from("audit_logs").insert({
+                    project_id: project.id,
+                    actor_id: user.id,
+                    actor_type: "user",
+                    action: "response_wait_updated",
+                    entity_type: "project",
+                    entity_id: project.id,
+                    payload: { seconds },
                 }));
                 return json({ settings: await buildBotSettingsPayload() });
             }
