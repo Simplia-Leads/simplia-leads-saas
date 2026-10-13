@@ -78,6 +78,10 @@
   .slide-split-art{ flex:1 1 36%; display:flex; justify-content:center; }
   .slide-split-art img{ width:100%; max-width:440px; height:auto; display:block; border-radius:20px; }
   .slide-split-art{ background:var(--surface); border:1px solid var(--border); border-radius:24px; padding:22px; box-shadow:var(--shadow); }
+  .slide-split.gif-step{ flex-direction:column; }
+  .slide-split.gif-step .slide-split-text{ flex:none; width:100%; max-width:760px; margin:0 auto; }
+  .slide-split.gif-step .slide-split-art{ flex:none; width:100%; }
+  .slide-split.gif-step .slide-split-art img{ max-width:900px; width:100%; border-radius:14px; }
   @media (max-width:760px){
     .slide-split{ flex-direction:column; }
     .slide-split-art{ order:-1; max-width:190px; margin:0 auto; }
@@ -182,6 +186,7 @@
   .video-text strong{ display:block; font-size:15.5px; }
   .video-text span{ font-size:12.5px; opacity:.78; }
   .video-note{ font-size:12px; color:var(--muted); margin:6px 2px 0; }
+  .full-video{ width:100%; max-width:900px; margin:0 auto; display:block; border-radius:16px; background:#000; box-shadow:var(--shadow); }
   .closing{ background:var(--violet-soft); border-radius:var(--radius); padding:18px 22px; display:flex; gap:13px; align-items:flex-start; }
   .closing svg{ flex:none; width:22px; height:22px; color:var(--violet-ink); margin-top:2px; }
   .closing p{ margin:0; color:var(--ink); font-size:14.5px; }
@@ -302,43 +307,171 @@
     </div>
   </section>
 
-  <section class="slide" data-title="Pasos">
+  <section class="slide" data-title="Paso 1">
     <div class="slide-inner">
-
-      <div class="slide-split">
+      <div class="slide-split gif-step">
         <div class="slide-split-text">
 <section class="block">
-    <div class="block-head"><span class="block-num">3</span><h2>Paso a paso</h2></div>
-    <div class="steps">
-      <div class="step"><span class="step-num">1</span><div><p>Entra a <a href="https://console.cloud.google.com/" target="_blank" rel="noreferrer">Google Cloud Console</a> con la cuenta elegida y crea un proyecto.</p></div></div>
-      <div class="step"><span class="step-num">2</span><div><p>Habilita <a href="https://console.cloud.google.com/apis/library/gmail.googleapis.com" target="_blank" rel="noreferrer">Gmail API</a> y <a href="https://console.cloud.google.com/apis/library/calendar-json.googleapis.com" target="_blank" rel="noreferrer">Google Calendar API</a>. <strong>Las dos deben estar en el mismo proyecto.</strong></p></div></div>
-      <div class="step"><span class="step-num">3</span><div><p>Configura la pantalla de consentimiento con los datos de tu empresa.</p></div></div>
-      <div class="step"><span class="step-num">4</span><div><p>En <a href="https://console.cloud.google.com/apis/credentials" target="_blank" rel="noreferrer">Credenciales</a>, crea un cliente OAuth 2.0 para aplicación web y pega ahí la URL que SimpliaLeads te muestra.</p></div></div>
-      <div class="step"><span class="step-num">5</span><div><p>Copia el <strong>Client ID</strong> y el <strong>Client Secret</strong>, y entra a <a href="https://leads.simpliaconsulting.com/integraciones?tab=correo" target="_blank" rel="noreferrer"><strong>Integraciones → Correo y Calendario</strong></a> para pegarlos y presionar "Conectar con Google".</p></div></div>
-    </div>
+    <div class="block-head"><span class="block-num">3</span><h2>Busca console.cloud.google.com</h2></div>
+    <p>Abre una pestaña nueva y entra a <a href="https://console.cloud.google.com/" target="_blank" rel="noreferrer">Google Cloud Console</a> (o búscalo en Google) con la cuenta de tu negocio.</p>
   </section>
         </div>
-        <div class="slide-split-art"><img src="assets/ai-shared-pasos-setup.png" alt="Ilustración: conectando la integración" loading="lazy"></div>
+        <div class="slide-split-art"><img src="assets/gcal-step1-buscar-google-cloud.gif" alt="Buscando Google Cloud Console en el navegador" loading="lazy"></div>
       </div>
-    
     </div>
   </section>
 
-  <section class="slide" data-title="Capturas reales">
+  <section class="slide" data-title="Paso 2">
     <div class="slide-inner">
+      <div class="slide-split gif-step">
+        <div class="slide-split-text">
 <section class="block">
-    <div class="block-head"><span class="block-num">4</span><h2>Así se ve cuando llegues</h2></div>
-    <div class="shot-gallery">
-      <div class="shot">
-        <img src="assets/gmail-api.png" alt="Pantalla real de Gmail API en Google Cloud Console, con el botón Enable" loading="lazy">
-        <div class="shot-cap"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 13l4 4 10-10"/></svg>Captura real — Gmail API en Google Cloud Console</div>
-      </div>
-      <div class="shot">
-        <img src="assets/calendar-api.png" alt="Pantalla real de Google Calendar API en Google Cloud Console, con el botón Enable" loading="lazy">
-        <div class="shot-cap"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 13l4 4 10-10"/></svg>Captura real — Google Calendar API en Google Cloud Console</div>
+    <div class="block-head"><span class="block-num">4</span><h2>Confirma tu cuenta</h2></div>
+    <p>Google Cloud Console muestra con qué cuenta trabajas. Confirma que es la cuenta correcta de tu negocio antes de seguir.</p>
+  </section>
+        </div>
+        <div class="slide-split-art"><img src="assets/gcal-step2-confirmar-cuenta.gif" alt="Confirmando la cuenta de Google activa en Cloud Console" loading="lazy"></div>
       </div>
     </div>
   </section>
+
+  <section class="slide" data-title="Paso 3">
+    <div class="slide-inner">
+      <div class="slide-split gif-step">
+        <div class="slide-split-text">
+<section class="block">
+    <div class="block-head"><span class="block-num">5</span><h2>Crea un proyecto</h2></div>
+    <p>Desde el selector de proyectos, crea uno nuevo para tu negocio (o usa uno existente si ya tienes uno dedicado).</p>
+  </section>
+        </div>
+        <div class="slide-split-art"><img src="assets/gcal-step3-crear-proyecto.gif" alt="Creando un proyecto nuevo en Google Cloud Console" loading="lazy"></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="slide" data-title="Paso 4">
+    <div class="slide-inner">
+      <div class="slide-split gif-step">
+        <div class="slide-split-text">
+<section class="block">
+    <div class="block-head"><span class="block-num">6</span><h2>Configura la pantalla de consentimiento</h2></div>
+    <p>En "Google Auth Platform" configura la pantalla de consentimiento con el nombre de tu empresa y un correo de contacto.</p>
+  </section>
+        </div>
+        <div class="slide-split-art"><img src="assets/gcal-step4-configurar-consentimiento.gif" alt="Configurando la pantalla de consentimiento de OAuth" loading="lazy"></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="slide" data-title="Paso 5">
+    <div class="slide-inner">
+      <div class="slide-split gif-step">
+        <div class="slide-split-text">
+<section class="block">
+    <div class="block-head"><span class="block-num">7</span><h2>Crea el cliente OAuth</h2></div>
+    <p>En "Clientes" crea un ID de cliente de OAuth de tipo "Aplicación web" y pega ahí la <strong>Redirect URL</strong> que te muestra SimpliaLeads.</p>
+  </section>
+        </div>
+        <div class="slide-split-art"><img src="assets/gcal-step5-crear-cliente-oauth.gif" alt="Creando el cliente OAuth de tipo Aplicación web" loading="lazy"></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="slide" data-title="Paso 6">
+    <div class="slide-inner">
+      <div class="slide-split gif-step">
+        <div class="slide-split-text">
+<section class="block">
+    <div class="block-head"><span class="block-num">8</span><h2>Copia el Client ID y el Client Secret</h2></div>
+    <p>Al crear el cliente, Google te muestra el <strong>Client ID</strong> y el <strong>Client Secret</strong>. Cópialos — los necesitarás en SimpliaLeads.</p>
+  </section>
+        </div>
+        <div class="slide-split-art"><img src="assets/gcal-step6-copiar-client-id.gif" alt="Copiando el Client ID y el Client Secret del cliente OAuth creado" loading="lazy"></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="slide" data-title="Paso 7">
+    <div class="slide-inner">
+      <div class="slide-split gif-step">
+        <div class="slide-split-text">
+<section class="block">
+    <div class="block-head"><span class="block-num">9</span><h2>Habilita Gmail API</h2></div>
+    <p>Busca "Gmail API" en la biblioteca de APIs y presiona "Habilitar" — necesaria para que el asistente envíe correos desde tu Gmail.</p>
+  </section>
+        </div>
+        <div class="slide-split-art"><img src="assets/gcal-step7-habilitar-gmail-api.gif" alt="Habilitando Gmail API en Google Cloud Console" loading="lazy"></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="slide" data-title="Paso 8">
+    <div class="slide-inner">
+      <div class="slide-split gif-step">
+        <div class="slide-split-text">
+<section class="block">
+    <div class="block-head"><span class="block-num">10</span><h2>Habilita Google Calendar API</h2></div>
+    <p>Repite lo mismo con "Google Calendar API", en el <strong>mismo proyecto</strong> donde creaste el cliente OAuth — necesaria si vas a usar reuniones.</p>
+  </section>
+        </div>
+        <div class="slide-split-art"><img src="assets/gcal-step8-habilitar-calendar-api.gif" alt="Habilitando Google Calendar API en el mismo proyecto" loading="lazy"></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="slide" data-title="Paso 9">
+    <div class="slide-inner">
+      <div class="slide-split gif-step">
+        <div class="slide-split-text">
+<section class="block">
+    <div class="block-head"><span class="block-num">11</span><h2>Pega las credenciales en SimpliaLeads</h2></div>
+    <p>Vuelve a <a href="https://leads.simpliaconsulting.com/integraciones?tab=correo" target="_blank" rel="noreferrer"><strong>Integraciones → Correo y Calendario</strong></a> y pega el Client ID y el Client Secret que copiaste.</p>
+  </section>
+        </div>
+        <div class="slide-split-art"><img src="assets/gcal-step9-pegar-credenciales.gif" alt="Pegando el Client ID y el Client Secret en SimpliaLeads" loading="lazy"></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="slide" data-title="Paso 10">
+    <div class="slide-inner">
+      <div class="slide-split gif-step">
+        <div class="slide-split-text">
+<section class="block">
+    <div class="block-head"><span class="block-num">12</span><h2>Elige tu cuenta de Google</h2></div>
+    <p>Al presionar "Conectar con Google", Google te pedirá elegir con qué cuenta quieres autorizar el acceso — elige la cuenta de tu negocio.</p>
+  </section>
+        </div>
+        <div class="slide-split-art"><img src="assets/gcal-step10-elegir-cuenta.gif" alt="Eligiendo la cuenta de Google para autorizar el acceso" loading="lazy"></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="slide" data-title="Paso 11">
+    <div class="slide-inner">
+      <div class="slide-split gif-step">
+        <div class="slide-split-text">
+<section class="block">
+    <div class="block-head"><span class="block-num">13</span><h2>"Google no ha verificado esta aplicación"</h2></div>
+    <p>Es normal mientras tu app no pase por la revisión de Google. Presiona "Configuración avanzada" y luego "Ir a (no seguro)" para continuar — es tu propia app, creada por ti.</p>
+  </section>
+        </div>
+        <div class="slide-split-art"><img src="assets/gcal-step11-advertencia-no-verificada.gif" alt="Advertencia Google no ha verificado esta aplicación" loading="lazy"></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="slide" data-title="Paso 12">
+    <div class="slide-inner">
+      <div class="slide-split gif-step">
+        <div class="slide-split-text">
+<section class="block">
+    <div class="block-head"><span class="block-num">14</span><h2>Autoriza el acceso</h2></div>
+    <p>Revisa los permisos (Calendar y Gmail) y presiona "Continuar" para autorizarlos — así el asistente puede crear eventos y enviar correos desde tu cuenta.</p>
+  </section>
+        </div>
+        <div class="slide-split-art"><img src="assets/gcal-step12-autorizar-acceso.gif" alt="Autorizando el acceso a Calendar y Gmail" loading="lazy"></div>
+      </div>
     </div>
   </section>
 
@@ -348,7 +481,7 @@
       <div class="slide-split">
         <div class="slide-split-text">
 <section class="block">
-    <div class="block-head"><span class="block-num">5</span><h2>Dudas comunes</h2></div>
+    <div class="block-head"><span class="block-num">15</span><h2>Dudas comunes</h2></div>
     <div class="faq">
       <div class="faq-item"><p class="faq-q">Me da error <code>redirect_uri_mismatch</code>, ¿qué hago?</p><p class="faq-a">Revisa que pegaste la URL exacta que te mostró SimpliaLeads, sin agregar una barra <code>/</code> al final.</p></div>
       <div class="faq-item"><p class="faq-q">¿Puedo cambiar de cuenta después?</p><p class="faq-a">Sí, puedes reemplazar el Client ID/Secret y reconectar cuando quieras, desde Integraciones.</p></div>
@@ -362,19 +495,13 @@
     </div>
   </section>
 
-  <section class="slide" data-title="Video y cierre">
+  <section class="slide" data-title="Video completo">
     <div class="slide-inner">
-
-      <div class="slide-split">
-        <div class="slide-split-text">
 <section class="block">
-    <div class="block-head"><span class="block-num">6</span><h2>Video guía</h2></div>
-    <a class="video-card" href="https://www.loom.com/share/55209fcdd3624b5ebe2bd6494ae81747" target="_blank" rel="noreferrer">
-      <span class="video-play" aria-hidden="true"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M9 7l8 5-8 5V7z"/></svg></span>
-      <span class="video-text"><strong>Ver el video paso a paso</strong><span>El mismo que verás dentro de la plataforma, en la tarjeta "Google Calendar y Gmail"</span></span>
-    </a>
-    <p class="video-note">Se abre en una pestaña nueva de Loom.</p>
+    <div class="block-head"><span class="block-num">16</span><h2>¿Prefieres verlo de corrido?</h2></div>
+    <p>El mismo recorrido de los pasos anteriores, sin cortes, con audio.</p>
   </section>
+  <video class="full-video" src="assets/gcal-gmail-completo.mp4" controls preload="metadata"></video>
 
   <div class="closing">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2l2.6 6.2L21 9l-5 4.4L17.4 20 12 16.6 6.6 20 8 13.4 3 9l6.4-.8z"/></svg>
@@ -382,10 +509,6 @@
   </div>
 
   <footer>Guía de SimpliaLeads · Parte de la serie de integraciones (Meta Ads, Meta CAPI, Gmail, Outlook, WhatsApp, Facebook, Instagram, TikTok)</footer>
-        </div>
-        <div class="slide-split-art"><img src="assets/ai-shared-success.png" alt="Ilustración: configuración completada" loading="lazy"></div>
-      </div>
-    
     </div>
   </section>
 </div>
