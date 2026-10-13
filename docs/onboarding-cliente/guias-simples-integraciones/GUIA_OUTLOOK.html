@@ -78,6 +78,10 @@
   .slide-split-art{ flex:1 1 36%; display:flex; justify-content:center; }
   .slide-split-art img{ width:100%; max-width:440px; height:auto; display:block; border-radius:20px; }
   .slide-split-art{ background:var(--surface); border:1px solid var(--border); border-radius:24px; padding:22px; box-shadow:var(--shadow); }
+  .slide-split.gif-step{ flex-direction:column; }
+  .slide-split.gif-step .slide-split-text{ flex:none; width:100%; max-width:760px; margin:0 auto; }
+  .slide-split.gif-step .slide-split-art{ flex:none; width:100%; }
+  .slide-split.gif-step .slide-split-art img{ max-width:900px; width:100%; border-radius:14px; }
   @media (max-width:760px){
     .slide-split{ flex-direction:column; }
     .slide-split-art{ order:-1; max-width:190px; margin:0 auto; }
@@ -182,6 +186,7 @@
   .video-text strong{ display:block; font-size:15.5px; }
   .video-text span{ font-size:12.5px; opacity:.78; }
   .video-note{ font-size:12px; color:var(--muted); margin:6px 2px 0; }
+  .full-video{ width:100%; max-width:900px; margin:0 auto; display:block; border-radius:16px; background:#000; box-shadow:var(--shadow); }
   .closing{ background:var(--violet-soft); border-radius:var(--radius); padding:18px 22px; display:flex; gap:13px; align-items:flex-start; }
   .closing svg{ flex:none; width:22px; height:22px; color:var(--violet-ink); margin-top:2px; }
   .closing p{ margin:0; color:var(--ink); font-size:14.5px; }
@@ -220,8 +225,7 @@
     <p class="lede">La alternativa a Google: tu asistente envía correos desde tu propio Outlook y, si quieres, agenda reuniones con Microsoft Teams.</p>
     <div class="pill-row"><span class="pill">Obligatoria</span><span class="pill">Google o Microsoft — eliges uno</span></div>
       <div class="shot cover-shot">
-        <img src="assets/azure-signin.png" alt="Pantalla real de inicio de sesión de Microsoft para continuar a Azure" loading="eager">
-        <div class="shot-cap"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 13l4 4 10-10"/></svg>Captura real — Azure Portal</div>
+        <img src="assets/azure-signin.png" alt="Pantalla de inicio de sesión de Microsoft para continuar a Azure" loading="eager">
       </div>
   </div>
     </div>
@@ -305,43 +309,227 @@
     </div>
   </section>
 
-  <section class="slide" data-title="Pasos">
+  <section class="slide" data-title="Paso 1">
     <div class="slide-inner">
-
-      <div class="slide-split">
+      <div class="slide-split gif-step">
         <div class="slide-split-text">
 <section class="block">
-    <div class="block-head"><span class="block-num">3</span><h2>Paso a paso</h2></div>
-    <div class="steps">
-      <div class="step"><span class="step-num">1</span><div><p>En <a href="https://portal.azure.com/" target="_blank" rel="noreferrer">Azure Portal</a>, busca "App registrations" y registra una aplicación nueva.</p></div></div>
-      <div class="step"><span class="step-num">2</span><div><p>En <strong>Authentication</strong>, agrega la URL que te muestra SimpliaLeads como Redirect URI de tipo <strong>Web</strong> (no SPA).</p></div></div>
-      <div class="step"><span class="step-num">3</span><div><p>En <strong>API permissions</strong>, agrega <code>Mail.Send</code> (y <code>Calendars.ReadWrite</code> si usarás reuniones).</p></div></div>
-      <div class="step"><span class="step-num">4</span><div><p>En <strong>Certificates &amp; secrets</strong>, crea un Client Secret y cópialo de inmediato.</p></div></div>
-      <div class="step"><span class="step-num">5</span><div><p>Entra a <a href="https://leads.simpliaconsulting.com/integraciones?tab=correo" target="_blank" rel="noreferrer"><strong>Integraciones → Correo y Calendario</strong></a>, pega el Tenant ID, el Client ID y el Client Secret, y presiona "Conectar con Microsoft".</p></div></div>
-    </div>
-    <div class="warn">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 9v4"/><path d="M12 17h.01"/><path d="M10.3 3.9L2.7 17a1.8 1.8 0 0 0 1.6 2.7h15.4a1.8 1.8 0 0 0 1.6-2.7L13.7 3.9a1.8 1.8 0 0 0-3.4 0z"/></svg>
-      <p>Para probar, una cuenta tipo "...onmicrosoft.com" funciona bien. Para producción, usa un dominio propio de tu empresa con SPF, DKIM y DMARC configurados — si no, algunos correos pueden rebotar.</p>
-    </div>
+    <div class="block-head"><span class="block-num">3</span><h2>Busca portal.azure.com</h2></div>
+    <p>Abre una pestaña nueva y entra a <a href="https://portal.azure.com/" target="_blank" rel="noreferrer">portal.azure.com</a> (o búscalo en Google).</p>
   </section>
         </div>
-        <div class="slide-split-art"><img src="assets/ai-shared-pasos-setup.png" alt="Ilustración: conectando la integración" loading="lazy"></div>
+        <div class="slide-split-art"><img src="assets/azure-step1-buscar-portal.gif" alt="Buscando portal.azure.com en el navegador" loading="lazy"></div>
       </div>
-    
     </div>
   </section>
 
-  <section class="slide" data-title="Capturas reales">
+  <section class="slide" data-title="Paso 2">
     <div class="slide-inner">
+      <div class="slide-split gif-step">
+        <div class="slide-split-text">
 <section class="block">
-    <div class="block-head"><span class="block-num">4</span><h2>Así se ve cuando llegues</h2></div>
-    <div class="shot-gallery">
-      <div class="shot">
-        <img src="assets/azure-signin.png" alt="Pantalla real de inicio de sesión de Microsoft para continuar a Azure" loading="lazy">
-        <div class="shot-cap"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 13l4 4 10-10"/></svg>Captura real — así inicias sesión en Azure Portal</div>
+    <div class="block-head"><span class="block-num">4</span><h2>Entra a Azure Portal</h2></div>
+    <p>Verás la página pública de Azure Portal. Inicia sesión con tu cuenta de Microsoft.</p>
+  </section>
+        </div>
+        <div class="slide-split-art"><img src="assets/azure-step2-pantalla-inicio.gif" alt="Página pública de Azure Portal antes de iniciar sesión" loading="lazy"></div>
       </div>
     </div>
   </section>
+
+  <section class="slide" data-title="Paso 3">
+    <div class="slide-inner">
+      <div class="slide-split gif-step">
+        <div class="slide-split-text">
+<section class="block">
+    <div class="block-head"><span class="block-num">5</span><h2>Ya estás dentro</h2></div>
+    <p>Una vez iniciada la sesión verás el panel "Azure services" — este es tu punto de partida.</p>
+  </section>
+        </div>
+        <div class="slide-split-art"><img src="assets/azure-step3-sesion-iniciada.gif" alt="Panel de inicio de Azure ya con sesión iniciada" loading="lazy"></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="slide" data-title="Paso 4">
+    <div class="slide-inner">
+      <div class="slide-split gif-step">
+        <div class="slide-split-text">
+<section class="block">
+    <div class="block-head"><span class="block-num">6</span><h2>Busca "App registrations"</h2></div>
+    <p>En la barra de búsqueda superior escribe "App registrations" y selecciónalo.</p>
+  </section>
+        </div>
+        <div class="slide-split-art"><img src="assets/azure-step4-buscar-app-registrations.gif" alt="Buscando App registrations en la barra superior de Azure" loading="lazy"></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="slide" data-title="Paso 5">
+    <div class="slide-inner">
+      <div class="slide-split gif-step">
+        <div class="slide-split-text">
+<section class="block">
+    <div class="block-head"><span class="block-num">7</span><h2>Registra la aplicación</h2></div>
+    <p>Dale un nombre (ej. "Correos / reuniones &lt;tu negocio&gt;"), deja "Single tenant" y, si quieres, pega de una vez la <strong>Redirect URI</strong> que te muestra SimpliaLeads como tipo <strong>Web</strong> (no SPA). Presiona "Register".</p>
+  </section>
+        </div>
+        <div class="slide-split-art"><img src="assets/azure-step5-registrar-aplicacion.gif" alt="Formulario Register an application, incluyendo la Redirect URI" loading="lazy"></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="slide" data-title="Paso 6">
+    <div class="slide-inner">
+      <div class="slide-split gif-step">
+        <div class="slide-split-text">
+<section class="block">
+    <div class="block-head"><span class="block-num">8</span><h2>Copia el Tenant ID y el Client ID</h2></div>
+    <p>En la pantalla de resumen de tu app verás el <strong>Application (client) ID</strong> y el <strong>Directory (tenant) ID</strong>. Cópialos — los necesitarás en SimpliaLeads.</p>
+  </section>
+        </div>
+        <div class="slide-split-art"><img src="assets/azure-step6-copiar-ids.gif" alt="Pantalla de resumen de la app con Tenant ID y Client ID" loading="lazy"></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="slide" data-title="Paso 6b">
+    <div class="slide-inner">
+      <div class="slide-split gif-step">
+        <div class="slide-split-text">
+<section class="block">
+    <div class="block-head"><span class="block-num">9</span><h2>Verifica que los copiaste bien</h2></div>
+    <p>Puedes pegar ambos IDs en otra pestaña (aquí, el traductor de Google, solo como bloc de notas) para confirmar que los copiaste completos antes de seguir — no hace falta traducir nada, es solo para tener dónde verlos.</p>
+  </section>
+        </div>
+        <div class="slide-split-art"><img src="assets/azure-step6b-revisando-ids-traductor.gif" alt="Revisando el Tenant ID y el Client ID copiados, y volviendo a la app registrada" loading="lazy"></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="slide" data-title="Paso 7">
+    <div class="slide-inner">
+      <div class="slide-split gif-step">
+        <div class="slide-split-text">
+<section class="block">
+    <div class="block-head"><span class="block-num">10</span><h2>Crea un Client Secret</h2></div>
+    <p>Ve a <strong>Certificates &amp; secrets</strong> → "New client secret". Ponle una descripción y una fecha de expiración, y presiona "Add". Azure te muestra el valor <strong>una sola vez</strong> — cópialo de inmediato antes de salir de esta pantalla.</p>
+  </section>
+        </div>
+        <div class="slide-split-art"><img src="assets/azure-step7-crear-client-secret.gif" alt="Creando un Client Secret en Certificates & secrets" loading="lazy"></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="slide" data-title="Paso 7b">
+    <div class="slide-inner">
+      <div class="slide-split gif-step">
+        <div class="slide-split-text">
+<section class="block">
+    <div class="block-head"><span class="block-num">11</span><h2>Copia el valor del secreto de inmediato</h2></div>
+    <p>En la fila que acabas de crear, Azure muestra el valor del secreto solo esta vez (columna "Value"). Cópialo ahora — si recargas la página o sales de aquí, Azure ya no te dejará volver a verlo completo.</p>
+  </section>
+        </div>
+        <div class="slide-split-art"><img src="assets/azure-step7b-revelar-secreto.gif" alt="Valor del Client Secret revelado una sola vez, copiándolo junto al Tenant ID y Client ID" loading="lazy"></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="slide" data-title="Paso 8">
+    <div class="slide-inner">
+      <div class="slide-split gif-step">
+        <div class="slide-split-text">
+<section class="block">
+    <div class="block-head"><span class="block-num">12</span><h2>Agrega los permisos de API</h2></div>
+    <p>En <strong>API permissions</strong> → "Add a permission" → Microsoft Graph → Delegated permissions, busca y marca <code>Mail.Send</code> (y <code>Calendars.ReadWrite</code> si usarás reuniones).</p>
+  </section>
+        </div>
+        <div class="slide-split-art"><img src="assets/azure-step8-permisos-api.gif" alt="Agregando permisos Mail.Send y Calendars.ReadWrite en Microsoft Graph" loading="lazy"></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="slide" data-title="Paso 9">
+    <div class="slide-inner">
+      <div class="slide-split gif-step">
+        <div class="slide-split-text">
+<section class="block">
+    <div class="block-head"><span class="block-num">13</span><h2>Otorga el consentimiento</h2></div>
+    <p>Con los permisos ya agregados, presiona <strong>"Grant admin consent"</strong> para aprobarlos de una vez para toda tu organización.</p>
+  </section>
+        </div>
+        <div class="slide-split-art"><img src="assets/azure-step9-otorgar-consentimiento.gif" alt="Otorgando Grant admin consent sobre los permisos configurados" loading="lazy"></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="slide" data-title="Paso 9b">
+    <div class="slide-inner">
+      <div class="slide-split gif-step">
+        <div class="slide-split-text">
+<section class="block">
+    <div class="block-head"><span class="block-num">14</span><h2>Reúne las tres credenciales</h2></div>
+    <p>Antes de ir a SimpliaLeads, ten a mano el Tenant ID, el Client ID y el Client Secret que copiaste en los pasos anteriores — aquí se repasan juntos antes de pegarlos.</p>
+  </section>
+        </div>
+        <div class="slide-split-art"><img src="assets/azure-step9b-copiando-credenciales-traductor.gif" alt="Repasando el Tenant ID, Client ID y Client Secret antes de pegarlos en SimpliaLeads" loading="lazy"></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="slide" data-title="Paso 10">
+    <div class="slide-inner">
+      <div class="slide-split gif-step">
+        <div class="slide-split-text">
+<section class="block">
+    <div class="block-head"><span class="block-num">15</span><h2>Pega las credenciales en SimpliaLeads</h2></div>
+    <p>Vuelve a <a href="https://leads.simpliaconsulting.com/integraciones?tab=correo" target="_blank" rel="noreferrer"><strong>Integraciones → Correo y Calendario</strong></a> y pega el Tenant ID, el Client ID y el Client Secret que copiaste.</p>
+  </section>
+        </div>
+        <div class="slide-split-art"><img src="assets/azure-step10-pegar-credenciales.gif" alt="Pegando Tenant ID y Client ID en SimpliaLeads" loading="lazy"></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="slide" data-title="Paso 10b">
+    <div class="slide-inner">
+      <div class="slide-split gif-step">
+        <div class="slide-split-text">
+<section class="block">
+    <div class="block-head"><span class="block-num">16</span><h2>SimpliaLeads te lleva a iniciar sesión</h2></div>
+    <p>Al guardar, SimpliaLeads te redirige a Microsoft para autorizar el acceso. Si en tu navegador hay varias cuentas con sesión iniciada, Microsoft te pedirá elegir cuál usar — elige la cuenta de tu negocio.</p>
+  </section>
+        </div>
+        <div class="slide-split-art"><img src="assets/azure-step10b-redireccion-autorizacion.gif" alt="SimpliaLeads redirigiendo a Microsoft y seleccionando la cuenta en el selector de cuentas" loading="lazy"></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="slide" data-title="Paso 11">
+    <div class="slide-inner">
+      <div class="slide-split gif-step">
+        <div class="slide-split-text">
+<section class="block">
+    <div class="block-head"><span class="block-num">17</span><h2>Autoriza el acceso</h2></div>
+    <p>Al presionar "Conectar con Microsoft", Microsoft te pedirá confirmar los permisos. Marca "Consent on behalf of your organization" si quieres que aplique a todo tu equipo, y presiona "Accept".</p>
+  </section>
+        </div>
+        <div class="slide-split-art"><img src="assets/azure-step11-autorizar-microsoft.gif" alt="Pantalla de consentimiento de Microsoft" loading="lazy"></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="slide" data-title="Paso 12">
+    <div class="slide-inner">
+      <div class="slide-split gif-step">
+        <div class="slide-split-text">
+<section class="block">
+    <div class="block-head"><span class="block-num">18</span><h2>¡Listo!</h2></div>
+    <p>Verás "Microsoft 365 conectado" — tu asistente ya puede enviar correos y, si lo configuras, agendar reuniones usando tu propia cuenta de Microsoft 365.</p>
+  </section>
+        </div>
+        <div class="slide-split-art"><img src="assets/azure-step12-conexion-exitosa.gif" alt="Microsoft 365 conectado en SimpliaLeads" loading="lazy"></div>
+      </div>
     </div>
   </section>
 
@@ -351,7 +539,7 @@
       <div class="slide-split">
         <div class="slide-split-text">
 <section class="block">
-    <div class="block-head"><span class="block-num">5</span><h2>Dudas comunes</h2></div>
+    <div class="block-head"><span class="block-num">19</span><h2>Dudas comunes</h2></div>
     <div class="faq">
       <div class="faq-item"><p class="faq-q">Un correo rebotó con <code>550 5.7.708</code>, ¿qué significa?</p><p class="faq-a">No es un error de SimpliaLeads: Microsoft aceptó el envío, pero el dominio temporal <code>onmicrosoft.com</code> tiene poca reputación. Usa un dominio propio verificado para producción.</p></div>
       <div class="faq-item"><p class="faq-q">¿Necesito licencia de Teams?</p><p class="faq-a">Solo si vas a usar reuniones — el buzón conectado debe tener Teams habilitado para crear el enlace.</p></div>
@@ -365,19 +553,13 @@
     </div>
   </section>
 
-  <section class="slide" data-title="Video y cierre">
+  <section class="slide" data-title="Video completo">
     <div class="slide-inner">
-
-      <div class="slide-split">
-        <div class="slide-split-text">
 <section class="block">
-    <div class="block-head"><span class="block-num">6</span><h2>Video guía</h2></div>
-    <a class="video-card" href="https://www.loom.com/share/ca4d5fcf042c40f8bac497715a183942" target="_blank" rel="noreferrer">
-      <span class="video-play" aria-hidden="true"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M9 7l8 5-8 5V7z"/></svg></span>
-      <span class="video-text"><strong>Ver el video paso a paso</strong><span>El mismo que verás dentro de la plataforma, en la tarjeta "Microsoft 365 Outlook"</span></span>
-    </a>
-    <p class="video-note">Se abre en una pestaña nueva de Loom.</p>
+    <div class="block-head"><span class="block-num">20</span><h2>¿Prefieres verlo de corrido?</h2></div>
+    <p>El mismo recorrido de los pasos anteriores, sin cortes, con audio.</p>
   </section>
+  <video class="full-video" src="assets/azure-outlook-completo.mp4" controls preload="metadata"></video>
 
   <div class="closing">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2l2.6 6.2L21 9l-5 4.4L17.4 20 12 16.6 6.6 20 8 13.4 3 9l6.4-.8z"/></svg>
@@ -385,10 +567,6 @@
   </div>
 
   <footer>Guía de SimpliaLeads · Parte de la serie de integraciones (Meta Ads, Meta CAPI, Gmail, Outlook, WhatsApp, Facebook, Instagram, TikTok)</footer>
-        </div>
-        <div class="slide-split-art"><img src="assets/ai-shared-success.png" alt="Ilustración: configuración completada" loading="lazy"></div>
-      </div>
-    
     </div>
   </section>
 </div>
