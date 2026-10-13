@@ -706,8 +706,22 @@ const saveChatwootCredentialsForOrg = async (
         // Persist the instance base URL so the n8n bot (Resolve Business) and the
         // edge functions talk to the business's OWN Chatwoot (self-hosted) instead
         // of the shared default. For Cloud this is just app.chatwoot.com.
+        //
+        // connectionChanged ⇒ a DIFFERENT physical Chatwoot (self-hosted ↔
+        // Cloud, a different instance, or a different account) — the admin
+        // email saved for the OLD connection names an account that may not
+        // even exist on the new one, so it's cleared here to force a fresh
+        // entry instead of silently carrying over something that looks
+        // configured but points nowhere. The two credentials it needs
+        // (chatwoot_admin_password/chatwoot_platform_api_key) are vault
+        // secrets, cleared separately right below.
         .upsert(
-            { organization_id: organizationId, chatwoot_account_id: accountId, chatwoot_base_url: chatwootBaseUrl },
+            {
+                organization_id: organizationId,
+                chatwoot_account_id: accountId,
+                chatwoot_base_url: chatwootBaseUrl,
+                ...(connectionChanged ? { chatwoot_admin_email: null } : {}),
+            },
             { onConflict: "organization_id" },
         )
         .select("webhook_route_token")
@@ -735,6 +749,24 @@ const saveChatwootCredentialsForOrg = async (
             );
         }
         throw new Error(mappingError.message);
+    }
+
+    // Same reasoning as clearing chatwoot_admin_email above: a self-hosted
+    // Platform API key is tied to ONE specific instance, and a Cloud
+    // password is tied to ONE specific Cloud account — neither means
+    // anything once the connection points somewhere else. Best-effort:
+    // never let a cleanup failure here block the reconnect itself, which
+    // already succeeded by this point.
+    if (connectionChanged) {
+        await Promise.all([
+            supabase.rpc("delete_organization_secret", { p_organization_id: organizationId, p_secret_key: "chatwoot_admin_password" }),
+            supabase.rpc("delete_organization_secret", { p_organization_id: organizationId, p_secret_key: "chatwoot_platform_api_key" }),
+        ]).catch((clearError) => {
+            console.warn("[chatwoot-reconnect] no se pudo limpiar la credencial de admin de la conexión anterior", {
+                organizationId,
+                error: errorMessage(clearError),
+            });
+        });
     }
 
     const { error: tokenError } = await supabase.rpc("set_organization_secret", {
@@ -2303,6 +2335,21 @@ serve(async (req) => {
                     agent = await updateChatwootAgentRole(access.baseUrl, access.accountId, access.apiToken, agent.id, "administrator");
                 }
 
+                // Cloud no tiene SSO sin password (ver §2.2 del runbook): quien
+                // conecta -- el propio negocio, no solo Simplia -- puede
+                // necesitar escribirlo a mano la primera vez que Chatwoot
+                // reta el login en un navegador nuevo. Se entrega listo para
+                // copiar/pegar en vez de obligar a un paso asistido por
+                // Simplia en cada negocio/navegador nuevo -- decisión
+                // explícita del negocio (2026-10-13): esa cuenta de Chatwoot
+                // solo contiene los datos de ESTE negocio, que ya controla
+                // todo lo que representa desde su propio dashboard.
+                const { data: adminPasswordValue } = await supabase.rpc("get_organization_secret", {
+                    p_organization_id: profile.organizationId,
+                    p_secret_key: "chatwoot_admin_password",
+                });
+                const adminPasswordForDisplay = cleanText(adminPasswordValue) || null;
+
                 return {
                     resourceType: "channel_oauth_handoff",
                     resourceId: slug,
@@ -2311,6 +2358,7 @@ serve(async (req) => {
                         ok: true,
                         inboxWizardUrl: buildInboxWizardUrl(access.baseUrl, access.accountId),
                         agentEmail: adminEmail,
+                        adminPasswordForDisplay,
                         isNewAgent,
                     }),
                 };

@@ -356,6 +356,8 @@ interface PrepareChannelOauthHandoffResponse {
     error?: string;
     inboxWizardUrl: string;
     agentEmail: string;
+    /** Solo presente en Cloud (self-hosted usa SSO de Platform API, sin password nunca). */
+    adminPasswordForDisplay: string | null;
     isNewAgent: boolean;
 }
 
@@ -366,7 +368,12 @@ export const prepareChannelOauthHandoff = async (channelType: ChannelSlug) => {
         channelType,
     });
     if (!result.ok) throw new Error(result.error || "No se pudo preparar la conexión.");
-    return { inboxWizardUrl: result.inboxWizardUrl, agentEmail: result.agentEmail, isNewAgent: result.isNewAgent };
+    return {
+        inboxWizardUrl: result.inboxWizardUrl,
+        agentEmail: result.agentEmail,
+        adminPasswordForDisplay: result.adminPasswordForDisplay ?? null,
+        isNewAgent: result.isNewAgent,
+    };
 };
 
 interface ClaimChannelOauthHandoffResponse {

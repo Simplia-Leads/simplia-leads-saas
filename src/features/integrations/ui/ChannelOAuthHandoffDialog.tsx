@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { ExternalLink, Loader2 } from "lucide-react";
+import { Copy, ExternalLink, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -11,6 +11,8 @@ import {
     DialogHeader,
     DialogTitle,
 } from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { prepareChannelOauthHandoff, claimChannelOauthHandoff } from "@/infrastructure/supabase/OrganizationIntegrationsClient";
 import type { ChannelSlug } from "@/domain/channels/channelCatalog";
 
@@ -29,24 +31,39 @@ const getErrorMessage = (error: unknown) =>
  * Conexión de Facebook, Instagram, TikTok (y WhatsApp Embedded Signup como
  * alternativa al formulario manual). No hay OAuth creable por API — el alta
  * solo existe en la pantalla de "Agregar bandeja" de la propia plataforma.
- * Este diálogo no hace ese OAuth: pide al backend un enlace que ya deja al
- * navegador con una sesión activa (SSO sin password en self-hosted; la
- * sesión ya guardada de la cuenta administradora en Cloud), lo abre en una
- * pestaña nueva, y al volver reclama el canal que haya creado. Nunca se crea
- * una cuenta nueva por conexión ni hay ticket de soporte de por medio.
+ * Este diálogo no hace ese OAuth: pide al backend un enlace de la cuenta
+ * administradora que Simplia ya tiene en ese Chatwoot (self-hosted: SSO sin
+ * password vía Platform API; Cloud: la misma cuenta reutilizada como agente,
+ * con su correo/password listos para copiar si Chatwoot pide login en un
+ * navegador nuevo), lo abre en una pestaña nueva, y al volver reclama el
+ * canal que haya creado. Nunca se crea una cuenta nueva por conexión ni hay
+ * ticket de soporte de por medio.
  */
 export const ChannelOAuthHandoffDialog = ({ slug, label, open, onOpenChange, onConnected }: ChannelOAuthHandoffDialogProps) => {
     const [step, setStep] = useState<"intro" | "waiting">("intro");
     const [preparing, setPreparing] = useState(false);
     const [verifying, setVerifying] = useState(false);
     const [error, setError] = useState("");
+    const [loginEmail, setLoginEmail] = useState("");
+    const [loginPassword, setLoginPassword] = useState<string | null>(null);
 
     const handleOpenChange = (next: boolean) => {
         if (next) {
             setStep("intro");
             setError("");
+            setLoginEmail("");
+            setLoginPassword(null);
         }
         onOpenChange(next);
+    };
+
+    const handleCopy = async (value: string, what: string) => {
+        try {
+            await navigator.clipboard.writeText(value);
+            toast.success(`${what} copiado.`);
+        } catch {
+            toast.error("No se pudo copiar automáticamente. Selecciona el texto y copia manualmente.");
+        }
     };
 
     const handleOpenChatwoot = async () => {
@@ -54,6 +71,8 @@ export const ChannelOAuthHandoffDialog = ({ slug, label, open, onOpenChange, onC
         setError("");
         try {
             const result = await prepareChannelOauthHandoff(slug);
+            setLoginEmail(result.agentEmail);
+            setLoginPassword(result.adminPasswordForDisplay);
             window.open(result.inboxWizardUrl, "_blank", "noopener,noreferrer");
             setStep("waiting");
         } catch (err) {
@@ -105,9 +124,33 @@ export const ChannelOAuthHandoffDialog = ({ slug, label, open, onOpenChange, onC
                     {step === "waiting" && (
                         <div className="space-y-3">
                             <p className="text-muted-foreground">
-                                Termina de conectar {label} en la pestaña que abrimos. Si te pide iniciar sesión,
-                                espera unos segundos — normalmente queda resuelto solo.
+                                Termina de conectar {label} en la pestaña que abrimos.
+                                {loginPassword
+                                    ? " Si te pide iniciar sesión, usa estos datos:"
+                                    : " Si te pide iniciar sesión, espera unos segundos — normalmente queda resuelto solo."}
                             </p>
+                            {loginPassword && (
+                                <div className="space-y-2 rounded-md border p-3">
+                                    <div className="space-y-1">
+                                        <Label htmlFor="handoff-login-email" className="text-xs text-muted-foreground">Correo</Label>
+                                        <div className="flex items-center gap-2">
+                                            <Input id="handoff-login-email" readOnly value={loginEmail} onFocus={(e) => e.target.select()} className="font-mono text-xs" />
+                                            <Button type="button" variant="outline" size="icon" onClick={() => void handleCopy(loginEmail, "Correo")}>
+                                                <Copy className="h-4 w-4" />
+                                            </Button>
+                                        </div>
+                                    </div>
+                                    <div className="space-y-1">
+                                        <Label htmlFor="handoff-login-password" className="text-xs text-muted-foreground">Contraseña</Label>
+                                        <div className="flex items-center gap-2">
+                                            <Input id="handoff-login-password" readOnly value={loginPassword} onFocus={(e) => e.target.select()} className="font-mono text-xs" />
+                                            <Button type="button" variant="outline" size="icon" onClick={() => void handleCopy(loginPassword, "Contraseña")}>
+                                                <Copy className="h-4 w-4" />
+                                            </Button>
+                                        </div>
+                                    </div>
+                                </div>
+                            )}
                             <Button
                                 type="button"
                                 variant="outline"

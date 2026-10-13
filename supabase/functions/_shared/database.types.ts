@@ -8659,6 +8659,7 @@ export type Database = {
       organization_chatwoot_accounts: {
         Row: {
           chatwoot_account_id: number
+          chatwoot_admin_email: string | null
           chatwoot_base_url: string | null
           created_at: string
           integration_id: string
@@ -8669,6 +8670,7 @@ export type Database = {
         }
         Insert: {
           chatwoot_account_id: number
+          chatwoot_admin_email?: string | null
           chatwoot_base_url?: string | null
           created_at?: string
           integration_id?: string
@@ -8679,6 +8681,7 @@ export type Database = {
         }
         Update: {
           chatwoot_account_id?: number
+          chatwoot_admin_email?: string | null
           chatwoot_base_url?: string | null
           created_at?: string
           integration_id?: string
