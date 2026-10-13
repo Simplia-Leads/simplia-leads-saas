@@ -1,5 +1,5 @@
 /**
- * Resilience patch for the Meetings workflow's qualification runtime adapter.
+ * Resilience patch for both scheduling workflows' qualification adapters.
  * The runtime now includes `stage` in catalog replies. During a version mismatch,
  * an otherwise valid informational reply must still reach the normal sales flow.
  * All other malformed responses continue to fail closed.
@@ -11,7 +11,10 @@ import path from "node:path";
 
 const base = (process.env.N8N_BASE_URL || "https://n8n-padre.simpliaconsulting.com").replace(/\/$/, "");
 const token = process.env.N8N_API_KEY || process.env.N8N_API_TOKEN;
-const workflowId = "wPpki2jnvFZNInw3";
+const targets = [
+  { label: "citas", id: "AxLLw9gXslVlv4Mn" },
+  { label: "reuniones", id: "wPpki2jnvFZNInw3" },
+];
 const apply = process.argv.includes("--apply");
 if (!token) throw new Error("N8N_API_KEY is required.");
 
@@ -25,10 +28,11 @@ const api = async (method, route, body) => {
   return result;
 };
 
+const patchWorkflow = async ({ label, id: workflowId }) => {
 const workflow = await api("GET", `/workflows/${workflowId}`);
 const node = workflow.nodes.find((item) => item.name === "QUALIFICATION_RUNTIME_ADVANCE");
 if (!node || typeof node.parameters?.jsCode !== "string") {
-  throw new Error("QUALIFICATION_RUNTIME_ADVANCE was not found.");
+  throw new Error(`${label}: QUALIFICATION_RUNTIME_ADVANCE was not found.`);
 }
 const oldLine = "const result = typeof raw === 'string' ? JSON.parse(raw) : raw;";
 const guard = `if (result && typeof result === 'object' && result.action === 'answer_catalog'
@@ -37,17 +41,17 @@ const guard = `if (result && typeof result === 'object' && result.action === 'an
   result.stage = v.qualification_stage;
 }`;
 if (node.parameters.jsCode.includes(guard)) {
-  console.log("Qualification catalog stage guard already present.");
+  console.log(`${label}: qualification catalog stage guard already present.`);
 } else {
   if (node.parameters.jsCode.split(oldLine).length !== 2) {
-    throw new Error("Unexpected runtime adapter code; refusing to patch.");
+    throw new Error(`${label}: unexpected runtime adapter code; refusing to patch.`);
   }
   if (!apply) {
-    console.log("Dry run: qualification catalog stage guard can be added to Meetings.");
+    console.log(`${label}: dry run passed.`);
   } else {
     const backupDir = path.resolve("scripts", ".n8n_backups");
     await mkdir(backupDir, { recursive: true });
-    await writeFile(path.join(backupDir, `reuniones_pre_qualification_catalog_stage_${new Date().toISOString().replace(/[:.]/g, "-")}.json`),
+    await writeFile(path.join(backupDir, `${label}_pre_qualification_catalog_stage_${new Date().toISOString().replace(/[:.]/g, "-")}.json`),
       JSON.stringify(workflow, null, 2));
     node.parameters.jsCode = node.parameters.jsCode.replace(oldLine, `${oldLine}\n${guard}`);
     const settings = { ...workflow.settings };
@@ -58,7 +62,10 @@ if (node.parameters.jsCode.includes(guard)) {
     });
     const verified = await api("GET", `/workflows/${workflowId}`);
     const updated = verified.nodes.find((item) => item.name === node.name);
-    if (!updated?.parameters?.jsCode?.includes(guard)) throw new Error("Remote verification failed.");
-    console.log(`Updated and verified Meetings workflow ${workflowId}.`);
+    if (!updated?.parameters?.jsCode?.includes(guard)) throw new Error(`${label}: remote verification failed.`);
+    console.log(`${label}: updated and verified workflow ${workflowId}.`);
   }
 }
+};
+
+for (const target of targets) await patchWorkflow(target);

@@ -9,8 +9,8 @@ La rama informativa de `qualification-runtime-api` devolvía HTTP 200 con `actio
 ## Corrección aplicada
 
 - La rama informativa sin solicitud ahora incluye `stage`, igual que las demás salidas del avance. El código de la función desplegada se recuperó de Supabase y se incorporó en `supabase/functions/qualification-runtime-api/index.ts` para que el cambio sea rastreable.
-- `QUALIFICATION_RUNTIME_ADVANCE` en el workflow de reuniones tolera exclusivamente la respuesta informativa antigua con `requestId: null` y `bookingAllowed: false`, asignándole la etapa que ya resolvió `Variables`. Otras respuestas inválidas siguen fallando cerradas. El cambio reproducible está en `scripts/n8n_fix_qualification_catalog_stage.mjs`; guarda una copia local del workflow antes de aplicar.
-- La función quedó activa en versión 6 y el workflow se verificó tras el `PUT`.
+- `QUALIFICATION_RUNTIME_ADVANCE` en los workflows de citas y reuniones tolera exclusivamente la respuesta informativa antigua con `requestId: null` y `bookingAllowed: false`, asignándole la etapa que ya resolvió `Variables`. Otras respuestas inválidas siguen fallando cerradas. El cambio reproducible está en `scripts/n8n_fix_qualification_catalog_stage.mjs`; guarda una copia local de cada workflow antes de aplicar.
+- La función quedó activa en versión 6 y ambos workflows se verificaron tras el `PUT`.
 
 ## Verificación
 
