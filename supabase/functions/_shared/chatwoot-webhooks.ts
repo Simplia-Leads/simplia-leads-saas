@@ -49,7 +49,12 @@ export const deleteChatwootWebhooksByUrl = async (
         signal: AbortSignal.timeout(WEBHOOK_TIMEOUT_MS),
     });
     if (!listResponse.ok) {
-        if (strict) throw new Error(`No se pudieron consultar los webhooks antiguos (HTTP ${listResponse.status}).`);
+        if (strict) {
+            throw Object.assign(
+                new Error(`No se pudieron consultar los webhooks antiguos (HTTP ${listResponse.status}).`),
+                { status: listResponse.status },
+            );
+        }
         return 0;
     }
 
@@ -66,7 +71,12 @@ export const deleteChatwootWebhooksByUrl = async (
             signal: AbortSignal.timeout(WEBHOOK_TIMEOUT_MS),
         });
         if (response.ok) deleted += 1;
-        else if (strict) throw new Error(`No se pudo retirar un webhook antiguo (HTTP ${response.status}).`);
+        else if (strict) {
+            throw Object.assign(
+                new Error(`No se pudo retirar un webhook antiguo (HTTP ${response.status}).`),
+                { status: response.status },
+            );
+        }
     }
     return deleted;
 };

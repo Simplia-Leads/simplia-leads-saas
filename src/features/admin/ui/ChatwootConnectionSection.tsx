@@ -161,7 +161,9 @@ export const ChatwootConnectionSection = ({ organizationId, organizationName, on
                     </div>
                     <div className="col-span-2">
                         <p className="text-muted-foreground">URL</p>
-                        <p className="font-medium break-all">{status.chatwootBaseUrl || "Chatwoot Cloud (app.chatwoot.com)"}</p>
+                        <p className="font-medium break-all">
+                            {status.isSelfHosted ? status.chatwootBaseUrl : "Chatwoot Cloud (app.chatwoot.com)"}
+                        </p>
                     </div>
                     <div>
                         <p className="text-muted-foreground">Account ID</p>
@@ -177,7 +179,7 @@ export const ChatwootConnectionSection = ({ organizationId, organizationName, on
                         <p className="text-muted-foreground">Webhook</p>
                         <p className="font-medium">{status.webhookConfigured ? "Configurado" : "Sin configurar"}</p>
                     </div>
-                    {status.chatwootBaseUrl && (
+                    {status.isSelfHosted && (
                         <div className="col-span-2 space-y-2 rounded-md border p-3">
                             <p className="text-xs text-muted-foreground">
                                 Self-hosted no trae la Meta App / TikTok App de Chatwoot Cloud. Márcalo solo después de
@@ -245,7 +247,7 @@ export const ChatwootConnectionSection = ({ organizationId, organizationName, on
                                     disabled={adminLoginMutation.isPending}
                                 />
                             </div>
-                            {status.chatwootBaseUrl ? (
+                            {status.isSelfHosted ? (
                                 <div className="space-y-2">
                                     <Label htmlFor={`admin-login-platform-key-${organizationId}`}>
                                         Clave de Platform API (self-hosted)

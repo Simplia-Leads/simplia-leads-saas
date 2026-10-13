@@ -7,6 +7,8 @@ export interface OrganizationIntegrationsStatus {
     chatwootBaseUrl: string | null;
     /** Últimos 4 caracteres del token guardado, nunca el token completo — solo presente si chatwootConfigured. */
     chatwootApiTokenLastFour: string | null;
+    /** Calculado por el backend — una conexión Cloud puede guardar "https://app.chatwoot.com" explícitamente en chatwootBaseUrl, así que NUNCA derives self-hosted-ness de ese campo por tu cuenta; usa siempre este. */
+    isSelfHosted: boolean;
     /** Fuente de verdad del servidor: prueba iniciada o suscripción operativa. */
     dashboardActive: boolean;
     webhookConfigured: boolean;

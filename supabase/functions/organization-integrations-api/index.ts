@@ -469,6 +469,12 @@ const getStatusForOrg = async (supabase: SupabaseClient, supabaseUrl: string, or
         chatwootAccountId: (mapping as UnknownRecord | null)?.chatwoot_account_id ?? null,
         chatwootBaseUrl: cleanText((mapping as UnknownRecord | null)?.chatwoot_base_url) || null,
         chatwootApiTokenLastFour,
+        // Distinto de `Boolean(chatwootBaseUrl)`: una conexión Cloud puede
+        // guardar "https://app.chatwoot.com" explícitamente (ver el gotcha
+        // documentado en isSelfHostedChatwootInstance), así que el frontend
+        // NUNCA debe derivar self-hosted-ness de chatwootBaseUrl por su
+        // cuenta — debe usar este campo, ya calculado correctamente aquí.
+        isSelfHosted: isSelfHostedOrg,
         // Cloud puede guardar app.chatwoot.com explícitamente. Los flags
         // solo importan para una instancia propia.
         metaOauthAppReady: !isSelfHostedOrg || (mapping as UnknownRecord | null)?.meta_oauth_app_ready === true,
@@ -872,7 +878,25 @@ const saveChatwootCredentialsForOrg = async (
         try {
             await deleteChatwootWebhooksByUrl(oldBaseUrl, oldAccountId, oldApiToken, oldWebhookUrls, true);
         } catch (oldWebhookError) {
-            warnings.push(`La conexión anterior conserva webhooks: ${errorMessage(oldWebhookError)}`);
+            // No alarmar por una instancia anterior simplemente apagada o
+            // inalcanzable (el caso normal al migrar self-hosted <-> Cloud o
+            // recrear una instancia de prueba): si no responde, tampoco puede
+            // disparar esos webhooks hacia nadie, así que no dejar sus
+            // suscripciones vivas ahí no tiene ningún efecto real. Solo vale
+            // la pena avisar cuando la instancia anterior SÍ respondió pero
+            // rechazó el token (401/403) — ahí sí puede haber algo que un
+            // humano quiera revisar a mano.
+            const status = (oldWebhookError as { status?: number } | null)?.status ?? null;
+            if (status === 401 || status === 403) {
+                warnings.push(`La conexión anterior conserva webhooks: ${errorMessage(oldWebhookError)}`);
+            } else {
+                console.warn("[chatwoot-reconnect] no se pudo limpiar la instancia anterior (se asume apagada/inalcanzable, sin efecto real)", {
+                    organizationId,
+                    oldBaseUrl,
+                    oldAccountId,
+                    error: errorMessage(oldWebhookError),
+                });
+            }
         }
     } else if (connectionChanged && (!webhookConfigured || (n8nWebhookUrl && !botWebhookConfigured))) {
         warnings.push("La nueva conexión quedó guardada, pero falta verificar sus webhooks; los de la instancia anterior no se retiraron.");
