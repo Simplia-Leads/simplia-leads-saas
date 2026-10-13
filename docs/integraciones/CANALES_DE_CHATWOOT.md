@@ -241,7 +241,7 @@ Sin cambios — `ChatwootChannelsError` clasifica el fallo en `credentials_rejec
 
 `public.organization_chatwoot_accounts.meta_oauth_app_ready` / `.tiktok_oauth_app_ready` (migración `20261007120000`) — dos flags, sin secretos.
 
-`public.organization_chatwoot_accounts.chatwoot_admin_email` (migración `20261013120000`) — el correo de la cuenta administradora que Simplia ya tiene en ese Chatwoot, no es secreto. Vault `chatwoot_admin_password` (Cloud, respaldo poco frecuente) / `chatwoot_platform_api_key` (self-hosted, el `access_token` de la Platform App) — misma mecánica que `chatwoot_api_token`, capturados desde `/admin` → Suscripciones → Conexión de Chatwoot (acción `admin_save_chatwoot_admin_login`).
+`public.organization_chatwoot_accounts.chatwoot_admin_email` (migración `20261013120000`) — el correo de la cuenta administradora que Simplia ya tiene en ese Chatwoot, no es secreto. Vault `chatwoot_admin_password` (Cloud, respaldo poco frecuente) / `chatwoot_platform_api_key` (self-hosted, el `access_token` de la Platform App) — misma mecánica que `chatwoot_api_token`, acción `admin_save_chatwoot_admin_login`. **Se puede cargar en dos lugares** (mismos campos, misma acción): en la **primera activación** (`/admin` → Empresas → Activaciones → "Chatwoot y OpenAI", opcional — no bloquea activar el dashboard si todavía no se tiene a mano) y después, para cambiarla, en `/admin` → Empresas → Suscripciones → Conexión de Chatwoot.
 
 ---
 
