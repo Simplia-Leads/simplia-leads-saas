@@ -367,7 +367,10 @@ Desplegado a producción: `organization-integrations-api`, `generate-ai-report`,
 - pedir y validar datos, y recordatorios;
 - opciones de preguntas filtro (números, ordinales, errores de escritura, emojis);
 - derivación y textos de traspaso;
-- etiquetas, identidad y emojis.
+- etiquetas, identidad y emojis;
+- la lista del catálogo (nombre + precio), la ficha del producto por el que preguntan y los horarios libres de la agenda.
+
+**Indexar las fichas del catálogo en el RAG** (desde 2026-10-14) es una llamada de embeddings `text-embedding-3-small` por guardado del catálogo, con todas las fichas juntas (máximo 60): fracciones de centavo. En el onboarding la paga la clave global y en Ajustes la `openai_api_key_app` del negocio, igual que el resto de su IA. El embedding de cada consulta del visitante lo paga, como siempre, su `openai_api_key_bot`.
 
 El modelo solo interviene en dos casos:
 

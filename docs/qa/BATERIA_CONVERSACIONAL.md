@@ -8,6 +8,8 @@
 > retiraron; el conteo de comprobaciones se recalculará en la próxima corrida
 > aprobada. Hasta entonces la batería está **verde en carga pero no ejecutada**.
 
+> **QA del motor de calificación (2026-10-14):** el recorrido del asistente con preguntas filtro se prueba aparte con `scripts/qualification/qa-widget-prodeseg-test.mjs` (API del widget de Chatwoot sobre Prodeseg Test, juegos `full`/`round2*`/`round3*`/`emoji`). Usa la misma regla de costo (`--confirm-cost`) y una clave QA temporal que se retira al terminar. Ver el [Manual del asistente de ventas](../qualification/MANUAL_DEL_ASISTENTE_DE_VENTAS.md) §13.
+
 Conduce conversaciones guionizadas contra los bots **en producción** y afirma
 cosas sobre la respuesta **y sobre el estado guardado**. No es un simulador: los
 mensajes entran por Chatwoot, los contesta n8n y las filas se escriben de verdad.

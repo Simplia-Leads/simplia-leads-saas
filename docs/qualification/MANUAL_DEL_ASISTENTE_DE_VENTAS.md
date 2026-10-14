@@ -1,0 +1,193 @@
+# Manual del asistente de ventas: cómo actúa hoy
+
+| | |
+|---|---|
+| **Versión** | 1.0 |
+| **Fecha** | 2026-10-14 |
+| **Estado** | Vigente en producción para todos los negocios (citas y reuniones) |
+| **Alcance** | Bot conversacional de n8n (`citas.json`, `reuniones.json`), motor de calificación (`qualification-runtime-api`), compilador de prompt (`onboarding-bre-api`) |
+
+Este es el documento de referencia del comportamiento **actual** del asistente.
+Los documentos con fecha ([comportamiento del 12-oct](./COMPORTAMIENTO_Y_CAMBIOS_2026-10-12.md),
+[conversaciones y derivaciones](./CONVERSACIONES_Y_DERIVACIONES_2026-10-13.md)) guardan el
+historial y la evidencia de cada cambio; ante una diferencia, manda este manual. El
+detalle técnico nodo a nodo está en `N8N_WORKFLOW.md` §58-§60.
+
+## 1. Regla general: código para lo estricto, modelo para conversar
+
+| Parte del flujo | Quién la resuelve | Por qué |
+|---|---|---|
+| Bienvenida, pedir y validar datos, recordatorio de datos pendientes | Código | Son reglas fijas; el modelo las variaba. |
+| Elegir opción en una pregunta filtro (números, ordinales, errores de escritura, emojis) | Código | Sin costo y sin errores de interpretación. |
+| Sinónimos o «Otro» en una pregunta filtro | `gpt-4.1-mini` (clasificador), solo si el código no decide | Una llamada pequeña en JSON. |
+| Lista del catálogo y ficha de un producto | Código (la ficha se le pasa al modelo) | El modelo resumía en vez de listar. |
+| Horarios libres | Código (`_shared/agenda-slots.ts`) | El modelo inventaba conflictos. |
+| Derivación a una persona y sus textos | Código | — |
+| Etiquetas, identidad, emojis | Código | — |
+| Responder dudas libres y conversar la agenda | `gpt-4.1-mini` | Necesita lenguaje natural; las compuertas de reserva siguen siendo código. |
+
+Cada respuesta que resuelve el código ahorra una llamada completa al modelo
+(unos 13-16k tokens). Costos y comparativa de modelos:
+[`Uso_de_IA_y_Modelo_de_Costos_SimpliaLeads.md`](../architecture/Uso_de_IA_y_Modelo_de_Costos_SimpliaLeads.md) §10.
+
+## 2. El primer mensaje: la bienvenida no es obligatoria
+
+`classifyFirstMessage` (`_shared/qualification-intent.ts`, con copia idéntica en
+`QUALIFICATION_RUNTIME_ADVANCE` y prueba de paridad) clasifica el primer mensaje sin modelo:
+
+| Primer mensaje | Ejemplos | Respuesta |
+|---|---|---|
+| Apertura sin tema | «hola», «buenas», «info», «quiero información», «una consulta», un emoji | La `PLANTILLA_BIENVENIDA` del negocio, tal cual (con motor: su saludo + el primer dato configurado). |
+| Qué es el negocio | «¿qué hacen?», «a qué se dedican», «quiénes son», «qué productos venden» | Saludo de la plantilla + respuesta breve (o la lista del catálogo) + el dato pendiente. |
+| Pregunta o intención concreta | «¿cuánto cuesta el seguro vehicular?», «información del seguro médico» | Respuesta directa, **sin bienvenida** (+ el dato pendiente si el negocio lo pide al inicio). |
+| Quiere agendar | «quiero agendar una reunión», «quisiera una cita» | «Con gusto le ayudo a agendar.» y entra al flujo: dato inicial → preguntas filtro → datos → horarios. **Sin bienvenida.** |
+
+La agenda nunca se abre antes de terminar las preguntas filtro: la compuerta
+`authorize_qualification_booking` es código, no una instrucción al modelo.
+
+## 3. Datos del lead al inicio
+
+Si el negocio pide un dato al inicio (normalmente nombre y apellido):
+
+- Se pide una sola vez. Un texto que no es un nombre («quiero información») nunca se
+  guarda como nombre (`extractPersonName`).
+- Si el visitante pregunta algo antes, se le responde y se añade
+  «🔒 Para continuar, aún necesito: • Su nombre y apellido».
+- Con el nombre: «Mucho gusto, {nombre}.» y la primera pregunta filtro.
+
+## 4. Preguntas filtro
+
+- Las opciones salen en viñetas. Se aceptan número («2», «opción 2»), ordinal
+  («la segunda»), el texto con errores («vehciul») y el emoji de la opción («🚗»),
+  todo sin modelo. Los sinónimos («carro») van al clasificador `gpt-4.1-mini`.
+- **Una pregunta concreta no es una respuesta.** «¿Qué incluye el seguro médico?»
+  con P1 pendiente se responde (con la ficha del producto) y P1 se repite una sola
+  vez. Una respuesta corta («médico», «el médico») sí elige la opción.
+- El modelo no puede adelantar otra pregunta del árbol: si lo intenta, se corta y
+  solo sale la pendiente.
+- Respuesta ajena: si la pregunta tiene «Otro», va allí; si no, se reformula una vez
+  y luego se ofrece a una persona.
+- «No entiendo» / «tengo dudas» ofrece pasar con una persona: «sí» deriva, «no» retoma.
+- Sin coincidencia en una pregunta **bloqueante**, no se avanza a agendar.
+
+## 5. Catálogo de productos y servicios
+
+| El cliente pregunta | Respuesta |
+|---|---|
+| «¿Qué venden?», «¿qué seguros tienen?», «lista de precios» | La **lista completa** con **nombre y precio**, agrupada por categoría, sin descripciones, armada en código. Termina con «Si desea el detalle de alguno, pregúnteme por su nombre.» |
+| Por un producto concreto («¿qué incluye el seguro médico?», «cuánto cuesta el vehicluar») | La **ficha completa** (nombre, tipo, categoría, precio o «sin precio publicado», descripción y atributos) se le pasa al modelo, que responde solo con eso. |
+| «¿Y cuánto cuesta?» | Usa el producto del mensaje anterior. |
+| Algo que no coincide por nombre | Búsqueda por significado (RAG) entre documentos subidos y fichas. |
+
+Las fichas escritas a mano se indexan en el RAG en cada guardado del catálogo
+(desde el 2026-10-14; antes nunca se indexaban). Detalle:
+[`CATALOGO_RAG_Y_PREGUNTAS_FILTRO.md`](../catalogo/CATALOGO_RAG_Y_PREGUNTAS_FILTRO.md) §2.
+
+## 6. Agenda
+
+- Al terminar las preguntas filtro y los datos, el modelo recibe los datos ya dados
+  (no vuelve a pedir la ciudad) y los **horarios libres reales**. Estos se calculan en
+  código con `bre.agenda_configs`: horario por día, intervalo, duración y cupo, menos
+  las reservas que se solapan y con 60 minutos de margen para el mismo día.
+- Solo ofrece y acepta esas horas. Nunca dice que una hora libre está ocupada.
+- No confirma sin día y hora explícitos: un «sí» sin hora no basta.
+- Los días de la semana vienen de un calendario calculado en código (`CALENDARIO_OFICIAL`).
+- Zonas horarias (reuniones): la hora del cliente se convierte a la del negocio y se
+  valida contra su horario (`N8N_WORKFLOW.md` §38).
+- Tras reservar: confirmación, enlace de Meet o Teams, correo al cliente y al negocio, y la
+  etiqueta `cita_agendada`.
+
+## 7. Después de agendar
+
+- La reserva cierra la solicitud del motor. Cancelar, reprogramar o preguntar algo lo
+  atiende el asistente normal, sin volver a pedir datos.
+- **Cancelar** lista sus reservas y pide el número. Al elegirlo, la reserva queda
+  `cancelled`, se borra el evento del calendario, se avisa por correo y la etiqueta
+  vuelve a `solicita_informacion`. (Hasta el 14-oct cancelar una **reunión** no borraba
+  nada: el detector solo reconocía «citas».)
+- «Quiero agendar otra reunión» abre una solicitud nueva que hereda los datos ya dados
+  y recorre otra vez las preguntas filtro.
+
+## 8. Derivación a una persona
+
+- «Quiero hablar con un asesor» deriva de inmediato; también la opción configurada
+  como «pasa al equipo humano» o dos respuestas sin sentido seguidas.
+- Se envía al negocio un correo con el caso, el ID de la conversación y los pasos para
+  activar **Seguimiento manual**.
+- La conversación **no se silencia**: el asistente sigue respondiendo dudas, sin agenda,
+  hasta que una persona active el seguimiento manual.
+
+## 9. Etiquetas
+
+- Avanzan y nunca retroceden: `bienvenida` → `solicita_informacion` → `interesado` →
+  `tiene_dudas` / `cita_agendada`.
+- `cita_agendada` solo la ponen los nodos de reserva real (también la reserva de prueba
+  gratuita). Cancelar vuelve a `solicita_informacion`.
+- Las etiquetas humanas (`seguimiento_humano`, `cita_agendada_humano`, `venta_exitosa`)
+  se conservan.
+
+## 10. Identidad, tono y emojis
+
+- Se presenta como «el asistente de {negocio}». Nunca dice bot, chatbot, asistente
+  virtual, agente ni IA. Si le preguntan en serio si es una persona, no lo afirma y
+  ofrece pasar con alguien del equipo. Siempre trata de usted.
+- Emojis según el estilo elegido en Asistente de Ventas → Estilo:
+  - «Sin emojis» quita todos, también los del negocio;
+  - «Moderado» y «Solo comercial» conservan los que el negocio escribió en productos y
+    preguntas filtro;
+  - el asistente solo añade emojis coherentes con el tema.
+
+## 11. Horario de atención
+
+Fuera del horario de Asistente de Ventas → Disponibilidad, n8n corta el flujo sin
+responder (`activation schedule`). Para probar de noche hay que ampliar el horario
+temporalmente y restaurarlo.
+
+## 12. Estado por negocio (2026-10-14)
+
+Sin fila en `qualification_runtime_rollouts` el motor queda en `enforce`. Sin una
+versión publicada con instantánea del árbol, el negocio sigue con el asistente normal
+(nunca un traspaso). La bienvenida, las etiquetas, el catálogo, la agenda y la
+cancelación aplican a todos.
+
+| Negocio | Objetivo | Motor | Versión publicada | Fichas / fragmentos RAG |
+|---|---|---|---|---|
+| Prodeseg Test | reuniones | activo (v5 con instantánea) | v5 | 6 / 6 |
+| Coriesgos | citas | asistente normal (v73 no tiene instantánea) | v73 | 5 / 8 |
+| Test 4 | reuniones | asistente normal (sin versión publicada) | — | 1 / 1 |
+| PRODESEG (real) | reuniones | asistente normal (sin versión publicada); además le falta `openai_api_key_bot` | — | 0 / 0 |
+
+Para activar el motor en un negocio basta con publicar desde Asistente de Ventas una
+versión que incluya el árbol. Para revertirlo, se pone su fila de rollout en `off`.
+
+## 13. Cómo se prueba
+
+- **Automático** (`npm run check`):
+  - `tests/features/conversationIdentityLabels.test.mjs`, `catalogTurn.test.mjs`, `agendaSlots.test.mjs` y `emojiAndCachePolicy.test.mjs`, que ejecutan el código real de los nodos;
+  - `tests/domain/qualifyingRuntime.test.mjs` y `qualificationIntent.test.mjs`.
+- **Contra los workflows vivos:** `npm run verify:n8n`, reglas §58-§60.
+- **En vivo:** `scripts/qualification/qa-widget-prodeseg-test.mjs` (API del widget de Chatwoot, con conversaciones reales en Prodeseg Test).
+  - Exige `--confirm-cost` y la aprobación de costo de `CLAUDE.md`.
+  - Se usa una clave QA temporal: se respalda la original, se restaura al terminar y se comprueba por hash que la QA no quede en el Vault ni en archivos.
+  - Juegos disponibles: `full`, `round2`, `round2b`, `round2c`, `round3`, `round3k`, `emoji`.
+  - Resultados y conversaciones que quedaron: [`CONVERSACIONES_Y_DERIVACIONES_2026-10-13.md`](./CONVERSACIONES_Y_DERIVACIONES_2026-10-13.md).
+
+## 14. Dónde está cada cosa
+
+| Pieza | Archivo |
+|---|---|
+| Motor (solicitudes, preguntas, derivación, agenda) | `supabase/functions/qualification-runtime-api/index.ts` |
+| Intenciones (primer mensaje, persona, dudas, nombre, otra reserva) | `supabase/functions/_shared/qualification-intent.ts` |
+| Emparejador de opciones | `supabase/functions/_shared/qualifying-runtime.ts` (espejo `src/domain/bre/qualifyingRuntime.ts`) |
+| Clasificador con modelo | `supabase/functions/_shared/qualification-classifier.ts` |
+| Horarios libres | `supabase/functions/_shared/agenda-slots.ts` |
+| Fichas en el RAG | `supabase/functions/_shared/catalog-item-chunks.ts` + `scripts/catalog/backfill-catalog-item-chunks.mjs` |
+| Índice del catálogo en el prompt | `supabase/functions/_shared/catalog-summary.ts` (espejo `src/domain/bre/catalog.ts`) |
+| Nodos de n8n | `n8n/workflows/{citas,reuniones}.json`, parcheados por `scripts/qualification/fix-welcome-labels-all-businesses-2026-10-14.mjs` y desplegados con `deploy-welcome-labels-all-businesses.mjs` |
+
+## 15. Pendientes conocidos
+
+- Las preguntas filtro de Prodeseg Test están escritas en «tú». Es texto del negocio y se cambia en Asistente de Ventas → Preguntas filtro.
+- **Coriesgos** debe republicar para tener el motor; **PRODESEG real** necesita publicar su versión y cargar su clave del bot.
+- Las reservas de prueba de las conversaciones 36, 39 y 41 (jueves 15/10, 09:00-11:00) siguen en el calendario de Prodeseg Test.
+- El respaldo `qa_backup_prodeseg_test_openai_bot_20261013` del Vault (copia de la clave original) se borra a mano: el borrado se rechazó en la sesión.

@@ -1,5 +1,7 @@
 # Asistente de ventas: comportamiento acordado y estado de producción
 
+> **Documento histórico.** El comportamiento vigente está en el [Manual del asistente de ventas](./MANUAL_DEL_ASISTENTE_DE_VENTAS.md) (14 oct 2026). Ante una diferencia, manda el manual.
+
 Actualizado: 12 de octubre de 2026. Este documento explica el recorrido comercial para una persona que configura el negocio y registra qué se activó realmente. El código del motor está en `supabase/functions/qualification-runtime-api/`; la interfaz está en onboarding y Asistente de Ventas.
 
 > **Actualización del 13 de octubre:** [Conversaciones y derivaciones](./CONVERSACIONES_Y_DERIVACIONES_2026-10-13.md) sustituye las referencias de este documento a asignación obligatoria de equipos Chatwoot, entrega de correo sin reintento y versión publicada de Prodeseg Test. La derivación ahora guarda un aviso con reintentos, no necesita equipo y Prodeseg Test tiene v4. El resto de este documento conserva el historial del diseño anterior.

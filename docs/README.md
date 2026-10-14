@@ -190,13 +190,24 @@ llevan prefijo `lead_payment_*` frente a `payment_*`.
 El análisis completo vive en `business/` (SL-PMO-016/017/018). Los `.docx` se regeneran con
 `python scripts/docs_generation/generate_sl_pmo_cobros_docx.py`; el Markdown es la fuente canónica.
 
+## `qualification/` — Asistente de ventas: motor de calificación y comportamiento del bot (🟢 vivo)
+| Documento | Qué es | Estado |
+|---|---|---|
+| `MANUAL_DEL_ASISTENTE_DE_VENTAS.md` | **Referencia vigente de cómo actúa hoy el asistente**, de punta a punta y para todos los negocios: qué resuelve el código y qué el modelo, la bienvenida (solo para aperturas sin tema), los datos iniciales, las preguntas filtro, el catálogo (lista con nombre + precio y la ficha de cada producto), la agenda (horarios libres calculados en código), qué pasa tras agendar y al cancelar, la derivación, las etiquetas, la identidad, los emojis, el estado por negocio, cómo se prueba y dónde está cada pieza | 🟢 |
+| `CONVERSACIONES_Y_DERIVACIONES_2026-10-13.md` | Historial y evidencia de los cambios del 13-14 oct: causas, correcciones y resultados de la QA en vivo, con la lista de conversaciones de prueba que quedaron en Chatwoot | 🟢 |
+| `ROLLOUT.md` | Activación y reversión del motor por negocio (`qualification_runtime_rollouts`) | 🟢 |
+| `COMPARATIVA_MODELOS_2026-10-14.md` · `COMPARATIVA_CLASIFICADOR_2026-10-14.md` | Comparativa real de `gpt-4.1-mini`, `gpt-4.1-nano`, `gpt-5.4-nano` y `gpt-5.4-mini` sobre el prompt de Prodeseg Test (por qué se mantiene `gpt-4.1-mini`) | 🟢 |
+| `COMPORTAMIENTO_Y_CAMBIOS_2026-10-12.md` | Diseño del recorrido comercial al 12 oct (historial; manda el manual) | 📄 |
+
 ## `catalogo/` — Catálogo de productos/servicios con RAG y preguntas filtro (🟢 vivo)
 
 - `CATALOGO_RAG_Y_PREGUNTAS_FILTRO.md` — los dos pasos nuevos del onboarding y sus
   módulos en Ajustes. Explica el reparto prompt/RAG (índice corto en el prompt,
   detalle por búsqueda vectorial), **por qué NO hay índice vectorial** aunque
   pgvector esté instalado, el árbol condicional de preguntas filtro y el contrato
-  con n8n (§21 RAG, §22 captura de producto).
+  con n8n (§21 RAG, §22 captura de producto). Desde el 2026-10-14 las fichas escritas
+  a mano también se indexan en el RAG (antes nunca), «¿qué venden?» responde con la lista
+  completa (nombre + precio) armada en código y una pregunta por un producto recibe su ficha completa.
 
 ## `campaigns/` — Módulo Campañas: seguimiento automático (🟢 vivo)
 Recupera al lead que dejó de responder: dos recordatorios configurables y traspaso a seguimiento
