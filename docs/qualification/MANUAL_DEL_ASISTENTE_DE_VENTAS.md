@@ -189,5 +189,4 @@ versión que incluya el árbol. Para revertirlo, se pone su fila de rollout en `
 
 - Las preguntas filtro de Prodeseg Test están escritas en «tú». Es texto del negocio y se cambia en Asistente de Ventas → Preguntas filtro.
 - **Coriesgos** debe republicar para tener el motor; **PRODESEG real** necesita publicar su versión y cargar su clave del bot.
-- Las reservas de prueba de las conversaciones 36, 39 y 41 (jueves 15/10, 09:00-11:00) siguen en el calendario de Prodeseg Test.
-- El respaldo `qa_backup_prodeseg_test_openai_bot_20261013` del Vault (copia de la clave original) se borra a mano: el borrado se rechazó en la sesión.
+- Cerrado el 14-oct: las reservas de prueba (conversaciones 36, 39 y 41) se cancelaron en el calendario y en `scheduled_appointments`, y el respaldo de la clave del Vault se borró. La clave QA tiene 0 copias y la del bot es la original (comprobado por hash).

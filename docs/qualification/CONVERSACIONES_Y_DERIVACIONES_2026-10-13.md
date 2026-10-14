@@ -145,9 +145,9 @@ Pedido del usuario: que la bienvenida, las etiquetas, las preguntas filtro y el 
 | 55 | La misma pregunta tras el arreglo | Responde con la ficha, pero el modelo además **adelantó P2**. **Corregido**: con una pregunta pendiente se corta cualquier pregunta que añada el modelo. |
 | 56 | La misma pregunta tras ambos arreglos | Respuesta con la ficha + una sola pregunta (P1); «2» avanza a P2 ✓ |
 
-La clave QA solo se usó para estas pruebas. Al terminar se restauró la clave original (comprobada por hash), se restauró el horario del miércoles (09:00–18:00) y el estilo `moderate`, y se verificó que la clave QA no queda en el Vault ni en ningún archivo. Queda en Vault el respaldo `qa_backup_prodeseg_test_openai_bot_20261013`, una copia de la clave **original**. Su borrado se rechazó dos veces en la sesión por el sistema de permisos y se elimina a mano: `delete from vault.secrets where name = 'qa_backup_prodeseg_test_openai_bot_20261013';`
+La clave QA solo se usó para estas pruebas. Al terminar se restauró la clave original (comprobada por hash), se restauró el horario del miércoles (09:00–18:00) y el estilo `moderate`, y se verificó que la clave QA no queda en el Vault ni en ningún archivo. El respaldo `qa_backup_prodeseg_test_openai_bot_20261013` se borró a mano el 14-oct; la clave QA tiene 0 copias y la del bot es la original (comprobado por hash).
 
-**Reservas de prueba que quedaron:** las conversaciones 36, 39 y 41 dejaron reuniones reales del jueves 15/10 a las 09:00, 10:00 y 11:00 en el calendario de Prodeseg Test, todas creadas antes de los arreglos de cancelación. Se cancelan desde Seguimiento o desde el calendario si estorban.
+**Reservas de prueba:** las de las conversaciones 36, 39 y 41 (jueves 15/10, 09:00-11:00) se cancelaron en el calendario y en `scheduled_appointments` el 14-oct; la de la 42 ya se había cancelado desde el chat.
 
 ## Reversión
 
