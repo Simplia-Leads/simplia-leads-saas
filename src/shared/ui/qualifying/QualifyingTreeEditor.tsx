@@ -354,7 +354,7 @@ export const QualifyingTreeEditor = ({ value, onChange, catalogItemNames = [], n
 
                                     <div className="space-y-2">
                                         <Label>Pregunta</Label>
-                                            <p className="text-xs text-[#5F6F8C]">Ejemplo: «¿Qué tipo de cobertura necesita?»; evita pedir nombre, correo o teléfono aquí.</p>
+                                            <p className="text-xs text-[#5F6F8C]">Ejemplo: «¿Qué tipo de cobertura necesita?»; evita pedir nombre, correo o teléfono aquí. Puedes usar emojis en la pregunta y en las opciones («🚗 Vehicular»): se quitan solo si en Estilo eliges «No usar emojis», y el cliente puede responder con el texto, el número o el emoji.</p>
                                         <Input
                                             value={question.question}
                                             disabled={disabled}

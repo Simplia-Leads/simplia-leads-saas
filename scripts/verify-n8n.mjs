@@ -654,8 +654,8 @@ const REGLAS = [
             const cita1 = nodo(w, 'label "Cita Agendada"1').parameters.jsonBody ?? "";
             const cita2 = nodo(w, 'label "CITA AGENDADA"').parameters.jsonBody ?? "";
             return /tiene_dudas/.test(labelLead) && /interesado/.test(labelLead)
-                && /"cita_agendada", "interesado"/.test(cita1)
-                && /"cita_agendada", "interesado"/.test(cita2);
+                && /"cita_agendada",\s?"interesado"/.test(cita1)
+                && /"cita_agendada",\s?"interesado"/.test(cita2);
         },
     },
     {
@@ -726,12 +726,51 @@ const REGLAS = [
             const matcher = nodo(w, "PIPELINE_STAGE_MATCHER").parameters.jsCode ?? "";
             const doubts = JSON.stringify(nodo(w, "have doubts?").parameters?.conditions ?? {});
             return /const MODEL = 'gpt-4\.1-mini';/.test(build)
-                && /REGLA DE IDENTIDAD/.test(build) && /identityRule \}\];/.test(build)
+                && /REGLA DE IDENTIDAD/.test(build) && /const stableSystem = String\(compiledPrompt\) \+ identityRule;/.test(build)
                 && /sanitizeIdentity/.test(parse)
                 && !/asistente virtual de/.test(reply) && /Soy el asistente de/.test(reply)
-                && /runtime_override: true/.test(matcher) && /labels_override/.test(nodo(w, "label lead").parameters.jsonBody ?? "")
+                && /runtime_override: enforce/.test(matcher) && /labels_override/.test(nodo(w, "label lead").parameters.jsonBody ?? "")
                 && /runtime_override/.test(doubts)
                 && /firstContact: !priorAssistant/.test(nodo(w, "QUALIFICATION_RUNTIME_ADVANCE").parameters.jsCode ?? "");
+        },
+    },
+    {
+        id: "§59 bienvenida del negocio y etiquetas coherentes para todos los negocios",
+        ambos: true,
+        porque: "2026-10-14: la bienvenida determinista y las etiquetas por estado solo cubrían a los negocios con el motor en enforce. Ahora el primer mensaje de CUALQUIER negocio recibe su propia PLANTILLA_BIENVENIDA (leída del prompt publicado); cita_agendada solo la ponen los nodos que corren tras una reserva real (incluida la de prueba gratuita, que antes quedaba sin etiqueta); cancelar en citas vuelve a solicita_informacion; enviar una imagen o un enlace ya no etiqueta 'desinteesado' (con errata) borrando todo lo demás.",
+        check: (w) => {
+            const advance = nodo(w, "QUALIFICATION_RUNTIME_ADVANCE").parameters.jsCode ?? "";
+            const reply = nodo(w, "QUALIFICATION_DIRECT_REPLY").parameters.jsCode ?? "";
+            const matcher = nodo(w, "PIPELINE_STAGE_MATCHER").parameters.jsCode ?? "";
+            const trialTargets = (w.connections?.TRIAL_PERSIST_GATE?.main?.[1] ?? []).map((edge) => edge.node);
+            const cancelTargets = (w.connections?.["delete scheduled appointment fields"]?.main?.[0] ?? []).map((edge) => edge.node);
+            return /action: question \? 'welcome_answer' : 'welcome'/.test(advance)
+                && /PLANTILLA_BIENVENIDA/.test(reply) && /RENDER_PROMPT_FROM_DB/.test(reply)
+                && /if \(turnStage === 'cita_agendada'\) turnStage = 'interesado';/.test(matcher)
+                && trialTargets.includes('label "CITA AGENDADA" prueba')
+                && cancelTargets.includes("label 'solicita_informacion'")
+                && !/"desinteesado"/.test(nodo(w, 'Label "desinteesado"').parameters.jsonBody ?? "")
+                && !/"desinteesado"/.test(nodo(w, 'Label "desinteesado"1').parameters.jsonBody ?? "");
+        },
+    },
+    {
+        id: "§60 caché del prompt, emojis del negocio, calendario y turnos sin repetir",
+        ambos: true,
+        porque: "2026-10-14 (N8N_WORKFLOW.md §60): el prompt fijo va primero para que OpenAI lo cachee y lo variable del turno al final; los emojis que el negocio escribió en productos y preguntas filtro se conservan salvo con «Sin emojis»; CALENDARIO_OFICIAL se calcula en código porque el renderizador nunca lo resolvía (el modelo decía que el jueves 15/10/2026 era miércoles); los datos ya capturados se pasan al modelo para que no vuelva a pedir la ciudad; la pregunta pendiente la añade el código una sola vez (el modelo la repetía) y, con las preguntas filtro ya respondidas, no se anuncian «preguntas rápidas»; el detector del listado para cancelar reconoce también «sus reuniones agendadas / cancelar o reprogramar» (antes cancelar una reunión nunca borraba nada y el modelo decía que sí).",
+        check: (w) => {
+            const build = nodo(w, "BOT_BUILD_REQUEST").parameters.jsCode ?? "";
+            const parse = nodo(w, "BOT_PARSE_RESPONSE").parameters.jsCode ?? "";
+            const chunker = nodo(w, "RESPONSE_CHUNKER_FINAL").parameters.jsCode ?? "";
+            const render = nodo(w, "RENDER_PROMPT_FROM_DB").parameters.jsCode ?? "";
+            return /stableSystem/.test(build) && /INSTRUCCIONES PARA ESTE TURNO/.test(build)
+                && /knownFieldsLine/.test(build) && /QUALIFIED_LINE_2026_10_14/.test(build)
+                && /PENDING_QUESTION_2026_10_14/.test(parse) && /PENDING_DEDUPE_2026_10_14/.test(parse)
+                && /QUALIFIED_ANNOUNCE_2026_10_14/.test(parse)
+                && /businessEmojis/.test(chunker)
+                && /2026-10-14: CALENDARIO_OFICIAL/.test(render)
+                && /MEETING_ANCHORS_2026_10_14/.test(nodo(w, "EXTRACT_TEMPLATE_LIST_OF_MEETINGS_TO_CANCEL").parameters.jsCode ?? "")
+                && /CANCEL_INTENT_REGEX_2026_10_14/.test(nodo(w, "EXTRACT_TEMPLATE_LIST_OF_MEETINGS_TO_CANCEL").parameters.jsCode ?? "")
+                && /FREE_SLOTS_2026_10_14/.test(build);
         },
     },
     {

@@ -1,6 +1,6 @@
 # Conversaciones, derivaciones y Prodeseg Test
 
-Actualizado: 14 de octubre de 2026 (ver [Corrección del 13 de octubre (noche)](#corrección-del-13-de-octubre-noche-identidad-bienvenida-opciones-derivación-y-etiquetas)). Este documento describe el comportamiento publicado en citas y reuniones. Complementa el [manual del recorrido comercial](./COMPORTAMIENTO_Y_CAMBIOS_2026-10-12.md) y sustituye sus referencias a equipos obligatorios de Chatwoot.
+Actualizado: 14 de octubre de 2026 (ver [Corrección del 13 de octubre (noche)](#corrección-del-13-de-octubre-noche-identidad-bienvenida-opciones-derivación-y-etiquetas) y [Segunda ronda](#segunda-ronda-14-de-octubre-todo-para-todos-los-negocios)). Este documento describe el comportamiento publicado en citas y reuniones. Complementa el [manual del recorrido comercial](./COMPORTAMIENTO_Y_CAMBIOS_2026-10-12.md) y sustituye sus referencias a equipos obligatorios de Chatwoot.
 
 ## Recorrido visible para el visitante
 
@@ -95,6 +95,42 @@ Origen: prueba real del usuario en Prodeseg Test (conversaciones 6 a 12 de `chat
 - `scripts/qualification/fix-identity-welcome-labels-2026-10-13.mjs`: parche idempotente de `n8n/workflows/*.json`.
 - `scripts/qualification/deploy-identity-welcome-labels.mjs`: despliegue acotado de esos nodos, con respaldo en `scripts/.n8n_backups/`.
 - `scripts/qualification/qa-widget-prodeseg-test.mjs`: QA en vivo, exige `--confirm-cost` y tiene tope de 50 turnos.
+
+## Segunda ronda (14 de octubre): todo para todos los negocios
+
+Pedido del usuario: que la bienvenida, las etiquetas, las preguntas filtro y el flujo funcionen igual en **todos** los negocios, que `cita_agendada` solo se ponga al agendar de verdad, revisar IA vs código y modelos más baratos, y aplicar los emojis del negocio según el estilo.
+
+**Qué cambió (detalle técnico en `N8N_WORKFLOW.md` §59 y §60):**
+
+- **Motor en todos los negocios.** Sin fila en `qualification_runtime_rollouts` el motor queda en `enforce` (migración `20261014100000`). Un negocio sin versión publicada con instantánea recibe `stage: off` y sigue con el asistente normal; nunca un traspaso por falta de configuración. Para revertir un negocio basta una fila `off`.
+- **Bienvenida.** El primer mensaje de cualquier negocio recibe su propia `PLANTILLA_BIENVENIDA`, leída del prompt publicado (respeta lo editado en Asistente de Ventas) y enviada sin modelo.
+- **Etiquetas.** `cita_agendada` solo la ponen los nodos de reserva real, incluida la reserva de prueba gratuita. Nunca retroceden y se conservan las humanas. Cancelar vuelve a `solicita_informacion`. Una imagen o un enlace ya no ponen `desinteesado`.
+- **Calendario.** `CALENDARIO_OFICIAL` nunca se resolvía y el modelo calculaba los días por su cuenta: dijo que el jueves 15/10/2026 era miércoles. Ahora la tabla se calcula en código.
+- **Datos ya dados.** El modelo recibe los datos capturados (nombre, teléfono, correo, ciudad) y ya no vuelve a pedir la ciudad. Con las preguntas filtro respondidas no anuncia «unas preguntas rápidas» (lo tomaba de `PLANTILLA_BIENVENIDA_CON_DATOS`).
+- **Pregunta pendiente.** Si el visitante pregunta algo con una pregunta filtro abierta, se responde la duda y el código añade una sola vez «Para continuar: <pregunta> • opciones». Antes, el modelo la repetía y salía dos veces.
+- **Después de agendar.** La reserva cierra la solicitud. Antes, «quiero cancelar mi reunión» abría una solicitud nueva que pedía otra vez el nombre. Ahora cancelar, cambiar la hora o preguntar lo atiende el asistente normal. Solo «otra reunión / agendar otra» o pedir una persona abren una solicitud nueva, que **hereda** los datos ya dados.
+- **Cancelar una reunión no borraba nada (fallo antiguo, todos los negocios de reuniones).** El detector del listado para cancelar solo conocía «sus citas agendadas / eliminar o cancelar», y la plantilla de reuniones dice «sus reuniones agendadas / cancelar o reprogramar». La rama de borrado nunca corría: el registro seguía `scheduled`, el evento seguía en el calendario y el modelo respondía «cancelada correctamente». Ahora el detector reconoce ambas.
+- **Emojis del negocio** en productos y preguntas filtro: «Sin emojis» los quita; «Moderado» y «Solo comercial» los conservan; el asistente solo añade emojis coherentes con el tema. Se explica en la interfaz de Estilo, Productos y Preguntas filtro.
+- **IA vs código y modelo:** ver `docs/architecture/Uso_de_IA_y_Modelo_de_Costos_SimpliaLeads.md` §10. Se mantiene `gpt-4.1-mini` tras comparar `gpt-4.1-nano`, `gpt-5.4-nano` y `gpt-5.4-mini`. El prompt fijo va primero para que OpenAI lo cachee: en la comparativa salió cacheado el 81 % de la entrada.
+
+**QA en vivo (Prodeseg Test, clave QA temporal).** Las conversaciones **se dejaron en Chatwoot** para revisión:
+
+| Conversación | Caso | Resultado |
+| --- | --- | --- |
+| 27–35 | Juego completo (bienvenida, nombre inválido, errores de escritura, sinónimos, asesor, dudas, respuestas sin sentido, duda de catálogo, opción fuera de la lista) | Correcto. De aquí salieron los arreglos de calendario, ciudad repetida y pregunta pendiente. |
+| 36 | Reserva real de reunión (jueves 15/10, 10:00) y cancelación | Reserva correcta, enlace de Meet y `cita_agendada`. Al cancelar volvió a pedir el nombre. **Corregido** (después de agendar). |
+| 37 | «seguro para mi mascota» | «Otro» → derivación, como lo tiene configurado Prodeseg Test. |
+| 38 | Duda libre con pregunta pendiente | Pregunta pendiente duplicada. **Corregido** (conversación 40). |
+| 39 | Reserva (11:00) → cancelar → «otra reunión» | Ya no pide el nombre al cancelar y la nueva reserva empieza en P1 sin repetir datos. Destapó el fallo de cancelación de reuniones. **Corregido** (conversación 41). |
+| 40 | Duda libre con pregunta pendiente | La pregunta sale una sola vez. |
+| 41 | Reserva pidiendo las 12:00 → cancelar | El modelo dijo que las 12:00 estaban ocupadas (falso) y agendó 09:00 ante un «sí, confirmo» sin hora. Además parafraseó el cierre del listado y la cancelación no se detectó. **Corregido**: horarios libres calculados en código y detector tolerante (conversación 42). |
+| 42 | Reserva a las 12:00 → cancelar → «1» | Reserva correcta a la hora pedida. Cancelación real: registro `cancelled`, evento borrado y etiqueta de vuelta a `solicita_informacion`. |
+| 43 | Estilo «Sin emojis» | Ningún emoji, ni en la bienvenida ni en las opciones. |
+| 44 | Estilo «Solo comercial» | Emoji en la bienvenida y en la respuesta comercial. Las opciones de Prodeseg Test no traen emojis propios, así que no se añade ninguno; el caso «el negocio escribió un emoji» lo cubren las pruebas unitarias. |
+
+La clave QA solo se usó para estas pruebas. Al terminar se restauró la clave original (comprobada por hash), se restauró el horario del miércoles (09:00–18:00) y el estilo `moderate`, y se verificó que la clave QA no queda en el Vault ni en ningún archivo. Queda en Vault el respaldo `qa_backup_prodeseg_test_openai_bot_20261013`, una copia de la clave **original**; su borrado se rechazó en la sesión y se elimina a mano.
+
+**Reservas de prueba que quedaron:** las conversaciones 36, 39 y 41 dejaron reuniones reales del jueves 15/10 a las 09:00, 10:00 y 11:00 en el calendario de Prodeseg Test, todas creadas antes de los arreglos de cancelación. Se cancelan desde Seguimiento o desde el calendario si estorban.
 
 ## Reversión
 

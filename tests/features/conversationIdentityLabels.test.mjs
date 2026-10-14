@@ -41,6 +41,31 @@ for (const flow of ['citas', 'reuniones']) {
         }
     });
 
+    test(`${flow}: la bienvenida es la plantilla del negocio, para todos los negocios`, async () => {
+        const BS = String.fromCharCode(92);
+        const body = '👋 Bienvenido a Coriesgos.\n\nPara brindarle información detallada, necesitamos los siguientes datos:\n\n• Nombre y Apellido';
+        const prompt = '2. PLANTILLA_BIENVENIDA\nCuándo se activa: x\n\nPlantilla:\nPLANTILLA_BIENVENIDA\n'
+            + body.split('\n\n').join(BS + 'n\n') + BS + 'n\n\n\n3. PLANTILLA_BIENVENIDA_FALTAN_DATOS\nzzz';
+        const values = { Variables: { organization_name: 'Test 3' }, RENDER_PROMPT_FROM_DB: { compiled_prompt: prompt } };
+        const reply = async (runtime) => (await new AsyncFunction('$input', '$', nodes.get('QUALIFICATION_DIRECT_REPLY').parameters.jsCode)(
+            { first: () => ({ json: runtime }) }, lookup(values)))[0].json.output;
+        assert.equal(await reply({ stage: 'off', action: 'welcome' }), body, 'sin motor: la plantilla tal cual');
+        assert.equal(await reply({ stage: 'enforce', action: 'welcome_field', field: { question: '¿Me comparte su nombre?' } }),
+            '👋 Bienvenido a Coriesgos.\n\n¿Me comparte su nombre?', 'con motor: saludo de la plantilla + el dato del motor');
+        const answered = (await new AsyncFunction('$input', '$', nodes.get('BOT_PARSE_RESPONSE').parameters.jsCode)(
+            { first: () => ({ json: { choices: [{ message: { content: 'Cuesta 39,90 USD. ¿Le gustaría agendar?' } }] } }) },
+            lookup({ ...values, QUALIFICATION_RUNTIME_ADVANCE: { stage: 'off', action: 'welcome_answer' } })))[0].json.output;
+        assert.equal(answered, '👋 Bienvenido a Coriesgos.\n\nCuesta 39,90 USD.\n\nPara brindarle información detallada, necesitamos los siguientes datos:\n\n• Nombre y Apellido');
+        const advance = nodes.get('QUALIFICATION_RUNTIME_ADVANCE').parameters.jsCode;
+        const offRun = async (message, memory) => (await new AsyncFunction('$', advance)((name) => ({
+            first: () => ({ json: name === 'Variables' ? { qualification_stage: 'off' } : { message } }),
+            all: () => memory.map((type) => ({ json: { message: { type } } })),
+        })))[0].json;
+        assert.deepEqual(await offRun('hola', []), { stage: 'off', action: 'welcome', firstContact: true, bookingAllowed: null, direct: true });
+        assert.equal((await offRun('¿cuánto cuesta?', [])).action, 'welcome_answer');
+        assert.equal((await offRun('hola', ['human', 'ai'])).action, 'disabled', 'solo el primer mensaje');
+    });
+
     test(`${flow}: tras capturar el nombre saluda por el nombre antes de P1`, async () => {
         const text = await directReply({ action: 'ask', greetName: 'justin gomez',
             question: { text: '¿Qué le gustaría proteger?', options: ['Vehicular', 'Hogar'] } });
@@ -83,7 +108,7 @@ for (const flow of ['citas', 'reuniones']) {
         assert.match(code, /const MODEL = 'gpt-4\.1-mini';/);
         assert.doesNotMatch(code, /o3-mini/);
         assert.match(code, /REGLA DE IDENTIDAD/);
-        assert.match(code, /identityRule \}\];/);
+        assert.match(code, /const stableSystem = String\(compiledPrompt\) \+ identityRule;/);
         new AsyncFunction(code);
     });
 
@@ -102,7 +127,8 @@ for (const flow of ['citas', 'reuniones']) {
         const later = await run({ stage: 'enforce', action: 'answer_catalog', status: 'handoff' }, ['tiene_dudas', 'interesado']);
         assert.deepEqual(later.labels_override, ['tiene_dudas', 'interesado']);
         const noDowngrade = await run({ stage: 'enforce', action: 'ask' }, ['interesado']);
-        assert.equal(noDowngrade.pipeline_stage, 'interesado');
+        assert.deepEqual(noDowngrade.labels_override, ['interesado'], 'la etiqueta no retrocede');
+        assert.equal(noDowngrade.pipeline_stage, 'solicita_informacion', 'pipeline_stage es la etapa de este turno');
         const human = await run({ stage: 'enforce', action: 'ask' }, ['seguimiento_humano', 'solicita_informacion']);
         assert.deepEqual(human.labels_override, ['solicita_informacion', 'seguimiento_humano']);
         const notBooked = await run({ stage: 'enforce', action: 'answer_catalog', status: 'qualified' }, ['interesado'], 'cita_agendada');
@@ -112,9 +138,38 @@ for (const flow of ['citas', 'reuniones']) {
         assert.deepEqual(booked.labels_override, ['cita_agendada', 'interesado']);
         const welcome = await run({ stage: 'enforce', action: 'welcome_field' }, []);
         assert.equal(welcome.pipeline_stage, 'bienvenida');
-        const off = await run({ stage: 'off' }, [], 'interesado');
+        // 2026-10-14: the same rules apply to businesses without the engine.
+        const off = await run({ stage: 'off', action: 'disabled' }, [], 'interesado');
         assert.equal(off.pipeline_stage, 'interesado');
-        assert.equal(off.labels_override, undefined, 'negocios sin motor conservan el matcher');
+        assert.deepEqual(off.labels_override, ['interesado']);
+        assert.equal(off.runtime_override, false, 'sin motor, el correo heredado de dudas sigue igual');
+        const offConfirmText = await run({ stage: 'off', action: 'disabled' }, ['interesado'], 'cita_agendada');
+        assert.deepEqual(offConfirmText.labels_override, ['interesado'],
+            'el texto de confirmación no basta: cita_agendada solo tras la reserva real');
+        const offBack = await run({ stage: 'off', action: 'disabled' }, ['tiene_dudas', 'interesado'], 'solicita_informacion');
+        assert.deepEqual(offBack.labels_override, ['tiene_dudas', 'interesado'], 'sin retroceso');
+        const offNoAplica = await run({ stage: 'off', action: 'disabled' }, ['interesado'], 'desinteresado');
+        assert.deepEqual(offNoAplica.labels_override, ['desinteresado']);
+        const offBackToInterest = await run({ stage: 'off', action: 'disabled' }, ['desinteresado'], 'interesado');
+        assert.deepEqual(offBackToInterest.labels_override, ['interesado']);
+        const offWelcome = await run({ stage: 'off', action: 'welcome' }, [], 'solicita_informacion');
+        assert.deepEqual(offWelcome.labels_override, ['bienvenida']);
+        const keepHuman = await run({ stage: 'off', action: 'disabled' }, ['seguimiento_humano', 'interesado'], 'solicita_informacion');
+        assert.deepEqual(keepHuman.labels_override, ['interesado', 'seguimiento_humano']);
+
+        // Booking label nodes keep human labels; free trial bookings are labelled too.
+        const nodeList = JSON.parse(readFileSync(new URL(`../../n8n/workflows/${flow}.json`, import.meta.url)));
+        const outgoing = (name, index) => (nodeList.connections[name]?.main?.[index] || []).map((edge) => edge.node);
+        for (const name of ['label "CITA AGENDADA"', 'label "Cita Agendada"1', 'label "CITA AGENDADA" prueba']) {
+            assert.match(nodes.get(name).parameters.jsonBody, /cita_agendada.*seguimiento_humano/s, name);
+        }
+        assert(outgoing('TRIAL_PERSIST_GATE', 1).includes('label "CITA AGENDADA" prueba'),
+            `${flow}: una reunión/cita de prueba gratuita también queda agendada`);
+        assert(outgoing('delete scheduled appointment fields', 0).includes("label 'solicita_informacion'"),
+            `${flow}: cancelar quita cita_agendada`);
+        for (const name of ['Label "desinteesado"', 'Label "desinteesado"1']) {
+            assert.doesNotMatch(nodes.get(name).parameters.jsonBody, /"desinteesado"/, `${flow}: una imagen no es desinterés`);
+        }
         assert.match(nodes.get('label lead').parameters.jsonBody, /labels_override/);
         const storedProduct = nodes.get('Is there a stored poduct?').parameters.conditions;
         assert.equal(storedProduct.combinator, 'and');
@@ -153,3 +208,66 @@ test('el correo de derivación explica cómo encontrar la conversación y activa
     assert.match(email.text, /Vehicular/);
     assert.match(email.html, /Abrir la conversación/);
 });
+
+// 2026-10-14 (QA en vivo, ronda 2): pregunta pendiente duplicada y anuncio de
+// «preguntas rápidas» después de terminar las preguntas filtro.
+for (const flow of ['citas', 'reuniones']) {
+    const nodes = load(flow);
+    const parse = (content, runtime) => new AsyncFunction('$input', '$', nodes.get('BOT_PARSE_RESPONSE').parameters.jsCode)(
+        { first: () => ({ json: { choices: [{ message: { content } }] } }) },
+        lookup({ Variables: { organization_name: 'Prodeseg Test' }, QUALIFICATION_RUNTIME_ADVANCE: runtime }),
+    ).then((items) => items[0].json.output);
+
+    test(`${flow}: la pregunta pendiente sale una sola vez aunque el modelo la repita`, async () => {
+        const question = { text: '¿El seguro médico sería solo para ti o también para alguien más?', options: ['Para mí', 'Otro'] };
+        const output = await parse('El seguro médico cubre consultas y hospitalización.\n🛡️ ¿El seguro médico sería solo para ti o también para alguien más?\n• Para mí\n• Otro',
+            { stage: 'enforce', action: 'answer_catalog', question });
+        assert.equal(output.match(/sería solo para ti/g).length, 1, output);
+        assert.match(output, /^El seguro médico cubre consultas y hospitalización\.\n\nPara continuar: ¿El seguro médico/);
+        const plain = await parse('El seguro médico cubre consultas.', { stage: 'enforce', action: 'answer_catalog', question });
+        assert.match(plain, /Para continuar: ¿El seguro médico sería solo para ti[^\n]*\n• Para mí\n• Otro$/);
+    });
+
+    test(`${flow}: con las preguntas filtro respondidas no se anuncian «preguntas rápidas»`, async () => {
+        const output = await parse('✅ Perfecto, Ana Pérez. Ya tengo sus datos iniciales.\nAhora puedo hacerle unas preguntas rápidas para que la reunión sea más útil y luego revisar horarios disponibles.\n¿Qué día le conviene?',
+            { stage: 'enforce', action: 'ready_to_book', bookingAllowed: true });
+        assert.doesNotMatch(output, /preguntas/);
+        assert.match(output, /Ya tengo sus datos iniciales\.\n¿Qué día le conviene\?$/);
+        const other = await parse('Ahora puedo hacerle unas preguntas rápidas.', { stage: 'enforce', action: 'answer_catalog' });
+        assert.match(other, /preguntas rápidas/, 'solo se filtra en ready_to_book');
+    });
+}
+
+// 2026-10-14: cancelar una REUNIÓN nunca borraba nada (el detector solo conocía «citas»).
+for (const flow of ['citas', 'reuniones']) {
+    const nodes = load(flow);
+    const detect = (content) => new AsyncFunction('$input', 'items', nodes.get('EXTRACT_TEMPLATE_LIST_OF_MEETINGS_TO_CANCEL').parameters.jsCode)(
+        { all: () => [] }, [{ json: { message: { data: { content }, type: 'ai' } } }],
+    ).then((items) => items[0].json);
+
+    test(`${flow}: el listado para cancelar se detecta en citas y en reuniones`, async () => {
+        const meeting = await detect('📅 Claro, Laura. Estas son sus reuniones agendadas:\n1. Reunión comercial\n   📅 Fecha: jueves, 15 de octubre de 2026\n   🕒 Hora: 11:00\n\n¿Cuál desea cancelar o reprogramar?\nResponda únicamente con el número.');
+        assert.equal(meeting.has_confirmation_block, true);
+        assert.equal(meeting.listed_appointments_count, 1);
+        const appointment = await detect('Estas son sus citas agendadas:\n1. Sede Norte\nFecha: 15/10\nHora: 10:00\n¿Cuál desea eliminar o cancelar?');
+        assert.equal(appointment.has_confirmation_block, true);
+        const unrelated = await detect('Tenemos reuniones disponibles el jueves. ¿Le gustaría agendar?');
+        assert.equal(unrelated.has_confirmation_block, false);
+    });
+}
+
+// 2026-10-14 (conversación 41): horarios libres reales y cierre parafraseado del listado.
+for (const flow of ['citas', 'reuniones']) {
+    const nodes = load(flow);
+    test(`${flow}: el listado se detecta aunque el modelo parafrasee el cierre`, async () => {
+        const out = await new AsyncFunction('$input', 'items', nodes.get('EXTRACT_TEMPLATE_LIST_OF_MEETINGS_TO_CANCEL').parameters.jsCode)(
+            { all: () => [] }, [{ json: { message: { data: { content: '📅 Estas son sus reuniones agendadas:\n1. Reunión comercial\n   Fecha: jueves, 15 de octubre de 2026\n   Hora: 09:00\n\nPor favor, indique el número de la reunión que desea cancelar.' }, type: 'ai' } } }]);
+        assert.equal(out[0].json.has_confirmation_block, true);
+    });
+    test(`${flow}: el modelo recibe los horarios libres reales calculados por el sistema`, () => {
+        const code = nodes.get('BOT_BUILD_REQUEST').parameters.jsCode;
+        assert.match(code, /FREE_SLOTS_2026_10_14/);
+        assert.match(code, /qualifiedLine,\n  freeSlotsLine,\n\]\.filter\(Boolean\)/);
+        assert.match(code, /un «sí» sin hora no basta/);
+    });
+}

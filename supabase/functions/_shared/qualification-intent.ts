@@ -14,6 +14,20 @@ export const classifyGlobalConversationIntent = (message: string): GlobalConvers
     return "other";
 };
 
+/**
+ * After a confirmed booking, only a NEW booking reopens qualification
+ * ("quiero agendar otra reunión", "otra cita para mi esposa"). Cancelling,
+ * rescheduling or asking about the booked one stays with the regular assistant.
+ */
+export const wantsAnotherBooking = (message: string): boolean => {
+    const value = fold(message);
+    if (/\b(?:cancel\w*|anul\w*|reagend\w*|reprogram\w*|cambi\w*|mover|posponer)\b/.test(value)) return false;
+    return /\b(?:otra|otro|nueva|nuevo|segunda|segundo|adicional)\s+(?:cita|reunion|reserva|turno|cotizacion|consulta)\b/.test(value)
+        || /\b(?:agendar|reservar|separar|sacar)\s+(?:otra|otro|una nueva|un nuevo)\b/.test(value)
+        || (/\b(?:cita|reunion|cotizacion|reserva)\s+(?:para|de)\s+(?:mi|otra persona|alguien mas)\b/.test(value)
+            && /\b(?:otra|tambien|ademas|adicional)\b/.test(value));
+};
+
 export const acceptsHumanHandoff = (message: string) =>
     /^(?:si|sip|sipi|claro|dale|por favor|de acuerdo|me parece|ok|vale)(?:\s+(?:gracias|por favor))?$/.test(fold(message));
 

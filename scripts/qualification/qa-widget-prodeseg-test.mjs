@@ -54,6 +54,46 @@ if (process.env.QA_SET === '3') SCENARIOS.splice(0, SCENARIOS.length,
 if (process.env.QA_SET === '4') SCENARIOS.splice(0, SCENARIOS.length,
   { name: 'A4 quiere información sin nombre', turns: ['hola', 'quiero información', 'Justin Gómez'] });
 
+// 2026-10-14 full pass — the conversations are LEFT in Chatwoot for review.
+if (process.env.QA_SET === 'full') SCENARIOS.splice(0, SCENARIOS.length,
+  { name: 'S1 bienvenida, no-nombre, nombre, error de escritura, texto libre y consulta en agenda', turns: [
+    'hola', 'quiero información', 'quiero cotizar', 'Justin Gómez', 'vehciul', 'unos 20 mil dólares', 'a cuanto esta el seguro vehicular'] },
+  { name: 'S2 primer mensaje con pregunta concreta y sinónimo', turns: ['¿qué seguros tienen?', 'Luis Torres', 'carro', 'unos 15 mil'] },
+  { name: 'S3 agendamiento real de reunión y cancelación', turns: [
+    'hola', 'Ana Pérez', '2', 'la primera', 'que cubra hospitalización y consultas', '0991234567',
+    'soporte@simpliaconsulting.com', 'Quito', 'el jueves 15 de octubre a las 10 de la mañana', 'sí, confirmo',
+    'quiero cancelar mi reunión', '1'] },
+  { name: 'S4 pedir asesor, seguir respondiendo, identidad', turns: [
+    'hola', 'Mario Ruiz', 'quiero hablar con un asesor', '¿qué cubre el seguro de hogar?', 'y mi asesor?', '¿eres un bot?'] },
+  { name: 'S5 dudas → acepta que lo atienda una persona', turns: ['hola', 'Pedro Gil', 'no entiendo', 'sí'] },
+  { name: 'S6 dudas → prefiere seguir con el asistente', turns: ['hola', 'Sofía Mena', 'tengo dudas', 'no', 'la segunda'] },
+  { name: 'S7 respuestas sin sentido dos veces', turns: ['hola', 'Carla Ruiz', 'asdfgh', 'qwerty'] },
+  { name: 'S8 duda de catálogo entre preguntas filtro', turns: [
+    'hola', 'Diego León', '2', '¿qué incluye el seguro médico?', 'para mí y mi familia', '4 personas'] },
+  { name: 'S9 opción que no está en la lista', turns: ['hola', 'Elena Vera', 'seguro para mi mascota'] });
+// Round 2 after the calendar / known-fields / pending-question fixes.
+if (process.env.QA_SET === 'round2') SCENARIOS.splice(0, SCENARIOS.length,
+  { name: 'R1 agendamiento real de reunión y cancelación', turns: [
+    'hola', 'Ana Pérez', '2', 'la primera', 'que cubra hospitalización y consultas', '0991234567',
+    'soporte@simpliaconsulting.com', 'Quito', 'el jueves 15 de octubre a las 10 de la mañana', 'sí, confirmo',
+    'quiero cancelar mi reunión', '1'] },
+  { name: 'R2 opción que no está en la lista', turns: ['hola', 'Elena Vera', 'seguro para mi mascota'] },
+  { name: 'R3 duda libre con pregunta pendiente', turns: ['hola', 'Diego León', '2', '¿qué incluye el seguro médico?'] });
+// After the post-booking fix: cancel goes to the regular assistant; a new booking keeps the data.
+if (process.env.QA_SET === 'round2b') SCENARIOS.splice(0, SCENARIOS.length,
+  { name: 'R4 reserva, cancelación y nueva reserva sin repetir datos', turns: [
+    'hola', 'Laura Díaz', '1', 'unos 18 mil dólares', '0987654321', 'soporte@simpliaconsulting.com', 'Quito',
+    'el jueves 15 de octubre a las 11 de la mañana', 'sí, confirmo',
+    'quiero cancelar mi reunión', '1', 'quiero agendar otra reunión'] },
+  { name: 'R5 duda libre con pregunta pendiente (una sola vez)', turns: ['hola', 'Marta Gil', '2', '¿qué incluye el seguro médico?'] });
+// After the meeting-cancel detector fix: the row must end 'cancelled' and the event deleted.
+if (process.env.QA_SET === 'round2c') SCENARIOS.splice(0, SCENARIOS.length,
+  { name: 'R6 reserva y cancelación real de la reunión', turns: [
+    'hola', 'Pablo Ríos', '1', 'unos 25 mil dólares', '0981112233', 'soporte@simpliaconsulting.com', 'Quito',
+    'el jueves 15 de octubre a las 12 del mediodía', 'sí, confirmo', 'quiero cancelar mi reunión', '1'] });
+if (process.env.QA_SET === 'emoji') SCENARIOS.splice(0, SCENARIOS.length,
+  { name: `E estilo de emojis: ${process.env.EMOJI_LABEL || ''}`, turns: ['hola', process.env.QA_NAME || 'Rosa Paz', '2', '¿cuánto cuesta el seguro médico?'] });
+
 let turnsUsed = 0;
 const report = [];
 const outgoingAfter = async (conversationId, afterId) => {

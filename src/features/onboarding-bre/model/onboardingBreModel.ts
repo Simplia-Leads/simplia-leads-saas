@@ -102,9 +102,9 @@ export const enforceMeetingRequiredLeadFields = (
     ));
 
 export const EMOJI_MODE_OPTIONS = [
-    { value: "moderate", label: "Usar emojis de forma moderada", description: "Cada mensaje tendrá al menos 1 emoji; tu asistente decide si agrega más sin saturar." },
-    { value: "none", label: "No usar emojis", description: "Todos los mensajes se generan con un tono limpio y profesional, sin emojis." },
-    { value: "commercial_only", label: "Solo en bienvenida o mensajes comerciales", description: "Se limita el uso de emojis a puntos de alto impacto." },
+    { value: "moderate", label: "Usar emojis de forma moderada", description: "Cada mensaje tendrá al menos 1 emoji. Se conservan los emojis que pongas en productos y preguntas filtro, y tu asistente añade otros coherentes donde falten, sin saturar." },
+    { value: "none", label: "No usar emojis", description: "Todos los mensajes salen sin emojis, incluso si pusiste emojis en productos, servicios o preguntas filtro: se quitan al enviar." },
+    { value: "commercial_only", label: "Solo en bienvenida o mensajes comerciales", description: "Tu asistente añade emojis solo en la bienvenida y en mensajes comerciales. Los que pongas en productos y preguntas filtro se conservan siempre." },
 ] as const;
 
 export const normalizeLeadCaptureFieldLabel = (field: BreLeadCaptureFieldV1): BreLeadCaptureFieldV1 => ({

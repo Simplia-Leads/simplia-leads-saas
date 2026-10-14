@@ -55,3 +55,17 @@ test('2026-10-13: «quiero información» es una consulta; «quiero cotizar» no
     assert.equal(looksLikeInformationRequest('quiero ifnoracion'), true);
     assert.equal(looksLikeInformationRequest('quiero cotizar'), false);
 });
+
+const { wantsAnotherBooking } = createJiti(import.meta.url)(
+    '../../supabase/functions/_shared/qualification-intent.ts');
+
+test('2026-10-14: después de agendar solo una nueva reserva reabre la calificación', () => {
+    for (const text of ['quiero agendar otra reunión', 'necesito otra cita', 'quisiera una nueva reunión',
+        'reservar otra para mi esposa', 'una cita para mi hijo también']) {
+        assert.equal(wantsAnotherBooking(text), true, text);
+    }
+    for (const text of ['quiero cancelar mi reunión', '1', 'gracias', '¿a qué hora era mi reunión?',
+        'quiero cambiar la otra reunión', 'reagendar mi cita', 'sí, confirmo']) {
+        assert.equal(wantsAnotherBooking(text), false, text);
+    }
+});

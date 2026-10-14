@@ -5,7 +5,7 @@ Inventario exhaustivo de cada punto del producto que llama a un modelo de OpenAI
 | Campo | Valor |
 | --- | --- |
 | Código | SIMPLIA-IA-DEC-001 |
-| Versión | 3.1 |
+| Versión | 3.2 |
 | Estado | Vigente — implementado en producción el 2026-07-30 |
 | Fecha | 2026-07-30 |
 | Responsable | Simplia - Producto y Tecnología |
@@ -20,6 +20,7 @@ Inventario exhaustivo de cada punto del producto que llama a un modelo de OpenAI
 | 2.0 | 2026-07-30 | Inventario exhaustivo, runbooks y escenario de clave por cliente. |
 | 3.0 | 2026-07-30 | **Modelo de 3 claves decidido por Dirección e implementado**, incluida la reconstrucción del bot de n8n con HTTP. Incorpora el hallazgo negativo sobre `options.baseURL`. |
 | 3.1 | 2026-10-13 | El bot (punto 9) y el clasificador de preguntas filtro (punto 9c, nuevo) pasan de `o3-mini` a **`gpt-4.1-mini`** para todos los negocios. Las reglas estrictas (bienvenida, nombre, opciones, derivación, etiquetas) se resuelven con código determinista; el modelo solo responde dudas e interpreta respuestas ambiguas. |
+| 3.2 | 2026-10-14 | Comparativa real de modelos (`gpt-4.1-mini` se mantiene en asistente y clasificador), mensaje de sistema cacheable, y reparto IA vs código. Ver §10. |
 
 ---
 
@@ -357,3 +358,33 @@ Con el modelo de 3 claves, el costo por negocio ya es visible en el panel de Ope
 | Cobertura de tests del paso nuevo | `tests/features/onboardingBreModel.test.mjs` |
 
 Desplegado a producción: `organization-integrations-api`, `generate-ai-report`, `send-scheduled-reports`, `onboarding-bre-api`. Migraciones aplicadas y verificadas. Ambos workflows de n8n reconstruidos y verificados por `GET`.
+
+## 10. IA vs código en el asistente y comparativa de modelos (2026-10-14)
+
+**Reparto.** Las reglas estrictas se resuelven con código, sin costo:
+
+- bienvenida (plantilla del negocio);
+- pedir y validar datos, y recordatorios;
+- opciones de preguntas filtro (números, ordinales, errores de escritura, emojis);
+- derivación y textos de traspaso;
+- etiquetas, identidad y emojis.
+
+El modelo solo interviene en dos casos:
+
+- (a) responder dudas libres con el catálogo/RAG y conversar la agenda;
+- (b) interpretar una respuesta ambigua a una pregunta filtro (sinónimos, «Otro») cuando el código no decide.
+
+Cada respuesta determinista ahorra una llamada completa de unos 13–16k tokens.
+
+**Caché.** `BOT_BUILD_REQUEST` envía primero solo el prompt fijo del negocio y la regla de identidad, y deja lo variable del turno al final. OpenAI cachea ese prefijo y cobra la entrada cacheada a ~25 % del precio. En la comparativa, el 81 % de los tokens de entrada salieron cacheados.
+
+**Comparativa.** Se hizo con `scripts/qualification/model-benchmark.mjs` sobre el prompt real de Prodeseg Test: 16 casos de asistente con puntuación determinista y 25 casos del clasificador. Los informes están en `docs/qualification/COMPARATIVA_MODELOS_2026-10-14.md` y `docs/qualification/COMPARATIVA_CLASIFICADOR_2026-10-14.md`. Costo total: ≈ USD 0,12.
+
+| Modelo | Asistente (fallos) | Clasificador | Observación |
+|---|---|---|---|
+| `gpt-4.1-mini` | 0 | 25/25 con el prompt mejorado (22/25 antes) | **Elegido**: mejor cumplimiento por costo |
+| `gpt-4.1-nano` | 0 detectados, pero tutea | 6–15/25 (devuelve etiquetas en vez de claves) | Descartado |
+| `gpt-5.4-nano` | 2 (cierra con pregunta y vuelve a hacer preguntas filtro) | 20–22/25 | Descartado |
+| `gpt-5.4-mini` | 0 | 25/25 | Misma calidad, pero cuesta entre 1,2 y 3 veces más y tarda más porque razona |
+
+Costo por turno que llega al modelo con `gpt-4.1-mini`: ≈ USD 0,0035 con caché (≈ USD 0,0083 sin caché). El prompt del clasificador vive en `supabase/functions/_shared/qualification-classifier.ts` y la comparativa usa ese mismo archivo, así que mide exactamente lo que corre en producción.

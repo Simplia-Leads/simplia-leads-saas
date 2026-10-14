@@ -1,0 +1,545 @@
+// Local source-of-truth patch for citas + reuniones (n8n/workflows/*.json).
+// 2026-10-14 — second round, now for EVERY business (not only the ones with the
+// qualification engine in `enforce`):
+//   1. The first reply of a conversation is the business's own PLANTILLA_BIENVENIDA
+//      (the one built in onboarding / edited in Ajustes), read from the published
+//      prompt and sent verbatim — never improvised by the model.
+//   2. Labels are coherent: "cita_agendada" is set ONLY by the nodes that run after
+//      a real booking (also for free-trial meetings, which create the calendar
+//      event but are not persisted); stages never go backwards; labels a human
+//      set are kept; cancelling in citas goes back to solicita_informacion (as
+//      reuniones already did); an image/link no longer labels "desinteesado".
+// Run after fix-identity-welcome-labels-2026-10-13.mjs. Deploy with
+// scripts/qualification/deploy-welcome-labels-all-businesses.mjs.
+import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
+import { readFileSync, writeFileSync } from 'node:fs';
+
+const replaceOnce = (code, from, to, label) => {
+  const count = code.split(from).length - 1;
+  assert.equal(count, 1, `${label}: expected exactly one match`);
+  return code.replace(from, () => to);
+};
+
+const HUMAN_LABELS_JS = "['seguimiento_humano', 'cita_agendada_humano', 'venta_exitosa']";
+// jsonBody expression: the given bot labels plus any label a human set.
+const labelsKeepingHuman = (labels) => "={{ JSON.stringify({ labels: " + JSON.stringify(labels)
+  + ".concat((((($('Webhook').first().json.body || {}).conversation || {}).labels) || []).filter(function (label) { return "
+  + HUMAN_LABELS_JS + ".indexOf(label) !== -1; })) }) }}";
+const KEEP_CURRENT_LABELS = "={{ JSON.stringify({ labels: (((($('Webhook').first().json.body || {}).conversation || {}).labels) || []).length ? $('Webhook').first().json.body.conversation.labels : ['solicita_informacion'] }) }}";
+
+// Shared by QUALIFICATION_DIRECT_REPLY and BOT_PARSE_RESPONSE.
+const WELCOME_PARTS = String.raw`// Plantilla de bienvenida DEL NEGOCIO (onboarding / Ajustes), leída del prompt
+// publicado y enviada tal cual (2026-10-14). intro = saludo; request = el bloque
+// que pide datos (solo si la plantilla los pide).
+function welcomeParts() {
+  let prompt = '';
+  try { prompt = String($('RENDER_PROMPT_FROM_DB').first().json.compiled_prompt || ''); } catch (e) { prompt = ''; }
+  const match = prompt.match(/Plantilla:\nPLANTILLA_BIENVENIDA\n([\s\S]*?)(?=\n\n\n|\n\d+\. PLANTILLA_|$)/);
+  const text = (match ? match[1] : '').replace(/\\n/g, '\n').replace(/\n{3,}/g, '\n\n')
+    .replace(/\b(asistentes?)\s+virtual(?:es)?\b/gi, '$1').trim();
+  const paras = text.split(/\n\s*\n/).map(function (p) { return p.trim(); }).filter(Boolean);
+  const isBullets = function (p) { return /(^|\n)\s*[•\-]\s/.test(p); };
+  let introEnd = paras.findIndex(function (p) { return /:\s*$/.test(p) || isBullets(p) || /\?[\s\p{Extended_Pictographic}️]*$/u.test(p); });
+  if (introEnd === -1) introEnd = paras.length;
+  const rest = paras.slice(introEnd);
+  return { full: text, intro: paras.slice(0, introEnd).join('\n\n'), request: rest.some(isBullets) ? rest.join('\n\n') : '' };
+}
+`;
+
+const DIRECT_REPLY = String.raw`// QUALIFICATION_DIRECT_REPLY — deterministic replies (qualification runtime, and
+// the first-contact welcome of EVERY business since 2026-10-14).
+// Always "usted", never "asistente virtual"/"bot"/"agente" (identity rule).
+const r = $input.first().json;
+const q = r.question || {};
+const v = $('Variables').first().json;
+const business = String(v.organization_name || 'nuestro equipo').trim();
+` + WELCOME_PARTS + String.raw`
+const parts = welcomeParts();
+const defaultWelcome = '👋 ¡Hola! Bienvenido a ' + business + '. Soy el asistente de ' + business + ' y con gusto le ayudo.';
+const welcomeLine = parts.intro || defaultWelcome;
+const firstName = String(r.greetName || '').trim().split(/\s+/)[0] || '';
+const greet = firstName ? 'Mucho gusto, ' + firstName.charAt(0).toUpperCase() + firstName.slice(1).toLowerCase() + '.' : '';
+const handoffText = 'Gracias por contarnos. Ya le avisé a nuestro equipo para que una persona revise su caso y continúe con usted por este mismo chat. Mientras tanto, si tiene cualquier duda sobre nuestros productos, con gusto le ayudo.';
+let output = '';
+if (r.action === 'welcome') {
+  output = parts.full || (defaultWelcome + '\n\n¿En qué puedo ayudarle hoy?');
+} else if (r.action === 'welcome_field') {
+  output = welcomeLine + '\n\n' + (r.field?.question || 'Para atenderle mejor, ¿me comparte su nombre y apellido?');
+} else if (r.action === 'welcome_repeat') {
+  output = '¡Hola de nuevo! Cuénteme, ¿en qué puedo ayudarle?';
+} else if (r.action === 'offer_handoff') {
+  output = 'Con gusto le ayudo a aclararlo. Si prefiere que una persona de nuestro equipo continúe con usted, ¿desea que le avise?';
+} else if (r.action === 'offer_declined') {
+  output = 'De acuerdo, seguimos por aquí.';
+  if (r.question?.text) output += '\n\n' + r.question.text
+    + (r.question.options || []).map((label) => '\n• ' + label).join('');
+} else if (r.action === 'handoff_pending') {
+  output = 'Ya le avisé a nuestro equipo y una persona le escribirá por este mismo chat. Mientras tanto, si tiene cualquier pregunta sobre nuestros productos, con gusto le respondo.';
+} else if (r.action === 'ask_field' && r.fieldPrompt === 'pending') {
+  const pendingLabel = r.field?.key === 'full_name' ? 'Su nombre y apellido' : 'Su ' + String(r.field?.label || 'dato pendiente');
+  output = 'Con gusto le ayudo con eso.\n\n🔒 Para continuar, aún necesito:\n• ' + pendingLabel;
+} else if (r.action === 'ask_field') {
+  output = [greet, r.error || '', r.field?.question || 'Para continuar necesito un dato más.'].filter(Boolean).join('\n\n');
+} else if (r.action === 'ask' || r.action === 'clarify' || r.action === 'ask_priority') {
+  const options = (q.options || []).map((label) => '• ' + label);
+  const prefix = r.action === 'ask_priority'
+    ? 'Para continuar, ¿cuál de estas opciones atendemos primero?'
+    : r.action === 'clarify' ? 'Disculpe, no logré identificar su respuesta. ¿Cuál de estas opciones se acerca más a lo que busca? Puede escribirla con sus palabras o indicar el número.' : '';
+  output = [r.firstContact === true && !greet ? welcomeLine : '', greet, prefix, String(q.text || ''), options.join('\n')]
+    .filter(Boolean).join('\n\n');
+} else if (r.action === 'disqualified') {
+  output = 'Gracias por contarnos. Por ahora no tenemos una opción que se ajuste a lo que busca. Si desea explorar otra alternativa, con gusto le ayudo.';
+} else {
+  output = handoffText;
+}
+if (!output.trim()) throw new Error('Qualification runtime did not provide a response.');
+return [{ json: { output, qualification_request_id: r.requestId || null,
+  notifyHuman: r.notifyHuman === true, duplicate: r.duplicate === true } }];
+`;
+
+const MATCHER_TAIL_V2 = String.raw`// n8n necesita que siempre se retorne un array de objetos
+const matched = Array.isArray(result) ? result : [{ json: result }];
+
+// ---- Etiquetas coherentes para TODOS los negocios (2026-10-13/14) ----------
+// - pipeline_stage = la etapa de ESTE turno: la del motor de calificación si
+//   está en enforce, si no la del matcher. Nunca "cita_agendada": "¿coordinamos
+//   una reunión?" la activaba sin reserva. Esa etiqueta solo la ponen los nodos
+//   que corren DESPUÉS de una reserva real (su rama corre después de esta en
+//   executionOrder v1, así que siempre ganan el turno).
+// - labels_override = lo que escribe "label lead": la etapa nunca retrocede
+//   (bienvenida < solicita_informacion < interesado < tiene_dudas < cita_agendada;
+//   desinteresado reemplaza hasta interesado y cede ante interesado o más) y se
+//   conservan las etiquetas que puso un humano.
+let runtime = {};
+try { runtime = $('QUALIFICATION_RUNTIME_ADVANCE').first().json || {}; } catch (e) { runtime = {}; }
+const enforce = runtime.stage === 'enforce';
+
+const RANK = { bienvenida: 1, solicita_informacion: 2, desinteresado: 2, interesado: 3, tiene_dudas: 4, cita_agendada: 5 };
+const HUMAN_LABELS = ['seguimiento_humano', 'cita_agendada_humano', 'venta_exitosa'];
+let current = [];
+try {
+  const labels = $('Webhook').first().json.body?.conversation?.labels;
+  current = Array.isArray(labels) ? labels.map(String) : [];
+} catch (e) { current = []; }
+
+const action = String(runtime.action || '');
+const status = String(runtime.status || '');
+let runtimeStage = 'solicita_informacion';
+if (status === 'handoff' || ['handoff', 'handoff_pending', 'handoff_configuration'].includes(action)) runtimeStage = 'tiene_dudas';
+else if (status === 'disqualified' || action === 'disqualified') runtimeStage = 'desinteresado';
+else if (['welcome', 'welcome_field', 'welcome_repeat', 'welcome_answer'].includes(action)) runtimeStage = 'bienvenida';
+else if (action === 'ready_to_book' || status === 'qualified' || status === 'bypass') runtimeStage = 'interesado';
+
+const resolveStage = (top, next) => {
+  if (!top) return next;
+  if (next === 'desinteresado') return RANK[top] >= 4 ? top : 'desinteresado';
+  if (top === 'desinteresado') return RANK[next] >= 3 ? next : top;
+  return RANK[next] >= RANK[top] ? next : top;
+};
+
+return matched.map((item) => {
+  const matcherStage = item.json && item.json.pipeline_stage;
+  let turnStage = enforce ? runtimeStage
+    : (!enforce && ['welcome', 'welcome_answer'].includes(action)) ? 'bienvenida'
+    : RANK[matcherStage] ? matcherStage : 'solicita_informacion';
+  if (turnStage === 'cita_agendada') turnStage = 'interesado';
+  const currentTop = current.filter((label) => RANK[label]).sort((a, b) => RANK[b] - RANK[a])[0] || null;
+  const labelStage = resolveStage(currentTop, turnStage);
+  const labels = [labelStage];
+  if (labelStage === 'tiene_dudas' || labelStage === 'cita_agendada') labels.push('interesado');
+  for (const label of current) if (HUMAN_LABELS.includes(label) && !labels.includes(label)) labels.push(label);
+  return { ...item, json: { ...item.json, pipeline_stage: turnStage, matcher_stage: matcherStage || null,
+    runtime_override: enforce, labels_override: labels } };
+});`;
+
+const OFF_ADVANCE_OLD = `if (String(v.qualification_stage || 'off') === 'off') {
+  return [{ json: { stage: 'off', action: 'disabled', bookingAllowed: null, direct: false } }];
+}`;
+const OFF_ADVANCE_NEW = String.raw`if (String(v.qualification_stage || 'off') === 'off') {
+  // Sin motor de calificación la primera respuesta también es la plantilla de
+  // bienvenida del negocio, nunca redactada por el modelo (2026-10-14). Si el
+  // primer mensaje trae una pregunta concreta, el modelo la responde y
+  // BOT_PARSE_RESPONSE la envuelve con la bienvenida.
+  let hasPriorAssistant = true;
+  try {
+    hasPriorAssistant = $('BOT_LOAD_MEMORY').all().some((item) => (item.json?.message || {}).type === 'ai');
+  } catch (_) { hasPriorAssistant = true; }
+  if (!hasPriorAssistant) {
+    const raw = String($('Message & Date').first().json.message || '');
+    const folded = raw.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();
+    const question = /[?¿]/.test(raw)
+      || /^(que|cual|cuales|cuanto|cuanta|cuantos|como|donde|cuando|tienen|hay|ofrecen|venden|a cuanto|cuesta|incluye|cubre)\b/.test(folded)
+      || /\b(precio|precios|cuesta|costo|cubre|cobertura|requisitos?|horario|horarios|direccion|ubicacion)\b/.test(folded);
+    return [{ json: { stage: 'off', action: question ? 'welcome_answer' : 'welcome', firstContact: true,
+      bookingAllowed: null, direct: !question } }];
+  }
+  return [{ json: { stage: 'off', action: 'disabled', bookingAllowed: null, direct: false } }];
+}`;
+
+// ---- Emojis (2026-10-14) ----------------------------------------------------
+const EMOJI_FUNCTION = String.raw`// 2026-10-14: los emojis que el negocio escribió (productos y servicios,
+// preguntas filtro, plantillas) se conservan salvo con "Sin emojis"; el
+// asistente solo AÑADE. Con "Solo comercial", fuera de la bienvenida y de los
+// mensajes comerciales sobreviven solo los emojis del propio negocio.
+const EMOJI_RE = /\p{Extended_Pictographic}(?:️|‍\p{Extended_Pictographic})*/gu;
+const EMOJI_ONE = /\p{Extended_Pictographic}/u;
+let businessEmojis = new Set();
+try {
+  const promptText = String($('RENDER_PROMPT_FROM_DB').first().json.compiled_prompt || '');
+  let runtimeQuestion = {};
+  try { runtimeQuestion = $('QUALIFICATION_RUNTIME_ADVANCE').first().json.question || {}; } catch (_) { runtimeQuestion = {}; }
+  const source = promptText + ' ' + String(runtimeQuestion.text || '') + ' ' + (runtimeQuestion.options || []).join(' ');
+  businessEmojis = new Set([...source.matchAll(EMOJI_RE)].map((match) => match[0]));
+} catch (_) { businessEmojis = new Set(); }
+const bulletPool = [
+  [/veh[ií]cul|auto(?:m[oó]vil)?\b|carro|moto/i, '🚗'], [/m[eé]dic|salud|cl[ií]nica|odonto|dental/i, '🩺'],
+  [/\bvida\b/i, '💙'], [/hogar|casa|vivienda|departamento/i, '🏠'], [/accidente/i, '🩹'],
+  [/viaje/i, '✈️'], [/empresa|negocio|pyme|corporativ/i, '🏢'], [/mascota/i, '🐾'], [/educaci[oó]n|estudi/i, '🎓'],
+];
+function tidy(text) { return text.replace(/[ \t]{2,}/g, ' ').replace(/^[ \t]+|[ \t]+$/gm, '').trim(); }
+function applyEmojiMode(part, index) {
+  if (!part) return part;
+  const commercial = /(?:^|\n)\s*(?:hola|bienvenid)|promoci[oó]n|descuento|oferta especial/i.test(String(raw));
+  // Sin emojis: se quitan todos, también los que el negocio puso en sus datos.
+  if (emojiMode === 'none') return tidy(part.replace(emojiPattern, ''));
+  if (emojiMode === 'commercial_only' && !commercial) {
+    return tidy(part.replace(EMOJI_RE, (match) => (businessEmojis.has(match) ? match : '')));
+  }
+  let text = part;
+  if (emojiMode === 'moderate') {
+    // Opciones en viñetas sin emoji: se añade uno solo si el tema es claro.
+    // El troceador separa líneas con salto real o con "\n" escrito: se respetan ambos.
+    text = text.split(/(\\n|\n)/).map((segment) => {
+      if (segment === '\n' || segment === '\\n') return segment;
+      const bullet = segment.match(/^(\s*[•\-]\s+)(.*)$/);
+      if (!bullet || EMOJI_ONE.test(bullet[2])) return segment;
+      const hit = bulletPool.find(([pattern]) => pattern.test(bullet[2]));
+      return hit ? bullet[1] + hit[1] + ' ' + bullet[2] : segment;
+    }).join('');
+  }
+  const existing = text.match(EMOJI_RE)?.[0] || '';
+  if (existing) { previousEmoji = existing; return text; }
+  const pool = emojiPool.find(([pattern]) => pattern.test(text))?.[1]
+    || (commercial ? ['👋','✨','🤝'] : ['✨','💡','🤝']);
+  const chosen = pool.find((icon) => icon !== previousEmoji) || pool[0];
+  previousEmoji = chosen;
+  return index % 2 === 0 ? chosen + ' ' + text : text + ' ' + chosen;
+}`;
+
+const RUNTIME_OFF_WELCOME = String.raw`// 2026-10-14: sin versión publicada el runtime responde stage 'off' (asistente
+// normal). Su primer mensaje también es la plantilla de bienvenida del negocio.
+if (result.stage === 'off' && !priorAssistant) {
+  const firstText = String($('Message & Date').first().json.message || '');
+  const firstFolded = firstText.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();
+  const firstQuestion = /[?¿]/.test(firstText)
+    || /^(que|cual|cuales|cuanto|cuanta|cuantos|como|donde|cuando|tienen|hay|ofrecen|venden|a cuanto|cuesta|incluye|cubre)\b/.test(firstFolded)
+    || /\b(precio|precios|cuesta|costo|cubre|cobertura|requisitos?|horario|horarios|direccion|ubicacion)\b/.test(firstFolded);
+  return [{ json: { stage: 'off', action: firstQuestion ? 'welcome_answer' : 'welcome', firstContact: true,
+    bookingAllowed: null, direct: !firstQuestion } }];
+}
+`;
+
+const CALENDAR_RENDER = String.raw`// 2026-10-14: CALENDARIO_OFICIAL. El $now simulado de este nodo solo entiende
+// setZone().toFormat(); no .plus() ni setLocale(), así que la tabla de 45 días
+// quedaba SIN renderizar y el modelo deducía el día de la semana por su cuenta
+// (gpt-4.1-mini dijo que el jueves 15/10/2026 era miércoles). Se calcula aquí,
+// desde la fecha local del negocio y a mediodía UTC para no saltar días con DST.
+finalPrompt = finalPrompt.replace(/{{([\s\S]*?)}}/g, (fullMatch, inner) => {
+  if (!/plus\(\{\s*days:\s*i\s*\}\)/.test(inner) || !/cccc/.test(inner)) return fullMatch;
+  const zoneMatch = inner.match(/const\s+zona\s*=\s*'([^']+)'/);
+  const zone = zoneMatch && isValidTimeZone(zoneMatch[1]) ? zoneMatch[1] : defaultRuntimeZone;
+  const totalMatch = inner.match(/i\s*<\s*(\d+)/);
+  const total = Math.min(Number(totalMatch ? totalMatch[1] : 45) || 45, 90);
+  const today = new Intl.DateTimeFormat('en-CA', { timeZone: zone, year: 'numeric', month: '2-digit', day: '2-digit' })
+    .format(new Date()).split('-').map(Number);
+  const rows = [];
+  for (let i = 0; i < total; i += 1) {
+    const day = new Date(Date.UTC(today[0], today[1] - 1, today[2] + i, 12));
+    rows.push(day.toISOString().slice(0, 10) + ' = '
+      + new Intl.DateTimeFormat('es-ES', { timeZone: 'UTC', weekday: 'long' }).format(day));
+  }
+  renderDebug.rendered_count++;
+  return rows.join('\n');
+});
+
+`;
+
+const patchWorkflow = (flow) => {
+  const file = `n8n/workflows/${flow}.json`;
+  const workflow = JSON.parse(readFileSync(file, 'utf8'));
+  const node = (name) => {
+    const found = workflow.nodes.find((item) => item.name === name);
+    assert(found, `${file}: missing ${name}`);
+    return found;
+  };
+  const connect = (from, outputIndex, to) => {
+    const main = (workflow.connections[from] ||= { main: [] }).main;
+    while (main.length <= outputIndex) main.push([]);
+    if (!main[outputIndex].some((edge) => edge.node === to)) main[outputIndex].push({ index: 0, node: to, type: 'main' });
+  };
+  const cloneNode = (sourceName, name, dx, dy, jsonBody) => {
+    if (workflow.nodes.some((item) => item.name === name)) return;
+    const source = node(sourceName);
+    workflow.nodes.push({ ...structuredClone(source), id: randomUUID(), name,
+      position: [source.position[0] + dx, source.position[1] + dy],
+      parameters: { ...structuredClone(source.parameters), jsonBody } });
+  };
+
+  // 1) Welcome for every business.
+  const advance = node('QUALIFICATION_RUNTIME_ADVANCE');
+  if (advance.parameters.jsCode.includes(OFF_ADVANCE_OLD)) {
+    advance.parameters.jsCode = replaceOnce(advance.parameters.jsCode, OFF_ADVANCE_OLD, OFF_ADVANCE_NEW, 'advance off');
+  }
+  node('QUALIFICATION_DIRECT_REPLY').parameters.jsCode = DIRECT_REPLY;
+
+  const parse = node('BOT_PARSE_RESPONSE');
+  let code = parse.parameters.jsCode;
+  if (!code.includes('function welcomeParts()')) {
+    code = replaceOnce(code, "const runtime = nodeJson('QUALIFICATION_RUNTIME_ADVANCE');\n",
+      "const runtime = nodeJson('QUALIFICATION_RUNTIME_ADVANCE');\n" + WELCOME_PARTS + String.raw`
+const welcomePartsNow = welcomeParts();
+// Primer mensaje con pregunta (cualquier negocio): saludo de la plantilla +
+// respuesta del modelo + (sin motor) el bloque de datos de la plantilla.
+if (runtime.action === 'welcome_answer') {
+  if (welcomePartsNow.intro) output = output.replace(welcomePartsNow.intro, '').trim();
+  if (welcomePartsNow.request) output = output.replace(welcomePartsNow.request, '').trim();
+  if (runtime.stage !== 'enforce' && welcomePartsNow.request) output = stripTrailingOffer(output);
+  if (!/[\p{L}\d]/u.test(output)) output = 'Con gusto le ayudo.';
+}
+`, 'parse welcome helpers');
+    code = replaceOnce(code,
+      "    output = '👋 ¡Hola! Bienvenido a ' + business + '. Soy el asistente de ' + business + ' y con gusto le ayudo.\\n\\n' + output;",
+      "    output = (welcomePartsNow.intro || ('👋 ¡Hola! Bienvenido a ' + business + '. Soy el asistente de ' + business + ' y con gusto le ayudo.')) + '\\n\\n' + output;",
+      'parse enforce welcome');
+    code = replaceOnce(code, 'return [{ json: { output } }];',
+      "if (runtime.stage !== 'enforce' && runtime.action === 'welcome_answer') {\n  output = (welcomePartsNow.intro || ('👋 ¡Hola! Bienvenido a ' + business + '. Soy el asistente de ' + business + ' y con gusto le ayudo.'))\n    + '\\n\\n' + output + (welcomePartsNow.request ? '\\n\\n' + welcomePartsNow.request : '');\n}\nreturn [{ json: { output } }];",
+      'parse off welcome');
+  }
+  parse.parameters.jsCode = code;
+
+  const build = node('BOT_BUILD_REQUEST');
+  code = build.parameters.jsCode;
+  const welcomeGate = "const welcomeInstruction = runtime.stage === 'enforce' && runtime.action === 'welcome_answer'";
+  if (code.includes(welcomeGate)) {
+    code = replaceOnce(code, welcomeGate, "const welcomeInstruction = runtime.action === 'welcome_answer'", 'build welcome any stage');
+    code = replaceOnce(code,
+      "'\\n\\nEl sistema ya envía el saludo de bienvenida justo antes de tu respuesta: no saludes, no te presentes y responde directamente la consulta.'",
+      "'\\n\\nEl sistema ya envía la plantilla de bienvenida del negocio justo antes de tu respuesta y, si corresponde, la solicitud de datos después: no saludes, no te presentes, no uses PLANTILLA_BIENVENIDA ni pidas datos personales; responde directamente la consulta en uno o dos párrafos breves y no termines con una pregunta.'",
+      'build welcome text');
+  }
+  build.parameters.jsCode = code;
+
+  // 2) Labels for every business.
+  const matcher = node('PIPELINE_STAGE_MATCHER');
+  const tailStart = matcher.parameters.jsCode.indexOf('// n8n necesita que siempre se retorne un array de objetos');
+  assert(tailStart > 0, `${file}: matcher tail not found`);
+  matcher.parameters.jsCode = matcher.parameters.jsCode.slice(0, tailStart) + MATCHER_TAIL_V2;
+
+  node('label "CITA AGENDADA"').parameters.jsonBody = labelsKeepingHuman(['cita_agendada', 'interesado']);
+  node('label "Cita Agendada"1').parameters.jsonBody = labelsKeepingHuman(['cita_agendada', 'interesado']);
+  // Free-trial booking: the meeting/appointment is created and confirmed but not
+  // persisted (TRIAL_PERSIST_GATE false branch) — it is still an agenda.
+  cloneNode('label "CITA AGENDADA"', 'label "CITA AGENDADA" prueba', 0, 220, labelsKeepingHuman(['cita_agendada', 'interesado']));
+  connect('TRIAL_PERSIST_GATE', 1, 'label "CITA AGENDADA" prueba');
+  // Sending an image/link is not disinterest (and "desinteesado" was a typo label).
+  node('Label "desinteesado"').parameters.jsonBody = KEEP_CURRENT_LABELS;
+  node('Label "desinteesado"1').parameters.jsonBody = KEEP_CURRENT_LABELS;
+  // Cancelling an appointment/meeting leaves the agenda stage.
+  if (flow === 'reuniones') {
+    node("label 'solicita_informacion'").parameters.jsonBody = labelsKeepingHuman(['solicita_informacion']);
+  } else {
+    cloneNode('label "CITA AGENDADA"', "label 'solicita_informacion'", 0, 440, labelsKeepingHuman(['solicita_informacion']));
+    connect('delete scheduled appointment fields', 0, "label 'solicita_informacion'");
+  }
+
+  // 3) Engine on for every business: a missing rollout row means enforce.
+  const resolve = node('Resolve Business');
+  const stageSql = "(select stage from public.qualification_runtime_rollouts qrr\n   where qrr.organization_id = oca.organization_id) as qualification_stage";
+  if (resolve.parameters.query.includes(stageSql)) {
+    resolve.parameters.query = replaceOnce(resolve.parameters.query, stageSql,
+      "coalesce((select stage from public.qualification_runtime_rollouts qrr\n   where qrr.organization_id = oca.organization_id), 'enforce') as qualification_stage", 'resolve stage');
+  }
+  const advanceCode = node('QUALIFICATION_RUNTIME_ADVANCE').parameters.jsCode;
+  if (!advanceCode.includes("result.stage === 'off' && !priorAssistant")) {
+    node('QUALIFICATION_RUNTIME_ADVANCE').parameters.jsCode = replaceOnce(advanceCode,
+      "if (result.duplicate === true && result.stage === 'enforce') return [];",
+      RUNTIME_OFF_WELCOME + "if (result.duplicate === true && result.stage === 'enforce') return [];", 'advance runtime off');
+  }
+
+  // 4) Prompt caching: the fixed business prompt + identity rule first (OpenAI
+  //    caches prefixes > 1024 tokens at a fraction of the price); everything that
+  //    changes per turn goes in a final system message after the history.
+  const buildNode = node('BOT_BUILD_REQUEST');
+  code = buildNode.parameters.jsCode;
+  if (!code.includes('TURN_CONTEXT_2026_10_14')) {
+    code = replaceOnce(code,
+      "const messages = [{ role: 'system', content: finalSystemContent + runtimeReminder + noSlots + directFactInstruction + fieldReminder + welcomeInstruction + identityRule }];",
+      "// TURN_CONTEXT_2026_10_14: prompt fijo del negocio + identidad al inicio (OpenAI lo cachea);\n// lo variable del turno (RAG, refuerzos, instrucciones) va al final, después del historial.\nconst stableSystem = String(compiledPrompt) + identityRule;\nconst turnContext = [\n  systemContent.slice(String(compiledPrompt).length).trim(),\n  finalSystemContent.slice(systemContent.length).trim(),\n  (runtimeReminder + noSlots + directFactInstruction + fieldReminder + welcomeInstruction).trim(),\n].filter(Boolean).join('\\n\\n');\nconst messages = [{ role: 'system', content: stableSystem }];",
+      'build stable system');
+    code = replaceOnce(code, "messages.push({ role: 'user', content: String(currentMessage) });",
+      "if (turnContext) messages.push({ role: 'system', content: 'INSTRUCCIONES PARA ESTE TURNO (prevalecen sobre las reglas generales):\\n\\n' + turnContext });\nmessages.push({ role: 'user', content: String(currentMessage) });",
+      'build turn context');
+  }
+  buildNode.parameters.jsCode = code;
+
+  // 4b) Official calendar table + already-captured lead data for the model.
+  const render = node('RENDER_PROMPT_FROM_DB');
+  if (!render.parameters.jsCode.includes('2026-10-14: CALENDARIO_OFICIAL')) {
+    render.parameters.jsCode = replaceOnce(render.parameters.jsCode,
+      '// Busca todos los bloques {{ ... }} dentro del texto que vino de DB\n',
+      CALENDAR_RENDER + '// Busca todos los bloques {{ ... }} dentro del texto que vino de DB\n', 'render calendar');
+  }
+  const buildCode = node('BOT_BUILD_REQUEST').parameters.jsCode;
+  if (!buildCode.includes('knownFieldsLine')) {
+    node('BOT_BUILD_REQUEST').parameters.jsCode = replaceOnce(buildCode,
+      "  (runtimeReminder + noSlots + directFactInstruction + fieldReminder + welcomeInstruction).trim(),\n",
+      "  (runtimeReminder + noSlots + directFactInstruction + fieldReminder + welcomeInstruction).trim(),\n  knownFieldsLine,\n", 'build known fields use');
+    node('BOT_BUILD_REQUEST').parameters.jsCode = replaceOnce(node('BOT_BUILD_REQUEST').parameters.jsCode,
+      "// TURN_CONTEXT_2026_10_14:",
+      "// Datos que el cliente ya dio (motor de calificación): no se vuelven a pedir.\nconst knownFieldsLine = runtime.knownFields && typeof runtime.knownFields === 'object' && Object.keys(runtime.knownFields).length\n  ? 'Datos que el cliente YA dio (no los vuelvas a pedir; si tienes su ciudad, úsala para su zona horaria y no preguntes de nuevo ciudad ni país salvo que sea ambigua): '\n    + Object.entries(runtime.knownFields).map(([key, value]) => key + ': ' + value).join('; ')\n  : '';\n// TURN_CONTEXT_2026_10_14:", 'build known fields');
+  }
+
+  // 4c) A catalogue question while a qualifying question is pending: the model
+  //     only answers; the pending question (with its options) is appended by code.
+  const buildPending = node('BOT_BUILD_REQUEST').parameters.jsCode;
+  const oldReminder = "  ? '\\n\\nResponde la consulta factual y luego recuerda que sigue pendiente esta pregunta: ' + runtime.question.text\n";
+  if (buildPending.includes(oldReminder)) {
+    node('BOT_BUILD_REQUEST').parameters.jsCode = replaceOnce(buildPending, oldReminder,
+      "  ? '\\n\\nResponde solo la consulta del cliente, en uno o dos párrafos breves. No repitas la pregunta pendiente, no ofrezcas agendar ni termines con una pregunta: el sistema añade automáticamente, justo después de tu respuesta, la pregunta pendiente con sus opciones.'\n",
+      'build pending question');
+  }
+  const parsePending = node('BOT_PARSE_RESPONSE').parameters.jsCode;
+  if (!parsePending.includes('PENDING_QUESTION_2026_10_14')) {
+    node('BOT_PARSE_RESPONSE').parameters.jsCode = replaceOnce(parsePending, 'return [{ json: { output } }];',
+      "// PENDING_QUESTION_2026_10_14: duda de catálogo con una pregunta filtro pendiente.\nif (runtime.stage === 'enforce' && runtime.action === 'answer_catalog' && runtime.question && runtime.question.text && !runtime.field) {\n  output = stripTrailingOffer(output.replace(/(?:\\\\n|\\s)*Por cierto[\\s\\S]*$/i, '')).trim();\n  output += '\\n\\nPara continuar: ' + runtime.question.text\n    + (runtime.question.options || []).map(function (label) { return '\\n• ' + label; }).join('');\n}\nreturn [{ json: { output } }];",
+      'parse pending question');
+  }
+
+  // 4d) Live QA 2026-10-14 (round 2):
+  //   - the model restated the pending question although the code appends it
+  //     → the model's copy is cut before appending (one question, always ours);
+  //   - with every lead field captured (ready_to_book) the model sent the business's
+  //     PLANTILLA_BIENVENIDA_CON_DATOS («Ahora puedo hacerle unas preguntas
+  //     rápidas…») although the filter questions were already answered.
+  const buildQualified = node('BOT_BUILD_REQUEST').parameters.jsCode;
+  if (!buildQualified.includes('QUALIFIED_LINE_2026_10_14')) {
+    let next = replaceOnce(buildQualified, '// TURN_CONTEXT_2026_10_14:', String.raw`// QUALIFIED_LINE_2026_10_14: preguntas filtro ya respondidas; toca coordinar la agenda.
+const qualifiedLine = runtime.stage === 'enforce' && runtime.action === 'ready_to_book'
+  ? 'Las preguntas filtro de este cliente YA están respondidas y sus datos completos. No uses PLANTILLA_BIENVENIDA_CON_DATOS ni anuncies preguntas: pasa directo a coordinar la fecha y la hora.'
+  : '';
+// TURN_CONTEXT_2026_10_14:`, 'build qualified line');
+    next = replaceOnce(next, '  knownFieldsLine,\n].filter(Boolean)', '  knownFieldsLine,\n  qualifiedLine,\n].filter(Boolean)', 'build qualified use');
+    node('BOT_BUILD_REQUEST').parameters.jsCode = next;
+  }
+  const parseDedupe = node('BOT_PARSE_RESPONSE').parameters.jsCode;
+  if (!parseDedupe.includes('PENDING_DEDUPE_2026_10_14')) {
+    const pendingAnchor = "\n  output += '\\n\\nPara continuar: ' + runtime.question.text\n";
+    let next = replaceOnce(parseDedupe, pendingAnchor, '\n' + String.raw`  // PENDING_DEDUPE_2026_10_14: si el modelo repitió la pregunta pendiente, se corta su copia.
+  const foldPending = (value) => String(value || '').normalize('NFD').replace(/[̀-ͯ]/g, '')
+    .toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+  const pendingKey = foldPending(runtime.question.text).slice(0, 40);
+  const outputLines = output.split(/\\n|\n/);
+  const repeatedAt = pendingKey ? outputLines.findIndex((line) => foldPending(line).includes(pendingKey)) : -1;
+  if (repeatedAt >= 0) output = outputLines.slice(0, repeatedAt).join('\n').trim();
+  if (!/[\p{L}\d]/u.test(output)) output = 'Con gusto le ayudo con eso.';` + pendingAnchor, 'parse pending dedupe');
+    const lastReturn = 'return [{ json: { output } }];';
+    const at = next.lastIndexOf(lastReturn);
+    assert(at > 0, `${file}: parse final return not found`);
+    next = next.slice(0, at) + String.raw`// QUALIFIED_ANNOUNCE_2026_10_14: con las preguntas filtro respondidas no se anuncian preguntas.
+if (runtime.stage === 'enforce' && runtime.action === 'ready_to_book') {
+  output = output.split(/\\n|\n/)
+    .filter((line) => !/\b(?:hacerle|hacerte|unas|algunas|pocas)\s+(?:\w+\s+)?preguntas\b|\bpreguntas\s+(?:r[aá]pidas|breves|cortas)\b/i.test(line))
+    .join('\n').trim();
+}
+` + next.slice(at);
+    node('BOT_PARSE_RESPONSE').parameters.jsCode = next;
+  }
+
+  // 4e) Live QA 2026-10-14: cancelling a MEETING never deleted anything. The
+  //     reuniones template says «Estas son sus reuniones agendadas … ¿Cuál desea
+  //     cancelar o reprogramar?» but the detector (same code in both workflows)
+  //     only knew the citas phrases, so If7 never took the delete branch and the
+  //     model then claimed «cancelada correctamente» with the row still scheduled.
+  const cancelNode = node('EXTRACT_TEMPLATE_LIST_OF_MEETINGS_TO_CANCEL');
+  if (!cancelNode.parameters.jsCode.includes('MEETING_ANCHORS_2026_10_14')) {
+    let next = replaceOnce(cancelNode.parameters.jsCode,
+      '  "estas son sus citas agendadas"\n];',
+      '  "estas son sus citas agendadas",\n  // MEETING_ANCHORS_2026_10_14: PLANTILLA_LISTADO_REUNIONES_PARA_CANCELAR\n  "estas son tus reuniones agendadas",\n  "estas son sus reuniones agendadas"\n];',
+      'cancel meeting anchors');
+    next = replaceOnce(next,
+      '    normalizedBlockContent.includes("cual desea eliminar o cancelar");',
+      '    normalizedBlockContent.includes("cual desea eliminar o cancelar") ||\n    normalizedBlockContent.includes("cual deseas cancelar o reprogramar") ||\n    normalizedBlockContent.includes("cual desea cancelar o reprogramar");',
+      'cancel meeting question');
+    next = replaceOnce(next,
+      '    normalizedBlockContent.includes("no tiene citas agendadas");',
+      '    normalizedBlockContent.includes("no tiene citas agendadas") ||\n    normalizedBlockContent.includes("no tiene reuniones agendadas") ||\n    normalizedBlockContent.includes("no veo reuniones agendadas");',
+      'cancel meeting none');
+    cancelNode.parameters.jsCode = next;
+  }
+
+  // 4f) Live QA 2026-10-14 (conversation 41):
+  //   - the model said «12:00 no está disponible» with nothing booked at 12:00 and
+  //     then booked 09:00 on a bare «sí, confirmo» → the runtime now returns the
+  //     real free slots (freeSlots, computed in code) and the model may only offer
+  //     and accept those, and never books without an explicit day and time;
+  //   - the model paraphrased the listing's closing line («indique el número de la
+  //     reunión que desea cancelar») and the detector missed it again → any line
+  //     asking for the number / what to cancel counts, always next to the anchor.
+  const buildSlots = node('BOT_BUILD_REQUEST').parameters.jsCode;
+  if (!buildSlots.includes('FREE_SLOTS_2026_10_14')) {
+    let next = replaceOnce(buildSlots, '// TURN_CONTEXT_2026_10_14:', String.raw`// FREE_SLOTS_2026_10_14: horarios libres reales calculados por el runtime.
+const freeSlotDays = runtime.stage === 'enforce' && runtime.action === 'ready_to_book' && runtime.freeSlots
+  && Array.isArray(runtime.freeSlots.days) ? runtime.freeSlots.days : [];
+const freeSlotsLine = freeSlotDays.length
+  ? 'HORARIOS LIBRES REALES (calculados por el sistema, hora del negocio ' + (runtime.freeSlots.timezone || '') + '). '
+    + 'Solo puedes ofrecer y aceptar estas horas. Si el cliente pide una hora que está en la lista, está libre: nunca digas que está ocupada. '
+    + 'Si pide una que no está, dile que no está disponible y ofrece las más cercanas de la lista. '
+    + 'No des la reunión por agendada hasta que el cliente elija explícitamente un día y una hora; un «sí» sin hora no basta: pregúntale cuál prefiere.\n'
+    + freeSlotDays.map((day) => '- ' + day.label + ': ' + (day.slots || []).join(', ')).join('\n')
+  : '';
+// TURN_CONTEXT_2026_10_14:`, 'build free slots');
+    next = replaceOnce(next, '  qualifiedLine,\n].filter(Boolean)', '  qualifiedLine,\n  freeSlotsLine,\n].filter(Boolean)', 'build free slots use');
+    node('BOT_BUILD_REQUEST').parameters.jsCode = next;
+  }
+  const cancelCode = node('EXTRACT_TEMPLATE_LIST_OF_MEETINGS_TO_CANCEL').parameters.jsCode;
+  if (!cancelCode.includes('CANCEL_INTENT_REGEX_2026_10_14')) {
+    node('EXTRACT_TEMPLATE_LIST_OF_MEETINGS_TO_CANCEL').parameters.jsCode = replaceOnce(cancelCode,
+      '    normalizedBlockContent.includes("cual desea cancelar o reprogramar");',
+      '    normalizedBlockContent.includes("cual desea cancelar o reprogramar") ||\n' + String.raw`    // CANCEL_INTENT_REGEX_2026_10_14: paráfrasis del cierre («indique el número de la reunión que desea cancelar»).
+    /\b(?:numero|desea|deseas|quiere|quieres|cual)\b.{0,60}\b(?:cancelar|eliminar|anular|reprogramar)\b/.test(normalizedBlockContent);`,
+      'cancel intent regex');
+  }
+
+  // 5) Emoji policy in the chunker.
+  const chunkerNode = node('RESPONSE_CHUNKER_FINAL');
+  code = chunkerNode.parameters.jsCode;
+  {
+    // Re-applicable: replaces the original function or a previous version of this one.
+    const patched = code.includes('businessEmojis');
+    const start = patched ? code.indexOf('// 2026-10-14: los emojis que el negocio escribió')
+      : code.indexOf('function applyEmojiMode(part, index) {');
+    const endMarker = patched ? "  return index % 2 === 0 ? chosen + ' ' + text : text + ' ' + chosen;\n}"
+      : "  return index % 2 === 0 ? chosen + ' ' + plain : plain + ' ' + chosen;\n}";
+    const end = code.indexOf(endMarker, start);
+    assert(start > 0 && end > start, `${file}: applyEmojiMode not found`);
+    code = code.slice(0, start) + EMOJI_FUNCTION + code.slice(end + endMarker.length);
+  }
+  // citas chunker: a question that INTRODUCES a list ("¿Qué le gustaría
+  // proteger?" + options) must stay before the list; only questions that come
+  // after the list (the sedes CTA) are moved to the end.
+  const citasQuestions = 'const questionBlocks = usefulBlocks.filter(b => b.type === "question").map(b => b.text);';
+  if (code.includes(citasQuestions)) {
+    code = replaceOnce(code, citasQuestions,
+      'const firstItemPosition = usefulBlocks.findIndex(b => b.type === "item");\nconst questionBlocks = usefulBlocks\n  .filter((b, i) => b.type === "question" && (firstItemPosition === -1 || i > firstItemPosition))\n  .map(b => b.text);',
+      'citas question order');
+    code = replaceOnce(code, '    .slice(0, firstItemIndex)\n    .filter(b => b.type !== "question")\n    .map(b => b.text);',
+      '    .slice(0, firstItemIndex)\n    .map(b => b.text);', 'citas intro keeps leading question');
+  }
+  chunkerNode.parameters.jsCode = code;
+
+  writeFileSync(file, `${JSON.stringify(workflow, null, 2)}\n`);
+  console.log(`patched ${file}`);
+};
+
+for (const flow of ['citas', 'reuniones']) patchWorkflow(flow);

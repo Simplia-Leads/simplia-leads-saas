@@ -86,6 +86,13 @@ export const BehaviorForm = ({
                             <SelectItem value="none">Sin emojis</SelectItem>
                         </SelectContent>
                     </Select>
+                    <p className="text-xs text-muted-foreground">
+                        {emojiMode === 'none'
+                            ? 'Ningún mensaje lleva emojis: también se quitan los que pusiste en productos, servicios o preguntas filtro.'
+                            : emojiMode === 'commercial_only'
+                                ? 'El asistente añade emojis solo en la bienvenida y en mensajes comerciales; los que pusiste en productos y preguntas filtro se conservan.'
+                                : 'Cada mensaje lleva al menos un emoji: se conservan los tuyos y el asistente añade otros coherentes donde falten.'}
+                    </p>
                 </div>
                 <SaveButton saving={saving} disabled={tone.trim().length < 3} />
             </form>

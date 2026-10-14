@@ -141,6 +141,11 @@ export const CatalogEditor = ({
                         precio incluido, es opcional: puedes dar a conocer un producto o servicio sin indicar precio, y el
                         asistente invitará al cliente a agendar una cita o reunión para conocer más detalles.
                     </p>
+                    <p className="mt-1 text-xs text-[#5F6F8C]">
+                        Puedes incluir emojis en nombres y descripciones (por ejemplo «🚗 Seguro vehicular»). Si en
+                        <strong> Estilo</strong> eliges «No usar emojis», se quitan al enviar; con «Moderado» o «Solo en
+                        bienvenida o mensajes comerciales» se conservan y el asistente puede añadir otros coherentes.
+                    </p>
                 </div>
 
                 {items.length === 0 ? (

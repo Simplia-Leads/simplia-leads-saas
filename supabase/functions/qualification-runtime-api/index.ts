@@ -3,13 +3,14 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { advanceQualifyingTurn, matchQualifyingOptionKeys, type QualifyingRuntimeState, type QualifyingTurn } from "../_shared/qualifying-runtime.ts";
 import type { QualifyingTree } from "../_shared/qualifying-tree.ts";
 import { signLeadFileLink } from "../_shared/lead-file-token.ts";
+import { computeFreeSlots, type FreeDay, type WeeklyHours } from "../_shared/agenda-slots.ts";
 import {
     acceptsHumanHandoff, classifyGlobalConversationIntent, extractPersonName, looksLikeInformationRequest,
+    wantsAnotherBooking,
 } from "../_shared/qualification-intent.ts";
 
-// Cheap, fast and good enough to map a misspelt answer onto an option. The
-// deterministic matcher runs first, so most turns never reach the model.
-const QUALIFICATION_CLASSIFIER_MODEL = "gpt-4.1-mini";
+// The deterministic matcher runs first, so most turns never reach the classifier.
+import { QUALIFICATION_CLASSIFIER_MODEL, QUALIFICATION_CLASSIFIER_SYSTEM } from "../_shared/qualification-classifier.ts";
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), {
     status, headers: { "content-type": "application/json; charset=utf-8" },
@@ -118,16 +119,7 @@ const classifyTurn = async (
                 temperature: 0,
                 response_format: { type: "json_object" },
                 messages: [
-                    { role: "system", content: [
-                        "Interpretas la respuesta de un cliente a UNA pregunta de opciones de un negocio.",
-                        "Devuelve solo JSON: {\"intent\": \"answer\" | \"information\", \"keys\": [claves]}.",
-                        "- keys: claves de las opciones que el cliente eligió con sus palabras, aunque escriba con errores, sinónimos o abreviaturas (por ejemplo, \"carro\" o \"auto\" equivalen a una opción vehicular).",
-                        "- Si la pregunta admite una sola opción, devuelve como máximo una clave.",
-                        "- Si el cliente describe algo concreto que no está en la lista y existe una opción tipo \"Otro\", devuelve la clave de esa opción.",
-                        "- Si el cliente pregunta por productos, precios o condiciones en vez de elegir, usa intent \"information\" y keys [].",
-                        "- Si la respuesta no tiene sentido o es ambigua, keys [].",
-                        "- Nunca inventes claves.",
-                    ].join("\n") },
+                    { role: "system", content: QUALIFICATION_CLASSIFIER_SYSTEM },
                     { role: "user", content: JSON.stringify({
                         question: question.question,
                         answerKind: question.answerKind,
@@ -305,7 +297,10 @@ serve(async (req) => {
         const { data: rollout, error: rolloutError } = await db.from("qualification_runtime_rollouts")
             .select("stage,handoff_team_id").eq("organization_id", organizationId).maybeSingle();
         if (rolloutError) throw rolloutError;
-        const stage = rollout?.stage === "observe" || rollout?.stage === "enforce" ? rollout.stage : "off";
+        // Since 2026-10-14 the engine is on for every business: no row means enforce.
+        // An explicit "off"/"observe" row still wins (rollback switch).
+        const stage = !rollout ? "enforce"
+            : rollout.stage === "observe" || rollout.stage === "enforce" ? rollout.stage : "off";
         const handoffTeamId = Number.isSafeInteger(Number(rollout?.handoff_team_id))
             && Number(rollout?.handoff_team_id) > 0 ? Number(rollout?.handoff_team_id) : null;
         if (stage === "off") return json({ stage, action: "disabled", bookingAllowed: null });
@@ -399,9 +394,43 @@ serve(async (req) => {
             };
             const { data, error } = await db.rpc("authorize_qualification_booking", { p_request_id: request.id });
             if (error) throw error;
+            // Lead data already captured by the engine goes to the model, so the booking
+            // conversation never asks again for the city, email or phone (2026-10-14).
+            const { data: values, error: valuesError } = await db.from("lead_request_values")
+                .select("field_key,field_value").eq("request_id", request.id);
+            if (valuesError) throw valuesError;
+            const names: Record<string, string> = { full_name: "nombre", phone: "teléfono", email: "correo",
+                city: "ciudad", national_id: "identificación", age: "edad" };
+            const knownFields = Object.fromEntries((values || []).map((row: { field_key: string; field_value: string }) =>
+                [names[row.field_key] || row.field_key, text(row.field_value, 200)]));
+            // Real free slots computed in code: the model only offers and accepts these.
+            let freeSlots: { timezone: string; days: FreeDay[] } | null = null;
+            try {
+                const { data: agenda } = await db.schema("bre").from("agenda_configs")
+                    .select("timezone,start_interval_minutes,duration_minutes,capacity_per_slot,weekly_hours")
+                    .eq("project_id", projectId).maybeSingle();
+                if (agenda?.weekly_hours) {
+                    const since = new Date(Date.now() - 86_400_000).toISOString().slice(0, 10);
+                    const { data: booked } = await db.from("scheduled_appointments")
+                        .select("appointment_date,appointment_time").eq("bre_project_id", projectId)
+                        .in("status", ["scheduled", "pending_payment"]).gte("appointment_date", since);
+                    const timezone = text(agenda.timezone, 60) || "America/Guayaquil";
+                    freeSlots = { timezone, days: computeFreeSlots({
+                        timezone, intervalMinutes: Number(agenda.start_interval_minutes) || 30,
+                        durationMinutes: Number(agenda.duration_minutes) || 30,
+                        capacity: Number(agenda.capacity_per_slot) || 1,
+                        weeklyHours: agenda.weekly_hours as WeeklyHours,
+                        booked: (booked || []).map((row) => ({
+                            date: String(row.appointment_date || ""), time: String(row.appointment_time || "") })),
+                        now: new Date(),
+                    }) };
+                }
+            } catch (slotError) {
+                console.warn("free slots unavailable", slotError instanceof Error ? slotError.message : slotError);
+            }
             return { stage, requestId: request.id, status: request.status,
                 action: "ready_to_book", duplicate, bookingAllowed: data?.allowed === true,
-                missingFields: data?.missingFields || [] };
+                missingFields: data?.missingFields || [], knownFields, freeSlots };
         };
 
         if (action === "advance") {
@@ -471,6 +500,30 @@ serve(async (req) => {
                     { config: { enabled: false, maxQuestionsPerConversation: 1 }, questions: [] }, null,
                     message, body?.advanceOffered === true);
             }
+            // After a confirmed booking the request is closed ('reserved'). Follow-ups
+            // (cancel, reschedule, questions, thanks) belong to the regular assistant,
+            // exactly as before the engine existed; only a new booking or a request for
+            // a person opens a new request, and it inherits the data already given.
+            let carryFromRequestId: string | null = null;
+            {
+                const { data: openNow, error: openNowError } = await db.from("qualification_requests")
+                    .select("id").eq("organization_id", organizationId).eq("project_id", projectId)
+                    .eq("conversation_id", conversationId).is("closed_at", null).maybeSingle();
+                if (openNowError) throw openNowError;
+                if (!openNow && body?.newRequest !== true) {
+                    const { data: lastBooked, error: lastBookedError } = await db.from("qualification_requests")
+                        .select("id,status").eq("organization_id", organizationId).eq("project_id", projectId)
+                        .eq("conversation_id", conversationId).not("closed_at", "is", null)
+                        .order("closed_at", { ascending: false }).limit(1).maybeSingle();
+                    if (lastBookedError) throw lastBookedError;
+                    if (lastBooked?.status === "reserved") {
+                        if (turn?.intent !== "human_request" && !wantsAnotherBooking(message)) {
+                            return json({ stage: "off", action: "disabled", reason: "booked", bookingAllowed: null });
+                        }
+                        carryFromRequestId = lastBooked.id;
+                    }
+                }
+            }
             for (let retry = 0; retry < 4; retry += 1) {
                 const { data: opened, error: openError } = await db.rpc("open_qualification_request", {
                     p_organization_id: organizationId,
@@ -478,9 +531,30 @@ serve(async (req) => {
                     p_conversation_id: conversationId,
                     p_new_request: body?.newRequest === true && retry === 0,
                 });
+                if (carryFromRequestId && opened?.status === "ok" && opened.request?.id
+                    && opened.request.id !== carryFromRequestId) {
+                    // Same visitor, same conversation: name, phone, email and city carry over.
+                    const { data: previous, error: previousError } = await db.from("lead_request_values")
+                        .select("field_key,field_value,source_message_id,source")
+                        .eq("request_id", carryFromRequestId);
+                    if (previousError) throw previousError;
+                    if (previous?.length) {
+                        const { error: carryError } = await db.from("lead_request_values").upsert(
+                            previous.map((row) => ({
+                                request_id: opened.request.id, field_key: row.field_key, field_value: row.field_value,
+                                source_message_id: row.source_message_id, source: row.source,
+                                prompt_version_id: opened.request.prompt_version_id,
+                            })),
+                            { onConflict: "request_id,field_key", ignoreDuplicates: true });
+                        if (carryError) throw carryError;
+                    }
+                    carryFromRequestId = null;
+                }
                 if (openError) throw openError;
                 if (opened?.status === "handoff_configuration") {
-                    return json({ stage, action: "handoff_configuration", bookingAllowed: false, handoffTeamId });
+                    // No published version with a tree snapshot yet: the business keeps the
+                    // regular assistant (never a handoff message) until it publishes one.
+                    return json({ stage: "off", action: "disabled", reason: "no_published_snapshot", bookingAllowed: null });
                 }
                 const request = opened?.request as RequestRow | undefined;
                 if (!request) throw new Error("No se pudo abrir la solicitud.");

@@ -168,6 +168,12 @@ export const matchQualifyingOptionKeys = (question: QualifyingQuestion, text: st
         if (!indexes.length || !indexes.every((index) => index >= 0 && index < options.length)) return [];
         return options.filter((_, index) => indexes.includes(index)).map((option) => option.optionKey);
     }
+    // An answer made of emojis ("🚗") selects the only option that carries it.
+    const emojis = text.match(/\p{Extended_Pictographic}/gu) || [];
+    if (emojis.length) {
+        const byEmoji = options.filter((option) => emojis.some((emoji) => option.label.includes(emoji)));
+        if (byEmoji.length === 1 && !fold(text)) return [byEmoji[0].optionKey];
+    }
     const folded = fold(text);
     if (!folded) return [];
     const exact = options.filter((option) => fold(option.label) === folded);
