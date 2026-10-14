@@ -131,7 +131,21 @@ Pedido del usuario: que la bienvenida, las etiquetas, las preguntas filtro y el 
 | 43 | Estilo «Sin emojis» | Ningún emoji, ni en la bienvenida ni en las opciones. |
 | 44 | Estilo «Solo comercial» | Emoji en la bienvenida y en la respuesta comercial. Las opciones de Prodeseg Test no traen emojis propios, así que no se añade ninguno; el caso «el negocio escribió un emoji» lo cubren las pruebas unitarias. |
 
-La clave QA solo se usó para estas pruebas. Al terminar se restauró la clave original (comprobada por hash), se restauró el horario del miércoles (09:00–18:00) y el estilo `moderate`, y se verificó que la clave QA no queda en el Vault ni en ningún archivo. Queda en Vault el respaldo `qa_backup_prodeseg_test_openai_bot_20261013`, una copia de la clave **original**; su borrado se rechazó en la sesión y se elimina a mano.
+**Tercera ronda (14 de octubre, tarde): bienvenida solo cuando conviene y catálogo.**
+
+| Conversación | Caso | Resultado |
+| --- | --- | --- |
+| 45, 48 | «hola» como primer mensaje | Plantilla de bienvenida ✓ |
+| 46 | «info» y luego «¿qué seguros tienen?» | Bienvenida ✓. La lista **no** salió: el modelo resumió el negocio aunque recibió la lista. **Corregido**: la lista la arma el código (conversaciones 53 y 54). |
+| 47 | «¿cuánto cuesta el seguro vehicular?» como primer mensaje | Precio del catálogo y el nombre, **sin bienvenida** ✓ |
+| 49, 51 | «quiero agendar una reunión» como primer mensaje | «Con gusto le ayudo a agendar.» + nombre, **sin bienvenida** ✓ |
+| 52 | «¿qué hacen?» | Bienvenida + qué hace el negocio + nombre ✓ |
+| 53 | «¿qué productos venden?» como primer mensaje | Bienvenida + **lista completa con nombre y precio** + nombre ✓ |
+| 54 | Lista con P1 pendiente, «¿qué incluye el seguro médico?», «¿y cuánto cuesta?» | Lista ✓ y precio de la ficha ✓. Pero «¿qué incluye el seguro médico?» se tomó como **respuesta** a P1 («Médico»). **Corregido**: una pregunta concreta de 3+ palabras se responde y la pregunta filtro se retoma. |
+| 55 | La misma pregunta tras el arreglo | Responde con la ficha, pero el modelo además **adelantó P2**. **Corregido**: con una pregunta pendiente se corta cualquier pregunta que añada el modelo. |
+| 56 | La misma pregunta tras ambos arreglos | Respuesta con la ficha + una sola pregunta (P1); «2» avanza a P2 ✓ |
+
+La clave QA solo se usó para estas pruebas. Al terminar se restauró la clave original (comprobada por hash), se restauró el horario del miércoles (09:00–18:00) y el estilo `moderate`, y se verificó que la clave QA no queda en el Vault ni en ningún archivo. Queda en Vault el respaldo `qa_backup_prodeseg_test_openai_bot_20261013`, una copia de la clave **original**. Su borrado se rechazó dos veces en la sesión por el sistema de permisos y se elimina a mano: `delete from vault.secrets where name = 'qa_backup_prodeseg_test_openai_bot_20261013';`
 
 **Reservas de prueba que quedaron:** las conversaciones 36, 39 y 41 dejaron reuniones reales del jueves 15/10 a las 09:00, 10:00 y 11:00 en el calendario de Prodeseg Test, todas creadas antes de los arreglos de cancelación. Se cancelan desde Seguimiento o desde el calendario si estorban.
 

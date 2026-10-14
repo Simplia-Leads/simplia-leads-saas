@@ -265,6 +265,107 @@ finalPrompt = finalPrompt.replace(/{{([\s\S]*?)}}/g, (fullMatch, inner) => {
 
 `;
 
+// Catalogue turn context: full list (name + price) and the ficha asked about.
+// catalogPrice mirrors formatCatalogPrice (_shared/catalog-summary.ts) so the
+// list shows exactly the prices of the prompt index.
+const CATALOG_TURN_JS = String.raw`// CATALOG_TURN_2026_10_14: lista (nombre + precio) y ficha del producto, armadas en código.
+const catalogFold = (value) => String(value || '').normalize('NFD').replace(/[̀-ͯ]/g, '')
+  .toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+let catalogItems = [];
+try {
+  const rawItems = $('Bring BRE bot version').first().json.catalog_items;
+  catalogItems = Array.isArray(rawItems) ? rawItems : (typeof rawItems === 'string' ? JSON.parse(rawItems) : []);
+} catch (e) { catalogItems = []; }
+const catalogAmount = (amount) => {
+  const rounded = Math.round(amount * 100) / 100;
+  const hasDecimals = Math.abs(rounded % 1) > 0.0001;
+  const [whole, decimals] = rounded.toFixed(hasDecimals ? 2 : 0).split('.');
+  const withThousands = whole.replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+  return decimals ? withThousands + ',' + decimals : withThousands;
+};
+const catalogNumber = (value) => (value === null || value === undefined || value === '' || !Number.isFinite(Number(value)) ? null : Number(value));
+const catalogPrice = (item) => {
+  const currency = String(item.currency || '').trim().toUpperCase();
+  const rawNote = String(item.note || '').trim().replace(/\s+/g, ' ');
+  const note = rawNote.length <= 40 ? rawNote : rawNote.slice(0, 39).trimEnd() + '…';
+  const amount = catalogNumber(item.price);
+  const amountMax = catalogNumber(item.priceMax);
+  if (amount === null) return note;
+  const money = (value) => (currency ? currency + ' ' + catalogAmount(value) : catalogAmount(value));
+  const rendered = amountMax !== null ? money(amount) + ' a ' + money(amountMax) : money(amount);
+  return note ? note + ' ' + rendered : rendered;
+};
+const CATALOG_STOP = new Set(['seguro', 'seguros', 'de', 'del', 'la', 'el', 'los', 'las', 'para', 'y', 'plan', 'planes',
+  'servicio', 'servicios', 'producto', 'productos', 'un', 'una', 'en', 'con', 'por', 'a', 'mi', 'su', 'sobre', 'e', 'o']);
+const catalogEdit = (a, b) => {
+  if (Math.abs(a.length - b.length) > 1) return 2;
+  const d = Array.from({ length: a.length + 1 }, (_, i) => [i]);
+  for (let j = 1; j <= b.length; j += 1) d[0][j] = j;
+  for (let i = 1; i <= a.length; i += 1) {
+    for (let j = 1; j <= b.length; j += 1) {
+      d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+      if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) d[i][j] = Math.min(d[i][j], d[i - 2][j - 2] + 1);
+    }
+  }
+  return d[a.length][b.length];
+};
+const catalogNear = (token, word) => token === word
+  || (token.length >= 5 && word.length >= 4 && (catalogEdit(token, word) <= 1 || word.startsWith(token.slice(0, 5))));
+const matchCatalogItems = (text) => {
+  const words = catalogFold(text).split(' ').filter(Boolean);
+  if (!words.length) return [];
+  const scored = catalogItems.map((item) => {
+    const all = catalogFold(item.name).split(' ').filter(Boolean);
+    const tokens = all.filter((token) => token.length >= 3 && !CATALOG_STOP.has(token));
+    const keys = tokens.length ? tokens : all;
+    const hits = keys.filter((token) => words.some((word) => catalogNear(token, word))).length;
+    return { item, score: keys.length ? hits / keys.length : 0 };
+  }).filter((entry) => entry.score >= 0.5);
+  const best = Math.max(0, ...scored.map((entry) => entry.score));
+  return scored.filter((entry) => entry.score === best).slice(0, 3).map((entry) => entry.item);
+};
+const currentFolded = catalogFold(currentMessage);
+const wantsCatalogList = catalogItems.length > 0
+  && /\b(?:que|cuales)\s+(?:productos|servicios|seguros|planes|opciones|tratamientos|paquetes|cursos)\b|\bque (?:venden|ofrecen|tienen|manejan)\b|\b(?:catalogo|lista de (?:productos|servicios|precios)|sus productos|sus servicios|todos los (?:productos|servicios))\b/.test(currentFolded);
+let catalogListBody = '';
+let catalogListLine = '';
+if (wantsCatalogList) {
+  const groups = new Map();
+  for (const item of catalogItems) {
+    const key = String(item.category || '').trim() || (item.kind === 'servicio' ? 'Servicios' : 'Productos');
+    if (!groups.has(key)) groups.set(key, []);
+    const price = catalogPrice(item);
+    groups.get(key).push('• ' + String(item.name || '').trim() + (price ? ' — ' + price : ''));
+  }
+  catalogListBody = groups.size === 1 ? [...groups.values()][0].join('\n')
+    : [...groups.entries()].map(([title, lines]) => title + ':\n' + lines.join('\n')).join('\n\n');
+  catalogListLine = 'LISTA DEL CATÁLOGO (el cliente pidió ver qué venden u ofrecen). El sistema la envía tal cual después de tu respuesta: no la repitas ni describas productos; responde en una frase breve o nada más que eso.\n' + catalogListBody;
+}
+let catalogMatches = wantsCatalogList ? [] : matchCatalogItems(currentMessage);
+if (!wantsCatalogList && !catalogMatches.length
+  && /\b(?:cuanto|precio|cuesta|costo|incluye|cubre|que es|requisit\w*|detalle\w*|beneficio\w*|caracteristica\w*)\b/.test(currentFolded)) {
+  const lastHuman = [...history].reverse().find((row) => (row.message || {}).type === 'human');
+  const lastText = lastHuman ? ((lastHuman.message.data && lastHuman.message.data.content) || lastHuman.message.content || '') : '';
+  catalogMatches = matchCatalogItems(lastText);
+}
+const catalogDetailLine = catalogMatches.length
+  ? 'FICHA DEL PRODUCTO POR EL QUE PREGUNTA EL CLIENTE (datos del negocio). Responde solo con esta información; si algo no está aquí, di que no lo tienes confirmado y no lo inventes.\n'
+    + catalogMatches.map((item) => {
+      const lines = ['Nombre: ' + String(item.name || '').trim(), 'Tipo: ' + (item.kind === 'servicio' ? 'Servicio' : 'Producto')];
+      if (item.category) lines.push('Categoría: ' + String(item.category).trim());
+      const price = catalogPrice(item);
+      lines.push('Precio: ' + (price || 'sin precio publicado'));
+      if (String(item.description || '').trim()) lines.push('Descripción: ' + String(item.description).trim());
+      if (item.attributes && typeof item.attributes === 'object' && !Array.isArray(item.attributes)) {
+        for (const [key, value] of Object.entries(item.attributes)) {
+          if (value !== null && value !== undefined && String(value).trim()) lines.push(key + ': ' + String(value).trim());
+        }
+      }
+      return lines.join('\n');
+    }).join('\n\n')
+  : '';
+`;
+
 // Mirror of classifyFirstMessage (supabase/functions/_shared/qualification-intent.ts).
 // Keep both identical; the parity test compares them case by case.
 const FIRST_KIND_JS = String.raw`// FIRST_KIND_2026_10_14 start — copia de classifyFirstMessage (_shared/qualification-intent.ts).
@@ -604,6 +705,72 @@ if (runtime.firstContact === true && (runtime.firstKind === 'intent' || runtime.
   if (/[\p{L}\d]/u.test(withoutWelcome)) output = withoutWelcome;
 }
 ` + parseFirst.slice(at);
+  }
+
+  // 4h) Catalogue (2026-10-14). The prompt only carried an index (name + price)
+  //     and the description written in each ficha never reached the model. Now
+  //     "Bring BRE bot version" also loads the active fichas and BOT_BUILD_REQUEST
+  //     builds, in code: the full list (name + price, by category) when the
+  //     visitor asks what they sell, and the full ficha of the product asked about
+  //     (matched by name, typo-tolerant). The model answers only from those.
+  const bring = node('Bring BRE bot version');
+  if (!bring.parameters.query.includes('catalog_items')) {
+    bring.parameters.query = replaceOnce(bring.parameters.query, '  mv.labels\nfrom bre.prompt_versions pv',
+      "  mv.labels,\n  (select coalesce(json_agg(json_build_object('name', ci.name, 'kind', ci.kind, 'category', ci.category,\n      'description', ci.description, 'price', ci.price_amount, 'priceMax', ci.price_amount_max,\n      'currency', ci.price_currency, 'note', ci.price_note, 'attributes', ci.attributes)\n      order by ci.display_order, ci.name), '[]'::json)\n     from bre.catalog_items ci where ci.project_id = p.id and ci.is_active) as catalog_items\nfrom bre.prompt_versions pv",
+      'bring catalog items');
+  }
+  const buildCatalog = node('BOT_BUILD_REQUEST').parameters.jsCode;
+  if (!buildCatalog.includes('CATALOG_TURN_2026_10_14')) {
+    let next = replaceOnce(buildCatalog, '// TURN_CONTEXT_2026_10_14:', CATALOG_TURN_JS + '// TURN_CONTEXT_2026_10_14:', 'build catalog turn');
+    next = replaceOnce(next, '  firstDirectLine,\n].filter(Boolean)', '  firstDirectLine,\n  catalogListLine,\n  catalogDetailLine,\n].filter(Boolean)', 'build catalog use');
+    node('BOT_BUILD_REQUEST').parameters.jsCode = next;
+  } else {
+    // Re-applicable: refresh the block inserted by a previous version of this step.
+    const start = buildCatalog.indexOf('// CATALOG_TURN_2026_10_14');
+    const end = buildCatalog.indexOf('// TURN_CONTEXT_2026_10_14:', start);
+    assert(start > 0 && end > start, `${file}: catalog block not found`);
+    node('BOT_BUILD_REQUEST').parameters.jsCode = buildCatalog.slice(0, start) + CATALOG_TURN_JS + buildCatalog.slice(end);
+  }
+  // The list is sent by code, not written by the model: in live QA the model
+  // ignored the list and summarised the business instead (conversation 46).
+  const parseCatalog = node('BOT_PARSE_RESPONSE').parameters.jsCode;
+  const parseBlock = String.raw`// CATALOG_LIST_2026_10_14 start: la lista del catálogo la arma el código, no el modelo.
+const catalogTurnParse = (() => {
+  const currentMessage = String(nodeJson('Message & Date').message || '');
+  const history = [];
+` + CATALOG_TURN_JS + String.raw`  return { wantsCatalogList, catalogListBody };
+})();
+if (catalogTurnParse.wantsCatalogList && catalogTurnParse.catalogListBody) {
+  output = 'Estos son nuestros productos y servicios:\n\n' + catalogTurnParse.catalogListBody
+    + '\n\nSi desea el detalle de alguno, pregúnteme por su nombre.';
+}
+// CATALOG_LIST_2026_10_14 end
+`;
+  if (!parseCatalog.includes('CATALOG_LIST_2026_10_14 start')) {
+    node('BOT_PARSE_RESPONSE').parameters.jsCode = replaceOnce(parseCatalog,
+      "const runtime = nodeJson('QUALIFICATION_RUNTIME_ADVANCE');\n",
+      "const runtime = nodeJson('QUALIFICATION_RUNTIME_ADVANCE');\n" + parseBlock, 'parse catalog list');
+  } else {
+    const start = parseCatalog.indexOf('// CATALOG_LIST_2026_10_14 start');
+    const endMarker = '// CATALOG_LIST_2026_10_14 end\n';
+    const end = parseCatalog.indexOf(endMarker, start);
+    assert(start > 0 && end > start, `${file}: parse catalog block not found`);
+    node('BOT_PARSE_RESPONSE').parameters.jsCode = parseCatalog.slice(0, start) + parseBlock + parseCatalog.slice(end + endMarker.length);
+  }
+
+  // 4i) Live QA 2026-10-14 (conversation 55): answering a catalogue question with a
+  //     filter question pending, the model also asked the NEXT question of the tree
+  //     by itself, so two questions went out. With a pending question, any question
+  //     the model appends (and its options) is cut; only the pending one is sent.
+  const parseTrim = node('BOT_PARSE_RESPONSE').parameters.jsCode;
+  if (!parseTrim.includes('PENDING_TRIM_QUESTIONS_2026_10_14')) {
+    const anchor = String.raw`  if (repeatedAt >= 0) output = outputLines.slice(0, repeatedAt).join('\n').trim();
+`;
+    node('BOT_PARSE_RESPONSE').parameters.jsCode = replaceOnce(parseTrim, anchor, anchor + String.raw`  // PENDING_TRIM_QUESTIONS_2026_10_14: el modelo no adelanta otra pregunta del árbol.
+  const answerLines = output.split(/\\n|\n/);
+  const askedAt = answerLines.findIndex((line, index) => index > 0 && /\?[\s\p{Extended_Pictographic}️]*$/u.test(line.trim()));
+  if (askedAt > 0) output = answerLines.slice(0, askedAt).join('\n').trim();
+`, 'parse trim model questions');
   }
 
   // 5) Emoji policy in the chunker.

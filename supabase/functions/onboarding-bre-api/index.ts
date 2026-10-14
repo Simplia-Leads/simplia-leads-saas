@@ -9,6 +9,9 @@ import { N8N_BOT_WEBHOOK_BASE_URLS, staleN8nBotWebhookUrls, withIntegrationToken
 import { canCreateBreProject, type BreProjectTrialAccess } from "../_shared/onboarding-access.ts";
 import { isValidIanaTimezone, resolveAppointmentTimezone } from "../_shared/timezone.ts";
 import { buildMatcherConfigFromTemplates } from "../_shared/bre-matcher.ts";
+import {
+    buildCatalogItemChunkContent, buildCatalogItemChunkRows, type CatalogItemRow, embedTexts,
+} from "../_shared/catalog-item-chunks.ts";
 import { locationTermSingular } from "../_shared/location-term.ts";
 import {
     buildCatalogSummaryBlock,
@@ -5827,6 +5830,32 @@ serve(async (req) => {
          * pueden apuntar a filas que ya existen: primero las preguntas, luego los
          * encadenamientos y las opciones.
          */
+        /**
+         * Fichas del catálogo → RAG (2026-10-14). Las fichas se guardan con
+         * delete-then-insert, así que sus fragmentos caen en cascada y se
+         * reconstruyen aquí completos. Best-effort: indexar NUNCA impide guardar
+         * el catálogo; sin clave o con error, el asistente sigue con el índice y
+         * la ficha que le pasa n8n por nombre.
+         */
+        const syncCatalogItemChunks = async (projectId: string, apiKey: string) => {
+            try {
+                assertDb(await bre.from("catalog_chunks").delete()
+                    .eq("project_id", projectId).eq("source_kind", "catalog_item"));
+                const { data: rows, error } = await bre.from("catalog_items")
+                    .select("id,name,kind,category,description,price_amount,price_amount_max,price_currency,price_note,attributes")
+                    .eq("project_id", projectId).eq("is_active", true).order("display_order");
+                if (error) throw error;
+                const items = (rows || []) as CatalogItemRow[];
+                if (!items.length || !apiKey) return;
+                const embeddings = await embedTexts(apiKey, items.map(buildCatalogItemChunkContent));
+                const chunkRows = await buildCatalogItemChunkRows(projectId, items, embeddings);
+                assertDb(await bre.from("catalog_chunks").upsert(chunkRows,
+                    { onConflict: "project_id,content_hash", ignoreDuplicates: true }));
+            } catch (syncError) {
+                console.warn("catalog item chunks not indexed", errorMessage(syncError));
+            }
+        };
+
         const saveQualifyingTree = async (projectId: string, tree: QualifyingTree, updatedBy: string) => {
             assertDb(await bre.from("qualifying_config").upsert({
                 project_id: projectId,
@@ -7345,6 +7374,8 @@ serve(async (req) => {
                     updated_by: user.id,
                 }))));
             }
+            // Onboarding: la IA de esta etapa la paga la clave global de Simplia (SL-PMO-010).
+            await syncCatalogItemChunks(project.id, Deno.env.get("OPENAI_API_KEY") || "");
             return json({ project: await getProjectDto(project.id) });
         }
 
@@ -8456,6 +8487,13 @@ serve(async (req) => {
                             updated_by: user.id,
                         }))));
                     }
+                    // Ajustes: clave de la app del negocio, con la global como respaldo (SL-PMO-010).
+                    const { data: catalogAppKey } = await admin.rpc("get_organization_secret", {
+                        p_organization_id: String(project.organization_id),
+                        p_secret_key: "openai_api_key_app",
+                    });
+                    await syncCatalogItemChunks(project.id,
+                        String(catalogAppKey ?? "").trim() || Deno.env.get("OPENAI_API_KEY") || "");
                     summary.catalogItemCount = items.length;
                 }
 

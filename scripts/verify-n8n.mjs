@@ -773,6 +773,8 @@ const REGLAS = [
                 && /CANCEL_INTENT_REGEX_2026_10_14/.test(nodo(w, "EXTRACT_TEMPLATE_LIST_OF_MEETINGS_TO_CANCEL").parameters.jsCode ?? "")
                 && /FREE_SLOTS_2026_10_14/.test(build)
                 && /FIRST_DIRECT_2026_10_14/.test(build) && /FIRST_DIRECT_2026_10_14/.test(parse)
+                && /CATALOG_TURN_2026_10_14/.test(build) && /CATALOG_LIST_2026_10_14 start/.test(parse) && /PENDING_TRIM_QUESTIONS_2026_10_14/.test(parse)
+                && /as catalog_items/.test(nodo(w, "Bring BRE bot version").parameters.query ?? "")
                 && /FIRST_KIND_2026_10_14/.test(nodo(w, "QUALIFICATION_RUNTIME_ADVANCE").parameters.jsCode ?? "")
                 && /FIRST_OPENING_2026_10_14/.test(nodo(w, "QUALIFICATION_DIRECT_REPLY").parameters.jsCode ?? "");
         },

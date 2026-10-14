@@ -102,6 +102,12 @@ const classifyTurn = async (
         return { text: message, intent: /[?¿]/.test(message) && looksLikeInformationRequest(message)
             ? "information" : "answer" };
     }
+    // 0) A concrete question that merely mentions an option ("¿qué incluye el seguro
+    //    médico?") is answered first and the node stays active; it is not an
+    //    answer. Short replies ("médico", "el médico") still pick the option.
+    if (looksLikeInformationRequest(message) && folded.trim().split(/\s+/).length >= 3) {
+        return { text: message, intent: "information" };
+    }
     // 1) Deterministic: numbers, ordinals, exact or misspelt labels. No model.
     const matched = matchQualifyingOptionKeys(question, message);
     if (matched.length) return { text: message, intent: "answer", selectedOptionKeys: matched };

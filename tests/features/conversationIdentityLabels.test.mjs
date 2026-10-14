@@ -269,7 +269,7 @@ for (const flow of ['citas', 'reuniones']) {
     test(`${flow}: el modelo recibe los horarios libres reales calculados por el sistema`, () => {
         const code = nodes.get('BOT_BUILD_REQUEST').parameters.jsCode;
         assert.match(code, /FREE_SLOTS_2026_10_14/);
-        assert.match(code, /qualifiedLine,\n  freeSlotsLine,\n  firstDirectLine,\n\]\.filter\(Boolean\)/);
+        assert.match(code, /qualifiedLine,\n  freeSlotsLine,\n  firstDirectLine,\n/);
         assert.match(code, /un «sí» sin hora no basta/);
     });
 }

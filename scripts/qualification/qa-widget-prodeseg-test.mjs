@@ -14,6 +14,21 @@ if (!token) throw new Error('CHATWOOT_API_TOKEN missing');
 if (!process.argv.includes('--confirm-cost')) throw new Error('Live run calls OpenAI: pass --confirm-cost');
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+// Network blips (ECONNRESET, connect timeouts) used to abort a whole run. GETs are
+// retried; a POST only when the connection never opened, so no message is sent twice.
+const rawFetch = globalThis.fetch;
+globalThis.fetch = async (url, init = {}) => {
+  for (let attempt = 1; ; attempt += 1) {
+    try {
+      return await rawFetch(url, init);
+    } catch (error) {
+      const code = error?.cause?.code || '';
+      const safe = (init.method || 'GET') === 'GET' || code === 'UND_ERR_CONNECT_TIMEOUT';
+      if (!safe || attempt >= 4) throw error;
+      await sleep(2000 * attempt);
+    }
+  }
+};
 const admin = async (route) => {
   const response = await fetch(`${BASE}/api/v1/accounts/${ACCOUNT}/${route}`, { headers: { api_access_token: token } });
   if (!response.ok) throw new Error(`GET ${route}: ${response.status}`);
@@ -91,6 +106,16 @@ if (process.env.QA_SET === 'round2c') SCENARIOS.splice(0, SCENARIOS.length,
   { name: 'R6 reserva y cancelación real de la reunión', turns: [
     'hola', 'Pablo Ríos', '1', 'unos 25 mil dólares', '0981112233', 'soporte@simpliaconsulting.com', 'Quito',
     'el jueves 15 de octubre a las 12 del mediodía', 'sí, confirmo', 'quiero cancelar mi reunión', '1'] });
+// Welcome only for an opener + catalogue list/ficha (2026-10-14, third round).
+if (process.env.QA_SET === 'round3') SCENARIOS.splice(0, SCENARIOS.length,
+  { name: 'W3 primer mensaje para agendar', turns: ['quiero agendar una reunión'] },
+  { name: 'W4 primer mensaje «qué hacen»', turns: ['¿qué hacen?'] },
+  { name: 'K1 primer mensaje «qué venden»', turns: ['¿qué productos venden?'] },
+  { name: 'K2 lista, ficha y precio de seguimiento', turns: [
+    'hola', 'Ana Paz', '¿qué seguros tienen?', '¿qué incluye el seguro médico?', '¿y cuánto cuesta?'] });
+// A question that mentions an option is answered (with its ficha), not taken as the answer.
+if (process.env.QA_SET === 'round3k') SCENARIOS.splice(0, SCENARIOS.length,
+  { name: 'K3 pregunta que menciona una opción', turns: ['hola', 'Lucía Mora', '¿qué incluye el seguro médico?', '2'] });
 if (process.env.QA_SET === 'emoji') SCENARIOS.splice(0, SCENARIOS.length,
   { name: `E estilo de emojis: ${process.env.EMOJI_LABEL || ''}`, turns: ['hola', process.env.QA_NAME || 'Rosa Paz', '2', '¿cuánto cuesta el seguro médico?'] });
 

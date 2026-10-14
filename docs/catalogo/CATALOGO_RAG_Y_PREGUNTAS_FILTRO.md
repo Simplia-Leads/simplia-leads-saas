@@ -2,8 +2,8 @@
 
 | | |
 |---|---|
-| **Versión** | 1.4 |
-| **Fecha** | 2026-10-08 |
+| **Versión** | 1.5 |
+| **Fecha** | 2026-10-14 |
 | **Estado** | Cambios de recorrido y UX implementados en el repositorio; requieren migración, despliegue y republicación de prompts para entrar en producción. |
 | **Alcance** | Onboarding, Ajustes → Asistente de Ventas, compilador de prompt, los dos workflows de n8n |
 
@@ -32,15 +32,35 @@ Esta es la decisión central y conviene no invertirla.
   precio en una línea, con **tope duro de 800 tokens**. Sirve para que el bot
   siempre sepa **qué** vende y pueda decir "eso no lo ofrecemos" sin depender de
   ninguna búsqueda.
-- **En el RAG** va el **detalle**: descripciones, fichas, condiciones y los
-  documentos que sube el negocio. Llega como bloque `CATALOGO_RELEVANTE` sólo
+- **En el RAG** va el **detalle**: los documentos que sube el negocio y, desde
+  el 2026-10-14, también las **fichas** escritas a mano (nombre, tipo, categoría,
+  precio, descripción y atributos). Llega como bloque `CATALOGO_RELEVANTE` sólo
   cuando la consulta del usuario lo necesita.
 
-El catálogo responde una consulta concreta; si alguien pregunta qué ofrecen,
-se resumen las opciones pertinentes. No es una campaña de difusión ni una
-pregunta filtro: no se envía entero al abrir la conversación. Si el cliente
-interrumpe la calificación con una duda, se responde y se retoma la pregunta
-pendiente.
+**Corrección 2026-10-14:** hasta esa fecha las fichas **nunca** se indexaban.
+El esquema lo permitía (`catalog_chunks.source_kind = 'catalog_item'`) y
+`bre_search_catalog` ya las unía, pero nada escribía esos fragmentos: solo el
+worker indexaba documentos. La descripción escrita en Productos no llegaba al
+asistente por ningún camino (Prodeseg Test: 6 fichas, 0 fragmentos), así que a
+«¿qué incluye el seguro médico?» respondía con conocimiento general. Ahora
+`onboarding-bre-api` reindexa todas las fichas en cada guardado del catálogo
+(`_shared/catalog-item-chunks.ts`). En el onboarding usa la clave global y en
+Ajustes la `openai_api_key_app` del negocio. Es best-effort: si falla, el guardado
+sigue. Los negocios que ya tenían fichas se indexaron con
+`scripts/catalog/backfill-catalog-item-chunks.mjs` (Coriesgos 5, Test 4 1,
+Prodeseg Test 6).
+
+**Qué ve el cliente (2026-10-14, para todos los negocios, en código y sin modelo):**
+
+| El cliente pregunta | Respuesta |
+|---|---|
+| «¿Qué venden?», «¿qué seguros tienen?», «lista de precios» | La **lista completa** con **nombre y precio** de cada ficha, agrupada por categoría y **sin descripciones**, armada en código (`CATALOG_LIST_2026_10_14` en `BOT_PARSE_RESPONSE`), seguida de «Si desea el detalle de alguno, pregúnteme por su nombre.». El modelo no la redacta: en la QA en vivo ignoró la lista y resumió el negocio. |
+| «¿Qué incluye el seguro médico?», «cuánto cuesta el vehicular» (con errores de escritura) | La **ficha completa** de ese producto (nombre, tipo, categoría, precio o «sin precio publicado», descripción y atributos) se pasa al modelo, que responde solo con eso (`CATALOG_TURN_2026_10_14` en `BOT_BUILD_REQUEST`). Se reconoce por nombre, sin modelo. «¿Y cuánto cuesta?» toma el producto del mensaje anterior. |
+| Algo que no coincide por nombre («algo para mi carro») | El RAG busca por significado entre documentos y fichas. |
+
+Las fichas llegan a n8n en cada mensaje por la consulta «Bring BRE bot version»
+(`catalog_items`), sin nodos nuevos. Si el cliente interrumpe una pregunta filtro
+pendiente, se responde y la pregunta se retoma igual que antes.
 
 El índice se construye **determinísticamente, sin IA**. No es estética:
 `computeChangedBlocks` decide qué bloques cambiaron comparando su contenido, así
