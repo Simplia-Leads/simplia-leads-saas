@@ -3376,3 +3376,37 @@ distinto por proveedor, así que la elección de proveedor de correo ya era tran
 Verificado con `npm run verify:n8n` (0 fallos), `typecheck:functions` y `typecheck:functions:full` (26/26)
 tras el cambio en `onboarding-bre-api`. `onboarding-bre-api` redesplegado (`--no-verify-jwt`). No se
 regeneró ni publicó el prompt de ningún negocio de prueba en esta sesión — el usuario lo hace manualmente.
+
+## §58 — Identidad, bienvenida determinista, etiquetas por el motor, «producto guardado» ≠ cita y gpt-4.1-mini · 2026-10-13
+
+Prueba real del usuario en Prodeseg Test. Detalle funcional, causas y QA en vivo: `docs/qualification/CONVERSACIONES_Y_DERIVACIONES_2026-10-13.md` §"Corrección del 13 de octubre (noche)". Nodos cambiados en **citas y reuniones**:
+
+- `BOT_BUILD_REQUEST`:
+  - `MODEL = 'gpt-4.1-mini'` y `TEMPERATURE = 0.3` (antes `o3-mini`), para todos los negocios.
+  - `identityRule` añadido al sistema, también para todos los negocios y sin regenerar prompts: nunca bot, asistente virtual ni agente, y no afirma ser una persona si se lo preguntan en serio.
+  - Instrucciones para `welcome_answer`: el sistema añade la pregunta del dato, así que el modelo no pregunta, no ofrece agendar y no usa las plantillas de bienvenida.
+  - Instrucción para conversaciones derivadas: no ofrecer reuniones.
+- `BOT_PARSE_RESPONSE`:
+  - Saneador de identidad («asistente virtual», «chatbot», «soy un bot», «uno de nuestros agentes»; no toca «agente de seguros»).
+  - Con el motor en `enforce`, compone la bienvenida y el recordatorio «🔒 Para continuar, aún necesito:».
+  - Retira la oferta final del modelo y cualquier copia de `PLANTILLA_BIENVENIDA_FALTAN_DATOS`.
+- `QUALIFICATION_RUNTIME_ADVANCE`: envía y reemite `firstContact` (no hay mensaje previo del asistente en `BOT_LOAD_MEMORY`).
+- `QUALIFICATION_DIRECT_REPLY`: todos los textos en usted; bienvenida única; «Mucho gusto, {nombre}.»; `ask_field` con `fieldPrompt: 'pending'`.
+- `PIPELINE_STAGE_MATCHER` (cola): con `enforce`, la etapa sale del estado del motor y emite `labels_override`. Nunca retrocede y conserva las etiquetas humanas. **Nunca confía en el `cita_agendada` del matcher**: «¿coordinamos una reunión?» lo activaba. Esa etiqueta solo la ponen los nodos de reserva, cuya rama corre después de esta en `executionOrder v1`. `label lead` usa `labels_override` cuando existe.
+- `have doubts?`: falso cuando hay `runtime_override`, porque el despachador ya envía el aviso de derivación.
+- **`Is there a stored poduct?` — fallo heredado que afectaba a TODOS los negocios.**
+  - Antes: si el contacto tenía `producto`, se marcaba `cita_agendada` en cada turno (`appointment scheduled` → `label "Cita Agendada"1`).
+  - El problema: desde el §40, `producto` se detecta temprano en `EXTRAER_DATOS_TEMPRANO`, así que cualquier lead que nombraba un producto quedaba como «cita agendada».
+  - Ahora: el IF exige además `conversation.labels` con `cita_agendada`, es decir, una reserva real ya etiquetada.
+- `RESPONSE_CHUNKER_FINAL` (los dos troceadores son distintos):
+  - Una línea «…, ¿pregunta?» ya no se parte en el «¿».
+  - El recordatorio 🔒 va en su propia burbuja.
+
+Scripts:
+
+- `scripts/qualification/fix-identity-welcome-labels-2026-10-13.mjs`: parche idempotente del JSON versionado.
+- `scripts/qualification/deploy-identity-welcome-labels.mjs`: PUT acotado con respaldo; sin `--apply` es simulación.
+
+Regla `verify:n8n` **§58**.
+
+**Hallazgo negativo:** reforzar el texto del prompt no bastó para que el modelo dejara de cerrar con «¿Desea avanzar con el agendamiento?». Lo resolvió el recorte determinista en `BOT_PARSE_RESPONSE`. El modelo imita los `\n` literales de las plantillas, así que el recorte también contempla `\n` escrito.

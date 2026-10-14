@@ -5,7 +5,7 @@ Inventario exhaustivo de cada punto del producto que llama a un modelo de OpenAI
 | Campo | Valor |
 | --- | --- |
 | Código | SIMPLIA-IA-DEC-001 |
-| Versión | 3.0 |
+| Versión | 3.1 |
 | Estado | Vigente — implementado en producción el 2026-07-30 |
 | Fecha | 2026-07-30 |
 | Responsable | Simplia - Producto y Tecnología |
@@ -19,6 +19,7 @@ Inventario exhaustivo de cada punto del producto que llama a un modelo de OpenAI
 | 1.0 | 2026-07-30 | Documento base. |
 | 2.0 | 2026-07-30 | Inventario exhaustivo, runbooks y escenario de clave por cliente. |
 | 3.0 | 2026-07-30 | **Modelo de 3 claves decidido por Dirección e implementado**, incluida la reconstrucción del bot de n8n con HTTP. Incorpora el hallazgo negativo sobre `options.baseURL`. |
+| 3.1 | 2026-10-13 | El bot (punto 9) y el clasificador de preguntas filtro (punto 9c, nuevo) pasan de `o3-mini` a **`gpt-4.1-mini`** para todos los negocios. Las reglas estrictas (bienvenida, nombre, opciones, derivación, etiquetas) se resuelven con código determinista; el modelo solo responde dudas e interpreta respuestas ambiguas. |
 
 ---
 
@@ -53,7 +54,8 @@ No hay ningún otro lugar del proyecto que llame a un LLM (verificado por búsqu
 | 6 | **Asistente de Ventas** | Geo Enricher (edición de Sedes) | idem #4 | **App** | 1 por guardado del módulo Sedes |
 | 7 | Dashboard | Reporte IA manual | `OPENAI_REPORT_MODEL*` → `gpt-5.4-mini` | **App** | 1 por clic |
 | 8 | Dashboard | Reporte IA programado | idem #7 | **App** | Máx. 1/día por negocio |
-| 9 | **Bot n8n** | Agente conversacional | `o3-mini` | **Bot** (del negocio) | **Por cada mensaje entrante** |
+| 9 | **Bot n8n** | Agente conversacional | `gpt-4.1-mini` (antes `o3-mini`, cambiado 2026-10-13), `temperature 0.3` | **Bot** (del negocio) | **Por cada mensaje entrante** que no se resuelve con una respuesta determinista |
+| 9c | **Motor de calificación** (`qualification-runtime-api`) | Interpretar una respuesta a pregunta filtro que el emparejador determinista no resolvió (sinónimos, «Otro») | `gpt-4.1-mini`, `temperature 0`, JSON | **Bot** (del negocio) | Solo respuestas ambiguas; números, ordinales y errores de escritura no llaman al modelo |
 | 9b | **Bot n8n** | Transcripción de audio | `whisper-1` | **Bot** (del negocio) | Solo notas de voz |
 
 **El punto 9 es el único cuyo costo escala con la actividad comercial diaria.** Los puntos 1-5 son costo de venta (una vez por negocio, cubierto por el *onboarding fee*) y los 6-8 son de volumen bajo.
@@ -119,7 +121,7 @@ Webhook (cada mensaje entrante de Chatwoot)
   → Variables → … → Bring BRE bot version → RENDER_PROMPT_FROM_DB
   → BOT_LOAD_MEMORY    (Postgres)  últimos 30 turnos de n8n_chat_histories
   → BOT_BUILD_REQUEST  (Code)      system + historial + turno actual
-  → BOT_OPENAI_CHAT    (HTTP)      api.openai.com/v1/chat/completions · o3-mini
+  → BOT_OPENAI_CHAT    (HTTP)      api.openai.com/v1/chat/completions · gpt-4.1-mini
                                    Authorization: Bearer <clave DEL NEGOCIO>
   → BOT_PARSE_RESPONSE (Code)      emite { output }
   → BOT_SAVE_MEMORY    (Postgres)  persiste turno humano + turno IA, reemite { output }
@@ -194,7 +196,8 @@ Ninguno requiere tocar código, salvo los de n8n.
 | 7, 8 — Reportes (global) | `OPENAI_REPORT_MODEL` | `gpt-5.4-mini` | Supabase Secrets |
 | 7, 8 — Por formato | `OPENAI_REPORT_MODEL_PDF` / `_TABLE` | cae al global | Supabase Secrets |
 | 7, 8 — Por perfil+formato | `OPENAI_REPORT_MODEL_<PERFIL>_<FORMATO>` | cae al de formato | Supabase Secrets |
-| 9 — Bot (texto) | *(no es variable)* parámetro `model` del nodo `OpenAI Chat Model` | `o3-mini` | **UI de n8n, en CADA workflow (2 veces)** |
+| 9 — Bot (texto) | *(no es variable)* constante `MODEL` del nodo Code `BOT_BUILD_REQUEST` | `gpt-4.1-mini` | Script versionado (`scripts/qualification/fix-identity-welcome-labels-2026-10-13.mjs` como ejemplo) + `n8n/workflows/*.json`, en CADA workflow (2 veces) |
+| 9c — Clasificador de preguntas filtro | constante `QUALIFICATION_CLASSIFIER_MODEL` en `supabase/functions/qualification-runtime-api/index.ts` | `gpt-4.1-mini` | Código + redeploy de la función |
 | 9 — Bot (audio) | *(no es variable)* nodo `OpenAI2` → `options` | default del nodo | **UI de n8n, en CADA workflow (2 veces)** |
 
 ```sh

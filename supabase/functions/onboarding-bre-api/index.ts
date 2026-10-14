@@ -2301,6 +2301,16 @@ const emojiForTemplate = (mode: unknown, token: "welcome" | "location" | "calend
     return icons[token] || "";
 };
 
+// Identity rules shared by every compiled prompt (also enforced at runtime by
+// n8n's BOT_BUILD_REQUEST and sanitized by BOT_PARSE_RESPONSE). The assistant
+// introduces itself as "el asistente de {negocio}" and never as a bot/AI, but it
+// never claims to be a human either when sincerely asked.
+const BOT_IDENTITY_RULES = [
+    "* IDENTIDAD: preséntate solo como el asistente del negocio o como parte de su equipo de atención. Está prohibido decir o escribir que eres un bot, chatbot, asistente virtual, asistente digital, agente, agente virtual, IA, inteligencia artificial, modelo de lenguaje o sistema automatizado. Habla con naturalidad, como lo haría una persona del equipo.",
+    "* Si el cliente pregunta directamente si habla con una persona o con un bot, no afirmes ser una persona ni lo niegues con detalles técnicos: responde con amabilidad que eres el asistente del negocio, que con gusto le ayudas y que, si lo prefiere, puedes pedir que una persona del equipo continúe la conversación.",
+    "* Para referirte al personal usa \"una persona de nuestro equipo\" o \"un asesor\"; nunca \"agente\".",
+];
+
 const withTemplateEmoji = (mode: unknown, token: "welcome" | "location" | "calendar" | "ok" | "warning" | "info", text: string) => {
     const icon = emojiForTemplate(mode, token);
     return icon ? `${icon} ${text}` : text;
@@ -3179,7 +3189,7 @@ const buildUniversalTemplates = (
         },
         {
             name: "PLANTILLA_CLIENTE_TIENE_DUDAS",
-            content: `Entiendo [nombre] que tiene dudas y prefiere conversar con un asesor.\\n\nUno de nuestros agentes se pondrá en contacto con usted muy pronto para asistirle directamente.\\n\nGracias por su paciencia y confianza en ${businessName}.\\n`,
+            content: `Entiendo [nombre] que tiene dudas y prefiere conversar con un asesor.\\n\nUna persona de nuestro equipo se pondrá en contacto con usted muy pronto para asistirle directamente.\\n\nGracias por su paciencia y confianza en ${businessName}.\\n`,
         },
     ];
 };
@@ -3255,8 +3265,8 @@ const buildAppointmentTemplates = (
     const appointmentDataLines = `${appointmentDataFieldLines}• Fecha de Visita\\n• Hora de Visita\\n`;
     const incompleteDataLines = `${requiredMissingLines}• La fecha en que desea visitarnos\\n• La hora en que desea visitarnos\\n`;
     const welcomeContent = welcomeFields.length
-        ? `${withTemplateEmoji(options?.emojiMode, "welcome", `Bienvenido a ${businessName}.`)}\\n\nPara brindarle información detallada y una atención personalizada, necesitamos los siguientes datos:\\n\n${welcomeFieldLines}`
-        : `${withTemplateEmoji(options?.emojiMode, "welcome", `Bienvenido a ${businessName}.`)}\\n\nPuedo ayudarle a elegir la ${locationTermOne} más conveniente y dejar encaminada su cita de forma rápida y ordenada.\\n\n${locationQuestion}\\n`;
+        ? `${withTemplateEmoji(options?.emojiMode, "welcome", `¡Hola! Bienvenido a ${businessName}. Soy el asistente de ${businessName}.`)}\\n\nPara brindarle información detallada y una atención personalizada, necesitamos los siguientes datos:\\n\n${welcomeFieldLines}`
+        : `${withTemplateEmoji(options?.emojiMode, "welcome", `¡Hola! Bienvenido a ${businessName}. Soy el asistente de ${businessName}.`)}\\n\nPuedo ayudarle a elegir la ${locationTermOne} más conveniente y dejar encaminada su cita de forma rápida y ordenada.\\n\n${locationQuestion}\\n`;
     const welcomeMissingContent = welcomeBlockingFields.length
         ? `¡Gracias por compartir su información!\\n\nPara dejar todo listo, aún necesito:\\n\n${welcomeBlockingMissingLines}\\nCuando tenga esa información, compártala por aquí.\\n`
         : `¡Gracias por compartir su información!\\n\nNo existen datos bloqueantes pendientes al inicio. Puedo continuar con información del negocio y volver a pedir los datos obligatorios antes de confirmar la cita.\\n`;
@@ -3389,8 +3399,8 @@ const buildMeetingTemplates = (
         // queda vacío aunque el árbol lo haya capturado.
         + buildQualifyingConfirmationLines(options?.capturedVariables || [], false);
     const welcomeContent = welcomeFields.length
-        ? `${withTemplateEmoji(options?.emojiMode, "welcome", `Hola, soy el asistente virtual de ${businessName}.`)}\\n\nPuedo ayudarte a encontrar lo que necesitas. Para comenzar, compárteme:\\n\n${welcomeFieldLines}`
-        : `${withTemplateEmoji(options?.emojiMode, "welcome", `Hola, soy el asistente virtual de ${businessName}.`)}\\n\nTe ayudo a conocer nuestras opciones y, si quieres avanzar, a coordinar una reunión.\\n\n¿Qué te gustaría saber?\\n`;
+        ? `${withTemplateEmoji(options?.emojiMode, "welcome", `¡Hola! Bienvenido a ${businessName}. Soy el asistente de ${businessName} y con gusto le ayudo.`)}\\n\nPara atenderle mejor, compártame:\\n\n${welcomeFieldLines}`
+        : `${withTemplateEmoji(options?.emojiMode, "welcome", `¡Hola! Bienvenido a ${businessName}. Soy el asistente de ${businessName}.`)}\\n\nLe ayudo a conocer nuestras opciones y, si desea avanzar, a coordinar una reunión.\\n\n¿En qué puedo ayudarle hoy?\\n`;
     const welcomeMissingContent = welcomeBlockingFields.length
         ? `¡Gracias por compartir su información!\\n\nPara continuar, aún necesito:\\n\n${welcomeBlockingMissingLines}\\nCuando tenga esa información, compártala por aquí.\\n`
         : `¡Gracias por compartir su información!\\n\nNo existen datos bloqueantes pendientes al inicio. Puedo continuar con información del negocio y volver a pedir los datos obligatorios antes de confirmar la reunión.\\n`;
@@ -3654,7 +3664,7 @@ const buildAppointmentCompiledPrompt = (input: {
         "* La estrategia de sedes se aplica después de resolver la bienvenida inicial. Si existen campos configurados para pedir al inicio, la primera respuesta debe usar solo la plantilla de bienvenida correspondiente y no debe mezclar ciudad, sede, sector, fecha ni hora.",
         "* El flujo de citas debe confirmar sede, datos obligatorios, fecha, hora y disponibilidad. La ciudad solo se pregunta cuando realmente ayuda a filtrar sedes.",
         "* Siempre habla en español castellano.",
-        "* Usa siempre trato de usted.",
+        "* Usa siempre trato de usted.", ...BOT_IDENTITY_RULES,
         "* No escribas nunca en inglés.",
         "* No menciones al usuario términos internos como JSON Schema, instance, type, prompt, herramienta, nodo, workflow, score interno, base de datos, pipeline, etiqueta, tool, system message, memoria, código o lógica interna.",
         "* No incluyas el nombre de la plantilla en la respuesta final al usuario.",
@@ -4035,7 +4045,7 @@ const buildMeetingCompiledPrompt = (input: any) => {
         `* business_timezone oficial del negocio: ${businessTimezone}.`,
         "* requester_timezone se obtiene obligatoriamente desde ciudad, estado/provincia si aplica y país del usuario antes de pedir fecha y hora.",
         "* Siempre habla en español castellano.",
-        "* Usa siempre trato de usted.",
+        "* Usa siempre trato de usted.", ...BOT_IDENTITY_RULES,
         "* No escribas nunca en inglés.",
         "* No menciones al usuario términos internos como JSON Schema, instance, type, prompt, herramienta, nodo, workflow, score interno, base de datos, pipeline, etiqueta, tool, system message, memoria, código o lógica interna.",
         "* No incluyas el nombre de la plantilla en la respuesta final al usuario.",
@@ -4593,7 +4603,7 @@ const buildOperationalAssets = (params: {
                 `* Tu misión es acompañar al usuario con amabilidad, claridad, calidez y enfoque comercial.`,
                 `* Tu objetivo principal es ${isAppointments ? "responder dudas y agendar citas para el negocio" : "calificar leads y agendar reuniones comerciales"}.`,
                 "* Siempre habla en español castellano.",
-                "* Usa siempre trato de usted.",
+                "* Usa siempre trato de usted.", ...BOT_IDENTITY_RULES,
                 "* No escribas nunca en inglés.",
                 "* No menciones al usuario términos internos como JSON Schema, instance, type, prompt, herramienta, nodo, workflow, score interno, base de datos, pipeline, etiqueta, tool, system message, memoria, código o lógica interna.",
                 "* No incluyas el nombre de la plantilla en la respuesta final al usuario.",

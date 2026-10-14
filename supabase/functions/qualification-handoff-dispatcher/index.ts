@@ -3,12 +3,14 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { isServiceRoleRequest } from "../_shared/service-role-auth.ts";
 import { sendSimpliaEmail } from "../_shared/ses-email.ts";
 import { resolveOrganizationChatwootBaseUrl } from "../_shared/chatwoot-instance.ts";
+import { buildHandoffEmail } from "../_shared/handoff-email.ts";
+
+/** Labels a human sets from the dashboard; the bot never removes them. */
+const HUMAN_FLOW_LABELS = new Set(["seguimiento_humano", "cita_agendada_humano", "venta_exitosa"]);
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), {
   status, headers: { "content-type": "application/json; charset=utf-8" },
 });
-const esc = (value: unknown) => String(value ?? "").replace(/[&<>"']/g,
-  (char) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[char]!);
 const safe = (value: unknown, max = 200) => String(value ?? "").trim().slice(0, max);
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -62,21 +64,44 @@ serve(async (req) => {
         .select("correo,celular")
         .eq("organization_id", job.organization_id)
         .eq("chatwoot_conversation_id", job.conversation_id).maybeSingle();
-      const answers = request.state?.captures && typeof request.state.captures === "object"
-        ? Object.entries(request.state.captures as Record<string, unknown>)
-          .filter(([key]) => !/ident|cedula|salud|diagnos|medic|historial/i.test(key))
-          .slice(0, 8).map(([key, value]) => `${esc(key)}: ${esc(safe(value, 120))}`).join("<br>")
-        : "No registradas";
-      const selectedProduct = safe(request.state?.captures?.product || request.state?.captures?.producto, 100);
-      const link = `https://leads.simpliaconsulting.com/?tab=chats&conversation=${encodeURIComponent(job.conversation_id)}`;
-      const html = `<p>Una persona solicitó seguimiento de tu equipo.</p>
-        <p><strong>Nombre:</strong> ${esc(field("full_name") || "No registrado")}<br>
-        <strong>Contacto:</strong> ${esc(field("email") || field("phone") || conversation?.correo || conversation?.celular || "Disponible en la conversación")}<br>
-        <strong>Producto:</strong> ${esc(selectedProduct || "Por revisar")}<br>
-        <strong>Motivo:</strong> ${esc(safe(job.reason, 300))}</p>
-        <p><strong>Respuestas comerciales:</strong><br>${answers}</p>
-        <p><a href="${esc(link)}">Abrir conversación en SimpliaLeads</a>. En Dashboard → Conversaciones, activa «Seguimiento manual» para detener las respuestas del asistente y continuar la atención.</p>`;
-      const sent = await sendSimpliaEmail({ role: "operations", to: [to], subject: "[SimpliaLeads] Solicitud de atención humana", html });
+      const [{ data: organization }, { data: turns }] = await Promise.all([
+        db.from("organizations").select("name").eq("id", job.organization_id).maybeSingle(),
+        db.from("qualification_turns").select("node_key_before,selected_option_keys,response_value")
+          .eq("request_id", job.request_id).not("node_key_before", "is", null)
+          .order("created_at", { ascending: true }).limit(12),
+      ]);
+      type TreeQuestion = { nodeKey: string; question: string; options?: Array<{ optionKey: string; label: string }> };
+      const questions = (request.tree_snapshot?.questions || []) as TreeQuestion[];
+      // Question → answer, using the chosen option label when there is one.
+      // Health or identification answers are never copied into an email.
+      const answers = (turns || []).flatMap((turn: {
+        node_key_before: string; selected_option_keys: string[] | null; response_value: string | null;
+      }) => {
+        const question = questions.find((item) => item.nodeKey === turn.node_key_before);
+        if (!question) return [];
+        const labels = (turn.selected_option_keys || [])
+          .map((optionKey) => question.options?.find((option) => option.optionKey === optionKey)?.label)
+          .filter(Boolean) as string[];
+        const answer = labels.length ? labels.join(", ") : safe(turn.response_value, 120);
+        if (!answer) return [];
+        const sensitive = /ident|cedula|c[eé]dula|salud|diagn[oó]s|enfermedad|historial m[eé]dico/i.test(question.question);
+        return [{ question: safe(question.question, 160), answer: sensitive ? "(dato reservado)" : answer }];
+      }).slice(-8);
+      const captures = (request.state?.captures || {}) as Record<string, unknown>;
+      const email = buildHandoffEmail({
+        businessName: safe(organization?.name, 120),
+        conversationId: String(job.conversation_id),
+        dashboardUrl: Deno.env.get("APP_PUBLIC_URL") || "https://leads.simpliaconsulting.com",
+        leadName: field("full_name") || null,
+        contact: field("email") || field("phone") || conversation?.correo || conversation?.celular || null,
+        product: safe(captures.producto_interes || captures.product || captures.producto, 100) || null,
+        reason: /filtro/i.test(String(job.reason))
+          ? "Llegó a un punto de las preguntas filtro que su negocio configuró para atención de una persona (eligió esa opción o no se pudo interpretar su respuesta)."
+          : "Pidió hablar con una persona del equipo.",
+        answers,
+      });
+      const sent = await sendSimpliaEmail({ role: "operations", to: [to], subject: email.subject,
+        html: email.html, text: email.text });
       const { error: markError } = await db.from("qualification_handoff_notifications").update({
         status: "sent", sent_at: new Date().toISOString(), lease_until: null,
         provider_message_id: sent.id, last_error: null,
@@ -115,8 +140,18 @@ serve(async (req) => {
       const current = await fetch(endpoint, { headers, signal: AbortSignal.timeout(10000) });
       if (!current.ok) throw new Error(`Chatwoot rechazó la lectura de etiquetas (HTTP ${current.status}).`);
       const conversation = await current.json();
-      const labels = new Set((Array.isArray(conversation.labels) ? conversation.labels : [])
-        .filter((value: unknown): value is string => typeof value === "string"));
+      // Same canonical set n8n's PIPELINE_STAGE_RUNTIME_OVERRIDE writes, so the two
+      // writers never fight (n8n's "label lead" replaces the whole set). Labels of
+      // the human flow are kept; bot stages below "tiene_dudas" are dropped.
+      const currentLabels: string[] = (Array.isArray(conversation.labels) ? conversation.labels : [])
+        .filter((value: unknown): value is string => typeof value === "string");
+      if (currentLabels.includes("cita_agendada")) {
+        await db.from("qualification_handoff_notifications")
+          .update({ chatwoot_label_status: "sent", chatwoot_label_error: null })
+          .eq("request_id", job.request_id).eq("chatwoot_label_status", "processing");
+        continue;
+      }
+      const labels = new Set(currentLabels.filter((label) => HUMAN_FLOW_LABELS.has(label)));
       labels.add("tiene_dudas");
       labels.add("interesado");
       const saved = await fetch(`${endpoint}/labels`, {

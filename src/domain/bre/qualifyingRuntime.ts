@@ -82,6 +82,112 @@ const transition = (
     }, tree);
 };
 
+// ---------------------------------------------------------------------------
+// Deterministic option matching. Visitors answer with typos ("vehciul"),
+// partial labels ("accidentes"), numbers ("2", "opción 2") or ordinals
+// ("la segunda"). None of those need a model; only a genuinely ambiguous or
+// synonym answer ("carro") is left for the classifier.
+// ---------------------------------------------------------------------------
+
+const ORDINALS: Record<string, number> = {
+    uno: 1, primera: 1, primero: 1, primer: 1,
+    dos: 2, segunda: 2, segundo: 2,
+    tres: 3, tercera: 3, tercero: 3, tercer: 3,
+    cuatro: 4, cuarta: 4, cuarto: 4,
+    cinco: 5, quinta: 5, quinto: 5,
+    seis: 6, sexta: 6, sexto: 6,
+    siete: 7, septima: 7, septimo: 7,
+    ocho: 8, octava: 8, octavo: 8,
+    nueve: 9, novena: 9, noveno: 9,
+    diez: 10, decima: 10, decimo: 10,
+};
+const INDEX_FILLERS = new Set(["la", "el", "lo", "las", "los", "opcion", "opciones", "numero", "nro", "num",
+    "y", "e", "quiero", "elijo", "escojo", "prefiero", "seria", "es", "me", "quedo", "con", "de", "por", "favor", "ok"]);
+const GENERIC_TOKENS = new Set(["seguro", "seguros", "de", "del", "la", "el", "lo", "los", "las", "un", "una",
+    "unos", "unas", "para", "por", "mi", "mis", "me", "quiero", "quisiera", "necesito", "busco", "interesa",
+    "interesado", "interesada", "sobre", "con", "en", "y", "o", "opcion", "que", "es", "al", "tipo", "plan",
+    "planes", "servicio", "servicios", "producto", "productos", "algo", "info", "informacion", "porfa", "favor"]);
+const NEGATIONS = new Set(["no", "ninguno", "ninguna", "nada", "tampoco"]);
+
+/** Optimal string alignment distance (Damerau-Levenshtein with adjacent transpositions). */
+const editDistance = (a: string, b: string): number => {
+    const rows = a.length + 1;
+    const cols = b.length + 1;
+    const d: number[][] = Array.from({ length: rows }, (_, i) =>
+        Array.from({ length: cols }, (_, j) => (i === 0 ? j : j === 0 ? i : 0)));
+    for (let i = 1; i < rows; i += 1) {
+        for (let j = 1; j < cols; j += 1) {
+            const cost = a[i - 1] === b[j - 1] ? 0 : 1;
+            d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + cost);
+            if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) {
+                d[i][j] = Math.min(d[i][j], d[i - 2][j - 2] + 1);
+            }
+        }
+    }
+    return d[a.length][b.length];
+};
+
+const tokenMatches = (answer: string, label: string): boolean => {
+    if (answer === label) return true;
+    if (answer.length < 4 || label.length < 3) return false;
+    if (label.startsWith(answer) || (label.length >= 4 && answer.startsWith(label))) return true;
+    const allowed = answer.length >= 6 ? 2 : 1;
+    const candidates = [label, label.slice(0, answer.length), label.slice(0, answer.length + 1)];
+    return candidates.some((candidate) => candidate.length >= 4 && editDistance(answer, candidate) <= allowed);
+};
+
+const coreTokens = (value: string): string[] => {
+    const tokens = fold(value).split(" ").filter(Boolean);
+    const core = tokens.filter((token) => !GENERIC_TOKENS.has(token));
+    return core.length ? core : tokens;
+};
+
+/** "2", "opción 2", "la segunda", "1 y 3" → zero-based indexes; null when the answer is not an index. */
+const parseOptionIndexes = (text: string): number[] | null => {
+    const tokens = fold(text).replace(/\b(opcion|numero|nro|num)(\d)/g, "$1 $2")
+        .split(" ").filter((token) => token && !INDEX_FILLERS.has(token));
+    if (!tokens.length || tokens.length > 4) return null;
+    const indexes: number[] = [];
+    for (const token of tokens) {
+        if (/^\d{1,2}$/.test(token)) indexes.push(Number(token) - 1);
+        else if (ORDINALS[token]) indexes.push(ORDINALS[token] - 1);
+        else return null;
+    }
+    return indexes;
+};
+
+/**
+ * Returns the option keys the visitor's own words select, or [] when the
+ * answer is not decidable without a model (no match, a tie, or a negation).
+ * Never returns a key that does not belong to the question.
+ */
+export const matchQualifyingOptionKeys = (question: QualifyingQuestion, text: string): string[] => {
+    const options = orderedOptions(question);
+    const indexes = parseOptionIndexes(text);
+    if (indexes) {
+        if (!indexes.length || !indexes.every((index) => index >= 0 && index < options.length)) return [];
+        return options.filter((_, index) => indexes.includes(index)).map((option) => option.optionKey);
+    }
+    const folded = fold(text);
+    if (!folded) return [];
+    const exact = options.filter((option) => fold(option.label) === folded);
+    if (exact.length === 1) return [exact[0].optionKey];
+    const answerTokens = folded.split(" ").filter(Boolean);
+    if (answerTokens.some((token) => NEGATIONS.has(token))) return [];
+    const meaningful = answerTokens.filter((token) => !GENERIC_TOKENS.has(token) && token.length >= 3);
+    if (!meaningful.length || meaningful.length > 6) return [];
+    const scored = options.map((option) => {
+        const label = coreTokens(option.label);
+        const hits = label.filter((token) => meaningful.some((answer) => tokenMatches(answer, token))).length;
+        return { option, score: label.length ? hits / label.length : 0 };
+    }).filter((entry) => entry.score > 0);
+    if (!scored.length) return [];
+    if (question.answerKind === "multi_choice") return scored.map((entry) => entry.option.optionKey);
+    const best = Math.max(...scored.map((entry) => entry.score));
+    const top = scored.filter((entry) => entry.score === best);
+    return top.length === 1 ? [top[0].option.optionKey] : [];
+};
+
 const selectedOptions = (question: QualifyingQuestion, turn: QualifyingTurn): QualifyingOption[] => {
     const options = orderedOptions(question);
     const keys = turn.selectedOptionKeys ?? [];
@@ -89,16 +195,8 @@ const selectedOptions = (question: QualifyingQuestion, turn: QualifyingTurn): Qu
         if (!keys.length || !keys.every((key) => options.some((option) => option.optionKey === key))) return [];
         return options.filter((option) => keys.includes(option.optionKey));
     }
-    const raw = turn.text.trim().toLowerCase();
-    if (/^(?:(?:opci[oó]n|la)\s+)?\d{1,2}(?:\s*(?:,|\by\b)\s*\d{1,2})*\.?$/.test(raw)) {
-        const indexes = [...turn.text.matchAll(/\d{1,2}/g)].map((match) => Number(match[0]) - 1);
-        if (indexes.length && indexes.every((index) => index >= 0 && index < options.length)) {
-            return options.filter((_, index) => indexes.includes(index));
-        }
-        return [];
-    }
-    const matched = options.filter((option) => fold(option.label) === fold(raw));
-    return matched.length === 1 ? matched : [];
+    const matched = matchQualifyingOptionKeys(question, turn.text);
+    return options.filter((option) => matched.includes(option.optionKey));
 };
 
 const capture = (state: QualifyingRuntimeState, options: QualifyingOption[]) => {

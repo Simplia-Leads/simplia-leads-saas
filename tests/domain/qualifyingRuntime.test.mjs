@@ -114,3 +114,44 @@ test("pedir una persona deriva desde cualquier pregunta sin elegir opción ni ab
     assert.equal(middle.action, "handoff");
     assert.equal(middle.state.nodeKey, null);
 });
+
+// 2026-10-13 (Prodeseg Test): typos, partial labels, numbers and ordinals must
+// select the option without a model; ambiguous answers are left undecided.
+const { matchQualifyingOptionKeys } = createJiti(import.meta.url)("../../src/domain/bre/qualifyingRuntime.ts");
+const insurance = {
+    nodeKey: "p1", question: "¿Qué le gustaría proteger?", isRoot: true, isRequired: true, answerKind: "single_choice",
+    options: ["Vehicular", "Médico", "De Vida", "Hogar", "Accidentes Personales", "Otro"].map((label, index) => ({
+        optionKey: `o${index}`, label, displayOrder: index, outcome: index === 0 ? "continue" : "handoff",
+    })),
+};
+
+test("errores de escritura y etiquetas parciales eligen la opción correcta", () => {
+    for (const [answer, key] of [["vehciul", "o0"], ["veicular", "o0"], ["vehiculo", "o0"], ["vehicul", "o0"],
+        ["quiero el seguro vehicular por favor", "o0"], ["accidentes", "o4"], ["accidents personaes", "o4"],
+        ["hoagr", "o3"], ["seguro de vida", "o2"], ["medica", "o1"], ["otros", "o5"]]) {
+        assert.deepEqual(matchQualifyingOptionKeys(insurance, answer), [key], answer);
+    }
+});
+
+test("números, «opción N» y ordinales eligen por posición", () => {
+    for (const [answer, key] of [["2", "o1"], ["opción 2", "o1"], ["opcion2", "o1"], ["la 2", "o1"],
+        ["#3", "o2"], ["la segunda", "o1"], ["el tercero", "o2"]]) {
+        assert.deepEqual(matchQualifyingOptionKeys(insurance, answer), [key], answer);
+    }
+    assert.deepEqual(matchQualifyingOptionKeys(insurance, "9"), []);
+});
+
+test("respuestas ambiguas, negadas o ajenas quedan sin decidir (las resuelve el clasificador)", () => {
+    for (const answer of ["carro", "apuestas", "no vehicular", "vida y hogar", "quiero info", "una"]) {
+        assert.deepEqual(matchQualifyingOptionKeys(insurance, answer), [], answer);
+    }
+});
+
+test("el motor avanza con un error de escritura en vez de pedir aclaración", () => {
+    const tree = { config: { enabled: true, maxQuestionsPerConversation: 1 }, questions: [{ ...insurance, options: insurance.options.map((option) =>
+        option.optionKey === "o0" ? { ...option, outcome: "qualify" } : option) }] };
+    const started = advanceQualifyingTurn(tree, null, { text: "quiero cotizar", intent: "advance" });
+    const decision = advanceQualifyingTurn(tree, started.state, { text: "vehciul", intent: "answer" });
+    assert.equal(decision.action, "qualified");
+    assert.deepEqual(decision.selectedOptionKeys, ["o0"]);
+});

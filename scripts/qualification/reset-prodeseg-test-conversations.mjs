@@ -7,6 +7,9 @@ const base = process.env.VITE_SUPABASE_URL;
 const key = process.env.SUPABASE_SERVICE_ROLE;
 if (!base || !key) throw new Error('Supabase credentials missing');
 const apply = process.argv.includes('--apply');
+// --with-contacts also deletes every Chatwoot contact of this test account (the
+// web widget creates one per visitor) and its snapshot rows.
+const withContacts = process.argv.includes('--with-contacts');
 const rest = async (schema, resource, method = 'GET', body) => {
   const response = await fetch(`${base}/rest/v1/${resource}`, {
     method,
@@ -63,6 +66,12 @@ const targets = [
   ['cw', 'conversation_source_tombstones'], ['cw', 'qa_conversation_fixtures'],
   ['cw', 'n8n_followups_sent'], ['cw', 'n8n_chat_histories'],
   ['cw', 'n8n_error_logs', '&conversation_id=not.is.null'],
+  // 2026-10-13: the rest of the per-conversation trail, so a retest starts clean.
+  ['public', 'lead_sql_classifications'], ['public', 'lead_appointment_status_events'],
+  ['public', 'qualification_handoff_offers'],
+  ['cw', 'messages_v2'], ['cw', 'conversation_label_events_v2'],
+  ['cw', 'conversation_attribute_history_v2'], ['cw', 'meta_capi_events'],
+  ...(withContacts ? [['cw', 'contacts_current_v2']] : []),
 ];
 const counts = [];
 for (const [schema, table, extra = ''] of targets) {
@@ -71,7 +80,7 @@ for (const [schema, table, extra = ''] of targets) {
 }
 console.log('Supabase conversational rows:', counts.filter(([, , count]) => count > 0).map(([schema, table, count]) => `${schema}.${table}=${count}`).join(', ') || '0');
 if (!apply) process.exit(0);
-// Delete the conversations directly. Contacts may be connected/active and are
+// Delete the conversations directly. Without --with-contacts, contacts may be connected/active and are
 // deliberately retained so a new test from the same channel can start cleanly.
 for (const conversation of conversations) await chatwoot(`conversations/${conversation.id}`, 'DELETE');
 for (let attempt = 0; attempt < 20; attempt++) {
@@ -81,6 +90,18 @@ for (let attempt = 0; attempt < 20; attempt++) {
   await new Promise((resolve) => setTimeout(resolve, 3000));
 }
 console.log('Chatwoot: 0 conversations');
+if (withContacts) {
+  for (let page = 1; page <= 50; page++) {
+    const result = await chatwoot('contacts?page=1');
+    const batch = result?.payload || [];
+    if (!batch.length) break;
+    for (const contact of batch) await chatwoot(`contacts/${contact.id}`, 'DELETE');
+    if (page === 50) throw new Error('Too many contacts to delete');
+  }
+  const left = await chatwoot('contacts?page=1');
+  if ((left?.payload || []).length) throw new Error('Chatwoot contacts remain');
+  console.log('Chatwoot: 0 contacts');
+}
 for (const [schema, table, extra = ''] of targets) {
   await rest(schema, `${table}?organization_id=eq.${organizationId}${extra}`, 'DELETE');
 }

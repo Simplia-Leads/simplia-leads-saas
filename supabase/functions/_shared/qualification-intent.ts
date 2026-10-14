@@ -16,3 +16,49 @@ export const classifyGlobalConversationIntent = (message: string): GlobalConvers
 
 export const acceptsHumanHandoff = (message: string) =>
     /^(?:si|sip|sipi|claro|dale|por favor|de acuerdo|me parece|ok|vale)(?:\s+(?:gracias|por favor))?$/.test(fold(message));
+
+/**
+ * A concrete question about the business ("a cuanto esta el seguro vehicular",
+ * "que es el seguro de hogar") even without a question mark. Only consulted
+ * after option matching failed, so "quiero el vehicular" is never swallowed.
+ */
+export const looksLikeInformationRequest = (message: string): boolean => {
+    if (/[?¿]/.test(message)) return true;
+    const value = fold(message);
+    return /^(?:que|cual|cuales|cuanto|cuanta|cuantos|cuantas|como|donde|cuando|por que|porque|para que|tienen|hay|ofrecen|venden|pueden|puedo|se puede|a cuanto|cuesta|incluye|cubre|explicame|expliqueme|me explica|me explicas|me dices|me dice|quisiera saber|quiero saber|info de|informacion de|informacion sobre)\b/.test(value)
+        || /\b(?:precio|precios|cuesta|cuestan|costo|costos|valor|cuanto|cubre|cobertura|coberturas|requisito|requisitos|incluye|beneficio|beneficios|deducible|diferencia)\b/.test(value)
+        || /\b(?:quiero|quisiera|necesito|deseo|me das|me da|me puede dar)\s+(?:mas\s+)?(?:info|informacion|ifnoracion|infomacion|detalles)\b/.test(value);
+};
+
+// Words that never belong to a person's name: they reveal that the visitor
+// answered the name request with something else ("quiero ifnoracion").
+// Articles such as "de"/"la" are deliberately allowed ("María de la Cruz").
+const NON_NAME_WORDS = new Set([
+    "quiero", "quisiera", "necesito", "deseo", "busco", "info", "informacion", "ifnoracion", "infomacion",
+    "hola", "ola", "buenas", "buenos", "buen", "dia", "dias", "tardes", "noches", "seguro", "seguros",
+    "precio", "precios", "cotizar", "cotizacion", "gracias", "si", "no", "ok", "vale", "ayuda", "asesor",
+    "asesora", "asesoria", "que", "cual", "cuanto", "como", "donde", "tengo", "tiene", "tienen", "saber",
+    "conocer", "vehicular", "vehiculo", "medico", "vida", "hogar", "plan", "planes", "producto", "productos",
+    "servicio", "servicios", "por", "favor", "para", "con", "un", "una", "uno", "mi", "me", "es", "esta",
+    "estoy", "hablar", "persona", "agendar", "cita", "reunion", "interesa", "interesado", "interesada",
+    "nada", "prefiero", "omitir", "aplica", "otro", "otra", "ustedes", "empresa", "hacen", "venden",
+]);
+
+/**
+ * Extracts a full name ("me llamo Ana Pérez" → "Ana Pérez"). Returns null when
+ * the message is not a plausible first + last name. `singleName` tells the
+ * caller that only one plausible word arrived, so it can ask for the surname.
+ */
+export const extractPersonName = (message: string): { name: string | null; singleName: boolean } => {
+    const raw = message.trim()
+        .replace(/^(?:hola[,!.\s]+)?(?:me llamo|mi nombre es|mi nombre|soy|nombre\s*:?)\s+/i, "")
+        .replace(/[.!,;]+$/g, "").trim();
+    if (!raw || /[?¿@\d]/.test(raw)) return { name: null, singleName: false };
+    const words = raw.split(/\s+/).filter(Boolean);
+    if (words.length > 5 || !words.every((word) => /^\p{L}[\p{L}'-]*$/u.test(word))) {
+        return { name: null, singleName: false };
+    }
+    if (words.some((word) => NON_NAME_WORDS.has(fold(word)))) return { name: null, singleName: false };
+    if (words.length === 1) return { name: null, singleName: words[0].length >= 2 };
+    return { name: words.join(" "), singleName: false };
+};

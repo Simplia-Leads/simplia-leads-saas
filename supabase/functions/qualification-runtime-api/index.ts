@@ -1,9 +1,15 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
-import { advanceQualifyingTurn, type QualifyingRuntimeState, type QualifyingTurn } from "../_shared/qualifying-runtime.ts";
+import { advanceQualifyingTurn, matchQualifyingOptionKeys, type QualifyingRuntimeState, type QualifyingTurn } from "../_shared/qualifying-runtime.ts";
 import type { QualifyingTree } from "../_shared/qualifying-tree.ts";
 import { signLeadFileLink } from "../_shared/lead-file-token.ts";
-import { acceptsHumanHandoff, classifyGlobalConversationIntent } from "../_shared/qualification-intent.ts";
+import {
+    acceptsHumanHandoff, classifyGlobalConversationIntent, extractPersonName, looksLikeInformationRequest,
+} from "../_shared/qualification-intent.ts";
+
+// Cheap, fast and good enough to map a misspelt answer onto an option. The
+// deterministic matcher runs first, so most turns never reach the model.
+const QUALIFICATION_CLASSIFIER_MODEL = "gpt-4.1-mini";
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), {
     status, headers: { "content-type": "application/json; charset=utf-8" },
@@ -42,12 +48,12 @@ const fieldLabel = (field: LeadField) => text(field.label || ({
     identification: "identificación", city: "ciudad", age: "edad",
 } as Record<string, string>)[leadFieldKey(field) || ""] || leadFieldKey(field), 100);
 const fieldQuestion = (field: LeadField) => field.valueType === "file"
-    ? `Para continuar, sube ${fieldLabel(field)} mediante el enlace privado que te enviaré.`
-    : leadFieldKey(field) === "full_name" ? "¿Con qué nombre completo te registro?"
-    : leadFieldKey(field) === "phone" ? "¿A qué número te podemos contactar?"
-    : leadFieldKey(field) === "email" ? "¿A qué correo te enviamos la información y la invitación?"
-    : leadFieldKey(field) === "city" ? "¿En qué ciudad te encuentras?"
-    : leadFieldKey(field) === "national_id" ? "¿Cuál es tu número de identificación?"
+    ? `Para continuar, suba ${fieldLabel(field)} mediante el enlace privado que le enviaré.`
+    : leadFieldKey(field) === "full_name" ? "Para atenderle mejor, ¿me comparte su nombre y apellido?"
+    : leadFieldKey(field) === "phone" ? "¿A qué número le podemos contactar?"
+    : leadFieldKey(field) === "email" ? "¿A qué correo le enviamos la información y la invitación?"
+    : leadFieldKey(field) === "city" ? "¿En qué ciudad se encuentra?"
+    : leadFieldKey(field) === "national_id" ? "¿Cuál es su número de identificación?"
     : field.valueType === "choice"
     ? `¿Cuál es ${fieldLabel(field)}? Opciones: ${(field.choiceOptions || []).join(", ")}.`
     : field.valueType === "date"
@@ -62,8 +68,10 @@ const validateLeadValue = (field: LeadField, value: string): string | null => {
     if (field.valueType === "date" && !/^\d{4}-\d{2}-\d{2}$/.test(value)) return "Usa el formato AAAA-MM-DD.";
     if (field.valueType === "choice" && !(field.choiceOptions || []).includes(value)) return "Elige una de las opciones indicadas.";
     if (field.valueType === "file") return "Este dato requiere el enlace privado.";
-    if (key === "full_name" && !/^\p{L}[\p{L}'-]*(?:\s+\p{L}[\p{L}'-]*)+$/u.test(value.trim())) {
-        return "¿Me compartes tu nombre y apellido?";
+    if (key === "full_name" && !extractPersonName(value).name) {
+        return extractPersonName(value).singleName
+            ? "Gracias. ¿Me comparte también su apellido?"
+            : "¿Me comparte su nombre y apellido, por favor?";
     }
     if (value.length < 2 || /^\d$/.test(value)) return "Necesito el dato completo.";
     return null;
@@ -86,19 +94,19 @@ const classifyTurn = async (
     };
     if (state.status !== "active") return {
         text: message,
-        intent: /[?¿]/.test(message) && /\b(que|cuanto|como|precio|cubre|requisito|venden|tienen)\b/.test(folded)
-            ? "information" : "answer",
+        intent: looksLikeInformationRequest(message) ? "information" : "answer",
     };
-    if (/\b(que cubre|cuanto cuesta|precio|requisito|condicion|venden|tienen|ofrecen)\b/.test(folded)
-        && /[?¿]/.test(message)) return { text: message, intent: "information" };
     const question = tree.questions.find((item) => item.nodeKey === state.nodeKey);
-    if (!question || question.answerKind === "free_text" || /^\s*(?:opci[oó]n\s+|la\s+)?\d/.test(folded)) {
-        return { text: message, intent: "answer" };
+    if (!question || question.answerKind === "free_text") {
+        return { text: message, intent: /[?¿]/.test(message) && looksLikeInformationRequest(message)
+            ? "information" : "answer" };
     }
-    if (question.options.some((option) => option.label.normalize("NFD")
-        .replace(/[\u0300-\u036f]/g, "").toLowerCase() === folded.trim())) {
-        return { text: message, intent: "answer" };
-    }
+    // 1) Deterministic: numbers, ordinals, exact or misspelt labels. No model.
+    const matched = matchQualifyingOptionKeys(question, message);
+    if (matched.length) return { text: message, intent: "answer", selectedOptionKeys: matched };
+    // 2) A concrete question about the catalogue keeps the active node.
+    if (looksLikeInformationRequest(message)) return { text: message, intent: "information" };
+    // 3) Only synonyms or genuinely ambiguous answers reach the model.
     const apiKey = await resolveApiKey();
     if (!apiKey) return { text: message, intent: "answer" };
     try {
@@ -106,26 +114,41 @@ const classifyTurn = async (
             method: "POST",
             headers: { Authorization: `Bearer ${apiKey}`, "content-type": "application/json" },
             body: JSON.stringify({
-                model: "o3-mini",
+                model: QUALIFICATION_CLASSIFIER_MODEL,
+                temperature: 0,
+                response_format: { type: "json_object" },
                 messages: [
-                    { role: "system", content: "Interpreta solo la respuesta a la pregunta activa. Devuelve JSON puro: {\"keys\": [claves válidas]}. Si es ambigua, devuelve []. No inventes claves ni destinos." },
+                    { role: "system", content: [
+                        "Interpretas la respuesta de un cliente a UNA pregunta de opciones de un negocio.",
+                        "Devuelve solo JSON: {\"intent\": \"answer\" | \"information\", \"keys\": [claves]}.",
+                        "- keys: claves de las opciones que el cliente eligió con sus palabras, aunque escriba con errores, sinónimos o abreviaturas (por ejemplo, \"carro\" o \"auto\" equivalen a una opción vehicular).",
+                        "- Si la pregunta admite una sola opción, devuelve como máximo una clave.",
+                        "- Si el cliente describe algo concreto que no está en la lista y existe una opción tipo \"Otro\", devuelve la clave de esa opción.",
+                        "- Si el cliente pregunta por productos, precios o condiciones en vez de elegir, usa intent \"information\" y keys [].",
+                        "- Si la respuesta no tiene sentido o es ambigua, keys [].",
+                        "- Nunca inventes claves.",
+                    ].join("\n") },
                     { role: "user", content: JSON.stringify({
                         question: question.question,
+                        answerKind: question.answerKind,
                         options: question.options.map((option) => ({ key: option.optionKey, label: option.label })),
                         answer: message,
                     }) },
                 ],
             }),
-            signal: AbortSignal.timeout(12000),
+            signal: AbortSignal.timeout(8000),
         });
         if (!response.ok) return { text: message, intent: "answer" };
         const payload = await response.json();
         const raw = String(payload?.choices?.[0]?.message?.content || "").trim()
             .replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, "");
         const parsed = JSON.parse(raw);
-        if (Array.isArray(parsed.keys) && parsed.keys.every((key: unknown) =>
-            typeof key === "string" && question.options.some((option) => option.optionKey === key))) {
-            return { text: message, intent: "answer", selectedOptionKeys: parsed.keys };
+        if (parsed?.intent === "information") return { text: message, intent: "information" };
+        const keys: unknown[] = Array.isArray(parsed?.keys) ? parsed.keys : [];
+        if (keys.length && (question.answerKind !== "single_choice" || keys.length === 1)
+            && keys.every((key) => typeof key === "string"
+                && question.options.some((option) => option.optionKey === key))) {
+            return { text: message, intent: "answer", selectedOptionKeys: keys as string[] };
         }
     } catch { /* unclear answers follow the retry or handoff path */ }
     return { text: message, intent: "answer" };
@@ -408,6 +431,15 @@ serve(async (req) => {
                     .eq("organization_id", organizationId).eq("conversation_id", conversationId);
             }
             if (globalIntent === "human_doubt") {
+                // Already handed off: explain instead of offering a second handoff.
+                const { data: openRequest, error: openRequestError } = await db.from("qualification_requests")
+                    .select("id,status").eq("organization_id", organizationId).eq("project_id", projectId)
+                    .eq("conversation_id", conversationId).is("closed_at", null).maybeSingle();
+                if (openRequestError) throw openRequestError;
+                if (openRequest?.status === "handoff") {
+                    return json({ stage, requestId: openRequest.id, status: "handoff",
+                        action: "answer_catalog", bookingAllowed: false });
+                }
                 if (!priorOffer || priorOffer.message_id !== messageId) {
                     const { error } = await db.from("qualification_handoff_offers").upsert({
                         organization_id: organizationId, conversation_id: conversationId,
@@ -457,9 +489,12 @@ serve(async (req) => {
                         .select("id").eq("request_id", request.id)
                         .eq("inbound_message_id", messageId).maybeSingle();
                     if (handledError) throw handledError;
-                    const factual = /[?¿]/.test(message) && /\b(que|cuanto|como|precio|cubre|requisito|venden|tienen|ofrecen)\b/i.test(message);
+                    // Handed off is not muted: until a person turns on "Seguimiento manual"
+                    // the assistant keeps answering normally (booking stays blocked by
+                    // authorize_booking). Only a repeated request for a person gets the
+                    // short "ya avisé" reply.
                     return json({ stage, requestId: request.id, status: "handoff",
-                        action: factual ? "answer_catalog" : "handoff_pending",
+                        action: globalIntent === "human_request" ? "handoff_pending" : "answer_catalog",
                         duplicate: Boolean(handled), bookingAllowed: false });
                 }
                 const [{ data: priorField, error: priorFieldError }, { data: priorTurn, error: priorTurnError }] =
@@ -494,15 +529,20 @@ serve(async (req) => {
                 // A completed branch has no active question node. Interpret a city,
                 // name or email as the answer to the pending lead field, rather than
                 // classifying it as an unrelated catalogue query.
+                // Only while a lead field is pending (agenda data, or the early field before
+                // P1). Once a question node is active the answer must go through
+                // classifyTurn — otherwise "carro"/"veicular" never reached the classifier.
                 if (!turn && (request.status === "qualified" || request.status === "bypass"
-                    || request.early_capture_started)) {
-                    const folded = message.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
-                    turn = { text: message, intent: /[?¿]/.test(message)
-                        && /\b(que|cuanto|como|precio|cubre|requisito|venden|tienen)\b/.test(folded)
-                        ? "information" : "answer" };
+                    || (request.early_capture_started && !request.state?.nodeKey))) {
+                    turn = { text: message, intent: looksLikeInformationRequest(message) ? "information" : "answer" };
                 }
                 turn ||= await classifyTurn(resolveBotKey, request.tree_snapshot, request.state, message,
                     body?.advanceOffered === true);
+                // First contact = the visitor has never received a message from the
+                // assistant in this conversation (n8n reads it from the chat memory).
+                const firstContact = body?.firstContact === true;
+                const firstContactQuestion = firstContact && globalIntent !== "greeting"
+                    && looksLikeInformationRequest(message);
                 if (request.state === null && request.status === "active") {
                     const earlyField = await earlyFieldProgress(request);
                     if (earlyField && !request.early_capture_started
@@ -514,13 +554,19 @@ serve(async (req) => {
                         });
                         if (commitError) throw commitError;
                         if (committed?.status === "conflict") { turn = null; continue; }
+                        // The first reply of a conversation is always the welcome template
+                        // with the first configured question. A concrete first question is
+                        // answered in between (welcome_answer); the model never improvises
+                        // the welcome.
+                        const welcomes = firstContact || globalIntent === "greeting";
                         return json({ stage, requestId: request.id,
-                            action: turn.intent === "information" && globalIntent !== "greeting"
-                                ? "answer_catalog" : globalIntent === "greeting" ? "welcome_field" : "ask_field",
+                            action: welcomes ? (firstContactQuestion ? "welcome_answer" : "welcome_field")
+                                : turn.intent === "information" ? "answer_catalog" : "ask_field",
+                            fieldPrompt: "ask",
                             bookingAllowed: false, field: await presentField(request, earlyField) });
                     }
                     if (!earlyField && globalIntent === "greeting") {
-                        if (request.revision > 0 || body?.welcomeSent === true) {
+                        if (body?.firstContact === false || request.revision > 0 || body?.welcomeSent === true) {
                             return json({ stage, requestId: request.id, action: "welcome_repeat", bookingAllowed: false });
                         }
                         const { data: welcomed, error: welcomeError } = await db.rpc("commit_qualification_turn", {
@@ -534,14 +580,30 @@ serve(async (req) => {
                             duplicate: welcomed?.status === "duplicate", bookingAllowed: false });
                     }
                     if (!earlyField && turn.intent === "information") {
-                        return json({ stage, requestId: request.id, action: "answer_catalog", bookingAllowed: false });
+                        return json({ stage, requestId: request.id,
+                            action: firstContact ? "welcome_answer" : "answer_catalog", bookingAllowed: false });
                     }
                     if (earlyField && request.early_capture_started) {
-                        if (turn.intent === "information") return json({ stage,
-                            requestId: request.id, action: "answer_catalog", bookingAllowed: false,
-                            field: await presentField(request, earlyField),
-                        });
+                        const isNameField = leadFieldKey(earlyField) === "full_name";
+                        const parsedName = isNameField ? extractPersonName(message) : null;
                         const skip = /^(prefiero no|no quiero|omitir|saltar|no tengo|no aplica)$/i.test(message.trim());
+                        // Asked for the name and got something else ("quiero información",
+                        // a question): answer it and remind, deterministically, what is
+                        // still missing. Never store that text as the name.
+                        if (!skip && turn.intent === "information") {
+                            return json({ stage, requestId: request.id, action: "answer_catalog",
+                                fieldPrompt: "pending", bookingAllowed: false,
+                                field: await presentField(request, earlyField),
+                            });
+                        }
+                        // Not a question and not a name ("quiero cotizar"): no model, just the
+                        // deterministic reminder, so the model cannot improvise the next step.
+                        if (!skip && isNameField && !parsedName?.name && !parsedName?.singleName) {
+                            return json({ stage, requestId: request.id, action: "ask_field",
+                                fieldPrompt: "pending", bookingAllowed: false,
+                                field: await presentField(request, earlyField),
+                            });
+                        }
                         if (skip && (earlyField.blocksEarlyFlow === true || earlyField.required === true)) {
                             return json({ stage, requestId: request.id,
                                 action: "ask_field", bookingAllowed: false,
@@ -565,7 +627,7 @@ serve(async (req) => {
                             });
                             const { data: captured, error: captureError } = await db.rpc("record_qualification_field_turn", {
                                 p_request_id: request.id, p_message_id: messageId,
-                                p_field_key: leadFieldKey(earlyField), p_value: message, p_source: "chat",
+                                p_field_key: leadFieldKey(earlyField), p_value: parsedName?.name || message, p_source: "chat",
                             });
                             if (captureError) throw captureError;
                             if (captured?.status === "field_already_present") { turn = null; continue; }
@@ -577,7 +639,7 @@ serve(async (req) => {
                         if (!updated) throw new Error("Solicitud desaparecida.");
                         const nextEarly = await earlyFieldProgress(updated);
                         if (nextEarly) return json({ stage, requestId: request.id,
-                            action: "ask_field", bookingAllowed: false,
+                            action: "ask_field", bookingAllowed: false, greetName: parsedName?.name || null,
                             field: await presentField(request, nextEarly),
                         });
                         const start = advanceQualifyingTurn(updated.tree_snapshot, null,
@@ -589,9 +651,11 @@ serve(async (req) => {
                         });
                         if (startError) throw startError;
                         if (started?.status === "conflict") { turn = null; continue; }
-                        if (start.action === "bypass") return json(await presentLeadStep(started.request as RequestRow));
+                        if (start.action === "bypass") return json({
+                            ...(await presentLeadStep(started.request as RequestRow)),
+                            greetName: parsedName?.name || null });
                         return json({ stage, requestId: request.id, action: start.action,
-                            status: "active", bookingAllowed: false,
+                            status: "active", bookingAllowed: false, greetName: parsedName?.name || null,
                             question: start.question ? { nodeKey: start.question.nodeKey,
                                 text: start.question.question,
                                 options: start.question.options.map((option) => option.label),
@@ -635,7 +699,9 @@ serve(async (req) => {
                         });
                         const { data: captured, error: captureError } = await db.rpc("record_qualification_field_turn", {
                             p_request_id: request.id, p_message_id: messageId,
-                            p_field_key: leadFieldKey(nextField), p_value: message, p_source: "chat",
+                            p_field_key: leadFieldKey(nextField),
+                            p_value: leadFieldKey(nextField) === "full_name" ? (extractPersonName(message).name || message) : message,
+                            p_source: "chat",
                         });
                         if (captureError) throw captureError;
                         if (captured?.status === "field_already_present") continue;

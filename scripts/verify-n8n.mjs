@@ -716,6 +716,25 @@ const REGLAS = [
         },
     },
     {
+        id: "§58 identidad, bienvenida determinista, etiquetas por el motor y gpt-4.1-mini",
+        ambos: true,
+        porque: "Prueba real en Prodeseg Test (2026-10-13): el bot se presentaba como 'asistente virtual', cada chat nuevo recibía una bienvenida distinta, el texto de derivación se etiquetaba como cita_agendada y 'label lead' (que REEMPLAZA el conjunto) borraba tiene_dudas segundos después de ponerlo. La regla de identidad vive en BOT_BUILD_REQUEST para TODOS los negocios, el saneador en BOT_PARSE_RESPONSE es la red de seguridad, la etapa sale del motor en PIPELINE_STAGE_MATCHER (solo enforce) y 'have doubts?' no duplica el correo del despachador.",
+        check: (w) => {
+            const build = nodo(w, "BOT_BUILD_REQUEST").parameters.jsCode ?? "";
+            const parse = nodo(w, "BOT_PARSE_RESPONSE").parameters.jsCode ?? "";
+            const reply = nodo(w, "QUALIFICATION_DIRECT_REPLY").parameters.jsCode ?? "";
+            const matcher = nodo(w, "PIPELINE_STAGE_MATCHER").parameters.jsCode ?? "";
+            const doubts = JSON.stringify(nodo(w, "have doubts?").parameters?.conditions ?? {});
+            return /const MODEL = 'gpt-4\.1-mini';/.test(build)
+                && /REGLA DE IDENTIDAD/.test(build) && /identityRule \}\];/.test(build)
+                && /sanitizeIdentity/.test(parse)
+                && !/asistente virtual de/.test(reply) && /Soy el asistente de/.test(reply)
+                && /runtime_override: true/.test(matcher) && /labels_override/.test(nodo(w, "label lead").parameters.jsonBody ?? "")
+                && /runtime_override/.test(doubts)
+                && /firstContact: !priorAssistant/.test(nodo(w, "QUALIFICATION_RUNTIME_ADVANCE").parameters.jsCode ?? "");
+        },
+    },
+    {
         id: "§47 guarda determinista para pregunta bloqueante con respuesta ajena",
         ambos: true,
         porque: "N8N_WORKFLOW.md §46/§47: 3 refuerzos de texto en el prompt estatico no mejoraron de forma medible (~20-33% de acierto) el caso de una pregunta BLOQUEANTE con una respuesta que no encaja. El fix real es esta guarda determinista: QUALIFYING_BLOQUEANTE_NODES + QUALIFYING_ENFORCE_GATE, insertados EN SERIE entre BOT_LOAD_MEMORY y RAG_GATE (nunca como rama paralela — la primera version SI lo hizo, disparo BOT_BUILD_REQUEST dos veces por turno y rompio produccion, revertido de inmediato). BOT_BUILD_REQUEST agrega el texto a un `finalSystemContent` nuevo, nunca reasignando el `systemContent` original (`const` — reasignarlo revento con 'Assignment to constant variable' la primera vez, tambien revertido). Medido en vivo tras el fix: 10 de 10 reformularon bien.",
