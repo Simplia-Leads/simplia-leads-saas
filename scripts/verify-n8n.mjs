@@ -744,7 +744,8 @@ const REGLAS = [
             const matcher = nodo(w, "PIPELINE_STAGE_MATCHER").parameters.jsCode ?? "";
             const trialTargets = (w.connections?.TRIAL_PERSIST_GATE?.main?.[1] ?? []).map((edge) => edge.node);
             const cancelTargets = (w.connections?.["delete scheduled appointment fields"]?.main?.[0] ?? []).map((edge) => edge.node);
-            return /action: question \? 'welcome_answer' : 'welcome'/.test(advance)
+            // 2026-10-14: la bienvenida ya no va ante cualquier primer mensaje, solo ante una apertura sin tema.
+            return /action: kind === 'about' \? 'welcome_answer' : 'welcome'/.test(advance)
                 && /PLANTILLA_BIENVENIDA/.test(reply) && /RENDER_PROMPT_FROM_DB/.test(reply)
                 && /if \(turnStage === 'cita_agendada'\) turnStage = 'interesado';/.test(matcher)
                 && trialTargets.includes('label "CITA AGENDADA" prueba')
@@ -770,7 +771,10 @@ const REGLAS = [
                 && /2026-10-14: CALENDARIO_OFICIAL/.test(render)
                 && /MEETING_ANCHORS_2026_10_14/.test(nodo(w, "EXTRACT_TEMPLATE_LIST_OF_MEETINGS_TO_CANCEL").parameters.jsCode ?? "")
                 && /CANCEL_INTENT_REGEX_2026_10_14/.test(nodo(w, "EXTRACT_TEMPLATE_LIST_OF_MEETINGS_TO_CANCEL").parameters.jsCode ?? "")
-                && /FREE_SLOTS_2026_10_14/.test(build);
+                && /FREE_SLOTS_2026_10_14/.test(build)
+                && /FIRST_DIRECT_2026_10_14/.test(build) && /FIRST_DIRECT_2026_10_14/.test(parse)
+                && /FIRST_KIND_2026_10_14/.test(nodo(w, "QUALIFICATION_RUNTIME_ADVANCE").parameters.jsCode ?? "")
+                && /FIRST_OPENING_2026_10_14/.test(nodo(w, "QUALIFICATION_DIRECT_REPLY").parameters.jsCode ?? "");
         },
     },
     {

@@ -265,6 +265,36 @@ finalPrompt = finalPrompt.replace(/{{([\s\S]*?)}}/g, (fullMatch, inner) => {
 
 `;
 
+// Mirror of classifyFirstMessage (supabase/functions/_shared/qualification-intent.ts).
+// Keep both identical; the parity test compares them case by case.
+const FIRST_KIND_JS = String.raw`// FIRST_KIND_2026_10_14 start — copia de classifyFirstMessage (_shared/qualification-intent.ts).
+function classifyFirstMessage(message) {
+  const OPENER_WORDS = new Set([
+    'hola', 'ola', 'holi', 'buenas', 'buenos', 'buen', 'dia', 'dias', 'tardes', 'noches', 'hey', 'saludos',
+    'que', 'tal', 'como', 'esta', 'estan', 'estas', 'info', 'informacion', 'infomacion', 'ifnoracion',
+    'informes', 'mas', 'quiero', 'quisiera', 'deseo', 'necesito', 'solicito', 'me', 'puede', 'pueden',
+    'podria', 'podrian', 'dar', 'brindar', 'gustaria', 'tener', 'una', 'un', 'consulta', 'ayuda', 'por',
+    'favor', 'porfa', 'gracias', 'ok', 'okay', 'si', 'hello', 'hi', 'bueno', 'alguien', 'hay', 'a', 'y',
+  ]);
+  const ABOUT_CORE = /^(?:que (?:hacen|ofrecen|venden|tienen|es esto|hacen ustedes|ofrecen ustedes|venden ustedes|me ofrecen|me pueden ofrecer|servicios (?:tienen|ofrecen|brindan|dan)|productos (?:tienen|ofrecen|venden))|a que se dedican|quienes son|quienes son ustedes|de que se trata|como funciona|en que (?:me )?(?:pueden|puede|puedes|podrian) ayudar|como me pueden ayudar)$/;
+  const BOOKING_VERB = /\b(?:agend\w*|reserv\w*|separ\w*|apart\w*|coordin\w*)\b/;
+  const BOOKING_WANT = /\b(?:quiero|quisiera|necesito|deseo|gustaria|puedo|podria|se puede|busco|solicito)\b.{0,25}\b(?:cita|reunion|turno|videollamada)\b/;
+  const value = String(message || '').normalize('NFD').replace(/[̀-ͯ]/g, '')
+    .toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim()
+    .replace(/\bh?o+l+a+s?\b/g, 'hola').replace(/\s+/g, ' ').trim();
+  if (!value) return 'greeting';
+  if (BOOKING_VERB.test(value) || BOOKING_WANT.test(value)) return 'booking';
+  const tokens = value.split(' ');
+  if (tokens.length <= 12 && tokens.every((token) => OPENER_WORDS.has(token))) return 'greeting';
+  const core = value
+    .replace(/^(?:(?:hola|buenas|buenos dias|buenas tardes|buenas noches|buen dia|saludos|hey|que tal)\s+)+/, '')
+    .replace(/\s+(?:por favor|porfa|gracias)$/, '').trim();
+  if (ABOUT_CORE.test(core)) return 'about';
+  return 'intent';
+}
+// FIRST_KIND_2026_10_14 end
+`;
+
 const patchWorkflow = (flow) => {
   const file = `n8n/workflows/${flow}.json`;
   const workflow = JSON.parse(readFileSync(file, 'utf8'));
@@ -509,6 +539,71 @@ const freeSlotsLine = freeSlotDays.length
       '    normalizedBlockContent.includes("cual desea cancelar o reprogramar") ||\n' + String.raw`    // CANCEL_INTENT_REGEX_2026_10_14: paráfrasis del cierre («indique el número de la reunión que desea cancelar»).
     /\b(?:numero|desea|deseas|quiere|quieres|cual)\b.{0,60}\b(?:cancelar|eliminar|anular|reprogramar)\b/.test(normalizedBlockContent);`,
       'cancel intent regex');
+  }
+
+  // 4g) The welcome template is NOT mandatory on a new conversation. Only an
+  //     opener with no topic ("hola", "info", "una consulta") gets it; "qué hacen"
+  //     gets the welcome plus a short answer; a concrete question is answered
+  //     directly and a booking request goes straight into the flow. The
+  //     classifier mirrors classifyFirstMessage (_shared/qualification-intent.ts),
+  //     parity-tested in tests/features/conversationIdentityLabels.test.mjs.
+  const advanceNode = node('QUALIFICATION_RUNTIME_ADVANCE');
+  if (!advanceNode.parameters.jsCode.includes('FIRST_KIND_2026_10_14')) {
+    let next = FIRST_KIND_JS + advanceNode.parameters.jsCode;
+    const swap = (text, startMarker, endMarker, replacement, label) => {
+      const start = text.indexOf(startMarker);
+      const end = text.indexOf(endMarker, start);
+      assert(start > 0 && end > start, `${file}: ${label} not found`);
+      return text.slice(0, start) + replacement + text.slice(end + endMarker.length);
+    };
+    next = swap(next, '    const question = /[?¿]/.test(raw)', 'bookingAllowed: null, direct: !question } }];', String.raw`    const kind = classifyFirstMessage(raw);
+    if (kind === 'greeting' || kind === 'about') return [{ json: { stage: 'off', action: kind === 'about' ? 'welcome_answer' : 'welcome',
+      firstContact: true, firstKind: kind, bookingAllowed: null, direct: kind === 'greeting' } }];
+    return [{ json: { stage: 'off', action: 'disabled', firstContact: true, firstKind: kind, bookingAllowed: null, direct: false } }];`, 'advance off branch');
+    next = swap(next, '  const firstQuestion = /[?¿]/.test(firstText)', 'bookingAllowed: null, direct: !firstQuestion } }];', String.raw`  const firstKindOff = classifyFirstMessage(firstText);
+  if (firstKindOff === 'greeting' || firstKindOff === 'about') return [{ json: { stage: 'off',
+    action: firstKindOff === 'about' ? 'welcome_answer' : 'welcome', firstContact: true, firstKind: firstKindOff,
+    bookingAllowed: null, direct: firstKindOff === 'greeting' } }];
+  return [{ json: { stage: 'off', action: 'disabled', firstContact: true, firstKind: firstKindOff, bookingAllowed: null, direct: false } }];`, 'advance runtime-off branch');
+    next = replaceOnce(next, 'return [{ json: { ...result, firstContact: !priorAssistant, ',
+      "return [{ json: { ...result, firstContact: !priorAssistant, firstKind: !priorAssistant ? classifyFirstMessage(String($('Message & Date').first().json.message || '')) : null, ",
+      'advance first kind');
+    advanceNode.parameters.jsCode = next;
+  }
+  const replyNode = node('QUALIFICATION_DIRECT_REPLY');
+  if (!replyNode.parameters.jsCode.includes('FIRST_OPENING_2026_10_14')) {
+    let next = replaceOnce(replyNode.parameters.jsCode, "let output = '';\n", String.raw`// FIRST_OPENING_2026_10_14: la bienvenida solo encabeza una apertura sin tema.
+const firstOpening = r.firstKind === 'booking' ? 'Con gusto le ayudo a agendar.'
+  : r.firstKind === 'intent' ? 'Con gusto le ayudo.' : welcomeLine;
+let output = '';
+`, 'reply first opening');
+    next = replaceOnce(next, "r.firstContact === true && !greet ? welcomeLine : ''", "r.firstContact === true && !greet ? firstOpening : ''", 'reply ask opening');
+    next = replaceOnce(next, String.raw`  output = [greet, r.error || '', r.field?.question || 'Para continuar necesito un dato más.']`,
+      String.raw`  output = [r.firstContact === true && !greet && (r.firstKind === 'booking' || r.firstKind === 'intent') ? firstOpening : '',
+    greet, r.error || '', r.field?.question || 'Para continuar necesito un dato más.']`, 'reply ask_field opening');
+    replyNode.parameters.jsCode = next;
+  }
+  const buildFirst = node('BOT_BUILD_REQUEST').parameters.jsCode;
+  if (!buildFirst.includes('FIRST_DIRECT_2026_10_14')) {
+    let next = replaceOnce(buildFirst, '// TURN_CONTEXT_2026_10_14:', String.raw`// FIRST_DIRECT_2026_10_14: primer mensaje con intención concreta → sin bienvenida.
+const firstDirectLine = runtime.firstContact === true && (runtime.firstKind === 'intent' || runtime.firstKind === 'booking')
+  ? 'Es el primer mensaje del cliente y ya trae una consulta o intención concreta: no uses ninguna plantilla de bienvenida ni te presentes con la presentación del negocio; responde directamente a lo que pide.'
+  : '';
+// TURN_CONTEXT_2026_10_14:`, 'build first direct');
+    next = replaceOnce(next, '  freeSlotsLine,\n].filter(Boolean)', '  freeSlotsLine,\n  firstDirectLine,\n].filter(Boolean)', 'build first direct use');
+    node('BOT_BUILD_REQUEST').parameters.jsCode = next;
+  }
+  const parseFirst = node('BOT_PARSE_RESPONSE').parameters.jsCode;
+  if (!parseFirst.includes('FIRST_DIRECT_2026_10_14')) {
+    const lastReturn = 'return [{ json: { output } }];';
+    const at = parseFirst.lastIndexOf(lastReturn);
+    assert(at > 0, `${file}: parse final return not found`);
+    node('BOT_PARSE_RESPONSE').parameters.jsCode = parseFirst.slice(0, at) + String.raw`// FIRST_DIRECT_2026_10_14: si el primer mensaje ya traía intención, se retira la bienvenida que copie el modelo.
+if (runtime.firstContact === true && (runtime.firstKind === 'intent' || runtime.firstKind === 'booking') && welcomePartsNow.intro) {
+  const withoutWelcome = output.replace(welcomePartsNow.intro, '').trim();
+  if (/[\p{L}\d]/u.test(withoutWelcome)) output = withoutWelcome;
+}
+` + parseFirst.slice(at);
   }
 
   // 5) Emoji policy in the chunker.

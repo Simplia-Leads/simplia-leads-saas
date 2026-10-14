@@ -61,8 +61,10 @@ for (const flow of ['citas', 'reuniones']) {
             first: () => ({ json: name === 'Variables' ? { qualification_stage: 'off' } : { message } }),
             all: () => memory.map((type) => ({ json: { message: { type } } })),
         })))[0].json;
-        assert.deepEqual(await offRun('hola', []), { stage: 'off', action: 'welcome', firstContact: true, bookingAllowed: null, direct: true });
-        assert.equal((await offRun('¿cuánto cuesta?', [])).action, 'welcome_answer');
+        assert.deepEqual(await offRun('hola', []), { stage: 'off', action: 'welcome', firstContact: true, firstKind: 'greeting', bookingAllowed: null, direct: true });
+        assert.equal((await offRun('¿cuánto cuesta?', [])).action, 'disabled', 'pregunta concreta: sin bienvenida');
+        assert.equal((await offRun('¿qué hacen?', [])).action, 'welcome_answer');
+        assert.equal((await offRun('quiero agendar una reunión', [])).action, 'disabled');
         assert.equal((await offRun('hola', ['human', 'ai'])).action, 'disabled', 'solo el primer mensaje');
     });
 
@@ -267,7 +269,51 @@ for (const flow of ['citas', 'reuniones']) {
     test(`${flow}: el modelo recibe los horarios libres reales calculados por el sistema`, () => {
         const code = nodes.get('BOT_BUILD_REQUEST').parameters.jsCode;
         assert.match(code, /FREE_SLOTS_2026_10_14/);
-        assert.match(code, /qualifiedLine,\n  freeSlotsLine,\n\]\.filter\(Boolean\)/);
+        assert.match(code, /qualifiedLine,\n  freeSlotsLine,\n  firstDirectLine,\n\]\.filter\(Boolean\)/);
         assert.match(code, /un «sí» sin hora no basta/);
     });
+}
+
+// 2026-10-14: la bienvenida NO es obligatoria; solo para una apertura sin tema.
+{
+    const { classifyFirstMessage } = createJiti(import.meta.url)('../../supabase/functions/_shared/qualification-intent.ts');
+    const PHRASES = ['hola', 'Holaaa', 'buenas tardes', 'info', 'quiero información', 'una consulta', '👋', '?',
+        'hay alguien?', '¿qué hacen?', 'a qué se dedican', 'qué servicios tienen', 'quiénes son',
+        'quiero agendar una reunión', 'quisiera una cita', 'necesito reservar un turno', '¿puedo agendar mañana?',
+        '¿cuánto cuesta el seguro vehicular?', 'información del seguro médico', 'quiero un seguro para mi carro',
+        '¿cuánto cuesta la cita?', 'qué seguros tienen', 'me llamo Ana Pérez', 'hola, ¿cubren hospitalización?',
+        'buenas, quisiera más información', 'coordinar una reunión', 'Buenos días 😊', 'gracias', 'quiero cotizar', 'ok'];
+    for (const flow of ['citas', 'reuniones']) {
+        const nodes = load(flow);
+        const advance = nodes.get('QUALIFICATION_RUNTIME_ADVANCE').parameters.jsCode;
+        const source = advance.slice(advance.indexOf('function classifyFirstMessage'), advance.indexOf('// FIRST_KIND_2026_10_14 end'));
+        const n8nClassify = new Function(source + '\nreturn classifyFirstMessage;')();
+        test(`${flow}: el clasificador de n8n es idéntico al del runtime`, () => {
+            for (const text of PHRASES) assert.equal(n8nClassify(text), classifyFirstMessage(text), text);
+        });
+        const reply = (runtime) => new AsyncFunction('$input', '$', nodes.get('QUALIFICATION_DIRECT_REPLY').parameters.jsCode)(
+            { first: () => ({ json: runtime }) }, lookup({ Variables: { organization_name: 'Prodeseg Test' } }),
+        ).then((items) => items[0].json.output);
+        test(`${flow}: P1 solo lleva bienvenida si el primer mensaje era una apertura`, async () => {
+            const question = { text: '¿Qué le gustaría proteger?', options: ['Vehicular', 'Hogar'] };
+            assert.match(await reply({ action: 'ask', firstContact: true, firstKind: 'greeting', question }), /^👋 ¡Hola! Bienvenido a Prodeseg Test/);
+            const booking = await reply({ action: 'ask', firstContact: true, firstKind: 'booking', question });
+            assert.match(booking, /^Con gusto le ayudo a agendar\.\n\n¿Qué le gustaría proteger\?/);
+            assert.doesNotMatch(booking, /Bienvenido/);
+            const field = await reply({ action: 'ask_field', firstContact: true, firstKind: 'booking',
+                field: { key: 'full_name', question: 'Para atenderle mejor, ¿me comparte su nombre y apellido?' } });
+            assert.equal(field, 'Con gusto le ayudo a agendar.\n\nPara atenderle mejor, ¿me comparte su nombre y apellido?');
+            const later = await reply({ action: 'ask', firstContact: false, firstKind: null, question });
+            assert.match(later, /^¿Qué le gustaría proteger\?/, 'fuera del primer mensaje no hay saludo');
+        });
+        test(`${flow}: si el primer mensaje traía intención se retira la bienvenida que copie el modelo`, async () => {
+            const BS = String.fromCharCode(92);
+            const prompt = 'Plantilla:\nPLANTILLA_BIENVENIDA\n👋 Bienvenido a Prodeseg.' + BS + 'n\n\n\n3. PLANTILLA_X';
+            const out = await new AsyncFunction('$input', '$', nodes.get('BOT_PARSE_RESPONSE').parameters.jsCode)(
+                { first: () => ({ json: { choices: [{ message: { content: '👋 Bienvenido a Prodeseg.\n\nEl seguro vehicular cuesta 39,90 USD al mes.' } }] } }) },
+                lookup({ Variables: { organization_name: 'Prodeseg' }, RENDER_PROMPT_FROM_DB: { compiled_prompt: prompt },
+                    QUALIFICATION_RUNTIME_ADVANCE: { stage: 'off', action: 'disabled', firstContact: true, firstKind: 'intent' } }));
+            assert.equal(out[0].json.output, 'El seguro vehicular cuesta 39,90 USD al mes.');
+        });
+    }
 }

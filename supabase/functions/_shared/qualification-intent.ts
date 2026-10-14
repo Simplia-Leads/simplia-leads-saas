@@ -14,6 +14,40 @@ export const classifyGlobalConversationIntent = (message: string): GlobalConvers
     return "other";
 };
 
+export type FirstMessageKind = "greeting" | "about" | "booking" | "intent";
+
+// Words that carry no topic: a first message made only of these is an opener.
+const OPENER_WORDS = new Set([
+    "hola", "ola", "holi", "buenas", "buenos", "buen", "dia", "dias", "tardes", "noches", "hey", "saludos",
+    "que", "tal", "como", "esta", "estan", "estas", "info", "informacion", "infomacion", "ifnoracion",
+    "informes", "mas", "quiero", "quisiera", "deseo", "necesito", "solicito", "me", "puede", "pueden",
+    "podria", "podrian", "dar", "brindar", "gustaria", "tener", "una", "un", "consulta", "ayuda", "por",
+    "favor", "porfa", "gracias", "ok", "okay", "si", "hello", "hi", "bueno", "alguien", "hay", "a", "y",
+]);
+const ABOUT_CORE = /^(?:que (?:hacen|ofrecen|venden|tienen|es esto|hacen ustedes|ofrecen ustedes|venden ustedes|me ofrecen|me pueden ofrecer|servicios (?:tienen|ofrecen|brindan|dan)|productos (?:tienen|ofrecen|venden))|a que se dedican|quienes son|quienes son ustedes|de que se trata|como funciona|en que (?:me )?(?:pueden|puede|puedes|podrian) ayudar|como me pueden ayudar)$/;
+const BOOKING_VERB = /\b(?:agend\w*|reserv\w*|separ\w*|apart\w*|coordin\w*)\b/;
+const BOOKING_WANT = /\b(?:quiero|quisiera|necesito|deseo|gustaria|puedo|podria|se puede|busco|solicito)\b.{0,25}\b(?:cita|reunion|turno|videollamada)\b/;
+
+/**
+ * Kind of the FIRST message of a conversation (2026-10-14). Only an opener with
+ * no topic ("hola", "info", "una consulta") gets the business's welcome
+ * template; "qué hacen" gets the welcome plus a short answer; a concrete
+ * question is answered directly and a booking request goes straight into the
+ * flow — neither gets the welcome. Mirrored in n8n (QUALIFICATION_RUNTIME_ADVANCE).
+ */
+export const classifyFirstMessage = (message: string): FirstMessageKind => {
+    const value = fold(message).replace(/\bh?o+l+a+s?\b/g, "hola").replace(/\s+/g, " ").trim();
+    if (!value) return "greeting";
+    if (BOOKING_VERB.test(value) || BOOKING_WANT.test(value)) return "booking";
+    const tokens = value.split(" ");
+    if (tokens.length <= 12 && tokens.every((token) => OPENER_WORDS.has(token))) return "greeting";
+    const core = value
+        .replace(/^(?:(?:hola|buenas|buenos dias|buenas tardes|buenas noches|buen dia|saludos|hey|que tal)\s+)+/, "")
+        .replace(/\s+(?:por favor|porfa|gracias)$/, "").trim();
+    if (ABOUT_CORE.test(core)) return "about";
+    return "intent";
+};
+
 /**
  * After a confirmed booking, only a NEW booking reopens qualification
  * ("quiero agendar otra reunión", "otra cita para mi esposa"). Cancelling,

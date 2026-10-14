@@ -69,3 +69,25 @@ test('2026-10-14: después de agendar solo una nueva reserva reabre la calificac
         assert.equal(wantsAnotherBooking(text), false, text);
     }
 });
+
+const { classifyFirstMessage } = createJiti(import.meta.url)(
+    '../../supabase/functions/_shared/qualification-intent.ts');
+
+test('2026-10-14: la bienvenida solo va cuando el primer mensaje no trae intención', () => {
+    for (const text of ['hola', 'Holaaa', 'buenas tardes', 'info', 'quiero información', 'Hola, quisiera más información',
+        'una consulta', '👋', '?', 'hola, ¿qué tal?', 'buenos días, necesito ayuda', 'hay alguien?']) {
+        assert.equal(classifyFirstMessage(text), 'greeting', text);
+    }
+    for (const text of ['¿qué hacen?', 'hola, a qué se dedican', '¿Qué ofrecen?', 'quiénes son', 'qué servicios tienen',
+        'buenas, ¿en qué me pueden ayudar?']) {
+        assert.equal(classifyFirstMessage(text), 'about', text);
+    }
+    for (const text of ['quiero agendar una reunión', 'Hola, quisiera una cita', 'necesito reservar un turno',
+        '¿puedo agendar para mañana?', 'quiero coordinar una reunión']) {
+        assert.equal(classifyFirstMessage(text), 'booking', text);
+    }
+    for (const text of ['¿cuánto cuesta el seguro vehicular?', 'información del seguro médico', 'quiero un seguro para mi carro',
+        '¿cuánto cuesta la cita?', 'qué seguros tienen', 'hola, ¿cubren hospitalización?']) {
+        assert.equal(classifyFirstMessage(text), 'intent', text);
+    }
+});

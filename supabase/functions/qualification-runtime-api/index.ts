@@ -6,7 +6,7 @@ import { signLeadFileLink } from "../_shared/lead-file-token.ts";
 import { computeFreeSlots, type FreeDay, type WeeklyHours } from "../_shared/agenda-slots.ts";
 import {
     acceptsHumanHandoff, classifyGlobalConversationIntent, extractPersonName, looksLikeInformationRequest,
-    wantsAnotherBooking,
+    wantsAnotherBooking, classifyFirstMessage,
 } from "../_shared/qualification-intent.ts";
 
 // The deterministic matcher runs first, so most turns never reach the classifier.
@@ -615,8 +615,11 @@ serve(async (req) => {
                 // First contact = the visitor has never received a message from the
                 // assistant in this conversation (n8n reads it from the chat memory).
                 const firstContact = body?.firstContact === true;
-                const firstContactQuestion = firstContact && globalIntent !== "greeting"
-                    && looksLikeInformationRequest(message);
+                // The welcome template is only for an opener with no topic ("hola",
+                // "info"); a concrete question is answered directly and a booking
+                // request goes straight into the flow (2026-10-14).
+                const firstKind = firstContact ? classifyFirstMessage(message) : null;
+                if (firstKind === "booking" && turn.intent === "information") turn = { text: message, intent: "advance" };
                 if (request.state === null && request.status === "active") {
                     const earlyField = await earlyFieldProgress(request);
                     if (earlyField && !request.early_capture_started
@@ -628,18 +631,19 @@ serve(async (req) => {
                         });
                         if (commitError) throw commitError;
                         if (committed?.status === "conflict") { turn = null; continue; }
-                        // The first reply of a conversation is always the welcome template
-                        // with the first configured question. A concrete first question is
-                        // answered in between (welcome_answer); the model never improvises
-                        // the welcome.
-                        const welcomes = firstContact || globalIntent === "greeting";
+                        // Opener → welcome template + first configured question; "qué hacen" →
+                        // welcome + short answer + question; concrete question → answer +
+                        // question; booking → the question directly. The model never
+                        // improvises the welcome.
+                        const welcomeKind = firstContact ? firstKind : globalIntent === "greeting" ? "greeting" : null;
                         return json({ stage, requestId: request.id,
-                            action: welcomes ? (firstContactQuestion ? "welcome_answer" : "welcome_field")
+                            action: welcomeKind === "greeting" ? "welcome_field"
+                                : welcomeKind === "about" ? "welcome_answer"
                                 : turn.intent === "information" ? "answer_catalog" : "ask_field",
                             fieldPrompt: "ask",
                             bookingAllowed: false, field: await presentField(request, earlyField) });
                     }
-                    if (!earlyField && globalIntent === "greeting") {
+                    if (!earlyField && (firstContact ? firstKind === "greeting" : globalIntent === "greeting")) {
                         if (body?.firstContact === false || request.revision > 0 || body?.welcomeSent === true) {
                             return json({ stage, requestId: request.id, action: "welcome_repeat", bookingAllowed: false });
                         }
@@ -655,7 +659,7 @@ serve(async (req) => {
                     }
                     if (!earlyField && turn.intent === "information") {
                         return json({ stage, requestId: request.id,
-                            action: firstContact ? "welcome_answer" : "answer_catalog", bookingAllowed: false });
+                            action: firstKind === "about" ? "welcome_answer" : "answer_catalog", bookingAllowed: false });
                     }
                     if (earlyField && request.early_capture_started) {
                         const isNameField = leadFieldKey(earlyField) === "full_name";
