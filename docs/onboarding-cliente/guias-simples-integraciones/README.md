@@ -369,3 +369,5 @@ simplicidad.
   nadie las toca.
 - Cada archivo es autocontenido (CSS embebido, sin dependencias entre ellos),
   así que se pueden editar y publicar de forma independiente.
+
+**v20 (2026-10-15) — las 9 guías viven dentro de la app.** Ya no hace falta abrir el artifact: `scripts/guides/extract-guide-content.mjs` lee estos `GUIA_*.html` y genera módulos tipados en `src/shared/integration-guides/data/`, y `IntegrationGuideDialog` los muestra como diapositivas en `/integraciones` y en «Conecta y activa» del onboarding. Los medios se convierten (GIF → WebM/MP4 mudo, PNG → WebP) y se sirven desde R2 bajo `guias/v1/`. **Estos HTML siguen siendo la fuente**: si cambias uno, vuelve a correr los tres scripts (`docs/onboarding-cliente/REDISENO_ONBOARDING_UI_UX.md` §4) y sube como `v2` si cambió algún medio. La portada de Meta Ads en la app usa el primer clip censurado (no `meta-ad-accounts.png`), y la deriva «único canal que conectas tú» de WhatsApp se corrige al extraer.

@@ -1,4 +1,9 @@
 import { createContext, useContext, type ReactNode } from "react";
+import { useSearchParams } from "react-router-dom";
+import { GuideMedia } from "@/shared/ui/integration-guide/GuideMedia";
+import { resolveGuideMedia } from "@/shared/integration-guides/media";
+import { ONBOARDING_MEDIA_MANIFEST, onboardingMediaKey } from "@/features/onboarding-bre/model/onboardingMediaManifest";
+import { SUB_STEP_PARAM } from "@/features/onboarding-bre/ui/shared/useSubStep";
 import { OnboardingStepShell, type StepDraftState } from "@/shared/ui/onboarding/OnboardingStepShell";
 import type { WizardStage } from "@/features/onboarding-bre/model/onboardingParts";
 import { ONBOARDING_STEP_COPY, type StageCopy } from "@/features/onboarding-bre/model/onboardingStepCopy";
@@ -38,15 +43,21 @@ export const StepFrame = ({
     children: ReactNode;
 }) => {
     const frame = useContext(StepFrameContext);
+    const [params] = useSearchParams();
     if (!frame) return <>{children}</>;
     const text = { ...ONBOARDING_STEP_COPY[frame.stage], ...copy };
+    // A recorded clip for this step/sub-module, when one exists, goes first in
+    // "Ver un ejemplo"; the simulated example stays below it.
+    const mediaKey = onboardingMediaKey(frame.stage, params.get(SUB_STEP_PARAM));
+    const recorded = resolveGuideMedia(ONBOARDING_MEDIA_MANIFEST, ONBOARDING_MEDIA_MANIFEST.items[mediaKey] ? { src: mediaKey, alt: `Cómo hacerlo: ${text.title}` } : null);
+    const exampleContent = recorded ? <><GuideMedia media={recorded} />{exampleSlot}</> : exampleSlot;
     return (
         <OnboardingStepShell
             eyebrow={frame.eyebrow}
             title={text.title}
             purpose={text.purpose}
             example={text.example}
-            exampleSlot={exampleSlot}
+            exampleSlot={exampleContent}
             check={text.check}
             fallback={text.fallback}
             draft={draft}
