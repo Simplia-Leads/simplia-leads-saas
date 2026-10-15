@@ -252,6 +252,22 @@ de imágenes disponible en este entorno, así que **ninguna imagen es inventada*
 - **La recomendación de reutilizar el token permanente de Meta Ads** (que ya estaba en Requisitos desde v13) ahora se repite también en el paso "Ya en SimpliaLeads", justo donde el cliente pega el token — que es el momento en que realmente decide cuál usar.
 - `GUIA_META_CAPI.html` queda en **18 diapositivas**.
 
+**v18 (2026-10-15 — las cinco guías de redes sociales pasan a GIFs reales censurados + video completo):**
+
+Telegram, Facebook, TikTok, Instagram y WhatsApp dejan de explicarse con texto y una captura suelta: cada una se arma ahora desde su propia grabación Loom, recortada en pasos y censurada en sitio. `GUIA_TELEGRAM.html` es nueva (antes no existía, ni en el índice).
+
+- **47 GIFs de pasos y 5 videos completos**, generados por `scripts/video/edit-{telegram,facebook,tiktok,instagram,whatsapp}-{loom-gifs,full-video}.mjs`. Los cinco videos cubren la grabación entera de inicio a fin (97.8s / 159.3s / 98.7s / 119.0s / 186.8s de salida frente a 97.8 / 158.1 / 97.4 / 117.5 / 184.9 de fuente — ninguno recorta nada; la diferencia es el ajuste a fotograma clave al concatenar) y conservan el audio.
+- **Lo que se censura, por red, siguiendo el encargo**: el correo y la contraseña de Chatwoot que entrega el aviso del portal (parcial: queda "come" y dos caracteres, igual en las cuatro redes que lo muestran); la esquina inferior izquierda de Chatwoot, que lleva el agente conectado **y la barra de estado del navegador con el id de cuenta de Chatwoot**; los identificadores de página y portafolio de Meta (parcial, ~5 dígitos); las credenciales de las *otras* redes sociales; y, solo en Instagram, su correo y contraseña **completos** — es la única red donde el encargo pide tapar del todo en vez de parcialmente.
+- **WhatsApp distingue dos clases de número**, como pedía el encargo: los que ya estaban conectados se tapan enteros, y el que la grabación añade conserva "+5939". Su lista de números dentro de Meta se tapa completa, dejando legibles las etiquetas "Registered"/"Ineligible", que son lo que el paso explica.
+- **Las portadas dejaron de ser capturas sin censurar.** `facebook-login.png`, `tiktok-login.png` y `meta-ad-accounts.png` (esta última mostraba el nombre del portafolio) se reemplazaron por un fotograma del GIF ya censurado de cada guía, y se eliminaron de los artifacts publicados.
+- **Hallazgos que conviene no volver a redescubrir:**
+  - La ventana OAuth de Facebook/Meta es **otra ventana de Chrome**, con su propia barra de direcciones que lleva el `app_id`. Parece una fuga, y no lo es: cae por encima de la línea de recorte (y=148), así que no necesita recuadro. Verificado sobre fotogramas reales, no supuesto.
+  - La página de Integraciones aparece a **dos alturas de scroll distintas** dentro de una misma grabación, así que un dato que se tapa al inicio necesita un segundo recuadro para el final; el que sobra cae sobre espacio vacío de las tarjetas.
+  - En Instagram, el recuadro que tapa el login **se levanta a los 60s a propósito**: la pantalla "Allow" pone su texto explicativo justo donde estaban los campos, y taparlo escondería el paso en vez de un secreto.
+  - El tramo en que la pestaña de autorización de TikTok queda en blanco se deja dentro del bloque de Chatwoot: un recuadro sobre blanco es invisible, así que no merece escena propia.
+- Cada guía conserva sus diapositivas de apertura y cierre; se eliminaron las de "Pasos" (texto) y "Capturas reales". Quedan en **15-16 diapositivas** (Facebook y WhatsApp 16, TikTok e Instagram 15, Telegram 12).
+- **Pendiente conocido, por si se quiere ajustar**: cada guía deja visible el identificador público de *su propia* red (la página "Simplia" en Facebook, `simplia.social` en TikTok, `simpliasocial` en Instagram) y tapa los de las otras, porque es el dato del que trata la guía. Si se prefiere taparlos todos, hay que decirlo — no es un descuido.
+
 Estas **no reemplazan** la documentación operativa existente — la resumen para
 el cliente. La fuente de verdad técnica sigue siendo:
 
@@ -266,14 +282,16 @@ el cliente. La fuente de verdad técnica sigue siendo:
 | `GUIA_META_CAPI.html` | Meta CAPI | Opcional | El negocio | [Ver](https://www.loom.com/share/84096970899c429e84343a47f8c67c7a) | [Abrir](https://claude.ai/artifact/Trxa5xGvjYQ6xybhfUuBah) |
 | `GUIA_GMAIL.html` | Google Calendar y Gmail | Obligatoria (o Outlook) | El negocio | [Ver](https://www.loom.com/share/55209fcdd3624b5ebe2bd6494ae81747) | [Abrir](https://claude.ai/artifact/3daQhjarxFid7jVBPN6qFV) |
 | `GUIA_OUTLOOK.html` | Microsoft 365 Outlook | Obligatoria (o Gmail) | El negocio | [Ver](https://www.loom.com/share/ca4d5fcf042c40f8bac497715a183942) | [Abrir](https://claude.ai/artifact/Vntet1iPDiqLVkpNHk6kPZ) |
-| `GUIA_WHATSAPP.html` | Canal WhatsApp | — | El negocio (autoservicio, formulario) | Sin video todavía | [Abrir](https://claude.ai/artifact/FqyZAoGan4PE5RZgDqKZ6x) |
-| `GUIA_FACEBOOK.html` | Canal Facebook | — | El negocio (autoservicio, enlace a Chatwoot) | Sin video todavía | [Abrir](https://claude.ai/artifact/2RZZBARug6LA1LBn78p7et) |
-| `GUIA_INSTAGRAM.html` | Canal Instagram | — | El negocio (autoservicio, enlace a Chatwoot) | Sin video todavía | [Abrir](https://claude.ai/artifact/Usn43NLbmbN8mdJza6PPq7) |
-| `GUIA_TIKTOK.html` | Canal TikTok | — | El negocio (autoservicio, enlace a Chatwoot) | Sin video todavía | [Abrir](https://claude.ai/artifact/VpBsRq4TBvVLEy8pHzBfWZ) |
+| `GUIA_WHATSAPP.html` | Canal WhatsApp | — | El negocio (autoservicio, formulario) | Dentro de la guía (`whatsapp-completo.mp4`) | [Abrir](https://claude.ai/artifact/FqyZAoGan4PE5RZgDqKZ6x) |
+| `GUIA_FACEBOOK.html` | Canal Facebook | — | El negocio (autoservicio, enlace a Chatwoot) | Dentro de la guía (`facebook-completo.mp4`) | [Abrir](https://claude.ai/artifact/2RZZBARug6LA1LBn78p7et) |
+| `GUIA_INSTAGRAM.html` | Canal Instagram | — | El negocio (autoservicio, enlace a Chatwoot) | Dentro de la guía (`instagram-completo.mp4`) | [Abrir](https://claude.ai/artifact/Usn43NLbmbN8mdJza6PPq7) |
+| `GUIA_TIKTOK.html` | Canal TikTok | — | El negocio (autoservicio, enlace a Chatwoot) | Dentro de la guía (`tiktok-completo.mp4`) | [Abrir](https://claude.ai/artifact/VpBsRq4TBvVLEy8pHzBfWZ) |
+| `GUIA_TELEGRAM.html` | Canal Telegram | — | El negocio (autoservicio, token de @BotFather) | Dentro de la guía (`telegram-completo.mp4`) | [Abrir](https://claude.ai/artifact/8FnW5kKV1dkLx4aStMmR6w) |
+| `INDICE_INTEGRACIONES.html` | Índice de todas | — | — | — | [Abrir](https://claude.ai/artifact/QB31PYdovFo4qvL8MsZURm) |
 
 Los enlaces de Artifact son privados (solo accesibles para quien los publicó, o con quien se compartan desde el menú "Share" de cada página). Si se vuelve a ejecutar `Artifact: publish` sobre el mismo archivo, el enlace se mantiene y la página se actualiza a la versión nueva.
 
-## Por qué WhatsApp/Facebook/Instagram/TikTok son 4 archivos separados y no uno con secciones
+## Por qué WhatsApp/Facebook/Instagram/TikTok/Telegram son archivos separados y no uno con secciones
 
 Los seis canales de Chatwoot son autoservicio desde 2026-10-07
 (`docs/integraciones/CANALES_DE_CHATWOOT.md` v3.0, §1) — ya no hay una mitad
@@ -288,15 +306,23 @@ difuminado esa diferencia de mecanismo, que es justo lo que el cliente
 necesita entender primero: el camino que sigue en la pantalla depende de cuál
 canal eligió.
 
-## Por qué no hay video para los 4 canales sociales
+## De dónde sale el video de cada guía
 
-Los 4 videos que sí existen (Google, Microsoft, Meta Ads, Meta CAPI) son los
-mismos que ya están embebidos dentro del producto, en el paso "Activación" /
-`/integraciones` — se reutilizan, no se graban nuevos (mismo criterio que
-`docs/onboarding-cliente/README.md` ya documenta para el Kit de datos
-previos). No existe hoy un video equivalente para los canales sociales dentro
-del producto, así que estas 4 guías no enlazan ninguno en vez de enlazar uno
-no verificado.
+Dos orígenes distintos, y conviene no confundirlos.
+
+Google, Microsoft, Meta Ads y Meta CAPI reutilizan los videos que ya están
+embebidos dentro del producto, en el paso "Activación" / `/integraciones` — no
+se graban nuevos (mismo criterio que `docs/onboarding-cliente/README.md` ya
+documenta para el Kit de datos previos).
+
+Los cinco canales sociales **no tenían ninguno hasta v18**, y por eso esta
+sección decía antes que no lo tendrían. Desde v18 cada uno trae el suyo,
+grabado aparte y editado en este repo: la grabación original se recorta al
+área de contenido, se censura en sitio con mosaico y se publica dentro de la
+propia guía (`assets/<canal>-completo.mp4`), sin enlazar a Loom. Los GIFs de
+cada paso salen de esa misma grabación, así que paso y video nunca se
+contradicen. Los scripts que los generan viven en `scripts/video/` y son la
+fuente de verdad de qué se tapa y dónde.
 
 ## Diseño
 

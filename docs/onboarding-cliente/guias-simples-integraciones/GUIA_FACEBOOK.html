@@ -181,6 +181,11 @@
     .flow{ flex-direction:column; }
     .flow-arrow{ transform:rotate(90deg); margin-top:0; }
   }
+  .slide-split.gif-step{ flex-direction:column; }
+  .slide-split.gif-step .slide-split-text{ flex:none; width:100%; max-width:760px; margin:0 auto; }
+  .slide-split.gif-step .slide-split-art{ flex:none; width:100%; }
+  .slide-split.gif-step .slide-split-art img{ max-width:900px; width:100%; border-radius:14px; }
+  .full-video{ width:100%; max-width:900px; margin:0 auto; display:block; border-radius:16px; background:#000; box-shadow:var(--shadow); }
 </style>
 
 <div class="deck">
@@ -206,7 +211,7 @@
     <p class="lede">Tu asistente también puede responder los mensajes que llegan a la página de Facebook de tu negocio.</p>
     <div class="pill-row"><span class="pill">Autoservicio</span><span class="pill">Lo conectas tú, en minutos</span></div>
       <div class="shot cover-shot">
-        <img src="assets/facebook-login.png" alt="Pantalla real de inicio de sesión de Facebook" loading="eager">
+        <img src="assets/facebook-cover.png" alt="Captura real de la tarjeta de Facebook en Integraciones" loading="eager">
         <div class="shot-cap"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 13l4 4 10-10"/></svg>Captura real — así inicias sesión</div>
       </div>
   </div>
@@ -294,38 +299,163 @@
     </div>
   </section>
 
-  <section class="slide" data-title="Pasos">
+  <section class="slide" data-title="Paso 1">
     <div class="slide-inner">
-
-      <div class="slide-split">
+      <div class="slide-split gif-step">
         <div class="slide-split-text">
 <section class="block">
-    <div class="block-head"><span class="block-num">3</span><h2>Paso a paso</h2></div>
-    <div class="steps">
-      <div class="step"><span class="step-num">1</span><div><p>Entra a <a href="https://leads.simpliaconsulting.com/integraciones" target="_blank" rel="noreferrer"><strong>Integraciones → Canales → Facebook</strong></a> y presiona "Conectar".</p></div></div>
-      <div class="step"><span class="step-num">2</span><div><p>Se abre una pestaña nueva con la pantalla real de inicio de sesión. Entra con la cuenta que administra tu página.</p></div></div>
-      <div class="step"><span class="step-num">3</span><div><p>Acepta todos los permisos que pide (si desmarcas alguno, hay que repetir el proceso desde el inicio).</p></div></div>
-      <div class="step"><span class="step-num">4</span><div><p>Vuelve a tu panel y presiona <strong>"Ya conecté, verificar"</strong> — el canal queda activo al instante, sin esperar a nadie.</p></div></div>
-    </div>
+    <div class="block-head"><span class="block-num">3</span><h2>Entra a Integraciones → Facebook</h2></div>
+    <p>En tu panel ve a <a href="https://leads.simpliaconsulting.com/integraciones" target="_blank" rel="noreferrer"><strong>Integraciones</strong></a>, busca la tarjeta de <strong>Facebook</strong> y presiona <strong>"Conectar"</strong>.</p>
+      <p>Se abre un aviso que te explica el camino: Facebook se conecta <strong>iniciando sesión con tu propia cuenta</strong>, y para eso se abre una pestaña nueva.</p>
   </section>
         </div>
-        <div class="slide-split-art"><img src="assets/ai-shared-pasos-click.png" alt="Ilustración: conexión de un clic" loading="lazy"></div>
+        <div class="slide-split-art"><img src="assets/facebook-step1-abrir-integraciones.gif" alt="Entrando a Integraciones y presionando Conectar en la tarjeta de Facebook" loading="lazy"></div>
       </div>
-    
     </div>
   </section>
 
-  <section class="slide" data-title="Capturas reales">
+  <section class="slide" data-title="Paso 2">
     <div class="slide-inner">
+      <div class="slide-split gif-step">
+        <div class="slide-split-text">
 <section class="block">
-    <div class="block-head"><span class="block-num">4</span><h2>Así se ve tu portafolio comercial</h2></div>
-    <div class="shot-gallery">
-      <div class="shot">
-        <img src="assets/meta-ad-accounts.png" alt="Pantalla real de Business Settings de Meta mostrando el portafolio comercial" loading="lazy">
-        <div class="shot-cap"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 13l4 4 10-10"/></svg>Captura real — tu portafolio comercial en Meta Business Settings</div>
+    <div class="block-head"><span class="block-num">4</span><h2>La pestaña nueva es Chatwoot</h2></div>
+    <p>Esa pestaña es <strong>Chatwoot</strong>, el sistema donde llegan todas tus conversaciones.</p>
+      <p>Ahí dentro ve a <strong>Ajustes → Entradas</strong> y presiona <strong>"Agregar bandeja de entrada"</strong>.</p>
+  </section>
+        </div>
+        <div class="slide-split-art"><img src="assets/facebook-step2-chatwoot-entradas.gif" alt="Navegando a Ajustes y Entradas dentro de Chatwoot" loading="lazy"></div>
       </div>
     </div>
   </section>
+
+  <section class="slide" data-title="Paso 3">
+    <div class="slide-inner">
+      <div class="slide-split gif-step">
+        <div class="slide-split-text">
+<section class="block">
+    <div class="block-head"><span class="block-num">5</span><h2>Copia el correo y la contraseña</h2></div>
+    <p>El aviso de SimpliaLeads te muestra el <strong>correo</strong> y la <strong>contraseña</strong> con los que entras a Chatwoot. Cada campo tiene un botón para copiarlo.</p>
+      <p class="note">En el video esos datos salen tapados a propósito. En tu pantalla los verás completos: son los tuyos.</p>
+  </section>
+        </div>
+        <div class="slide-split-art"><img src="assets/facebook-step3-credenciales.gif" alt="El aviso de SimpliaLeads mostrando las credenciales de Chatwoot" loading="lazy"></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="slide" data-title="Paso 4">
+    <div class="slide-inner">
+      <div class="slide-split gif-step">
+        <div class="slide-split-text">
+<section class="block">
+    <div class="block-head"><span class="block-num">6</span><h2>Elige Facebook como canal</h2></div>
+    <p>En la lista de canales elige <strong>Facebook</strong> y presiona <strong>"Continue with Facebook"</strong>.</p>
+      <p>Ese botón abre una ventana del propio Facebook. No es de SimpliaLeads ni de Chatwoot: es Facebook pidiéndote permiso.</p>
+  </section>
+        </div>
+        <div class="slide-split-art"><img src="assets/facebook-step4-elegir-canal.gif" alt="Eligiendo Facebook en la lista de canales de Chatwoot" loading="lazy"></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="slide" data-title="Paso 5">
+    <div class="slide-inner">
+      <div class="slide-split gif-step">
+        <div class="slide-split-text">
+<section class="block">
+    <div class="block-head"><span class="block-num">7</span><h2>Autoriza tu página</h2></div>
+    <p>Facebook te pregunta a qué páginas podrá acceder. Elige <strong>"Opt in to current Pages only"</strong> y marca la página de tu negocio.</p>
+      <p class="note">Si tienes varias páginas, marca solo la que usarás para atender clientes. Puedes añadir otras después.</p>
+  </section>
+        </div>
+        <div class="slide-split-art"><img src="assets/facebook-step5-permisos-paginas.gif" alt="Seleccionando la página de Facebook que Chatwoot podrá usar" loading="lazy"></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="slide" data-title="Paso 6">
+    <div class="slide-inner">
+      <div class="slide-split gif-step">
+        <div class="slide-split-text">
+<section class="block">
+    <div class="block-head"><span class="block-num">8</span><h2>Autoriza el portafolio y revisa los permisos</h2></div>
+    <p>Después pide el <strong>portafolio de negocio</strong> al que pertenece esa página, y al final te muestra el resumen de todo lo que Chatwoot podrá hacer: leer y responder mensajes, ver la lista de páginas y poco más.</p>
+      <p>Presiona <strong>Save</strong> y luego <strong>Got it</strong>.</p>
+  </section>
+        </div>
+        <div class="slide-split-art"><img src="assets/facebook-step6-permisos-portafolio.gif" alt="Autorizando el portafolio de negocio y revisando los permisos" loading="lazy"></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="slide" data-title="Paso 7">
+    <div class="slide-inner">
+      <div class="slide-split gif-step">
+        <div class="slide-split-text">
+<section class="block">
+    <div class="block-head"><span class="block-num">9</span><h2>Elige la página y crea la bandeja</h2></div>
+    <p>Vuelves a Chatwoot. En <strong>"Elegir página"</strong> selecciona la página que acabas de autorizar, ponle un <strong>nombre a la bandeja</strong> y presiona <strong>"Crear bandeja de entrada"</strong>.</p>
+      <p class="note">El nombre es solo para que tu equipo la reconozca. Tus clientes nunca lo ven.</p>
+  </section>
+        </div>
+        <div class="slide-split-art"><img src="assets/facebook-step7-crear-bandeja.gif" alt="Eligiendo la página y creando la bandeja de entrada en Chatwoot" loading="lazy"></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="slide" data-title="Paso 8">
+    <div class="slide-inner">
+      <div class="slide-split gif-step">
+        <div class="slide-split-text">
+<section class="block">
+    <div class="block-head"><span class="block-num">10</span><h2>Añade los agentes</h2></div>
+    <p>Chatwoot te pregunta <strong>quién va a atender</strong> esa bandeja. Elige a las personas de tu equipo que deban verla.</p>
+      <p class="note">Si no te añades a ti mismo, esa bandeja no te aparecerá aunque seas el administrador.</p>
+  </section>
+        </div>
+        <div class="slide-split-art"><img src="assets/facebook-step8-agentes.gif" alt="Añadiendo agentes a la bandeja de entrada recién creada" loading="lazy"></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="slide" data-title="Paso 9">
+    <div class="slide-inner">
+      <div class="slide-split gif-step">
+        <div class="slide-split-text">
+<section class="block">
+    <div class="block-head"><span class="block-num">11</span><h2>Vuelve y presiona "Ya conecté, verificar"</h2></div>
+    <p>Regresa a la pestaña de SimpliaLeads y presiona <strong>"Ya conecté, verificar"</strong>.</p>
+      <p>Aparece el aviso <strong>"Conectamos Facebook"</strong> y la tarjeta cambia de estado.</p>
+  </section>
+        </div>
+        <div class="slide-split-art"><img src="assets/facebook-step9-verificar.gif" alt="Verificando la conexión desde SimpliaLeads" loading="lazy"></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="slide" data-title="Paso 10">
+    <div class="slide-inner">
+      <div class="slide-split gif-step">
+        <div class="slide-split-text">
+<section class="block">
+    <div class="block-head"><span class="block-num">12</span><h2>Pruébalo</h2></div>
+    <p>Escríbele a tu página desde otra cuenta de Facebook. El mensaje entra en Chatwoot como un lead más y tu asistente responde.</p>
+      <p class="note">Si no llega, revisa que te hayas añadido como agente en el paso anterior.</p>
+  </section>
+        </div>
+        <div class="slide-split-art"><img src="assets/facebook-step10-prueba.gif" alt="Un mensaje de prueba llegando a Chatwoot" loading="lazy"></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="slide" data-title="Video completo">
+    <div class="slide-inner">
+<section class="block">
+    <div class="block-head"><span class="block-num">13</span><h2>¿Prefieres verlo de corrido?</h2></div>
+    <p>La grabación completa, de principio a fin, con audio. Puedes adelantar y retroceder.</p>
+  </section>
+  <video class="full-video" src="assets/facebook-completo.mp4" controls preload="metadata"></video>
     </div>
   </section>
 
@@ -335,7 +465,7 @@
       <div class="slide-split">
         <div class="slide-split-text">
 <section class="block">
-    <div class="block-head"><span class="block-num">5</span><h2>Dudas comunes</h2></div>
+    <div class="block-head"><span class="block-num">14</span><h2>Dudas comunes</h2></div>
     <div class="faq">
       <div class="faq-item"><p class="faq-q">¿Por qué se abre otra pantalla para iniciar sesión?</p><p class="faq-a">Meta solo permite este inicio de sesión desde los dominios ya aprobados de Chatwoot, así que tu panel te lleva directo a esa pantalla real — es la única forma de hacerlo sin pedírselo a Simplia.</p></div>
       <div class="faq-item"><p class="faq-q">¿Cuánto tarda?</p><p class="faq-a">Minutos. En cuanto aceptas los permisos y vuelves a presionar "Ya conecté, verificar", el canal queda activo.</p></div>
