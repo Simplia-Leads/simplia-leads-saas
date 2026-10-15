@@ -78,6 +78,11 @@
   .slide-split-art{ flex:1 1 36%; display:flex; justify-content:center; }
   .slide-split-art img{ width:100%; max-width:440px; height:auto; display:block; border-radius:20px; }
   .slide-split-art{ background:var(--surface); border:1px solid var(--border); border-radius:24px; padding:22px; box-shadow:var(--shadow); }
+  .slide-split.gif-step{ flex-direction:column; }
+  .slide-split.gif-step .slide-split-text{ flex:none; width:100%; max-width:760px; margin:0 auto; }
+  .slide-split.gif-step .slide-split-art{ flex:none; width:100%; }
+  .slide-split.gif-step .slide-split-art img{ max-width:900px; width:100%; border-radius:14px; }
+  .full-video{ width:100%; max-width:900px; margin:0 auto; display:block; border-radius:16px; background:#000; box-shadow:var(--shadow); }
   @media (max-width:760px){
     .slide-split{ flex-direction:column; }
     .slide-split-art{ order:-1; max-width:190px; margin:0 auto; }

@@ -24,6 +24,7 @@ import { fileURLToPath } from "node:url";
 import { buildPixelateFilterComplex } from "./lib/pixelate.mjs";
 import { encodeSegmentToClip, concatClips } from "./lib/clip-encode.mjs";
 import { buildBufferedParts } from "./lib/scene-timeline.mjs";
+import { withOverlayIntervals } from "./lib/overlay-intervals.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(__dirname, "..", "..");
@@ -56,6 +57,18 @@ const CHATWOOT = [CHATWOOT_BOTTOM];
 const INSTAGRAM_LOGIN = [IG_LOGIN];
 const CONVERSATION = [CHATWOOT_BOTTOM, CONV_CHANNELS, CONV_LIST_ITEM, CONV_HEADER, CONV_CONTACT];
 
+
+// Windows in which the portal's "Conectar" dialog is actually on screen,
+// measured from the recording itself with a brightness probe on the dimmed
+// backdrop (scratchpad/detect_modal.mjs, 10 fps) and padded by a second on
+// each side. These are NOT scene boundaries: the dialog opens and closes on
+// its own schedule, and reading those moments off a contact sheet is exactly
+// what published the real Chatwoot credentials uncovered at 42s of the
+// WhatsApp video. The boxes below now ride these windows as well, so they
+// can no longer drift apart from the dialog they exist to cover.
+const MODAL_INTERVALS = [[8.5, 16.5], [22.6, 32.2]];
+const DIALOG_OVERLAY = [DIALOG_EMAIL, DIALOG_PASSWORD];
+
 const TRANSITION_BUFFER = 0.5;
 
 // Real duration of the source, read with ffprobe — not the Loom page's
@@ -63,7 +76,8 @@ const TRANSITION_BUFFER = 0.5;
 const SOURCE_END = 117.48;
 
 const segments = buildBufferedParts(
-  [
+  withOverlayIntervals(
+    [
     { time: 0, regions: PORTAL },
     { time: 14, regions: CHATWOOT },
     { time: 24, regions: PORTAL_DIALOG },
@@ -72,7 +86,10 @@ const segments = buildBufferedParts(
     { time: 60, regions: [] },
     { time: 73, regions: CHATWOOT },
     { time: 85, regions: CONVERSATION, end: SOURCE_END },
-  ],
+    ],
+    MODAL_INTERVALS,
+    DIALOG_OVERLAY
+  ),
   TRANSITION_BUFFER
 );
 

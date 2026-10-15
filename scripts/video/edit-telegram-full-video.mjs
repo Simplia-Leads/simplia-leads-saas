@@ -22,6 +22,7 @@ import { fileURLToPath } from "node:url";
 import { buildPixelateFilterComplex } from "./lib/pixelate.mjs";
 import { encodeSegmentToClip, concatClips } from "./lib/clip-encode.mjs";
 import { buildBufferedParts } from "./lib/scene-timeline.mjs";
+import { withOverlayIntervals } from "./lib/overlay-intervals.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(__dirname, "..", "..");
@@ -48,18 +49,34 @@ const PORTAL_REGIONS = [WIDGET_PORTAL, ACCOUNT_EMAIL, SITIO_WEB];
 const PORTAL_DIALOG_REGIONS = [...PORTAL_REGIONS, BOT_TOKEN_PARTIAL];
 const TELEGRAM_REGIONS = [WIDGET_TELEGRAM, TELEGRAM_SIDEBAR];
 
+
+// Windows in which the portal's "Conectar" dialog is actually on screen,
+// measured from the recording itself with a brightness probe on the dimmed
+// backdrop (scratchpad/detect_modal.mjs, 10 fps) and padded by a second on
+// each side. These are NOT scene boundaries: the dialog opens and closes on
+// its own schedule, and reading those moments off a contact sheet is exactly
+// what published the real Chatwoot credentials uncovered at 42s of the
+// WhatsApp video. The boxes below now ride these windows as well, so they
+// can no longer drift apart from the dialog they exist to cover.
+const MODAL_INTERVALS = [[11.8, 26.5], [76.4, 92.9]];
+const DIALOG_OVERLAY = [BOT_TOKEN_PARTIAL];
+
 const TRANSITION_BUFFER = 0.5;
 
 const SOURCE_END = 97.75;
 
 const segments = buildBufferedParts(
-  [
+  withOverlayIntervals(
+    [
     { time: 0, regions: PORTAL_REGIONS },
     { time: 13, regions: PORTAL_DIALOG_REGIONS },
     { time: 26, regions: TELEGRAM_REGIONS },
     { time: 77.5, regions: PORTAL_DIALOG_REGIONS },
     { time: 92, regions: PORTAL_REGIONS, end: SOURCE_END },
-  ],
+    ],
+    MODAL_INTERVALS,
+    DIALOG_OVERLAY
+  ),
   TRANSITION_BUFFER
 );
 

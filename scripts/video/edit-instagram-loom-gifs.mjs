@@ -31,6 +31,8 @@ import fs from "node:fs";
 import { fileURLToPath } from "node:url";
 import { encodeSegmentToGif } from "./lib/gif-encode.mjs";
 import { buildPixelateFilterComplex } from "./lib/pixelate.mjs";
+import { buildMultiPartGif } from "./lib/multipart.mjs";
+import { splitStepByIntervals } from "./lib/overlay-intervals.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(__dirname, "..", "..");
@@ -91,6 +93,18 @@ const CHATWOOT = [CHATWOOT_BOTTOM];
 const INSTAGRAM_LOGIN = [IG_LOGIN];
 const CONVERSATION = [CHATWOOT_BOTTOM, CONV_CHANNELS, CONV_LIST_ITEM, CONV_HEADER, CONV_CONTACT];
 
+
+// Windows in which the portal's "Conectar" dialog is actually on screen,
+// measured from the recording itself with a brightness probe on the dimmed
+// backdrop (scratchpad/detect_modal.mjs, 10 fps) and padded by a second on
+// each side. These are NOT scene boundaries: the dialog opens and closes on
+// its own schedule, and reading those moments off a contact sheet is exactly
+// what published the real Chatwoot credentials uncovered at 42s of the
+// WhatsApp video. The boxes below now ride these windows as well, so they
+// can no longer drift apart from the dialog they exist to cover.
+const MODAL_INTERVALS = [[8.5, 16.5], [22.6, 32.2]];
+const DIALOG_OVERLAY = [DIALOG_EMAIL, DIALOG_PASSWORD];
+
 const simpleSteps = [
   {
     // Integraciones -> Instagram -> Conectar, and the dialog's instructions.
@@ -142,15 +156,27 @@ const simpleSteps = [
 fs.mkdirSync(OUT_DIR, { recursive: true });
 
 for (const step of simpleSteps) {
-  const filterComplex = buildPixelateFilterComplex({
-    crop: CROP,
-    regions: step.regions,
-    fps: 10,
-    outputWidth: 960,
-  });
   const outPath = path.join(OUT_DIR, step.file);
-  console.log(`-> ${step.file} (${step.start}s-${step.end}s, ${step.regions.length} region(s))`);
-  encodeSegmentToGif({ sourcePath, outPath, start: step.start, end: step.end, filterComplex });
+  // A step can straddle the moment the dialog opens or closes, so it is cut
+  // at those edges and only the parts that actually show it carry the extra
+  // boxes — covering the whole step instead would smear them over unrelated
+  // screens, and covering none of it is the leak this replaced.
+  const parts = splitStepByIntervals(step, MODAL_INTERVALS, DIALOG_OVERLAY);
+
+  if (parts.length === 1) {
+    const filterComplex = buildPixelateFilterComplex({
+      crop: CROP,
+      regions: parts[0].regions,
+      fps: 10,
+      outputWidth: 960,
+    });
+    console.log(`-> ${step.file} (${step.start}s-${step.end}s, ${parts[0].regions.length} region(s))`);
+    encodeSegmentToGif({ sourcePath, outPath, start: step.start, end: step.end, filterComplex });
+  } else {
+    const shape = parts.map((p) => p.regions.length).join("+");
+    console.log(`-> ${step.file} (${step.start}s-${step.end}s, ${parts.length} parts, ${shape} region(s))`);
+    buildMultiPartGif({ sourcePath, outPath, crop: CROP, parts, fps: 10, width: 960 });
+  }
 }
 
 console.log(`\nDone. ${simpleSteps.length} GIFs written to ${OUT_DIR}`);

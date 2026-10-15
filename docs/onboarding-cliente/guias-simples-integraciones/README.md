@@ -268,6 +268,20 @@ Telegram, Facebook, TikTok, Instagram y WhatsApp dejan de explicarse con texto y
 - Cada guía conserva sus diapositivas de apertura y cierre; se eliminaron las de "Pasos" (texto) y "Capturas reales". Quedan en **15-16 diapositivas** (Facebook y WhatsApp 16, TikTok e Instagram 15, Telegram 12).
 - **Pendiente conocido, por si se quiere ajustar**: cada guía deja visible el identificador público de *su propia* red (la página "Simplia" en Facebook, `simplia.social` en TikTok, `simpliasocial` en Instagram) y tapa los de las otras, porque es el dato del que trata la guía. Si se prefiere taparlos todos, hay que decirlo — no es un descuido.
 
+**v19 (2026-10-15, mismo día — fuga real de credenciales en las cinco guías, encontrada por el usuario):**
+
+El usuario mandó una captura del video de WhatsApp en el segundo 0:42: el correo y la contraseña de Chatwoot, **completamente legibles**, en un video donde segundos antes estaban bien tapados. Su descripción fue exacta — *"al inicio se pixelea y luego un rato se quita y se puede ver todo eso"*.
+
+- **Causa**: el mapa de escenas de v18 se leyó de hojas de contactos muestreadas cada 2-6 segundos, y el diálogo de credenciales **no coincide con las escenas** — se abre y se cierra por su cuenta. En WhatsApp seguía abierto a los 42s dentro de un tramo que yo había clasificado como "Chatwoot", así que ahí no se aplicaba ninguna caja. Muestrear cada 2s puede encontrar un fotograma malo, pero **no puede demostrar que no haya ninguno**, y eso es justo lo que hacía falta.
+- **Las cinco guías tenían el mismo defecto**, no solo WhatsApp — en todas, por algún borde. Facebook se destapaba de 30.5 a 32.3s y de 129 a 130.5s; TikTok de 24 a 25.3s, de 73.1 a 74s y de 77 a 78.1s; Instagram de 22.6 a 24s y de 31 a 32.2s; y Telegram dejaba ver el **token del bot** de 11.8 a 13s, de 26 a 26.5s, de 76.4 a 77.5s y de 92 a 92.9s.
+- **Corrección de método, no de números**: las ventanas ya no se leen a ojo. `scratchpad/detect_modal.mjs` las mide del propio video a 10 fps con una sonda de brillo sobre la barra lateral (el diálogo oscurece todo lo que hay detrás, así que esa franja pasa de casi blanca a oscura), y las devuelve con un segundo de margen a cada lado.
+- **Nuevo `scripts/video/lib/overlay-intervals.mjs`**: `withOverlayIntervals()` para los videos y `splitStepByIntervals()` para los GIFs. Las cajas del diálogo ahora **viajan con esas ventanas medidas**, no con la escena. `lib/scene-timeline.mjs` no podía expresarlo: amortigua el *límite entre escenas*, lo que da por supuesto que el dato sensible pertenece a una escena; aquí el dato tiene vida propia. Un paso que cruza el momento en que el diálogo se abre o se cierra se parte ahí (vía `buildMultiPartGif`), así que las cajas solo caen donde el diálogo realmente está.
+- Las cajas también siguen en los conjuntos de escena. Tapar dos veces es tapar una, así que no se quitó nada: la medición **suma** cobertura, no la reemplaza.
+- **Verificación nueva, que es lo que faltó en v18**: en lugar de mirar el primer fotograma de cada GIF, se revisan **todos** los fotogramas de los cinco videos (2 fps sobre el video entero, recortando la franja de las credenciales). En cada uno solo se ve el trozo que debe verse — "come"/"si" en los cuatro canales, "84556" en el token de Telegram — y mosaico en todo lo demás. Ningún fotograma queda legible.
+- **Corregido también `GUIA_TELEGRAM.html`**, que mostraba los GIFs pequeños: su CSS de `gif-step`/`full-video` **nunca se insertó**. El script que la generó buscaba la regla `.video-card{` como ancla, y la plantilla de la que se clonó no la tiene, así que el reemplazo no hizo nada **y no falló** — otro no-op silencioso, la misma clase de error que la fuga. Las cinco reglas se añadieron a mano y ahora se ve como las demás.
+
+**Lección, por si vuelve a aparecer la tentación**: un elemento flotante (diálogo, menú, toast) no pertenece a una escena. Si algo sensible aparece dentro de uno, hay que medir cuándo está en pantalla, no deducirlo de la escena que lo rodea.
+
 Estas **no reemplazan** la documentación operativa existente — la resumen para
 el cliente. La fuente de verdad técnica sigue siendo:
 
