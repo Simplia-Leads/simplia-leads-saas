@@ -56,6 +56,11 @@ interface CatalogEditorProps {
     uploadingFileName?: string | null;
     deletingDocumentId?: string | null;
     disabled?: boolean;
+    /**
+     * Which part to show. The onboarding splits fichas and documentos into two
+     * sub-steps; Asistente de Ventas keeps showing both (the default).
+     */
+    section?: "all" | "items" | "documents";
 }
 
 const CURRENCIES = ["USD", "EUR", "COP", "MXN", "PEN", "CLP", "ARS", "BRL"];
@@ -108,6 +113,7 @@ export const CatalogEditor = ({
     uploadingFileName,
     deletingDocumentId,
     disabled,
+    section = "all",
 }: CatalogEditorProps) => {
     const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -124,6 +130,7 @@ export const CatalogEditor = ({
 
     return (
         <div className="space-y-8">
+            {section !== "documents" && (
             <section className="space-y-4">
                 <div>
                     <h3 className="text-base font-semibold text-[#071D4F]">Productos y servicios</h3>
@@ -271,7 +278,9 @@ export const CatalogEditor = ({
                     <Plus className="mr-2 h-4 w-4" /> Agregar producto o servicio
                 </Button>
             </section>
+            )}
 
+            {section !== "items" && (
             <section className="space-y-4">
                 <div>
                     <h3 className="text-base font-semibold text-[#071D4F]">Documentos</h3>
@@ -357,6 +366,7 @@ export const CatalogEditor = ({
                     </ul>
                 ) : null}
             </section>
+            )}
         </div>
     );
 };

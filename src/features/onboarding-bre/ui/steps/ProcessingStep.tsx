@@ -8,6 +8,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { type OnboardingBreProjectV1 } from "@/features/onboarding-bre/domain/types";
 import { onboardingBreApiClient } from "@/features/onboarding-bre/infrastructure/OnboardingBreApiClient";
 import { projectKey, POLISHED_CARD_CLASS, type IconBadgeVariant, IconBadge, staggerDelay, sourceTypeLabel, toSpanishError } from "@/features/onboarding-bre/ui/shared/wizardShared";
+import { StepFrame } from "@/features/onboarding-bre/ui/shared/StepFrame";
 
 export const FriendlyProgressCard = ({
     state,
@@ -131,7 +132,8 @@ export const ProcessingStep = ({
         return () => window.clearInterval(interval);
     }, [processing]);
     return (
-        <div className="mx-auto max-w-4xl space-y-6">
+        <StepFrame>
+        <div className="space-y-6">
             <FriendlyProgressCard state={friendlyState} title={friendlyTitle} description={friendlyDescription} />
             <Alert>
                 <Clock3 className="h-4 w-4" />
@@ -165,10 +167,11 @@ export const ProcessingStep = ({
             )}
             {project.status !== "scraping" && (
                 <div className="flex flex-col gap-3 sm:flex-row sm:justify-between">
-                    <Button variant="outline" onClick={onBack}><ArrowLeft className="mr-2 h-4 w-4" />Revisar fuentes</Button>
-                    {canContinueToContext && <Button onClick={onContinue}>Continuar <ChevronRight className="ml-2 h-4 w-4" /></Button>}
+                    <Button variant="outline" onClick={onBack}><ArrowLeft className="mr-2 h-4 w-4" />Revisar mi web y redes</Button>
+                    {canContinueToContext && <Button onClick={onContinue}>Revisar lo que encontramos <ChevronRight className="ml-2 h-4 w-4" /></Button>}
                 </div>
             )}
         </div>
+        </StepFrame>
     );
 };

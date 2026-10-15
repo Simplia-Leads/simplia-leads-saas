@@ -1,0 +1,81 @@
+/**
+ * Onboarding redesign (2026-10-15): the three-part grouping, local drafts and
+ * the "Calcúlalo conmigo" formulas. Pure logic only — see
+ * docs/onboarding-cliente/REDISENO_ONBOARDING_UI_UX.md.
+ */
+import assert from "node:assert/strict";
+import createJiti from "jiti";
+
+const jiti = createJiti(import.meta.url);
+const parts = jiti("../../src/features/onboarding-bre/model/onboardingParts.ts");
+const { ONBOARDING_STEP_COPY } = jiti("../../src/features/onboarding-bre/model/onboardingStepCopy.ts");
+const draft = jiti("../../src/features/onboarding-bre/model/stepDraft.ts");
+const calc = jiti("../../src/domain/business/salesMetricCalculators.ts");
+
+// --- Every stage belongs to exactly one of the three parts, in wizard order.
+assert.deepEqual(parts.ONBOARDING_PARTS.map((p) => p.label), ["Tu negocio", "Tu asistente", "Conecta y activa"]);
+const grouped = parts.ONBOARDING_PARTS.flatMap((p) => p.stages);
+assert.deepEqual(grouped, parts.WIZARD_STAGE_ORDER, "parts keep the original 15-stage order, none lost or repeated");
+for (const stage of parts.WIZARD_STAGE_ORDER) {
+    const copy = ONBOARDING_STEP_COPY[stage];
+    assert.ok(copy, `${stage} has copy`);
+    for (const key of ["title", "purpose", "example", "check", "fallback"]) assert.ok(copy[key]?.trim(), `${stage}.${key} is filled`);
+    assert.ok(parts.STAGE_SHORT_LABELS[stage], `${stage} has a short label`);
+    assert.ok(parts.lockedReason(stage), `${stage} explains why it is locked`);
+}
+
+// --- "Sedes" only exists for in-person appointments; review only for platform admins.
+const all = parts.WIZARD_STAGE_ORDER;
+const business = all.filter((s) => s !== "review");
+assert.equal(parts.isStageApplicable("locations", { visibleStages: business, objective: "meetings" }), false);
+assert.equal(parts.isStageApplicable("locations", { visibleStages: business, objective: "appointments" }), true);
+assert.equal(parts.isStageApplicable("locations", { visibleStages: business, objective: null }), true, "before choosing, Sedes is still a possible step");
+assert.equal(parts.isStageApplicable("review", { visibleStages: business, objective: null }), false);
+const assistant = parts.ONBOARDING_PARTS[1];
+assert.equal(parts.applicableStagesForPart(assistant, { visibleStages: business, objective: "meetings" }).includes("locations"), false);
+
+// --- Statuses: current wins, then done, then locked; qualifying is the optional one.
+assert.equal(parts.stageStatus("catalog", { active: "catalog", filled: true, visitable: true }), "current");
+assert.equal(parts.stageStatus("catalog", { active: "internal", filled: true, visitable: true }), "done");
+assert.equal(parts.stageStatus("objective", { active: "internal", filled: false, visitable: false }), "locked");
+assert.equal(parts.stageStatus("qualifying", { active: "internal", filled: false, visitable: true }), "optional");
+assert.equal(parts.stageStatus("catalog", { active: "internal", filled: false, visitable: true }), "available");
+
+// --- Clicking a part lands on its first open, unfinished step.
+const ctx = { visibleStages: business, objective: "appointments" };
+const filled = new Set(["before_start", "sources", "processing", "gaps"]);
+const entry = parts.entryStageForPart(parts.ONBOARDING_PARTS[0], ctx, () => true, (s) => filled.has(s));
+assert.equal(entry, "internal");
+assert.equal(parts.entryStageForPart(parts.ONBOARDING_PARTS[2], ctx, () => false, () => false), null, "a fully locked part cannot be entered");
+assert.deepEqual(parts.partProgress(parts.ONBOARDING_PARTS[0], ctx, (s) => filled.has(s)), { done: 4, total: 6 });
+
+// --- URL validation helper.
+assert.equal(parts.isWizardStage("catalog"), true);
+assert.equal(parts.isWizardStage("../admin"), false);
+assert.equal(parts.isWizardStage(null), false);
+
+// --- Drafts: restored only while the saved value is still the one it started from.
+const server = { urls: { website: "https://a.com" }, otherUrls: [] };
+const edited = { urls: { website: "https://b.com" }, otherUrls: [] };
+const stored = { v: draft.DRAFT_VERSION, baseline: draft.fingerprint(server), value: edited, updatedAt: 1 };
+assert.deepEqual(draft.resolveDraft(stored, server), { kind: "restored", value: edited });
+assert.equal(draft.resolveDraft(stored, { urls: { website: "https://c.com" }, otherUrls: [] }).kind, "stale", "server changed meanwhile: never overwrite newer data");
+assert.equal(draft.resolveDraft(null, server).kind, "none");
+assert.equal(draft.resolveDraft({ v: 99, baseline: "x", value: edited }, server).kind, "none", "unknown draft versions are ignored");
+assert.equal(draft.resolveDraft({ ...stored, value: server }, server).kind, "none", "a draft equal to the saved value is not a draft");
+assert.equal(draft.fingerprint({ a: 1, b: 2 }), draft.fingerprint({ b: 2, a: 1 }), "key order does not matter");
+assert.equal(draft.draftStorageKey("p1", "internal"), "sl-onb-draft:p1:internal:main");
+
+// --- Calculators: real examples from the spec, and no division by zero.
+assert.equal(calc.calculateAverageTicket(10000, 50), 200);
+assert.equal(calc.calculateAverageTicket(10000, 0), null);
+assert.equal(calc.calculateAverageTicket(null, 10), null);
+assert.equal(calc.calculateLtv(200, 0.5, 24), 2400);
+assert.equal(calc.calculateLtv(200, 0, 24), null);
+assert.equal(calc.calculateCac(1000, 500, 10), 150);
+assert.equal(calc.calculateCac(1000, null, 10), 100, "other spend is optional");
+assert.equal(calc.calculateCac(0, 0, 10), null, "no spend, no CAC");
+assert.equal(calc.calculateCac(1000, 500, 0), null);
+assert.equal(calc.calculateAverageTicket(100, 3), 33.33, "rounded to cents");
+
+console.log("onboardingStageParts: OK");

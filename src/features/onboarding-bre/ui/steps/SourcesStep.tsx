@@ -1,16 +1,17 @@
-import { useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Facebook, Globe2, Instagram, Linkedin, Loader2, Music2, Plus, ShieldCheck, Youtube, type LucideIcon } from "lucide-react";
 import { toast } from "sonner";
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { type OnboardingBreProjectV1 } from "@/features/onboarding-bre/domain/types";
 import { onboardingBreApiClient } from "@/features/onboarding-bre/infrastructure/OnboardingBreApiClient";
 import { projectKey, SOURCE_FIELDS, staggerDelay, LoadingOverlay, sourceTypeLabel, toSpanishError } from "@/features/onboarding-bre/ui/shared/wizardShared";
+import { useStepDraft } from "@/features/onboarding-bre/ui/shared/useStepDraft";
+import { StepFrame, draftStateOf } from "@/features/onboarding-bre/ui/shared/StepFrame";
 
 export const SOURCE_TYPE_ICONS: Record<string, LucideIcon> = {
     website: Globe2,
@@ -22,11 +23,19 @@ export const SOURCE_TYPE_ICONS: Record<string, LucideIcon> = {
     other: Globe2,
 };
 
+type SourcesDraft = { urls: Record<string, string>; otherUrls: string[] };
+
 export const SourcesStep = ({ project, onStarted }: { project: OnboardingBreProjectV1; onStarted: () => void }) => {
     const queryClient = useQueryClient();
-    const initial = Object.fromEntries(SOURCE_FIELDS.map((item) => [item.type, project.sources.find((source) => source.type === item.type && source.origin === "user")?.url || ""]));
-    const [urls, setUrls] = useState<Record<string, string>>(initial);
-    const [otherUrls, setOtherUrls] = useState(project.sources.filter((source) => source.type === "other" && source.origin === "user").map((source) => source.url));
+    const initial: SourcesDraft = {
+        urls: Object.fromEntries(SOURCE_FIELDS.map((item) => [item.type, project.sources.find((source) => source.type === item.type && source.origin === "user")?.url || ""])),
+        otherUrls: project.sources.filter((source) => source.type === "other" && source.origin === "user").map((source) => source.url),
+    };
+    const draft = useStepDraft<SourcesDraft>(project.id, "sources", initial);
+    const { urls, otherUrls } = draft.value;
+    const setUrl = (type: string, value: string) => draft.setValue((current) => ({ ...current, urls: { ...current.urls, [type]: value } }));
+    const setOtherUrls = (update: (current: string[]) => string[]) => draft.setValue((current) => ({ ...current, otherUrls: update(current.otherUrls) }));
+
     const processMutation = useMutation({
         mutationFn: async () => {
             const sources = [
@@ -39,6 +48,7 @@ export const SourcesStep = ({ project, onStarted }: { project: OnboardingBreProj
             return onboardingBreApiClient.startScrape(project.id, crypto.randomUUID());
         },
         onSuccess: () => {
+            draft.markSaved();
             queryClient.invalidateQueries({ queryKey: projectKey(project.id) });
             onStarted();
         },
@@ -46,60 +56,113 @@ export const SourcesStep = ({ project, onStarted }: { project: OnboardingBreProj
     });
 
     const discovered = project.sources.filter((source) => source.origin === "discovered");
+    const websiteField = SOURCE_FIELDS.find((item) => item.type === "website");
+    const socialFields = SOURCE_FIELDS.filter((item) => item.type !== "website");
+    const socialCount = socialFields.filter((item) => urls[item.type]?.trim()).length + otherUrls.filter((url) => url.trim()).length;
+    const missingWebsite = !urls.website?.trim();
+
     return (
-        <div className="space-y-6">
-            {processMutation.isPending && <LoadingOverlay label="Guardando fuentes e iniciando análisis..." />}
-            <div>
-                <h2 className="text-2xl font-bold">Fuentes públicas</h2>
-                <p className="mt-1 text-muted-foreground">El sitio web es obligatorio. Las redes pueden omitirse; si registras una, debe producir evidencia pública útil o retirarse antes de continuar.</p>
-            </div>
-            <Alert><ShieldCheck className="h-4 w-4" /><AlertTitle>Procesamiento público y seguro</AlertTitle><AlertDescription>No se usarán cuentas personales, proxies pagados, evasión de CAPTCHA ni contenido privado.</AlertDescription></Alert>
-            <Card className="shadow-card animate-fade-in">
-                <CardContent className="grid gap-5 pt-6 md:grid-cols-2 xl:grid-cols-3">
-                    {SOURCE_FIELDS.map((item) => {
-                        const SourceIcon = SOURCE_TYPE_ICONS[item.type] || Globe2;
-                        return (
-                            <div key={item.type} className="space-y-2">
-                                <Label htmlFor={`source-${item.type}`} className="flex items-center gap-1.5">
-                                    <SourceIcon className="h-3.5 w-3.5 text-muted-foreground" />
-                                    {item.label}
-                                    {item.required && <span className="ml-1 text-destructive">*</span>}
-                                    {item.comingSoon && <Badge variant="secondary" className="ml-1">Próximamente</Badge>}
-                                </Label>
-                                <Input
-                                    id={`source-${item.type}`}
-                                    type="url"
-                                    value={item.comingSoon ? "" : urls[item.type] || ""}
-                                    onChange={(event) => setUrls((current) => ({ ...current, [item.type]: event.target.value }))}
-                                    placeholder={item.placeholder}
-                                    disabled={item.comingSoon}
-                                />
+        <StepFrame draft={draftStateOf(draft)}>
+            <div className="space-y-4">
+                {processMutation.isPending && <LoadingOverlay label="Guardando fuentes e iniciando análisis..." />}
+
+                {websiteField && (
+                    <Card className="shadow-card animate-fade-in">
+                        <CardContent className="space-y-2 pt-6">
+                            <Label htmlFor="source-website" className="flex items-center gap-1.5 text-base font-semibold text-[#071D4F]">
+                                <Globe2 className="h-4 w-4 text-primary" aria-hidden />
+                                Tu página web
+                                <span className="text-destructive" aria-hidden>*</span>
+                                <span className="sr-only">(obligatoria)</span>
+                            </Label>
+                            <Input
+                                id="source-website"
+                                type="url"
+                                className="min-h-12 text-base"
+                                value={urls.website || ""}
+                                onChange={(event) => setUrl("website", event.target.value)}
+                                placeholder={websiteField.placeholder}
+                                data-help-id="sources.website"
+                            />
+                            <p className="text-sm text-muted-foreground">Copia el enlace completo de la barra del navegador, por ejemplo https://tuempresa.com</p>
+                        </CardContent>
+                    </Card>
+                )}
+
+                <Accordion type="multiple" defaultValue={socialCount > 0 ? ["social"] : []} className="rounded-2xl border border-border bg-white px-4">
+                    <AccordionItem value="social">
+                        <AccordionTrigger className="min-h-12 text-sm font-semibold text-[#071D4F] hover:no-underline">
+                            <span className="flex items-center gap-2">
+                                Agregar redes sociales <Badge variant="secondary">Opcional</Badge>
+                                {socialCount > 0 && <span className="text-xs font-normal text-muted-foreground">{socialCount} agregada{socialCount === 1 ? "" : "s"}</span>}
+                            </span>
+                        </AccordionTrigger>
+                        <AccordionContent>
+                            <div className="grid gap-4 md:grid-cols-2">
+                                {socialFields.map((item) => {
+                                    const SourceIcon = SOURCE_TYPE_ICONS[item.type] || Globe2;
+                                    return (
+                                        <div key={item.type} className="space-y-2">
+                                            <Label htmlFor={`source-${item.type}`} className="flex items-center gap-1.5">
+                                                <SourceIcon className="h-3.5 w-3.5 text-muted-foreground" aria-hidden />
+                                                {item.label}
+                                                {item.comingSoon && <Badge variant="secondary" className="ml-1">Próximamente</Badge>}
+                                            </Label>
+                                            <Input
+                                                id={`source-${item.type}`}
+                                                type="url"
+                                                value={item.comingSoon ? "" : urls[item.type] || ""}
+                                                onChange={(event) => setUrl(item.type, event.target.value)}
+                                                placeholder={item.placeholder}
+                                                disabled={item.comingSoon}
+                                                data-help-id={`sources.${item.type}`}
+                                            />
+                                        </div>
+                                    );
+                                })}
                             </div>
-                        );
-                    })}
-                </CardContent>
-            </Card>
-            <Card className="shadow-card animate-fade-in">
-                <CardHeader><CardTitle className="text-lg">Otras fuentes públicas</CardTitle><CardDescription>Puedes agregar páginas o redes adicionales; se procesarán con el adaptador web genérico.</CardDescription></CardHeader>
-                <CardContent className="space-y-3">
-                    {otherUrls.map((url, index) => (
-                        <div key={index} className="flex gap-2">
-                            <Input value={url} onChange={(event) => setOtherUrls((current) => current.map((item, itemIndex) => itemIndex === index ? event.target.value : item))} placeholder="https://otra-fuente.com/perfil" />
-                            <Button variant="outline" onClick={() => setOtherUrls((current) => current.filter((_, itemIndex) => itemIndex !== index))}>Quitar</Button>
-                        </div>
-                    ))}
-                    <Button variant="outline" onClick={() => setOtherUrls((current) => [...current, ""])}><Plus className="mr-2 h-4 w-4" />Agregar otra fuente</Button>
-                </CardContent>
-            </Card>
-            {discovered.length > 0 && (
-                <Card className="shadow-card animate-fade-in"><CardHeader><CardTitle className="text-lg">Fuentes descubiertas</CardTitle></CardHeader><CardContent className="space-y-2">{discovered.map((source, index) => <div key={source.id} className="flex animate-fade-in items-center justify-between rounded-lg border p-3 text-sm transition-colors duration-200 hover:bg-muted/40" style={staggerDelay(index)}><span className="truncate">{source.url}</span><Badge variant="secondary">{sourceTypeLabel(source.type)}</Badge></div>)}</CardContent></Card>
-            )}
-            <div className="flex justify-end">
-                <Button size="lg" disabled={processMutation.isPending || !urls.website?.trim()} onClick={() => processMutation.mutate()}>
-                    {processMutation.isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Globe2 className="mr-2 h-4 w-4" />}
-                    Guardar e iniciar análisis
-                </Button>
+                            <p className="mt-3 text-xs text-muted-foreground">Agregar una red aquí solo nos permite leer tu información pública. Para que tu asistente responda en esa red, la conectas después en Integraciones.</p>
+                        </AccordionContent>
+                    </AccordionItem>
+                    <AccordionItem value="other" className="border-b-0">
+                        <AccordionTrigger className="min-h-12 text-sm font-semibold text-[#071D4F] hover:no-underline">
+                            <span className="flex items-center gap-2">Otras páginas públicas <Badge variant="secondary">Opcional</Badge></span>
+                        </AccordionTrigger>
+                        <AccordionContent className="space-y-3">
+                            <p className="text-sm text-muted-foreground">Por ejemplo, tu perfil en un directorio o una página de tu marca en otro sitio.</p>
+                            {otherUrls.map((url, index) => (
+                                <div key={index} className="flex gap-2">
+                                    <Input aria-label={`Otra fuente ${index + 1}`} value={url} onChange={(event) => setOtherUrls((current) => current.map((item, itemIndex) => itemIndex === index ? event.target.value : item))} placeholder="https://otra-fuente.com/perfil" />
+                                    <Button variant="outline" onClick={() => setOtherUrls((current) => current.filter((_, itemIndex) => itemIndex !== index))}>Quitar</Button>
+                                </div>
+                            ))}
+                            <Button variant="outline" onClick={() => setOtherUrls((current) => [...current, ""])}><Plus className="mr-2 h-4 w-4" />Agregar otra página</Button>
+                        </AccordionContent>
+                    </AccordionItem>
+                </Accordion>
+
+                {discovered.length > 0 && (
+                    <Card className="shadow-card animate-fade-in">
+                        <CardContent className="space-y-2 pt-6">
+                            <p className="text-sm font-semibold text-[#071D4F]">Páginas que encontramos desde tu web</p>
+                            {discovered.map((source, index) => <div key={source.id} className="flex animate-fade-in items-center justify-between gap-2 rounded-lg border p-3 text-sm" style={staggerDelay(index)}><span className="truncate">{source.url}</span><Badge variant="secondary">{sourceTypeLabel(source.type)}</Badge></div>)}
+                        </CardContent>
+                    </Card>
+                )}
+
+                <p className="flex items-start gap-2 text-xs text-muted-foreground">
+                    <ShieldCheck className="mt-0.5 h-3.5 w-3.5 flex-none" aria-hidden />
+                    Solo leemos información pública: no usamos tus cuentas personales ni contenido privado.
+                </p>
+
+                <div className="flex flex-col items-end gap-2">
+                    <Button size="lg" className="min-h-12" disabled={processMutation.isPending || missingWebsite} onClick={() => processMutation.mutate()}>
+                        {processMutation.isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Globe2 className="mr-2 h-4 w-4" />}
+                        Guardar y leer mi información
+                    </Button>
+                    {missingWebsite && <p className="text-sm text-muted-foreground" role="status">Escribe tu página web para continuar.</p>}
+                </div>
             </div>
-        </div>
+        </StepFrame>
     );
 };

@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { ONBOARDING_PATH } from "@/app/routes";
 import { ArrowLeft, Loader2 } from "lucide-react";
 import { useAuth } from "@/context/useAuth";
@@ -8,11 +8,27 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { onboardingBreApiClient } from "@/features/onboarding-bre/infrastructure/OnboardingBreApiClient";
 import { areProvidedSourcesReady } from "@/features/onboarding-bre/model/onboardingBreModel";
+import {
+    ONBOARDING_PARTS,
+    STAGE_SHORT_LABELS,
+    applicableStagesForPart,
+    entryStageForPart,
+    isWizardStage,
+    lockedReason,
+    partForStage,
+    partProgress,
+    stageStatus,
+    type StageContext,
+} from "@/features/onboarding-bre/model/onboardingParts";
+import { canVisitWizardStage, isWizardStageFilled } from "@/features/onboarding-bre/model/stageGating";
 import { projectKey, STATUS_LABELS } from "@/features/onboarding-bre/ui/shared/wizardShared";
+import { hasStoredDraft } from "@/features/onboarding-bre/ui/shared/useStepDraft";
+import { StepFrameProvider } from "@/features/onboarding-bre/ui/shared/StepFrame";
+import { SUB_STEP_PARAM } from "@/features/onboarding-bre/ui/shared/useSubStep";
 import { ReviewStep } from "@/features/onboarding-bre/ui/admin/aiBrainReview";
 import { AppShell } from "@/features/onboarding-bre/ui/AppShell";
 import { ProjectList } from "@/features/onboarding-bre/ui/ProjectList";
-import { type WizardStage, STAGES, WizardProgress } from "@/features/onboarding-bre/ui/wizardStages";
+import { type WizardStage, STAGES } from "@/features/onboarding-bre/ui/wizardStages";
 import { BeforeStartStep } from "@/features/onboarding-bre/ui/steps/BeforeStartStep";
 import { SourcesStep } from "@/features/onboarding-bre/ui/steps/SourcesStep";
 import { ProcessingStep } from "@/features/onboarding-bre/ui/steps/ProcessingStep";
@@ -28,7 +44,11 @@ import { StyleStep } from "@/features/onboarding-bre/ui/steps/StyleStep";
 import { GenerateStep } from "@/features/onboarding-bre/ui/steps/GenerateStep";
 import { ConnectStep } from "@/features/onboarding-bre/ui/steps/ConnectStep";
 import { BackgroundAnalysisBanner } from "@/features/onboarding-bre/ui/BackgroundAnalysisBanner";
-import { SingleProjectRedirect, OnboardingBreRoute } from "@/features/onboarding-bre/ui/OnboardingBreRoute";
+import { OnboardingPartsHeader } from "@/shared/ui/onboarding/OnboardingPartsHeader";
+import { SingleProjectRedirect } from "@/features/onboarding-bre/ui/OnboardingBreRoute";
+
+/** Query parameter holding the active step, so reload / back / forward keep the place. */
+const STEP_PARAM = "paso";
 
 export const ProjectWizard = ({ projectId }: { projectId: string }) => {
     const { role, isAdminViewingAs } = useAuth();
@@ -37,8 +57,12 @@ export const ProjectWizard = ({ projectId }: { projectId: string }) => {
     // técnica ni el enrutamiento a "review"), no solo el módulo de conexión.
     const isPlatformAdmin = role === "platform_admin" && !isAdminViewingAs;
     const visibleStages = useMemo(() => isPlatformAdmin ? STAGES : STAGES.filter((item) => item.key !== "review"), [isPlatformAdmin]);
-    const [stage, setStage] = useState<WizardStage>("before_start");
+    const visibleKeys = useMemo(() => visibleStages.map((item) => item.key), [visibleStages]);
+    // Fallback while the URL carries no (valid) step: the stage derived from
+    // the project the first time it loads.
+    const [fallbackStage, setFallbackStage] = useState<WizardStage>("before_start");
     const [stageHydrated, setStageHydrated] = useState(false);
+    const [searchParams, setSearchParams] = useSearchParams();
     const queryClient = useQueryClient();
     const projectQuery = useQuery({
         queryKey: projectKey(projectId),
@@ -47,33 +71,62 @@ export const ProjectWizard = ({ projectId }: { projectId: string }) => {
     });
     const project = projectQuery.data;
     const sourcesReady = project ? areProvidedSourcesReady(project.sources) : false;
+
+    // The URL is the single source of truth for the active step (2026-10-15):
+    // `?paso=<stage>` survives a reload and the browser's back/forward buttons
+    // move between steps. A step in the URL the project cannot open yet (or a
+    // stage this viewer never sees) is ignored, never forced open.
+    const rawUrlStage = searchParams.get(STEP_PARAM);
+    const urlStage = isWizardStage(rawUrlStage) && visibleKeys.includes(rawUrlStage) && project && canVisitWizardStage(project, rawUrlStage)
+        ? rawUrlStage
+        : null;
+    const stage: WizardStage = urlStage ?? fallbackStage;
+
+    const goToStage = useCallback((next: WizardStage, options: { replace?: boolean } = {}) => {
+        setFallbackStage(next);
+        // Other params (`gcal`, `ms` from the OAuth return) are preserved.
+        setSearchParams((current) => {
+            const params = new URLSearchParams(current);
+            // A new step always opens on its first sub-module.
+            if (params.get(STEP_PARAM) !== next) params.delete(SUB_STEP_PARAM);
+            params.set(STEP_PARAM, next);
+            return params;
+        }, { replace: Boolean(options.replace) });
+    }, [setSearchParams]);
+
     useEffect(() => {
         setStageHydrated(false);
     }, [projectId]);
     useEffect(() => {
         if (!project) return;
         if (!stageHydrated) {
-            if (project.sources.length === 0 && project.currentStep === "sources") setStage("before_start");
-            else if (project.status === "ready_for_technical_review") setStage(isPlatformAdmin ? "review" : "connect");
-            else if (project.status === "generating_bot" || project.currentStep === "generate") setStage("generate");
-            else if (project.currentStep === "style") setStage("style");
-            else if (project.currentStep === "lead_fields") setStage("lead_fields");
-            else if (project.currentStep === "agenda") setStage("agenda");
-            else if (project.currentStep === "locations") setStage("locations");
-            else if (project.currentStep === "objective") setStage("objective");
-            else if (project.status === "base_context_complete") setStage("objective");
+            setStageHydrated(true);
+            if (urlStage) return;
+            let next: WizardStage | null = null;
+            if (project.sources.length === 0 && project.currentStep === "sources") next = "before_start";
+            else if (project.status === "ready_for_technical_review") next = isPlatformAdmin ? "review" : "connect";
+            else if (project.status === "generating_bot" || project.currentStep === "generate") next = "generate";
+            else if (project.currentStep === "style") next = "style";
+            else if (project.currentStep === "lead_fields") next = "lead_fields";
+            else if (project.currentStep === "agenda") next = "agenda";
+            else if (project.currentStep === "locations") next = "locations";
+            else if (project.currentStep === "objective") next = "objective";
+            else if (project.status === "base_context_complete") next = "objective";
             // Catálogo/Preguntas filtro no dependen del scraping (no leen
             // context_fields) — si ya guardó Datos internos, al recargar la
             // página lo devolvemos ahí en vez de a "internal" de nuevo.
-            else if (project.status === "scraping") setStage(project.internalData ? "catalog" : "internal");
-            else if (project.currentStep === "internal") setStage("internal");
-            else if (project.currentStep === "gaps") setStage("gaps");
-            else if (["review_context", "collecting_answers"].includes(project.status) && project.contextFields.length > 0) setStage("gaps");
-            setStageHydrated(true);
+            else if (project.status === "scraping") next = project.internalData ? "catalog" : "internal";
+            else if (project.currentStep === "internal") next = "internal";
+            else if (project.currentStep === "gaps") next = "gaps";
+            else if (["review_context", "collecting_answers"].includes(project.status) && project.contextFields.length > 0) next = "gaps";
+            goToStage(next ?? "before_start", { replace: true });
             return;
         }
-        if (stage === "processing" && sourcesReady && project.contextFields.length > 0) setStage("gaps");
-        else if (stage === "gaps" && project.currentStep === "internal" && project.dynamicQuestions.length === 0) setStage("internal");
+        // Automatic hops replace the history entry: going "back" must not land
+        // on a step that immediately bounces forward again.
+        if (stage === "processing" && sourcesReady && project.contextFields.length > 0) goToStage("gaps", { replace: true });
+        else if (stage === "gaps" && project.currentStep === "internal" && project.dynamicQuestions.length === 0) goToStage("internal", { replace: true });
+        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [project?.id, project?.status, project?.currentStep, project?.contextFields.length, project?.dynamicQuestions.length, sourcesReady, stage, stageHydrated]);
 
     // Intenta finalize_base_context en segundo plano en cuanto se cumplen sus
@@ -111,54 +164,39 @@ export const ProjectWizard = ({ projectId }: { projectId: string }) => {
     // ProjectList, mismo criterio que usa OnboardingBreRoute más abajo).
     if (projectQuery.error || !project) return isPlatformAdmin ? <ProjectList /> : <SingleProjectRedirect />;
 
-    const canVisitStage = (target: WizardStage) => {
-        const baseDone = Boolean(project.completionEvent);
-        if (target === "before_start") return true;
-        if (target === "sources") return true;
-        if (target === "processing") return project.sources.length > 0;
-        if (target === "gaps") return project.contextFields.length > 0 && project.status !== "scraping";
-        if (target === "internal") return baseDone || Boolean(project.internalData) || project.currentStep === "internal" || (project.sources.length > 0 && (project.status === "scraping" || project.dynamicQuestions.length === 0));
-        // Catálogo y preguntas filtro no leen context_fields (2026-09-16), así
-        // que se abren en cuanto hay Datos internos guardados — no hace falta
-        // esperar a que el contexto base esté cerrado.
-        if (target === "catalog" || target === "qualifying") return baseDone || Boolean(project.internalData);
-        if (target === "objective") return baseDone;
-        if (target === "locations") return project.operationalObjective?.objective === "appointments";
-        if (target === "agenda") return Boolean(project.operationalObjective);
-        if (target === "lead_fields") return Boolean(project.agendaConfig);
-        if (target === "style") return project.leadCaptureFields.length > 0;
-        if (target === "generate") return Boolean(project.stylePreference);
-        if (target === "review") return project.status === "ready_for_technical_review" || Boolean(project.promptVersion);
-        if (target === "connect") return project.status === "ready_for_technical_review" || Boolean(project.promptVersion);
-        return false;
-    };
+    const canVisitStage = (target: WizardStage) => canVisitWizardStage(project, target);
+    const isStageFilled = (target: WizardStage) => isWizardStageFilled(project, target, stage);
 
-    // Verde/gris real por sección (2026-09-16), no por posición respecto al
-    // paso activo — antes "completado" era literalmente `index < active`, así
-    // que saltar hacia atrás (ya posible: Catálogo/Preguntas filtro no
-    // dependen del scraping) mostraba pasos ya llenados como grises solo por
-    // estar "después" del paso activo, y podía mostrar pasos nunca llenados
-    // como verdes solo por estar "antes". Cada caso mira el dato real de esa
-    // sección específica.
-    const isStageFilled = (target: WizardStage): boolean => {
-        switch (target) {
-            case "before_start": return stage !== "before_start";
-            case "sources": return project.sources.length > 0;
-            case "processing": return project.status !== "scraping" && project.contextFields.length > 0;
-            case "gaps": return project.contextFields.length > 0 && project.dynamicQuestions.length === 0;
-            case "internal": return Boolean(project.internalData);
-            case "catalog": return (project.catalog?.items.length ?? 0) > 0;
-            case "qualifying": return (project.qualifyingTree?.questions.length ?? 0) > 0;
-            case "objective": return Boolean(project.operationalObjective);
-            case "locations": return project.locations.length > 0;
-            case "agenda": return Boolean(project.agendaConfig);
-            case "lead_fields": return project.leadCaptureFields.length > 0;
-            case "style": return Boolean(project.stylePreference);
-            case "generate": return Boolean(project.promptVersion);
-            case "review": return project.status === "ready_for_technical_review" || Boolean(project.promptVersion);
-            case "connect": return project.status === "ready_for_technical_review" || Boolean(project.promptVersion);
-            default: return false;
-        }
+    const stageContext: StageContext = { visibleStages: visibleKeys, objective: project.operationalObjective?.objective };
+    const activePart = partForStage(stage);
+    const activePartStages = applicableStagesForPart(activePart, stageContext);
+    const stepIndex = Math.max(0, activePartStages.indexOf(stage));
+    const headerParts = ONBOARDING_PARTS.map((part) => ({
+        id: part.id,
+        label: part.label,
+        summary: part.summary,
+        ...partProgress(part, stageContext, isStageFilled),
+        active: part.id === activePart.id,
+        disabled: entryStageForPart(part, stageContext, canVisitStage, isStageFilled) === null,
+    }));
+    const headerSteps = activePartStages.map((key) => ({
+        key,
+        label: STAGE_SHORT_LABELS[key],
+        status: stageStatus(key, { active: stage, filled: isStageFilled(key), visitable: canVisitStage(key) }),
+        hasDraft: key !== stage && hasStoredDraft(project.id, key),
+        lockedReason: lockedReason(key),
+    }));
+    const selectPart = (partId: string) => {
+        const part = ONBOARDING_PARTS.find((item) => item.id === partId);
+        const entry = part ? entryStageForPart(part, stageContext, canVisitStage, isStageFilled) : null;
+        if (entry) goToStage(entry);
+    };
+    const selectStep = (key: string) => {
+        if (isWizardStage(key) && canVisitStage(key)) goToStage(key);
+    };
+    const frame = {
+        stage,
+        eyebrow: `${activePart.label} · Paso ${stepIndex + 1} de ${activePartStages.length}`,
     };
 
     // Se muestra en TODAS las pestañas alcanzables mientras el scraping sigue
@@ -173,23 +211,25 @@ export const ProjectWizard = ({ projectId }: { projectId: string }) => {
     return (
         <AppShell projectName={project.name}>
             <div className="mb-5 flex items-center justify-between gap-3"><Button variant="ghost" asChild><Link to={isPlatformAdmin ? "/admin" : ONBOARDING_PATH}><ArrowLeft className="mr-2 h-4 w-4" />Volver</Link></Button><Badge variant={["base_context_complete", "ready_for_technical_review"].includes(project.status) ? "default" : "secondary"}>{STATUS_LABELS[project.status]}</Badge></div>
-            <WizardProgress stage={stage} stages={visibleStages} canVisitStage={canVisitStage} isStageFilled={isStageFilled} onSelectStage={setStage} />
+            <OnboardingPartsHeader parts={headerParts} steps={headerSteps} onSelectPart={selectPart} onSelectStep={selectStep} />
             {showBackgroundAnalysisBanner && <BackgroundAnalysisBanner run={project.latestRun} />}
-            {stage === "before_start" && <BeforeStartStep onContinue={() => setStage("sources")} />}
-            {stage === "sources" && <SourcesStep project={project} onStarted={() => setStage("internal")} />}
-            {stage === "processing" && <ProcessingStep project={project} onBack={() => setStage("sources")} onContinue={() => setStage("gaps")} />}
-            {stage === "gaps" && <GapsStep project={project} onContinue={() => setStage("internal")} />}
-            {stage === "internal" && <InternalStep project={project} onSaved={() => setStage("catalog")} />}
-            {stage === "catalog" && <CatalogStep project={project} onSaved={() => setStage("qualifying")} />}
-            {stage === "qualifying" && <QualifyingStep project={project} onSaved={() => setStage("objective")} />}
-            {stage === "objective" && <ObjectiveStep project={project} onSaved={(savedObjective) => setStage(savedObjective === "meetings" ? "agenda" : "locations")} />}
-            {stage === "locations" && (project.operationalObjective?.objective === "appointments" ? <LocationsStep project={project} onSaved={() => setStage("agenda")} /> : <AgendaStep project={project} onSaved={() => setStage("lead_fields")} />)}
-            {stage === "agenda" && <AgendaStep project={project} onSaved={() => setStage("lead_fields")} />}
-            {stage === "lead_fields" && <LeadFieldsStep project={project} onSaved={() => setStage("style")} />}
-            {stage === "style" && <StyleStep project={project} onSaved={() => setStage("generate")} />}
-            {stage === "generate" && <GenerateStep project={project} onReady={() => setStage(isPlatformAdmin ? "review" : "connect")} />}
-            {stage === "review" && <ReviewStep project={project} onContinue={() => setStage("connect")} />}
-            {stage === "connect" && <ConnectStep project={project} />}
+            <StepFrameProvider key={stage} value={frame}>
+                {stage === "before_start" && <BeforeStartStep onContinue={() => goToStage("sources")} />}
+                {stage === "sources" && <SourcesStep project={project} onStarted={() => goToStage("internal")} />}
+                {stage === "processing" && <ProcessingStep project={project} onBack={() => goToStage("sources")} onContinue={() => goToStage("gaps")} />}
+                {stage === "gaps" && <GapsStep project={project} onContinue={() => goToStage("internal")} />}
+                {stage === "internal" && <InternalStep project={project} onSaved={() => goToStage("catalog")} />}
+                {stage === "catalog" && <CatalogStep project={project} onSaved={() => goToStage("qualifying")} />}
+                {stage === "qualifying" && <QualifyingStep project={project} onSaved={() => goToStage("objective")} />}
+                {stage === "objective" && <ObjectiveStep project={project} onSaved={(savedObjective) => goToStage(savedObjective === "meetings" ? "agenda" : "locations")} />}
+                {stage === "locations" && (project.operationalObjective?.objective === "appointments" ? <LocationsStep project={project} onSaved={() => goToStage("agenda")} /> : <AgendaStep project={project} onSaved={() => goToStage("lead_fields")} />)}
+                {stage === "agenda" && <AgendaStep project={project} onSaved={() => goToStage("lead_fields")} />}
+                {stage === "lead_fields" && <LeadFieldsStep project={project} onSaved={() => goToStage("style")} />}
+                {stage === "style" && <StyleStep project={project} onSaved={() => goToStage("generate")} />}
+                {stage === "generate" && <GenerateStep project={project} onReady={() => goToStage(isPlatformAdmin ? "review" : "connect")} />}
+                {stage === "review" && <ReviewStep project={project} onContinue={() => goToStage("connect")} />}
+                {stage === "connect" && <ConnectStep project={project} />}
+            </StepFrameProvider>
         </AppShell>
     );
 };

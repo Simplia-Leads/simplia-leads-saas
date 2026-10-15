@@ -1,0 +1,177 @@
+/**
+ * The onboarding grouped as the business understands it: three parts on top
+ * (Tu negocio · Tu asistente · Conecta y activa), each with its steps.
+ *
+ * This is a presentation grouping only. The 15 wizard stages, their order,
+ * their save actions and their gating (canVisitStage / isStageFilled in
+ * ProjectWizard, assertBaseCompleted in onboarding-bre-api) are unchanged —
+ * see docs/onboarding-cliente/REDISENO_ONBOARDING_UI_UX.md.
+ */
+export type WizardStage =
+    | "before_start"
+    | "sources"
+    | "processing"
+    | "gaps"
+    | "internal"
+    | "catalog"
+    | "qualifying"
+    | "objective"
+    | "locations"
+    | "agenda"
+    | "lead_fields"
+    | "style"
+    | "generate"
+    | "review"
+    | "connect";
+
+export const WIZARD_STAGE_ORDER: WizardStage[] = [
+    "before_start",
+    "sources",
+    "processing",
+    "gaps",
+    "internal",
+    "catalog",
+    "qualifying",
+    "objective",
+    "locations",
+    "agenda",
+    "lead_fields",
+    "style",
+    "generate",
+    "review",
+    "connect",
+];
+
+export const isWizardStage = (value: unknown): value is WizardStage =>
+    typeof value === "string" && (WIZARD_STAGE_ORDER as string[]).includes(value);
+
+export type OnboardingPartId = "business" | "assistant" | "connect";
+
+export type OnboardingPart = {
+    id: OnboardingPartId;
+    label: string;
+    summary: string;
+    stages: WizardStage[];
+};
+
+export const ONBOARDING_PARTS: OnboardingPart[] = [
+    {
+        id: "business",
+        label: "Tu negocio",
+        summary: "Nos cuentas qué haces y qué vendes",
+        stages: ["before_start", "sources", "processing", "gaps", "internal", "catalog"],
+    },
+    {
+        id: "assistant",
+        label: "Tu asistente",
+        summary: "Cómo atenderá y agendará a tus clientes",
+        stages: ["qualifying", "objective", "locations", "agenda", "lead_fields", "style", "generate", "review"],
+    },
+    {
+        id: "connect",
+        label: "Conecta y activa",
+        summary: "Conectas tus cuentas y lo dejamos activo",
+        stages: ["connect"],
+    },
+];
+
+/** Short names shown in the step list (the long question lives in the step copy). */
+export const STAGE_SHORT_LABELS: Record<WizardStage, string> = {
+    before_start: "Bienvenida",
+    sources: "Tu web y redes",
+    processing: "Leyendo tu información",
+    gaps: "Revisa lo que encontramos",
+    internal: "Tus números de venta",
+    catalog: "Qué vendes",
+    qualifying: "Qué preguntar antes",
+    objective: "Qué quieres lograr",
+    locations: "Tus sedes",
+    agenda: "Reglas de tiempo",
+    lead_fields: "Datos que pedirá",
+    style: "Tono y emojis",
+    generate: "Revisa y crea",
+    review: "Revisión técnica",
+    connect: "Conecta tus cuentas",
+};
+
+/** Steps the business may skip without blocking anything that follows. */
+export const OPTIONAL_STAGES: ReadonlySet<WizardStage> = new Set(["qualifying"]);
+
+export const partForStage = (stage: WizardStage): OnboardingPart =>
+    ONBOARDING_PARTS.find((part) => part.stages.includes(stage)) ?? ONBOARDING_PARTS[0];
+
+export type StageContext = {
+    /** Stages the current viewer can see at all (review is platform-admin only). */
+    visibleStages: WizardStage[];
+    objective: "appointments" | "meetings" | null | undefined;
+};
+
+/**
+ * Whether a stage belongs to this business's path. "Sedes" only exists for
+ * in-person appointments; once the business picks online meetings it is not
+ * a pending task, it simply does not apply.
+ */
+export const isStageApplicable = (stage: WizardStage, context: StageContext): boolean => {
+    if (!context.visibleStages.includes(stage)) return false;
+    if (stage === "locations") return context.objective !== "meetings";
+    return true;
+};
+
+export const applicableStagesForPart = (part: OnboardingPart, context: StageContext): WizardStage[] =>
+    part.stages.filter((stage) => isStageApplicable(stage, context));
+
+export type StageStatus = "current" | "done" | "optional" | "available" | "locked";
+
+export const stageStatus = (
+    stage: WizardStage,
+    flags: { active: WizardStage; filled: boolean; visitable: boolean },
+): StageStatus => {
+    if (stage === flags.active) return "current";
+    if (flags.filled) return "done";
+    if (!flags.visitable) return "locked";
+    if (OPTIONAL_STAGES.has(stage)) return "optional";
+    return "available";
+};
+
+export const partProgress = (
+    part: OnboardingPart,
+    context: StageContext,
+    isFilled: (stage: WizardStage) => boolean,
+): { done: number; total: number } => {
+    const stages = applicableStagesForPart(part, context);
+    return { done: stages.filter(isFilled).length, total: stages.length };
+};
+
+/**
+ * Where clicking a part should land: the first step of that part the user can
+ * open and has not finished; if all are finished, its first open step.
+ */
+export const entryStageForPart = (
+    part: OnboardingPart,
+    context: StageContext,
+    canVisit: (stage: WizardStage) => boolean,
+    isFilled: (stage: WizardStage) => boolean,
+): WizardStage | null => {
+    const open = applicableStagesForPart(part, context).filter(canVisit);
+    return open.find((stage) => !isFilled(stage)) ?? open[0] ?? null;
+};
+
+/** Explains a locked step in plain words, instead of a silently disabled button. */
+export const lockedReason = (stage: WizardStage): string => {
+    switch (stage) {
+        case "processing": return "Se abre cuando agregues tu página web.";
+        case "gaps": return "Se abre cuando terminemos de leer tu información.";
+        case "internal": return "Se abre cuando agregues tu página web.";
+        case "catalog":
+        case "qualifying": return "Se abre cuando guardes tus números de venta.";
+        case "objective": return "Se abre cuando terminemos de preparar la información de tu negocio.";
+        case "locations": return "Se abre cuando elijas citas presenciales.";
+        case "agenda": return "Se abre cuando elijas qué quieres lograr.";
+        case "lead_fields": return "Se abre cuando guardes tus reglas de tiempo.";
+        case "style": return "Se abre cuando elijas los datos que pedirá tu asistente.";
+        case "generate": return "Se abre cuando elijas el tono de tu asistente.";
+        case "review":
+        case "connect": return "Se abre cuando crees tu asistente.";
+        default: return "Todavía no está disponible.";
+    }
+};

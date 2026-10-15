@@ -10,6 +10,10 @@ import { Textarea } from "@/components/ui/textarea";
 import { type ContextFieldV1, type OnboardingBreProjectV1, DYNAMIC_CONTEXT_FIELD_KEYS } from "@/features/onboarding-bre/domain/types";
 import { onboardingBreApiClient } from "@/features/onboarding-bre/infrastructure/OnboardingBreApiClient";
 import { projectKey, POLISHED_CARD_CLASS, IconBadge, LoadingOverlay, CATEGORY_LABELS, fieldLabel, toSpanishError, questionInputPlaceholder, questionFormatHelp, valueToText, editorValue, InfoSeal } from "@/features/onboarding-bre/ui/shared/wizardShared";
+import { useStepDraft } from "@/features/onboarding-bre/ui/shared/useStepDraft";
+import { StepFrame, draftStateOf } from "@/features/onboarding-bre/ui/shared/StepFrame";
+
+const NO_ANSWERS: Record<string, string> = {};
 
 export const ContextFieldCard = ({ projectId, field }: { projectId: string; field: ContextFieldV1 }) => {
     const queryClient = useQueryClient();
@@ -44,7 +48,10 @@ export const GapsStep = ({ project, onContinue }: { project: OnboardingBreProjec
     const queryClient = useQueryClient();
     const [totalQuestions] = useState(() => project.dynamicQuestions.length);
     const currentQuestion = project.dynamicQuestions[0];
-    const [answers, setAnswers] = useState<Record<string, string>>({});
+    // Answers typed but not yet saved survive leaving the step (useStepDraft).
+    const draft = useStepDraft<Record<string, string>>(project.id, "gaps", NO_ANSWERS);
+    const answers = draft.value;
+    const setAnswers = draft.setValue;
     useEffect(() => {
         if (!currentQuestion) return;
         setAnswers((current) => current[currentQuestion.fieldKey] !== undefined ? current : { ...current, [currentQuestion.fieldKey]: valueToText(currentQuestion.suggestedValue) });
@@ -60,12 +67,14 @@ export const GapsStep = ({ project, onContinue }: { project: OnboardingBreProjec
         mutationFn: ({ fieldKey, value, action }: { fieldKey: any; value: unknown; action: "confirm" | "correct" }) => onboardingBreApiClient.saveContextAnswer({ projectId: project.id, fieldKey, value, action }),
         onSuccess: (updated) => {
             queryClient.setQueryData(projectKey(project.id), updated);
+            draft.markSaved();
             toast.success("Respuesta guardada");
             if (updated.dynamicQuestions.length === 0) onContinue();
         },
         onError: (error) => toast.error(toSpanishError(error.message)),
     });
     if (!currentQuestion) return (
+        <StepFrame>
         <div className="space-y-6">
             <div className="flex items-center gap-3">
                 <IconBadge key="done" icon={CheckCircle2} variant="success" className="h-12 w-12 animate-scale-in rounded-full" iconClassName="h-6 w-6" />
@@ -88,18 +97,19 @@ export const GapsStep = ({ project, onContinue }: { project: OnboardingBreProjec
                     </AccordionItem>
                 </Accordion>
             )}
-            <div className="flex justify-end"><Button size="lg" onClick={onContinue}>Continuar a datos internos <ChevronRight className="ml-2 h-4 w-4" /></Button></div>
+            <div className="flex justify-end"><Button size="lg" onClick={onContinue}>Continuar con mis números de venta <ChevronRight className="ml-2 h-4 w-4" /></Button></div>
         </div>
+        </StepFrame>
     );
     const answeredCount = totalQuestions - project.dynamicQuestions.length;
     const hasSuggestion = currentQuestion.suggestedValue !== null && currentQuestion.suggestedValue !== undefined && currentQuestion.reason !== "not_found";
     const isSuggestionUnedited = hasSuggestion && (answers[currentQuestion.fieldKey] || "").trim() === valueToText(currentQuestion.suggestedValue).trim();
     return (
-        <div className="mx-auto max-w-2xl space-y-6 animate-fade-in">
+        <StepFrame draft={draftStateOf(draft)}>
+        <div className="space-y-6 animate-fade-in">
             {mutation.isPending && <LoadingOverlay label="Guardando respuesta..." />}
             <div>
-                <h2 className="text-2xl font-bold">Confirma tu información</h2>
-                <p className="mt-1 text-muted-foreground">Pregunta {answeredCount + 1} de {totalQuestions}</p>
+                <p className="font-semibold text-[#071D4F]">Pregunta {answeredCount + 1} de {totalQuestions}</p>
                 <div className="mt-3 h-2 w-full overflow-hidden rounded-full bg-muted"><div className="h-full rounded-full gradient-primary transition-all duration-500" style={{ width: `${(answeredCount / totalQuestions) * 100}%` }} /></div>
             </div>
             <Card key={currentQuestion.fieldKey} className="shadow-card animate-fade-in">
@@ -129,5 +139,6 @@ export const GapsStep = ({ project, onContinue }: { project: OnboardingBreProjec
                 </CardContent>
             </Card>
         </div>
+        </StepFrame>
     );
 };
