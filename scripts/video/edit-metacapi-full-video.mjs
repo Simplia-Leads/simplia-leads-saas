@@ -64,7 +64,17 @@ const CROP_EDGE = { w: 1920, h: 930, x: 0, y: 100 };
 const DATASET_ID_SIDEPANEL_PIXELATE = { x: 1675, y: 345, w: 160, h: 30 };
 const DATASET_ID_LIST_PIXELATE = { x: 455, y: 150, w: 110, h: 30 };
 const ADACCOUNT_DROPDOWN_PIXELATE = { x: 1745, y: 265, w: 140, h: 30 };
-const ALL_DATASET_ID_REGIONS = [DATASET_ID_SIDEPANEL_PIXELATE, DATASET_ID_LIST_PIXELATE, ADACCOUNT_DROPDOWN_PIXELATE];
+// Second real exposure found live 2026-10-15 (user screenshot at 0:15 in
+// this exact file): the same dropdown opens on the "Campaigns" page (Ads
+// Manager, before navigating to Datasets) at a different on-screen
+// position than the Datasets-page dropdown above — measured separately.
+const ADACCOUNT_DROPDOWN_CAMPAIGNS_PIXELATE = { x: 848, y: 316, w: 190, h: 34 };
+const ALL_DATASET_ID_REGIONS = [
+  DATASET_ID_SIDEPANEL_PIXELATE,
+  DATASET_ID_LIST_PIXELATE,
+  ADACCOUNT_DROPDOWN_PIXELATE,
+  ADACCOUNT_DROPDOWN_CAMPAIGNS_PIXELATE,
+];
 
 // New regions, specific to the Word-document segment — measured directly
 // against CROP_EDGE-relative full-resolution frames (see this script's

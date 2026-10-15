@@ -73,7 +73,19 @@ const DATASET_ID_LIST_PIXELATE = { x: 455, y: 150, w: 110, h: 30 };
 // line) — moved to y=265, verified by marker-overlay against the real
 // frame before trusting it.
 const ADACCOUNT_DROPDOWN_PIXELATE = { x: 1745, y: 265, w: 140, h: 30 };
-const ALL_DATASET_ID_REGIONS = [DATASET_ID_SIDEPANEL_PIXELATE, DATASET_ID_LIST_PIXELATE, ADACCOUNT_DROPDOWN_PIXELATE];
+// Second real exposure found live 2026-10-15 (user screenshot of the full
+// video at 0:15): the SAME dropdown opens again on the "Campaigns" page
+// (Ads Manager, before navigating to Datasets) — a different page header
+// than the Datasets page, so the dropdown panel renders at a different
+// on-screen position and the box above never covered it. Measured
+// separately via grid overlay on this page's own frame.
+const ADACCOUNT_DROPDOWN_CAMPAIGNS_PIXELATE = { x: 848, y: 316, w: 190, h: 34 };
+const ALL_DATASET_ID_REGIONS = [
+  DATASET_ID_SIDEPANEL_PIXELATE,
+  DATASET_ID_LIST_PIXELATE,
+  ADACCOUNT_DROPDOWN_PIXELATE,
+  ADACCOUNT_DROPDOWN_CAMPAIGNS_PIXELATE,
+];
 
 const simpleSteps = [
   {

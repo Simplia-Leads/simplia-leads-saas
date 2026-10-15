@@ -401,7 +401,7 @@
         <div class="slide-split-text">
 <section class="block">
     <div class="block-head"><span class="block-num">9</span><h2>Elige la implementación manual</h2></div>
-    <p>Esta vista resume el proceso: crear tus instrucciones personalizadas, implementar la API (tú o un desarrollador) y luego monitorear las métricas del evento desde Events Manager.</p>
+    <p>Esta vista resume el proceso: crear tus instrucciones personalizadas, implementar la API (tú o un desarrollador) y luego monitorear las métricas del evento desde Events Manager. Aquí haces scroll y habilitas los permisos relacionados con <strong>Schedule</strong> (el evento de agenda/cita) — el resultado debe quedar tal cual se ve en el siguiente paso.</p>
   </section>
         </div>
         <div class="slide-split-art"><img src="assets/metacapi-step7-implementacion-manual.png" alt="Pantalla real del resumen de implementación manual" loading="lazy"></div>
@@ -429,7 +429,7 @@
         <div class="slide-split-text">
 <section class="block">
     <div class="block-head"><span class="block-num">11</span><h2>"See Instructions"</h2></div>
-    <p>Meta te muestra la pantalla final antes de la parte técnica: puede enviarte las instrucciones personalizadas por correo, o puedes seguirlas tú mismo — es lo que harás en los siguientes pasos.</p>
+    <p>Meta te muestra la pantalla final antes de la parte técnica: puede enviarte las instrucciones personalizadas por correo, o puedes seguirlas tú mismo. Presiona <strong>"Open implementation guide"</strong>, al final de "Manually implement the API yourself" — es lo que harás en los siguientes pasos.</p>
   </section>
         </div>
         <div class="slide-split-art"><img src="assets/metacapi-step9-see-instructions.png" alt="Pantalla real See Instructions antes de la parte técnica" loading="lazy"></div>
@@ -442,11 +442,11 @@
       <div class="slide-split gif-step">
         <div class="slide-split-text">
 <section class="block">
-    <div class="block-head"><span class="block-num">12</span><h2>Abre la guía técnica de Meta</h2></div>
-    <p>"Using the Conversions API" te guía paso a paso para generar el access token y construir el envío — incluye "Generate an Access Token", "Set Up Events" y "Finish Implementation".</p>
+    <div class="block-head"><span class="block-num">12</span><h2>Presiona "Get Started"</h2></div>
+    <p>Se abre "Using the Conversions API", la guía técnica de Meta. Presiona el botón <strong>"Get Started"</strong> (Empezar) para entrar — desde aquí obtienes los valores que necesitas.</p>
   </section>
         </div>
-        <div class="slide-split-art"><img src="assets/metacapi-step10-guia-capi.png" alt="Pantalla real de la guía Using the Conversions API" loading="lazy"></div>
+        <div class="slide-split-art"><img src="assets/metacapi-step10-guia-capi.png" alt="Pantalla real de la guía Using the Conversions API con el botón Get Started" loading="lazy"></div>
       </div>
     </div>
   </section>
@@ -456,39 +456,11 @@
       <div class="slide-split gif-step">
         <div class="slide-split-text">
 <section class="block">
-    <div class="block-head"><span class="block-num">13</span><h2>Genera tu access token de prueba</h2></div>
-    <p>Sigue la guía hasta obtener tu <strong>access token</strong>. Con "Launch Test Events" puedes enviar eventos de prueba directo desde tu servidor para confirmar que Meta los recibe bien, antes de conectar algo real.</p>
+    <div class="block-head"><span class="block-num">13</span><h2>Genera tu access token</h2></div>
+    <p>Se abre la guía completa. Haz scroll hasta <strong>"Generate an Access Token"</strong> — ahí es donde se genera el token. Presiónalo, genera el token y <strong>guárdalo en un lugar seguro de inmediato</strong>: Meta no te lo vuelve a mostrar después.</p>
   </section>
         </div>
-        <div class="slide-split-art"><img src="assets/metacapi-step11-test-events.png" alt="Pantalla real de Test Your Events y Launch Test Events" loading="lazy"></div>
-      </div>
-    </div>
-  </section>
-
-  <section class="slide" data-title="Paso 12">
-    <div class="slide-inner">
-      <div class="slide-split gif-step">
-        <div class="slide-split-text">
-<section class="block">
-    <div class="block-head"><span class="block-num">14</span><h2>Construye y envía el request de prueba</h2></div>
-    <p>Con el Dataset ID y el access token ya en mano, se arma un POST contra la URL de Graph API del dataset (<code>https://graph.facebook.com/v20.0/{PIXEL_ID}/events</code>) y se envía desde Postman o n8n — un <code>200 OK</code> confirma que Meta lo recibió.</p>
-  </section>
-        </div>
-        <div class="slide-split-art"><img src="assets/metacapi-step12-postman-request.png" alt="Pantalla real de Postman enviando el request de prueba a Meta" loading="lazy"></div>
-      </div>
-    </div>
-  </section>
-
-  <section class="slide" data-title="Paso 13">
-    <div class="slide-inner">
-      <div class="slide-split gif-step">
-        <div class="slide-split-text">
-<section class="block">
-    <div class="block-head"><span class="block-num">15</span><h2>Confirma el evento en Overview</h2></div>
-    <p>De vuelta en Events Manager, el dataset ya muestra actividad recibida — esta es la misma pantalla que verás tú cuando tu propio asistente empiece a avisarle a Meta.</p>
-  </section>
-        </div>
-        <div class="slide-split-art"><img src="assets/metacapi-step13-overview-final.png" alt="Pantalla real confirmando el evento recibido en Overview" loading="lazy"></div>
+        <div class="slide-split-art"><img src="assets/metacapi-step11-generate-token.png" alt="Pantalla real de la guía con la sección Generate an Access Token" loading="lazy"></div>
       </div>
     </div>
   </section>
@@ -499,10 +471,10 @@
       <div class="slide-split">
         <div class="slide-split-text">
 <section class="block">
-    <div class="block-head"><span class="block-num">16</span><h2>Ya en SimpliaLeads</h2></div>
+    <div class="block-head"><span class="block-num">14</span><h2>Ya en SimpliaLeads</h2></div>
     <div class="steps">
       <div class="step"><span class="step-num">1</span><div><p>Entra a <a href="https://leads.simpliaconsulting.com/integraciones?tab=meta" target="_blank" rel="noreferrer"><strong>Integraciones → Meta Ads y CAPI → Meta CAPI</strong></a>.</p></div></div>
-      <div class="step"><span class="step-num">2</span><div><p>Pega el ID de tu dataset, tu token y tu sitio web. Puedes escribirlo como www.tunegocio.com; la plataforma añadirá https:// al guardar.</p></div></div>
+      <div class="step"><span class="step-num">2</span><div><p>Pega el ID de tu dataset, tu token y tu sitio web. Puedes escribirlo como www.tunegocio.com; la plataforma añadirá https:// al guardar.</p><p><strong>Sobre el token:</strong> puedes pegar directamente el mismo <strong>token permanente que generaste para Meta Ads</strong>, con los permisos que ya le diste ahí — es lo recomendado, así no mantienes dos tokens distintos.</p></div></div>
       <div class="step"><span class="step-num">3</span><div><p>Guarda y usa "Enviar prueba" con el código de Eventos de prueba del Administrador de eventos de Meta. Guardar la configuración no comprueba aún si Meta acepta el token.</p></div></div>
       <div class="step"><span class="step-num">4</span><div><p>Listo: desde ahora, cada cita que agenda tu asistente le avisa a Meta sola.</p></div></div>
     </div>
@@ -520,7 +492,7 @@
       <div class="slide-split">
         <div class="slide-split-text">
 <section class="block">
-    <div class="block-head"><span class="block-num">17</span><h2>Dudas comunes</h2></div>
+    <div class="block-head"><span class="block-num">15</span><h2>Dudas comunes</h2></div>
     <div class="faq">
       <div class="faq-item"><p class="faq-q">¿Qué es la "calidad de coincidencia" (Event Match Quality)?</p><p class="faq-a">Un puntaje de 0 a 10 que indica qué tan bien Meta pudo relacionar el evento con una persona real. Empezar solo con el correo del lead ya da una calidad media — mejora si más adelante se agregan más datos.</p></div>
       <div class="faq-item"><p class="faq-q">¿Por qué no veo el evento de inmediato?</p><p class="faq-a">Meta puede tardar unos minutos en reflejarlo dentro de Events Manager, en la pestaña de eventos de prueba o en el resumen general.</p></div>
@@ -537,7 +509,7 @@
   <section class="slide" data-title="Video completo">
     <div class="slide-inner">
 <section class="block">
-    <div class="block-head"><span class="block-num">18</span><h2>¿Prefieres verlo de corrido?</h2></div>
+    <div class="block-head"><span class="block-num">16</span><h2>¿Prefieres verlo de corrido?</h2></div>
     <p>La grabación completa, de principio a fin, con audio.</p>
   </section>
   <video class="full-video" src="assets/metacapi-completo.mp4" controls preload="metadata"></video>

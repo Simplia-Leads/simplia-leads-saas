@@ -240,6 +240,18 @@ de imágenes disponible en este entorno, así que **ninguna imagen es inventada*
   - La diapositiva "Pasos" original (4 pasos del lado de SimpliaLeads: pegar credenciales, guardar, probar, listo) **se mantiene intacta** — describe una parte distinta del recorrido (la configuración dentro de SimpliaLeads, no dentro de Meta) que el documento de Meta nunca cubre, así que no era redundante y no se tocó.
   - `GUIA_META_CAPI.html` pasa de 9 a **20 diapositivas** (2 pasos en GIF ya existentes + 11 pasos nuevos en captura estática + el resto sin cambios).
 
+**v17 (2026-10-15 — cuarta ronda sobre Meta CAPI, revisando el artifact ya publicado):**
+
+- **Tercera aparición del Ad Account ID, encontrada por el usuario en el video completo al 0:15**: el mismo desplegable de cuenta se abre también en la página **"Campaigns"** de Ads Manager (antes de navegar a Datasets), y ahí el panel renderiza en una posición distinta a la de la página Datasets — por eso el recuadro calibrado en v15 (sobre la página Datasets) nunca lo tocaba. **Lección que ya se repite tres veces en esta serie: un mismo elemento de UI en páginas distintas NO comparte coordenadas; cada página necesita su propia medición.** Medido con rejilla sobre el fotograma propio de esa página y pre-verificado con un marcador `drawbox` antes de regenerar (en vez de regenerar y medir después, como en los dos intentos previos que quedaron cortos): primero a `x:886` reveló 8 de 15 dígitos (más de la mitad, viola la política), corregido a `x:848` → solo 4 dígitos visibles.
+- **Dos diapositivas eliminadas por decisión del usuario**: "Construye y envía el request de prueba" (Postman) y "Confirma el evento en Overview" — las dos que más censura necesitaban, retiradas por no aportar valor para el cliente final. Sus imágenes (`metacapi-step12-postman-request.png`, `metacapi-step13-overview-final.png`) se borraron del repo y del artifact.
+- **Cuatro pasos reescritos para decir qué botón presionar**, que es lo que faltaba:
+  - Paso 9 ("implementación manual"): ahora dice que ahí se hace scroll y se habilitan los permisos de **Schedule** (el evento de agenda), y que el resultado debe quedar como se ve en el paso siguiente.
+  - Paso 11 ("See Instructions"): la captura se **re-recortó más alta** para que se vea el enlace **"Open implementation guide"** al final del bloque "Manually implement the API yourself", y el texto ahora indica presionarlo.
+  - Paso 12: la imagen se **cambió** por la que muestra el botón **"Get Started"** de la guía "Using the Conversions API", y el texto indica presionarlo.
+  - Paso 13: la imagen se **cambió** por la del menú lateral de la guía (donde aparece **"Generate an Access Token"**) y el texto explica hacer scroll hasta ahí, generarlo, y **guardarlo de inmediato porque Meta no lo vuelve a mostrar** — el mismo patrón que el Client Secret de Azure en la guía de Outlook.
+- **La recomendación de reutilizar el token permanente de Meta Ads** (que ya estaba en Requisitos desde v13) ahora se repite también en el paso "Ya en SimpliaLeads", justo donde el cliente pega el token — que es el momento en que realmente decide cuál usar.
+- `GUIA_META_CAPI.html` queda en **18 diapositivas**.
+
 Estas **no reemplazan** la documentación operativa existente — la resumen para
 el cliente. La fuente de verdad técnica sigue siendo:
 
