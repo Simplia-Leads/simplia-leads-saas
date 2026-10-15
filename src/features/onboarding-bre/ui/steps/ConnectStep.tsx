@@ -7,6 +7,7 @@ import { useAuth } from "@/context/useAuth";
 import { fetchNotificationSettings, saveNotificationSettings, type OrganizationNotificationSettings } from "@/infrastructure/supabase/OrganizationSettingsClient";
 import { getIntegrationsStatus, requestActivation, saveGoogleCalendarCredential, saveMicrosoftCredential, savePendingMetaAds, savePendingMetaCapi, setIntegrationProviders, type OrganizationIntegrationsStatus } from "@/infrastructure/supabase/OrganizationIntegrationsClient";
 import { MetaWhatsAppAttributionInfo } from "@/components/meta/MetaWhatsAppAttributionInfo";
+import { IntegrationGuideButton } from "@/shared/ui/integration-guide/IntegrationGuideButton";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -56,9 +57,9 @@ export const MetaAdsCard = ({
                     </CardTitle>
                     <CardDescription>
                         Solo si anuncias en Meta: trae el rendimiento de tus campañas al dashboard. Necesitas el ID de
-                        cuenta publicitaria y un token de larga duración.{" "}
-                        <a href="https://www.loom.com/share/6f4e3e48acad444b86f8cb24f644701b" target="_blank" rel="noreferrer" className="underline">Ver video guía</a>
+                        cuenta publicitaria y un token de larga duración.
                     </CardDescription>
+                    <IntegrationGuideButton guideId="meta-ads" className="mt-2 self-start" />
                 </CardHeader>
                 <CardContent className="space-y-3">
                     {configured && (
@@ -129,11 +130,11 @@ export const MetaCapiCard = ({
                     </CardTitle>
                     <CardDescription>
                         Solo si anuncias en Meta: avisa a Meta cuando un lead agenda o compra. Necesitas el Dataset ID
-                        de Conversions API — reutiliza el mismo token de arriba.{" "}
-                        <a href="https://www.loom.com/share/84096970899c429e84343a47f8c67c7a" target="_blank" rel="noreferrer" className="underline">Ver video guía</a>
+                        de Conversions API — reutiliza el mismo token de arriba.
                         {!adsConfigured && " · Guarda primero Meta Ads Insights (el token)."}
                         {!websiteUrl && " · Este proyecto no tiene sitio web registrado en Fuentes."}
                     </CardDescription>
+                    <IntegrationGuideButton guideId="meta-capi" className="mt-2 self-start" />
                 </CardHeader>
                 <CardContent className="space-y-3">
                     {configured && (

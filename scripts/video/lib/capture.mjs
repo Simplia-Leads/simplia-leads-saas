@@ -42,17 +42,27 @@ const projectRefFrom = (supabaseUrl) => new URL(supabaseUrl).hostname.split(".")
 
 /**
  * Registers an init script so the app's own Supabase client finds a valid
- * session in localStorage the instant it boots — no login form, no
- * `page.fill`, so a UI redesign of the login screen can never break capture.
+ * session the instant it boots — no login form, no `page.fill`, so a UI
+ * redesign of the login screen can never break capture.
+ *
+ * Since 2026-09-30 the app keeps auth in **sessionStorage** under a per-tab
+ * key `sb-<tab-id>-auth-token`, the tab id itself cached in sessionStorage as
+ * `sl-tab-id` (src/lib/supabase.ts, docs/operacion/SESION_POR_PESTANA.md).
+ * Injecting only the old localStorage `sb-<project-ref>-auth-token` key —
+ * what this helper did until 2026-10-15 — silently left every capture on the
+ * login screen. Both are written: the legacy key is harmless.
  */
 export const injectSupabaseSession = async (context, supabaseUrl, session) => {
-    const storageKey = `sb-${projectRefFrom(supabaseUrl)}-auth-token`;
+    const legacyKey = `sb-${projectRefFrom(supabaseUrl)}-auth-token`;
     const serialized = JSON.stringify(session);
     await context.addInitScript(
-        ({ key, value }) => {
-            window.localStorage.setItem(key, value);
+        ({ legacy, value }) => {
+            const tabId = "capture-tab";
+            window.sessionStorage.setItem("sl-tab-id", tabId);
+            window.sessionStorage.setItem(`sb-${tabId}-auth-token`, value);
+            window.localStorage.setItem(legacy, value);
         },
-        { key: storageKey, value: serialized },
+        { legacy: legacyKey, value: serialized },
     );
 };
 

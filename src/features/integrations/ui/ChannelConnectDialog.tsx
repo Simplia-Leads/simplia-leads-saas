@@ -20,6 +20,8 @@ import {
     createWhatsappChannel,
 } from "@/infrastructure/supabase/OrganizationIntegrationsClient";
 import type { ChannelSlug } from "@/domain/channels/channelCatalog";
+import { IntegrationGuideButton } from "@/shared/ui/integration-guide/IntegrationGuideButton";
+import { guideIdForChannel } from "@/shared/integration-guides/channelGuides";
 
 interface ChannelConnectDialogProps {
     slug: ChannelSlug;
@@ -125,6 +127,9 @@ export const ChannelConnectDialog = ({ slug, label, open, onOpenChange, onConnec
                             {slug === "web_widget" && "Indica la dirección de tu página y te daremos el fragmento de código para instalarlo."}
                             {slug === "whatsapp" && "Necesitas una cuenta de WhatsApp Business con Meta Cloud API. Copia los datos desde tu panel de Meta for Developers."}
                         </DialogDescription>
+                        {guideIdForChannel(slug) && (
+                            <IntegrationGuideButton guideId={guideIdForChannel(slug)!} label="¿Primera vez? Ver guía paso a paso" variant="link" className="h-auto justify-start p-0" />
+                        )}
                     </DialogHeader>
 
                     <div className="min-h-0 flex-1 space-y-4 overflow-y-auto py-2">

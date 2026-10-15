@@ -8,6 +8,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { PasswordInput } from "@/shared/ui/forms/PasswordInput";
+import { IntegrationGuideButton } from "@/shared/ui/integration-guide/IntegrationGuideButton";
 import { useChatwootAccountId } from "@/hooks/useChatwootAccountId";
 import { useMetaAdsCampaignConfig } from "@/hooks/useMetaAdsCampaignConfig";
 
@@ -95,9 +96,9 @@ export const MetaAdsConfigCard = () => {
                         </CardTitle>
                         <CardDescription>
                             Conecta tu cuenta publicitaria para ver el rendimiento de tus campañas de Meta dentro del
-                            dashboard, en la pestaña Tendencias.{" "}
-                            <a href="https://www.loom.com/share/6f4e3e48acad444b86f8cb24f644701b" target="_blank" rel="noreferrer" className="underline">Ver video guía</a>
+                            dashboard, en la pestaña Tendencias.
                         </CardDescription>
+                        <IntegrationGuideButton guideId="meta-ads" className="mt-2 self-start" />
                     </div>
                     <Badge variant={config?.configured ? "default" : "outline"}>
                         {config?.configured ? "Configurado" : "Sin configurar"}

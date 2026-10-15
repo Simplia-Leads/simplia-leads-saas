@@ -1,0 +1,53 @@
+import type { GuideMediaManifest, GuideMediaRef, ResolvedGuideMedia } from "./types";
+
+/**
+ * Public host of the guide media. Same Cloudflare R2 bucket and custom
+ * domain the Help Center videos already use (see
+ * docs/help-center/PRODUCCION_DE_VIDEOS.md), under a versioned prefix so
+ * every object can be cached as immutable.
+ */
+export const GUIDE_MEDIA_HOST = "https://videos.simpliaconsulting.com";
+
+/**
+ * Maps an original asset name (as written in the guide decks, e.g.
+ * `whatsapp-step1-abrir-integraciones.gif`) to the optimized files the app
+ * actually loads. Returns null when the manifest has no entry, so a missing
+ * file degrades to "no media" instead of a broken player.
+ */
+export const resolveGuideMedia = (
+    manifest: GuideMediaManifest,
+    ref: GuideMediaRef | null | undefined,
+): ResolvedGuideMedia | null => {
+    if (!ref) return null;
+    const item = manifest.items[ref.src];
+    if (!item) return null;
+    const url = (file: string) => `${GUIDE_MEDIA_HOST}/${manifest.prefix}/${file}`;
+    if (item.kind === "clip" && item.poster && (item.webm || item.mp4)) {
+        const sources = [
+            item.webm ? { src: url(item.webm), type: "video/webm" } : null,
+            item.mp4 ? { src: url(item.mp4), type: "video/mp4" } : null,
+        ].filter((source): source is { src: string; type: string } => source !== null);
+        return { kind: "clip", sources, poster: url(item.poster), width: item.width, height: item.height, alt: ref.alt };
+    }
+    if (item.kind === "video" && item.mp4 && item.poster) {
+        return {
+            kind: "video",
+            src: url(item.mp4),
+            poster: url(item.poster),
+            width: item.width,
+            height: item.height,
+            duration: item.duration ?? null,
+            alt: ref.alt,
+        };
+    }
+    if (item.kind === "image" && item.webp) {
+        return { kind: "image", src: url(item.webp), width: item.width, height: item.height, alt: ref.alt };
+    }
+    return null;
+};
+
+/** A still image for any media kind (clip/video posters, or the image itself). */
+export const guideMediaStill = (media: ResolvedGuideMedia | null): string | null => {
+    if (!media) return null;
+    return media.kind === "image" ? media.src : media.poster;
+};

@@ -5,6 +5,8 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { PlanLockedOverlay } from "@/shared/ui/PlanLockedOverlay";
+import { IntegrationGuideButton } from "@/shared/ui/integration-guide/IntegrationGuideButton";
+import { guideIdForChannel } from "@/shared/integration-guides/channelGuides";
 import { deleteChannel, type ChatwootChannel } from "@/infrastructure/supabase/OrganizationIntegrationsClient";
 import type { ChannelSlug } from "@/domain/channels/channelCatalog";
 import type { ChannelCardModel } from "../model/integrationsModel";
@@ -43,6 +45,7 @@ const ChannelCardContent = ({ model, onChanged, onWidgetSnippet }: ChannelCardPr
     const Icon = CHANNEL_ICONS[entry.slug];
     const selfService = entry.connection === "self_service";
     const isHandoff = isOauthHandoffChannel(entry.slug);
+    const guideId = guideIdForChannel(entry.slug);
 
     const handleDelete = async (channel: ChatwootChannel) => {
         setDeletingId(channel.id);
@@ -124,6 +127,7 @@ const ChannelCardContent = ({ model, onChanged, onWidgetSnippet }: ChannelCardPr
                         o ingresa tus credenciales de Meta Cloud API manualmente
                     </Button>
                 )}
+                {guideId && <IntegrationGuideButton guideId={guideId} className="self-start" />}
             </CardHeader>
 
             <CardContent className="space-y-2">

@@ -108,6 +108,7 @@ scripts/qa/.locks/
 # porque vive en Cloudflare R2 — ver docs/help-center/PRODUCCION_DE_VIDEOS.md.
 scripts/video/.cache/
 scripts/video/out/
+scripts/guides/out/
 
 # Salida de `npm run coverage` (c8) — se regenera en cada corrida.
 /coverage/

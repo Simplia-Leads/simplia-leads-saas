@@ -15,6 +15,8 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { prepareChannelOauthHandoff, claimChannelOauthHandoff } from "@/infrastructure/supabase/OrganizationIntegrationsClient";
 import type { ChannelSlug } from "@/domain/channels/channelCatalog";
+import { IntegrationGuideButton } from "@/shared/ui/integration-guide/IntegrationGuideButton";
+import { guideIdForChannel } from "@/shared/integration-guides/channelGuides";
 
 interface ChannelOAuthHandoffDialogProps {
     slug: ChannelSlug;
@@ -109,6 +111,9 @@ export const ChannelOAuthHandoffDialog = ({ slug, label, open, onOpenChange, onC
                     <DialogDescription>
                         {label} se conecta iniciando sesión con tu propia cuenta — se abre una pestaña nueva para eso.
                     </DialogDescription>
+                    {guideIdForChannel(slug) && (
+                        <IntegrationGuideButton guideId={guideIdForChannel(slug)!} label="¿Primera vez? Ver guía paso a paso" variant="link" className="h-auto justify-start p-0" />
+                    )}
                 </DialogHeader>
 
                 <div className="min-h-0 flex-1 space-y-4 overflow-y-auto py-2 text-sm">

@@ -10,6 +10,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { PasswordInput } from "@/shared/ui/forms/PasswordInput";
+import { IntegrationGuideButton } from "@/shared/ui/integration-guide/IntegrationGuideButton";
 import { getGuayaquilDateString } from "@/lib/guayaquilTime";
 import { useChatwootAccountId } from "@/hooks/useChatwootAccountId";
 import { useMetaCapiConfig } from "@/hooks/useMetaCapiConfig";
@@ -212,9 +213,9 @@ export const MetaCapiConfigCard = () => {
                         </CardTitle>
                         <CardDescription>
                             Avisa a Meta cada vez que un lead agenda una cita o cierra una venta, para que tus campañas
-                            aprendan a buscar clientes parecidos. Los datos del contacto viajan cifrados.{" "}
-                            <a href="https://www.loom.com/share/84096970899c429e84343a47f8c67c7a" target="_blank" rel="noreferrer" className="underline">Ver video guía</a>
+                            aprendan a buscar clientes parecidos. Los datos del contacto viajan cifrados.
                         </CardDescription>
+                        <IntegrationGuideButton guideId="meta-capi" className="mt-2 self-start" />
                     </div>
                     <div className="flex flex-wrap items-center gap-2">
                         <Badge variant={effectiveConfig.configured ? "default" : "outline"}>

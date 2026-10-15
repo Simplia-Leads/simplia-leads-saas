@@ -8,6 +8,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { PasswordInput } from "@/shared/ui/forms/PasswordInput";
+import { IntegrationGuideButton } from "@/shared/ui/integration-guide/IntegrationGuideButton";
 
 export type EmailCalendarProvider = "google" | "microsoft";
 
@@ -57,9 +58,9 @@ export const GoogleCalendarIntegrationCard = ({
                 <CardDescription>
                     {objective === "meetings"
                         ? "Crea tu propio cliente OAuth2 de Google Cloud y comparte su Client ID y Client Secret. Habilita Google Calendar API y Gmail API en el mismo proyecto para que el asistente envíe correos desde Gmail a cualquier destinatario y, si eliges Google como calendario, cree eventos con Google Meet."
-                        : "Crea tu propio cliente OAuth2 de Google Cloud y comparte su Client ID y Client Secret. Para este objetivo, Google se usa como cuenta de Gmail desde la que el asistente envia correos a cualquier destinatario."}{" "}
-                    <a href="https://www.loom.com/share/55209fcdd3624b5ebe2bd6494ae81747" target="_blank" rel="noreferrer" className="underline">Ver video guía</a>
+                        : "Crea tu propio cliente OAuth2 de Google Cloud y comparte su Client ID y Client Secret. Para este objetivo, Google se usa como cuenta de Gmail desde la que el asistente envia correos a cualquier destinatario."}
                 </CardDescription>
+                <IntegrationGuideButton guideId="gmail" className="self-start" />
             </CardHeader>
             <CardContent className="space-y-3">
                 {configured && (
@@ -161,9 +162,9 @@ export const MicrosoftIntegrationCard = ({
                 <CardDescription>
                     {objective === "meetings"
                         ? "Crea una aplicación en Azure como plataforma Web, registra el Redirect URL y pega el Tenant ID, Application Client ID y el Client Secret Value. El asistente puede enviar correos desde Outlook a cualquier destinatario y, si eliges Microsoft como calendario, crear reuniones con Teams."
-                        : "Crea una aplicación en Azure como plataforma Web, registra el Redirect URL y pega el Tenant ID, Application Client ID y el Client Secret Value. Para este objetivo, Microsoft se usa como cuenta de Outlook desde la que el asistente envia correos a cualquier destinatario."}{" "}
-                    <a href="https://www.loom.com/share/ca4d5fcf042c40f8bac497715a183942" target="_blank" rel="noreferrer" className="underline">Ver video guía</a>
+                        : "Crea una aplicación en Azure como plataforma Web, registra el Redirect URL y pega el Tenant ID, Application Client ID y el Client Secret Value. Para este objetivo, Microsoft se usa como cuenta de Outlook desde la que el asistente envia correos a cualquier destinatario."}
                 </CardDescription>
+                <IntegrationGuideButton guideId="outlook" className="self-start" />
             </CardHeader>
             <CardContent className="space-y-3">
                 {configured && (
