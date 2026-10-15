@@ -78,4 +78,12 @@ assert.equal(calc.calculateCac(0, 0, 10), null, "no spend, no CAC");
 assert.equal(calc.calculateCac(1000, 500, 0), null);
 assert.equal(calc.calculateAverageTicket(100, 3), 33.33, "rounded to cents");
 
+// --- Recorded clips: an objective-specific clip wins, the shared one is the fallback.
+const media = jiti("../../src/features/onboarding-bre/model/onboardingMediaManifest.ts");
+const fakeManifest = { version: "v1", prefix: "x", items: { "agenda/main": {}, "agenda/main@meetings": {}, "internal/ticket": {} } };
+assert.equal(media.resolveOnboardingMediaKey(fakeManifest, "agenda", null, "meetings"), "agenda/main@meetings");
+assert.equal(media.resolveOnboardingMediaKey(fakeManifest, "agenda", "", "appointments"), "agenda/main", "falls back to the shared clip");
+assert.equal(media.resolveOnboardingMediaKey(fakeManifest, "internal", "ticket", null), "internal/ticket");
+assert.equal(media.resolveOnboardingMediaKey(fakeManifest, "style", null, "meetings"), null, "no clip, simulated example only");
+
 console.log("onboardingStageParts: OK");

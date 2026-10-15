@@ -197,6 +197,7 @@ export const ProjectWizard = ({ projectId }: { projectId: string }) => {
     };
     const frame = {
         stage,
+        objective: project.operationalObjective?.objective ?? null,
         eyebrow: `${activePart.label} · Paso ${stepIndex + 1} de ${activePartStages.length}`,
     };
 

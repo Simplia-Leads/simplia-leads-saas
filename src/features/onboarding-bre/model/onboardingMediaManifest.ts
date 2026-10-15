@@ -5,13 +5,13 @@ import type { GuideMediaManifest } from "@/shared/integration-guides/types";
  * `<stage>/<sub-module>` (`main` when the step has no sub-modules), e.g.
  * `internal/ticket` or `style/main`.
  *
- * Empty on purpose until the recordings are produced (doc
- * REDISENO_ONBOARDING_UI_UX.md §8 — a new test business walked through the
- * finished UI, approved first because it spends OpenAI). Until then every
- * step shows its simulated example. Filling this object is the only change
- * needed: StepFrame already renders a clip when its key exists here. Same
- * shape and pipeline as the integration guides (scripts/guides/), under the
- * `guias/v1/onboarding` prefix.
+ * A screen that looks different for citas and reuniones (agenda, lead
+ * fields, the summary…) can carry an objective-specific clip with an
+ * `@appointments` / `@meetings` suffix; it wins over the shared key, which
+ * stays the fallback. Recorded with two fictitious test businesses (doc
+ * REDISENO_ONBOARDING_UI_UX.md §8). Same shape and pipeline as the
+ * integration guides (scripts/guides/), under the `guias/v1/onboarding`
+ * prefix. While a key is missing, the step shows only its simulated example.
  */
 export const ONBOARDING_MEDIA_MANIFEST: GuideMediaManifest = {
     version: "v1",
@@ -19,4 +19,18 @@ export const ONBOARDING_MEDIA_MANIFEST: GuideMediaManifest = {
     items: {},
 };
 
+export type OnboardingObjective = "appointments" | "meetings";
+
 export const onboardingMediaKey = (stage: string, sub: string | null | undefined) => `${stage}/${sub || "main"}`;
+
+/** Most specific recorded clip for this screen, or null when none exists. */
+export const resolveOnboardingMediaKey = (
+    manifest: GuideMediaManifest,
+    stage: string,
+    sub: string | null | undefined,
+    objective: OnboardingObjective | null | undefined,
+): string | null => {
+    const base = onboardingMediaKey(stage, sub);
+    const candidates = objective ? [`${base}@${objective}`, base] : [base];
+    return candidates.find((key) => Boolean(manifest.items[key])) ?? null;
+};

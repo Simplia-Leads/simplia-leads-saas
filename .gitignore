@@ -112,3 +112,4 @@ scripts/guides/out/
 
 # Salida de `npm run coverage` (c8) — se regenera en cada corrida.
 /coverage/
+scripts/onboarding-demo/out/
