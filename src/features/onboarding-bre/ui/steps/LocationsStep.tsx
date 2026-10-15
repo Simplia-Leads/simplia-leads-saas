@@ -13,6 +13,8 @@ import { type BreLocationV1, type BreWeeklyHourV1, type OnboardingBreProjectV1 }
 import { onboardingBreApiClient } from "@/features/onboarding-bre/infrastructure/OnboardingBreApiClient";
 import { WEEKDAY_LABELS, buildSuggestedLocationsFromContext, emptyAgendaConfig, emptyLocation, formatWeeklyHours, hydrateLocationForEditor, validateLocations } from "@/features/onboarding-bre/model/onboardingBreModel";
 import { projectKey, POLISHED_CARD_CLASS, IconBadge, staggerDelay, LoadingOverlay, toSpanishError, singularLocationLabel } from "@/features/onboarding-bre/ui/shared/wizardShared";
+import { useStepDraft } from "@/features/onboarding-bre/ui/shared/useStepDraft";
+import { StepFrame, draftStateOf } from "@/features/onboarding-bre/ui/shared/StepFrame";
 
 export const summarizeSchedule = (weeklyHours?: BreWeeklyHourV1[] | null) => {
     const enabled = (weeklyHours || []).filter((item) => item.enabled);
@@ -29,7 +31,9 @@ export const LocationsStep = ({ project, onSaved }: { project: OnboardingBreProj
     const suggestedLocations = project.locations.length
         ? project.locations.map(hydrateLocationForEditor)
         : buildSuggestedLocationsFromContext(project.contextFields).map(hydrateLocationForEditor);
-    const [locations, setLocations] = useState<BreLocationV1[]>(suggestedLocations.length ? suggestedLocations : [emptyLocation()]);
+    const draft = useStepDraft<BreLocationV1[]>(project.id, "locations", suggestedLocations.length ? suggestedLocations : [emptyLocation()]);
+    const locations = draft.value;
+    const setLocations = draft.setValue;
     const [openLocation, setOpenLocation] = useState<string>("0");
     const [errors, setErrors] = useState<string[]>([]);
     const mutation = useMutation({
@@ -43,8 +47,9 @@ export const LocationsStep = ({ project, onSaved }: { project: OnboardingBreProj
             })),
         }),
         onSuccess: (updated) => {
+            draft.markSaved();
             queryClient.setQueryData(projectKey(project.id), updated);
-            toast.success("Sedes guardadas y enriquecidas");
+            toast.success("Sedes guardadas");
             onSaved();
         },
         onError: (error) => toast.error(toSpanishError(error.message)),
@@ -63,11 +68,20 @@ export const LocationsStep = ({ project, onSaved }: { project: OnboardingBreProj
             weeklyHours: weeklyHours.map((hour, currentHourIndex) => currentHourIndex === hourIndex ? { ...hour, ...patch } : hour),
         };
     }));
+    // Copies the first open day's hours to every other open day of the same
+    // location — the most common case, without typing them seven times.
+    const copyFirstDayHours = (locationIndex: number) => setLocations((current) => current.map((location, itemIndex) => {
+        if (itemIndex !== locationIndex) return location;
+        const hours = location.weeklyHours || [];
+        const first = hours.find((hour) => hour.enabled);
+        if (!first) return location;
+        return { ...location, weeklyHours: hours.map((hour) => hour.enabled ? { ...hour, startTime: first.startTime, endTime: first.endTime } : hour) };
+    }));
     return (
+        <StepFrame draft={draftStateOf(draft)} wide>
         <div className="space-y-6">
             {mutation.isPending && <LoadingOverlay label="Guardando sedes..." />}
-            <div><h2 className="text-2xl font-bold">Sedes para citas</h2><p className="mt-1 text-muted-foreground">Confirma todas tus ubicaciones reales. Las que sugerimos abajo son solo una referencia inicial; aquí defines la información final.</p></div>
-            <Alert><MapPin className="h-4 w-4" /><AlertTitle>Preparamos cada sede automáticamente</AlertTitle><AlertDescription>Después de guardar, tu asistente aprende a reconocer cada sede por nombre, ciudad y frases comunes que usan tus clientes.</AlertDescription></Alert>
+            <p className="text-sm text-muted-foreground">Abre una sede a la vez y confirma su nombre, dirección y horario. Al guardar, tu asistente aprende a reconocer cada sede por nombre, ciudad y las frases que usan tus clientes.</p>
             {!project.locations.length && suggestedLocations.length > 0 && (
                 <Alert>
                     <CheckCircle2 className="h-4 w-4" />
@@ -122,7 +136,12 @@ export const LocationsStep = ({ project, onSaved }: { project: OnboardingBreProj
                                             </div>
                                         ))}
                                     </div>
-                                    <Textarea value={location.scheduleNotes || ""} onChange={(event) => updateLocation(index, { scheduleNotes: event.target.value })} placeholder="Notas opcionales por sede: feriados, almuerzo, atención solo con cita previa, etc." />
+                                    {(location.weeklyHours || []).filter((hour) => hour.enabled).length > 1 && (
+                                        <Button type="button" variant="link" size="sm" className="h-auto p-0" onClick={() => copyFirstDayHours(index)}>
+                                            Usar el horario del primer día en todos los días marcados
+                                        </Button>
+                                    )}
+                                    <Textarea aria-label="Notas del horario de esta sede" value={location.scheduleNotes || ""} onChange={(event) => updateLocation(index, { scheduleNotes: event.target.value })} placeholder="Notas opcionales por sede: feriados, almuerzo, atención solo con cita previa, etc." />
                                 </div>
                             </div>
                         </AccordionContent>
@@ -130,7 +149,8 @@ export const LocationsStep = ({ project, onSaved }: { project: OnboardingBreProj
                 ))}
             </Accordion>
             {errors.length > 0 && <Alert variant="destructive"><AlertCircle className="h-4 w-4" /><AlertTitle>Revisa las sedes</AlertTitle><AlertDescription>{errors.join(" ")}</AlertDescription></Alert>}
-            <div className="flex flex-col gap-3 sm:flex-row sm:justify-between"><Button variant="outline" onClick={() => setLocations((current) => { setOpenLocation(String(current.length)); return [...current, emptyLocation()]; })}><Plus className="mr-2 h-4 w-4" />Agregar sede</Button><Button size="lg" disabled={mutation.isPending} onClick={submit}>{mutation.isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Save className="mr-2 h-4 w-4" />}Guardar sedes</Button></div>
+            <div className="flex flex-col gap-3 sm:flex-row sm:justify-between"><Button variant="outline" onClick={() => setLocations((current) => { setOpenLocation(String(current.length)); return [...current, emptyLocation()]; })}><Plus className="mr-2 h-4 w-4" />Agregar sede</Button><Button size="lg" disabled={mutation.isPending} onClick={submit}>{mutation.isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Save className="mr-2 h-4 w-4" />}Guardar mis sedes</Button></div>
         </div>
+        </StepFrame>
     );
 };

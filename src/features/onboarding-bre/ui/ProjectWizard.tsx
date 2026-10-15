@@ -226,7 +226,7 @@ export const ProjectWizard = ({ projectId }: { projectId: string }) => {
                 {stage === "agenda" && <AgendaStep project={project} onSaved={() => goToStage("lead_fields")} />}
                 {stage === "lead_fields" && <LeadFieldsStep project={project} onSaved={() => goToStage("style")} />}
                 {stage === "style" && <StyleStep project={project} onSaved={() => goToStage("generate")} />}
-                {stage === "generate" && <GenerateStep project={project} onReady={() => goToStage(isPlatformAdmin ? "review" : "connect")} />}
+                {stage === "generate" && <GenerateStep project={project} onReady={() => goToStage(isPlatformAdmin ? "review" : "connect")} onEditStage={(target) => { if (canVisitStage(target)) goToStage(target); }} />}
                 {stage === "review" && <ReviewStep project={project} onContinue={() => goToStage("connect")} />}
                 {stage === "connect" && <ConnectStep project={project} />}
             </StepFrameProvider>
