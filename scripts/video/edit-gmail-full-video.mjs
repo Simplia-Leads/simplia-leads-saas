@@ -146,6 +146,13 @@ const segments = [
     ],
     TRANSITION_BUFFER
   ),
+  // Standing rule (explicit user correction, 2026-10-14): a "full video"
+  // must cover the ENTIRE original recording, not stop short of it. This
+  // file's segments used to end at 266s, but the real source runs to
+  // 271.02s — the missing ~5s tail was checked frame-by-frame (the
+  // onboarding wizard's "Activa tu dashboard" screen, all placeholder/
+  // generic text, no real sensitive value) and needs no redaction.
+  { start: 266, end: 271.02, regions: [] },
 ];
 
 const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "gcal-video-"));

@@ -101,10 +101,16 @@ const TRANSITION_BUFFER = 0.5;
 // Every window here was individually verified live (frame-by-frame where
 // the source showed any sign of reflow/scrolling/tab-switching, or
 // pixel-measured where legibility was at stake) before being trusted — see
-// edit-outlook-loom-gifs.mjs's comments for the full notes. Gaps between
-// entries (e.g. 53-56, 97-100, 139-146, 208-215, 269-270) are brief,
-// confirmed-non-sensitive transitions deliberately left out, not cuts of
-// anything sensitive.
+// edit-outlook-loom-gifs.mjs's comments for the full notes.
+//
+// Standing rule (explicit user correction, 2026-10-14): a "full video" must
+// cover the ENTIRE original recording, start to finish, with zero gaps —
+// never skip a moment just because it looked like a safe, nothing-happening
+// transition. The 5 small gaps this file used to leave (53-56, 97-100,
+// 139-146, 208-215, 269-270) plus an unaccounted tail (280-285.06, the true
+// end of the source) were all checked frame-by-frame and closed below with
+// the same regions already proven safe for their immediate neighbors —
+// none of them contained anything not already covered by those regions.
 const segments = [
   { start: 0, end: 16, regions: [WIDGET_COVER] },
   { start: 16, end: 40, regions: [WIDGET_COVER] },
@@ -112,12 +118,12 @@ const segments = [
     [
       { time: 40, regions: [WIDGET_COVER, BADGE] },
       { time: 44.4, regions: [WIDGET_COVER, BADGE, NAME_EMAIL, UDLA_ROW, JUSTIN_ROW] },
-      { time: 48.8, regions: [WIDGET_COVER, BADGE], end: 53 },
+      { time: 48.8, regions: [WIDGET_COVER, BADGE], end: 56 },
     ],
     TRANSITION_BUFFER
   ),
   { start: 56, end: 64, regions: [WIDGET_COVER, BADGE] },
-  { start: 64, end: 97, regions: [WIDGET_COVER, BADGE] },
+  { start: 64, end: 100, regions: [WIDGET_COVER, BADGE] },
   {
     start: 100, end: 101.3,
     regions: [WIDGET_COVER, BADGE, CLIENTID_PRESHIFT, OBJECTID_PRESHIFT, TENANTID_PRESHIFT],
@@ -143,13 +149,14 @@ const segments = [
     [
       { time: 131, regions: CERTS_SECRET_REGIONS },
       { time: 133, regions: TRANSLATE_ALL_3_REGIONS },
-      { time: 134.9, regions: CERTS_SECRET_REGIONS, end: 139 },
+      { time: 134.9, regions: CERTS_SECRET_REGIONS, end: 146 },
     ],
     TRANSITION_BUFFER
   ),
   { start: 146, end: 208, regions: [WIDGET_COVER, BADGE] },
   ...buildBufferedParts(
     [
+      { time: 208, regions: [WIDGET_COVER, BADGE] },
       { time: 215, regions: [WIDGET_COVER] },
       { time: 218.8, regions: TRANSLATE_ALL_3_REGIONS },
       { time: 230.2, regions: SIMPLIALEADS_REGIONS, end: 236 },
@@ -163,12 +170,11 @@ const segments = [
       { time: 252.3, regions: [WIDGET_COVER] },
       { time: 254.3, regions: [WIDGET_COVER, PICK_ROW1_FULL, PICK_ROW2_FULL, PICK_ROW3_FULL] },
       { time: 257.8, regions: [WIDGET_COVER] },
-      { time: 258.9, regions: [WIDGET_COVER, CONSENT_EMAIL_FULL], end: 260.6 },
+      { time: 258.9, regions: [WIDGET_COVER, CONSENT_EMAIL_FULL], end: 270 },
     ],
     TRANSITION_BUFFER
   ),
-  { start: 260.6, end: 269, regions: [WIDGET_COVER] },
-  { start: 270, end: 280, regions: [WIDGET_COVER] },
+  { start: 270, end: 285.06, regions: [WIDGET_COVER] },
 ];
 
 const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "outlook-video-"));

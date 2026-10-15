@@ -60,7 +60,20 @@ const CROP_EDGE = { w: 1920, h: 930, x: 0, y: 100 };
 // it rendered the full 16-digit ID in plaintext.
 const DATASET_ID_SIDEPANEL_PIXELATE = { x: 1675, y: 345, w: 160, h: 30 };
 const DATASET_ID_LIST_PIXELATE = { x: 455, y: 150, w: 110, h: 30 };
-const ALL_DATASET_ID_REGIONS = [DATASET_ID_SIDEPANEL_PIXELATE, DATASET_ID_LIST_PIXELATE];
+// Real exposure found live 2026-10-14 (user screenshot): opening the
+// business-portfolio/account switcher (top-right dropdown) on this SAME
+// page shows the real Ad Account ID ("SimpliaRedes — Ad account ID:
+// 972437795379273") fully — this is the exact identifier already handled
+// in the Meta Ads guide, so the same partial-reveal + "cover more than
+// half" policy applies: measured via grid overlay on the full-resolution
+// frame, only ~5 of 15 digits stay visible.
+// Re-calibrated after a ground-truth check showed the first measurement's
+// y-coordinate rendering ~23px below the real text row (a drawbox marker
+// test at the original y=288 landed entirely in empty whitespace below the
+// line) — moved to y=265, verified by marker-overlay against the real
+// frame before trusting it.
+const ADACCOUNT_DROPDOWN_PIXELATE = { x: 1745, y: 265, w: 140, h: 30 };
+const ALL_DATASET_ID_REGIONS = [DATASET_ID_SIDEPANEL_PIXELATE, DATASET_ID_LIST_PIXELATE, ADACCOUNT_DROPDOWN_PIXELATE];
 
 const simpleSteps = [
   {
