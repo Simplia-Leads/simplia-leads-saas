@@ -94,6 +94,10 @@
   .slide-split-art{ flex:1 1 36%; display:flex; justify-content:center; }
   .slide-split-art img{ width:100%; max-width:440px; height:auto; display:block; border-radius:20px; }
   .slide-split-art{ background:var(--surface); border:1px solid var(--border); border-radius:24px; padding:22px; box-shadow:var(--shadow); }
+  .slide-split.gif-step{ flex-direction:column; }
+  .slide-split.gif-step .slide-split-text{ flex:none; width:100%; max-width:760px; margin:0 auto; }
+  .slide-split.gif-step .slide-split-art{ flex:none; width:100%; }
+  .slide-split.gif-step .slide-split-art img{ max-width:900px; width:100%; border-radius:14px; }
   @media (max-width:760px){
     .slide-split{ flex-direction:column; }
     .slide-split-art{ order:-1; max-width:190px; margin:0 auto; }
@@ -198,6 +202,7 @@
   .video-text strong{ display:block; font-size:15.5px; }
   .video-text span{ font-size:12.5px; opacity:.78; }
   .video-note{ font-size:12px; color:var(--muted); margin:6px 2px 0; }
+  .full-video{ width:100%; max-width:900px; margin:0 auto; display:block; border-radius:16px; background:#000; box-shadow:var(--shadow); }
   .closing{ background:var(--violet-soft); border-radius:var(--radius); padding:18px 22px; display:flex; gap:13px; align-items:flex-start; }
   .closing svg{ flex:none; width:22px; height:22px; color:var(--violet-ink); margin-top:2px; }
   .closing p{ margin:0; color:var(--ink); font-size:14.5px; }
@@ -318,42 +323,101 @@
     </div>
   </section>
 
-  <section class="slide" data-title="Pasos">
+  <section class="slide" data-title="Paso 1">
     <div class="slide-inner">
-
-      <div class="slide-split">
+      <div class="slide-split gif-step">
         <div class="slide-split-text">
 <section class="block">
-    <div class="block-head"><span class="block-num">3</span><h2>Paso a paso</h2></div>
-    <div class="steps">
-      <div class="step"><span class="step-num">1</span><div><p>Entra a <a href="https://leads.simpliaconsulting.com/integraciones?tab=meta" target="_blank" rel="noreferrer"><strong>Integraciones → Meta Ads y CAPI</strong></a> en tu panel de SimpliaLeads.</p></div></div>
-      <div class="step"><span class="step-num">2</span><div><p>Pega el ID de tu cuenta publicitaria y tu token de larga duración.</p></div></div>
-      <div class="step"><span class="step-num">3</span><div><p>Guarda. SimpliaLeads revisa en el momento que todo esté correcto.</p></div></div>
-      <div class="step"><span class="step-num">4</span><div><p>Ve a <strong>Tendencias → "Meta Ads: campañas e insights"</strong> y ahí están tus números.</p></div></div>
-    </div>
+    <div class="block-head"><span class="block-num">3</span><h2>Entra a tu Business Settings</h2></div>
+    <p>En SimpliaLeads, la tarjeta "Configurar campañas de Meta Ads" te recuerda qué dos datos necesita: el ID de tu cuenta publicitaria y un token. Ve al portafolio comercial correcto en Meta, dentro de <strong>Ad accounts</strong> — ahí verás el ID y quién más tiene acceso.</p>
   </section>
         </div>
-        <div class="slide-split-art"><img src="assets/ai-shared-pasos-setup.png" alt="Ilustración: conectando la integración" loading="lazy"></div>
+        <div class="slide-split-art"><img src="assets/metaads-step1-dialogo-intro.gif" alt="SimpliaLeads mostrando qué datos se necesitan para Meta Ads" loading="lazy"></div>
       </div>
-    
     </div>
   </section>
 
-  <section class="slide" data-title="Capturas reales">
+  <section class="slide" data-title="Paso 2">
     <div class="slide-inner">
+      <div class="slide-split gif-step">
+        <div class="slide-split-text">
 <section class="block">
-    <div class="block-head"><span class="block-num">4</span><h2>Así se ve cuando llegues</h2></div>
-    <div class="shot-gallery">
-      <div class="shot">
-        <img src="assets/meta-ad-accounts.png" alt="Pantalla real de Business Settings mostrando las cuentas publicitarias (Ad Accounts) del portafolio" loading="lazy">
-        <div class="shot-cap"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 13l4 4 10-10"/></svg>Captura real — Ad Accounts dentro de Business Settings</div>
-      </div>
-      <div class="shot">
-        <img src="assets/meta-system-users.png" alt="Pantalla real de System Users en Meta Business Settings, con el botón Generate token" loading="lazy">
-        <div class="shot-cap"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 13l4 4 10-10"/></svg>Captura real — System Users, aquí generas el token</div>
+    <div class="block-head"><span class="block-num">4</span><h2>Copia el ID de tu cuenta publicitaria</h2></div>
+    <p>En "Ad accounts" verás el ID de tu cuenta publicitaria (empieza con números después de <code>act_</code>), el botón "Add" para agregar una cuenta existente, y en Ads Manager el mismo ID dentro del selector de cuentas.</p>
+  </section>
+        </div>
+        <div class="slide-split-art"><img src="assets/metaads-step2-portafolio-y-ads-manager.gif" alt="Copiando el ID de la cuenta publicitaria en Business Settings y Ads Manager" loading="lazy"></div>
       </div>
     </div>
   </section>
+
+  <section class="slide" data-title="Paso 3">
+    <div class="slide-inner">
+      <div class="slide-split gif-step">
+        <div class="slide-split-text">
+<section class="block">
+    <div class="block-head"><span class="block-num">5</span><h2>Vuelve a SimpliaLeads</h2></div>
+    <p>Pega el ID en el campo "ID de cuenta publicitaria" de SimpliaLeads, con o sin el prefijo <code>act_</code>.</p>
+  </section>
+        </div>
+        <div class="slide-split-art"><img src="assets/metaads-step3-vuelta-dialogo.gif" alt="Pegando el ID de cuenta publicitaria en el diálogo de SimpliaLeads" loading="lazy"></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="slide" data-title="Paso 4">
+    <div class="slide-inner">
+      <div class="slide-split gif-step">
+        <div class="slide-split-text">
+<section class="block">
+    <div class="block-head"><span class="block-num">6</span><h2>Confirma la cuenta en Ads Manager</h2></div>
+    <p>Un vistazo rápido al selector de cuentas de Ads Manager confirma que es la correcta antes de generar el token.</p>
+  </section>
+        </div>
+        <div class="slide-split-art"><img src="assets/metaads-step4-glimpse-ads-manager.gif" alt="Confirmando la cuenta publicitaria en el selector de Ads Manager" loading="lazy"></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="slide" data-title="Paso 5">
+    <div class="slide-inner">
+      <div class="slide-split gif-step">
+        <div class="slide-split-text">
+<section class="block">
+    <div class="block-head"><span class="block-num">7</span><h2>De vuelta en el diálogo</h2></div>
+    <p>Antes de generar el token, repasa de nuevo qué campos te pide SimpliaLeads.</p>
+  </section>
+        </div>
+        <div class="slide-split-art"><img src="assets/metaads-step5-vuelta-dialogo2.gif" alt="Repasando los campos del diálogo de SimpliaLeads antes de generar el token" loading="lazy"></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="slide" data-title="Paso 6">
+    <div class="slide-inner">
+      <div class="slide-split gif-step">
+        <div class="slide-split-text">
+<section class="block">
+    <div class="block-head"><span class="block-num">8</span><h2>Genera el token en System Users</h2></div>
+    <p>En <strong>System Users</strong>, crea (o usa) un "Conversions API System User" y presiona <strong>"Generate token"</strong>. Selecciona la app, dale los permisos de <strong>ads_management</strong> y <strong>ads_read</strong>, y genera el token de larga duración — este no caduca en 24 horas como los de prueba.</p>
+  </section>
+        </div>
+        <div class="slide-split-art"><img src="assets/metaads-step6-system-users-token.gif" alt="Generando el token de larga duración en System Users" loading="lazy"></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="slide" data-title="Paso 7">
+    <div class="slide-inner">
+      <div class="slide-split gif-step">
+        <div class="slide-split-text">
+<section class="block">
+    <div class="block-head"><span class="block-num">9</span><h2>Pega el token y guarda</h2></div>
+    <p>Copia el token generado y pégalo en el campo "Bearer Token" de SimpliaLeads. Presiona "Guardar configuración" — este dato no se vuelve a mostrar completo, así que guárdalo en un lugar seguro por si lo necesitas de nuevo.</p>
+  </section>
+        </div>
+        <div class="slide-split-art"><img src="assets/metaads-step7-guardar-dialogo.gif" alt="Pegando el token en SimpliaLeads y guardando la configuración" loading="lazy"></div>
+      </div>
     </div>
   </section>
 
@@ -363,7 +427,7 @@
       <div class="slide-split">
         <div class="slide-split-text">
 <section class="block">
-    <div class="block-head"><span class="block-num">5</span><h2>Dudas comunes</h2></div>
+    <div class="block-head"><span class="block-num">10</span><h2>Dudas comunes</h2></div>
     <div class="faq">
       <div class="faq-item"><p class="faq-q">¿Por qué no veo ninguna campaña?</p><p class="faq-a">Revisa que el ID de cuenta (empieza con <code>act_</code>) sea el correcto y que el token tenga permisos sobre esa cuenta publicitaria específica.</p></div>
       <div class="faq-item"><p class="faq-q">¿Por qué los números están en cero?</p><p class="faq-a">Si la campaña no tuvo actividad en el rango de fechas consultado, es normal — Meta todavía no tiene nada que mostrar.</p></div>
@@ -377,19 +441,13 @@
     </div>
   </section>
 
-  <section class="slide" data-title="Video y cierre">
+  <section class="slide" data-title="Video completo">
     <div class="slide-inner">
-
-      <div class="slide-split">
-        <div class="slide-split-text">
 <section class="block">
-    <div class="block-head"><span class="block-num">6</span><h2>Video guía</h2></div>
-    <a class="video-card" href="https://www.loom.com/share/6f4e3e48acad444b86f8cb24f644701b" target="_blank" rel="noreferrer">
-      <span class="video-play" aria-hidden="true"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M9 7l8 5-8 5V7z"/></svg></span>
-      <span class="video-text"><strong>Ver el video paso a paso</strong><span>El mismo que verás dentro de la plataforma, en la tarjeta "Meta Ads Insights"</span></span>
-    </a>
-    <p class="video-note">Se abre en una pestaña nueva de Loom.</p>
+    <div class="block-head"><span class="block-num">11</span><h2>¿Prefieres verlo de corrido?</h2></div>
+    <p>El mismo recorrido de los pasos anteriores, sin cortes, con audio.</p>
   </section>
+  <video class="full-video" src="assets/metaads-completo.mp4" controls preload="metadata"></video>
 
   <div class="closing">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2l2.6 6.2L21 9l-5 4.4L17.4 20 12 16.6 6.6 20 8 13.4 3 9l6.4-.8z"/></svg>
@@ -397,10 +455,6 @@
   </div>
 
   <footer>Guía de SimpliaLeads · Parte de la serie de integraciones (Meta Ads, Meta CAPI, Gmail, Outlook, WhatsApp, Facebook, Instagram, TikTok)</footer>
-        </div>
-        <div class="slide-split-art"><img src="assets/ai-shared-success.png" alt="Ilustración: configuración completada" loading="lazy"></div>
-      </div>
-    
     </div>
   </section>
 </div>

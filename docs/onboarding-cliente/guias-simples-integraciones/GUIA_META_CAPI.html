@@ -78,6 +78,10 @@
   .slide-split-art{ flex:1 1 36%; display:flex; justify-content:center; }
   .slide-split-art img{ width:100%; max-width:440px; height:auto; display:block; border-radius:20px; }
   .slide-split-art{ background:var(--surface); border:1px solid var(--border); border-radius:24px; padding:22px; box-shadow:var(--shadow); }
+  .slide-split.gif-step{ flex-direction:column; }
+  .slide-split.gif-step .slide-split-text{ flex:none; width:100%; max-width:760px; margin:0 auto; }
+  .slide-split.gif-step .slide-split-art{ flex:none; width:100%; }
+  .slide-split.gif-step .slide-split-art img{ max-width:900px; width:100%; border-radius:14px; }
   @media (max-width:760px){
     .slide-split{ flex-direction:column; }
     .slide-split-art{ order:-1; max-width:190px; margin:0 auto; }
@@ -287,7 +291,7 @@
       </div>
       <div class="check-item">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>
-        <p>Un <strong>token de Meta con acceso a Conversions API</strong> para el conjunto de datos que vas a usar. El token de Meta Ads solo sirve aquí si también tiene ese acceso.</p>
+        <p>Un <strong>token de Meta con acceso a Conversions API</strong> para el conjunto de datos que vas a usar. <strong>Recomendado: usa el mismo token de larga duración que ya generaste para Meta Ads</strong> (si le diste permisos de Conversions API al crearlo) — así no tienes que crear ni mantener un segundo usuario de sistema solo para esto. Solo genera uno nuevo si el de Meta Ads no tiene ese acceso.</p>
       </div>
       <div class="check-item">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="16" height="16" rx="4"/><path d="M8 12l3 3 6-6"/></svg>
@@ -306,13 +310,41 @@
     </div>
   </section>
 
+  <section class="slide" data-title="Paso real 1">
+    <div class="slide-inner">
+      <div class="slide-split gif-step">
+        <div class="slide-split-text">
+<section class="block">
+    <div class="block-head"><span class="block-num">3</span><h2>Encuentra tu dataset en Events Manager</h2></div>
+    <p>Desde Ads Manager, entra a <strong>Events Manager → Datasets</strong>. Ahí verás el dataset de conversiones de tu negocio y su <strong>Dataset ID</strong> — el dato que necesitas para esta integración.</p>
+  </section>
+        </div>
+        <div class="slide-split-art"><img src="assets/metacapi-step1-datasets-overview.gif" alt="Navegando de Ads Manager a Events Manager hasta el Dataset ID" loading="lazy"></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="slide" data-title="Paso real 2">
+    <div class="slide-inner">
+      <div class="slide-split gif-step">
+        <div class="slide-split-text">
+<section class="block">
+    <div class="block-head"><span class="block-num">4</span><h2>Copia el Dataset ID</h2></div>
+    <p>Selecciona el Dataset ID y cópialo — es el dato que pegarás en SimpliaLeads junto con tu token y tu sitio web.</p>
+  </section>
+        </div>
+        <div class="slide-split-art"><img src="assets/metacapi-step2-copiar-dataset-id.gif" alt="Seleccionando y copiando el Dataset ID en Events Manager" loading="lazy"></div>
+      </div>
+    </div>
+  </section>
+
   <section class="slide" data-title="Pasos">
     <div class="slide-inner">
 
       <div class="slide-split">
         <div class="slide-split-text">
 <section class="block">
-    <div class="block-head"><span class="block-num">3</span><h2>Paso a paso</h2></div>
+    <div class="block-head"><span class="block-num">5</span><h2>Paso a paso</h2></div>
     <div class="steps">
       <div class="step"><span class="step-num">1</span><div><p>Entra a <a href="https://leads.simpliaconsulting.com/integraciones?tab=meta" target="_blank" rel="noreferrer"><strong>Integraciones → Meta Ads y CAPI → Meta CAPI</strong></a>.</p></div></div>
       <div class="step"><span class="step-num">2</span><div><p>Pega el ID de tu dataset, tu token y tu sitio web. Puedes escribirlo como www.tunegocio.com; la plataforma añadirá https:// al guardar.</p></div></div>
@@ -323,14 +355,14 @@
         </div>
         <div class="slide-split-art"><img src="assets/ai-shared-pasos-setup.png" alt="Ilustración: conectando la integración" loading="lazy"></div>
       </div>
-    
+
     </div>
   </section>
 
   <section class="slide" data-title="Capturas reales">
     <div class="slide-inner">
 <section class="block">
-    <div class="block-head"><span class="block-num">4</span><h2>Así se ve cuando llegues</h2></div>
+    <div class="block-head"><span class="block-num">6</span><h2>Así se ve cuando llegues</h2></div>
     <div class="shot-gallery">
       <div class="shot">
         <img src="assets/meta-capi-datasets.png" alt="Pantalla real de Events Manager mostrando la lista de datasets" loading="lazy">
@@ -351,7 +383,7 @@
       <div class="slide-split">
         <div class="slide-split-text">
 <section class="block">
-    <div class="block-head"><span class="block-num">5</span><h2>Dudas comunes</h2></div>
+    <div class="block-head"><span class="block-num">7</span><h2>Dudas comunes</h2></div>
     <div class="faq">
       <div class="faq-item"><p class="faq-q">¿Qué es la "calidad de coincidencia" (Event Match Quality)?</p><p class="faq-a">Un puntaje de 0 a 10 que indica qué tan bien Meta pudo relacionar el evento con una persona real. Empezar solo con el correo del lead ya da una calidad media — mejora si más adelante se agregan más datos.</p></div>
       <div class="faq-item"><p class="faq-q">¿Por qué no veo el evento de inmediato?</p><p class="faq-a">Meta puede tardar unos minutos en reflejarlo dentro de Events Manager, en la pestaña de eventos de prueba o en el resumen general.</p></div>
@@ -371,7 +403,7 @@
       <div class="slide-split">
         <div class="slide-split-text">
 <section class="block">
-    <div class="block-head"><span class="block-num">6</span><h2>Video guía</h2></div>
+    <div class="block-head"><span class="block-num">8</span><h2>Video guía</h2></div>
     <a class="video-card" href="https://www.loom.com/share/84096970899c429e84343a47f8c67c7a" target="_blank" rel="noreferrer">
       <span class="video-play" aria-hidden="true"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M9 7l8 5-8 5V7z"/></svg></span>
       <span class="video-text"><strong>Ver el video paso a paso</strong><span>El mismo que verás dentro de la plataforma, en la tarjeta "Meta CAPI"</span></span>
