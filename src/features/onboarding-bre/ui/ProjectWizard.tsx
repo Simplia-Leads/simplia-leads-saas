@@ -45,6 +45,7 @@ import { GenerateStep } from "@/features/onboarding-bre/ui/steps/GenerateStep";
 import { ConnectStep } from "@/features/onboarding-bre/ui/steps/ConnectStep";
 import { BackgroundAnalysisBanner } from "@/features/onboarding-bre/ui/BackgroundAnalysisBanner";
 import { OnboardingPartsHeader } from "@/shared/ui/onboarding/OnboardingPartsHeader";
+import { OnboardingHelpButton } from "@/features/onboarding-bre/ui/help/OnboardingHelpButton";
 import { SingleProjectRedirect } from "@/features/onboarding-bre/ui/OnboardingBreRoute";
 
 /** Query parameter holding the active step, so reload / back / forward keep the place. */
@@ -230,6 +231,9 @@ export const ProjectWizard = ({ projectId }: { projectId: string }) => {
                 {stage === "review" && <ReviewStep project={project} onContinue={() => goToStage("connect")} />}
                 {stage === "connect" && <ConnectStep project={project} />}
             </StepFrameProvider>
+            <OnboardingHelpButton stage={stage} />
+            {/* Leaves room so the floating help button never covers the step's last button. */}
+            <div className="h-20" aria-hidden />
         </AppShell>
     );
 };

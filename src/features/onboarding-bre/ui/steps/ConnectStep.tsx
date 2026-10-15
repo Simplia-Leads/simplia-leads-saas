@@ -8,6 +8,7 @@ import { fetchNotificationSettings, saveNotificationSettings, type OrganizationN
 import { getIntegrationsStatus, requestActivation, saveGoogleCalendarCredential, saveMicrosoftCredential, savePendingMetaAds, savePendingMetaCapi, setIntegrationProviders, type OrganizationIntegrationsStatus } from "@/infrastructure/supabase/OrganizationIntegrationsClient";
 import { MetaWhatsAppAttributionInfo } from "@/components/meta/MetaWhatsAppAttributionInfo";
 import { IntegrationGuideButton } from "@/shared/ui/integration-guide/IntegrationGuideButton";
+import { StepFrame } from "@/features/onboarding-bre/ui/shared/StepFrame";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -619,12 +620,12 @@ export const ConnectStep = ({ project }: { project: OnboardingBreProjectV1 }) =>
     };
 
     return (
-        <div className="mx-auto max-w-2xl space-y-6 animate-fade-in">
+        <StepFrame>
+        <div className="space-y-6 animate-fade-in">
             <div>
-                <h2 className="text-2xl font-bold">Activa tu dashboard</h2>
-                <p className="mt-1 text-muted-foreground">
-                    Completa tus {progress.total} integraciones obligatorias. Al terminar, nuestro equipo hace la configuración
-                    final de tu plataforma y te avisamos por correo cuando el dashboard esté activo.
+                <p className="text-sm text-muted-foreground">
+                    Completa las {progress.total} conexiones obligatorias. Cada una tiene su guía paso a paso. Al terminar,
+                    nuestro equipo hace la configuración final y te avisamos por correo cuando tu asistente esté activo.
                 </p>
                 <div className="mt-3 flex items-center gap-3">
                     <div className="h-2 flex-1 overflow-hidden rounded-full bg-muted"><div className="h-full rounded-full gradient-primary transition-all duration-500" style={{ width: `${(progress.done / progress.total) * 100}%` }} /></div>
@@ -653,8 +654,9 @@ export const ConnectStep = ({ project }: { project: OnboardingBreProjectV1 }) =>
             </p>
 
             <div className="flex justify-end">
-                <p className="text-sm text-muted-foreground">{missingLabel}</p>
+                <p className="text-sm text-muted-foreground" role="status">{missingLabel}</p>
             </div>
         </div>
+        </StepFrame>
     );
 };

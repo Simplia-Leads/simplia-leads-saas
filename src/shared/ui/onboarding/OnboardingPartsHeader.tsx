@@ -1,3 +1,4 @@
+import { useEffect, useRef } from "react";
 import { Check, Lock } from "lucide-react";
 import { cn } from "@/lib/utils";
 
@@ -34,7 +35,15 @@ export const OnboardingPartsHeader = ({
     steps: OnboardingHeaderStep[];
     onSelectPart: (id: string) => void;
     onSelectStep: (key: string) => void;
-}) => (
+}) => {
+    // On narrow screens the step row scrolls sideways: keep the current step in view.
+    const stepsRef = useRef<HTMLOListElement>(null);
+    const currentKey = steps.find((step) => step.status === "current")?.key;
+    useEffect(() => {
+        const current = stepsRef.current?.querySelector<HTMLElement>("[aria-current=\"step\"]");
+        current?.scrollIntoView?.({ block: "nearest", inline: "center" });
+    }, [currentKey]);
+    return (
     <nav aria-label="Avance del onboarding" className="mb-6 space-y-3">
         <ol className="grid grid-cols-3 gap-2 sm:gap-3">
             {parts.map((part, index) => {
@@ -82,7 +91,7 @@ export const OnboardingPartsHeader = ({
             })}
         </ol>
 
-        <ol className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1" aria-label="Pasos de esta parte">
+        <ol ref={stepsRef} className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1" aria-label="Pasos de esta parte">
             {steps.map((step, index) => {
                 const locked = step.status === "locked";
                 return (
@@ -127,4 +136,5 @@ export const OnboardingPartsHeader = ({
             })}
         </ol>
     </nav>
-);
+    );
+};
