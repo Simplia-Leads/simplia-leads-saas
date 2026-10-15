@@ -39,12 +39,25 @@ const CROP_EDGE = { w: 1920, h: 930, x: 0, y: 100 };
 // so no Opera-side region is needed at all) ---
 
 // The real Ad Account ID (972437795379273) is the one identifier this
-// tutorial explicitly reads aloud and has the viewer copy — partial reveal
-// (first ~9 of 15 digits), same policy as Outlook/Gmail's Client ID. Two
-// distinct on-screen spots show it at different coordinates (different
-// pages), each measured separately via pixel scan.
-const ACCOUNT_ID_DETAIL_PIXELATE = { x: 1062, y: 238, w: 95, h: 24 };
-const ACCOUNT_ID_DROPDOWN_PIXELATE = { x: 918, y: 320, w: 85, h: 22 };
+// tutorial explicitly reads aloud and has the viewer copy — partial reveal,
+// same policy as Outlook/Gmail's Client ID. Two distinct on-screen spots
+// show it at different coordinates (different pages), each measured
+// separately via pixel scan.
+//
+// Standing policy change (found live 2026-10-14): a ground-truth check at
+// the exact timestamp (1:39-1:42, "SimpliaRedes" ad-account picker) showed
+// "Ad account ID: 97243779" — 8 of 15 digits, more than half — visible
+// before the pixel box began. From now on every partial-reveal box must
+// cover MORE than half the value, not "about half".
+//
+// A grid-overlay re-measurement on the full-resolution source frame (not
+// the scaled-down GIF output, which gave a misleadingly narrow reading the
+// first time) found the real digit block ("972437795379273") spans
+// x≈850-1013 at full CROP_EDGE resolution — about 50px wider than first
+// estimated. Widened generously past both ends of that real span so only
+// ~4-5 of 15 digits ("97243") stay visible.
+const ACCOUNT_ID_DETAIL_PIXELATE = { x: 1030, y: 233, w: 140, h: 32 };
+const ACCOUNT_ID_DROPDOWN_PIXELATE = { x: 862, y: 312, w: 190, h: 36 };
 
 // Personal names of real team members, never discussed in the narration —
 // full cover, same policy as Gmail's account-picker names.
@@ -59,6 +72,20 @@ const PERSON_JUSTIN_FULL = { x: 968, y: 837, w: 240, h: 30 };
 // frame assumed to match).
 const SYSUSER_LUKAS_FULL = { x: 503, y: 328, w: 210, h: 62 };
 const SYSUSER_PAOLO_FULL = { x: 503, y: 423, w: 210, h: 62 };
+// Third exposure found live 2026-10-14 (~2:25): the System Users LIST has a
+// THIRD row above Lukas/Paolo — "Conversions API System User" — and the
+// DETAIL panel on the right (opened by clicking that row) repeats its full
+// numeric ID a second time next to "Generate token"/"Revoke tokens". Both
+// measured directly against the frame at 2:25 (not assumed from the
+// Lukas/Paolo boxes, even though the list row turned out to sit exactly one
+// row-height above Lukas's, confirming the list's row spacing).
+const SYSUSER_CONVERSIONS_API_LIST_FULL = { x: 493, y: 248, w: 390, h: 58 };
+const SYSUSER_CONVERSIONS_API_DETAIL_FULL = { x: 920, y: 210, w: 360, h: 70 };
+// A THIRD occurrence of this same label, found during a broader spot-check
+// across step2 (not just the two flagged timestamps): the "Ad accounts"
+// page's "People with full control" list names it again, right above the
+// Jose/Justin rows the existing boxes already cover.
+const SYSUSER_CONVERSIONS_API_PEOPLE_ROW_FULL = { x: 895, y: 678, w: 420, h: 86 };
 
 // Real exposure bug found and corrected while verifying this video: the
 // presenter tab-cycles between the Opera (SimpliaLeads) and Edge (Meta
@@ -82,6 +109,9 @@ const ALL_EDGE_REGIONS = [
   ACCOUNT_ID_DROPDOWN_PIXELATE,
   SYSUSER_LUKAS_FULL,
   SYSUSER_PAOLO_FULL,
+  SYSUSER_CONVERSIONS_API_LIST_FULL,
+  SYSUSER_CONVERSIONS_API_DETAIL_FULL,
+  SYSUSER_CONVERSIONS_API_PEOPLE_ROW_FULL,
 ];
 
 const simpleSteps = [
@@ -133,7 +163,9 @@ const simpleSteps = [
     // (app's own password-style dots, same as Azure's/Google's already-
     // masked secret fields), Account ID field stays at the "act_" prefix;
     // the recording ends before "Guardar configuración" is actually
-    // clicked. No real value ever appears here.
+    // clicked. No real value ever appears here. This is the field the guide
+    // text now clarifies: the field literally expects the word "Bearer",
+    // a space, then the pasted token — not the raw token alone.
     file: "metaads-step7-guardar-dialogo.gif",
     start: 204.9, end: 236, crop: CROP_OPERA, redactions: [],
   },

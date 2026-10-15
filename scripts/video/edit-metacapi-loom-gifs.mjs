@@ -46,11 +46,21 @@ if (!sourcePath) {
 const CROP_EDGE = { w: 1920, h: 930, x: 0, y: 100 };
 
 // The real Dataset ID (1284299760404128) is the identifier this tutorial
-// explicitly has the viewer copy ("necesitamos copiarlo") — partial reveal
-// (first 9 of 16 digits), same policy as the Ad Account ID/Client ID in the
-// other three guides. It appears at the same on-screen coordinate in both
-// segments (same page, same layout), measured directly via pixel scan.
-const DATASET_ID_PIXELATE = { x: 1730, y: 349, w: 90, h: 22 };
+// explicitly has the viewer copy ("necesitamos copiarlo") — partial reveal,
+// same policy as the Ad Account ID/Client ID in the other three guides. It
+// appears at TWO on-screen spots in this same page (the middle dataset-list
+// row AND the right "Dataset ID" sidebar), both measured directly via a
+// grid-overlay pixel scan on the full-resolution source frame.
+//
+// Standing policy change (found live 2026-10-14, same session as the Meta
+// Ads fix): the original sidebar box revealed "1284299760" — 10 of 16
+// digits, well over half. Every partial-reveal box must now cover MORE than
+// half; both boxes below were re-measured and widened so only ~4-5 of 16
+// digits stay visible. The list-row occurrence had NO box at all before —
+// it rendered the full 16-digit ID in plaintext.
+const DATASET_ID_SIDEPANEL_PIXELATE = { x: 1675, y: 345, w: 160, h: 30 };
+const DATASET_ID_LIST_PIXELATE = { x: 455, y: 150, w: 110, h: 30 };
+const ALL_DATASET_ID_REGIONS = [DATASET_ID_SIDEPANEL_PIXELATE, DATASET_ID_LIST_PIXELATE];
 
 const simpleSteps = [
   {
@@ -67,7 +77,7 @@ const simpleSteps = [
     // the real cut between 47.0s (confirmed clean) and 47.5s (confirmed
     // Word doc); moved well inside the confirmed-clean side.
     file: "metacapi-step1-datasets-overview.gif",
-    start: 0, end: 46.5, crop: CROP_EDGE, redactions: [DATASET_ID_PIXELATE],
+    start: 0, end: 46.5, crop: CROP_EDGE, redactions: ALL_DATASET_ID_REGIONS,
   },
   {
     // The clearest of three near-identical end-of-video revisits to this
@@ -75,7 +85,7 @@ const simpleSteps = [
     // and were left out) — this one additionally shows the real "select
     // and copy the Dataset ID" action the tutorial describes.
     file: "metacapi-step2-copiar-dataset-id.gif",
-    start: 234, end: 257, crop: CROP_EDGE, redactions: [DATASET_ID_PIXELATE],
+    start: 234, end: 257, crop: CROP_EDGE, redactions: ALL_DATASET_ID_REGIONS,
   },
 ];
 
