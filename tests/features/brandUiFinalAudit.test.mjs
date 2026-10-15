@@ -29,7 +29,7 @@ test("todos los shells principales reutilizan el wordmark compartido", () => {
   for (const path of [
     "src/shared/ui/public-access/PublicAccessShell.tsx",
     "src/components/CustomerAppShell.tsx",
-    "src/features/onboarding-bre/ui/OnboardingBreRoute.tsx",
+    "src/features/onboarding-bre/ui/AppShell.tsx",
     "src/features/admin/ui/AdminPortalPage.tsx",
   ]) {
     assert.match(read(path), /BrandWordmark/, `${path} debe usar BrandWordmark`);
@@ -37,7 +37,7 @@ test("todos los shells principales reutilizan el wordmark compartido", () => {
 });
 
 test("onboarding y portal interno aplican la jerarquía Brand V2", () => {
-  const onboarding = read("src/features/onboarding-bre/ui/OnboardingBreRoute.tsx");
+  const onboarding = read("src/features/onboarding-bre/ui/AppShell.tsx");
   const admin = read("src/features/admin/ui/AdminPortalPage.tsx");
   assert.match(onboarding, /BrandPattern/);
   assert.match(onboarding, /bg-background/);
