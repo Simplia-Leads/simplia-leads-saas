@@ -1,4 +1,4 @@
-import { useRef } from "react";
+import { useRef, type ReactNode } from "react";
 import { FileText, Loader2, Plus, Trash2, Upload } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -61,6 +61,8 @@ interface CatalogEditorProps {
      * sub-steps; Asistente de Ventas keeps showing both (the default).
      */
     section?: "all" | "items" | "documents";
+    /** Optional onboarding-specific explanation; the shared settings copy stays the default. */
+    documentsHeader?: ReactNode;
 }
 
 const CURRENCIES = ["USD", "EUR", "COP", "MXN", "PEN", "CLP", "ARS", "BRL"];
@@ -114,6 +116,7 @@ export const CatalogEditor = ({
     deletingDocumentId,
     disabled,
     section = "all",
+    documentsHeader,
 }: CatalogEditorProps) => {
     const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -282,12 +285,14 @@ export const CatalogEditor = ({
 
             {section !== "items" && (
             <section className="space-y-4">
-                <div>
+                {documentsHeader ?? <div>
                     <h3 className="text-base font-semibold text-[#071D4F]">Documentos</h3>
                     <p className="text-sm text-[#5F6F8C]">
                         Sube catálogos, listas de precios o fichas técnicas. El asistente los consulta para responder
                         con datos exactos, sin que tengas que escribirlos uno por uno.
                     </p>
+                </div>}
+                <div>
                     <p className="mt-1 text-xs text-[#5F6F8C]">
                         Solo se aceptan {limits.allowedExtensions.join(", ").toUpperCase()} · hasta {formatBytes(limits.maxFileBytes)} por archivo ·
                         te quedan {filesLeft} de {limits.maxFiles} archivos y {formatBytes(bytesLeft)} de espacio.

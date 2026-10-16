@@ -31,12 +31,18 @@ export const draftStateOf = (draft: { restored: boolean; dirty: boolean; discard
 export const StepFrame = ({
     draft,
     exampleSlot,
+    showHelp = true,
+    showExample = true,
     wide,
     copy,
     children,
 }: {
     draft?: StepDraftState;
     exampleSlot?: ReactNode;
+    /** Keeps the shared guidance accordions out of screens that do not need them. */
+    showHelp?: boolean;
+    /** Hides only "Ver un ejemplo" while preserving the other guidance. */
+    showExample?: boolean;
     wide?: boolean;
     /** Per-objective wording (citas vs reuniones) on top of the default copy. */
     copy?: Partial<StageCopy>;
@@ -50,16 +56,18 @@ export const StepFrame = ({
     // "Ver un ejemplo"; the simulated example stays below it.
     const mediaKey = resolveOnboardingMediaKey(ONBOARDING_MEDIA_MANIFEST, frame.stage, params.get(SUB_STEP_PARAM), frame.objective);
     const recorded = resolveGuideMedia(ONBOARDING_MEDIA_MANIFEST, mediaKey ? { src: mediaKey, alt: `Cómo hacerlo: ${text.title}` } : null);
-    const exampleContent = recorded ? <><GuideMedia media={recorded} />{exampleSlot}</> : exampleSlot;
+    const exampleContent = showHelp && showExample
+        ? recorded ? <><GuideMedia media={recorded} />{exampleSlot}</> : exampleSlot
+        : undefined;
     return (
         <OnboardingStepShell
             eyebrow={frame.eyebrow}
             title={text.title}
             purpose={text.purpose}
-            example={text.example}
+            example={showHelp && showExample ? text.example : undefined}
             exampleSlot={exampleContent}
-            check={text.check}
-            fallback={text.fallback}
+            check={showHelp ? text.check : undefined}
+            fallback={showHelp ? text.fallback : undefined}
             draft={draft}
             wide={wide}
         >

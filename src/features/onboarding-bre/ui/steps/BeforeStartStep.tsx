@@ -26,7 +26,7 @@ const MATERIALS = [
 ];
 
 export const BeforeStartStep = ({ onContinue }: { onContinue: () => void }) => (
-    <StepFrame>
+    <StepFrame showHelp={false}>
         <div className="space-y-5">
             <ol className="grid gap-3 md:grid-cols-3">
                 {PARTS.map(({ icon: Icon, title, text }, index) => (
