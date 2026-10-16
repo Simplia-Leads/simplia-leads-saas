@@ -179,7 +179,7 @@ export const LeadFieldsStep = ({ project, onSaved }: { project: OnboardingBrePro
         .map((field) => ({ label: field.label, required: field.required, atStart: field.captureTiming === "conversation_start" }));
 
     return (
-        <StepFrame draft={draftStateOf(draft)} wide>
+        <StepFrame draft={draftStateOf(draft)} wide copy={objective === "meetings" ? { purpose: "Son los datos del cliente que tu asistente pide para confirmar la reunión y avisarte." } : undefined}>
             <div className="space-y-5">
                 {mutation.isPending && <LoadingOverlay />}
                 <SubStepNav
@@ -196,7 +196,7 @@ export const LeadFieldsStep = ({ project, onSaved }: { project: OnboardingBrePro
                             <div className="flex items-start justify-between gap-2">
                                 <p className="text-sm text-muted-foreground">
                                     {sub.current === "estandar"
-                                        ? "Marca qué datos pedir y cuáles son obligatorios para confirmar la cita."
+                                        ? `Marca qué datos pedir y cuáles son obligatorios para confirmar la ${objective === "meetings" ? "reunión" : "cita"}.`
                                         : "Agrega un dato que tu negocio necesite y que no esté en la lista estándar."}
                                 </p>
                                 <InfoSeal info={OPERATIONAL_INFO_SEALS.leadFields} />
@@ -218,7 +218,7 @@ export const LeadFieldsStep = ({ project, onSaved }: { project: OnboardingBrePro
                     </Card>
                     <div className="space-y-2 lg:sticky lg:top-24">
                         <p className="text-sm font-semibold text-[#071D4F]">Así los pedirá tu asistente</p>
-                        <LeadFieldsChatPreview fields={previewFields} />
+                        <LeadFieldsChatPreview fields={previewFields} businessName={project.name} isMeeting={objective === "meetings"} />
                     </div>
                 </div>
 

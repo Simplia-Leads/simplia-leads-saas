@@ -7,21 +7,32 @@ import { WhatsAppChatPreview, type ChatPreviewMessage } from "./WhatsAppChatPrev
  */
 export type LeadFieldPreviewItem = { label: string; required: boolean; atStart: boolean };
 
-export const LeadFieldsChatPreview = ({ fields }: { fields: LeadFieldPreviewItem[] }) => {
+export const LeadFieldsChatPreview = ({
+    fields,
+    businessName,
+    isMeeting = false,
+}: {
+    fields: LeadFieldPreviewItem[];
+    /** The business's own name: this preview is live, built from its real choices. */
+    businessName?: string;
+    isMeeting?: boolean;
+}) => {
     const atStart = fields.filter((field) => field.atStart);
     const whenScheduling = fields.filter((field) => !field.atStart && field.required);
     const ask = (field: LeadFieldPreviewItem) => `¿Me compartes tu ${field.label.trim().toLowerCase()}?`;
+    const booking = isMeeting ? "reunión" : "cita";
     const messages: ChatPreviewMessage[] = [
-        { from: "client", text: "Hola, quiero agendar una limpieza" },
+        { from: "client", text: `Hola, quiero agendar una ${booking}` },
         ...atStart.flatMap((field) => [{ from: "bot" as const, text: ask(field) }, { from: "client" as const, text: "…" }]),
         { from: "bot", text: "¡Perfecto! Tengo espacio el jueves a las 10:00. ¿Te sirve?" },
         { from: "client", text: "Sí" },
         ...whenScheduling.flatMap((field) => [{ from: "bot" as const, text: ask(field) }, { from: "client" as const, text: "…" }]),
-        { from: "bot", text: "Listo, tu cita quedó agendada ✅" },
+        { from: "bot", text: `Listo, tu ${booking} quedó agendada ✅` },
     ];
     return (
         <WhatsAppChatPreview
             messages={messages}
+            businessName={businessName?.trim() || undefined}
             caption={`Tu asistente pedirá ${atStart.length + whenScheduling.length} dato(s). Los opcionales que se piden al agendar no se preguntan solos.`}
         />
     );

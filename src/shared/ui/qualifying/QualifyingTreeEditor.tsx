@@ -338,6 +338,7 @@ export const QualifyingTreeEditor = ({ value, onChange, catalogItemNames = [], n
                                             <Button
                                                 type="button" variant="ghost" size="sm" disabled={disabled}
                                                 className="text-destructive hover:text-destructive"
+                                                aria-label={`Eliminar ${question.question || `pregunta ${entry?.number ?? questionIndex + 1}`}`}
                                                 onClick={() => removeQuestion(questionIndex)}
                                             >
                                                 <Trash2 className="h-4 w-4" />

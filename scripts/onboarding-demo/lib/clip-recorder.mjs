@@ -51,9 +51,9 @@ const pageInit = ({ replacements, hideSelectors, brand }) => {
           #sl-ping { position:fixed; width:22px; height:22px; margin:-11px 0 0 -11px; border-radius:50%;
             border:3px solid ${brand.violet}; opacity:0; }
           @keyframes slPing { 0% { transform:scale(1); opacity:.9 } 100% { transform:scale(3); opacity:0 } }
-          #sl-caption { position:fixed; left:var(--clip-left, 24px); bottom:22px; transform:translateY(10px); opacity:0;
+          #sl-caption { position:fixed; right:var(--clip-right, 24px); top:var(--clip-top, 88px); transform:translateY(-8px); opacity:0;
             background:${brand.navy}; color:#fff; font:600 17px/1.35 Inter, Arial, sans-serif; padding:10px 18px;
-            border-radius:12px; box-shadow:0 10px 26px rgba(7,29,79,.35); max-width:440px; text-align:left;
+            border-radius:12px; box-shadow:0 10px 26px rgba(7,29,79,.35); max-width:460px; text-align:right; white-space:nowrap;
             transition:opacity .3s, transform .3s; }
           #sl-caption.on { opacity:1; transform:translateY(0); }`;
         document.documentElement.appendChild(style);
@@ -144,14 +144,30 @@ const makeDirector = (page) => {
             const { x, y } = await point(locator);
             await page.evaluate(([px, py]) => window.__clip?.ping(px, py), [x, y]);
             await locator.click({ timeout: 8000 });
+            // Park the drawn cursor at the field's right edge so it never hides the text being typed.
+            const box = await locator.boundingBox();
+            if (box) await page.evaluate(([px, py]) => window.__clip?.cursor(px, py), [box.x + box.width - 18, box.y + Math.min(box.height / 2, 22)]);
             if (clear) {
                 await locator.fill("");
             }
             await locator.pressSequentially(String(text), { delay });
             await page.waitForTimeout(after);
         },
-        async upload(inputLocator, filePath, { after = 1200 } = {}) {
-            await inputLocator.setInputFiles(filePath);
+        /** Clicks a button that opens the OS file picker and answers it (no dialog in headless). */
+        async uploadVia(buttonLocator, filePath, { after = 1500 } = {}) {
+            const { x, y } = await point(buttonLocator);
+            await page.evaluate(([px, py]) => window.__clip?.ping(px, py), [x, y]);
+            const [chooser] = await Promise.all([page.waitForEvent("filechooser", { timeout: 8000 }), buttonLocator.click()]);
+            await chooser.setFiles(filePath);
+            await page.waitForTimeout(after);
+        },
+        /** Picks an option of a shadcn/Radix Select. */
+        async select(triggerLocator, optionName, { after = 500 } = {}) {
+            const { x, y } = await point(triggerLocator);
+            await page.evaluate(([px, py]) => window.__clip?.ping(px, py), [x, y]);
+            await triggerLocator.click();
+            await page.waitForTimeout(400);
+            await page.getByRole("option", { name: optionName, exact: true }).click();
             await page.waitForTimeout(after);
         },
         async caption(text, { hold = 0 } = {}) {
@@ -160,6 +176,15 @@ const makeDirector = (page) => {
         },
         async scrollTo(locator, { after = 600 } = {}) {
             await locator.evaluate((el) => el.scrollIntoView({ behavior: "smooth", block: "center" }));
+            await page.waitForTimeout(after);
+        },
+        /** Scrolls so the element's top sits right under the app's sticky top bar. */
+        async alignTop(locator, { after = 500 } = {}) {
+            await locator.evaluate((el) => {
+                const sticky = document.querySelector("header.sticky");
+                const offset = (sticky?.getBoundingClientRect().height ?? 0) + 12;
+                window.scrollTo({ top: el.getBoundingClientRect().top + window.scrollY - offset, behavior: "smooth" });
+            });
             await page.waitForTimeout(after);
         },
         async scrollTop({ after = 500 } = {}) {
@@ -183,14 +208,30 @@ export const recordClip = async ({
     hideSelectors = [],
     settleMs = 3500,
     waitFor = "#onboarding-step-title",
+    // Local drafts (localStorage) carried from the previous clip: a step
+    // like "Tus números de venta" is filled across four clips and saved only
+    // in the last one, and each clip is its own browser context.
+    storageState,
+    // false = run the same session without filming (create the project, do
+    // the real website save after the clip showed the display URL…).
+    record = true,
+    // Runs in the filmed context but BEFORE t0, so it lands in the trimmed
+    // pre-roll: get the screen into its starting state off-camera.
+    prepare,
+    // true = keep the whole viewport width (clips that open a wide dialog,
+    // like the integration guides, would be cut by the step-frame crop).
+    fullWidth = false,
     script,
 }) => {
-    await mkdir(path.dirname(rawPath), { recursive: true });
-    const recordDir = `${rawPath}__rec`;
-    await mkdir(recordDir, { recursive: true });
+    const recordDir = record ? `${rawPath}__rec` : null;
+    if (record) {
+        await mkdir(path.dirname(rawPath), { recursive: true });
+        await mkdir(recordDir, { recursive: true });
+    }
     const context = await browser.newContext({
         viewport: CLIP_VIEWPORT,
-        recordVideo: { dir: recordDir, size: CLIP_VIEWPORT },
+        ...(record ? { recordVideo: { dir: recordDir, size: CLIP_VIEWPORT } } : {}),
+        ...(storageState ? { storageState } : {}),
         deviceScaleFactor: 1,
         locale: "es-EC",
         timezoneId: "America/Guayaquil",
@@ -205,6 +246,18 @@ export const recordClip = async ({
         await page.waitForTimeout(settleMs);
         await page.evaluate(() => document.activeElement?.blur?.());
 
+        if (prepare) {
+            await prepare(makeDirector(page));
+            await page.waitForTimeout(500);
+        }
+        if (!record) {
+            await script(makeDirector(page));
+            await page.waitForTimeout(600);
+            const nextState = await context.storageState();
+            await context.close();
+            return { storageState: nextState };
+        }
+
         const frame = page.locator("section[aria-labelledby='onboarding-step-title']").first();
         // Start with the step title at the top: the parts header above it is
         // wider than the frame (it would be cut at the edges) and redundant,
@@ -218,28 +271,57 @@ export const recordClip = async ({
         const box = await frame.boundingBox();
         const x = Math.max(0, Math.floor((box?.x ?? 0) - CROP_MARGIN));
         const right = Math.min(CLIP_VIEWPORT.width, Math.ceil((box ? box.x + box.width : CLIP_VIEWPORT.width) + CROP_MARGIN));
-        const crop = { x: even(x), y: 0, w: even(right - x), h: even(CLIP_VIEWPORT.height) };
-        // Captions sit bottom-left inside the crop: the step's main button is bottom-right.
-        await page.evaluate((left) => document.documentElement.style.setProperty("--clip-left", `${left}px`), crop.x + 20);
+        const crop = fullWidth
+            ? { x: 0, y: 0, w: even(CLIP_VIEWPORT.width), h: even(CLIP_VIEWPORT.height) }
+            : { x: even(x), y: 0, w: even(right - x), h: even(CLIP_VIEWPORT.height) };
+        // Captions sit inside the app's top bar, on its empty right side:
+        // bottom-left covered the field being filled, beside the title
+        // covered long titles.
+        await page.evaluate(({ right, top }) => {
+            document.documentElement.style.setProperty("--clip-right", `${right}px`);
+            document.documentElement.style.setProperty("--clip-top", `${top}px`);
+        }, { right: Math.max(8, CLIP_VIEWPORT.width - (crop.x + crop.w) + 16), top: Math.max(8, Math.round(((await page.locator("header.sticky").first().boundingBox().catch(() => null))?.height ?? 64) / 2) - 20) });
 
         const t0 = Date.now();
         await script(makeDirector(page));
         await page.waitForTimeout(900);
         const durationSeconds = (Date.now() - t0) / 1000;
 
+        const nextState = await context.storageState();
         const video = page.video();
         await context.close();
         await rename(await video.path(), rawPath);
         await rm(recordDir, { recursive: true, force: true }).catch(() => {});
-        return { raw: rawPath, preRollSeconds: (t0 - startedAt) / 1000, durationSeconds, crop };
+        return { raw: rawPath, preRollSeconds: (t0 - startedAt) / 1000, durationSeconds, crop, storageState: nextState };
     } catch (error) {
         await context.close().catch(() => {});
-        await rm(recordDir, { recursive: true, force: true }).catch(() => {});
+        if (recordDir) await rm(recordDir, { recursive: true, force: true }).catch(() => {});
         throw error;
     }
 };
 
 const size = async (file) => (await stat(file)).size;
+
+/**
+ * Poster = the most detailed of 8 frames from the second half of the clip.
+ * The last frame often shows the blurred "Guardando…" overlay of a save; a
+ * blurred frame compresses to very little, so the largest WebP is the one
+ * with the filled-in form on screen.
+ */
+export const pickPoster = async (mp4, durationSeconds, poster) => {
+    const candidates = [];
+    for (let i = 0; i < 8; i += 1) {
+        const at = Math.max(0, durationSeconds * (0.45 + (0.53 * i) / 7) - 0.05);
+        const file = `${poster}.cand${i}.webp`;
+        await run(["-ss", at.toFixed(2), "-i", mp4, "-frames:v", "1", "-c:v", "libwebp", "-quality", "80", file]).catch(() => null);
+        const bytes = await size(file).catch(() => 0);
+        if (bytes) candidates.push({ file, bytes });
+    }
+    if (!candidates.length) throw new Error(`No poster frame could be read from ${mp4}`);
+    candidates.sort((x, y) => y.bytes - x.bytes);
+    await rename(candidates[0].file, poster);
+    await Promise.all(candidates.slice(1).map((c) => rm(c.file, { force: true })));
+};
 
 /**
  * Trims the pre-roll, crops to the step frame and encodes the same three
@@ -257,7 +339,7 @@ export const encodeClip = async ({ raw, preRollSeconds, durationSeconds, crop },
         "-row-mt", "1", "-deadline", "good", "-cpu-used", "2", "-pix_fmt", "yuv420p", webm]);
     await run([...trim, "-vf", vf, "-an", "-c:v", "libx264", "-preset", "slow", "-crf", "27",
         "-pix_fmt", "yuv420p", "-movflags", "+faststart", mp4]);
-    await run(["-sseof", "-0.4", "-i", mp4, "-frames:v", "1", "-c:v", "libwebp", "-quality", "80", poster]);
+    await pickPoster(mp4, durationSeconds, poster);
     return {
         kind: "clip",
         webm: path.basename(webm),

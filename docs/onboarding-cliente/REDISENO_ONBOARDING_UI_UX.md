@@ -2,7 +2,7 @@
 
 | Campo | Valor |
 |---|---|
-| Versión | 1.0 |
+| Versión | 1.1 (clips grabados, §8) |
 | Fecha | 2026-10-15 |
 | Rama | `feat/onboarding-ui-ux` (sin desplegar; requiere confirmación — Prodeseg es cliente real) |
 | Alcance | Solo UI/UX del onboarding (`/configuracion-inicial/:projectId`) y de las tarjetas de `/integraciones`. Cero cambios de backend, payloads, validaciones o gating. |
@@ -19,7 +19,7 @@
 - **Calculadora conservada y mejorada**: cada métrica se escribe directo o con «Calcúlalo conmigo» (`domain/business/salesMetricCalculators.ts`; nunca divide para cero; el resultado solo se aplica con «Usar este valor»).
 - **Vistas simuladas en vivo**: chat de WhatsApp por opción de emojis, chat de cómo pedirá los datos, horas reales que ofrecerá el asistente (misma regla de «último inicio» del bot), fichas de catálogo de ejemplo, preguntas filtro numeradas.
 - **«¿Te ayudo?» sin LLM**: «Explícame este paso», «Muéstrame un ejemplo», buscador local y WhatsApp al **0980267544** con el paso ya escrito en el mensaje.
-- **Espacio para clip grabado por submódulo**: `model/onboardingMediaManifest.ts` (vacío hoy). Cuando tenga una clave `<etapa>/<submódulo>`, `StepFrame` muestra ese clip en «Ver un ejemplo» sin tocar componentes.
+- **Clip grabado por submódulo** en «Ver un ejemplo» (`model/onboardingMediaManifest.ts`, que `StepFrame` lee por clave `<etapa>/<submódulo>`, con variante por objetivo). Grabados con dos negocios ficticios reales: ver §8.
 - **Las 9 guías de integraciones dentro de la app** como diapositivas, con clips por paso y video completo, servidos desde R2. Reemplazan los 4 enlaces Loom crudos.
 
 ## 2. Mapa paso a paso
@@ -84,8 +84,61 @@ node --env-file=.env.guides scripts/guides/upload-guide-media.mjs --apply   # si
 - `node --env-file=.env.qa scripts/qa/ui-smoke-integration-guides.mjs` (servidor en :8080, solo lectura sobre Test 3): **13/13**. Si el Chatwoot del negocio no responde, omite las tarjetas de canales y prueba desde la pestaña Correo. Los errores CORS de Faro en `localhost` se filtran (Faro solo acepta el dominio de producción).
 - Capturas reales del wizard (platform_admin sobre el proyecto de Test 3, sin guardar nada) en 1440 y 390 px: sin errores de consola ni scroll horizontal.
 
-## 8. Pendiente
+## 8. Clips grabados de cada paso (Fase 8, 2026-10-15)
 
-- **Fase 8, solo con «aprobado»**: grabar los clips de cada submódulo con una cuenta de prueba nueva (negocio ficticio de citas), optimizarlos con el mismo pipeline bajo `guias/v1/onboarding/` y llenar `onboardingMediaManifest.ts`. Consume la clave global de OpenAI (scraping y «Generar»).
+Cada pantalla del onboarding tiene su clip mudo «cómo hacerlo» dentro de «Ver un ejemplo», grabado recorriendo el wizard **de verdad** con dos negocios ficticios. Aprobado el 2026-10-15 por hasta USD 1,40 de OpenAI.
+
+### Los dos negocios de prueba (se conservan, no se borran)
+
+| Negocio | Objetivo | Dueño (prueba gratuita) | Proyecto BRE |
+|---|---|---|---|
+| Clínica Buena Vida | citas · 2 sedes | `justingomezcoello1@outlook.es` | `b69323be-c4b2-4b23-86d8-027e96fef311` |
+| Estudio Contable Horizonte | reuniones | `justingomezcoello@yahoo.com` | `f34cb2d3-3faa-4c22-be89-d787e66d63c7` |
+
+- **Registradas a mano en `/register`**: Turnstile está activo (`turnstile_required = true`), así que un script no puede crear la cuenta. No se apagó Turnstile ni se escribió el registro por SQL: ambas cosas se saltarían el antiabuso en producción.
+- **Protegidas del borrado de pruebas abandonadas** (`cleanup_audit_only = false`, el cron sí borra): `node --env-file=.env.qa scripts/onboarding-demo/keep-demo-accounts-alive.mjs --email <dueño> --email <dueño> --months 4` usa `admin_extend_onboarding`, que **suma** horas al plazo. Vencen el **2027-02-20**; volver a correrlo antes.
+- **Datos ficticios completos**: `scripts/onboarding-demo/demo-businesses.mjs` (servicios, sedes, horarios, métricas, preguntas filtro, datos que pide). Teléfonos con patrón `000`; los dominios `clinicabuenavida.ec` y `estudiocontablehorizonte.com` no existen. **`clinicabuenavida.com` sí es un sitio real: no usarlo.**
+- **Sitio web**: el scraper necesita una página real, así que cada negocio tiene la suya en R2 (`videos.simpliaconsulting.com/guias/demo/<slug>/index.html`, 3 páginas, `publish-demo-sites.mjs`). El clip muestra escribir el dominio ficticio y el guardado real va con la URL de R2; un `MutationObserver` reemplaza la URL de R2 en pantalla. Solo leyó la página de inicio (faltaron teléfonos y direcciones): eso dio preguntas reales en «Revisa lo que encontramos» y sedes llenadas a mano en cámara.
+- **Catálogo Excel**: la plantilla oficial llenada con openpyxl (`build_demo_catalogs.py`), que conserva sus listas desplegables. SheetJS las borra.
+
+### Cómo se graba
+
+```sh
+node --env-file=.env.qa scripts/onboarding-demo/record-onboarding-clips.mjs --business clinica-buena-vida [--only <clave>,…] [--rerecord] [--after-only]
+node --env-file=.env.guides scripts/onboarding-demo/publish-onboarding-clips.mjs --apply   # sin --apply es dry-run
+```
+
+- `lib/clip-recorder.mjs`: un contexto de navegador por clip, viewport 1100×720, recorte al marco del paso (`fullWidth` para los que abren la guía), cursor dibujado y textos breves en la barra superior. El arranque de la app se recorta con `-ss`.
+- `onboarding-clip-scripts.mjs`: qué hace cada clip. Los pasos que comparten pantalla se graban una sola vez, con la clínica. La firma contable solo filma lo suyo y recorre el resto **sin grabar** (llena y guarda igual que un onboarding real).
+- **Claves**: `<etapa>/<submódulo>`, más `@appointments|@meetings` cuando la pantalla cambia por objetivo (`resolveOnboardingMediaKey`, con el clip común como respaldo).
+- **Borradores entre clips**: «Tus números de venta» se llena en 4 clips y se guarda en el último, así que el `localStorage` viaja de un clip al siguiente (`storageState` en `out/state-<negocio>.json`).
+- `--rerecord` vuelve a filmar una pantalla ya guardada sin volver a guardar ni a scrapear: la vacía fuera de cámara (`rerecordPrepare`) y descarta el borrador al final.
+- **Nombres con hash**: `guias/v1/` se sirve `immutable`, así que cada archivo lleva un hash de su contenido. Una toma nueva tiene otra URL.
+
+### Trampas encontradas
+
+- **Un borrador local no sobrevive a un contexto nuevo**: por eso se pasa el `storageState`.
+- **Codificar antes del guardado**: si el paso fuera de cámara falla, la toma buena no se pierde.
+- **Póster**: el último fotograma suele ser el velo borroso de «Guardando…». Se usa el fotograma con más detalle de 8 tomados en la segunda mitad del clip.
+- **«Revisa lo que encontramos» no se puede reabrir** una vez respondido: la clínica lo respondió antes de corregir el encuadre, así que ese clip se filmó con la firma contable (`recordWith: "meetings"`).
+- **Una tarjeta de pregunta filtro vuelve cerrada** tras recargar, y elegir «guardar en la ficha» añade otro selector que corre el orden: los selectores se buscan por su texto, no por posición.
+- **El botón de borrar pregunta filtro no tenía `aria-label`**. Corregido en `QualifyingTreeEditor.tsx`, componente que también usa Asistente de Ventas.
+- **«Crear mi asistente» salta solo al paso siguiente**: se espera el cambio de URL, no un botón.
+- **«Leyendo tu información» también se va sola** a `?paso=gaps` al terminar el análisis: el modo sin grabar espera ese cambio de URL. Esperar el botón «Revisar lo que encontramos» agotaba los 10 minutos con el análisis ya terminado.
+- **«Ciudad» viene obligatoria y bloqueada en reuniones** (casilla deshabilitada): el clip salta las casillas deshabilitadas o ya marcadas.
+
+### Bugs de la interfaz encontrados al grabar (corregidos)
+
+- **«Así los pedirá tu asistente» mostraba «Clínica Buena Vida» y «quiero agendar una limpieza» a cualquier negocio.** La vista es en vivo (usa los datos que eligió el negocio), pero el nombre estaba fijo. Ahora usa `project.name` y dice «cita» o «reunión» según el objetivo. En reuniones, «Datos que pedirá» también decía «confirmar la cita»: corregido.
+- **En «Reglas de tiempo» de reuniones las horas se salían de la caja de cada día**: el paso es angosto (`max-w-3xl`) y en dos columnas no cabían dos campos de hora con AM/PM. Ahora va un día por fila. «Tus sedes» no tiene el problema porque es un paso ancho.
+
+### Resultado
+
+- **25 clips**: 18 de la clínica y 7 de la firma contable; «Revisa lo que encontramos» quedó con la toma de la firma. **12,5 MB** en total (WebM + MP4 + póster), entre 5 y 26 s cada uno.
+- **Verificado en la app** (`localhost:8080`): «Ver un ejemplo» elige la variante correcta (citas para la clínica, reuniones para la firma, la común si no hay variante) y los tres tipos de archivo responden 200 con `immutable`.
+- **OpenAI**: 2 análisis de sitio, 12 validaciones de respuesta (mini), 1 enriquecedor geográfico (mini) y 2 «Crear mi asistente». `bre.ai_runs` solo guarda los tokens de los dos últimos tipos: 13.751 de entrada y 3.612 de salida en las creaciones, y 2.612 / 553 en el enriquecedor. El costo exacto está en el panel de OpenAI.
+
+## 9. Pendiente
+
 - Guía censurada para la clave de OpenAI; guía para «Sitio web».
 - Deploy: solo con confirmación explícita.

@@ -150,7 +150,9 @@ export const AgendaStep = ({ project, onSaved }: { project: OnboardingBreProject
                     <Card className="shadow-card animate-fade-in">
                         <CardContent className="space-y-3 pt-6">
                             <p className="text-sm font-semibold text-[#071D4F]">Marca los días que atiendes y su horario</p>
-                            <div className="grid gap-3 sm:grid-cols-2">
+                            {/* One day per row: this step is narrow, and two columns left each
+                                row too tight for two time inputs with AM/PM (they overflowed). */}
+                            <div className="grid gap-3">
                                 {agenda.weeklyHours.map((item, index) => (
                                     <div key={item.day} className={`grid grid-cols-[110px_1fr_1fr] items-center gap-2 rounded-lg border p-3 ${item.enabled ? "border-primary/20 bg-primary/5" : ""}`}>
                                         <label className="flex items-center gap-2 text-sm font-medium"><Checkbox checked={item.enabled} onCheckedChange={(checked) => updateHour(index, { enabled: Boolean(checked) })} />{WEEKDAY_LABELS[item.day]}</label>
