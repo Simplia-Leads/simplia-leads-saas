@@ -2,10 +2,8 @@
  * The onboarding grouped as the business understands it: three parts on top
  * (Tu negocio · Tu embudo de ventas · Conecta y activa), each with its steps.
  *
- * This is a presentation grouping only. The 15 wizard stages, their order,
- * their save actions and their gating (canVisitStage / isStageFilled in
- * ProjectWizard, assertBaseCompleted in onboarding-bre-api) are unchanged —
- * see docs/onboarding-cliente/REDISENO_ONBOARDING_UI_UX.md.
+ * This is a presentation grouping. The backend stages and save contracts stay
+ * unchanged, while the customer-facing order follows the commercial journey.
  */
 export type WizardStage =
     | "before_start"
@@ -31,10 +29,10 @@ export const WIZARD_STAGE_ORDER: WizardStage[] = [
     "gaps",
     "internal",
     "catalog",
+    "qualifying",
     "objective",
     "locations",
     "agenda",
-    "qualifying",
     "lead_fields",
     "style",
     "generate",
@@ -65,7 +63,7 @@ export const ONBOARDING_PARTS: OnboardingPart[] = [
         id: "funnel",
         label: "Tu embudo de ventas",
         summary: "Cómo atenderá, calificará y agendará",
-        stages: ["objective", "locations", "agenda", "qualifying", "lead_fields", "style", "generate"],
+        stages: ["qualifying", "objective", "locations", "agenda", "lead_fields", "style", "generate"],
     },
     {
         id: "activate",
@@ -165,7 +163,7 @@ export const lockedReason = (stage: WizardStage): string => {
         case "internal": return "Se abre cuando agregues tu página web.";
         case "catalog":
         case "qualifying": return "Se abre cuando guardes tus números de venta.";
-        case "objective": return "Se abre cuando terminemos de preparar la información de tu negocio.";
+        case "objective": return "Se abre después de decidir si harás preguntas antes de agendar.";
         case "locations": return "Se abre cuando elijas citas presenciales.";
         case "agenda": return "Se abre cuando elijas qué quieres lograr.";
         case "lead_fields": return "Se abre cuando guardes tus reglas de tiempo.";

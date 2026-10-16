@@ -52,7 +52,6 @@ export const OnboardingPartsHeader = ({
                     <li key={part.id}>
                         <button
                             type="button"
-                            disabled={part.disabled}
                             onClick={() => onSelectPart(part.id)}
                             aria-current={part.active ? "step" : undefined}
                             className={cn(
@@ -85,6 +84,7 @@ export const OnboardingPartsHeader = ({
                             <span className="text-[11px] font-medium text-muted-foreground">
                                 {part.done} de {part.total} {part.total === 1 ? "paso" : "pasos"}
                             </span>
+                            {part.disabled && <span className="sr-only">. Bloqueado. Presiona para saber qué falta.</span>}
                         </button>
                     </li>
                 );
@@ -98,7 +98,6 @@ export const OnboardingPartsHeader = ({
                     <li key={step.key} className="flex-none">
                         <button
                             type="button"
-                            disabled={locked}
                             onClick={() => onSelectStep(step.key)}
                             title={locked ? step.lockedReason : undefined}
                             aria-current={step.status === "current" ? "step" : undefined}
@@ -107,7 +106,7 @@ export const OnboardingPartsHeader = ({
                                 step.status === "current" && "border-primary bg-primary/10 font-semibold text-[#071D4F]",
                                 step.status === "done" && "border-success/30 bg-success/10 text-[#071D4F] hover:border-success/60",
                                 (step.status === "available" || step.status === "optional") && "border-border bg-white text-[#071D4F] hover:border-primary/40",
-                                locked && "cursor-not-allowed border-dashed border-border bg-transparent text-muted-foreground",
+                                locked && "cursor-help border-dashed border-border bg-transparent text-muted-foreground hover:border-primary/40",
                             )}
                         >
                             <span

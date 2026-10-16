@@ -9,6 +9,7 @@ import createJiti from "jiti";
 const jiti = createJiti(import.meta.url);
 const parts = jiti("../../src/features/onboarding-bre/model/onboardingParts.ts");
 const journey = jiti("../../src/features/onboarding-bre/model/onboardingJourney.ts");
+const gating = jiti("../../src/features/onboarding-bre/model/stageGating.ts");
 const { ONBOARDING_STEP_COPY } = jiti("../../src/features/onboarding-bre/model/onboardingStepCopy.ts");
 const draft = jiti("../../src/features/onboarding-bre/model/stepDraft.ts");
 const calc = jiti("../../src/domain/business/salesMetricCalculators.ts");
@@ -38,7 +39,13 @@ assert.equal(parts.isStageApplicable("locations", { visibleStages: business, obj
 assert.equal(parts.isStageApplicable("locations", { visibleStages: business, objective: null }), true, "before choosing, Sedes is still a possible step");
 assert.equal(parts.isStageApplicable("review", { visibleStages: business, objective: null }), false);
 const funnel = parts.ONBOARDING_PARTS[1];
+assert.equal(funnel.stages[0], "qualifying", "the funnel starts by deciding what to ask before scheduling");
 assert.equal(parts.applicableStagesForPart(funnel, { visibleStages: business, objective: "meetings" }).includes("locations"), false);
+assert.deepEqual(
+    parts.applicableStagesForPart(funnel, { visibleStages: business, objective: "meetings" }),
+    ["qualifying", "objective", "agenda", "lead_fields", "style", "generate"],
+    "online meetings omit locations but keep schedule and lead data",
+);
 
 // --- Statuses: current wins, then done, then locked; qualifying is the optional one.
 assert.equal(parts.stageStatus("catalog", { active: "catalog", filled: true, visitable: true }), "current");
@@ -54,6 +61,52 @@ const entry = parts.entryStageForPart(parts.ONBOARDING_PARTS[0], ctx, () => true
 assert.equal(entry, "internal");
 assert.equal(parts.entryStageForPart(parts.ONBOARDING_PARTS[2], ctx, () => false, () => false), null, "a fully locked part cannot be entered");
 assert.deepEqual(parts.partProgress(parts.ONBOARDING_PARTS[0], ctx, (s) => filled.has(s)), { done: 3, total: 5 });
+
+// --- Locked destinations explain the real pending task and offer a direct
+// action. While scraping, the useful next task is sales data, not a waiting
+// screen; after scraping, unanswered context goes to the review step.
+const projectForBlocker = (overrides = {}) => ({
+    sources: [{ type: "website", url: "https://example.com", origin: "user", status: "processing" }],
+    status: "scraping",
+    currentStep: "internal",
+    contextFields: [],
+    dynamicQuestions: [],
+    internalData: null,
+    qualifyingTree: null,
+    completionEvent: null,
+    operationalObjective: null,
+    locations: [],
+    agendaConfig: null,
+    leadCaptureFields: [],
+    stylePreference: null,
+    promptVersion: null,
+    ...overrides,
+});
+const scrapingBlocker = gating.wizardStageBlocker(projectForBlocker(), "objective");
+assert.equal(scrapingBlocker.actionStage, "internal");
+assert.match(scrapingBlocker.message, /segundo plano/i);
+const reviewBlocker = gating.wizardStageBlocker(projectForBlocker({
+    status: "collecting_answers",
+    contextFields: [{ fieldKey: "industry" }],
+    dynamicQuestions: [{ fieldKey: "industry" }],
+    internalData: { businessModel: "services" },
+}), "objective");
+assert.equal(reviewBlocker.actionStage, "gaps");
+assert.equal(gating.wizardStageBlocker(projectForBlocker({ internalData: { businessModel: "services" } }), "catalog"), null);
+const baseWithoutQualifyingDecision = projectForBlocker({
+    status: "base_context_complete",
+    contextFields: [{ fieldKey: "industry" }],
+    internalData: { businessModel: "services" },
+    completionEvent: { eventType: "BaseBusinessContextCompletedV1" },
+});
+assert.equal(gating.canVisitWizardStage(baseWithoutQualifyingDecision, "objective"), false);
+assert.equal(gating.wizardStageBlocker(baseWithoutQualifyingDecision, "objective").actionStage, "qualifying");
+const savedWithoutQuestions = {
+    ...baseWithoutQualifyingDecision,
+    qualifyingTree: { config: { enabled: false, maxQuestionsPerConversation: 3 }, questions: [] },
+};
+assert.equal(gating.canVisitWizardStage(savedWithoutQuestions, "objective"), true, "an explicit no unlocks the objective");
+assert.equal(gating.isWizardStageFilled(savedWithoutQuestions, "qualifying", "qualifying"), true, "skipping optional questions still completes the decision");
 
 // --- URL validation helper.
 assert.equal(parts.isWizardStage("catalog"), true);

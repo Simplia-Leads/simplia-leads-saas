@@ -1,39 +1,44 @@
 import { useMemo, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Loader2, Save } from "lucide-react";
+import { CheckCircle2, ChevronLeft, ChevronRight, HelpCircle, Lightbulb, Loader2, Route, Save, Users } from "lucide-react";
 import { toast } from "sonner";
 import { emptyQualifyingTree, validateQualifyingTree, type QualifyingTree } from "@/domain/bre/qualifyingTree";
 import { collectQualifyingWarnings, qualifyingQuestionNumbering } from "@/domain/bre/qualifyingWarnings";
 import { enumerateQualifyingRoutes } from "@/domain/bre/qualifyingRoutes";
-import { WhatsAppChatPreview } from "@/shared/ui/onboarding/examples/WhatsAppChatPreview";
+import { QualifyingTreeEditor } from "@/shared/ui/qualifying/QualifyingTreeEditor";
+import { SubStepNav } from "@/shared/ui/onboarding/SubStepNav";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { type OnboardingBreProjectV1 } from "@/features/onboarding-bre/domain/types";
 import { onboardingBreApiClient } from "@/features/onboarding-bre/infrastructure/OnboardingBreApiClient";
+import { buildQualifyingRecommendation, treeFromQualifyingRecommendation } from "@/features/onboarding-bre/model/qualifyingRecommendations";
 import { projectKey, LoadingOverlay, toSpanishError } from "@/features/onboarding-bre/ui/shared/wizardShared";
 import { useStepDraft } from "@/features/onboarding-bre/ui/shared/useStepDraft";
+import { useSubStep } from "@/features/onboarding-bre/ui/shared/useSubStep";
 import { StepFrame, draftStateOf } from "@/features/onboarding-bre/ui/shared/StepFrame";
-import { GuidedQualifyingEditor } from "@/features/onboarding-bre/ui/steps/qualifying/GuidedQualifyingEditor";
+import { QualifyingConversationPreview } from "@/features/onboarding-bre/ui/steps/qualifying/QualifyingConversationPreview";
 
-const QUALIFYING_EXAMPLE = (
-    <WhatsAppChatPreview
-        caption="Las opciones salen numeradas: el cliente puede responder «2» o escribirlo con sus palabras."
-        messages={[
-            { from: "client", text: "Hola, quiero agendar una cita" },
-            { from: "bot", text: "¡Con gusto! ¿Qué servicio te interesa?\n1. Limpieza dental\n2. Ortodoncia\n3. Implantes" },
-            { from: "client", text: "2" },
-            { from: "bot", text: "Perfecto, ortodoncia. ¿Es para ti o para otra persona?" },
-        ]}
-    />
-);
+const SUB_STEPS = ["como_funciona", "activar", "configurar"] as const;
+type Decision = "yes" | "no" | null;
 
 export const QualifyingStep = ({ project, onSaved }: { project: OnboardingBreProjectV1; onSaved: () => void }) => {
     const queryClient = useQueryClient();
     const draft = useStepDraft<QualifyingTree>(project.id, "qualifying", project.qualifyingTree || emptyQualifyingTree());
     const tree = draft.value;
+    const sub = useSubStep(SUB_STEPS);
+    const activeSub = sub.current === "configurar" && !tree.config.enabled ? "activar" : sub.current;
+    const [decision, setDecision] = useState<Decision>(project.qualifyingTree ? (project.qualifyingTree.config.enabled ? "yes" : "no") : null);
     const [errors, setErrors] = useState<string[]>([]);
     const numbering = useMemo(() => qualifyingQuestionNumbering(tree.questions), [tree.questions]);
     const warnings = useMemo(() => collectQualifyingWarnings(tree), [tree]);
+    const routePreviews = useMemo(() => enumerateQualifyingRoutes(tree), [tree]);
+    const catalogItemNames = useMemo(() => (project.catalog?.items || []).map((item) => item.name).filter(Boolean), [project.catalog?.items]);
+    const recommendation = useMemo(
+        () => buildQualifyingRecommendation(catalogItemNames, project.operationalObjective?.objective),
+        [catalogItemNames, project.operationalObjective?.objective],
+    );
 
     const mutation = useMutation({
         mutationFn: () => onboardingBreApiClient.saveQualifyingTree(project.id, tree),
@@ -42,66 +47,108 @@ export const QualifyingStep = ({ project, onSaved }: { project: OnboardingBrePro
             queryClient.setQueryData(projectKey(project.id), updated);
             toast.success(tree.config.enabled
                 ? "Preguntas guardadas. Ahora elige qué quieres lograr."
-                : "Seguimos sin preguntas antes de agendar. Ahora elige qué quieres lograr.");
+                : "Continuamos sin preguntas previas. Ahora elige qué quieres lograr.");
             onSaved();
         },
         onError: (error) => toast.error(toSpanishError(error.message)),
     });
 
+    const choose = (next: Exclude<Decision, null>) => {
+        setDecision(next);
+        draft.setValue((current) => ({ ...current, config: { ...current.config, enabled: next === "yes" } }));
+    };
     const submit = () => {
         const nextErrors = validateQualifyingTree(tree);
         setErrors(nextErrors);
         if (nextErrors.length === 0) mutation.mutate();
+        else sub.go("configurar");
     };
 
+    const navItems = [
+        { key: "como_funciona", label: "Cómo funciona", done: activeSub !== "como_funciona" },
+        { key: "activar", label: "Activar o continuar sin preguntas", done: decision !== null },
+        ...(tree.config.enabled ? [{ key: "configurar", label: "Configurar preguntas y rutas", done: tree.questions.length > 0, error: errors.length > 0 }] : []),
+    ];
+
     return (
-        <StepFrame draft={draftStateOf(draft)} exampleSlot={QUALIFYING_EXAMPLE} wide>
+        <StepFrame draft={draftStateOf(draft)} wide showExample={false}>
             <div className="space-y-5">
-                {mutation.isPending && <LoadingOverlay />}
-                <p className="text-sm text-muted-foreground">
-                    Cada respuesta decide la siguiente pregunta, si el cliente pasa a agendar o si no aplica. Solo se hacen
-                    las preguntas del camino que eligió el cliente. Para pedir nombre, teléfono o correo usa el paso
-                    «Datos que pedirá».
-                </p>
+                {mutation.isPending && <LoadingOverlay label="Guardando tus preguntas..." />}
+                <SubStepNav current={activeSub} onSelect={(key) => sub.go(key as (typeof SUB_STEPS)[number])} items={navItems} />
 
-                {errors.length > 0 && (
-                    <Alert variant="destructive">
-                        <AlertDescription>
-                            <ul className="list-disc space-y-1 pl-4">
-                                {errors.map((error) => <li key={error}>{error}</li>)}
-                            </ul>
-                        </AlertDescription>
-                    </Alert>
+                {activeSub === "como_funciona" && (
+                    <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(320px,380px)]">
+                        <div className="space-y-4">
+                            <Card className="border-primary/20 shadow-card">
+                                <CardContent className="space-y-5 p-5 sm:p-6">
+                                    <div className="space-y-2">
+                                        <p className="text-xs font-bold uppercase tracking-[0.08em] text-primary">Antes de definir tu agenda</p>
+                                        <h2 className="font-display text-xl font-bold leading-tight text-[#071D4F]">¿Necesitas conocer algo del cliente antes de que avance?</h2>
+                                        <p className="text-sm leading-6 text-muted-foreground">Estas preguntas ayudan a identificar qué busca cada cliente, dirigirlo por la ruta correcta y decidir si puede continuar, necesita ayuda humana o no aplica.</p>
+                                    </div>
+                                    <div className="grid gap-3 sm:grid-cols-3">
+                                        {[
+                                            { icon: HelpCircle, title: "Qué necesita", text: "Pregunta por el servicio, producto o necesidad que le interesa." },
+                                            { icon: Route, title: "Qué ruta sigue", text: "Cada respuesta puede abrir otra pregunta o definir el siguiente paso." },
+                                            { icon: Users, title: "Cuándo interviene tu equipo", text: "Deriva los casos que requieren revisión de una persona." },
+                                        ].map(({ icon: Icon, title, text }) => (
+                                            <div key={title} className="rounded-xl bg-muted/60 p-3"><Icon className="mb-2 h-5 w-5 text-primary" aria-hidden /><p className="text-sm font-semibold text-[#071D4F]">{title}</p><p className="mt-1 text-xs leading-5 text-muted-foreground">{text}</p></div>
+                                        ))}
+                                    </div>
+                                </CardContent>
+                            </Card>
+                            <div className="flex gap-3 rounded-2xl border border-primary/20 bg-primary/5 p-4 text-sm leading-6 text-muted-foreground">
+                                <Lightbulb className="mt-0.5 h-5 w-5 flex-none text-primary" aria-hidden />
+                                <div><strong className="text-[#071D4F]">Te recomendamos empezar con una pregunta sencilla:</strong><p className="mt-1">{recommendation.question.question} Esta recomendación usa {recommendation.source === "business" ? "los productos y servicios que agregaste" : "un ejemplo que podrás editar"}.</p></div>
+                            </div>
+                            <Button type="button" size="lg" className="min-h-12" onClick={() => sub.go("activar")}>Continuar <ChevronRight className="ml-2 h-4 w-4" /></Button>
+                        </div>
+                        <QualifyingConversationPreview routes={[]} businessName={project.name} fallbackQuestion={recommendation.question.question} fallbackOptions={recommendation.question.options.map((option) => option.label)} />
+                    </div>
                 )}
 
-                {warnings.length > 0 && (
-                    <Alert className="border-amber-200 bg-amber-50 text-amber-900">
-                        <AlertTitle>Avisos: esto no impide guardar, pero revísalo</AlertTitle>
-                        <AlertDescription>
-                            <ul className="list-disc space-y-1 pl-4">
-                                {warnings.map((warning) => <li key={warning.id}>{warning.message}</li>)}
-                            </ul>
-                        </AlertDescription>
-                    </Alert>
+                {activeSub === "activar" && (
+                    <div className="mx-auto max-w-4xl space-y-5">
+                        <Card className="shadow-card">
+                            <CardHeader><CardTitle>¿Deseas hacer preguntas antes de pasar a la cita o reunión?</CardTitle><CardDescription>Puedes activarlas ahora o continuar sin ellas. Esta decisión se puede modificar después.</CardDescription></CardHeader>
+                            <CardContent className="grid gap-3 md:grid-cols-2" role="radiogroup" aria-label="Activar preguntas antes de la cita o reunión">
+                                <button type="button" role="radio" aria-checked={decision === "yes"} onClick={() => choose("yes")} className={`min-h-32 rounded-2xl border p-5 text-left transition ${decision === "yes" ? "border-primary bg-primary/5 shadow-card" : "border-border bg-white hover:border-primary/40"}`}>
+                                    <CheckCircle2 className="mb-3 h-6 w-6 text-primary" aria-hidden /><span className="block font-semibold text-[#071D4F]">Sí, quiero hacer preguntas</span><span className="mt-2 block text-sm leading-6 text-muted-foreground">Configuraré las preguntas, respuestas y rutas que seguirá cada cliente.</span>
+                                </button>
+                                <button type="button" role="radio" aria-checked={decision === "no"} onClick={() => choose("no")} className={`min-h-32 rounded-2xl border p-5 text-left transition ${decision === "no" ? "border-primary bg-primary/5 shadow-card" : "border-border bg-white hover:border-primary/40"}`}>
+                                    <ChevronRight className="mb-3 h-6 w-6 text-primary" aria-hidden /><span className="block font-semibold text-[#071D4F]">No, continuar sin preguntas</span><span className="mt-2 block text-sm leading-6 text-muted-foreground">El cliente avanzará directamente hacia los datos y el agendamiento.</span>
+                                </button>
+                            </CardContent>
+                        </Card>
+                        <div className="flex flex-wrap items-center justify-between gap-3">
+                            <Button type="button" variant="outline" className="min-h-11" onClick={() => sub.go("como_funciona")}><ChevronLeft className="mr-1 h-4 w-4" />Cómo funciona</Button>
+                            {decision === "yes"
+                                ? <Button type="button" size="lg" className="min-h-12" onClick={() => sub.go("configurar")}>Configurar mis preguntas <ChevronRight className="ml-2 h-4 w-4" /></Button>
+                                : <Button type="button" size="lg" className="min-h-12" disabled={decision !== "no" || mutation.isPending} onClick={submit}>Guardar y continuar</Button>}
+                        </div>
+                    </div>
                 )}
 
-                <GuidedQualifyingEditor
-                    value={tree}
-                    onChange={draft.setValue}
-                    catalogItemNames={(project.catalog?.items || []).map((item) => item.name).filter(Boolean)}
-                    objective={project.operationalObjective?.objective}
-                    numbering={numbering}
-                    warnings={warnings}
-                    routePreviews={enumerateQualifyingRoutes(tree)}
-                    disabled={mutation.isPending}
-                />
-
-                <div className="flex justify-end">
-                    <Button size="lg" className="min-h-12" disabled={mutation.isPending} onClick={submit}>
-                        {mutation.isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Save className="mr-2 h-4 w-4" />}
-                        {tree.config.enabled ? "Guardar mis preguntas" : "Seguir sin preguntas"}
-                    </Button>
-                </div>
+                {activeSub === "configurar" && tree.config.enabled && (
+                    <div className="space-y-5">
+                        {tree.questions.length === 0 && (
+                            <Card className="border-dashed border-primary/40 bg-primary/5">
+                                <CardHeader><div className="flex flex-wrap items-center gap-2"><Lightbulb className="h-5 w-5 text-primary" /><CardTitle className="text-lg">Recomendación: {recommendation.title}</CardTitle><Badge variant={recommendation.source === "business" ? "default" : "secondary"}>{recommendation.source === "business" ? "Con datos de tu negocio" : "Ejemplo"}</Badge></div><CardDescription>{recommendation.explanation}</CardDescription></CardHeader>
+                                <CardContent className="flex flex-wrap items-center gap-3"><Button type="button" className="min-h-11" disabled={mutation.isPending} onClick={() => draft.setValue(treeFromQualifyingRecommendation(recommendation))}>Usar esta recomendación</Button><p className="text-xs text-muted-foreground">También puedes crear tus preguntas manualmente en el editor.</p></CardContent>
+                            </Card>
+                        )}
+                        {errors.length > 0 && <Alert variant="destructive"><AlertTitle>Revisa tus preguntas</AlertTitle><AlertDescription><ul className="list-disc space-y-1 pl-4">{errors.map((error) => <li key={error}>{error}</li>)}</ul></AlertDescription></Alert>}
+                        {warnings.length > 0 && <Alert className="border-amber-200 bg-amber-50 text-amber-900"><AlertTitle>Recomendaciones antes de guardar</AlertTitle><AlertDescription><ul className="list-disc space-y-1 pl-4">{warnings.map((warning) => <li key={warning.id}>{warning.message}</li>)}</ul></AlertDescription></Alert>}
+                        <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1.35fr)_minmax(340px,0.65fr)]">
+                            <QualifyingTreeEditor value={tree} onChange={(next) => draft.setValue(next as QualifyingTree)} catalogItemNames={catalogItemNames} numbering={numbering} warnings={warnings} routePreviews={routePreviews} disabled={mutation.isPending} showEnabledControl={false} />
+                            <QualifyingConversationPreview routes={routePreviews.routes} businessName={project.name} fallbackQuestion={recommendation.question.question} fallbackOptions={recommendation.question.options.map((option) => option.label)} />
+                        </div>
+                        <div className="flex flex-wrap items-center justify-between gap-3">
+                            <Button type="button" variant="outline" className="min-h-11" onClick={() => sub.go("activar")}><ChevronLeft className="mr-1 h-4 w-4" />Activar o desactivar</Button>
+                            <Button size="lg" className="min-h-12" disabled={mutation.isPending} onClick={submit}>{mutation.isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Save className="mr-2 h-4 w-4" />}Guardar preguntas y continuar</Button>
+                        </div>
+                    </div>
+                )}
             </div>
         </StepFrame>
     );

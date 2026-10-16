@@ -125,6 +125,8 @@ interface QualifyingTreeEditorProps {
     warnings?: QualifyingEditorWarning[];
     routePreviews?: { routes: QualifyingEditorRoutePreview[]; truncated: boolean };
     disabled?: boolean;
+    /** The onboarding asks this on its own slide before revealing the editor. */
+    showEnabledControl?: boolean;
 }
 
 /**
@@ -173,7 +175,7 @@ const uniqueKey = (base: string, taken: Set<string>): string => {
     return candidate;
 };
 
-export const QualifyingTreeEditor = ({ value, onChange, catalogItemNames = [], numbering, warnings, routePreviews, disabled }: QualifyingTreeEditorProps) => {
+export const QualifyingTreeEditor = ({ value, onChange, catalogItemNames = [], numbering, warnings, routePreviews, disabled, showEnabledControl = true }: QualifyingTreeEditorProps) => {
     const { config, questions } = value;
     const [expandedKeys, setExpandedKeys] = useState<Set<string>>(
         () => new Set(questions.filter((question) => question.isRoot).map((question) => question.nodeKey)),
@@ -277,7 +279,7 @@ export const QualifyingTreeEditor = ({ value, onChange, catalogItemNames = [], n
 
     return (
         <div className="space-y-6">
-            <div className="flex items-start justify-between gap-4 rounded-lg border border-[#DFDDED] bg-white p-4">
+            {showEnabledControl && <div className="flex items-start justify-between gap-4 rounded-lg border border-[#DFDDED] bg-white p-4">
                 <div>
                     <Label className="text-base font-semibold text-[#071D4F]">¿Quieres que el asistente haga preguntas filtro?</Label>
                     <p className="mt-1 text-sm text-[#5F6F8C]">
@@ -291,7 +293,7 @@ export const QualifyingTreeEditor = ({ value, onChange, catalogItemNames = [], n
                     disabled={disabled}
                     onCheckedChange={(enabled) => update({ config: { ...config, enabled } })}
                 />
-            </div>
+            </div>}
 
             {config.enabled ? (
                 <>

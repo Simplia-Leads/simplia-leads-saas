@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useSearchParams } from "react-router-dom";
+import { toast } from "sonner";
 import { ONBOARDING_PATH } from "@/app/routes";
 import { ArrowLeft, Loader2 } from "lucide-react";
 import { useAuth } from "@/context/useAuth";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import type { OnboardingBreProjectV1 } from "@/features/onboarding-bre/domain/types";
 import { onboardingBreApiClient } from "@/features/onboarding-bre/infrastructure/OnboardingBreApiClient";
 import { areProvidedSourcesReady } from "@/features/onboarding-bre/model/onboardingBreModel";
 import {
@@ -20,7 +22,7 @@ import {
     stageStatus,
     type StageContext,
 } from "@/features/onboarding-bre/model/onboardingParts";
-import { canVisitWizardStage, isWizardStageFilled } from "@/features/onboarding-bre/model/stageGating";
+import { canVisitWizardStage, isWizardStageFilled, wizardStageBlocker } from "@/features/onboarding-bre/model/stageGating";
 import {
     isOnboardingStepId,
     isOnboardingRouteApplicable,
@@ -150,12 +152,12 @@ export const ProjectWizard = ({ projectId }: { projectId: string }) => {
             else if (project.currentStep === "lead_fields") next = "lead_fields";
             else if (project.currentStep === "agenda") next = "agenda";
             else if (project.currentStep === "locations") next = "locations";
-            else if (project.currentStep === "objective") next = "objective";
-            else if (project.status === "base_context_complete") next = "objective";
+            else if (project.currentStep === "objective") next = project.qualifyingTree ? "objective" : "qualifying";
+            else if (project.status === "base_context_complete") next = project.qualifyingTree ? "objective" : "qualifying";
             // Catálogo/Preguntas filtro no dependen del scraping (no leen
             // context_fields) — si ya guardó Datos internos, al recargar la
             // página lo devolvemos ahí en vez de a "internal" de nuevo.
-            else if (project.status === "scraping") next = "processing";
+            else if (project.status === "scraping") next = "internal";
             else if (project.currentStep === "internal") next = "internal";
             else if (project.currentStep === "gaps") next = "gaps";
             else if (["review_context", "collecting_answers"].includes(project.status) && project.contextFields.length > 0) next = "gaps";
@@ -206,6 +208,24 @@ export const ProjectWizard = ({ projectId }: { projectId: string }) => {
 
     const canVisitStage = (target: WizardStage) => canVisitWizardStage(project, target);
     const isStageFilled = (target: WizardStage) => isWizardStageFilled(project, target, stage);
+    const requestStage = (target: WizardStage) => {
+        // Mutations update TanStack Query before invoking their navigation
+        // callback. Read that freshest snapshot so the blocker never explains
+        // a prerequisite the user has just completed.
+        const currentProject = queryClient.getQueryData<OnboardingBreProjectV1>(projectKey(project.id)) ?? project;
+        const blocker = wizardStageBlocker(currentProject, target);
+        if (!blocker) {
+            goToStage(target);
+            return;
+        }
+        toast.info(blocker.message, {
+            duration: 8000,
+            action: {
+                label: blocker.actionLabel,
+                onClick: () => requestStage(blocker.actionStage),
+            },
+        });
+    };
 
     const routeSequence: OnboardingRouteId[] = [
         "welcome",
@@ -215,10 +235,10 @@ export const ProjectWizard = ({ projectId }: { projectId: string }) => {
         "business.review",
         "business.internal",
         "business.catalog",
+        "funnel.qualifying",
         "funnel.objective",
         ...(project.operationalObjective?.objective === "meetings" ? [] : ["funnel.locations" as const]),
         "funnel.schedule",
-        "funnel.qualifying",
         "funnel.lead-data",
         "funnel.style",
         "funnel.summary",
@@ -251,7 +271,7 @@ export const ProjectWizard = ({ projectId }: { projectId: string }) => {
     }));
     const headerSteps = activePartStages.map((key) => ({
         key,
-        label: STAGE_SHORT_LABELS[key],
+        label: key === "generate" && !isPlatformAdmin ? "Crear asistente" : STAGE_SHORT_LABELS[key],
         status: stageStatus(key, { active: stage, filled: isStageFilled(key), visitable: canVisitStage(key) }),
         hasDraft: key !== stage && hasStoredDraft(project.id, key),
         lockedReason: lockedReason(key),
@@ -259,10 +279,15 @@ export const ProjectWizard = ({ projectId }: { projectId: string }) => {
     const selectPart = (partId: string) => {
         const part = ONBOARDING_PARTS.find((item) => item.id === partId);
         const entry = part ? entryStageForPart(part, stageContext, canVisitStage, isStageFilled) : null;
-        if (entry) goToStage(entry);
+        if (entry) {
+            goToStage(entry);
+            return;
+        }
+        const firstApplicable = part ? applicableStagesForPart(part, stageContext)[0] : null;
+        if (firstApplicable) requestStage(firstApplicable);
     };
     const selectStep = (key: string) => {
-        if (isWizardStage(key) && canVisitStage(key)) goToStage(key);
+        if (isWizardStage(key)) requestStage(key);
     };
     const frame = {
         stage,
@@ -307,19 +332,19 @@ export const ProjectWizard = ({ projectId }: { projectId: string }) => {
                         screen={routeId === "business.social" ? "social" : "website"}
                         onBack={() => goToRoute(routeId === "business.social" ? "business.website" : "welcome")}
                         onWebsiteContinue={() => goToRoute("business.social")}
-                        onStarted={() => goToRoute("business.analysis")}
+                        onStarted={() => goToRoute("business.internal")}
                     />
                 )}
-                {stage === "processing" && <ProcessingStep project={project} onBack={() => goToRoute("business.social")} onContinue={() => goToStage("gaps")} />}
-                {stage === "gaps" && <GapsStep project={project} onContinue={() => goToStage("internal")} />}
-                {stage === "internal" && <InternalStep project={project} onSaved={() => goToStage("catalog")} />}
-                {stage === "catalog" && <CatalogStep project={project} onSaved={() => goToStage("objective")} />}
-                {stage === "objective" && <ObjectiveStep project={project} onSaved={(savedObjective) => goToStage(savedObjective === "meetings" ? "agenda" : "locations")} />}
-                {stage === "locations" && (project.operationalObjective?.objective === "appointments" ? <LocationsStep project={project} onSaved={() => goToStage("agenda")} /> : <AgendaStep project={project} onSaved={() => goToStage("qualifying")} />)}
-                {stage === "agenda" && <AgendaStep project={project} onSaved={() => goToStage("qualifying")} />}
-                {stage === "qualifying" && <QualifyingStep project={project} onSaved={() => goToStage("lead_fields")} />}
-                {stage === "lead_fields" && <LeadFieldsStep project={project} onSaved={() => goToStage("style")} />}
-                {stage === "style" && <StyleStep project={project} onSaved={() => goToStage("generate")} />}
+                {stage === "processing" && <ProcessingStep project={project} onBack={() => goToRoute("business.social")} onContinue={() => requestStage("gaps")} />}
+                {stage === "gaps" && <GapsStep project={project} onContinue={() => requestStage("internal")} />}
+                {stage === "internal" && <InternalStep project={project} onSaved={() => requestStage("catalog")} />}
+                {stage === "catalog" && <CatalogStep project={project} onSaved={() => requestStage("qualifying")} />}
+                {stage === "qualifying" && <QualifyingStep project={project} onSaved={() => requestStage("objective")} />}
+                {stage === "objective" && <ObjectiveStep project={project} onSaved={(savedObjective) => requestStage(savedObjective === "meetings" ? "agenda" : "locations")} />}
+                {stage === "locations" && (project.operationalObjective?.objective === "appointments" ? <LocationsStep project={project} onSaved={() => requestStage("agenda")} /> : <AgendaStep project={project} onSaved={() => requestStage("lead_fields")} />)}
+                {stage === "agenda" && <AgendaStep project={project} onSaved={() => requestStage("lead_fields")} />}
+                {stage === "lead_fields" && <LeadFieldsStep project={project} onSaved={() => requestStage("style")} />}
+                {stage === "style" && <StyleStep project={project} onSaved={() => requestStage("generate")} />}
                 {stage === "generate" && <GenerateStep project={project} onReady={() => goToStage(isPlatformAdmin ? "review" : "connect")} onEditStage={(target) => { if (canVisitStage(target)) goToStage(target); }} />}
                 {stage === "review" && <ReviewStep project={project} onContinue={() => goToStage("connect")} />}
                 {stage === "connect" && <ConnectStep project={project} routeId={routeId} onRouteChange={goToRoute} />}
