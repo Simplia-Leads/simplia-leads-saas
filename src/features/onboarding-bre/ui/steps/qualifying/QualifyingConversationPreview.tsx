@@ -1,0 +1,70 @@
+import { useEffect, useState } from "react";
+import type { QualifyingRoutePreview } from "@/domain/bre/qualifyingRoutes";
+import { Badge } from "@/components/ui/badge";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { WhatsAppChatPreview, type ChatPreviewMessage } from "@/shared/ui/onboarding/examples/WhatsAppChatPreview";
+
+const RESULT_MESSAGE: Record<QualifyingRoutePreview["result"], string> = {
+    qualify: "Perfecto. Podemos continuar con el siguiente paso.",
+    handoff: "Gracias. Una persona de nuestro equipo continuará contigo.",
+    disqualify: "Gracias por responder. Por ahora esta solicitud no aplica.",
+};
+
+export const QualifyingConversationPreview = ({
+    routes,
+    businessName,
+    fallbackQuestion,
+    fallbackOptions,
+}: {
+    routes: QualifyingRoutePreview[];
+    businessName: string;
+    fallbackQuestion: string;
+    fallbackOptions: string[];
+}) => {
+    const [selectedRouteId, setSelectedRouteId] = useState("ruta_1");
+    const route = routes.find((item) => item.id === selectedRouteId) ?? routes[0];
+
+    useEffect(() => {
+        if (routes.length && !routes.some((item) => item.id === selectedRouteId)) setSelectedRouteId(routes[0].id);
+    }, [routes, selectedRouteId]);
+
+    const messages: ChatPreviewMessage[] = route
+        ? [
+            { from: "client", text: "Hola, quisiera conocer sus opciones." },
+            ...route.steps.flatMap((step) => [
+                { from: "bot" as const, text: step.question || "La pregunta aparecerá aquí." },
+                { from: "client" as const, text: step.answer || "La respuesta del cliente aparecerá aquí." },
+            ]),
+            { from: "bot", text: RESULT_MESSAGE[route.result] },
+        ]
+        : [
+            { from: "client", text: "Hola, quisiera conocer sus opciones." },
+            {
+                from: "bot",
+                text: `${fallbackQuestion}${fallbackOptions.length ? `\n${fallbackOptions.map((option, index) => `${index + 1}. ${option}`).join("\n")}` : ""}`,
+            },
+        ];
+
+    return (
+        <Card className="border-primary/20 bg-primary/[0.025] shadow-card lg:sticky lg:top-24">
+            <CardHeader className="space-y-3 pb-3">
+                <Badge className="w-fit">Vista simulada</Badge>
+                <CardTitle className="text-base text-[#071D4F]">Así verá las preguntas tu cliente</CardTitle>
+                {routes.length > 1 && (
+                    <Select value={route?.id} onValueChange={setSelectedRouteId}>
+                        <SelectTrigger aria-label="Ruta que se mostrará en la vista simulada"><SelectValue /></SelectTrigger>
+                        <SelectContent>
+                            {routes.map((item, index) => (
+                                <SelectItem key={item.id} value={item.id}>Ruta {index + 1} · {item.steps.length} {item.steps.length === 1 ? "pregunta" : "preguntas"}</SelectItem>
+                            ))}
+                        </SelectContent>
+                    </Select>
+                )}
+            </CardHeader>
+            <CardContent>
+                <WhatsAppChatPreview messages={messages} businessName={businessName || "Tu negocio"} />
+            </CardContent>
+        </Card>
+    );
+};

@@ -64,7 +64,13 @@ export const GenerateStep = ({ project, onReady, onEditStage }: { project: Onboa
         { stage: "style", icon: Smile, title: "Tono", value: EMOJI_LABEL[project.stylePreference?.emojiMode ?? ""] ?? "Pendiente" },
     ];
     return (
-        <StepFrame draft={draftStateOf(draft)}>
+        <StepFrame
+            draft={draftStateOf(draft)}
+            copy={isTechnicalReviewer ? {
+                title: "Revisa y genera el asistente",
+                purpose: "Revisa el resumen y genera la versión que pasará a la revisión técnica interna.",
+            } : undefined}
+        >
             <div className="space-y-5">
                 {mutation.isPending && <LoadingOverlay label="Creando tu asistente..." />}
                 <Card className="shadow-card animate-fade-in">
@@ -118,7 +124,11 @@ export const GenerateStep = ({ project, onReady, onEditStage }: { project: Onboa
                         </CardContent>
                     </Card>
                 )}
-                <Alert><Bot className="h-4 w-4" /><AlertTitle>Revisamos todo antes de activarlo</AlertTitle><AlertDescription>Tu asistente se prepara automáticamente. Nuestro equipo hace una última verificación técnica antes de activarlo con tus clientes.</AlertDescription></Alert>
+                {isTechnicalReviewer ? (
+                    <Alert><Bot className="h-4 w-4" /><AlertTitle>Siguiente paso: revisión técnica</AlertTitle><AlertDescription>Después de generar esta versión podrás revisar internamente el prompt y sus reglas antes de continuar con la activación.</AlertDescription></Alert>
+                ) : (
+                    <Alert><Bot className="h-4 w-4" /><AlertTitle>Crearemos tu asistente</AlertTitle><AlertDescription>La generación puede tardar unos minutos. Cuando termine, pasarás automáticamente a «Conecta y activa».</AlertDescription></Alert>
+                )}
                 <div className="flex justify-end">
                     {alreadyReady
                         ? <Button size="lg" className="min-h-12" onClick={onReady}>{isTechnicalReviewer ? "Ver revisión técnica" : "Continuar a conectar mis cuentas"}</Button>

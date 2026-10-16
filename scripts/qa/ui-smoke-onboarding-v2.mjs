@@ -89,7 +89,8 @@ try {
 
     body = await visit(page, "business.catalog");
     check("catálogo explica para qué sirve antes de editar", body.includes("¿Tus clientes preguntan qué ofreces, cuánto cuesta o qué incluye?"));
-    check("catálogo muestra una simulación sin IA", body.includes("Así usaría esta información tu asistente") && body.includes("No usa IA"));
+    check("catálogo muestra una vista simulada", body.includes("Así usaría esta información tu asistente") && body.includes("Vista simulada"));
+    check("catálogo no muestra textos técnicos del preview", !body.includes("No se envía") && !body.includes("No usa IA"));
     check("catálogo no muestra el desplegable Ver un ejemplo", await page.getByRole("button", { name: "Ver un ejemplo" }).count() === 0);
     await page.screenshot({ path: `${OUT}/1440x900-business-catalog-intro.png`, fullPage: true });
     await page.getByRole("button", { name: /agregar lo que vendo|Revisar mis productos y servicios/ }).click();
@@ -114,17 +115,25 @@ try {
     check("catálogo sin overflow horizontal en 1440x900", !catalogOverflow);
 
     body = await visit(page, "funnel.qualifying");
-    check("preguntas filtro comienza con sí/no", body.includes("¿Quieres preguntar algo antes de agendar?"));
-    check("se edita una pregunta a la vez", /Pregunta \d+ de \d+/.test(body));
-    check("hay preview de conversación en vivo", body.includes("Vista previa en vivo"));
-    await page.getByRole("button", { name: /Abrir mapa completo y rutas/ }).click();
-    await page.getByRole("dialog").waitFor();
-    check("el mapa completo vive en un diálogo amplio", await page.getByRole("dialog").getByText("Mapa completo de preguntas", { exact: true }).count() === 1);
-    await page.keyboard.press("Escape");
+    check("preguntas filtro empieza con una introducción", body.includes("¿Necesitas conocer algo del cliente antes de que avance?"));
+    check("la introducción explica la recomendación", body.includes("Te recomendamos empezar con una pregunta sencilla"));
+    check("la introducción tiene una vista simulada", body.includes("Vista simulada") && await page.getByRole("log").count() === 1);
+    await page.getByRole("button", { name: "Continuar", exact: true }).click();
+    await page.getByText("¿Deseas hacer preguntas antes de pasar a la cita o reunión?", { exact: true }).waitFor();
+    check("el segundo slide pide activar o continuar sin preguntas", (await page.textContent("body")).includes("¿Deseas hacer preguntas antes de pasar a la cita o reunión?"));
+    await page.getByRole("radio", { name: /Sí, quiero hacer preguntas/ }).click();
+    await page.getByRole("button", { name: /Configurar mis preguntas/ }).click();
+    await page.getByText("Así verá las preguntas tu cliente", { exact: true }).waitFor();
+    body = await page.textContent("body");
+    check("el tercer slide reutiliza el editor completo de rutas", body.includes("Qué significa cada resultado") && body.includes("Agregar pregunta"));
+    check("la configuración mantiene la simulación de WhatsApp a la derecha", body.includes("Así verá las preguntas tu cliente") && await page.getByRole("log").count() === 1);
+    await page.screenshot({ path: `${OUT}/1440x900-funnel-qualifying.png`, fullPage: true });
 
     body = await visit(page, "funnel.summary");
     check("el resumen deriva el embudo de los datos actuales", ["Qué vendes", "Qué pregunta antes", "Qué quieres lograr", "Datos que pedirá", "Tono"].every((text) => body.includes(text)));
     check("el resumen no expone detalles técnicos", !/matcher|webhook|prompt técnico/i.test(body));
+    check("el negocio ve un solo paso final de creación", body.includes("Crear asistente") && !body.includes("Revisión técnica"));
+    if (body.includes("Reuniones online")) check("reuniones no muestra el paso Tus sedes", !body.includes("Tus sedes"));
 
     body = await visit(page, "business.website");
     await page.keyboard.press("Tab");

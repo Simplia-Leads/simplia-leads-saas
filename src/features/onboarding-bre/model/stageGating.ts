@@ -19,7 +19,7 @@ export const canVisitWizardStage = (project: OnboardingBreProjectV1, target: Wiz
     // que se abren en cuanto hay Datos internos guardados — no hace falta
     // esperar a que el contexto base esté cerrado.
     if (target === "catalog" || target === "qualifying") return baseDone || Boolean(project.internalData);
-    if (target === "objective") return baseDone;
+    if (target === "objective") return baseDone && (Boolean(project.qualifyingTree) || Boolean(project.operationalObjective));
     if (target === "locations") return project.operationalObjective?.objective === "appointments";
     if (target === "agenda") return Boolean(project.operationalObjective);
     if (target === "lead_fields") return Boolean(project.agendaConfig);
@@ -28,6 +28,145 @@ export const canVisitWizardStage = (project: OnboardingBreProjectV1, target: Wiz
     if (target === "review") return project.status === "ready_for_technical_review" || Boolean(project.promptVersion);
     if (target === "connect") return project.status === "ready_for_technical_review" || Boolean(project.promptVersion);
     return false;
+};
+
+export type WizardStageBlocker = {
+    message: string;
+    actionLabel: string;
+    actionStage: WizardStage;
+};
+
+const businessContextBlocker = (project: OnboardingBreProjectV1): WizardStageBlocker => {
+    if (project.sources.length === 0) {
+        return {
+            message: "Primero agrega la página web de tu negocio para preparar la información de tu asistente.",
+            actionLabel: "Agregar mi web",
+            actionStage: "sources",
+        };
+    }
+    if (!project.internalData) {
+        return {
+            message: project.status === "scraping"
+                ? "Estamos leyendo tu web en segundo plano. Mientras terminamos, completa tus números de venta para poder continuar después."
+                : "Antes de continuar, completa tus números de venta.",
+            actionLabel: "Completar números de venta",
+            actionStage: "internal",
+        };
+    }
+    if (project.status === "scraping" || project.contextFields.length === 0) {
+        return {
+            message: "Todavía estamos leyendo tu web y tus redes. Te avisaremos aquí cuando la información esté lista para revisar.",
+            actionLabel: "Ver avance del análisis",
+            actionStage: "processing",
+        };
+    }
+    if (project.dynamicQuestions.length > 0) {
+        return {
+            message: "Encontramos información que necesitas confirmar o completar antes de continuar.",
+            actionLabel: "Revisar lo encontrado",
+            actionStage: "gaps",
+        };
+    }
+    return {
+        message: "Estamos terminando de preparar la información de tu negocio. Revisa el resultado para continuar.",
+        actionLabel: "Revisar mi información",
+        actionStage: "gaps",
+    };
+};
+
+/**
+ * Explains the first real prerequisite for a locked destination and points to
+ * the exact step where the person can resolve it. This deliberately replaces
+ * backend-oriented errors such as “completa los puntos 1 al 9”.
+ */
+export const wizardStageBlocker = (
+    project: OnboardingBreProjectV1,
+    target: WizardStage,
+): WizardStageBlocker | null => {
+    if (canVisitWizardStage(project, target)) {
+        // Agenda can be opened after choosing an objective, but appointments
+        // still require at least one location before they can be saved.
+        if (target === "agenda" && project.operationalObjective?.objective === "appointments" && project.locations.length === 0) {
+            return {
+                message: "Antes de configurar los horarios, agrega al menos una sede para tus citas.",
+                actionLabel: "Agregar una sede",
+                actionStage: "locations",
+            };
+        }
+        return null;
+    }
+
+    if (target === "processing" || target === "internal") {
+        return {
+            message: "Primero agrega la página web de tu negocio para iniciar el análisis.",
+            actionLabel: "Agregar mi web",
+            actionStage: "sources",
+        };
+    }
+    if (target === "gaps") {
+        if (project.status === "scraping") {
+            return {
+                message: "Todavía estamos leyendo tu web y tus redes. Puedes completar tus números de venta mientras terminamos.",
+                actionLabel: "Completar números de venta",
+                actionStage: "internal",
+            };
+        }
+        return businessContextBlocker(project);
+    }
+    if (target === "catalog" || target === "qualifying") {
+        return {
+            message: "Antes de continuar, completa tus números de venta.",
+            actionLabel: "Completar números de venta",
+            actionStage: "internal",
+        };
+    }
+    if (target === "objective") {
+        if (!project.completionEvent) return businessContextBlocker(project);
+        if (!project.qualifyingTree && !project.operationalObjective) {
+            return {
+                message: "Primero decide si tu asistente hará preguntas antes de pasar a la cita o reunión.",
+                actionLabel: "Configurar preguntas",
+                actionStage: "qualifying",
+            };
+        }
+        return businessContextBlocker(project);
+    }
+    if (target === "locations" || target === "agenda") {
+        return {
+            message: "Primero elige si quieres conseguir citas presenciales o reuniones en línea.",
+            actionLabel: "Elegir mi objetivo",
+            actionStage: "objective",
+        };
+    }
+    if (target === "lead_fields") {
+        return {
+            message: "Primero configura los horarios y las reglas de tu agenda.",
+            actionLabel: "Configurar horarios",
+            actionStage: "agenda",
+        };
+    }
+    if (target === "style") {
+        return {
+            message: "Primero elige qué datos pedirá tu asistente a cada lead.",
+            actionLabel: "Elegir datos del lead",
+            actionStage: "lead_fields",
+        };
+    }
+    if (target === "generate") {
+        return {
+            message: "Primero elige el tono y el uso de emojis de tu asistente.",
+            actionLabel: "Elegir estilo",
+            actionStage: "style",
+        };
+    }
+    if (target === "review" || target === "connect") {
+        return {
+            message: "Primero revisa la configuración y genera tu asistente.",
+            actionLabel: "Revisar y crear",
+            actionStage: "generate",
+        };
+    }
+    return null;
 };
 
 // Verde/gris real por sección (2026-09-16), no por posición respecto al
@@ -42,7 +181,7 @@ export const isWizardStageFilled = (project: OnboardingBreProjectV1, target: Wiz
         case "gaps": return project.contextFields.length > 0 && project.dynamicQuestions.length === 0;
         case "internal": return Boolean(project.internalData);
         case "catalog": return (project.catalog?.items.length ?? 0) > 0;
-        case "qualifying": return (project.qualifyingTree?.questions.length ?? 0) > 0;
+        case "qualifying": return Boolean(project.qualifyingTree);
         case "objective": return Boolean(project.operationalObjective);
         case "locations": return project.locations.length > 0;
         case "agenda": return Boolean(project.agendaConfig);

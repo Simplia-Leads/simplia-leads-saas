@@ -63,7 +63,7 @@ export const ONBOARDING_STEP_COPY: Record<WizardStage, StageCopy> = {
     },
     qualifying: {
         title: "¿Qué necesitas saber antes de agendar?",
-        purpose: "Son preguntas cortas que tu asistente hace antes de agendar, para saber qué busca el cliente y si le puedes ayudar.",
+        purpose: "Decide si tu asistente hará preguntas antes de pasar a la cita o reunión. Si las activas, cada respuesta puede dirigir al cliente por una ruta diferente.",
         example: "«¿Qué servicio te interesa?» 1. Limpieza · 2. Ortodoncia · 3. Implantes",
         check: "Cada pregunta trata una sola cosa y el cliente puede responder con el número o con sus palabras.",
         fallback: "Es opcional. Si no necesitas filtrar a nadie, deja las preguntas desactivadas y continúa.",
@@ -104,8 +104,8 @@ export const ONBOARDING_STEP_COPY: Record<WizardStage, StageCopy> = {
         fallback: "Si no lo sabes, elige «moderado»: puedes cambiarlo después desde Asistente de Ventas.",
     },
     generate: {
-        title: "Revisa y genera tu asistente",
-        purpose: "Revisa el resumen. Al generarlo preparamos todas las respuestas de tu asistente con lo que configuraste.",
+        title: "Crea tu asistente",
+        purpose: "Confirma el resumen y genera tu asistente con toda la información que configuraste.",
         example: "Citas presenciales · cada 30 minutos · pide nombre y correo · emojis moderados.",
         check: "El resumen coincide con tu negocio. Si algo no está bien, vuelve a ese paso desde la lista de arriba.",
         fallback: "Crear el asistente puede tardar unos minutos. Si falla, inténtalo de nuevo: tu información sigue guardada.",
