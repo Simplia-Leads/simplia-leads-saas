@@ -88,20 +88,30 @@ try {
     check("Adelante restaura el mini-paso siguiente", page.url().includes("paso=business.social"));
 
     body = await visit(page, "business.catalog");
-    check("catálogo usa tarjetas compactas", body.includes("Productos y servicios") && body.includes("fichas"));
+    check("catálogo explica para qué sirve antes de editar", body.includes("¿Tus clientes preguntan qué ofreces, cuánto cuesta o qué incluye?"));
+    check("catálogo muestra una simulación sin IA", body.includes("Así usaría esta información tu asistente") && body.includes("No usa IA"));
+    check("catálogo no muestra el desplegable Ver un ejemplo", await page.getByRole("button", { name: "Ver un ejemplo" }).count() === 0);
+    await page.screenshot({ path: `${OUT}/1440x900-business-catalog-intro.png`, fullPage: true });
+    await page.getByRole("button", { name: /agregar lo que vendo|Revisar mis productos y servicios/ }).click();
+    await page.getByRole("button", { name: "Agregar", exact: true }).waitFor();
+    check("catálogo usa tarjetas compactas", (await page.textContent("body")).includes("Te recomendamos empezar por"));
     await page.getByRole("button", { name: "Agregar", exact: true }).click();
     await page.getByRole("dialog").waitFor();
     check("crear y editar ocurre en un diálogo", await page.getByRole("dialog").getByText("Agregar producto o servicio").count() === 1);
     await page.locator("#catalog-name").fill("Ficha temporal de smoke");
     await page.getByRole("button", { name: "Guardar ficha" }).click();
     await page.waitForTimeout(450);
-    check("la ficha aparece sin guardar en servidor", await page.getByText("Ficha temporal de smoke", { exact: true }).count() === 1);
+    check("la ficha aparece en tarjeta y preview sin guardar en servidor", (await page.getByRole("log").textContent()).includes("Ficha temporal de smoke"));
     const catalogDraftStored = await page.evaluate((projectId) => Boolean(localStorage.getItem(`sl-onb-draft:${projectId}:catalog:main`)), PROJECT_ID);
     check("el catálogo se persiste como borrador local", catalogDraftStored);
     await page.reload({ waitUntil: "domcontentloaded" });
     await page.getByText("Ficha temporal de smoke", { exact: true }).waitFor({ timeout: 30000 }).catch(() => {});
-    const recoveredCatalogCards = await page.getByText("Ficha temporal de smoke", { exact: true }).count();
-    check("el borrador de catálogo se recupera", recoveredCatalogCards === 1, `${recoveredCatalogCards} coincidencias`);
+    const recoveredCatalogCard = await page.getByText("Ficha temporal de smoke", { exact: true }).count();
+    const recoveredCatalogPreview = (await page.getByRole("log").textContent()).includes("Ficha temporal de smoke");
+    check("el borrador de catálogo se recupera en tarjeta y preview", recoveredCatalogCard === 1 && recoveredCatalogPreview, `${recoveredCatalogCard} tarjeta(s)`);
+    await page.screenshot({ path: `${OUT}/1440x900-business-catalog.png`, fullPage: true });
+    const catalogOverflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1);
+    check("catálogo sin overflow horizontal en 1440x900", !catalogOverflow);
 
     body = await visit(page, "funnel.qualifying");
     check("preguntas filtro comienza con sí/no", body.includes("¿Quieres preguntar algo antes de agendar?"));
@@ -158,6 +168,12 @@ try {
         check(`respeta reduced motion en ${viewport.width}x${viewport.height}`, reduced);
         check(`consola limpia en ${viewport.width}x${viewport.height}`, current.errors.length === 0, current.errors.slice(0, 2).join(" | "));
         await current.page.screenshot({ path: `${OUT}/${viewport.width}x${viewport.height}-business-website.png`, fullPage: true });
+        if (viewport.width === 390) {
+            await visit(current.page, "business.catalog");
+            const catalogMobileOverflow = await current.page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1);
+            check("catálogo sin overflow horizontal en 390x844", !catalogMobileOverflow);
+            await current.page.screenshot({ path: `${OUT}/390x844-business-catalog-intro.png`, fullPage: true });
+        }
         await current.context.close();
     }
 } catch (error) {

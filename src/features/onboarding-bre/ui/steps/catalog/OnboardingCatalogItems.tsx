@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Pencil, Plus, Trash2 } from "lucide-react";
+import { Lightbulb, Pencil, Plus, Trash2 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -71,7 +71,9 @@ export const OnboardingCatalogItems = ({
             <div className="flex flex-wrap items-start justify-between gap-3">
                 <div>
                     <h3 className="font-semibold text-[#071D4F]">Productos y servicios</h3>
-                    <p className="text-sm text-muted-foreground">Agrega fichas breves. Solo el nombre y el tipo son obligatorios.</p>
+                    <p className="max-w-2xl text-sm leading-6 text-muted-foreground">
+                        Agrega lo que más consultan tus clientes. El asistente podrá mostrar la lista completa y usar la descripción y el precio cuando le pregunten por una opción específica.
+                    </p>
                     <p className="mt-1 text-xs text-muted-foreground">{items.length} de {maxItems} fichas.</p>
                 </div>
                 <Button type="button" variant="outline" className="min-h-11" disabled={disabled || items.length >= maxItems} onClick={openNew}>
@@ -79,10 +81,15 @@ export const OnboardingCatalogItems = ({
                 </Button>
             </div>
 
+            <div className="flex gap-3 rounded-2xl border border-primary/20 bg-primary/5 p-4 text-sm leading-6 text-muted-foreground">
+                <Lightbulb className="mt-0.5 h-5 w-5 flex-none text-primary" aria-hidden />
+                <p><strong className="text-[#071D4F]">Te recomendamos empezar por</strong> los productos o servicios más vendidos, los que tienen un precio definido y los que generan más preguntas. Incluye condiciones importantes que sueles repetir a tus clientes.</p>
+            </div>
+
             {items.length === 0 ? (
                 <div className="rounded-2xl border border-dashed border-border bg-white p-8 text-center">
                     <p className="font-semibold text-[#071D4F]">Todavía no agregaste una ficha</p>
-                    <p className="mt-1 text-sm text-muted-foreground">Puedes crearla manualmente o importar tu catálogo en el siguiente mini-paso.</p>
+                    <p className="mt-1 text-sm text-muted-foreground">Crea una ficha para ver a la derecha cómo la usaría tu asistente, o importa tu catálogo en el siguiente mini-paso.</p>
                     <Button type="button" className="mt-4 min-h-11" disabled={disabled} onClick={openNew}><Plus className="mr-2 h-4 w-4" />Crear primera ficha</Button>
                 </div>
             ) : (

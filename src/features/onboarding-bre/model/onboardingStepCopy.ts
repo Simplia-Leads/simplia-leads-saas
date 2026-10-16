@@ -56,10 +56,10 @@ export const ONBOARDING_STEP_COPY: Record<WizardStage, StageCopy> = {
     },
     catalog: {
         title: "¿Qué vendes?",
-        purpose: "Tu asistente usa esta lista para saber qué ofreces y responder precios y detalles sin inventar.",
+        purpose: "Aquí le enseñas a tu asistente qué productos y servicios ofreces. Podrá nombrarlos cuando un cliente pregunte qué vendes y, si consulta uno en particular, responder con la descripción y el precio que hayas registrado, sin inventar información.",
         example: "Limpieza dental · USD 40 · Incluye valoración y limpieza. Ortodoncia · desde USD 900.",
-        check: "Tus productos o servicios principales están en la lista, con su precio si lo tienes.",
-        fallback: "Empieza por lo que más vendes. Si ya tienes tu lista en Excel, descarga la plantilla y súbela como documento.",
+        check: "Tus productos o servicios más consultados aparecen con un nombre claro; añade descripción y precio cuando quieras que el asistente también pueda comunicarlos.",
+        fallback: "Empieza por los productos o servicios que más te preguntan. Si ya tienes un catálogo o una lista de precios, puedes subirla como documento.",
     },
     qualifying: {
         title: "¿Qué necesitas saber antes de agendar?",
