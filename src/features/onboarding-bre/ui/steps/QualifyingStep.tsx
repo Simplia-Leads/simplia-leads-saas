@@ -5,7 +5,6 @@ import { toast } from "sonner";
 import { emptyQualifyingTree, validateQualifyingTree, type QualifyingTree } from "@/domain/bre/qualifyingTree";
 import { collectQualifyingWarnings, qualifyingQuestionNumbering } from "@/domain/bre/qualifyingWarnings";
 import { enumerateQualifyingRoutes } from "@/domain/bre/qualifyingRoutes";
-import { QualifyingTreeEditor } from "@/shared/ui/qualifying/QualifyingTreeEditor";
 import { WhatsAppChatPreview } from "@/shared/ui/onboarding/examples/WhatsAppChatPreview";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -14,6 +13,7 @@ import { onboardingBreApiClient } from "@/features/onboarding-bre/infrastructure
 import { projectKey, LoadingOverlay, toSpanishError } from "@/features/onboarding-bre/ui/shared/wizardShared";
 import { useStepDraft } from "@/features/onboarding-bre/ui/shared/useStepDraft";
 import { StepFrame, draftStateOf } from "@/features/onboarding-bre/ui/shared/StepFrame";
+import { GuidedQualifyingEditor } from "@/features/onboarding-bre/ui/steps/qualifying/GuidedQualifyingEditor";
 
 const QUALIFYING_EXAMPLE = (
     <WhatsAppChatPreview
@@ -85,10 +85,11 @@ export const QualifyingStep = ({ project, onSaved }: { project: OnboardingBrePro
                     </Alert>
                 )}
 
-                <QualifyingTreeEditor
+                <GuidedQualifyingEditor
                     value={tree}
                     onChange={draft.setValue}
                     catalogItemNames={(project.catalog?.items || []).map((item) => item.name).filter(Boolean)}
+                    objective={project.operationalObjective?.objective}
                     numbering={numbering}
                     warnings={warnings}
                     routePreviews={enumerateQualifyingRoutes(tree)}

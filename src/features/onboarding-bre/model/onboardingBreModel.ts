@@ -945,7 +945,7 @@ export const validateStylePreference = (style: BreStylePreferenceV1 | null | und
 };
 
 export interface ConnectStepRequirement {
-    key: string;
+    key: "emailCalendar" | "openaiBot" | "notifications" | "metaAds" | "metaCapi";
     label: string;
     done: boolean;
     /**

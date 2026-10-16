@@ -2,8 +2,8 @@
  * "¿Te ayudo?" search — local, deterministic, and free: no LLM call, no
  * embeddings (a query embedding would need a model call, or a ~20 MB local
  * model). Answers only come from the curated knowledge base; when nothing
- * matches well enough the panel says so and offers WhatsApp instead of
- * guessing.
+ * matches well enough the panel says so and sends the person to `/ayuda`
+ * instead of guessing or duplicating a support channel here.
  */
 export type HelpEntry = {
     id: string;
@@ -53,17 +53,4 @@ export const searchOnboardingHelp = (entries: HelpEntry[], query: string, stage?
         .filter((match) => match.score >= MIN_HELP_SCORE)
         .sort((a, b) => b.score - a.score)
         .slice(0, limit);
-};
-
-export const SUPPORT_WHATSAPP_NUMBER = "593980267544";
-export const SUPPORT_PHONE_DISPLAY = "0980267544";
-
-/** WhatsApp link with the current step pre-written, so support knows where the person is. */
-export const supportWhatsAppUrl = (stepLabel: string, question?: string) => {
-    const text = [
-        "Hola, estoy configurando mi asistente en SimpliaLeads.",
-        `Estoy en el paso: ${stepLabel}.`,
-        question?.trim() ? `Mi duda: ${question.trim()}` : "Necesito ayuda con:",
-    ].join(" ");
-    return `https://wa.me/${SUPPORT_WHATSAPP_NUMBER}?text=${encodeURIComponent(text)}`;
 };

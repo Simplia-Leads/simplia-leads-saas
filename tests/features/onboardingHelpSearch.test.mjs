@@ -2,7 +2,7 @@
  * Onboarding "¿Te ayudo?" — local search over the curated knowledge base, no
  * model calls. Guards that real questions land on real answers, that the
  * current step is preferred, and that an unrelated question gets "no answer"
- * (and the WhatsApp fallback) instead of a confident wrong one.
+ * (and the Help Center fallback) instead of a confident wrong one.
  */
 import assert from "node:assert/strict";
 import { fileURLToPath } from "node:url";
@@ -31,16 +31,11 @@ assert.equal(top("cuanto tarda el analisis", "processing"), "analysis-time");
 assert.match(top("que hago aqui en este paso", "style"), /^style-/);
 assert.match(top("que hago aqui en este paso", "catalog"), /^catalog-/);
 
-// Nothing relevant: no answer, so the panel offers WhatsApp instead of guessing.
+// Nothing relevant: no answer, so the panel offers /ayuda instead of guessing.
 assert.deepEqual(search.searchOnboardingHelp(kb, "receta de pan de banano", "catalog"), []);
 assert.deepEqual(search.searchOnboardingHelp(kb, "   ", "catalog"), []);
 
-// WhatsApp link: right number, step and question pre-written, safely encoded.
-const url = search.supportWhatsAppUrl("Tus números de venta", "¿qué es el LTV?");
-assert.ok(url.startsWith("https://wa.me/593980267544?text="));
-const text = decodeURIComponent(url.split("?text=")[1]);
-assert.match(text, /Tus números de venta/);
-assert.match(text, /qué es el LTV/);
-assert.equal(search.SUPPORT_PHONE_DISPLAY, "0980267544");
+assert.equal("supportWhatsAppUrl" in search, false, "onboarding never duplicates a direct support channel");
+assert.equal("SUPPORT_PHONE_DISPLAY" in search, false, "no internal support number is exposed from this feature");
 
 console.log(`onboardingHelpSearch: ${kb.length} entries OK`);

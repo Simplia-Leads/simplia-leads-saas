@@ -21,6 +21,16 @@ import {
     type StageContext,
 } from "@/features/onboarding-bre/model/onboardingParts";
 import { canVisitWizardStage, isWizardStageFilled } from "@/features/onboarding-bre/model/stageGating";
+import {
+    isOnboardingStepId,
+    isOnboardingRouteApplicable,
+    normalizeOnboardingRouteId,
+    readJourneyProgress,
+    routeIdForStage,
+    stageForRouteId,
+    writeJourneyProgress,
+    type OnboardingRouteId,
+} from "@/features/onboarding-bre/model/onboardingJourney";
 import { projectKey, STATUS_LABELS } from "@/features/onboarding-bre/ui/shared/wizardShared";
 import { hasStoredDraft } from "@/features/onboarding-bre/ui/shared/useStepDraft";
 import { StepFrameProvider } from "@/features/onboarding-bre/ui/shared/StepFrame";
@@ -59,9 +69,9 @@ export const ProjectWizard = ({ projectId }: { projectId: string }) => {
     const isPlatformAdmin = role === "platform_admin" && !isAdminViewingAs;
     const visibleStages = useMemo(() => isPlatformAdmin ? STAGES : STAGES.filter((item) => item.key !== "review"), [isPlatformAdmin]);
     const visibleKeys = useMemo(() => visibleStages.map((item) => item.key), [visibleStages]);
-    // Fallback while the URL carries no (valid) step: the stage derived from
+    // Fallback while the URL carries no (valid) step: the route derived from
     // the project the first time it loads.
-    const [fallbackStage, setFallbackStage] = useState<WizardStage>("before_start");
+    const [fallbackRouteId, setFallbackRouteId] = useState<OnboardingRouteId>("welcome");
     const [stageHydrated, setStageHydrated] = useState(false);
     const [searchParams, setSearchParams] = useSearchParams();
     const queryClient = useQueryClient();
@@ -77,14 +87,24 @@ export const ProjectWizard = ({ projectId }: { projectId: string }) => {
     // `?paso=<stage>` survives a reload and the browser's back/forward buttons
     // move between steps. A step in the URL the project cannot open yet (or a
     // stage this viewer never sees) is ignored, never forced open.
-    const rawUrlStage = searchParams.get(STEP_PARAM);
-    const urlStage = isWizardStage(rawUrlStage) && visibleKeys.includes(rawUrlStage) && project && canVisitWizardStage(project, rawUrlStage)
-        ? rawUrlStage
+    const rawUrlRoute = searchParams.get(STEP_PARAM);
+    const normalizedUrlRoute = normalizeOnboardingRouteId(rawUrlRoute);
+    const normalizedUrlStage = normalizedUrlRoute ? stageForRouteId(normalizedUrlRoute) : null;
+    const urlRouteId = normalizedUrlRoute && normalizedUrlStage && visibleKeys.includes(normalizedUrlStage) && project
+        && isOnboardingRouteApplicable(normalizedUrlRoute, project.operationalObjective?.objective)
+        && canVisitWizardStage(project, normalizedUrlStage)
+        ? normalizedUrlRoute
         : null;
-    const stage: WizardStage = urlStage ?? fallbackStage;
+    const routeId: OnboardingRouteId = urlRouteId ?? fallbackRouteId;
+    const stage: WizardStage = stageForRouteId(routeId);
 
-    const goToStage = useCallback((next: WizardStage, options: { replace?: boolean } = {}) => {
-        setFallbackStage(next);
+    useEffect(() => {
+        if (isOnboardingStepId(routeId)) writeJourneyProgress(projectId, routeId);
+    }, [projectId, routeId]);
+
+    const goToRoute = useCallback((next: OnboardingRouteId, options: { replace?: boolean } = {}) => {
+        setFallbackRouteId(next);
+        if (isOnboardingStepId(next)) writeJourneyProgress(projectId, next);
         // Other params (`gcal`, `ms` from the OAuth return) are preserved.
         setSearchParams((current) => {
             const params = new URLSearchParams(current);
@@ -93,7 +113,11 @@ export const ProjectWizard = ({ projectId }: { projectId: string }) => {
             params.set(STEP_PARAM, next);
             return params;
         }, { replace: Boolean(options.replace) });
-    }, [setSearchParams]);
+    }, [projectId, setSearchParams]);
+
+    const goToStage = useCallback((next: WizardStage, options: { replace?: boolean } = {}) => {
+        goToRoute(routeIdForStage(next), options);
+    }, [goToRoute]);
 
     useEffect(() => {
         setStageHydrated(false);
@@ -102,7 +126,22 @@ export const ProjectWizard = ({ projectId }: { projectId: string }) => {
         if (!project) return;
         if (!stageHydrated) {
             setStageHydrated(true);
-            if (urlStage) return;
+            if (urlRouteId) {
+                // Old links such as ?paso=qualifying stay valid, but the URL is
+                // rewritten once to the stable customer-facing id.
+                if (rawUrlRoute !== urlRouteId) goToRoute(urlRouteId, { replace: true });
+                return;
+            }
+            const storedStep = readJourneyProgress(project.id);
+            if (storedStep) {
+                const storedStage = stageForRouteId(storedStep);
+                if (visibleKeys.includes(storedStage)
+                    && isOnboardingRouteApplicable(storedStep, project.operationalObjective?.objective)
+                    && canVisitWizardStage(project, storedStage)) {
+                    goToRoute(storedStep, { replace: true });
+                    return;
+                }
+            }
             let next: WizardStage | null = null;
             if (project.sources.length === 0 && project.currentStep === "sources") next = "before_start";
             else if (project.status === "ready_for_technical_review") next = isPlatformAdmin ? "review" : "connect";
@@ -116,7 +155,7 @@ export const ProjectWizard = ({ projectId }: { projectId: string }) => {
             // Catálogo/Preguntas filtro no dependen del scraping (no leen
             // context_fields) — si ya guardó Datos internos, al recargar la
             // página lo devolvemos ahí en vez de a "internal" de nuevo.
-            else if (project.status === "scraping") next = project.internalData ? "catalog" : "internal";
+            else if (project.status === "scraping") next = "processing";
             else if (project.currentStep === "internal") next = "internal";
             else if (project.currentStep === "gaps") next = "gaps";
             else if (["review_context", "collecting_answers"].includes(project.status) && project.contextFields.length > 0) next = "gaps";
@@ -168,6 +207,36 @@ export const ProjectWizard = ({ projectId }: { projectId: string }) => {
     const canVisitStage = (target: WizardStage) => canVisitWizardStage(project, target);
     const isStageFilled = (target: WizardStage) => isWizardStageFilled(project, target, stage);
 
+    const routeSequence: OnboardingRouteId[] = [
+        "welcome",
+        "business.website",
+        "business.social",
+        "business.analysis",
+        "business.review",
+        "business.internal",
+        "business.catalog",
+        "funnel.objective",
+        ...(project.operationalObjective?.objective === "meetings" ? [] : ["funnel.locations" as const]),
+        "funnel.schedule",
+        "funnel.qualifying",
+        "funnel.lead-data",
+        "funnel.style",
+        "funnel.summary",
+        ...(isPlatformAdmin ? ["admin.review" as const] : []),
+        "activate.google",
+        "activate.openai",
+        "activate.notifications",
+        "activate.meta",
+        "activate.waiting",
+    ];
+    const routeIndex = routeSequence.indexOf(routeId);
+    const previousRoute = routeIndex > 0
+        ? [...routeSequence.slice(0, routeIndex)].reverse().find((candidate) => {
+            const candidateStage = stageForRouteId(candidate);
+            return visibleKeys.includes(candidateStage) && canVisitStage(candidateStage);
+        }) ?? null
+        : null;
+
     const stageContext: StageContext = { visibleStages: visibleKeys, objective: project.operationalObjective?.objective };
     const activePart = partForStage(stage);
     const activePartStages = applicableStagesForPart(activePart, stageContext);
@@ -198,7 +267,11 @@ export const ProjectWizard = ({ projectId }: { projectId: string }) => {
     const frame = {
         stage,
         objective: project.operationalObjective?.objective ?? null,
-        eyebrow: `${activePart.label} · Paso ${stepIndex + 1} de ${activePartStages.length}`,
+        eyebrow: stage === "before_start"
+            ? "Antes de comenzar"
+            : stage === "review"
+                ? "Revisión interna de Simplia"
+                : `${activePart.label} · Paso ${stepIndex + 1} de ${activePartStages.length}`,
     };
 
     // Se muestra en TODAS las pestañas alcanzables mientras el scraping sigue
@@ -212,25 +285,44 @@ export const ProjectWizard = ({ projectId }: { projectId: string }) => {
         && !["processing", "sources", "before_start"].includes(stage);
     return (
         <AppShell projectName={project.name}>
-            <div className="mb-5 flex items-center justify-between gap-3"><Button variant="ghost" asChild><Link to={isPlatformAdmin ? "/admin" : ONBOARDING_PATH}><ArrowLeft className="mr-2 h-4 w-4" />Volver</Link></Button><Badge variant={["base_context_complete", "ready_for_technical_review"].includes(project.status) ? "default" : "secondary"}>{STATUS_LABELS[project.status]}</Badge></div>
-            <OnboardingPartsHeader parts={headerParts} steps={headerSteps} onSelectPart={selectPart} onSelectStep={selectStep} />
+            <div className="mb-5 flex items-center justify-between gap-3">
+                <div className="flex items-center gap-1">
+                    {previousRoute ? (
+                        <Button type="button" variant="ghost" className="min-h-11" onClick={() => goToRoute(previousRoute)}><ArrowLeft className="mr-2 h-4 w-4" />Anterior</Button>
+                    ) : (
+                        <Button variant="ghost" className="min-h-11" asChild><Link to={isPlatformAdmin ? "/admin" : ONBOARDING_PATH}><ArrowLeft className="mr-2 h-4 w-4" />Volver</Link></Button>
+                    )}
+                </div>
+                <Badge variant={["base_context_complete", "ready_for_technical_review"].includes(project.status) ? "default" : "secondary"}>{STATUS_LABELS[project.status]}</Badge>
+            </div>
+            {stage !== "before_start" && stage !== "review" && (
+                <OnboardingPartsHeader parts={headerParts} steps={headerSteps} onSelectPart={selectPart} onSelectStep={selectStep} />
+            )}
             {showBackgroundAnalysisBanner && <BackgroundAnalysisBanner run={project.latestRun} />}
-            <StepFrameProvider key={stage} value={frame}>
-                {stage === "before_start" && <BeforeStartStep onContinue={() => goToStage("sources")} />}
-                {stage === "sources" && <SourcesStep project={project} onStarted={() => goToStage("internal")} />}
-                {stage === "processing" && <ProcessingStep project={project} onBack={() => goToStage("sources")} onContinue={() => goToStage("gaps")} />}
+            <StepFrameProvider key={routeId} value={frame}>
+                {stage === "before_start" && <BeforeStartStep onContinue={() => goToRoute("business.website")} />}
+                {stage === "sources" && (
+                    <SourcesStep
+                        project={project}
+                        screen={routeId === "business.social" ? "social" : "website"}
+                        onBack={() => goToRoute(routeId === "business.social" ? "business.website" : "welcome")}
+                        onWebsiteContinue={() => goToRoute("business.social")}
+                        onStarted={() => goToRoute("business.analysis")}
+                    />
+                )}
+                {stage === "processing" && <ProcessingStep project={project} onBack={() => goToRoute("business.social")} onContinue={() => goToStage("gaps")} />}
                 {stage === "gaps" && <GapsStep project={project} onContinue={() => goToStage("internal")} />}
                 {stage === "internal" && <InternalStep project={project} onSaved={() => goToStage("catalog")} />}
-                {stage === "catalog" && <CatalogStep project={project} onSaved={() => goToStage("qualifying")} />}
-                {stage === "qualifying" && <QualifyingStep project={project} onSaved={() => goToStage("objective")} />}
+                {stage === "catalog" && <CatalogStep project={project} onSaved={() => goToStage("objective")} />}
                 {stage === "objective" && <ObjectiveStep project={project} onSaved={(savedObjective) => goToStage(savedObjective === "meetings" ? "agenda" : "locations")} />}
-                {stage === "locations" && (project.operationalObjective?.objective === "appointments" ? <LocationsStep project={project} onSaved={() => goToStage("agenda")} /> : <AgendaStep project={project} onSaved={() => goToStage("lead_fields")} />)}
-                {stage === "agenda" && <AgendaStep project={project} onSaved={() => goToStage("lead_fields")} />}
+                {stage === "locations" && (project.operationalObjective?.objective === "appointments" ? <LocationsStep project={project} onSaved={() => goToStage("agenda")} /> : <AgendaStep project={project} onSaved={() => goToStage("qualifying")} />)}
+                {stage === "agenda" && <AgendaStep project={project} onSaved={() => goToStage("qualifying")} />}
+                {stage === "qualifying" && <QualifyingStep project={project} onSaved={() => goToStage("lead_fields")} />}
                 {stage === "lead_fields" && <LeadFieldsStep project={project} onSaved={() => goToStage("style")} />}
                 {stage === "style" && <StyleStep project={project} onSaved={() => goToStage("generate")} />}
                 {stage === "generate" && <GenerateStep project={project} onReady={() => goToStage(isPlatformAdmin ? "review" : "connect")} onEditStage={(target) => { if (canVisitStage(target)) goToStage(target); }} />}
                 {stage === "review" && <ReviewStep project={project} onContinue={() => goToStage("connect")} />}
-                {stage === "connect" && <ConnectStep project={project} />}
+                {stage === "connect" && <ConnectStep project={project} routeId={routeId} onRouteChange={goToRoute} />}
             </StepFrameProvider>
             <OnboardingHelpButton stage={stage} />
             {/* Leaves room so the floating help button never covers the step's last button. */}

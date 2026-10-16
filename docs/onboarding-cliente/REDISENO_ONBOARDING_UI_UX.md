@@ -2,23 +2,27 @@
 
 | Campo | Valor |
 |---|---|
-| Versión | 1.1 (clips grabados, §8) |
-| Fecha | 2026-10-15 |
+| Versión | 2.0 (recorrido guiado y rutas estables) |
+| Fecha | 2026-10-16 |
 | Rama | `feat/onboarding-ui-ux`, integrada a `main` (`a3c253a`) y **desplegada a producción el 2026-10-15** (`npm run deploy:prod`, versión del Worker `fa8a5b96`), con confirmación explícita del usuario |
 | Alcance | Solo UI/UX del onboarding (`/configuracion-inicial/:projectId`) y de las tarjetas de `/integraciones`. Cero cambios de backend, payloads, validaciones o gating. |
 | Fuentes | Prompt «Rediseño y mejora del onboarding UI-UX del SaaS», `SimpliaLeads_Onboarding_Final_UI_UX.md`, prototipo `SimpliaLeads_Onboarding_5.0.html`, las 9 guías de `guias-simples-integraciones/` |
 
 ## 1. Qué cambió
 
-- **3 partes arriba** (Tu negocio · Tu asistente · Conecta y activa), cada una con su avance; debajo, los pasos de la parte activa con estado real: hecho, actual, opcional o bloqueado *con el motivo escrito*.
-- **Mismo recorrido de 15 etapas**: mismo orden, mismas acciones, mismo gating. `canVisitStage`/`isStageFilled` se movieron tal cual a `model/stageGating.ts`.
-- **El paso vive en la URL**: `?paso=<etapa>&sub=<submódulo>`. Recargar o «Atrás» del navegador vuelve al mismo lugar. Un `paso` que el proyecto aún no puede abrir se ignora.
-- **Borradores locales** (`ui/shared/useStepDraft.ts`): lo escrito sin guardar sobrevive a cambiar de paso, recargar o cerrar la pestaña; el paso queda marcado «Sin guardar». Si el valor guardado cambió mientras tanto, el borrador se descarta con aviso en vez de pisar datos más nuevos.
+- **3 partes arriba** (Tu negocio · Tu embudo de ventas · Conecta y activa), cada una con su avance; la bienvenida y la revisión técnica viven fuera del progreso del cliente.
+- **El contrato de backend no cambia**: las etapas técnicas, payloads, integraciones y reglas de permisos existentes siguen siendo la fuente de verdad. `model/onboardingJourney.ts` las traduce al recorrido pedagógico.
+- **El paso vive en la URL con un id estable**: `?paso=business.website`, `?paso=funnel.qualifying` o `?paso=activate.google`. Los enlaces antiguos (`?paso=sources`, `?paso=agenda`, etc.) se aceptan y se canonicalizan. Recargar o usar Atrás/Adelante vuelve al mismo mini-paso.
+- **Borradores locales con debounce** (`ui/shared/useStepDraft.ts`): lo escrito sin guardar sobrevive a cambiar de paso, recargar o cerrar la pestaña; el paso queda marcado «Sin guardar». Si el valor guardado cambió mientras tanto, el borrador se descarta con aviso en vez de pisar datos más nuevos. El progreso v2 se versiona por proyecto y solo contiene el id del paso y una marca de tiempo; nunca credenciales.
 - **Marco común por paso** (`OnboardingStepShell` + `StepFrame`): pregunta, para qué sirve, el paso, y plegado «Ver un ejemplo» (datos ficticios), «¿Cómo sé que quedó bien?», «¿No tienes este dato?». Textos en `model/onboardingStepCopy.ts`.
 - **Submódulos** donde saturaba: Números de venta (modelo · ticket · LTV · CAC), Qué vendes (fichas · documentos), Reglas de tiempo de reuniones (días y horas · duración y zona), Datos que pedirá (estándar · propios).
 - **Calculadora conservada y mejorada**: cada métrica se escribe directo o con «Calcúlalo conmigo» (`domain/business/salesMetricCalculators.ts`; nunca divide para cero; el resultado solo se aplica con «Usar este valor»).
 - **Vistas simuladas en vivo**: chat de WhatsApp por opción de emojis, chat de cómo pedirá los datos, horas reales que ofrecerá el asistente (misma regla de «último inicio» del bot), fichas de catálogo de ejemplo, preguntas filtro numeradas.
-- **«¿Te ayudo?» sin LLM**: «Explícame este paso», «Muéstrame un ejemplo», buscador local y WhatsApp al **0980267544** con el paso ya escrito en el mensaje.
+- **«¿Te ayudo?» sin LLM**: «Explícame este paso», «Muéstrame un ejemplo» y buscador local. Si hace falta soporte, abre `/ayuda`; no expone teléfonos, direcciones internas ni canales temporales.
+- **Fuentes separadas en mini-pasos**: primero la web obligatoria; luego solo las redes opcionales que el negocio selecciona. LinkedIn continúa deshabilitado como «Próximamente».
+- **Catálogo guiado**: tarjetas compactas y creación/edición en modal dentro del onboarding; la importación conserva el editor y los contratos existentes. El editor compartido de Asistente de Ventas no cambió.
+- **Preguntas filtro guiadas**: activación sí/no, recomendación determinística basada en el catálogo real (o marcada «Ejemplo»), una pregunta por pantalla, preview en vivo y mapa completo dentro de un diálogo amplio. Nada recomendado se persiste sin una acción explícita.
+- **Activación secuencial**: Google/Microsoft → OpenAI del bot → correos de notificación → Meta opcional → espera de activación. La solicitud final conserva la operación idempotente existente.
 - **Clip grabado por submódulo** en «Ver un ejemplo» (`model/onboardingMediaManifest.ts`, que `StepFrame` lee por clave `<etapa>/<submódulo>`, con variante por objetivo). Grabados con dos negocios ficticios reales: ver §8.
 - **Las 9 guías de integraciones dentro de la app** como diapositivas, con clips por paso y video completo, servidos desde R2. Reemplazan los 4 enlaces Loom crudos.
 
@@ -26,27 +30,27 @@
 
 | Parte | Etapa | Nombre visible | Cambio principal |
 |---|---|---|---|
-| Tu negocio | `before_start` | Bienvenida | Las 3 partes; las 8 tarjetas de preparación plegadas; aviso de seguridad |
-| | `sources` | Tu web y redes | Web obligatoria al frente; redes y otras páginas plegadas; el botón explica por qué no avanza |
+| Fuera del progreso | `welcome` | Bienvenida | Preparación y CTA «Comenzar configuración» |
+| Tu negocio | `business.website` / `business.social` | Tu web y redes | Web obligatoria primero; redes opcionales seleccionables; LinkedIn «Próximamente» |
 | | `processing` | Leyendo tu información | Marco nuevo |
-| | `gaps` | Revisa lo que encontramos | Respuestas sin guardar como borrador |
+| | `business.review` | Revisa lo que encontramos | Una pregunta por pantalla y revisión completa en diálogo |
 | | `internal` | Tus números de venta | 4 submódulos + calculadora |
-| | `catalog` | Qué vendes | Fichas · documentos (prop `section` nuevo de `CatalogEditor`, por defecto `"all"`: Asistente de Ventas no cambia) |
-| Tu asistente | `qualifying` | Qué preguntar antes (Opcional) | Editor intacto + ejemplo de chat |
-| | `objective` | Qué quieres lograr | Citas presenciales / Reuniones online (Google Meet **o** Microsoft Teams) |
+| | `business.catalog` | Qué vendes | Tarjetas y modal propios del onboarding · importación con el editor existente |
+| Tu embudo de ventas | `funnel.objective` | Qué quieres lograr | Citas presenciales / Reuniones online (Google Meet **o** Microsoft Teams) |
 | | `locations` | Tus sedes (solo citas) | Una sede a la vez + «usar el horario del primer día en todos» |
 | | `agenda` | Reglas de tiempo | Etiquetas simples + horas reales que ofrecerá |
+| | `funnel.qualifying` | Qué preguntar antes (Opcional) | Activación sí/no · recomendación · una pregunta por pantalla · mapa en diálogo |
 | | `lead_fields` | Datos que pedirá | Estándar · propios + chat en vivo; avisos largos plegados (texto intacto) |
 | | `style` | Tono y emojis | Vista previa de WhatsApp por opción |
-| | `generate` | Revisa y crea | Resumen legible con «Editar» por sección |
-| | `review` | Revisión técnica | Solo platform_admin, sin cambios |
-| Conecta y activa | `connect` | Conecta tus cuentas | Acordeón igual; guías dentro de Google, Microsoft, Meta Ads y Meta CAPI |
+| | `funnel.summary` | Revisa y genera | Resumen legible derivado de datos existentes; no crea un objeto nuevo |
+| Fuera del progreso | `admin.review` | Revisión técnica | Solo platform_admin fuera de view-as |
+| Conecta y activa | `activate.*` | Conecta tus cuentas | Secuencia obligatoria; Meta opcional; espera idempotente |
 
 ## 3. Decisiones y lo descartado
 
 - **Sin autoguardado al servidor.** `save_sources` lanza el scraping, `save_operational_objective` invalida en cascada y `save_context_answer` recalcula: autoguardar dispararía eso con cada tecla. El borrador local resuelve «no perder lo escrito» sin ese riesgo.
 - **Sin diálogo de «cambios sin guardar»** (estaba en el plan): con el borrador nunca se pierde nada al salir, así que solo añadía fricción. Lo reemplaza el aviso «Sin guardar».
-- **Ayuda sin embeddings**: convertir la pregunta en vector exige una llamada a un modelo o un modelo local de ~20 MB. Búsqueda por tokens normalizados + prefijos + refuerzo del paso actual; con 70 entradas curadas responde bien y, sin coincidencia, lo dice y ofrece WhatsApp.
+- **Ayuda sin embeddings**: convertir la pregunta en vector exige una llamada a un modelo o un modelo local de ~20 MB. Búsqueda por tokens normalizados + prefijos + refuerzo del paso actual; con 70 entradas curadas responde bien y, sin coincidencia, deriva al Centro de Ayuda.
 - **Del prototipo se descartó**: «Guardar y salir», ⚙ de configuración, webhook n8n del chat, exportar JSON, etapa «Pruébalo», responsables/contrato, prueba real de reserva, recordatorios, KPIs, inventario ONB-01…47.
 - **GIF descartado como formato de entrega**: 81 GIF = 81,3 MB (alguno de 7 MB) y no se pueden pausar. Se sirven como `<video>` mudo en bucle (WebM 8,6 MB en total + MP4) que solo corre en la diapositiva activa y visible, con pausa y sin autoplay con `prefers-reduced-motion` o `saveData`.
 - **Portada de Meta Ads cambiada**: `meta-ad-accounts.png` muestra el portafolio real y una foto personal (ya retirada en v18). La portada es el primer clip censurado; el test `integrationGuidesContent` impide que vuelva junto con `facebook-login.png` y `tiktok-login.png`.
@@ -81,6 +85,7 @@ node --env-file=.env.guides scripts/guides/upload-guide-media.mjs --apply   # si
 ## 7. Verificación
 
 - `npm run check` (incluye `integrationGuidesContent`, `onboardingStageParts`, `onboardingHelpSearch`): verde el 2026-10-15.
+- `scripts/qa/ui-smoke-onboarding-v2.mjs`: **39/39** en 1366×768, 1440×900, 1920×1080, 1024×768 y 390×844. Comprueba ids estables, Atrás/Adelante, recuperación de borradores, modal de catálogo, editor guiado, mapa en diálogo, consola limpia, ausencia de overflow, teclado y `prefers-reduced-motion` sin escribir en el servidor.
 - `node --env-file=.env.qa scripts/qa/ui-smoke-integration-guides.mjs` (servidor en :8080, solo lectura sobre Test 3): **13/13**. Si el Chatwoot del negocio no responde, omite las tarjetas de canales y prueba desde la pestaña Correo. Los errores CORS de Faro en `localhost` se filtran (Faro solo acepta el dominio de producción).
 - Capturas reales del wizard (platform_admin sobre el proyecto de Test 3, sin guardar nada) en 1440 y 390 px: sin errores de consola ni scroll horizontal.
 

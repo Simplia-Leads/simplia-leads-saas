@@ -8,7 +8,7 @@ import { StepFrame } from "@/features/onboarding-bre/ui/shared/StepFrame";
 
 const PARTS = [
     { icon: Building2, title: "1. Tu negocio", text: "Nos dices tu página web, revisas lo que encontramos, tus números de venta y lo que vendes." },
-    { icon: Bot, title: "2. Tu asistente", text: "Eliges qué pregunta antes de agendar, si agenda citas o reuniones, tus horarios y cómo escribe." },
+    { icon: Bot, title: "2. Tu embudo de ventas", text: "Eliges si agenda citas o reuniones, tus horarios, qué pregunta antes y cómo conversa." },
     { icon: Plug, title: "3. Conecta y activa", text: "Conectas tu correo, tu clave de OpenAI y tus avisos. Con eso, Simplia activa tu asistente." },
 ];
 
@@ -71,7 +71,7 @@ export const BeforeStartStep = ({ onContinue }: { onContinue: () => void }) => (
 
             <div className="flex justify-end">
                 <Button size="lg" onClick={onContinue} className="min-h-12">
-                    Empezar con mi negocio <ChevronRight className="ml-2 h-4 w-4" />
+                    Comenzar configuración <ChevronRight className="ml-2 h-4 w-4" />
                 </Button>
             </div>
         </div>

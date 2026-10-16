@@ -1,0 +1,171 @@
+/**
+ * Smoke visual y funcional del onboarding guiado v2.
+ *
+ * Es deliberadamente no destructivo: usa un negocio ficticio, modifica solo
+ * borradores del contexto del navegador y nunca pulsa una acción que escriba
+ * en Supabase, genere IA o conecte una integración.
+ *
+ *   node --env-file=.env.qa scripts/qa/ui-smoke-onboarding-v2.mjs
+ */
+import { mkdirSync, readFileSync } from "node:fs";
+import { chromium } from "playwright";
+import { injectSupabaseSession, mintSessionForEmail } from "../video/lib/capture.mjs";
+
+const APP = process.env.APP_URL || "http://localhost:8080";
+const EMAIL = process.env.ONBOARDING_QA_EMAIL || "justingomezcoello1@outlook.es";
+const PROJECT_ID = process.env.ONBOARDING_QA_PROJECT_ID || "b69323be-c4b2-4b23-86d8-027e96fef311";
+const SERVICE_ROLE = process.env.SUPABASE_SERVICE_ROLE || process.env.SUPABASE_SERVICE_ROLE_KEY;
+const SUPABASE_URL = process.env.SUPABASE_URL
+    || /VITE_SUPABASE_URL=(\S+)/.exec(readFileSync(new URL("../../.env.production", import.meta.url), "utf8"))?.[1];
+const OUT = process.env.SHOTS_DIR || "./output/playwright/onboarding-v2";
+
+if (!SERVICE_ROLE || !SUPABASE_URL) throw new Error("Falta SUPABASE_SERVICE_ROLE (.env.qa) o SUPABASE_URL.");
+mkdirSync(OUT, { recursive: true });
+
+const results = [];
+const check = (name, ok, detail = "") => {
+    results.push({ name, ok });
+    console.log(`  ${ok ? "OK " : "MAL"} ${name}${detail ? ` - ${detail}` : ""}`);
+};
+const noise = (text) => /faro|grafana\.net|Failed to load resource: net::ERR_FAILED/i.test(text);
+const route = (stepId) => `${APP}/configuracion-inicial/${PROJECT_ID}?paso=${encodeURIComponent(stepId)}`;
+
+const session = await mintSessionForEmail(SUPABASE_URL, SERVICE_ROLE, EMAIL);
+const browser = await chromium.launch();
+
+const openPage = async (viewport, options = {}) => {
+    const context = await browser.newContext({ viewport, ...options });
+    await injectSupabaseSession(context, SUPABASE_URL, session);
+    const page = await context.newPage();
+    const errors = [];
+    page.on("console", (message) => {
+        if (message.type() === "error" && !noise(message.text())) errors.push(message.text());
+    });
+    page.on("pageerror", (error) => errors.push(`pageerror: ${error.message}`));
+    return { context, page, errors };
+};
+
+const visit = async (page, stepId) => {
+    await page.goto(route(stepId), { waitUntil: "domcontentloaded", timeout: 60000 });
+    await page.waitForLoadState("networkidle", { timeout: 20000 }).catch(() => {});
+    await page.waitForFunction(() => document.body.innerText.includes("Tu negocio"), null, { timeout: 30000 });
+    await page.waitForTimeout(400);
+    return page.textContent("body");
+};
+
+try {
+    console.log(`\n=== Flujo funcional 1440x900 — negocio ficticio ${EMAIL} ===`);
+    const desktop = await openPage({ width: 1440, height: 900 });
+    const { page } = desktop;
+
+    let body = await visit(page, "business.website");
+    check("abre el enlace estable business.website", page.url().includes("paso=business.website"), page.url().replace(APP, ""));
+    check("muestra las tres etapas principales", ["Tu negocio", "Tu embudo de ventas", "Conecta y activa"].every((text) => body.includes(text)));
+    check("la bienvenida no forma parte del progreso", !body.includes("Bienvenida · Paso"));
+    check("la web es obligatoria y tiene label", await page.locator("#source-website").count() === 1 && await page.locator('label[for="source-website"]').count() === 1);
+
+    const website = page.locator("#source-website");
+    const originalWebsite = await website.inputValue();
+    const draftWebsite = "https://borrador-smoke.invalid";
+    await website.fill(draftWebsite);
+    await page.waitForTimeout(450);
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await page.waitForTimeout(900);
+    check("un borrador sobrevive a la recarga", await page.locator("#source-website").inputValue() === draftWebsite);
+    await page.locator("#source-website").fill(originalWebsite);
+    await page.waitForTimeout(450);
+
+    await visit(page, "business.social");
+    check("las redes son opcionales", /opcionales/i.test(await page.textContent("body")));
+    const linkedInCard = page.getByText("LinkedIn", { exact: true }).locator("xpath=ancestor::div[contains(@class,'space-y-3')][1]");
+    check("LinkedIn continúa como Próximamente", await page.getByText("Próximamente", { exact: true }).count() >= 1);
+    check("LinkedIn no muestra un campo editable", await linkedInCard.locator("input").count() === 0);
+    await page.goBack();
+    await page.waitForTimeout(500);
+    check("Atrás restaura el mini-paso anterior", page.url().includes("paso=business.website"));
+    await page.goForward();
+    await page.waitForTimeout(500);
+    check("Adelante restaura el mini-paso siguiente", page.url().includes("paso=business.social"));
+
+    body = await visit(page, "business.catalog");
+    check("catálogo usa tarjetas compactas", body.includes("Productos y servicios") && body.includes("fichas"));
+    await page.getByRole("button", { name: "Agregar", exact: true }).click();
+    await page.getByRole("dialog").waitFor();
+    check("crear y editar ocurre en un diálogo", await page.getByRole("dialog").getByText("Agregar producto o servicio").count() === 1);
+    await page.locator("#catalog-name").fill("Ficha temporal de smoke");
+    await page.getByRole("button", { name: "Guardar ficha" }).click();
+    await page.waitForTimeout(450);
+    check("la ficha aparece sin guardar en servidor", await page.getByText("Ficha temporal de smoke", { exact: true }).count() === 1);
+    const catalogDraftStored = await page.evaluate((projectId) => Boolean(localStorage.getItem(`sl-onb-draft:${projectId}:catalog:main`)), PROJECT_ID);
+    check("el catálogo se persiste como borrador local", catalogDraftStored);
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await page.getByText("Ficha temporal de smoke", { exact: true }).waitFor({ timeout: 30000 }).catch(() => {});
+    const recoveredCatalogCards = await page.getByText("Ficha temporal de smoke", { exact: true }).count();
+    check("el borrador de catálogo se recupera", recoveredCatalogCards === 1, `${recoveredCatalogCards} coincidencias`);
+
+    body = await visit(page, "funnel.qualifying");
+    check("preguntas filtro comienza con sí/no", body.includes("¿Quieres preguntar algo antes de agendar?"));
+    check("se edita una pregunta a la vez", /Pregunta \d+ de \d+/.test(body));
+    check("hay preview de conversación en vivo", body.includes("Vista previa en vivo"));
+    await page.getByRole("button", { name: /Abrir mapa completo y rutas/ }).click();
+    await page.getByRole("dialog").waitFor();
+    check("el mapa completo vive en un diálogo amplio", await page.getByRole("dialog").getByText("Mapa completo de preguntas", { exact: true }).count() === 1);
+    await page.keyboard.press("Escape");
+
+    body = await visit(page, "funnel.summary");
+    check("el resumen deriva el embudo de los datos actuales", ["Qué vendes", "Qué pregunta antes", "Qué quieres lograr", "Datos que pedirá", "Tono"].every((text) => body.includes(text)));
+    check("el resumen no expone detalles técnicos", !/matcher|webhook|prompt técnico/i.test(body));
+
+    body = await visit(page, "business.website");
+    await page.keyboard.press("Tab");
+    const focusVisible = await page.evaluate(() => {
+        const active = document.activeElement;
+        return active instanceof HTMLElement && active !== document.body && active.getBoundingClientRect().width > 0;
+    });
+    check("la navegación por teclado produce foco visible", focusVisible);
+    const progress = await page.evaluate((projectId) => {
+        const raw = localStorage.getItem(`sl-onb-progress:v2:${projectId}`);
+        return raw ? JSON.parse(raw) : null;
+    }, PROJECT_ID);
+    check("el progreso local solo guarda metadatos no secretos", progress && Object.keys(progress).sort().join(",") === "stepId,updatedAt,v");
+
+    await page.screenshot({ path: `${OUT}/1440x900-business-website.png`, fullPage: true });
+    const overflowDesktop = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1);
+    check("sin overflow horizontal en 1440x900", !overflowDesktop);
+    check("consola limpia en el flujo funcional", desktop.errors.length === 0, desktop.errors.slice(0, 3).join(" | "));
+    await desktop.context.close();
+
+    console.log("\n=== Redirect legado ===");
+    const legacy = await openPage({ width: 1366, height: 768 });
+    await legacy.page.goto(`${APP}/onboarding-bre/${PROJECT_ID}?paso=business.website&qa=1#smoke`, { waitUntil: "domcontentloaded", timeout: 60000 });
+    await legacy.page.waitForTimeout(1000);
+    check("la ruta legacy redirige a la canónica", legacy.page.url().includes(`/configuracion-inicial/${PROJECT_ID}`));
+    check("el redirect conserva query y hash", legacy.page.url().includes("qa=1") && legacy.page.url().endsWith("#smoke"));
+    await legacy.context.close();
+
+    console.log("\n=== QA responsive y movimiento reducido ===");
+    for (const viewport of [
+        { width: 1366, height: 768 },
+        { width: 1920, height: 1080 },
+        { width: 1024, height: 768 },
+        { width: 390, height: 844 },
+    ]) {
+        const current = await openPage(viewport, { reducedMotion: "reduce" });
+        await visit(current.page, "business.website");
+        const overflow = await current.page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1);
+        const reduced = await current.page.evaluate(() => matchMedia("(prefers-reduced-motion: reduce)").matches);
+        check(`sin overflow horizontal en ${viewport.width}x${viewport.height}`, !overflow);
+        check(`respeta reduced motion en ${viewport.width}x${viewport.height}`, reduced);
+        check(`consola limpia en ${viewport.width}x${viewport.height}`, current.errors.length === 0, current.errors.slice(0, 2).join(" | "));
+        await current.page.screenshot({ path: `${OUT}/${viewport.width}x${viewport.height}-business-website.png`, fullPage: true });
+        await current.context.close();
+    }
+} catch (error) {
+    check("el smoke termina sin excepciones", false, String(error).slice(0, 500));
+} finally {
+    await browser.close();
+}
+
+const failed = results.filter((result) => !result.ok);
+console.log(`\n${results.length - failed.length}/${results.length} OK — capturas en ${OUT}`);
+process.exit(failed.length ? 1 : 0);

@@ -14,6 +14,7 @@ import { projectKey, LoadingOverlay, toSpanishError } from "@/features/onboardin
 import { useStepDraft } from "@/features/onboarding-bre/ui/shared/useStepDraft";
 import { useSubStep } from "@/features/onboarding-bre/ui/shared/useSubStep";
 import { StepFrame, draftStateOf } from "@/features/onboarding-bre/ui/shared/StepFrame";
+import { OnboardingCatalogItems } from "@/features/onboarding-bre/ui/steps/catalog/OnboardingCatalogItems";
 
 const SUB_STEPS = ["fichas", "documentos"] as const;
 const NO_ITEMS: CatalogItem[] = [];
@@ -121,7 +122,16 @@ export const CatalogStep = ({ project, onSaved }: { project: OnboardingBreProjec
                     </Alert>
                 )}
 
-                <CatalogEditor {...editorProps} section={sub.current === "fichas" ? "items" : "documents"} />
+                {sub.current === "fichas" ? (
+                    <OnboardingCatalogItems
+                        items={items}
+                        maxItems={(project.catalog?.limits || CATALOG_DEFAULT_LIMITS).maxCatalogItems}
+                        disabled={saveMutation.isPending}
+                        onChange={draft.setValue}
+                    />
+                ) : (
+                    <CatalogEditor {...editorProps} section="documents" />
+                )}
 
                 <div className="flex flex-wrap items-center justify-between gap-3">
                     {sub.current === "fichas" ? (

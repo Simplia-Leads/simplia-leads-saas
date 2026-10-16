@@ -8,14 +8,20 @@ import createJiti from "jiti";
 
 const jiti = createJiti(import.meta.url);
 const parts = jiti("../../src/features/onboarding-bre/model/onboardingParts.ts");
+const journey = jiti("../../src/features/onboarding-bre/model/onboardingJourney.ts");
 const { ONBOARDING_STEP_COPY } = jiti("../../src/features/onboarding-bre/model/onboardingStepCopy.ts");
 const draft = jiti("../../src/features/onboarding-bre/model/stepDraft.ts");
 const calc = jiti("../../src/domain/business/salesMetricCalculators.ts");
+const recommendations = jiti("../../src/features/onboarding-bre/model/qualifyingRecommendations.ts");
+const qualifying = jiti("../../src/domain/bre/qualifyingTree.ts");
 
-// --- Every stage belongs to exactly one of the three parts, in wizard order.
-assert.deepEqual(parts.ONBOARDING_PARTS.map((p) => p.label), ["Tu negocio", "Tu asistente", "Conecta y activa"]);
+// --- Customer progress has exactly three parts. Welcome and technical review
+// deliberately live outside it.
+assert.deepEqual(parts.ONBOARDING_PARTS.map((p) => p.label), ["Tu negocio", "Tu embudo de ventas", "Conecta y activa"]);
 const grouped = parts.ONBOARDING_PARTS.flatMap((p) => p.stages);
-assert.deepEqual(grouped, parts.WIZARD_STAGE_ORDER, "parts keep the original 15-stage order, none lost or repeated");
+assert.deepEqual(grouped, parts.WIZARD_STAGE_ORDER.filter((stage) => !["before_start", "review"].includes(stage)), "customer parts keep every customer stage once");
+assert.equal(grouped.includes("before_start"), false, "welcome is outside progress");
+assert.equal(grouped.includes("review"), false, "technical review is outside customer progress");
 for (const stage of parts.WIZARD_STAGE_ORDER) {
     const copy = ONBOARDING_STEP_COPY[stage];
     assert.ok(copy, `${stage} has copy`);
@@ -31,8 +37,8 @@ assert.equal(parts.isStageApplicable("locations", { visibleStages: business, obj
 assert.equal(parts.isStageApplicable("locations", { visibleStages: business, objective: "appointments" }), true);
 assert.equal(parts.isStageApplicable("locations", { visibleStages: business, objective: null }), true, "before choosing, Sedes is still a possible step");
 assert.equal(parts.isStageApplicable("review", { visibleStages: business, objective: null }), false);
-const assistant = parts.ONBOARDING_PARTS[1];
-assert.equal(parts.applicableStagesForPart(assistant, { visibleStages: business, objective: "meetings" }).includes("locations"), false);
+const funnel = parts.ONBOARDING_PARTS[1];
+assert.equal(parts.applicableStagesForPart(funnel, { visibleStages: business, objective: "meetings" }).includes("locations"), false);
 
 // --- Statuses: current wins, then done, then locked; qualifying is the optional one.
 assert.equal(parts.stageStatus("catalog", { active: "catalog", filled: true, visitable: true }), "current");
@@ -47,12 +53,42 @@ const filled = new Set(["before_start", "sources", "processing", "gaps"]);
 const entry = parts.entryStageForPart(parts.ONBOARDING_PARTS[0], ctx, () => true, (s) => filled.has(s));
 assert.equal(entry, "internal");
 assert.equal(parts.entryStageForPart(parts.ONBOARDING_PARTS[2], ctx, () => false, () => false), null, "a fully locked part cannot be entered");
-assert.deepEqual(parts.partProgress(parts.ONBOARDING_PARTS[0], ctx, (s) => filled.has(s)), { done: 4, total: 6 });
+assert.deepEqual(parts.partProgress(parts.ONBOARDING_PARTS[0], ctx, (s) => filled.has(s)), { done: 3, total: 5 });
 
 // --- URL validation helper.
 assert.equal(parts.isWizardStage("catalog"), true);
 assert.equal(parts.isWizardStage("../admin"), false);
 assert.equal(parts.isWizardStage(null), false);
+
+// --- Stable v2 route ids map to the unchanged backend stages. Legacy links
+// still open, then the router can canonicalize them.
+assert.equal(journey.stageForRouteId("business.website"), "sources");
+assert.equal(journey.stageForRouteId("business.social"), "sources");
+assert.equal(journey.stageForRouteId("funnel.qualifying"), "qualifying");
+assert.equal(journey.stageForRouteId("activate.google"), "connect");
+assert.equal(journey.normalizeOnboardingRouteId("qualifying"), "funnel.qualifying");
+assert.equal(journey.normalizeOnboardingRouteId("../admin"), null);
+assert.equal(journey.sectionForStepId("business.catalog"), "business");
+assert.equal(journey.sectionForStepId("funnel.summary"), "funnel");
+assert.equal(journey.sectionForStepId("activate.meta"), "activate");
+assert.equal(journey.isOnboardingRouteApplicable("funnel.locations", "meetings"), false);
+assert.equal(journey.isOnboardingRouteApplicable("funnel.locations", "appointments"), true);
+assert.equal(journey.isOnboardingRouteApplicable("funnel.schedule", "meetings"), true);
+assert.equal(journey.connectRequirementForStepId("activate.notifications"), "notifications");
+assert.equal(journey.stepIdForConnectRequirement("metaCapi"), "activate.meta");
+
+const progressValues = new Map();
+global.window = {
+    localStorage: {
+        getItem: (key) => progressValues.get(key) ?? null,
+        setItem: (key, value) => progressValues.set(key, value),
+    },
+};
+journey.writeJourneyProgress("project-1", "funnel.style");
+assert.equal(journey.readJourneyProgress("project-1"), "funnel.style");
+progressValues.set(journey.journeyProgressStorageKey("project-2"), JSON.stringify({ v: 1, stepId: "funnel.style" }));
+assert.equal(journey.readJourneyProgress("project-2"), null, "unknown progress versions never override server state");
+delete global.window;
 
 // --- Drafts: restored only while the saved value is still the one it started from.
 const server = { urls: { website: "https://a.com" }, otherUrls: [] };
@@ -77,6 +113,17 @@ assert.equal(calc.calculateCac(1000, null, 10), 100, "other spend is optional");
 assert.equal(calc.calculateCac(0, 0, 10), null, "no spend, no CAC");
 assert.equal(calc.calculateCac(1000, 500, 0), null);
 assert.equal(calc.calculateAverageTicket(100, 3), 33.33, "rounded to cents");
+
+// --- Recommendations are deterministic and never persist an invented value
+// until the user explicitly applies the returned tree.
+const fromCatalog = recommendations.buildQualifyingRecommendation(["Plan Growth", "Plan Scale", "Plan Growth"], "meetings");
+assert.equal(fromCatalog.source, "business");
+assert.deepEqual(fromCatalog.question.options.map((option) => option.label), ["Plan Growth", "Plan Scale"]);
+const fromExample = recommendations.buildQualifyingRecommendation([], "appointments");
+assert.equal(fromExample.source, "example");
+assert.match(fromExample.explanation, /Ejemplo/);
+const recommendedTree = recommendations.treeFromQualifyingRecommendation(fromCatalog);
+assert.deepEqual(qualifying.validateQualifyingTree(recommendedTree), []);
 
 // --- Recorded clips: an objective-specific clip wins, the shared one is the fallback.
 const media = jiti("../../src/features/onboarding-bre/model/onboardingMediaManifest.ts");

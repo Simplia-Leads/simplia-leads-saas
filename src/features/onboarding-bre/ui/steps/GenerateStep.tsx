@@ -45,7 +45,7 @@ export const GenerateStep = ({ project, onReady, onEditStage }: { project: Onboa
             draft.markSaved();
             queryClient.setQueryData(projectKey(project.id), updated);
             queryClient.invalidateQueries({ queryKey: ["onboarding-bre", "projects"] });
-            toast.success("Tu asistente quedó creado");
+            toast.success("Tu asistente quedó generado");
             onReady();
         },
         onError: (error) => toast.error(toSpanishError(error.message)),
@@ -122,7 +122,7 @@ export const GenerateStep = ({ project, onReady, onEditStage }: { project: Onboa
                 <div className="flex justify-end">
                     {alreadyReady
                         ? <Button size="lg" className="min-h-12" onClick={onReady}>{isTechnicalReviewer ? "Ver revisión técnica" : "Continuar a conectar mis cuentas"}</Button>
-                        : <Button size="lg" className="min-h-12" disabled={mutation.isPending || requiresManualLegalText} onClick={() => mutation.mutate()}>{mutation.isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Bot className="mr-2 h-4 w-4" />}Crear mi asistente</Button>}
+                        : <Button size="lg" className="min-h-12" disabled={mutation.isPending || requiresManualLegalText} onClick={() => mutation.mutate()}>{mutation.isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Bot className="mr-2 h-4 w-4" />}Generar mi asistente</Button>}
                 </div>
             </div>
         </StepFrame>

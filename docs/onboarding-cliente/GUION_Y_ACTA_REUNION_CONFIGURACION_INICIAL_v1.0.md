@@ -100,11 +100,11 @@ Nunca se reprograma por correo seco. Siempre con una fecha alternativa concreta 
 
 ### 3.5 Lo que cambió en la plataforma y conviene usar en la sesión (2026-10-15)
 
-- **Tres partes arriba**: Tu negocio · Tu asistente · Conecta y activa. Debajo, los pasos de la parte activa, con su estado (hecho, actual, opcional o bloqueado con el motivo escrito). Sirve para que el cliente vea cuánto le falta sin preguntar.
-- **El paso vive en el enlace** (`/configuracion-inicial/<proyecto>?paso=agenda`). Si hay que retomar después de un corte, se le pasa ese enlace y entra directo al paso.
+- **Tres partes arriba**: Tu negocio · Tu embudo de ventas · Conecta y activa. La bienvenida y la revisión técnica de Simplia quedan fuera del progreso del cliente. Debajo aparecen los pasos de la parte activa con su estado.
+- **El paso vive en el enlace** (`/configuracion-inicial/<proyecto>?paso=funnel.schedule`). Si hay que retomar después de un corte, se le pasa ese enlace y entra directo al mini-paso. Los enlaces antiguos continúan funcionando.
 - **Lo escrito sin guardar no se pierde** al cambiar de paso, recargar o cerrar la pestaña (en el mismo navegador); el paso queda marcado «Sin guardar». Igual, se guarda cada paso al terminarlo: el borrador vive en ese equipo, no en el servidor.
 - **«Ver un ejemplo»** en cada pantalla: un clip de 5-25 s llenando ese mismo paso con un negocio ficticio. Útil cuando el cliente no entiende qué se le pide, antes de explicarlo de palabra.
-- **«¿Te ayudo?»** (abajo a la derecha): explica el paso, busca en las guías sin usar IA y, si no hay respuesta, abre WhatsApp al 0980267544 con el paso ya escrito.
+- **«¿Te ayudo?»** (abajo a la derecha): explica el paso, busca en las guías sin usar IA y, si no hay respuesta, abre el Centro de Ayuda (`/ayuda`) sin mostrar teléfonos ni información interna.
 - **«Tus números de venta»** tiene calculadora («¿No lo sabes? Calcúlalo conmigo»), que evita hacer las fórmulas del kit §4.1 a mano.
 - **En «Conecta tus cuentas»** cada tarjeta trae «Ver guía paso a paso» (diapositivas + clips). Es la misma guía que el cliente pudo revisar antes con el kit.
 
