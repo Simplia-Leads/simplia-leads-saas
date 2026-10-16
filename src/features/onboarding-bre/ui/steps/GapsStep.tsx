@@ -2,11 +2,11 @@ import { useEffect, useMemo, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Check, CheckCircle2, ChevronRight, Loader2, Save } from "lucide-react";
 import { toast } from "sonner";
-import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { type ContextFieldV1, type OnboardingBreProjectV1, DYNAMIC_CONTEXT_FIELD_KEYS } from "@/features/onboarding-bre/domain/types";
 import { onboardingBreApiClient } from "@/features/onboarding-bre/infrastructure/OnboardingBreApiClient";
 import { projectKey, POLISHED_CARD_CLASS, IconBadge, LoadingOverlay, CATEGORY_LABELS, fieldLabel, toSpanishError, questionInputPlaceholder, questionFormatHelp, valueToText, editorValue, InfoSeal } from "@/features/onboarding-bre/ui/shared/wizardShared";
@@ -84,18 +84,22 @@ export const GapsStep = ({ project, onContinue }: { project: OnboardingBreProjec
                 </div>
             </div>
             {reviewedFields.length > 0 && (
-                <Accordion type="single" collapsible className="animate-fade-in">
-                    <AccordionItem value="review-all">
-                        <AccordionTrigger>Revisar toda mi información</AccordionTrigger>
-                        <AccordionContent>
-                            <div className="space-y-6 pt-2">
-                                {Object.entries(grouped).map(([category, fields]) => (
-                                    <section key={category} className="space-y-3"><h3 className="text-lg font-semibold">{CATEGORY_LABELS[category] || category}</h3><div className="grid gap-3 lg:grid-cols-2">{fields.map((field) => <ContextFieldCard key={field.key} projectId={project.id} field={field} />)}</div></section>
-                                ))}
-                            </div>
-                        </AccordionContent>
-                    </AccordionItem>
-                </Accordion>
+                <Dialog>
+                    <DialogTrigger asChild>
+                        <Button type="button" variant="outline" className="min-h-11">Revisar toda mi información</Button>
+                    </DialogTrigger>
+                    <DialogContent className="max-h-[92vh] max-w-6xl overflow-y-auto">
+                        <DialogHeader>
+                            <DialogTitle>Información completa de tu negocio</DialogTitle>
+                            <DialogDescription>Revisa o corrige lo encontrado sin convertir esta pantalla en una lista interminable.</DialogDescription>
+                        </DialogHeader>
+                        <div className="space-y-6 pt-2">
+                            {Object.entries(grouped).map(([category, fields]) => (
+                                <section key={category} className="space-y-3"><h3 className="text-lg font-semibold">{CATEGORY_LABELS[category] || category}</h3><div className="grid gap-3 lg:grid-cols-2">{fields.map((field) => <ContextFieldCard key={field.key} projectId={project.id} field={field} />)}</div></section>
+                            ))}
+                        </div>
+                    </DialogContent>
+                </Dialog>
             )}
             <div className="flex justify-end"><Button size="lg" onClick={onContinue}>Continuar con mis números de venta <ChevronRight className="ml-2 h-4 w-4" /></Button></div>
         </div>

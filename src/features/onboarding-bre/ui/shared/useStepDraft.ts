@@ -56,18 +56,34 @@ export const useStepDraft = <T,>(projectId: string, stage: WizardStage, serverVa
     const key = draftStorageKey(projectId, stage, slot);
     const savedRef = useRef<T>(serverValue);
     const baselineRef = useRef<string>(fingerprint(serverValue));
+    const pendingWriteRef = useRef<{ key: string; value: unknown } | null>(null);
     const [state, setState] = useState<{ value: T; restored: boolean; discardedStale: boolean }>(() => {
         const resolution = resolveDraft(read(key), serverValue);
         if (resolution.kind === "stale") remove(key);
         return { value: resolution.value, restored: resolution.kind === "restored", discardedStale: resolution.kind === "stale" };
     });
 
+    // Persist non-secret form drafts after a short quiet period. The cleanup
+    // below also flushes the latest value when the person closes or leaves the
+    // step before those 300 ms elapse.
+    useEffect(() => () => {
+        const pending = pendingWriteRef.current;
+        if (pending) write(pending.key, pending.value);
+    }, []);
+
     useEffect(() => {
         if (sameValue(state.value, savedRef.current)) {
+            pendingWriteRef.current = null;
             remove(key);
             return;
         }
-        write(key, { v: DRAFT_VERSION, baseline: baselineRef.current, value: state.value, updatedAt: Date.now() });
+        const payload = { v: DRAFT_VERSION, baseline: baselineRef.current, value: state.value, updatedAt: Date.now() };
+        pendingWriteRef.current = { key, value: payload };
+        const timer = window.setTimeout(() => {
+            write(key, payload);
+            if (pendingWriteRef.current?.value === payload) pendingWriteRef.current = null;
+        }, 300);
+        return () => window.clearTimeout(timer);
     }, [key, state.value]);
 
     const setValue = useCallback((next: SetStateAction<T>) => {
@@ -83,6 +99,7 @@ export const useStepDraft = <T,>(projectId: string, stage: WizardStage, serverVa
             const value = saved === undefined ? current.value : saved;
             savedRef.current = value;
             baselineRef.current = fingerprint(value);
+            pendingWriteRef.current = null;
             remove(key);
             return { value, restored: false, discardedStale: false };
         });
@@ -90,6 +107,7 @@ export const useStepDraft = <T,>(projectId: string, stage: WizardStage, serverVa
 
     /** Throws away the local draft and goes back to what is saved. */
     const discardDraft = useCallback(() => {
+        pendingWriteRef.current = null;
         remove(key);
         setState({ value: savedRef.current, restored: false, discardedStale: false });
     }, [key]);

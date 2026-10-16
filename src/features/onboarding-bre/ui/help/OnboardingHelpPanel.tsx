@@ -1,17 +1,18 @@
 import { useMemo, useState } from "react";
-import { BookOpen, Lightbulb, MessageCircle, Search } from "lucide-react";
+import { Link } from "react-router-dom";
+import { BookOpen, LifeBuoy, Lightbulb, Search } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { ONBOARDING_HELP_KNOWLEDGE } from "@/features/onboarding-bre/model/onboardingHelpKnowledge";
-import { SUPPORT_PHONE_DISPLAY, searchOnboardingHelp, supportWhatsAppUrl, type HelpEntry } from "@/features/onboarding-bre/model/onboardingHelpSearch";
+import { searchOnboardingHelp, type HelpEntry } from "@/features/onboarding-bre/model/onboardingHelpSearch";
 import { STAGE_SHORT_LABELS, type WizardStage } from "@/features/onboarding-bre/model/onboardingParts";
 import { ONBOARDING_STEP_COPY } from "@/features/onboarding-bre/model/onboardingStepCopy";
 
 /**
  * Body of the "¿Te ayudo?" side panel (lazy-loaded with its knowledge base).
  * Answers come only from the curated knowledge base — no model call per
- * question. When nothing fits, it says so and offers WhatsApp with the
- * current step already written in the message.
+ * question. When nothing fits, it routes to the customer Help Center so the
+ * support channel stays data-driven and no internal address is duplicated.
  */
 const Answer = ({ entry }: { entry: HelpEntry }) => (
     <article className="space-y-1 rounded-xl border border-border bg-white p-3">
@@ -30,8 +31,6 @@ export const OnboardingHelpPanel = ({ stage }: { stage: WizardStage }) => {
         () => ONBOARDING_HELP_KNOWLEDGE.filter((entry) => entry.stages.includes(stage) && !entry.id.startsWith(`${stage}-`)).slice(0, 4),
         [stage],
     );
-    const whatsappUrl = supportWhatsAppUrl(stepLabel, query);
-
     return (
         <div className="flex min-h-0 flex-1 flex-col gap-4">
             <div className="grid gap-2">
@@ -42,9 +41,7 @@ export const OnboardingHelpPanel = ({ stage }: { stage: WizardStage }) => {
                     <Lightbulb className="mr-2 h-4 w-4" aria-hidden />Muéstrame un ejemplo
                 </Button>
                 <Button type="button" variant="outline" className="min-h-11 justify-start" asChild>
-                    <a href={supportWhatsAppUrl(stepLabel)} target="_blank" rel="noreferrer">
-                        <MessageCircle className="mr-2 h-4 w-4" aria-hidden />Escríbenos por WhatsApp
-                    </a>
+                    <Link to="/ayuda"><LifeBuoy className="mr-2 h-4 w-4" aria-hidden />Abrir Centro de Ayuda</Link>
                 </Button>
             </div>
 
@@ -77,9 +74,9 @@ export const OnboardingHelpPanel = ({ stage }: { stage: WizardStage }) => {
                         results.map(({ entry }) => <Answer key={entry.id} entry={entry} />)
                     ) : (
                         <div className="space-y-2 rounded-xl border border-dashed border-border p-3 text-sm text-muted-foreground">
-                            <p>No encontré una respuesta exacta para esta configuración. Escríbenos por WhatsApp y te ayudamos.</p>
+                            <p>No encontré una respuesta exacta para esta configuración. En el Centro de Ayuda puedes enviar tu caso al equipo de soporte.</p>
                             <Button type="button" size="sm" asChild>
-                                <a href={whatsappUrl} target="_blank" rel="noreferrer"><MessageCircle className="mr-2 h-4 w-4" aria-hidden />Preguntar por WhatsApp</a>
+                                <Link to="/ayuda"><LifeBuoy className="mr-2 h-4 w-4" aria-hidden />Ir a Ayuda</Link>
                             </Button>
                         </div>
                     )
@@ -95,9 +92,8 @@ export const OnboardingHelpPanel = ({ stage }: { stage: WizardStage }) => {
 
             <p className="border-t border-border pt-3 text-sm text-muted-foreground">
                 ¿Necesitas ayuda adicional?{" "}
-                <a href={supportWhatsAppUrl(stepLabel)} target="_blank" rel="noreferrer" className="font-semibold text-primary underline-offset-2 hover:underline">
-                    Escríbenos por WhatsApp al {SUPPORT_PHONE_DISPLAY}
-                </a>
+                <Link to="/ayuda" className="font-semibold text-primary underline-offset-2 hover:underline">Abre el Centro de Ayuda</Link>
+                {stepLabel ? ` desde “${stepLabel}”.` : "."}
             </p>
         </div>
     );

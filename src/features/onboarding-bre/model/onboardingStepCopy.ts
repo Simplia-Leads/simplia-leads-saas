@@ -21,7 +21,7 @@ export type StageCopy = {
 export const ONBOARDING_STEP_COPY: Record<WizardStage, StageCopy> = {
     before_start: {
         title: "Vamos a preparar tu asistente",
-        purpose: "Tu asistente atenderá a tus clientes por chat, responderá sus dudas y les agendará. Lo preparamos en tres partes: tu negocio, tu asistente y la conexión de tus cuentas.",
+        purpose: "Tu asistente atenderá a tus clientes por chat, responderá sus dudas y les agendará. Lo preparamos en tres partes: tu negocio, tu embudo de ventas y la conexión de tus cuentas.",
         example: "Clínica Buena Vida contó qué servicios ofrece, eligió citas presenciales en su sede La Carolina y conectó su Gmail para enviar las confirmaciones.",
         check: "Sabes cuáles son las tres partes y tienes a mano tu página web y la lista de lo que vendes.",
         fallback: "Puedes hacerlo por partes: cada paso queda guardado cuando lo confirmas, y lo que escribas sin guardar se conserva en este dispositivo.",
@@ -104,8 +104,8 @@ export const ONBOARDING_STEP_COPY: Record<WizardStage, StageCopy> = {
         fallback: "Si no lo sabes, elige «moderado»: puedes cambiarlo después desde Asistente de Ventas.",
     },
     generate: {
-        title: "Revisa y crea tu asistente",
-        purpose: "Revisa el resumen. Al crearlo preparamos todas las respuestas de tu asistente con lo que configuraste.",
+        title: "Revisa y genera tu asistente",
+        purpose: "Revisa el resumen. Al generarlo preparamos todas las respuestas de tu asistente con lo que configuraste.",
         example: "Citas presenciales · cada 30 minutos · pide nombre y correo · emojis moderados.",
         check: "El resumen coincide con tu negocio. Si algo no está bien, vuelve a ese paso desde la lista de arriba.",
         fallback: "Crear el asistente puede tardar unos minutos. Si falla, inténtalo de nuevo: tu información sigue guardada.",

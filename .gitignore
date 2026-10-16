@@ -91,6 +91,7 @@ artifacts/
 
 # Capturas y snapshots locales de QA visual con Playwright CLI
 .playwright-cli/
+/output/playwright/
 
 # Cerrojos de la bateria conversacional: artefactos de ejecucion, no codigo.
 # Se commitearon por error y ensuciaban el estado tras cada corrida.

@@ -22,6 +22,11 @@ import { type OnboardingBreProjectV1 } from "@/features/onboarding-bre/domain/ty
 import { buildConnectStepRequirements, connectStepProgress, buildGoogleCalendarAuthUrl, buildMicrosoftAuthUrl } from "@/features/onboarding-bre/model/onboardingBreModel";
 import { LoadingOverlay, toSpanishError } from "@/features/onboarding-bre/ui/shared/wizardShared";
 import { N8nBotWebhookCard } from "@/features/onboarding-bre/ui/admin/aiBrainReview";
+import {
+    connectRequirementForStepId,
+    stepIdForConnectRequirement,
+    type OnboardingRouteId,
+} from "@/features/onboarding-bre/model/onboardingJourney";
 
 export const MetaAdsCard = ({
     configured,
@@ -292,9 +297,17 @@ export const AccordionStepCard = ({
     );
 };
 
-export const ConnectStep = ({ project }: { project: OnboardingBreProjectV1 }) => {
+export const ConnectStep = ({
+    project,
+    routeId,
+    onRouteChange,
+}: {
+    project: OnboardingBreProjectV1;
+    routeId: OnboardingRouteId;
+    onRouteChange: (routeId: OnboardingRouteId, options?: { replace?: boolean }) => void;
+}) => {
     const navigate = useNavigate();
-    const { refreshOnboardingStatus, role, organizationId, isAdminViewingAs } = useAuth();
+    const { refreshOnboardingStatus, role, organizationId, isAdminViewingAs, accessState } = useAuth();
     const queryClient = useQueryClient();
     // Bajo "Entrar como administrador" (view-as) el admin opera sobre la
     // organización del negocio (organizationId ya resuelve a la suya, ver
@@ -402,9 +415,16 @@ export const ConnectStep = ({ project }: { project: OnboardingBreProjectV1 }) =>
     const [manualActiveKey, setManualActiveKey] = useState<string | null>(null);
     // El acordeón avanza solo por las obligatorias; una opcional únicamente se
     // abre si el negocio la pulsa a propósito.
+    const firstRequiredPending = requirements.find((item) => !item.optional && !item.done)?.key ?? null;
+    const requestedRequirement = connectRequirementForStepId(routeId);
+    const requestedItem = requestedRequirement ? requirements.find((item) => item.key === requestedRequirement) : null;
+    const requestedMetaItem = routeId === "activate.meta"
+        ? requirements.find((item) => item.optional && !item.done) ?? requirements.find((item) => item.key === "metaAds")
+        : null;
     const activeKey = manualActiveKey
-        ?? requirements.find((item) => !item.optional && !item.done)?.key
-        ?? null;
+        ?? firstRequiredPending
+        ?? requestedMetaItem?.key
+        ?? (requestedItem && (!requestedItem.done || requestedItem.optional) ? requestedItem.key : null);
     const handleStepSaved = () => {
         invalidateStatus();
         setManualActiveKey(null);
@@ -421,14 +441,27 @@ export const ConnectStep = ({ project }: { project: OnboardingBreProjectV1 }) =>
     const activationRequested = useRef(false);
     useEffect(() => {
         if (isPlatformAdmin) return;
-        if (clientIntegrationsDone && !dashboardActive && !activationRequested.current) {
+        if (clientIntegrationsDone && routeId === "activate.waiting" && !dashboardActive && !activationRequested.current) {
             activationRequested.current = true;
             requestActivation().catch((err) => {
                 activationRequested.current = false;
                 console.error("No se pudo solicitar la activación:", err);
             });
         }
-    }, [clientIntegrationsDone, dashboardActive, isPlatformAdmin]);
+    }, [clientIntegrationsDone, dashboardActive, isPlatformAdmin, routeId]);
+
+    useEffect(() => {
+        if (isPlatformAdmin || manualActiveKey || statusQuery.isLoading || !status) return;
+        const activationAlreadyPending = !isAdminViewingAs && accessState?.status === "activation_pending";
+        const nextRoute: OnboardingRouteId = activationAlreadyPending
+            ? "activate.waiting"
+            : !clientIntegrationsDone && firstRequiredPending
+            ? stepIdForConnectRequirement(firstRequiredPending)
+            : clientIntegrationsDone && routeId !== "activate.meta" && routeId !== "activate.waiting"
+                ? "activate.meta"
+                : routeId;
+        if (nextRoute !== routeId) onRouteChange(nextRoute, { replace: true });
+    }, [accessState?.status, clientIntegrationsDone, firstRequiredPending, isAdminViewingAs, isPlatformAdmin, manualActiveKey, onRouteChange, routeId, status, statusQuery.isLoading]);
 
     if (isPlatformAdmin) {
         // Vista para Simplia: aquí no hay nada que llenar — las credenciales
@@ -468,7 +501,7 @@ export const ConnectStep = ({ project }: { project: OnboardingBreProjectV1 }) =>
 
     // Estado final alcanzado: todo lo del cliente está listo. Simplia
     // termina la configuración (Chatwoot) y el dashboard se habilita solo.
-    if (clientIntegrationsDone) {
+    if (dashboardActive || (clientIntegrationsDone && routeId === "activate.waiting")) {
         return (
             <div className="mx-auto max-w-2xl space-y-6 animate-fade-in">
                 <Card className="shadow-card">
@@ -652,6 +685,19 @@ export const ConnectStep = ({ project }: { project: OnboardingBreProjectV1 }) =>
                 Meta Ads Insights y Meta CAPI son opcionales: solo sirven si anuncias en Meta, y puedes configurarlos
                 cuando quieras desde <strong>Integraciones</strong> una vez tengas tu dashboard activo.
             </p>
+
+            {clientIntegrationsDone && routeId === "activate.meta" && (
+                <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-primary/20 bg-primary/5 p-4">
+                    <div>
+                        <p className="font-semibold text-[#071D4F]">Meta es opcional</p>
+                        <p className="text-sm text-muted-foreground">Puedes conectarlo ahora o continuar sin Meta y hacerlo después desde Integraciones.</p>
+                    </div>
+                    <Button type="button" className="min-h-11" onClick={() => onRouteChange("activate.waiting")}>
+                        {metaAdsConfigured || metaCapiConfigured ? "Continuar a activación" : "Omitir Meta y activar"}
+                        <ChevronRight className="ml-2 h-4 w-4" />
+                    </Button>
+                </div>
+            )}
 
             <div className="flex justify-end">
                 <p className="text-sm text-muted-foreground" role="status">{missingLabel}</p>

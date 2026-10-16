@@ -1,6 +1,6 @@
 /**
  * The onboarding grouped as the business understands it: three parts on top
- * (Tu negocio · Tu asistente · Conecta y activa), each with its steps.
+ * (Tu negocio · Tu embudo de ventas · Conecta y activa), each with its steps.
  *
  * This is a presentation grouping only. The 15 wizard stages, their order,
  * their save actions and their gating (canVisitStage / isStageFilled in
@@ -31,10 +31,10 @@ export const WIZARD_STAGE_ORDER: WizardStage[] = [
     "gaps",
     "internal",
     "catalog",
-    "qualifying",
     "objective",
     "locations",
     "agenda",
+    "qualifying",
     "lead_fields",
     "style",
     "generate",
@@ -45,7 +45,7 @@ export const WIZARD_STAGE_ORDER: WizardStage[] = [
 export const isWizardStage = (value: unknown): value is WizardStage =>
     typeof value === "string" && (WIZARD_STAGE_ORDER as string[]).includes(value);
 
-export type OnboardingPartId = "business" | "assistant" | "connect";
+export type OnboardingPartId = "business" | "funnel" | "activate";
 
 export type OnboardingPart = {
     id: OnboardingPartId;
@@ -59,16 +59,16 @@ export const ONBOARDING_PARTS: OnboardingPart[] = [
         id: "business",
         label: "Tu negocio",
         summary: "Nos cuentas qué haces y qué vendes",
-        stages: ["before_start", "sources", "processing", "gaps", "internal", "catalog"],
+        stages: ["sources", "processing", "gaps", "internal", "catalog"],
     },
     {
-        id: "assistant",
-        label: "Tu asistente",
-        summary: "Cómo atenderá y agendará a tus clientes",
-        stages: ["qualifying", "objective", "locations", "agenda", "lead_fields", "style", "generate", "review"],
+        id: "funnel",
+        label: "Tu embudo de ventas",
+        summary: "Cómo atenderá, calificará y agendará",
+        stages: ["objective", "locations", "agenda", "qualifying", "lead_fields", "style", "generate"],
     },
     {
-        id: "connect",
+        id: "activate",
         label: "Conecta y activa",
         summary: "Conectas tus cuentas y lo dejamos activo",
         stages: ["connect"],
@@ -98,7 +98,8 @@ export const STAGE_SHORT_LABELS: Record<WizardStage, string> = {
 export const OPTIONAL_STAGES: ReadonlySet<WizardStage> = new Set(["qualifying"]);
 
 export const partForStage = (stage: WizardStage): OnboardingPart =>
-    ONBOARDING_PARTS.find((part) => part.stages.includes(stage)) ?? ONBOARDING_PARTS[0];
+    ONBOARDING_PARTS.find((part) => part.stages.includes(stage))
+    ?? (stage === "connect" ? ONBOARDING_PARTS[2] : stage === "review" ? ONBOARDING_PARTS[1] : ONBOARDING_PARTS[0]);
 
 export type StageContext = {
     /** Stages the current viewer can see at all (review is platform-admin only). */
