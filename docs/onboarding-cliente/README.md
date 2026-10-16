@@ -5,6 +5,7 @@ la llena. Cubre el tramo que va desde *pago aprobado* hasta *asistente generado 
 
 | Documento | Audiencia | Qué es | Estado |
 |---|---|---|---|
+| `ONBOARDING_PRODUCTO_Y_OPERACION.md` | **Equipo** | Documento canónico de lo que está en producción: recorrido completo, permisos, revisión técnica de admin, conexiones por pantallas, contratos, seguridad, QA, despliegue y rollback | 🟢 |
 | `KIT_DATOS_PREVIOS_ONBOARDING_v1.0.md` / `.docx` | **Cliente** | SL-ONB-001 v1.4. **El paquete completo que recibe el negocio**: qué preparar bloque por bloque, las ramas citas/reuniones, la guía de cálculo de ticket/LTV/CAC, los requisitos reales de Meta para WhatsApp/Facebook/Instagram, los checklists de credenciales, qué paso de la plataforma corresponde a cada sección (§0.5) y —en el Anexo B— las guías paso a paso | 🟢 |
 | `GUION_Y_ACTA_REUNION_CONFIGURACION_INICIAL_v1.0.md` / `.docx` | **Interna** | SL-ONB-002 v1.2. Gate de entrada, agenda de los 120 minutos, guion de conducción con plan B por bloque, acta que se llena en vivo (con el registro de preguntas **y respuestas** del cliente) y métricas de mejora continua | 🟢 |
 | `../../public/plantillas/Plantilla_Catalogo_SimpliaLeads.xlsx` | **Cliente** | Solo productos y servicios, en el formato exacto que consume el producto | 🟢 |

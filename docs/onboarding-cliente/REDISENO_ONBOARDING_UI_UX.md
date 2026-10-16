@@ -1,5 +1,7 @@
 # Rediseño UI/UX del onboarding y guías de integraciones dentro de la app
 
+> La especificación canónica del comportamiento vigente, incluidos roles, contratos, QA y operación, está en [`ONBOARDING_PRODUCTO_Y_OPERACION.md`](ONBOARDING_PRODUCTO_Y_OPERACION.md). Este documento conserva el detalle de medios y grabación del rediseño.
+
 | Campo | Valor |
 |---|---|
 | Versión | 2.0 (recorrido guiado y rutas estables) |
@@ -10,7 +12,7 @@
 
 ## 1. Qué cambió
 
-- **3 partes arriba** (Tu negocio · Tu embudo de ventas · Conecta y activa), cada una con su avance; la bienvenida y la revisión técnica viven fuera del progreso del cliente.
+- **3 partes arriba** (Tu negocio · Tu embudo de ventas · Conecta y activa), cada una con su avance. La bienvenida vive fuera del progreso; la revisión técnica es el último paso del embudo solo para `platform_admin`, incluido view-as.
 - **El contrato de backend no cambia**: las etapas técnicas, payloads, integraciones y reglas de permisos existentes siguen siendo la fuente de verdad. `model/onboardingJourney.ts` las traduce al recorrido pedagógico.
 - **El paso vive en la URL con un id estable**: `?paso=business.website`, `?paso=funnel.qualifying` o `?paso=activate.google`. Los enlaces antiguos (`?paso=sources`, `?paso=agenda`, etc.) se aceptan y se canonicalizan. Recargar o usar Atrás/Adelante vuelve al mismo mini-paso.
 - **Borradores locales con debounce** (`ui/shared/useStepDraft.ts`): lo escrito sin guardar sobrevive a cambiar de paso, recargar o cerrar la pestaña; el paso queda marcado «Sin guardar». Si el valor guardado cambió mientras tanto, el borrador se descarta con aviso en vez de pisar datos más nuevos. El progreso v2 se versiona por proyecto y solo contiene el id del paso y una marca de tiempo; nunca credenciales.
@@ -22,7 +24,7 @@
 - **Fuentes separadas en mini-pasos**: primero la web obligatoria; luego solo las redes opcionales que el negocio selecciona. LinkedIn continúa deshabilitado como «Próximamente».
 - **Catálogo guiado**: tarjetas compactas y creación/edición en modal dentro del onboarding; la importación conserva el editor y los contratos existentes. El editor compartido de Asistente de Ventas no cambió.
 - **Preguntas filtro guiadas**: activación sí/no, recomendación determinística basada en el catálogo real (o marcada «Ejemplo»), una pregunta por pantalla, preview en vivo y mapa completo dentro de un diálogo amplio. Nada recomendado se persiste sin una acción explícita.
-- **Activación secuencial**: Google/Microsoft → OpenAI del bot → correos de notificación → Meta opcional → espera de activación. La solicitud final conserva la operación idempotente existente.
+- **Activación por pantallas**: correo/agenda → OpenAI del bot → correos de notificación → Meta Ads opcional → Meta CAPI opcional → espera. Cada pantalla explica para qué sirve y permite avanzar o retroceder. La solicitud final conserva la operación idempotente existente.
 - **Clip grabado por submódulo** en «Ver un ejemplo» (`model/onboardingMediaManifest.ts`, que `StepFrame` lee por clave `<etapa>/<submódulo>`, con variante por objetivo). Grabados con dos negocios ficticios reales: ver §8.
 - **Las 9 guías de integraciones dentro de la app** como diapositivas, con clips por paso y video completo, servidos desde R2. Reemplazan los 4 enlaces Loom crudos.
 
@@ -43,8 +45,8 @@
 | | `lead_fields` | Datos que pedirá | Estándar · propios + chat en vivo; avisos largos plegados (texto intacto) |
 | | `style` | Tono y emojis | Vista previa de WhatsApp por opción |
 | | `funnel.summary` | Revisa y genera | Resumen legible derivado de datos existentes; no crea un objeto nuevo |
-| Fuera del progreso | `admin.review` | Revisión técnica | Solo platform_admin fuera de view-as |
-| Conecta y activa | `activate.*` | Conecta tus cuentas | Secuencia obligatoria; Meta opcional; espera idempotente |
+| Tu embudo de ventas | `admin.review` | Revisión técnica | Solo `platform_admin`, también en view-as |
+| Conecta y activa | `activate.*` | Conecta tus cuentas | Seis pantallas; 3 obligatorias, Meta opcional y espera idempotente |
 
 ## 3. Decisiones y lo descartado
 

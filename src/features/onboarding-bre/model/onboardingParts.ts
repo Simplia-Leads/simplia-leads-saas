@@ -63,7 +63,10 @@ export const ONBOARDING_PARTS: OnboardingPart[] = [
         id: "funnel",
         label: "Tu embudo de ventas",
         summary: "Cómo atenderá, calificará y agendará",
-        stages: ["qualifying", "objective", "locations", "agenda", "lead_fields", "style", "generate"],
+        // `review` se filtra por visibleStages para el negocio. Al incluirlo
+        // aquí, el platform_admin lo ve como el último paso real del embudo,
+        // también durante view-as, en vez de como una pantalla huérfana.
+        stages: ["qualifying", "objective", "locations", "agenda", "lead_fields", "style", "generate", "review"],
     },
     {
         id: "activate",
@@ -104,6 +107,9 @@ export type StageContext = {
     visibleStages: WizardStage[];
     objective: "appointments" | "meetings" | null | undefined;
 };
+
+/** Technical review follows the authenticated role, including admin view-as. */
+export const canSeeTechnicalReview = (role: string | null | undefined): boolean => role === "platform_admin";
 
 /**
  * Whether a stage belongs to this business's path. "Sedes" only exists for

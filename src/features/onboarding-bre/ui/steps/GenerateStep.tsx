@@ -9,7 +9,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Textarea } from "@/components/ui/textarea";
 import { type OnboardingBreProjectV1 } from "@/features/onboarding-bre/domain/types";
 import { onboardingBreApiClient } from "@/features/onboarding-bre/infrastructure/OnboardingBreApiClient";
-import type { WizardStage } from "@/features/onboarding-bre/model/onboardingParts";
+import { canSeeTechnicalReview, type WizardStage } from "@/features/onboarding-bre/model/onboardingParts";
 import { projectKey, LoadingOverlay, toSpanishError, isEcuadorProject } from "@/features/onboarding-bre/ui/shared/wizardShared";
 import { dataProtectionRecommendationForProject } from "@/features/onboarding-bre/ui/shared/dataProtectionRecommendations";
 import { useStepDraft } from "@/features/onboarding-bre/ui/shared/useStepDraft";
@@ -20,10 +20,10 @@ const EMOJI_LABEL: Record<string, string> = { moderate: "Emojis moderados", none
 type SummaryRow = { stage: WizardStage; icon: LucideIcon; title: string; value: string };
 
 export const GenerateStep = ({ project, onReady, onEditStage }: { project: OnboardingBreProjectV1; onReady: () => void; onEditStage?: (stage: WizardStage) => void }) => {
-    const { role, isAdminViewingAs } = useAuth();
-    // Bajo "Entrar como administrador" el admin ve exactamente lo que ve el
-    // negocio (ver ConnectStep); fuera de eso conserva su atajo de revisión técnica.
-    const isTechnicalReviewer = role === "platform_admin" && !isAdminViewingAs;
+    const { role } = useAuth();
+    // El rol platform_admin conserva la revisión técnica incluso cuando entra
+    // a un negocio con view-as. El cliente nunca recibe esta ruta.
+    const isTechnicalReviewer = canSeeTechnicalReview(role);
     const queryClient = useQueryClient();
     const legalRecommendation = useMemo(() => dataProtectionRecommendationForProject(project), [project]);
     const showLegalTextCard = !isEcuadorProject(project);

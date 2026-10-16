@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { CheckCircle2, Loader2, Save } from "lucide-react";
+import { CheckCircle2, ExternalLink, Loader2, PlayCircle, Save } from "lucide-react";
 import { toast } from "sonner";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -39,10 +39,16 @@ export const OpenAiBotKeyCard = ({ configured, onSaved }: OpenAiBotKeyCardProps)
             <CardHeader>
                 <CardTitle className="text-lg">API key de OpenAI</CardTitle>
                 <CardDescription>
-                    Tu asistente conversacional funciona con tu propia cuenta de OpenAI. Necesitas crear una cuenta,
-                    un proyecto y una clave, y pegarla aquí.{" "}
-                    <a href="https://www.loom.com/share/095af5878e1a45de9d501a3b3dfeac5f" target="_blank" rel="noreferrer" className="underline">Ver video guía</a>
+                    Esta clave sirve para que tu bot pueda responder las conversaciones de tus clientes. Créala en tu
+                    propia cuenta de OpenAI y pégala aquí.
                 </CardDescription>
+                <Button asChild size="lg" variant="outline" className="mt-2 min-h-12 w-full sm:w-auto">
+                    <a href="https://www.loom.com/share/095af5878e1a45de9d501a3b3dfeac5f" target="_blank" rel="noreferrer">
+                        <PlayCircle className="mr-2 h-5 w-5" aria-hidden />
+                        Ver video guía
+                        <ExternalLink className="ml-2 h-4 w-4" aria-hidden />
+                    </a>
+                </Button>
             </CardHeader>
             <CardContent className="space-y-3">
                 {configured && (

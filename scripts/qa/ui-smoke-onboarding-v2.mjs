@@ -165,6 +165,27 @@ try {
     check("el negocio ve un solo paso final de creación", body.includes("Crear asistente") && !body.includes("Revisión técnica"));
     if (body.includes("Reuniones online")) check("reuniones no muestra el paso Tus sedes", !body.includes("Tus sedes"));
 
+    body = await visit(page, "activate.google");
+    if (!page.url().includes("paso=activate.waiting")) {
+        check("conexiones muestra seis pantallas navegables", ["Correo", "Respuestas del bot", "Correos de avisos", "Meta Ads", "Meta CAPI", "Activación"].every((text) => body.includes(text)));
+        check("la primera pantalla explica correo y objetivo", body.includes("confirmaciones") && (body.includes("citas presenciales") || body.includes("Google Calendar")));
+        check("la primera pantalla no mezcla la API key", !body.includes("Cómo obtenerla"));
+
+        body = await visit(page, "activate.openai");
+        check("OpenAI explica en lenguaje simple para qué sirve", body.includes("sirve para que tu bot pueda responder"));
+        check("OpenAI presenta el video guía como botón grande", await page.getByRole("link", { name: /Ver video guía/ }).count() === 1);
+
+        body = await visit(page, "activate.meta");
+        check("Meta Ads explica que alimenta el dashboard", body.includes("rendimiento de tus campañas") && body.includes("dashboard"));
+        check("Meta Ads aparece sin mezclar CAPI", !body.includes("Devuelve a Meta los resultados"));
+
+        body = await visit(page, "activate.meta-capi");
+        check("Meta CAPI tiene su propia pantalla opcional", body.includes("Devuelve a Meta los resultados") && body.includes("cuando un lead agenda o compra"));
+        await page.screenshot({ path: `${OUT}/1440x900-activate-meta-capi.png`, fullPage: true });
+    } else {
+        check("una activación ya solicitada restaura la espera", body.includes("Todo listo de tu parte") || body.includes("dashboard está activo"));
+    }
+
     body = await visit(page, "business.website");
     await page.keyboard.press("Tab");
     const focusVisible = await page.evaluate(() => {
