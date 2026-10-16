@@ -4,7 +4,7 @@
 |---|---|
 | Versión | 1.1 (clips grabados, §8) |
 | Fecha | 2026-10-15 |
-| Rama | `feat/onboarding-ui-ux` (sin desplegar; requiere confirmación — Prodeseg es cliente real) |
+| Rama | `feat/onboarding-ui-ux`, integrada a `main` (`a3c253a`) y **desplegada a producción el 2026-10-15** (`npm run deploy:prod`, versión del Worker `fa8a5b96`), con confirmación explícita del usuario |
 | Alcance | Solo UI/UX del onboarding (`/configuracion-inicial/:projectId`) y de las tarjetas de `/integraciones`. Cero cambios de backend, payloads, validaciones o gating. |
 | Fuentes | Prompt «Rediseño y mejora del onboarding UI-UX del SaaS», `SimpliaLeads_Onboarding_Final_UI_UX.md`, prototipo `SimpliaLeads_Onboarding_5.0.html`, las 9 guías de `guias-simples-integraciones/` |
 
@@ -141,4 +141,4 @@ node --env-file=.env.guides scripts/onboarding-demo/publish-onboarding-clips.mjs
 ## 9. Pendiente
 
 - Guía censurada para la clave de OpenAI; guía para «Sitio web».
-- Deploy: solo con confirmación explícita.
+- Desplegado el 2026-10-15. Para desplegar, `npm run deploy:prod` necesita `CLOUDFLARE_API_TOKEN` en el entorno: en una sesión no interactiva wrangler no puede iniciar sesión solo.
