@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { ArrowRight, ChevronDown, ChevronRight, Plus, Trash2 } from "lucide-react";
+import { ArrowRight, ChevronDown, ChevronRight, Maximize2, Plus, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -8,6 +8,7 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import { Badge } from "@/components/ui/badge";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { QualifyingMapDiagram } from "./QualifyingMapDiagram";
 
 /**
@@ -175,15 +176,12 @@ const uniqueKey = (base: string, taken: Set<string>): string => {
     return candidate;
 };
 
-export const QualifyingTreeEditor = ({ value, onChange, catalogItemNames = [], numbering, warnings, routePreviews, disabled, showEnabledControl = true }: QualifyingTreeEditorProps) => {
+export const QualifyingTreeEditor = ({ value, onChange, catalogItemNames = [], numbering, warnings, disabled, showEnabledControl = true }: QualifyingTreeEditorProps) => {
     const { config, questions } = value;
     const [expandedKeys, setExpandedKeys] = useState<Set<string>>(
         () => new Set(questions.filter((question) => question.isRoot).map((question) => question.nodeKey)),
     );
-    const [selectedRouteId, setSelectedRouteId] = useState<string>("ruta_1");
     const [mapOpen, setMapOpen] = useState(false);
-    const selectedRoute = routePreviews?.routes.find((route) => route.id === selectedRouteId)
-        ?? routePreviews?.routes[0];
     const orderedQuestions = questions.map((question, index) => ({ question, index }))
         .sort((left, right) => (numbering?.[left.question.nodeKey]?.number ?? left.index + 1)
             - (numbering?.[right.question.nodeKey]?.number ?? right.index + 1));
@@ -302,13 +300,6 @@ export const QualifyingTreeEditor = ({ value, onChange, catalogItemNames = [], n
                         de las flechas de cada respuesta: puede saltar de P1 a P3 sin hacer P2. Abre una pregunta con
                         la flecha para editarla y conecta cada pregunta nueva con la rama que corresponda.
                     </p>
-                    <div className="space-y-2 rounded-lg border border-[#DFDDED] bg-white p-4 text-sm text-[#5F6F8C]">
-                        <strong className="text-[#071D4F]">Qué significa cada resultado</strong>
-                        <p><strong>Puede continuar hacia la agenda:</strong> terminó su rama; el asistente pide los datos obligatorios y luego ofrece horarios.</p>
-                        <p><strong>Pasa al equipo humano:</strong> el asistente avisa al visitante, asigna la conversación al equipo y pausa la reserva automática. También envía un aviso al correo configurado para que una persona del equipo abra la conversación y continúe el seguimiento.</p>
-                        <p><strong>No aplica:</strong> el asistente informa que esta solicitud no encaja y no ofrece reserva.</p>
-                        <p className="rounded-md bg-[#F5F5F8] p-2"><strong>Ejemplo:</strong> si un caso necesita revisión, el visitante recibe un mensaje y el equipo recibe un aviso para continuar la conversación.</p>
-                    </div>
                     <div className="space-y-4">
                         {orderedQuestions.map(({ question, index: questionIndex }) => {
                             const entry = numbering?.[question.nodeKey];
@@ -651,42 +642,22 @@ export const QualifyingTreeEditor = ({ value, onChange, catalogItemNames = [], n
                         </div>
                     ) : null}
 
-                    {routePreviews && routePreviews.routes.length > 0 ? (
-                        <div className="space-y-3 rounded-lg border border-[#DFDDED] bg-white p-4">
-                            <div>
-                                <Label className="text-sm font-semibold text-[#071D4F]">Simulador privado de rutas</Label>
-                                <p className="mt-1 text-xs text-[#5F6F8C]">Mira qué preguntas recibe una persona según cada respuesta. Esta vista no envía mensajes ni cambia el asistente activo.</p>
-                            </div>
-                            <Select value={selectedRoute?.id} onValueChange={setSelectedRouteId}>
-                                <SelectTrigger><SelectValue placeholder="Elegir una ruta" /></SelectTrigger>
-                                <SelectContent>
-                                    {routePreviews.routes.map((route, index) => (
-                                        <SelectItem key={route.id} value={route.id}>
-                                            Ruta {index + 1} · {route.steps.length} preguntas · {route.result === "qualify" ? "Agenda" : route.result === "disqualify" ? "No aplica" : "Equipo humano"}
-                                        </SelectItem>
-                                    ))}
-                                </SelectContent>
-                            </Select>
-                            {selectedRoute && (
-                                <ol className="space-y-2 text-sm">
-                                    {selectedRoute.steps.map((step, index) => (
-                                        <li key={`${step.nodeKey}-${index}`} className="rounded-md bg-[#F5F5F8] p-3">
-                                            <span className="font-semibold text-[#071D4F]">P{numbering?.[step.nodeKey]?.number ?? index + 1}: {step.question || "Pregunta sin texto"}</span>
-                                            <span className="mt-1 block text-[#5F6F8C]">Respuesta: {step.answer || "Opción sin texto"}</span>
-                                        </li>
-                                    ))}
-                                    <li className="font-semibold text-[#071D4F]">Resultado: {selectedRoute.result === "qualify" ? "Puede continuar hacia la agenda" : selectedRoute.result === "disqualify" ? "No aplica" : "Pasa al equipo humano"}</li>
-                                </ol>
-                            )}
-                            {routePreviews.truncated && <p className="text-xs text-amber-700">Hay más rutas. Simplifica el árbol o revisa sus ramas por partes.</p>}
-                        </div>
-                    ) : null}
                     {questions.length > 0 && <div className="space-y-3 rounded-lg border border-[#DFDDED] bg-[#F5F5F8] p-4">
-                        <Button type="button" variant="outline" onClick={() => setMapOpen((current) => !current)} aria-expanded={mapOpen}>
-                            {mapOpen ? "Ocultar mapa de preguntas" : "Ver mapa de preguntas"}
+                        <Button type="button" variant="outline" onClick={() => setMapOpen(true)} aria-haspopup="dialog">
+                            <Maximize2 className="mr-2 h-4 w-4" />Ver mapa de preguntas en grande
                         </Button>
-                        <p className="text-xs text-[#5F6F8C]">Mapa de cajas y flechas, desde P1 hasta cada resultado. Haz clic en una pregunta para leerla completa; el simulador de arriba muestra una ruta a la vez.</p>
-                        {mapOpen && <QualifyingMapDiagram questions={questions} numbering={numbering} />}
+                        <p className="text-xs text-[#5F6F8C]">Abre una vista amplia con todas las preguntas, respuestas y destinos conectados desde P1.</p>
+                        <Dialog open={mapOpen} onOpenChange={setMapOpen}>
+                            <DialogContent className="flex h-[calc(100vh-1rem)] max-h-[calc(100vh-1rem)] w-[calc(100vw-1rem)] max-w-[calc(100vw-1rem)] flex-col overflow-hidden p-4 sm:p-6">
+                                <DialogHeader className="flex-none pr-8">
+                                    <DialogTitle>Mapa completo de preguntas y rutas</DialogTitle>
+                                    <DialogDescription>Revisa cómo cada respuesta conduce a otra pregunta, a la agenda, al equipo humano o al cierre del flujo.</DialogDescription>
+                                </DialogHeader>
+                                <div className="min-h-0 flex-1 overflow-hidden">
+                                    <QualifyingMapDiagram questions={questions} numbering={numbering} expanded />
+                                </div>
+                            </DialogContent>
+                        </Dialog>
                     </div>}
                 </>
             ) : null}

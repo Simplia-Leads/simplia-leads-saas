@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { AlertCircle, Loader2, Plus, Save } from "lucide-react";
+import { AlertCircle, ChevronLeft, ChevronRight, Loader2, Plus, Save } from "lucide-react";
 import { toast } from "sonner";
 import { useAuth } from "@/context/useAuth";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
@@ -21,7 +21,8 @@ import { StepFrame, draftStateOf } from "@/features/onboarding-bre/ui/shared/Ste
 import { SubStepNav } from "@/shared/ui/onboarding/SubStepNav";
 import { LeadFieldsChatPreview } from "@/shared/ui/onboarding/examples/LeadFieldsChatPreview";
 
-const SUB_STEPS = ["estandar", "propios"] as const;
+const STANDARD_FIELD_KEYS = ["full_name", "phone", "email", "national_id", "age", "city"] as const;
+const SUB_STEPS = [...STANDARD_FIELD_KEYS, "propios"] as const;
 
 export const LeadFieldsStep = ({ project, onSaved }: { project: OnboardingBreProjectV1; onSaved: () => void }) => {
     const { role, isAdminViewingAs } = useAuth();
@@ -84,9 +85,10 @@ export const LeadFieldsStep = ({ project, onSaved }: { project: OnboardingBrePro
         const isLocked = isMeetingRequiredLeadField(field.fieldKey, objective);
         const showTiming = field.enabled && ["full_name", "national_id"].includes(field.fieldKey);
         const asksAtStart = field.captureTiming === "conversation_start";
+        const standardPosition = STANDARD_FIELD_KEYS.indexOf(field.fieldKey as (typeof STANDARD_FIELD_KEYS)[number]);
         return (
-            <div key={`${field.fieldKey}-${index}`} className="grid animate-fade-in gap-3 rounded-lg border p-3 shadow-card transition-all duration-300 hover:shadow-card-hover md:grid-cols-[1fr_120px_140px]" style={staggerDelay(index)}>
-                {isCustom ? <div className="md:col-span-3 space-y-3">
+            <div key={`${field.fieldKey}-${index}`} className="grid animate-fade-in gap-4 rounded-2xl border p-4 shadow-card transition-all duration-300 hover:shadow-card-hover sm:p-5 md:grid-cols-2" style={staggerDelay(index)}>
+                {isCustom ? <div className="md:col-span-2 space-y-3">
                     <div className="grid gap-1.5">
                         <Label htmlFor={`lead-label-${index}`}>Nombre del dato que verá el cliente</Label>
                         <Input id={`lead-label-${index}`} value={field.label}
@@ -124,13 +126,23 @@ export const LeadFieldsStep = ({ project, onSaved }: { project: OnboardingBrePro
                         </div>
                     </details>}
                     <Button type="button" variant="ghost" onClick={() => setFields((current) => current.filter((_, position) => position !== index))}>Quitar dato</Button>
-                </div> : <Input value={field.label} readOnly disabled aria-label={field.label} />}
-                <label className="flex min-h-11 items-center gap-2 text-sm"><Checkbox checked={field.enabled} disabled={isLocked || (field.valueType === "file" && !field.enabled)} onCheckedChange={(checked) => updateField(index, { enabled: Boolean(checked), required: checked ? field.required : false })} />Pedirlo</label>
-                <label className="flex min-h-11 items-center gap-2 text-sm"><Checkbox checked={field.required} disabled={!field.enabled || isLocked} onCheckedChange={(checked) => updateField(index, { required: Boolean(checked) })} />Obligatorio</label>
-                <p className="md:col-span-3 text-xs text-muted-foreground">Para qué sirve: {field.reason}{isLocked && " Obligatorio para reuniones: no se puede desactivar."}</p>
-                {field.enabled && !showTiming && <p className="md:col-span-3 text-xs text-muted-foreground">Se pide al avanzar hacia la agenda. Si es opcional, no se pregunta automáticamente.</p>}
+                </div> : <div className="space-y-2 md:col-span-2">
+                    <p className="text-xs font-bold uppercase tracking-[0.08em] text-primary">Dato {standardPosition + 1} de {STANDARD_FIELD_KEYS.length}</p>
+                    <h2 className="font-display text-xl font-bold text-[#071D4F]">{field.label}</h2>
+                    <p className="text-sm leading-6 text-muted-foreground">{field.reason}</p>
+                    {isLocked && <p className="text-xs font-medium text-primary">Este dato es necesario para enviar la invitación de una reunión y no puede desactivarse.</p>}
+                </div>}
+                <label className="flex min-h-14 items-start gap-3 rounded-xl border bg-white p-3 text-sm">
+                    <Checkbox className="mt-0.5" checked={field.enabled} disabled={isLocked || (field.valueType === "file" && !field.enabled)} onCheckedChange={(checked) => updateField(index, { enabled: Boolean(checked), required: checked ? field.required : false })} />
+                    <span><span className="block font-semibold text-[#071D4F]">¿Quieres pedir este dato?</span><span className="mt-1 block text-xs leading-5 text-muted-foreground">Actívalo para que el asistente lo solicite durante el recorrido.</span></span>
+                </label>
+                <label className="flex min-h-14 items-start gap-3 rounded-xl border bg-white p-3 text-sm">
+                    <Checkbox className="mt-0.5" checked={field.required} disabled={!field.enabled || isLocked} onCheckedChange={(checked) => updateField(index, { required: Boolean(checked) })} />
+                    <span><span className="block font-semibold text-[#071D4F]">¿Es obligatorio para reservar?</span><span className="mt-1 block text-xs leading-5 text-muted-foreground">Si es opcional, se pedirá igualmente, pero el cliente podrá continuar sin compartirlo.</span></span>
+                </label>
+                {field.enabled && !showTiming && <div className="rounded-xl bg-muted/35 p-3 md:col-span-2"><p className="text-sm font-semibold text-[#071D4F]">Cuándo se pedirá</p><p className="mt-1 text-xs leading-5 text-muted-foreground">Cuando el cliente vaya a agendar. Si es opcional y decide no compartirlo, el flujo continuará normalmente.</p></div>}
                 {showTiming && (
-                    <div className="md:col-span-3 grid animate-fade-in gap-3 rounded-lg bg-muted/35 p-3 md:grid-cols-[minmax(240px,360px)_1fr]">
+                    <div className="md:col-span-2 grid animate-fade-in gap-3 rounded-xl bg-muted/35 p-3 md:grid-cols-[minmax(240px,360px)_1fr]">
                         <div className="space-y-1">
                             <Label>Cuándo pedir este dato</Label>
                             <Select value={field.captureTiming || "when_scheduling"} onValueChange={(value) => updateField(index, { captureTiming: value as BreLeadCaptureFieldV1["captureTiming"] })}>
@@ -158,7 +170,7 @@ export const LeadFieldsStep = ({ project, onSaved }: { project: OnboardingBrePro
                             </div>
                         ) : !field.required ? (
                             <div className="rounded-lg border bg-background p-3 text-sm text-muted-foreground">
-                                Un dato opcional configurado «Cuando vaya a agendar» no se pregunta automáticamente. Si necesitas obtenerlo en esa etapa, márcalo como obligatorio.
+                                Este dato se solicitará al agendar, pero el cliente podrá omitirlo y continuar el flujo normalmente.
                             </div>
                         ) : (
                             <div className="rounded-lg border bg-background p-3 text-sm text-muted-foreground">
@@ -172,7 +184,9 @@ export const LeadFieldsStep = ({ project, onSaved }: { project: OnboardingBrePro
     };
 
     const indexed = fields.map((field, index) => ({ field, index }));
-    const visible = indexed.filter(({ field }) => (sub.current === "propios") === (field.fieldKey === "custom"));
+    const visible = indexed.filter(({ field }) => sub.current === "propios"
+        ? field.fieldKey === "custom"
+        : field.fieldKey === sub.current);
     const customCount = fields.filter((field) => field.fieldKey === "custom").length;
     const previewFields = fields
         .filter((field) => field.enabled && field.label.trim())
@@ -186,8 +200,12 @@ export const LeadFieldsStep = ({ project, onSaved }: { project: OnboardingBrePro
                     current={sub.current}
                     onSelect={(key) => sub.go(key as (typeof SUB_STEPS)[number])}
                     items={[
-                        { key: "estandar", label: "Datos estándar", done: fields.some((field) => field.fieldKey !== "custom" && field.enabled) },
-                        { key: "propios", label: customCount ? `Datos propios (${customCount})` : "Datos propios (opcional)", done: customCount > 0 },
+                        ...STANDARD_FIELD_KEYS.map((key, index) => ({
+                            key,
+                            label: fields.find((field) => field.fieldKey === key)?.label || key,
+                            done: sub.index > index,
+                        })),
+                        { key: "propios", label: customCount ? `Datos propios (${customCount})` : "Datos propios (opcional)", done: sub.current === "propios" && customCount > 0 },
                     ]}
                 />
                 <div className="grid gap-5 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,0.8fr)] lg:items-start">
@@ -195,8 +213,8 @@ export const LeadFieldsStep = ({ project, onSaved }: { project: OnboardingBrePro
                         <CardContent className="space-y-3 pt-6">
                             <div className="flex items-start justify-between gap-2">
                                 <p className="text-sm text-muted-foreground">
-                                    {sub.current === "estandar"
-                                        ? `Marca qué datos pedir y cuáles son obligatorios para confirmar la ${objective === "meetings" ? "reunión" : "cita"}.`
+                                    {sub.current !== "propios"
+                                        ? `Revisa este dato, decide si quieres pedirlo y si será necesario para confirmar la ${objective === "meetings" ? "reunión" : "cita"}.`
                                         : "Agrega un dato que tu negocio necesite y que no esté en la lista estándar."}
                                 </p>
                                 <InfoSeal info={OPERATIONAL_INFO_SEALS.leadFields} />
@@ -233,11 +251,16 @@ export const LeadFieldsStep = ({ project, onSaved }: { project: OnboardingBrePro
                 </Accordion>
 
                 {errors.length > 0 && <Alert variant="destructive"><AlertCircle className="h-4 w-4" /><AlertTitle>Revisa los datos</AlertTitle><AlertDescription>{errors.join(" ")}</AlertDescription></Alert>}
-                <div className="flex justify-end">
-                    <Button size="lg" className="min-h-12" disabled={mutation.isPending} onClick={submit}>
-                        {mutation.isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Save className="mr-2 h-4 w-4" />}
-                        Pedir estos datos
-                    </Button>
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                    <Button type="button" variant="outline" className="min-h-11" disabled={!sub.previous} onClick={() => sub.previous && sub.go(sub.previous)}><ChevronLeft className="mr-1 h-4 w-4" />Anterior</Button>
+                    {sub.next ? (
+                        <Button type="button" size="lg" className="min-h-12" onClick={() => sub.next && sub.go(sub.next)}>{sub.current === "city" ? "Revisar datos propios" : "Siguiente dato"}<ChevronRight className="ml-2 h-4 w-4" /></Button>
+                    ) : (
+                        <Button size="lg" className="min-h-12" disabled={mutation.isPending} onClick={submit}>
+                            {mutation.isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Save className="mr-2 h-4 w-4" />}
+                            Pedir estos datos
+                        </Button>
+                    )}
                 </div>
             </div>
         </StepFrame>

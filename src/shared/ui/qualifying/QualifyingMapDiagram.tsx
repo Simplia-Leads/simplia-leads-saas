@@ -1,6 +1,7 @@
 import { useEffect, useId, useMemo, useRef, useState, type PointerEvent } from "react";
 import { Maximize2, Minus, Plus, RotateCcw } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
 import type { QualifyingEditorQuestion, QualifyingEditorNumbering } from "./QualifyingTreeEditor";
 
 type Kind = "question" | "qualify" | "handoff" | "disqualify" | "missing";
@@ -104,9 +105,10 @@ const nodeColors: Record<Kind, { fill: string; stroke: string }> = {
     missing: { fill: "#FEF2F2", stroke: "#DC2626" },
 };
 
-export const QualifyingMapDiagram = ({ questions, numbering }: {
+export const QualifyingMapDiagram = ({ questions, numbering, expanded = false }: {
     questions: QualifyingEditorQuestion[];
     numbering?: Record<string, QualifyingEditorNumbering>;
+    expanded?: boolean;
 }) => {
     const [selected, setSelected] = useState<string | null>(null);
     const [zoom, setZoom] = useState(1);
@@ -125,8 +127,17 @@ export const QualifyingMapDiagram = ({ questions, numbering }: {
     useEffect(() => {
         const area = viewport.current;
         const root = graph.nodes.find((node) => node.id === graph.rootKey);
-        if (area && root) { area.scrollLeft = 0; area.scrollTop = Math.max(0, root.y - area.clientHeight / 2); }
-    }, [graph.height, graph.rootKey, graph.nodes]);
+        if (area && root) {
+            if (expanded) {
+                const scale = Math.min((area.clientWidth - 24) / graph.width, (area.clientHeight - 24) / graph.height, 1);
+                setZoom(Math.max(MIN_ZOOM, Math.round(scale * 100) / 100));
+                area.scrollTo({ left: 0, top: 0 });
+            } else {
+                area.scrollLeft = 0;
+                area.scrollTop = Math.max(0, root.y - area.clientHeight / 2);
+            }
+        }
+    }, [expanded, graph.height, graph.rootKey, graph.nodes, graph.width]);
 
     const changeZoom = (next: number) => {
         const area = viewport.current;
@@ -223,7 +234,10 @@ export const QualifyingMapDiagram = ({ questions, numbering }: {
             </div>
         </div>
         <p className="text-xs text-[#5F6F8C]">Arrastra el fondo para moverte o una caja para separarla. Pulsa una pregunta o respuesta para leerla completa. Los cambios de posición son solo para esta vista.</p>
-        <div ref={viewport} className="max-h-[650px] min-h-[440px] overflow-auto rounded-lg border border-[#DFDDED] bg-white cursor-grab active:cursor-grabbing select-none"
+        <div ref={viewport} className={cn(
+            "overflow-auto rounded-lg border border-[#DFDDED] bg-white cursor-grab active:cursor-grabbing select-none",
+            expanded ? "h-[calc(100vh-13rem)] min-h-[300px]" : "max-h-[650px] min-h-[440px]",
+        )}
             onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={onPointerUp}>
             <svg width={graph.width * zoom} height={graph.height * zoom} viewBox={`0 0 ${graph.width} ${graph.height}`}
                 role="img" aria-label="Mapa de preguntas con flechas desde la primera pregunta hasta cada resultado">
