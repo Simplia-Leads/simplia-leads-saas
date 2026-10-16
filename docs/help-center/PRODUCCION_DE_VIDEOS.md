@@ -206,3 +206,14 @@ El tema se declara una vez por video (`"theme"` en la raíz del manifiesto). Es 
 Mezclar layouts dentro de un mismo tema es lo que evita que un explicativo de varios minutos se vuelva monótono. Al añadir un tema o un layout nuevo, respetar la regla que los hace funcionar: **el movimiento ambiental nunca se detiene** — un fotograma que termina de animarse y se queda quieto mientras sigue la narración se lee como tiempo muerto, y es exactamente la nota de revisión que tumbó la primera versión de este pipeline.
 
 > Regresión a cuidar: `aurora` tiene que seguir renderizando el Video 1 **idéntico** a como se aprobó. Todos sus tokens son la identidad de los valores anteriores (`aurora.ink === BRAND.navy`, etc.); si tocas `themes.mjs`, vuelve a renderizar una lámina del Video 1 con la caché vacía y compárala antes de dar el cambio por bueno.
+
+## 10. Videos del onboarding desactualizados tras el rediseño (2026-10-15)
+
+La configuración inicial se rediseñó y salió a producción el 15-oct-2026 (`docs/onboarding-cliente/REDISENO_ONBOARDING_UI_UX.md`). **Los videos 3 a 6 (categoría Onboarding: ruta general; fuentes y contexto; objetivo, agenda, sedes y campos; estilo y generación) muestran la interfaz anterior**: otra navegación (sin las 3 partes), otros nombres de pasos («Confirmar información», «Datos internos», «Activación») y los Loom de integraciones que ya no existen en la app. Siguen en `published`, pero la pestaña «Videos guía» no se ve todavía (`videos_enabled = false`).
+
+**Antes de encender `videos_enabled`** hay que decidir qué hacer con esos cuatro:
+
+- **Regrabarlos** con el mismo pipeline (fichas en `Plan_Centro_Ayuda_Soporte_Videos_SimpliaLeads_v2.md`, manifiestos `scripts/video/shots/video-03.json` a `video-06.json`). Hay que actualizar primero la narración a los nombres nuevos (§1 del documento del rediseño tiene la tabla), y conviene grabar con los dos negocios ficticios que ya existen (Clínica Buena Vida y Estudio Contable Horizonte), no con Test 3.
+- **O retirarlos** del catálogo: dentro del onboarding cada pantalla ya trae su clip en «Ver un ejemplo» (25 clips) y cada integración su guía paso a paso, así que el recorrido en video completo aporta menos que antes.
+
+Los otros 22 videos no recorren la configuración inicial. Los videos 7 a 9 (Meta Ads, Meta CAPI, Google Calendar) graban las tarjetas desde `/integraciones`, que siguen siendo las mismas salvo un botón nuevo, «Ver guía paso a paso»: no quedan incorrectos, solo no lo muestran. Conviene revisar si su narración remite a un video de Loom, porque esos enlaces ya no están en la app.

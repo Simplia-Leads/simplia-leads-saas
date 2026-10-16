@@ -352,7 +352,7 @@ Con el modelo de 3 claves, el costo por negocio ya es visible en el panel de Ope
 | La clave del bot es requisito bloqueante de `request_activation` | `organization-integrations-api/index.ts` |
 | Reportes resuelven la clave `app` con respaldo global | `generate-ai-report/index.ts`, `send-scheduled-reports/index.ts` |
 | Ajustes → Sedes resuelve la clave `app` | `onboarding-bre-api/index.ts` |
-| Paso nuevo "API key de OpenAI" en la configuración inicial, con instrucciones | `src/features/onboarding-bre/ui/OnboardingBreRoute.tsx`, `.../model/onboardingBreModel.ts` |
+| Paso nuevo "API key de OpenAI" en la configuración inicial, con instrucciones | `src/features/onboarding-bre/ui/OnboardingBreRoute.tsx`, `.../model/onboardingBreModel.ts` (hoy la tarjeta es `src/shared/ui/integrations/OpenAiBotKeyCard.tsx`, montada en `ui/steps/ConnectStep.tsx` y en Asistente de Ventas) |
 | Pestaña `/admin` renombrada a **"Conexiones técnicas"**; la clave `app` se puede rotar también desde el detalle del negocio | `src/features/admin/ui/ActivationsTab.tsx`, `OrganizationConnectionsSection.tsx` |
 | Bot de n8n reconstruido con HTTP + clave del negocio (ambos workflows) | `scripts/n8n_rebuild_bot_openai_key.py`, `N8N_WORKFLOW.md §11` |
 | Cobertura de tests del paso nuevo | `tests/features/onboardingBreModel.test.mjs` |

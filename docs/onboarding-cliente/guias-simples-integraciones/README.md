@@ -1,7 +1,7 @@
 # `guias-simples-integraciones/` — Explicación sencilla de cada integración
 
-8 páginas HTML autocontenidas, una por integración, más un índice (`INDICE_INTEGRACIONES.html`,
-[abrir](https://claude.ai/artifact/QB31PYdovFo4qvL8MsZURm)) que agrupa las 8 y enlaza a cada una.
+9 páginas HTML autocontenidas, una por integración, más un índice (`INDICE_INTEGRACIONES.html`,
+[abrir](https://claude.ai/artifact/QB31PYdovFo4qvL8MsZURm)) que agrupa las 9 y enlaza a cada una. **Desde el 2026-10-15 también viven dentro de la app** como diapositivas con clips servidos desde R2 (los datos se generan desde estas páginas con `scripts/guides/extract-guide-content.mjs`; ver `../REDISENO_ONBOARDING_UI_UX.md` §4-§5).
 Pensadas para que cualquier dueño de negocio (no técnico) entienda en un minuto qué es, para qué le
 sirve y qué tiene que hacer. Mismo tono que el ejemplo de referencia del equipo comercial ("Carlos
 quiere comprar una silla"): una situación breve con un cliente ficticio, lenguaje simple, sin jerga

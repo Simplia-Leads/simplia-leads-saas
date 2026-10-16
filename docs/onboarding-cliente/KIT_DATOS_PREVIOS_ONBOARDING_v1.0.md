@@ -3,13 +3,13 @@
 | Campo | Valor |
 |-------|-------|
 | Código | SL-ONB-001 |
-| Versión | 1.3 |
+| Versión | 1.4 |
 | Estado | **Vigente** |
-| Fecha | 7 de octubre de 2026 |
+| Fecha | 15 de octubre de 2026 |
 | Responsable | Simplia — Implementación |
 | Audiencia | Cliente (negocio que acaba de contratar SimpliaLeads) |
 | Archivo adjunto | `Plantilla_Catalogo_SimpliaLeads.xlsx` — solo productos y servicios |
-| Videos guía | Anexo B — los 5 videos que ya existen dentro de la plataforma |
+| Guías | Anexo B — las guías paso a paso que ya están dentro de la plataforma |
 
 ## Control documental
 
@@ -19,6 +19,7 @@
 | 1.1 | 2026-08-20 | Se incorporan los 4 videos guía que ya existen en el paso "Activación", cada uno enlazado desde su propia sección y listados en el Anexo B. La plantilla de Excel se reduce a productos y servicios, que es el único archivo que se sube dentro de la configuración; sedes, preguntas filtro y datos internos se llenan aquí. Se detallan los requisitos reales de Meta y Chatwoot para conectar WhatsApp, Facebook e Instagram. |
 | 1.2 | 2026-08-27 | La plataforma muestra una pantalla inicial "Antes de empezar" con prerequisitos prácticos y el análisis de sitio/redes corre en segundo plano mientras el cliente avanza a Datos internos. |
 | 1.3 | 2026-10-07 | **Vacío real corregido**: desde el 18-sep-2026 la plataforma también acepta Microsoft 365 (Outlook + Teams) como alternativa a Google para correo y calendario, y este kit solo mencionaba Google. La sección 11.1 pasa a cubrir ambos proveedores, con la misma lógica de "correo" y "calendario/reuniones" como dos decisiones independientes que ya usa el producto. Se agrega el 5° video guía (Microsoft 365) al Anexo B y se ajusta el ítem 17 del checklist final. |
+| 1.4 | 2026-10-15 | **La configuración de la plataforma se rediseñó** y este kit usaba los nombres anteriores. Nueva sección 0.5: las 3 partes, el nombre de cada paso y qué sección de este kit corresponde a cada uno. Pasos renombrados («Datos internos» → «Tus números de venta», «Productos y servicios» → «Qué vendes», «Activación» → «Conecta y activa»). Google, Microsoft 365, Meta Ads y Meta CAPI ya no muestran un video de Loom: cada tarjeta trae una **guía paso a paso** con diapositivas y clips; solo OpenAI conserva su video. Anexo B rehecho. Se mencionan «Ver un ejemplo», «¿Te ayudo?» y que lo escrito sin guardar no se pierde. **Corregido también (vacío previo, no del rediseño)**: §11.6 decía que Facebook, Instagram y TikTok los conectaba Simplia; desde el 7-oct-2026 los conecta el propio negocio desde Integraciones. |
 
 ---
 
@@ -53,7 +54,7 @@ Antes de iniciar la configuración en SimpliaLeads, prepara:
 - Datos internos: ticket promedio, LTV, CAC y modelo de negocio.
 - Acceso a Meta Business si usarás Facebook, Instagram o WhatsApp.
 
-La plataforma muestra estos puntos en la pantalla "Antes de empezar". No se deben pegar contraseñas ni claves en documentos; esos valores se ingresan directamente en la app cuando corresponda.
+La plataforma muestra estos puntos en la pantalla «Bienvenida», dentro de «Qué tener a mano». No se deben pegar contraseñas ni claves en documentos; esos valores se ingresan directamente en la app cuando corresponda.
 
 ### 0.2 Qué se llena dónde
 
@@ -62,7 +63,7 @@ Para que no haya confusión, esto es lo único que hay que tener claro:
 | Dónde | Qué va ahí |
 |---|---|
 | **En este documento** | Toda la información de tu negocio: los datos de las secciones 1 a 11. Es tu hoja de trabajo, y de aquí la copias a la plataforma durante la sesión |
-| **En la plantilla de Excel** | **Solo tus productos y servicios.** Es el único archivo que se sube dentro de la configuración, en el paso "Productos y servicios" |
+| **En la plantilla de Excel** | **Solo tus productos y servicios.** Es el único archivo que se sube dentro de la configuración, en el paso «Qué vendes» → «Documentos» |
 | **Directamente en la plataforma** | Tus claves y contraseñas. Nunca se escriben en un documento ni se envían por correo |
 
 ### 0.3 Lo que **NO** tienes que traer
@@ -87,7 +88,36 @@ Si el sistema no encuentra alguno de estos datos, o encuentra dos versiones que 
 - Los campos marcados **(Solo citas)** o **(Solo reuniones)** dependen de la decisión de la sección 1.
 - Cuando no tengas un dato, escríbelo igual con tu mejor estimación y márcalo como "estimado". Es mucho mejor que dejarlo en blanco.
 - **Nunca escribas contraseñas ni claves de API en este documento ni en el Excel.** Esas se pegan directamente en la plataforma, por ti, durante la sesión.
-- En el **Anexo B** están los videos guía que ya existen dentro de la plataforma. Los de las secciones 11.1 (Google) y 11.2 (OpenAI) conviene verlos apenas recibas este kit: son las cuentas que más tiempo toman.
+- En el **Anexo B** están las guías paso a paso que ya existen dentro de la plataforma. Las de las secciones 11.1 (Google o Microsoft 365) y 11.2 (OpenAI) conviene revisarlas apenas recibas este kit: son las cuentas que más tiempo toman.
+
+### 0.5 Cómo se ve tu configuración dentro de la plataforma
+
+La configuración está dividida en **3 partes**, y cada parte en pasos cortos. Esta tabla te dice qué sección de este kit usarás en cada paso:
+
+| Parte | Paso en la plataforma | Sección de este kit |
+|---|---|---|
+| **1 · Tu negocio** | Bienvenida | §0.1.1 (qué tener a mano) |
+| | Tu web y redes | §2 |
+| | Leyendo tu información | — (trabaja solo, unos minutos) |
+| | Revisa lo que encontramos | §3 |
+| | Tus números de venta | §4 (ticket, LTV, CAC y modelo) |
+| | Qué vendes | §5 y la plantilla de Excel |
+| **2 · Tu asistente** | Qué preguntar antes *(opcional)* | §6 |
+| | Qué quieres lograr | §1 (citas o reuniones) |
+| | Tus sedes *(solo citas)* | §7.1 |
+| | Reglas de tiempo | §7.2 y §7.3 |
+| | Datos que pedirá | §8 |
+| | Tono y emojis | §9 |
+| | Revisa y crea | §10 (aviso de protección de datos) |
+| **3 · Conecta y activa** | Conecta tus cuentas | §11.1 a §11.5 |
+
+Tres cosas que te ayudan dentro de la plataforma:
+
+- **«Ver un ejemplo»**: cada pantalla tiene un clip corto que muestra cómo se llena, con un negocio de ejemplo.
+- **«¿Te ayudo?»**: el botón de abajo a la derecha explica el paso en el que estás, busca en nuestras guías y, si no encuentras la respuesta, te lleva a WhatsApp con nuestro equipo.
+- **No pierdes lo que escribes**: si cambias de paso o cierras la pestaña sin guardar, al volver lo encuentras ahí (en el mismo equipo y navegador). Igual, guarda cada paso al terminarlo.
+
+> Si una sección no aplica a tu negocio (por ejemplo, sedes cuando atiendes por reuniones), la plataforma no te muestra ese paso. Los canales (§11.6) no son parte de esta configuración: se conectan desde el módulo Integraciones una vez activo tu panel.
 
 ---
 
@@ -187,7 +217,7 @@ Escribe las preguntas reales que tus clientes hacen todos los días, con su resp
 
 ---
 
-## 4. Bloque C · Datos internos *(Obligatorio — los 4)*
+## 4. Bloque C · Datos internos *(Obligatorio — los 4)* — en la plataforma: «Tus números de venta»
 
 Estos cuatro datos **no existen en internet**: solo tú los tienes. Son obligatorios y son la causa número uno de sesiones que se atrasan, porque casi nadie los tiene calculados. Tómate 20 minutos ahora y llega con ellos.
 
@@ -253,13 +283,13 @@ Tu catálogo se usa en **dos capas distintas**:
 
 ### 5.2 La plantilla de Excel: qué es exactamente
 
-> **`Plantilla_Catalogo_SimpliaLeads.xlsx` sirve para una sola cosa: es el archivo que subes en el paso "Productos y servicios" de tu configuración, en la sección "Documentos".**
+> **`Plantilla_Catalogo_SimpliaLeads.xlsx` sirve para una sola cosa: es el archivo que subes en el paso «Qué vendes» de tu configuración, en la sección «Documentos».**
 
 **Son tres pasos:**
 
 1. **Llénala.** Una fila por producto o servicio, empezando en la fila 2. Tiene **una sola hoja** y la primera fila son los títulos de las columnas.
 2. **Guárdala** en formato Excel (`.xlsx`), sin cambiarle nada más.
-3. **Súbela** en el paso "Productos y servicios" → sección "Documentos".
+3. **Súbela** en el paso «Qué vendes» → sección «Documentos».
 
 **La plantilla se explica sola, no necesitas volver a este documento:**
 
@@ -535,7 +565,7 @@ No tienen que coincidir: puedes enviar correos por Outlook y agendar con Google 
 | ¿Ese es el calendario donde quieres ver todas las citas o reuniones? | ☐ Sí ☐ No, quiero otro: __________ |
 | ¿Desde ese correo quieres que salgan los mensajes a tus clientes? | ☐ Sí ☐ No |
 
-> **▶ Ver video guía:** [Conectar Google Calendar y Gmail](https://www.loom.com/share/55209fcdd3624b5ebe2bd6494ae81747) — el mismo que verás dentro de la plataforma, en la tarjeta "Google Calendar y Gmail".
+> **▶ Guía paso a paso:** dentro de la plataforma, en «Conecta tus cuentas», la tarjeta de Google trae el botón **«Ver guía paso a paso»**: diapositivas con un clip por cada paso de Google Cloud y el video completo al final.
 
 **Pasos a completar antes de la sesión:**
 
@@ -544,7 +574,7 @@ No tienen que coincidir: puedes enviar correos por Outlook y agendar con Google 
 3. Habilita [Google Calendar API](https://console.cloud.google.com/apis/library/calendar-json.googleapis.com). **Las dos deben estar en el mismo proyecto.**
 4. Configura la pantalla de consentimiento con los datos de tu empresa.
 5. En [Credenciales](https://console.cloud.google.com/apis/credentials), crea unas credenciales de tipo **ID de cliente de OAuth 2.0**, para aplicación web.
-6. En "URIs de redireccionamiento autorizados", pega la dirección que te muestra la plataforma SimpliaLeads en la pantalla de Activación. **Cópiala exacta, sin agregar una barra `/` al final** — si le sobra la barra, Google rechaza la conexión con el error `redirect_uri_mismatch`.
+6. En "URIs de redireccionamiento autorizados", pega la dirección que te muestra la plataforma SimpliaLeads en «Conecta y activa» → «Conecta tus cuentas». **Cópiala exacta, sin agregar una barra `/` al final** — si le sobra la barra, Google rechaza la conexión con el error `redirect_uri_mismatch`.
 7. Guarda el **Client ID** y el **Client Secret** en un lugar seguro. Los pegarás tú en la sesión.
 
 | Listo | Elemento |
@@ -559,7 +589,7 @@ No tienen que coincidir: puedes enviar correos por Outlook y agendar con Google 
 
 Si tu negocio ya vive en Microsoft 365, no hace falta abrir una cuenta de Google solo para esto.
 
-> **▶ Ver video guía:** [Integración Microsoft 365 con Outlook y Teams](https://www.loom.com/share/ca4d5fcf042c40f8bac497715a183942) — el mismo que verás dentro de la plataforma, en la tarjeta "Microsoft 365 Outlook".
+> **▶ Guía paso a paso:** dentro de la plataforma, en «Conecta tus cuentas», la tarjeta de Microsoft 365 trae el botón **«Ver guía paso a paso»**, con un clip por cada paso en Azure y el video completo al final.
 
 **Pasos a completar antes de la sesión:**
 
@@ -617,7 +647,7 @@ A estos correos llegan los avisos de tu asistente. **Pueden ser el mismo correo 
 
 Solo si haces publicidad en Facebook o Instagram. Sirve para ver el rendimiento de tus campañas dentro de tu panel.
 
-> **▶ Ver video guía:** [Meta Ads Insights](https://www.loom.com/share/6f4e3e48acad444b86f8cb24f644701b) — el mismo que verás dentro de la plataforma, en la tarjeta "Meta Ads Insights".
+> **▶ Guía paso a paso:** dentro de la plataforma, en la tarjeta «Meta Ads Insights» (también en Integraciones → Meta Ads y CAPI), botón **«Ver guía paso a paso»**.
 
 | Dato | Formato | Tu valor |
 |---|---|---|
@@ -628,7 +658,7 @@ Solo si haces publicidad en Facebook o Instagram. Sirve para ver el rendimiento 
 
 Solo si haces publicidad en Meta y quieres que las conversiones reales (citas agendadas) vuelvan a Meta para optimizar tus campañas. Requiere tener el token del punto anterior y un sitio web registrado.
 
-> **▶ Ver video guía:** [Meta CAPI](https://www.loom.com/share/84096970899c429e84343a47f8c67c7a) — el mismo que verás dentro de la plataforma, en la tarjeta "Meta CAPI".
+> **▶ Guía paso a paso:** dentro de la plataforma, en la tarjeta «Meta CAPI» (también en Integraciones → Meta Ads y CAPI), botón **«Ver guía paso a paso»**.
 
 | Dato | Formato | Tu valor |
 |---|---|---|
@@ -661,7 +691,7 @@ El **portafolio comercial** (antes llamado "Business Manager") es la cuenta dond
 
 ### 11.6.1 WhatsApp *(lo conectas tú)*
 
-WhatsApp es el único canal de Meta que puedes conectar por tu cuenta desde el módulo Integraciones. Se conecta con la **API de WhatsApp Cloud** de Meta.
+WhatsApp se conecta desde el módulo Integraciones con la **API de WhatsApp Cloud** de Meta, llenando un formulario con los 4 datos de abajo. La tarjeta de WhatsApp trae su **«Ver guía paso a paso»**.
 
 **Requisitos del número de teléfono.** Estos los pone Meta y no tienen excepción:
 
@@ -702,9 +732,9 @@ WhatsApp es el único canal de Meta que puedes conectar por tu cuenta desde el m
 | ☐ | Usuario de sistema creado y token permanente generado |
 | ☐ | Phone Number ID y Business Account ID anotados |
 
-### 11.6.2 Facebook Messenger *(lo conectamos nosotros)*
+### 11.6.2 Facebook Messenger *(lo conectas tú)*
 
-**Tú no tienes que hacer nada técnico.** Lo pides desde el módulo Integraciones y nuestro equipo lo conecta por ti. Esto es así por una razón concreta: Meta solo permite ese inicio de sesión desde los dominios registrados en la aplicación de Chatwoot, así que no puede ejecutarse desde nuestra plataforma.
+**Lo conectas tú desde el módulo Integraciones**, sin pedírselo a nadie. Al pulsar «Conectar» se abre, en una pestaña nueva, la pantalla de conexión de Chatwoot (el sistema que recibe tus conversaciones), porque Meta solo permite ese inicio de sesión desde ahí. La primera vez que lo haces desde un navegador nuevo, esa pantalla puede pedirte un inicio de sesión y un código de un solo uso: los datos aparecen en la misma ventana de SimpliaLeads, y el código te lo compartimos nosotros. Después, ese navegador ya no lo vuelve a pedir. La tarjeta trae su **«Ver guía paso a paso»**.
 
 **Lo que sí necesitas tener listo:**
 
@@ -716,13 +746,13 @@ WhatsApp es el único canal de Meta que puedes conectar por tu cuenta desde el m
 | ☐ | La página **no conectada a otra herramienta** que consuma los mensajes; si lo está, desconéctala antes o los mensajes se reparten entre las dos |
 | ☐ | Disponibilidad de esa persona administradora durante 10 minutos para autorizar |
 
-**Cómo será:** te pediremos una ventana de 10 minutos. En ella, la persona administradora inicia sesión con Facebook y **acepta todos los permisos que aparecen en la lista** — si se desmarca alguno, el canal queda a medias y hay que rehacerlo. Después se elige la página y listo.
+**Cómo será:** la persona administradora inicia sesión con Facebook en esa pantalla y **acepta todos los permisos que aparecen en la lista** — si se desmarca alguno, el canal queda a medias y hay que rehacerlo. Después elige la página, vuelve a SimpliaLeads y confirma. Toma unos 10 minutos.
 
 **Guía oficial:** [Chatwoot — How to setup a Facebook channel](https://www.chatwoot.com/hc/user-guide/articles/1677778588-how-to-setup-a-facebook-channel)
 
-### 11.6.3 Instagram *(lo conectamos nosotros)*
+### 11.6.3 Instagram *(lo conectas tú)*
 
-Mismo caso que Facebook: lo conecta Simplia.
+Mismo mecanismo que Facebook: lo conectas tú desde Integraciones, en la pantalla de conexión de Chatwoot.
 
 | Listo | Requisito |
 |---|---|
@@ -735,7 +765,7 @@ Mismo caso que Facebook: lo conecta Simplia.
 
 **Guía oficial:** [Chatwoot — How to setup an Instagram channel](https://www.chatwoot.com/hc/user-guide/articles/1744361165-how-to-setup-an-instagram-channel-via-instagram-login)
 
-### 11.6.4 TikTok *(lo conectamos nosotros)*
+### 11.6.4 TikTok *(lo conectas tú)*
 
 | Listo | Requisito |
 |---|---|
@@ -756,9 +786,9 @@ Mismo caso que Facebook: lo conecta Simplia.
 | WhatsApp | Tú | ☐ |
 | Telegram | Tú | ☐ |
 | Sitio web | Tú | ☐ |
-| Facebook | Simplia | ☐ |
-| Instagram | Simplia | ☐ |
-| TikTok | Simplia | ☐ |
+| Facebook | Tú (pantalla de Chatwoot) | ☐ |
+| Instagram | Tú (pantalla de Chatwoot) | ☐ |
+| TikTok | Tú (pantalla de Chatwoot) | ☐ |
 
 > **Nota sobre la prueba gratuita:** durante el período de prueba solo se puede conectar **Telegram**, y un solo canal. El resto se habilita al activar tu plan.
 
@@ -822,23 +852,25 @@ Revísala antes de T-3. Es la misma lista que usa tu ejecutivo para confirmar o 
 
 ---
 
-## Anexo B · Videos guía
+## Anexo B · Guías paso a paso
 
-Estos son los videos que **ya están dentro de la plataforma**, en el paso "Activación": cada uno aparece en su propia tarjeta cuando llegas ahí. Los ponemos también aquí para que puedas verlos **antes** de la sesión y llegar con esas cuentas creadas, que es justamente lo que hace que las dos horas alcancen.
+Estas guías **ya están dentro de la plataforma**, en «Conecta y activa» → «Conecta tus cuentas»: cada tarjeta tiene su botón **«Ver guía paso a paso»**, que abre diapositivas con un clip por paso y el video completo. Para revisarlas **antes** de la sesión, pídenos la versión web de cada guía. Llegar con esas cuentas creadas es justamente lo que hace que las dos horas alcancen.
 
-| Video | Sección de este kit | Dónde aparece en la plataforma | Enlace |
-|---|---|---|---|
-| **Conectar Google Calendar y Gmail** | §11.1 | Paso "Activación" → tarjeta *Google Calendar y Gmail* | [Ver video](https://www.loom.com/share/55209fcdd3624b5ebe2bd6494ae81747) |
-| **Integración Microsoft 365 con Outlook y Teams** | §11.1 | Paso "Activación" → tarjeta *Microsoft 365 Outlook* | [Ver video](https://www.loom.com/share/ca4d5fcf042c40f8bac497715a183942) |
-| **Crear tu API key de OpenAI** | §11.2 | Paso "Activación" → tarjeta *API key de OpenAI* | [Ver video](https://www.loom.com/share/095af5878e1a45de9d501a3b3dfeac5f) |
-| **Meta Ads Insights** *(opcional)* | §11.4 | Paso "Activación" → tarjeta *Meta Ads Insights* | [Ver video](https://www.loom.com/share/6f4e3e48acad444b86f8cb24f644701b) |
-| **Meta CAPI** *(opcional)* | §11.5 | Paso "Activación" → tarjeta *Meta CAPI* | [Ver video](https://www.loom.com/share/84096970899c429e84343a47f8c67c7a) |
+| Guía | Sección de este kit | Dónde aparece en la plataforma |
+|---|---|---|
+| **Google Calendar y Gmail** | §11.1 | Conecta tus cuentas → tarjeta de Google → «Ver guía paso a paso» |
+| **Microsoft 365 (Outlook y Teams)** | §11.1 | Conecta tus cuentas → tarjeta de Microsoft 365 → «Ver guía paso a paso» |
+| **Crear tu API key de OpenAI** | §11.2 | Conecta tus cuentas → tarjeta *API key de OpenAI* → video ([verlo ahora](https://www.loom.com/share/095af5878e1a45de9d501a3b3dfeac5f)) |
+| **Meta Ads Insights** *(opcional)* | §11.4 | Tarjeta *Meta Ads Insights* → «Ver guía paso a paso» |
+| **Meta CAPI** *(opcional)* | §11.5 | Tarjeta *Meta CAPI* → «Ver guía paso a paso» |
 
-**Los dos primeros (elige uno) y el de OpenAI son los importantes.** Míralos apenas recibas este kit: es la cuenta de correo/calendario (Google *o* Microsoft 365, no hace falta ver los dos si ya sabes cuál usarás) y la de OpenAI, que tienen que estar creadas antes de la sesión y son las que más tiempo toman.
+Los canales de conversación (WhatsApp, Telegram, Facebook, Instagram y TikTok, §11.6) también tienen su guía paso a paso, en el módulo Integraciones.
 
-Los últimos dos solo aplican si haces publicidad en Meta. Si no anuncias, sáltatelos: no bloquean nada y se pueden configurar después desde el módulo Integraciones.
+**Las dos primeras (elige una) y la de OpenAI son las importantes.** Revísalas apenas recibas este kit: es la cuenta de correo/calendario (Google *o* Microsoft 365, no hace falta ver los dos si ya sabes cuál usarás) y la de OpenAI, que tienen que estar creadas antes de la sesión y son las que más tiempo toman.
 
-**Para el resto de las secciones no hay video todavía.** Lo que necesitas saber está escrito en este documento, y en la sesión te guiamos paso a paso. Si al leer alguna sección te queda una duda, anótala y la resolvemos ahí: esas dudas son las que nos dicen qué video grabar después.
+Las últimas dos solo aplican si haces publicidad en Meta. Si no anuncias, sáltatelos: no bloquean nada y se pueden configurar después desde el módulo Integraciones.
+
+**Para el resto de las secciones**, cada pantalla de la plataforma tiene su clip en «Ver un ejemplo» y el botón «¿Te ayudo?». Lo que necesitas preparar está escrito en este documento, y en la sesión te guiamos paso a paso. Si al leer alguna sección te queda una duda, anótala y la resolvemos ahí.
 
 ---
 

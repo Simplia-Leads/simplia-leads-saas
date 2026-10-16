@@ -3,12 +3,12 @@
 | Campo | Valor |
 |-------|-------|
 | Código | SL-ONB-002 |
-| Versión | 1.1 |
+| Versión | 1.2 |
 | Estado | **Vigente** |
-| Fecha | 20 de agosto de 2026 |
+| Fecha | 15 de octubre de 2026 |
 | Responsable | Simplia — Implementación |
 | Audiencia | **Uso interno.** Implementación, Account Management, Soporte |
-| Documento hermano | `KIT_DATOS_PREVIOS_ONBOARDING_v1.0.md` (se entrega al cliente; incluye los videos guía) |
+| Documento hermano | `KIT_DATOS_PREVIOS_ONBOARDING_v1.0.md` (se entrega al cliente; incluye las guías paso a paso) |
 | Modalidad | Una sesión de **120 minutos**. **El cliente comparte pantalla y llena**; Simplia guía |
 
 ## Control documental
@@ -17,6 +17,7 @@
 |---------|-------|--------|
 | 1.0 | 2026-08-20 | Primera edición. Reemplaza operativamente la "reunión de alta" de `docs/journey/SIMPLIALEADS CUSTOMER EXPERIENCE ALTA CLIENTE.md` §7, que era de 45-60 min y anterior al wizard actual. |
 | 1.1 | 2026-08-20 | Se descartan los guiones de videos nuevos: se usan los 4 que **ya existen** en el paso "Activación", enlazados desde su sección del kit. Sedes y preguntas filtro dejan de pedirse en el Excel (que queda reducido a productos y servicios) y se llenan en el kit. Se añaden los requisitos de canales de Meta al gate y el registro de **respuestas** en el acta, no solo de preguntas. |
+| 1.2 | 2026-10-15 | **La configuración se rediseñó** (`docs/onboarding-cliente/REDISENO_ONBOARDING_UI_UX.md`): 3 partes arriba y pasos con nombres nuevos. La agenda, los bloques y el acta usan ahora los nombres que ve el cliente. Nueva §3.5 con lo que cambia en la conducción: el paso se comparte por enlace (`?paso=`), lo escrito sin guardar no se pierde, «Ver un ejemplo» trae un clip por pantalla y «¿Te ayudo?» deriva a WhatsApp. Los 4 Loom de Google, Microsoft, Meta Ads y Meta CAPI se reemplazaron por guías paso a paso dentro de la app (solo OpenAI conserva su Loom): Anexo A rehecho. **Corregido también**: el cierre pedía abrir un ticket de canales asistidos para Facebook, Instagram o TikTok; desde el 7-oct-2026 los conecta el propio negocio desde Integraciones. |
 
 ---
 
@@ -97,6 +98,16 @@ Nunca se reprograma por correo seco. Siempre con una fecha alternativa concreta 
 
 ---
 
+### 3.5 Lo que cambió en la plataforma y conviene usar en la sesión (2026-10-15)
+
+- **Tres partes arriba**: Tu negocio · Tu asistente · Conecta y activa. Debajo, los pasos de la parte activa, con su estado (hecho, actual, opcional o bloqueado con el motivo escrito). Sirve para que el cliente vea cuánto le falta sin preguntar.
+- **El paso vive en el enlace** (`/configuracion-inicial/<proyecto>?paso=agenda`). Si hay que retomar después de un corte, se le pasa ese enlace y entra directo al paso.
+- **Lo escrito sin guardar no se pierde** al cambiar de paso, recargar o cerrar la pestaña (en el mismo navegador); el paso queda marcado «Sin guardar». Igual, se guarda cada paso al terminarlo: el borrador vive en ese equipo, no en el servidor.
+- **«Ver un ejemplo»** en cada pantalla: un clip de 5-25 s llenando ese mismo paso con un negocio ficticio. Útil cuando el cliente no entiende qué se le pide, antes de explicarlo de palabra.
+- **«¿Te ayudo?»** (abajo a la derecha): explica el paso, busca en las guías sin usar IA y, si no hay respuesta, abre WhatsApp al 0980267544 con el paso ya escrito.
+- **«Tus números de venta»** tiene calculadora («¿No lo sabes? Calcúlalo conmigo»), que evita hacer las fórmulas del kit §4.1 a mano.
+- **En «Conecta tus cuentas»** cada tarjeta trae «Ver guía paso a paso» (diapositivas + clips). Es la misma guía que el cliente pudo revisar antes con el kit.
+
 ## 4. Agenda de los 120 minutos
 
 Dos variantes en un solo bloque (1:10-1:25) según el objetivo. Todo lo demás es idéntico.
@@ -104,16 +115,16 @@ Dos variantes en un solo bloque (1:10-1:25) según el objetivo. Todo lo demás e
 | Tiempo | Bloque | Conduce | Pantalla | Resultado esperado | Riesgo típico |
 |---|---|---|---|---|---|
 | 0:00-0:05 | Apertura y reglas | Simplia | — | Todos saben qué se logra hoy y quién teclea | Se va en presentaciones largas |
-| 0:05-0:20 | Confirmar información | Cliente | Paso "Confirmar información" | Todas las preguntas respondidas | El cliente reescribe textos ya correctos |
-| 0:20-0:30 | Datos internos | Cliente | Paso "Datos internos" | Ticket, LTV, CAC y modelo guardados | No tiene los números |
-| 0:30-0:50 | Productos y servicios | Cliente | Paso "Productos y servicios" | Fichas cargadas + documentos subidos | Quiere cargar los 300 productos |
-| 0:50-1:05 | Preguntas filtro | Cliente | Paso "Preguntas filtro" | Árbol guardado, o desactivado a conciencia | Diseñar el árbol en vivo desde cero |
-| 1:05-1:10 | Objetivo operativo | Cliente | Paso "Objetivo" | Objetivo guardado | Duda entre citas y reuniones |
-| 1:10-1:25 | **A (citas):** Sedes · **B (reuniones):** Agenda de reuniones | Cliente | Paso "Sedes" / "Agenda" | Sedes con horario, o agenda con zona horaria y duración | Horarios distintos por sede que nadie recuerda |
-| 1:25-1:32 | Reglas comunes de agenda | Cliente | Paso "Agenda" | Intervalo, cupos y notas | Confundir intervalo con duración |
-| 1:32-1:40 | Datos del lead y estilo | Cliente | Pasos "Datos del lead" y "Estilo" | Campos y emojis definidos | Querer pedir todos los datos |
-| 1:40-1:45 | Generar el asistente | Cliente | Paso "Generar" | Asistente generado | Texto legal faltante fuera de Ecuador |
-| 1:45-2:00 | Activación y cierre | Cliente | Paso "Activación" | 3 integraciones completas | `redirect_uri_mismatch` de Google |
+| 0:05-0:20 | Confirmar información | Cliente | Paso «Revisa lo que encontramos» | Todas las preguntas respondidas | El cliente reescribe textos ya correctos |
+| 0:20-0:30 | Datos internos | Cliente | Paso «Tus números de venta» | Ticket, LTV, CAC y modelo guardados | No tiene los números |
+| 0:30-0:50 | Productos y servicios | Cliente | Paso «Qué vendes» | Fichas cargadas + documentos subidos | Quiere cargar los 300 productos |
+| 0:50-1:05 | Preguntas filtro | Cliente | Paso «Qué preguntar antes» | Árbol guardado, o desactivado a conciencia | Diseñar el árbol en vivo desde cero |
+| 1:05-1:10 | Objetivo operativo | Cliente | Paso «Qué quieres lograr» | Objetivo guardado | Duda entre citas y reuniones |
+| 1:10-1:25 | **A (citas):** Sedes · **B (reuniones):** Agenda de reuniones | Cliente | Paso «Tus sedes» / «Reglas de tiempo» | Sedes con horario, o agenda con zona horaria y duración | Horarios distintos por sede que nadie recuerda |
+| 1:25-1:32 | Reglas comunes de agenda | Cliente | Paso «Reglas de tiempo» | Intervalo, cupos y notas | Confundir intervalo con duración |
+| 1:32-1:40 | Datos del lead y estilo | Cliente | Pasos «Datos que pedirá» y «Tono y emojis» | Campos y emojis definidos | Querer pedir todos los datos |
+| 1:40-1:45 | Generar el asistente | Cliente | Paso «Revisa y crea» | Asistente generado | Texto legal faltante fuera de Ecuador |
+| 1:45-2:00 | Activación y cierre | Cliente | «Conecta y activa» → «Conecta tus cuentas» | 3 integraciones completas | `redirect_uri_mismatch` de Google |
 
 ### 4.1 Regla del reloj
 
@@ -137,7 +148,7 @@ Formato de cada bloque: **qué decir** (literal, en cursiva), **qué pedir**, **
 
 Confirmar: quién teclea, que el kit está a la vista, que la sesión se graba.
 
-### 5.2 · 0:05-0:20 · Confirmar información
+### 5.2 · 0:05-0:20 · Confirmar información — paso «Revisa lo que encontramos»
 
 El sistema pregunta solo lo que no encontró o encontró contradictorio, una pregunta por pantalla.
 
@@ -147,15 +158,15 @@ El sistema pregunta solo lo que no encontró o encontró contradictorio, una pre
 - **Vigilar:** el cliente que quiere perfeccionar textos que ya están bien. Es el consumidor de tiempo número uno de este bloque.
 - **Plan B:** aceptar la sugerencia del sistema y anotar en el acta que se revisa después desde Asistente de Ventas.
 
-### 5.3 · 0:20-0:30 · Datos internos
+### 5.3 · 0:20-0:30 · Datos internos — paso «Tus números de venta»
 
 > *"Estos cuatro números no están en internet, solo los tienes tú. No buscamos precisión contable: buscamos el orden de magnitud, porque sirven para priorizar leads."*
 
 - **Pedir:** kit §4. Para cada uno: moneda, y valor único o rango.
-- **Plan B (frecuente):** calcular en vivo con las fórmulas del kit §4.1. Si no tiene los insumos, usar un rango amplio y marcar "estimado" en el acta. **Nunca se salta el bloque**: es obligatorio y bloquea el avance.
+- **Plan B (frecuente):** calcular en vivo con «¿No lo sabes? Calcúlalo conmigo» dentro del mismo paso (mismas fórmulas del kit §4.1; el resultado solo se aplica con «Usar este valor»). Si no tiene los insumos, usar un rango amplio y marcar "estimado" en el acta. **Nunca se salta el bloque**: es obligatorio y bloquea el avance.
 - **Registrar en el acta** si los números fueron estimados, para revisarlos en la revisión de valor del primer mes.
 
-### 5.4 · 0:30-0:50 · Productos y servicios
+### 5.4 · 0:30-0:50 · Productos y servicios — paso «Qué vendes»
 
 Es el bloque más largo y donde más se desborda el tiempo.
 
@@ -166,7 +177,7 @@ Es el bloque más largo y donde más se desborda el tiempo.
 - **Vigilar:** el PDF escaneado. Verificar en vivo que el documento pasa a estado "Listo" y no a "Con error".
 - **Plan B:** subir el Excel del cliente tal cual como documento y cargar solo las 5 fichas más vendidas. Deuda en el acta.
 
-### 5.5 · 0:50-1:05 · Preguntas filtro
+### 5.5 · 0:50-1:05 · Preguntas filtro — paso «Qué preguntar antes»
 
 > *"Esto es opcional y es válido no usarlo. Sirve si vendes cosas muy distintas y necesitas saber cuál le interesa al cliente antes de agendar, o si prefieres no agendar a quien no califica."*
 
@@ -175,14 +186,14 @@ Es el bloque más largo y donde más se desborda el tiempo.
 - **Vigilar:** que los valores guardados en "Producto de interés" coincidan con nombres reales del catálogo.
 - **Plan B:** desactivadas. No bloquea nada.
 
-### 5.6 · 1:05-1:10 · Objetivo operativo
+### 5.6 · 1:05-1:10 · Objetivo operativo — paso «Qué quieres lograr»
 
 > *"Confirmamos lo que ya decidiste: [citas/reuniones]. Te recuerdo que cambiarlo después obliga a rehacer sedes, agenda y datos del lead, así que si hay cualquier duda, la resolvemos ahora."*
 
 - **Vigilar:** el cliente que duda aquí. Preguntar: *"¿tu cliente tiene que ir a algún lado para ser atendido?"* Si la respuesta es sí, son citas.
 - Si elige reuniones, confirmar que conoce el costo único adicional de USD 300.
 
-### 5.7A · 1:10-1:25 · Sedes *(rama citas)*
+### 5.7A · 1:10-1:25 · Sedes *(rama citas)* — paso «Tus sedes»
 
 > *"Escribe la dirección lo más completa posible, con ciudad y una referencia. Con eso el asistente aprende solo a reconocer cómo la llaman tus clientes: 'la del norte', 'la que está junto al centro comercial'."*
 
@@ -190,7 +201,7 @@ Es el bloque más largo y donde más se desborda el tiempo.
 - **Vigilar:** los horarios por día. Es donde aparece que el sábado abre distinto y nadie lo recordaba. Preguntarlo explícitamente: *"¿los sábados atienden? ¿en qué horario?"*
 - **Plan B:** cargar la sede principal completa y las demás con horario provisional, marcado como deuda con fecha.
 
-### 5.7B · 1:10-1:25 · Agenda de reuniones *(rama reuniones)*
+### 5.7B · 1:10-1:25 · Agenda de reuniones *(rama reuniones)* — paso «Reglas de tiempo», parte «Días y horas»
 
 > *"La zona horaria es lo más importante de este paso. Si atiendes clientes de otros países, el sistema convierte la hora automáticamente: el cliente pide su hora, el sistema valida contra la tuya y le responde en la suya."*
 
@@ -198,14 +209,14 @@ Es el bloque más largo y donde más se desborda el tiempo.
 - **Vigilar:** que **duración** e **intervalo** no se confundan (ver 5.8).
 - **Plan B:** ninguno. Es obligatorio y no se puede estimar.
 
-### 5.8 · 1:25-1:32 · Reglas comunes de agenda
+### 5.8 · 1:25-1:32 · Reglas comunes de agenda — paso «Reglas de tiempo»
 
 > *"Dos cosas distintas: el **intervalo** es cada cuánto se ofrece un espacio; los **cupos** son cuántas personas pueden tomar el mismo espacio."*
 
 - **Vigilar:** la confusión clásica entre intervalo y duración. Explicarlo con un ejemplo: *"intervalo de 30 con duración de 60 significa que ofreces 9:00, 9:30, 10:00… y cada reunión dura una hora."*
 - En citas existe la opción "Ilimitado" en cupos; en reuniones debe ser 1 o más.
 
-### 5.9 · 1:32-1:40 · Datos del lead y estilo
+### 5.9 · 1:32-1:40 · Datos del lead y estilo — pasos «Datos que pedirá» y «Tono y emojis»
 
 > *"Cada dato que pides es una oportunidad de que el lead se caiga. Empieza con lo mínimo que tu equipo necesita para atender bien; siempre puedes agregar después."*
 
@@ -213,14 +224,14 @@ Es el bloque más largo y donde más se desborda el tiempo.
 - **Solo reuniones:** correo y ciudad quedan bloqueados como obligatorios. Explicar por qué (invitación de Meet y zona horaria del lead) antes de que el cliente lo descubra e intente desactivarlos.
 - Estilo: decisión de 30 segundos, no abrir debate.
 
-### 5.10 · 1:40-1:45 · Generar el asistente
+### 5.10 · 1:40-1:45 · Generar el asistente — paso «Revisa y crea»
 
 > *"Con esto tu asistente queda armado. Todo lo que cargamos se puede seguir editando después desde tu panel."*
 
 - **Fuera de Ecuador:** aquí aparece el texto de protección de datos. Debe tener al menos 20 caracteres o no se puede generar. Tenerlo listo del kit §10.
 - Mientras genera, aprovechar para explicar qué sigue después de la sesión (sección 8).
 
-### 5.11 · 1:45-2:00 · Activación y cierre
+### 5.11 · 1:45-2:00 · Activación y cierre — «Conecta y activa»
 
 Los 15 minutos más delicados. El cliente pega sus propias credenciales.
 
@@ -230,7 +241,7 @@ Los 15 minutos más delicados. El cliente pega sus propias credenciales.
 2. **OpenAI** — pegar la secret key. Si falla, casi siempre es que la cuenta no tiene saldo.
 3. **Correos de notificación** — los 3 del kit §11.3.
 4. **Meta (opcional)** — si trae los datos, se cargan; si no, se explica que se hacen después desde Integraciones.
-5. **Cierre:** confirmar deudas con responsable y fecha, y abrir el ticket de canales asistidos si pidió Facebook, Instagram o TikTok.
+5. **Cierre:** confirmar deudas con responsable y fecha. Si pidió Facebook, Instagram o TikTok, explicar que los conecta él mismo desde Integraciones cuando su panel esté activo (no hay ticket desde el 7-oct-2026). La primera vez desde un navegador nuevo, la pantalla de Chatwoot puede pedir un código de un solo uso que llega a Simplia: avisarle que se lo compartimos.
 
 > *"De tu lado ya está todo. Nosotros hacemos ahora la configuración final y te llega un correo cuando tu panel esté activo. A partir de ahí, en tu módulo de Ayuda tienes los videos para el día a día."*
 
@@ -257,16 +268,16 @@ Los 15 minutos más delicados. El cliente pega sus propias credenciales.
 | Bloque | Plan | Real | Desvío | Por qué |
 |---|---|---|---|---|
 | Apertura | 5' | | | |
-| Confirmar información | 15' | | | |
-| Datos internos | 10' | | | |
-| Productos y servicios | 20' | | | |
-| Preguntas filtro | 15' | | | |
-| Objetivo | 5' | | | |
-| Sedes / Agenda de reuniones | 15' | | | |
-| Reglas de agenda | 7' | | | |
-| Datos del lead y estilo | 8' | | | |
-| Generar | 5' | | | |
-| Activación y cierre | 15' | | | |
+| Revisa lo que encontramos | 15' | | | |
+| Tus números de venta | 10' | | | |
+| Qué vendes | 20' | | | |
+| Qué preguntar antes | 15' | | | |
+| Qué quieres lograr | 5' | | | |
+| Tus sedes / Días y horas (reuniones) | 15' | | | |
+| Reglas de tiempo | 7' | | | |
+| Datos que pedirá y tono | 8' | | | |
+| Revisa y crea | 5' | | | |
+| Conecta y activa | 15' | | | |
 | **Total** | **120'** | | | |
 
 ### 6.3 Decisiones tomadas
@@ -406,30 +417,34 @@ Estos dos documentos se editan **siempre juntos**: si cambia lo que se le pide a
 
 ---
 
-## Anexo A · Los videos guía
+## Anexo A · Guías y clips dentro de la plataforma
 
-**No se graban videos nuevos para este proceso.** Los que existen ya viven dentro del producto, en el paso "Activación", y el kit los enlaza desde la sección que corresponde a cada uno (§11.1, §11.2, §11.4 y §11.5) y los lista en su Anexo B. La única diferencia es que el cliente ahora los ve **antes** de la sesión y no cuando ya está atascado en la pantalla.
+**No se graban videos nuevos para este proceso.** Desde el 2026-10-15 la plataforma trae dos tipos de ayuda visual, y el kit remite a ellos (§0.5 y Anexo B):
 
-| Video | Tarjeta del paso "Activación" | Sección del kit |
+1. **Guías paso a paso de integraciones** (diapositivas con un clip por paso y el video completo), botón «Ver guía paso a paso». Son 9: Google, Microsoft 365, Meta Ads y Meta CAPI en «Conecta tus cuentas», y WhatsApp, Telegram, Facebook, Instagram y TikTok en Integraciones. Fuente: `docs/onboarding-cliente/guias-simples-integraciones/` (los datos de la app se generan desde ahí, nunca se editan a mano).
+2. **Un clip por pantalla del onboarding** en «Ver un ejemplo» (25 clips, con variante citas/reuniones donde la pantalla cambia), grabados con dos negocios ficticios.
+
+| Ayuda | Dónde la ve el cliente | Sección del kit |
 |---|---|---|
-| Conectar Google Calendar y Gmail | *Google Calendar y Gmail* | §11.1 |
-| Crear tu API key de OpenAI | *API key de OpenAI* | §11.2 |
-| Meta Ads Insights | *Meta Ads Insights* | §11.4 |
-| Meta CAPI | *Meta CAPI* | §11.5 |
+| Guía Google Calendar y Gmail | Conecta tus cuentas → tarjeta de Google | §11.1 |
+| Guía Microsoft 365 | Conecta tus cuentas → tarjeta de Microsoft 365 | §11.1 |
+| Video «Crear tu API key de OpenAI» (Loom, el único que queda) | Conecta tus cuentas → tarjeta *API key de OpenAI* | §11.2 |
+| Guía Meta Ads | Tarjeta *Meta Ads Insights* | §11.4 |
+| Guía Meta CAPI | Tarjeta *Meta CAPI* | §11.5 |
+| Guías de canales | Integraciones, tarjeta de cada canal | §11.6 |
+| Clip de cada paso | «Ver un ejemplo» en cada pantalla | §0.5 |
 
-Las URLs son las que están codificadas en `src/features/onboarding-bre/ui/OnboardingBreRoute.tsx`. **Si se cambia un video en la app, hay que cambiarlo también en el kit**: hoy están duplicadas en los dos sitios y nada lo verifica automáticamente.
+El único enlace que sigue duplicado entre la app y el kit es el Loom de OpenAI (`src/shared/ui/integrations/OpenAiBotKeyCard.tsx`). **Si cambia ese video, hay que cambiarlo también en el kit.**
 
-### Dónde NO hay video
+### Dónde sigue faltando ayuda visual
 
-Cuatro áreas del kit no tienen video y se cubren solo con el documento y con la sesión:
+Con los clips por pantalla, datos internos y preguntas filtro ya tienen su ejemplo visual. Quedan dos áreas:
 
-| Área | Por qué duele que no lo tenga |
+| Área | Por qué duele que no la tenga |
 |---|---|
-| **Canales de Meta** (§11.6) | Es donde más se atasca un negocio: liberar el número de WhatsApp, el portafolio comercial, los roles. Hoy se resuelve por teléfono, caso por caso |
 | **Cómo llenar el kit y la plantilla** (§0, §5) | Un video de 5 minutos aquí sube la tasa de kits completos en T-3, que es la métrica que decide si la sesión se mantiene |
-| **Preguntas filtro** (§6) | Se diseñan mal o no se diseñan; es el bloque que más se sacrifica por reloj |
-| **Datos internos** (§4) | La causa número uno de sesiones atrasadas es no traer ticket, LTV y CAC |
+| **Preparar el portafolio comercial de Meta** (§11.6.0) | Las guías de canales empiezan cuando el portafolio ya existe; liberar el número de WhatsApp y los roles se sigue resolviendo caso por caso |
 
 **Cómo se prioriza cuál grabar primero:** con las actas, no con intuición. El área que más aparezca en la sección 6.6 (preguntas del cliente) y en 6.2 (bloques que se pasan de tiempo) durante el primer trimestre es la que se graba. Si al grabarlo se decide publicarlo también en el Centro de Ayuda, se registra en `docs/help-center/Plan_Centro_Ayuda_Soporte_Videos_SimpliaLeads_v2.md` **regenerándolo** con `scripts/docs_generation/create_help_center_video_plan_docx.py`, nunca copiando la ficha a mano.
 
-**Reglas de grabación**, heredadas del plan del Centro de Ayuda: máximo 5 minutos; nunca decir "BRE" — se dice "configuración inicial"; nunca mostrar Chatwoot como algo que el cliente configura; Loom privado, sin datos sensibles en pantalla.
+**Reglas de grabación**, heredadas del plan del Centro de Ayuda: máximo 5 minutos; nunca decir "BRE" — se dice "configuración inicial"; nunca mostrar Chatwoot como algo que el cliente configura; sin datos sensibles en pantalla (los clips del onboarding usan negocios ficticios por esa razón).

@@ -76,7 +76,7 @@ runtime y daría texto distinto en el navegador y en Deno.
 | Dominio del catálogo | `src/domain/bre/catalog.ts` (espejo: `supabase/functions/_shared/catalog-summary.ts`) |
 | Dominio del árbol | `src/domain/bre/qualifyingTree.ts` (espejo: `supabase/functions/_shared/qualifying-tree.ts`) |
 | Editores compartidos | `src/shared/ui/catalog/CatalogEditor.tsx`, `src/shared/ui/qualifying/QualifyingTreeEditor.tsx` |
-| Pasos del onboarding | `CatalogStep` / `QualifyingStep` en `src/features/onboarding-bre/ui/OnboardingBreRoute.tsx` |
+| Pasos del onboarding | `src/features/onboarding-bre/ui/steps/CatalogStep.tsx` / `QualifyingStep.tsx` (hasta el 2026-10-15 vivían en `OnboardingBreRoute.tsx`) |
 | Módulos de Ajustes | `src/features/sales-assistant/ui/BotCatalogForms.tsx` |
 | Compilador | `buildOperationalAssets` en `supabase/functions/onboarding-bre-api/index.ts` |
 | Worker de ingesta | `workers/onboarding-bre/app/catalog.py` |
@@ -398,7 +398,7 @@ marca «No alcanzable» y la validación impide guardar ese árbol.
 
 `QualifyingTreeEditor.tsx` sigue sin poder importar de `src/domain/` (vive en
 `shared/ui`), así que la numeración y los avisos se calculan en los dos
-consumidores (`OnboardingBreRoute.tsx`, `BotCatalogForms.tsx`) y se pasan como
+consumidores (`ui/steps/QualifyingStep.tsx` —antes `OnboardingBreRoute.tsx`—, `BotCatalogForms.tsx`) y se pasan como
 props — mismo patrón que ya usaban los errores de `validateQualifyingTree`.
 
 **Avisos preventivos nuevos** (`collectQualifyingWarnings()`), deliberadamente
