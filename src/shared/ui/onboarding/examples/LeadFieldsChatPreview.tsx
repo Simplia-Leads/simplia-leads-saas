@@ -18,7 +18,7 @@ export const LeadFieldsChatPreview = ({
     isMeeting?: boolean;
 }) => {
     const atStart = fields.filter((field) => field.atStart);
-    const whenScheduling = fields.filter((field) => !field.atStart && field.required);
+    const whenScheduling = fields.filter((field) => !field.atStart);
     const ask = (field: LeadFieldPreviewItem) => `¿Me compartes tu ${field.label.trim().toLowerCase()}?`;
     const booking = isMeeting ? "reunión" : "cita";
     const messages: ChatPreviewMessage[] = [
@@ -33,7 +33,7 @@ export const LeadFieldsChatPreview = ({
         <WhatsAppChatPreview
             messages={messages}
             businessName={businessName?.trim() || undefined}
-            caption={`Tu asistente pedirá ${atStart.length + whenScheduling.length} dato(s). Los opcionales que se piden al agendar no se preguntan solos.`}
+            caption={`Tu asistente pedirá ${atStart.length + whenScheduling.length} dato(s). Los datos opcionales también se solicitarán al cliente, pero no será obligatorio que los comparta; si no los comparte, el flujo continuará normalmente.`}
         />
     );
 };

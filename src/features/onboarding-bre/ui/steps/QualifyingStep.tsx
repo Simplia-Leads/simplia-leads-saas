@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { CheckCircle2, ChevronLeft, ChevronRight, HelpCircle, Lightbulb, Loader2, Route, Save, Users } from "lucide-react";
+import { CheckCircle2, ChevronLeft, ChevronRight, CircleX, HelpCircle, Lightbulb, Loader2, Route, Save, Users } from "lucide-react";
 import { toast } from "sonner";
 import { emptyQualifyingTree, validateQualifyingTree, type QualifyingTree } from "@/domain/bre/qualifyingTree";
 import { collectQualifyingWarnings, qualifyingQuestionNumbering } from "@/domain/bre/qualifyingWarnings";
@@ -20,7 +20,7 @@ import { useSubStep } from "@/features/onboarding-bre/ui/shared/useSubStep";
 import { StepFrame, draftStateOf } from "@/features/onboarding-bre/ui/shared/StepFrame";
 import { QualifyingConversationPreview } from "@/features/onboarding-bre/ui/steps/qualifying/QualifyingConversationPreview";
 
-const SUB_STEPS = ["como_funciona", "activar", "configurar"] as const;
+const SUB_STEPS = ["como_funciona", "activar", "que_configuraras", "destinos", "recomendacion", "configurar"] as const;
 type Decision = "yes" | "no" | null;
 
 export const QualifyingStep = ({ project, onSaved }: { project: OnboardingBreProjectV1; onSaved: () => void }) => {
@@ -28,7 +28,7 @@ export const QualifyingStep = ({ project, onSaved }: { project: OnboardingBrePro
     const draft = useStepDraft<QualifyingTree>(project.id, "qualifying", project.qualifyingTree || emptyQualifyingTree());
     const tree = draft.value;
     const sub = useSubStep(SUB_STEPS);
-    const activeSub = sub.current === "configurar" && !tree.config.enabled ? "activar" : sub.current;
+    const activeSub = !tree.config.enabled && !["como_funciona", "activar"].includes(sub.current) ? "activar" : sub.current;
     const [decision, setDecision] = useState<Decision>(project.qualifyingTree ? (project.qualifyingTree.config.enabled ? "yes" : "no") : null);
     const [errors, setErrors] = useState<string[]>([]);
     const numbering = useMemo(() => qualifyingQuestionNumbering(tree.questions), [tree.questions]);
@@ -67,11 +67,16 @@ export const QualifyingStep = ({ project, onSaved }: { project: OnboardingBrePro
     const navItems = [
         { key: "como_funciona", label: "Cómo funciona", done: activeSub !== "como_funciona" },
         { key: "activar", label: "Activar o continuar sin preguntas", done: decision !== null },
-        ...(tree.config.enabled ? [{ key: "configurar", label: "Configurar preguntas y rutas", done: tree.questions.length > 0, error: errors.length > 0 }] : []),
+        ...(tree.config.enabled ? [
+            { key: "que_configuraras", label: "Qué configurarás", done: ["destinos", "recomendacion", "configurar"].includes(activeSub) },
+            { key: "destinos", label: "A dónde va cada ruta", done: ["recomendacion", "configurar"].includes(activeSub) },
+            { key: "recomendacion", label: "Recomendación", done: activeSub === "configurar" },
+            { key: "configurar", label: "Configurar preguntas y rutas", done: tree.questions.length > 0, error: errors.length > 0 },
+        ] : []),
     ];
 
     return (
-        <StepFrame draft={draftStateOf(draft)} wide showExample={false}>
+        <StepFrame draft={draftStateOf(draft)} wide showExample={activeSub === "configurar"}>
             <div className="space-y-5">
                 {mutation.isPending && <LoadingOverlay label="Guardando tus preguntas..." />}
                 <SubStepNav current={activeSub} onSelect={(key) => sub.go(key as (typeof SUB_STEPS)[number])} items={navItems} />
@@ -103,7 +108,7 @@ export const QualifyingStep = ({ project, onSaved }: { project: OnboardingBrePro
                             </div>
                             <Button type="button" size="lg" className="min-h-12" onClick={() => sub.go("activar")}>Continuar <ChevronRight className="ml-2 h-4 w-4" /></Button>
                         </div>
-                        <QualifyingConversationPreview routes={[]} businessName={project.name} fallbackQuestion={recommendation.question.question} fallbackOptions={recommendation.question.options.map((option) => option.label)} />
+                        <QualifyingConversationPreview routes={[]} businessName={project.name} fallbackQuestion={recommendation.question.question} fallbackOptions={recommendation.question.options.map((option) => option.label)} objective={project.operationalObjective?.objective} />
                     </div>
                 )}
 
@@ -123,28 +128,109 @@ export const QualifyingStep = ({ project, onSaved }: { project: OnboardingBrePro
                         <div className="flex flex-wrap items-center justify-between gap-3">
                             <Button type="button" variant="outline" className="min-h-11" onClick={() => sub.go("como_funciona")}><ChevronLeft className="mr-1 h-4 w-4" />Cómo funciona</Button>
                             {decision === "yes"
-                                ? <Button type="button" size="lg" className="min-h-12" onClick={() => sub.go("configurar")}>Configurar mis preguntas <ChevronRight className="ml-2 h-4 w-4" /></Button>
+                                ? <Button type="button" size="lg" className="min-h-12" onClick={() => sub.go("que_configuraras")}>Continuar <ChevronRight className="ml-2 h-4 w-4" /></Button>
                                 : <Button type="button" size="lg" className="min-h-12" disabled={decision !== "no" || mutation.isPending} onClick={submit}>Guardar y continuar</Button>}
+                        </div>
+                    </div>
+                )}
+
+                {activeSub === "que_configuraras" && tree.config.enabled && (
+                    <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(320px,380px)]">
+                        <div className="space-y-5">
+                            <Card className="border-primary/20 shadow-card">
+                                <CardHeader>
+                                    <p className="text-xs font-bold uppercase tracking-[0.08em] text-primary">Tu recorrido de preguntas</p>
+                                    <CardTitle>Primero definirás qué preguntar y qué puede responder el cliente</CardTitle>
+                                    <CardDescription className="leading-6">Cada pregunta puede tener opciones o una respuesta libre. Después conectarás cada respuesta con el siguiente paso que corresponda.</CardDescription>
+                                </CardHeader>
+                                <CardContent className="grid gap-3 sm:grid-cols-3">
+                                    {[
+                                        { number: "1", title: "Escribe la pregunta", text: "Usa una pregunta corta que ayude a entender qué necesita el cliente." },
+                                        { number: "2", title: "Agrega respuestas", text: "Propón opciones claras o permite que la persona responda con sus palabras." },
+                                        { number: "3", title: "Conecta la ruta", text: "Indica qué debe ocurrir después de cada respuesta." },
+                                    ].map((item) => (
+                                        <div key={item.number} className="rounded-2xl border border-border bg-white p-4">
+                                            <span className="mb-3 flex h-8 w-8 items-center justify-center rounded-full bg-primary text-sm font-bold text-white">{item.number}</span>
+                                            <p className="font-semibold text-[#071D4F]">{item.title}</p>
+                                            <p className="mt-1 text-sm leading-6 text-muted-foreground">{item.text}</p>
+                                        </div>
+                                    ))}
+                                </CardContent>
+                            </Card>
+                            <div className="flex flex-wrap items-center justify-between gap-3">
+                                <Button type="button" variant="outline" className="min-h-11" onClick={() => sub.go("activar")}><ChevronLeft className="mr-1 h-4 w-4" />Activar o desactivar</Button>
+                                <Button type="button" size="lg" className="min-h-12" onClick={() => sub.go("destinos")}>Conocer los destinos <ChevronRight className="ml-2 h-4 w-4" /></Button>
+                            </div>
+                        </div>
+                        <QualifyingConversationPreview routes={[]} businessName={project.name} fallbackQuestion={recommendation.question.question} fallbackOptions={recommendation.question.options.map((option) => option.label)} objective={project.operationalObjective?.objective} />
+                    </div>
+                )}
+
+                {activeSub === "destinos" && tree.config.enabled && (
+                    <div className="mx-auto max-w-5xl space-y-5">
+                        <Card className="border-primary/20 shadow-card">
+                            <CardHeader>
+                                <p className="text-xs font-bold uppercase tracking-[0.08em] text-primary">Elige qué ocurre después</p>
+                                <CardTitle>Cada respuesta puede llevar a uno de estos destinos</CardTitle>
+                                <CardDescription className="leading-6">No todas las personas necesitan recorrer las mismas preguntas. Tú decides la ruta apropiada para cada respuesta.</CardDescription>
+                            </CardHeader>
+                            <CardContent className="grid gap-3 sm:grid-cols-2">
+                                {[
+                                    { icon: HelpCircle, title: "Otra pregunta", text: "Continúa con una pregunta más específica para entender mejor lo que necesita." },
+                                    { icon: CheckCircle2, title: "Puede continuar hacia la agenda", text: "Terminó su ruta. El asistente solicitará los datos configurados y después continuará con la cita o reunión." },
+                                    { icon: Users, title: "Pasa al equipo humano", text: "Avisa al cliente y deriva la conversación para que una persona del equipo continúe." },
+                                    { icon: CircleX, title: "No aplica", text: "Informa con respeto que la solicitud no encaja y no ofrece la reserva automática." },
+                                ].map(({ icon: Icon, title, text }) => (
+                                    <div key={title} className="flex gap-3 rounded-2xl border border-border bg-white p-4">
+                                        <span className="flex h-10 w-10 flex-none items-center justify-center rounded-xl bg-primary/10"><Icon className="h-5 w-5 text-primary" aria-hidden /></span>
+                                        <div><p className="font-semibold text-[#071D4F]">{title}</p><p className="mt-1 text-sm leading-6 text-muted-foreground">{text}</p></div>
+                                    </div>
+                                ))}
+                            </CardContent>
+                        </Card>
+                        <div className="flex flex-wrap items-center justify-between gap-3">
+                            <Button type="button" variant="outline" className="min-h-11" onClick={() => sub.go("que_configuraras")}><ChevronLeft className="mr-1 h-4 w-4" />Qué configurarás</Button>
+                            <Button type="button" size="lg" className="min-h-12" onClick={() => sub.go("recomendacion")}>Ver recomendación <ChevronRight className="ml-2 h-4 w-4" /></Button>
+                        </div>
+                    </div>
+                )}
+
+                {activeSub === "recomendacion" && tree.config.enabled && (
+                    <div className="mx-auto max-w-4xl space-y-5">
+                        <Card className="border-dashed border-primary/40 bg-primary/5 shadow-card">
+                            <CardHeader>
+                                <div className="flex flex-wrap items-center gap-2"><Lightbulb className="h-5 w-5 text-primary" /><CardTitle className="text-xl">Recomendación: {recommendation.title}</CardTitle><Badge variant={recommendation.source === "business" ? "default" : "secondary"}>{recommendation.source === "business" ? "Con datos de tu negocio" : "Ejemplo"}</Badge></div>
+                                <CardDescription className="leading-6">{recommendation.explanation}</CardDescription>
+                            </CardHeader>
+                            <CardContent className="space-y-4">
+                                <div className="rounded-2xl border border-primary/20 bg-white p-4">
+                                    <p className="text-xs font-bold uppercase tracking-[0.08em] text-primary">Primera pregunta sugerida</p>
+                                    <p className="mt-2 font-semibold text-[#071D4F]">{recommendation.question.question}</p>
+                                    <div className="mt-3 flex flex-wrap gap-2">{recommendation.question.options.map((option) => <Badge key={option.optionKey} variant="outline">{option.label}</Badge>)}</div>
+                                </div>
+                                <p className="text-sm leading-6 text-muted-foreground">Puedes usar esta base y editar cada texto, respuesta y destino. También puedes empezar manualmente desde una pregunta vacía.</p>
+                            </CardContent>
+                        </Card>
+                        <div className="flex flex-wrap items-center justify-between gap-3">
+                            <Button type="button" variant="outline" className="min-h-11" onClick={() => sub.go("destinos")}><ChevronLeft className="mr-1 h-4 w-4" />Destinos de las rutas</Button>
+                            <div className="flex flex-wrap gap-2">
+                                <Button type="button" variant="outline" className="min-h-11" onClick={() => sub.go("configurar")}>Configurar manualmente</Button>
+                                <Button type="button" size="lg" className="min-h-12" onClick={() => { draft.setValue(treeFromQualifyingRecommendation(recommendation)); sub.go("configurar"); }}>Usar esta recomendación <ChevronRight className="ml-2 h-4 w-4" /></Button>
+                            </div>
                         </div>
                     </div>
                 )}
 
                 {activeSub === "configurar" && tree.config.enabled && (
                     <div className="space-y-5">
-                        {tree.questions.length === 0 && (
-                            <Card className="border-dashed border-primary/40 bg-primary/5">
-                                <CardHeader><div className="flex flex-wrap items-center gap-2"><Lightbulb className="h-5 w-5 text-primary" /><CardTitle className="text-lg">Recomendación: {recommendation.title}</CardTitle><Badge variant={recommendation.source === "business" ? "default" : "secondary"}>{recommendation.source === "business" ? "Con datos de tu negocio" : "Ejemplo"}</Badge></div><CardDescription>{recommendation.explanation}</CardDescription></CardHeader>
-                                <CardContent className="flex flex-wrap items-center gap-3"><Button type="button" className="min-h-11" disabled={mutation.isPending} onClick={() => draft.setValue(treeFromQualifyingRecommendation(recommendation))}>Usar esta recomendación</Button><p className="text-xs text-muted-foreground">También puedes crear tus preguntas manualmente en el editor.</p></CardContent>
-                            </Card>
-                        )}
                         {errors.length > 0 && <Alert variant="destructive"><AlertTitle>Revisa tus preguntas</AlertTitle><AlertDescription><ul className="list-disc space-y-1 pl-4">{errors.map((error) => <li key={error}>{error}</li>)}</ul></AlertDescription></Alert>}
                         {warnings.length > 0 && <Alert className="border-amber-200 bg-amber-50 text-amber-900"><AlertTitle>Recomendaciones antes de guardar</AlertTitle><AlertDescription><ul className="list-disc space-y-1 pl-4">{warnings.map((warning) => <li key={warning.id}>{warning.message}</li>)}</ul></AlertDescription></Alert>}
                         <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1.35fr)_minmax(340px,0.65fr)]">
                             <QualifyingTreeEditor value={tree} onChange={(next) => draft.setValue(next as QualifyingTree)} catalogItemNames={catalogItemNames} numbering={numbering} warnings={warnings} routePreviews={routePreviews} disabled={mutation.isPending} showEnabledControl={false} />
-                            <QualifyingConversationPreview routes={routePreviews.routes} businessName={project.name} fallbackQuestion={recommendation.question.question} fallbackOptions={recommendation.question.options.map((option) => option.label)} />
+                            <QualifyingConversationPreview routes={routePreviews.routes} businessName={project.name} fallbackQuestion={recommendation.question.question} fallbackOptions={recommendation.question.options.map((option) => option.label)} objective={project.operationalObjective?.objective} />
                         </div>
                         <div className="flex flex-wrap items-center justify-between gap-3">
-                            <Button type="button" variant="outline" className="min-h-11" onClick={() => sub.go("activar")}><ChevronLeft className="mr-1 h-4 w-4" />Activar o desactivar</Button>
+                            <Button type="button" variant="outline" className="min-h-11" onClick={() => sub.go("recomendacion")}><ChevronLeft className="mr-1 h-4 w-4" />Recomendación</Button>
                             <Button size="lg" className="min-h-12" disabled={mutation.isPending} onClick={submit}>{mutation.isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Save className="mr-2 h-4 w-4" />}Guardar preguntas y continuar</Button>
                         </div>
                     </div>

@@ -1,26 +1,36 @@
 import { useEffect, useState } from "react";
 import type { QualifyingRoutePreview } from "@/domain/bre/qualifyingRoutes";
+import type { BreOperationalObjective } from "@/features/onboarding-bre/domain/types";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { WhatsAppChatPreview, type ChatPreviewMessage } from "@/shared/ui/onboarding/examples/WhatsAppChatPreview";
 
-const RESULT_MESSAGE: Record<QualifyingRoutePreview["result"], string> = {
-    qualify: "Perfecto. Podemos continuar con el siguiente paso.",
+const resultMessage = (
+    result: QualifyingRoutePreview["result"],
+    objective?: BreOperationalObjective,
+): string => ({
+    qualify: objective === "appointments"
+        ? "Perfecto. Podemos continuar con la agendación de tu cita. Ahora te pediré los datos necesarios para reservar."
+        : objective === "meetings"
+            ? "Perfecto. Podemos continuar con la agendación de tu reunión. Ahora te pediré los datos necesarios para reservar."
+            : "Perfecto. Podemos continuar con la agendación de tu cita o reunión. Ahora te pediré los datos necesarios para reservar.",
     handoff: "Gracias. Una persona de nuestro equipo continuará contigo.",
     disqualify: "Gracias por responder. Por ahora esta solicitud no aplica.",
-};
+})[result];
 
 export const QualifyingConversationPreview = ({
     routes,
     businessName,
     fallbackQuestion,
     fallbackOptions,
+    objective,
 }: {
     routes: QualifyingRoutePreview[];
     businessName: string;
     fallbackQuestion: string;
     fallbackOptions: string[];
+    objective?: BreOperationalObjective;
 }) => {
     const [selectedRouteId, setSelectedRouteId] = useState("ruta_1");
     const route = routes.find((item) => item.id === selectedRouteId) ?? routes[0];
@@ -36,7 +46,7 @@ export const QualifyingConversationPreview = ({
                 { from: "bot" as const, text: step.question || "La pregunta aparecerá aquí." },
                 { from: "client" as const, text: step.answer || "La respuesta del cliente aparecerá aquí." },
             ]),
-            { from: "bot", text: RESULT_MESSAGE[route.result] },
+            { from: "bot", text: resultMessage(route.result, objective) },
         ]
         : [
             { from: "client", text: "Hola, quisiera conocer sus opciones." },
