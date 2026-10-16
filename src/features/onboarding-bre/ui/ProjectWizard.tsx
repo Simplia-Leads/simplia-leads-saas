@@ -14,6 +14,7 @@ import {
     ONBOARDING_PARTS,
     STAGE_SHORT_LABELS,
     applicableStagesForPart,
+    canSeeTechnicalReview,
     entryStageForPart,
     isWizardStage,
     lockedReason,
@@ -64,11 +65,12 @@ import { SingleProjectRedirect } from "@/features/onboarding-bre/ui/OnboardingBr
 const STEP_PARAM = "paso";
 
 export const ProjectWizard = ({ projectId }: { projectId: string }) => {
-    const { role, isAdminViewingAs } = useAuth();
-    // Ver GenerateStep/ConnectStep: bajo "Entrar como administrador" el admin
-    // recorre el wizard igual que el negocio (sin la pestaña de revisión
-    // técnica ni el enrutamiento a "review"), no solo el módulo de conexión.
-    const isPlatformAdmin = role === "platform_admin" && !isAdminViewingAs;
+    const { role } = useAuth();
+    // La revisión técnica pertenece al rol real, no a la organización vista:
+    // un platform_admin debe conservarla también al entrar a un negocio con
+    // view-as. Las integraciones sí continúan usando isAdminViewingAs dentro
+    // de ConnectStep para operar sobre la organización seleccionada.
+    const isPlatformAdmin = canSeeTechnicalReview(role);
     const visibleStages = useMemo(() => isPlatformAdmin ? STAGES : STAGES.filter((item) => item.key !== "review"), [isPlatformAdmin]);
     const visibleKeys = useMemo(() => visibleStages.map((item) => item.key), [visibleStages]);
     // Fallback while the URL carries no (valid) step: the route derived from
@@ -247,6 +249,7 @@ export const ProjectWizard = ({ projectId }: { projectId: string }) => {
         "activate.openai",
         "activate.notifications",
         "activate.meta",
+        "activate.meta-capi",
         "activate.waiting",
     ];
     const routeIndex = routeSequence.indexOf(routeId);
@@ -320,7 +323,7 @@ export const ProjectWizard = ({ projectId }: { projectId: string }) => {
                 </div>
                 <Badge variant={["base_context_complete", "ready_for_technical_review"].includes(project.status) ? "default" : "secondary"}>{STATUS_LABELS[project.status]}</Badge>
             </div>
-            {stage !== "before_start" && stage !== "review" && (
+            {stage !== "before_start" && (
                 <OnboardingPartsHeader parts={headerParts} steps={headerSteps} onSelectPart={selectPart} onSelectStep={selectStep} />
             )}
             {showBackgroundAnalysisBanner && <BackgroundAnalysisBanner run={project.latestRun} />}

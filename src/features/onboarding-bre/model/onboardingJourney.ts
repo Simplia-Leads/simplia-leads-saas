@@ -24,9 +24,19 @@ export type OnboardingStepId =
     | "activate.openai"
     | "activate.notifications"
     | "activate.meta"
+    | "activate.meta-capi"
     | "activate.waiting";
 
 export type OnboardingRouteId = OnboardingStepId | "welcome" | "admin.review";
+
+export const CONNECT_SLIDE_ROUTE_IDS: readonly OnboardingStepId[] = [
+    "activate.google",
+    "activate.openai",
+    "activate.notifications",
+    "activate.meta",
+    "activate.meta-capi",
+    "activate.waiting",
+] as const;
 
 export const ONBOARDING_STEP_IDS: readonly OnboardingStepId[] = [
     "business.website",
@@ -46,6 +56,7 @@ export const ONBOARDING_STEP_IDS: readonly OnboardingStepId[] = [
     "activate.openai",
     "activate.notifications",
     "activate.meta",
+    "activate.meta-capi",
     "activate.waiting",
 ] as const;
 
@@ -75,6 +86,7 @@ const STAGE_BY_STEP: Record<OnboardingStepId, WizardStage> = {
     "activate.openai": "connect",
     "activate.notifications": "connect",
     "activate.meta": "connect",
+    "activate.meta-capi": "connect",
     "activate.waiting": "connect",
 };
 
@@ -129,6 +141,7 @@ export const connectRequirementForStepId = (stepId: OnboardingRouteId): ConnectR
     if (stepId === "activate.openai") return "openaiBot";
     if (stepId === "activate.notifications") return "notifications";
     if (stepId === "activate.meta") return "metaAds";
+    if (stepId === "activate.meta-capi") return "metaCapi";
     return null;
 };
 
@@ -136,6 +149,7 @@ export const stepIdForConnectRequirement = (key: ConnectRequirementKey): Onboard
     if (key === "emailCalendar") return "activate.google";
     if (key === "openaiBot") return "activate.openai";
     if (key === "notifications") return "activate.notifications";
+    if (key === "metaCapi") return "activate.meta-capi";
     return "activate.meta";
 };
 

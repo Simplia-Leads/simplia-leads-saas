@@ -1,13 +1,14 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
-import { AlertCircle, CheckCircle2, ChevronRight, CirclePlus, Loader2, RefreshCw, Save, Sparkles } from "lucide-react";
+import { AlertCircle, BarChart3, Bot, CheckCircle2, ChevronLeft, ChevronRight, Loader2, Mail, RefreshCw, Save, Sparkles, Target } from "lucide-react";
 import { toast } from "sonner";
 import { useAuth } from "@/context/useAuth";
 import { fetchNotificationSettings, saveNotificationSettings, type OrganizationNotificationSettings } from "@/infrastructure/supabase/OrganizationSettingsClient";
 import { getIntegrationsStatus, requestActivation, saveGoogleCalendarCredential, saveMicrosoftCredential, savePendingMetaAds, savePendingMetaCapi, setIntegrationProviders, type OrganizationIntegrationsStatus } from "@/infrastructure/supabase/OrganizationIntegrationsClient";
 import { MetaWhatsAppAttributionInfo } from "@/components/meta/MetaWhatsAppAttributionInfo";
 import { IntegrationGuideButton } from "@/shared/ui/integration-guide/IntegrationGuideButton";
+import { SubStepNav } from "@/shared/ui/onboarding/SubStepNav";
 import { StepFrame } from "@/features/onboarding-bre/ui/shared/StepFrame";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
@@ -23,6 +24,7 @@ import { buildConnectStepRequirements, connectStepProgress, buildGoogleCalendarA
 import { LoadingOverlay, toSpanishError } from "@/features/onboarding-bre/ui/shared/wizardShared";
 import { N8nBotWebhookCard } from "@/features/onboarding-bre/ui/admin/aiBrainReview";
 import {
+    CONNECT_SLIDE_ROUTE_IDS,
     connectRequirementForStepId,
     stepIdForConnectRequirement,
     type OnboardingRouteId,
@@ -256,47 +258,6 @@ export const NotificationEmailsCard = ({
     );
 };
 
-export const AccordionStepCard = ({
-    label,
-    isDone,
-    isActive,
-    isOptional = false,
-    onReopen,
-    children,
-}: {
-    label: string;
-    isDone: boolean;
-    isActive: boolean;
-    /** Opcional: se lista siempre plegada, nunca se abre sola ni bloquea el paso. */
-    isOptional?: boolean;
-    onReopen: () => void;
-    children: ReactNode;
-}) => {
-    if (isActive) return <>{children}</>;
-    // Una obligatoria pendiente no se lista: el acordeón ya la abrió arriba.
-    // Una opcional pendiente SÍ, para que el negocio sepa que existe y pueda
-    // configurarla ahora si quiere, sin que le estorbe si no anuncia en Meta.
-    if (!isDone && !isOptional) return null;
-    return (
-        <button
-            type="button"
-            onClick={onReopen}
-            className="flex w-full items-center justify-between rounded-lg border bg-muted/30 px-4 py-3 text-sm transition-colors hover:bg-muted/50"
-        >
-            <span className="flex items-center gap-2 font-medium">
-                {isDone
-                    ? <CheckCircle2 className="h-4 w-4 text-primary" />
-                    : <CirclePlus className="h-4 w-4 text-muted-foreground" />}
-                {label}
-                {isOptional && !isDone ? (
-                    <Badge variant="outline" className="text-[10px] font-normal">Opcional</Badge>
-                ) : null}
-            </span>
-            <span className="text-muted-foreground">{isDone ? "Configurado" : "Configurar"}</span>
-        </button>
-    );
-};
-
 export const ConnectStep = ({
     project,
     routeId,
@@ -339,11 +300,6 @@ export const ConnectStep = ({
         } else if (gcalResult === "error") {
             toast.error("No se pudo conectar Google Calendar y Gmail. Intenta de nuevo.");
         }
-        // Si el paso se había reabierto manualmente antes de ir a Google (para
-        // reconectar), soltar el anclaje al volver — si no, el acordeón se
-        // queda mostrando este paso ya completado en vez de avanzar solo al
-        // siguiente pendiente (ver AccordionStepCard/activeKey más abajo).
-        setManualActiveKey(null);
         const next = new URLSearchParams(searchParams);
         next.delete("gcal");
         setSearchParams(next, { replace: true });
@@ -359,7 +315,6 @@ export const ConnectStep = ({
         } else if (microsoftResult === "error") {
             toast.error("No se pudo conectar Microsoft 365. Intenta de nuevo.");
         }
-        setManualActiveKey(null);
         const next = new URLSearchParams(searchParams);
         next.delete("ms");
         setSearchParams(next, { replace: true });
@@ -412,22 +367,9 @@ export const ConnectStep = ({
     // en Meta, desde /integraciones cuando quiera.
     const progress = connectStepProgress(requirements);
     const clientIntegrationsDone = progress.complete;
-    const [manualActiveKey, setManualActiveKey] = useState<string | null>(null);
-    // El acordeón avanza solo por las obligatorias; una opcional únicamente se
-    // abre si el negocio la pulsa a propósito.
     const firstRequiredPending = requirements.find((item) => !item.optional && !item.done)?.key ?? null;
-    const requestedRequirement = connectRequirementForStepId(routeId);
-    const requestedItem = requestedRequirement ? requirements.find((item) => item.key === requestedRequirement) : null;
-    const requestedMetaItem = routeId === "activate.meta"
-        ? requirements.find((item) => item.optional && !item.done) ?? requirements.find((item) => item.key === "metaAds")
-        : null;
-    const activeKey = manualActiveKey
-        ?? firstRequiredPending
-        ?? requestedMetaItem?.key
-        ?? (requestedItem && (!requestedItem.done || requestedItem.optional) ? requestedItem.key : null);
     const handleStepSaved = () => {
         invalidateStatus();
-        setManualActiveKey(null);
     };
 
     // El gate central se refresca solo cuando el servidor confirma acceso
@@ -451,17 +393,10 @@ export const ConnectStep = ({
     }, [clientIntegrationsDone, dashboardActive, isPlatformAdmin, routeId]);
 
     useEffect(() => {
-        if (isPlatformAdmin || manualActiveKey || statusQuery.isLoading || !status) return;
+        if (isPlatformAdmin || statusQuery.isLoading || !status) return;
         const activationAlreadyPending = !isAdminViewingAs && accessState?.status === "activation_pending";
-        const nextRoute: OnboardingRouteId = activationAlreadyPending
-            ? "activate.waiting"
-            : !clientIntegrationsDone && firstRequiredPending
-            ? stepIdForConnectRequirement(firstRequiredPending)
-            : clientIntegrationsDone && routeId !== "activate.meta" && routeId !== "activate.waiting"
-                ? "activate.meta"
-                : routeId;
-        if (nextRoute !== routeId) onRouteChange(nextRoute, { replace: true });
-    }, [accessState?.status, clientIntegrationsDone, firstRequiredPending, isAdminViewingAs, isPlatformAdmin, manualActiveKey, onRouteChange, routeId, status, statusQuery.isLoading]);
+        if (activationAlreadyPending && routeId !== "activate.waiting") onRouteChange("activate.waiting", { replace: true });
+    }, [accessState?.status, isAdminViewingAs, isPlatformAdmin, onRouteChange, routeId, status, statusQuery.isLoading]);
 
     if (isPlatformAdmin) {
         // Vista para Simplia: aquí no hay nada que llenar — las credenciales
@@ -621,39 +556,150 @@ export const ConnectStep = ({
             onConnect={handleConnectMicrosoft}
         />
     );
-    const stepBodies: Record<string, ReactNode> = {
-        metaAds: <MetaAdsCard configured={metaAdsConfigured} onSaved={handleStepSaved} />,
-        metaCapi: <MetaCapiCard project={project} adsConfigured={metaAdsConfigured} configured={metaCapiConfigured} onSaved={handleStepSaved} />,
-        emailCalendar: (
-            <EmailCalendarSetupPanel
-                objective={objective}
-                googleConnected={googleCalendarConfigured}
-                microsoftConnected={microsoftConfigured}
-                emailProvider={emailProvider}
-                calendarProvider={calendarProvider}
-                googleCard={googleIntegrationCard}
-                microsoftCard={microsoftIntegrationCard}
-                onChangeProviders={async (providers) => {
-                    await setIntegrationProviders(providers);
-                    handleStepSaved();
-                }}
-            />
-        ),
-        openaiBot: <OpenAiBotKeyCard configured={openaiBotConfigured} onSaved={handleStepSaved} />,
-        notifications: (
-            <NotificationEmailsCard
-                organizationId={organizationId ?? null}
-                initial={notifQuery.data ?? null}
-                onSaved={() => {
-                    queryClient.invalidateQueries({ queryKey: notifQueryKey });
-                    handleStepSaved();
-                }}
-            />
-        ),
+    const slideRoutes: readonly OnboardingRouteId[] = CONNECT_SLIDE_ROUTE_IDS;
+    const activeSlideIndex = Math.max(0, slideRoutes.indexOf(routeId));
+    const previousSlide = activeSlideIndex > 0 ? slideRoutes[activeSlideIndex - 1] : null;
+    const nextSlide = activeSlideIndex < slideRoutes.length - 1 ? slideRoutes[activeSlideIndex + 1] : null;
+    const activeRequirementKey = connectRequirementForStepId(routeId);
+    const activeRequirement = requirements.find((item) => item.key === activeRequirementKey) ?? null;
+    const currentRequiredDone = activeRequirement?.optional !== false || activeRequirement.done;
+    const navItems = [
+        { key: "activate.google", label: objective === "meetings" ? "Correo y agenda" : "Correo de confirmaciones", done: requirements.find((item) => item.key === "emailCalendar")?.done },
+        { key: "activate.openai", label: "Respuestas del bot", done: openaiBotConfigured },
+        { key: "activate.notifications", label: "Correos de avisos", done: notificationsConfigured },
+        { key: "activate.meta", label: "Meta Ads", done: metaAdsConfigured },
+        { key: "activate.meta-capi", label: "Meta CAPI", done: metaCapiConfigured },
+        { key: "activate.waiting", label: "Activación", done: dashboardActive },
+    ];
+    const goNext = () => {
+        if (!nextSlide) return;
+        if (routeId === "activate.meta-capi" && !clientIntegrationsDone && firstRequiredPending) {
+            onRouteChange(stepIdForConnectRequirement(firstRequiredPending));
+            return;
+        }
+        onRouteChange(nextSlide);
     };
+    const slideBody = (() => {
+        if (routeId === "activate.google") {
+            return (
+                <div className="space-y-4">
+                    <Card className="border-primary/20 bg-primary/5 shadow-card">
+                        <CardHeader>
+                            <div className="flex items-start gap-3">
+                                <Mail className="mt-1 h-5 w-5 flex-none text-primary" aria-hidden />
+                                <div>
+                                    <CardTitle>{objective === "meetings" ? "Conecta el correo y la agenda de tus reuniones" : "Conecta el correo de tus confirmaciones"}</CardTitle>
+                                    <CardDescription className="mt-2 leading-6">
+                                        {objective === "meetings"
+                                            ? "Elige la cuenta desde la que saldrán los correos y si tus reuniones se crearán en Google Calendar con Google Meet o en Microsoft Calendar con Teams. Las confirmaciones también llegarán al correo conectado."
+                                            : "Elige la cuenta desde la que tu asistente enviará las confirmaciones de citas. Para citas presenciales solo configuramos el correo: no necesitas conectar Meet ni Teams."}
+                                    </CardDescription>
+                                </div>
+                            </div>
+                        </CardHeader>
+                    </Card>
+                    <EmailCalendarSetupPanel
+                        objective={objective}
+                        googleConnected={googleCalendarConfigured}
+                        microsoftConnected={microsoftConfigured}
+                        emailProvider={emailProvider}
+                        calendarProvider={calendarProvider}
+                        googleCard={googleIntegrationCard}
+                        microsoftCard={microsoftIntegrationCard}
+                        onChangeProviders={async (providers) => {
+                            await setIntegrationProviders(providers);
+                            handleStepSaved();
+                        }}
+                    />
+                </div>
+            );
+        }
+        if (routeId === "activate.openai") {
+            return (
+                <div className="space-y-4">
+                    <Card className="border-primary/20 bg-primary/5 shadow-card">
+                        <CardHeader>
+                            <div className="flex items-start gap-3">
+                                <Bot className="mt-1 h-5 w-5 flex-none text-primary" aria-hidden />
+                                <div><CardTitle>Conecta las respuestas de tu bot</CardTitle><CardDescription className="mt-2 leading-6">Esta clave sirve para que tu asistente pueda responder las conversaciones de tus clientes.</CardDescription></div>
+                            </div>
+                        </CardHeader>
+                    </Card>
+                    <OpenAiBotKeyCard configured={openaiBotConfigured} onSaved={handleStepSaved} />
+                </div>
+            );
+        }
+        if (routeId === "activate.notifications") {
+            return (
+                <div className="space-y-4">
+                    <Card className="border-primary/20 bg-primary/5 shadow-card">
+                        <CardHeader>
+                            <div className="flex items-start gap-3">
+                                <Mail className="mt-1 h-5 w-5 flex-none text-primary" aria-hidden />
+                                <div><CardTitle>Elige dónde quieres recibir los avisos</CardTitle><CardDescription className="mt-2 leading-6">Aquí defines a qué correos del negocio avisamos cuando un cliente pide ayuda, ocurre un error o se cancela una cita o reunión.</CardDescription></div>
+                            </div>
+                        </CardHeader>
+                    </Card>
+                    <NotificationEmailsCard
+                        organizationId={organizationId ?? null}
+                        initial={notifQuery.data ?? null}
+                        onSaved={() => {
+                            queryClient.invalidateQueries({ queryKey: notifQueryKey });
+                            handleStepSaved();
+                        }}
+                    />
+                </div>
+            );
+        }
+        if (routeId === "activate.meta") {
+            return (
+                <div className="space-y-4">
+                    <Card className="border-primary/20 bg-primary/5 shadow-card">
+                        <CardHeader>
+                            <div className="flex items-start gap-3">
+                                <BarChart3 className="mt-1 h-5 w-5 flex-none text-primary" aria-hidden />
+                                <div><CardTitle>Trae tus campañas de Meta al dashboard</CardTitle><CardDescription className="mt-2 leading-6">Meta Ads Insights es opcional. Si lo conectas, podrás consultar el rendimiento de tus campañas y anuncios dentro del dashboard.</CardDescription></div>
+                            </div>
+                        </CardHeader>
+                    </Card>
+                    <MetaAdsCard configured={metaAdsConfigured} onSaved={handleStepSaved} />
+                </div>
+            );
+        }
+        if (routeId === "activate.meta-capi") {
+            return (
+                <div className="space-y-4">
+                    <Card className="border-primary/20 bg-primary/5 shadow-card">
+                        <CardHeader>
+                            <div className="flex items-start gap-3">
+                                <Target className="mt-1 h-5 w-5 flex-none text-primary" aria-hidden />
+                                <div><CardTitle>Devuelve a Meta los resultados de tus anuncios</CardTitle><CardDescription className="mt-2 leading-6">Meta CAPI es opcional. Sirve para avisar a Meta cuando un lead agenda o compra y así medir mejor qué anuncios generan resultados.</CardDescription></div>
+                            </div>
+                        </CardHeader>
+                    </Card>
+                    <MetaCapiCard project={project} adsConfigured={metaAdsConfigured} configured={metaCapiConfigured} onSaved={handleStepSaved} />
+                </div>
+            );
+        }
+        return (
+            <Card className="shadow-card">
+                <CardHeader><CardTitle>Revisa lo obligatorio antes de activar</CardTitle><CardDescription>Las conexiones de Meta son opcionales. Para solicitar la activación sí necesitamos el correo, la clave para las respuestas del bot y los correos de avisos.</CardDescription></CardHeader>
+                <CardContent className="space-y-3">
+                    {requirements.map((item) => (
+                        <div key={item.key} className="flex min-h-11 items-center justify-between gap-3 rounded-xl border px-4 py-3 text-sm">
+                            <span className="font-medium text-[#071D4F]">{item.label}{item.optional ? " (opcional)" : ""}</span>
+                            <span className={item.done ? "text-emerald-700" : "text-muted-foreground"}>{item.done ? "Configurado" : item.optional ? "Puedes omitirlo" : "Pendiente"}</span>
+                        </div>
+                    ))}
+                </CardContent>
+            </Card>
+        );
+    })();
 
     return (
-        <StepFrame>
+        <StepFrame wide showExample={false} copy={{
+            purpose: "Avanza una conexión a la vez. En cada pantalla te explicamos por qué la pedimos y qué parte del asistente o del dashboard habilita.",
+        }}>
         <div className="space-y-6 animate-fade-in">
             <div>
                 <p className="text-sm text-muted-foreground">
@@ -666,41 +712,25 @@ export const ConnectStep = ({
                 </div>
             </div>
 
-            {isPlatformAdmin && <N8nBotWebhookCard project={project} />}
+            <SubStepNav current={routeId} items={navItems} onSelect={(key) => onRouteChange(key as OnboardingRouteId)} />
 
-            {requirements.map((item) => (
-                <AccordionStepCard
-                    key={item.key}
-                    label={item.label}
-                    isDone={item.done}
-                    isActive={activeKey === item.key}
-                    isOptional={item.optional}
-                    onReopen={() => setManualActiveKey(item.key)}
-                >
-                    {stepBodies[item.key]}
-                </AccordionStepCard>
-            ))}
+            {slideBody}
 
-            <p className="text-sm text-muted-foreground">
-                Meta Ads Insights y Meta CAPI son opcionales: solo sirven si anuncias en Meta, y puedes configurarlos
-                cuando quieras desde <strong>Integraciones</strong> una vez tengas tu dashboard activo.
-            </p>
-
-            {clientIntegrationsDone && routeId === "activate.meta" && (
-                <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-primary/20 bg-primary/5 p-4">
-                    <div>
-                        <p className="font-semibold text-[#071D4F]">Meta es opcional</p>
-                        <p className="text-sm text-muted-foreground">Puedes conectarlo ahora o continuar sin Meta y hacerlo después desde Integraciones.</p>
-                    </div>
-                    <Button type="button" className="min-h-11" onClick={() => onRouteChange("activate.waiting")}>
-                        {metaAdsConfigured || metaCapiConfigured ? "Continuar a activación" : "Omitir Meta y activar"}
-                        <ChevronRight className="ml-2 h-4 w-4" />
-                    </Button>
+            <div className="flex flex-wrap items-center justify-between gap-3">
+                <Button type="button" variant="outline" className="min-h-11" disabled={!previousSlide} onClick={() => previousSlide && onRouteChange(previousSlide)}>
+                    <ChevronLeft className="mr-1 h-4 w-4" />Anterior
+                </Button>
+                <div className="flex flex-col items-end gap-1">
+                    {missingLabel && <p className="text-sm text-muted-foreground" role="status">{missingLabel}</p>}
+                    {nextSlide && (
+                        <Button type="button" size="lg" className="min-h-12" disabled={!currentRequiredDone} onClick={goNext}>
+                            {routeId === "activate.meta-capi"
+                                ? clientIntegrationsDone ? (metaAdsConfigured || metaCapiConfigured ? "Continuar a activación" : "Omitir Meta y activar") : `Completar ${progress.missingLabels[0]}`
+                                : routeId === "activate.meta" && !metaAdsConfigured ? "Omitir Meta Ads" : "Continuar"}
+                            <ChevronRight className="ml-2 h-4 w-4" />
+                        </Button>
+                    )}
                 </div>
-            )}
-
-            <div className="flex justify-end">
-                <p className="text-sm text-muted-foreground" role="status">{missingLabel}</p>
             </div>
         </div>
         </StepFrame>

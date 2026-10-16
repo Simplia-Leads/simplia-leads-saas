@@ -4,6 +4,7 @@
  * docs/onboarding-cliente/REDISENO_ONBOARDING_UI_UX.md.
  */
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import createJiti from "jiti";
 
 const jiti = createJiti(import.meta.url);
@@ -15,14 +16,16 @@ const draft = jiti("../../src/features/onboarding-bre/model/stepDraft.ts");
 const calc = jiti("../../src/domain/business/salesMetricCalculators.ts");
 const recommendations = jiti("../../src/features/onboarding-bre/model/qualifyingRecommendations.ts");
 const qualifying = jiti("../../src/domain/bre/qualifyingTree.ts");
+const wizardSource = readFileSync(new URL("../../src/features/onboarding-bre/ui/ProjectWizard.tsx", import.meta.url), "utf8");
+const generateSource = readFileSync(new URL("../../src/features/onboarding-bre/ui/steps/GenerateStep.tsx", import.meta.url), "utf8");
 
-// --- Customer progress has exactly three parts. Welcome and technical review
-// deliberately live outside it.
+// --- Customer progress has exactly three parts. Welcome lives outside it;
+// technical review belongs to Funnel but is filtered out for non-admins.
 assert.deepEqual(parts.ONBOARDING_PARTS.map((p) => p.label), ["Tu negocio", "Tu embudo de ventas", "Conecta y activa"]);
 const grouped = parts.ONBOARDING_PARTS.flatMap((p) => p.stages);
-assert.deepEqual(grouped, parts.WIZARD_STAGE_ORDER.filter((stage) => !["before_start", "review"].includes(stage)), "customer parts keep every customer stage once");
+assert.deepEqual(grouped, parts.WIZARD_STAGE_ORDER.filter((stage) => stage !== "before_start"), "parts keep every guided stage once");
 assert.equal(grouped.includes("before_start"), false, "welcome is outside progress");
-assert.equal(grouped.includes("review"), false, "technical review is outside customer progress");
+assert.equal(grouped.includes("review"), true, "technical review is the admin-only final funnel step");
 for (const stage of parts.WIZARD_STAGE_ORDER) {
     const copy = ONBOARDING_STEP_COPY[stage];
     assert.ok(copy, `${stage} has copy`);
@@ -38,6 +41,14 @@ assert.equal(parts.isStageApplicable("locations", { visibleStages: business, obj
 assert.equal(parts.isStageApplicable("locations", { visibleStages: business, objective: "appointments" }), true);
 assert.equal(parts.isStageApplicable("locations", { visibleStages: business, objective: null }), true, "before choosing, Sedes is still a possible step");
 assert.equal(parts.isStageApplicable("review", { visibleStages: business, objective: null }), false);
+assert.equal(parts.isStageApplicable("review", { visibleStages: all, objective: null }), true, "platform admins see technical review inside the funnel");
+assert.equal(parts.canSeeTechnicalReview("platform_admin"), true, "view-as does not remove the real admin role");
+for (const role of ["company_owner", "company_admin", "project_admin", "operator", "viewer", "marketing", null]) {
+    assert.equal(parts.canSeeTechnicalReview(role), false, `${role} cannot see technical review`);
+}
+assert.match(wizardSource, /const isPlatformAdmin = canSeeTechnicalReview\(role\)/, "wizard gates review by real role, not view-as state");
+assert.match(generateSource, /const isTechnicalReviewer = canSeeTechnicalReview\(role\)/, "generation routes admins to technical review");
+assert.doesNotMatch(wizardSource, /stage !== "review"/, "the funnel header remains visible while technical review is active");
 const funnel = parts.ONBOARDING_PARTS[1];
 assert.equal(funnel.stages[0], "qualifying", "the funnel starts by deciding what to ask before scheduling");
 assert.equal(parts.applicableStagesForPart(funnel, { visibleStages: business, objective: "meetings" }).includes("locations"), false);
@@ -45,6 +56,11 @@ assert.deepEqual(
     parts.applicableStagesForPart(funnel, { visibleStages: business, objective: "meetings" }),
     ["qualifying", "objective", "agenda", "lead_fields", "style", "generate"],
     "online meetings omit locations but keep schedule and lead data",
+);
+assert.deepEqual(
+    parts.applicableStagesForPart(funnel, { visibleStages: all, objective: "meetings" }),
+    ["qualifying", "objective", "agenda", "lead_fields", "style", "generate", "review"],
+    "admin funnel adds technical review after generation",
 );
 
 // --- Statuses: current wins, then done, then locked; qualifying is the optional one.
@@ -128,7 +144,13 @@ assert.equal(journey.isOnboardingRouteApplicable("funnel.locations", "meetings")
 assert.equal(journey.isOnboardingRouteApplicable("funnel.locations", "appointments"), true);
 assert.equal(journey.isOnboardingRouteApplicable("funnel.schedule", "meetings"), true);
 assert.equal(journey.connectRequirementForStepId("activate.notifications"), "notifications");
-assert.equal(journey.stepIdForConnectRequirement("metaCapi"), "activate.meta");
+assert.equal(journey.connectRequirementForStepId("activate.meta-capi"), "metaCapi");
+assert.equal(journey.stepIdForConnectRequirement("metaCapi"), "activate.meta-capi");
+assert.deepEqual(
+    journey.CONNECT_SLIDE_ROUTE_IDS,
+    ["activate.google", "activate.openai", "activate.notifications", "activate.meta", "activate.meta-capi", "activate.waiting"],
+    "connections are presented as six ordered slides",
+);
 
 const progressValues = new Map();
 global.window = {
