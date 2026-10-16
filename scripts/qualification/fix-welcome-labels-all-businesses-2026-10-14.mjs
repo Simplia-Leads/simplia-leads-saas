@@ -326,7 +326,7 @@ const matchCatalogItems = (text) => {
 };
 const currentFolded = catalogFold(currentMessage);
 const wantsCatalogList = catalogItems.length > 0
-  && /\b(?:que|cuales)\s+(?:productos|servicios|seguros|planes|opciones|tratamientos|paquetes|cursos)\b|\bque (?:venden|ofrecen|tienen|manejan)\b|\b(?:catalogo|lista de (?:productos|servicios|precios)|sus productos|sus servicios|todos los (?:productos|servicios))\b/.test(currentFolded);
+  && /\b(?:que|cuales)\s+(?:productos|servicios|seguros|planes|opciones|tratamientos|paquetes|cursos)\b|\bque (?:venden|vende|ofrecen|ofrece|tienen|manejan|maneja)\b|\b(?:catalogo|lista de (?:productos|servicios|precios)|sus productos|sus servicios|todos los (?:productos|servicios))\b/.test(currentFolded);
 let catalogListBody = '';
 let catalogListLine = '';
 if (wantsCatalogList) {
@@ -727,7 +727,9 @@ if (runtime.firstContact === true && (runtime.firstKind === 'intent' || runtime.
   } else {
     // Re-applicable: refresh the block inserted by a previous version of this step.
     const start = buildCatalog.indexOf('// CATALOG_TURN_2026_10_14');
-    const end = buildCatalog.indexOf('// TURN_CONTEXT_2026_10_14:', start);
+    // The catalogue block ends where the 2026-10-15 scheduling block (step 4j) begins, if present.
+    const schedulingAt = buildCatalog.indexOf('// SCHEDULING_RULES_2026_10_15', start);
+    const end = schedulingAt > -1 ? schedulingAt : buildCatalog.indexOf('// TURN_CONTEXT_2026_10_14:', start);
     assert(start > 0 && end > start, `${file}: catalog block not found`);
     node('BOT_BUILD_REQUEST').parameters.jsCode = buildCatalog.slice(0, start) + CATALOG_TURN_JS + buildCatalog.slice(end);
   }
@@ -771,6 +773,144 @@ if (catalogTurnParse.wantsCatalogList && catalogTurnParse.catalogListBody) {
   const askedAt = answerLines.findIndex((line, index) => index > 0 && /\?[\s\p{Extended_Pictographic}️]*$/u.test(line.trim()));
   if (askedAt > 0) output = answerLines.slice(0, askedAt).join('\n').trim();
 `, 'parse trim model questions');
+  }
+
+  // 4j) Audit of the 2026-10-15 live tests (docs/qualification/CONVERSACIONES_Y_DERIVACIONES_2026-10-13.md).
+  const reply4j = node('QUALIFICATION_DIRECT_REPLY');
+  if (!reply4j.parameters.jsCode.includes('LOPD_2026_10_15')) {
+    let next = reply4j.parameters.jsCode;
+    const greetAnchor = next.match(/const greet = [^\n]*\n/);
+    assert(greetAnchor, `${file}: greet line not found`);
+    next = next.replace(greetAnchor[0], greetAnchor[0] + String.raw`// LOPD_2026_10_15: aviso de protección de datos, una sola vez (lo decide el runtime).
+function lopdText(name) {
+  let prompt = '';
+  try { prompt = String($('RENDER_PROMPT_FROM_DB').first().json.compiled_prompt || ''); } catch (e) { prompt = ''; }
+  const match = prompt.match(/Plantilla:\nPLANTILLA_LOPDP\n([\s\S]*?)(?=\n\s*\n)/);
+  const raw = (match ? match[1] : '').replace(/\\n/g, '\n').trim();
+  const fallback = '🔒 Al compartir sus datos, acepta que sean tratados conforme a la ley de protección de datos personales. Puede solicitar su acceso, corrección o eliminación en cualquier momento.';
+  return (raw || fallback).replace(/\[nombre\]/gi, name || '').replace(/\s+!/g, '!').replace(/[ \t]{2,}/g, ' ').trim();
+}
+const lopdLine = r.lopd === true ? lopdText(firstName ? firstName.charAt(0).toUpperCase() + firstName.slice(1).toLowerCase() : '') : '';
+const transitionLine = r.transition === true
+  ? 'Perfecto. Para coordinar su ' + (r.objective === 'appointments' ? 'cita' : 'reunión') + ' con un asesor' + (r.product ? ' sobre ' + r.product : '') + ', necesito algunos datos.'
+  : '';
+`);
+    next = replaceOnce(next, "} else if (r.action === 'ask' || r.action === 'clarify' || r.action === 'ask_priority') {",
+      String.raw`} else if (r.action === 'explain_question') {
+  output = ['Claro, le explico 😊 Con esta pregunta conocemos qué le interesa para orientarle mejor y preparar ' + (r.objective === 'appointments' ? 'su cita' : 'su reunión') + ' con la opción adecuada. Puede responder con el número o con sus propias palabras.',
+    String(q.text || ''), (q.options || []).map((label) => '• ' + label).join('\n')].filter(Boolean).join('\n\n');
+} else if (r.action === 'ask' || r.action === 'clarify' || r.action === 'ask_priority') {`, 'reply explain question');
+    next = replaceOnce(next, "    greet, r.error || '', r.field?.question || 'Para continuar necesito un dato más.']",
+      "    greet, lopdLine, r.notice || '', transitionLine, r.error || '', r.prompt || r.field?.question || 'Para continuar necesito un dato más.']",
+      'reply ask_field parts');
+    next = replaceOnce(next, "? firstOpening : '', greet, prefix,", "? firstOpening : '', greet, lopdLine, prefix,", 'reply ask lopd');
+    reply4j.parameters.jsCode = next;
+  }
+  const build4j = node('BOT_BUILD_REQUEST').parameters.jsCode;
+  if (!build4j.includes('SCHEDULING_RULES_2026_10_15')) {
+    const isMeetings = flow === 'reuniones';
+    let next = replaceOnce(build4j, '// TURN_CONTEXT_2026_10_14:', String.raw`// SCHEDULING_RULES_2026_10_15: resumen y confirmación, horarios legibles, fechas y horas,
+// invitación a agendar y datos que no se piden dos veces (auditoría del 15-oct).
+const lastAssistantText = (() => {
+  const row = [...history].reverse().find((item) => (item.message || {}).type === 'ai');
+  const m = row ? row.message : {};
+  return String((m.data && m.data.content) || m.content || '');
+})();
+const currentPlain = String(currentMessage).normalize('NFD').replace(/[̀-ͯ]/g, '').trim().toLowerCase();
+const confirmsBooking = /^(?:si|sip|claro|dale|ok|okay|de acuerdo|confirmo|confirmado|perfecto|correcto|esta bien|listo|asi es|por favor|si,? confirmo|si,? por favor)\b/.test(currentPlain);
+const summaryAsked = /(?:confirmo|confirmamos|agendamos|desea que (?:la|lo) agend)[^?]*\?/i.test(lastAssistantText);
+const slotsPreview = freeSlotDays.slice(0, 2).map((day) => '📅 ' + day.label.charAt(0).toUpperCase() + day.label.slice(1)
+  + '\n' + (day.slots || []).slice(0, 6).map((slot) => '• ' + slot).join('\n')).join('\n\n');
+const bookingNoun = runtime.objective === 'appointments' ? 'cita' : 'reunión';
+const schedulingLine = runtime.stage === 'enforce' && runtime.action === 'ready_to_book'
+  ? ['PASOS PARA AGENDAR (obligatorios):',
+    '1) Al ofrecer horarios usa este formato: cada hora en su propia línea, máximo 6 horas por día y 2 días, y termina con «Si prefiere otro día u hora, dígamelo y lo reviso.». Nunca pongas muchas horas en una sola línea ni escribas rangos como «de 09:00 a 16:30». Con los horarios reales:\n' + slotsPreview,
+    '2) Si el cliente dice «la próxima semana» y luego un día de la semana, es el día de esa semana; si la fecha es ambigua, pregunta cuál. Si pide una hora que no está en la lista (por ejemplo 9:45), ofrece las dos horas libres más cercanas de ese mismo día. Vale la última elección válida del cliente.',
+    '3) Cuando el cliente elija un día y una hora libres, responde con un resumen breve (fecha, hora, nombre y correo) y pregunta «¿Confirmo su ' + bookingNoun + '?». No preguntes por la plataforma ni pidas otras confirmaciones.',
+    '4) Cuando el cliente confirme, responde de inmediato con la plantilla de confirmación completa.'].join('\n')
+  : '';
+const confirmedLine = runtime.stage === 'enforce' && runtime.action === 'ready_to_book' && summaryAsked && confirmsBooking
+  ? 'EL CLIENTE YA CONFIRMÓ el día y la hora del resumen anterior: responde AHORA con la plantilla de confirmación completa con esos datos. No hagas más preguntas.'
+  : '';
+const noDataAskLine = runtime.stage === 'enforce' && runtime.field && ['answer_catalog', 'welcome_answer'].includes(runtime.action)
+  ? 'No pidas ningún dato personal en tu respuesta: el sistema añade la pregunta del dato pendiente.' : '';
+const ctaLine = runtime.reason !== 'booked' && runtime.status !== 'handoff' && !runtime.question && !runtime.field
+  && (runtime.action === 'disabled' || (runtime.stage === 'enforce' && runtime.action === 'answer_catalog'))
+  && !/(agend|reuni|cita)/i.test(lastAssistantText)
+  ? 'Después de responder, si el cliente todavía no ha agendado, invítale en una sola frase a ${isMeetings ? 'agendar una reunión con un asesor' : 'agendar una cita'} para ver su caso (sin insistir si ya lo rechazó).' : '';
+const virtualLine = ${isMeetings ? "'Las reuniones son virtuales (videollamada): si preguntan por ubicación, sede, parqueadero o atención presencial, explícalo así, salvo que el FAQ o la información del negocio digan otra cosa. Nunca inventes direcciones, sedes ni horarios.'" : "''"};
+// TURN_CONTEXT_2026_10_14:`, 'build scheduling rules');
+    next = replaceOnce(next, '  catalogDetailLine,\n].filter(Boolean)',
+      '  catalogDetailLine,\n  schedulingLine,\n  confirmedLine,\n  noDataAskLine,\n  ctaLine,\n  virtualLine,\n].filter(Boolean)', 'build scheduling use');
+    node('BOT_BUILD_REQUEST').parameters.jsCode = next;
+  }
+  const parse4j = node('BOT_PARSE_RESPONSE').parameters.jsCode;
+  if (!parse4j.includes('BOOKING_CONFIRMATION_2026_10_15')) {
+    let next = parse4j.replace("if (runtime.stage === 'enforce' && runtime.action === 'ready_to_book') {\n  output = output.split(",
+      "if (runtime.stage === 'enforce' && (runtime.action === 'ready_to_book' || (runtime.field && !runtime.fieldPrompt))) {\n  output = output.split(");
+    const lastReturn = 'return [{ json: { output } }];';
+    const at = next.lastIndexOf(lastReturn);
+    assert(at > 0, `${file}: parse final return not found`);
+    next = next.slice(0, at) + String.raw`// BOOKING_CONFIRMATION_2026_10_15: la LOPD (si no se envió al inicio) va una sola vez antes de la
+// confirmación, y la confirmación avisa de revisar spam.
+if (/(?:ha sido registrad[ao]|ha sido agendad[ao]|qued[oó] (?:agendad|registrad|confirmad))/i.test(output)) {
+  let memoryText = '';
+  try {
+    memoryText = $('BOT_LOAD_MEMORY').all().map((item) => {
+      const m = (item.json && item.json.message) || {};
+      return String((m.data && m.data.content) || m.content || '');
+    }).join('\n');
+  } catch (e) { memoryText = ''; }
+  const plainMemory = memoryText.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+  if (runtime.lopdPending === true && !/proteccion de datos/.test(plainMemory)) {
+    let promptText = '';
+    try { promptText = String($('RENDER_PROMPT_FROM_DB').first().json.compiled_prompt || ''); } catch (e) { promptText = ''; }
+    const lopdMatch = promptText.match(/Plantilla:\nPLANTILLA_LOPDP\n([\s\S]*?)(?=\n\s*\n)/);
+    const lopdRaw = (lopdMatch ? lopdMatch[1] : '').replace(/\\n/g, '\n').replace(/\[nombre\]/gi, '').replace(/\s+!/g, '!').trim();
+    if (lopdRaw) output = lopdRaw + '\n\n' + output;
+  }
+  if (/@|correo|invitaci/i.test(output) && !/spam/i.test(output)) {
+    output += '\n\n📬 Le enviamos la información por correo. Si no la ve en su bandeja de entrada, revise Spam o Correo no deseado y márquela como «No es spam».';
+  }
+}
+` + next.slice(at);
+    node('BOT_PARSE_RESPONSE').parameters.jsCode = next;
+  }
+  // explain_question is answered by QUALIFICATION_DIRECT_REPLY, never by the model
+  // (live QA 2026-10-16: it reached the model because it was not a direct action).
+  const advance4j = node('QUALIFICATION_RUNTIME_ADVANCE');
+  if (!advance4j.parameters.jsCode.includes("'explain_question'")) {
+    advance4j.parameters.jsCode = replaceOnce(advance4j.parameters.jsCode, "const directActions = ['ask', 'clarify',",
+      "const directActions = ['explain_question', 'ask', 'clarify',", 'advance explain direct');
+  }
+  // The meeting confirmation keeps only a whitelist of lines in the chunker; the spam
+  // notice and the LOPD were dropped (live QA 2026-10-16, conversation 67). citas has
+  // no such trimming, so the anchor only exists in reuniones.
+  const chunker4j = node('RESPONSE_CHUNKER_FINAL');
+  const whitelistAnchor = '    // -------------------------\n    // Plataforma de la reunion';
+  if (chunker4j.parameters.jsCode.includes(whitelistAnchor) && !chunker4j.parameters.jsCode.includes('CONFIRMATION_NOTICES_2026_10_16')) {
+    chunker4j.parameters.jsCode = replaceOnce(chunker4j.parameters.jsCode, whitelistAnchor,
+      '    // CONFIRMATION_NOTICES_2026_10_16: aviso de spam y LOPD también en la confirmación.\n'
+      + '    if (normalized.includes("spam") || normalized.includes("proteccion de datos") || normalized.includes("datos personales") || normalized.includes("lopd")) {\n'
+      + '      publicLines.push(line);\n      continue;\n    }\n\n' + whitelistAnchor, 'chunker confirmation notices');
+  }
+  // With a lead field pending, the model must not ask for data itself: the system adds
+  // the one pending question (live QA 2026-10-16: "¿parqueadero?" got two name requests).
+  const parseAsk = node('BOT_PARSE_RESPONSE').parameters.jsCode;
+  if (!parseAsk.includes('FIELD_ASK_DEDUPE_2026_10_16')) {
+    const anchorAsk = "  const field = runtime.field || null;\n";
+    node('BOT_PARSE_RESPONSE').parameters.jsCode = replaceOnce(parseAsk, anchorAsk, anchorAsk + String.raw`  // FIELD_ASK_DEDUPE_2026_10_16: se retira la frase del modelo que pide el mismo dato.
+  if (field && field.question && (runtime.action === 'answer_catalog' || runtime.action === 'welcome_answer')) {
+    const stripped = output
+      .replace(/[^.!?\n]*\b(?:compart\w*|indic\w*|proporcion\w*|facilit\w*|brind\w*|dej\w*|dar\w*|cu[aá]l\s+es)\b[^.!?\n]*\b(?:nombre|apellido|correo|e-?mail|tel[eé]fono|n[uú]mero|celular|ciudad|identificaci[oó]n|c[eé]dula)\b[^.!?\n]*\?[\s\p{Extended_Pictographic}️]*/giu, '')
+      .replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
+    output = stripped; // empty: the fallback below answers "Con gusto le ayudo con eso."
+  }
+`, 'parse field ask dedupe');
+  }
+  const cancelLabel = workflow.nodes.find((item) => item.name === "label 'solicita_informacion'");
+  if (cancelLabel && !String(cancelLabel.parameters.jsonBody || '').includes('CANCEL_KEEPS_INTERESADO')) {
+    cancelLabel.parameters.jsonBody = "={{ /* CANCEL_KEEPS_INTERESADO */ JSON.stringify({ labels: [ ((((($('Webhook').first().json.body || {}).conversation || {}).labels) || []).some(function (label) { return ['interesado', 'cita_agendada', 'tiene_dudas'].indexOf(label) !== -1; }) ? 'interesado' : 'solicita_informacion') ].concat((((($('Webhook').first().json.body || {}).conversation || {}).labels) || []).filter(function (label) { return ['seguimiento_humano', 'cita_agendada_humano', 'venta_exitosa'].indexOf(label) !== -1; })) }) }}";
   }
 
   // 5) Emoji policy in the chunker.

@@ -317,3 +317,71 @@ for (const flow of ['citas', 'reuniones']) {
         });
     }
 }
+
+// 2026-10-15: auditoría de las pruebas en vivo (explicar la pregunta, LOPD una vez, transición, spam, cancelar).
+for (const flow of ['citas', 'reuniones']) {
+    const nodes = load(flow);
+    const BS = String.fromCharCode(92);
+    const prompt = '1. PLANTILLA_LOPDP\nCuándo se activa: x\n\nPlantilla:\nPLANTILLA_LOPDP\n🔒 ¡Recuerde [nombre]! Al registrar sus datos acepta la LOPDP.' + BS + 'n\n\n\nFLUJO';
+    const reply = (runtime) => new AsyncFunction('$input', '$', nodes.get('QUALIFICATION_DIRECT_REPLY').parameters.jsCode)(
+        { first: () => ({ json: runtime }) },
+        lookup({ Variables: { organization_name: 'Prodeseg Test' }, RENDER_PROMPT_FROM_DB: { compiled_prompt: prompt } }),
+    ).then((items) => items[0].json.output);
+    test(`${flow}: no entender la pregunta recibe una explicación con las opciones`, async () => {
+        const text = await reply({ action: 'explain_question', objective: 'meetings',
+            question: { text: '¿Qué le gustaría proteger?', options: ['Vehicular', 'Otro'] } });
+        assert.match(text, /^Claro, le explico/);
+        assert.match(text, /¿Qué le gustaría proteger\?\n\n• Vehicular\n• Otro$/);
+    });
+    test(`${flow}: la LOPD sale una vez tras el nombre y la transición antes de pedir datos`, async () => {
+        const first = await reply({ action: 'ask', greetName: 'jaime cevallos', lopd: true,
+            question: { text: '¿Qué le gustaría proteger?', options: ['Vehicular'] } });
+        assert.match(first, /^Mucho gusto, Jaime\.\n\n🔒 ¡Recuerde Jaime! Al registrar sus datos acepta la LOPDP\.\n\n¿Qué le gustaría proteger\?/);
+        const later = await reply({ action: 'ask', greetName: 'jaime cevallos', lopd: false, question: { text: '¿P1?', options: [] } });
+        assert.doesNotMatch(later, /LOPDP/);
+        const data = await reply({ action: 'ask_field', transition: true, objective: 'meetings', product: 'Seguro de Vida',
+            field: { key: 'phone', question: '¿A qué número le podemos contactar?' } });
+        assert.equal(data, 'Perfecto. Para coordinar su reunión con un asesor sobre Seguro de Vida, necesito algunos datos.\n\n¿A qué número le podemos contactar?');
+        const partial = await reply({ action: 'ask_field', prompt: 'Gracias, Jaime. ¿Me comparte también su apellido?',
+            field: { key: 'full_name', question: 'Para atenderle mejor, ¿me comparte su nombre y apellido?' } });
+        assert.equal(partial, 'Gracias, Jaime. ¿Me comparte también su apellido?', 'sin el pedido duplicado');
+    });
+    test(`${flow}: la confirmación de la reserva avisa de revisar spam y lleva la LOPD si faltaba`, async () => {
+        const out = await new AsyncFunction('$input', '$', nodes.get('BOT_PARSE_RESPONSE').parameters.jsCode)(
+            { first: () => ({ json: { choices: [{ message: { content: '✅ 📅 Listo, Ana. Su reunión ha sido registrada correctamente.\n📩 Invitación enviada a: ana@yahoo.com' } }] } }) },
+            lookup({ Variables: { organization_name: 'Prodeseg' }, RENDER_PROMPT_FROM_DB: { compiled_prompt: prompt },
+                QUALIFICATION_RUNTIME_ADVANCE: { stage: 'enforce', action: 'ready_to_book', lopdPending: true } }));
+        const text = out[0].json.output;
+        assert.match(text, /^🔒 ¡Recuerde! Al registrar sus datos acepta la LOPDP\.\n\n✅ 📅 Listo, Ana/);
+        assert.match(text, /revise Spam o Correo no deseado/);
+    });
+    test(`${flow}: cancelar conserva «interesado» si el lead ya calificó`, () => {
+        const body = nodes.get("label 'solicita_informacion'").parameters.jsonBody;
+        assert.match(body, /CANCEL_KEEPS_INTERESADO/);
+        assert.match(body, /'interesado' : 'solicita_informacion'/);
+    });
+    // 2026-10-16 (QA en vivo): el modelo pedía el nombre además del sistema, y el
+    // recorte de la confirmación de reunión borraba el aviso de spam.
+    test(`${flow}: con un dato pendiente, el pedido del modelo se retira y solo queda el del sistema`, async () => {
+        const out = await new AsyncFunction('$input', '$', nodes.get('BOT_PARSE_RESPONSE').parameters.jsCode)(
+            { first: () => ({ json: { choices: [{ message: { content: 'No necesita desplazarse: las reuniones son virtuales. ¿Me podría compartir su nombre y apellido? 😊' } }] } }) },
+            lookup({ Variables: { organization_name: 'Prodeseg' }, RENDER_PROMPT_FROM_DB: { compiled_prompt: prompt },
+                QUALIFICATION_RUNTIME_ADVANCE: { stage: 'enforce', action: 'answer_catalog',
+                    field: { key: 'full_name', question: 'Para atenderle mejor, ¿me comparte su nombre y apellido?' } } }));
+        const text = out[0].json.output;
+        assert.equal((text.match(/nombre y apellido/g) || []).length, 1, text);
+        assert.match(text, /^No necesita desplazarse: las reuniones son virtuales\./);
+    });
+    if (flow === 'reuniones') test('reuniones: la confirmación conserva el aviso de spam y la LOPD', async () => {
+        // A full meeting confirmation: only this shape triggers the chunker's whitelist trimming.
+        const item = { output: ['✅ 📅 Listo, Ana. Su reunión ha sido registrada correctamente.', '📆 Reunión agendada:',
+            '2026-10-19 a las 09:30, hora de Quito, Ecuador', '🎥 Plataforma: Google Meet', '📩 Invitación enviada a: ana@yahoo.com', '',
+            'Para el equipo:', 'Inicio del evento: 2026-10-19T09:30', 'Fin del evento: 2026-10-19T09:45', 'Descripción: Seguro de Vida', '',
+            '📬 Si no ve el correo, revise Spam o Correo no deseado y márquelo como "No es spam".'].join('\n') };
+        const result = await new AsyncFunction('$json', '$', '$input', nodes.get('RESPONSE_CHUNKER_FINAL').parameters.jsCode)(item,
+            lookup({ Variables: { emoji_mode: 'moderate', calendar_provider: 'google' } }), { first: () => ({ json: item }), all: () => [{ json: item }] });
+        const sent = Object.values(result[0].json).filter(Boolean).join('\n');
+        assert.match(sent, /No es spam/);
+        assert.doesNotMatch(sent, /Para el equipo/, 'el bloque interno sigue fuera');
+    });
+}

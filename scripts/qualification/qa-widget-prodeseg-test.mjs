@@ -116,6 +116,29 @@ if (process.env.QA_SET === 'round3') SCENARIOS.splice(0, SCENARIOS.length,
 // A question that mentions an option is answered (with its ficha), not taken as the answer.
 if (process.env.QA_SET === 'round3k') SCENARIOS.splice(0, SCENARIOS.length,
   { name: 'K3 pregunta que menciona una opción', turns: ['hola', 'Lucía Mora', '¿qué incluye el seguro médico?', '2'] });
+// Audit of the 2026-10-15 manual tests (B01-B20 in CONVERSACIONES_Y_DERIVACIONES_2026-10-13.md).
+// R2 asks for EXACTLY the slot R1 booked (capacity 1): it must be refused with alternatives.
+if (process.env.QA_SET === 'round4') SCENARIOS.splice(0, SCENARIOS.length,
+  { name: 'R1 confusión, dato opcional, pregunta en datos, hotmail, 9:45, resumen y reserva', turns: [
+    'hola', 'Carlos Ruiz', 'pero qué vende o qué', '¿para qué es esto?', 'De vida', 'no',
+    '¿invitación de qué?', 'carlos.ruiz.qa@hotmail.com', 'Quito', 'el lunes 19 a las 9:45', '9:30', 'sí'] },
+  { name: 'R2 cupo ocupado, hora alternativa, reserva y cancelación', turns: [
+    'hola', 'Laura Torres', '2', 'para mí', 'consultas y hospitalización', '0991234567',
+    'laura.torres.qa@yahoo.com', 'Quito', 'el lunes 19 a las 9:30', '10:00', 'sí', 'quiero cancelar mi reunión', '1'] },
+  { name: 'R3 nombre por partes y teléfonos inválidos', turns: [
+    'ola', 'jaime', 'cevallos es mi apellido', 'vehicular', 'unos 20 mil', '0000000000', '098653123656', '0981112233'] },
+  { name: 'R4 negarse a dar el nombre, nuevo saludo y parqueadero', turns: ['hola', 'no', 'hola', '¿tienen parqueadero?'] },
+  { name: 'R5 derivación por respuestas sin sentido y «no quería un asesor»', turns: [
+    'hola', 'Mario Paz', 'asdfg', 'qwert', 'no quería un asesor'] });
+// Retest of what round4 still showed (2026-10-16): explain_question, invalid optional
+// phone asked once then skipped, a phone sent while the e-mail is pending, the spam
+// notice in the confirmation, the singular «qué vende» list and the double field ask.
+if (process.env.QA_SET === 'round5') SCENARIOS.splice(0, SCENARIOS.length,
+  { name: 'S1 explicar, opcional inválido dos veces, teléfono suelto, reserva con spam y cancelación', turns: [
+    'quiero agendar una reunión', 'Pedro Lara', '¿para qué es esto?', 'vehicular', 'unos 15 mil', '1234567', '7654321',
+    '0991234567', 'pedro.lara.qa@outlook.com', 'Guayaquil', 'el martes 20 a las 11', 'sí', 'quiero cancelar mi reunión', '1'] },
+  { name: 'S2 «pero qué vende» en singular', turns: ['hola', 'Sofía Vega', 'pero qué vende'] },
+  { name: 'S3 duda con el nombre pendiente: un solo pedido', turns: ['hola', '¿tienen parqueadero?'] });
 if (process.env.QA_SET === 'emoji') SCENARIOS.splice(0, SCENARIOS.length,
   { name: `E estilo de emojis: ${process.env.EMOJI_LABEL || ''}`, turns: ['hola', process.env.QA_NAME || 'Rosa Paz', '2', '¿cuánto cuesta el seguro médico?'] });
 

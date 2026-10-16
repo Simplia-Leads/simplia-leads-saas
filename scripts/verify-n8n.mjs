@@ -780,6 +780,23 @@ const REGLAS = [
         },
     },
     {
+        id: "§61 auditoría del 15-oct: explicar la pregunta, LOPD una vez, agenda con resumen y spam",
+        ambos: true,
+        porque: "2026-10-15 (N8N_WORKFLOW.md §61): no entender una pregunta filtro se explica (nunca «Otro» ni derivación); la LOPD sale una sola vez (tras el nombre o antes de la confirmación); antes de pedir datos hay una transición; la agenda muestra horarios legibles, resume y confirma antes de reservar; la confirmación avisa de revisar spam; cancelar conserva interesado.",
+        check: (w) => {
+            const reply = nodo(w, "QUALIFICATION_DIRECT_REPLY").parameters.jsCode ?? "";
+            const build = nodo(w, "BOT_BUILD_REQUEST").parameters.jsCode ?? "";
+            const parse = nodo(w, "BOT_PARSE_RESPONSE").parameters.jsCode ?? "";
+            return /LOPD_2026_10_15/.test(reply) && /explain_question/.test(reply) && /transitionLine/.test(reply)
+                && /SCHEDULING_RULES_2026_10_15/.test(build) && /confirmedLine/.test(build)
+                && /BOOKING_CONFIRMATION_2026_10_15/.test(parse) && /No es spam/.test(parse)
+                && /FIELD_ASK_DEDUPE_2026_10_16/.test(parse)
+                && (!/Plataforma de la reunion/.test(nodo(w, "RESPONSE_CHUNKER_FINAL").parameters.jsCode ?? "")
+                    || /CONFIRMATION_NOTICES_2026_10_16/.test(nodo(w, "RESPONSE_CHUNKER_FINAL").parameters.jsCode ?? ""))
+                && /CANCEL_KEEPS_INTERESADO/.test(String(nodo(w, "label 'solicita_informacion'").parameters.jsonBody ?? ""));
+        },
+    },
+    {
         id: "§47 guarda determinista para pregunta bloqueante con respuesta ajena",
         ambos: true,
         porque: "N8N_WORKFLOW.md §46/§47: 3 refuerzos de texto en el prompt estatico no mejoraron de forma medible (~20-33% de acierto) el caso de una pregunta BLOQUEANTE con una respuesta que no encaja. El fix real es esta guarda determinista: QUALIFYING_BLOQUEANTE_NODES + QUALIFYING_ENFORCE_GATE, insertados EN SERIE entre BOT_LOAD_MEMORY y RAG_GATE (nunca como rama paralela — la primera version SI lo hizo, disparo BOT_BUILD_REQUEST dos veces por turno y rompio produccion, revertido de inmediato). BOT_BUILD_REQUEST agrega el texto a un `finalSystemContent` nuevo, nunca reasignando el `systemContent` original (`const` — reasignarlo revento con 'Assignment to constant variable' la primera vez, tambien revertido). Medido en vivo tras el fix: 10 de 10 reformularon bien.",

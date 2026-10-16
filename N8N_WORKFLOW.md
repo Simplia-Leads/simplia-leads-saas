@@ -3437,3 +3437,30 @@ El §58 solo cubría a los negocios con el motor de calificación en `enforce`. 
 - **Cancelar reuniones** (`MEETING_ANCHORS_2026_10_14` + `CANCEL_INTENT_REGEX_2026_10_14`): además de las frases de reuniones, el detector acepta cualquier cierre que pida el número o qué cancelar/eliminar/reprogramar («indique el número de la reunión que desea cancelar»), siempre junto al ancla «sus reuniones/citas agendadas», un listado numerado y Fecha/Hora.
 
 Pruebas: `tests/features/emojiAndCachePolicy.test.mjs`, `tests/features/conversationIdentityLabels.test.mjs`, `tests/features/agendaSlots.test.mjs` y `tests/domain/qualificationIntent.test.mjs`; reglas `verify:n8n` §59 y §60. Parche: `scripts/qualification/fix-welcome-labels-all-businesses-2026-10-14.mjs` (idempotente) y despliegue con `deploy-welcome-labels-all-businesses.mjs` (`BASELINE_DIR` = foto de lo vivo tomada con `fetch`; `curl` en Git Bash truncó la foto de 540 KB y el primer intento falló al parsearla, sin desplegar nada).
+
+## §61 — Auditoría de las pruebas del 15-oct: explicar, LOPD, datos, agenda con resumen y spam · 2026-10-16
+
+Origen: pruebas manuales del 15-oct en Prodeseg Test (conversaciones 58-66), 20 fallos B01-B20. Matriz completa, causas y QA en vivo en `docs/qualification/CONVERSACIONES_Y_DERIVACIONES_2026-10-13.md` § Cuarta ronda. Todo aplica a **todos** los negocios.
+
+**Runtime (`qualification-runtime-api` + `_shared/qualification-intent.ts`):**
+
+- `looksLikeConfusion` → acción nueva **`explain_question`** (respuesta directa, sin modelo): explica la pregunta filtro y repite las opciones. «No entendí» nunca cuenta como intento fallido ni como «Otro»; el clasificador (`_shared/qualification-classifier.ts`) también lo dice.
+- **Derivación reversible:** «no quiero/quería … asesor/ayuda/persona» justo después de una derivación que no vino de elegir una opción → turno `resume` en `commit_qualification_turn` y vuelta a la pregunta.
+- **Nombre por partes:** `parsePersonNameParts`; el nombre suelto se guarda como `full_name_partial` en `lead_request_values` y se combina con el apellido. `titleCaseName` al guardar.
+- **Validaciones** (`validateLeadValue`): correo por forma; teléfono con `normalizePhone(value, country)` (país desde `organization_billing_profiles.tax_id_country` o la zona horaria); identificación 5-20 alfanuméricos; ciudad con letras.
+- **Datos opcionales:** `wantsToDeclineField` los salta; un valor inválido se pide una vez con «Es opcional…» (marca `_invalid_<campo>`) y al segundo se salta. Un mensaje que no es un dato (`looksLikeFieldAttempt` falso) se responde con `answer_catalog` + el mismo dato. Un teléfono válido suelto mientras se pide otro dato se guarda.
+- Banderas nuevas en la respuesta: `lopd` (enviar LOPD tras el nombre), `transition` (primer pedido de datos tras calificar), `lopdPending` (en `ready_to_book`, si aún no se envió), `notice`, `objective`, `product`. Las claves internas `_*` y `full_name_partial` no llegan a `knownFields`.
+
+**n8n (ambos workflows; parche `fix-welcome-labels-all-businesses-2026-10-14.mjs`, paso 4j):**
+
+- `QUALIFICATION_RUNTIME_ADVANCE`: `explain_question` en `directActions` (en la ronda 4 faltaba y la explicación la escribía el modelo).
+- `QUALIFICATION_DIRECT_REPLY` (`LOPD_2026_10_15`): LOPD leída de `PLANTILLA_LOPDP` del prompt publicado (fallback genérico), línea de transición, rama `explain_question`. Orden: apertura, saludo, LOPD, aviso, transición, error, pregunta.
+- `BOT_BUILD_REQUEST` (`SCHEDULING_RULES_2026_10_15`): horarios preformateados en vertical (2 días × 6 horas), reglas de fecha («la próxima semana»), hora fuera del intervalo, resumen + «¿Confirmo su reunión?»; `confirmedLine` (el bot resumió y el cliente confirmó → emitir la plantilla ya); `noDataAskLine`; `ctaLine` (invitar a agendar tras una duda); `virtualLine` (reuniones virtuales).
+- `BOT_PARSE_RESPONSE`: `BOOKING_CONFIRMATION_2026_10_15` (LOPD antes de la confirmación si `lopdPending` y no está en la memoria; aviso de spam). **`FIELD_ASK_DEDUPE_2026_10_16`**: con un dato pendiente, se retira la frase del modelo que pide nombre/correo/teléfono/ciudad/identificación antes de añadir el pedido del sistema (QA: «¿parqueadero?» salía con dos pedidos del nombre).
+- `RESPONSE_CHUNKER_FINAL` (solo reuniones): **`CONFIRMATION_NOTICES_2026_10_16`**. El recorte de la confirmación completa (`isConfirmationMeeting`) conserva solo una lista de líneas reconocidas y borraba el aviso de spam y la LOPD; ahora los conserva. citas no tiene ese recorte.
+- Nodo «label 'solicita_informacion'» de cancelación (`CANCEL_KEEPS_INTERESADO`): vuelve a `interesado` si el lead tenía `interesado`, `tiene_dudas` o `cita_agendada`.
+- Lista del catálogo: el detector acepta también el singular («qué vende», «qué ofrece», «qué maneja»).
+
+**Riesgo conocido sin cambio (B16):** un mensaje que llega después de la espera de agrupación (40 s en Prodeseg Test) lanza su propia ejecución y la respuesta puede llegar un turno tarde.
+
+Pruebas: `tests/domain/qualificationIntent.test.mjs` (confusión, nombre por partes, teléfono, negativa) y `tests/features/conversationIdentityLabels.test.mjs` (explicación, LOPD, transición, spam en la confirmación —que falla con el recorte anterior—, doble pedido, cancelación). Regla `verify:n8n` §61.

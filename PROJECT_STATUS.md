@@ -1681,3 +1681,15 @@ En producción desde el 15-oct-2026 (`main` `a3c253a`, Worker `fa8a5b96`). Solo 
 - **Bugs corregidos de paso**: `capture.mjs` escribía la sesión en la clave anterior a la sesión por pestaña (toda captura automática caía en el login); la vista «Así los pedirá tu asistente» mostraba el negocio de ejemplo a todos; la agenda de reuniones desbordaba sus campos de hora; el botón de borrar pregunta filtro no tenía nombre accesible.
 - **Documentación de cliente puesta al día**: kit SL-ONB-001 v1.4 y guion SL-ONB-002 v1.2 (nombres de pasos nuevos, guías en lugar de Loom y, de paso, Facebook/Instagram/TikTok conectados por el propio negocio desde el 7-oct). Los videos 3-6 del Centro de Ayuda (categoría Onboarding) muestran la interfaz anterior: ver [`docs/help-center/PRODUCCION_DE_VIDEOS.md`](docs/help-center/PRODUCCION_DE_VIDEOS.md) §10.
 - **Hallazgo operativo**: `billing_settings.free_trial.turnstile_required` está en `true` en producción, así que ningún script puede crear una prueba gratuita; las cuentas de prueba se registran a mano en `/register`.
+
+## 47. Auditoría de las pruebas manuales del asistente (2026-10-15/16)
+
+Pruebas manuales del usuario en Prodeseg Test el 15-oct (conversaciones 58-66): 20 fallos B01-B20 (1 crítico, 8 altos, 7 medios, 4 bajos). Corregidos 18 para **todos los negocios**; B08 resultó ser un hueco de sincronización de etiquetas hacia `cw.*` (en Chatwoot estaban bien) y B16 (respuesta un turno tarde si el cliente escribe tras la espera de agrupación) queda como riesgo conocido. Solo runtime (`qualification-runtime-api`, `_shared/qualification-intent.ts`, `_shared/qualification-classifier.ts`) y n8n (ambos workflows, `N8N_WORKFLOW.md §61`); sin migraciones ni frontend.
+
+- «No entendí» → explicación de la pregunta, nunca «Otro»; derivación reversible.
+- Nombre por partes, teléfono validado por país, datos opcionales que nunca bloquean, dudas durante los datos respondidas.
+- LOPD una sola vez, transición antes de los datos, horarios en vertical, resumen y confirmación antes de reservar, aviso de spam.
+- Cancelar conserva `interesado` si el lead ya calificó.
+- Validado en vivo (rondas 4 y 5, conversaciones 67-74): incluida la **prueba de cupo** (una hora ocupada se rechaza con alternativas y queda una sola reserva) y la entrega con Yahoo, Outlook y Hotmail.
+
+Detalle, matriz y resultados: [`docs/qualification/CONVERSACIONES_Y_DERIVACIONES_2026-10-13.md`](docs/qualification/CONVERSACIONES_Y_DERIVACIONES_2026-10-13.md) § Cuarta ronda. Comportamiento vigente: [`docs/qualification/MANUAL_DEL_ASISTENTE_DE_VENTAS.md`](docs/qualification/MANUAL_DEL_ASISTENTE_DE_VENTAS.md) v1.1.

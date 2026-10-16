@@ -149,6 +149,104 @@ La clave QA solo se usó para estas pruebas. Al terminar se restauró la clave o
 
 **Reservas de prueba:** las de las conversaciones 36, 39 y 41 (jueves 15/10, 09:00-11:00) se cancelaron en el calendario y en `scheduled_appointments` el 14-oct; la de la 42 ya se había cancelado desde el chat.
 
+## Cuarta ronda (15–16 de octubre): auditoría de las pruebas manuales
+
+### Resumen ejecutivo
+
+El 15-oct el usuario probó Prodeseg Test a mano (conversaciones 58 a 66, hora de
+Guayaquil) y dejó la evidencia en un `.txt`/`.zip`. Se revisaron las nueve
+conversaciones completas en `cw.messages_v2`, porque la API de Chatwoot solo devuelve
+los últimos ~20 mensajes.
+
+Se encontraron **20 fallos (B01-B20)**: 1 crítico, 8 altos, 7 medios y 4 bajos. El
+patrón común: el asistente trataba como **dato** o como **«Otro»** cualquier cosa
+que no fuera un dato (dudas, quejas, confusiones), y dejaba morir la conversación.
+La regla de fondo del negocio es que el asistente es **vendedor**: responde, explica
+y vuelve a invitar a agendar.
+
+Se corrigieron 18 de los 20, todos para **todos los negocios** (nada específico de
+Prodeseg). Los otros dos: B08 resultó no ser un fallo del bot (diagnosticado) y B16
+queda como riesgo conocido. Las correcciones se probaron en vivo en las rondas 4 y 5
+(tablas más abajo).
+
+Configuración de Prodeseg Test (v5) usada para juzgar:
+
+- Nombre obligatorio al inicio; teléfono opcional; correo y ciudad obligatorios.
+- P1: «Otro» y «Accidentes Personales» derivan a una persona.
+- Cupo 1, intervalo de 30 minutos, reuniones de 15 minutos.
+
+### Matriz de fallos
+
+| ID | Sev. | Conv. | Fallo | Corrección | Estado |
+|---|---|---|---|---|---|
+| B01 | CRÍTICO | 58 | Tras elegir día y hora y decir «sí» dos veces, no agendó y volvió a pedir día y hora. | Paso de resumen y confirmación obligatorio. Si el bot acaba de resumir y el cliente confirma, el turno ordena emitir la plantilla de confirmación (`SCHEDULING_RULES_2026_10_15`, `confirmedLine`). | Corregido, probado (67, 68) |
+| B02 | ALTO | 61, 63 | Una confusión ante P1 («pero qué vende», «¿para qué es esto?») cayó en «Otro», se derivó y el chat murió. | `looksLikeConfusion` + acción `explain_question` (explica la pregunta y repite las opciones). El clasificador nunca usa «Otro» para «no entendí». La derivación es reversible: «no quería un asesor» retoma donde estaba. | Corregido, probado (67, 71, ronda 5) |
+| B03 | ALTO | 62 | «jaime» → «cevalos» → «cevalos es mi apellido»: pidió nombre y apellido para siempre. | `parsePersonNameParts` entiende «mi apellido es X», «X es mi apellido», «soy X Y». El nombre suelto se guarda como parcial (`full_name_partial`) y se combina con el apellido. Se guarda en formato título. | Corregido, probado (69) |
+| B04 | ALTO | 58, 59, 64, 65 | Teléfonos inválidos aceptados («0000000000», 11 y 12 dígitos). | `normalizePhone`: Ecuador `09XXXXXXXX`, fijo `0[2-7]XXXXXXX`, `9XXXXXXXX` → `0…`, `+593…`; cualquier país con `+` y 8-15 dígitos. Rechaza dígitos repetidos y longitudes imposibles. El país sale del perfil de facturación del negocio o de su zona horaria. | Corregido, probado (69) |
+| B05 | ALTO | 65 | El teléfono es opcional, pero ante «no» respondió «no válido». | `wantsToDeclineField` («no», «no tengo», «paso», «después»…) salta un dato opcional. Un valor inválido en un dato opcional se pide **una vez más** con «Es opcional: si prefiere no darlo, escriba "no"» y al segundo se salta. | Corregido, probado (67, ronda 5) |
+| B06 | ALTO | 58, 59 | «es para mi mamá», «¿invitación de qué?» respondidos con «correo no válido». | `looksLikeFieldAttempt`: una pregunta, queja o comentario se responde y el dato se pide de nuevo; nunca «no parece válido». Un teléfono válido enviado mientras se pide otro dato se guarda («Gracias, guardé su teléfono.»). Una ciudad sin letras no se acepta. | Corregido, probado (67, ronda 5) |
+| B07 | ALTO | 58 | «que opciones hay no se como funciona» se aceptó como respuesta de P2. | En preguntas de texto libre, una duda o confusión (con o sin «?») se trata como información. | Corregido |
+| B08 | ALTO | 58, 62, 64 | La 58 y la 62 no tenían etiquetas en el panel; la 64 no recibió `interesado`. | Diagnóstico: **en Chatwoot sí tenían etiquetas** (58 `interesado`, 62 y 64 `solicita_informacion`). Lo que faltaba era la copia en `cw.*` (hueco de sincronización de actividad), no un fallo del bot. Tras la ronda 4, las etiquetas de 67-71 son las correctas. | Diagnosticado |
+| B09 | MEDIO | 64 | Cancelar quitó `interesado` a un lead ya calificado. | `CANCEL_KEEPS_INTERESADO`: al cancelar vuelve a `interesado` si el lead tenía `interesado`, `tiene_dudas` o `cita_agendada`; si no, a `solicita_informacion`. | Corregido, probado (68) |
+| B10 | ALTO | todas | La LOPD nunca se enviaba. | `LOPD_2026_10_15`: el texto sale de `PLANTILLA_LOPDP` del prompt publicado. Se envía **una sola vez**: junto a «Mucho gusto, {nombre}» si el nombre se pidió al inicio, o justo antes de la confirmación de la reserva si no. Marca `_lopd_notified`. | Corregido, probado (67) |
+| B11 | MEDIO | 58, 59, 64, 65 | Tras las preguntas filtro pedía el teléfono sin decir para qué. | Bandera `transition`: «Perfecto. Para coordinar su reunión con un asesor sobre {producto}, necesito algunos datos.» | Corregido, probado (67) |
+| B12 | MEDIO | 58, 64, 65 | Horarios en una línea larga o como rango. | Horarios preformateados en código: hasta 2 días con 6 horas, una por línea, y «Si prefiere otro día u hora, dígamelo y lo reviso.» | Corregido, probado (67) |
+| B13 | MEDIO | 58 | «jueves» tras «la siguiente semana» tomado como el de esta semana; 9:45 no ofreció 9:30 ni 10:00. | Reglas del turno: el día es el de la semana indicada, una fecha ambigua se pregunta, una hora fuera del intervalo ofrece las dos libres más cercanas y vale la última elección válida. | Corregido, probado (67: 9:45 → 9:30/10:00) |
+| B14 | MEDIO | 60, 62 | Negarse a dar el nombre o volver a saludar recibía el mismo recordatorio robótico. | Negativa → explicación de por qué se pide y que mientras tanto responde dudas. Un nuevo saludo → «¡Hola de nuevo!» + el pedido. | Corregido, probado (70) |
+| B15 | MEDIO | 61, 63, 64 | Tras responder dudas no invitaba a agendar. | `ctaLine`: tras una duda sin paso pendiente, una sola invitación a agendar (sin repetirla si el turno anterior ya hablaba de agendar). | Corregido |
+| B16 | MEDIO | 59 | Respuestas desfasadas un mensaje cuando el cliente escribe muy rápido. | Cada mensaje que llega después de la espera de agrupación (40 s) lanza otra ejecución. No se encontró un punto seguro para descartar la respuesta vieja sin arriesgar que no salga ninguna. | **Riesgo conocido**, sin cambio |
+| B17 | BAJO | 59, 70 | Doble pedido del nombre: lo pedía el modelo y lo añadía el sistema. | El turno le dice al modelo que no pida datos (`noDataAskLine`) y, si igual lo hace, `FIELD_ASK_DEDUPE_2026_10_16` retira su frase antes de añadir el pedido del sistema. | Corregido, probado (ronda 5) |
+| B18 | BAJO | 64, 65 | Agendó sin resumen previo. | Igual que B01. | Corregido |
+| B19 | BAJO | 64, 65 | Nombre en minúsculas; la cancelación mezclaba «tú» y «usted». | Nombre en formato título. La mezcla de «tú» no se repitió en las rondas 4 y 5. | Corregido (nombre) |
+| B20 | BAJO | — | Las confirmaciones no avisaban de revisar spam. | `BOOKING_CONFIRMATION_2026_10_15` añade «📬 … revise Spam o Correo no deseado y márquelo como "No es spam".». En reuniones, el recorte de la confirmación completa (`RESPONSE_CHUNKER_FINAL`) lo borraba: `CONFIRMATION_NOTICES_2026_10_16` lo conserva, igual que la LOPD. | Corregido, probado (ronda 5) |
+
+**Validado como correcto** en las pruebas del usuario:
+
+- Reserva, invitación y correo entregados con **Yahoo** (64) y **Outlook** `outlook.es` (65).
+- **Hotmail** aceptado y guardado (58).
+- Cancelar (64) dejó la reserva `cancelled` y **borró el evento** del calendario.
+- Lista del catálogo (61) y duda entre opciones resuelta con la ficha (66).
+- «Agéndeme una reu» entró directo al flujo (65).
+- «Para mi mamá» en P2 derivó (66), como lo tiene configurado el negocio.
+
+El correo se valida solo por forma (`usuario@dominio.ext`), así que sirve cualquier
+proveedor: Gmail, Outlook, Hotmail, Yahoo, corporativos o educativos. La
+identificación acepta de 5 a 20 letras o dígitos, sin un formato fijo por país.
+
+### QA en vivo (ronda 4, 16-oct: conversaciones 67-71)
+
+| Conversación | Caso | Resultado |
+|---|---|---|
+| 67 | Confusión, teléfono opcional, duda durante los datos, Hotmail, 9:45, resumen y reserva | Bienvenida y LOPD tras el nombre ✓. «¿para qué es esto?» llegó al modelo: faltaba `explain_question` en la lista de respuestas directas de n8n. **Corregido** (ronda 5). Transición ✓, «no» salta el teléfono ✓, «¿invitación de qué?» respondido ✓, horarios en vertical ✓, 9:45 → 9:30/10:00 ✓, resumen + «¿Confirmo su reunión?» ✓, «sí» → reserva del lunes 19 a las 09:30 ✓. **Faltó el aviso de spam.** **Corregido** (`CONFIRMATION_NOTICES_2026_10_16`). |
+| 68 | **Prueba de cupo**: pide exactamente el lunes 19 a las 09:30 que reservó la 67 | Rechazada con alternativas libres; reserva a las 10:00 ✓. Cancelada → etiqueta `interesado` ✓. En la base quedó una sola reserva activa en ese horario. |
+| 69 | Nombre por partes y teléfonos inválidos | «jaime» + «cevallos es mi apellido» → «Mucho gusto, Jaime» ✓. «0000000000» y «098653123656» rechazados ✓. |
+| 70 | Negarse al nombre, nuevo saludo, «¿parqueadero?» | Explicación ✓, «¡Hola de nuevo!» ✓, «son virtuales» ✓. El nombre se pidió **dos veces** (modelo + sistema). **Corregido** (B17). |
+| 71 | Dos respuestas sin sentido y «no quería un asesor» | Derivación y vuelta a P1 ✓. |
+
+### QA en vivo (ronda 5, 16-oct)
+
+Reprueba de lo que la ronda 4 dejó abierto (juego `round5`, 19 turnos):
+
+| Conversación | Caso | Resultado |
+|---|---|---|
+| 72 | «quiero agendar una reunión» → nombre → «¿para qué es esto?» → vehicular → valor → teléfono «1234567» → «7654321» → «0991234567» con el correo pendiente → Outlook → Guayaquil → «el martes 20 a las 11» → «sí» → cancelar | Entra directo al flujo ✓, LOPD tras el nombre ✓. **`explain_question`** explica la pregunta y repite las opciones, sin derivar ✓. Transición antes de los datos ✓ y etiqueta `interesado` ✓. Teléfono inválido: primero «Es opcional: si prefiere no darlo, escriba "no"», al segundo «Sin problema, seguimos sin ese dato.» ✓. El teléfono enviado con el correo pendiente se guarda («Gracias, guardé su teléfono.») ✓. Horarios en vertical, **sin el lunes 19 a las 09:30**, ocupado por la reserva de la 67 (cupo 1) ✓. Resumen + «¿Confirmo su reunión?» ✓. Reserva con el **aviso de spam** en la confirmación y etiquetas `cita_agendada` + `interesado` ✓. **Cancelar no terminó**: ante «quiero cancelar mi reunión» el modelo pidió nombre o correo y, tras «1», listó la reunión y pidió «sí o no» en vez del número; la prueba se acabó ahí. Hallazgo abierto: el listado de cancelación lo redacta el modelo y varía (en la 68 salió bien). La reserva se canceló a mano en la base. |
+| 73 | «hola» → nombre → «pero qué vende» | Lista completa del catálogo con nombre y precio (singular «vende» reconocido) y P1 una sola vez ✓. |
+| 74 | «hola» → «¿tienen parqueadero?» | «Las reuniones son virtuales» y **un solo** pedido del nombre ✓ (en la 70 salía dos veces). |
+
+### Reservas de prueba que quedan
+
+- **67** (lunes 19/10, 09:30) y **72** (martes 20/10, 11:00), creadas por la QA: `cancelled` en `scheduled_appointments` el 16-oct. **Sus eventos siguen en el calendario de Google de Prodeseg Test** y hay que borrarlos a mano (el código no tiene cliente de Calendar fuera de n8n).
+- **65** (viernes 16/10, 13:00, prueba manual del usuario con `outlook.es`): sigue `scheduled`. Cancelarla si no se va a usar.
+
+**Hallazgo abierto (conversación 72):** el flujo de cancelación depende del modelo. Unas veces pide nombre o correo antes de listar, y otras pide «sí o no» en vez del número de la reunión. El detector de cancelación espera el número. Queda pendiente hacer determinista el listado de cancelación, igual que se hizo con la lista del catálogo.
+
+La clave QA solo se usó en estas pruebas. Al terminar (16-oct) se restauró la clave
+original del bot (comprobada por hash), se restauró el horario del viernes
+(09:00-18:00) y se verificó que la clave QA no queda en el Vault (0 copias por hash) ni
+en ningún archivo. El respaldo `qa_backup_prodeseg_test_openai_bot_20261016` (que guarda
+la clave **original**, no la QA) se borra a mano, porque el permiso de borrado en el
+Vault se rechaza desde la sesión del asistente.
+
 ## Reversión
 
 Si falla el recorrido, cambiar solo el rollout del negocio a `off`, restaurar el JSON previo del workflow y redesplegar las Edge Functions desde el commit anterior. Se puede restaurar la versión anterior del prompt desde el historial de Asistente de Ventas. Mantener solicitudes, avisos, auditoría y facturas ya emitidas; no recalcular consumos asentados. Volver a `enforce` solo tras comprobar saludo, derivación, correo y autorización de agenda.

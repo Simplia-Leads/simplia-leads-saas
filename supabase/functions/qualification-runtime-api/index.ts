@@ -6,7 +6,8 @@ import { signLeadFileLink } from "../_shared/lead-file-token.ts";
 import { computeFreeSlots, type FreeDay, type WeeklyHours } from "../_shared/agenda-slots.ts";
 import {
     acceptsHumanHandoff, classifyGlobalConversationIntent, extractPersonName, looksLikeInformationRequest,
-    wantsAnotherBooking, classifyFirstMessage,
+    wantsAnotherBooking, classifyFirstMessage, looksLikeConfusion, parsePersonNameParts, titleCaseName,
+    wantsToDeclineField, normalizePhone,
 } from "../_shared/qualification-intent.ts";
 
 // The deterministic matcher runs first, so most turns never reach the classifier.
@@ -60,11 +61,24 @@ const fieldQuestion = (field: LeadField) => field.valueType === "file"
     : field.valueType === "date"
     ? `¿Cuál es ${fieldLabel(field)}? Indica la fecha en formato AAAA-MM-DD.`
     : `¿Cuál es ${fieldLabel(field)}?`;
-const validateLeadValue = (field: LeadField, value: string): string | null => {
+const validateLeadValue = (field: LeadField, value: string, country: string | null = null): string | null => {
     const key = leadFieldKey(field);
     if (!value || value.length > 500) return "Necesito una respuesta para este dato.";
-    if (key === "email" && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value)) return "Ese correo no parece válido.";
-    if (key === "phone" && !/^\+?[0-9\s()\-]{7,25}$/.test(value)) return "Ese teléfono no parece válido.";
+    // Any provider (Gmail, Outlook, Hotmail, Yahoo, corporate, educational): only the shape is checked.
+    if (key === "email" && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(value.trim())) {
+        return "Ese correo no parece válido. ¿Me lo comparte completo, por ejemplo nombre@gmail.com?";
+    }
+    if (key === "phone" && !normalizePhone(value, country)) {
+        return country === "EC"
+            ? "Ese número no parece válido. ¿Me lo comparte con sus 10 dígitos, por ejemplo 0991234567?"
+            : "Ese número no parece válido. ¿Me lo comparte con el código de su país, por ejemplo +34 612 345 678?";
+    }
+    // Identification of any length (5-20 letters/digits): never one fixed country format.
+    if (key === "national_id" && !/^[A-Za-z0-9-]{5,20}$/.test(value.replace(/[\s.]/g, ""))) {
+        return "Esa identificación no parece válida. ¿Me la comparte sin espacios ni puntos?";
+    }
+    // A city always has letters: a bare number is never stored as one.
+    if (key === "city" && !/\p{L}/u.test(value)) return "¿Me indica el nombre de su ciudad?";
     if (field.valueType === "number" && !Number.isFinite(Number(value))) return "Necesito un número válido.";
     if (field.valueType === "date" && !/^\d{4}-\d{2}-\d{2}$/.test(value)) return "Usa el formato AAAA-MM-DD.";
     if (field.valueType === "choice" && !(field.choiceOptions || []).includes(value)) return "Elige una de las opciones indicadas.";
@@ -99,8 +113,12 @@ const classifyTurn = async (
     };
     const question = tree.questions.find((item) => item.nodeKey === state.nodeKey);
     if (!question || question.answerKind === "free_text") {
-        return { text: message, intent: /[?¿]/.test(message) && looksLikeInformationRequest(message)
-            ? "information" : "answer" };
+        // A doubt is not the answer: "que opciones hay no se como funciona" was stored as the
+        // vehicle value (live QA 2026-10-15). "que cubra hospitalización" still is an answer.
+        const doubt = (/[?¿]/.test(message) && looksLikeInformationRequest(message))
+            || looksLikeConfusion(message)
+            || /\b(?:que opciones|cuales son|como funciona|no se|no estoy segur\w*|cuanto (?:cuesta|vale|sale)|precios?)\b/.test(folded);
+        return { text: message, intent: doubt ? "information" : "answer" };
     }
     // 0) A concrete question that merely mentions an option ("¿qué incluye el seguro
     //    médico?") is answered first and the node stays active; it is not an
@@ -391,11 +409,95 @@ serve(async (req) => {
             }
             return payload;
         };
+        // --- 2026-10-15 audit: name in pieces, LOPD once, country-aware validation ---
+        type PartialName = { first: string | null; last: string | null };
+        const readPartialName = async (requestId: string): Promise<PartialName> => {
+            const { data } = await db.from("lead_request_values").select("field_value")
+                .eq("request_id", requestId).eq("field_key", "full_name_partial").maybeSingle();
+            const value = (data?.field_value || {}) as Record<string, unknown>;
+            return { first: typeof value.first === "string" ? value.first : null,
+                last: typeof value.last === "string" ? value.last : null };
+        };
+        const savePartialName = async (request: RequestRow, parts: PartialName, messageId: string) => {
+            const { error } = await db.from("lead_request_values").upsert({
+                request_id: request.id, field_key: "full_name_partial", field_value: parts,
+                source_message_id: messageId, source: "chat", prompt_version_id: request.prompt_version_id,
+            }, { onConflict: "request_id,field_key" });
+            if (error) throw error;
+        };
+        const clearPartialName = async (requestId: string) => {
+            await db.from("lead_request_values").delete().eq("request_id", requestId).eq("field_key", "full_name_partial");
+        };
+        /** True exactly once per lead: the LOPD notice is sent, then never again. */
+        const claimLopdNotice = async (request: RequestRow, messageId: string): Promise<boolean> => {
+            const { data } = await db.from("lead_request_values").select("field_key")
+                .eq("request_id", request.id).eq("field_key", "_lopd_notified").maybeSingle();
+            if (data) return false;
+            const { error } = await db.from("lead_request_values").insert({
+                request_id: request.id, field_key: "_lopd_notified", field_value: new Date().toISOString(),
+                source_message_id: messageId, source: "chat", prompt_version_id: request.prompt_version_id,
+            });
+            return !error;
+        };
+        const lopdAlreadyNotified = async (requestId: string): Promise<boolean> => {
+            const { data } = await db.from("lead_request_values").select("field_key")
+                .eq("request_id", requestId).eq("field_key", "_lopd_notified").maybeSingle();
+            return Boolean(data);
+        };
+        let businessCountryCache: string | null | undefined;
+        const resolveBusinessCountry = async (): Promise<string | null> => {
+            if (businessCountryCache !== undefined) return businessCountryCache;
+            let country: string | null = null;
+            try {
+                const { data: profile } = await db.from("organization_billing_profiles").select("tax_id_country")
+                    .eq("organization_id", organizationId).maybeSingle();
+                country = text(profile?.tax_id_country, 2).toUpperCase() || null;
+                if (!country) {
+                    const { data: agenda } = await db.schema("bre").from("agenda_configs").select("timezone")
+                        .eq("project_id", projectId).maybeSingle();
+                    if (/^(?:America\/Guayaquil|Pacific\/Galapagos)$/.test(String(agenda?.timezone || ""))) country = "EC";
+                }
+            } catch (_) {
+                country = null;
+            }
+            businessCountryCache = country;
+            return country;
+        };
+        /** Friendly reason when the visitor refuses a required field (never the same robotic reminder). */
+        const requiredFieldExplanation = (field: LeadField) => leadFieldKey(field) === "full_name"
+            ? "Entiendo. Le pido su nombre y apellido solo para saber cómo dirigirme a usted y que nuestro asesor sepa con quién conversa. ¿Me lo comparte? Mientras tanto, si tiene alguna duda, con gusto le respondo."
+            : `Entiendo. Necesito su ${fieldLabel(field).toLowerCase()} para poder coordinar su atención con el asesor; solo lo usamos para eso. ¿Me lo comparte? Si tiene alguna duda mientras tanto, con gusto le respondo.`;
+        /** Does the message look like an attempt to give this field at all? */
+        const looksLikeFieldAttempt = (field: LeadField, message: string) => {
+            const key = leadFieldKey(field);
+            if (key === "phone") return message.replace(/\D/g, "").length >= 6;
+            if (key === "email") return /@/.test(message) || /\b(?:gmail|hotmail|outlook|yahoo|icloud|live)\b/i.test(message);
+            if (key === "full_name") {
+                const parts = parsePersonNameParts(message);
+                return Boolean(parts.full || parts.first || parts.last);
+            }
+            if (key === "national_id") return /[A-Za-z0-9]{5,}/.test(message.replace(/[\s.-]/g, ""));
+            if (field.valueType === "number") return /\d/.test(message);
+            const folded = message.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
+            return !/[?¿]/.test(message) && message.trim().split(/\s+/).length <= 6
+                && !looksLikeInformationRequest(message) && !looksLikeConfusion(message)
+                && !/\b(?:nunca|no me (?:dijiste|dijo|dijeron)|por que|ya te|ya le|ya les|no se|no entiendo)\b/.test(folded);
+        };
+        const normalizeLeadValue = (field: LeadField, value: string, country: string | null) => {
+            const key = leadFieldKey(field);
+            if (key === "phone") return normalizePhone(value, country) || value.trim();
+            if (key === "email") return value.trim().toLowerCase();
+            if (key === "full_name") return titleCaseName(value);
+            if (key === "national_id") return value.replace(/[\s.]/g, "").toUpperCase();
+            return value.trim();
+        };
+
         const presentLeadStep = async (request: RequestRow, duplicate = false) => {
             const { nextField } = await leadFieldProgress(request);
             if (nextField) return {
                 stage, requestId: request.id, status: request.status,
                 action: "ask_field", duplicate, bookingAllowed: false,
+                objective: request.objective, product: request.state?.captures?.producto_interes || null,
                 field: await presentField(request, nextField),
             };
             const { data, error } = await db.rpc("authorize_qualification_booking", { p_request_id: request.id });
@@ -407,8 +509,10 @@ serve(async (req) => {
             if (valuesError) throw valuesError;
             const names: Record<string, string> = { full_name: "nombre", phone: "teléfono", email: "correo",
                 city: "ciudad", national_id: "identificación", age: "edad" };
-            const knownFields = Object.fromEntries((values || []).map((row: { field_key: string; field_value: string }) =>
-                [names[row.field_key] || row.field_key, text(row.field_value, 200)]));
+            const knownFields = Object.fromEntries((values || [])
+                .filter((row: { field_key: string }) => !row.field_key.startsWith("_") && row.field_key !== "full_name_partial")
+                .map((row: { field_key: string; field_value: string }) =>
+                    [names[row.field_key] || row.field_key, text(row.field_value, 200)]));
             // Real free slots computed in code: the model only offers and accepts these.
             let freeSlots: { timezone: string; days: FreeDay[] } | null = null;
             try {
@@ -436,7 +540,11 @@ serve(async (req) => {
             }
             return { stage, requestId: request.id, status: request.status,
                 action: "ready_to_book", duplicate, bookingAllowed: data?.allowed === true,
-                missingFields: data?.missingFields || [], knownFields, freeSlots };
+                missingFields: data?.missingFields || [], knownFields, freeSlots,
+                objective: request.objective, product: request.state?.captures?.producto_interes || null,
+                // LOPD not sent at the start (no early identification): n8n sends it once, right
+                // before the booking confirmation.
+                lopdPending: !(await lopdAlreadyNotified(request.id)) };
         };
 
         if (action === "advance") {
@@ -465,8 +573,19 @@ serve(async (req) => {
                 if (priorOffer) await db.from("qualification_handoff_offers").delete()
                     .eq("organization_id", organizationId).eq("conversation_id", conversationId);
             }
+            let doubtOnActiveQuestion = false;
             if (globalIntent === "human_doubt") {
                 // Already handed off: explain instead of offering a second handoff.
+                const { data: openRequest, error: openRequestError } = await db.from("qualification_requests")
+                    .select("id,status,state").eq("organization_id", organizationId).eq("project_id", projectId)
+                    .eq("conversation_id", conversationId).is("closed_at", null).maybeSingle();
+                if (openRequestError) throw openRequestError;
+                // "No entiendo" in front of a filter question means the question needs
+                // explaining (2026-10-15), not that the visitor wants a person.
+                doubtOnActiveQuestion = openRequest?.status === "active"
+                    && Boolean((openRequest.state as Record<string, unknown> | null)?.nodeKey);
+            }
+            if (globalIntent === "human_doubt" && !doubtOnActiveQuestion) {
                 const { data: openRequest, error: openRequestError } = await db.from("qualification_requests")
                     .select("id,status").eq("organization_id", organizationId).eq("project_id", projectId)
                     .eq("conversation_id", conversationId).is("closed_at", null).maybeSingle();
@@ -569,6 +688,34 @@ serve(async (req) => {
                         .select("id").eq("request_id", request.id)
                         .eq("inbound_message_id", messageId).maybeSingle();
                     if (handledError) throw handledError;
+                    // "No quería un asesor" (live QA 2026-10-15, conversations 61 and 63): a handoff
+                    // caused by unanswered or confusing replies is undone and the funnel resumes
+                    // at the same question. A handoff the business configured on an option, or
+                    // one the visitor asked for, stays.
+                    const declinesHuman = /\bno\s+(?:quiero|queria|queiro|necesito|deseo|quise|pedi)\b.{0,25}\b(?:asesor\w*|ayuda|persona|humano|agente|que me (?:llamen|contacten|escriban))\b|\bprefiero (?:seguir|continuar)\b|\b(?:sigamos|continuemos) (?:aqui|aca|por aqui)\b/
+                        .test(message.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase());
+                    if (!handled && declinesHuman && globalIntent !== "human_request") {
+                        const { data: lastTurn } = await db.from("qualification_turns")
+                            .select("action,selected_option_keys,node_key_before").eq("request_id", request.id)
+                            .order("created_at", { ascending: false }).limit(1).maybeSingle();
+                        const failureHandoff = lastTurn?.action === "handoff"
+                            && !(lastTurn.selected_option_keys || []).length && Boolean(lastTurn.node_key_before);
+                        if (failureHandoff) {
+                            const nodeKey = String(lastTurn?.node_key_before);
+                            const resumed = { ...(request.state || {}), status: "active", nodeKey, attempts: 0, pendingOptionKeys: [] };
+                            const { data: committed, error: resumeError } = await db.rpc("commit_qualification_turn", {
+                                p_request_id: request.id, p_message_id: messageId, p_expected_revision: request.revision,
+                                p_state: resumed, p_action: "resume", p_selected_option_keys: [], p_response_value: null,
+                            });
+                            if (resumeError) throw resumeError;
+                            if (committed?.status === "conflict") { turn = null; continue; }
+                            const active = request.tree_snapshot.questions.find((item) => item.nodeKey === nodeKey);
+                            const question = active ? { nodeKey: active.nodeKey, text: active.question,
+                                options: active.options.map((option) => option.label), answerKind: active.answerKind } : null;
+                            return json({ stage, requestId: request.id, status: "active", bookingAllowed: false,
+                                action: looksLikeInformationRequest(message) ? "answer_catalog" : "offer_declined", question });
+                        }
+                    }
                     // Handed off is not muted: until a person turns on "Seguimiento manual"
                     // the assistant keeps answering normally (booking stays blocked by
                     // authorize_booking). Only a repeated request for a person gets the
@@ -605,6 +752,16 @@ serve(async (req) => {
                                 answerKind: active.answerKind },
                         });
                     }
+                }
+                // The visitor did not understand the pending filter question ("¿qué es esto?",
+                // "no entiendo"): explain it and show the options again. Never a failed
+                // attempt and never "Otro" (live QA 2026-10-15, conversations 61 and 63).
+                if (!turn && request.status === "active" && request.state?.nodeKey && looksLikeConfusion(message)) {
+                    const active = request.tree_snapshot.questions.find((item) => item.nodeKey === request.state?.nodeKey);
+                    if (active) return json({ stage, requestId: request.id, action: "explain_question",
+                        status: "active", bookingAllowed: false, objective: request.objective,
+                        question: { nodeKey: active.nodeKey, text: active.question,
+                            options: active.options.map((option) => option.label), answerKind: active.answerKind } });
                 }
                 // A completed branch has no active question node. Interpret a city,
                 // name or email as the answer to the pending lead field, rather than
@@ -669,32 +826,57 @@ serve(async (req) => {
                     }
                     if (earlyField && request.early_capture_started) {
                         const isNameField = leadFieldKey(earlyField) === "full_name";
-                        const parsedName = isNameField ? extractPersonName(message) : null;
-                        const skip = /^(prefiero no|no quiero|omitir|saltar|no tengo|no aplica)$/i.test(message.trim());
-                        // Asked for the name and got something else ("quiero información",
-                        // a question): answer it and remind, deterministically, what is
-                        // still missing. Never store that text as the name.
-                        if (!skip && turn.intent === "information") {
+                        const skip = wantsToDeclineField(message);
+                        const requiredEarly = earlyField.blocksEarlyFlow === true || earlyField.required === true;
+                        const country = await resolveBusinessCountry();
+                        // Name in pieces ("jaime" → "cevallos es mi apellido"): the first piece is
+                        // kept and combined with the next one (live QA 2026-10-15, conversation 62).
+                        let nameValue: string | null = null;
+                        if (isNameField && !skip && !looksLikeConfusion(message) && turn.intent !== "information") {
+                            const parts = parsePersonNameParts(message);
+                            const partial = await readPartialName(request.id);
+                            if (parts.full) nameValue = parts.full;
+                            else if (parts.first && partial.last) nameValue = `${parts.first} ${partial.last}`;
+                            else if (parts.last && partial.first) nameValue = `${partial.first} ${parts.last}`;
+                            else if (parts.first && partial.first) nameValue = `${partial.first} ${parts.first}`;
+                            else if (parts.first || parts.last) {
+                                await savePartialName(request, { first: parts.first, last: parts.last }, messageId);
+                                return json({ stage, requestId: request.id, action: "ask_field", bookingAllowed: false,
+                                    prompt: parts.first
+                                        ? `Gracias, ${parts.first}. ¿Me comparte también su apellido?`
+                                        : "Gracias. ¿Me comparte también su nombre?",
+                                    field: await presentField(request, earlyField) });
+                            }
+                        }
+                        // A question, or not understanding why we ask: answer it and remind,
+                        // deterministically, what is still missing. Never stored as the value.
+                        if (!nameValue && !skip && (turn.intent === "information" || looksLikeConfusion(message))) {
                             return json({ stage, requestId: request.id, action: "answer_catalog",
                                 fieldPrompt: "pending", bookingAllowed: false,
                                 field: await presentField(request, earlyField),
                             });
                         }
+                        // A new greeting while the field is pending: greet back, never the same reminder.
+                        if (!nameValue && globalIntent === "greeting") {
+                            return json({ stage, requestId: request.id, action: "ask_field", bookingAllowed: false,
+                                prompt: `¡Hola de nuevo! ${fieldQuestion(earlyField)}`,
+                                field: await presentField(request, earlyField) });
+                        }
+                        if (skip && requiredEarly) {
+                            return json({ stage, requestId: request.id, action: "ask_field", bookingAllowed: false,
+                                prompt: requiredFieldExplanation(earlyField),
+                                field: await presentField(request, earlyField) });
+                        }
                         // Not a question and not a name ("quiero cotizar"): no model, just the
                         // deterministic reminder, so the model cannot improvise the next step.
-                        if (!skip && isNameField && !parsedName?.name && !parsedName?.singleName) {
+                        if (!skip && isNameField && !nameValue) {
                             return json({ stage, requestId: request.id, action: "ask_field",
                                 fieldPrompt: "pending", bookingAllowed: false,
                                 field: await presentField(request, earlyField),
                             });
                         }
-                        if (skip && (earlyField.blocksEarlyFlow === true || earlyField.required === true)) {
-                            return json({ stage, requestId: request.id,
-                                action: "ask_field", bookingAllowed: false,
-                                error: "Para continuar necesito este dato. Si prefieres, puedo avisar a una persona del equipo.",
-                                field: await presentField(request, earlyField) });
-                        }
-                        if (skip && earlyField.blocksEarlyFlow !== true && earlyField.required !== true) {
+                        const parsedName = { name: nameValue };
+                        if (skip && !requiredEarly) {
                             const { data: skipped, error: skipError } = await db.rpc("skip_qualification_early_field", {
                                 p_request_id: request.id, p_message_id: messageId,
                                 p_field_key: leadFieldKey(earlyField),
@@ -704,26 +886,31 @@ serve(async (req) => {
                                 return json({ stage, action: "handoff", bookingAllowed: false, handoffTeamId }, 409);
                             }
                         } else {
-                            const error = validateLeadValue(earlyField, message);
+                            const rawValue = parsedName.name || message;
+                            const error = validateLeadValue(earlyField, rawValue, country);
                             if (error) return json({ stage, requestId: request.id,
                                 action: "ask_field", bookingAllowed: false, error,
                                 field: await presentField(request, earlyField),
                             });
                             const { data: captured, error: captureError } = await db.rpc("record_qualification_field_turn", {
                                 p_request_id: request.id, p_message_id: messageId,
-                                p_field_key: leadFieldKey(earlyField), p_value: parsedName?.name || message, p_source: "chat",
+                                p_field_key: leadFieldKey(earlyField), p_value: normalizeLeadValue(earlyField, rawValue, country),
+                                p_source: "chat",
                             });
                             if (captureError) throw captureError;
                             if (captured?.status === "field_already_present") { turn = null; continue; }
                             if (!["captured", "duplicate"].includes(captured?.status)) {
                                 return json({ stage, action: "handoff", bookingAllowed: false, handoffTeamId }, 409);
                             }
+                            if (isNameField) await clearPartialName(request.id);
                         }
+                        // LOPD once, right after the visitor identifies themselves at the start.
+                        const lopd = parsedName.name ? await claimLopdNotice(request, messageId) : false;
                         const updated = await getRequest(request.id);
                         if (!updated) throw new Error("Solicitud desaparecida.");
                         const nextEarly = await earlyFieldProgress(updated);
                         if (nextEarly) return json({ stage, requestId: request.id,
-                            action: "ask_field", bookingAllowed: false, greetName: parsedName?.name || null,
+                            action: "ask_field", bookingAllowed: false, greetName: parsedName?.name || null, lopd,
                             field: await presentField(request, nextEarly),
                         });
                         const start = advanceQualifyingTurn(updated.tree_snapshot, null,
@@ -737,9 +924,9 @@ serve(async (req) => {
                         if (started?.status === "conflict") { turn = null; continue; }
                         if (start.action === "bypass") return json({
                             ...(await presentLeadStep(started.request as RequestRow)),
-                            greetName: parsedName?.name || null });
+                            greetName: parsedName?.name || null, lopd, transition: true });
                         return json({ stage, requestId: request.id, action: start.action,
-                            status: "active", bookingAllowed: false, greetName: parsedName?.name || null,
+                            status: "active", bookingAllowed: false, greetName: parsedName?.name || null, lopd,
                             question: start.question ? { nodeKey: start.question.nodeKey,
                                 text: start.question.question,
                                 options: start.question.options.map((option) => option.label),
@@ -748,21 +935,65 @@ serve(async (req) => {
                     }
                 }
                 if (request.status === "qualified" || request.status === "bypass") {
-                    const { nextField } = await leadFieldProgress(request);
+                    const { nextField, received } = await leadFieldProgress(request);
                     if (nextField) {
-                        if (turn.intent === "information") return json({ stage,
-                            requestId: request.id, action: "answer_catalog", bookingAllowed: false,
-                            field: await presentField(request, nextField),
-                        });
-                        const skip = /^(prefiero no|no quiero|omitir|saltar|no tengo|no aplica|paso|seguir sin ese dato)$/i
-                            .test(message.trim());
+                        const skip = wantsToDeclineField(message);
+                        const country = await resolveBusinessCountry();
+                        // A valid phone sent while another field is pending is kept, not
+                        // ignored (live QA 2026-10-16). Only a bare phone message: one that
+                        // also carries an e-mail or words stays with the pending field.
+                        const phoneCandidate = message.match(/\+?\d[\d\s().-]{6,}\d/)?.[0] || "";
+                        const phoneField = ((request.lead_fields_snapshot || []) as LeadField[])
+                            .find((field) => field.enabled === true && leadFieldKey(field) === "phone");
+                        const strayPhone = !skip && phoneField && leadFieldKey(nextField) !== "phone"
+                            && !received.has("phone") && phoneCandidate && !/@/.test(message)
+                            && !/\p{L}/u.test(message.replace(phoneCandidate, ""))
+                            ? normalizePhone(phoneCandidate, country) : null;
+                        if (strayPhone) {
+                            const { data: phoneTurn, error: phoneError } = await db.rpc("record_qualification_field_turn", {
+                                p_request_id: request.id, p_message_id: messageId,
+                                p_field_key: "phone", p_value: strayPhone, p_source: "chat",
+                            });
+                            if (phoneError) throw phoneError;
+                            const refreshed = (await getRequest(request.id)) || request;
+                            return json({ ...(await presentLeadStep(refreshed, phoneTurn?.status === "duplicate")),
+                                notice: phoneTurn?.status === "captured" ? "Gracias, guardé su teléfono." : null });
+                        }
+                        // A question, a complaint or a comment ("¿invitación de qué?", "es para mi
+                        // mamá") is answered and the field asked again — never "no parece válido"
+                        // (live QA 2026-10-15, conversations 58 and 59).
+                        if (!skip && (turn.intent === "information" || !looksLikeFieldAttempt(nextField, message))) {
+                            return json({ stage, requestId: request.id, action: "answer_catalog", bookingAllowed: false,
+                                field: await presentField(request, nextField),
+                            });
+                        }
                         if (skip && nextField.required === true) {
                             return json({ stage, requestId: request.id, action: "ask_field",
-                                bookingAllowed: false,
-                                error: "Para agendar necesito este dato. Si prefieres, puedo avisar a una persona del equipo.",
+                                bookingAllowed: false, prompt: requiredFieldExplanation(nextField),
                                 field: await presentField(request, nextField) });
                         }
-                        if (skip && nextField.required !== true) {
+                        // An optional field never blocks: declined or invalid, the flow moves on
+                        // (live QA 2026-10-15, conversation 65: the phone is optional).
+                        const optionalError = !skip && nextField.required !== true
+                            ? validateLeadValue(nextField, message, country) : null;
+                        const optionalInvalid = Boolean(optionalError);
+                        // First invalid answer: asked once more, saying it is optional. The
+                        // second one moves on (live QA 2026-10-16: skipping at once lost a typo).
+                        if (optionalInvalid) {
+                            const markerKey = `_invalid_${leadFieldKey(nextField)}`;
+                            const { data: marker } = await db.from("lead_request_values").select("field_key")
+                                .eq("request_id", request.id).eq("field_key", markerKey).maybeSingle();
+                            if (!marker) {
+                                await db.from("lead_request_values").insert({
+                                    request_id: request.id, field_key: markerKey, field_value: new Date().toISOString(),
+                                    source_message_id: messageId, source: "chat", prompt_version_id: request.prompt_version_id,
+                                });
+                                return json({ stage, requestId: request.id, action: "ask_field", bookingAllowed: false,
+                                    error: `${optionalError} Es opcional: si prefiere no darlo, escriba "no".`,
+                                    field: await presentField(request, nextField) });
+                            }
+                        }
+                        if ((skip || optionalInvalid) && nextField.required !== true) {
                             const { data: skipped, error: skipError } = await db.rpc("skip_qualification_lead_field", {
                                 p_request_id: request.id, p_message_id: messageId,
                                 p_field_key: leadFieldKey(nextField),
@@ -774,9 +1005,12 @@ serve(async (req) => {
                             }
                             const updated = await getRequest(request.id);
                             if (!updated) throw new Error("Solicitud desaparecida.");
-                            return json(await presentLeadStep(updated));
+                            return json({ ...(await presentLeadStep(updated)),
+                                notice: optionalInvalid ? "Sin problema, seguimos sin ese dato." : null });
                         }
-                        const error = validateLeadValue(nextField, message);
+                        const fieldValue = leadFieldKey(nextField) === "full_name"
+                            ? (parsePersonNameParts(message).full || message) : message;
+                        const error = validateLeadValue(nextField, fieldValue, country);
                         if (error) return json({ stage, requestId: request.id,
                             action: "ask_field", bookingAllowed: false, error,
                             field: await presentField(request, nextField),
@@ -784,7 +1018,7 @@ serve(async (req) => {
                         const { data: captured, error: captureError } = await db.rpc("record_qualification_field_turn", {
                             p_request_id: request.id, p_message_id: messageId,
                             p_field_key: leadFieldKey(nextField),
-                            p_value: leadFieldKey(nextField) === "full_name" ? (extractPersonName(message).name || message) : message,
+                            p_value: normalizeLeadValue(nextField, fieldValue, country),
                             p_source: "chat",
                         });
                         if (captureError) throw captureError;
@@ -832,7 +1066,9 @@ serve(async (req) => {
                 if (committed?.status !== "ok") return json({ stage, action: "handoff", bookingAllowed: false, handoffTeamId }, 409);
                 if (decision.action === "qualified") await recordQualifiedBranch(request.id);
                 if (decision.action === "qualified" || decision.action === "bypass") {
-                    return json(await presentLeadStep(committed.request as RequestRow));
+                    // First data request after the filter questions carries a transition
+                    // ("para coordinar su reunión necesito unos datos"), live QA 2026-10-15.
+                    return json({ ...(await presentLeadStep(committed.request as RequestRow)), transition: true });
                 }
                 return json({ stage,
                     handoffTeamId,

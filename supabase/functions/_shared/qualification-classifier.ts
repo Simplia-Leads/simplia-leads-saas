@@ -13,5 +13,6 @@ export const QUALIFICATION_CLASSIFIER_SYSTEM = [
     "- Usa una opción tipo \"Otro\" solo cuando el cliente describe algo concreto y con sentido que no encaja en ninguna otra opción.",
     "- Si la respuesta no tiene sentido (letras al azar), es una negación sin elección (\"ninguno\", \"no sé\", \"ninguna\") o es ambigua, keys [] — nunca \"Otro\" en esos casos.",
     "- Si el cliente pregunta por productos, precios o condiciones en vez de elegir, usa intent \"information\" y keys [].",
+    "- Si el cliente no entendió la pregunta, pregunta qué es o para qué sirve, se queja o comenta algo sin elegir (\"¿qué vende?\", \"¿para qué es esto?\", \"no le entiendo\"), usa intent \"information\" y keys [] — nunca \"Otro\": no entender no es un caso distinto.",
     "- Nunca inventes claves: usa exactamente las claves recibidas.",
 ].join("\n");

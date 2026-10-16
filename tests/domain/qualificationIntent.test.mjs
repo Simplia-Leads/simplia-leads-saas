@@ -91,3 +91,33 @@ test('2026-10-14: la bienvenida solo va cuando el primer mensaje no trae intenci
         assert.equal(classifyFirstMessage(text), 'intent', text);
     }
 });
+
+const { looksLikeConfusion, parsePersonNameParts, wantsToDeclineField, normalizePhone } = createJiti(import.meta.url)(
+    '../../supabase/functions/_shared/qualification-intent.ts');
+
+test('2026-10-15: no entender una pregunta filtro no es elegir «Otro»', () => {
+    for (const text of ['comoq ue es esto', 'pero apra que o que es esto', 'no entiendo', 'como?', '¿para qué es esto?', 'explícame']) {
+        assert.equal(looksLikeConfusion(text), true, text);
+    }
+    for (const text of ['De vida', 'quiero el vehicular', 'para mi mama', '2']) assert.equal(looksLikeConfusion(text), false, text);
+});
+
+test('2026-10-15: el nombre por partes se entiende', () => {
+    assert.deepEqual(parsePersonNameParts('jaime'), { full: null, first: 'Jaime', last: null });
+    assert.deepEqual(parsePersonNameParts('cevalos es mi apellido'), { full: null, first: null, last: 'Cevalos' });
+    assert.deepEqual(parsePersonNameParts('mi apellido es cevallos'), { full: null, first: null, last: 'Cevallos' });
+    assert.equal(parsePersonNameParts('jaime cevallos').full, 'Jaime Cevallos');
+    assert.equal(parsePersonNameParts('Me llamo Ana de la Cruz').full, 'Ana de la Cruz');
+    assert.deepEqual(parsePersonNameParts('quiero información'), { full: null, first: null, last: null });
+});
+
+test('2026-10-15: teléfono por país del negocio y datos opcionales que se saltan', () => {
+    for (const bad of ['0000000000', '09934234234', '098653123656', 'es para mi mama', 'no']) assert.equal(normalizePhone(bad, 'EC'), null, bad);
+    assert.equal(normalizePhone('980267533', 'EC'), '0980267533');
+    assert.equal(normalizePhone('0991234567', 'EC'), '0991234567');
+    assert.equal(normalizePhone('+593 99 123 4567', 'EC'), '+593991234567');
+    assert.equal(normalizePhone('+1 415 555 0101', 'EC'), '+14155550101');
+    assert.equal(normalizePhone('612345678', 'ES'), '612345678', 'otros países: forma genérica');
+    for (const text of ['no', 'no tengo', 'paso', 'después', 'prefiero no']) assert.equal(wantsToDeclineField(text), true, text);
+    assert.equal(wantsToDeclineField('0991234567'), false);
+});

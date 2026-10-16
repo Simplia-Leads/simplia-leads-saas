@@ -70,9 +70,12 @@ export const acceptsHumanHandoff = (message: string) =>
  * "que es el seguro de hogar") even without a question mark. Only consulted
  * after option matching failed, so "quiero el vehicular" is never swallowed.
  */
+// Fillers that open a question ("pero qué vende", "a ver, cuánto cuesta").
+const LEADING_FILLERS = /^(?:(?:pero|y|a ver|oye|oiga|entonces|ok|okay|bueno|ya|disculpa|disculpe|perdon|una pregunta|pregunta|e|eh)\s+)+/;
+
 export const looksLikeInformationRequest = (message: string): boolean => {
     if (/[?¿]/.test(message)) return true;
-    const value = fold(message);
+    const value = fold(message).replace(LEADING_FILLERS, "");
     return /^(?:que|cual|cuales|cuanto|cuanta|cuantos|cuantas|como|donde|cuando|por que|porque|para que|tienen|hay|ofrecen|venden|pueden|puedo|se puede|a cuanto|cuesta|incluye|cubre|explicame|expliqueme|me explica|me explicas|me dices|me dice|quisiera saber|quiero saber|info de|informacion de|informacion sobre)\b/.test(value)
         || /\b(?:precio|precios|cuesta|cuestan|costo|costos|valor|cuanto|cubre|cobertura|coberturas|requisito|requisitos|incluye|beneficio|beneficios|deducible|diferencia)\b/.test(value)
         || /\b(?:quiero|quisiera|necesito|deseo|me das|me da|me puede dar)\s+(?:mas\s+)?(?:info|informacion|ifnoracion|infomacion|detalles)\b/.test(value);
@@ -109,4 +112,81 @@ export const extractPersonName = (message: string): { name: string | null; singl
     if (words.some((word) => NON_NAME_WORDS.has(fold(word)))) return { name: null, singleName: false };
     if (words.length === 1) return { name: null, singleName: words[0].length >= 2 };
     return { name: words.join(" "), singleName: false };
+};
+
+/**
+ * The visitor did not understand the pending question ("¿qué es esto?",
+ * "no entiendo", "¿para qué?"). Not the same as answering with something that
+ * fits no option: a confusion is explained, never counted as a failed attempt
+ * and never sent to "Otro" (live QA 2026-10-15, conversations 61 and 63).
+ */
+export const looksLikeConfusion = (message: string): boolean => {
+    const value = fold(message).replace(LEADING_FILLERS, "");
+    if (!value) return false;
+    return /^(?:como|que|e|eh|ah|mmm|no entiendo|no entendi|no comprendo|no capto|ni idea|como asi)$/.test(value)
+        || /\b(?:no (?:le |te )?(?:entiendo|entendi|comprendo|capto)|(?:que )?es esto|que es eso|para que (?:es|sirve|me pregunta\w*|me pide\w*|quieren saber)|a que (?:te|se) refiere\w*|que significa|explica\w*|no se (?:cual|que) (?:escoger|elegir|poner|responder|decir)|de que se trata|que tiene que ver|por que me pregunta\w*)\b/.test(value);
+};
+
+/** "jaime cevallos" → "Jaime Cevallos" (particles stay lowercase). */
+export const titleCaseName = (value: string): string => value.trim().toLowerCase().split(/\s+/)
+    .map((word, index) => (index > 0 && ["de", "del", "la", "las", "los", "y", "da", "dos"].includes(word)
+        ? word : word.charAt(0).toUpperCase() + word.slice(1)))
+    .join(" ");
+
+const NAME_WORD = "\\p{L}[\\p{L}'-]*";
+const SURNAME_FIRST = new RegExp(`^(?:y\\s+)?(?:mi\\s+)?apellidos?(?:\\s+es|\\s+son|\\s*:)?\\s+(${NAME_WORD}(?:\\s+${NAME_WORD})?)$`, "iu");
+const SURNAME_LAST = new RegExp(`^(${NAME_WORD}(?:\\s+${NAME_WORD})?)\\s+(?:es|son)\\s+mis?\\s+apellidos?$`, "iu");
+
+/**
+ * Name given in pieces (live QA 2026-10-15, conversation 62: "jaime" →
+ * "cevalos" → "cevalos es mi apellido" looped forever). Returns the full name
+ * when the message has one, otherwise the piece it contains so the caller can
+ * keep it and combine it with the next one.
+ */
+export const parsePersonNameParts = (message: string): { full: string | null; first: string | null; last: string | null } => {
+    const raw = message.trim().replace(/[.!,;]+$/g, "").trim();
+    const surname = raw.match(SURNAME_FIRST)?.[1] || raw.match(SURNAME_LAST)?.[1];
+    if (surname && !surname.split(/\s+/).some((word) => NON_NAME_WORDS.has(fold(word)))) {
+        return { full: null, first: null, last: titleCaseName(surname) };
+    }
+    const parsed = extractPersonName(raw);
+    if (parsed.name) return { full: titleCaseName(parsed.name), first: null, last: null };
+    if (parsed.singleName) {
+        const word = raw.replace(/^(?:hola[,!.\s]+)?(?:me llamo|mi nombre es|mi nombre|soy|nombre\s*:?)\s+/i, "").trim();
+        return { full: null, first: titleCaseName(word), last: null };
+    }
+    return { full: null, first: null, last: null };
+};
+
+/** "no", "no tengo", "paso", "después": the visitor declines an optional field. */
+export const wantsToDeclineField = (message: string): boolean =>
+    /^(?:no|nop|nel|no gracias|no tengo|no quiero|no deseo|prefiero no(?: darlo| darla| compartirlo| decirlo)?|ahora no|mejor no|paso|despues|luego|mas tarde|omitir|saltar|no aplica|no lo tengo|no tengo (?:celular|telefono|numero|correo|email)|sin (?:telefono|celular|correo)|no quiero responder|prefiero no responder)(?: gracias| por ahora| por el momento)?$/
+        .test(fold(message));
+
+/**
+ * Phone number normalised for the business's country (ISO-3166 alpha-2, from its
+ * own configuration) or null when it is not a real number. Ecuador: mobile
+ * 09XXXXXXXX (9XXXXXXXX gets the 0), landline 0[2-7]XXXXXXX, +593 9XXXXXXXX.
+ * Anywhere: international "+" with 8-15 digits. Never all-identical digits
+ * (live QA 2026-10-15: "0000000000", 11 and 12 digits were accepted).
+ */
+export const normalizePhone = (value: string, country: string | null = null): string | null => {
+    const raw = String(value || "").trim();
+    if (!/^\+?[\d\s().-]+$/.test(raw)) return null;
+    const digits = raw.replace(/\D/g, "");
+    if (!digits || /^(\d)\1+$/.test(digits)) return null;
+    if (raw.startsWith("+")) {
+        if (digits.startsWith("593")) {
+            const local = digits.slice(3);
+            return /^9\d{8}$/.test(local) || /^[2-7]\d{7}$/.test(local) ? `+593${local}` : null;
+        }
+        return digits.length >= 8 && digits.length <= 15 ? `+${digits}` : null;
+    }
+    if (country === "EC") {
+        if (/^09\d{8}$/.test(digits) || /^0[2-7]\d{7}$/.test(digits)) return digits;
+        if (/^9\d{8}$/.test(digits)) return `0${digits}`;
+        if (/^5939\d{8}$/.test(digits)) return `+${digits}`;
+        return null;
+    }
+    return digits.length >= 7 && digits.length <= 15 ? digits : null;
 };

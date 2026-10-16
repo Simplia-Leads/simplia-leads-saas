@@ -2,8 +2,8 @@
 
 | | |
 |---|---|
-| **Versión** | 1.0 |
-| **Fecha** | 2026-10-14 |
+| **Versión** | 1.1 |
+| **Fecha** | 2026-10-16 |
 | **Estado** | Vigente en producción para todos los negocios (citas y reuniones) |
 | **Alcance** | Bot conversacional de n8n (`citas.json`, `reuniones.json`), motor de calificación (`qualification-runtime-api`), compilador de prompt (`onboarding-bre-api`) |
 
@@ -11,7 +11,7 @@ Este es el documento de referencia del comportamiento **actual** del asistente.
 Los documentos con fecha ([comportamiento del 12-oct](./COMPORTAMIENTO_Y_CAMBIOS_2026-10-12.md),
 [conversaciones y derivaciones](./CONVERSACIONES_Y_DERIVACIONES_2026-10-13.md)) guardan el
 historial y la evidencia de cada cambio; ante una diferencia, manda este manual. El
-detalle técnico nodo a nodo está en `N8N_WORKFLOW.md` §58-§60.
+detalle técnico nodo a nodo está en `N8N_WORKFLOW.md` §58-§61.
 
 ## 1. Regla general: código para lo estricto, modelo para conversar
 
@@ -54,6 +54,18 @@ Si el negocio pide un dato al inicio (normalmente nombre y apellido):
 - Si el visitante pregunta algo antes, se le responde y se añade
   «🔒 Para continuar, aún necesito: • Su nombre y apellido».
 - Con el nombre: «Mucho gusto, {nombre}.» y la primera pregunta filtro.
+- **Nombre por partes** (`parsePersonNameParts`): «jaime» y luego «cevallos es mi
+  apellido» se combinan. Entiende «mi apellido es X», «X es mi apellido», «mi nombre
+  es X», «soy X Y». El nombre suelto se guarda como parcial (`full_name_partial`) y
+  todo se guarda en formato título.
+- Si se niega («no»), recibe por qué se pide el dato y que mientras tanto puede
+  preguntar lo que quiera. Si vuelve a saludar: «¡Hola de nuevo!» y el pedido. Nunca el
+  mismo recordatorio robótico.
+
+**LOPD, una sola vez.** El texto sale de la `PLANTILLA_LOPDP` del prompt publicado.
+Si el negocio pide el nombre al inicio, va junto a «Mucho gusto, {nombre}»; si no,
+justo antes de la confirmación de la reserva. Queda marcada (`_lopd_notified`) y no
+se repite.
 
 ## 4. Preguntas filtro
 
@@ -67,7 +79,11 @@ Si el negocio pide un dato al inicio (normalmente nombre y apellido):
   solo sale la pendiente.
 - Respuesta ajena: si la pregunta tiene «Otro», va allí; si no, se reformula una vez
   y luego se ofrece a una persona.
-- «No entiendo» / «tengo dudas» ofrece pasar con una persona: «sí» deriva, «no» retoma.
+- **No entender no es «Otro».** «¿Para qué es esto?», «pero qué vende», «no le
+  entiendo» reciben la acción `explain_question`: para qué es la pregunta y las
+  opciones otra vez. Nunca cuentan como intento fallido ni van a «Otro» (que deriva en
+  algunos negocios). Solo una respuesta con contenido que no encaja va a «Otro».
+- «Tengo dudas» ofrece pasar con una persona: «sí» deriva, «no» retoma.
 - Sin coincidencia en una pregunta **bloqueante**, no se avanza a agendar.
 
 ## 5. Catálogo de productos y servicios
@@ -85,12 +101,54 @@ Las fichas escritas a mano se indexan en el RAG en cada guardado del catálogo
 
 ## 6. Agenda
 
+**Datos antes de la agenda.** Al terminar las preguntas filtro, el primer pedido lleva
+una transición: «Perfecto. Para coordinar su reunión con un asesor sobre {producto},
+necesito algunos datos.». Validaciones (código, `qualification-runtime-api`):
+
+| Dato | Se acepta | Se rechaza |
+|---|---|---|
+| Correo | Cualquier `usuario@dominio.ext`: Gmail, Outlook, Hotmail, Yahoo, corporativos, educativos | Sin `@` o sin dominio |
+| Teléfono (Ecuador) | `09XXXXXXXX`, fijo `0[2-7]XXXXXXX`, `9XXXXXXXX` (se guarda con 0), `+593…` | Todos los dígitos iguales, 11-12 dígitos sin `+` |
+| Teléfono (otro país) | `+` con 8-15 dígitos | — |
+| Identificación | 5-20 letras o dígitos, sin formato fijo por país | Menos de 5 o más de 20 |
+| Ciudad | Texto con letras | Solo números |
+
+El país sale del perfil de facturación del negocio (`tax_id_country`) o, si no hay, de
+su zona horaria.
+
+- **Un mensaje que no es un dato** (pregunta, queja, comentario: «¿invitación de
+  qué?») se responde y el dato se pide de nuevo. Nunca «no parece válido».
+- **Dato opcional**: «no», «no tengo», «paso», «después» lo saltan. Un valor inválido
+  se pide una vez más con «Es opcional: si prefiere no darlo, escriba "no"» y al
+  segundo se salta. Un dato opcional nunca bloquea.
+- Un teléfono válido enviado mientras se pide otro dato se guarda («Gracias, guardé su
+  teléfono.»).
+- Con un dato pendiente, el modelo no pide datos: si lo hace, su frase se retira y solo
+  queda el pedido del sistema.
+
+**Horarios y confirmación:**
+
 - Al terminar las preguntas filtro y los datos, el modelo recibe los datos ya dados
   (no vuelve a pedir la ciudad) y los **horarios libres reales**. Estos se calculan en
   código con `bre.agenda_configs`: horario por día, intervalo, duración y cupo, menos
   las reservas que se solapan y con 60 minutos de margen para el mismo día.
 - Solo ofrece y acepta esas horas. Nunca dice que una hora libre está ocupada.
 - No confirma sin día y hora explícitos: un «sí» sin hora no basta.
+- Los horarios salen **en vertical**: hasta 2 días con 6 horas, una por línea, y
+  «Si prefiere otro día u hora, dígamelo y lo reviso.».
+- Una hora fuera del intervalo (9:45 con intervalos de 30 min) ofrece las dos libres
+  más cercanas (9:30 o 10:00). «La próxima semana» + un día es el de esa semana; una
+  fecha ambigua se pregunta. Vale la última elección válida.
+- **Resumen y confirmación**: al elegir día y hora, resume (fecha, hora, nombre,
+  correo) y pregunta «¿Confirmo su reunión?». Ante el «sí», emite la confirmación sin
+  más preguntas (si el modelo duda, el turno se lo ordena).
+- **Cupo**: una hora llena nunca se ofrece ni se acepta (`computeFreeSlots`). Además, el
+  índice único `scheduled_appointments_activa_unica` impide dos reservas activas en el
+  mismo horario. Probado en vivo el 16-oct (conversaciones 67 y 68).
+- La confirmación avisa: «📬 … revise Spam o Correo no deseado y márquelo como "No es
+  spam".».
+- En reuniones, a «¿dónde están?» o «¿parqueadero?» explica que la reunión es virtual,
+  salvo que el FAQ diga otra cosa. Nunca inventa sedes ni horarios.
 - Los días de la semana vienen de un calendario calculado en código (`CALENDARIO_OFICIAL`).
 - Zonas horarias (reuniones): la hora del cliente se convierte a la del negocio y se
   valida contra su horario (`N8N_WORKFLOW.md` §38).
@@ -102,9 +160,10 @@ Las fichas escritas a mano se indexan en el RAG en cada guardado del catálogo
 - La reserva cierra la solicitud del motor. Cancelar, reprogramar o preguntar algo lo
   atiende el asistente normal, sin volver a pedir datos.
 - **Cancelar** lista sus reservas y pide el número. Al elegirlo, la reserva queda
-  `cancelled`, se borra el evento del calendario, se avisa por correo y la etiqueta
-  vuelve a `solicita_informacion`. (Hasta el 14-oct cancelar una **reunión** no borraba
-  nada: el detector solo reconocía «citas».)
+  `cancelled`, se borra el evento del calendario y se avisa por correo. La etiqueta
+  vuelve a `interesado` si el lead ya había calificado, o a `solicita_informacion` si
+  no (desde el 15-oct). (Hasta el 14-oct cancelar una **reunión** no borraba nada: el
+  detector solo reconocía «citas».)
 - «Quiero agendar otra reunión» abre una solicitud nueva que hereda los datos ya dados
   y recorre otra vez las preguntas filtro.
 
@@ -116,13 +175,19 @@ Las fichas escritas a mano se indexan en el RAG en cada guardado del catálogo
   activar **Seguimiento manual**.
 - La conversación **no se silencia**: el asistente sigue respondiendo dudas, sin agenda,
   hasta que una persona active el seguimiento manual.
+- **Reversible**: si el cliente dice «no quiero un asesor» / «no quería ayuda» justo
+  después de una derivación que no vino de elegir una opción, la solicitud se reabre y
+  se retoma la pregunta donde estaba.
+- Tras responder una duda sin paso pendiente, el asistente invita una vez a agendar.
+  El asistente es vendedor: nunca deja morir la conversación.
 
 ## 9. Etiquetas
 
 - Avanzan y nunca retroceden: `bienvenida` → `solicita_informacion` → `interesado` →
   `tiene_dudas` / `cita_agendada`.
 - `cita_agendada` solo la ponen los nodos de reserva real (también la reserva de prueba
-  gratuita). Cancelar vuelve a `solicita_informacion`.
+  gratuita). Cancelar vuelve a `interesado` si el lead ya calificó, o a
+  `solicita_informacion` si no.
 - Las etiquetas humanas (`seguimiento_humano`, `cita_agendada_humano`, `venta_exitosa`)
   se conservan.
 
@@ -165,11 +230,11 @@ versión que incluya el árbol. Para revertirlo, se pone su fila de rollout en `
 - **Automático** (`npm run check`):
   - `tests/features/conversationIdentityLabels.test.mjs`, `catalogTurn.test.mjs`, `agendaSlots.test.mjs` y `emojiAndCachePolicy.test.mjs`, que ejecutan el código real de los nodos;
   - `tests/domain/qualifyingRuntime.test.mjs` y `qualificationIntent.test.mjs`.
-- **Contra los workflows vivos:** `npm run verify:n8n`, reglas §58-§60.
+- **Contra los workflows vivos:** `npm run verify:n8n`, reglas §58-§61.
 - **En vivo:** `scripts/qualification/qa-widget-prodeseg-test.mjs` (API del widget de Chatwoot, con conversaciones reales en Prodeseg Test).
   - Exige `--confirm-cost` y la aprobación de costo de `CLAUDE.md`.
   - Se usa una clave QA temporal: se respalda la original, se restaura al terminar y se comprueba por hash que la QA no quede en el Vault ni en archivos.
-  - Juegos disponibles: `full`, `round2`, `round2b`, `round2c`, `round3`, `round3k`, `emoji`.
+  - Juegos disponibles: `full`, `round2`, `round2b`, `round2c`, `round3`, `round3k`, `round4` (auditoría del 15-oct, incluida la prueba de cupo), `round5` (reprueba del 16-oct), `emoji`.
   - Resultados y conversaciones que quedaron: [`CONVERSACIONES_Y_DERIVACIONES_2026-10-13.md`](./CONVERSACIONES_Y_DERIVACIONES_2026-10-13.md).
 
 ## 14. Dónde está cada cosa
@@ -189,4 +254,7 @@ versión que incluya el árbol. Para revertirlo, se pone su fila de rollout en `
 
 - Las preguntas filtro de Prodeseg Test están escritas en «tú». Es texto del negocio y se cambia en Asistente de Ventas → Preguntas filtro.
 - **Coriesgos** debe republicar para tener el motor; **PRODESEG real** necesita publicar su versión y cargar su clave del bot.
+- **Respuestas desfasadas** (B16 de la auditoría del 15-oct): si el cliente escribe un mensaje justo después de la espera de agrupación, cada mensaje lanza su propia ejecución y una respuesta puede llegar un turno tarde. Riesgo conocido, sin cambio todavía.
+- **Cancelación dependiente del modelo** (QA del 16-oct, conversación 72): ante «quiero cancelar mi reunión» el modelo a veces pide nombre o correo antes de listar, o pide «sí o no» en vez del número. El detector espera el número. Pendiente: armar el listado de cancelación en código.
+- Auditoría del 15-oct (B01-B20), con matriz, correcciones y QA en vivo: [`CONVERSACIONES_Y_DERIVACIONES_2026-10-13.md`](./CONVERSACIONES_Y_DERIVACIONES_2026-10-13.md) § Cuarta ronda.
 - Cerrado el 14-oct: las reservas de prueba (conversaciones 36, 39 y 41) se cancelaron en el calendario y en `scheduled_appointments`, y el respaldo de la clave del Vault se borró. La clave QA tiene 0 copias y la del bot es la original (comprobado por hash).
