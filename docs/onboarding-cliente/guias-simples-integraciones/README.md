@@ -282,6 +282,20 @@ El usuario mandó una captura del video de WhatsApp en el segundo 0:42: el corre
 
 **Lección, por si vuelve a aparecer la tentación**: un elemento flotante (diálogo, menú, toast) no pertenece a una escena. Si algo sensible aparece dentro de uno, hay que medir cuándo está en pantalla, no deducirlo de la escena que lo rodea.
 
+**v20 (2026-10-19 — guía nueva: `GUIA_OPENAI_KEY.html`):**
+
+El paso "API key de OpenAI" del onboarding solo tenía la tarjeta con cinco líneas. Ahora tiene guía propia, hecha desde su Loom con el mismo método: 10 GIFs de pasos y el video completo (155s, cubre los 154s de origen, con audio).
+
+- **Deliberadamente no repite la tarjeta.** Esas cinco líneas siguen donde están; la guía aporta lo que no cabe ahí: que el login de **API Platform no es el de ChatGPT** (una suscripción a Plus no sirve y no comparte saldo), que conviene crear la clave como **Service account** para que no muera con la persona que la creó, que la **recarga automática más el tope mensual** es lo que hace predecible el gasto, y que la clave **se muestra una sola vez**.
+- **Es la grabación con más datos sensibles de toda la serie**, y por eso la censura va por zonas: nombre de la organización, columnas de nombre e id de la tabla de proyectos, la tabla de API keys entera (nombres, tracking ids, fragmentos de clave, ids de usuario creador), los cuatro últimos dígitos de la tarjeta, la barra de marcadores personales, y la clave recién generada a cara descubierta.
+- **El desplegable de proyectos se tapa parcialmente, a propósito**: se cubre desde el principio de la lista hasta justo encima del último elemento, de modo que **"Simplia Leads SaaS" queda legible y los otros ocho no**. Era un pedido explícito.
+- **Donde hay un diálogo abierto, la tabla de atrás se tapa con tres bandas** (izquierda, derecha y debajo) en vez de un bloque: un bloque habría pixelado también el diálogo, que es justo lo que la guía enseña. Así los campos del propio diálogo (`Simplia - Bot`, `Simplia Leads SaaS`) quedan legibles.
+- **Tres fugas encontradas verificando, antes de publicar**, las tres por medir sobre un solo fotograma:
+  - La tarjeta aparecía a **dos alturas distintas** (y≈756 y y≈892) porque el diálogo de recarga crece y encoge al activar sus opciones; la caja medida en un fotograma cubría la primera y dejaba la segunda legible. Ahora la caja abarca todo el rango.
+  - La banda derecha terminaba unos píxeles antes del borde del diálogo y dejaba asomar la columna "Project" de las filas de atrás, con el nombre de otro proyecto.
+  - El diálogo de clave abre a los **117s**, no a los 115,5 que supuse: durante ese segundo y medio la tabla quedaba al descubierto con solo las bandas.
+- Verificado revisando **todos los fotogramas** del video en cada zona sensible (clave, tabla de proyectos, tabla de API keys, tarjeta, desplegable, marcadores, organización), no el primer fotograma de cada GIF.
+
 Estas **no reemplazan** la documentación operativa existente — la resumen para
 el cliente. La fuente de verdad técnica sigue siendo:
 
@@ -301,6 +315,7 @@ el cliente. La fuente de verdad técnica sigue siendo:
 | `GUIA_INSTAGRAM.html` | Canal Instagram | — | El negocio (autoservicio, enlace a Chatwoot) | Dentro de la guía (`instagram-completo.mp4`) | [Abrir](https://claude.ai/artifact/Usn43NLbmbN8mdJza6PPq7) |
 | `GUIA_TIKTOK.html` | Canal TikTok | — | El negocio (autoservicio, enlace a Chatwoot) | Dentro de la guía (`tiktok-completo.mp4`) | [Abrir](https://claude.ai/artifact/VpBsRq4TBvVLEy8pHzBfWZ) |
 | `GUIA_TELEGRAM.html` | Canal Telegram | — | El negocio (autoservicio, token de @BotFather) | Dentro de la guía (`telegram-completo.mp4`) | [Abrir](https://claude.ai/artifact/8FnW5kKV1dkLx4aStMmR6w) |
+| `GUIA_OPENAI_KEY.html` | API key de OpenAI | Obligatoria | El negocio (en su propia cuenta de OpenAI) | Dentro de la guía (`openaikey-completo.mp4`) | [Abrir](https://claude.ai/artifact/GuC71kqoxx6rwx4Fea2e2x) |
 | `INDICE_INTEGRACIONES.html` | Índice de todas | — | — | — | [Abrir](https://claude.ai/artifact/QB31PYdovFo4qvL8MsZURm) |
 
 Los enlaces de Artifact son privados (solo accesibles para quien los publicó, o con quien se compartan desde el menú "Share" de cada página). Si se vuelve a ejecutar `Artifact: publish` sobre el mismo archivo, el enlace se mantiene y la página se actualiza a la versión nueva.

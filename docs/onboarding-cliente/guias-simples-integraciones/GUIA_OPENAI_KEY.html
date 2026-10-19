@@ -1,0 +1,524 @@
+<title>API key de OpenAI</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap">
+<style>
+  :root{
+    --bg:#F5F5F8; --surface:#FFFFFF; --surface-2:#FBFAFE; --border:#E2DFF2;
+    --ink:#10163A; --muted:#5F6F8C; --navy:#071D4F; --navy-deep:#000B3A;
+    --surface-dark:#071D4F; --surface-dark-hover:#000B3A; --on-dark:#FFFFFF;
+    --violet:#773AFB; --violet-ink:#5B21D6; --violet-soft:#EFE9FE;
+    --accent:#0F5E5B; --accent-soft:#DCEFEC;
+    --radius:18px; --shadow:0 1px 2px rgba(7,29,79,.05), 0 10px 28px rgba(7,29,79,.07);
+    --font-display:'Baloo 2', system-ui, sans-serif;
+    --font-body:'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+  }
+  :root[data-theme="dark"]{
+    --bg:#0A0D1C; --surface:#131730; --surface-2:#171C3C; --border:#2B3160;
+    --ink:#EEECFF; --muted:#A7B0DA; --navy:#DCE6FF; --navy-deep:#F5F5F8;
+    --surface-dark:#1C2550; --surface-dark-hover:#141B3D; --on-dark:#FFFFFF;
+    --violet:#9D7CFF; --violet-ink:#C4B2FF; --violet-soft:#221A49;
+    --accent:#5BC9C2; --accent-soft:#0E2524;
+    --shadow:0 1px 2px rgba(0,0,0,.3), 0 10px 28px rgba(0,0,0,.35);
+    color-scheme:dark;
+  }
+  *{ box-sizing:border-box; }
+  body{ margin:0; background:var(--bg); color:var(--ink); font-family:var(--font-body); line-height:1.55; }
+  body::before{ content:""; display:block; height:5px; background:linear-gradient(90deg, var(--navy), var(--violet), var(--navy)); background-size:220% 100%; }
+  @media (prefers-reduced-motion: no-preference){ body::before{ animation:brandshimmer 8s linear infinite; } }
+  @keyframes brandshimmer{ 0%{ background-position:0% 50% } 100%{ background-position:220% 50% } }
+  a{ color:var(--violet-ink); text-decoration-color:var(--border); text-underline-offset:2px; }
+  a:hover{ text-decoration-color:currentColor; }
+    html, body{ height:100%; }
+  body{ overflow:hidden; }
+  .deck{ position:fixed; inset:0; overflow:hidden; }
+  .slide{
+    position:absolute; inset:0;
+    display:flex; align-items:flex-start; justify-content:center;
+    padding:min(11vh,96px) 22px 70px;
+    opacity:0; pointer-events:none;
+    transform:translateX(3%);
+    transition:opacity .45s cubic-bezier(.22,.7,.3,1), transform .45s cubic-bezier(.22,.7,.3,1);
+    overflow-y:auto;
+  }
+  .slide.active{ opacity:1; pointer-events:auto; transform:translateX(0); z-index:2; }
+  .slide.prev{ transform:translateX(-3%); }
+  @media (prefers-reduced-motion: reduce){ .slide{ transition:opacity .25s linear; transform:none !important; } }
+  .slide-inner{ max-width:1100px; width:92%; display:flex; flex-direction:column; gap:18px; margin:auto 0; }
+  .cover-shot{ margin-top:4px; max-width:420px; }
+  .cover-shot img{ max-height:230px; object-fit:cover; object-position:top; }
+  @media (prefers-reduced-motion: no-preference){
+    .slide.active .slide-inner > *{ animation:rise .5s cubic-bezier(.2,.7,.3,1) both; }
+    .slide.active .slide-inner > *:nth-child(1){ animation-delay:0s }
+    .slide.active .slide-inner > *:nth-child(2){ animation-delay:.05s }
+    .slide.active .slide-inner > *:nth-child(3){ animation-delay:.1s }
+    .slide.active .slide-inner > *:nth-child(n+4){ animation-delay:.15s }
+  }
+  .deck-progress-track{ position:fixed; top:0; left:0; right:0; height:4px; background:var(--border); z-index:20; }
+  .deck-progress{ height:100%; width:0%; background:linear-gradient(90deg, var(--navy), var(--violet)); transition:width .35s ease; }
+  .deck-counter{ position:fixed; top:14px; right:16px; font-size:11.5px; font-weight:600; color:var(--muted); z-index:20; font-variant-numeric:tabular-nums; background:var(--surface); padding:4px 10px; border-radius:999px; border:1px solid var(--border); box-shadow:var(--shadow); }
+  .deck-dots{ position:fixed; bottom:14px; left:0; right:0; display:flex; justify-content:center; gap:7px; z-index:20; }
+  .deck-dot{ width:7px; height:7px; border-radius:50%; background:var(--border); border:none; padding:0; cursor:pointer; transition:all .2s ease; }
+  .deck-dot.active{ background:var(--violet); width:20px; border-radius:4px; }
+  .deck-arrow{ position:fixed; top:50%; transform:translateY(-50%); width:42px; height:42px; border-radius:50%; background:var(--surface); border:1px solid var(--border); box-shadow:var(--shadow); display:flex; align-items:center; justify-content:center; cursor:pointer; z-index:20; color:var(--navy); }
+  .deck-arrow svg{ width:18px; height:18px; }
+  .deck-arrow.prev{ left:10px; } .deck-arrow.next{ right:10px; }
+  .deck-arrow[hidden]{ display:none; }
+  .deck-live{ position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); }
+  @media (max-width:480px){
+    .slide{ padding:54px 16px 60px; }
+    .deck-arrow{ width:36px; height:36px; }
+  }
+
+  /* Presentation-scale typography: each slide owns the full viewport, so
+     text sized for a scrolling page reads as mostly empty space. */
+  .slide-inner{ gap:26px; max-width:1100px; width:92%; }
+  .slide-split{ display:flex; gap:44px; align-items:center; width:100%; }
+  .slide-split-text{ flex:1 1 56%; min-width:0; display:flex; flex-direction:column; gap:18px; }
+  .slide-split-art{ flex:1 1 36%; display:flex; justify-content:center; }
+  .slide-split-art img{ width:100%; max-width:440px; height:auto; display:block; border-radius:20px; }
+  .slide-split-art{ background:var(--surface); border:1px solid var(--border); border-radius:24px; padding:22px; box-shadow:var(--shadow); }
+  @media (max-width:760px){
+    .slide-split{ flex-direction:column; }
+    .slide-split-art{ order:-1; max-width:190px; margin:0 auto; }
+    .slide-split-art img{ max-width:190px; }
+  }
+  .slide h1{ font-size:clamp(40px,7.5vw,72px); line-height:1.05; }
+  .slide .lede{ font-size:22px; max-width:62ch; line-height:1.5; }
+  .slide .badge-icon{ width:92px; height:92px; border-radius:24px; }
+  .slide .badge-icon svg{ width:46px; height:46px; }
+  .slide h2{ font-size:34px; }
+  .slide .benefit p, .slide .check-item p, .slide .step p, .slide .faq-a{ font-size:18px; }
+  .slide .faq-q{ font-size:18px; }
+  .slide .pill{ font-size:15.5px; padding:9px 17px; }
+  .slide .flow{ padding:22px 20px; gap:10px; }
+  .slide .flow-label{ font-size:13.5px; }
+  .slide .flow-icon{ width:48px; height:48px; border-radius:13px; }
+  .slide .flow-icon svg{ width:23px; height:23px; }
+  .slide .step-num, .slide .block-num{ width:34px; height:34px; font-size:15px; }
+  .slide .story{ padding:30px 32px; gap:20px; }
+  .slide .story p{ font-size:19px; }
+  .slide .story-avatar{ width:48px; height:48px; font-size:19px; }
+  .slide .checklist{ padding:6px 22px; }
+  .slide .check-item{ padding:16px 0; gap:14px; }
+  .slide .check-item svg{ width:24px; height:24px; }
+  .slide .benefit{ padding:16px 18px; }
+  .slide .step{ padding:17px 19px; gap:16px; }
+  .slide .faq-item{ padding:16px 18px; }
+  .slide .video-card{ padding:22px 24px; }
+  .slide .video-text strong{ font-size:17px; }
+  .slide .closing{ padding:22px 26px; }
+  .slide .closing p{ font-size:16px; }
+  @media (max-width:600px){
+    .slide h1{ font-size:clamp(28px,8vw,40px); }
+    .slide .lede{ font-size:16.5px; }
+    .slide h2{ font-size:22px; }
+  }
+  @keyframes rise{ from{ opacity:0; transform:translateY(10px) } to{ opacity:1; transform:translateY(0) } }
+  .benefit, .step, .faq-item, .data-chip{ transition:transform .15s ease, box-shadow .15s ease; }
+  .benefit:hover, .step:hover, .faq-item:hover{ transform:translateY(-2px); box-shadow:var(--shadow); }
+  .deck-logo{ position:fixed; top:16px; left:20px; z-index:20; display:flex; align-items:center; }
+  .deck-logo .brand-logo{ height:42px; width:auto; display:block; }
+  .kicker{ display:flex; align-items:center; gap:10px; font-size:13px; font-weight:600; letter-spacing:.06em; text-transform:uppercase; color:var(--muted); }
+  .kicker .dot{ width:6px; height:6px; border-radius:50%; background:var(--violet); }
+  .hero{ display:flex; flex-direction:column; gap:14px; }
+  .hero-top{ display:flex; align-items:flex-start; gap:18px; }
+  .badge-icon{ flex:none; width:58px; height:58px; border-radius:16px; background:color-mix(in srgb, var(--navy) 13%, var(--surface)); color:var(--navy); display:flex; align-items:center; justify-content:center; box-shadow:0 0 0 7px color-mix(in srgb, var(--navy) 6%, transparent); }
+  .badge-icon svg{ width:28px; height:28px; }
+  h1{ font-family:var(--font-display); font-weight:800; font-size:clamp(27px,5vw,36px); line-height:1.1; margin:0; color:var(--navy); text-wrap:balance; }
+  .lede{ font-size:17px; color:var(--ink); margin:0; max-width:64ch; }
+  .pill-row{ display:flex; flex-wrap:wrap; gap:8px; }
+  .pill{ font-size:12.5px; font-weight:600; padding:5px 11px; border-radius:999px; background:var(--violet-soft); color:var(--violet-ink); }
+  .flow{ display:flex; align-items:stretch; gap:6px; background:var(--surface); border:1px solid var(--border); border-radius:var(--radius); padding:16px 14px; overflow-x:auto; box-shadow:var(--shadow); }
+  .flow-step{ display:flex; flex-direction:column; align-items:center; gap:6px; flex:1 1 0; min-width:92px; text-align:center; }
+  .flow-icon{ width:38px; height:38px; border-radius:11px; background:var(--violet-soft); color:var(--violet-ink); display:flex; align-items:center; justify-content:center; }
+  .flow-icon svg{ width:18px; height:18px; }
+  .flow-label{ font-size:11.5px; font-weight:700; color:var(--navy); line-height:1.25; }
+  .flow-arrow{ flex:none; align-self:center; color:var(--border); width:18px; height:18px; margin-top:-20px; }
+  .flow-arrow svg{ width:100%; height:100%; }
+  .story{ background:var(--surface); border:1px solid var(--border); border-radius:var(--radius); padding:18px 20px; box-shadow:var(--shadow); display:flex; gap:14px; }
+  .story-avatar{ flex:none; width:38px; height:38px; border-radius:50%; background:var(--surface-dark); color:var(--on-dark); display:flex; align-items:center; justify-content:center; font-family:var(--font-display); font-weight:700; font-size:15px; }
+  .story p{ margin:0; color:var(--ink); font-size:14.5px; }
+  .story .who{ font-weight:700; color:var(--navy); }
+  section.block{ display:flex; flex-direction:column; gap:12px; }
+  .block-head{ display:flex; align-items:center; gap:10px; }
+  .block-num{ flex:none; width:26px; height:26px; border-radius:50%; background:var(--surface-dark); color:var(--on-dark); font-size:12.5px; font-weight:700; display:flex; align-items:center; justify-content:center; font-family:var(--font-display); }
+  h2{ font-family:var(--font-display); font-size:20px; font-weight:700; margin:0; color:var(--navy); }
+  .card-list{ display:grid; grid-template-columns:repeat(auto-fit,minmax(220px,1fr)); gap:10px; }
+  .benefit{ display:flex; gap:10px; align-items:flex-start; background:var(--surface); border:1px solid var(--border); border-radius:14px; padding:13px 15px; }
+  .benefit svg{ flex:none; width:19px; height:19px; color:var(--violet); margin-top:2px; }
+  .benefit p{ margin:0; font-size:14.5px; }
+  .checklist{ background:var(--surface-2); border:1px solid var(--border); border-radius:var(--radius); padding:4px 18px; }
+  .check-item{ display:flex; gap:11px; align-items:flex-start; padding:13px 0; border-bottom:1px solid var(--border); }
+  .check-item:last-child{ border-bottom:none; }
+  .check-item svg{ flex:none; width:21px; height:21px; color:var(--violet-ink); margin-top:1px; }
+  .check-item strong{ color:var(--navy); }
+  .check-item p{ margin:0 0 6px; font-size:14.5px; }
+  .link-chip{ display:inline-flex; align-items:center; gap:4px; font-size:12px; font-weight:600; color:var(--violet-ink); background:var(--violet-soft); padding:3px 10px; border-radius:999px; text-decoration:none; }
+  .link-chip:hover{ text-decoration:underline; }
+  .link-chip svg{ width:12px; height:12px; color:var(--violet-ink); margin:0; }
+  .steps{ display:flex; flex-direction:column; gap:10px; }
+  .step{ display:flex; gap:14px; background:var(--surface); border:1px solid var(--border); border-radius:14px; padding:14px 16px; }
+  .step-num{ flex:none; width:30px; height:30px; border-radius:9px; background:var(--violet-soft); color:var(--violet-ink); font-family:var(--font-display); font-weight:700; display:flex; align-items:center; justify-content:center; font-size:14px; }
+  .step p{ margin:0 0 6px; font-size:14.5px; }
+  .step p:last-child{ margin-bottom:0; }
+  .faq{ display:grid; grid-template-columns:repeat(auto-fit,minmax(260px,1fr)); gap:10px; }
+  .faq-item{ background:var(--surface); border:1px solid var(--border); border-radius:14px; padding:13px 15px; }
+  .faq-q{ font-weight:700; color:var(--navy); margin:0 0 4px; font-size:14px; }
+  .faq-a{ margin:0; font-size:13.5px; color:var(--ink); }
+  .closing{ background:var(--violet-soft); border-radius:var(--radius); padding:18px 22px; display:flex; gap:13px; align-items:flex-start; }
+  .closing svg{ flex:none; width:22px; height:22px; color:var(--violet-ink); margin-top:2px; }
+  .closing p{ margin:0; color:var(--ink); font-size:14.5px; }
+  .closing strong{ color:var(--violet-ink); }
+  footer{ text-align:center; font-size:12px; color:var(--muted); padding-top:6px; }
+  @media (max-width:480px){
+    .hero-top{ flex-direction:column; }
+    .flow{ flex-direction:column; }
+    .flow-arrow{ transform:rotate(90deg); margin-top:0; }
+  }
+  .slide-split.gif-step{ flex-direction:column; }
+  .slide-split.gif-step .slide-split-text{ flex:none; width:100%; max-width:760px; margin:0 auto; }
+  .slide-split.gif-step .slide-split-art{ flex:none; width:100%; }
+  .slide-split.gif-step .slide-split-art img{ max-width:900px; width:100%; border-radius:14px; }
+  .full-video{ width:100%; max-width:900px; margin:0 auto; display:block; border-radius:16px; background:#000; box-shadow:var(--shadow); }
+</style>
+
+<div class="deck">
+  <div class="deck-logo"><img class="brand-logo" src="data:image/png;base64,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" alt="SimpliaLeads" loading="eager"></div>
+  <div class="deck-progress-track"><div class="deck-progress"></div></div>
+  <div class="deck-counter" aria-hidden="true"></div>
+  <button class="deck-arrow prev" type="button" aria-label="Diapositiva anterior"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg></button>
+  <button class="deck-arrow next" type="button" aria-label="Siguiente diapositiva"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18l6-6-6-6"/></svg></button>
+  <div class="deck-dots"></div>
+  <div class="deck-live" aria-live="polite"></div>
+  <section class="slide" data-title="Portada">
+    <div class="slide-inner">
+
+  <p class="kicker"><span class="dot"></span>Guía simple de SimpliaLeads · Configuración inicial</p>
+
+  <div class="hero">
+    <div class="hero-top">
+      <div class="badge-icon" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="12" r="4"/><path d="M12 12h9M18 12v4M15 12v3"/></svg>
+      </div>
+      <div><h1>API key de OpenAI</h1></div>
+    </div>
+    <p class="lede">Es la llave que le permite a tu asistente responder. La creas en tu propia cuenta de OpenAI y la pegas una sola vez.</p>
+    <div class="pill-row"><span class="pill">Obligatoria</span><span class="pill">La creas tú, en tu cuenta</span></div>
+      <div class="shot cover-shot">
+        <img src="assets/openaikey-cover.png" alt="Pantalla real de la plataforma de OpenAI" loading="eager">
+        <div class="shot-cap"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 13l4 4 10-10"/></svg>Captura real — la plataforma de OpenAI</div>
+      </div>
+  </div>
+    </div>
+  </section>
+
+  <section class="slide" data-title="Cómo funciona">
+    <div class="slide-inner">
+
+      <div class="slide-split">
+        <div class="slide-split-text">
+<div class="flow">
+    <div class="flow-step"><div class="flow-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="3.2"/><path d="M5 20c1-3.5 4-5 7-5s6 1.5 7 5"/></svg></div><span class="flow-label">Tu cuenta de OpenAI</span></div>
+    <span class="flow-arrow"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg></span>
+    <div class="flow-step"><div class="flow-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 10h18"/></svg></div><span class="flow-label">Un proyecto aparte</span></div>
+    <span class="flow-arrow"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg></span>
+    <div class="flow-step"><div class="flow-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="12" r="4"/><path d="M12 12h9M18 12v4M15 12v3"/></svg></div><span class="flow-label">Una clave de servicio</span></div>
+    <span class="flow-arrow"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg></span>
+    <div class="flow-step"><div class="flow-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 13l4 4 10-10"/></svg></div><span class="flow-label">Tu asistente responde</span></div>
+  </div>
+
+  <div class="story">
+    <div class="story-avatar">S</div>
+    <p>Esta clave es la única parte del producto que <span class="who">se paga por fuera</span>. Lo que tu asistente consume en respuestas se le cobra a tu cuenta de OpenAI, no a Simplia — por eso la creas tú, queda a tu nombre y puedes revocarla cuando quieras. Todo lo demás de la plataforma lo cubre Simplia.</p>
+  </div>
+        </div>
+        <div class="slide-split-art"><img src="assets/ai-openaikey-flow.png" alt="Ilustración: una llave entregada a un asistente" loading="lazy"></div>
+      </div>
+
+    </div>
+  </section>
+
+  <section class="slide" data-title="Antes de empezar">
+    <div class="slide-inner">
+
+      <div class="slide-split">
+        <div class="slide-split-text">
+<section class="block">
+    <div class="block-head"><span class="block-num">1</span><h2>Lo que necesitas tener a mano</h2></div>
+    <div class="checklist">
+      <div class="check-item">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="16" height="16" rx="4"/><path d="M8 12l3 3 6-6"/></svg>
+        <div>
+          <p>Un <strong>correo</strong> para abrir la cuenta de OpenAI, si todavía no tienes una.</p>
+          <a class="link-chip" href="https://platform.openai.com/api-keys" target="_blank" rel="noreferrer">Abrir platform.openai.com <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M7 17L17 7M8 7h9v9"/></svg></a>
+        </div>
+      </div>
+      <div class="check-item">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="16" height="16" rx="4"/><path d="M8 12l3 3 6-6"/></svg>
+        <p>Una <strong>tarjeta</strong> para cargar saldo. El consumo del asistente se cobra ahí, y suele ser de pocos dólares al mes.</p>
+      </div>
+      <div class="check-item">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="16" height="16" rx="4"/><path d="M8 12l3 3 6-6"/></svg>
+        <p><strong>Diez minutos</strong> y la pantalla para ti solo: la clave se muestra una vez y conviene no tener a nadie mirando.</p>
+      </div>
+    </div>
+  </section>
+        </div>
+        <div class="slide-split-art"><img src="assets/ai-openaikey-benefits.png" alt="Ilustración: saldo con un tope de gasto bajo control" loading="lazy"></div>
+      </div>
+
+    </div>
+  </section>
+
+  <section class="slide" data-title="Paso 1">
+    <div class="slide-inner">
+      <div class="slide-split gif-step">
+        <div class="slide-split-text">
+<section class="block">
+    <div class="block-head"><span class="block-num">2</span><h2>Entra a la plataforma de OpenAI</h2></div>
+    <p>Abre <a href="https://platform.openai.com/api-keys" target="_blank" rel="noreferrer"><strong>platform.openai.com</strong></a> y entra con tu cuenta. Si todavía no tienes una, créala ahí mismo.</p>
+      <p class="note">Es la cuenta de <strong>tu negocio</strong>, no la de Simplia. Lo que tu asistente consuma se cobra a esta cuenta, y por eso la clave tiene que salir de aquí.</p>
+  </section>
+        </div>
+        <div class="slide-split-art"><img src="assets/openaikey-step1-entrar-plataforma.gif" alt="Abriendo platform.openai.com" loading="lazy"></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="slide" data-title="Paso 2">
+    <div class="slide-inner">
+      <div class="slide-split gif-step">
+        <div class="slide-split-text">
+<section class="block">
+    <div class="block-head"><span class="block-num">3</span><h2>Elige API Platform, no ChatGPT</h2></div>
+    <p>Al iniciar sesión, OpenAI te pregunta a cuál de sus productos quieres entrar. Elige <strong>API Platform</strong>.</p>
+      <p class="note">Es el error más común: una suscripción a ChatGPT Plus <strong>no sirve</strong> para esto y no comparte saldo. Son dos cosas distintas dentro de la misma cuenta.</p>
+  </section>
+        </div>
+        <div class="slide-split-art"><img src="assets/openaikey-step2-api-platform.gif" alt="Eligiendo API Platform en el menú de inicio de sesión" loading="lazy"></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="slide" data-title="Paso 3">
+    <div class="slide-inner">
+      <div class="slide-split gif-step">
+        <div class="slide-split-text">
+<section class="block">
+    <div class="block-head"><span class="block-num">4</span><h2>Así se ve por dentro</h2></div>
+    <p>Esta es la plataforma. A la izquierda está el menú donde vas a moverte: <strong>Billing</strong> para el saldo, <strong>Projects</strong> para los proyectos y <strong>API keys</strong> para las claves.</p>
+      <p class="note">En el video los nombres de los proyectos salen tapados porque son los de la cuenta con la que se grabó. Tú verás los tuyos.</p>
+  </section>
+        </div>
+        <div class="slide-split-art"><img src="assets/openaikey-step3-vista-general.gif" alt="Vista general de la plataforma de OpenAI" loading="lazy"></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="slide" data-title="Paso 4">
+    <div class="slide-inner">
+      <div class="slide-split gif-step">
+        <div class="slide-split-text">
+<section class="block">
+    <div class="block-head"><span class="block-num">5</span><h2>Carga saldo en Billing</h2></div>
+    <p>Entra a <strong>Billing</strong>. Ahí se ve el saldo disponible y se agrega el método de pago.</p>
+      <p>Sin saldo, tu asistente <strong>deja de responder</strong>: OpenAI rechaza las peticiones y las conversaciones se quedan sin contestar.</p>
+  </section>
+        </div>
+        <div class="slide-split-art"><img src="assets/openaikey-step4-saldo.gif" alt="La sección Billing con el saldo disponible" loading="lazy"></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="slide" data-title="Paso 5">
+    <div class="slide-inner">
+      <div class="slide-split gif-step">
+        <div class="slide-split-text">
+<section class="block">
+    <div class="block-head"><span class="block-num">6</span><h2>Deja la recarga automática y un tope</h2></div>
+    <p>En <strong>Auto-reload</strong> defines dos cosas: con qué saldo mínimo recargar, y de cuánto es cada recarga.</p>
+      <p>Y debajo, un <strong>límite mensual</strong>. Es lo que evita sorpresas: cuando se alcanza, la recarga automática se detiene.</p>
+      <p class="note">Déjalo configurado desde el principio. Es lo que hace que el gasto sea predecible sin que tengas que estar revisando.</p>
+  </section>
+        </div>
+        <div class="slide-split-art"><img src="assets/openaikey-step5-recarga-automatica.gif" alt="Configurando la recarga automática y el límite mensual" loading="lazy"></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="slide" data-title="Paso 6">
+    <div class="slide-inner">
+      <div class="slide-split gif-step">
+        <div class="slide-split-text">
+<section class="block">
+    <div class="block-head"><span class="block-num">7</span><h2>Crea un proyecto aparte</h2></div>
+    <p>En <strong>Projects</strong>, presiona <strong>Create</strong> y ponle un nombre reconocible.</p>
+      <p>Un proyecto propio no es un capricho: hace que puedas ver <strong>cuánto gasta el asistente</strong> por separado del resto de lo que hagas en tu cuenta de OpenAI.</p>
+  </section>
+        </div>
+        <div class="slide-split-art"><img src="assets/openaikey-step6-crear-proyecto.gif" alt="Creando un proyecto nuevo en OpenAI" loading="lazy"></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="slide" data-title="Paso 7">
+    <div class="slide-inner">
+      <div class="slide-split gif-step">
+        <div class="slide-split-text">
+<section class="block">
+    <div class="block-head"><span class="block-num">8</span><h2>Crea la clave como Service account</h2></div>
+    <p>Ve a <strong>API keys</strong> y presiona <strong>Create new secret key</strong>.</p>
+      <p>En <strong>Owned by</strong> elige <strong>Service account</strong>, no "You". Una clave de servicio pertenece al proyecto, así que <strong>sigue funcionando aunque la persona que la creó deje el equipo</strong>; una personal se cae con ella.</p>
+      <p>Ponle un nombre que te diga qué es, por ejemplo <code>Simplia Leads - Bot</code>.</p>
+  </section>
+        </div>
+        <div class="slide-split-art"><img src="assets/openaikey-step7-crear-clave.gif" alt="Creando una clave de tipo Service account" loading="lazy"></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="slide" data-title="Paso 8">
+    <div class="slide-inner">
+      <div class="slide-split gif-step">
+        <div class="slide-split-text">
+<section class="block">
+    <div class="block-head"><span class="block-num">9</span><h2>Apunta la clave a tu proyecto</h2></div>
+    <p>En <strong>Project</strong>, despliega la lista y elige el proyecto que acabas de crear.</p>
+      <p class="note">Si lo dejas en blanco o eliges otro, el gasto del asistente se mezcla con el resto y pierdes justo lo que ganaste en el paso anterior.</p>
+  </section>
+        </div>
+        <div class="slide-split-art"><img src="assets/openaikey-step8-elegir-proyecto.gif" alt="Eligiendo el proyecto al que pertenece la clave" loading="lazy"></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="slide" data-title="Paso 9">
+    <div class="slide-inner">
+      <div class="slide-split gif-step">
+        <div class="slide-split-text">
+<section class="block">
+    <div class="block-head"><span class="block-num">10</span><h2>Cópiala ahora: se muestra una sola vez</h2></div>
+    <p>OpenAI te muestra la clave completa <strong>una única vez</strong>. Presiona <strong>Copy</strong> y pégala de inmediato en SimpliaLeads.</p>
+      <p>Guárdala también en un lugar seguro. Si la pierdes no se puede recuperar: toca crear otra y volver a pegarla.</p>
+      <p class="note">En el video la clave sale tapada. La tuya aparecerá completa, y por eso nadie más debería estar mirando tu pantalla en este momento.</p>
+  </section>
+        </div>
+        <div class="slide-split-art"><img src="assets/openaikey-step9-copiar-clave.gif" alt="El aviso Save your key con la clave recién creada" loading="lazy"></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="slide" data-title="Paso 10">
+    <div class="slide-inner">
+      <div class="slide-split gif-step">
+        <div class="slide-split-text">
+<section class="block">
+    <div class="block-head"><span class="block-num">11</span><h2>Queda registrada, pero ya no visible</h2></div>
+    <p>A partir de ahí la clave aparece en la lista con su nombre y su proyecto, pero <strong>su valor ya no se puede volver a ver</strong>.</p>
+      <p>Desde esa misma lista puedes revocarla cuando quieras. Si alguna vez crees que se filtró, revócala y crea una nueva: el asistente vuelve a funcionar en cuanto pegues la nueva en SimpliaLeads.</p>
+  </section>
+        </div>
+        <div class="slide-split-art"><img src="assets/openaikey-step10-clave-listada.gif" alt="La clave ya listada en API keys" loading="lazy"></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="slide" data-title="Preguntas frecuentes">
+    <div class="slide-inner">
+
+      <div class="slide-split">
+        <div class="slide-split-text">
+<section class="block">
+    <div class="block-head"><span class="block-num">12</span><h2>Dudas comunes</h2></div>
+    <div class="faq">
+      <div class="faq-item"><p class="faq-q">¿Por qué pago esto aparte?</p><p class="faq-a">Porque el consumo depende de cuánto converse tu asistente, y va directo a tu cuenta de OpenAI. Así ves exactamente cuánto gastas y lo controlas con el límite mensual. El resto de la plataforma lo cubre Simplia.</p></div>
+      <div class="faq-item"><p class="faq-q">Ya pago ChatGPT Plus, ¿no me sirve?</p><p class="faq-a">No. Plus es la aplicación de chat; esto es la API. Son productos distintos y no comparten saldo, aunque uses la misma cuenta.</p></div>
+      <div class="faq-item"><p class="faq-q">Perdí la clave.</p><p class="faq-a">No se puede recuperar, solo reemplazar. Crea una nueva igual que en los pasos 7 a 9, pégala en SimpliaLeads y revoca la anterior.</p></div>
+      <div class="faq-item"><p class="faq-q">¿Cuánto saldo cargo al inicio?</p><p class="faq-a">Con poco alcanza para empezar. Lo importante es dejar la recarga automática y el tope mensual del paso 5, para que ni se quede sin saldo ni se dispare.</p></div>
+      <div class="faq-item"><p class="faq-q">¿Simplia ve mi clave?</p><p class="faq-a">Se guarda cifrada y solo se usa para que tu asistente responda. Puedes revocarla desde tu cuenta de OpenAI en cualquier momento, sin pedirle permiso a nadie.</p></div>
+    </div>
+  </section>
+        </div>
+        <div class="slide-split-art"><img src="assets/ai-shared-faq.png" alt="Ilustración: persona pensando con una pregunta" loading="lazy"></div>
+      </div>
+
+    </div>
+  </section>
+
+  <section class="slide" data-title="Video completo">
+    <div class="slide-inner">
+<section class="block">
+    <div class="block-head"><span class="block-num">13</span><h2>¿Prefieres verlo de corrido?</h2></div>
+    <p>La grabación completa, de principio a fin, con audio. Puedes adelantar y retroceder.</p>
+  </section>
+  <video class="full-video" src="assets/openaikey-completo.mp4" controls preload="metadata"></video>
+
+  <div class="closing">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2l2.6 6.2L21 9l-5 4.4L17.4 20 12 16.6 6.6 20 8 13.4 3 9l6.4-.8z"/></svg>
+    <p><strong>Trata la clave como una contraseña.</strong> Quien la tenga puede gastar con tu saldo. No la mandes por chat ni la pegues en documentos compartidos — y si dudas, revócala y crea otra: toma un minuto.</p>
+  </div>
+
+  <footer>Guía de SimpliaLeads · Parte de la serie de integraciones (Meta Ads, Meta CAPI, Gmail, Outlook, WhatsApp, Facebook, Instagram, TikTok, Telegram, API key de OpenAI)</footer>
+    </div>
+  </section>
+</div>
+
+<script>
+(function(){
+  var slides = Array.prototype.slice.call(document.querySelectorAll('.slide'));
+  var dotsWrap = document.querySelector('.deck-dots');
+  slides.forEach(function(s, i){
+    var b = document.createElement('button');
+    b.className = 'deck-dot';
+    b.type = 'button';
+    b.setAttribute('aria-label', 'Ir a la diapositiva ' + (i + 1));
+    b.addEventListener('click', function(){ go(i); });
+    dotsWrap.appendChild(b);
+  });
+  var dots = Array.prototype.slice.call(dotsWrap.children);
+  var counter = document.querySelector('.deck-counter');
+  var progress = document.querySelector('.deck-progress');
+  var live = document.querySelector('.deck-live');
+  var prevBtn = document.querySelector('.deck-arrow.prev');
+  var nextBtn = document.querySelector('.deck-arrow.next');
+  var idx = 0;
+
+  function render(){
+    slides.forEach(function(s, i){
+      s.classList.toggle('active', i === idx);
+      s.classList.toggle('prev', i < idx);
+    });
+    dots.forEach(function(d, i){ d.classList.toggle('active', i === idx); });
+    counter.textContent = (idx + 1) + ' / ' + slides.length;
+    progress.style.width = ((idx + 1) / slides.length * 100) + '%';
+    prevBtn.hidden = idx === 0;
+    nextBtn.hidden = idx === slides.length - 1;
+    var title = slides[idx].getAttribute('data-title') || '';
+    if (live) live.textContent = 'Diapositiva ' + (idx + 1) + ' de ' + slides.length + (title ? ': ' + title : '');
+    slides[idx].scrollTop = 0;
+  }
+  function go(i){ idx = Math.max(0, Math.min(slides.length - 1, i)); render(); }
+  function next(){ go(idx + 1); }
+  function prev(){ go(idx - 1); }
+
+  nextBtn.addEventListener('click', next);
+  prevBtn.addEventListener('click', prev);
+  window.addEventListener('keydown', function(e){
+    if (e.key === 'ArrowRight' || e.key === ' ') { next(); e.preventDefault(); }
+    else if (e.key === 'ArrowLeft') { prev(); e.preventDefault(); }
+    else if (e.key === 'Home') { go(0); e.preventDefault(); }
+    else if (e.key === 'End') { go(slides.length - 1); e.preventDefault(); }
+  });
+  var touchStartX = null;
+  document.addEventListener('touchstart', function(e){ touchStartX = e.touches[0].clientX; }, { passive: true });
+  document.addEventListener('touchend', function(e){
+    if (touchStartX === null) return;
+    var dx = e.changedTouches[0].clientX - touchStartX;
+    if (Math.abs(dx) > 40) { dx < 0 ? next() : prev(); }
+    touchStartX = null;
+  }, { passive: true });
+
+  render();
+})();
+</script>
