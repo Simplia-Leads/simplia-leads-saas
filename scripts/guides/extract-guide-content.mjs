@@ -35,6 +35,7 @@ export const GUIDE_FILES = {
   outlook: "GUIA_OUTLOOK.html",
   "meta-ads": "GUIA_META_ADS.html",
   "meta-capi": "GUIA_META_CAPI.html",
+  "openai-key": "GUIA_OPENAI_KEY.html",
 };
 
 /**

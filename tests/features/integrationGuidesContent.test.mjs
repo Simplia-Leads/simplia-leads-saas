@@ -22,7 +22,7 @@ const { guideIdForChannel } = jiti("../../src/shared/integration-guides/channelG
 const root = new URL("../../", import.meta.url);
 const guides = INTEGRATION_GUIDE_IDS.map((id) => jiti(`../../src/shared/integration-guides/data/${id}.ts`).default);
 
-assert.equal(guides.length, 9, "there are exactly 9 approved guides");
+assert.equal(guides.length, 10, "there are exactly 10 approved guides");
 
 const mediaRefs = (guide) => [
     guide.cover, guide.howItWorksArt, guide.benefitsArt, guide.requirementsArt, guide.faqArt,
@@ -61,9 +61,10 @@ assert.equal(guideIdForChannel("whatsapp"), "whatsapp");
 assert.equal(guideIdForChannel("tiktok"), "tiktok");
 assert.equal(guideIdForChannel("web_widget"), null);
 
-// No raw Loom recording next to the censored guides. Allowed: the OpenAI key
-// card (no censored guide exists for it yet) and the Help Center URL allowlist.
-const LOOM_ALLOWED = new Set(["src/shared/ui/integrations/OpenAiBotKeyCard.tsx", "src/domain/support/helpVideoUrl.ts"]);
+// No raw Loom recording next to the censored guides. The OpenAI key card used
+// to be exempt because no censored guide existed for it; one does now, so the
+// exemption is gone and a raw link there would fail this test again.
+const LOOM_ALLOWED = new Set(["src/domain/support/helpVideoUrl.ts"]);
 const walk = (dir, out = []) => {
     for (const entry of readdirSync(new URL(dir, root))) {
         const next = join(dir, entry).replaceAll("\\", "/");

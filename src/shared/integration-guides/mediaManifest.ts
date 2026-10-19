@@ -105,6 +105,16 @@ export const GUIDE_MEDIA_MANIFEST: GuideMediaManifest = {
                 "webp": 21646
             }
         },
+        "ai-openaikey-flow.png": {
+            "kind": "image",
+            "webp": "ai-openaikey-flow.webp",
+            "width": 720,
+            "height": 720,
+            "bytes": {
+                "source": 1148969,
+                "webp": 20320
+            }
+        },
         "ai-outlook-benefits.png": {
             "kind": "image",
             "webp": "ai-outlook-benefits.webp",
@@ -1271,6 +1281,179 @@ export const GUIDE_MEDIA_MANIFEST: GuideMediaManifest = {
             "bytes": {
                 "source": 298834,
                 "webp": 40250
+            }
+        },
+        "openaikey-completo.mp4": {
+            "kind": "video",
+            "mp4": "openaikey-completo.mp4",
+            "poster": "openaikey-completo.poster.webp",
+            "width": 1280,
+            "height": 656,
+            "duration": 155.5,
+            "bytes": {
+                "source": 6587337,
+                "mp4": 4409070,
+                "poster": 24326
+            }
+        },
+        "openaikey-cover.png": {
+            "kind": "image",
+            "webp": "openaikey-cover.webp",
+            "width": 960,
+            "height": 492,
+            "bytes": {
+                "source": 108645,
+                "webp": 26334
+            }
+        },
+        "openaikey-step1-entrar-plataforma.gif": {
+            "kind": "clip",
+            "webm": "openaikey-step1-entrar-plataforma.webm",
+            "mp4": "openaikey-step1-entrar-plataforma.mp4",
+            "poster": "openaikey-step1-entrar-plataforma.poster.webp",
+            "width": 960,
+            "height": 492,
+            "duration": 16,
+            "bytes": {
+                "source": 2537138,
+                "webm": 229286,
+                "mp4": 308585,
+                "poster": 17320
+            }
+        },
+        "openaikey-step10-clave-listada.gif": {
+            "kind": "clip",
+            "webm": "openaikey-step10-clave-listada.webm",
+            "mp4": "openaikey-step10-clave-listada.mp4",
+            "poster": "openaikey-step10-clave-listada.poster.webp",
+            "width": 960,
+            "height": 492,
+            "duration": 2.5,
+            "bytes": {
+                "source": 1088818,
+                "webm": 58031,
+                "mp4": 80687,
+                "poster": 20446
+            }
+        },
+        "openaikey-step2-api-platform.gif": {
+            "kind": "clip",
+            "webm": "openaikey-step2-api-platform.webm",
+            "mp4": "openaikey-step2-api-platform.mp4",
+            "poster": "openaikey-step2-api-platform.poster.webp",
+            "width": 960,
+            "height": 492,
+            "duration": 11,
+            "bytes": {
+                "source": 652443,
+                "webm": 44786,
+                "mp4": 72786,
+                "poster": 17282
+            }
+        },
+        "openaikey-step3-vista-general.gif": {
+            "kind": "clip",
+            "webm": "openaikey-step3-vista-general.webm",
+            "mp4": "openaikey-step3-vista-general.mp4",
+            "poster": "openaikey-step3-vista-general.poster.webp",
+            "width": 960,
+            "height": 492,
+            "duration": 6,
+            "bytes": {
+                "source": 527515,
+                "webm": 66923,
+                "mp4": 114828,
+                "poster": 14346
+            }
+        },
+        "openaikey-step4-saldo.gif": {
+            "kind": "clip",
+            "webm": "openaikey-step4-saldo.webm",
+            "mp4": "openaikey-step4-saldo.mp4",
+            "poster": "openaikey-step4-saldo.poster.webp",
+            "width": 960,
+            "height": 492,
+            "duration": 11,
+            "bytes": {
+                "source": 551379,
+                "webm": 56963,
+                "mp4": 124836,
+                "poster": 23852
+            }
+        },
+        "openaikey-step5-recarga-automatica.gif": {
+            "kind": "clip",
+            "webm": "openaikey-step5-recarga-automatica.webm",
+            "mp4": "openaikey-step5-recarga-automatica.mp4",
+            "poster": "openaikey-step5-recarga-automatica.poster.webp",
+            "width": 960,
+            "height": 492,
+            "duration": 18,
+            "bytes": {
+                "source": 752570,
+                "webm": 87773,
+                "mp4": 147425,
+                "poster": 19318
+            }
+        },
+        "openaikey-step6-crear-proyecto.gif": {
+            "kind": "clip",
+            "webm": "openaikey-step6-crear-proyecto.webm",
+            "mp4": "openaikey-step6-crear-proyecto.mp4",
+            "poster": "openaikey-step6-crear-proyecto.poster.webp",
+            "width": 960,
+            "height": 492,
+            "duration": 13,
+            "bytes": {
+                "source": 1473885,
+                "webm": 144789,
+                "mp4": 199072,
+                "poster": 20822
+            }
+        },
+        "openaikey-step7-crear-clave.gif": {
+            "kind": "clip",
+            "webm": "openaikey-step7-crear-clave.webm",
+            "mp4": "openaikey-step7-crear-clave.mp4",
+            "poster": "openaikey-step7-crear-clave.poster.webp",
+            "width": 960,
+            "height": 492,
+            "duration": 9,
+            "bytes": {
+                "source": 471322,
+                "webm": 46920,
+                "mp4": 89590,
+                "poster": 22092
+            }
+        },
+        "openaikey-step8-elegir-proyecto.gif": {
+            "kind": "clip",
+            "webm": "openaikey-step8-elegir-proyecto.webm",
+            "mp4": "openaikey-step8-elegir-proyecto.mp4",
+            "poster": "openaikey-step8-elegir-proyecto.poster.webp",
+            "width": 960,
+            "height": 492,
+            "duration": 7.5,
+            "bytes": {
+                "source": 347091,
+                "webm": 43234,
+                "mp4": 75613,
+                "poster": 20472
+            }
+        },
+        "openaikey-step9-copiar-clave.gif": {
+            "kind": "clip",
+            "webm": "openaikey-step9-copiar-clave.webm",
+            "mp4": "openaikey-step9-copiar-clave.mp4",
+            "poster": "openaikey-step9-copiar-clave.poster.webp",
+            "width": 960,
+            "height": 492,
+            "duration": 13,
+            "bytes": {
+                "source": 291125,
+                "webm": 91052,
+                "mp4": 92434,
+                "poster": 22264
             }
         },
         "telegram-completo.mp4": {

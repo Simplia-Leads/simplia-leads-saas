@@ -14,6 +14,7 @@ const LOADERS: Record<IntegrationGuideId, () => Promise<{ default: IntegrationGu
     outlook: () => import("./data/outlook"),
     "meta-ads": () => import("./data/meta-ads"),
     "meta-capi": () => import("./data/meta-capi"),
+    "openai-key": () => import("./data/openai-key"),
 };
 
 export const loadIntegrationGuide = async (id: IntegrationGuideId): Promise<IntegrationGuide> =>

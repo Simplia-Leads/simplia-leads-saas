@@ -16,6 +16,7 @@ export const INTEGRATION_GUIDE_IDS = [
     "outlook",
     "meta-ads",
     "meta-capi",
+    "openai-key",
 ] as const;
 
 export type IntegrationGuideId = (typeof INTEGRATION_GUIDE_IDS)[number];
