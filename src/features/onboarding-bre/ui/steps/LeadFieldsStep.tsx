@@ -29,6 +29,18 @@ export const LeadFieldsStep = ({ project, onSaved }: { project: OnboardingBrePro
     const showInternalKey = role === "platform_admin" && !isAdminViewingAs;
     const queryClient = useQueryClient();
     const objective = project.operationalObjective?.objective;
+    // El texto de este paso nombra "cita" o "reunión" según lo que el negocio
+    // eligió en "Qué quieres lograr", en vez de hablar en genérico.
+    const objectiveWord = objective === "meetings" ? "reunión" : "cita";
+    // Mostrar el interruptor "¿Es obligatorio...?" en cada uno de los 6 datos
+    // estándar sugería que el negocio podía decidirlo en todos, cuando en la
+    // práctica solo Nombre completo e Identificación lo son de verdad: los
+    // demás o quedan fijos en opcional, o ya los fuerza el sistema (Correo y
+    // Ciudad en reuniones, ver `isMeetingRequiredLeadField`). Mostrarlo de
+    // todos modos invitaba a pensar que sí se podía activar. Un platform_admin
+    // que NO está viendo como negocio (no view-as) sigue viéndolo siempre,
+    // para poder revisar/depurar el dato real guardado.
+    const showAdminOnlyFields = role === "platform_admin" && !isAdminViewingAs;
     const initialFields = useMemo(
         () => normalizeLeadCaptureFieldsForUi(enforceMeetingRequiredLeadFields(
             project.leadCaptureFields.length ? project.leadCaptureFields : DEFAULT_LEAD_FIELDS,
@@ -83,7 +95,30 @@ export const LeadFieldsStep = ({ project, onSaved }: { project: OnboardingBrePro
     const renderField = (field: BreLeadCaptureFieldV1, index: number) => {
         const isCustom = field.fieldKey === "custom";
         const isLocked = isMeetingRequiredLeadField(field.fieldKey, objective);
-        const showTiming = field.enabled && ["full_name", "national_id"].includes(field.fieldKey);
+        // Nombre completo e Identificación son los únicos datos que se pueden
+        // pedir "al inicio de la conversación" (ver `showTiming` más abajo);
+        // el resto siempre se pide al agendar, así que su texto lo dice así.
+        const canAskAtStart = ["full_name", "national_id"].includes(field.fieldKey);
+        // Los datos propios (field.fieldKey === "custom") los define el propio
+        // negocio: no hay ningún sentido en el que el sistema "ya decida" si
+        // son obligatorios, así que conservan el control de "obligatorio"
+        // igual que Nombre completo e Identificación.
+        //
+        // Correo y Ciudad son distintos de Celular/Edad: solo ellos tienen una
+        // lógica de bloqueo real (`isMeetingRequiredLeadField`), y esa lógica
+        // depende del objetivo — en reuniones quedan fijos (activos y
+        // obligatorios, no hay nada que decidir), en citas no. Por eso su
+        // control se muestra o se oculta según `isLocked`, no de forma fija
+        // como los demás.
+        const canConfigureRequired = isCustom || canAskAtStart || (!isLocked && ["email", "city"].includes(field.fieldKey));
+        const showRequiredControl = canConfigureRequired || showAdminOnlyFields;
+        // Mientras el dato esté bloqueado (fijo, sin nada que decidir), ni
+        // siquiera el interruptor "¿Quieres pedir este dato?" aporta algo —
+        // queda reemplazado por el aviso de abajo ("Este dato es necesario
+        // para enviar la invitación..."). Un platform_admin fuera de view-as
+        // sigue viendo el estado real, igual que con "obligatorio".
+        const showEnabledControl = !isLocked || showAdminOnlyFields;
+        const showTiming = field.enabled && canAskAtStart;
         const asksAtStart = field.captureTiming === "conversation_start";
         const standardPosition = STANDARD_FIELD_KEYS.indexOf(field.fieldKey as (typeof STANDARD_FIELD_KEYS)[number]);
         return (
@@ -132,15 +167,19 @@ export const LeadFieldsStep = ({ project, onSaved }: { project: OnboardingBrePro
                     <p className="text-sm leading-6 text-muted-foreground">{field.reason}</p>
                     {isLocked && <p className="text-xs font-medium text-primary">Este dato es necesario para enviar la invitación de una reunión y no puede desactivarse.</p>}
                 </div>}
+                {showEnabledControl && (
                 <label className="flex min-h-14 items-start gap-3 rounded-xl border bg-white p-3 text-sm">
                     <Checkbox className="mt-0.5" checked={field.enabled} disabled={isLocked || (field.valueType === "file" && !field.enabled)} onCheckedChange={(checked) => updateField(index, { enabled: Boolean(checked), required: checked ? field.required : false })} />
-                    <span><span className="block font-semibold text-[#071D4F]">¿Quieres pedir este dato?</span><span className="mt-1 block text-xs leading-5 text-muted-foreground">Actívalo para que el asistente lo solicite durante el recorrido.</span></span>
+                    <span><span className="block font-semibold text-[#071D4F]">¿Quieres pedir este dato?</span><span className="mt-1 block text-xs leading-5 text-muted-foreground">{canAskAtStart ? "Actívalo para que el asistente lo solicite durante el recorrido." : `Actívalo para que el asistente lo solicite cuando vaya a agendar la ${objectiveWord}.`}</span></span>
                 </label>
+                )}
+                {showRequiredControl && (
                 <label className="flex min-h-14 items-start gap-3 rounded-xl border bg-white p-3 text-sm">
                     <Checkbox className="mt-0.5" checked={field.required} disabled={!field.enabled || isLocked} onCheckedChange={(checked) => updateField(index, { required: Boolean(checked) })} />
-                    <span><span className="block font-semibold text-[#071D4F]">¿Es obligatorio para reservar?</span><span className="mt-1 block text-xs leading-5 text-muted-foreground">Si es opcional, se pedirá igualmente, pero el cliente podrá continuar sin compartirlo.</span></span>
+                    <span><span className="block font-semibold text-[#071D4F]">¿Es obligatorio para reservar la {objectiveWord}?</span><span className="mt-1 block text-xs leading-5 text-muted-foreground">Si es opcional, se pedirá igualmente para agendar la {objectiveWord}, pero el cliente podrá continuar sin compartirlo.</span></span>
                 </label>
-                {field.enabled && !showTiming && <div className="rounded-xl bg-muted/35 p-3 md:col-span-2"><p className="text-sm font-semibold text-[#071D4F]">Cuándo se pedirá</p><p className="mt-1 text-xs leading-5 text-muted-foreground">Cuando el cliente vaya a agendar. Si es opcional y decide no compartirlo, el flujo continuará normalmente.</p></div>}
+                )}
+                {field.enabled && !showTiming && <div className="rounded-xl bg-muted/35 p-3 md:col-span-2"><p className="text-sm font-semibold text-[#071D4F]">Cuándo se pedirá</p><p className="mt-1 text-xs leading-5 text-muted-foreground">Cuando el cliente vaya a agendar la {objectiveWord}.</p></div>}
                 {showTiming && (
                     <div className="md:col-span-2 grid animate-fade-in gap-3 rounded-xl bg-muted/35 p-3 md:grid-cols-[minmax(240px,360px)_1fr]">
                         <div className="space-y-1">

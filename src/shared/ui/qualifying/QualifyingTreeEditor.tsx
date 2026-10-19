@@ -2,7 +2,6 @@ import { useState } from "react";
 import { ArrowRight, ChevronDown, ChevronRight, Maximize2, Plus, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
-import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -216,7 +215,13 @@ export const QualifyingTreeEditor = ({ value, onChange, catalogItemNames = [], n
                 // La primera pregunta que se crea es la raíz: sin raíz el árbol
                 // no valida, y pedirlo como un paso aparte sobra.
                 isRoot: questions.length === 0,
-                isRequired: true,
+                // El editor ya no ofrece marcar una pregunta como bloqueante
+                // (ver el bloque "Si no hay respuesta clara" más abajo, que
+                // ahora se muestra siempre): toda pregunta nueva nace con la
+                // salida configurable de "sin respuesta" en vez de con el
+                // reformula-y-deriva-y-pausa-la-agenda de antes.
+                isRequired: false,
+                fallbackOutcome: "handoff",
                 answerKind: "single_choice",
                 options: [
                     { optionKey: "opcion_1", label: "", outcome: "handoff" },
@@ -295,10 +300,20 @@ export const QualifyingTreeEditor = ({ value, onChange, catalogItemNames = [], n
 
             {config.enabled ? (
                 <>
+                    <div className="space-y-2 rounded-lg border border-[#DFDDED] bg-[#F5F5F8] p-3">
+                        <p className="text-sm font-medium text-[#071D4F]">Para qué sirven estas preguntas</p>
+                        <p className="text-xs text-[#5F6F8C]">
+                            Filtran y dirigen al cliente: averiguan qué necesita y deciden el siguiente paso (por
+                            ejemplo, qué producto busca o qué tan urgente es). No son para pedir sus datos de
+                            contacto — nombre, correo y teléfono se configuran aparte, en «Datos del lead».
+                        </p>
+                    </div>
                     <p className="text-sm text-[#5F6F8C]">
-                        Las tarjetas conservan el orden P1, P2… en que las creaste. El recorrido del cliente depende
-                        de las flechas de cada respuesta: puede saltar de P1 a P3 sin hacer P2. Abre una pregunta con
-                        la flecha para editarla y conecta cada pregunta nueva con la rama que corresponda.
+                        Las tarjetas se numeran Pregunta 1, Pregunta 2… según el orden en que las creaste — pero el
+                        cliente no sigue necesariamente ese orden: sigue la flecha que configures en cada respuesta,
+                        así que puede pasar de la Pregunta 1 directo a la Pregunta 3 sin pasar por la Pregunta 2.
+                        Haz clic en una pregunta para abrirla y edítala, y conecta cada pregunta nueva con la rama a
+                        la que pertenece.
                     </p>
                     <div className="space-y-4">
                         {orderedQuestions.map(({ question, index: questionIndex }) => {
@@ -348,7 +363,7 @@ export const QualifyingTreeEditor = ({ value, onChange, catalogItemNames = [], n
 
                                     <div className="space-y-2">
                                         <Label>Pregunta</Label>
-                                            <p className="text-xs text-[#5F6F8C]">Ejemplo: «¿Qué tipo de cobertura necesita?»; evita pedir nombre, correo o teléfono aquí. Puedes usar emojis en la pregunta y en las opciones («🚗 Vehicular»): se quitan solo si en Estilo eliges «No usar emojis», y el cliente puede responder con el texto, el número o el emoji.</p>
+                                            <p className="text-xs text-[#5F6F8C]">Ejemplo: «¿Qué tipo de cobertura necesita?». Puedes usar emojis en la pregunta y en las opciones (ej. «🚗 Vehicular»).</p>
                                         <Input
                                             value={question.question}
                                             disabled={disabled}
@@ -360,35 +375,6 @@ export const QualifyingTreeEditor = ({ value, onChange, catalogItemNames = [], n
                                     </div>
 
                                     <div className="space-y-4">
-                                        {/* Todas las preguntas filtro son previas al agendamiento —para
-                                            eso existen—, así que "obligatoria antes de agendar" no
-                                            distinguía nada. Lo que de verdad hay que decidir es qué pasa
-                                            cuando el cliente responde algo que no encaja. */}
-                                        <div className="rounded-lg border border-[#DFDDED] bg-[#F5F5F8] p-3">
-                                            <div className="flex items-start gap-2">
-                                                <Checkbox
-                                                    id={`required-${question.nodeKey}`}
-                                                    className="mt-0.5"
-                                                    checked={question.isRequired}
-                                                    disabled={disabled}
-                                                    onCheckedChange={(checked) => updateQuestion(questionIndex, {
-                                                        isRequired: checked === true,
-                                                        fallbackOutcome: checked === true ? null : (question.fallbackOutcome || "handoff"),
-                                                    })}
-                                                />
-                                                <div>
-                                                    <Label htmlFor={`required-${question.nodeKey}`} className="text-sm font-medium">
-                                                        Bloqueante si no responde ni escoge una de las opciones
-                                                    </Label>
-                                                    <p className="mt-1 text-xs text-[#5F6F8C]">
-                                                        {question.isRequired
-                                                            ? "Si no hay respuesta clara, reformula una vez. Un segundo intento fallido deriva a una persona y pausa la agenda."
-                                                            : "Si no hay respuesta clara, sigue la salida «sin respuesta» configurada abajo."}
-                                                    </p>
-                                                </div>
-                                            </div>
-                                        </div>
-
                                         <div className="space-y-2">
                                             <Label className="text-sm font-normal">Tipo de respuesta</Label>
                                             <Select
@@ -646,7 +632,7 @@ export const QualifyingTreeEditor = ({ value, onChange, catalogItemNames = [], n
                         <Button type="button" variant="outline" onClick={() => setMapOpen(true)} aria-haspopup="dialog">
                             <Maximize2 className="mr-2 h-4 w-4" />Ver mapa de preguntas en grande
                         </Button>
-                        <p className="text-xs text-[#5F6F8C]">Abre una vista amplia con todas las preguntas, respuestas y destinos conectados desde P1.</p>
+                        <p className="text-xs text-[#5F6F8C]">Abre una vista amplia con todas las preguntas, respuestas y destinos conectados, desde la Pregunta 1.</p>
                         <Dialog open={mapOpen} onOpenChange={setMapOpen}>
                             <DialogContent className="flex h-[calc(100vh-1rem)] max-h-[calc(100vh-1rem)] w-[calc(100vw-1rem)] max-w-[calc(100vw-1rem)] flex-col overflow-hidden p-4 sm:p-6">
                                 <DialogHeader className="flex-none pr-8">

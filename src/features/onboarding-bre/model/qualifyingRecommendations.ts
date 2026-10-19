@@ -26,7 +26,7 @@ export const buildQualifyingRecommendation = (
                 nodeKey: "producto_interes",
                 question: "¿Qué producto o servicio te interesa?",
                 isRoot: true,
-                isRequired: true,
+                isRequired: false,
                 answerKind: "single_choice",
                 fallbackOutcome: "handoff",
                 options: names.map((name, index) => ({
@@ -50,7 +50,7 @@ export const buildQualifyingRecommendation = (
             nodeKey: "intencion_principal",
             question: "¿Qué te gustaría hacer ahora?",
             isRoot: true,
-            isRequired: true,
+            isRequired: false,
             answerKind: "single_choice",
             fallbackOutcome: "handoff",
             options: [

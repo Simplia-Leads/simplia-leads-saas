@@ -1,11 +1,13 @@
-import { useEffect, useRef } from "react";
-import { Check, Lock } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { Check, ChevronDown, Lock } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 /**
- * Onboarding navigation: three parts on top (with their own progress), and
- * the steps of the active part right below. Purely presentational — the
- * wizard decides which steps exist, which are open and which are done.
+ * Onboarding navigation: a compact bar for the part the user is in right now
+ * (not the 3 parts at once — showing all of them up front told the user
+ * nothing useful), with a collapsible panel to jump to another part, and the
+ * steps of the active part right below. Purely presentational — the wizard
+ * decides which steps exist, which are open and which are done.
  */
 export type OnboardingHeaderPart = {
     id: string;
@@ -43,53 +45,109 @@ export const OnboardingPartsHeader = ({
         const current = stepsRef.current?.querySelector<HTMLElement>("[aria-current=\"step\"]");
         current?.scrollIntoView?.({ block: "nearest", inline: "center" });
     }, [currentKey]);
+
+    // Closed by default: the 3 parts are a "go back / jump elsewhere" panel,
+    // not something shown up front. It also closes right after picking a
+    // part, so it never lingers open once the user has navigated away.
+    const [partsPanelOpen, setPartsPanelOpen] = useState(false);
+    const activePart = parts.find((part) => part.active) ?? parts[0];
+    const activeIndex = Math.max(0, parts.findIndex((part) => part.id === activePart?.id));
+    const activeComplete = Boolean(activePart) && activePart.total > 0 && activePart.done >= activePart.total;
+    const partsPanelId = "onboarding-parts-panel";
+
+    const handleSelectPart = (partId: string) => {
+        setPartsPanelOpen(false);
+        onSelectPart(partId);
+    };
+
     return (
     <nav aria-label="Avance del onboarding" className="mb-6 space-y-3">
-        <ol className="grid grid-cols-3 gap-2 sm:gap-3">
-            {parts.map((part, index) => {
-                const complete = part.total > 0 && part.done >= part.total;
-                return (
-                    <li key={part.id}>
-                        <button
-                            type="button"
-                            onClick={() => onSelectPart(part.id)}
-                            aria-current={part.active ? "step" : undefined}
-                            className={cn(
-                                "flex h-full w-full flex-col gap-2 rounded-2xl border bg-white p-3 text-left transition sm:p-4",
-                                part.active ? "border-primary shadow-card" : "border-border hover:border-primary/40",
-                                part.disabled && "cursor-not-allowed opacity-60 hover:border-border",
-                            )}
-                        >
-                            <span className="flex items-center gap-2">
-                                <span
-                                    className={cn(
-                                        "grid h-6 w-6 flex-none place-items-center rounded-full text-xs font-bold",
-                                        complete ? "bg-success text-success-foreground" : part.active ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground",
-                                    )}
-                                    aria-hidden
-                                >
-                                    {complete ? <Check className="h-3.5 w-3.5" /> : index + 1}
-                                </span>
-                                <span className={cn("text-sm font-bold leading-tight sm:text-base", part.active ? "text-[#071D4F]" : "text-muted-foreground")}>
-                                    {part.label}
-                                </span>
-                            </span>
-                            <span className="hidden text-xs text-muted-foreground md:block">{part.summary}</span>
-                            <span className="h-1.5 overflow-hidden rounded-full bg-muted" aria-hidden>
-                                <span
-                                    className={cn("block h-full rounded-full transition-all", complete ? "bg-success" : "bg-primary")}
-                                    style={{ width: `${part.total ? Math.round((part.done / part.total) * 100) : 0}%` }}
-                                />
-                            </span>
-                            <span className="text-[11px] font-medium text-muted-foreground">
-                                {part.done} de {part.total} {part.total === 1 ? "paso" : "pasos"}
-                            </span>
-                            {part.disabled && <span className="sr-only">. Bloqueado. Presiona para saber qué falta.</span>}
-                        </button>
-                    </li>
-                );
-            })}
-        </ol>
+        <div className="rounded-2xl border border-border bg-white">
+            <button
+                type="button"
+                onClick={() => setPartsPanelOpen((open) => !open)}
+                aria-expanded={partsPanelOpen}
+                aria-controls={partsPanelId}
+                className="flex min-h-11 w-full items-center gap-3 p-3 text-left sm:p-4"
+            >
+                <span
+                    className={cn(
+                        "grid h-7 w-7 flex-none place-items-center rounded-full text-xs font-bold",
+                        activeComplete ? "bg-success text-success-foreground" : "bg-primary text-primary-foreground",
+                    )}
+                    aria-hidden
+                >
+                    {activeComplete ? <Check className="h-3.5 w-3.5" /> : activeIndex + 1}
+                </span>
+                <span className="min-w-0 flex-1">
+                    <span className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+                        <span className="text-sm font-bold leading-tight text-[#071D4F] sm:text-base">{activePart?.label}</span>
+                        <span className="text-[11px] font-medium text-muted-foreground">
+                            {activePart?.done} de {activePart?.total} {activePart?.total === 1 ? "paso" : "pasos"}
+                        </span>
+                    </span>
+                    <span className="mt-1.5 block h-1.5 overflow-hidden rounded-full bg-muted" aria-hidden>
+                        <span
+                            className={cn("block h-full rounded-full transition-all", activeComplete ? "bg-success" : "bg-primary")}
+                            style={{ width: `${activePart?.total ? Math.round((activePart.done / activePart.total) * 100) : 0}%` }}
+                        />
+                    </span>
+                </span>
+                <span className="flex flex-none items-center gap-1 text-xs font-medium text-muted-foreground">
+                    <span className="hidden sm:inline">{partsPanelOpen ? "Ocultar partes" : "Ver partes"}</span>
+                    <ChevronDown className={cn("h-4 w-4 transition-transform", partsPanelOpen && "rotate-180")} aria-hidden />
+                </span>
+            </button>
+            {partsPanelOpen && (
+                <div id={partsPanelId} className="border-t border-border p-3 sm:p-4">
+                    <ol className="grid grid-cols-1 gap-2 sm:grid-cols-3 sm:gap-3">
+                        {parts.map((part, index) => {
+                            const complete = part.total > 0 && part.done >= part.total;
+                            return (
+                                <li key={part.id}>
+                                    <button
+                                        type="button"
+                                        onClick={() => handleSelectPart(part.id)}
+                                        aria-current={part.active ? "step" : undefined}
+                                        className={cn(
+                                            "flex h-full w-full flex-col gap-2 rounded-2xl border bg-white p-3 text-left transition sm:p-4",
+                                            part.active ? "border-primary shadow-card" : "border-border hover:border-primary/40",
+                                            part.disabled && "cursor-not-allowed opacity-60 hover:border-border",
+                                        )}
+                                    >
+                                        <span className="flex items-center gap-2">
+                                            <span
+                                                className={cn(
+                                                    "grid h-6 w-6 flex-none place-items-center rounded-full text-xs font-bold",
+                                                    complete ? "bg-success text-success-foreground" : part.active ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground",
+                                                )}
+                                                aria-hidden
+                                            >
+                                                {complete ? <Check className="h-3.5 w-3.5" /> : index + 1}
+                                            </span>
+                                            <span className={cn("text-sm font-bold leading-tight sm:text-base", part.active ? "text-[#071D4F]" : "text-muted-foreground")}>
+                                                {part.label}
+                                            </span>
+                                        </span>
+                                        <span className="text-xs text-muted-foreground">{part.summary}</span>
+                                        <span className="h-1.5 overflow-hidden rounded-full bg-muted" aria-hidden>
+                                            <span
+                                                className={cn("block h-full rounded-full transition-all", complete ? "bg-success" : "bg-primary")}
+                                                style={{ width: `${part.total ? Math.round((part.done / part.total) * 100) : 0}%` }}
+                                            />
+                                        </span>
+                                        <span className="text-[11px] font-medium text-muted-foreground">
+                                            {part.done} de {part.total} {part.total === 1 ? "paso" : "pasos"}
+                                        </span>
+                                        {part.disabled && <span className="sr-only">. Bloqueado. Presiona para saber qué falta.</span>}
+                                    </button>
+                                </li>
+                            );
+                        })}
+                    </ol>
+                </div>
+            )}
+        </div>
 
         <ol ref={stepsRef} className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1" aria-label="Pasos de esta parte">
             {steps.map((step, index) => {
