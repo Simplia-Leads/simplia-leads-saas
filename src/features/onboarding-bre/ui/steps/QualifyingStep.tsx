@@ -20,7 +20,7 @@ import { useSubStep } from "@/features/onboarding-bre/ui/shared/useSubStep";
 import { StepFrame, draftStateOf } from "@/features/onboarding-bre/ui/shared/StepFrame";
 import { QualifyingConversationPreview } from "@/features/onboarding-bre/ui/steps/qualifying/QualifyingConversationPreview";
 
-const SUB_STEPS = ["como_funciona", "activar", "que_configuraras", "destinos", "recomendacion", "configurar"] as const;
+const SUB_STEPS = ["como_funciona", "activar", "que_configuraras", "destinos", "para_que_sirven", "como_se_numeran", "recomendacion", "configurar"] as const;
 type Decision = "yes" | "no" | null;
 
 export const QualifyingStep = ({ project, onSaved }: { project: OnboardingBreProjectV1; onSaved: () => void }) => {
@@ -68,8 +68,10 @@ export const QualifyingStep = ({ project, onSaved }: { project: OnboardingBrePro
         { key: "como_funciona", label: "Cómo funciona", done: activeSub !== "como_funciona" },
         { key: "activar", label: "Activar o continuar sin preguntas", done: decision !== null },
         ...(tree.config.enabled ? [
-            { key: "que_configuraras", label: "Qué configurarás", done: ["destinos", "recomendacion", "configurar"].includes(activeSub) },
-            { key: "destinos", label: "A dónde va cada ruta", done: ["recomendacion", "configurar"].includes(activeSub) },
+            { key: "que_configuraras", label: "Qué configurarás", done: ["destinos", "para_que_sirven", "como_se_numeran", "recomendacion", "configurar"].includes(activeSub) },
+            { key: "destinos", label: "A dónde va cada ruta", done: ["para_que_sirven", "como_se_numeran", "recomendacion", "configurar"].includes(activeSub) },
+            { key: "para_que_sirven", label: "Para qué sirven", done: ["como_se_numeran", "recomendacion", "configurar"].includes(activeSub) },
+            { key: "como_se_numeran", label: "Cómo se numeran", done: ["recomendacion", "configurar"].includes(activeSub) },
             { key: "recomendacion", label: "Recomendación", done: activeSub === "configurar" },
             { key: "configurar", label: "Configurar preguntas y rutas", done: tree.questions.length > 0, error: errors.length > 0 },
         ] : []),
@@ -190,6 +192,50 @@ export const QualifyingStep = ({ project, onSaved }: { project: OnboardingBrePro
                         </Card>
                         <div className="flex flex-wrap items-center justify-between gap-3">
                             <Button type="button" variant="outline" className="min-h-11" onClick={() => sub.go("que_configuraras")}><ChevronLeft className="mr-1 h-4 w-4" />Qué configurarás</Button>
+                            <Button type="button" size="lg" className="min-h-12" onClick={() => sub.go("para_que_sirven")}>Continuar <ChevronRight className="ml-2 h-4 w-4" /></Button>
+                        </div>
+                    </div>
+                )}
+
+                {activeSub === "para_que_sirven" && tree.config.enabled && (
+                    <div className="mx-auto max-w-4xl space-y-5">
+                        <Card className="border-primary/20 shadow-card">
+                            <CardHeader>
+                                <p className="text-xs font-bold uppercase tracking-[0.08em] text-primary">Antes de escribir tu primera pregunta</p>
+                                <CardTitle>Para qué sirven estas preguntas</CardTitle>
+                                <CardDescription className="leading-6">
+                                    Filtran y dirigen al cliente: averiguan qué necesita y deciden el siguiente paso
+                                    (por ejemplo, qué producto busca o qué tan urgente es). No son para pedir sus
+                                    datos de contacto — nombre, correo y teléfono se configuran aparte, en «Datos
+                                    del lead».
+                                </CardDescription>
+                            </CardHeader>
+                        </Card>
+                        <div className="flex flex-wrap items-center justify-between gap-3">
+                            <Button type="button" variant="outline" className="min-h-11" onClick={() => sub.go("destinos")}><ChevronLeft className="mr-1 h-4 w-4" />Destinos de las rutas</Button>
+                            <Button type="button" size="lg" className="min-h-12" onClick={() => sub.go("como_se_numeran")}>Continuar <ChevronRight className="ml-2 h-4 w-4" /></Button>
+                        </div>
+                    </div>
+                )}
+
+                {activeSub === "como_se_numeran" && tree.config.enabled && (
+                    <div className="mx-auto max-w-4xl space-y-5">
+                        <Card className="border-primary/20 shadow-card">
+                            <CardHeader>
+                                <p className="text-xs font-bold uppercase tracking-[0.08em] text-primary">Antes de escribir tu primera pregunta</p>
+                                <CardTitle>Cómo se numeran y conectan las preguntas</CardTitle>
+                                <CardDescription className="leading-6">
+                                    Las tarjetas se numeran Pregunta 1, Pregunta 2… según el orden en que las
+                                    creaste — pero el cliente no sigue necesariamente ese orden: sigue la flecha
+                                    que configures en cada respuesta, así que puede pasar de la Pregunta 1 directo
+                                    a la Pregunta 3 sin pasar por la Pregunta 2. Haz clic en una pregunta para
+                                    abrirla y edítala, y conecta cada pregunta nueva con la rama a la que
+                                    pertenece.
+                                </CardDescription>
+                            </CardHeader>
+                        </Card>
+                        <div className="flex flex-wrap items-center justify-between gap-3">
+                            <Button type="button" variant="outline" className="min-h-11" onClick={() => sub.go("para_que_sirven")}><ChevronLeft className="mr-1 h-4 w-4" />Para qué sirven</Button>
                             <Button type="button" size="lg" className="min-h-12" onClick={() => sub.go("recomendacion")}>Ver recomendación <ChevronRight className="ml-2 h-4 w-4" /></Button>
                         </div>
                     </div>
@@ -212,7 +258,7 @@ export const QualifyingStep = ({ project, onSaved }: { project: OnboardingBrePro
                             </CardContent>
                         </Card>
                         <div className="flex flex-wrap items-center justify-between gap-3">
-                            <Button type="button" variant="outline" className="min-h-11" onClick={() => sub.go("destinos")}><ChevronLeft className="mr-1 h-4 w-4" />Destinos de las rutas</Button>
+                            <Button type="button" variant="outline" className="min-h-11" onClick={() => sub.go("como_se_numeran")}><ChevronLeft className="mr-1 h-4 w-4" />Cómo se numeran</Button>
                             <div className="flex flex-wrap gap-2">
                                 <Button type="button" variant="outline" className="min-h-11" onClick={() => sub.go("configurar")}>Configurar manualmente</Button>
                                 <Button type="button" size="lg" className="min-h-12" onClick={() => { draft.setValue(treeFromQualifyingRecommendation(recommendation)); sub.go("configurar"); }}>Usar esta recomendación <ChevronRight className="ml-2 h-4 w-4" /></Button>
@@ -226,7 +272,7 @@ export const QualifyingStep = ({ project, onSaved }: { project: OnboardingBrePro
                         {errors.length > 0 && <Alert variant="destructive"><AlertTitle>Revisa tus preguntas</AlertTitle><AlertDescription><ul className="list-disc space-y-1 pl-4">{errors.map((error) => <li key={error}>{error}</li>)}</ul></AlertDescription></Alert>}
                         {warnings.length > 0 && <Alert className="border-amber-200 bg-amber-50 text-amber-900"><AlertTitle>Recomendaciones antes de guardar</AlertTitle><AlertDescription><ul className="list-disc space-y-1 pl-4">{warnings.map((warning) => <li key={warning.id}>{warning.message}</li>)}</ul></AlertDescription></Alert>}
                         <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1.35fr)_minmax(340px,0.65fr)]">
-                            <QualifyingTreeEditor value={tree} onChange={(next) => draft.setValue(next as QualifyingTree)} catalogItemNames={catalogItemNames} numbering={numbering} warnings={warnings} routePreviews={routePreviews} disabled={mutation.isPending} showEnabledControl={false} />
+                            <QualifyingTreeEditor value={tree} onChange={(next) => draft.setValue(next as QualifyingTree)} catalogItemNames={catalogItemNames} numbering={numbering} warnings={warnings} routePreviews={routePreviews} disabled={mutation.isPending} showEnabledControl={false} showIntroCopy={false} />
                             <QualifyingConversationPreview routes={routePreviews.routes} businessName={project.name} fallbackQuestion={recommendation.question.question} fallbackOptions={recommendation.question.options.map((option) => option.label)} objective={project.operationalObjective?.objective} />
                         </div>
                         <div className="flex flex-wrap items-center justify-between gap-3">

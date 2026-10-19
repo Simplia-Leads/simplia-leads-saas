@@ -127,6 +127,14 @@ interface QualifyingTreeEditorProps {
     disabled?: boolean;
     /** The onboarding asks this on its own slide before revealing the editor. */
     showEnabledControl?: boolean;
+    /**
+     * Las dos notas ("Para qué sirven estas preguntas" y "Las tarjetas se
+     * numeran...") viven aquí por defecto para Ajustes, que no tiene un lugar
+     * propio donde mostrarlas. El onboarding ahora las presenta como pasos
+     * previos dedicados (`QualifyingStep.tsx`) y pasa `false` para no
+     * repetirlas encima del editor.
+     */
+    showIntroCopy?: boolean;
 }
 
 /**
@@ -175,7 +183,7 @@ const uniqueKey = (base: string, taken: Set<string>): string => {
     return candidate;
 };
 
-export const QualifyingTreeEditor = ({ value, onChange, catalogItemNames = [], numbering, warnings, disabled, showEnabledControl = true }: QualifyingTreeEditorProps) => {
+export const QualifyingTreeEditor = ({ value, onChange, catalogItemNames = [], numbering, warnings, disabled, showEnabledControl = true, showIntroCopy = true }: QualifyingTreeEditorProps) => {
     const { config, questions } = value;
     const [expandedKeys, setExpandedKeys] = useState<Set<string>>(
         () => new Set(questions.filter((question) => question.isRoot).map((question) => question.nodeKey)),
@@ -300,6 +308,7 @@ export const QualifyingTreeEditor = ({ value, onChange, catalogItemNames = [], n
 
             {config.enabled ? (
                 <>
+                    {showIntroCopy && (
                     <div className="space-y-2 rounded-lg border border-[#DFDDED] bg-[#F5F5F8] p-3">
                         <p className="text-sm font-medium text-[#071D4F]">Para qué sirven estas preguntas</p>
                         <p className="text-xs text-[#5F6F8C]">
@@ -308,6 +317,8 @@ export const QualifyingTreeEditor = ({ value, onChange, catalogItemNames = [], n
                             contacto — nombre, correo y teléfono se configuran aparte, en «Datos del lead».
                         </p>
                     </div>
+                    )}
+                    {showIntroCopy && (
                     <p className="text-sm text-[#5F6F8C]">
                         Las tarjetas se numeran Pregunta 1, Pregunta 2… según el orden en que las creaste — pero el
                         cliente no sigue necesariamente ese orden: sigue la flecha que configures en cada respuesta,
@@ -315,6 +326,7 @@ export const QualifyingTreeEditor = ({ value, onChange, catalogItemNames = [], n
                         Haz clic en una pregunta para abrirla y edítala, y conecta cada pregunta nueva con la rama a
                         la que pertenece.
                     </p>
+                    )}
                     <div className="space-y-4">
                         {orderedQuestions.map(({ question, index: questionIndex }) => {
                             const entry = numbering?.[question.nodeKey];

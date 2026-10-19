@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { AlertCircle, ChevronLeft, ChevronRight, Loader2, Plus, Save } from "lucide-react";
+import { AlertCircle, ChevronDown, ChevronLeft, ChevronRight, Loader2, Plus, Save, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { useAuth } from "@/context/useAuth";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
@@ -55,6 +55,25 @@ export const LeadFieldsStep = ({ project, onSaved }: { project: OnboardingBrePro
     const setFields = draft.setValue;
     const sub = useSubStep(SUB_STEPS);
     const [errors, setErrors] = useState<string[]>([]);
+    // Datos propios abren/cierran como las tarjetas de Preguntas filtro: solo
+    // el que se acaba de crear empieza abierto, el resto arranca cerrado —
+    // antes cada dato propio mostraba siempre el formulario completo, sin
+    // dónde colapsarlo ni un botón de eliminar visible sin desplazarse.
+    const [expandedCustomKeys, setExpandedCustomKeys] = useState<Set<string>>(new Set());
+    const toggleCustomExpanded = (identity: string) => setExpandedCustomKeys((current) => {
+        const next = new Set(current);
+        if (next.has(identity)) next.delete(identity);
+        else next.add(identity);
+        return next;
+    });
+    const removeCustomField = (index: number, identity: string) => {
+        setFields((current) => current.filter((_, position) => position !== index));
+        setExpandedCustomKeys((current) => {
+            const next = new Set(current);
+            next.delete(identity);
+            return next;
+        });
+    };
     const mutation = useMutation({
         mutationFn: () => onboardingBreApiClient.saveLeadCaptureFields({
             projectId: project.id,
@@ -121,8 +140,32 @@ export const LeadFieldsStep = ({ project, onSaved }: { project: OnboardingBrePro
         const showTiming = field.enabled && canAskAtStart;
         const asksAtStart = field.captureTiming === "conversation_start";
         const standardPosition = STANDARD_FIELD_KEYS.indexOf(field.fieldKey as (typeof STANDARD_FIELD_KEYS)[number]);
+        // Identidad estable para el estado de apertura/cierre — igual que los
+        // `nodeKey` del árbol de preguntas filtro, nunca se recalcula de lo
+        // que el usuario escribe.
+        const customIdentity = field.customKey || `custom-${index}`;
+        const customExpanded = !isCustom || expandedCustomKeys.has(customIdentity);
         return (
             <div key={`${field.fieldKey}-${index}`} className="grid animate-fade-in gap-4 rounded-2xl border p-4 shadow-card transition-all duration-300 hover:shadow-card-hover sm:p-5 md:grid-cols-2" style={staggerDelay(index)}>
+                {isCustom && (
+                    <div className="flex items-center gap-2 md:col-span-2">
+                        <Button type="button" variant="ghost" size="icon" aria-label={`${customExpanded ? "Cerrar" : "Abrir"} ${field.label || "dato propio"}`} aria-expanded={customExpanded} onClick={() => toggleCustomExpanded(customIdentity)}>
+                            {customExpanded ? <ChevronDown className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}
+                        </Button>
+                        <button type="button" className="min-w-0 flex-1 truncate text-left text-sm font-medium text-[#071D4F]" onClick={() => toggleCustomExpanded(customIdentity)}>
+                            {field.label || "Dato sin nombre"}
+                        </button>
+                        <Button
+                            type="button" variant="ghost" size="sm"
+                            className="text-destructive hover:text-destructive"
+                            aria-label={`Eliminar ${field.label || "dato propio"}`}
+                            onClick={() => removeCustomField(index, customIdentity)}
+                        >
+                            <Trash2 className="h-4 w-4" />
+                        </Button>
+                    </div>
+                )}
+                {customExpanded && <>
                 {isCustom ? <div className="md:col-span-2 space-y-3">
                     <div className="grid gap-1.5">
                         <Label htmlFor={`lead-label-${index}`}>Nombre del dato que verá el cliente</Label>
@@ -160,7 +203,6 @@ export const LeadFieldsStep = ({ project, onSaved }: { project: OnboardingBrePro
                             <p>Se genera automáticamente y el cliente no la ve. Evita cambiarla después de usar el campo.</p>
                         </div>
                     </details>}
-                    <Button type="button" variant="ghost" onClick={() => setFields((current) => current.filter((_, position) => position !== index))}>Quitar dato</Button>
                 </div> : <div className="space-y-2 md:col-span-2">
                     <p className="text-xs font-bold uppercase tracking-[0.08em] text-primary">Dato {standardPosition + 1} de {STANDARD_FIELD_KEYS.length}</p>
                     <h2 className="font-display text-xl font-bold text-[#071D4F]">{field.label}</h2>
@@ -218,6 +260,7 @@ export const LeadFieldsStep = ({ project, onSaved }: { project: OnboardingBrePro
                         )}
                     </div>
                 )}
+                </>}
             </div>
         );
     };
@@ -260,16 +303,20 @@ export const LeadFieldsStep = ({ project, onSaved }: { project: OnboardingBrePro
                             </div>
                             {visible.map(({ field, index }) => renderField(field, index))}
                             {sub.current === "propios" && (
-                                <Button type="button" variant="outline" onClick={() => setFields((current) => {
-                                    const taken = new Set(current.map((field) => field.customKey));
+                                <Button type="button" variant="outline" onClick={() => {
+                                    const taken = new Set(fields.map((field) => field.customKey));
                                     let number = 1;
                                     while (taken.has(`dato_${number}`)) number += 1;
-                                    return [...current, {
-                                        fieldKey: "custom", customKey: `dato_${number}`,
+                                    const customKey = `dato_${number}`;
+                                    setFields((current) => [...current, {
+                                        fieldKey: "custom", customKey,
                                         label: "", enabled: true, required: false, captureTiming: "when_scheduling", blocksEarlyFlow: false,
                                         valueType: "text", choiceOptions: [], isSensitive: false,
-                                    }];
-                                })}><Plus className="mr-2 h-4 w-4" />Agregar un dato propio</Button>
+                                    }]);
+                                    // El que se acaba de crear abre de inmediato; los demás se
+                                    // quedan como estaban.
+                                    setExpandedCustomKeys((current) => new Set(current).add(customKey));
+                                }}><Plus className="mr-2 h-4 w-4" />Agregar un dato propio</Button>
                             )}
                         </CardContent>
                     </Card>
