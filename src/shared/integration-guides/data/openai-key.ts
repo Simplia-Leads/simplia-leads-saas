@@ -32,11 +32,32 @@ const guide: IntegrationGuide = {
     "benefitsTitle": "",
     "benefits": [],
     "benefitsArt": null,
-    "requirementsTitle": "",
-    "requirements": [],
+    "requirementsTitle": "Lo que necesitas tener a mano",
+    "requirements": [
+        {
+            "text": "Un **correo** para abrir la cuenta de OpenAI, si todavía no tienes una.",
+            "links": [
+                {
+                    "label": "Abrir platform.openai.com",
+                    "href": "https://platform.openai.com/api-keys"
+                }
+            ]
+        },
+        {
+            "text": "Una **tarjeta** para cargar saldo. El consumo del asistente se cobra ahí, y suele ser de pocos dólares al mes.",
+            "links": []
+        },
+        {
+            "text": "**Diez minutos** y la pantalla para ti solo: la clave se muestra una vez y conviene no tener a nadie mirando.",
+            "links": []
+        }
+    ],
     "dataChips": [],
     "requirementWarnings": [],
-    "requirementsArt": null,
+    "requirementsArt": {
+        "src": "ai-openaikey-benefits.png",
+        "alt": "Ilustración: saldo con un tope de gasto bajo control"
+    },
     "steps": [
         {
             "title": "Entra a la plataforma de OpenAI",

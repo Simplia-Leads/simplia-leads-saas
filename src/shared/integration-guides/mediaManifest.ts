@@ -105,6 +105,16 @@ export const GUIDE_MEDIA_MANIFEST: GuideMediaManifest = {
                 "webp": 21646
             }
         },
+        "ai-openaikey-benefits.png": {
+            "kind": "image",
+            "webp": "ai-openaikey-benefits.webp",
+            "width": 720,
+            "height": 720,
+            "bytes": {
+                "source": 1143384,
+                "webp": 16072
+            }
+        },
         "ai-openaikey-flow.png": {
             "kind": "image",
             "webp": "ai-openaikey-flow.webp",

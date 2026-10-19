@@ -239,7 +239,11 @@
     </div>
   </section>
 
-  <section class="slide" data-title="Antes de empezar">
+  <!-- data-title must be exactly "Requisitos": scripts/guides/extract-guide-content.mjs
+       classifies slides by that label, and anything it does not recognise is
+       dropped from the in-app guide entirely. Naming this one "Antes de empezar"
+       silently lost the whole checklist and its illustration. -->
+  <section class="slide" data-title="Requisitos">
     <div class="slide-inner">
 
       <div class="slide-split">
