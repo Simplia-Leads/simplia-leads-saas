@@ -90,13 +90,6 @@ export const ObjectiveStep = ({ project, onSaved }: { project: OnboardingBreProj
                     ))}
                 </div>
                 {selected && <p className="text-sm text-muted-foreground">{selected.next}</p>}
-                {objective === "meetings" && (
-                    <Alert>
-                        <CalendarDays className="h-4 w-4" />
-                        <AlertTitle>Reuniones online</AlertTitle>
-                        <AlertDescription>Esta opción tiene un costo único adicional de USD 300. Tu cuenta de Google o Microsoft 365 la conectas al final, en «Conecta y activa».</AlertDescription>
-                    </Alert>
-                )}
                 <div className="flex flex-col items-end gap-2">
                     <Button size="lg" className="min-h-12" disabled={mutation.isPending || baseContextPending} onClick={() => mutation.mutate()}>
                         {mutation.isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Save className="mr-2 h-4 w-4" />}
