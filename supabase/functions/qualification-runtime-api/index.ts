@@ -428,6 +428,24 @@ serve(async (req) => {
         const clearPartialName = async (requestId: string) => {
             await db.from("lead_request_values").delete().eq("request_id", requestId).eq("field_key", "full_name_partial");
         };
+        /**
+         * Name in pieces, wherever the name is asked (at the start or before booking):
+         * "jaime" is kept and only the surname is asked; "cevallos" (or "cevallos es mi
+         * apellido") completes it. Never asks for "nombre y apellido" again.
+         */
+        const resolveNameTurn = async (request: RequestRow, message: string, messageId: string) => {
+            const parts = parsePersonNameParts(message);
+            if (parts.full) return { value: parts.full, prompt: null };
+            const partial = await readPartialName(request.id);
+            if (parts.first && partial.last) return { value: `${parts.first} ${partial.last}`, prompt: null };
+            if (parts.last && partial.first) return { value: `${partial.first} ${parts.last}`, prompt: null };
+            if (parts.first && partial.first) return { value: `${partial.first} ${parts.first}`, prompt: null };
+            if (!parts.first && !parts.last) return { value: null, prompt: null };
+            await savePartialName(request, { first: parts.first, last: parts.last }, messageId);
+            return { value: null, prompt: parts.first
+                ? `Gracias, ${parts.first}. Ahora solo me falta su apellido. ¿Me lo comparte?`
+                : `Gracias. Ahora solo me falta su nombre. ¿Me lo comparte?` };
+        };
         /** True exactly once per lead: the LOPD notice is sent, then never again. */
         const claimLopdNotice = async (request: RequestRow, messageId: string): Promise<boolean> => {
             const { data } = await db.from("lead_request_values").select("field_key")
@@ -722,6 +740,7 @@ serve(async (req) => {
                     // short "ya avisé" reply.
                     return json({ stage, requestId: request.id, status: "handoff",
                         action: globalIntent === "human_request" ? "handoff_pending" : "answer_catalog",
+                        handoffReason: globalIntent === "human_request" ? "human_request" : undefined,
                         duplicate: Boolean(handled), bookingAllowed: false });
                 }
                 const [{ data: priorField, error: priorFieldError }, { data: priorTurn, error: priorTurnError }] =
@@ -833,20 +852,10 @@ serve(async (req) => {
                         // kept and combined with the next one (live QA 2026-10-15, conversation 62).
                         let nameValue: string | null = null;
                         if (isNameField && !skip && !looksLikeConfusion(message) && turn.intent !== "information") {
-                            const parts = parsePersonNameParts(message);
-                            const partial = await readPartialName(request.id);
-                            if (parts.full) nameValue = parts.full;
-                            else if (parts.first && partial.last) nameValue = `${parts.first} ${partial.last}`;
-                            else if (parts.last && partial.first) nameValue = `${partial.first} ${parts.last}`;
-                            else if (parts.first && partial.first) nameValue = `${partial.first} ${parts.first}`;
-                            else if (parts.first || parts.last) {
-                                await savePartialName(request, { first: parts.first, last: parts.last }, messageId);
-                                return json({ stage, requestId: request.id, action: "ask_field", bookingAllowed: false,
-                                    prompt: parts.first
-                                        ? `Gracias, ${parts.first}. ¿Me comparte también su apellido?`
-                                        : "Gracias. ¿Me comparte también su nombre?",
-                                    field: await presentField(request, earlyField) });
-                            }
+                            const name = await resolveNameTurn(request, message, messageId);
+                            nameValue = name.value;
+                            if (name.prompt) return json({ stage, requestId: request.id, action: "ask_field",
+                                bookingAllowed: false, prompt: name.prompt, field: await presentField(request, earlyField) });
                         }
                         // A question, or not understanding why we ask: answer it and remind,
                         // deterministically, what is still missing. Never stored as the value.
@@ -1008,8 +1017,15 @@ serve(async (req) => {
                             return json({ ...(await presentLeadStep(updated)),
                                 notice: optionalInvalid ? "Sin problema, seguimos sin ese dato." : null });
                         }
-                        const fieldValue = leadFieldKey(nextField) === "full_name"
-                            ? (parsePersonNameParts(message).full || message) : message;
+                        // The name asked before booking also accepts it in pieces (2026-10-16): before,
+                        // "jaime" → "cevallos" asked for the surname forever and stored nothing.
+                        let fieldValue = message;
+                        if (leadFieldKey(nextField) === "full_name") {
+                            const name = await resolveNameTurn(request, message, messageId);
+                            if (name.prompt) return json({ stage, requestId: request.id, action: "ask_field",
+                                bookingAllowed: false, prompt: name.prompt, field: await presentField(request, nextField) });
+                            fieldValue = name.value || message;
+                        }
                         const error = validateLeadValue(nextField, fieldValue, country);
                         if (error) return json({ stage, requestId: request.id,
                             action: "ask_field", bookingAllowed: false, error,
@@ -1026,6 +1042,7 @@ serve(async (req) => {
                         if (!["captured", "duplicate"].includes(captured?.status)) {
                             return json({ stage, action: "handoff", bookingAllowed: false, handoffTeamId }, 409);
                         }
+                        if (leadFieldKey(nextField) === "full_name") await clearPartialName(request.id);
                         await recordQualifiedBranch(request.id);
                         return json(await presentLeadStep(request, captured.status === "duplicate"));
                     }
@@ -1075,6 +1092,12 @@ serve(async (req) => {
                     requestId: request.id, promptVersionId: (committed.request as Record<string, unknown>).prompt_version_id,
                     action: decision.action, status: decision.state?.status || "active",
                     notifyHuman: decision.action === "handoff" && request.status !== "handoff",
+                    // Why it was handed off: only an explicit request for a person counts as SQL
+                    // (docs/ajustes/DEFINICION_OPERATIVA_SQL_v1.0.md, PLANTILLA_CLIENTE_TIENE_DUDAS).
+                    handoffReason: decision.action === "handoff"
+                        ? (turn?.intent === "human_request" ? "human_request"
+                            : (decision.selectedOptionKeys || []).length ? "configured_option" : "no_match")
+                        : undefined,
                     question: decision.question ? {
                         nodeKey: decision.question.nodeKey, text: decision.question.question,
                         options: decision.question.options.map((option) => option.label),

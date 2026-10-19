@@ -791,6 +791,10 @@ const REGLAS = [
                 && /SCHEDULING_RULES_2026_10_15/.test(build) && /confirmedLine/.test(build)
                 && /BOOKING_CONFIRMATION_2026_10_15/.test(parse) && /No es spam/.test(parse)
                 && /FIELD_ASK_DEDUPE_2026_10_16/.test(parse)
+                && /CANCEL_LIST_2026_10_19/.test(parse)
+                && /HANDOFF_SQL_2026_10_19/.test(nodo(w, "PIPELINE_STAGE_MATCHER").parameters.jsCode ?? "")
+                && /CANCEL_YES_2026_10_19/.test(nodo(w, "Which appointment do you want to delete?").parameters.jsCode ?? "")
+                && /SQL_AUDIT_FOLLOWS_LABELS_2026_10_19/.test(String(nodo(w, "log sql classification").parameters.options?.queryReplacement ?? ""))
                 && (!/Plataforma de la reunion/.test(nodo(w, "RESPONSE_CHUNKER_FINAL").parameters.jsCode ?? "")
                     || /CONFIRMATION_NOTICES_2026_10_16/.test(nodo(w, "RESPONSE_CHUNKER_FINAL").parameters.jsCode ?? ""))
                 && /CANCEL_KEEPS_INTERESADO/.test(String(nodo(w, "label 'solicita_informacion'").parameters.jsonBody ?? ""));

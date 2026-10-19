@@ -147,7 +147,16 @@ return matched.map((item) => {
   const currentTop = current.filter((label) => RANK[label]).sort((a, b) => RANK[b] - RANK[a])[0] || null;
   const labelStage = resolveStage(currentTop, turnStage);
   const labels = [labelStage];
-  if (labelStage === 'tiene_dudas' || labelStage === 'cita_agendada') labels.push('interesado');
+  // HANDOFF_SQL_2026_10_19: a handoff (tiene_dudas) is SQL — "interesado", which bills —
+  // only if the visitor asked for a person or had already qualified. Handoffs after
+  // senseless or confused answers are not (DEFINICION_OPERATIVA_SQL_v1.0.md;
+  // live QA 2026-10-16, conversation 71 got "interesado" after two random answers).
+  const qualifiedBefore = current.includes('interesado') || current.includes('cita_agendada');
+  const askedForPerson = runtime.handoffReason === 'human_request' || action === 'handoff_pending';
+  if (labelStage === 'cita_agendada'
+    || (labelStage === 'tiene_dudas' && (!enforce || qualifiedBefore || askedForPerson || turnStage === 'interesado'))) {
+    labels.push('interesado');
+  }
   for (const label of current) if (HUMAN_LABELS.includes(label) && !labels.includes(label)) labels.push(label);
   return { ...item, json: { ...item.json, pipeline_stage: turnStage, matcher_stage: matcherStage || null,
     runtime_override: enforce, labels_override: labels } };
@@ -882,6 +891,75 @@ if (/(?:ha sido registrad[ao]|ha sido agendad[ao]|qued[oó] (?:agendad|registrad
   if (!advance4j.parameters.jsCode.includes("'explain_question'")) {
     advance4j.parameters.jsCode = replaceOnce(advance4j.parameters.jsCode, "const directActions = ['ask', 'clarify',",
       "const directActions = ['explain_question', 'ask', 'clarify',", 'advance explain direct');
+  }
+  // 4k) 2026-10-19: deterministic cancellation listing, SQL audit aligned with labels.
+  // The cancel listing used to be written by the model: in live QA (conversation 72) it
+  // asked for name/e-mail first and then "sí o no" instead of the number, so the existing
+  // number→delete path never ran. Now code builds it from the business's real bookings.
+  const parseCancel = node('BOT_PARSE_RESPONSE');
+  if (!parseCancel.parameters.jsCode.includes('CANCEL_LIST_2026_10_19')) {
+    const isMeetingsFlow = flow === 'reuniones';
+    const finalReturn = 'return [{ json: { output } }];';
+    assert(parseCancel.parameters.jsCode.trimEnd().endsWith(finalReturn), `${file}: BOT_PARSE_RESPONSE final return not found`);
+    const idx = parseCancel.parameters.jsCode.lastIndexOf(finalReturn);
+    parseCancel.parameters.jsCode = parseCancel.parameters.jsCode.slice(0, idx) + String.raw`// CANCEL_LIST_2026_10_19: el listado para cancelar lo arma el código con las reservas reales
+// de esta conversación (antes lo redactaba el modelo y a veces pedía nombre o «sí o no» en vez
+// del número, así que la cancelación nunca se ejecutaba).
+try {
+  const cancelPlain = String($('Message & Date').first().json.message || '')
+    .normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+  const wantsCancel = /\b(?:cancel\w*|anul\w*|elimin\w*|borr\w*|dar de baja)\b/.test(cancelPlain)
+    && !/\bno\s+(?:quiero|deseo|voy a)\s+(?:cancel|anul|elimin)/.test(cancelPlain)
+    && !/\b(?:reprogram\w*|cambiar|mover)\b/.test(cancelPlain);
+  if (wantsCancel) {
+    const cancelConv = String($('Variables').first().json.conversation_id ?? '');
+    let cancelRows = [];
+    try {
+      cancelRows = $('Bring records of all appointments already scheduled from the current date onwards').all()
+        .map((item) => item.json || {})
+        .filter((row) => String(row.conversation_id ?? '') === cancelConv && row.appointment_date);
+    } catch (e) { cancelRows = []; }
+    if (cancelRows.length) {
+      const fmtDate = (value) => {
+        const raw = String(value ?? '').slice(0, 10);
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(raw)) return raw;
+        const [y, m, d] = raw.split('-').map(Number);
+        return new Date(Date.UTC(y, m - 1, d, 12)).toLocaleDateString('es-EC',
+          { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
+      };
+      const fmtTime = (value) => {
+        const match = String(value ?? '').match(/(\d{1,2}):(\d{2})/);
+        return match ? match[1].padStart(2, '0') + ':' + match[2] : String(value ?? '');
+      };
+      const listed = cancelRows.map((row, index) => [
+        (index + 1) + '. ` + (isMeetingsFlow ? 'Reunión' : 'Cita') + String.raw`' + (row.product ? ' — ' + row.product : ''),
+        '📅 Fecha: ' + fmtDate(row.appointment_date),
+        '🕒 Hora: ' + fmtTime(row.appointment_time),
+        ` + (isMeetingsFlow ? "''" : "row.agency ? '📍 Sede: ' + row.agency : ''") + String.raw`,
+      ].filter(Boolean).join('\n'));
+      output = '📅 Estas son sus ` + (isMeetingsFlow ? 'reuniones' : 'citas') + String.raw` agendadas:\n\n' + listed.join('\n\n')
+        + '\n\n¿Cuál desea eliminar o cancelar? Responda únicamente con el número (por ejemplo, 1).';
+    }
+  }
+} catch (e) { /* sin listado determinista: se queda la respuesta del modelo */ }
+` + parseCancel.parameters.jsCode.slice(idx);
+  }
+  // With a single booking listed, "sí" is taken as "1" (the model used to ask "sí o no").
+  const onlyNumber = node('Does it contain only one number?').parameters.conditions.conditions[0];
+  onlyNumber.rightValue = '^(?:\\d{1,2}|[Ss][IiÍí]|[Ss][IiÍí],? (?:confirmo|por favor|canc[eé]lela)|[Cc]onfirmo)\\.?$';
+  const whichDelete = node('Which appointment do you want to delete?');
+  if (!whichDelete.parameters.jsCode.includes('CANCEL_YES_2026_10_19')) {
+    whichDelete.parameters.jsCode = replaceOnce(whichDelete.parameters.jsCode, 'const number = parseInt(msg, 10);',
+      "// CANCEL_YES_2026_10_19: con una sola reserva listada, «sí» equivale a «1».\n"
+      + "const number = parseInt(msg, 10) || (/^(?:s[ií]|confirmo)\\b/i.test(msg) && $input.all().length === 1 ? 1 : NaN);",
+      'delete number yes');
+  }
+  // The SQL audit row follows the labels: tiene_dudas without "interesado" is not SQL.
+  const logSql = node('log sql classification');
+  const sqlStatusOld = "$json.pipeline_stage === 'interesado' || $json.pipeline_stage === 'tiene_dudas' || $json.pipeline_stage === 'cita_agendada',";
+  if (logSql.parameters.options.queryReplacement.includes(sqlStatusOld)) {
+    logSql.parameters.options.queryReplacement = logSql.parameters.options.queryReplacement.replace(sqlStatusOld,
+      "/* SQL_AUDIT_FOLLOWS_LABELS_2026_10_19 */ (Array.isArray($json.labels_override) ? $json.labels_override.includes('interesado') : ($json.pipeline_stage === 'interesado' || $json.pipeline_stage === 'tiene_dudas' || $json.pipeline_stage === 'cita_agendada')),");
   }
   // The meeting confirmation keeps only a whitelist of lines in the chunker; the spam
   // notice and the LOPD were dropped (live QA 2026-10-16, conversation 67). citas has

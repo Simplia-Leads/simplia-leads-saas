@@ -54,10 +54,13 @@ Si el negocio pide un dato al inicio (normalmente nombre y apellido):
 - Si el visitante pregunta algo antes, se le responde y se añade
   «🔒 Para continuar, aún necesito: • Su nombre y apellido».
 - Con el nombre: «Mucho gusto, {nombre}.» y la primera pregunta filtro.
-- **Nombre por partes** (`parsePersonNameParts`): «jaime» y luego «cevallos es mi
-  apellido» se combinan. Entiende «mi apellido es X», «X es mi apellido», «mi nombre
-  es X», «soy X Y». El nombre suelto se guarda como parcial (`full_name_partial`) y
-  todo se guarda en formato título.
+- **Nombre por partes** (`resolveNameTurn` + `parsePersonNameParts`): si da solo
+  «jaime», responde «Gracias, Jaime. Ahora solo me falta su apellido. ¿Me lo
+  comparte?» y nunca vuelve a pedir «nombre y apellido». «cevallos» o «cevallos es mi
+  apellido» lo completa y se guarda «Jaime Cevallos». Entiende «mi apellido es X», «X es
+  mi apellido», «mi nombre es X», «soy X Y». La pieza suelta se guarda como parcial
+  (`full_name_partial`). Funciona igual si el nombre se pide al inicio o en los datos
+  antes de agendar (hasta el 16-oct el segundo caso pedía el apellido sin fin).
 - Si se niega («no»), recibe por qué se pide el dato y que mientras tanto puede
   preguntar lo que quiera. Si vuelve a saludar: «¡Hola de nuevo!» y el pedido. Nunca el
   mismo recordatorio robótico.
@@ -159,7 +162,10 @@ su zona horaria.
 
 - La reserva cierra la solicitud del motor. Cancelar, reprogramar o preguntar algo lo
   atiende el asistente normal, sin volver a pedir datos.
-- **Cancelar** lista sus reservas y pide el número. Al elegirlo, la reserva queda
+- **Cancelar** lista sus reservas y pide el número. Desde el 19-oct el listado lo arma
+  el **código** con las reservas reales de esa conversación (`CANCEL_LIST_2026_10_19`).
+  Antes lo redactaba el modelo, que a veces pedía nombre o «sí o no» en vez del número,
+  y la cancelación no se ejecutaba. Con una sola reserva, «sí» cuenta como «1». Al elegirlo, la reserva queda
   `cancelled`, se borra el evento del calendario y se avisa por correo. La etiqueta
   vuelve a `interesado` si el lead ya había calificado, o a `solicita_informacion` si
   no (desde el 15-oct). (Hasta el 14-oct cancelar una **reunión** no borraba nada: el
@@ -190,6 +196,13 @@ su zona horaria.
   `solicita_informacion` si no.
 - Las etiquetas humanas (`seguimiento_humano`, `cita_agendada_humano`, `venta_exitosa`)
   se conservan.
+- **Derivar no es siempre SQL** (desde el 19-oct, `HANDOFF_SQL_2026_10_19`). Una
+  derivación pone `tiene_dudas`, y solo suma `interesado` (que se factura) si el cliente
+  **pidió** una persona o si ya había calificado. Si se derivó por respuestas sin
+  sentido, por confusión o por una opción que el negocio configuró para derivar, queda
+  solo `tiene_dudas`. Lo exige `docs/ajustes/DEFINICION_OPERATIVA_SQL_v1.0.md`. El motor
+  informa el motivo en `handoffReason`, y el registro `lead_sql_classifications` sigue a
+  la etiqueta.
 
 ## 10. Identidad, tono y emojis
 
@@ -255,6 +268,5 @@ versión que incluya el árbol. Para revertirlo, se pone su fila de rollout en `
 - Las preguntas filtro de Prodeseg Test están escritas en «tú». Es texto del negocio y se cambia en Asistente de Ventas → Preguntas filtro.
 - **Coriesgos** debe republicar para tener el motor; **PRODESEG real** necesita publicar su versión y cargar su clave del bot.
 - **Respuestas desfasadas** (B16 de la auditoría del 15-oct): si el cliente escribe un mensaje justo después de la espera de agrupación, cada mensaje lanza su propia ejecución y una respuesta puede llegar un turno tarde. Riesgo conocido, sin cambio todavía.
-- **Cancelación dependiente del modelo** (QA del 16-oct, conversación 72): ante «quiero cancelar mi reunión» el modelo a veces pide nombre o correo antes de listar, o pide «sí o no» en vez del número. El detector espera el número. Pendiente: armar el listado de cancelación en código.
 - Auditoría del 15-oct (B01-B20), con matriz, correcciones y QA en vivo: [`CONVERSACIONES_Y_DERIVACIONES_2026-10-13.md`](./CONVERSACIONES_Y_DERIVACIONES_2026-10-13.md) § Cuarta ronda.
 - Cerrado el 14-oct: las reservas de prueba (conversaciones 36, 39 y 41) se cancelaron en el calendario y en `scheduled_appointments`, y el respaldo de la clave del Vault se borró. La clave QA tiene 0 copias y la del bot es la original (comprobado por hash).

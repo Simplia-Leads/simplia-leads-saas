@@ -164,10 +164,11 @@ que no fuera un dato (dudas, quejas, confusiones), y dejaba morir la conversaci�
 La regla de fondo del negocio es que el asistente es **vendedor**: responde, explica
 y vuelve a invitar a agendar.
 
-Se corrigieron 18 de los 20, todos para **todos los negocios** (nada específico de
-Prodeseg). Los otros dos: B08 resultó no ser un fallo del bot (diagnosticado) y B16
-queda como riesgo conocido. Las correcciones se probaron en vivo en las rondas 4 y 5
-(tablas más abajo).
+Se corrigieron 19 de los 20, todos para **todos los negocios** (nada específico de
+Prodeseg); B16 queda como riesgo conocido. Las correcciones se probaron en vivo en las
+rondas 4 y 5 (tablas más abajo). El 19-oct se corrigieron además tres cosas que esas
+rondas dejaron abiertas: B08, el nombre por partes en los datos antes de agendar y la
+cancelación determinista (sección «Cierre del 19 de octubre»).
 
 Configuración de Prodeseg Test (v5) usada para juzgar:
 
@@ -186,7 +187,7 @@ Configuración de Prodeseg Test (v5) usada para juzgar:
 | B05 | ALTO | 65 | El teléfono es opcional, pero ante «no» respondió «no válido». | `wantsToDeclineField` («no», «no tengo», «paso», «después»…) salta un dato opcional. Un valor inválido en un dato opcional se pide **una vez más** con «Es opcional: si prefiere no darlo, escriba "no"» y al segundo se salta. | Corregido, probado (67, ronda 5) |
 | B06 | ALTO | 58, 59 | «es para mi mamá», «¿invitación de qué?» respondidos con «correo no válido». | `looksLikeFieldAttempt`: una pregunta, queja o comentario se responde y el dato se pide de nuevo; nunca «no parece válido». Un teléfono válido enviado mientras se pide otro dato se guarda («Gracias, guardé su teléfono.»). Una ciudad sin letras no se acepta. | Corregido, probado (67, ronda 5) |
 | B07 | ALTO | 58 | «que opciones hay no se como funciona» se aceptó como respuesta de P2. | En preguntas de texto libre, una duda o confusión (con o sin «?») se trata como información. | Corregido |
-| B08 | ALTO | 58, 62, 64 | La 58 y la 62 no tenían etiquetas en el panel; la 64 no recibió `interesado`. | Diagnóstico: **en Chatwoot sí tenían etiquetas** (58 `interesado`, 62 y 64 `solicita_informacion`). Lo que faltaba era la copia en `cw.*` (hueco de sincronización de actividad), no un fallo del bot. Tras la ronda 4, las etiquetas de 67-71 son las correctas. | Diagnosticado |
+| B08 | ALTO | 61, 63, 64, 66, 71 | Etiquetas que no correspondían al estado del lead. | **Corrección del diagnóstico (19-oct):** el 16-oct se atribuyó a un hueco de sincronización hacia `cw.*`, y era falso. `cw.conversation_label_events_v2` muestra que todo cambio llegó a la base en unos 2 s. Los fallos reales eran dos. (1) **Toda derivación sumaba `interesado`** (SQL facturable), incluidas las causadas por respuestas sin sentido o por confusión (61, 63, 71) y la de una opción configurada para derivar (66). La definición oficial (`DEFINICION_OPERATIVA_SQL_v1.0.md`) dice que solo es SQL si el cliente pidió un asesor. Ahora el motor devuelve `handoffReason` (`human_request` / `configured_option` / `no_match`) y `HANDOFF_SQL_2026_10_19` suma `interesado` solo si el cliente pidió una persona o ya había calificado. El registro `lead_sql_classifications` sigue a la etiqueta (`SQL_AUDIT_FOLLOWS_LABELS_2026_10_19`). (2) Cancelar bajaba a `solicita_informacion` (64): es B09. | Corregido (pruebas unitarias) |
 | B09 | MEDIO | 64 | Cancelar quitó `interesado` a un lead ya calificado. | `CANCEL_KEEPS_INTERESADO`: al cancelar vuelve a `interesado` si el lead tenía `interesado`, `tiene_dudas` o `cita_agendada`; si no, a `solicita_informacion`. | Corregido, probado (68) |
 | B10 | ALTO | todas | La LOPD nunca se enviaba. | `LOPD_2026_10_15`: el texto sale de `PLANTILLA_LOPDP` del prompt publicado. Se envía **una sola vez**: junto a «Mucho gusto, {nombre}» si el nombre se pidió al inicio, o justo antes de la confirmación de la reserva si no. Marca `_lopd_notified`. | Corregido, probado (67) |
 | B11 | MEDIO | 58, 59, 64, 65 | Tras las preguntas filtro pedía el teléfono sin decir para qué. | Bandera `transition`: «Perfecto. Para coordinar su reunión con un asesor sobre {producto}, necesito algunos datos.» | Corregido, probado (67) |
@@ -238,7 +239,37 @@ Reprueba de lo que la ronda 4 dejó abierto (juego `round5`, 19 turnos):
 - **67** (lunes 19/10, 09:30) y **72** (martes 20/10, 11:00), creadas por la QA: `cancelled` en `scheduled_appointments` el 16-oct. **Sus eventos siguen en el calendario de Google de Prodeseg Test** y hay que borrarlos a mano (el código no tiene cliente de Calendar fuera de n8n).
 - **65** (viernes 16/10, 13:00, prueba manual del usuario con `outlook.es`): sigue `scheduled`. Cancelarla si no se va a usar.
 
-**Hallazgo abierto (conversación 72):** el flujo de cancelación depende del modelo. Unas veces pide nombre o correo antes de listar, y otras pide «sí o no» en vez del número de la reunión. El detector de cancelación espera el número. Queda pendiente hacer determinista el listado de cancelación, igual que se hizo con la lista del catálogo.
+### Cierre del 19 de octubre
+
+**Cancelación determinista (hallazgo de la conversación 72).** El listado para cancelar
+lo redactaba el modelo. Unas veces pedía nombre o correo antes de listar y otras pedía
+«sí o no» en vez del número, así que el camino que borra (número → `delete quote` →
+evento eliminado) nunca corría. Ahora `CANCEL_LIST_2026_10_19` (`BOT_PARSE_RESPONSE`,
+citas y reuniones) detecta la intención de cancelar («cancelar», «anular», «eliminar»;
+no «reprogramar» ni «cambiar») y, si la conversación tiene reservas futuras,
+**reemplaza** la respuesta del modelo por un listado armado en código. El listado sale
+de las reservas reales de esa conversación: número, producto, fecha, hora y, en citas,
+la sede. Termina con «Responda únicamente con el número». Sin reservas, queda la
+respuesta del modelo. Además, con una sola reserva listada, «sí» o «confirmo» cuentan
+como «1» (`CANCEL_YES_2026_10_19`). Una prueba ejecuta el detector real de n8n contra el
+texto generado y confirma que lo reconoce en los dos workflows.
+
+**Nombre por partes en los datos antes de agendar.** Al inicio ya funcionaba. Si el
+nombre se pedía después (negocios que no lo piden al inicio), «jaime» → «cevallos»
+pedía el apellido sin fin y no guardaba nada. Ahora ambos caminos usan
+`resolveNameTurn`: con solo el nombre responde «Gracias, Jaime. Ahora solo me falta su
+apellido. ¿Me lo comparte?», sin volver a pedir «nombre y apellido», y guarda «Jaime
+Cevallos».
+
+**Etiquetas (B08).** Ver la fila B08 de la matriz.
+
+**SQL ya facturados por el fallo de B08 en Prodeseg Test:** las conversaciones 61, 63,
+66 y 71 quedaron en `billing_qualified_leads` (la tabla es monotónica: el arreglo evita
+casos nuevos, pero no borra los ya contados). No se tocaron; son de un negocio de prueba.
+
+Estos cambios se verificaron con pruebas unitarias que ejecutan el código real de los
+nodos, y con `verify:n8n` §61. No se repitió una conversación en vivo: la clave QA ya
+se había borrado a pedido del usuario.
 
 La clave QA solo se usó en estas pruebas. Al terminar (16-oct) se restauró la clave
 original del bot (comprobada por hash), se restauró el horario del viernes

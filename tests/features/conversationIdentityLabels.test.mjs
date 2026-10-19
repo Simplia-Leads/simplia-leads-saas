@@ -123,9 +123,22 @@ for (const flow of ['citas', 'reuniones']) {
                 Webhook: { body: { conversation: { labels } } },
             }), [],
         ).then((items) => items[0].json);
-        const handoff = await run({ stage: 'enforce', action: 'handoff', status: 'handoff' }, ['solicita_informacion'], 'cita_agendada');
+        const handoff = await run({ stage: 'enforce', action: 'handoff', status: 'handoff', handoffReason: 'human_request' },
+            ['solicita_informacion'], 'cita_agendada');
         assert.deepEqual(handoff.labels_override, ['tiene_dudas', 'interesado'],
             'el texto de derivación nunca debe etiquetarse como cita agendada');
+        // 2026-10-19: a handoff is SQL only if the visitor asked for a person or had qualified.
+        const noMatch = await run({ stage: 'enforce', action: 'handoff', status: 'handoff', handoffReason: 'no_match' },
+            ['solicita_informacion']);
+        assert.deepEqual(noMatch.labels_override, ['tiene_dudas'], 'respuestas sin sentido no son SQL');
+        const configured = await run({ stage: 'enforce', action: 'handoff', status: 'handoff', handoffReason: 'configured_option' },
+            ['solicita_informacion']);
+        assert.deepEqual(configured.labels_override, ['tiene_dudas'], 'el cliente no pidió una persona');
+        const afterQualified = await run({ stage: 'enforce', action: 'handoff', status: 'handoff', handoffReason: 'no_match' },
+            ['interesado']);
+        assert.deepEqual(afterQualified.labels_override, ['tiene_dudas', 'interesado'], 'ya había calificado');
+        const repeatRequest = await run({ stage: 'enforce', action: 'handoff_pending', status: 'handoff' }, ['tiene_dudas']);
+        assert.deepEqual(repeatRequest.labels_override, ['tiene_dudas', 'interesado'], 'volvió a pedir una persona');
         const later = await run({ stage: 'enforce', action: 'answer_catalog', status: 'handoff' }, ['tiene_dudas', 'interesado']);
         assert.deepEqual(later.labels_override, ['tiene_dudas', 'interesado']);
         const noDowngrade = await run({ stage: 'enforce', action: 'ask' }, ['interesado']);
@@ -371,6 +384,46 @@ for (const flow of ['citas', 'reuniones']) {
         const text = out[0].json.output;
         assert.equal((text.match(/nombre y apellido/g) || []).length, 1, text);
         assert.match(text, /^No necesita desplazarse: las reuniones son virtuales\./);
+    });
+    // 2026-10-19 (QA en vivo, conversación 72): el listado para cancelar lo arma el código y
+    // el detector de n8n lo reconoce, así que «1» (o «sí» con una sola reserva) la cancela.
+    test(`${flow}: «quiero cancelar» lista en código las reservas de la conversación y el detector lo reconoce`, async () => {
+        const noun = flow === 'reuniones' ? 'reuniones' : 'citas';
+        const rows = [
+            { conversation_id: '72', appointment_date: '2026-10-20', appointment_time: '11:00:00', product: 'Seguro Vehicular', agency: 'Matriz' },
+            { conversation_id: '99', appointment_date: '2026-10-21', appointment_time: '09:00:00', product: 'Otro cliente' },
+        ];
+        const $ = (name) => name === 'Bring records of all appointments already scheduled from the current date onwards'
+            ? { first: () => ({ json: rows[0] }), all: () => rows.map((json) => ({ json })) }
+            : lookup({ Variables: { organization_name: 'Prodeseg', conversation_id: 72 },
+                'Message & Date': { message: 'quiero cancelar mi reunión' },
+                RENDER_PROMPT_FROM_DB: { compiled_prompt: prompt },
+                QUALIFICATION_RUNTIME_ADVANCE: { stage: 'off', action: 'disabled', reason: 'booked' } })(name);
+        const out = await new AsyncFunction('$input', '$', nodes.get('BOT_PARSE_RESPONSE').parameters.jsCode)(
+            { first: () => ({ json: { choices: [{ message: { content: 'Claro, ¿me indica su nombre o correo?' } }] } }) }, $);
+        const text = out[0].json.output;
+        assert.match(text, new RegExp(`^📅 Estas son sus ${noun} agendadas:\\n\\n1\\. `));
+        assert.match(text, /martes, 20 de octubre de 2026/);
+        assert.match(text, /🕒 Hora: 11:00/);
+        assert.doesNotMatch(text, /Otro cliente|nombre o correo/, 'solo las reservas de esta conversación');
+        assert.match(text, /Responda únicamente con el número/);
+        const detected = await new AsyncFunction('$input', '$', 'items', nodes.get('EXTRACT_TEMPLATE_LIST_OF_MEETINGS_TO_CANCEL').parameters.jsCode)(
+            { all: () => [{ json: { message: { type: 'ai', data: { content: text } } } }] }, lookup({}),
+            [{ json: { message: { type: 'ai', data: { content: text } } } }]);
+        assert.equal(detected[0].json.has_confirmation_block, true, 'el detector de n8n reconoce el listado');
+        const yes = new RegExp(nodes.get('Does it contain only one number?').parameters.conditions.conditions[0].rightValue);
+        assert.ok(yes.test('1') && yes.test('sí') && yes.test('Sí, cancélela'));
+        assert.ok(!yes.test('sí quiero agendar otra'));
+    });
+    test(`${flow}: «quiero cancelar» sin reservas deja la respuesta del modelo`, async () => {
+        const $ = (name) => name === 'Bring records of all appointments already scheduled from the current date onwards'
+            ? { first: () => ({ json: {} }), all: () => [] }
+            : lookup({ Variables: { organization_name: 'Prodeseg', conversation_id: 72 },
+                'Message & Date': { message: 'quiero cancelar mi reunión' },
+                QUALIFICATION_RUNTIME_ADVANCE: { stage: 'off', action: 'disabled' } })(name);
+        const out = await new AsyncFunction('$input', '$', nodes.get('BOT_PARSE_RESPONSE').parameters.jsCode)(
+            { first: () => ({ json: { choices: [{ message: { content: 'No tiene reuniones agendadas.' } }] } }) }, $);
+        assert.match(out[0].json.output, /No tiene reuniones agendadas/);
     });
     if (flow === 'reuniones') test('reuniones: la confirmación conserva el aviso de spam y la LOPD', async () => {
         // A full meeting confirmation: only this shape triggers the chunker's whitelist trimming.

@@ -3464,3 +3464,13 @@ Origen: pruebas manuales del 15-oct en Prodeseg Test (conversaciones 58-66), 20 
 **Riesgo conocido sin cambio (B16):** un mensaje que llega después de la espera de agrupación (40 s en Prodeseg Test) lanza su propia ejecución y la respuesta puede llegar un turno tarde.
 
 Pruebas: `tests/domain/qualificationIntent.test.mjs` (confusión, nombre por partes, teléfono, negativa) y `tests/features/conversationIdentityLabels.test.mjs` (explicación, LOPD, transición, spam en la confirmación —que falla con el recorte anterior—, doble pedido, cancelación). Regla `verify:n8n` §61.
+
+**Cierre del 19-oct (mismo §61):**
+
+- **`CANCEL_LIST_2026_10_19`** (`BOT_PARSE_RESPONSE`, ambos): con intención de cancelar («cancelar/anular/eliminar», no «reprogramar/cambiar») y reservas futuras de esa conversación (`Bring records of all appointments…`, filtrado por `conversation_id`), la respuesta del modelo se reemplaza por un listado armado en código («📅 Estas son sus reuniones/citas agendadas:», numerado, fecha `es-EC`, hora, sede en citas, «Responda únicamente con el número»). Lo reconoce el detector real `EXTRACT_TEMPLATE_LIST_OF_MEETINGS_TO_CANCEL` (lo comprueba una prueba). Sin reservas, queda la respuesta del modelo.
+- **`CANCEL_YES_2026_10_19`** (`Which appointment do you want to delete?`) + regex de `Does it contain only one number?`: con una sola reserva listada, «sí» / «confirmo» / «sí, cancélela» cuentan como «1». «sí quiero agendar otra» no.
+- **`HANDOFF_SQL_2026_10_19`** (`PIPELINE_STAGE_MATCHER`, plantilla `MATCHER_TAIL_V2` del script): `tiene_dudas` suma `interesado` solo si `runtime.handoffReason === 'human_request'`, si la acción es `handoff_pending`, si ya había `interesado`/`cita_agendada` o si el turno califica. Sin motor (`stage` ≠ `enforce`) sigue igual. Antes toda derivación era SQL facturable.
+- **`SQL_AUDIT_FOLLOWS_LABELS_2026_10_19`** (`log sql classification`): `sql_status` = `labels_override` incluye `interesado`.
+- Runtime: `handoffReason` (`human_request` | `configured_option` | `no_match`) en la respuesta de derivación y en `handoff_pending`; `resolveNameTurn` unifica el nombre por partes al inicio y en los datos antes de agendar.
+
+Reglas `verify:n8n` §61 ampliadas con los cuatro marcadores.

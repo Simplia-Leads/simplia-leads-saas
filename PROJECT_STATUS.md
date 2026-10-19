@@ -1684,7 +1684,7 @@ En producción desde el 15-oct-2026 (`main` `a3c253a`, Worker `fa8a5b96`). Solo 
 
 ## 47. Auditoría de las pruebas manuales del asistente (2026-10-15/16)
 
-Pruebas manuales del usuario en Prodeseg Test el 15-oct (conversaciones 58-66): 20 fallos B01-B20 (1 crítico, 8 altos, 7 medios, 4 bajos). Corregidos 18 para **todos los negocios**; B08 resultó ser un hueco de sincronización de etiquetas hacia `cw.*` (en Chatwoot estaban bien) y B16 (respuesta un turno tarde si el cliente escribe tras la espera de agrupación) queda como riesgo conocido. Solo runtime (`qualification-runtime-api`, `_shared/qualification-intent.ts`, `_shared/qualification-classifier.ts`) y n8n (ambos workflows, `N8N_WORKFLOW.md §61`); sin migraciones ni frontend.
+Pruebas manuales del usuario en Prodeseg Test el 15-oct (conversaciones 58-66): 20 fallos B01-B20 (1 crítico, 8 altos, 7 medios, 4 bajos). Corregidos 19 para **todos los negocios**; B16 (respuesta un turno tarde si el cliente escribe tras la espera de agrupación) queda como riesgo conocido. **19-oct:** B08 era que toda derivación sumaba `interesado` (SQL facturable) aunque el cliente no pidiera un asesor (el diagnóstico del 16-oct, «hueco de sincronización», era falso); la cancelación pasó a un listado armado en código, y el nombre por partes funciona también cuando se pide antes de agendar. Solo runtime (`qualification-runtime-api`, `_shared/qualification-intent.ts`, `_shared/qualification-classifier.ts`) y n8n (ambos workflows, `N8N_WORKFLOW.md §61`); sin migraciones ni frontend.
 
 - «No entendí» → explicación de la pregunta, nunca «Otro»; derivación reversible.
 - Nombre por partes, teléfono validado por país, datos opcionales que nunca bloquean, dudas durante los datos respondidas.
