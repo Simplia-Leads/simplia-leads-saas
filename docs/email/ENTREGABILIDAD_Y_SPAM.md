@@ -234,7 +234,7 @@ activa un hook roto, nadie puede registrarse.
 | J | `www.simplialeads.com` | **Hecho 2026-10-20** |
 | K | Turnstile probado en vivo desde el dominio nuevo | Pendiente: exige un correo genuinamente nuevo (ver §7) |
 | M | Permisos explícitos para PostgREST (cambio del 30-oct) | **Hecho 2026-10-20**, migración `20261020120000` (ver §8) |
-| L | Protección de contraseñas filtradas en Auth | Pendiente menor: interruptor sin coste, hoy apagado |
+| L | Protección de contraseñas filtradas en Auth | **Descartado por ahora**: exige plan Pro (~$25/mes); `/admin` ya tiene MFA obligatorio (ver §9) |
 
 ### A dónde van de verdad los reportes DMARC
 
@@ -398,6 +398,24 @@ having coalesce(string_agg(distinct g.privilege_type, ','), '') = '';
 
 **El otro aviso de seguridad de Supabase no requiere acción**: los 112 `rls_enabled_no_policy` son
 por diseño (tablas a las que solo entra `service_role`) y los `security_definer` expuestos son los
-helpers que este repo ya documenta con su propio guardado interno. El único hallazgo accionable es
-**"Leaked password protection disabled"** — Supabase puede contrastar contraseñas contra
-HaveIBeenPwned y está apagado; es un interruptor en Auth, sin coste, pendiente de encender.
+helpers que este repo ya documenta con su propio guardado interno.
+
+Queda **"Leaked password protection disabled"**, que conviene entender bien porque el aviso induce a
+error. Es la opción que contrasta la contraseña elegida contra la base de *Pwned Passwords* de
+HaveIBeenPwned y la rechaza si aparece en una filtración conocida — defensa contra *credential
+stuffing*, no contra contraseñas "débiles": una clave larga y con símbolos puede estar igual de
+quemada. Solo actúa al registrar o cambiar contraseña, y la clave nunca sale del servidor (esa API
+funciona por k-anonimato: viajan los primeros caracteres del hash, nunca la contraseña).
+
+**Corrección (2026-10-20): NO es un interruptor sin coste.** Una versión previa de este documento lo
+decía, y es falso. La documentación de Supabase lo limita explícitamente — *"Leaked password
+protection is available on the Pro Plan and above"* — y esta organización está en **plan Free**
+(verificado en vivo: `plan: free`, `tier_free`). **Encenderlo exige subir a Pro (~$25/mes)**; el
+linter lo reporta igual, sin decir que no aplica al plan actual.
+
+**Decisión: se deja apagado.** La superficie crítica — `/admin`, con acceso a todos los negocios —
+ya exige **MFA obligatorio**, que protege más que esto: con la contraseña robada pero sin el TOTP no
+se entra. Para las cuentas de negocio es una mejora real pero no urgente. El momento natural para
+retomarlo es cuando se suba a Pro por otro motivo — y ese momento ya está previsto, porque la base
+está contra el límite de 500 MB del plan Free (`docs/operacion/RETENCION_DE_DATOS_Y_CAPACIDAD_BD.md`);
+ese día se enciende de paso, sin coste incremental.
