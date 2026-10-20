@@ -91,7 +91,7 @@ serve(async (req) => {
       const email = buildHandoffEmail({
         businessName: safe(organization?.name, 120),
         conversationId: String(job.conversation_id),
-        dashboardUrl: Deno.env.get("APP_PUBLIC_URL") || "https://leads.simpliaconsulting.com",
+        dashboardUrl: Deno.env.get("APP_PUBLIC_URL") || "https://simplialeads.com",
         leadName: field("full_name") || null,
         contact: field("email") || field("phone") || conversation?.correo || conversation?.celular || null,
         product: safe(captures.producto_interes || captures.product || captures.producto, 100) || null,

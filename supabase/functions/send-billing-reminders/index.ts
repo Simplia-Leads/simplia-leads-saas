@@ -280,7 +280,7 @@ serve(async (req) => {
 
         if (!hasEmailCredentials()) throw new Error("Faltan credenciales SMTP (SMTP_USERNAME/SMTP_PASSWORD).");
         const replySecret = cleanText(Deno.env.get("BILLING_REPLY_TOKEN_SECRET"));
-        const replyDomain = cleanText(Deno.env.get("BILLING_REPLY_DOMAIN")) || "recepcion.simpliaconsulting.com";
+        const replyDomain = cleanText(Deno.env.get("BILLING_REPLY_DOMAIN")) || "recepcion.simplialeads.com";
         if (!replySecret) throw new Error("Missing BILLING_REPLY_TOKEN_SECRET.");
         const appBaseUrl = cleanText(Deno.env.get("APP_BASE_URL"));
 

@@ -1,0 +1,251 @@
+# Entregabilidad: por qué un correo cae en "Correo no deseado" y qué lo arregla
+
+**Creado:** 2026-10-20 · **Estado:** vivo · Complemento de `docs/email/MIGRACION_RESEND_A_SES.md`.
+
+Caso real que originó este documento: el correo `AUTH-CONFIRMATION` ("Confirma tu correo para
+activar la cuenta") enviado el 16-oct-2026 a una cuenta `@outlook.es` aterrizó en Correo no
+deseado. Los encabezados completos se analizaron y están resumidos abajo.
+
+## 1. Lo primero: NO era un problema de autenticación
+
+Los encabezados reales del correo que cayó en spam:
+
+```
+spf=pass (sender IP is 23.251.226.12) smtp.mailfrom=bounce-ses.simpliaconsulting.com
+dkim=pass header.d=simpliaconsulting.com ; dkim=pass header.d=amazonses.com
+dmarc=pass action=none header.from=simpliaconsulting.com
+compauth=pass reason=100
+X-Microsoft-Antispam: BCL:0
+X-MS-Exchange-Organization-SCL: 5     <-- aquí está el veredicto
+X-Microsoft-Antispam-Mailbox-Delivery: ... dest:J ... RF:JunkEmail
+```
+
+**Todo lo criptográfico pasa**: SPF, las dos firmas DKIM, DMARC y `compauth`. `BCL:0` dice que
+Microsoft ni siquiera lo considera correo masivo. Y aun así `SCL: 5`.
+
+En la escala de Microsoft, `SCL` −1/0/1 = limpio y **5-6 = spam** (acción por defecto: mover a
+Correo no deseado). Como la autenticación va perfecta, ese 5 sale de **heurísticas de contenido +
+reputación del remitente**, no de DNS. Cualquier rato invertido en "revisar el SPF/DKIM" es rato
+perdido: ya están bien.
+
+## 2. Causas reales, ordenadas por impacto
+
+### (A) La imagen del correo se servía desde `*.workers.dev` — CORREGIDO 2026-10-20
+
+El correo traía:
+
+```html
+<img src="https://simplia-leads-saas.gerencia-49f.workers.dev/brand/simplia-email-wordmark.png">
+```
+
+`workers.dev` es un subdominio gratuito y compartido de Cloudflare, de los más abusados para
+phishing; los filtros de Microsoft lo castigan fuerte. Encima Outlook bloqueó la imagen, así que
+el cliente vio el correo roto, con el texto alternativo "Simplia" — lo cual **refuerza** la
+sospecha de phishing para el humano y para el filtro.
+
+**Era una deriva de despliegue, no una decisión.** El archivo del repo
+(`supabase/templates/email/auth-email-templates.mjs`) ya decía
+`ASSET_BASE_URL = "https://leads.simpliaconsulting.com"` desde la migración de dominio del
+2026-09-01, pero **las 13 plantillas vivas en Supabase Auth nunca se volvieron a desplegar**, así
+que GoTrue siguió mandando el HTML viejo durante ~7 semanas. Verificado contra la API de
+configuración de Auth antes y después.
+
+Arreglado el 2026-10-20 con `node scripts/deploy-auth-email-brand-v2.mjs apply` (snapshot previo
+guardado en `tmp/email-brand-v2/`, reversible con `rollback <snapshot.json>`). Verificación
+posterior contra la config viva: **0 plantillas con `workers.dev`, 13 con el dominio propio**.
+
+**Lección para la próxima migración de dominio:** cambiar `ASSET_BASE_URL` en el repo NO cambia
+nada en producción. Las plantillas de GoTrue viven en la configuración del proyecto Supabase y hay
+que re-aplicarlas a mano con ese script. Lo mismo vale para `EMAIL_ASSET_BASE_URL` (secreto, lo
+usa `_shared/ses-email.ts` para los correos propios).
+
+### (B) El enlace de confirmación apuntaba a `http://localhost:8080`
+
+```
+.../auth/v1/verify?token=...&type=signup&redirect_to=http://localhost:8080/login
+```
+
+Un enlace que redirige a `localhost` **por HTTP sin cifrar** es exactamente el patrón que los
+filtros marcan como redirección abierta / sospechosa.
+
+**Origen:** `AuthContext.tsx` arma `emailRedirectTo: ${window.location.origin}/login`, o sea toma
+el origen del navegador donde se registró la persona. Ese correo salió de un registro hecho desde
+el servidor de desarrollo local, y Supabase lo aceptó porque `http://localhost:8080/**` está en el
+`uri_allow_list` del proyecto **de producción**.
+
+`SITE_URL` sí está correcto (`https://leads.simpliaconsulting.com`), así que **un registro real
+desde producción no tiene este problema**. Pero cada registro de prueba hecho desde localhost
+manda un correo con pinta de phishing desde el dominio real, y eso **sí erosiona la reputación del
+dominio** aunque sea una prueba interna.
+
+**Regla operativa:** las cuentas de prueba se registran en `https://leads.simpliaconsulting.com`,
+nunca desde `npm run dev`, salvo que el dev apunte a un proyecto Supabase distinto.
+
+### (C) Los correos de Auth no llevan parte de texto plano
+
+El correo que cayó en spam es `Content-Type: text/html; charset=UTF-8` a secas — **una sola parte,
+sin `multipart/alternative`**. Un HTML sin alternativa en texto es señal clásica de spam.
+
+Esto **no es un bug nuestro y no se puede arreglar editando la plantilla**: GoTrue arma su propio
+MIME y solo admite HTML. Los correos que manda la aplicación por su cuenta
+(`_shared/ses-smtp.ts`) **sí** construyen `multipart/alternative` con su parte de texto, así que
+los correos de facturación/soporte/reportes salen mejor puntuados que los de Auth por diseño.
+
+**Arreglo de fondo (no implementado):** usar el *Send Email Hook* de Supabase Auth para que los
+correos de Auth también pasen por `sendSimpliaEmail()` y hereden texto plano, remitente por rol y
+el mismo renderizador. Es un proyecto aparte, no un parche.
+
+### (D) Ningún enlace del correo vive en el dominio que firma
+
+El `From` es `cuentas@simpliaconsulting.com`, pero el botón va a `imfgvtcqisknzuyzhsur.supabase.co`
+y la imagen iba a `workers.dev`. Cero enlaces en `simpliaconsulting.com`. Microsoft penaliza esa
+desalineación entre dominio remitente y dominios enlazados.
+
+La imagen ya quedó alineada con (A). El enlace de verificación lo impone Supabase y solo se
+resolvería con un dominio personalizado de Auth (`auth.simpliaconsulting.com`), que es una
+configuración avanzada/de pago de Supabase — pendiente, no bloqueante.
+
+### (E) Reputación nueva: SES lleva 13 días enviando este dominio
+
+La migración Resend→SES fue el 2026-10-07. Para Microsoft, el remitente es **nuevo**: IP distinta
+(pool compartido de SES, `23.251.226.12`), `MAIL FROM` distinto (`bounce-ses.simpliaconsulting.com`,
+subdominio recién creado) y firma DKIM con selectores nuevos. Un remitente desconocido con volumen
+bajo arranca con desconfianza por defecto.
+
+**Esta parte sí mejora sola con el tiempo**, pero solo si el contenido deja de dar señales malas y
+si hay interacción positiva real. Si los correos siguen cayendo en spam y nadie los rescata, la
+reputación se consolida *mala* y deja de mejorar.
+
+**Lo que acelera la mejora:** marcar "No es correo no deseado" en los que ya cayeron (el botón que
+sale en el propio Outlook), y añadir `cuentas@simpliaconsulting.com` a contactos en las cuentas de
+prueba. No es cosmético: Microsoft pondera mucho la señal del usuario.
+
+### (F) DMARC está en `p=none` y sin reportes
+
+```
+_dmarc.simpliaconsulting.com  TXT  "v=DMARC1; p=none;"
+```
+
+Es el mínimo absoluto: no exige nada y **no pide reportes** (`rua=`), así que no hay ninguna
+visibilidad de quién manda correo en nombre del dominio ni de cómo lo tratan los receptores.
+Para los filtros, un dominio con `p=none` pelado es un dominio que su dueño no vigila.
+
+**Siguiente paso recomendado, en este orden** (no saltarse el primero — el dominio también manda
+el correo corporativo por Google Workspace y endurecer a ciegas puede cuarentenar correo legítimo):
+
+1. Añadir reportes sin cambiar la política:
+   `v=DMARC1; p=none; rua=mailto:dmarc@simpliaconsulting.com; fo=1;`
+2. Observar 2-4 semanas que todo lo legítimo (Google Workspace + SES) alinea.
+3. Recién ahí subir a `p=quarantine; pct=25` y escalar.
+
+**No se puede aplicar desde aquí:** el token de Cloudflare disponible es de solo lectura de DNS
+(`403` al escribir, ya documentado en `CLAUDE.md`). Hay que pegarlo a mano o generar un token con
+`Zone.DNS:Edit`.
+
+### (G) El destinatario es Outlook de consumidor
+
+`@outlook.es` / `@hotmail` / `@live` usan el filtro de consumidor de Microsoft, el más agresivo de
+la industria con remitentes nuevos — bastante más que Gmail o que Google Workspace. El mismo correo
+puede entrar perfecto en Gmail y caer en Junk en Outlook el mismo día. **Probar entregabilidad solo
+contra Outlook da una lectura pesimista**; hay que mirar los dos.
+
+## 3. Entonces, ¿es aleatorio? ¿se arregla solo?
+
+- **Aleatorio no es.** Cada factor de arriba es determinista y medible en los encabezados.
+- **Solo se arregla a medias.** (E) mejora con el tiempo; (A)-(D) y (F) **no mejoran nunca solos** —
+  son contenido y configuración. El (A), que era el peor, ya está corregido.
+- **Lo que varía** es el umbral: con reputación nueva, cualquier señal menor basta para cruzar a
+  `SCL 5`. Con reputación asentada, esa misma señal menor ya no alcanza. Por eso el mismo correo
+  "a veces" llega bien: no es azar, es el margen.
+
+## 4. Cómo verificar de verdad (sin adivinar)
+
+1. Manda el correo a una cuenta real y abre **"Ver origen del mensaje"**.
+2. Busca `X-MS-Exchange-Organization-SCL` (Microsoft) o `spf=`/`dkim=`/`dmarc=` (Gmail).
+   - `SCL` ≤ 1 → bandeja principal. `SCL` ≥ 5 → Junk.
+3. Si `spf`/`dkim`/`dmarc` dicen `pass` y aun así cae en spam, **no toques DNS**: es contenido o
+   reputación, y la lista de arriba es por dónde empezar.
+4. Herramienta externa útil y gratuita: enviar el correo a una dirección de `mail-tester.com` y
+   leer el desglose numérico.
+
+## 5. Consolidación en `simplialeads.com` (2026-10-20)
+
+Decisión del usuario: **todo el producto pasa a `simplialeads.com`** — la app al dominio raíz y el
+correo saliente a `@simplialeads.com`. Eso cierra de raíz la causa (D): remitente, enlaces e imagen
+quedan en **el mismo dominio**, que es la alineación máxima que un filtro puede ver.
+
+Lo que se hizo, en el orden en que se hizo (el orden importa):
+
+1. **Turnstile primero.** Se añadieron `simplialeads.com` y `www.simplialeads.com` al widget
+   "SimpliaLeads Free Trial" **antes** de publicar el dominio. Con `turnstile_required = true`, un
+   hostname no registrado rompe el registro de negocios **sin ningún error visible**. La sitekey no
+   cambió, así que no hizo falta reconstruir el frontend por esto.
+2. **Dominio al Worker.** `simplialeads.com` (apex) enlazado a `simplia-leads-saas`. Cloudflare crea
+   el registro solo. Verificado inmediatamente: app 200, wordmark 200, deep link 200, **los 3 MX de
+   Zoho intactos** y `leads.simpliaconsulting.com` sigue sirviendo la app (hay correos ya enviados
+   que enlazan ahí; apagarlo rompería accesos reales).
+3. **Supabase Auth**: `site_url` → `https://simplialeads.com`, el host nuevo añadido al
+   `uri_allow_list` conservando los anteriores, y `smtp_admin_email` → `cuentas@simplialeads.com`.
+4. **Código**: `ROLE_DEFAULT_ADDRESS` completo a `@simplialeads.com` + rol nuevo `account`;
+   `DEFAULT_ASSET_BASE_URL` y el `helo` de SMTP al dominio nuevo; los 5 pies de cobranza; el
+   generador del catálogo (que además arrastraba un remitente inexistente,
+   `facturacion@notificaciones.simpliaconsulting.com`); y el wordmark incrustado en los generadores
+   de n8n.
+5. **Fuga corregida de paso**: `support-api` imprimía `justin.gomezcoello@simpliaconsulting.com`
+   —una dirección personal— **en el pie de los correos al cliente**. Ahora hay dos constantes
+   separadas: `SUPPORT_PUBLIC_EMAIL` para la copia visible y `SUPPORT_EMAIL_FALLBACK` para el
+   destinatario interno, que sigue siendo el buzón real.
+6. **Send Email Hook de Auth** (ver §2.C): nueva Edge Function `auth-email-hook`.
+7. **Verificación antes de desplegar**: sonda SMTP real contra SES (`MAIL FROM` sin `DATA`, no envía
+   nada) — **6/6 remitentes nuevos autorizados**.
+8. **Despliegue**: las 14 funciones que empaquetan el código de correo, leyendo el `verify_jwt` vivo
+   de cada una para no voltear ninguna bandera; las 13 plantillas de Auth; y el frontend.
+9. **DMARC con reportes** en `simplialeads.com`:
+   `v=DMARC1; p=none; rua=mailto:dmarc@simplialeads.com; fo=1;`
+10. **Marketing**: alta de `marketing@simplialeads.com` (verificado por la sonda), la única campaña
+    que usaba el remitente viejo era un borrador de prueba y se reapuntó; el remitente viejo queda
+    como no verificado — **no se borró**, para no romper el historial ni claves foráneas.
+
+### El hook de Auth, probado antes de activarlo
+
+Orden deliberado: desplegar → probar con cargas firmadas a mano → **recién entonces** activar. Si se
+activa un hook roto, nadie puede registrarse.
+
+- Firma inválida → **401**. Acción desconocida → **400**. Tres envíos reales (`signup`, `recovery`,
+  `reauthentication`) → **200**.
+- Y después, la prueba que de verdad cuenta: un `POST /auth/v1/recover` real, para que **GoTrue**
+  llamara al hook con **su propia** firma. El log de la función lo confirma:
+  `auth-email-hook: AUTH-RECOVERY enviado (recovery) id=010f01a15ace4347-…`.
+
+## 6. Estado de los pendientes
+
+| # | Acción | Estado |
+|---|---|---|
+| A | Plantillas de Auth sin `workers.dev` | **Hecho 2026-10-20** |
+| B | No registrar cuentas de prueba desde `localhost` | Regla operativa vigente |
+| C | Texto plano en los correos de Auth | **Hecho**: `auth-email-hook` activo |
+| D | Remitente, enlaces e imagen en el mismo dominio | **Hecho**: todo en `simplialeads.com` |
+| E | Reputación SES del dominio nuevo | Arranca sin historial; mejora con el tiempo |
+| F | DMARC con `rua` en `simplialeads.com` | **Hecho 2026-10-20** |
+| F2 | DMARC con `rua` en `simpliaconsulting.com` | **Pendiente a propósito**: esa zona lleva el correo corporativo y otros productos, fuera del alcance de este repo |
+| G | Subir a `p=quarantine` | Esperar 2-4 semanas de reportes limpios |
+| H | Grafana Faro: añadir el origen nuevo | **Pendiente, manual** (ver abajo) |
+
+### Pendiente manual: Grafana Faro
+
+La app `simplialeads-frontend` de Grafana Cloud solo acepta los orígenes de su lista, y **nunca se
+añadió `leads.simpliaconsulting.com`** tras la migración del 2026-09-01 — así que la observabilidad
+de navegador lleva rota desde entonces, en silencio (no hay error ni en consola ni en el build).
+Ahora hace falta añadir **`https://simplialeads.com`**.
+
+Se hace en Grafana Cloud → Frontend Observability → app `simplialeads-frontend` → Settings →
+*Allowed origins*. No se automatizó: la API de esa app no está documentada públicamente y tocarla a
+ciegas costaba más que el clic. Mientras no se haga, `grep -c faro dist/assets/index-*.js` seguirá
+dando un número > 0 (el SDK sí va en el bundle) pero el panel no recibirá datos.
+
+### Nota sobre la reputación
+
+`simplialeads.com` **no tenía historial de envío por SES**: sí manda correo humano por Zoho, pero
+para los filtros la combinación dominio + SES es nueva. Al principio puede empeorar antes de
+mejorar. El volumen es bajo, así que no hace falta warm-up escalonado — pero sí ayuda marcar "No es
+correo no deseado" en los que caigan, porque Microsoft pondera mucho esa señal.

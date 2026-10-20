@@ -138,7 +138,7 @@ export const sendAuditedBillingEmail = async (params: {
     if (!hasEmailCredentials()) throw new Error("Missing SMTP_USERNAME/SMTP_PASSWORD.");
     try {
         const token = await replyToken(cleanText(delivery.id));
-        const replyDomain = cleanText(Deno.env.get("BILLING_REPLY_DOMAIN")) || "recepcion.simpliaconsulting.com";
+        const replyDomain = cleanText(Deno.env.get("BILLING_REPLY_DOMAIN")) || "recepcion.simplialeads.com";
         if (token) {
             await params.supabase.from("billing_notification_deliveries").update({
                 reply_token_hash: await sha256Hex(token),
@@ -148,7 +148,7 @@ export const sendAuditedBillingEmail = async (params: {
         const result = await sendSimpliaEmail({
             role: "billing",
             to: [recipient],
-            replyTo: token ? `pago+${token}@${replyDomain}` : "facturacion@simpliaconsulting.com",
+            replyTo: token ? `pago+${token}@${replyDomain}` : "facturacion@simplialeads.com",
             subject: params.subject,
             html: params.html,
         });

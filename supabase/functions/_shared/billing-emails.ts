@@ -180,7 +180,7 @@ export const renderBillingDunningEmail = ({
                 ? { cta: { label: "Ir a Facturación", url: `${appBaseUrl.replace(/\/$/, "")}/ajustes/facturacion` } }
                 : {}),
             footnote: "También puedes responder este correo con el comprobante en PNG, JPG o PDF.",
-            supportEmail: "facturacion@simpliaconsulting.com",
+            supportEmail: "facturacion@simplialeads.com",
         }),
     };
 };
@@ -227,7 +227,7 @@ export const renderUsageAlertEmail = (input: {
             ...(input.appBaseUrl
                 ? { cta: { label: "Ir a Facturación", url: `${input.appBaseUrl.replace(/\/$/, "")}/ajustes/facturacion` } }
                 : {}),
-            supportEmail: "facturacion@simpliaconsulting.com",
+            supportEmail: "facturacion@simplialeads.com",
         }),
     };
 };
@@ -285,7 +285,7 @@ export const renderBillingTransactionalEmail = (input: {
             ...(input.appBaseUrl
                 ? { cta: { label: "Ir a Facturación", url: `${input.appBaseUrl.replace(/\/$/, "")}/ajustes/facturacion` } }
                 : {}),
-            supportEmail: "facturacion@simpliaconsulting.com",
+            supportEmail: "facturacion@simplialeads.com",
         }),
     };
 };
@@ -322,7 +322,7 @@ export const renderInvoiceAvailableEmail = (input: {
             ...(input.appBaseUrl
                 ? { cta: { label: "Ver comprobante", url: `${input.appBaseUrl.replace(/\/$/, "")}/ajustes/facturacion` } }
                 : {}),
-            supportEmail: "facturacion@simpliaconsulting.com",
+            supportEmail: "facturacion@simplialeads.com",
         }),
     };
 };
@@ -354,7 +354,7 @@ export const renderInitialPaymentReceiptEmail = (input: {
                 "Puedes descargarlo desde el botón de abajo. Una vez que crees tu cuenta administrativa, también quedará disponible en Facturación.",
             ],
             cta: { label: "Descargar comprobante", url: input.pdfUrl },
-            supportEmail: "facturacion@simpliaconsulting.com",
+            supportEmail: "facturacion@simplialeads.com",
         }),
     };
 };

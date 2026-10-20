@@ -71,6 +71,11 @@ const CHANNEL_TYPES = new Set(["whatsapp_group", "whatsapp_general", "email"]);
 const CHANNEL_STATUSES = new Set(["active", "migrated", "archived"]);
 const SUPPORT_MODULES = new Set(["Acceso", "Dashboard", "Seguimiento", "Conversaciones", "Reportes", "Facturación", "Equipo", "Integraciones", "Onboarding", "Otro"]);
 const SUPPORT_EMAIL_FALLBACK = "justin.gomezcoello@simpliaconsulting.com";
+// Dirección PÚBLICA que se imprime en el pie de los correos al cliente. Es
+// distinta del fallback de arriba a propósito: ese es un DESTINATARIO interno
+// (a dónde llega el aviso si no hay canal configurado) y es una cuenta
+// personal, que nunca debe aparecer en la copia que lee el cliente.
+const SUPPORT_PUBLIC_EMAIL = "soporte@simplialeads.com";
 const ALLOWED_ATTACHMENT_TYPES = new Set(["image/png", "image/jpeg", "image/webp", "application/pdf", "video/mp4"]);
 const MAX_ATTACHMENT_BYTES = 10 * 1024 * 1024;
 // 1 hora: la UI resuelve las URLs firmadas al abrir el ticket y las deja como
@@ -423,7 +428,7 @@ const notifyTicketContact = async (
                 title: content.title,
                 paragraphsHtml: [content.message],
                 footnote: "Puedes revisar el detalle en el Centro de Ayuda de SimpliaLeads, en Mis solicitudes.",
-                supportEmail: SUPPORT_EMAIL_FALLBACK,
+                supportEmail: SUPPORT_PUBLIC_EMAIL,
             }),
         });
         return true;
@@ -577,7 +582,7 @@ const replyToTicket = async (supabase: SupabaseClient, profile: AuthProfile, bod
                     `<strong>Negocio:</strong> ${escapeHtml(organizationName)}<br><strong>Módulo:</strong> ${escapeHtml(cleanText(ticket.module))}${wasClosed ? "<br>El cliente reabrió un caso que estaba resuelto/cerrado." : ""}<br><br><strong>Mensaje del cliente:</strong><br>${escapeHtml(message).replaceAll("\n", "<br>")}`,
                 ],
                 footnote: "Revisa y responde desde /admin > Soporte.",
-                supportEmail: SUPPORT_EMAIL_FALLBACK,
+                supportEmail: SUPPORT_PUBLIC_EMAIL,
             }),
         });
         emailSent = true;

@@ -22,8 +22,8 @@ import {
     type SesSmtpCredentials,
 } from "./ses-smtp.ts";
 
-const DEFAULT_SUPPORT_EMAIL = "soporte@simpliaconsulting.com";
-const DEFAULT_ASSET_BASE_URL = "https://leads.simpliaconsulting.com";
+const DEFAULT_SUPPORT_EMAIL = "soporte@simplialeads.com";
+const DEFAULT_ASSET_BASE_URL = "https://simplialeads.com";
 const DEFAULT_SMTP_HOST = "email-smtp.us-east-2.amazonaws.com";
 const DEFAULT_SMTP_PORT = 587;
 
@@ -35,7 +35,7 @@ export type EmailAudience = "customer" | "lead" | "internal";
  * alerts. `partners` is new (2026-10, Resend→SES migration): partner-facing
  * mail used to fall back to `default`'s reportes@ address by omission.
  */
-export type EmailSenderRole = "default" | "billing" | "support" | "report" | "operations" | "partners" | "marketing";
+export type EmailSenderRole = "default" | "account" | "billing" | "support" | "report" | "operations" | "partners" | "marketing";
 export type EmailBrandMode = "customer" | "internal" | "billing" | "support" | "report" | "security" | "cobrand";
 
 export interface SimpliaEmailContent {
@@ -93,6 +93,7 @@ export const htmlToPlainText = (html: string): string => decodeEntities(html
 
 const ROLE_DISPLAY_NAMES: Record<EmailSenderRole, string> = {
     default: "SimpliaLeads",
+    account: "SimpliaLeads",
     billing: "SimpliaLeads Facturación",
     support: "SimpliaLeads Soporte",
     report: "SimpliaLeads Reportes",
@@ -106,12 +107,15 @@ const ROLE_DISPLAY_NAMES: Record<EmailSenderRole, string> = {
 
 /** Fixed per-role mailbox. Overridable via `EMAIL_FROM_<ROLE>` — never falls back to another role's address. */
 const ROLE_DEFAULT_ADDRESS: Record<Exclude<EmailSenderRole, "marketing">, string> = {
-    default: "reportes@simpliaconsulting.com",
-    billing: "facturacion@simpliaconsulting.com",
-    support: "soporte@simpliaconsulting.com",
-    report: "reportes@simpliaconsulting.com",
-    operations: "reportes@simpliaconsulting.com",
-    partners: "partners@simpliaconsulting.com",
+    default: "reportes@simplialeads.com",
+    // `account` es el remitente de los correos de Supabase Auth (confirmar
+    // cuenta, recuperar contraseña) que envía la Edge Function `auth-email-hook`.
+    account: "cuentas@simplialeads.com",
+    billing: "facturacion@simplialeads.com",
+    support: "soporte@simplialeads.com",
+    report: "reportes@simplialeads.com",
+    operations: "reportes@simplialeads.com",
+    partners: "partners@simplialeads.com",
 };
 
 export const normalizeSenderIdentity = (from: string, role: EmailSenderRole = "default") => {
@@ -220,7 +224,7 @@ function getSmtpCredentialsFromEnv(): SesSmtpCredentials {
         port: Number(cleanText(Deno.env.get("SMTP_PORT")) || String(DEFAULT_SMTP_PORT)),
         username: cleanText(Deno.env.get("SMTP_USERNAME")),
         password: cleanText(Deno.env.get("SMTP_PASSWORD")),
-        helo: "simpliaconsulting.com",
+        helo: "simplialeads.com",
     };
 }
 

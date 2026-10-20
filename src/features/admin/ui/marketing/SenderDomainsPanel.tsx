@@ -86,7 +86,7 @@ const CreateSenderDialog = ({ open, onOpenChange, onCreated }: { open: boolean; 
                 <div className="space-y-3">
                     <div className="space-y-2">
                         <Label htmlFor="sender-address">Correo remitente</Label>
-                        <Input id="sender-address" type="email" value={fromAddress} onChange={(e) => setFromAddress(e.target.value)} placeholder="marketing@simpliaconsulting.com" disabled={mutation.isPending} />
+                        <Input id="sender-address" type="email" value={fromAddress} onChange={(e) => setFromAddress(e.target.value)} placeholder="marketing@simplialeads.com" disabled={mutation.isPending} />
                     </div>
                     <div className="space-y-2">
                         <Label htmlFor="sender-display">Nombre visible</Label>

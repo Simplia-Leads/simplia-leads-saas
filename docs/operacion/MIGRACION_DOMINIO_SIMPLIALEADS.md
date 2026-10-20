@@ -332,3 +332,32 @@ Corregido a `pypdf>=6.16.1,<7` (6.16.1 es la versión mínima que cubre los avis
   **Para cuando sí haya que desplegarlas** (por otro cambio real), la lista completa de funciones con `verify_jwt=False` en producción es: `billing-email-webhook`, `chatwoot-label-webhook`, `cleanup-expired-trials`, `google-calendar-oauth-callback`, `marketing-api`, `onboarding-bre-api`, `payments-onboarding-api`. Todas ellas **exigen `--no-verify-jwt` al redesplegar**. `CLAUDE.md` solo documentaba dos de las siete.
 - **No se redesplegó el frontend.** No se tocó `src/`; la app ya responde correctamente en el subdominio nuevo.
 - **No se tocó Turnstile todavía** — se puede hacer por API con el mismo token; queda a decisión del usuario (§3.3).
+
+
+---
+
+## 5. Segunda migración: a `simplialeads.com` (2026-10-20)
+
+El subdominio `leads.simpliaconsulting.com` que documenta el resto de este archivo **dejó de ser el
+dominio de producción el 2026-10-20**. La app vive ahora en **`https://simplialeads.com`**, el
+dominio raíz, y todo el correo del producto sale de `@simplialeads.com`.
+
+**Por qué:** consolidar la marca y, sobre todo, cerrar la última señal de spam que quedaba abierta —
+con la app en un dominio y el remitente en otro, los filtros veían remitente, enlaces e imagen en
+tres dominios distintos. El diagnóstico completo (con los encabezados reales de un correo que cayó
+en Correo no deseado de Outlook con `SCL: 5` pese a SPF/DKIM/DMARC en `pass`) está en
+`docs/email/ENTREGABILIDAD_Y_SPAM.md`, que es la referencia viva del tema.
+
+**`leads.simpliaconsulting.com` NO se apagó** y no debe apagarse: sigue enlazado al mismo Worker,
+igual que el `.workers.dev`. Hay correos ya entregados cuyos botones apuntan ahí.
+
+**Lo que este archivo daba por pendiente y ya cambió:**
+- §3.3 Turnstile: resuelto para el dominio nuevo (`simplialeads.com` y `www.` añadidos al widget).
+- §3.2 Grafana Faro: **sigue pendiente, y ahora con dos orígenes faltantes** —
+  `leads.simpliaconsulting.com` nunca se añadió en septiembre, y ahora falta también
+  `https://simplialeads.com`. La observabilidad de navegador lleva rota desde el 2026-09-01.
+
+**Regla que se aplicó al DNS y conviene repetir:** el apex de `simplialeads.com` lleva los 3 MX de
+Zoho, el SPF/DKIM de Zoho y el DKIM + `bounce.` de SES. Al enlazar el Worker **no se tocó ningún MX
+ni TXT**; se verificó después que los 3 MX seguían resolviendo. Borrar uno por descuido deja al
+dominio sin correo.

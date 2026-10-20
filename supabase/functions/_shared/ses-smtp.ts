@@ -87,7 +87,7 @@ export async function sendSesSmtpEmail(
 
     const timeoutMs = creds.timeoutMs ?? DEFAULT_TIMEOUT_MS;
     const normalized = normalizeEmail(email);
-    const helo = sanitizeHeader(creds.helo || "simpliaconsulting.com") || "simpliaconsulting.com";
+    const helo = sanitizeHeader(creds.helo || "simplialeads.com") || "simplialeads.com";
 
     let plainConn: Deno.TcpConn | null = null;
     let tlsConn: Deno.TlsConn | null = null;
@@ -145,7 +145,7 @@ export async function probeSesSenderIdentity(
     const missing = missingSmtpCredentials(creds);
     if (missing.length) return { ok: false, reason: `Faltan credenciales SMTP: ${missing.join(", ")}` };
     const timeoutMs = creds.timeoutMs ?? DEFAULT_TIMEOUT_MS;
-    const helo = sanitizeHeader(creds.helo || "simpliaconsulting.com") || "simpliaconsulting.com";
+    const helo = sanitizeHeader(creds.helo || "simplialeads.com") || "simplialeads.com";
     let plainConn: Deno.TcpConn | null = null;
     let tlsConn: Deno.TlsConn | null = null;
     try {

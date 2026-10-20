@@ -1,6 +1,6 @@
 {
   "schemaVersion": "1.0.0",
-  "generatedAt": "2026-08-12",
+  "generatedAt": "2026-10-20",
   "qaMailbox": "sha256:44d56cbf87c619a096d38ba40f7467ee29ca58770a1d91f58a519fa16da61a98",
   "note": "Cada captura corresponde al HTML real enviado con datos QA. Resend confirmó delivered; no se almacenan el destinatario, el id del mensaje ni enlaces activos.",
   "entries": [

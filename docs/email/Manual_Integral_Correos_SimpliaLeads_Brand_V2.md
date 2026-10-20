@@ -1,12 +1,12 @@
 # Manual Integral de Correos SimpliaLeads — Brand V2
 
-**Versión:** 2.0 · **Fecha de corte:** 2026-08-12 · **Estado:** fuente viva
+**Versión:** 2.0 · **Fecha de corte:** 2026-10-20 · **Estado:** fuente viva
 
 > Este manual documenta las comunicaciones de producto, Auth, facturación, soporte, reportes, operación y asistente. Todos los ejemplos usan datos sintéticos de “Empresa Aurora”. No contiene tokens, enlaces firmados vigentes, RUC, conversaciones privadas ni correos reales.
 
 ## 1. Arquitectura general de comunicaciones
 
-- **Amazon SES / Edge Functions (migrado desde Resend el 2026-10-07, ver `docs/email/MIGRACION_RESEND_A_SES.md`):** renderizador canónico `renderSimpliaEmailV2` produce HTML compatible y texto plano. `sendSimpliaEmail` (antes `sendResendEmail`) resuelve el remitente fijo por rol y envía por SMTP contra Amazon SES, sin equivalente de "tags" (SMTP no los tiene).
+- **Resend / Edge Functions:** renderizador canónico `renderSimpliaEmailV2` produce HTML compatible y texto plano. `sendResendEmail` normaliza remitentes y añade etiquetas no sensibles.
 - **Supabase Auth/GoTrue:** plantillas versionadas en el repositorio y aplicadas con un PATCH limitado a claves `mailer_subjects_*` y `mailer_templates_*`.
 - **n8n/Gmail:** los workflows conservan credenciales, conexiones, `binaryMode`, `errorWorkflow`, Calendar y estado activo. Las comunicaciones al lead usan co-branding del negocio y el pie “Gestionado con SimpliaLeads”.
 - **Evidencia:** 68/68 variantes tienen entrega QA confirmada por el proveedor. Las capturas son del payload exacto enviado, con datos sintéticos; el manifiesto conserva solo hashes y fechas.
@@ -100,7 +100,7 @@ Fondo `#F5F5F8`, superficie `#FFFFFF`, navy `#071D4F`, violeta `#773AFB/#8F64F4`
 
 **Audiencia y destinatario.** customer; Usuario de Auth afectado. Fallback: Sin fallback; Auth usa el correo del usuario.
 
-**Remitente y reply-to.** SimpliaLeads <remitente SMTP de Auth vigente>; soporte@simpliaconsulting.com.
+**Remitente y reply-to.** SimpliaLeads <remitente SMTP de Auth vigente>; soporte@simplialeads.com.
 
 **Asunto exacto.** Confirma tu correo para activar la cuenta
 
@@ -138,7 +138,7 @@ Si no creaste esta cuenta, ignora el mensaje. El enlace es personal y vence auto
 
 **Audiencia y destinatario.** customer; Usuario de Auth afectado. Fallback: Sin fallback; Auth usa el correo del usuario.
 
-**Remitente y reply-to.** SimpliaLeads <remitente SMTP de Auth vigente>; soporte@simpliaconsulting.com.
+**Remitente y reply-to.** SimpliaLeads <remitente SMTP de Auth vigente>; soporte@simplialeads.com.
 
 **Asunto exacto.** Confirma tu nuevo correo electrónico
 
@@ -176,7 +176,7 @@ Si no solicitaste este cambio, no abras el enlace y contacta a soporte de inmedi
 
 **Audiencia y destinatario.** customer; Usuario de Auth afectado. Fallback: Sin fallback; Auth usa el correo del usuario.
 
-**Remitente y reply-to.** SimpliaLeads <remitente SMTP de Auth vigente>; soporte@simpliaconsulting.com.
+**Remitente y reply-to.** SimpliaLeads <remitente SMTP de Auth vigente>; soporte@simplialeads.com.
 
 **Asunto exacto.** Te invitaron al equipo de SimpliaLeads
 
@@ -214,7 +214,7 @@ Si no reconoces al equipo que te invitó, no abras el enlace y comunícate con s
 
 **Audiencia y destinatario.** customer; Usuario de Auth afectado. Fallback: Sin fallback; Auth usa el correo del usuario.
 
-**Remitente y reply-to.** SimpliaLeads <remitente SMTP de Auth vigente>; soporte@simpliaconsulting.com.
+**Remitente y reply-to.** SimpliaLeads <remitente SMTP de Auth vigente>; soporte@simplialeads.com.
 
 **Asunto exacto.** Tu enlace seguro para iniciar sesión
 
@@ -252,7 +252,7 @@ El enlace y el código son personales, de un solo uso y vencen automáticamente.
 
 **Audiencia y destinatario.** customer; Usuario de Auth afectado. Fallback: Sin fallback; Auth usa el correo del usuario.
 
-**Remitente y reply-to.** SimpliaLeads <remitente SMTP de Auth vigente>; soporte@simpliaconsulting.com.
+**Remitente y reply-to.** SimpliaLeads <remitente SMTP de Auth vigente>; soporte@simplialeads.com.
 
 **Asunto exacto.** {{ .Token }} es tu código de verificación
 
@@ -290,7 +290,7 @@ No compartas este código. Si no iniciaste la acción, cambia tu contraseña y c
 
 **Audiencia y destinatario.** customer; Usuario de Auth afectado. Fallback: Sin fallback; Auth usa el correo del usuario.
 
-**Remitente y reply-to.** SimpliaLeads <remitente SMTP de Auth vigente>; soporte@simpliaconsulting.com.
+**Remitente y reply-to.** SimpliaLeads <remitente SMTP de Auth vigente>; soporte@simplialeads.com.
 
 **Asunto exacto.** Restablece tu contraseña
 
@@ -328,7 +328,7 @@ Si no solicitaste este cambio, ignora el mensaje. Tu contraseña actual seguirá
 
 **Audiencia y destinatario.** customer; Usuario de Auth afectado. Fallback: Sin fallback; Auth usa el correo del usuario.
 
-**Remitente y reply-to.** SimpliaLeads <remitente SMTP de Auth vigente>; soporte@simpliaconsulting.com.
+**Remitente y reply-to.** SimpliaLeads <remitente SMTP de Auth vigente>; soporte@simplialeads.com.
 
 **Asunto exacto.** Tu correo de acceso fue actualizado
 
@@ -364,7 +364,7 @@ Si no realizaste este cambio, contacta a soporte de inmediato.
 
 **Audiencia y destinatario.** customer; Usuario de Auth afectado. Fallback: Sin fallback; Auth usa el correo del usuario.
 
-**Remitente y reply-to.** SimpliaLeads <remitente SMTP de Auth vigente>; soporte@simpliaconsulting.com.
+**Remitente y reply-to.** SimpliaLeads <remitente SMTP de Auth vigente>; soporte@simplialeads.com.
 
 **Asunto exacto.** Se vinculó un nuevo método de acceso
 
@@ -400,7 +400,7 @@ Si no reconoces este cambio, contacta a soporte de inmediato.
 
 **Audiencia y destinatario.** customer; Usuario de Auth afectado. Fallback: Sin fallback; Auth usa el correo del usuario.
 
-**Remitente y reply-to.** SimpliaLeads <remitente SMTP de Auth vigente>; soporte@simpliaconsulting.com.
+**Remitente y reply-to.** SimpliaLeads <remitente SMTP de Auth vigente>; soporte@simplialeads.com.
 
 **Asunto exacto.** Se eliminó un método de acceso
 
@@ -436,7 +436,7 @@ Si no reconoces este cambio, contacta a soporte de inmediato.
 
 **Audiencia y destinatario.** customer; Usuario de Auth afectado. Fallback: Sin fallback; Auth usa el correo del usuario.
 
-**Remitente y reply-to.** SimpliaLeads <remitente SMTP de Auth vigente>; soporte@simpliaconsulting.com.
+**Remitente y reply-to.** SimpliaLeads <remitente SMTP de Auth vigente>; soporte@simplialeads.com.
 
 **Asunto exacto.** Se añadió un método de verificación
 
@@ -472,7 +472,7 @@ Si no reconoces este cambio, contacta a soporte de inmediato.
 
 **Audiencia y destinatario.** customer; Usuario de Auth afectado. Fallback: Sin fallback; Auth usa el correo del usuario.
 
-**Remitente y reply-to.** SimpliaLeads <remitente SMTP de Auth vigente>; soporte@simpliaconsulting.com.
+**Remitente y reply-to.** SimpliaLeads <remitente SMTP de Auth vigente>; soporte@simplialeads.com.
 
 **Asunto exacto.** Se eliminó un método de verificación
 
@@ -508,7 +508,7 @@ Si no reconoces este cambio, contacta a soporte de inmediato.
 
 **Audiencia y destinatario.** customer; Usuario de Auth afectado. Fallback: Sin fallback; Auth usa el correo del usuario.
 
-**Remitente y reply-to.** SimpliaLeads <remitente SMTP de Auth vigente>; soporte@simpliaconsulting.com.
+**Remitente y reply-to.** SimpliaLeads <remitente SMTP de Auth vigente>; soporte@simplialeads.com.
 
 **Asunto exacto.** Tu contraseña fue actualizada
 
@@ -544,7 +544,7 @@ Si no realizaste este cambio, restablece tu contraseña y contacta a soporte de 
 
 **Audiencia y destinatario.** customer; Usuario de Auth afectado. Fallback: Sin fallback; Auth usa el correo del usuario.
 
-**Remitente y reply-to.** SimpliaLeads <remitente SMTP de Auth vigente>; soporte@simpliaconsulting.com.
+**Remitente y reply-to.** SimpliaLeads <remitente SMTP de Auth vigente>; soporte@simplialeads.com.
 
 **Asunto exacto.** Tu número de teléfono fue actualizado
 
@@ -582,7 +582,7 @@ Si no realizaste este cambio, contacta a soporte de inmediato.
 
 **Audiencia y destinatario.** customer; Correo operativo configurado para la organización. Fallback: Propietario activo; si no existe, el envío se suprime y queda auditado.
 
-**Remitente y reply-to.** SimpliaLeads <dirección verificada vigente>; soporte@simpliaconsulting.com.
+**Remitente y reply-to.** SimpliaLeads <dirección verificada vigente>; soporte@simplialeads.com.
 
 **Asunto exacto.** Completa la configuración inicial de tu negocio
 
@@ -618,7 +618,7 @@ Si no realizaste este cambio, contacta a soporte de inmediato.
 
 **Audiencia y destinatario.** customer; Correo operativo configurado para la organización. Fallback: Propietario activo; si no existe, el envío se suprime y queda auditado.
 
-**Remitente y reply-to.** SimpliaLeads <dirección verificada vigente>; soporte@simpliaconsulting.com.
+**Remitente y reply-to.** SimpliaLeads <dirección verificada vigente>; soporte@simplialeads.com.
 
 **Asunto exacto.** Tu prueba está por finalizar
 
@@ -652,7 +652,7 @@ Si no realizaste este cambio, contacta a soporte de inmediato.
 
 **Audiencia y destinatario.** customer; Correo operativo configurado para la organización. Fallback: Propietario activo; si no existe, el envío se suprime y queda auditado.
 
-**Remitente y reply-to.** SimpliaLeads <dirección verificada vigente>; soporte@simpliaconsulting.com.
+**Remitente y reply-to.** SimpliaLeads <dirección verificada vigente>; soporte@simplialeads.com.
 
 **Asunto exacto.** Activa tu plan para conservar la información
 
@@ -688,7 +688,7 @@ Si no realizaste este cambio, contacta a soporte de inmediato.
 
 **Audiencia y destinatario.** customer; Correo operativo configurado para la organización. Fallback: Propietario activo; si no existe, el envío se suprime y queda auditado.
 
-**Remitente y reply-to.** SimpliaLeads <dirección verificada vigente>; soporte@simpliaconsulting.com.
+**Remitente y reply-to.** SimpliaLeads <dirección verificada vigente>; soporte@simplialeads.com.
 
 **Asunto exacto.** Tu dashboard ya está activo — {{organizationName}}
 
@@ -720,9 +720,9 @@ Si no realizaste este cambio, contacta a soporte de inmediato.
 
 **Motivo.** Pedir al equipo de Simplia la configuración operativa final
 
-**Audiencia y destinatario.** internal; Lista interna admin_notification_email. Fallback: soporte@simpliaconsulting.com.
+**Audiencia y destinatario.** internal; Lista interna admin_notification_email. Fallback: soporte@simplialeads.com.
 
-**Remitente y reply-to.** SimpliaLeads Operación <dirección verificada vigente>; soporte@simpliaconsulting.com.
+**Remitente y reply-to.** SimpliaLeads Operación <dirección verificada vigente>; soporte@simplialeads.com.
 
 **Asunto exacto.** [SimpliaLeads][Activación][Pendiente] {{organizationName}}
 
@@ -756,7 +756,7 @@ Si no realizaste este cambio, contacta a soporte de inmediato.
 
 **Audiencia y destinatario.** customer; Correo operativo configurado para la organización. Fallback: Propietario activo; si no existe, el envío se suprime y queda auditado.
 
-**Remitente y reply-to.** SimpliaLeads <dirección verificada vigente>; soporte@simpliaconsulting.com.
+**Remitente y reply-to.** SimpliaLeads <dirección verificada vigente>; soporte@simplialeads.com.
 
 **Asunto exacto.** Tu prueba ya comenzó — {{organizationName}}
 
@@ -792,7 +792,7 @@ Si no realizaste este cambio, contacta a soporte de inmediato.
 
 **Audiencia y destinatario.** customer; Correo administrativo y correo de facturación del checkout. Fallback: Se deduplican ambos correos.
 
-**Remitente y reply-to.** SimpliaLeads <dirección verificada vigente>; soporte@simpliaconsulting.com.
+**Remitente y reply-to.** SimpliaLeads <dirección verificada vigente>; soporte@simplialeads.com.
 
 **Asunto exacto.** Tu pago fue aprobado
 
@@ -826,7 +826,7 @@ Si no realizaste este cambio, contacta a soporte de inmediato.
 
 **Audiencia y destinatario.** customer; Correo administrativo y correo de facturación del checkout. Fallback: Se deduplican ambos correos.
 
-**Remitente y reply-to.** SimpliaLeads <dirección verificada vigente>; soporte@simpliaconsulting.com.
+**Remitente y reply-to.** SimpliaLeads <dirección verificada vigente>; soporte@simplialeads.com.
 
 **Asunto exacto.** Necesitamos información para validar tu pago
 
@@ -860,7 +860,7 @@ Si no realizaste este cambio, contacta a soporte de inmediato.
 
 **Audiencia y destinatario.** internal; Correo interno admin_notification_email. Fallback: Sin envío si no existe configuración.
 
-**Remitente y reply-to.** SimpliaLeads Facturación <dirección verificada vigente>; facturacion@simpliaconsulting.com.
+**Remitente y reply-to.** SimpliaLeads Facturación <dirección verificada vigente>; facturacion@simplialeads.com.
 
 **Asunto exacto.** [SimpliaLeads][Pagos][Revisión pendiente] {{businessName}}
 
@@ -894,7 +894,7 @@ Si no realizaste este cambio, contacta a soporte de inmediato.
 
 **Audiencia y destinatario.** customer; Correo administrativo y correo de facturación del checkout. Fallback: Se deduplican ambos correos.
 
-**Remitente y reply-to.** SimpliaLeads <dirección verificada vigente>; soporte@simpliaconsulting.com.
+**Remitente y reply-to.** SimpliaLeads <dirección verificada vigente>; soporte@simplialeads.com.
 
 **Asunto exacto.** Recibimos tu comprobante
 
@@ -928,7 +928,7 @@ Si no realizaste este cambio, contacta a soporte de inmediato.
 
 **Audiencia y destinatario.** customer; Correo administrativo y correo de facturación del checkout. Fallback: Se deduplican ambos correos.
 
-**Remitente y reply-to.** SimpliaLeads <dirección verificada vigente>; soporte@simpliaconsulting.com.
+**Remitente y reply-to.** SimpliaLeads <dirección verificada vigente>; soporte@simplialeads.com.
 
 **Asunto exacto.** No pudimos validar tu comprobante
 
@@ -962,7 +962,7 @@ Si no realizaste este cambio, contacta a soporte de inmediato.
 
 **Audiencia y destinatario.** internal; Correo interno admin_notification_email. Fallback: Sin envío si no existe configuración.
 
-**Remitente y reply-to.** SimpliaLeads Facturación <dirección verificada vigente>; facturacion@simpliaconsulting.com.
+**Remitente y reply-to.** SimpliaLeads Facturación <dirección verificada vigente>; facturacion@simplialeads.com.
 
 **Asunto exacto.** [SimpliaLeads][Facturación][Revisión pendiente] {{organizationName}}
 
@@ -996,7 +996,7 @@ Si no realizaste este cambio, contacta a soporte de inmediato.
 
 **Audiencia y destinatario.** customer; Correo administrativo y correo de facturación del checkout. Fallback: Se deduplican ambos correos.
 
-**Remitente y reply-to.** SimpliaLeads <dirección verificada vigente>; soporte@simpliaconsulting.com.
+**Remitente y reply-to.** SimpliaLeads <dirección verificada vigente>; soporte@simplialeads.com.
 
 **Asunto exacto.** Consulta el estado de tu pago
 
@@ -1030,7 +1030,7 @@ Si no realizaste este cambio, contacta a soporte de inmediato.
 
 **Audiencia y destinatario.** customer; Correo administrativo y correo de facturación del checkout. Fallback: Se deduplican ambos correos.
 
-**Remitente y reply-to.** SimpliaLeads <dirección verificada vigente>; soporte@simpliaconsulting.com.
+**Remitente y reply-to.** SimpliaLeads <dirección verificada vigente>; soporte@simplialeads.com.
 
 **Asunto exacto.** Tu plan está activo
 
@@ -1066,7 +1066,7 @@ Si no realizaste este cambio, contacta a soporte de inmediato.
 
 **Audiencia y destinatario.** customer; billing_email; fallback al company_owner activo. Fallback: Propietario activo; si no existe, el envío se suprime y queda auditado.
 
-**Remitente y reply-to.** SimpliaLeads Facturación <facturacion@notificaciones.simpliaconsulting.com>; Dirección tokenizada de recepción de comprobantes; fallback facturacion@simpliaconsulting.com.
+**Remitente y reply-to.** SimpliaLeads Facturación <facturacion@simplialeads.com>; Dirección tokenizada de recepción de comprobantes; fallback facturacion@simplialeads.com.
 
 **Asunto exacto.** Tu próxima mensualidad: valor estimado
 
@@ -1100,7 +1100,7 @@ Si no realizaste este cambio, contacta a soporte de inmediato.
 
 **Audiencia y destinatario.** customer; billing_email; fallback al company_owner activo. Fallback: Propietario activo; si no existe, el envío se suprime y queda auditado.
 
-**Remitente y reply-to.** SimpliaLeads Facturación <facturacion@notificaciones.simpliaconsulting.com>; Dirección tokenizada de recepción de comprobantes; fallback facturacion@simpliaconsulting.com.
+**Remitente y reply-to.** SimpliaLeads Facturación <facturacion@simplialeads.com>; Dirección tokenizada de recepción de comprobantes; fallback facturacion@simplialeads.com.
 
 **Asunto exacto.** Tu renovación es en 3 días
 
@@ -1134,7 +1134,7 @@ Si no realizaste este cambio, contacta a soporte de inmediato.
 
 **Audiencia y destinatario.** customer; billing_email; fallback al company_owner activo. Fallback: Propietario activo; si no existe, el envío se suprime y queda auditado.
 
-**Remitente y reply-to.** SimpliaLeads Facturación <facturacion@notificaciones.simpliaconsulting.com>; Dirección tokenizada de recepción de comprobantes; fallback facturacion@simpliaconsulting.com.
+**Remitente y reply-to.** SimpliaLeads Facturación <facturacion@simplialeads.com>; Dirección tokenizada de recepción de comprobantes; fallback facturacion@simplialeads.com.
 
 **Asunto exacto.** Tu mensualidad vence mañana
 
@@ -1168,7 +1168,7 @@ Si no realizaste este cambio, contacta a soporte de inmediato.
 
 **Audiencia y destinatario.** customer; billing_email; fallback al company_owner activo. Fallback: Propietario activo; si no existe, el envío se suprime y queda auditado.
 
-**Remitente y reply-to.** SimpliaLeads Facturación <facturacion@notificaciones.simpliaconsulting.com>; Dirección tokenizada de recepción de comprobantes; fallback facturacion@simpliaconsulting.com.
+**Remitente y reply-to.** SimpliaLeads Facturación <facturacion@simplialeads.com>; Dirección tokenizada de recepción de comprobantes; fallback facturacion@simplialeads.com.
 
 **Asunto exacto.** Tu mensualidad está lista para pagar
 
@@ -1202,7 +1202,7 @@ Si no realizaste este cambio, contacta a soporte de inmediato.
 
 **Audiencia y destinatario.** customer; billing_email; fallback al company_owner activo. Fallback: Propietario activo; si no existe, el envío se suprime y queda auditado.
 
-**Remitente y reply-to.** SimpliaLeads Facturación <facturacion@notificaciones.simpliaconsulting.com>; Dirección tokenizada de recepción de comprobantes; fallback facturacion@simpliaconsulting.com.
+**Remitente y reply-to.** SimpliaLeads Facturación <facturacion@simplialeads.com>; Dirección tokenizada de recepción de comprobantes; fallback facturacion@simplialeads.com.
 
 **Asunto exacto.** Tu pago lleva 1 día pendiente
 
@@ -1236,7 +1236,7 @@ Si no realizaste este cambio, contacta a soporte de inmediato.
 
 **Audiencia y destinatario.** customer; billing_email; fallback al company_owner activo. Fallback: Propietario activo; si no existe, el envío se suprime y queda auditado.
 
-**Remitente y reply-to.** SimpliaLeads Facturación <facturacion@notificaciones.simpliaconsulting.com>; Dirección tokenizada de recepción de comprobantes; fallback facturacion@simpliaconsulting.com.
+**Remitente y reply-to.** SimpliaLeads Facturación <facturacion@simplialeads.com>; Dirección tokenizada de recepción de comprobantes; fallback facturacion@simplialeads.com.
 
 **Asunto exacto.** Tu pago lleva 3 días pendiente
 
@@ -1270,7 +1270,7 @@ Si no realizaste este cambio, contacta a soporte de inmediato.
 
 **Audiencia y destinatario.** customer; billing_email; fallback al company_owner activo. Fallback: Propietario activo; si no existe, el envío se suprime y queda auditado.
 
-**Remitente y reply-to.** SimpliaLeads Facturación <facturacion@notificaciones.simpliaconsulting.com>; Dirección tokenizada de recepción de comprobantes; fallback facturacion@simpliaconsulting.com.
+**Remitente y reply-to.** SimpliaLeads Facturación <facturacion@simplialeads.com>; Dirección tokenizada de recepción de comprobantes; fallback facturacion@simplialeads.com.
 
 **Asunto exacto.** Acción requerida: evita la suspensión
 
@@ -1304,7 +1304,7 @@ Si no realizaste este cambio, contacta a soporte de inmediato.
 
 **Audiencia y destinatario.** customer; billing_email; fallback al company_owner activo. Fallback: Propietario activo; si no existe, el envío se suprime y queda auditado.
 
-**Remitente y reply-to.** SimpliaLeads Facturación <facturacion@notificaciones.simpliaconsulting.com>; Dirección tokenizada de recepción de comprobantes; fallback facturacion@simpliaconsulting.com.
+**Remitente y reply-to.** SimpliaLeads Facturación <facturacion@simplialeads.com>; Dirección tokenizada de recepción de comprobantes; fallback facturacion@simplialeads.com.
 
 **Asunto exacto.** Servicio suspendido por pago pendiente
 
@@ -1338,7 +1338,7 @@ Si no realizaste este cambio, contacta a soporte de inmediato.
 
 **Audiencia y destinatario.** customer; billing_email; fallback al company_owner activo. Fallback: Propietario activo; si no existe, el envío se suprime y queda auditado.
 
-**Remitente y reply-to.** SimpliaLeads Facturación <facturacion@notificaciones.simpliaconsulting.com>; Dirección tokenizada de recepción de comprobantes; fallback facturacion@simpliaconsulting.com.
+**Remitente y reply-to.** SimpliaLeads Facturación <facturacion@simplialeads.com>; Dirección tokenizada de recepción de comprobantes; fallback facturacion@simplialeads.com.
 
 **Asunto exacto.** Recibimos tu comprobante
 
@@ -1372,7 +1372,7 @@ Si no realizaste este cambio, contacta a soporte de inmediato.
 
 **Audiencia y destinatario.** customer; billing_email; fallback al company_owner activo. Fallback: Propietario activo; si no existe, el envío se suprime y queda auditado.
 
-**Remitente y reply-to.** SimpliaLeads Facturación <facturacion@notificaciones.simpliaconsulting.com>; Dirección tokenizada de recepción de comprobantes; fallback facturacion@simpliaconsulting.com.
+**Remitente y reply-to.** SimpliaLeads Facturación <facturacion@simplialeads.com>; Dirección tokenizada de recepción de comprobantes; fallback facturacion@simplialeads.com.
 
 **Asunto exacto.** Necesitamos información de tu comprobante
 
@@ -1406,7 +1406,7 @@ Si no realizaste este cambio, contacta a soporte de inmediato.
 
 **Audiencia y destinatario.** customer; billing_email; fallback al company_owner activo. Fallback: Propietario activo; si no existe, el envío se suprime y queda auditado.
 
-**Remitente y reply-to.** SimpliaLeads Facturación <facturacion@notificaciones.simpliaconsulting.com>; Dirección tokenizada de recepción de comprobantes; fallback facturacion@simpliaconsulting.com.
+**Remitente y reply-to.** SimpliaLeads Facturación <facturacion@simplialeads.com>; Dirección tokenizada de recepción de comprobantes; fallback facturacion@simplialeads.com.
 
 **Asunto exacto.** No pudimos validar tu comprobante
 
@@ -1440,7 +1440,7 @@ Si no realizaste este cambio, contacta a soporte de inmediato.
 
 **Audiencia y destinatario.** customer; billing_email; fallback al company_owner activo. Fallback: Propietario activo; si no existe, el envío se suprime y queda auditado.
 
-**Remitente y reply-to.** SimpliaLeads Facturación <facturacion@notificaciones.simpliaconsulting.com>; Dirección tokenizada de recepción de comprobantes; fallback facturacion@simpliaconsulting.com.
+**Remitente y reply-to.** SimpliaLeads Facturación <facturacion@simplialeads.com>; Dirección tokenizada de recepción de comprobantes; fallback facturacion@simplialeads.com.
 
 **Asunto exacto.** Tu pago fue confirmado
 
@@ -1474,7 +1474,7 @@ Si no realizaste este cambio, contacta a soporte de inmediato.
 
 **Audiencia y destinatario.** customer; billing_email; fallback al company_owner activo. Fallback: Propietario activo; si no existe, el envío se suprime y queda auditado.
 
-**Remitente y reply-to.** SimpliaLeads Facturación <facturacion@notificaciones.simpliaconsulting.com>; Dirección tokenizada de recepción de comprobantes; fallback facturacion@simpliaconsulting.com.
+**Remitente y reply-to.** SimpliaLeads Facturación <facturacion@simplialeads.com>; Dirección tokenizada de recepción de comprobantes; fallback facturacion@simplialeads.com.
 
 **Asunto exacto.** Tu pago fue confirmado y el servicio está activo
 
@@ -1508,7 +1508,7 @@ Si no realizaste este cambio, contacta a soporte de inmediato.
 
 **Audiencia y destinatario.** customer; billing_email; fallback al company_owner activo. Fallback: Propietario activo; si no existe, el envío se suprime y queda auditado.
 
-**Remitente y reply-to.** SimpliaLeads Facturación <facturacion@notificaciones.simpliaconsulting.com>; Dirección tokenizada de recepción de comprobantes; fallback facturacion@simpliaconsulting.com.
+**Remitente y reply-to.** SimpliaLeads Facturación <facturacion@simplialeads.com>; Dirección tokenizada de recepción de comprobantes; fallback facturacion@simplialeads.com.
 
 **Asunto exacto.** Comprobante de cobro {{invoiceNumber}} disponible
 
@@ -1544,7 +1544,7 @@ Si no realizaste este cambio, contacta a soporte de inmediato.
 
 **Audiencia y destinatario.** customer; billing_email; fallback al company_owner activo. Fallback: Propietario activo; si no existe, el envío se suprime y queda auditado.
 
-**Remitente y reply-to.** SimpliaLeads Facturación <facturacion@notificaciones.simpliaconsulting.com>; Dirección tokenizada de recepción de comprobantes; fallback facturacion@simpliaconsulting.com.
+**Remitente y reply-to.** SimpliaLeads Facturación <facturacion@simplialeads.com>; Dirección tokenizada de recepción de comprobantes; fallback facturacion@simplialeads.com.
 
 **Asunto exacto.** Estás cerca de tu cupo de SQLs calificados
 
@@ -1578,7 +1578,7 @@ Si no realizaste este cambio, contacta a soporte de inmediato.
 
 **Audiencia y destinatario.** customer; billing_email; fallback al company_owner activo. Fallback: Propietario activo; si no existe, el envío se suprime y queda auditado.
 
-**Remitente y reply-to.** SimpliaLeads Facturación <facturacion@notificaciones.simpliaconsulting.com>; Dirección tokenizada de recepción de comprobantes; fallback facturacion@simpliaconsulting.com.
+**Remitente y reply-to.** SimpliaLeads Facturación <facturacion@simplialeads.com>; Dirección tokenizada de recepción de comprobantes; fallback facturacion@simplialeads.com.
 
 **Asunto exacto.** Superaste tu cupo de SQLs calificados
 
@@ -1612,7 +1612,7 @@ Si no realizaste este cambio, contacta a soporte de inmediato.
 
 **Audiencia y destinatario.** customer; billing_email; fallback al company_owner activo. Fallback: Propietario activo; si no existe, el envío se suprime y queda auditado.
 
-**Remitente y reply-to.** SimpliaLeads Facturación <facturacion@notificaciones.simpliaconsulting.com>; Dirección tokenizada de recepción de comprobantes; fallback facturacion@simpliaconsulting.com.
+**Remitente y reply-to.** SimpliaLeads Facturación <facturacion@simplialeads.com>; Dirección tokenizada de recepción de comprobantes; fallback facturacion@simplialeads.com.
 
 **Asunto exacto.** Estás cerca de tu cupo de mensajes de WhatsApp
 
@@ -1646,7 +1646,7 @@ Si no realizaste este cambio, contacta a soporte de inmediato.
 
 **Audiencia y destinatario.** customer; billing_email; fallback al company_owner activo. Fallback: Propietario activo; si no existe, el envío se suprime y queda auditado.
 
-**Remitente y reply-to.** SimpliaLeads Facturación <facturacion@notificaciones.simpliaconsulting.com>; Dirección tokenizada de recepción de comprobantes; fallback facturacion@simpliaconsulting.com.
+**Remitente y reply-to.** SimpliaLeads Facturación <facturacion@simplialeads.com>; Dirección tokenizada de recepción de comprobantes; fallback facturacion@simplialeads.com.
 
 **Asunto exacto.** Superaste tu cupo de mensajes de WhatsApp
 
@@ -1682,7 +1682,7 @@ Si no realizaste este cambio, contacta a soporte de inmediato.
 
 **Audiencia y destinatario.** customer; contact_email; fallback al perfil del solicitante. Fallback: Sin envío si el ticket no puede resolver un correo.
 
-**Remitente y reply-to.** SimpliaLeads Soporte <dirección verificada vigente>; soporte@simpliaconsulting.com.
+**Remitente y reply-to.** SimpliaLeads Soporte <dirección verificada vigente>; soporte@simplialeads.com.
 
 **Asunto exacto.** [{{ticketNumber}}] Cerramos tu solicitud por falta de respuesta
 
@@ -1716,7 +1716,7 @@ Si no realizaste este cambio, contacta a soporte de inmediato.
 
 **Audiencia y destinatario.** customer; contact_email; fallback al perfil del solicitante. Fallback: Sin envío si el ticket no puede resolver un correo.
 
-**Remitente y reply-to.** SimpliaLeads Soporte <dirección verificada vigente>; soporte@simpliaconsulting.com.
+**Remitente y reply-to.** SimpliaLeads Soporte <dirección verificada vigente>; soporte@simplialeads.com.
 
 **Asunto exacto.** [{{ticketNumber}}] Registramos tu solicitud de soporte
 
@@ -1750,7 +1750,7 @@ Si no realizaste este cambio, contacta a soporte de inmediato.
 
 **Audiencia y destinatario.** customer; contact_email; fallback al perfil del solicitante. Fallback: Sin envío si el ticket no puede resolver un correo.
 
-**Remitente y reply-to.** SimpliaLeads Soporte <dirección verificada vigente>; soporte@simpliaconsulting.com.
+**Remitente y reply-to.** SimpliaLeads Soporte <dirección verificada vigente>; soporte@simplialeads.com.
 
 **Asunto exacto.** [{{ticketNumber}}] Seguimos esperando tu respuesta
 
@@ -1784,7 +1784,7 @@ Si no realizaste este cambio, contacta a soporte de inmediato.
 
 **Audiencia y destinatario.** customer; contact_email; fallback al perfil del solicitante. Fallback: Sin envío si el ticket no puede resolver un correo.
 
-**Remitente y reply-to.** SimpliaLeads Soporte <dirección verificada vigente>; soporte@simpliaconsulting.com.
+**Remitente y reply-to.** SimpliaLeads Soporte <dirección verificada vigente>; soporte@simplialeads.com.
 
 **Asunto exacto.** [{{ticketNumber}}] Tu solicitud fue marcada como resuelta
 
@@ -1818,7 +1818,7 @@ Si no realizaste este cambio, contacta a soporte de inmediato.
 
 **Audiencia y destinatario.** customer; contact_email; fallback al perfil del solicitante. Fallback: Sin envío si el ticket no puede resolver un correo.
 
-**Remitente y reply-to.** SimpliaLeads Soporte <dirección verificada vigente>; soporte@simpliaconsulting.com.
+**Remitente y reply-to.** SimpliaLeads Soporte <dirección verificada vigente>; soporte@simplialeads.com.
 
 **Asunto exacto.** [{{ticketNumber}}] Respuesta a tu solicitud de soporte
 
@@ -1850,9 +1850,9 @@ Si no realizaste este cambio, contacta a soporte de inmediato.
 
 **Motivo.** El cliente respondió. Revisa el mensaje desde el portal interno.
 
-**Audiencia y destinatario.** internal; Canal de soporte activo. Fallback: soporte@simpliaconsulting.com.
+**Audiencia y destinatario.** internal; Canal de soporte activo. Fallback: soporte@simplialeads.com.
 
-**Remitente y reply-to.** SimpliaLeads Soporte <dirección verificada vigente>; soporte@simpliaconsulting.com.
+**Remitente y reply-to.** SimpliaLeads Soporte <dirección verificada vigente>; soporte@simplialeads.com.
 
 **Asunto exacto.** [SimpliaLeads][Soporte][Respuesta] {{ticketNumber}} · {{organizationName}}
 
@@ -1884,9 +1884,9 @@ Si no realizaste este cambio, contacta a soporte de inmediato.
 
 **Motivo.** El negocio envió una solicitud con módulo, urgencia y descripción.
 
-**Audiencia y destinatario.** internal; Canal de soporte activo. Fallback: soporte@simpliaconsulting.com.
+**Audiencia y destinatario.** internal; Canal de soporte activo. Fallback: soporte@simplialeads.com.
 
-**Remitente y reply-to.** SimpliaLeads Soporte <dirección verificada vigente>; soporte@simpliaconsulting.com.
+**Remitente y reply-to.** SimpliaLeads Soporte <dirección verificada vigente>; soporte@simplialeads.com.
 
 **Asunto exacto.** [SimpliaLeads][Soporte][Nuevo] {{ticketNumber}} · {{organizationName}}
 
@@ -1918,9 +1918,9 @@ Si no realizaste este cambio, contacta a soporte de inmediato.
 
 **Motivo.** El cliente reabrió un caso cerrado. Revisa el mensaje desde el portal interno.
 
-**Audiencia y destinatario.** internal; Canal de soporte activo. Fallback: soporte@simpliaconsulting.com.
+**Audiencia y destinatario.** internal; Canal de soporte activo. Fallback: soporte@simplialeads.com.
 
-**Remitente y reply-to.** SimpliaLeads Soporte <dirección verificada vigente>; soporte@simpliaconsulting.com.
+**Remitente y reply-to.** SimpliaLeads Soporte <dirección verificada vigente>; soporte@simplialeads.com.
 
 **Asunto exacto.** [SimpliaLeads][Soporte][Reabierto] {{ticketNumber}} · {{organizationName}}
 
@@ -1956,7 +1956,7 @@ Si no realizaste este cambio, contacta a soporte de inmediato.
 
 **Audiencia y destinatario.** customer; Lista de destinatarios del reporte. Fallback: Sin fallback; una lista vacía impide la ejecución.
 
-**Remitente y reply-to.** SimpliaLeads Reportes <dirección verificada vigente>; soporte@simpliaconsulting.com.
+**Remitente y reply-to.** SimpliaLeads Reportes <dirección verificada vigente>; soporte@simplialeads.com.
 
 **Asunto exacto.** {{reportName}} · {{rangeLabel}}
 
@@ -1990,7 +1990,7 @@ Si no realizaste este cambio, contacta a soporte de inmediato.
 
 **Audiencia y destinatario.** customer; Lista de destinatarios del reporte. Fallback: Sin fallback.
 
-**Remitente y reply-to.** SimpliaLeads Reportes <dirección verificada vigente>; soporte@simpliaconsulting.com.
+**Remitente y reply-to.** SimpliaLeads Reportes <dirección verificada vigente>; soporte@simplialeads.com.
 
 **Asunto exacto.** {{reportName}} · {{rangeLabel}}
 
@@ -2026,7 +2026,7 @@ Si no realizaste este cambio, contacta a soporte de inmediato.
 
 **Audiencia y destinatario.** internal; provider_status_notification_recipients activos. Fallback: Sin fallback; el outbox se suprime si no existen destinatarios.
 
-**Remitente y reply-to.** SimpliaLeads Operación <dirección verificada vigente>; soporte@simpliaconsulting.com.
+**Remitente y reply-to.** SimpliaLeads Operación <dirección verificada vigente>; soporte@simplialeads.com.
 
 **Asunto exacto.** [SimpliaLeads][{{provider}}][{{state}}] {{incidentTitle}}
 
@@ -2060,7 +2060,7 @@ Si no realizaste este cambio, contacta a soporte de inmediato.
 
 **Audiencia y destinatario.** internal; provider_status_notification_recipients activos. Fallback: Sin fallback; el outbox se suprime si no existen destinatarios.
 
-**Remitente y reply-to.** SimpliaLeads Operación <dirección verificada vigente>; soporte@simpliaconsulting.com.
+**Remitente y reply-to.** SimpliaLeads Operación <dirección verificada vigente>; soporte@simplialeads.com.
 
 **Asunto exacto.** [SimpliaLeads][{{provider}}][{{state}}] {{incidentTitle}}
 
@@ -2094,7 +2094,7 @@ Si no realizaste este cambio, contacta a soporte de inmediato.
 
 **Audiencia y destinatario.** internal; provider_status_notification_recipients activos. Fallback: Sin fallback; el outbox se suprime si no existen destinatarios.
 
-**Remitente y reply-to.** SimpliaLeads Operación <dirección verificada vigente>; soporte@simpliaconsulting.com.
+**Remitente y reply-to.** SimpliaLeads Operación <dirección verificada vigente>; soporte@simplialeads.com.
 
 **Asunto exacto.** [SimpliaLeads][{{provider}}][{{state}}] {{incidentTitle}}
 
@@ -2128,7 +2128,7 @@ Si no realizaste este cambio, contacta a soporte de inmediato.
 
 **Audiencia y destinatario.** internal; provider_status_notification_recipients activos. Fallback: Sin fallback; el outbox se suprime si no existen destinatarios.
 
-**Remitente y reply-to.** SimpliaLeads Operación <dirección verificada vigente>; soporte@simpliaconsulting.com.
+**Remitente y reply-to.** SimpliaLeads Operación <dirección verificada vigente>; soporte@simplialeads.com.
 
 **Asunto exacto.** [SimpliaLeads][{{provider}}][{{state}}] {{incidentTitle}}
 
@@ -2162,7 +2162,7 @@ Si no realizaste este cambio, contacta a soporte de inmediato.
 
 **Audiencia y destinatario.** internal; provider_status_notification_recipients activos. Fallback: Sin fallback; el outbox se suprime si no existen destinatarios.
 
-**Remitente y reply-to.** SimpliaLeads Operación <dirección verificada vigente>; soporte@simpliaconsulting.com.
+**Remitente y reply-to.** SimpliaLeads Operación <dirección verificada vigente>; soporte@simplialeads.com.
 
 **Asunto exacto.** [SimpliaLeads][{{provider}}][{{state}}] {{incidentTitle}}
 
@@ -2196,7 +2196,7 @@ Si no realizaste este cambio, contacta a soporte de inmediato.
 
 **Audiencia y destinatario.** internal; provider_status_notification_recipients activos. Fallback: Sin fallback; el outbox se suprime si no existen destinatarios.
 
-**Remitente y reply-to.** SimpliaLeads Operación <dirección verificada vigente>; soporte@simpliaconsulting.com.
+**Remitente y reply-to.** SimpliaLeads Operación <dirección verificada vigente>; soporte@simplialeads.com.
 
 **Asunto exacto.** [SimpliaLeads][{{provider}}][{{state}}] {{incidentTitle}}
 
@@ -2230,7 +2230,7 @@ Si no realizaste este cambio, contacta a soporte de inmediato.
 
 **Audiencia y destinatario.** internal; provider_status_notification_recipients activos. Fallback: Sin fallback; el outbox se suprime si no existen destinatarios.
 
-**Remitente y reply-to.** SimpliaLeads Operación <dirección verificada vigente>; soporte@simpliaconsulting.com.
+**Remitente y reply-to.** SimpliaLeads Operación <dirección verificada vigente>; soporte@simplialeads.com.
 
 **Asunto exacto.** [SimpliaLeads][{{provider}}][{{state}}] {{incidentTitle}}
 

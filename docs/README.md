@@ -52,6 +52,8 @@ Documentos de dirección/PMO. Códigos **SL-PMO**. Fuente canónica (antes viví
 | `Manual_Integral_Correos_SimpliaLeads_Brand_V2.md` / `.docx` | Catálogo integral de 68 variantes y 11 familias: proceso, disparador, audiencia, asunto, contenido, CTA, código fuente, evidencia QA, mantenimiento y rollback | 🟢; entrega real pendiente de bandeja QA |
 | `email-catalog.json` / `email-evidence-manifest.json` | Fuentes estructuradas y reproducibles del manual y de sus 79 evidencias | 🟢 |
 | `deployment-2026-08-06.json` | Revisiones previas y actuales del Worker/Edge Functions, hashes Auth, smoke tests y límites externos verificados | 🟢; n8n y entrega de bandeja QA pendientes por credenciales dedicadas |
+| `MIGRACION_RESEND_A_SES.md` | Migración del transporte de correo de Resend a Amazon SES (SMTP), retirada de Resend y runbook de alta manual de dominios remitentes | 🟢 |
+| `ENTREGABILIDAD_Y_SPAM.md` | Por qué un correo cae en Correo no deseado pese a SPF/DKIM/DMARC en `pass`, cómo leer el `SCL` de Microsoft, y las 7 causas reales con su estado | 🟢 |
 
 ## `admin/` — RBAC interno del portal `/admin` (🟢 vivo)
 
