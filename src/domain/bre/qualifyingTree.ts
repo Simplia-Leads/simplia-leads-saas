@@ -282,8 +282,12 @@ export const validateQualifyingTree = (tree: QualifyingTree): string[] => {
     }
 
     const keys = new Set<string>();
-    for (const question of questions) {
-        const label = question.nodeKey || "(sin clave)";
+    for (const [index, question] of questions.entries()) {
+        // El negocio nunca ve la clave interna (`pregunta_1`), así que nombrar
+        // la pregunta por ella convertía el aviso en jerga. Se usa su propio
+        // texto y, cuando todavía no lo tiene —el caso de error más común—,
+        // su posición, igual que la numera el editor.
+        const label = (question.question || "").trim() || `Pregunta ${index + 1} (sin texto)`;
 
         if (!NODE_KEY_PATTERN.test(question.nodeKey || "")) {
             errors.push(`Pregunta "${label}": la clave interna debe ser de 2 a 40 caracteres en minúsculas, números o guion bajo.`);

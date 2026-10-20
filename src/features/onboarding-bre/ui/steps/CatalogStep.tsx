@@ -100,6 +100,27 @@ export const CatalogStep = ({ project, onSaved }: { project: OnboardingBreProjec
         disabled: saveMutation.isPending,
     };
 
+    // Una sola fila de botones para los dos sub-pasos que la usan: en "fichas"
+    // vive dentro de la columna de edición y en "documentos", que ocupa todo el
+    // ancho, debajo del editor.
+    const navRow = (
+        <div className="flex flex-wrap items-center justify-between gap-3">
+            {sub.current === "fichas" ? (
+                <Button type="button" variant="outline" onClick={() => sub.go("documentos")} className="min-h-11">
+                    Tengo una lista: subir documento <ChevronRight className="ml-1 h-4 w-4" />
+                </Button>
+            ) : (
+                <Button type="button" variant="outline" onClick={() => sub.go("fichas")} className="min-h-11">
+                    <ChevronLeft className="mr-1 h-4 w-4" />Volver a mis productos
+                </Button>
+            )}
+            <Button size="lg" disabled={saveMutation.isPending} onClick={submit} className="min-h-12">
+                {saveMutation.isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Save className="mr-2 h-4 w-4" />}
+                Guardar lo que vendo
+            </Button>
+        </div>
+    );
+
     return (
         <StepFrame draft={draftStateOf(draft)} showExample={false} wide>
             <div className="space-y-4">
@@ -170,13 +191,19 @@ export const CatalogStep = ({ project, onSaved }: { project: OnboardingBreProjec
                         <CatalogConversationPreview items={items} businessName={project.name} />
                     </div>
                 ) : sub.current === "fichas" ? (
+                    // Los botones van dentro de la columna de las fichas: al
+                    // colgar de la grilla quedaban debajo de la vista previa
+                    // del chat, muy abajo cuando todo se apila en una columna.
                     <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(320px,380px)]">
-                        <OnboardingCatalogItems
-                            items={items}
-                            maxItems={(project.catalog?.limits || CATALOG_DEFAULT_LIMITS).maxCatalogItems}
-                            disabled={saveMutation.isPending}
-                            onChange={draft.setValue}
-                        />
+                        <div className="min-w-0 space-y-5">
+                            <OnboardingCatalogItems
+                                items={items}
+                                maxItems={(project.catalog?.limits || CATALOG_DEFAULT_LIMITS).maxCatalogItems}
+                                disabled={saveMutation.isPending}
+                                onChange={draft.setValue}
+                            />
+                            {navRow}
+                        </div>
                         <CatalogConversationPreview items={items} businessName={project.name} />
                     </div>
                 ) : (
@@ -197,23 +224,7 @@ export const CatalogStep = ({ project, onSaved }: { project: OnboardingBreProjec
                     />
                 )}
 
-                {sub.current !== "como_funciona" && (
-                    <div className="flex flex-wrap items-center justify-between gap-3">
-                        {sub.current === "fichas" ? (
-                            <Button type="button" variant="outline" onClick={() => sub.go("documentos")} className="min-h-11">
-                                Tengo una lista: subir documento <ChevronRight className="ml-1 h-4 w-4" />
-                            </Button>
-                        ) : (
-                            <Button type="button" variant="outline" onClick={() => sub.go("fichas")} className="min-h-11">
-                                <ChevronLeft className="mr-1 h-4 w-4" />Volver a mis productos
-                            </Button>
-                        )}
-                        <Button size="lg" disabled={saveMutation.isPending} onClick={submit} className="min-h-12">
-                            {saveMutation.isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Save className="mr-2 h-4 w-4" />}
-                            Guardar lo que vendo
-                        </Button>
-                    </div>
-                )}
+                {sub.current === "documentos" && navRow}
             </div>
         </StepFrame>
     );

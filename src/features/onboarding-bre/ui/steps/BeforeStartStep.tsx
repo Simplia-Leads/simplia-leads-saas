@@ -9,7 +9,7 @@ import { StepFrame } from "@/features/onboarding-bre/ui/shared/StepFrame";
 const PARTS = [
     { icon: Building2, title: "1. Tu negocio", text: "Nos dices tu página web, revisas lo que encontramos, tus números de venta y lo que vendes." },
     { icon: Bot, title: "2. Tu embudo de ventas", text: "Eliges si agenda citas o reuniones, tus horarios, qué pregunta antes y cómo conversa." },
-    { icon: Plug, title: "3. Conecta y activa", text: "Conectas tu correo, tu clave de OpenAI y tus avisos. Con eso, Simplia activa tu asistente." },
+    { icon: Plug, title: "3. Conecta y activa", text: "Conectas tu correo, creas tu cuenta de OpenAI con nuestra guía y eliges tus avisos. Con eso, Simplia activa tu asistente." },
 ];
 
 // Same eight preparation cards the wizard always had — now collapsed so the
@@ -20,7 +20,7 @@ const MATERIALS = [
     { icon: Globe2, title: "Sitio web y redes públicas", text: "Ten listo tu sitio oficial y perfiles públicos. LinkedIn sigue marcado como Próximamente dentro del flujo." },
     { icon: Receipt, title: "Datos internos", text: "Necesitarás ticket promedio, LTV, CAC y modelo de negocio. Estos datos no se pueden obtener de internet." },
     { icon: CalendarDays, title: "Correo y calendario", text: "Prepara una cuenta empresarial de Google o Microsoft 365, además del cliente OAuth cuando llegues a Activación." },
-    { icon: Bot, title: "OpenAI del asistente", text: "Tu negocio debe traer su API key de OpenAI con saldo para que el asistente conversacional responda." },
+    { icon: Bot, title: "Tu cuenta de OpenAI", text: "Tu asistente redacta sus respuestas con una cuenta de OpenAI de tu propio negocio. La creas en un par de minutos siguiendo nuestra guía paso a paso dentro de la plataforma, queda siempre a tu nombre y solo pagas el consumo real de tus conversaciones." },
     { icon: Facebook, title: "Meta y WhatsApp", text: "Si usarás canales de Meta, prepara Business Manager, permisos de administrador, número de WhatsApp liberado y tokens permanentes." },
     { icon: FileText, title: "Catálogo", text: "Si tienes productos o servicios, trae Excel, PDF, Word, CSV, TXT o MD con texto seleccionable, no escaneos." },
 ];

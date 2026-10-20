@@ -44,7 +44,12 @@ export const ContextFieldCard = ({ projectId, field }: { projectId: string; fiel
     );
 };
 
-export const GapsStep = ({ project, onContinue }: { project: OnboardingBreProjectV1; onContinue: () => void }) => {
+export const GapsStep = ({ project, onContinue, continueLabel }: {
+    project: OnboardingBreProjectV1;
+    onContinue: () => void;
+    /** El wizard lo cambia cuando este paso se abrió para corregir algo y al salir se vuelve a otro lado. */
+    continueLabel?: string;
+}) => {
     const queryClient = useQueryClient();
     const [totalQuestions] = useState(() => project.dynamicQuestions.length);
     const currentQuestion = project.dynamicQuestions[0];
@@ -101,7 +106,7 @@ export const GapsStep = ({ project, onContinue }: { project: OnboardingBreProjec
                     </DialogContent>
                 </Dialog>
             )}
-            <div className="flex justify-end"><Button size="lg" onClick={onContinue}>Continuar con mis números de venta <ChevronRight className="ml-2 h-4 w-4" /></Button></div>
+            <div className="flex justify-end"><Button size="lg" onClick={onContinue}>{continueLabel || "Continuar con mis números de venta"} <ChevronRight className="ml-2 h-4 w-4" /></Button></div>
         </div>
         </StepFrame>
     );

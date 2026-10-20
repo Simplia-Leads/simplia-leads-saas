@@ -46,17 +46,17 @@ export const OnboardingPartsHeader = ({
         current?.scrollIntoView?.({ block: "nearest", inline: "center" });
     }, [currentKey]);
 
-    // Closed by default: the 3 parts are a "go back / jump elsewhere" panel,
-    // not something shown up front. It also closes right after picking a
-    // part, so it never lingers open once the user has navigated away.
-    const [partsPanelOpen, setPartsPanelOpen] = useState(false);
+    // Abierto por defecto: ver las tres partes de un vistazo es lo que hace
+    // entender el recorrido completo. Se puede cerrar para ganar alto, y
+    // entonces la barra compacta resume la parte activa — pero nunca se
+    // muestran las dos cosas a la vez, que era pura repetición.
+    const [partsPanelOpen, setPartsPanelOpen] = useState(true);
     const activePart = parts.find((part) => part.active) ?? parts[0];
     const activeIndex = Math.max(0, parts.findIndex((part) => part.id === activePart?.id));
     const activeComplete = Boolean(activePart) && activePart.total > 0 && activePart.done >= activePart.total;
     const partsPanelId = "onboarding-parts-panel";
 
     const handleSelectPart = (partId: string) => {
-        setPartsPanelOpen(false);
         onSelectPart(partId);
     };
 
@@ -68,31 +68,37 @@ export const OnboardingPartsHeader = ({
                 onClick={() => setPartsPanelOpen((open) => !open)}
                 aria-expanded={partsPanelOpen}
                 aria-controls={partsPanelId}
-                className="flex min-h-11 w-full items-center gap-3 p-3 text-left sm:p-4"
+                className={cn("flex w-full items-center gap-3 text-left", partsPanelOpen ? "min-h-11 px-3 py-2 sm:px-4" : "min-h-11 p-3 sm:p-4")}
             >
-                <span
-                    className={cn(
-                        "grid h-7 w-7 flex-none place-items-center rounded-full text-xs font-bold",
-                        activeComplete ? "bg-success text-success-foreground" : "bg-primary text-primary-foreground",
-                    )}
-                    aria-hidden
-                >
-                    {activeComplete ? <Check className="h-3.5 w-3.5" /> : activeIndex + 1}
-                </span>
-                <span className="min-w-0 flex-1">
-                    <span className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
-                        <span className="text-sm font-bold leading-tight text-[#071D4F] sm:text-base">{activePart?.label}</span>
-                        <span className="text-[11px] font-medium text-muted-foreground">
-                            {activePart?.done} de {activePart?.total} {activePart?.total === 1 ? "paso" : "pasos"}
-                        </span>
-                    </span>
-                    <span className="mt-1.5 block h-1.5 overflow-hidden rounded-full bg-muted" aria-hidden>
+                {partsPanelOpen ? (
+                    <span className="min-w-0 flex-1 text-sm font-semibold text-[#071D4F]">Las 3 partes de tu configuración</span>
+                ) : (
+                    <>
                         <span
-                            className={cn("block h-full rounded-full transition-all", activeComplete ? "bg-success" : "bg-primary")}
-                            style={{ width: `${activePart?.total ? Math.round((activePart.done / activePart.total) * 100) : 0}%` }}
-                        />
-                    </span>
-                </span>
+                            className={cn(
+                                "grid h-7 w-7 flex-none place-items-center rounded-full text-xs font-bold",
+                                activeComplete ? "bg-success text-success-foreground" : "bg-primary text-primary-foreground",
+                            )}
+                            aria-hidden
+                        >
+                            {activeComplete ? <Check className="h-3.5 w-3.5" /> : activeIndex + 1}
+                        </span>
+                        <span className="min-w-0 flex-1">
+                            <span className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+                                <span className="text-sm font-bold leading-tight text-[#071D4F] sm:text-base">{activePart?.label}</span>
+                                <span className="text-[11px] font-medium text-muted-foreground">
+                                    {activePart?.done} de {activePart?.total} {activePart?.total === 1 ? "paso" : "pasos"}
+                                </span>
+                            </span>
+                            <span className="mt-1.5 block h-1.5 overflow-hidden rounded-full bg-muted" aria-hidden>
+                                <span
+                                    className={cn("block h-full rounded-full transition-all", activeComplete ? "bg-success" : "bg-primary")}
+                                    style={{ width: `${activePart?.total ? Math.round((activePart.done / activePart.total) * 100) : 0}%` }}
+                                />
+                            </span>
+                        </span>
+                    </>
+                )}
                 <span className="flex flex-none items-center gap-1 text-xs font-medium text-muted-foreground">
                     <span className="hidden sm:inline">{partsPanelOpen ? "Ocultar partes" : "Ver partes"}</span>
                     <ChevronDown className={cn("h-4 w-4 transition-transform", partsPanelOpen && "rotate-180")} aria-hidden />

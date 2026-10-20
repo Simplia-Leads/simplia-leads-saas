@@ -291,8 +291,11 @@ export const validateQualifyingTree = (tree: QualifyingTree): string[] => {
     }
 
     const keys = new Set<string>();
-    for (const question of questions) {
-        const label = question.nodeKey || "(sin clave)";
+    for (const [index, question] of questions.entries()) {
+        // Espejo de src/domain/bre/qualifyingTree.ts: el negocio nunca ve la
+        // clave interna, así que el aviso nombra la pregunta por su texto y,
+        // si todavía no lo tiene, por su posición.
+        const label = (question.question || "").trim() || `Pregunta ${index + 1} (sin texto)`;
 
         if (!NODE_KEY_PATTERN.test(question.nodeKey || "")) {
             errors.push(`Pregunta "${label}": la clave interna debe ser de 2 a 40 caracteres en minúsculas, números o guion bajo.`);

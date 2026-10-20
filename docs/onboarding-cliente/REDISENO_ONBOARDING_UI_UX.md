@@ -145,7 +145,31 @@ node --env-file=.env.guides scripts/onboarding-demo/publish-onboarding-clips.mjs
 - **Verificado en la app** (`localhost:8080`): «Ver un ejemplo» elige la variante correcta (citas para la clínica, reuniones para la firma, la común si no hay variante) y los tres tipos de archivo responden 200 con `immutable`.
 - **OpenAI**: 2 análisis de sitio, 12 validaciones de respuesta (mini), 1 enriquecedor geográfico (mini) y 2 «Crear mi asistente». `bre.ai_runs` solo guarda los tokens de los dos últimos tipos: 13.751 de entrada y 3.612 de salida en las creaciones, y 2.612 / 553 en el enriquecedor. El costo exacto está en el panel de OpenAI.
 
-## 9. Pendiente
+## 9. Correcciones tras probarlo en vivo (2026-10-19)
+
+Ocho arreglos de interfaz. Ninguno toca backend, migraciones, n8n ni el prompt.
+
+| # | Qué pasaba | Qué se hizo |
+|---|---|---|
+| 1 | «Revisa lo que encontramos» **expulsaba** a «Tus números de venta» a quien ya lo había pasado: era imposible volver a corregir un dato encontrado. | Se eliminó el salto automático `gaps → internal` de `ProjectWizard`. Era redundante: `GapsStep` ya avanza solo al responder la última pregunta. |
+| 2 | Al corregir un paso anterior, el wizard mandaba al «siguiente» fijo, no a donde estabas. | `?volver=<routeId>` en la URL (como `paso`/`sub`), franja «Estás corrigiendo un paso anterior… Al guardar, vuelves a «X»» con «Volver ahora», y `advanceFrom()` en lugar de los 12 `requestStage("…")` fijos. |
+| 3 | Los errores salían a 13 px abajo a la derecha, y los de infraestructura en inglés. | `sonner`: `top-center`, `richColors`, 16 px, botón de cerrar — **global**. `toSpanishError` mapea los textos de supabase-js y ya no deja pasar inglés. Al fallar la validación, la vista baja sola hasta el aviso. |
+| 4 | Las casillas de varias respuestas (modelo de negocio, antes de LTV/CAC) se veían **redondas**. | Causa raíz: `rounded-sm` = `calc(var(--radius) - 4px)` = 10 px sobre una caja de 16 px, que el navegador recorta a 8 px = círculo. Afectaba a **toda la app**. Se fijó `rounded-[4px]` en `components/ui/checkbox.tsx`. |
+| 5 | El botón de continuar quedaba debajo de la vista previa del chat. | Pasa a la columna de configuración en Preguntas filtro, Datos a pedir y Catálogo. Medido en vivo a 768 px: el botón va **antes** que la vista previa. |
+| 6 | El menú de las 3 partes abría colapsado. | Abre por defecto y, abierto, ya no repite la barra compacta de la parte activa. |
+| 7 | «Tu negocio debe traer su API key de OpenAI con saldo» asustaba. | «Tu cuenta de OpenAI»: es tuya, se crea en minutos con la guía, solo pagas tu consumo. Mismo encuadre en `OpenAiBotKeyCard`. |
+| 8 | Los avisos del árbol decían `Pregunta "pregunta_1"` (clave interna). | Nombran el texto de la pregunta o su posición. Cambiado en el dominio **y su espejo Deno** (lo vigila `qualifyingTreeParity.test.mjs`). |
+
+**Trampas que conviene no repetir**
+
+- No tocar `--radius` ni el token `sm` de `tailwind.config.ts` para arreglar las casillas: reformaría toda la app.
+- El punto de regreso vive en la URL, **no** en `localStorage`: es el hilo de una corrección puntual, no progreso, y debe morir con la pestaña.
+- `goToRoute(..., { returnTo })` distingue tres casos a propósito: `undefined` deja el parámetro intacto (los saltos automáticos y los retornos de OAuth no deben perderlo), `null` lo borra y una ruta lo fija.
+
+**Verificado en navegador real** (Playwright + sesión minteada contra Clínica Buena Vida, solo lectura: ningún guardado): menú abierto en las 6 pantallas, `border-radius: 4px` en las casillas, `business.review` ya no rebota, la franja aparece con el nombre correcto del paso y el botón de Gaps se relabela a «Volver a «X»», un destino no visitable se ignora, el aviso sale arriba al centro a 16 px y la página baja sola hasta el error.
+
+## 10. Pendiente
 
 - Guía censurada para la clave de OpenAI; guía para «Sitio web».
+- **Video de 1 minuto en la pantalla de bienvenida** explicando el onboarding completo: decidido el 2026-10-19, aplazado porque el video todavía no existe.
 - Desplegado el 2026-10-15. Para desplegar, `npm run deploy:prod` necesita `CLOUDFLARE_API_TOKEN` en el entorno: en una sesión no interactiva wrangler no puede iniciar sesión solo.

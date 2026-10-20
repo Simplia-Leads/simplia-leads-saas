@@ -40,8 +40,9 @@ export const OpenAiBotKeyCard = ({ configured, onSaved }: OpenAiBotKeyCardProps)
             <CardHeader>
                 <CardTitle className="text-lg">API key de OpenAI</CardTitle>
                 <CardDescription>
-                    Esta clave sirve para que tu bot pueda responder las conversaciones de tus clientes. Créala en tu
-                    propia cuenta de OpenAI y pégala aquí.
+                    Con esta clave tu asistente redacta las respuestas de tus clientes. La cuenta es tuya y queda a tu
+                    nombre: la creas en un par de minutos con la guía de aquí abajo y solo pagas el consumo real de tus
+                    conversaciones.
                 </CardDescription>
                 <IntegrationGuideButton guideId="openai-key" className="mt-2 self-start" />
             </CardHeader>

@@ -114,6 +114,17 @@ export const fieldLabel = (key: string) => key
 
 export const sourceTypeLabel = (type?: string | null) => type ? SOURCE_TYPE_LABELS[type] || fieldLabel(type) : "Fuente";
 
+/**
+ * Señales de que un mensaje ya viene en español (acentos, signos de apertura o
+ * palabras que el backend usa en sus validaciones). Se prefiere dejar pasar un
+ * mensaje dudoso antes que tapar uno bueno con un genérico.
+ */
+const looksSpanish = (value: string) => /[áéíóúñü¿¡]/i.test(value)
+    || /\b(no se pudo|no tienes|debes|debe|revisa|falta|faltan|inv[aá]lid\w*|requiere|selecciona|agrega|m[aá]ximo|m[ií]nimo|configura\w*|intenta|ya existe|caracteres)\b/i.test(value);
+
+/** Marcadores típicos del inglés de supabase-js, Postgres o el navegador. */
+const looksEnglish = (value: string) => /\b(the|failed|invalid|request|cannot|unable|must|required|unexpected|missing|does not|was not|is not|not found|error)\b/i.test(value);
+
 export const toSpanishError = (message?: string | null) => {
     const value = String(message || "").trim();
     if (!value) return "No se pudo completar la acción.";
@@ -157,8 +168,34 @@ export const toSpanishError = (message?: string | null) => {
     if (httpMatch) {
         return `La fuente devolvió HTTP ${httpMatch[1]}; no se pudo extraer contenido público utilizable.`;
     }
-    if (lower.includes("failed to fetch") || lower.includes("networkerror")) {
+    if (lower.includes("failed to fetch") || lower.includes("networkerror") || lower.includes("load failed")) {
         return "No se pudo conectar con el servicio. Revisa la conexión e intenta nuevamente.";
+    }
+    // supabase-js habla en inglés cuando no puede leer el cuerpo de la
+    // respuesta: esos textos llegaban tal cual al cliente.
+    if (lower.includes("edge function returned a non-2xx")) {
+        return "El servidor rechazó la operación. Revisa los datos marcados e intenta de nuevo.";
+    }
+    if (lower.includes("failed to send a request to the edge function")) {
+        return "No se pudo contactar al servidor. Revisa tu conexión e intenta de nuevo.";
+    }
+    if (lower.includes("timeout") || lower.includes("timed out") || lower.includes("aborted")) {
+        return "La operación tardó demasiado. Intenta de nuevo.";
+    }
+    if (lower.includes("jwt expired") || lower.includes("unauthorized") || lower.includes("not authenticated")) {
+        return "Tu sesión expiró. Vuelve a iniciar sesión.";
+    }
+    if (lower.includes("row-level security") || lower.includes("permission denied")) {
+        return "No tienes permiso para hacer este cambio.";
+    }
+    // El backend ya responde en español, así que su mensaje pasa intacto. Lo
+    // que NO puede pasar es que un texto en inglés llegue al negocio: si no
+    // hay ninguna señal de español, se traduce a un mensaje genérico y el
+    // original queda en consola para poder darle su propia traducción después.
+    if (looksSpanish(value)) return value;
+    if (looksEnglish(value)) {
+        console.warn("[toSpanishError] mensaje sin traducir:", value);
+        return "No se pudo completar la acción. Revisa los datos e intenta de nuevo.";
     }
     return value;
 };

@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { AlertCircle, ChevronDown, ChevronLeft, ChevronRight, Loader2, Plus, Save, Trash2 } from "lucide-react";
 import { toast } from "sonner";
@@ -54,6 +54,7 @@ export const LeadFieldsStep = ({ project, onSaved }: { project: OnboardingBrePro
     const fields = draft.value;
     const setFields = draft.setValue;
     const sub = useSubStep(SUB_STEPS);
+    const errorRef = useRef<HTMLDivElement>(null);
     const [errors, setErrors] = useState<string[]>([]);
     // Datos propios abren/cierran como las tarjetas de Preguntas filtro: solo
     // el que se acaba de crear empieza abierto, el resto arranca cerrado —
@@ -108,7 +109,17 @@ export const LeadFieldsStep = ({ project, onSaved }: { project: OnboardingBrePro
     const submit = () => {
         const nextErrors = validateLeadCaptureFields(fields, objective);
         setErrors(nextErrors);
-        if (!nextErrors.length) mutation.mutate();
+        if (!nextErrors.length) {
+            mutation.mutate();
+            return;
+        }
+        // Sin llevar la vista al aviso, pulsar "Pedir estos datos" con un error
+        // pendiente no mostraba nada: el error puede quedar fuera de pantalla.
+        toast.error("Revisa los avisos marcados antes de continuar.");
+        requestAnimationFrame(() => {
+            errorRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+            errorRef.current?.focus();
+        });
     };
 
     const renderField = (field: BreLeadCaptureFieldV1, index: number) => {
@@ -291,62 +302,70 @@ export const LeadFieldsStep = ({ project, onSaved }: { project: OnboardingBrePro
                     ]}
                 />
                 <div className="grid gap-5 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,0.8fr)] lg:items-start">
-                    <Card className="shadow-card animate-fade-in">
-                        <CardContent className="space-y-3 pt-6">
-                            <div className="flex items-start justify-between gap-2">
-                                <p className="text-sm text-muted-foreground">
-                                    {sub.current !== "propios"
-                                        ? `Revisa este dato, decide si quieres pedirlo y si será necesario para confirmar la ${objective === "meetings" ? "reunión" : "cita"}.`
-                                        : "Agrega un dato que tu negocio necesite y que no esté en la lista estándar."}
-                                </p>
-                                <InfoSeal info={OPERATIONAL_INFO_SEALS.leadFields} />
+                    {/* Avisos, botones y la ayuda viven en la columna de la
+                        configuración: colgados de la grilla quedaban debajo de
+                        la vista previa del chat, muy abajo en pantallas
+                        angostas, donde todo se apila en una sola columna. */}
+                    <div className="min-w-0 space-y-4">
+                        <Card className="shadow-card animate-fade-in">
+                            <CardContent className="space-y-3 pt-6">
+                                <div className="flex items-start justify-between gap-2">
+                                    <p className="text-sm text-muted-foreground">
+                                        {sub.current !== "propios"
+                                            ? `Revisa este dato, decide si quieres pedirlo y si será necesario para confirmar la ${objective === "meetings" ? "reunión" : "cita"}.`
+                                            : "Agrega un dato que tu negocio necesite y que no esté en la lista estándar."}
+                                    </p>
+                                    <InfoSeal info={OPERATIONAL_INFO_SEALS.leadFields} />
+                                </div>
+                                {visible.map(({ field, index }) => renderField(field, index))}
+                                {sub.current === "propios" && (
+                                    <Button type="button" variant="outline" onClick={() => {
+                                        const taken = new Set(fields.map((field) => field.customKey));
+                                        let number = 1;
+                                        while (taken.has(`dato_${number}`)) number += 1;
+                                        const customKey = `dato_${number}`;
+                                        setFields((current) => [...current, {
+                                            fieldKey: "custom", customKey,
+                                            label: "", enabled: true, required: false, captureTiming: "when_scheduling", blocksEarlyFlow: false,
+                                            valueType: "text", choiceOptions: [], isSensitive: false,
+                                        }]);
+                                        // El que se acaba de crear abre de inmediato; los demás se
+                                        // quedan como estaban.
+                                        setExpandedCustomKeys((current) => new Set(current).add(customKey));
+                                    }}><Plus className="mr-2 h-4 w-4" />Agregar un dato propio</Button>
+                                )}
+                            </CardContent>
+                        </Card>
+                        {errors.length > 0 && (
+                            <div ref={errorRef} tabIndex={-1} className="scroll-mt-24 focus:outline-none">
+                                <Alert variant="destructive"><AlertCircle className="h-4 w-4" /><AlertTitle>Revisa los datos</AlertTitle><AlertDescription>{errors.join(" ")}</AlertDescription></Alert>
                             </div>
-                            {visible.map(({ field, index }) => renderField(field, index))}
-                            {sub.current === "propios" && (
-                                <Button type="button" variant="outline" onClick={() => {
-                                    const taken = new Set(fields.map((field) => field.customKey));
-                                    let number = 1;
-                                    while (taken.has(`dato_${number}`)) number += 1;
-                                    const customKey = `dato_${number}`;
-                                    setFields((current) => [...current, {
-                                        fieldKey: "custom", customKey,
-                                        label: "", enabled: true, required: false, captureTiming: "when_scheduling", blocksEarlyFlow: false,
-                                        valueType: "text", choiceOptions: [], isSensitive: false,
-                                    }]);
-                                    // El que se acaba de crear abre de inmediato; los demás se
-                                    // quedan como estaban.
-                                    setExpandedCustomKeys((current) => new Set(current).add(customKey));
-                                }}><Plus className="mr-2 h-4 w-4" />Agregar un dato propio</Button>
+                        )}
+                        <div className="flex flex-wrap items-center justify-between gap-3">
+                            <Button type="button" variant="outline" className="min-h-11" disabled={!sub.previous} onClick={() => sub.previous && sub.go(sub.previous)}><ChevronLeft className="mr-1 h-4 w-4" />Anterior</Button>
+                            {sub.next ? (
+                                <Button type="button" size="lg" className="min-h-12" onClick={() => sub.next && sub.go(sub.next)}>{sub.current === "city" ? "Revisar datos propios" : "Siguiente dato"}<ChevronRight className="ml-2 h-4 w-4" /></Button>
+                            ) : (
+                                <Button size="lg" className="min-h-12" disabled={mutation.isPending} onClick={submit}>
+                                    {mutation.isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Save className="mr-2 h-4 w-4" />}
+                                    Pedir estos datos
+                                </Button>
                             )}
-                        </CardContent>
-                    </Card>
+                        </div>
+                        <Accordion type="single" collapsible className="rounded-2xl border border-border bg-white px-4">
+                            <AccordionItem value="how" className="border-b-0">
+                                <AccordionTrigger className="min-h-12 text-sm font-semibold text-[#071D4F] hover:no-underline">¿En qué orden pide los datos tu asistente?</AccordionTrigger>
+                                <AccordionContent className="space-y-3 text-sm text-muted-foreground">
+                                    <p><strong className="text-foreground">Orden del diálogo.</strong> Una duda concreta sobre productos se responde primero. Los datos «Al inicio» se piden después, uno por uno; solo «Bloquear flujo» pausa el avance comercial, sin impedir respuestas informativas. Si el lead pide cotización, asesoría o agenda, recorre la rama de preguntas filtro. Los datos «Cuando vaya a agendar» se solicitan antes de reservar. Un dato ya recibido no se repite.</p>
+                                    <p><strong className="text-foreground">Regla por canal.</strong> Si el lead viene de WhatsApp, el asistente no pedirá teléfono salvo que lo marques estrictamente obligatorio.</p>
+                                </AccordionContent>
+                            </AccordionItem>
+                        </Accordion>
+                    </div>
                     <div className="space-y-2 lg:sticky lg:top-24">
                         <p className="text-sm font-semibold text-[#071D4F]">Así los pedirá tu asistente</p>
                         <LeadFieldsChatPreview fields={previewFields} businessName={project.name} isMeeting={objective === "meetings"} />
                     </div>
-                </div>
-
-                <Accordion type="single" collapsible className="rounded-2xl border border-border bg-white px-4">
-                    <AccordionItem value="how" className="border-b-0">
-                        <AccordionTrigger className="min-h-12 text-sm font-semibold text-[#071D4F] hover:no-underline">¿En qué orden pide los datos tu asistente?</AccordionTrigger>
-                        <AccordionContent className="space-y-3 text-sm text-muted-foreground">
-                            <p><strong className="text-foreground">Orden del diálogo.</strong> Una duda concreta sobre productos se responde primero. Los datos «Al inicio» se piden después, uno por uno; solo «Bloquear flujo» pausa el avance comercial, sin impedir respuestas informativas. Si el lead pide cotización, asesoría o agenda, recorre la rama de preguntas filtro. Los datos «Cuando vaya a agendar» se solicitan antes de reservar. Un dato ya recibido no se repite.</p>
-                            <p><strong className="text-foreground">Regla por canal.</strong> Si el lead viene de WhatsApp, el asistente no pedirá teléfono salvo que lo marques estrictamente obligatorio.</p>
-                        </AccordionContent>
-                    </AccordionItem>
-                </Accordion>
-
-                {errors.length > 0 && <Alert variant="destructive"><AlertCircle className="h-4 w-4" /><AlertTitle>Revisa los datos</AlertTitle><AlertDescription>{errors.join(" ")}</AlertDescription></Alert>}
-                <div className="flex flex-wrap items-center justify-between gap-3">
-                    <Button type="button" variant="outline" className="min-h-11" disabled={!sub.previous} onClick={() => sub.previous && sub.go(sub.previous)}><ChevronLeft className="mr-1 h-4 w-4" />Anterior</Button>
-                    {sub.next ? (
-                        <Button type="button" size="lg" className="min-h-12" onClick={() => sub.next && sub.go(sub.next)}>{sub.current === "city" ? "Revisar datos propios" : "Siguiente dato"}<ChevronRight className="ml-2 h-4 w-4" /></Button>
-                    ) : (
-                        <Button size="lg" className="min-h-12" disabled={mutation.isPending} onClick={submit}>
-                            {mutation.isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Save className="mr-2 h-4 w-4" />}
-                            Pedir estos datos
-                        </Button>
-                    )}
                 </div>
             </div>
         </StepFrame>

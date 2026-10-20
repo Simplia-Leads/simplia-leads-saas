@@ -11,7 +11,13 @@ const Checkbox = React.forwardRef<
   <CheckboxPrimitive.Root
     ref={ref}
     className={cn(
-      "peer h-4 w-4 shrink-0 rounded-sm border border-primary ring-offset-background data-[state=checked]:bg-primary data-[state=checked]:text-primary-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50",
+      // El radio va en px fijos a propósito: `rounded-sm` resuelve a
+      // calc(var(--radius) - 4px) = 10px con el `--radius: 0.875rem` del
+      // proyecto, y sobre una caja de 16px el navegador lo recorta a 8px, o
+      // sea un círculo perfecto. La casilla parecía un radio en toda la app
+      // (incluidas las opciones de varias respuestas del onboarding), que es
+      // justo lo contrario de lo que comunica un checkbox.
+      "peer h-4 w-4 shrink-0 rounded-[4px] border border-primary ring-offset-background data-[state=checked]:bg-primary data-[state=checked]:text-primary-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50",
       className,
     )}
     {...props}

@@ -63,6 +63,12 @@ import { SingleProjectRedirect } from "@/features/onboarding-bre/ui/OnboardingBr
 
 /** Query parameter holding the active step, so reload / back / forward keep the place. */
 const STEP_PARAM = "paso";
+/**
+ * Paso al que hay que regresar cuando alguien retrocede a corregir algo ya
+ * hecho. Vive en la URL igual que `paso`/`sub`, así sobrevive a una recarga y
+ * muere con la pestaña: no es progreso, es el hilo de una corrección puntual.
+ */
+const RETURN_PARAM = "volver";
 
 export const ProjectWizard = ({ projectId }: { projectId: string }) => {
     const { role } = useAuth();
@@ -106,7 +112,16 @@ export const ProjectWizard = ({ projectId }: { projectId: string }) => {
         if (isOnboardingStepId(routeId)) writeJourneyProgress(projectId, routeId);
     }, [projectId, routeId]);
 
-    const goToRoute = useCallback((next: OnboardingRouteId, options: { replace?: boolean } = {}) => {
+    /**
+     * `returnTo` guarda a qué paso hay que volver cuando el usuario retrocede
+     * a corregir algo. `undefined` deja el parámetro como esté (los saltos
+     * automáticos y los retornos de OAuth no deben perderlo), `null` lo borra
+     * y una ruta lo fija.
+     */
+    const goToRoute = useCallback((
+        next: OnboardingRouteId,
+        options: { replace?: boolean; returnTo?: OnboardingRouteId | null } = {},
+    ) => {
         setFallbackRouteId(next);
         if (isOnboardingStepId(next)) writeJourneyProgress(projectId, next);
         // Other params (`gcal`, `ms` from the OAuth return) are preserved.
@@ -115,11 +130,16 @@ export const ProjectWizard = ({ projectId }: { projectId: string }) => {
             // A new step always opens on its first sub-module.
             if (params.get(STEP_PARAM) !== next) params.delete(SUB_STEP_PARAM);
             params.set(STEP_PARAM, next);
+            if (options.returnTo === null) params.delete(RETURN_PARAM);
+            else if (options.returnTo) params.set(RETURN_PARAM, options.returnTo);
             return params;
         }, { replace: Boolean(options.replace) });
     }, [projectId, setSearchParams]);
 
-    const goToStage = useCallback((next: WizardStage, options: { replace?: boolean } = {}) => {
+    const goToStage = useCallback((
+        next: WizardStage,
+        options: { replace?: boolean; returnTo?: OnboardingRouteId | null } = {},
+    ) => {
         goToRoute(routeIdForStage(next), options);
     }, [goToRoute]);
 
@@ -168,8 +188,14 @@ export const ProjectWizard = ({ projectId }: { projectId: string }) => {
         }
         // Automatic hops replace the history entry: going "back" must not land
         // on a step that immediately bounces forward again.
+        //
+        // Antes había un segundo salto (gaps → internal cuando ya no quedaban
+        // preguntas pendientes) que hacía IMPOSIBLE volver a "Revisa lo que
+        // encontramos": al entrar, el wizard expulsaba de inmediato a "Tus
+        // números de venta". Era redundante —GapsStep ya avanza solo al
+        // responder la última pregunta— y esa pantalla sigue siendo útil
+        // después, porque desde ahí se corrige cualquier dato que encontramos.
         if (stage === "processing" && sourcesReady && project.contextFields.length > 0) goToStage("gaps", { replace: true });
-        else if (stage === "gaps" && project.currentStep === "internal" && project.dynamicQuestions.length === 0) goToStage("internal", { replace: true });
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [project?.id, project?.status, project?.currentStep, project?.contextFields.length, project?.dynamicQuestions.length, sourcesReady, stage, stageHydrated]);
 
@@ -210,23 +236,48 @@ export const ProjectWizard = ({ projectId }: { projectId: string }) => {
 
     const canVisitStage = (target: WizardStage) => canVisitWizardStage(project, target);
     const isStageFilled = (target: WizardStage) => isWizardStageFilled(project, target, stage);
-    const requestStage = (target: WizardStage) => {
+    const requestStage = (target: WizardStage, options: { returnTo?: OnboardingRouteId | null } = {}) => {
         // Mutations update TanStack Query before invoking their navigation
         // callback. Read that freshest snapshot so the blocker never explains
         // a prerequisite the user has just completed.
         const currentProject = queryClient.getQueryData<OnboardingBreProjectV1>(projectKey(project.id)) ?? project;
         const blocker = wizardStageBlocker(currentProject, target);
         if (!blocker) {
-            goToStage(target);
+            goToStage(target, options);
             return;
         }
         toast.info(blocker.message, {
             duration: 8000,
             action: {
                 label: blocker.actionLabel,
-                onClick: () => requestStage(blocker.actionStage),
+                onClick: () => requestStage(blocker.actionStage, options),
             },
         });
+    };
+
+    // El paso al que se vuelve tras corregir, solo si sigue siendo real: puede
+    // haber dejado de aplicar (sedes en reuniones), de ser visible para este
+    // rol, o de poder abrirse desde que se armó.
+    const rawReturnRoute = normalizeOnboardingRouteId(searchParams.get(RETURN_PARAM));
+    const returnRoute = rawReturnRoute
+        && isOnboardingStepId(rawReturnRoute)
+        && rawReturnRoute !== routeId
+        && visibleKeys.includes(stageForRouteId(rawReturnRoute))
+        && isOnboardingRouteApplicable(rawReturnRoute, project.operationalObjective?.objective)
+        && canVisitStage(stageForRouteId(rawReturnRoute))
+        ? rawReturnRoute
+        : null;
+
+    /**
+     * A dónde ir cuando se termina un paso: al punto del que vino el usuario
+     * si estaba corrigiendo algo, y si no, al siguiente de siempre.
+     */
+    const advanceFrom = (fallback: WizardStage) => {
+        if (returnRoute) {
+            goToRoute(returnRoute, { returnTo: null });
+            return;
+        }
+        requestStage(fallback);
     };
 
     const routeSequence: OnboardingRouteId[] = [
@@ -279,18 +330,28 @@ export const ProjectWizard = ({ projectId }: { projectId: string }) => {
         hasDraft: key !== stage && hasStoredDraft(project.id, key),
         lockedReason: lockedReason(key),
     }));
+    /**
+     * Saltar hacia atrás desde el menú es "voy a corregir algo": se recuerda
+     * desde dónde para devolver al usuario al guardar. Cualquier otro salto
+     * (hacia adelante, o el "Anterior" secuencial) borra ese recuerdo.
+     */
+    const returnToForJump = (target: WizardStage): OnboardingRouteId | null => {
+        const targetIndex = routeSequence.indexOf(routeIdForStage(target));
+        const goingBack = routeIndex >= 0 && targetIndex >= 0 && targetIndex < routeIndex;
+        return goingBack && isOnboardingStepId(routeId) ? routeId : null;
+    };
     const selectPart = (partId: string) => {
         const part = ONBOARDING_PARTS.find((item) => item.id === partId);
         const entry = part ? entryStageForPart(part, stageContext, canVisitStage, isStageFilled) : null;
         if (entry) {
-            goToStage(entry);
+            goToStage(entry, { returnTo: returnToForJump(entry) });
             return;
         }
         const firstApplicable = part ? applicableStagesForPart(part, stageContext)[0] : null;
-        if (firstApplicable) requestStage(firstApplicable);
+        if (firstApplicable) requestStage(firstApplicable, { returnTo: returnToForJump(firstApplicable) });
     };
     const selectStep = (key: string) => {
-        if (isWizardStage(key)) requestStage(key);
+        if (isWizardStage(key)) requestStage(key, { returnTo: returnToForJump(key) });
     };
     const frame = {
         stage,
@@ -316,7 +377,9 @@ export const ProjectWizard = ({ projectId }: { projectId: string }) => {
             <div className="mb-5 flex items-center justify-between gap-3">
                 <div className="flex items-center gap-1">
                     {previousRoute ? (
-                        <Button type="button" variant="ghost" className="min-h-11" onClick={() => goToRoute(previousRoute)}><ArrowLeft className="mr-2 h-4 w-4" />Anterior</Button>
+                        // Retroceder paso a paso es recorrido normal, no una
+                        // corrección puntual: limpia el punto de regreso.
+                        <Button type="button" variant="ghost" className="min-h-11" onClick={() => goToRoute(previousRoute, { returnTo: null })}><ArrowLeft className="mr-2 h-4 w-4" />Anterior</Button>
                     ) : (
                         <Button variant="ghost" className="min-h-11" asChild><Link to={isPlatformAdmin ? "/admin" : ONBOARDING_PATH}><ArrowLeft className="mr-2 h-4 w-4" />Volver</Link></Button>
                     )}
@@ -325,6 +388,16 @@ export const ProjectWizard = ({ projectId }: { projectId: string }) => {
             </div>
             {stage !== "before_start" && (
                 <OnboardingPartsHeader parts={headerParts} steps={headerSteps} onSelectPart={selectPart} onSelectStep={selectStep} />
+            )}
+            {returnRoute && (
+                <div className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-primary/30 bg-primary/5 px-4 py-3">
+                    <p className="text-sm text-[#071D4F]">
+                        Estás corrigiendo un paso anterior. Al guardar, vuelves a «{STAGE_SHORT_LABELS[stageForRouteId(returnRoute)]}».
+                    </p>
+                    <Button type="button" variant="ghost" size="sm" className="min-h-11" onClick={() => goToRoute(returnRoute, { returnTo: null })}>
+                        Volver ahora
+                    </Button>
+                </div>
             )}
             {showBackgroundAnalysisBanner && <BackgroundAnalysisBanner run={project.latestRun} />}
             <StepFrameProvider key={routeId} value={frame}>
@@ -338,16 +411,22 @@ export const ProjectWizard = ({ projectId }: { projectId: string }) => {
                         onStarted={() => goToRoute("business.internal")}
                     />
                 )}
-                {stage === "processing" && <ProcessingStep project={project} onBack={() => goToRoute("business.social")} onContinue={() => requestStage("gaps")} />}
-                {stage === "gaps" && <GapsStep project={project} onContinue={() => requestStage("internal")} />}
-                {stage === "internal" && <InternalStep project={project} onSaved={() => requestStage("catalog")} />}
-                {stage === "catalog" && <CatalogStep project={project} onSaved={() => requestStage("qualifying")} />}
-                {stage === "qualifying" && <QualifyingStep project={project} onSaved={() => requestStage("objective")} />}
-                {stage === "objective" && <ObjectiveStep project={project} onSaved={(savedObjective) => requestStage(savedObjective === "meetings" ? "agenda" : "locations")} />}
-                {stage === "locations" && (project.operationalObjective?.objective === "appointments" ? <LocationsStep project={project} onSaved={() => requestStage("agenda")} /> : <AgendaStep project={project} onSaved={() => requestStage("lead_fields")} />)}
-                {stage === "agenda" && <AgendaStep project={project} onSaved={() => requestStage("lead_fields")} />}
-                {stage === "lead_fields" && <LeadFieldsStep project={project} onSaved={() => requestStage("style")} />}
-                {stage === "style" && <StyleStep project={project} onSaved={() => requestStage("generate")} />}
+                {stage === "processing" && <ProcessingStep project={project} onBack={() => goToRoute("business.social")} onContinue={() => advanceFrom("gaps")} />}
+                {stage === "gaps" && (
+                    <GapsStep
+                        project={project}
+                        onContinue={() => advanceFrom("internal")}
+                        continueLabel={returnRoute ? `Volver a «${STAGE_SHORT_LABELS[stageForRouteId(returnRoute)]}»` : undefined}
+                    />
+                )}
+                {stage === "internal" && <InternalStep project={project} onSaved={() => advanceFrom("catalog")} />}
+                {stage === "catalog" && <CatalogStep project={project} onSaved={() => advanceFrom("qualifying")} />}
+                {stage === "qualifying" && <QualifyingStep project={project} onSaved={() => advanceFrom("objective")} />}
+                {stage === "objective" && <ObjectiveStep project={project} onSaved={(savedObjective) => advanceFrom(savedObjective === "meetings" ? "agenda" : "locations")} />}
+                {stage === "locations" && (project.operationalObjective?.objective === "appointments" ? <LocationsStep project={project} onSaved={() => advanceFrom("agenda")} /> : <AgendaStep project={project} onSaved={() => advanceFrom("lead_fields")} />)}
+                {stage === "agenda" && <AgendaStep project={project} onSaved={() => advanceFrom("lead_fields")} />}
+                {stage === "lead_fields" && <LeadFieldsStep project={project} onSaved={() => advanceFrom("style")} />}
+                {stage === "style" && <StyleStep project={project} onSaved={() => advanceFrom("generate")} />}
                 {stage === "generate" && <GenerateStep project={project} onReady={() => goToStage(isPlatformAdmin ? "review" : "connect")} onEditStage={(target) => { if (canVisitStage(target)) goToStage(target); }} />}
                 {stage === "review" && <ReviewStep project={project} onContinue={() => goToStage("connect")} />}
                 {stage === "connect" && <ConnectStep project={project} routeId={routeId} onRouteChange={goToRoute} />}

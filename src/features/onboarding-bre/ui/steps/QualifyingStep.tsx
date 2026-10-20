@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { CheckCircle2, ChevronLeft, ChevronRight, CircleX, HelpCircle, Lightbulb, Loader2, Route, Save, Users } from "lucide-react";
 import { toast } from "sonner";
@@ -28,6 +28,7 @@ export const QualifyingStep = ({ project, onSaved }: { project: OnboardingBrePro
     const draft = useStepDraft<QualifyingTree>(project.id, "qualifying", project.qualifyingTree || emptyQualifyingTree());
     const tree = draft.value;
     const sub = useSubStep(SUB_STEPS);
+    const errorRef = useRef<HTMLDivElement>(null);
     const activeSub = !tree.config.enabled && !["como_funciona", "activar"].includes(sub.current) ? "activar" : sub.current;
     const [decision, setDecision] = useState<Decision>(project.qualifyingTree ? (project.qualifyingTree.config.enabled ? "yes" : "no") : null);
     const [errors, setErrors] = useState<string[]>([]);
@@ -60,8 +61,18 @@ export const QualifyingStep = ({ project, onSaved }: { project: OnboardingBrePro
     const submit = () => {
         const nextErrors = validateQualifyingTree(tree);
         setErrors(nextErrors);
-        if (nextErrors.length === 0) mutation.mutate();
-        else sub.go("configurar");
+        if (nextErrors.length === 0) {
+            mutation.mutate();
+            return;
+        }
+        // El aviso vive arriba del editor, que puede ser muy alto: sin llevar
+        // la vista hasta él, el negocio pulsaba "Guardar" y no veía pasar nada.
+        sub.go("configurar");
+        toast.error("Revisa los avisos marcados antes de continuar.");
+        requestAnimationFrame(() => {
+            errorRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+            errorRef.current?.focus();
+        });
     };
 
     const navItems = [
@@ -268,17 +279,25 @@ export const QualifyingStep = ({ project, onSaved }: { project: OnboardingBrePro
                 )}
 
                 {activeSub === "configurar" && tree.config.enabled && (
-                    <div className="space-y-5">
-                        {errors.length > 0 && <Alert variant="destructive"><AlertTitle>Revisa tus preguntas</AlertTitle><AlertDescription><ul className="list-disc space-y-1 pl-4">{errors.map((error) => <li key={error}>{error}</li>)}</ul></AlertDescription></Alert>}
-                        {warnings.length > 0 && <Alert className="border-amber-200 bg-amber-50 text-amber-900"><AlertTitle>Recomendaciones antes de guardar</AlertTitle><AlertDescription><ul className="list-disc space-y-1 pl-4">{warnings.map((warning) => <li key={warning.id}>{warning.message}</li>)}</ul></AlertDescription></Alert>}
-                        <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1.35fr)_minmax(340px,0.65fr)]">
+                    // Los avisos y los botones viven DENTRO de la columna de
+                    // configuración: colgados de la grilla quedaban debajo de
+                    // la vista previa del chat, o sea muy abajo en pantallas
+                    // angostas, donde la grilla se apila en una sola columna.
+                    <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1.35fr)_minmax(340px,0.65fr)]">
+                        <div className="min-w-0 space-y-5">
+                            {errors.length > 0 && (
+                                <div ref={errorRef} tabIndex={-1} className="scroll-mt-24 focus:outline-none">
+                                    <Alert variant="destructive"><AlertTitle>Revisa tus preguntas</AlertTitle><AlertDescription><ul className="list-disc space-y-1 pl-4">{errors.map((error) => <li key={error}>{error}</li>)}</ul></AlertDescription></Alert>
+                                </div>
+                            )}
+                            {warnings.length > 0 && <Alert className="border-amber-200 bg-amber-50 text-amber-900"><AlertTitle>Recomendaciones antes de guardar</AlertTitle><AlertDescription><ul className="list-disc space-y-1 pl-4">{warnings.map((warning) => <li key={warning.id}>{warning.message}</li>)}</ul></AlertDescription></Alert>}
                             <QualifyingTreeEditor value={tree} onChange={(next) => draft.setValue(next as QualifyingTree)} catalogItemNames={catalogItemNames} numbering={numbering} warnings={warnings} routePreviews={routePreviews} disabled={mutation.isPending} showEnabledControl={false} showIntroCopy={false} />
-                            <QualifyingConversationPreview routes={routePreviews.routes} businessName={project.name} fallbackQuestion={recommendation.question.question} fallbackOptions={recommendation.question.options.map((option) => option.label)} objective={project.operationalObjective?.objective} />
+                            <div className="flex flex-wrap items-center justify-between gap-3">
+                                <Button type="button" variant="outline" className="min-h-11" onClick={() => sub.go("recomendacion")}><ChevronLeft className="mr-1 h-4 w-4" />Recomendación</Button>
+                                <Button size="lg" className="min-h-12" disabled={mutation.isPending} onClick={submit}>{mutation.isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Save className="mr-2 h-4 w-4" />}Guardar preguntas y continuar</Button>
+                            </div>
                         </div>
-                        <div className="flex flex-wrap items-center justify-between gap-3">
-                            <Button type="button" variant="outline" className="min-h-11" onClick={() => sub.go("recomendacion")}><ChevronLeft className="mr-1 h-4 w-4" />Recomendación</Button>
-                            <Button size="lg" className="min-h-12" disabled={mutation.isPending} onClick={submit}>{mutation.isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Save className="mr-2 h-4 w-4" />}Guardar preguntas y continuar</Button>
-                        </div>
+                        <QualifyingConversationPreview routes={routePreviews.routes} businessName={project.name} fallbackQuestion={recommendation.question.question} fallbackOptions={recommendation.question.options.map((option) => option.label)} objective={project.operationalObjective?.objective} />
                     </div>
                 )}
             </div>
