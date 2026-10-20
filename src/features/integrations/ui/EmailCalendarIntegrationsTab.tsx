@@ -3,6 +3,7 @@ import { useSearchParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Loader2 } from "lucide-react";
 import { toast } from "sonner";
+import { refreshSessionBeforeLeavingApp } from "@/infrastructure/supabase/EdgeFunctionClient";
 import {
     getIntegrationsStatus,
     saveGoogleCalendarCredential,
@@ -65,8 +66,11 @@ export const EmailCalendarIntegrationsTab = () => {
     const googleConnected = Boolean(status.googleCalendarConfigured);
     const microsoftConnected = Boolean(status.microsoftConfigured);
 
-    const handleConnectGoogle = () => {
+    // Igual que en el onboarding: token recién renovado antes de salir, porque
+    // el consentimiento del proveedor puede tardar varios minutos.
+    const handleConnectGoogle = async () => {
         if (!status.googleCalendarClientId || !status.googleCalendarOAuthStateToken) return;
+        await refreshSessionBeforeLeavingApp();
         window.location.assign(buildGoogleCalendarAuthUrl(
             status.googleCalendarClientId,
             status.googleCalendarOAuthRedirectUrl,
@@ -74,8 +78,9 @@ export const EmailCalendarIntegrationsTab = () => {
             objective,
         ));
     };
-    const handleConnectMicrosoft = () => {
+    const handleConnectMicrosoft = async () => {
         if (!status.microsoftTenantId || !status.microsoftClientId || !status.microsoftOAuthStateToken) return;
+        await refreshSessionBeforeLeavingApp();
         window.location.assign(buildMicrosoftAuthUrl(
             status.microsoftTenantId,
             status.microsoftClientId,

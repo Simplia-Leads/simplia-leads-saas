@@ -135,3 +135,36 @@ perfiles separados):
 Antes del segundo ajuste (el `storageKey` por pestaña), el mismo procedimiento SÍ reproducía el
 síntoma 1 — la Pestaña 1 cambiaba a mostrar la sesión de admin pese a tener su propio token
 intacto en `sessionStorage` — lo que llevó a encontrar el `BroadcastChannel` como causa real.
+
+## 6. Blindaje del regreso de OAuth (2026-10-20)
+
+Un negocio reportó que al conectar Gmail desde el onboarding «se salió de la sesión»: volvió a la
+pantalla de inicio de sesión, entró de nuevo y la integración ya estaba conectada.
+
+**Lo que se descartó con evidencia, no por razonamiento:**
+
+| Hipótesis | Cómo se descartó |
+|---|---|
+| El callback devuelve a otro origen | El `state` real de esa conexión (13:53:24 UTC) decodifica a `appOrigin: "https://leads.simpliaconsulting.com"`, y el callback con estado inválido redirige a ese mismo dominio. |
+| La sesión fue revocada | En `auth_logs` no hay ningún `/logout` entre el callback y el nuevo inicio de sesión (27 s después). |
+| Falló la rotación del refresh token | Todas las llamadas a `/token` de esa ventana devolvieron 200; los fallos sí se registran (hay 400 de otras horas). |
+| El viaje del OAuth pierde `sessionStorage` | **Reproducido en navegador real**: app → `accounts.google.com` → callback → app, misma pestaña; `sl-tab-id` y el token sobreviven intactos. |
+
+Lo único compatible con todo lo anterior es el costo ya documentado en §3: una pestaña que no
+heredó la sesión pide login. Se decidió **no** tocar el aislamiento por pestaña (protege de que
+entrar con otra cuenta en una pestaña cambie la cuenta en otra) y blindar el regreso:
+
+1. **Token renovado antes de salir** — `refreshSessionBeforeLeavingApp()`
+   (`src/infrastructure/supabase/EdgeFunctionClient.ts`) se llama antes de `window.location.assign`
+   hacia Google/Microsoft, en el onboarding (`ConnectStep`) y en `/integraciones`
+   (`EmailCalendarIntegrationsTab`). El consentimiento puede tardar minutos y la pestaña no
+   refresca nada mientras tanto; así se vuelve con un token entero. Es best-effort: si la
+   renovación falla, igual se sale hacia el proveedor.
+2. **La pantalla de login explica qué pasó** — `ProtectedRoute` ya le pasa el paso de origen, que
+   trae `?gcal=connected` / `?ms=connected`, así que `Login.tsx` muestra «Conectamos tu cuenta de
+   Google/Microsoft 365. Vuelve a entrar y continúa donde estabas: la conexión ya quedó guardada».
+   Además conserva el `search` al redirigir, para volver al mismo paso.
+
+**Inventario revisado**: las únicas integraciones que salen de la app y vuelven son Google y
+Microsoft. Meta Ads y Meta CAPI se configuran pegando tokens, sin navegar. El traspaso de canales
+de Chatwoot abre pestaña nueva hacia Chatwoot y no regresa a nuestro origen.

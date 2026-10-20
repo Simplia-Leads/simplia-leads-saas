@@ -4,6 +4,7 @@ import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { AlertCircle, BarChart3, Bot, CheckCircle2, ChevronLeft, ChevronRight, Loader2, Mail, RefreshCw, Save, Sparkles, Target } from "lucide-react";
 import { toast } from "sonner";
 import { useAuth } from "@/context/useAuth";
+import { refreshSessionBeforeLeavingApp } from "@/infrastructure/supabase/EdgeFunctionClient";
 import { fetchNotificationSettings, saveNotificationSettings, type OrganizationNotificationSettings } from "@/infrastructure/supabase/OrganizationSettingsClient";
 import { getIntegrationsStatus, requestActivation, saveGoogleCalendarCredential, saveMicrosoftCredential, savePendingMetaAds, savePendingMetaCapi, setIntegrationProviders, type OrganizationIntegrationsStatus } from "@/infrastructure/supabase/OrganizationIntegrationsClient";
 import { MetaWhatsAppAttributionInfo } from "@/components/meta/MetaWhatsAppAttributionInfo";
@@ -505,8 +506,11 @@ export const ConnectStep = ({
     const missingLabel = progress.missingLabels.length
         ? `Falta completar: ${progress.missingLabels.join(", ")}.`
         : "";
-    const handleConnectGoogle = () => {
+    // Se renueva el token antes de salir: el consentimiento del proveedor puede
+    // tardar minutos y la pestaña no refresca nada mientras tanto.
+    const handleConnectGoogle = async () => {
         if (!status?.googleCalendarClientId || !status.googleCalendarOAuthStateToken) return;
+        await refreshSessionBeforeLeavingApp();
         window.location.assign(buildGoogleCalendarAuthUrl(
             status.googleCalendarClientId,
             status.googleCalendarOAuthRedirectUrl,
@@ -514,8 +518,9 @@ export const ConnectStep = ({
             objective,
         ));
     };
-    const handleConnectMicrosoft = () => {
+    const handleConnectMicrosoft = async () => {
         if (!status?.microsoftTenantId || !status.microsoftClientId || !status.microsoftOAuthStateToken) return;
+        await refreshSessionBeforeLeavingApp();
         window.location.assign(buildMicrosoftAuthUrl(
             status.microsoftTenantId,
             status.microsoftClientId,

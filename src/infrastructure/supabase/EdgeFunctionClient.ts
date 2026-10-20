@@ -88,6 +88,27 @@ export const getValidAccessToken = async (
     return session.access_token;
 };
 
+/**
+ * Renueva el token justo antes de mandar al usuario a un proveedor externo
+ * (Google, Microsoft…).
+ *
+ * El consentimiento puede tardar varios minutos —crear credenciales, elegir
+ * cuenta, aceptar permisos— y durante ese rato la pestaña no refresca nada.
+ * Saliendo con un token recién emitido, al volver la app arranca con sesión
+ * utilizable en vez de tener que renovar un token ya vencido en plena carga.
+ *
+ * Es best-effort a propósito: si la renovación falla, igual se sale hacia el
+ * proveedor (la integración debe poder conectarse), y el regreso sin sesión lo
+ * explica la pantalla de inicio de sesión.
+ */
+export const refreshSessionBeforeLeavingApp = async (client: SupabaseClient = supabase): Promise<void> => {
+    try {
+        await getValidAccessToken(client, true);
+    } catch {
+        // Sin sesión utilizable no hay nada que conservar: seguir de todos modos.
+    }
+};
+
 export const invokeAuthenticatedFunction = async <T>(
     functionName: string,
     body: Record<string, unknown>,

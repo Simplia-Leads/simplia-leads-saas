@@ -31,6 +31,18 @@ const Login = () => {
     const navigate = useNavigate();
     const location = useLocation();
 
+    // Volver de Google/Microsoft sin sesión (p. ej. la pestaña no la tenía) deja
+    // al negocio en esta pantalla sin saber si su integración quedó conectada.
+    // El paso de origen trae `?gcal=connected` / `?ms=connected`, así que aquí
+    // se puede decir exactamente qué pasó en vez de mostrar un login a secas.
+    const cameFrom = (location.state as { from?: { pathname?: string; search?: string } })?.from;
+    const returnParams = new URLSearchParams(cameFrom?.search || "");
+    const returnedFromProvider = returnParams.get("gcal") === "connected"
+        ? "Google"
+        : returnParams.get("ms") === "connected"
+            ? "Microsoft 365"
+            : null;
+
     const handleLogin = async (event: React.FormEvent) => {
         event.preventDefault();
         setLoading(true);
@@ -38,7 +50,8 @@ const Login = () => {
         try {
             const { error: signInError } = await signIn(email, password);
             if (signInError) throw signInError;
-            const redirectTo = (location.state as { from?: Location })?.from?.pathname || "/";
+            // Se conserva el `search` para volver al mismo paso del onboarding.
+            const redirectTo = `${cameFrom?.pathname || "/"}${cameFrom?.search || ""}`;
             navigate(redirectTo, { replace: true });
         } catch (err: unknown) {
             console.error("Login error:", err);
@@ -90,6 +103,11 @@ const Login = () => {
                     <h2 id="login-title" className="mt-3 font-display text-3xl font-bold tracking-[-0.035em] sm:text-4xl">Bienvenido de vuelta</h2>
                     <p className="mt-2 text-sm text-[#5F6F8C] sm:text-base">Gestiona tus leads, conversaciones y resultados.</p>
 
+                    {returnedFromProvider && (
+                        <div className="mt-6 rounded-xl border border-emerald-200 bg-emerald-50/90 p-3 text-sm font-medium text-emerald-800" role="status">
+                            Conectamos tu cuenta de {returnedFromProvider}. Vuelve a entrar y continúa donde estabas: la conexión ya quedó guardada.
+                        </div>
+                    )}
                     {error && (
                         <div className="mt-6 rounded-xl border border-red-200 bg-red-50/90 p-3 text-sm font-medium text-red-700" role="alert">
                             {error}
