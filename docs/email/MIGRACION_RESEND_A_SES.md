@@ -117,9 +117,23 @@ Lo que queda es un webhook de ~140 líneas, solo para eventos de entrega (`Send`
 ## 7. Pendiente real
 
 - Pruebas automatizadas nuevas (`tests/features/sesSmtpProtocol.test.mjs`, `sesSenderIdentity.test.mjs`, `sesSnsSignature.test.mjs`) — diseñadas en el plan, no escritas todavía (no bloqueante: la cobertura real quedó en `emailBrandV2.test.mjs`/`billingCollectionsModel.test.mjs`, ya actualizados y en verde).
-- `scripts/qa/marketing-e2e-verification.mjs`/`marketing-screenshots.mjs` — todavía asumen la API de dominios de Resend (`resendDomainId`, `dnsRecords.length === 3`, verificación "contra la API de Resend"); no se han adaptado al flujo manual de AWS. No se han vuelto a correr desde la migración.
+- `scripts/qa/marketing-e2e-verification.mjs`/`marketing-screenshots.mjs` — **deuda conocida y aceptada
+  por el usuario (2026-10-20), no un pendiente activo.** Siguen escritos contra la API de dominios de
+  Resend (`resendDomainId`, `dnsRecords.length === 3`, "verificación contra la API de Resend"), que ya
+  no existe en el producto: con SES el alta de un dominio remitente es **manual en la consola de AWS**
+  y el backend solo re-prueba la identidad por SMTP. Consecuencia práctica: **esos dos scripts no se
+  pueden correr tal cual** — fallarían en los asserts de DNS, no por un bug del módulo. El módulo de
+  Marketing en sí quedó verificado por otra vía en la migración a `@simplialeads.com` (sonda SMTP real
+  del remitente + alta efectiva en `mkt_sender_domains`). Si algún día hace falta volver a correr esa
+  batería, hay que reescribir la parte de remitentes: quitar los asserts de `dnsRecords`/`resend_domain_id`
+  y sustituirlos por "crear remitente → `providerStatus === verified` si el dominio ya está verificado en
+  AWS, `pending_dns` si no".
+- `scripts/docs_generation/render_email_evidence.mjs` — igual: el import roto se corrigió, pero su
+  comando `send` sigue hablando con la API HTTP de Resend. El catálogo de 68 variantes está cerrado y
+  su evidencia congelada, así que no estorba mientras no haya que recapturar evidencia.
+- **Clave de AWS de un solo uso `simplialeads-ses-config`**: se deja viva a propósito por decisión del
+  usuario (2026-10-20). Está acotada a crear configuration sets y tópicos SNS; no puede enviar correo.
 - Redacción de las sticky notes de n8n con la clave de Resend expuesta (`scripts/n8n_redact_sticky_secrets.mjs`) y rotación de credenciales — requiere confirmación explícita antes de tocar n8n en vivo (el usuario pidió explícitamente no tocar las sticky notes en esta migración).
-- Opcionalmente, borrar la clave de AWS de un solo uso `simplialeads-ses-config` ya usada para crear el Configuration Set + SNS — sigue viva en IAM, sin usarse desde entonces.
 - Opcionalmente, borrar los dominios de Resend y sus registros DNS en Cloudflare (ver §5.8) — la clave que los hubiera usado ya está revocada, así que son inertes, pero quedan ahí.
 
 **Ya cerrado en una sesión posterior (2026-10-08), no reabrir**: `CLAUDE.md`/`README.md`/`PROJECT_STATUS.md`/`docs/email/Manual_Integral_Correos_SimpliaLeads_Brand_V2.md` actualizados; `scripts/docs_generation/render_email_evidence.mjs` con el import roto corregido (`_shared/resend.ts` → `_shared/ses-email.ts`; su comando `send` sigue sin portar a SMTP, ver el comentario en el propio archivo); `SenderDomainsPanel.tsx`/`MarketingClient.ts` reescritos (quitada la tabla de registros DNS y el botón de Cloudflare, que crasheaban desde que `create_sender_domain` dejó de devolver `dnsRecords`) y desplegados a `leads.simpliaconsulting.com`; `_shared/cloudflare-dns.ts` borrado por quedar sin ningún importador; `npm run check` completo corrido y en verde; **los 5 buzones remitentes confirmados sin persona real detrás** (ver §6, cerrado); **retirada de Resend completa** (6 secretos de Supabase + clave `SimplaLeads` de Resend, ver §5.8).

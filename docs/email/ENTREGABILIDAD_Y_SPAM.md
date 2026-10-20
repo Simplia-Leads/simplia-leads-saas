@@ -229,19 +229,57 @@ activa un hook roto, nadie puede registrarse.
 | F | DMARC con `rua` en `simplialeads.com` | **Hecho 2026-10-20** |
 | F2 | DMARC con `rua` en `simpliaconsulting.com` | **Pendiente a propósito**: esa zona lleva el correo corporativo y otros productos, fuera del alcance de este repo |
 | G | Subir a `p=quarantine` | Esperar 2-4 semanas de reportes limpios |
-| H | Grafana Faro: añadir el origen nuevo | **Pendiente, manual** (ver abajo) |
+| H | Grafana Faro: añadir el origen nuevo | **Hecho 2026-10-20 por el usuario** |
+| I | PayPhone: autorizar el dominio nuevo | **Lo hace el usuario en su panel** (ver abajo) |
+| J | `www.simplialeads.com` | **Hecho 2026-10-20** |
+
+### A dónde van de verdad los reportes DMARC
+
+El primer intento apuntó `rua` a `dmarc@simplialeads.com`, **que no existe** — los buzones de ese
+dominio no tienen a nadie detrás. Un `rua` a una dirección inexistente es decorativo: los informes
+rebotan y nadie los lee.
+
+Corregido el mismo día: los reportes van a `justin.gomezcoello@simpliaconsulting.com`, un buzón
+real. Como está en **otro dominio**, la norma DMARC exige una autorización explícita en el dominio
+que reporta, o los receptores descartan los informes en silencio:
+
+```
+simplialeads.com._report._dmarc.simpliaconsulting.com   TXT   "v=DMARC1"
+```
+
+Ese registro **ya está creado**. Si algún día cambia la dirección de `rua` a otro dominio, hay que
+crear el registro equivalente o los reportes dejan de llegar sin ningún aviso.
+
+### `www.simplialeads.com`
+
+Enlazado al mismo Worker (sirve la app, no redirige) y añadido al `uri_allow_list` de Auth — sin eso
+último, quien entrara por `www` no podría iniciar sesión. También está en el widget de Turnstile.
+
+### PayPhone — lo único que exige el panel del comercio
 
 ### Pendiente manual: Grafana Faro
 
-La app `simplialeads-frontend` de Grafana Cloud solo acepta los orígenes de su lista, y **nunca se
-añadió `leads.simpliaconsulting.com`** tras la migración del 2026-09-01 — así que la observabilidad
-de navegador lleva rota desde entonces, en silencio (no hay error ni en consola ni en el build).
-Ahora hace falta añadir **`https://simplialeads.com`**.
+**El código arma la URL de retorno de PayPhone con `APP_BASE_URL`**
+(`${appBaseUrl}/checkout/status/${token}` en `payments-onboarding-api`), y ese secreto cambió a
+`https://simplialeads.com` en esta migración. PayPhone valida que ese dominio esté autorizado en el
+panel del comercio, así que **si no se actualiza ahí, los pagos con tarjeta fallan**. No se puede
+hacer por API: es el panel de PayPhone.
 
-Se hace en Grafana Cloud → Frontend Observability → app `simplialeads-frontend` → Settings →
-*Allowed origins*. No se automatizó: la API de esa app no está documentada públicamente y tocarla a
-ciegas costaba más que el clic. Mientras no se haga, `grep -c faro dist/assets/index-*.js` seguirá
-dando un número > 0 (el SDK sí va en el bundle) pero el panel no recibirá datos.
+En *Editar Aplicación* → "Simplia Leads Web (Producción)":
+- **Dominio web**: añadir `https://simplialeads.com` conservando los existentes.
+- **Url de respuesta**: `https://simplialeads.com/checkout/status`
+
+Esto ya estaba señalado como crítico en `docs/operacion/MIGRACION_DOMINIO_SIMPLIALEADS.md` §3.1 para
+la migración anterior, y **se repite con cada cambio de dominio**. Que `APP_BASE_URL` se pueda
+cambiar con un comando mientras el panel del proveedor requiere un humano es justo la clase de
+desfase que rompe cobros sin que nadie se entere hasta que un cliente no puede pagar.
+
+### Grafana Faro
+
+Resuelto el 2026-10-20: el usuario añadió `https://simplialeads.com` a *Allowed origins* de la app
+`simplialeads-frontend`, junto con `leads.simpliaconsulting.com`, que **nunca se había añadido**
+desde la migración de septiembre — es decir, la observabilidad de navegador llevaba rota desde
+entonces sin que nada lo señalara.
 
 ### Nota sobre la reputación
 
