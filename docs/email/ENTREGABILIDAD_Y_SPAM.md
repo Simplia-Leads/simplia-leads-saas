@@ -232,6 +232,8 @@ activa un hook roto, nadie puede registrarse.
 | H | Grafana Faro: añadir el origen nuevo | **Hecho 2026-10-20 por el usuario** |
 | I | PayPhone: autorizar el dominio nuevo | **Lo hace el usuario en su panel** (ver abajo) |
 | J | `www.simplialeads.com` | **Hecho 2026-10-20** |
+| K | Turnstile probado en vivo desde el dominio nuevo | Pendiente: exige un correo genuinamente nuevo (ver §7) |
+| L | Protección de contraseñas filtradas en Auth | Pendiente menor: interruptor sin coste, hoy apagado |
 
 ### A dónde van de verdad los reportes DMARC
 
@@ -256,8 +258,6 @@ Enlazado al mismo Worker (sirve la app, no redirige) y añadido al `uri_allow_li
 último, quien entrara por `www` no podría iniciar sesión. También está en el widget de Turnstile.
 
 ### PayPhone — lo único que exige el panel del comercio
-
-### Pendiente manual: Grafana Faro
 
 **El código arma la URL de retorno de PayPhone con `APP_BASE_URL`**
 (`${appBaseUrl}/checkout/status/${token}` en `payments-onboarding-api`), y ese secreto cambió a
@@ -287,3 +287,47 @@ entonces sin que nada lo señalara.
 para los filtros la combinación dominio + SES es nueva. Al principio puede empeorar antes de
 mejorar. El volumen es bajo, así que no hace falta warm-up escalonado — pero sí ayuda marcar "No es
 correo no deseado" en los que caigan, porque Microsoft pondera mucho esa señal.
+
+## 7. Evidencia de cierre (2026-10-20)
+
+Lo que de verdad valida la migración no es que el código compile, sino un correo recibido. Verificado
+por el usuario en su propia bandeja, el mismo día:
+
+- **Remitente correcto**: el correo llegó de `cuentas@simplialeads.com` — es decir, el rol `account`
+  nuevo y el hook de Auth funcionando en producción, no las plantillas de GoTrue.
+- **Bandeja principal, no Correo no deseado** — el síntoma que abrió toda esta investigación.
+- **El logo se renderiza**, servido ya desde `simplialeads.com` (el `workers.dev` que Outlook
+  bloqueaba quedó atrás).
+- **Recuperación de contraseña completa de punta a punta**: el enlace del correo verificó y dio
+  acceso al dashboard. Ese es el segundo camino del hook, distinto del de registro.
+
+Con eso quedan probados en vivo los cuatro puntos que el plan listaba como verificación crítica:
+remitente, entregabilidad, assets del dominio nuevo y el hook en sus dos rutas.
+
+### Lo único que sigue sin prueba empírica: Turnstile
+
+La configuración está verificada por los dos lados — el hostname nuevo está en el widget (consultado
+por API) y **no hay ninguna lista blanca de dominios en el código**: `_shared/turnstile.ts` solo
+valida `success` y `action`, nada de hostname. Pero no se ha completado todavía un registro real
+desde `simplialeads.com`, porque hace falta un correo genuinamente nuevo: el registro corta por
+"correo ya existente" **antes** de llegar a la validación de Turnstile, así que un correo reutilizado
+no prueba nada en absoluto.
+
+### Avisos de Supabase revisados el mismo día
+
+Dos correos de la plataforma llegaron durante esta migración y conviene dejar constancia de que se
+revisaron, para que nadie los persiga de nuevo:
+
+- **"New tables in `public` need grants from October 30"** — es un cambio hacia adelante: las tablas
+  nuevas dejarán de recibir permisos automáticos para `anon`/`authenticated`. Comprobado contra la
+  base: de todas las tablas con políticas RLS para `authenticated`, **solo una no tiene permisos**,
+  `public.cron_job_heartbeats`, y su política es letra muerta — el único lector real es
+  `internal-admin-api` con `service_role`. No hay nada roto hoy. **Consecuencia para el futuro**: una
+  migración que cree una tabla destinada a lectura directa por PostgREST tendrá que incluir su
+  `grant` explícito; la política RLS sola ya no basta.
+- **Avisos de seguridad del linter** — los 112 `rls_enabled_no_policy` son por diseño (tablas de
+  `bre`/`cw` a las que solo entra `service_role`), y los `security_definer` expuestos son los helpers
+  que este repo documenta con su propio guardado interno. El único hallazgo accionable de verdad es
+  **"Leaked password protection disabled"**: Supabase puede contrastar contraseñas contra
+  HaveIBeenPwned y está apagado. Es un interruptor en la configuración de Auth, sin coste, y vale
+  encenderlo — queda anotado como pendiente menor.
