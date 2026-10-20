@@ -1,0 +1,22 @@
+-- Preparación para el cambio de Supabase/PostgREST del 30-oct-2026.
+--
+-- QUÉ CAMBIA: a partir de esa fecha, una tabla nueva en `public` ya NO recibe
+-- permisos automáticos para `anon`/`authenticated`. Hasta ahora los heredaba de
+-- los DEFAULT PRIVILEGES del proyecto, así que bastaba con crear la política RLS
+-- y "funcionaba". Desde el 30-oct, una política RLS sin su `grant` es letra
+-- muerta: PostgREST responde 'permission denied for table ...'.
+--
+-- REGLA DESDE AHORA: toda migración que cree una tabla pensada para leerse o
+-- escribirse por PostgREST debe incluir su `grant` explícito. La política dice
+-- QUÉ FILAS puede ver cada quien; el grant dice si puede mirar la tabla siquiera.
+-- Las dos hacen falta. Una tabla que solo toca `service_role` (todo el esquema
+-- `bre`, buena parte de `cw`) no necesita grant alguno: eso NO es un descuido.
+--
+-- QUÉ ARREGLA ESTA MIGRACIÓN: auditadas las tablas con política para
+-- `authenticated`, sólo una carecía del grant — `public.cron_job_heartbeats`.
+-- Su política `cron_job_heartbeats_platform_admin_read` nunca pudo usarse: hoy
+-- el panel de /admin lee esa tabla a través de `internal-admin-api` con
+-- `service_role`, que se salta la RLS. Se concede el SELECT para que la política
+-- signifique lo que dice y una lectura directa por PostgREST sea posible sin
+-- sorpresas; la RLS sigue restringiendo a platform_admin, así que no abre nada.
+grant select on table public.cron_job_heartbeats to authenticated;

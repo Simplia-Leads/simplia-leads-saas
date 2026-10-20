@@ -228,11 +228,12 @@ activa un hook roto, nadie puede registrarse.
 | E | Reputación SES del dominio nuevo | Arranca sin historial; mejora con el tiempo |
 | F | DMARC con `rua` en `simplialeads.com` | **Hecho 2026-10-20** |
 | F2 | DMARC con `rua` en `simpliaconsulting.com` | **Pendiente a propósito**: esa zona lleva el correo corporativo y otros productos, fuera del alcance de este repo |
-| G | Subir a `p=quarantine` | Esperar 2-4 semanas de reportes limpios |
+| G | Subir a `p=quarantine` | **Detenido por decisión del usuario (2026-10-20)**: no se invierte más en DMARC por ahora |
 | H | Grafana Faro: añadir el origen nuevo | **Hecho 2026-10-20 por el usuario** |
 | I | PayPhone: autorizar el dominio nuevo | **Lo hace el usuario en su panel** (ver abajo) |
 | J | `www.simplialeads.com` | **Hecho 2026-10-20** |
 | K | Turnstile probado en vivo desde el dominio nuevo | Pendiente: exige un correo genuinamente nuevo (ver §7) |
+| M | Permisos explícitos para PostgREST (cambio del 30-oct) | **Hecho 2026-10-20**, migración `20261020120000` (ver §8) |
 | L | Protección de contraseñas filtradas en Auth | Pendiente menor: interruptor sin coste, hoy apagado |
 
 ### A dónde van de verdad los reportes DMARC
@@ -251,6 +252,11 @@ simplialeads.com._report._dmarc.simpliaconsulting.com   TXT   "v=DMARC1"
 
 Ese registro **ya está creado**. Si algún día cambia la dirección de `rua` a otro dominio, hay que
 crear el registro equivalente o los reportes dejan de llegar sin ningún aviso.
+
+**Decisión del 2026-10-20: aquí se para.** El usuario decidió no invertir más en DMARC por ahora. Los
+registros que ya existen se quedan como están (`p=none` con `rua`, más la autorización cruzada), que
+es la postura inofensiva: recogen información y no rechazan nada. **No se subirá a `p=quarantine`**
+hasta que alguien lo pida explícitamente, y no queda como tarea pendiente de nadie.
 
 ### `www.simplialeads.com`
 
@@ -331,3 +337,67 @@ revisaron, para que nadie los persiga de nuevo:
   **"Leaked password protection disabled"**: Supabase puede contrastar contraseñas contra
   HaveIBeenPwned y está apagado. Es un interruptor en la configuración de Auth, sin coste, y vale
   encenderlo — queda anotado como pendiente menor.
+
+## 8. Los buzones de `@simplialeads.com` no existen (corrección, 2026-10-20)
+
+Este documento y `CLAUDE.md` decían que el apex de `simplialeads.com` "lleva el correo humano de ese
+dominio por Zoho". **Los registros existen, el correo no.** Verificado en el DNS real:
+
+```
+simplialeads.com   MX    10 mx.zoho.com / 20 mx2.zoho.com / 50 mx3.zoho.com
+simplialeads.com   TXT   "v=spf1 include:zohomail.com ~all"
+simplialeads.com   TXT   "zoho-verification=..."  (×2)
+```
+
+El dominio está **delegado** a Zoho, pero el usuario confirma que **no hay ninguna cuenta creada
+ahí**: ni `cuentas@`, ni `soporte@`, ni ninguna otra. Así que un cliente que responda a cualquiera de
+los 6 remitentes no "cae en un buzón que nadie revisa" — es que no hay buzón. Aceptado a propósito.
+
+Dos consecuencias prácticas:
+
+- **Los MX siguen sin poder borrarse.** Que no haya buzón no los vuelve prescindibles: si mañana se
+  crea una cuenta en Zoho, el camino ya está puesto, y quitarlos no mejora nada.
+- **`justin.gomezcoello@simpliaconsulting.com` no tiene NADA que ver con Zoho.** Es otro dominio, con
+  su propio proveedor. Es el buzón real al que llegan los informes DMARC y las alertas internas, y
+  es el único de los que aparecen en esta documentación con una persona detrás.
+
+## 9. Permisos explícitos para PostgREST (cambio del 30 de octubre)
+
+Supabase avisó de que, desde el **30-oct-2026**, una tabla nueva en `public` deja de recibir permisos
+automáticos para `anon`/`authenticated`. Hasta ahora los heredaba de los DEFAULT PRIVILEGES del
+proyecto, así que bastaba con crear la política RLS. Desde esa fecha, **una política sin su `grant` es
+letra muerta**: PostgREST responde `permission denied for table ...` aunque la política sea correcta.
+
+Auditada la base entera, **una sola tabla tenía el hueco**: `public.cron_job_heartbeats`. Su política
+`cron_job_heartbeats_platform_admin_read` nunca llegó a usarse, porque el panel de `/admin` lee esa
+tabla por `internal-admin-api` con `service_role`, que se salta la RLS. Corregido en la migración
+`20261020120000_postgrest_explicit_grants.sql`: ahora la política significa lo que dice, sin abrir
+nada (la RLS sigue restringiendo a `platform_admin`). Reauditado después: **cero tablas sin grant**.
+
+**Regla desde ahora, para toda migración futura:** una tabla pensada para leerse o escribirse por
+PostgREST necesita su `grant` explícito además de su política. La política dice QUÉ FILAS ve cada
+quien; el grant dice si puede mirar la tabla siquiera — hacen falta las dos. Una tabla que solo toca
+`service_role` (todo `bre`, buena parte de `cw`) **no necesita grant**, y su ausencia no es un
+descuido: es lo correcto.
+
+La consulta para reauditar, si hace falta comprobarlo otra vez:
+
+```sql
+with pol as (
+  select distinct schemaname, tablename from pg_policies
+  where schemaname in ('public','cw','bre')
+    and ('authenticated' = any(roles) or 'public' = any(roles) or 'anon' = any(roles))
+)
+select p.schemaname, p.tablename
+from pol p
+left join information_schema.role_table_grants g
+  on g.table_schema = p.schemaname and g.table_name = p.tablename and g.grantee = 'authenticated'
+group by 1, 2
+having coalesce(string_agg(distinct g.privilege_type, ','), '') = '';
+```
+
+**El otro aviso de seguridad de Supabase no requiere acción**: los 112 `rls_enabled_no_policy` son
+por diseño (tablas a las que solo entra `service_role`) y los `security_definer` expuestos son los
+helpers que este repo ya documenta con su propio guardado interno. El único hallazgo accionable es
+**"Leaked password protection disabled"** — Supabase puede contrastar contraseñas contra
+HaveIBeenPwned y está apagado; es un interruptor en Auth, sin coste, pendiente de encender.
