@@ -361,3 +361,62 @@ igual que el `.workers.dev`. Hay correos ya entregados cuyos botones apuntan ah�
 Zoho, el SPF/DKIM de Zoho y el DKIM + `bounce.` de SES. Al enlazar el Worker **no se tocó ningún MX
 ni TXT**; se verificó después que los 3 MX seguían resolviendo. Borrar uno por descuido deja al
 dominio sin correo.
+
+## 6. Auditoría de cierre y residuos (2026-10-21)
+
+Con la migración a `simplialeads.com` ya desplegada, se auditó el repo entero buscando lo que
+hubiera quedado apuntando al dominio anterior. **El resultado importa tanto por lo que se corrigió
+como por lo que NO debe tocarse**, porque "limpiar dominios viejos" a ciegas rompe cosas vivas.
+
+### 6.1 Estado verificado en vivo
+
+| Qué | Cómo se comprobó | Resultado |
+|---|---|---|
+| `site_url` de Auth | Management API | `https://simplialeads.com` |
+| `uri_allow_list` | Management API | nuevo + `www` + `leads.simpliaconsulting.com` + `.workers.dev` + `localhost` |
+| Hook de correo de Auth | Management API | activo, apuntando a `auth-email-hook` |
+| `smtp_admin_email` | Management API | `cuentas@simplialeads.com` |
+| App servida | HTTP real | 200 en raíz, `www` y el host anterior |
+| Logo de los correos | HTTP real | 200 en `simplialeads.com/brand/…` |
+| Correo real recibido | Bandeja del usuario | de `cuentas@simplialeads.com`, bandeja principal, logo visible |
+
+### 6.2 Lo que SÍ era residuo y se corrigió
+
+1. **Las 8 guías de integración enlazaban al dominio anterior** (`leads.simpliaconsulting.com/integraciones`).
+   Son texto que lee el cliente dentro del producto. Corregido en el **HTML fuente**
+   (`docs/onboarding-cliente/guias-simples-integraciones/GUIA_*.html`) y regenerado con
+   `scripts/guides/extract-guide-content.mjs` — nunca a mano sobre `src/shared/integration-guides/data/*.ts`.
+2. **`SubscriptionSuspended.tsx` mostraba `soporte@simpliaconsulting.com`** al cliente como contacto.
+   Pasa a `soporte@simplialeads.com`, igual que el resto del producto.
+
+**Trampa que ese primer cambio esconde, y que habría fallado en silencio:** `GuideRichText.tsx`
+decide si un enlace es *interno* comparando contra `APP_HOST`, y esa constante solo contenía
+`leads.simpliaconsulting.com`. Un enlace interno se renderiza como texto resaltado (el lector ya está
+dentro de la app); uno externo, como enlace que abre pestaña nueva. Si se cambiaban las guías al
+dominio nuevo **sin** tocar esa constante, los enlaces a la propia app habrían empezado a sacar al
+usuario a una pestaña nueva, sin ningún error. `APP_HOST` cubre ahora los **tres** hosts por los que
+se sirve la app, no solo el vigente — y queda comentado ahí mismo para la próxima vez.
+
+### 6.3 Lo que NO se toca (y por qué borrarlo sería un error)
+
+| Referencia | Por qué se queda |
+|---|---|
+| `leads.simpliaconsulting.com` | **Hay correos ya enviados cuyos enlaces apuntan ahí.** Apagarlo rompe accesos reales de clientes. Es una red de seguridad, no basura. |
+| `simplia-leads-saas…workers.dev` | Mismo motivo, más respaldo si fallara el dominio propio. |
+| `videos.simpliaconsulting.com` | Sirve los 26 videos del Centro de Ayuda desde R2. Decisión explícita de no moverlos. |
+| `n8n-padre.simpliaconsulting.com` | Es la instancia de n8n: el bot entero de todos los negocios. |
+| `simpliaconsulting.com/partnernetwork` y `/api/partner-logo` | Sitio corporativo, otro producto. Fuera del alcance de este repo. |
+| `justin.gomezcoello@…` y `soporte@simpliaconsulting.com` como **destinatarios** | Son buzones con persona detrás. Cambiarlos deja a Simplia sin recibir sus propias alertas. |
+| Marcadores de posición `@simpliaconsulting.com` en `/admin` | Son ejemplos de correos del **staff de Simplia**, que efectivamente usa ese dominio. |
+
+**Regla general que deja esta auditoría:** un dominio viejo no se apaga porque "ya migramos" — se
+apaga cuando nada ni nadie puede seguir llegando por ahí. Mientras existan correos enviados que lo
+referencien, el alias vale más vivo que limpio.
+
+### 6.4 Pendiente propuesto, no ejecutado
+
+Convertir `leads.simpliaconsulting.com` de **copia de la app** a **redirección 301** hacia
+`simplialeads.com` (regla de redirección en Cloudflare, zona `simpliaconsulting.com`). Conserva los
+enlaces antiguos *y* elimina la confusión de tener dos copias vivas del producto. No se ejecutó
+porque toca la zona del sitio corporativo y es un cambio de cara al exterior: requiere el visto bueno
+explícito del usuario.

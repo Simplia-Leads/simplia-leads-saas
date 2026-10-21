@@ -5,12 +5,18 @@ import { cn } from "@/lib/utils";
  * Renders the guides' tiny markup subset — **bold**, `code`, [text](url) —
  * as React nodes, never through dangerouslySetInnerHTML.
  *
- * Links pointing back into the app itself (leads.simpliaconsulting.com) are
- * shown as emphasized text, not links: the reader is already inside the app,
- * and from the onboarding those routes are not reachable yet.
+ * Links pointing back into the app itself are shown as emphasized text, not
+ * links: the reader is already inside the app, and from the onboarding those
+ * routes are not reachable yet.
+ *
+ * OJO: `APP_HOST` tiene que cubrir TODOS los dominios por los que se sirve la
+ * app, no solo el actual. Si una guía apunta a un host que falta aquí, el
+ * enlace deja de reconocerse como interno y se renderiza como enlace externo
+ * que abre pestaña nueva — sin ningún error. `leads.simpliaconsulting.com` y
+ * el `.workers.dev` siguen vivos como alias, así que siguen en la lista.
  */
 const TOKEN = /(\*\*[^*]+\*\*|`[^`]+`|\[(?:\*\*[^*]+\*\*|[^\]])+\]\([^)\s]+\))/g;
-const APP_HOST = /^https?:\/\/leads\.simpliaconsulting\.com/i;
+const APP_HOST = /^https?:\/\/(?:www\.)?(?:simplialeads\.com|leads\.simpliaconsulting\.com|simplia-leads-saas\.gerencia-49f\.workers\.dev)/i;
 
 const renderInline = (text: string, keyPrefix: string): ReactNode[] =>
     text.split(TOKEN).filter(Boolean).map((part, index) => {

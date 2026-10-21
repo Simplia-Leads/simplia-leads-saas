@@ -195,7 +195,7 @@ const guide: IntegrationGuide = {
     "textSteps": {
         "title": "Ya en SimpliaLeads",
         "items": [
-            "Entra a [**Integraciones → Meta Ads y CAPI → Meta CAPI**](https://leads.simpliaconsulting.com/integraciones?tab=meta).",
+            "Entra a [**Integraciones → Meta Ads y CAPI → Meta CAPI**](https://simplialeads.com/integraciones?tab=meta).",
             "Pega el ID de tu dataset, tu token y tu sitio web. Puedes escribirlo como www.tunegocio.com; la plataforma añadirá https:// al guardar.\n\n**Sobre el token:** puedes pegar directamente el mismo **token permanente que generaste para Meta Ads**, con los permisos que ya le diste ahí — es lo recomendado, así no mantienes dos tokens distintos.",
             "Guarda y usa \"Enviar prueba\" con el código de Eventos de prueba del Administrador de eventos de Meta. Guardar la configuración no comprueba aún si Meta acepta el token.",
             "Listo: desde ahora, cada cita que agenda tu asistente le avisa a Meta sola."

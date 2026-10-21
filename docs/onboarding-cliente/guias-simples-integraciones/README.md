@@ -10,7 +10,7 @@ sin explicar.
 **v2 (2026-10-07):** cada guía ganó un diagrama de flujo (cómo viaja el dato real), enlaces reales
 y clickeables en vez de solo texto (Business Settings, Ads Manager, Events Manager, Google Cloud
 Console, Azure Portal, las guías oficiales de Chatwoot/Meta/TikTok, y deep-links a
-`leads.simpliaconsulting.com/integraciones` cuando aplica), y una sección "Dudas comunes" con 2-3
+`simplialeads.com/integraciones` cuando aplica), y una sección "Dudas comunes" con 2-3
 preguntas reales sacadas de los documentos técnicos (Future_1/Future_2/Guía Chatwoot Cloud). Esto
 fue a propósito para llenar el espacio en blanco que tenía la v1 con contenido útil, no con relleno
 visual.

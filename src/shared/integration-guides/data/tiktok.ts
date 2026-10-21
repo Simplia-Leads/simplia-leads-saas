@@ -66,7 +66,7 @@ const guide: IntegrationGuide = {
         {
             "title": "Entra a Integraciones → TikTok",
             "body": [
-                "En tu panel ve a [**Integraciones**](https://leads.simpliaconsulting.com/integraciones), busca la tarjeta de **TikTok** y presiona **\"Conectar\"**.",
+                "En tu panel ve a [**Integraciones**](https://simplialeads.com/integraciones), busca la tarjeta de **TikTok** y presiona **\"Conectar\"**.",
                 "El aviso te explica que TikTok se conecta **iniciando sesión con tu propia cuenta**, en una pestaña nueva."
             ],
             "notes": [],

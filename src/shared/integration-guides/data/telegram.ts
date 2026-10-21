@@ -69,7 +69,7 @@ const guide: IntegrationGuide = {
         {
             "title": "Entra a Integraciones → Telegram",
             "body": [
-                "En tu panel ve a [**Integraciones**](https://leads.simpliaconsulting.com/integraciones), busca la tarjeta de **Telegram** y presiona **\"Conectar\"**."
+                "En tu panel ve a [**Integraciones**](https://simplialeads.com/integraciones), busca la tarjeta de **Telegram** y presiona **\"Conectar\"**."
             ],
             "notes": [],
             "media": {

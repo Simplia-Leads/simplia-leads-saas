@@ -72,7 +72,7 @@ const guide: IntegrationGuide = {
         {
             "title": "Entra a Integraciones → Facebook",
             "body": [
-                "En tu panel ve a [**Integraciones**](https://leads.simpliaconsulting.com/integraciones), busca la tarjeta de **Facebook** y presiona **\"Conectar\"**.",
+                "En tu panel ve a [**Integraciones**](https://simplialeads.com/integraciones), busca la tarjeta de **Facebook** y presiona **\"Conectar\"**.",
                 "Se abre un aviso que te explica el camino: Facebook se conecta **iniciando sesión con tu propia cuenta**, y para eso se abre una pestaña nueva."
             ],
             "notes": [],

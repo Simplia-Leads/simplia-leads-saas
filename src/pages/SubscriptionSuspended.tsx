@@ -41,8 +41,8 @@ const SubscriptionSuspended = ({ status }: SubscriptionSuspendedProps) => {
                     </Button>
                     <p className="text-sm text-muted-foreground">
                         Escríbenos a{' '}
-                        <a href="mailto:soporte@simpliaconsulting.com" className="text-primary hover:underline">
-                            soporte@simpliaconsulting.com
+                        <a href="mailto:soporte@simplialeads.com" className="text-primary hover:underline">
+                            soporte@simplialeads.com
                         </a>
                     </p>
                     <Button variant="outline" className="w-full" onClick={() => void signOut()}>

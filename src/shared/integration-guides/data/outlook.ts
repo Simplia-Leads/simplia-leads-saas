@@ -201,7 +201,7 @@ const guide: IntegrationGuide = {
         {
             "title": "Pega las credenciales en SimpliaLeads",
             "body": [
-                "Vuelve a [**Integraciones → Correo y Calendario**](https://leads.simpliaconsulting.com/integraciones?tab=correo) y pega el Tenant ID, el Client ID y el Client Secret que copiaste."
+                "Vuelve a [**Integraciones → Correo y Calendario**](https://simplialeads.com/integraciones?tab=correo) y pega el Tenant ID, el Client ID y el Client Secret que copiaste."
             ],
             "notes": [],
             "media": {

@@ -89,7 +89,7 @@ const guide: IntegrationGuide = {
         {
             "title": "Entra a Integraciones → WhatsApp",
             "body": [
-                "En tu panel ve a [**Integraciones**](https://leads.simpliaconsulting.com/integraciones), busca la tarjeta de **WhatsApp** y presiona **\"Conectar\"**.",
+                "En tu panel ve a [**Integraciones**](https://simplialeads.com/integraciones), busca la tarjeta de **WhatsApp** y presiona **\"Conectar\"**.",
                 "Si ya tienes números conectados, aparecen listados en esa misma tarjeta."
             ],
             "notes": [],
