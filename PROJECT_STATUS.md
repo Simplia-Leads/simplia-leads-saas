@@ -4,6 +4,30 @@ Documento de referencia completo: qué es este proyecto, cómo está construido,
 
 > Para instrucciones operativas del día a día (comandos, cómo levantar el proyecto) ver [README.md](README.md). Este documento es el "por qué" y el "hasta dónde".
 
+## Estado reciente — 21 de octubre de 2026
+
+- **El producto vive por completo en `simplialeads.com`** (dominio raíz): la app, y desde el 20-oct
+  también **todo el correo saliente**, con remitente por rol (`cuentas@`, `facturacion@`, `soporte@`,
+  `reportes@`, `partners@`, `marketing@`). Remitente, enlaces e imágenes quedan en un único dominio,
+  que era la última señal de desalineación que mantenía los correos cayendo en spam.
+- **El dominio anterior `leads.simpliaconsulting.com` no se apagó: redirige (301)** al nuevo,
+  conservando ruta y query, mediante un Worker separado (`infra/legacy-redirect/`). Hay correos ya
+  enviados cuyos enlaces apuntan ahí; apagarlo rompería accesos reales de clientes.
+- **Los correos de Auth ya no los arma GoTrue**, sino la Edge Function `auth-email-hook`: heredan el
+  renderizador y el transporte del resto del producto, así que por fin llevan **parte de texto
+  plano** — señal de spam que no se podía arreglar desde las plantillas. Si el hook falla, el
+  registro falla: es deliberado, y se apaga con `hook_send_email_enabled = false`.
+- **Verificado end-to-end con un registro real** (`docs/operacion/MIGRACION_DOMINIO_SIMPLIALEADS.md`
+  §6.5): registro aceptado con Turnstile exigido, correo en **bandeja principal**, confirmación,
+  negocio creado y wizard operativo. Salud del momento: 0 cron sin latido, 0 errores de n8n en 24 h,
+  base al **20,6 %** de su límite.
+- **Permisos explícitos para PostgREST** (cambio de Supabase del 30-oct): desde esa fecha una tabla
+  nueva en `public` no hereda permisos, y **una política RLS sin su `grant` es letra muerta**.
+  Auditada la base entera, solo faltaba en `cron_job_heartbeats`; corregido y reauditado a cero.
+- **Decisiones explícitas de NO hacer**: DMARC se queda en `p=none` (recoge información, no rechaza
+  nada) y la protección de contraseñas filtradas sigue apagada porque **exige plan Pro** — `/admin`
+  ya tiene MFA obligatorio, que cubre mejor ese mismo ataque.
+
 ## Estado reciente — 15 de octubre de 2026
 
 - **Configuración inicial vigente** (§46): 3 partes (Tu negocio · Tu embudo de ventas · Conecta y activa), pasos restaurables por URL, borradores locales no secretos, previews guiados y conexiones en seis pantallas. El cliente nunca ve la revisión técnica; `platform_admin` la conserva como último paso del embudo incluso en view-as. Especificación canónica: [`docs/onboarding-cliente/ONBOARDING_PRODUCTO_Y_OPERACION.md`](docs/onboarding-cliente/ONBOARDING_PRODUCTO_Y_OPERACION.md).
@@ -596,10 +620,12 @@ para cobros automáticos**. La fuente funcional canónica es
   idempotencia; `claim_billing_notification_deliveries()` usa `FOR UPDATE SKIP LOCKED`.
   `billing_dunning_holds`, `billing_collection_cases`/notas y `billing_charge_attempts`
   cubren pausas, gestión y futuros intentos PayPhone sin almacenar PAN/CVV/token.
-- Remitente dedicado: `SimpliaLeads Facturación
-  <facturacion@notificaciones.simpliaconsulting.com>`; atención humana
-  `facturacion@simpliaconsulting.com`. Las respuestas de un período usan token HMAC opaco
-  y se reciben en `billing-email-webhook`, que verifica la firma Svix, deduplica y valida
+- Remitente dedicado: **`facturacion@simplialeads.com`** (desde 2026-10-20; antes
+  `facturacion@notificaciones.simpliaconsulting.com`, un subdominio que **nunca existió**, y
+  `facturacion@simpliaconsulting.com` como atención humana). Hoy **ningún remitente del producto
+  tiene buzón detrás**: una respuesta del cliente no llega a nadie — aceptado a propósito, ver
+  `docs/email/ENTREGABILIDAD_Y_SPAM.md` §8. Las respuestas de un período usan token HMAC opaco
+  y se reciben en `billing-email-webhook`, que verifica la firma, deduplica y valida
   hasta 5 adjuntos PNG/JPEG/PDF (10 MB cada uno, 20 MB total) antes de reutilizar la cola
   recurrente.
 - `/facturacion` muestra monto estimado/definitivo, saldo, holds, línea de tiempo y carga
