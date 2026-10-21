@@ -427,7 +427,16 @@ export const ProjectWizard = ({ projectId }: { projectId: string }) => {
                 {stage === "agenda" && <AgendaStep project={project} onSaved={() => advanceFrom("lead_fields")} />}
                 {stage === "lead_fields" && <LeadFieldsStep project={project} onSaved={() => advanceFrom("style")} />}
                 {stage === "style" && <StyleStep project={project} onSaved={() => advanceFrom("generate")} />}
-                {stage === "generate" && <GenerateStep project={project} onReady={() => goToStage(isPlatformAdmin ? "review" : "connect")} onEditStage={(target) => { if (canVisitStage(target)) goToStage(target); }} />}
+                {stage === "generate" && (
+                    <GenerateStep
+                        project={project}
+                        onReady={() => goToStage(isPlatformAdmin ? "review" : "connect")}
+                        // "Editar" desde el resumen es la misma corrección puntual que
+                        // saltar hacia atrás desde el menú: se recuerda el resumen como
+                        // destino de vuelta, igual que `selectPart`/`selectStep`.
+                        onEditStage={(target) => { if (canVisitStage(target)) goToStage(target, { returnTo: returnToForJump(target) }); }}
+                    />
+                )}
                 {stage === "review" && <ReviewStep project={project} onContinue={() => goToStage("connect")} />}
                 {stage === "connect" && <ConnectStep project={project} routeId={routeId} onRouteChange={goToRoute} />}
             </StepFrameProvider>
