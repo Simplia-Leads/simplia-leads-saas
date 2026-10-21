@@ -1,0 +1,8 @@
+{
+  // Worker mínimo que redirige el dominio anterior al actual.
+  // Deliberadamente SEPARADO de `simplia-leads-saas` (ver worker.js).
+  "name": "simplia-leads-legacy-redirect",
+  "main": "worker.js",
+  "compatibility_date": "2026-08-20",
+  "observability": { "enabled": true }
+}

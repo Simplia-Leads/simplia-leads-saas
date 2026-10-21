@@ -413,10 +413,36 @@ se sirve la app, no solo el vigente — y queda comentado ahí mismo para la pr�
 apaga cuando nada ni nadie puede seguir llegando por ahí. Mientras existan correos enviados que lo
 referencien, el alias vale más vivo que limpio.
 
-### 6.4 Pendiente propuesto, no ejecutado
+### 6.4 El dominio anterior ya redirige (hecho 2026-10-21)
 
-Convertir `leads.simpliaconsulting.com` de **copia de la app** a **redirección 301** hacia
-`simplialeads.com` (regla de redirección en Cloudflare, zona `simpliaconsulting.com`). Conserva los
-enlaces antiguos *y* elimina la confusión de tener dos copias vivas del producto. No se ejecutó
-porque toca la zona del sitio corporativo y es un cambio de cara al exterior: requiere el visto bueno
-explícito del usuario.
+`leads.simpliaconsulting.com` dejó de servir una segunda copia viva de la app: ahora devuelve un
+**301 hacia `simplialeads.com`**, conservando ruta y query. Los enlaces de los correos ya enviados
+siguen funcionando y aterrizan en el dominio actual, que es exactamente lo que se buscaba — no se
+rompe nada y deja de haber dos copias del producto.
+
+**Cómo, y por qué así** (`infra/legacy-redirect/`, Worker `simplia-leads-legacy-redirect`):
+
+- **No se usó una Redirect Rule ni una Page Rule de Cloudflare**, que habría sido lo natural:
+  ninguno de los tres tokens disponibles puede gestionarlas en esa zona (`Authentication error` /
+  `request is not authorized` con los tres, comprobado contra la API). Si algún día se genera un
+  token con permiso de *Dynamic Redirect*, la regla es más simple que un Worker y se puede migrar.
+- **No se añadió el código al Worker de la app.** `simplia-leads-saas` es de **solo assets** (sin
+  `main`), así que hoy no ejecuta código en ninguna petición. Meterle un `main` haría que **todas**
+  las peticiones de **todos** los negocios pasaran por código nuevo: riesgo desproporcionado para
+  redirigir un host heredado. Por eso es un Worker **separado**, y el de la app queda intacto.
+- El dominio se reapuntó con `override_existing_origin: true` sobre
+  `PUT /accounts/{acc}/workers/domains` — sin esa bandera la API responde `100116`, porque el
+  hostname ya estaba tomado por el Worker de la app.
+
+**Verificado en vivo tras el cambio**: `leads.simpliaconsulting.com/integraciones?tab=correo` → 301 a
+`simplialeads.com/integraciones?tab=correo`, y los tres hosts de la app (`simplialeads.com`, `www` y
+el `.workers.dev`) siguen respondiendo 200.
+
+**Dos cosas que conviene tener presentes:**
+
+- **Un 301 se cachea en el navegador de forma persistente.** Si alguna vez hubiera que volver a
+  servir la app en ese host, revertir el Worker **no bastaría** para los navegadores que ya guardaron
+  la redirección. Se asume a propósito: la mudanza es definitiva.
+- **`https://leads.simpliaconsulting.com/**` se deja en el `uri_allow_list` de Supabase Auth.** Ya no
+  debería recibir ningún retorno de OAuth, pero quitarlo no aporta nada y sí podría romper un flujo
+  en vuelo. Es configuración inerte, no basura.
