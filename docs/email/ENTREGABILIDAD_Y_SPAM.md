@@ -416,6 +416,10 @@ linter lo reporta igual, sin decir que no aplica al plan actual.
 **Decisión: se deja apagado.** La superficie crítica — `/admin`, con acceso a todos los negocios —
 ya exige **MFA obligatorio**, que protege más que esto: con la contraseña robada pero sin el TOTP no
 se entra. Para las cuentas de negocio es una mejora real pero no urgente. El momento natural para
-retomarlo es cuando se suba a Pro por otro motivo — y ese momento ya está previsto, porque la base
-está contra el límite de 500 MB del plan Free (`docs/operacion/RETENCION_DE_DATOS_Y_CAPACIDAD_BD.md`);
-ese día se enciende de paso, sin coste incremental.
+retomarlo es cuando se suba a Pro por otro motivo; ese día se enciende de paso, sin coste incremental.
+
+**Corrección (2026-10-21):** una versión previa de este párrafo daba por hecho que esa subida a Pro
+era inminente «porque la base está contra el límite de 500 MB». **Ya no es cierto**: medido en vivo,
+la base está al **20,6 %** (103 MB de 500 MB) — la barrida de retención de
+`docs/operacion/RETENCION_DE_DATOS_Y_CAPACIDAD_BD.md` hizo su trabajo y liberó más de la mitad. No
+hay ninguna presión para subir de plan, así que esto puede quedarse apagado indefinidamente.

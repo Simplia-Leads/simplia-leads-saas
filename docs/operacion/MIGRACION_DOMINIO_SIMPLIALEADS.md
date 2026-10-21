@@ -446,3 +446,27 @@ el `.workers.dev`) siguen respondiendo 200.
 - **`https://leads.simpliaconsulting.com/**` se deja en el `uri_allow_list` de Supabase Auth.** Ya no
   debería recibir ningún retorno de OAuth, pero quitarlo no aporta nada y sí podría romper un flujo
   en vuelo. Es configuración inerte, no basura.
+
+### 6.5 Verificación end-to-end con un registro real (2026-10-21)
+
+Cerrado el último punto que quedaba sin prueba empírica. Un registro **real y completo** desde
+`simplialeads.com/register`, con un correo que nunca había tenido cuenta:
+
+| Paso | Evidencia |
+|---|---|
+| Registro aceptado | `trial_registration_attempts` → `outcome: accepted`, 06:44:33 UTC |
+| **Turnstile funcionando en el dominio nuevo** | `turnstile_required = true` + `accepted`: si el token no se hubiera validado, el resultado habría sido `turnstile_failed` |
+| Correo de confirmación | Recibido en **bandeja principal**, remitente `SimpliaLeads`, asunto «Confirma tu correo para activar la cuenta» |
+| Correo confirmado | `auth.users.email_confirmed_at` 40 s después del registro |
+| Negocio creado | `organizations` → «test brad»; `organization_trials.status = onboarding` |
+| Plazo de onboarding | `onboarding_due_at = 2026-10-28`, coincide con el aviso que muestra la app |
+| Reloj de la prueba | `trial_started_at = null` \u2014 correcto: arranca al activar Chatwoot, no al registrarse |
+| Wizard operativo | `simplialeads.com/configuracion-inicial` → «Nombra tu proyecto» |
+
+**Esto valida de una sola pasada** el dominio nuevo, Turnstile, el hook de correo de Auth, el
+remitente `cuentas@simplialeads.com`, la entregabilidad a bandeja principal, el enlace de
+verificación y el arranque del onboarding.
+
+Salud general comprobada el mismo momento: **0 cron sin latido o con fallos**, **0 errores de n8n en
+24 h**, **0 pagos por revisar**, y la base de datos al **20,6 %** de su límite (103 MB de 500 MB) —
+muy lejos del 47 % de finales de septiembre, gracias a la barrida de retención.
