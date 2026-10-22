@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
-import { AlertCircle, BarChart3, Bot, CheckCircle2, ChevronLeft, ChevronRight, Globe2, Loader2, Mail, RefreshCw, Save, Send, Sparkles, Target } from "lucide-react";
+import { createPortal } from "react-dom";
+import { AlertCircle, BarChart3, Bot, CheckCircle2, ChevronLeft, ChevronRight, Globe2, KeyRound, Loader2, LogOut, Mail, MessageSquareText, RefreshCw, Save, Send, ShieldCheck, Sparkles, Target } from "lucide-react";
 import { toast } from "sonner";
 import { useAuth } from "@/context/useAuth";
 import { refreshSessionBeforeLeavingApp } from "@/infrastructure/supabase/EdgeFunctionClient";
@@ -20,6 +21,8 @@ import { Label } from "@/components/ui/label";
 import { PasswordInput } from "@/shared/ui/forms/PasswordInput";
 import { EmailCalendarSetupPanel, GoogleCalendarIntegrationCard as SharedGoogleCalendarIntegrationCard, MicrosoftIntegrationCard } from "@/shared/ui/integrations/EmailCalendarIntegrationCards";
 import { OpenAiBotKeyCard } from "@/shared/ui/integrations/OpenAiBotKeyCard";
+import { WebsiteInstallationGuideButton } from "@/shared/ui/integrations/WebsiteInstallationGuideButton";
+import { BrandPattern, BrandWordmark } from "@/shared/ui/brand";
 import { type OnboardingBreProjectV1 } from "@/features/onboarding-bre/domain/types";
 import { buildConnectStepRequirements, connectStepProgress, buildGoogleCalendarAuthUrl, buildMicrosoftAuthUrl } from "@/features/onboarding-bre/model/onboardingBreModel";
 import { LoadingOverlay, toSpanishError } from "@/features/onboarding-bre/ui/shared/wizardShared";
@@ -268,6 +271,7 @@ const PendingTelegramCard = ({ configured, onSaved }: { configured: boolean; onS
             <CardHeader>
                 <CardTitle className="flex items-center gap-2 text-lg">Telegram <Badge variant="outline">Opcional</Badge></CardTitle>
                 <CardDescription>Si ya tienes un bot de BotFather, déjalo preparado. Simplia creará el canal cuando active tu cuenta.</CardDescription>
+                <IntegrationGuideButton guideId="telegram" label="Ver manual paso a paso" className="mt-2 self-start" />
             </CardHeader>
             <CardContent className="space-y-3">
                 {configured && <Alert><CheckCircle2 className="h-4 w-4" /><AlertTitle>Telegram preparado</AlertTitle></Alert>}
@@ -293,6 +297,7 @@ const PendingWebsiteCard = ({ configured, initialUrl, onSaved }: { configured: b
             <CardHeader>
                 <CardTitle className="flex items-center gap-2 text-lg">Sitio web <Badge variant="outline">Opcional</Badge></CardTitle>
                 <CardDescription>Prepara el chat para tu página. Cuando se active tu cuenta podrás copiar el código del widget desde Integraciones.</CardDescription>
+                <WebsiteInstallationGuideButton className="mt-2 self-start" />
             </CardHeader>
             <CardContent className="space-y-3">
                 {configured && <Alert><CheckCircle2 className="h-4 w-4" /><AlertTitle>Sitio web preparado</AlertTitle></Alert>}
@@ -319,7 +324,7 @@ export const ConnectStep = ({
     onRouteChange: (routeId: OnboardingRouteId, options?: { replace?: boolean }) => void;
 }) => {
     const navigate = useNavigate();
-    const { refreshOnboardingStatus, role, organizationId, isAdminViewingAs, accessState, planTier, customerOpenAiKeyRequired } = useAuth();
+    const { refreshOnboardingStatus, role, organizationId, isAdminViewingAs, accessState, planTier, customerOpenAiKeyRequired, signOut } = useAuth();
     const queryClient = useQueryClient();
     // Bajo "Entrar como administrador" (view-as) el admin opera sobre la
     // organización del negocio (organizationId ya resuelve a la suya, ver
@@ -497,6 +502,80 @@ export const ConnectStep = ({
                     <AlertDescription>{toSpanishError(statusQuery.error.message)}</AlertDescription>
                 </Alert>
             </div>
+        );
+    }
+
+    // Conversión trial -> plan pagado: esta es una compuerta real, no otro
+    // módulo del onboarding. Cubre toda la interfaz y deja disponibles solo la
+    // guía, el campo seguro, Ayuda y el cierre de sesión en un portal propio.
+    // `customer_openai_bot_key_required()` solo se activa para una suscripción
+    // active/past_due cuya clave temporal siga marcada como simplia_trial.
+    if (customerOpenAiKeyRequired) {
+        return createPortal(
+            <div className="fixed inset-0 z-[100] overflow-y-auto bg-background">
+                <BrandPattern variant="dots" className="right-0 top-0 opacity-30" />
+                <header className="relative z-10 border-b border-border bg-white/95 backdrop-blur">
+                    <div className="mx-auto flex w-full max-w-6xl items-center justify-between gap-4 px-4 py-4 sm:px-6">
+                        <BrandWordmark compact />
+                        <div className="flex items-center gap-2">
+                            <Button asChild variant="ghost" size="sm">
+                                <Link to="/ayuda">Necesito ayuda</Link>
+                            </Button>
+                            <Button
+                                type="button"
+                                variant="ghost"
+                                size="icon"
+                                aria-label="Cerrar sesión"
+                                onClick={() => {
+                                    navigate("/login", { replace: true });
+                                    void signOut();
+                                }}
+                            >
+                                <LogOut className="h-4 w-4" aria-hidden />
+                            </Button>
+                        </div>
+                    </div>
+                </header>
+                <main className="relative z-10 mx-auto grid min-h-[calc(100dvh-73px)] w-full max-w-6xl items-center gap-8 px-4 py-10 sm:px-6 lg:grid-cols-[minmax(0,0.82fr)_minmax(420px,1.18fr)] lg:py-14">
+                    <section className="space-y-6">
+                        <Badge className="gap-1.5 px-3 py-1.5"><ShieldCheck className="h-3.5 w-3.5" aria-hidden />Paso obligatorio para continuar</Badge>
+                        <div className="space-y-3">
+                            <p className="text-sm font-bold uppercase tracking-[0.08em] text-primary">Tu plan ya está activo</p>
+                            <h1 className="font-display text-3xl font-bold leading-tight text-[#071D4F] sm:text-4xl">
+                                Conecta la cuenta de OpenAI de tu negocio
+                            </h1>
+                            <p className="max-w-xl text-base leading-7 text-muted-foreground">
+                                Durante la demo Simplia cubrió temporalmente las respuestas del asistente. Ahora que tu
+                                negocio tiene un plan, el bot debe usar una clave creada en tu propia cuenta de OpenAI.
+                            </p>
+                        </div>
+                        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-1">
+                            <div className="flex gap-3 rounded-xl border border-border bg-white p-4 shadow-card">
+                                <MessageSquareText className="mt-0.5 h-5 w-5 flex-none text-primary" aria-hidden />
+                                <div><p className="font-semibold text-[#071D4F]">Mantiene activo el asistente</p><p className="mt-1 text-sm leading-6 text-muted-foreground">La clave se usa solo para redactar y transcribir las conversaciones de tu bot.</p></div>
+                            </div>
+                            <div className="flex gap-3 rounded-xl border border-border bg-white p-4 shadow-card">
+                                <KeyRound className="mt-0.5 h-5 w-5 flex-none text-primary" aria-hidden />
+                                <div><p className="font-semibold text-[#071D4F]">Queda cifrada y bajo tu control</p><p className="mt-1 text-sm leading-6 text-muted-foreground">Simplia no muestra la clave después de guardarla y el consumo se factura en tu cuenta.</p></div>
+                            </div>
+                        </div>
+                    </section>
+
+                    <section aria-label="Configurar API key de OpenAI">
+                        <OpenAiBotKeyCard
+                            configured={false}
+                            prominent
+                            submitLabel="Guardar clave y continuar"
+                            onSaved={async () => {
+                                await queryClient.invalidateQueries({ queryKey: statusQueryKey });
+                                await refreshOnboardingStatus();
+                                navigate("/", { replace: true });
+                            }}
+                        />
+                    </section>
+                </main>
+            </div>,
+            document.body,
         );
     }
 

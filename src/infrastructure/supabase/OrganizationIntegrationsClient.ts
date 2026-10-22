@@ -219,6 +219,10 @@ export interface ChatwootChannel {
     /** Nombre legible cuando el tipo no está en el catálogo; null si sí lo está. */
     unknownChannelLabel: string | null;
     websiteUrl: string | null;
+    /** Token público del widget web; se incrusta en el sitio y no es una credencial privada. */
+    websiteToken: string | null;
+    /** Instancia de Chatwoot usada para construir el snippet del widget. */
+    baseUrl: string | null;
     phoneNumber: string | null;
     provider: string | null;
     reauthorizationRequired: boolean;

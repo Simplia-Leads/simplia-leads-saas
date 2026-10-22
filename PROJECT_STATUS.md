@@ -260,7 +260,7 @@ Ambos creadores usan el mismo helper compartido `supabase/functions/_shared/chat
 
 ### 6.4 Paso final "Conecta y activa": flujo trial/pagado y Chatwoot interno
 
-El negocio no ve Chatwoot. En trial `ConnectStep` presenta correo, Telegram opcional, sitio web opcional, correos de notificación y activación. Meta Ads/CAPI y OpenAI se ocultan. En un alta pagada se añade la clave propia de OpenAI. El botón "Ir al dashboard" aparece solo después de que Simplia active Chatwoot.
+El negocio no ve Chatwoot. En trial `ConnectStep` presenta correo, Telegram opcional, sitio web opcional, correos de notificación y activación. Meta Ads/CAPI y OpenAI se ocultan. Telegram incluye la guía audiovisual aprobada y sitio web un manual compartido con Integraciones. En un alta pagada se añade la clave propia de OpenAI. El botón "Ir al dashboard" aparece solo después de que Simplia active Chatwoot.
 
 | Integración | Obligatoria | Qué pide | Dónde se guarda |
 |---|---|---|---|
@@ -268,11 +268,11 @@ El negocio no ve Chatwoot. En trial `ConnectStep` presenta correo, Telegram opci
 | API key de OpenAI del bot | Trial: Simplia; pago: cliente | Simplia carga una key temporal durante demo; al convertir, el cliente debe reemplazarla | Vault (`openai_api_key_bot`) + `organization_openai_bot_key_state` |
 | Correos de notificación | **Sí** | Dudas / errores / cancelaciones (pueden ser el mismo) | `public.organization_notification_settings` |
 | Telegram | No | Nombre + token BotFather; se provisiona al activar Chatwoot | Config pendiente + token en Vault |
-| Sitio web | No | URL y nombre del widget; se provisiona al activar Chatwoot | `public.organization_onboarding_channels` |
+| Sitio web | No | URL y nombre del widget; se provisiona al activar Chatwoot; después permite volver a copiar el snippet desde Integraciones | `public.organization_onboarding_channels` + `website_token` público de Chatwoot |
 
 Desde 2026-10-22 Meta Ads/CAPI tampoco aparecen en el onboarding: se configuran después —o nunca— desde `/integraciones`. Telegram y sitio web son las opciones visibles. El trial permite un canal de cada tipo.
 
-Al completar correo y notificaciones (más OpenAI en altas pagadas), el frontend llama a `request_activation`. En una demo, `/admin` exige Chatwoot + key temporal del bot + key de la app. Si luego se crea una suscripción activa, `customer_openai_bot_key_required()` fuerza `activate.openai`; al guardar la key propia cambia la procedencia a `customer` y se desbloquea la app.
+Al completar correo y notificaciones (más OpenAI en altas pagadas), el frontend llama a `request_activation`. En una demo, `/admin` exige Chatwoot + key temporal del bot + key de la app. Si luego se crea una suscripción activa, `customer_openai_bot_key_required()` fuerza `activate.openai` como compuerta de pantalla completa; la resolución de proyecto conserva el query para no entrar en un bucle de redirección. Al guardar la key propia cambia la procedencia a `customer`, se refresca el gate y se desbloquea la app. Una demo vencida sin pago sigue el ciclo de expiración y no activa esta compuerta.
 
 **Chatwoot lo conecta Simplia desde `/admin`** (sección 13.5): al guardar token + account ID ahí, `admin_save_chatwoot_credentials` (a) valida y guarda el secreto + crea los 2 webhooks (igual que antes, sección 6.3), (b) **copia el staging de Meta a las tablas reales** `cw.meta_ads_configs`/`cw.meta_capi_configs` usando el `account_id` que recién se acaba de fijar, (c) marca `bre.technical_review_queue` como `approved`, y (d) envía el correo de activación al negocio. El gate del dashboard (`onboardingCompleted` = existe el secret `chatwoot_api_token`) se resuelve solo, sin re-login (`refreshOnboardingStatus` en un `useEffect` que observa `chatwootConfigured`).
 

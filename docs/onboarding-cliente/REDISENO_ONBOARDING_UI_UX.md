@@ -4,11 +4,11 @@
 
 | Campo | Valor |
 |---|---|
-| Versión | 2.0 (recorrido guiado y rutas estables) |
-| Fecha | 2026-10-16 |
+| Versión | 2.1 (recorrido animado y conversión de trial) |
+| Fecha | 2026-10-22 |
 | Rama | `feat/onboarding-ui-ux`, integrada a `main` (`a3c253a`) y **desplegada a producción el 2026-10-15** (`npm run deploy:prod`, versión del Worker `fa8a5b96`), con confirmación explícita del usuario |
-| Alcance | Solo UI/UX del onboarding (`/configuracion-inicial/:projectId`) y de las tarjetas de `/integraciones`. Cero cambios de backend, payloads, validaciones o gating. |
-| Fuentes | Prompt «Rediseño y mejora del onboarding UI-UX del SaaS», `SimpliaLeads_Onboarding_Final_UI_UX.md`, prototipo `SimpliaLeads_Onboarding_5.0.html`, las 9 guías de `guias-simples-integraciones/` |
+| Alcance | UI/UX del onboarding (`/configuracion-inicial/:projectId`), tarjetas de `/integraciones`, recuperación del snippet web y gate obligatorio de OpenAI tras convertir una demo a plan. |
+| Fuentes | Prompt «Rediseño y mejora del onboarding UI-UX del SaaS», `SimpliaLeads_Onboarding_Final_UI_UX.md`, prototipo `SimpliaLeads_Onboarding_5.0.html`, las 10 guías audiovisuales de `guias-simples-integraciones/` y el manual compartido del sitio web. |
 
 ## 1. Qué cambió
 
@@ -23,10 +23,11 @@
 - **«¿Te ayudo?» sin LLM**: «Explícame este paso», «Muéstrame un ejemplo» y buscador local. Si hace falta soporte, abre `/ayuda`; no expone teléfonos, direcciones internas ni canales temporales.
 - **Fuentes separadas en mini-pasos**: primero la web obligatoria; luego solo las redes opcionales que el negocio selecciona. LinkedIn continúa deshabilitado como «Próximamente».
 - **Catálogo guiado**: tarjetas compactas y creación/edición en modal dentro del onboarding; la importación conserva el editor y los contratos existentes. El editor compartido de Asistente de Ventas no cambió.
-- **Preguntas filtro guiadas**: activación sí/no, recomendación determinística basada en el catálogo real (o marcada «Ejemplo»), una pregunta por pantalla, preview en vivo y mapa completo dentro de un diálogo amplio. Nada recomendado se persiste sin una acción explícita.
-- **Activación por pantallas**: correo/agenda → OpenAI del bot → correos de notificación → Meta Ads opcional → Meta CAPI opcional → espera. Cada pantalla explica para qué sirve y permite avanzar o retroceder. La solicitud final conserva la operación idempotente existente.
+- **Preguntas filtro guiadas**: activación sí/no, siete explicaciones antes del editor, recomendación determinística basada en el catálogo real (o marcada «Ejemplo»), preview en vivo y mapa completo dentro de un diálogo amplio. El avance tiene una animación visible entre siete puntos, transición al cambiar de explicación y CTA móvil; `prefers-reduced-motion` conserva toda la información sin movimiento. En el editor, `Repetir guía` permite verla aun si el proyecto ya estaba configurado. Nada recomendado se persiste sin una acción explícita.
+- **Activación por pantallas**: en demo, correo/agenda → Telegram opcional → sitio web opcional → correos de notificación → espera. En un alta pagada se añade la clave propia de OpenAI. Meta Ads y Meta CAPI se ocultan del onboarding y permanecen en Integraciones. Cada pantalla explica para qué sirve y permite avanzar o retroceder. La solicitud final conserva la operación idempotente existente.
+- **Conversión de demo a plan**: una clave temporal marcada `simplia_trial` activa una compuerta de OpenAI a pantalla completa cuando la suscripción pasa a `active` o `past_due`. La pantalla contiene la guía aprobada, el campo seguro y Ayuda; guardar una clave propia marca `customer` y devuelve al dashboard.
 - **Clip grabado por submódulo** en «Ver un ejemplo» (`model/onboardingMediaManifest.ts`, que `StepFrame` lee por clave `<etapa>/<submódulo>`, con variante por objetivo). Grabados con dos negocios ficticios reales: ver §8.
-- **Las 9 guías de integraciones dentro de la app** como diapositivas, con clips por paso y video completo, servidos desde R2. Reemplazan los 4 enlaces Loom crudos.
+- **Las 10 guías audiovisuales de integraciones dentro de la app** como diapositivas, con clips por paso y video completo, servidos desde R2, más el manual textual compartido del sitio web. Reemplazan los enlaces externos crudos.
 
 ## 2. Mapa paso a paso
 
@@ -56,7 +57,7 @@
 - **Del prototipo se descartó**: «Guardar y salir», ⚙ de configuración, webhook n8n del chat, exportar JSON, etapa «Pruébalo», responsables/contrato, prueba real de reserva, recordatorios, KPIs, inventario ONB-01…47.
 - **GIF descartado como formato de entrega**: 81 GIF = 81,3 MB (alguno de 7 MB) y no se pueden pausar. Se sirven como `<video>` mudo en bucle (WebM 8,6 MB en total + MP4) que solo corre en la diapositiva activa y visible, con pausa y sin autoplay con `prefers-reduced-motion` o `saveData`.
 - **Portada de Meta Ads cambiada**: `meta-ad-accounts.png` muestra el portafolio real y una foto personal (ya retirada en v18). La portada es el primer clip censurado; el test `integrationGuidesContent` impide que vuelva junto con `facebook-login.png` y `tiktok-login.png`.
-- **OpenAI conserva su Loom**: no hay guía censurada para esa clave; el test permite ese único Loom.
+- **OpenAI usa la guía censurada `openai-key`**: la misma guía aparece en el onboarding pagado y en la compuerta posterior a una demo.
 
 ## 4. Medios: de los decks a R2
 
@@ -75,8 +76,8 @@ node --env-file=.env.guides scripts/guides/upload-guide-media.mjs --apply   # si
 
 ## 5. Dónde aparecen las guías
 
-- **Onboarding, Conecta y activa**: Google, Microsoft, Meta Ads, Meta CAPI.
-- **`/integraciones`**: tarjetas de WhatsApp, Telegram, Facebook, Instagram, TikTok (botón en la tarjeta y «¿Primera vez?» dentro de los diálogos de conexión), pestañas Correo y Calendario y Meta Ads y CAPI. Sitio web no tiene guía.
+- **Onboarding, Conecta y activa**: Google, Microsoft, Telegram, sitio web y OpenAI cuando corresponde al plan. Telegram reutiliza su guía audiovisual; sitio web usa el manual compartido de preparación e instalación.
+- **`/integraciones`**: tarjetas de WhatsApp, Telegram, Facebook, Instagram, TikTok (botón en la tarjeta y «¿Primera vez?» dentro de los diálogos de conexión), sitio web (manual y botón para volver a copiar el código de instalación), pestañas Correo y Calendario y Meta Ads y CAPI.
 - **Asistente de Ventas**: las recibe porque reutiliza las tarjetas de Google/Microsoft.
 - Componente: `src/shared/ui/integration-guide/IntegrationGuideButton.tsx` (diálogo diferido; cada guía es su propio chunk de ~7 KB).
 

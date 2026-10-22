@@ -40,7 +40,7 @@ La bienvenida vive antes del progreso. Después aparecen tres partes.
 
 ### 3.2 Tu embudo de ventas
 
-1. `funnel.qualifying`: explica las preguntas previas, permite activarlas o continuar sin ellas, presenta destinos de ruta y una recomendación determinística, y luego abre el editor completo con preview y mapa en diálogo. Las siete pantallas de guía muestran progreso y una señal animada; la navegación futura queda bloqueada hasta recorrerlas en orden.
+1. `funnel.qualifying`: explica las preguntas previas, permite activarlas o continuar sin ellas, presenta destinos de ruta y una recomendación determinística, y luego abre el editor completo con preview y mapa en diálogo. Las siete pantallas de guía muestran un indicador animado real: entrada de cada pantalla, baliza pulsante, recorrido luminoso entre los siete puntos y CTA que se desplaza hacia la derecha. La navegación futura queda bloqueada hasta recorrerlas en orden. Al llegar al editor queda visible `Guía completada` y el botón `Repetir guía`, por lo que un proyecto ya configurado también puede verla. Todo el movimiento se desactiva con `prefers-reduced-motion`.
 2. `funnel.objective`: citas presenciales o reuniones online.
 3. `funnel.locations`: solo aplica a citas presenciales; en reuniones se omite por completo.
 4. `funnel.schedule`: días, horarios, intervalo, capacidad y, para reuniones, duración y zona horaria. El selector semanal comparte el mismo diseño en reuniones y sedes, ofrece presets (lunes a viernes, todos o fin de semana), estados abierto/cerrado y copia del primer horario a los días activos.
@@ -58,15 +58,15 @@ El negocio no ve el paso 8. Después de generar pasa directamente a Conecta y ac
 | Paso | Obligatorio | Para qué sirve |
 |---|---:|---|
 | `activate.google` | Sí | Define desde qué Gmail u Outlook salen las confirmaciones. Para citas solo se configura correo. Para reuniones también se elige Google Calendar/Meet o Microsoft Calendar/Teams. |
-| `activate.telegram` | No | Prepara un bot de Telegram con el token de BotFather; el canal se provisiona cuando Simplia activa Chatwoot. |
-| `activate.website` | No | Prepara el widget del sitio web; el código se consulta después desde Integraciones. |
+| `activate.telegram` | No | Prepara un bot de Telegram con el token de BotFather; el canal se provisiona cuando Simplia activa Chatwoot. Incluye el mismo manual paso a paso disponible en Integraciones. |
+| `activate.website` | No | Prepara el widget del sitio web; el código se consulta después desde Integraciones. Incluye un manual compartido que explica la preparación, instalación y prueba. |
 | `activate.notifications` | Sí | Define los correos que reciben avisos por dudas, errores y cancelaciones. |
 | `activate.openai` | Solo alta pagada o conversión | Guarda la clave propia del negocio que permite al bot responder conversaciones. En demo se oculta porque Simplia carga una clave temporal. |
 | `activate.waiting` | — | Revisa requisitos, solicita la activación idempotente y espera a que Simplia conecte Chatwoot. |
 
 En demo la activación cuenta dos conexiones obligatorias: correo y correos de notificación. Telegram y sitio web son opcionales. Meta Ads y Meta CAPI ya no aparecen en el onboarding y se configuran posteriormente desde Integraciones. En un alta pagada también se exige la clave propia de OpenAI.
 
-Al activar una demo, Simplia carga desde `/admin` tres piezas técnicas: Chatwoot, `openai_api_key_bot` temporal y `openai_api_key_app`. La procedencia de la clave del bot se registra como `simplia_trial`. Cuando la organización convierte a un plan, `ProtectedRoute` obliga a abrir `activate.openai`; guardar la clave propia cambia la procedencia a `customer` y desbloquea la app. Las claves existentes anteriores a este contrato se consideran del cliente por compatibilidad.
+Al activar una demo, Simplia carga desde `/admin` tres piezas técnicas: Chatwoot, `openai_api_key_bot` temporal y `openai_api_key_app`. La procedencia de la clave del bot se registra como `simplia_trial`. Cuando la organización convierte a un plan, `ProtectedRoute` obliga a abrir `activate.openai` en una compuerta de pantalla completa: el resto de la aplicación queda oculto, pero siguen disponibles la guía integrada y Ayuda. La entrada sin `projectId` conserva `?paso=activate.openai` al resolver el proyecto para evitar rebotes. Guardar la clave propia cambia la procedencia a `customer`, refresca el estado y desbloquea la app. Las claves existentes anteriores a este contrato se consideran del cliente por compatibilidad. El vencimiento sin pago conserva su ciclo de expiración; no convierte por sí solo la clave temporal en una clave exigible.
 
 Para reuniones, correo y calendario pueden usar proveedores distintos si ambos están conectados. Para citas, `calendarProvider` no interviene en el requisito: basta el proveedor seleccionado para correo.
 
@@ -119,6 +119,7 @@ Los componentes de UI no consultan Supabase directamente. Usan los clientes de i
 - Las claves se muestran como campos de contraseña y el backend responde solo estados `configured`, no sus valores.
 - Chatwoot no aparece en la experiencia del negocio. Simplia lo conecta desde `/admin`.
 - Telegram y sitio web se guardan como configuración pendiente por organización y se provisionan al activar Chatwoot; el token de Telegram nunca sale de Vault.
+- El manual de Telegram reutiliza la guía audiovisual aprobada. El manual del sitio web es un componente compartido entre onboarding e Integraciones. Una vez creado el canal, `list_channels` devuelve el `website_token` público y la base de Chatwoot para que el negocio pueda volver a abrir y copiar su código de instalación; no expone una credencial privada.
 - Las recomendaciones, ejemplos y previews no persisten valores ficticios.
 
 ## 8. Responsive y accesibilidad

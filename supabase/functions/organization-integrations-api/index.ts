@@ -2121,6 +2121,12 @@ serve(async (req) => {
                     chatwootChannelType: inbox.channelType,
                     unknownChannelLabel: slug === "otro" ? describeUnknownChannel(inbox.channelType) : null,
                     websiteUrl: inbox.websiteUrl,
+                    // El website_token es público por diseño: queda embebido
+                    // en el JavaScript del sitio. Exponerlo aquí permite que un
+                    // canal preparado durante el onboarding siga mostrando su
+                    // código de instalación después de que Simplia lo cree.
+                    websiteToken: slug === "web_widget" ? inbox.websiteToken ?? null : null,
+                    baseUrl: slug === "web_widget" ? access.baseUrl : null,
                     phoneNumber: inbox.phoneNumber,
                     provider: inbox.provider,
                     reauthorizationRequired: inbox.reauthorizationRequired,

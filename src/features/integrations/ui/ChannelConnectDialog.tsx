@@ -21,6 +21,7 @@ import {
 } from "@/infrastructure/supabase/OrganizationIntegrationsClient";
 import type { ChannelSlug } from "@/domain/channels/channelCatalog";
 import { IntegrationGuideButton } from "@/shared/ui/integration-guide/IntegrationGuideButton";
+import { WebsiteInstallationGuideButton } from "@/shared/ui/integrations/WebsiteInstallationGuideButton";
 import { guideIdForChannel } from "@/shared/integration-guides/channelGuides";
 
 interface ChannelConnectDialogProps {
@@ -129,6 +130,9 @@ export const ChannelConnectDialog = ({ slug, label, open, onOpenChange, onConnec
                         </DialogDescription>
                         {guideIdForChannel(slug) && (
                             <IntegrationGuideButton guideId={guideIdForChannel(slug)!} label="¿Primera vez? Ver guía paso a paso" variant="link" className="h-auto justify-start p-0" />
+                        )}
+                        {slug === "web_widget" && (
+                            <WebsiteInstallationGuideButton label="¿Primera vez? Ver manual de instalación" className="h-auto justify-start border-0 p-0 shadow-none" />
                         )}
                     </DialogHeader>
 

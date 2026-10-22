@@ -12,12 +12,14 @@ import { saveBotOpenAiKey } from "@/infrastructure/supabase/OrganizationIntegrat
 export interface OpenAiBotKeyCardProps {
     configured: boolean;
     onSaved: () => void;
+    prominent?: boolean;
+    submitLabel?: string;
 }
 
 // El negocio trae su PROPIA cuenta de OpenAI para el bot conversacional
 // (SL-PMO-010): ese consumo se factura a su cuenta, no a la de Simplia. Todo lo
 // del dashboard corre con una clave distinta que crea y paga Simplia.
-export const OpenAiBotKeyCard = ({ configured, onSaved }: OpenAiBotKeyCardProps) => {
+export const OpenAiBotKeyCard = ({ configured, onSaved, prominent = false, submitLabel = "Guardar API key" }: OpenAiBotKeyCardProps) => {
     const [apiKey, setApiKey] = useState("");
     const [saving, setSaving] = useState(false);
 
@@ -81,15 +83,22 @@ export const OpenAiBotKeyCard = ({ configured, onSaved }: OpenAiBotKeyCardProps)
                         onChange={(event) => setApiKey(event.target.value)}
                         placeholder="sk-..."
                         disabled={saving}
+                        required
                     />
                     <p className="text-xs text-muted-foreground">
                         Se guarda cifrada y solo la usa tu asistente para responder conversaciones. El costo de esas
                         respuestas se factura a tu cuenta de OpenAI; el resto de la plataforma lo cubre Simplia.
                     </p>
                 </div>
-                <Button size="sm" variant="outline" disabled={saving || !apiKey.trim()} onClick={handleSave}>
+                <Button
+                    size={prominent ? "lg" : "sm"}
+                    variant={prominent ? "default" : "outline"}
+                    className={prominent ? "min-h-12 w-full" : undefined}
+                    disabled={saving || !apiKey.trim()}
+                    onClick={handleSave}
+                >
                     {saving ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Save className="mr-2 h-4 w-4" />}
-                    Guardar API key
+                    {submitLabel}
                 </Button>
             </CardContent>
         </Card>

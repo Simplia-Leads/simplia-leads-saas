@@ -118,24 +118,38 @@ try {
     check("preguntas filtro empieza con una introducción", body.includes("¿Necesitas conocer algo del cliente antes de que avance?"));
     check("la introducción explica la recomendación", body.includes("Te recomendamos empezar con una pregunta sencilla"));
     check("la introducción tiene una vista simulada", body.includes("Vista simulada") && await page.getByRole("log").count() === 1);
+    check("la guía empieza en 1 de 7", body.includes("Guía 1 de 7") && await page.getByRole("progressbar", { name: "Avance de la guía de preguntas filtro" }).count() === 1);
+    const guideAnimation = await page.locator(".onboarding-guide-nudge").evaluate((element) => getComputedStyle(element).animationName);
+    check("la señal de continuar tiene movimiento real", guideAnimation.includes("onboarding-guide-nudge"), guideAnimation);
     await page.getByRole("button", { name: "Continuar", exact: true }).click();
     await page.getByText("¿Deseas hacer preguntas antes de pasar a la cita o reunión?", { exact: true }).waitFor();
     check("el segundo slide pide activar o continuar sin preguntas", (await page.textContent("body")).includes("¿Deseas hacer preguntas antes de pasar a la cita o reunión?"));
+    check("el indicador avanza a 2 de 7", (await page.textContent("body")).includes("Guía 2 de 7"));
     await page.getByRole("radio", { name: /Sí, quiero hacer preguntas/ }).click();
     await page.getByRole("button", { name: "Continuar", exact: true }).click();
     await page.getByText("Primero definirás qué preguntar y qué puede responder el cliente", { exact: true }).waitFor();
     body = await page.textContent("body");
     check("explica cómo construir una ruta antes de abrir el editor", ["Escribe la pregunta", "Agrega respuestas", "Conecta la ruta"].every((text) => body.includes(text)));
+    check("el indicador avanza a 3 de 7", body.includes("Guía 3 de 7"));
     await page.getByRole("button", { name: /Conocer los destinos/ }).click();
     await page.getByText("Cada respuesta puede llevar a uno de estos destinos", { exact: true }).waitFor();
     body = await page.textContent("body");
     check("explica todos los destinos de una respuesta", ["Otra pregunta", "Puede continuar hacia la agenda", "Pasa al equipo humano", "No aplica"].every((text) => body.includes(text)));
+    check("el indicador avanza a 4 de 7", body.includes("Guía 4 de 7"));
+    await page.getByRole("button", { name: "Continuar", exact: true }).click();
+    await page.getByText("Para qué sirven estas preguntas", { exact: true }).waitFor();
+    check("la quinta explicación separa filtro de datos", (await page.textContent("body")).includes("Guía 5 de 7"));
+    await page.getByRole("button", { name: "Continuar", exact: true }).click();
+    await page.getByText("Cómo se numeran y conectan las preguntas", { exact: true }).waitFor();
+    check("la sexta explicación aclara las conexiones", (await page.textContent("body")).includes("Guía 6 de 7"));
     await page.getByRole("button", { name: /Ver recomendación/ }).click();
     await page.getByText(/Recomendación:/).waitFor();
-    check("presenta una recomendación separada del editor", (await page.textContent("body")).includes("Primera pregunta sugerida"));
+    body = await page.textContent("body");
+    check("presenta la recomendación como guía 7 de 7", body.includes("Primera pregunta sugerida") && body.includes("Guía 7 de 7"));
     await page.getByRole("button", { name: /Usar esta recomendación/ }).click();
     await page.getByText("Así verá las preguntas tu cliente", { exact: true }).waitFor();
     body = await page.textContent("body");
+    check("el editor conserva acceso para repetir la guía", body.includes("Guía completada") && await page.getByRole("button", { name: "Repetir guía" }).count() === 1);
     check("el último slide reutiliza el editor completo de rutas", body.includes("Agregar pregunta"));
     check("el editor recupera Ver un ejemplo", await page.getByRole("button", { name: "Ver un ejemplo" }).count() === 1);
     check("elimina el simulador privado duplicado", !body.includes("Simulador privado de rutas"));
@@ -166,22 +180,35 @@ try {
     if (body.includes("Reuniones online")) check("reuniones no muestra el paso Tus sedes", !body.includes("Tus sedes"));
 
     body = await visit(page, "activate.google");
-    if (!page.url().includes("paso=activate.waiting")) {
-        check("conexiones muestra seis pantallas navegables", ["Correo", "Respuestas del bot", "Correos de avisos", "Meta Ads", "Meta CAPI", "Activación"].every((text) => body.includes(text)));
+    const forcedOpenAiGate = body.includes("Paso obligatorio para continuar");
+    const activationAccessible = page.url().includes("paso=activate.");
+    if (!activationAccessible) {
+        check("una conexión bloqueada vuelve al prerrequisito real", page.url().includes("paso=funnel."), page.url().replace(APP, ""));
+    } else if (forcedOpenAiGate) {
+        check("la conversión conserva y fuerza activate.openai", page.url().includes("paso=activate.openai"), page.url().replace(APP, ""));
+        check("OpenAI ocupa la pantalla completa", await page.locator("div.fixed.inset-0").count() === 1);
+        check("el gate explica la clave temporal de la demo", body.includes("Durante la demo Simplia cubrió temporalmente"));
+        check("el gate incluye guía, campo seguro y Ayuda", await page.getByRole("button", { name: "Ver guía paso a paso" }).count() === 1
+            && await page.locator("#openai-bot-key").count() === 1
+            && await page.getByRole("link", { name: "Necesito ayuda" }).count() === 1);
+        await page.screenshot({ path: `${OUT}/1440x900-openai-conversion-gate.png`, fullPage: false });
+    } else if (!page.url().includes("paso=activate.waiting")) {
+        check("conexiones muestra correo, Telegram, sitio web, avisos y activación", ["Correo", "Telegram", "Sitio web", "Correos de avisos", "Activación"].every((text) => body.includes(text)));
+        check("Meta Ads y Meta CAPI ya no aparecen en onboarding", !body.includes("Meta Ads") && !body.includes("Meta CAPI"));
         check("la primera pantalla explica correo y objetivo", body.includes("confirmaciones") && (body.includes("citas presenciales") || body.includes("Google Calendar")));
         check("la primera pantalla no mezcla la API key", !body.includes("Cómo obtenerla"));
 
-        body = await visit(page, "activate.openai");
-        check("OpenAI explica en lenguaje simple para qué sirve", body.includes("sirve para que tu bot pueda responder"));
-        check("OpenAI presenta el video guía como botón grande", await page.getByRole("link", { name: /Ver video guía/ }).count() === 1);
-
-        body = await visit(page, "activate.meta");
-        check("Meta Ads explica que alimenta el dashboard", body.includes("rendimiento de tus campañas") && body.includes("dashboard"));
-        check("Meta Ads aparece sin mezclar CAPI", !body.includes("Devuelve a Meta los resultados"));
-
-        body = await visit(page, "activate.meta-capi");
-        check("Meta CAPI tiene su propia pantalla opcional", body.includes("Devuelve a Meta los resultados") && body.includes("cuando un lead agenda o compra"));
-        await page.screenshot({ path: `${OUT}/1440x900-activate-meta-capi.png`, fullPage: true });
+        body = await visit(page, "activate.telegram");
+        check("Telegram muestra su manual en el onboarding", body.includes("Ver manual paso a paso"));
+        body = await visit(page, "activate.website");
+        check("sitio web muestra su manual en el onboarding", body.includes("Ver manual de instalación"));
+        await page.getByRole("button", { name: "Ver manual de instalación" }).click();
+        const websiteManual = page.getByRole("dialog");
+        await websiteManual.getByText("Manual para activar el chat en tu sitio web", { exact: true }).waitFor();
+        const websiteManualText = await websiteManual.textContent();
+        check("el manual explica preparación, código y prueba", ["Registra tu página", "Copia el código de instalación", "Haz una prueba"].every((text) => websiteManualText.includes(text)));
+        await page.screenshot({ path: `${OUT}/1440x900-activate-website-manual.png`, fullPage: false });
+        await page.keyboard.press("Escape");
     } else {
         check("una activación ya solicitada restaura la espera", body.includes("Todo listo de tu parte") || body.includes("dashboard está activo"));
     }

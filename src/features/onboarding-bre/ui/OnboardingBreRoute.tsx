@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { useNavigate, useParams } from "react-router-dom";
+import { useLocation, useNavigate, useParams } from "react-router-dom";
 import { onboardingProjectPath } from "@/app/routes";
 import { AlertCircle, Loader2, ShieldCheck } from "lucide-react";
 import { useAuth } from "@/context/useAuth";
@@ -21,6 +21,7 @@ import { ProjectWizard } from "@/features/onboarding-bre/ui/ProjectWizard";
 // directo al onboarding del negocio, sin lista ni formulario de creación.
 export const SingleProjectRedirect = () => {
     const navigate = useNavigate();
+    const location = useLocation();
     const [projectName, setProjectName] = useState("");
     const [createError, setCreateError] = useState("");
     const projectsQuery = useQuery({
@@ -36,8 +37,13 @@ export const SingleProjectRedirect = () => {
     useEffect(() => {
         if (!projectsQuery.data) return;
         const [firstProject] = projectsQuery.data.projects;
-        if (firstProject) navigate(onboardingProjectPath(firstProject.id), { replace: true });
-    }, [projectsQuery.data, navigate]);
+        if (firstProject) {
+            // Conserva `?paso=activate.openai` del gate posterior al trial.
+            // Perder el query aquí hacía que ProtectedRoute devolviera otra vez
+            // a la ruta sin projectId y se formara un rebote infinito.
+            navigate(`${onboardingProjectPath(firstProject.id)}${location.search}${location.hash}`, { replace: true });
+        }
+    }, [projectsQuery.data, location.hash, location.search, navigate]);
 
     if (projectsQuery.error) {
         return (

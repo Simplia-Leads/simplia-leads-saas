@@ -1,11 +1,12 @@
 import { useState } from "react";
-import { Facebook, Globe, Instagram, Loader2, MessageCircle, Music2, Plus, RefreshCw, Send, Trash2 } from "lucide-react";
+import { Code2, Facebook, Globe, Instagram, Loader2, MessageCircle, Music2, Plus, RefreshCw, Send, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { PlanLockedOverlay } from "@/shared/ui/PlanLockedOverlay";
 import { IntegrationGuideButton } from "@/shared/ui/integration-guide/IntegrationGuideButton";
+import { WebsiteInstallationGuideButton } from "@/shared/ui/integrations/WebsiteInstallationGuideButton";
 import { guideIdForChannel } from "@/shared/integration-guides/channelGuides";
 import { deleteChannel, type ChatwootChannel } from "@/infrastructure/supabase/OrganizationIntegrationsClient";
 import type { ChannelSlug } from "@/domain/channels/channelCatalog";
@@ -128,6 +129,7 @@ const ChannelCardContent = ({ model, onChanged, onWidgetSnippet }: ChannelCardPr
                     </Button>
                 )}
                 {guideId && <IntegrationGuideButton guideId={guideId} className="self-start" />}
+                {entry.slug === "web_widget" && <WebsiteInstallationGuideButton className="self-start" />}
             </CardHeader>
 
             <CardContent className="space-y-2">
@@ -151,6 +153,17 @@ const ChannelCardContent = ({ model, onChanged, onWidgetSnippet }: ChannelCardPr
                             )}
                         </div>
                         <div className="flex items-center gap-1">
+                            {entry.slug === "web_widget" && channel.websiteToken && channel.baseUrl && (
+                                <Button
+                                    type="button"
+                                    variant="outline"
+                                    size="sm"
+                                    onClick={() => onWidgetSnippet({ websiteToken: channel.websiteToken!, baseUrl: channel.baseUrl! })}
+                                >
+                                    <Code2 className="mr-1 h-4 w-4" aria-hidden />
+                                    Ver código de instalación
+                                </Button>
+                            )}
                             {selfService && entry.slug !== "web_widget" && channel.createdBySimpliaLeads && (
                                 <Button
                                     variant="ghost"

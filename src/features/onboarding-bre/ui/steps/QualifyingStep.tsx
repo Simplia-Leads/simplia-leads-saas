@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { CheckCircle2, ChevronLeft, ChevronRight, CircleX, HelpCircle, Lightbulb, Loader2, Route, Save, Users } from "lucide-react";
+import { CheckCircle2, ChevronLeft, ChevronRight, CircleX, HelpCircle, Lightbulb, Loader2, RotateCcw, Route, Save, Users } from "lucide-react";
 import { toast } from "sonner";
 import { emptyQualifyingTree, validateQualifyingTree, type QualifyingTree } from "@/domain/bre/qualifyingTree";
 import { collectQualifyingWarnings, qualifyingQuestionNumbering } from "@/domain/bre/qualifyingWarnings";
@@ -24,22 +24,79 @@ const SUB_STEPS = ["como_funciona", "activar", "que_configuraras", "destinos", "
 const GUIDE_STEPS = SUB_STEPS.slice(0, 7);
 type Decision = "yes" | "no" | null;
 
-const GuideProgressCue = ({ current }: { current: (typeof SUB_STEPS)[number] }) => {
+const GuideProgressCue = ({
+    current,
+    onReplay,
+}: {
+    current: (typeof SUB_STEPS)[number];
+    onReplay: () => void;
+}) => {
     const index = GUIDE_STEPS.indexOf(current);
-    if (index < 0) return null;
-    const last = index === GUIDE_STEPS.length - 1;
+    const completed = current === "configurar";
+    if (index < 0 && !completed) return null;
+    const activeIndex = completed ? GUIDE_STEPS.length - 1 : index;
+    const last = activeIndex === GUIDE_STEPS.length - 1;
     return (
-        <div className="flex items-center gap-3 rounded-xl border border-primary/20 bg-primary/[0.045] px-4 py-3 text-sm" role="status">
-            <span className="grid h-8 w-8 flex-none place-items-center rounded-full bg-primary font-bold text-primary-foreground">{index + 1}</span>
-            <div className="min-w-0 flex-1">
-                <p className="font-semibold text-[#071D4F]">Guía {index + 1} de {GUIDE_STEPS.length}</p>
-                <p className="mt-0.5 leading-5 text-muted-foreground">
-                    {last
-                        ? "Última explicación: después de leerla ya podrás escribir tus preguntas y rutas."
-                        : "Lee esta explicación y pulsa Continuar. Al terminar la guía podrás configurar tus preguntas."}
-                </p>
+        <div key={current} className="onboarding-guide-progress relative overflow-hidden rounded-2xl border border-primary/25 bg-white px-4 py-4 shadow-card sm:px-5" role="status">
+            <div className="relative z-10 flex flex-col gap-4 lg:flex-row lg:items-center">
+                <span className={`onboarding-guide-beacon grid h-10 w-10 flex-none place-items-center rounded-full font-bold text-primary-foreground ${completed ? "bg-emerald-600" : "bg-primary"}`}>
+                    {completed ? <CheckCircle2 className="h-5 w-5" aria-hidden /> : activeIndex + 1}
+                </span>
+                <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                        <p className="font-semibold text-[#071D4F]">
+                            {completed ? "Guía completada" : `Guía ${activeIndex + 1} de ${GUIDE_STEPS.length}`}
+                        </p>
+                        {!completed && (
+                            <span className="onboarding-guide-nudge inline-flex items-center gap-1.5 rounded-full bg-primary px-3 py-1 text-xs font-bold text-white">
+                                {last ? "Continúa para configurar" : "Continúa al siguiente punto"}
+                                <ChevronRight className="h-3.5 w-3.5" aria-hidden />
+                            </span>
+                        )}
+                    </div>
+                    <p className="mt-1 text-sm leading-5 text-muted-foreground">
+                        {completed
+                            ? "Ya puedes editar tus preguntas y rutas. Si quieres volver a ver la explicación, repite la guía."
+                            : last
+                                ? "Esta es la última explicación. El siguiente botón abre el editor de preguntas y rutas."
+                                : "Lee esta pantalla y usa el botón Continuar. El indicador se moverá hasta completar los 7 puntos."}
+                    </p>
+                    <div
+                        className="mt-3 flex items-center gap-1.5"
+                        role="progressbar"
+                        aria-label="Avance de la guía de preguntas filtro"
+                        aria-valuemin={1}
+                        aria-valuemax={GUIDE_STEPS.length}
+                        aria-valuenow={activeIndex + 1}
+                    >
+                        {GUIDE_STEPS.map((step, stepIndex) => (
+                            <div key={step} className="flex flex-1 items-center gap-1.5 last:flex-none">
+                                <span
+                                    className={`h-2.5 w-2.5 flex-none rounded-full transition-all duration-500 ${
+                                        stepIndex < activeIndex || completed
+                                            ? "bg-primary"
+                                            : stepIndex === activeIndex
+                                                ? "onboarding-guide-dot bg-primary ring-4 ring-primary/15"
+                                                : "bg-border"
+                                    }`}
+                                    aria-hidden
+                                />
+                                {stepIndex < GUIDE_STEPS.length - 1 && (
+                                    <span className="relative h-1 flex-1 overflow-hidden rounded-full bg-muted" aria-hidden>
+                                        <span className={`absolute inset-y-0 left-0 rounded-full bg-primary transition-all duration-500 ${stepIndex < activeIndex || completed ? "w-full" : "w-0"}`} />
+                                        {stepIndex === activeIndex && !completed && <span className="onboarding-guide-runner absolute inset-y-0 w-1/2 rounded-full bg-gradient-to-r from-transparent via-white/90 to-transparent" />}
+                                    </span>
+                                )}
+                            </div>
+                        ))}
+                    </div>
+                </div>
+                {completed && (
+                    <Button type="button" variant="outline" size="sm" className="min-h-10 flex-none" onClick={onReplay}>
+                        <RotateCcw className="mr-2 h-4 w-4" aria-hidden />Repetir guía
+                    </Button>
+                )}
             </div>
-            <ChevronRight className="h-5 w-5 flex-none animate-bounce text-primary motion-reduce:animate-none" aria-hidden />
         </div>
     );
 };
@@ -125,7 +182,9 @@ export const QualifyingStep = ({ project, onSaved }: { project: OnboardingBrePro
             <div className="space-y-5">
                 {mutation.isPending && <LoadingOverlay label="Guardando tus preguntas..." />}
                 <SubStepNav current={activeSub} onSelect={(key) => goSub(key as (typeof SUB_STEPS)[number])} items={navItems} />
-                <GuideProgressCue current={activeSub} />
+                <GuideProgressCue current={activeSub} onReplay={() => goSub("como_funciona")} />
+
+                <div key={activeSub} className="onboarding-guide-slide">
 
                 {activeSub === "como_funciona" && (
                     <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(320px,380px)]">
@@ -333,6 +392,7 @@ export const QualifyingStep = ({ project, onSaved }: { project: OnboardingBrePro
                         <QualifyingConversationPreview routes={routePreviews.routes} businessName={project.name} fallbackQuestion={recommendation.question.question} fallbackOptions={recommendation.question.options.map((option) => option.label)} objective={project.operationalObjective?.objective} />
                     </div>
                 )}
+                </div>
             </div>
         </StepFrame>
     );
