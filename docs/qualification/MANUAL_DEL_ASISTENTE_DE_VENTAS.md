@@ -229,7 +229,7 @@ Fuera del horario de Asistente de Ventas → Disponibilidad, n8n corta el flujo 
 responder (`activation schedule`). Para probar de noche hay que ampliar el horario
 temporalmente y restaurarlo.
 
-## 12. Estado por negocio (2026-10-14)
+## 12. Estado por negocio (actualizado 2026-10-22)
 
 Sin fila en `qualification_runtime_rollouts` el motor queda en `enforce`. Sin una
 versión publicada con instantánea del árbol, el negocio sigue con el asistente normal
@@ -241,7 +241,7 @@ cancelación aplican a todos.
 | Prodeseg Test | reuniones | activo (v5 con instantánea) | v5 | 6 / 6 |
 | Coriesgos | citas | asistente normal (v73 no tiene instantánea) | v73 | 5 / 8 |
 | Test 4 | reuniones | asistente normal (sin versión publicada) | — | 1 / 1 |
-| PRODESEG (real) | reuniones | asistente normal (sin versión publicada); además le falta `openai_api_key_bot` | — | 0 / 0 |
+| PRODESEG (real) | reuniones | activo (`enforce`, v1 con campos condicionales) | v1 | 0 / 0 |
 
 Para activar el motor en un negocio basta con publicar desde Asistente de Ventas una
 versión que incluya el árbol. Para revertirlo, se pone su fila de rollout en `off`.
@@ -251,7 +251,7 @@ versión que incluya el árbol. Para revertirlo, se pone su fila de rollout en `
 - **Automático** (`npm run check`):
   - `tests/features/conversationIdentityLabels.test.mjs`, `catalogTurn.test.mjs`, `agendaSlots.test.mjs` y `emojiAndCachePolicy.test.mjs`, que ejecutan el código real de los nodos;
   - `tests/domain/qualifyingRuntime.test.mjs` y `qualificationIntent.test.mjs`.
-- **Contra los workflows vivos:** `npm run verify:n8n`, reglas §58-§61.
+- **Contra los workflows vivos:** `npm run verify:n8n`, reglas §58-§62.
 - **En vivo:** `scripts/qualification/qa-widget-prodeseg-test.mjs` (API del widget de Chatwoot, con conversaciones reales en Prodeseg Test).
   - Exige `--confirm-cost` y la aprobación de costo de `CLAUDE.md`.
   - Se usa una clave QA temporal: se respalda la original, se restaura al terminar y se comprueba por hash que la QA no quede en el Vault ni en archivos.
@@ -271,10 +271,31 @@ versión que incluya el árbol. Para revertirlo, se pone su fila de rollout en `
 | Índice del catálogo en el prompt | `supabase/functions/_shared/catalog-summary.ts` (espejo `src/domain/bre/catalog.ts`) |
 | Nodos de n8n | `n8n/workflows/{citas,reuniones}.json`, parcheados por `scripts/qualification/fix-welcome-labels-all-businesses-2026-10-14.mjs` y desplegados con `deploy-welcome-labels-all-businesses.mjs` |
 
-## 15. Pendientes conocidos
+## 15. Campos condicionados y n8n (2026-10-22)
+
+La condición de un dato no se implementa con ramas duplicadas dentro de n8n. Los
+workflows activos de **citas** y **reuniones** llaman a
+`qualification-runtime-api` en cada turno (`advance`), y el runtime devuelve un
+único `ask_field` con la pregunta exacta que corresponde a las respuestas filtro
+ya capturadas. n8n se limita a enviar esa pregunta; no mantiene una segunda lista
+de campos ni decide si «Placa o RAMV» aplica.
+
+Antes de ofrecer horarios y antes de crear la reserva, ambos workflows vuelven a
+llamar `authorize_booking`. Esa acción filtra las condiciones en el runtime y el
+RPC de Postgres las revalida de nuevo. Por eso el comportamiento es el mismo para
+citas y reuniones: una rama vehicular pide los extras vehiculares; otra rama no
+los pide. En reuniones, correo y ciudad siguen siendo requisitos globales del
+objetivo, independientes de esos extras.
+
+No fue necesario modificar los workflows para agregar cada condición: ya estaban
+conectados al contrato genérico correcto. La regla `verify:n8n` §62 comprueba en
+los workflows vivos que `advance`, `ask_field`, `knownFields` y las dos llamadas
+de `authorize_booking` no se pierdan por una edición futura de n8n.
+
+## 16. Pendientes conocidos
 
 - Las preguntas filtro de Prodeseg Test están escritas en «tú». Es texto del negocio y se cambia en Asistente de Ventas → Preguntas filtro.
-- **Coriesgos** debe republicar para tener el motor; **PRODESEG real** necesita publicar su versión y cargar su clave del bot.
+- **Coriesgos** debe republicar para tener el motor. **PRODESEG real** publicó v1 el 22-oct-2026 y tiene configurada su clave del bot.
 - **Respuestas desfasadas** (B16 de la auditoría del 15-oct): si el cliente escribe un mensaje justo después de la espera de agrupación, cada mensaje lanza su propia ejecución y una respuesta puede llegar un turno tarde. Riesgo conocido, sin cambio todavía.
 - Auditoría del 15-oct (B01-B20), con matriz, correcciones y QA en vivo: [`CONVERSACIONES_Y_DERIVACIONES_2026-10-13.md`](./CONVERSACIONES_Y_DERIVACIONES_2026-10-13.md) § Cuarta ronda.
 - Cerrado el 14-oct: las reservas de prueba (conversaciones 36, 39 y 41) se cancelaron en el calendario y en `scheduled_appointments`, y el respaldo de la clave del Vault se borró. La clave QA tiene 0 copias y la del bot es la original (comprobado por hash).

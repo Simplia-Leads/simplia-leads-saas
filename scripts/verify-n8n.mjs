@@ -801,6 +801,25 @@ const REGLAS = [
         },
     },
     {
+        id: "§62 campos del lead condicionales delegados al runtime",
+        ambos: true,
+        porque: "2026-10-22: la condición por respuesta filtro vive en qualification-runtime-api y se revalida en Postgres. Citas y reuniones deben pedir literalmente el siguiente campo que devuelve el runtime y consultar authorize_booking antes de ofrecer o persistir la reserva; si n8n vuelve a una lista estática, un dato vehicular podría pedirse en otra rama.",
+        check: (w) => {
+            const advance = nodo(w, "QUALIFICATION_RUNTIME_ADVANCE").parameters.jsCode ?? "";
+            const reply = nodo(w, "QUALIFICATION_DIRECT_REPLY").parameters.jsCode ?? "";
+            const build = nodo(w, "BOT_BUILD_REQUEST").parameters.jsCode ?? "";
+            const gates = ["QUALIFICATION_OFFER_GATE", "QUALIFICATION_FINAL_BOOKING_GATE"]
+                .map((name) => nodo(w, name).parameters.jsCode ?? "");
+            return /qualification-runtime-api/.test(advance)
+                && /action: 'advance'/.test(advance)
+                && /'ask_field'/.test(advance)
+                && (/r\.prompt \|\| r\.field\?\.question/.test(reply) || /r\.field\?\.question/.test(reply))
+                && /knownFieldsLine/.test(build)
+                && gates.every((code) => /qualification-runtime-api/.test(code)
+                    && /action: 'authorize_booking'/.test(code));
+        },
+    },
+    {
         id: "§47 guarda determinista para pregunta bloqueante con respuesta ajena",
         ambos: true,
         porque: "N8N_WORKFLOW.md §46/§47: 3 refuerzos de texto en el prompt estatico no mejoraron de forma medible (~20-33% de acierto) el caso de una pregunta BLOQUEANTE con una respuesta que no encaja. El fix real es esta guarda determinista: QUALIFYING_BLOQUEANTE_NODES + QUALIFYING_ENFORCE_GATE, insertados EN SERIE entre BOT_LOAD_MEMORY y RAG_GATE (nunca como rama paralela — la primera version SI lo hizo, disparo BOT_BUILD_REQUEST dos veces por turno y rompio produccion, revertido de inmediato). BOT_BUILD_REQUEST agrega el texto a un `finalSystemContent` nuevo, nunca reasignando el `systemContent` original (`const` — reasignarlo revento con 'Assignment to constant variable' la primera vez, tambien revertido). Medido en vivo tras el fix: 10 de 10 reformularon bien.",

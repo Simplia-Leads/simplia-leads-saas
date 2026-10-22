@@ -33,6 +33,22 @@ for (const flow of workflows) {
     assert(!nodes.get('BOT_PARSE_RESPONSE').parameters.jsCode.includes(
         'Antes de ofrecer horarios, necesito completar las preguntas y datos pendientes.'));
     assert(nodes.get('QUALIFICATION_RUNTIME_ADVANCE').parameters.jsCode.includes("qualification_stage || 'off'"));
+    const runtimeAdvanceCode = nodes.get('QUALIFICATION_RUNTIME_ADVANCE').parameters.jsCode;
+    const directReplyCode = nodes.get('QUALIFICATION_DIRECT_REPLY').parameters.jsCode;
+    assert(runtimeAdvanceCode.includes("action: 'advance'"),
+        `${flow}: every turn must be delegated to qualification-runtime-api`);
+    assert(runtimeAdvanceCode.includes("'ask_field'"),
+        `${flow}: ask_field must remain a deterministic n8n action`);
+    assert(directReplyCode.includes("r.prompt || r.field?.question")
+        || directReplyCode.includes("r.field?.question"),
+    `${flow}: n8n must ask the exact lead field selected by the runtime`);
+    for (const gateName of ['QUALIFICATION_OFFER_GATE', 'QUALIFICATION_FINAL_BOOKING_GATE']) {
+        const gateCode = nodes.get(gateName).parameters.jsCode;
+        assert(gateCode.includes("action: 'authorize_booking'"),
+            `${flow}: ${gateName} must reauthorize against the conditional-field runtime`);
+    }
+    assert(nodes.get('BOT_BUILD_REQUEST').parameters.jsCode.includes('knownFieldsLine'),
+        `${flow}: already captured fields must reach the model without being requested again`);
     assert(!workflow.nodes.some((node) => node.parameters?.jsCode?.includes('$env.BOT_RUNTIME_SECRET')));
     assert.deepEqual(outgoing('QUALIFYING_ENFORCE_GATE'), ['QUALIFICATION_RUNTIME_ADVANCE']);
     assert.deepEqual(incoming('BOT_BUILD_REQUEST'), ['QUALIFICATION_OFFER_GATE']);

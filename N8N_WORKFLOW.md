@@ -3474,3 +3474,34 @@ Pruebas: `tests/domain/qualificationIntent.test.mjs` (confusión, nombre por par
 - Runtime: `handoffReason` (`human_request` | `configured_option` | `no_match`) en la respuesta de derivación y en `handoff_pending`; `resolveNameTurn` unifica el nombre por partes al inicio y en los datos antes de agendar.
 
 Reglas `verify:n8n` §61 ampliadas con los cuatro marcadores.
+
+## §62 — Campos del lead condicionados por respuestas filtro · 2026-10-22
+
+La selección de campos es responsabilidad exclusiva de
+`qualification-runtime-api`, no de una lista duplicada en n8n. Tanto **citas**
+como **reuniones** ya usan el mismo contrato:
+
+1. `QUALIFICATION_RUNTIME_ADVANCE` llama `action: advance` en cada turno.
+2. Si el resultado es `ask_field`, `QUALIFICATION_DIRECT_REPLY` envía la pregunta
+   del campo devuelto (`r.prompt || r.field?.question`).
+3. `BOT_BUILD_REQUEST` solo recibe `knownFields` para no volver a solicitar datos
+   ya capturados; el prompt estático no decide qué campo condicionado corresponde.
+4. `QUALIFICATION_OFFER_GATE` y `QUALIFICATION_FINAL_BOOKING_GATE` llaman
+   `action: authorize_booking`; el runtime y los RPC de Postgres vuelven a evaluar
+   la condición antes de permitir la reserva.
+
+Así, un extra configurado para «Seguro Vehicular» se pide únicamente cuando la
+captura filtro correspondiente coincide, tanto en citas como en reuniones. Los
+requisitos globales propios del objetivo —correo y ciudad en reuniones— siguen
+aplicando a todas sus ramas.
+
+La auditoría del 22-oct leyó los dos workflows activos mediante la API de n8n y
+confirmó este cableado. No se hizo PUT porque no había divergencia que corregir.
+`verify:n8n` incluye desde ahora la regla §62 para detectar si una edición futura
+reintroduce una lista estática o elimina alguna de las dos autorizaciones.
+
+Para **PRODESEG real**, prompt y matcher v1 se publicaron el 22-oct-2026 después
+de validar el snapshot: tres campos dependen de «Seguro Vehicular» y uno de
+«Seguro Médico». La revisión técnica quedó aprobada, el rollout está en `enforce`
+y la clave del bot ya existe. Por tanto, las conversaciones nuevas sí pasan por
+este contrato; una versión meramente `candidate` no habría sido suficiente.

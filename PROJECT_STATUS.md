@@ -1735,3 +1735,18 @@ la misma condición en base de datos. Un campo obligatorio bloquea solo cuando l
 respuesta de su rama coincide. Correo y ciudad permanecen globales y no configurables
 en el objetivo de reuniones. Las versiones anteriores sin condición conservan el
 comportamiento «siempre».
+
+**Auditoría n8n en vivo (2026-10-22):** los workflows activos de citas y reuniones
+ya consumían este contrato de forma genérica; no requerían nodos específicos por
+campo ni un despliegue de n8n. En cada turno llaman `advance`, envían literalmente
+el `ask_field` elegido por el runtime y llaman `authorize_booking` antes de ofrecer
+agenda y antes de persistirla. Se agregó `verify:n8n` §62 y cobertura local para
+detectar una regresión de ese cableado. La verificación de solo lectura pasó en
+ambos workflows activos.
+
+**PRODESEG real quedó activo:** después de comprobar que Chatwoot, la clave
+`openai_api_key_bot`, el árbol y las cuatro reglas condicionales estaban presentes,
+se publicó prompt+matcher v1 y la revisión técnica quedó `approved` el
+2026-10-22 20:14:50 UTC. El rollout está en `enforce`. Las conversaciones nuevas
+ya usan el snapshot publicado; no hace falta volver a regenerar para probar esta
+versión.
